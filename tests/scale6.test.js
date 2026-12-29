@@ -243,6 +243,7 @@ async function section2d(LIMITS, pool) {
   ok("§2e twelve that keep two and ask for a third all end: some done, some busy", r.done > 0 && r.busy > 0 && r.done + r.busy === 12, { ...r, err: (run.stderr || "").slice(-300) });
   ok("§2e a page and a new piece of work both go through afterwards, and no lock is left", r.page === true && r.fresh === true && r.locks === 0, r);
   ok("§2e each that gave up is counted, and is one line in the log", r.busy > 0 && r.gaveUp === r.busy && lines === r.busy, { ...r, lines });
+  ok("§2e a line longer than the wait, but moving, all goes through", r.moved === true, r.moved);
   ok("§2e it is a minute unless a test says otherwise", process.env.HOLD_WAIT_MS ? true : LIMITS.HOLD_WAIT_MS === 60000, LIMITS.HOLD_WAIT_MS);
 }
 // Runs in the child process above: nothing from this file is in reach.
@@ -257,8 +258,11 @@ async function giveUps() {
   await Promise.race([all, nap(25000)]);
   const goes = p => Promise.race([p.then(() => true, () => false), nap(4000).then(() => false)]);
   const page = await goes(request(false, () => DB.query("SELECT 1"))), fresh = await goes(DB.query("SELECT 1"));
+  const gaveUp = LIMITS.stats().gaveUp;
+  // One lock with sixty statements at once: the last waits longer than the second, but the line never stands still.
+  let moved = await Promise.race([request(true, () => DB.withAdvisoryLock(`scale6-2e:${process.pid}:0`, () => Promise.all(Array.from({ length: 60 }, () => DB.queryOutside("SELECT pg_sleep(0.25)"))))).then(() => true, e => e.message), nap(12000).then(() => "stuck")]);
   const [l] = page && fresh ? await DB.query("SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND objid IN (SELECT hashtext('scale6-2e:' || ? || ':' || i)::bigint & 4294967295 FROM generate_series(0, 11) i)", [String(process.pid)]) : [{ n: -1 }];
-  console.log("RESULT " + JSON.stringify({ done, busy, page, fresh, locks: l.n, gaveUp: LIMITS.stats().gaveUp }));
+  console.log("RESULT " + JSON.stringify({ done, busy, page, fresh, locks: l.n, gaveUp, moved }));
   process.exit(0);
 }
 

@@ -56,7 +56,7 @@ async function manyAtOnce(orgTables) {
   child.stdout.on("data", d => { log += d; }); child.stderr.on("data", d => { log += d; });
   const call = async (method, p, tok, body) => {
     const r = await fetch(base + p, { method, signal: AbortSignal.timeout(20000), headers: { "Content-Type": "application/json", ...(tok ? { Authorization: "Bearer " + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
-    return { status: r.status, body: await r.json().catch(() => null) };
+    return { status: r.status, changed: r.headers.get("x-steward-changed") || "", body: await r.json().catch(() => null) };
   };
   // An organization with a journey that starts seven days before a date it keeps about people.
   async function org(k, enabled) {
@@ -74,44 +74,66 @@ async function manyAtOnce(orgTables) {
     SELECT $1||'_'||$4||i,$1,'Person '||i,$1||$4||i||'@x.test',$2,'system:test','test' FROM generate_series(1,$3::int) i`, [o.id, JSON.stringify({ [o.field.key]: civilPlusDays(3) }), n, tag]);
   const save = o => call("POST", "/custom-fields", o.tok, { entity: "donor", label: "Note " + Math.random().toString(36).slice(2, 8), type: "text" });
   const started = async (os, like = "%") => (await q(`SELECT COUNT(*)::int AS n, COUNT(DISTINCT donor_id)::int AS people FROM cultivation_plans WHERE org_id = ANY($1) AND donor_id LIKE $2`, [os.map(o => o.id), like]))[0];
+  // Started alone isn't enough (the review of FIX-166): each has their first step on their Thread, or another open one there
+  // (the thank-you for a gift just typed) that the step waits behind, one open Thread each.
+  const withStep = async (os, like = "%") => (await q(`SELECT COUNT(DISTINCT p.donor_id)::int AS n FROM cultivation_plans p JOIN threads t ON t.donor_id = p.donor_id AND t.org_id = p.org_id AND t.closed_at IS NULL WHERE p.org_id = ANY($1) AND p.donor_id LIKE $2`, [os.map(o => o.id), like]))[0].n;
   const until = async (is, ms) => { for (const end = performance.now() + ms; performance.now() < end;) { if (await is()) return true; await nap(100); } return false; };
   const locksLeft = async os => (await q(`SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND database = (SELECT oid FROM pg_database WHERE datname=current_database())
     AND objid IN (SELECT hashtext('journey-sweep:'||o)::bigint & 4294967295 FROM unnest($1::text[]) o)`, [os.map(o => o.id)]))[0].n;
-  async function rush(what, os, go) {
+  async function rush(what, os, go, pagesToo = true) {
     await nap(2500);   // the checks their own set-up asked for
     for (const o of os) await due(o, 30);
     let slowest = 0, refused = 0, on = true;
     const pages = (async () => { while (on) { const t = performance.now(); const r = await call("GET", "/journeys", tokens.reader).catch(() => ({ status: 0 })); slowest = Math.max(slowest, Math.round(performance.now() - t)); if (r.status !== 200) refused++; await nap(150); } })();
     const answers = await Promise.all(os.map(o => go(o).then(r => r.status, () => 0)));
     const want = os.length * 30;
-    await until(async () => (await started(os)).people >= want, 25000);
+    await until(async () => await withStep(os) >= want, 25000);
     on = false; await pages; await nap(300);
-    const n = await started(os), left = await locksLeft(os);
-    ok(`§6 twelve organizations ${what} in the same instant: all 360 people are started, once each`, answers.every(s => s === 200) && n.n === want && n.people === want, { ...n, want, answers: [...new Set(answers)] });
-    ok(`§6 … pages open while it runs, and no check's lock is left`, !refused && slowest < 3000 && left === 0, { refused, slowest, left });
-    return n.people === want;
+    const n = { ...await started(os), step: await withStep(os) }, left = await locksLeft(os);
+    ok(`§6 ${os.length} organizations ${what} in the same instant: all ${want} people are started, once each, with their first step`, answers.every(s => s === 200) && n.n === want && n.people === want && n.step === want, { ...n, want, answers: [...new Set(answers)] });
+    ok(`§6 … ${pagesToo ? "pages open while it runs, and " : ""}no check's lock is left`, (!pagesToo || (!refused && slowest < 3000)) && left === 0, { refused, slowest, left });
+    return n.people === want && n.step === want;
   }
-  const tokens = {};
+  const tokens = {}, said = [];
   try {
     const up = await until(async () => { if (child.exitCode !== null) throw new Error("the server stopped: " + log.slice(-600)); return (await fetch(base + "/ready").catch(() => null))?.status === 200; }, 90000);
     if (!up) throw new Error("the server did not start: " + log.slice(-600));
     tokens.reader = (await org("reader", false)).tok;
-    const savers = [], doors = [];
+    const savers = [], doors = [], busy = [];
     for (let k = 0; k < 12; k++) savers.push(await org("s" + k, true));
     for (let k = 0; k < 12; k++) doors.push(await org("d" + k, false));
-    const fine = await rush("save", savers, save) && await rush("turn a date journey on", doors, o => call("PATCH", "/journeys/" + o.j, o.tok, { ...o.body, enabled: true }));
+    for (let k = 0; k < 10; k++) busy.push(await org("b" + k, false));
+    const turnOn = o => call("PATCH", "/journeys/" + o.j, o.tok, { ...o.body, enabled: true }).then(r => { if (r.status === 200) said.push(r.changed); return r; });
+    const fine = await rush("save", savers, save) && await rush("turn a date journey on", doors, turnOn) && await rush("turn one on while gifts are typed", busy, o => {
+      for (const k of [1, 2, 3]) call("POST", `/donors/${o.id}_p${k}/gifts`, o.tok, { amount: 70 + k, date: civilPlusDays(-2), type: "cash", paymentMethod: "Check" }).catch(() => {});   // the rush; its answers aren't what is tried
+      return turnOn(o);
+    }, false);   // typing that many gifts in one second makes pages wait by itself
+    ok("§6 … and each answer tells her screens the check wrote on people's Threads and timelines", said.length > 0 && said.every(s => /\bnote\b/.test(s) && /\btask\b/.test(s)), [...new Set(said)]);
     if (!fine) return ok("§6 the rest can't be tried on a stuck server", false);
 
-    // One organization's check is held up (its own lock is kept here) while it saves ten times; another's still starts.
-    const [slow, other] = savers;
+    // As many organizations as there are turns can't have their lock (it is kept here, as the worker's hourly check keeps it),
+    // and one of them saves ten times. Another's still starts, and theirs do once the locks are let go.
+    const [slow, other, ...rest] = savers, stopped = [slow, ...rest.slice(0, Math.max(1, turnsOf() - 1))];
     const { Client } = require("pg"), keeper = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
     await keeper.connect();
-    await keeper.query("SELECT pg_advisory_lock(hashtext($1))", ["journey-sweep:" + slow.id]);
+    for (const o of stopped) { await keeper.query("SELECT pg_advisory_lock(hashtext($1))", ["journey-sweep:" + o.id]); await due(o, 1, "k"); }
     try {
+      for (const o of stopped) await save(o);
       for (let i = 0; i < 10; i++) { await save(slow); await nap(300); }   // over a second apart from first to last, so its checks queue
       await due(other, 5, "q"); await save(other);
-      ok("§6 one organization saving steadily during a long check leaves room for another's", await until(async () => (await started([other], "%\\_q%")).people === 5, 6000), await started([other], "%\\_q%"));
+      ok("§6 organizations waiting for their lock, one of them saving steadily, leave room for another's", await until(async () => (await started([other], "%\\_q%")).people === 5, 6000), await started([other], "%\\_q%"));
     } finally { await keeper.end(); }
+    ok("§6 … and theirs start once the locks are let go", await until(async () => (await started(stopped, "%\\_k%")).people === stopped.length, 8000), await started(stopped, "%\\_k%"));
+
+    // Two whose start stopped before their first step was opened: one just now, one long ago.
+    const half = async (id, ago) => {
+      await q(`WITH s AS (UPDATE cultivation_plan_steps s SET status='pending', thread_id=NULL FROM cultivation_plans p WHERE p.id=s.plan_id AND p.donor_id=$1 RETURNING s.id) DELETE FROM threads WHERE donor_id=$1`, [id]);
+      await q(`UPDATE cultivation_plans SET created_at = NOW() - $2::interval WHERE donor_id=$1`, [id, ago]);
+    };
+    await half(other.id + "_q1", "5 minutes"); await half(other.id + "_q2", "10 days");
+    await save(other);
+    ok("§6 somebody whose start stopped before their first step gets it from the next check", await until(async () => await withStep([other], "%\\_q1") === 1, 6000));
+    ok("§6 … and nobody hears from a journey that stopped long ago", await withStep([other], "%\\_q2") === 0);
 
     // Somebody who becomes due once a check has begun, by a save made then: the next check has them.
     await nap(2500);
@@ -130,13 +152,22 @@ async function manyAtOnce(orgTables) {
     }
   }
 }
+const turnsOf = () => { try { return require("../server/outreach/journeyTurn").PLACES; } catch { return 2; } };
 async function turns() {
   let J; try { J = require("../server/outreach/journeyTurn"); } catch { return ok("§6 journey checks take turns", false, "no server/outreach/journeyTurn.js"); }
   ok("§6 the number of turns comes from the pool: a quarter of what background work may use, never less than one",
     J.size(10, 2) === 2 && J.size(20, 2) === 4 && J.size(2, 2) === 1 && J.size(5, 0) === 1, [J.size(10, 2), J.size(20, 2), J.size(2, 2), J.size(5, 0)]);
+  let at = 0, most = 0;
+  await Promise.all(Array.from({ length: J.PLACES + 4 }, (_, i) => J.journeyTurn("j4_turn" + i, async () => { most = Math.max(most, ++at); await nap(60); at--; })));
+  ok("§6 no more checks run at once than there are turns, however many ask", most === J.PLACES, { most, turns: J.PLACES });
+  // Turning a journey on waits for its check, so the check begins inside a request that isn't answered yet.
+  const LIMITS = require("../server/shared/requestLimits"), res = Object.assign(new (require("events"))(), { json() {} });
+  const seen = await new Promise(done => LIMITS.middleware(async () => {})({ path: "/x", method: "PATCH" }, res, async () =>
+    done({ request: !!LIMITS.live(), check: await J.journeyTurn("j4_request", async () => { await nap(20); return !!LIMITS.live(); }), after: !!LIMITS.live() })));
+  ok("§6 a check a request waits for isn't under that request's limits", seen.request && !seen.check && seen.after, seen);
   const threw = [];
-  for (let i = 0; i < J.PLACES + 2; i++) await Promise.race([J.journeyTurn("same", async () => { throw new Error("x"); }).catch(e => threw.push(e.message)), nap(500)]);
-  const after = await Promise.race([J.journeyTurn("same", async () => "ran"), nap(500)]);
+  for (let i = 0; i < J.PLACES + 2; i++) await Promise.race([J.journeyTurn("same", async () => { throw new Error("x"); }).catch(e => threw.push(e.message)), nap(2000)]);
+  const after = await Promise.race([J.journeyTurn("same", async () => "ran"), nap(2000)]);
   ok("§6 a check that throws gives its place back", threw.length === J.PLACES + 2 && after === "ran", { threw: threw.length, after });
 }
 

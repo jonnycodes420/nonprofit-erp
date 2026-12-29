@@ -23,7 +23,7 @@ function mount(ctx) {
 const {
   AUTO_ACTOR, AUTO_WINDOW, actor, advanceCultivationPlan, autoStepOn, bulkSendAddressGate, checkWriteAccess,
   donorMailDecision, journeyTemplateDraft, nextAutoSendDay, openAdminTask, orgSendClock, orgTime, orgToday,
-  orgTz, query, registerJourneyNudge, requireAdmin, requireAuth, run, runJourneySweep, runLifecycleTriggers, fieldDates,
+  orgTz, query, registerJourneyNudge, requireAdmin, requireAuth, run, runJourneySweep, runLifecycleTriggers, fieldDates, firstSteps,
   sendStaffWrittenEmail, testMode, uuid, wrap,
 } = ctx;
 const AUTO_DAILY_CAP = () => Math.max(1, Number(process.env.AUTO_SEND_DAILY_CAP) || 200);
@@ -385,18 +385,17 @@ function nudgeJourneys(orgId) {
     // RACE-1: the nudge takes the sweep's own lock, so it never runs beside a
     // sweep of the same org (it was the second writer in FLAKE-2's lost step).
     try {
-      await require("./journeyTurn").journeyTurn(orgId, () => {   // FIX-166: its turn first, then the lock
+      await require("./journeyTurn").journeyTurn(orgId, async () => {   // FIX-166: its turn, and the lock
         // Only now: saves made while it waited are this check's, and one made from here on is the next one's.
         _journeyNudges.delete(orgId);
-        return require("../db/query").withPinnedLock(`journey-sweep:${orgId}`,   // FIX-149
-          async () => {
-            const today = orgToday(await orgTz(orgId));             // ORG_TZ_SEAM_OK
-            await fieldDates.runFieldDates(orgId, today);           // FIX-116: a date saved, imported or put back by an undo
-            await runLifecycleTriggers(orgId, today);
-          });
+        const today = orgToday(await orgTz(orgId));             // ORG_TZ_SEAM_OK
+        await fieldDates.runFieldDates(orgId, today);           // FIX-116: a date saved, imported or put back by an undo
+        await runLifecycleTriggers(orgId, today);
+        await firstSteps(orgId, today);
       });
     }
     catch (e) { console.error(`[journey] nudge ${orgId}:`, e.message); }
+    finally { if (_journeyNudges.get(orgId) === t) _journeyNudges.delete(orgId); }   // it failed before its turn: the next save asks again
   }, 1200);
   if (t.unref) t.unref();
   _journeyNudges.set(orgId, t);

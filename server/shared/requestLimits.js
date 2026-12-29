@@ -78,9 +78,11 @@ const counters = { busyAnswers: 0, backgroundWaits: 0, gaveUp: 0, checkoutTimeou
 //   · A place counts from when it is given (BG.coming), not from when its connection arrives: everyone
 //     who asked in the same instant saw the same free room.
 //   · Pages alone can keep nine in use. After WAIT_MS, as long as a page waits, a holder joins the pages' own
-//     line, as long as background work has fewer than nine. Background work never has all ten.
+//     line, as long as background work has fewer than nine. Background work never has all ten. The next page may then
+//     wait for as long as the holder needs that connection, which can be a whole transaction.
 //   · A wait that can't end stops: a holder that has waited HOLD_WAIT_MS (60 s) gives up as "busy", what it
-//     kept is let go, and the others move again. One at a time, a second apart, so no more fail than must. Counted (stats().gaveUp, on /health) and said in the
+//     kept is let go, and the others move again. One at a time, a second apart, and never within a second of
+//     somebody in the line being let in, so no more fail than must. Counted (stats().gaveUp, on /health) and said in the
 //     log ("[conn-hold]"). It should always read zero. New work keeps nothing, so it waits as long as it takes.
 const RESERVE = Math.max(0, Number(process.env.WEB_RESERVED_CONNECTIONS ?? 2));
 const HOLD_WAIT_MS = Math.max(500, Number(process.env.HOLD_WAIT_MS) || 60000);
@@ -104,7 +106,7 @@ function roomForHolder({ pool, since }) {
   return inUse(pool) < most || (Date.now() - since >= WAIT_MS && inUse(pool) - pagesHold() < most);
 }
 function wakeBackground() {
-  while (BG.holders.length && roomForHolder(BG.holders[0])) { BG.coming++; BG.holders.shift().go(); }
+  while (BG.holders.length && roomForHolder(BG.holders[0])) { BG.coming++; BG.oneAtATime = Math.max(BG.oneAtATime, Date.now() + 1000); BG.holders.shift().go(); }   // the line moved: nobody in it gives up yet
   while (BG.queue.length && roomForBackground(BG.queue[0].pool)) { BG.coming++; BG.queue.shift().go(); }
   if ((BG.queue.length || BG.holders.length) && !BG.timer) BG.timer = setTimeout(() => { BG.timer = null; wakeBackground(); }, 50);
 }
@@ -370,6 +372,11 @@ function shared(fn) {
   return scopes.run(sc, fn);
 }
 
+// FIX-166: work that is nobody's request, though one may be waiting for it (a journey check). The request's limits and its
+// place in line don't reach it: it is background work from its first statement. What it is going to write is said for the
+// request first (alsoWrites), because the browser is told by the request's own statements (changedTables.js).
+const outside = fn => scopes.exit(fn);
+const alsoWrites = tables => changedTables().noteTables(live(), tables);
 
 // A route that needs a named longer limit from here on (LONGER covers most).
 function useLimit(name) {
@@ -417,5 +424,5 @@ function memoFor() { const sc = live(); return sc && sc.memo ? sc.memo : null; }
 
 // TEST_MODE harnesses read the peaks for a window of their own.
 function resetPeaks() { counters.heldMs = 0; counters.perRequestPeak = 0; counters.personPeak = 0; counters.poolPeak = 0; counters.webPeak = webOut.size; counters.capWaits = 0; counters.overCap = 0; }
-module.exports = { sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, keeping, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, HOLD_WAIT_MS, middleware, checkout, release, translate, guard, useLimit, shared,
+module.exports = { sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, keeping, outside, alsoWrites, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, HOLD_WAIT_MS, middleware, checkout, release, translate, guard, useLimit, shared,
   cancelPool, live, stats: () => ({ ...counters }), isCancel };

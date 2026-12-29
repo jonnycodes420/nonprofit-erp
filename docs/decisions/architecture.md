@@ -126,12 +126,14 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   lock, a transaction or a client held for a callback (`requestLimits.holding`; `keeping` marks it), and it ends when the
   connection goes back: a timer or anything left running keeps nothing and waits like new work. A holder waits for nine in
   use, not eight. When pages alone keep it waiting for `CONNECTION_WAIT_MS`, it joins their line, as long as background work
-  has fewer than nine. After `HOLD_WAIT_MS` (60 s) it gives up as "busy", one at a time, a second apart, with a
-  `[conn-hold]` line that says what gave up and who holds what. That is the last resort, never the cure: work that needs
+  has fewer than nine. After `HOLD_WAIT_MS` (60 s) it gives up as "busy", one at a time, a second apart, never within a
+  second of somebody in the line being let in, with a `[conn-hold]` line that says what gave up and who holds what. That is the last resort, never the cure: work that needs
   two or more connections at once takes a turn before it asks for the first (`server/shared/places.js`).
-- **FIX-166: a check of an organization's journeys takes its turn, then its lock.** `journeyTurn(orgId, fn)` in
-  `server/outreach/journeyTurn.js` goes around `withPinnedLock("journey-sweep:…")`, never inside it and never inside
-  another turn. One organization has one place at most. The number is worked out from the pool.
+- **FIX-166: a check of an organization's journeys takes its turn, and its lock in the turn.** `journeyTurn(orgId, fn)` in
+  `server/outreach/journeyTurn.js` does both; never one inside another. The lock is tried, never waited for there: a check
+  that can't have it gives its place back and takes a turn again. The number is worked out from the pool.
+- **FIX-166: long work a request waits for, but could finish without, runs outside it** (`requestLimits.outside`), or the
+  request's three-second limit stops it half way. Say what it writes first (`alsoWrites`), so her screens still re-read.
 - **SCALE-6 (2026-11-20): every write in `client/src` announces what it changed.**
   `scripts/ci/write-announce-scan.mjs` reads every `apiFetch(path, { method: POST|PUT|PATCH|DELETE })`
   and asks `kindsOfWrite` what it announces. A write that announces nothing ("other") re-reads no

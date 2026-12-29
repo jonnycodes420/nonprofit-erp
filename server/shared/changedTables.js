@@ -63,8 +63,10 @@ async function loadTriggers(pool) {
 
 function note(sc, text) {
   if (!sc || sc.read) return;
-  const ts = tablesWritten(text);
-  if (!ts.length) return;
+  noteTables(sc, tablesWritten(text));
+}
+function noteTables(sc, ts) {
+  if (!sc || sc.read || !ts.length) return;
   const w = sc.wrote || (sc.wrote = new Set());
   for (const t of ts) { w.add(t); for (const x of triggerWrites.get(t) || []) w.add(x); }
 }
@@ -99,4 +101,4 @@ function middleware(scopeOf) {
   };
 }
 
-module.exports = { HEADER, tablesWritten, loadTriggers, watch, middleware, note, _triggerWrites: () => triggerWrites };
+module.exports = { HEADER, tablesWritten, loadTriggers, watch, middleware, note, noteTables, _triggerWrites: () => triggerWrites };
