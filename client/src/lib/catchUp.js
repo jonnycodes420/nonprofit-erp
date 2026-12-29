@@ -22,7 +22,7 @@
 // contact stood still until a reload. So the marks are read the moment the write lands, before any screen reads: only what
 // they hold then is covered by the re-read, and every row after it is announced. A first read that leaves late (this file
 // still loading) covers nothing.
-import { beginFollow, endFollow, noteServerChanges, rereadLeavesAt } from "./changes";
+import { beginFollow, endFollow, noteServerChanges, rereadLeavesAt, setFollowing } from "./changes";
 
 const FIRST_MS = 300, BUSY_MS = 500, QUIET_MS = 900, LONGEST_MS = 90000;
 let timer = null, until = 0, quiet = 0, fetcher = null;
@@ -43,7 +43,7 @@ async function tick() {
   setPending(busy);
   quiet = busy ? 0 : quiet + 1;
   if (Date.now() < until && quiet < 2) { if (!timer) timer = setTimeout(tick, busy ? BUSY_MS : QUIET_MS); }
-  else setPending(false);
+  else { setPending(false); setFollowing(false); }
 }
 
 // api.js calls this after each write lands, with its own fetch (no import
@@ -53,6 +53,7 @@ export function followWorker(fetch, kinds) {
   until = Date.now() + LONGEST_MS;
   quiet = 0;
   setPending(true);
+  setFollowing(true);
   beginFollow();
   marks(Date.now() < rereadLeavesAt() ? new Set(kinds || []) : null).finally(() => {
     endFollow();

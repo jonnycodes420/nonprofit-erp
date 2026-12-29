@@ -491,7 +491,7 @@ async function runSourceCredentialTest(provider, credentials, orgId, config) {
     // BUILD-95 §5A — the Test button has to tell Square's truth in BOTH
     // directions: the token works, AND nothing is being imported yet because
     // nobody has said which locations are giving.
-    const out = await adapter.testCredentials({ credentials, http, today, config: config || {} });
+    const out = await adapter.testCredentials({ credentials, http, today, timezone: org.timezone, config: config || {} });
     return { ok: !!out?.ok, kind: "ok", status: null, providerCode: null,
              count: out?.count || 0, totalCents: out?.totalCents || 0,
              message: out?.message || null, requests: http.requests.length };
