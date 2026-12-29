@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
 import { peopleCounts } from "../lib/people";
@@ -430,11 +431,8 @@ export default function WelcomePage() {
     }}>
       <div style={{ width: "100%", maxWidth: 500 }}>
 
-        {/* Wordmark — the serif "Steward" only, no glyph (matches the landing) */}
         <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <span style={{ fontSize: 26, fontWeight: 400, color: ink, letterSpacing: "-0.02em", fontFamily: "var(--font-serif)" }}>
-            Steward
-          </span>
+          <StewardLogo on="theme" height={38} />
         </div>
 
         {/* Progress: Step X of 5 */}

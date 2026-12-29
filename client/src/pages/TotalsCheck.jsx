@@ -8,6 +8,7 @@
 // figures typed, and never waits on a mismatch. Ask Jonathan puts the year on
 // his board's "Waiting on".
 import { T } from "../theme/tokens";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiFetch } from "../api";
@@ -112,7 +113,7 @@ export default function TotalsCheck() {
   const shell = children => (
     <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)" }}>
       <div style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 64px" }}>
-        <div style={{ fontFamily: SERIF, fontSize: 22, marginBottom: 18 }}>Steward</div>
+        <div style={{ marginBottom: 20 }}><StewardLogo on="theme" height={32} /></div>
         {children}
       </div>
     </div>

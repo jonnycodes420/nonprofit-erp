@@ -84,7 +84,7 @@ export const LIGHT = {
   accentOchre: "#8a5a1f",
 };
 
-// APPEAR-1 · THE DARK LOOK: warm black ground, espresso surfaces, brass for selection and the wordmark.
+// APPEAR-1 · THE DARK LOOK: warm black ground, espresso surfaces, brass for selection. The logo has its own files (StewardLogo.jsx).
 export const DARK = {
   bg:         "#0e0b09",
   ground:     "#0e0b09",
