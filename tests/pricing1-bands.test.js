@@ -17,6 +17,7 @@
 //   · the setup fee missing from Checkout, or on it twice          → §3
 //   · the first invoice (it carries the setup fee) ending the trial → §3
 //   · the daily job moving a price, or a move with no yes or on a signed order (FIX-293) → §4
+//   · an org over its plan's size refused a new person, or a note that outlives a start (FIX-293) → §4
 //   · a custom-price org measured or moved                         → §5
 //
 //   §1  the count is people with at least one gift
@@ -102,11 +103,13 @@ async function fireBilling(id, type, object) {
   return r.status;
 }
 
-// processRecordBands as a restart runs it, twice, in a server process of its own on this database and this Stripe stand-in.
+// processRecordBands as routes/jobs.js registers it, run twice, in a server of its own on this database and this Stripe
+// stand-in. It is a web process, so no queued job runs here. perBoot is what makes a start run it (jobQueue.js startLocal).
 async function dailyJob() {
-  const code = `(async () => { require("./server"); const s = require("./server/boot/share").ctx; await s.DB_READY; const out = []; for (let i = 0; i < 2; i++) out.push(await s.recordTick("processRecordBands", s.processRecordBands));
+  const code = `(async () => { const Q = require("./server/jobs/jobQueue"), define = Q.define; let job; Q.define = (n, o) => { if (n === "processRecordBands") job = o; return define(n, o); };
+    require("./server"); await require("./server/boot/share").ctx.DB_READY; const out = []; for (let i = 0; i < 2; i++) out.push(await job.run()); out.push(job.perBoot === true);
     process.stdout.write("\\nJOB:" + JSON.stringify(out) + "\\n", () => process.exit(0)); })().catch(e => { console.error(e); process.exit(1); })`;
-  const env = { ...process.env, PORT: process.env.MATRIX_PORT || "5698", DISABLE_BACKGROUND_TICKS: "1", TEST_MODE: "1", JWT_SECRET: "local-test-secret",
+  const env = { ...process.env, PORT: process.env.MATRIX_PORT || "5698", DISABLE_BACKGROUND_TICKS: "0", STEWARD_PROCESS: "web", TEST_MODE: "1", JWT_SECRET: "local-test-secret",
     RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "http://localhost:1", STRIPE_SECRET_KEY: "sk_test_dummy", STRIPE_BILLING_SECRET_KEY: "sk_test_dummy", STRIPE_BILLING_API_BASE: `http://localhost:${BILLING_MOCK_PORT}` };
   for (const b of PRICING.TIERS) for (const [k, v] of [[b.envMonthly, "m"], [b.envYearly, "y"], [b.envSetup, "s"]]) env[k] = `price_test_${b.id}${v}`;
   const { stdout } = await promisify(execFile)(process.execPath, ["-e", code], { cwd: path.join(__dirname, ".."), env, timeout: 120000, maxBuffer: 1 << 26 });
@@ -114,7 +117,7 @@ async function dailyJob() {
 }
 
 async function wipeOrg(o) {
-  for (const t of ["interactions", "gifts", "donors", "users", "org_record_months", "platform_payments", "start_links"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
+  for (const t of ["interactions", "gifts", "donors", "users", "org_record_months", "platform_payments", "start_links", "org_price_terms"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [o]).catch(() => {});
 }
 async function reset() {
@@ -259,16 +262,28 @@ const orgRow = async id => (await q(`SELECT plan, subscription_status, trial_end
   await q(`UPDATE orgs SET tier_notice_band=$2, tier_notice_at=NOW(), tier_notice_effective_at=$3 WHERE id=$1`, [ORG, to, new Date(renewAt).toISOString()]);
   r = await api("POST", "/billing/band/apply-now", admin, lastDay);
   ok("a notice left from the old rule, with no yes, moves nothing", r.body.moved.length === 0 && (await orgRow(ORG)).plan === planWas && updates.length === upd0, r.body);
-  // The job a restart runs, in a server of its own: the old rule's notice is due, and one org has a yes on file too.
+  // The job a start runs, in a server of its own: the old rule's notice is due, and one org has a yes on file too.
   const job = async () => { const before = updates.length, out = await dailyJob(); return { out, sent: updates.length - before, row: await orgRow(ORG) }; };
   const [{ now: jobAt }] = await q(`SELECT clock_timestamp() AS now`), j1 = await job();
   ok("the daily job, twice, with that notice due: nothing is sent to Stripe, and the notice is taken down once", j1.sent === 0 && j1.row.plan === planWas
     && !j1.row.tier_notice_band && j1.out[0].orgs.includes(ORG) && !j1.out[1].orgs.includes(ORG), j1);
   const [trail] = await q(`SELECT COUNT(*)::int AS n, MIN(summary) AS words FROM fin_audit_log WHERE org_id=$1 AND entity_id='processRecordBands' AND created_at >= $2`, [ORG, jobAt]);   // audit rows outlive a reset
+  ok("…and each start of the server runs it, so an old notice doesn't wait for the daily time kept from the build before", j1.out[2] === true, j1.out);
   ok("…with one line in the audit log that says the price has not changed", trail.n === 1 && /Your price has not changed/.test(trail.words), trail);
   await q(`UPDATE orgs SET tier_notice_band=$2, tier_notice_at=NOW(), tier_notice_effective_at=NOW(), tier_notice_agreed_at=NOW() WHERE id=$1`, [ORG, to]);
+  await q(`UPDATE orgs SET org_kind='fixture' WHERE id=$1`, [ORG]);   // staging's walk organization is one
   const j2 = await job();
-  ok("…nor with a yes on file: the job changes no price", j2.sent === 0 && j2.row.plan === planWas && !j2.row.tier_notice_agreed_at, j2);
+  ok("…nor with a yes on file: the job changes no price, and a test organization's notice comes down too", j2.sent === 0 && j2.row.plan === planWas && !j2.row.tier_notice_band && !j2.row.tier_notice_agreed_at, j2);
+  await q(`UPDATE orgs SET org_kind=NULL WHERE id=$1`, [ORG]);
+  // Over the plan's size (505 people on file, first charge paid), and the plan no longer moves up by itself: every door still opens.
+  const doors = async n => [await api("POST", "/donors", admin, { name: `Door Person ${n}` }), await api("POST", "/donors/import", admin, { donors: [{ name: `Door Import ${n}` }] }),
+    await api("POST", "/donors/import-combined", admin, { donors: [{ name: `Door Sheet ${n}` }], gifts: [] })].map(x => [x.status, x.body && x.body.error]);
+  const d1 = await doors("one");
+  ok("an organization over its plan's size, its first charge paid, still adds and imports people", d1.every(([s]) => s < 300), d1);
+  await q(`UPDATE orgs SET plan='seed' WHERE id=$1`, [ORG]);
+  const many = await api("POST", "/donors/import", admin, { donors: Array.from({ length: 600 }, (_, i) => ({ name: `Too Many ${i}` })) });
+  ok("…while the old Seed plan keeps its limit of 1,000", many.status === 403 && many.body.error === "record_limit" && many.body.limit === 1000, many.body);
+  await q(`UPDATE orgs SET plan=$2 WHERE id=$1`, [ORG, planWas]);
   await q(`UPDATE orgs SET tier_notice_band=$2, tier_notice_at=NOW(), tier_notice_effective_at=$3 WHERE id=$1`, [ORG, to, new Date(renewAt).toISOString()]);
   // The planted yes shows the rule is the yes and the order, not a mover that never runs.
   await q(`INSERT INTO start_links (id, org_id, token_hash, contact_name, contact_email, price_cents, price_basis, charge_mode, status, order_json, signed_at, expires_at, created_by, created_by_name)
@@ -278,6 +293,14 @@ const orgRow = async id => (await q(`SELECT plan, subscription_status, trial_end
   const mv = await api("POST", "/billing/band/apply-now", admin, lastDay);
   ok("a signed order is never measured, and never moved, even with a yes on file", r.body.checked === false && r.body.reason === "order"
     && mv.body.moved.length === 0 && (await orgRow(ORG)).plan === planWas && updates.length === upd0, { counted: r.body, moved: mv.body });
+  const d2 = await doors("two");
+  ok("…and it still adds and imports people over the size it was sold", d2.every(([s]) => s < 300), d2);
+  // A negotiated rate beside the order, set on /ops: the same doors, and an old notice still comes down.
+  const rate = await api("POST", `/ops/pricing/${ORG}/terms`, sup, { kind: "rate", monthlyUsd: 149, reason: "The price on their order" });
+  const d3 = await doors("three"), file = await api("POST", "/donors/import", admin, { donors: Array.from({ length: 120 }, (_, i) => ({ name: `Rate List ${i}` })) }), j3 = await job();
+  ok("…with a negotiated rate too: people and a list of 120 come in, and the old notice comes down", rate.status === 201 && d3.every(([s]) => s < 300) && file.status < 300 && j3.sent === 0 && !j3.row.tier_notice_band, { rate: rate.status, d3, file: file.status, row: j3.row });
+  await q(`DELETE FROM org_price_terms WHERE org_id=$1`, [ORG]);
+  await q(`UPDATE orgs SET tier_notice_band=$2, tier_notice_at=NOW(), tier_notice_effective_at=$3, tier_notice_agreed_at=NOW() WHERE id=$1`, [ORG, to, new Date(renewAt).toISOString()]);
   await q(`DELETE FROM start_links WHERE id='sl_p1_order'`);
   r = await api("POST", "/billing/band/apply-now", admin, lastDay);
   const up = updates[updates.length - 1];

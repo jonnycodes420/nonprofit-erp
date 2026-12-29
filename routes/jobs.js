@@ -431,10 +431,10 @@ if (!backgroundTicksDisabled()) {
 if (!backgroundTicksDisabled()) {
   every("processTrialReminders", 6 * 60 * 60 * 1000, () => processTrialReminders(), 45000);
 }
-// PRICING-1: once a day, measure each banded org's records and apply only the
-// band moves an owner agreed to. Never a price change on its own.
+// Once a day, count each banded org's records. Never a price change (FIX-293). On each start too (perBoot), so the notes the
+// old rule raised come down with the build that stops it: a queued job keeps its next time across a restart. Twice is harmless.
 if (!backgroundTicksDisabled()) {
-  every("processRecordBands", 24 * 60 * 60 * 1000, () => recordTick("processRecordBands", processRecordBands), 60000);
+  every("processRecordBands", 24 * 60 * 60 * 1000, () => recordTick("processRecordBands", processRecordBands), 60000, { perBoot: true });
 }
 
 // TIDY-1: once a day, the lists Atlas made that nobody kept go after 30 days

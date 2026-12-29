@@ -384,7 +384,7 @@ async function processRecordBands({ now = Date.now() } = {}) {
   const down = await query(
     `UPDATE orgs SET tier_notice_band=NULL, tier_notice_at=NULL, tier_notice_effective_at=NULL, tier_notice_count=NULL,
        tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL
-     WHERE tier_notice_band IS NOT NULL AND COALESCE(org_kind, '') NOT IN ('demo', 'internal_test', 'fixture') RETURNING id`, []);
+     WHERE tier_notice_band IS NOT NULL AND COALESCE(org_kind, '') <> 'demo' RETURNING id`, []);
   return { orgs: down.map(o => o.id), summary: "Took down the note about your plan changing at your next renewal. Your price has not changed.",
     detail: `${checked.checked} counted, ${checked.outside} outside their band, ${down.length} old notices taken down, no price moved` };
 }
@@ -537,9 +537,9 @@ async function checkPlanLimit(org, dimension) {
     current = Number(rows[0]?.c) || 0;
   }
   const isTrial = (org.subscription_status || "trialing") === "trialing";
-  // Soft bands: a paid Core/Team org is never hard-blocked at the band for
-  // launch (brief BUILD-24 §5). Still returns current/limit for display.
-  if (!isTrial && SOFT_BAND_PLANS.has(org.plan)) return { allowed: true, current, limit, isTrial: false, soft: true };
+  // A SOFT PLAN HAS NO LIMIT TO REACH. FIX-293: this gave back the band's own size, and the three doors that add people compare
+  // the count with `limit` themselves, so an org over its band was refused from its first paid day. "No limit" is 999999999.
+  if (!isTrial && SOFT_BAND_PLANS.has(org.plan)) return { allowed: true, current, limit: 999999999, isTrial: false, soft: true };
   return { allowed: current < limit, current, limit, isTrial };
 }
 // SPLIT-2 end
