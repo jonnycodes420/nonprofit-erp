@@ -31,7 +31,7 @@ Object.assign(process.env, { PORT: String(PORT), BASE: `http://localhost:${PORT}
   STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789" });
 
 const crypto = require("crypto"), bcrypt = require("bcryptjs"), lib = require("stripe")("sk_test_dummy");
-const { ok, summary, login, api, q, closeDb, mailTypesOn, untilReady, BASE } = require("./helpers");
+const { ok, summary, login, api, q, closeDb, mailTypesOn, untilReady, waitFor, BASE } = require("./helpers");
 const { testNow } = require("./clock");
 const T = crypto.randomBytes(4).toString("hex"), ORG = "org_f199" + T, SLUG = "f199" + T, ACCT = "acct_f199" + T, PW = "loadtest1234", SYS = "'system:test','test'";
 const wait = ms => new Promise(r => setTimeout(r, ms)), secs = () => Math.floor(testNow() / 1000), DAY = 86400;
@@ -146,6 +146,9 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
   const lines = async k => (await q("SELECT note, created_by FROM interactions WHERE donor_id=$1 ORDER BY created_at, id", [D(k)]));
   const tasks = async k => (await q("SELECT title FROM tasks WHERE donor_id=$1", [D(k)])).map(t => t.title);
   const mailTo = k => MAIL.filter(m => m.to.includes(E(k)));
+  // The portal answers first and sends its email after, so on a busy machine a look at a fixed moment is too early. Wait for the
+  // email itself, then look for a second one as before. One that never comes is still red, after ten seconds.
+  const mailCame = (...ks) => waitFor(() => ks.every(k => mailTo(k).length > 0));
   // What Steward says and what Stripe will do are the same thing.
   async function agree(k) {
     const r = await row(k), s = subs.get(S(k)), bad = [];
@@ -210,7 +213,7 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
           if (END[act] && after.status !== END[act]) says("is " + after.status);
           if (g.length !== 1 || g[0].kind !== KIND[act]) says("log " + JSON.stringify(g));
           if (l.length !== 1 || !l[0].created_by) says("timeline " + JSON.stringify(l));
-          await wait(300); if (mailTo(k).length !== (door === "you" ? 0 : 1)) says("mail " + mailTo(k).length);
+          if (door !== "you") await mailCame(k); await wait(300); if (mailTo(k).length !== (door === "you" ? 0 : 1)) says("mail " + mailTo(k).length);
         } else {
           if (already.includes(state) !== saved) says(`answered ${r.status}`);
           if (after.status !== state || Number(after.amount) !== 25) says(`became ${after.status} $${after.amount}`);
@@ -231,7 +234,7 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
       for (const [i, [name, state, press]] of PRESS.entries()) { const k = `s2${doors}${set.write.replace("-", "")}${i}`; await plan(k, state, name === "you stop" ? { level: true, pointer: true } : {}); made.push([k, name, state, press]); }
       Object.assign(how, set);
       const got = await Promise.all(made.map(([k, , , press]) => press(k)));
-      if (doors !== "later") { Object.assign(how, { write: "ok", read: "ok" }); await wait(400); }
+      if (doors !== "later") { Object.assign(how, { write: "ok", read: "ok" }); if (doors === "yes") await mailCame(...made.filter(([, name]) => name !== "you stop").map(([k]) => k)); await wait(400); }
       for (const [i, [k, name, state]] of made.entries()) {
         const r = await row(k), a = doors === "later" ? [] : await agree(k), g = (await logs(k)).length, l = (await lines(k)).length, m = mailTo(k).length, n = doors === "yes" ? 1 : 0;
         if (savedBy(got[i]) !== (doors === "yes")) wrong.push(`${name}: answered ${got[i].status} ${got[i].to || JSON.stringify(got[i].body || "")}`);
@@ -244,7 +247,7 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
       if (doors === "later" && PC) {
         const [k0, , , press0] = made[0], again = await press0(k0); ok("§2 while it waits, another press says so and asks Stripe for nothing new", again.status === 503 && /no need to press again/.test(again.body.message), again);
         Object.assign(how, { write: "ok", read: "ok" });
-        await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); await wait(500);
+        await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); await mailCame(...made.filter(([, name]) => name !== "you stop").map(([k]) => k)); await wait(500);
         const bad = []; for (const [k, name] of made) { const a = await agree(k), g = (await logs(k)).length, l = (await lines(k)).length, m = mailTo(k).length; if (a.length || g !== 1 || l !== 1 || m !== (name === "you stop" ? 0 : 1)) bad.push(`${name}: ${a.join("; ")} log ${g}, timeline ${l}, mail ${m}`); }
         ok("§2 Stripe answers again: each is finished, once, with its email", !bad.length, bad);
         await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); ok("§2 and settling again finds nothing to do", (await logs(k0)).length === 1);
@@ -306,7 +309,7 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     ok("§4 the donor changes the amount as staff pause: nothing they pressed is saved, and it says so", a.status === 200 && b.status === 409 && /^Nothing you pressed was saved\./.test(b.body.message || "") && Number((await row("rb")).amount) === 25 && !(await agree("rb")).length, b);
     await plan("rc", "active"); [a, b] = await both("rc", () => staff("rc", "pause"), () => portal("rc", "cancel"));
     ok("§4 a donor's own stop always goes through", b.status === 200 && (await row("rc")).status === "canceled" && !(await agree("rc")).length, b);
-    await plan("rd", "active"); [a, b] = await both("rd", () => portal("rd", "amount", { amountCents: 4000 }), () => portal("rd", "amount", { amountCents: 4000 }));
+    await plan("rd", "active"); [a, b] = await both("rd", () => portal("rd", "amount", { amountCents: 4000 }), () => portal("rd", "amount", { amountCents: 4000 })); await mailCame("rd"); await wait(300);
     ok("§4 the same new amount pressed twice: saved twice, written and emailed once", a.status === 200 && b.status === 200 && (await lines("rd")).length === 1 && (await logs("rd")).length === 1 && mailTo("rd").length === 1 && asked.filter(x => x.path.includes(S("rd"))).length === 1, await lines("rd"));
     await plan("re", "active"); [a, b] = await both("re", () => staff("re", "cancel"), () => staff("re", "cancel"));
     ok("§4 staff press Stop twice: one loss, one line, one email", a.status === 200 && b.status === 200 && (await lines("re")).length === 1 && (await logs("re")).length === 1 && mailTo("re").length === 1, { l: await lines("re"), g: await logs("re") });
@@ -326,7 +329,7 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     const EMAILED = "status='recovering', dunning_step=1, next_dunning_at=NOW()+interval '3 days'", FAILED = "status='past_due', next_dunning_at=NOW()+interval '3 days'", bad = [];
     for (const [k, from, set, press, at] of [["mid-a", "past_due", EMAILED, () => staff("mid-a", "cancel"), "canceled"], ["mid-b", "past_due", EMAILED, () => portal("mid-b", "cancel"), "canceled"], 
       ["mid-d", "past_due", EMAILED, () => portal("mid-d", "pause"), "paused"], ["mid-e", "active", FAILED, () => staff("mid-e", "cancel"), "canceled"], ["mid-f", "active", "amount=40", () => portal("mid-f", "cancel"), "canceled"], ["mid-g", "paused", "status='active', paused_at=NULL", () => portal("mid-g", "cancel"), "canceled"]]) {
-      await plan(k, from); if (k === "mid-f") subs.get(S(k)).items.data[0].price.unit_amount = 4000; const r = await under(k, set, press), now = await row(k), l = await logs(k), dis = await agree(k);
+      await plan(k, from); if (k === "mid-f") subs.get(S(k)).items.data[0].price.unit_amount = 4000; const r = await under(k, set, press); if (r.status === 200) await mailCame(k); const now = await row(k), l = await logs(k), dis = await agree(k);
       if (!r.met || r.status !== 200 || now.status !== at || l.length !== 1 || (await lines(k)).length !== 1 || mailTo(k).length !== 1 || dis.length) bad.push([k, r.met, r.status, r.body.message, now.status, l, dis, await lines(k), mailTo(k).map(m => m.subject)]);
     }
     ok("§4 a late-card email, a failed card or a message from Stripe is saved in the instant of a press: a stop still goes through, and so does a pause of a late gift, once", !bad.length, bad);
@@ -391,7 +394,7 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
   if (runs(8) && PC) {
     const does = { pause: s => { s.pause_collection = { behavior: "void", resumes_at: null }; }, cancel: s => { s.status = "canceled"; } };
     const late = async (k, at, act, set) => { await plan(k, at); Object.assign(how, set); const r = await portal(k, act); const second = await portal(k, act); Object.assign(how, { write: "ok", read: "ok", slow: 0 });
-      const held = (await row(k)).pending_change; does[act](subs.get(S(k))); await tellSub(k, act === "cancel" ? "deleted" : "updated"); await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); await wait(300);
+      const held = (await row(k)).pending_change; does[act](subs.get(S(k))); await tellSub(k, act === "cancel" ? "deleted" : "updated"); await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); await mailCame(k); await wait(300);
       const a = await agree(k), g = (await logs(k)).map(x => x.kind).join(), m = mailTo(k).length, t = await tasks(k);
       return r.status === 503 && second.status === 503 && /no need to press again/.test(r.body.message || "") && held && held.action !== "clean" && !a.length && g === (act === "cancel" ? "canceled_voluntary" : "paused") && m === 1 && !t.some(x => /card failed/.test(x)) ? null : { k, r, second, held, a, g, m, t }; };
     const bad = [];
