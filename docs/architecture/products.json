@@ -415,6 +415,7 @@
       "shared/contactDetails.js",
       "shared/countWords.js",
       "shared/customFieldShape.js",
+      "shared/doNotWords.js",
       "shared/dashboards.js",
       "shared/dateEntry.js",
       "shared/demoEin.js",
