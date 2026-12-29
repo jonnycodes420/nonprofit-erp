@@ -92,6 +92,9 @@ async function inWords({ tok, ORG, person, gift, download, pdfPages, docxText, d
   // ── a gift split between funds went to no one of them ──
   draftSentences();
   await q(`INSERT INTO fin_funds (id,org_id,name,public_name,restricted) VALUES ($1,$2,'4040 Ibex Two','The New Boat',true)`, [F.boat = `ff236_boat_${ORG}`, ORG]);
+  // Its parts are saved half a second late here, as on a busy machine: the draft waits for them.
+  await q(`CREATE OR REPLACE FUNCTION fix236_late() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_sleep(0.25); RETURN NEW; END $f$`);
+  await q(`CREATE OR REPLACE TRIGGER fix236_late BEFORE INSERT ON gift_fund_lines FOR EACH ROW WHEN (NEW.org_id = '${ORG}') EXECUTE FUNCTION fix236_late()`);
   const half = {};
   for (const [k, name, a, b] of [["boats", "Ida Split", "camp", "boat"], ["nameless", "Jo Split", "camp", "none"], ["alike", "Kay Split", "camp", "same"], ["general", "Lou Split", "gen", "none"]]) {
     const d = await person(`d236_s${k}`, name), id = await gift(tok, d, { amount: 500, date: day, fundLines: [{ fundId: F[a], amount: 300 }, { fundId: F[b], amount: 200 }] });
@@ -103,6 +106,7 @@ async function inWords({ tok, ORG, person, gift, download, pdfPages, docxText, d
     const m = (await api("POST", "/templates/thanks_first/preview", tok, { donorId: d, subject: "T", body: "To {{fund}}." })).body || {};
     half[k] = { fund: await see(typed), list: await see(list), draft: w.body, old, wait, mail: m.body, missing: (m.missing || []).join() };
   }
+  await q(`DROP TRIGGER fix236_late ON gift_fund_lines`); await q(`DROP FUNCTION fix236_late()`);
   for (const [k, why] of [["boats", "nothing to put in {{fund}}"], ["nameless", WHY], ["general", WHY]]) { const h = half[k];
     ok(`FIX-236 a gift split between two funds (${k}): a letter, a list, a draft new and saved, and an email name neither`, h.fund === why && /\$500\.00\n/.test(h.list) && [h.draft, h.old, h.wait].every(b => thanks(b).includes(`$500 on ${D}. `)) && h.missing === "fund"
       && !inside(JSON.stringify(h)) && !/Summer Camp|New Boat|needed most/.test(JSON.stringify(h)), h); }

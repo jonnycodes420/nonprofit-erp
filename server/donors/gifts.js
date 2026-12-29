@@ -258,7 +258,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   const written = await recordGift({
     orgId: req.user.orgId, donorId: req.params.id, giftId, amount: amt, date: giftDate,
     type: type || "cash", campaign: campaignName || "", campaignId: effectiveCampaignId || null,
-    notes: notes || "", fundId: fundLines ? fundLines[0].fundId : (fundId || null), paymentMethod: paymentMethodIn,
+    notes: notes || "", fundId: fundLines ? fundLines[0].fundId : (fundId || null), fundLines, paymentMethod: paymentMethodIn,
     pledgeId: pledgeRow ? pledgeRow.id : null, idempotencyKey: idemKey, conflict: "idempotency",
     eventId: giftEvent ? giftEvent.id : null,
     appealId: attr.appealId, givingPageId: attr.givingPageId, peerFundraiserId: attr.peerFundraiserId,
@@ -273,7 +273,6 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     const dupDonor = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
     return res.status(200).json({ gift: dupGift[0] || null, donor: dupDonor[0] || null, duplicate: true });
   }
-  if (fundLines) await GFL.writeLines(run, req.user.orgId, giftId, fundLines, actor(req));
   if (G.thanked === true) await require("./giftThankedBox").markThankedOnCreate(run, req.user.orgId, giftId, actor(req));   // THANKS-1: the box she ticked
   // PLEDGES-2: what was over the balance, as its own gift through the one gift path.
   let extraGift = null;
