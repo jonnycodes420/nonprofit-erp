@@ -105,7 +105,7 @@ function assemble({ people, gifts, refunded, households, today, combine = true }
 // One statement: who it is for, where it goes, its lines and its totals.
 function entryOf(group, hh, today) {
   const lines = [];
-  for (const p of group) for (const l of p.ST.lines) lines.push(hh ? { ...l, giver: p.d.name } : l);
+  for (const p of group) for (const l of p.ST.lines) lines.push(hh ? { ...l, giver: p.d.name, giverId: p.d.id } : l);
   const last = lines.reduce((m, l) => (day(l.date) > m ? day(l.date) : m), "");
   const to = group.find(p => !p.d.died && emailOf(p.d));
   const post = group.find(p => canMail(p.d));
@@ -158,11 +158,12 @@ async function planYear(query, orgId, year, { today, filter = null } = {}) {
   const ids = [...new Set(gifts.map(g => g.donor_id).filter(Boolean))];
   const people = ids.length ? await query(`SELECT ${PERSON_COLS} FROM donors d WHERE d.org_id = ? AND d.id = ANY(?::text[])`, [orgId, ids]) : [];
   const refunded = await refundParents(query, orgId, year, gifts);
-  const { entries: all, leftOut } = assemble({ people, gifts, refunded, households: await householdsOf(query, orgId, people), today });
+  const households = await householdsOf(query, orgId, people);
+  const { entries: all, leftOut } = assemble({ people, gifts, refunded, households, today });
   const entries = chosen(all, filter, await filterIds(query, orgId, filter));
   // YEAREND-2: someone erased who is in Trash too is in no list and no total, as everyone in Trash is. `leftOutAll` still
   // has them, so a run knows why a paper of theirs stands.
-  return { year, gifts, people, all, entries, leftOut: leftOut.filter(x => !x.trashed), leftOutAll: leftOut, notChosen: all.length - entries.length };
+  return { year, gifts, people, refunded, households, all, entries, leftOut: leftOut.filter(x => !x.trashed), leftOutAll: leftOut, notChosen: all.length - entries.length };
 }
 
 // Asked for by hand, for a family: someone who has died is on it, and it is never addressed to them by email.
@@ -177,10 +178,14 @@ async function planPerson(query, orgId, donorId, year, { today } = {}) {
   if (block && block !== "deceased") return { reason: block, sentence: REASONS[block], person: d };
   const gifts = await yearGifts(query, orgId, year, [donorId]);
   if (!gifts.length) return { reason: "no_gifts", sentence: `No gifts found for ${year}.`, person: d };
-  const refunded = await refundParents(query, orgId, year, gifts);
+  return personEntry(d, { gifts, refunded: await refundParents(query, orgId, year, gifts), today });
+}
+// The same from rows already read (statementOutOfDate.js asks it of a whole year's papers): `gifts` are this person's.
+function personEntry(d, { gifts, refunded, today }) {
   const r = assemble({ people: [byHand(d)], gifts, refunded, households: new Map(), today, combine: false });
   if (r.entries.length) return { entry: r.entries[0], person: d };
-  return { reason: r.leftOut[0].reason, sentence: REASONS[r.leftOut[0].reason], person: d };
+  const reason = r.leftOut.length ? r.leftOut[0].reason : "no_gifts";
+  return { reason, sentence: REASONS[reason], person: d };
 }
 
 // One household's statement for a year. Members erased, in Trash or with nothing to state are not on it.
@@ -190,9 +195,12 @@ async function planHousehold(query, orgId, householdId, year, { today, asked = f
   const [hh] = await query("SELECT id, name, primary_donor_id FROM households WHERE id = ? AND org_id = ?", [householdId, orgId]);
   if (!hh) return { reason: "not_found", sentence: "That household is not on file." };
   const found = await query(`SELECT ${PERSON_COLS} FROM donors d WHERE d.org_id = ? AND d.household_id = ?`, [orgId, householdId]);
+  const gifts = found.length ? await yearGifts(query, orgId, year, found.map(p => p.id)) : [];
+  return householdEntry(hh, { found, gifts, refunded: await refundParents(query, orgId, year, gifts), today, asked, year });
+}
+// The same from rows already read: `found` are its members, `gifts` theirs.
+function householdEntry(hh, { found, gifts, refunded, today, asked = false, year }) {
   const people = asked ? found.map(byHand) : found;
-  const gifts = people.length ? await yearGifts(query, orgId, year, people.map(p => p.id)) : [];
-  const refunded = await refundParents(query, orgId, year, gifts);
   const r = assemble({ people, gifts, refunded, households: new Map([[hh.id, hh]]), today });
   const bare = asked && r.leftOut.find(x => x.reason === "no_description");   // asked for by hand: nobody is dropped from it in silence
   if (bare) return { reason: bare.reason, sentence: `${bare.name}: ${REASONS.no_description}`, household: hh };
@@ -212,4 +220,4 @@ const defaultYear = today => { const y = Number(String(today).slice(0, 4)), m = 
 // The readiness card's season: December 1 to January 31.
 const inSeason = today => ["12", "01"].includes(String(today).slice(5, 7));
 
-module.exports = { planYear, planPerson, planHousehold, assemble, yearGifts, refundParents, REASONS, defaultYear, inSeason, emailOf };
+module.exports = { PERSON_COLS, planYear, planPerson, planHousehold, personEntry, householdEntry, assemble, yearGifts, refundParents, REASONS, defaultYear, inSeason, emailOf };

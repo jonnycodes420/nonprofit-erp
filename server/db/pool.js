@@ -30,7 +30,7 @@ const pools = require("../shared/pools");
 const { POOL_MAX, SET_POOL_MAX, APP_NAME, isPoolFull, setPool, querySetwise } = pools;
 // SPLIT-2 end
 // SPLIT-2 db.js piece 9
-const pool = new Pool({
+const pool = require("../shared/connectionLost").survive(new Pool({
   Client: CHANGE_ACTOR.marked(Client),   // FIX-71
   // Default keeps prod behavior (Supabase requires SSL). DB_SSL=disable turns it
   // off for a plain, non-SSL Postgres — the stock image CI uses (BUILD-38 Part 2).
@@ -54,7 +54,7 @@ const pool = new Pool({
   // 20-user load run. Raise it per process with DB_POOL_MAX only as far as the
   // database's own connection limit allows across every replica and the worker.
   max: POOL_MAX,
-});
+}), "main pool");
 const poolQuery = pool.query.bind(pool);
 pool.query = (q, ...rest) => poolQuery(CHANGE_ACTOR.query(q), ...rest);   // FIX-71: marked before it can wait for a connection
 // SPLIT-2 end

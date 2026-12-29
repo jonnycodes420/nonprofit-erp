@@ -16,6 +16,7 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { newPeople } = require("../server/core/newPerson");   // FIX-98: the one place that adds a person
 
 const routers = { r0: express.Router() };
 const ROW_CAP = 50000;
@@ -186,14 +187,13 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
   };
   const before = await spread();
 
-  const ixWritten = [], attachments = [];
-  let tasksCreated = 0, completedAsHistory = 0, relationships = 0;
+  const attachments = [];
+  let linesWritten = 0, tasksCreated = 0, completedAsHistory = 0, relationships = 0;
   await withTransaction(async txc => {
     await require("../server/core/importPeople").mark((s, p) => runTx(txc, s, p), runId);   // FIX-95: what it changes on people already here is kept for its Undo
     for (const c of created.values()) {
-      await runTx(txc, `INSERT INTO donors (id,org_id,name,email,status,tags,notes,external_donor_id,created_import_id,created_by,created_by_name)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-        [c.id, orgId, c.name, c.email, "new", "[]", "", c.externalId, runId, actorId, actorName]);
+      await newPeople((s, p) => runTx(txc, s, p), { orgId, who: { id: actorId, name: actorName }, door: "history_import", people: [{
+        id: c.id, name: c.name, email: c.email, status: "new", tags: "[]", notes: "", external_donor_id: c.externalId, created_import_id: runId }] });
     }
     const ixRows = [], taskRows = [];
     for (const it of write) {
@@ -212,20 +212,19 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
       ixRows.push([id, orgId, it.match.donorId, type, note, it.date, actorId, it.author, runId,
         JSON.stringify({ source: "history-import", kind: isVisit ? "visit" : it.kind, originalType: it.typeWord, author: it.author,
                          attachment: it.attachment, dayFirst: it.dayFirst || undefined, wasHtml: it.wasHtml || undefined, line: it.line })]);
-      ixWritten.push(id);
       if (it.attachment) attachments.push({ line: it.line, interactionId: id, fileName: it.attachment, donorId: it.match.donorId });
     }
+    // FIX-138: what this run saved is what the database says it wrote, never the number it meant to write
     for (let i = 0; i < ixRows.length; i += CHUNK) {
       const batch = ixRows.slice(i, i + CHUNK);
-      await runTx(txc, `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,import_id,metadata)
-                        VALUES ${batch.map(() => "(?,?,?,?,?,?,?,?,?,?::jsonb)").join(",")}`, batch.flat());
+      linesWritten += (await runTx(txc, `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,import_id,metadata)
+                        VALUES ${batch.map(() => "(?,?,?,?,?,?,?,?,?,?::jsonb)").join(",")}`, batch.flat())).changes;
     }
     for (let i = 0; i < taskRows.length; i += CHUNK) {
       const batch = taskRows.slice(i, i + CHUNK);
-      await runTx(txc, `INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,assigned_to,assigned_to_name,created_by,created_by_name,import_id,notes,updated_at)
-                        VALUES ${batch.map(() => "(?,?,?,?,?,?,0,?,?,?,?,?,?,?,NOW())").join(",")}`, batch.flat());
+      tasksCreated += (await runTx(txc, `INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,assigned_to,assigned_to_name,created_by,created_by_name,import_id,notes,updated_at)
+                        VALUES ${batch.map(() => "(?,?,?,?,?,?,0,?,?,?,?,?,?,?,NOW())").join(",")}`, batch.flat())).changes;
     }
-    tasksCreated = taskRows.length;
     // Relationships the file names, where the other person is one Steward can
     // find by name without guessing.
     for (const it of write) {
@@ -266,18 +265,19 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
   const after = await spread();
   const counts = Hm.countPlan(items);
   counts.openTasksOverdue = items.filter(it => !it.refused && it.kind === "task" && it.taskOpen && it.due && it.due < today).length;
-  const summary = { preset: Hm.detectPreset(headers).key, counts, written: { interactions: ixWritten.length, tasks: tasksCreated,
+  const asideRows = items.length - write.length;   // each row once: one that can't be read and matches nobody is one row
+  const summary = { asideRows, preset: Hm.detectPreset(headers).key, counts, written: { interactions: linesWritten, tasks: tasksCreated,
     completedAsHistory, relationships, peopleCreated: created.size, flagsSet: flagsSet.length },
     flagsSet, engagement: { before, after } };
   await run(
     `INSERT INTO imports (id,org_id,name,source_filename,shape,started_at,committed_at,rows_in,donors_created,rows_set_aside,
                           actor_user_id,actor_user_name,summary_json)
      VALUES (?,?,?,?,'history',NOW(),NOW(),?,?,?,?,?,?::jsonb)`,
-    [runId, orgId, "Notes and history", fileName, rows.length, created.size, counts.refused + counts.ambiguous + counts.unmatched - [...create].length,
+    [runId, orgId, "Notes and history", fileName, rows.length, created.size, asideRows,
      actorId, actorName, JSON.stringify(summary)]);
   await require("../server/imports/importAudit").importCommitted(req, orgId, runId);   // FIX-77 item 6
   res.json({ ok: true, importId: runId, ...summary.written, attachments, engagement: summary.engagement, counts,
-    sentence: `Brought in ${ixWritten.length.toLocaleString()} history ${ixWritten.length === 1 ? "line" : "lines"} and ${tasksCreated} open ${tasksCreated === 1 ? "task" : "tasks"} for ${touched.length.toLocaleString()} ${touched.length === 1 ? "person" : "people"}.`
+    sentence: `Brought in ${linesWritten.toLocaleString()} history ${linesWritten === 1 ? "line" : "lines"} and ${tasksCreated} open ${tasksCreated === 1 ? "task" : "tasks"} for ${touched.length.toLocaleString()} ${touched.length === 1 ? "person" : "people"}.`
       + (flagsSet.length ? ` ${flagsSet.length} ${flagsSet.length === 1 ? "preference" : "preferences"} set, as you confirmed.` : "")
       + " Undo takes all of it back in one step." });
 }));

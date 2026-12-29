@@ -12,6 +12,7 @@
 //     say (the gift form's Thanked box un-ticked: giftThankedBox.js).
 // The audit middleware writes the row; this names the gift on it. Steward sends nothing.
 "use strict";
+const SIG = require("../core/signals");
 const { THANKED_BOX_SET, thankedBoxArgs } = require("../donors/giftThankedBox");
 
 function makeNotThanked({ query, run, unsend }) {
@@ -26,12 +27,15 @@ function makeNotThanked({ query, run, unsend }) {
     // as the Done's own Undo brings it back (thanks/doneUndo.js): the task opens again, not only the draft.
     const back = req ? await require("../thanks/doneUndo").reopenDones({ query }, req, drafts.filter(d => !d.sent_at && d.retired_reason).map(d => d.id))
       : { reopened: 0, kept: [] };
-    for (const d of drafts) {
-      if (d.sent_at) await unsend(orgId, d.id, { anyAge: true, who });
-      else await run("UPDATE thank_you_drafts SET skipped_at=NULL, skipped_by=NULL, skipped_by_name=NULL, retired_reason=NULL WHERE id=? AND org_id=? AND sent_at IS NULL", [d.id, orgId]);
-    }
-    await run(`UPDATE gifts SET ${THANKED_BOX_SET} WHERE id=? AND org_id=?`, [...thankedBoxArgs(false, who), giftId, orgId]);
-    await require("../donors/giftSignals").unthanked(orgId, giftId, who);   // FIX-70: the task and step its thanks closed
+    // FIX-209: the drafts, the gift's own mark and what its thanks closed go back together, or none of them does.
+    await SIG.together(async () => {
+      for (const d of drafts) {
+        if (d.sent_at) await unsend(orgId, d.id, { anyAge: true, who });
+        else await run("UPDATE thank_you_drafts SET skipped_at=NULL, skipped_by=NULL, skipped_by_name=NULL, retired_reason=NULL WHERE id=? AND org_id=? AND sent_at IS NULL", [d.id, orgId]);
+      }
+      await run(`UPDATE gifts SET ${THANKED_BOX_SET} WHERE id=? AND org_id=?`, [...thankedBoxArgs(false, who), giftId, orgId]);
+      await require("../donors/giftSignals").unthanked(orgId, giftId, who);   // FIX-70: the task and step its thanks closed
+    });
     return { status: 200, body: { ok: true, giftId, draftsBack: drafts.length, donorId: g.donor_id,
       reopened: back.reopened,
       sentence: (drafts.length ? `Marked not thanked. Its thank-you is waiting again${back.reopened ? ", and its task is open again" : ""}.` : "Marked not thanked.")

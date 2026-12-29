@@ -13,6 +13,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
 const SENDS_OFF = require("./sendsOff");   // SENDS-1: Off means nothing goes out
+const { beingUndone } = require("./journeys").ADD_SQL;   // FIX-206: an add somebody pressed Undo on sends nothing
 const JP = require("../shared/journeyPaused");   // FLOWS-19 item 3: a paused journey never acts
 
 const routers = {
@@ -94,7 +95,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
   const out = { sent: 0, skipped: 0, held: 0, waited: 0, failed: 0, capped: 0 };
   const due = await query(
     `SELECT js.*, o.auto_send_paused_at, o.timezone_confirmed_at FROM journey_sends js JOIN orgs o ON o.id = js.org_id
-      WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
+      WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 AND NOT ${beingUndone("js.plan_id")} ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
       ORDER BY js.send_on, js.created_at, js.id LIMIT ${Number(limit) | 0}`, orgId ? [orgId] : []);
   const byOrg = new Map();
   for (const r of due) { if (!byOrg.has(r.org_id)) byOrg.set(r.org_id, []); byOrg.get(r.org_id).push(r); }
@@ -165,7 +166,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           continue;
         }
         // THE CLAIM, before the provider. A second tick finds it taken.
-        const claim = await run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed')`, [send.id]);
+        const claim = await run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed') AND NOT ${beingUndone("journey_sends.plan_id")}`, [send.id]);
         if (!claim || !claim.changes) continue;
         const words = await emailCompose.templateTextFor(oid, t, donor);
         const r = await sendStaffWrittenEmail(oid, donor, words.subject || step.label, words.body, "sequence");
@@ -302,15 +303,13 @@ async function sendingNext(orgId, templateId = null) {
   // The next morning anything goes: tomorrow, or the first later weekday a
   // waiting send is due on (a step due Friday shows as "on Friday").
   const soonest = nextAutoSendDay(today, null);
-  const [m] = await query(`SELECT MIN(send_on) AS d FROM journey_sends WHERE org_id=? AND status='scheduled' ${templateId ? "AND template_id = ?" : ""}`,
-    templateId ? [orgId, templateId] : [orgId]);
-  const day = m && m.d && String(m.d) > soonest ? String(m.d) : soonest;
-  const rows = await query(
-    `SELECT js.id, js.donor_id, js.seq, js.send_on, js.template_id, d.name, t.name AS journey_name, et.subject AS subject
+  const rows = await query(   // FIX-169: nobody in the Trash, in the list or in the day it is read for
+    `SELECT * FROM (SELECT js.id, js.donor_id, js.seq, js.send_on, js.template_id, d.name, t.name AS journey_name, et.subject AS subject, MIN(js.send_on) OVER () AS first_on
        FROM journey_sends js JOIN donors d ON d.id = js.donor_id JOIN cultivation_templates t ON t.id = js.template_id
        LEFT JOIN email_templates et ON et.id = js.email_template_id
-      WHERE js.org_id=? AND js.status='scheduled' AND js.send_on <= ? ${templateId ? "AND js.template_id = ?" : ""}
-      ORDER BY d.name`, templateId ? [orgId, day, templateId] : [orgId, day]);
+      WHERE js.org_id=? AND d.deleted_at IS NULL AND js.status='scheduled' ${templateId ? "AND js.template_id = ?" : ""}) w
+      WHERE w.send_on <= GREATEST(w.first_on, ?::text) ORDER BY w.name`, templateId ? [orgId, templateId, soonest] : [orgId, soonest]);
+  const day = rows.length && String(rows[0].first_on) > soonest ? String(rows[0].first_on) : soonest;
   const [org] = await query(`SELECT auto_send_paused_at, auto_send_paused_by_name, org_kind FROM orgs WHERE id=?`, [orgId]);
   return { day, when: dayWordsAuto(day, today), time: "9 AM", paused: !!(org && org.auto_send_paused_at), pausedByName: org && org.auto_send_paused_by_name,
     demo: require("../mail/mailPolicy").isDemoOrg(org || {}),
@@ -337,10 +336,11 @@ app.post("/journey-sends/:id/skip", requireAuth, checkWriteAccess, wrap(async (r
 app.post("/journeys/:id/sending-tomorrow/skip-all", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   if (!(await journeyRow(req.user.orgId, req.params.id))) return res.status(404).json({ error: "Journey not found" });
   const list = await sendingNext(req.user.orgId, req.params.id);
+  // FIX-169: somebody in the Trash isn't on the list or in the count, but theirs is skipped too, so Restore doesn't let it go.
+  const shown = new Set(list.sends.map(s => s.id)), by = await staffName(req);
   let n = 0;
-  for (const s of list.sends) {
-    const [row] = await query(`SELECT * FROM journey_sends WHERE id=? AND org_id=?`, [s.id, req.user.orgId]);
-    if (row && await skipAutoSend(req.user.orgId, row, "skipped_by_person", await staffName(req))) n++;
+  for (const row of await query(`SELECT * FROM journey_sends WHERE org_id=? AND template_id=? AND status='scheduled' AND send_on <= ?`, [req.user.orgId, req.params.id, list.day])) {
+    if (await skipAutoSend(req.user.orgId, row, "skipped_by_person", by) && shown.has(row.id)) n++;
   }
   if (req.audit) req.audit.summary(`Skipped all ${n} automatic emails waiting to send`, { count: n });
   res.json({ ok: true, skipped: n, sentence: `Skipped ${n}. None of them will send.` });

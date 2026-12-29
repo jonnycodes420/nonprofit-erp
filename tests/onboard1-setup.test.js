@@ -55,7 +55,7 @@ globalThis.fetch = (url, opts) => { OUTBOUND.push(String(url && url.url || url))
 require("../server/shared/safeFetch").observers.add(r => OUTBOUND.push(r.url));
 
 const { ok, summary, login, api, q, closeDb, waitFor, importWorkSettled, untilReady } = require("./helpers");
-const { testNow } = require("./clock");
+const { testNow, civilYear } = require("./clock");
 const FX = path.join(__dirname, "fixtures", "onboard1");
 const ORG = "org_onb1", SLUG = "onb1-test", ADMIN = "onb1-admin@example.org", USER = "u_onb1";
 const EIN = "61-1234567";
@@ -118,7 +118,9 @@ const n = async (sql) => Number((await q(sql, [ORG]))[0].n);
   // counts nothing itself. Start imports nothing.
   console.log("\n§1 a plan first, and nothing written");
   const R0 = await import("../shared/sheetRead.js");
-  const texts = Object.fromEntries(["salesforce-contacts.csv", "salesforce-donations.csv"].map(f => [f, fs.readFileSync(path.join(FX, f), "utf8")]));
+  // The file's last gifts are from 2025. Its years move along so they stay last year's: the five to call gave last year.
+  const aged = t => t.replace(/(,\d{1,2}\/\d{1,2}\/)(20\d\d)(?=,)/g, (_, md, y) => md + (Number(y) + civilYear() - 2026));
+  const texts = Object.fromEntries(["salesforce-contacts.csv", "salesforce-donations.csv"].map(f => [f, aged(fs.readFileSync(path.join(FX, f), "utf8"))]));
   const files = Object.entries(texts).map(([name, text]) => ({ name, text }));
   const made = await api("POST", "/setup/runs", tok, { files, siteUrl: `http://localhost:${SITE}/`, tools: ["stripe", "checks"] });
   const R = made.body || {};

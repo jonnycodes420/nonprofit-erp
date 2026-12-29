@@ -234,7 +234,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   address out rather than print "[org address]", and reports it missing.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
-- **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. `statusFor` in
+- **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
+  admin who presses Schedule on one that waits for approval has said yes to it (FIX-134); anybody else's save leaves
+  it waiting, and so does a test. `statusFor` in
   `server/outreach/campaignYes.js` is the one place that answers `scheduled`; no route sets it on its own.
   A yes covers the words, who it goes to and when: anyone else's change to one of them sends it back to
   `awaiting_approval`, which the scheduler never picks up, with everything kept. A save that changes nothing, or
@@ -271,6 +273,21 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **Decide every donor-facing send through `donorMailDecision(kind, email, orgId)`, and add a new kind to
   `DONOR_MAIL_POLICY` before it can send.** An unclassified kind fails closed; `getSuppressionReason` may be
   called only from there (source-scan pinned in `tests/mail-suppression.test.js`). (BUILD-58)
+- **Mail is decided by the person, not only the address (FIX-169).** Always pass `donorId`. The marks are read by address among people
+  on file, so somebody in the Trash has none there. In the Trash is `in_trash`, nobody found is `nobody_found`, and merged since is the
+  kept person's answer (`heldWho`). The lookup is never caught: if it can't be read, nothing goes. `donorMailDecisions` (a whole list)
+  doesn't look, so give it only people read with `deleted_at IS NULL`.
+- **What still reaches somebody in the Trash, by itself:** a receipt for a payment just taken, the notice that their own monthly gift
+  changed, and a sign-in link they asked for (`GOES_FROM_TRASH`). A person pressing Send on a receipt is refused. (FIX-169)
+- **A refusal for the Trash changes nothing that is waiting (FIX-169).** The draft, the held email, the pledge's next reminder and the failed-card
+  count stay as they are, and are there again after Restore. A job passes over them in its query, because a refusal moves a count on.
+  Lists of waiting email leave them out; a send list names them under who won't get it. The one thing that ends is a sequence: the
+  place is closed as `removed` in both jobs, and Restore doesn't start it again.
+- **A sender with a person says who, `_stewardDonorId`.** Without it the send gate puts a held email down to somebody found at the address,
+  and for two people who share one that can be the wrong one. The held row's payload keeps the id, so a row without it is known to be a
+  guess: somebody else on file at that address is enough for it to go, by their own marks. Receipts, year-end statements and pledge reminders
+  always said whose they were, so they never use the guess. A new sender passes the donor id (`sendDonorLifecycleEmail`, last argument). (FIX-169)
+- **Failed-card emails keep the days between them,** however late one goes (`dueAfter`). (FIX-169)
 - **Transactional mail ignores the marketing opt-out but never deliverability.** Receipts, year-end,
   dunning, recovered thank-you, recurring changes and card-expiring skip `email_suppressions` opt-outs and
   still honour bounced/complained, `email_unreachable` and `deceased`. (BUILD-58, BUILD-94)
@@ -426,6 +443,18 @@ the morning email unless the person turned on its own reminder, so no step goes 
   `mailbox_sync_runs` row, ok or not, with the one plain sentence of what went wrong. The health panel, the Home
   banner, `/health.mailboxSync` and the prod smoke read only those rows. A provider that refuses every request is a
   failed read, never "nothing new". Outlook is asked twice: the inbox by sender, Sent Items by recipient.
+- **A mailbox is read only while its owner is on the team (FIX-186).** `server/core/mailboxDoors.js` holds the one
+  test (`ON_TEAM`: an account not removed, at home in that organization or a member of it) and is what every caller asks;
+  `server/mail/mailboxAccess.js` does every closing and registers itself there.
+  Removing somebody closes theirs at once; every background read asks first and closes instead when the owner has gone;
+  the five-minute fan-out closes paused and refused ones too. New background work on a mailbox calls `closeLeft` before
+  it starts, then `watch`: `still()` before each request to the provider, `still(true)` before each thing it files or
+  writes on their calendar. It throws, so nothing after it runs, and `leftWhile` keeps that from being recorded as a
+  failed read. A refreshed token is saved through `keepToken`. An admin still can't see,
+  pause or disconnect a colleague's mailbox.
+- **An archived organization's mailboxes sleep (FIX-195).** Nothing is read and nothing is closed: Restore carries on from the same
+  place. Every door asks `mayRead` (on the team, active, organization not archived), not `closeLeft` alone, and `stillOpen` asks it
+  again during the work. A route a person presses calls `refuseAsleep`, which says why. The notices are forgotten, never renewed.
 - **A Gmail read asks as many addresses per search as Gmail runs (SCALE-2).** `mailboxFetch.js`: one `{}` group
   per search up to `GMAIL_QUERY_MAX` encoded characters (6,000); a search Gmail refuses as too long (400, 413,
   414) is split and every later search shrinks to three quarters of it, so no address is ever dropped. Kept in
@@ -456,8 +485,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **A journey on a date every year, and many people at once (DATES-1, 3 Nov 2026).** `yearly_date` starts on its
   month and day in the org's own date (Feb 29 on the 28th), for its audience, once a year (`yearly:<year>`), through
   `maybeStartJourney`; skips are kept in `journey_start_skips`. The Donors list's "Add to a journey" uses the same
-  path per person (by hand), inline to 2,000 and a `journeyBatch` job above; one Undo per batch for 30 days stops
-  what it started and keeps steps already done. Neither sends anything.
+  path per person (by hand); one Undo per batch for 30 days stops what it started and keeps steps already done. Neither
+  sends anything. How an add is carried through a stop: FIX-206 in `agent-and-ai.md`.
 
 ## Gotchas
 - **The Resend SDK silently drops `reply_to`.** Pass `replyTo`. (BUILD-88c)
@@ -493,9 +522,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 `mailBlock.js` holds addresses Steward must never email, from any org, for any reason: **`hello@pilot-equine.example`**. It is checked at **the Resend client proxy** in server.js (every send in that file passes through it, including ones written later; a blocked send returns a provider-style error, is logged to `email_log` as `blocked`, and never reaches Resend), in **`donorMailDecision`** (first, above the org switch), in **`opsAlert`** (the one raw-client send) and in **routes/migc.js** (its own client). `tests/mail-block.test.js` (19) plants an invite and a donor receipt to the address, asserts nothing reaches the sink while a control invite does, and pins the entry by name; it is proven able to fail with the proxy check planted off, and its receipt leg proves the donor gate independently. **Remove an address only on Jonathan's word, and in both files.**
 
 ## Gmail integration
+**Steward reads a connected mailbox and never sends from one.** Sending was taken out on 30 Sep 2026: the `gmail.send`
+scope, the `POST /gmail/send` route and the "Send Email" button that called it are gone, and the tokens moved out of the
+plain-text table into `mailbox_connections`, sealed. Why, and the rules that replaced it: `docs/history/INT-4.md`. The
+privacy policy says so in section 6 (FIX-177), so bringing sending back changes that page and Google's review. Write
+"does not send", never "can't": an account connected before that day may still hold the old permission at Google.
 
 ### Tables
-- `gmail_connections` — id, org_id, user_id (UNIQUE), email, access_token, refresh_token, token_expiry, last_synced_at, history_id, status (`active`|`disconnected`)
+- `mailbox_connections` — one row per person and provider (Google, Microsoft), tokens in `credentials_sealed`. The old `gmail_connections` table keeps its rows with the token columns emptied (`server/db/ddl/part1.js`)
 - `interactions.metadata JSONB` — added column; Gmail interactions store `{ gmail_message_id, from, to, subject, direction: 'inbound'|'outbound' }`
 - `gmail_sync_exclusions` — id, org_id, gmail_message_id, created_at, UNIQUE(org_id, gmail_message_id). Written by `DELETE /interactions/:id` when the deleted row was Gmail-synced; checked by `syncGmail` (loaded into a Set per org at sync start, before the per-message dedup query) so a staff-deleted email interaction never resyncs — without it, deletion would only last until the next 15-min pass
 
@@ -510,8 +544,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - Token refresh: `oauth2Client.on('tokens')` persists new tokens; a dead connection is detected two ways, both set `status='disconnected'`: a genuine 401 from the Gmail API, OR `invalid_grant` (message === "invalid_grant", HTTP 400 — thrown by google-auth-library when the refresh token itself has been revoked/expired at the token-refresh step, *before* any Gmail API call happens). `invalid_grant` is NOT a 401 and was previously falling through uncaught, retrying forever every 15 min — both are now caught in the same `catch` in `syncGmail`'s `gmail.users.messages.list` call
 - Interaction note format: `"Subject: X\n\nsnippet"` — parsed by TouchpointTimeline into subject + snippet display
 
-### Send route
-- `POST /gmail/send` (requireAuth) — body: `{donorId, to, subject, body}`. Builds RFC 2822 message, sends via gmail.users.messages.send, retries once on 401. Logs `type='email'` interaction with `direction:'outbound'` in metadata.
+### The thread route
 - `GET /gmail/thread/:donorId` (requireAuth) — returns last 20 email interactions for AI context. Response: `[{id, date, created_at, subject, snippet, direction, note}]`
 
 ### Env vars required
@@ -526,7 +559,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - Settings Integrations section calls `POST /gmail/auth-url` then redirects; reads `?gmailConnected` on return
 - `TouchpointTimeline` (its own file) parses email note format and shows direction badge (Received=green, Sent=blue), ✉ icon, "via Gmail" label when `metadata.gmail_message_id` exists
 - Dashboard activity feed shows "Email — [subject]" for Gmail-synced messages
-- `DonorProfile` (Donors.jsx): fetches `GET /gmail/status` on mount; "✉ Send Email" button opens inline compose panel. `draftWithAI` fetches thread + streams AI; `sendEmail` replaces {{tokens}} and calls `POST /gmail/send`.
+- `DonorProfile` has no send button for a mailbox: an email is written in her own mail program, and the sync logs it.
 - `getAI` in Donors component: fetches thread for "email"/"outreach" types and prepends to prompt
 - `adaptData` in api.js includes `metadata` in interactions so direction badges render from DB data
 
@@ -614,6 +647,18 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   409 `audience_changed` with the new one, before anything is claimed. A call without `expect` works as before.
 - **Schedule asks before it saves,** so Cancel changes nothing. Approve has no such box yet (FIX-134).
 
+## Which version of an email a save started from (FIX-164)
+- **A save names the version it started from, and a newer one is never written over.** `PUT /campaigns/:id` and the editor's Send carry
+  `version`; it is compared under the row's own lock, and a different one writes nothing and answers 409 `changed_elsewhere`.
+  Saving what is saved already is a success. No button saves over the newer one, on purpose.
+- **A version is `versionOf` in `server/outreach/campaignVersion.js` and nothing else.** Never `updated_at`: a goal or a date moves it.
+  Approve (FIX-134) and anything else that must know an email changed uses this one.
+- **A new way to save or open a campaign carries the version.** Every answer that can open the editor has it (read one, create, save,
+  from-template, take-template). One without it leaves the first save unprotected. A list never makes one for each row.
+- **In the editor every save goes through `useCampaignSave`.** Null means she was told, so nothing after it happens: no test, no
+  schedule, no approval, no send. An email opens by reading it again, never from the row a list is holding.
+- **Who saved it comes from the audit trail,** the name from `users`. When the trail can't account for the last change, it is Somebody.
+
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.
 
@@ -632,6 +677,10 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   an unsubscribe each stop them, before anything is saved, with a sentence that names the person (`askRefusal`), and again
   when one that was held is let go. When the mark is a housemate's at the same address, the sentence says "someone at".
 - An email a person writes themselves to one person is never stopped by the do not ask mark.
+- **Mailchimp and Constant Contact carry the mark as a tag**, "Do not ask for money" (`server/finance/emailNoAsk.js`). The night puts it
+  on, only for people already there. It comes off only when somebody on file is at the address and nobody there is marked, and only where
+  Steward put it. Whose an address is, an old or second one included,
+  comes from `whoseAddress.js`. `email_tool_tags.for_mark` tells this tag from a group of hers with the same words.
 - **Steward's own drafts** ask `server/shared/draftAsks.js`: before Atlas writes one, for each name in a plan, and at Send.
 - **Held email is decided by the person, not the address** (`server/shared/heldGiftAsk.js`): campaigns, journeys, sequences and
   the two kinds above. A merge is followed, marks are read at their address today and at the one on the email, and nothing goes

@@ -59,8 +59,8 @@ async function buildTruth5Org(run = require("crypto").randomBytes(4).toString("h
   // "Last December": the December before this calendar year.
   const dec = n => `${y - 1}-12-${String(n).padStart(2, "0")}`;
   ids.december = { from: `${y - 1}-12-01`, to: `${y - 1}-12-31` };
-  // This calendar year, after 1 Jan and before today.
-  const thisYear = `${y}-03-14` < today ? `${y}-03-14` : day(today, -1);
+  // This calendar year, before today (on January 1, today: the day before is last December's).
+  const thisYear = `${y}-03-14` < today ? `${y}-03-14` : today > `${y}-01-01` ? day(today, -1) : today;
 
   // ── W-1109-Atlas-01: who gave last December but not this year ─────────────
   const sterling = await person("sterling", "Sterling Nakamura");

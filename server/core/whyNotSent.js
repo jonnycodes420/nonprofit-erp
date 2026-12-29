@@ -42,6 +42,8 @@ function classifyProviderError(err) {
 const OFF = new Set(["org_emails_disabled", "staff_mail_off", "not_onboarded"]);   // off, and Settings is where that is read
 const PERSON = {
   no_email: "They have no email address on file.",
+  in_trash: "They are in the Trash. Bring them back first if you want to write to them.",   // FIX-169
+  nobody_found: "Steward can't find this person any more.",
   deceased: "They are marked deceased.",
   do_not_contact: "They are marked do not contact.",
   unsubscribed: "They unsubscribed from your email.",
@@ -77,4 +79,6 @@ function notSentSentence(what, about) {
   return `${w.why} ${what} was not sent.${w.again ? " Try again in a minute." : ""}`;
 }
 
-module.exports = { whyNotSent, notSentSentence, reasonOf, REASON_SENTENCE, classifyProviderError };
+const IN_TRASH = "They are in the Trash.";   // FIX-169: beside a name, on a list of who won't get it
+
+module.exports = { IN_TRASH, whyNotSent, notSentSentence, reasonOf, REASON_SENTENCE, classifyProviderError };

@@ -132,6 +132,9 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **FIX-166: a check of an organization's journeys takes its turn, and its lock in the turn.** `journeyTurn(orgId, fn)` in
   `server/outreach/journeyTurn.js` does both; never one inside another. The lock is tried, never waited for there: a check
   that can't have it gives its place back and takes a turn again. The number is worked out from the pool.
+- **FIX-234: a time limit set for one piece of work is put back by the function that set it**, however the work ends: `RESET lock_timeout`
+  in a `finally`, and `requestLimits.putLimitBack(client)` for `statement_timeout`, never `RESET statement_timeout` (that means no limit,
+  while the request's own is believed to be there). `tests/gift-summary.test.js` §limits scans for it.
 - **FIX-166: long work a request waits for, but could finish without, runs outside it** (`requestLimits.outside`), or the
   request's three-second limit stops it half way. Say what it writes first (`alsoWrites`), so her screens still re-read.
 - **SCALE-6 (2026-11-20): every write in `client/src` announces what it changed.**
@@ -219,6 +222,9 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **What the API does and what /developers says change in the same PR** (FIX-122). The page draws from `shared/apiDocs.js`;
   `tests/fix122-api-docs.test.js` compares it with the `/api/v1` routes and runs every printed example. The limits both use
   are `shared/apiScopes.js` and `shared/apiLimits.json`.
+- **Another tool hears about a gift from the `gift.recorded` handler, never from the door that wrote it** (FIX-109,
+  `server/connections/webhooksOut.js`). A waiting message holds no name and no email; the gift, the person and the key are read again as it is sent. A paused address
+  goes on collecting. Which gifts are told is `giftFacts.js` `fires`; don't write a second rule.
 - **Keep the read-only API as two doors with two locks.** `requireApiKey` guards `/api/v1/*`
   only, and `requireAuth` never accepts a key. The org comes from the key's stored row, never from
   a header or query. A revoked key answers the same 401 as an unknown one. (BUILD-98 switch)
@@ -286,6 +292,13 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **A job that takes a lock works on the lock's own connection (FIX-149).** `withPinnedLock(key, fn, { wait, giveUpMs })` in
   `server/db/query.js`. In a job, a lock taken inside another shares its connection. Work done several at once inside one
   job counts together. In test mode a job past the rule says `[conn-rule]` in its log (`server/jobs/connectionRule.js`).
+- **A dropped database connection fails the work that was using it, and nothing else (FIX-197).** pg reports one as an "error"
+  event, on the pool or on the connection itself, and an event nobody listens for stops the process. So every pool in `server/` is made
+  inside `survive(new Pool(...), "name")`. The crash handler stays as it is: any other uncaught error still stops the process. Nothing is
+  tried again. The count since start is `/health` → `pool.dropped`, and `worker.pool.dropped`.
+- **A lock can go while its work carries on (FIX-197).** In a web request the lock and the work are on two connections. The database must
+  stop a second one (a unique key, or a row locked and read again); where it doesn't, call `await lockKept()` (`server/db/query.js`) just
+  before Stripe is asked or a transaction commits, and never after Stripe has acted: what it did is always recorded.
 - **`worker.js` is the worker service's start command; `WORKER=off` on the web says the same as
   `STEWARD_PROCESS=web`.** (JOBS-1)
 - **`STEWARD_PROCESS` decides the role:** unset runs the web and the jobs in one process (how prod

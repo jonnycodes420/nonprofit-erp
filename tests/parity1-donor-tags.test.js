@@ -18,6 +18,9 @@
 //
 // Standard scratch stack (tests/README.md), on the battery's own server.
 
+// the monthly ask and the step up are read from gifts dated days ago: in January those days are December's, and the year-end rule answers first
+const PIN = require("./lib/pinnedStack");
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("06-17") })) return;
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb, login, api, civilToday, civilPlusDays, waitFor } = require("./helpers");
 

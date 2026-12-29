@@ -8,7 +8,8 @@
 // member's DELETE answered 403.
 "use strict";
 const bcrypt = require("bcryptjs");
-const { ok, api, q, BASE, civilPlusDays } = require("../helpers");
+const { ok, api, q, BASE } = require("../helpers");
+const orgTime = require("../../shared/numbers/orgTime");
 const { run, freshOrg, person, PASSWORD } = require("./lib/org");
 
 const ORG = "org_fleet_w1208em";
@@ -18,9 +19,10 @@ run(async () => {
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Olu Officer','staff')`, ["u_staff_" + ORG, ORG, email, bcrypt.hashSync(PASSWORD, 4)]);
   const login = await (await fetch(BASE + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: PASSWORD }) })).json();
   const staff = login.token;
-  const lastYear = Number(civilPlusDays(0).slice(0, 4)) - 1;
+  // last fiscal year (it starts in July when an org never says), whatever today is
+  const lastFy = orgTime.addDays(orgTime.orgFiscalYearStart({ timezone: "America/New_York" }), -90);
   const d = await person(admin, "Lena Lastyear");
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_w1208em',$1,$2,50,$3,'cash','system:test:fleet','Fleet test')`, [ORG, d, `${lastYear}-10-15`]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_w1208em',$1,$2,50,$3,'cash','system:test:fleet','Fleet test')`, [ORG, d, lastFy]);
 
   const made = await api("POST", "/report-people/mailing", staff, { spec: { kind: "tab", key: "lybunt", label: "LYBUNT" } });
   ok("setup: the staff member starts a mailing draft from LYBUNT", made.status === 201 && !!made.body.campaignId, made.body);

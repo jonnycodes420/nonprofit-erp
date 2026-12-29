@@ -404,7 +404,7 @@ function MergesPanel({ onDone, isReadOnly }) {
   useLive("data-health.merges", ["person"], load);
   const [err, setErr] = useState(null);
   const undo = async m => {
-    try { await apiFetch(`/data-health/merges/${m.id}/undo`, { method: "POST", body: "{}" }); load(); onDone(`Undone. ${m.kept_name} and ${m.merged_name} are two records again, with everything back where it was.`); }
+    try { const r = await apiFetch(`/data-health/merges/${m.id}/undo`, { method: "POST", body: "{}" }); load(); onDone(r.sentence); }
     catch (e) { setErr(e.sentence || e.message); }
   };
   const live = (rows || []).filter(m => !m.undone_at);

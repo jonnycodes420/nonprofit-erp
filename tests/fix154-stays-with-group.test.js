@@ -14,12 +14,14 @@
 //   §5 a group that isn't this organization's, a group kind with no group, and a kind nobody knows: nobody
 //   §6 the box before Send and Schedule names who gets it and how many, and the emails that go are that many. A cancelled
 //      Schedule changes nothing; if who gets it changes while the box is open, or can't be read, nothing goes
+//   §7 FIX-164: an older tab never puts back an old email (tests/lib/fix164Checks.js)
 //
 // HOW IT GOES RED: on main §1 sends a group's email to all five, §2 sends a new email to the group, §3 loses the
 // choice with no question, §4 reaches nobody, §6 asks "everyone on the list" and Schedule asks nothing. Planted: the people taken out of the request that creates the draft (§1).
 "use strict";
 const http = require("http");
 const bcrypt = require("bcryptjs");
+const orgTime = require("../shared/numbers/orgTime");
 const h = require("./helpers");
 const { ok, summary, login, api, q, closeDb, mailTypesOn, waitFor, civilPlusDays, SINK_PORT } = h;
 const B = require("./polish1/browser-p567");
@@ -83,8 +85,10 @@ async function main() {
 
   // ── §4 and §5, the server's half ───────────────────────────────────────────
   console.log("\n§4 a report's mailing draft");
+  // last fiscal year (it starts in July when an org never says), whatever today is
+  const LAST_FY = orgTime.addDays(orgTime.orgFiscalYearStart({ timezone: "America/New_York" }), -90);
   for (const k of ["cy", "di"]) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,50,$4,'cash','system:test','test')`,
-    [`g_f154_${run}_${k}`, ORG, D(k), `${Number(civilPlusDays(0).slice(0, 4)) - 1}-10-15`]);
+    [`g_f154_${run}_${k}`, ORG, D(k), LAST_FY]);
   const made = await api("POST", "/report-people/mailing", tok, { spec: { kind: "tab", key: "lybunt", label: "LYBUNT" } });
   ok("§4 (LYBUNT is the two who gave last year)", made.status === 201 && made.body.count === 2, made.body);
   const mailing = (await q(`SELECT * FROM campaigns WHERE id=$1`, [made.body.campaignId]))[0];
@@ -332,6 +336,10 @@ async function main() {
       await listOf(await row("oldback", { mode: "group", audienceId: gid })); await T("edit-in-editor").first().click(); await reach(2);
       await T("segment-group").locator(`option[value="${gid}"]`).waitFor({ state: "attached" }); await T("segment-mode-all").click(); await reach(5); await back(); await p.waitForTimeout(500);
       const left = await dialog().catch(() => "no box"); ok("§6 Back names the group of an old report draft too", /The saved draft still goes to the group Board circle\./.test(left), left); }
+    // FIX-164. Fay and Gus came with §6. Without an address they get nothing, and all donors are the first five again.
+    await q(`UPDATE donors SET email=NULL WHERE id = ANY($1)`, [[D("fay"), D("gus")]]);
+    await ctx.close();
+    await require("./lib/fix164Checks")({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, otherTok, admin: mail(ORG), D });
   } finally { await b.browser.close(); }
 }
 

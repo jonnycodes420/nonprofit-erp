@@ -5,18 +5,22 @@ import { HERO, SECTIONS, printJson } from "../../../../shared/apiDocs.js";
 import { SCOPES } from "../../../../shared/apiScopes.js";
 import { A, Hero } from "../lib";
 
-// The file's three marks: `code`, **bold** and [a link](/path).
+// The file's three marks: `code`, **bold** and [a link](/path). **`bold code`** is a name to look for in a message.
 function Words({ children }) {
   return children.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/).map((s, i) => {
     if (s.startsWith("`")) return <code key={i}>{s.slice(1, -1)}</code>;
+    if (s.startsWith("**`")) return <b key={i} className="dev-mono">{s.slice(3, -3)}</b>;
     if (s.startsWith("**")) return <b key={i}>{s.slice(2, -2)}</b>;
     const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(s);
     return link ? <A key={i} href={link[2]}>{link[1]}</A> : <Fragment key={i}>{s}</Fragment>;
   });
 }
 
-// "Copied" is said only once the text is on the clipboard, and for two seconds. Lines that are too long
-// scroll inside the block, which takes the keyboard's focus so the arrow keys can scroll it.
+// Where a long address may wrap: after a slash, before anything else. (No lookbehind: an older Safari can't read one.)
+const breakable = text => text.split(/\/(?=\w)/).map((s, i, all) => <Fragment key={i}>{s}{i < all.length - 1 && <>/<wbr /></>}</Fragment>);
+
+// "Copied" is said only once the text is on the clipboard, and for two seconds. A line that is too long
+// wraps, so nothing is cut off, and Copy still copies it whole.
 function Code({ title, text }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
@@ -31,7 +35,7 @@ function Code({ title, text }) {
     <div className="dev-code">
       <div className="dev-code-h"><span>{title}</span>
         <button type="button" onClick={copy} aria-label={(copied ? "Copied: " : "Copy: ") + title}>{copied ? "Copied" : "Copy"}</button></div>
-      <pre tabIndex={0} aria-label={title}>{text}</pre>
+      <pre aria-label={title}>{breakable(text)}</pre>
       <span className="vh" role="status">{copied ? "Copied" : ""}</span>
     </div>
   );
@@ -41,6 +45,7 @@ const Examples = ({ r }) => (
   <div className="dev-ex">
     {r.example && <Code title={r.example.title} text={r.example.text} />}
     {r.answer && <Answer a={r.answer} />}
+    {r.sends && <Code title={r.sends.title} text={r.sends.header + "\n\n" + printJson(r.sends.body)} />}
   </div>
 );
 const Note = ({ children }) => <p className="dev-note"><Words>{children}</Words></p>;
@@ -52,6 +57,7 @@ function Request({ r }) {
         <h3><span>{r.method}</span> <code>{r.paths[0]}</code></h3>
         <p className="dev-needs">Needs <b>{SCOPES[r.scope].label}</b></p>
         {r.text && <p className="dev-p"><Words>{r.text}</Words></p>}
+        {r.more && <p className="dev-p"><Words>{r.more}</Words></p>}
         {r.fields && <>
           <h4>{r.fieldsTitle}</h4>
           <dl>{r.fields.map(f => (

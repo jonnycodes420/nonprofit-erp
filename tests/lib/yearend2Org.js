@@ -42,8 +42,9 @@ async function makeRun(tok, year, extra = {}) {
   return { start, id: start.body.runId, view };
 }
 
-// Tax Receipts in a browser, signed in as `email`. Returns false when there is no browser to use (and says so).
-async function onTaxReceipts(email, password, fn) {
+// Tax Receipts in a browser, signed in as `email`, on `year` when given: the page opens on last year early in
+// the new one, and these gifts are this year's. Returns false when there is no browser to use (and says so).
+async function onTaxReceipts(email, password, fn, year = null) {
   const PW = path.join(process.env.PLAYWRIGHT_DIR || path.join(process.env.HOME || "", "steward-qa"), "node_modules", "playwright");
   const why = !fs.existsSync(path.join(DIST, "index.html")) ? "(no client dist)" : !fs.existsSync(PW) ? "(playwright is not installed)" : null;
   if (browserLegOrSkip(why, "(browser leg)")) return false;
@@ -54,6 +55,8 @@ async function onTaxReceipts(email, password, fn) {
     await page.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); }, [lg.body.token, JSON.stringify(lg.body.user), JSON.stringify(lg.body.org)]);
     await page.goto(`${process.env.APP_URL || "http://localhost:4173"}/app/settings?section=receipts`, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.locator('[data-testid="year-end-ready"]').waitFor({ timeout: 30000 });
+    const pick = page.locator('[data-testid="year-end-year"]');
+    if (year && (await pick.inputValue()) !== String(year)) await pick.selectOption(String(year));
     await fn(page);
   } finally { await browser.close(); }
   return true;

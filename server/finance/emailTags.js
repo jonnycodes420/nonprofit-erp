@@ -8,7 +8,7 @@
 //     automation there. Constant Contact takes up to 500 people at a time as a job that finishes later, so what became of
 //     it is read at the start of the next read (settleJobs), and the table changes then and not when it was asked.
 //   · A tag that fails is a sentence, never a broken connection.
-// FIX-159 item 6 adds its own tag by adding it to `want` and `keep` in emailMarketing.js; nothing here knows what a tag means.
+// FIX-159 item 6 adds its own tag through `want`, `keep` and `went` (emailNoAsk.js); nothing here knows what a tag means.
 "use strict";
 const crypto = require("crypto");
 const { newId } = require("../shared/newId");
@@ -23,36 +23,38 @@ const memberPath = (audienceId, email) =>
   `/lists/${encodeURIComponent(audienceId)}/members/${crypto.createHash("md5").update(email).digest("hex")}`;
 
 // `marks(addresses)` reads the do-not marks again, right before a call: working out who has what can take minutes.
-// ctx: { marks, query, run, call(path, opts), orgId, provider, connectionId, audienceId, who: { id, name } }
+// `forMark(address, tagKey)`: this tag is for a mark on the person, and no group of theirs carries it.
+// ctx: { marks, forMark, query, run, call(path, opts), orgId, provider, connectionId, audienceId, who: { id, name } }
 const scopeOf = c => [c.orgId, c.provider, c.provider === "mailchimp" ? c.audienceId : ""];
 const SCOPE = "org_id=? AND provider=? AND audience_id=?";
 
 async function note(c, rows, state) {   // rows: [{ email, ref, tag }]
   for (const part of chunks(rows, 1000)) {
     await c.run(
-      `INSERT INTO email_tool_tags (id, org_id, provider, audience_id, email, contact_ref, tag, tag_key, state, created_by, created_by_name)
-       SELECT x.id, ?, ?, ?, x.email, x.ref, x.tag, x.tag_key, ?, ?, ?
-         FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[]) AS x(id, email, ref, tag, tag_key)
+      `INSERT INTO email_tool_tags (id, org_id, provider, audience_id, email, contact_ref, tag, tag_key, for_mark, state, created_by, created_by_name)
+       SELECT x.id, ?, ?, ?, x.email, x.ref, x.tag, x.tag_key, x.for_mark, ?, ?, ?
+         FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[], ?::boolean[]) AS x(id, email, ref, tag, tag_key, for_mark)
        ON CONFLICT (org_id, provider, audience_id, email, tag_key)
-       DO UPDATE SET state=EXCLUDED.state, tag=EXCLUDED.tag, contact_ref=COALESCE(EXCLUDED.contact_ref, email_tool_tags.contact_ref),
+       DO UPDATE SET state=EXCLUDED.state, tag=EXCLUDED.tag, for_mark=EXCLUDED.for_mark, contact_ref=COALESCE(EXCLUDED.contact_ref, email_tool_tags.contact_ref),
                      job_id=NULL, updated_at=NOW()`,
       [...scopeOf(c), state, c.who.id, c.who.name, part.map(() => newId("ett")), part.map(r => r.email),
-       part.map(r => r.ref || null), part.map(r => r.tag), part.map(r => keyOf(r.tag))]);
+       part.map(r => r.ref || null), part.map(r => r.tag), part.map(r => keyOf(r.tag)), part.map(r => c.forMark(r.email, keyOf(r.tag)))]);
   }
 }
 const setState = (c, ids, state, jobId = null) => ids.length
   ? c.run(`UPDATE email_tool_tags SET state=?, job_id=?, updated_at=NOW() WHERE org_id=? AND id = ANY(?::text[])`, [state, jobId, c.orgId, ids]) : null;
 const forget = (c, ids) => ids.length ? c.run(`DELETE FROM email_tool_tags WHERE org_id=? AND id = ANY(?::text[])`, [c.orgId, ids]) : null;
-const kept = c => c.query(`SELECT id, email, contact_ref, tag, tag_key, state, job_id FROM email_tool_tags WHERE ${SCOPE}`, scopeOf(c));
+const kept = c => c.query(`SELECT id, email, contact_ref, tag, tag_key, for_mark, state, job_id FROM email_tool_tags WHERE ${SCOPE}`, scopeOf(c));
 
 /**
  * Make the tool agree.
  * @param want     Map address -> the tags it should have: everybody in the chosen groups who may be emailed, whoever this run adds
  * @param went     Map address -> { ref, answer } for the people the tool accepted in this run (ref: Constant Contact's id; answer: Mailchimp's)
- * @param mayTouch address -> false for somebody who unsubscribed, or is marked do not contact, or is recorded as deceased
+ *                 `already`: they didn't go in this run, they are there and may need a tag `mayStart` allows
+ * @param mayTouch (address, tagKey) -> false for somebody who unsubscribed, or is marked do not contact, or is recorded as deceased
  * @param mayStart (address, tagKey) -> true when a press asked for this tag on this address. The night starts none itself; a tag
  *                 already asked for or refused (its row says so) is asked for again whatever this says
- * @param keep     (address, tagKey) -> true for a tag that stays whatever `want` says (its group is in the Trash)
+ * @param keep     (address, tagKey, row) -> true for a tag that stays whatever `want` says (its group is in the Trash)
  * @param budget   how many people may have a tag taken off one by one (Mailchimp) in this run
  * @returns { asked, later (true: the tool does it in its own time), missing: [{ tag, people }], still: [{ tag, people }], again: [{ kind, tag, people }] }
  */
@@ -68,6 +70,7 @@ const tally = () => {
   return { add: (tag, n = 1) => { const k = keyOf(tag), t = m.get(k) || { tag, people: 0 }; t.people += n; m.set(k, t); },
            list: () => [...m.values()] };
 };
+const touchable = (rows, may) => new Map([...(rows || [])].filter(([k]) => may(k)));
 const byEmail = rows => { const m = new Map(); for (const r of rows) { if (!m.has(r.email)) m.set(r.email, new Map()); m.get(r.email).set(r.tag_key, r); } return m; };
 
 // ── MAILCHIMP ──────────────────────────────────────────────────────────────
@@ -87,17 +90,16 @@ async function mailchimp(c, { want, went, mayTouch, mayStart, keep, budget }) {
   const have = byEmail(await kept(c)), missing = tally(), still = tally();
   let asked = 0, stopped = false, bad = 0, alone = 0;
   for (const email of new Set([...went.keys(), ...have.keys()])) {
-    if (!mayTouch(email)) continue;
-    const mine = have.get(email) || new Map(), here = went.get(email), all = want.get(email) || [], keys = new Set(all.map(keyOf));
+    const mine = touchable(have.get(email), k => mayTouch(email, k)), here = went.get(email), all = (want.get(email) || []).filter(t => mayTouch(email, keyOf(t))), keys = new Set(all.map(keyOf));
     const wanted = all.filter(t => mayStart(email, keyOf(t)) || askedBefore(mine.get(keyOf(t))));
-    let offs = [...mine.values()].filter(r => !keys.has(r.tag_key) && (r.state === "leaving" || !keep(email, r.tag_key)));
+    let offs = [...mine.values()].filter(r => !keys.has(r.tag_key) && (r.state === "leaving" || !keep(email, r.tag_key, r)));
     // Refused: Steward never got it on. If it is there now somebody put it on by hand, and it is theirs.
     await forget(c, offs.filter(r => r.state === "refused").map(r => r.id));
     offs = offs.filter(r => r.state !== "refused");
     const again = wanted.filter(t => askedBefore(mine.get(keyOf(t))));
     if (!here && !offs.length && !again.length) continue;
     const lost = tags => { for (const t of tags) missing.add(t); };
-    if (stopped || (!here && ++alone > budget)) {
+    if (stopped || ((!here || here.already) && ++alone > budget)) {
       const known = new Set(((here && here.answer && here.answer.tags) || []).map(t => keyOf(t.name)));
       const not = here ? wanted.filter(t => !known.has(keyOf(t))) : again;
       await note(c, not.filter(t => !mine.has(keyOf(t))).map(tag => ({ email, tag })), "refused");   // so the next read asks
@@ -116,8 +118,8 @@ async function mailchimp(c, { want, went, mayTouch, mayStart, keep, budget }) {
       }
       if (!adds.length && !offs.length) continue;
       const now = await c.marks([email]);
-      if (!now.add(email)) adds = [];
-      if (!now.off(email)) offs = [];
+      adds = adds.filter(t => now.add(email, keyOf(t)));
+      offs = offs.filter(r => now.off(email, r.tag_key));
       if (!adds.length && !offs.length) continue;
       await note(c, adds.map(tag => ({ email, tag })), "asked"); noted = true;
       await c.call(`${memberPath(c.audienceId, email)}/tags`, { method: "POST", body: {
@@ -129,7 +131,7 @@ async function mailchimp(c, { want, went, mayTouch, mayStart, keep, budget }) {
       asked += adds.length; bad = 0;
     } catch (e) {
       if (e.status === undefined && !e.fromTool) throw e;   // Steward's own database, not the tool
-      if (e.status === 404 && !here) { await forget(c, [...mine.values()].map(r => r.id)); continue; }   // no such contact there any more
+      if (e.status === 404 && (!here || here.already)) { await forget(c, [...mine.values()].map(r => r.id)); continue; }   // no such contact there any more
       if (isNo(e) || !noted) await note(c, adds.filter(t => noted || !mine.has(keyOf(t))).map(tag => ({ email, tag })), "refused");
       lost(adds); await willLeave(c, offs); for (const r of offs) still.add(r.tag);
       if (e.status === 429 || ++bad >= 3) stopped = true;
@@ -205,8 +207,7 @@ async function constantContact(c, { want, went, mayTouch, mayStart, keep, jobs: 
   const adds = new Map(), offs = new Map();   // tagKey -> { tag, people: [{ email, ref, row }] }
   const put = (m, tag, p) => { const k = keyOf(tag); if (!m.has(k)) m.set(k, { tag, people: [] }); m.get(k).people.push(p); };
   for (const email of new Set([...went.keys(), ...have.keys()])) {
-    if (!mayTouch(email)) continue;
-    const mine = have.get(email) || new Map(), here = went.get(email), wanted = want.get(email) || [], keys = new Set(wanted.map(keyOf));
+    const mine = touchable(have.get(email), k => mayTouch(email, k)), here = went.get(email), wanted = (want.get(email) || []).filter(t => mayTouch(email, keyOf(t))), keys = new Set(wanted.map(keyOf));
     for (const tag of wanted) {
       const row = mine.get(keyOf(tag));
       if (row && row.job_id) continue;   // still going there; asked again only once it has ended
@@ -215,7 +216,7 @@ async function constantContact(c, { want, went, mayTouch, mayStart, keep, jobs: 
       const ref = (here && here.ref) || (row && row.contact_ref);
       if (ref) put(adds, tag, { email, ref, row }); else missing.add(tag);
     }
-    for (const row of mine.values()) if (!keys.has(row.tag_key) && !row.job_id && (row.state === "leaving" || !keep(email, row.tag_key))) put(offs, row.tag, { email, ref: row.contact_ref, row });
+    for (const row of mine.values()) if (!keys.has(row.tag_key) && !row.job_id && (row.state === "leaving" || !keep(email, row.tag_key, row))) put(offs, row.tag, { email, ref: row.contact_ref, row });
   }
   const again = [], redone = (kind, tag, people) => {
     const before = new Set(failed.filter(f => f.kind === kind && keyOf(f.tag) === keyOf(tag)).flatMap(f => f.emails));
@@ -255,7 +256,7 @@ async function constantContact(c, { want, went, mayTouch, mayStart, keep, jobs: 
       } else tagId = await makeTag(c, ids, tag);
       if (!left.length) continue;
       const now = await c.marks([...new Set(left.map(p => p.email))]);
-      left = left.filter(p => now.add(p.email));
+      left = left.filter(p => now.add(p.email, keyOf(tag)));
       if (!left.length) continue;
       if (!tagId) throw Object.assign(new Error("no tag"), { status: 502 });
       await note(c, left.map(p => ({ email: p.email, ref: p.ref, tag })), "asked"); noted = true;
@@ -276,7 +277,7 @@ async function constantContact(c, { want, went, mayTouch, mayStart, keep, jobs: 
       not.forEach(p => { p.done = true; });
       if (stopped) throw Object.assign(new Error("stopped"), { status: 429 });
       const now = await c.marks([...new Set(people.map(p => p.email))]);
-      people.filter(p => !now.off(p.email)).forEach(p => { p.done = true; });
+      people.filter(p => !now.off(p.email, keyOf(tag))).forEach(p => { p.done = true; });
       await ask("remove", tagId, tag, people.filter(p => !p.done));
     } catch (e) {
       fromTool(e);
@@ -294,4 +295,4 @@ require("../erasure/alsoErase").on("email-tool-tags", async ({ step, orgId, emai
   if ((emails || []).length) await step(`DELETE FROM email_tool_tags WHERE org_id=$1 AND email = ANY($2::text[])`, [orgId, emails]);
 });
 
-module.exports = { applyTags, settleJobs, keyOf };
+module.exports = { applyTags, settleJobs, keyOf, pages };

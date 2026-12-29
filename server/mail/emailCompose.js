@@ -288,6 +288,7 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
   const name = String(req.body.name || t.name || "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (!name) return res.status(400).json({ error: "Name required" });
   const who0 = actor(req);
+  const { withVersion } = require("../outreach/campaignVersion");   // FIX-164: without it the draft's first save would be unprotected
   // CAMPAIGN-2 item 4: "Start a campaign from this" pressed again (a second click, or Back and
   // press) opens the draft it already made, never a second one. Only a draft this person made
   // from this template in the last 30 minutes, still exactly as it was made, is the same draft.
@@ -298,7 +299,7 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
           AND email_blocks = ?::jsonb ORDER BY created_at DESC LIMIT 1`,
       [orgId, t.id, who0.id, name, t.subject || "", JSON.stringify({ mode: "all" }), JSON.stringify(toArray(t.blocks))]).catch(() => []);
     if (same && req.audit) { req.audit.entity("campaign", same.id, name); req.audit.action(`opened the draft already started from the template ${t.name}`); }
-    if (same) return res.status(200).json({ ...same, reused: true, sentence: `${name} is already a draft from this template, so Steward opened it. Nothing has been sent.` });
+    if (same) return res.status(200).json({ ...(await withVersion(same)), reused: true, sentence: `${name} is already a draft from this template, so Steward opened it. Nothing has been sent.` });
   }
   // FIX-125: a copy of a campaign goes to who the campaign went to, with her answer to "Does this email ask for money?".
   const segment = req.body.segment && typeof req.body.segment === "object" && !Array.isArray(req.body.segment) ? { ...req.body.segment } : { mode: "all" };
@@ -320,7 +321,7 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
      JSON.stringify(toArray(t.blocks)), t.id, JSON.stringify(segment), who.id, who.name]);
   if (req.audit) { req.audit.entity("campaign", id, name); req.audit.action(`started a campaign from the template ${t.name}`); }
   const [row] = await query("SELECT * FROM campaigns WHERE id=?", [id]);
-  return res.status(201).json({ ...row, sentence: `${name} is a draft, from the template ${t.name}. Nothing has been sent.` });
+  return res.status(201).json({ ...(await withVersion(row)), sentence: `${name} is a draft, from the template ${t.name}. Nothing has been sent.` });
 }
 
 module.exports = {

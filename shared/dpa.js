@@ -7,10 +7,11 @@
 // Every security measure below is true on the day this was written and is
 // named on /security. Nothing here promises what the product does not do.
 import { SUBPROCESSORS, WHEN_WORDS } from "./subprocessors.js";
+import { BREACH_PROMISE_DPA } from "./promises.js";
 import { LEGAL_ENTITY_NAME } from "./legalEntity.js";
 
 export const DPA_DRAFT_LABEL = "Draft pending attorney review";
-export const DPA_VERSION = "2026-10-01 draft";
+export const DPA_VERSION = "2026-12-29 draft";
 
 export function dpaSections() {
   return [
@@ -19,7 +20,7 @@ export function dpaSections() {
     ] },
     { h: "2. What Steward processes", p: [
       "Information about the Customer's donors, members, volunteers and other contacts: names, contact details, addresses, giving history, notes, logged emails and meetings, event registrations and volunteer hours. Information about the Customer's staff who use Steward: names, email addresses, roles and sign-in records.",
-      "If the Customer uses wealth screening, the results a screening provider returns about a person (capacity and real estate ranges, known gifts to other charities, foundation ties and business affiliations), stored with the provider's name and the date. Only the Customer's admins and staff it gives the major gifts permission can see them, and a person's export and erasure include them. The provider is to be named.",
+      "If the Customer uses wealth screening, the results a screening provider returns about a person (capacity and real estate ranges, known gifts to other charities, foundation ties and business affiliations), stored with the provider's name and the date. Only the Customer's admins and staff it gives the major gifts permission can see them, and a person's export and erasure include them. The Customer chooses the provider and sends it the file.",
       "Steward does not sell this data, does not use it to advertise, and does not combine it with any other customer's data.",
     ] },
     { h: "3. Staff and confidentiality", p: [
@@ -35,7 +36,7 @@ export function dpaSections() {
       "Steward gives the Customer tools to answer a person's request: export everything held about one person in one file, and erase a person, which removes their name, contact details, notes and logged messages while keeping their gifts as anonymous gifts so the Customer's financial records stay accurate. Steward will help the Customer with any request the tools do not cover.",
     ] },
     { h: "7. If something goes wrong", p: [
-      "If Steward becomes aware of a breach affecting Customer personal data, it will tell the Customer without undue delay, and will say what happened, what data was involved, and what Steward is doing about it.",
+      BREACH_PROMISE_DPA,
     ] },
     { h: "8. At the end", p: [
       "The Customer can export all of its data at any time from Settings. When the Customer's account closes, Steward deletes the Customer's data on request, except where the law requires Steward to keep a record.",

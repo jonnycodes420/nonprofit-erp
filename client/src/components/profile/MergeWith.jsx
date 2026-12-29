@@ -22,8 +22,8 @@ export function MergeWithModal({ donor, other = null, onClose, onMerged }) {
   const undo = async () => {
     setUndoing(true);
     try {
-      await apiFetch(`/data-health/merges/${done.mergeId}/undo`, { method: "POST" });
-      setMsg("Undone. Both records are back as they were.");
+      const r = await apiFetch(`/data-health/merges/${done.mergeId}/undo`, { method: "POST" });
+      setMsg(r.sentence);   // what it really did, written by the server (server/dataHealth/mergeFromTrash.js)
       setDone(null);
       donorBack(donor.id); donorBack(picked.id);   // FIX-146: the page behind this window can read them again
       onMerged && onMerged(null);

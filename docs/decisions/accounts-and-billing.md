@@ -25,7 +25,10 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   signed-in route is declared in `server/auth/portfolioRoutes.js` (free, param, scoped or closed) and an undeclared one is
   closed; a person (or a record hanging off one) outside the portfolio in a path parameter is swapped for an id that
   can't exist, so the route answers exactly as it does for nobody; one in a write's body is a 404. A list adds
-  `visibleSql` (the one predicate: owner, or the household's primary person's owner). A new signed-in route needs a
+  `visibleSql` (the one predicate: owner, or the household's primary person's owner). Somebody nobody owns is outside every
+  portfolio, and `hiddenOf` is exactly everyone `visibleSql` leaves out (FIX-230). What was asked of Atlas belongs to whoever
+  asked it (`server/atlas/whose.js`; another product's records are stated the same way, `registerRecord`), and an edit to a
+  household by a portfolio user calls `keepMine`, so nobody unowned leaves their people by it. A new signed-in route needs a
   declaration or `tests/access2-portfolio.test.js` fails; a new list of people needs `visibleSql` before it is opened.
   The Campaign cabinet preset is Staff, only assigned, `can_export` and `can_wealth` false.
 - **ACCESS-2B (2026-11-11). The app asks a portfolio user's open routes and nothing else.** The list is the
@@ -511,6 +514,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - The first charge is at noon on its day in the organization's own zone.
 - Steward's receipt (`receipt.js`, kind `billing_receipt`) goes once per invoice and only while the switch on /admin is on. It ships off.
 - HubSpot follows every close (`hubspotFollow.js`) on the stages it has: signed moves the deal to the won stage, expired leaves it with a note. Exactly one open deal must match, or none is moved and /admin says so.
+
+## FIX-175 · an ended subscription is never treated as paying (2026-12-28)
+
+- **Whether a subscription is running is Stripe's answer, asked at the moment it matters.** `subscriptionNow` (`server/orgs/billingOrg.js`) asks about the one on file, and `runningFor` also looks at every other one on her Stripe customer: use it before anything is sold. They only read. A subscription Stripe has ended, or has never heard of, isn't running. When Stripe can't be read, nothing is changed and the person is told to try again.
+- Every way of signing an organization up again asks it: a close link, a fresh link, the close page, an onboarding order and a sales quote. A new one asks it too. An order asks when she signs as well, card or check, because another link may have been finished since it was made. Before a Checkout is opened, the others of hers are closed (`server/billing/oneCheckout.js`). Never decide from `subscription_status` or from an id being on file.
+- **News about another subscription changes nothing on the organization** (`server/billing/subscriptionNews.js`). The event's subscription is compared with the one on file, and every event is read as Stripe has it now, because they come late and out of order. A finished Checkout goes through `attaching`: one that has ended starts nothing, and none takes the place of a different one that is active or trialing. One that is past due, unpaid or paused does give way: she is read-only and paying again, and it is logged so the old one gets canceled in Stripe. A payment that was made is recorded either way.
+- **A billing event Steward couldn't save is let go and answered 500**, so Stripe tells it again. Everything the webhook does has to be safe to do twice.
+- `/admin`'s Next charges leaves out a demo or fixture organization only when Stripe has nothing running for it.
 
 ## ONBOARD-6 · the January 1 card (2026-12-18)
 

@@ -6,6 +6,7 @@ const GA = require("../server/donors/giftAsks");   // SAFE-6 item 2: the one ste
 const { atTheGate } = require("../server/connections/giftGate");   // FIX-139
 const K = require("../server/money/capture");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { newPeople } = require("../server/core/newPerson");   // FIX-98: the one place that adds a person
 
 const routers = { r0: express.Router() };
 
@@ -234,10 +235,8 @@ async function newPerson(orgId, p, who) {
   const name = String((p && p.name) || "").trim().slice(0, 200);
   if (!name) return null;
   const id = newId("d");
-  await run(`INSERT INTO donors (id,org_id,name,email,address,city,state,zip,created_by,created_by_name)
-             VALUES (?,?,?,?,?,?,?,?,?,?)`,
-    [id, orgId, name, String(p.email || "").trim().toLowerCase() || null, p.line1 || null, p.city || null, p.state || null, p.postal || null,
-     who.id, who.name]);
+  await newPeople(run, { orgId, who, door: "to_confirm", people: [{
+    id, name, email: String(p.email || "").trim().toLowerCase() || null, address: p.line1 || null, city: p.city || null, state: p.state || null, zip: p.postal || null }] });
   return id;
 }
 
