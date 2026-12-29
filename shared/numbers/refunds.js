@@ -12,8 +12,6 @@ const NET_AMOUNT = (g = "g") => `(${g}.amount + COALESCE((SELECT SUM(rf.amount) 
 // from kept the gift and dropped its refund. `cond` is SQL on alias `og`, the gift row itself or, for a refund row, the
 // gift it refunds; row `g` passes when that gift passes, so a refund always sits in the same place as its gift.
 const AS_ITS_GIFT = (g, cond) => `EXISTS (SELECT 1 FROM gifts og WHERE og.org_id = ${g}.org_id AND og.id = COALESCE(${g}.refund_of, ${g}.id) AND (${cond}))`;
-// $n placeholders for a raw pg caller (the webhook).
-const REFUNDED_CENTS_PG = REFUNDED_CENTS_SQL.replace("org_id = ?", "org_id = $1").replace("refund_of = ?", "refund_of = $2");
 // FLOWS-9: gift ? (org ?) is marked refunded in full exactly when its refunds net it to $0 or less.
 // Run after a refund row is taken back, so every count (giftCount.js reads the mark) agrees again.
 const REMARK_IN_FULL_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("gifts")} <= 0) WHERE id = ? AND org_id = ?`;
@@ -114,5 +112,5 @@ const rowsBack = async (query, orgId, giftIds) => (giftIds.length ? await query(
 // FIX-112 · after an Undo took refund rows away: a gift with some of it left again is no longer refunded in full. `x` binds $n (a transaction's client).
 const unmarkInFull = async (x, orgId, giftIds) => { if (giftIds.length) await x(`UPDATE gifts SET refunded_in_full = FALSE WHERE org_id = $1 AND id = ANY($2::text[]) AND refunded_in_full AND ${NET_AMOUNT("gifts")} > 0`, [orgId, giftIds]); };
 
-module.exports = { heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
+module.exports = { heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };
