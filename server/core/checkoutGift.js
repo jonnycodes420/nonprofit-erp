@@ -35,6 +35,7 @@ async function sessionOf(stripe, sessionId, account) {
   if (seen.has(key)) return seen.get(key);
   let session;
   try { session = await stripe.checkout.sessions.retrieve(sid, ASK, { stripeAccount: account, timeout: TEN_SECONDS }); } catch { return null; }
+  if (!session || session.id !== sid) return null;   // an answer that isn't this checkout is no answer
   if (paymentOf(session)) {
     if (seen.size >= KEEP) seen.delete(seen.keys().next().value);
     seen.set(key, session);
