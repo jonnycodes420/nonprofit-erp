@@ -76,7 +76,7 @@ function mount(ctx) {
       if (receipt) await run("UPDATE receipts SET void_reason = ? WHERE id = ? AND org_id = ?", [`${why} Reissued as #${receipt.receipt_number}.`, row.id, orgId]);
     }
     res.json({ voided: row.id, receipt: receipt ? { id: receipt.id, receipt_number: receipt.receipt_number, amount: Number(receipt.amount) } : null,
-      sentence: receipt ? `Receipt #${row.receipt_number} is void, and #${receipt.receipt_number} for ${usd(receipt.amount)} is ready.` : `Receipt #${row.receipt_number} is void. A $0 gift carries no receipt, so none was made.` });
+      sentence: receipt ? `Receipt #${row.receipt_number} is void, and #${receipt.receipt_number} for ${usd(receipt.amount)} is ready.` : `Receipt #${row.receipt_number} is void. ${d.zero ? "A $0 gift carries no receipt, so none was made." : "Its gift changed just now, so no new one was made. Look at the gift again, then make its receipt."}` });
   }));
   return {};
 }

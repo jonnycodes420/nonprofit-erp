@@ -26,7 +26,8 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   }
   // ONE-MOVE-1 item 2: a move made from the household's giving says so on each member, and names only the living
   if (move && move.item && (move.item.ids || []).length > 1) {
-    const ids = (await query("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL AND erased_at IS NULL", [orgId, move.item.ids])).map(r => r.id);
+    const here = new Set((await query("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL AND erased_at IS NULL", [orgId, move.item.ids])).map(r => r.id));
+    const ids = move.item.ids.filter(id => here.has(id));   // in the move's own order, never the one the database hands back, which can change between two reads
     if (!ids.includes(d.id)) move = null;
     else if (ids.length > 1) move = { ...move, household: { ids, sentence: "A household move: it comes from the giving of everyone in the household, not only this person's." } };
   }

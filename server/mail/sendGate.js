@@ -157,12 +157,18 @@ function dedupeKeyOf(opts) {
 async function recordBlocked(opts, donorId, reason = null, typeKey = null) {
   const orgId = opts._stewardOrgId;
   const kind = String(opts._stewardKind || "supporter");
-  const payload = storablePayload(opts);
+  // FIX-169: the sender said whose it is, and the row keeps that it did. A row from before a sender said so is only the
+  // person the address found, which for two people at one address can be the wrong one (routes/mailTypes.js sendHeld).
+  const named = opts._stewardDonorId ? { _stewardDonorId: String(opts._stewardDonorId) } : {};
+  const payload = { ...storablePayload(opts), ...named };
   const what = String(opts._stewardWhat || (KIND_WORDS[kind] || "Email") + (opts.subject ? `: "${String(opts.subject).slice(0, 120)}"` : "")).slice(0, 300);
   await run(
     `INSERT INTO mail_blocked (id, org_id, donor_id, kind, what, subject, payload, dedupe_key, held_reason, type_key)
      VALUES (?,?,?,?,?,?,?,?,?,?)
-     ON CONFLICT (org_id, dedupe_key) DO UPDATE SET held_reason = EXCLUDED.held_reason WHERE mail_blocked.sent_at IS NULL`,
+     ON CONFLICT (org_id, dedupe_key) DO UPDATE SET held_reason = EXCLUDED.held_reason,
+       donor_id = CASE WHEN mail_blocked.payload->>'_stewardDonorId' IS NOT NULL THEN mail_blocked.donor_id ELSE EXCLUDED.donor_id END,
+       payload = CASE WHEN mail_blocked.payload->>'_stewardDonorId' IS NOT NULL THEN mail_blocked.payload ELSE EXCLUDED.payload END
+     WHERE mail_blocked.sent_at IS NULL`,
     ["mb_" + uuid().replace(/-/g, "").slice(0, 14), orgId, donorId, kind, what,
      opts.subject ? String(opts.subject).slice(0, 300) : null, JSON.stringify(payload), dedupeKeyOf(opts),
      reason, typeKey || TYPES.typeOfKind(kind)]);

@@ -106,7 +106,7 @@ async function refundGift(ctx, { orgId, giftId, paymentId, group, provider, labe
   return ctx.withAdvisoryLock(`gift:${giftId}`, async () => {
     const [g] = await ctx.query(
       `SELECT g.*, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-        WHERE g.id=? AND g.org_id=? AND g.refund_of IS NULL AND g.stripe_payment_id IS NULL`, [giftId, orgId]);
+        WHERE g.id=? AND g.org_id=? AND g.refund_of IS NULL AND g.stripe_payment_id IS NULL FOR UPDATE OF g`, [giftId, orgId]);   // FIX-209: as a group's decision left it
     const out = { recorded: [], cents: 0, donorId: g ? g.donor_id : null };
     const giftCents = g ? CORE.toC(g.amount) : 0;
     if (!(giftCents > 0)) return out;
