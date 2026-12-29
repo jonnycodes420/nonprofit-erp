@@ -715,10 +715,11 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       let status = statusCol && statusCol.values && statusCol.values[statusWord] ? statusCol.values[statusWord] : statusWord;
       const type = s(get(b, "type"));
       if (!isRefund && type && TYPE_ASIDE.test(type) && !TYPE_GIFT.test(type)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `a ${type.toLowerCase()}, not a gift`, cents: cents(amt) }); continue; }
+      const anon = anonymousCells(t.cols.filter(x => x.role === "anonymous").map(c => ({ header: c.header, value: cellOf(t, b, c) })));   // FIX-257
       // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
       // FIX-76 item 4: and a row the file itself calls a credit: "Credit Type: Soft", or an amount headed "Soft Credit Amount"
       if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method")) || softByHeader(role, type)
-        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate: dayIn(b, dateCol) })); continue; }
+        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate: dayIn(b, dateCol), says: [...anon.said, ...anon.unclear] })); continue; }
       // FIX-112: part of it given back is the gift with a refund on it, when the file says how much
       const mb = isRefund ? {} : moneyBack({ get: r => get(b, r), has: r => !!role(r), status, cents: cents(amt), centsOf: v => { const m = moneyOf(v); return m == null ? null : cents(m); } });
       if (mb.partly) status = "paid";
@@ -813,7 +814,6 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (fromTotal) noteParts.push(`Amount in your file: ${isBlank(amtRaw) ? "blank" : s(amtRaw)}. The pledge total, ${fmt$(cents(totalOnRow))}, is the pledge`);   // MONEY-2 item 5
       if (s(get(b, "note"))) noteParts.push(s(get(b, "note")));
       for (const c of t.cols.filter(x => x.role === "giftNote")) { const v = s(cellOf(t, b, c)); if (v) noteParts.push(`${c.header || `Column ${c.index + 1}`}: ${v}`); }
-      const anon = anonymousCells(t.cols.filter(x => x.role === "anonymous").map(c => ({ header: c.header, value: cellOf(t, b, c) })));   // FIX-257
       noteParts.push(...anon.unclear);
       const catCell = s(get(b, "category"));
       const catCampaign = catCell && EVENT_APPEAL_WORDS.test(catCell) ? catCell : null;

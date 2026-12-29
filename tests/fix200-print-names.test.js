@@ -338,8 +338,9 @@ async function seed() {
     const script = (...a) => execFileSync(process.execPath, [path.join(__dirname, "../scripts/ops/fix257-mark-anonymous.js"), `--org=${O2}`, ...a], { env: { ...process.env, BASE }, encoding: "utf8" });
     const NOTES = { a: ["Recurring Donation: No. Make Donation Anonymous: Yes", true], b: ["Is Anonymous?: true", true], c: ["Anonymous Flag: 1; Method: card", true], h: ["Hide Name: yes", true],
       d: ["Make Donation Anonymous: No", false], e: ["Not Anonymous: Yes", false], f: ["Spoke of an anonymous donor. Thanks: yes", false], i: ["Donor is not anonymous: yes", false], j: ["Anonymous Gift Count: 1", false],
+      l: ["Is_Anonymous__c: true", true], m: ["Anonymous Request Declined: Yes", false], n: ["Thanked the anonymous donor: yes", false], o: ["A soft credit on this gift says Is Anonymous?: Yes", false],
       g: ["typed by hand, Anonymous: yes", false, null] };
-    const NAME = { a: "Ansel", b: "Bridie", c: "Corin", d: "Dorit", e: "Edwin", f: "Freya", g: "Gideon", h: "Hester", i: "Ilse", j: "Jonas" };
+    const NAME = { a: "Ansel", b: "Bridie", c: "Corin", d: "Dorit", e: "Edwin", f: "Freya", g: "Gideon", h: "Hester", i: "Ilse", j: "Jonas", l: "Lorna", m: "Magnus", n: "Nerys", o: "Oswin" };
     const them = k => `${NAME[k]} Fennimore`, gid = k => id("n_" + k);
     for (const [k, [notes, , imp]] of Object.entries(NOTES)) {
       await person("n_" + k, them(k), { org_id: O2 });
@@ -353,19 +354,22 @@ async function seed() {
     const untick = async g => { const x = await api("PUT", `/gifts/${g}`, T.other, { anonymous: false }); if (x.status !== 200) throw new Error(x.text); };
 
     ok("before: the names already keep them quiet, and \"Not Anonymous: Yes\" hides nobody", !(await printed("a")) && !(await printed("h")) && (await printed("e")) && (await printed("f")) && (await printed("d")));
-    ok("a note that could be read two ways hides its giver", !(await printed("i")));
+    ok("a note that could be read two ways hides its giver", !(await printed("i")) && !(await printed("m")) && !(await printed("n")) && !(await printed("o")));
     let said = script();
-    ok("the dry run counts and changes nothing", /5 gifts from 4 people/.test(said) && /2 gifts have notes that could be read two ways/.test(said) && (await marked()) === "" && !(await lines()).length, said);
+    ok("the dry run counts and changes nothing", /6 gifts from 5 people/.test(said) && /5 gifts have notes that could be read two ways/.test(said) && (await marked()) === "" && !(await lines()).length, said);
     ok("and prints no name and no note", !/Fennimore|Donation|Recurring/.test(said), said);
+    // the review: "--org x" with a space ran on every organization. In a dry run, so that the red marks nothing either
+    const refused = (...a) => { try { execFileSync(process.execPath, [path.join(__dirname, "../scripts/ops/fix257-mark-anonymous.js"), ...a], { env: { ...process.env, BASE }, encoding: "utf8", stdio: "pipe" }); return false; } catch (e) { return /REFUSED/.test(e.stderr); } };
+    for (const a of [["--org", O2], ["--org="], [`--ogr=${O2}`], ["--org=org_nobody_here"], ["--org=org_b72demo"]]) ok(`refused, and nothing read: ${a.join(" ").replace(O2, "org_x")}`, refused(...a));
     said = script("--apply");
-    ok("it marks exactly the gifts whose file said yes", (await marked()) === "a,a2,b,c,h", { said, marked: await marked() });
+    ok("it marks exactly the gifts whose file said yes", (await marked()) === "a,a2,b,c,h,l", { said, marked: await marked() });
     let L = await lines();
-    ok("one line on each person's timeline, with the gift ids", L.length === 4 && L[0].note === "2 gifts marked anonymous, as the file they came from said." && L[0].metadata.gift_ids.length === 2 && L[1].note === "1 gift marked anonymous, as the file it came from said.", L);
+    ok("one line on each person's timeline, with the gift ids", L.length === 5 && L[0].note === "2 gifts marked anonymous, as the file they came from said." && L[0].metadata.gift_ids.length === 2 && L[1].note === "1 gift marked anonymous, as the file it came from said.", L);
     ok("the profile's gift row says so", (await api("GET", `/donors/${id("n_a")}`, T.other)).text.includes('"anonymous":true'));
     // she unticks one, then somebody runs it again
     await untick(gid("b")); await untick(gid("a2"));
     said = script("--apply");
-    ok("a second run changes nothing, and what she unticked stays unticked", /applied: 0 gifts/.test(said) && (await marked()) === "a,c,h" && (await lines()).length === 4, { said, marked: await marked() });
+    ok("a second run changes nothing, and what she unticked stays unticked", /applied: 0 gifts/.test(said) && (await marked()) === "a,c,h,l" && (await lines()).length === 5, { said, marked: await marked() });
     ok("unticked, the annual report prints her", await printed("b"));
     const row = (await get(Y, T.other)).rows.find(p => p.people.some(y => y.id === id("n_a")));
     ok("one unticked and one still anonymous: only the $25 given by name counts", row && row.cents === 2500, row);
@@ -374,7 +378,7 @@ async function seed() {
     // ticked and unticked by hand, before the script ever ran on it
     await insert("gifts", { id: gid("k"), org_id: O2, donor_id: id("n_d"), amount: 15, date: `${Y}-07-05`, type: "check", notes: "Is Anonymous?: Yes", import_id: "imp_f257" });
     await api("PUT", `/gifts/${gid("k")}`, T.other, { anonymous: true }); await untick(gid("k")); script("--apply");
-    ok("a gift she had already unticked by hand is left as she put it", (await marked()) === "a,c,h", await marked());
+    ok("a gift she had already unticked by hand is left as she put it", (await marked()) === "a,c,h,l", await marked());
   }
 
   await clear(); await closeDb(); summary();

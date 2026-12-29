@@ -386,9 +386,10 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   A refund with no gift to stand against is still set aside. A soft credit, from a column (Soft Credit Name(s)) or a row
   of its own (DonorPerfect S, LGL "Soft Credit"), is a `gift_soft_credits` row and never money. A tribute, the anonymous
   mark and a pledge link (PLINK, Pledge ID) are written onto the gift (`server/imports/giftExtrasWrite.js`).
-- **Anonymous has one list of headings and one list of yes words (FIX-257).** `anonymousHeading()` in `shared/giftExtras.js` matches a whole heading,
+- **Anonymous has one list of headings and one list of yes words (FIX-257).** `shared/anonymousWords.js` holds both; a heading is matched whole,
   with a closing "?" or "(Y/N)" taken off; never match the word anywhere, or "Not Anonymous" marks a gift. A cell that isn't a clear yes or no stays in
   the note. Notes from older imports are read only through `shared/numbers/anonymousGifts.js`, and not once somebody has settled that gift's mark.
+  A soft credit's row puts its words on the note of the gift it credits.
 - **A system's people file is a known shape of its own, paired with its gifts file (IMPORT-12).** Bloomerang
   Constituents, DonorPerfect Donors and Neon Accounts join their gift files on the system's own ID, as Salesforce's pair
   does. A system's codes are read as its manual gives them: DonorPerfect's record type M is a split's main row (set

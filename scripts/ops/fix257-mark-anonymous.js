@@ -3,10 +3,11 @@
 //
 // "Make Donation Anonymous: Yes" went into the gift's note and the gift was never marked, so only the annual report's names
 // kept the giver to itself. This marks those gifts Anonymous, once.
-//   which gifts   an import made it (import_id), and its note keeps the file's own column with a plain yes
-//                 (shared/numbers/anonymousGifts.js NOTE_SAYS_ANON_SQL, the same reading the annual report uses)
+//   which gifts   an import made it (import_id), and its note keeps one of the headings the importer itself reads as the
+//                 mark, with a yes (shared/numbers/anonymousGifts.js NOTE_SAYS_ANON_SQL)
 //   never         a note typed by hand; a "no" or "Not Anonymous: Yes"; a gift this already marked, or whose Anonymous somebody
-//                 has changed by hand, so one she has unticked stays unticked; somebody who was erased
+//                 has changed by hand, so one she has unticked stays unticked (its timeline says so: if somebody deletes
+//                 both of those lines and runs this again, it is marked again); somebody who was erased
 //   counted only  a note that could be read two ways, and people whose own record keeps the column (a file with one gift a
 //                 person was read that way, and the gift's note says nothing). A person looks at those
 // Each person gets one timeline line with the gift ids, and each organization one audit row, by system:fix257. Nothing is sent.
@@ -25,7 +26,16 @@ const { Pool } = require("pg");
 const { NOTE_SAYS_ANON_SQL, ANON_IN_NOTE_SQL, SETTLED, MARKED_BY } = require("../../shared/numbers/anonymousGifts");
 
 const SKIP_ORGS = ["org_creo", "org_b72demo"];
-const arg = name => { const a = process.argv.find(x => x.startsWith(`--${name}=`)); return a ? a.slice(name.length + 3) : null; };
+// "--org x" with a space would read as no organization, so as every one: anything not understood stops the script
+function options(argv) {
+  const out = { apply: false, org: null };
+  for (const a of argv) {
+    if (a === "--apply") out.apply = true;
+    else if (a.startsWith("--org=") && a.length > 6 && out.org === null) out.org = a.slice(6);
+    else if (a !== "--i-know-this-is-prod") throw new Error(`REFUSED: "${a}" isn't understood. Use --org=<org_id>, with the "=" and no space, --apply and --i-know-this-is-prod. Nothing was changed.`);
+  }
+  return out;
+}
 const n = (k, one, many) => `${k} ${k === 1 ? one : many}`;
 
 const FROM_FILE = `g.anonymous IS NOT TRUE AND g.import_id IS NOT NULL AND NOT (g.org_id = ANY($1)) AND ($2::text IS NULL OR g.org_id = $2)
@@ -38,7 +48,7 @@ async function scan(client, orgId = null) {
   for (const r of await q(`SELECT g.org_id, COUNT(*)::int AS gifts, COUNT(DISTINCT g.donor_id)::int AS people FROM gifts g WHERE ${HIT} GROUP BY 1`)) Object.assign(at(r.org_id), r);
   for (const r of await q(`SELECT g.org_id, COUNT(*)::int AS k FROM gifts g WHERE ${FROM_FILE} AND ${ANON_IN_NOTE_SQL("g")} AND NOT ${NOTE_SAYS_ANON_SQL("g")} GROUP BY 1`)) at(r.org_id).unsure = r.k;
   // the column, kept as a field on the person: found by its label, with the headings and the yes words the importer reads
-  const { anonymousHeading } = require("../../shared/giftExtras.js"), { ANON_YES } = require("../../shared/anonymousWords.js");
+  const { anonymousHeading, ANON_YES } = require("../../shared/anonymousWords.js");
   const fields = (await q(`SELECT f.org_id, f.key, f.label FROM custom_field_defs f WHERE f.entity = 'donor' AND NOT (f.org_id = ANY($1)) AND ($2::text IS NULL OR f.org_id = $2)`)).filter(f => anonymousHeading(f.label));
   for (const f of fields) {
     const [r] = await q(`SELECT COUNT(*)::int AS k FROM donors d WHERE d.org_id = $1 AND d.erased_at IS NULL AND d.deleted_at IS NULL AND LOWER(TRIM(d.custom_fields ->> $2)) = ANY($3)
@@ -65,7 +75,7 @@ async function apply(client, orgId = null) {
 }
 
 async function main() {
-  const doApply = process.argv.includes("--apply"), org = arg("org");
+  const { apply: doApply, org } = options(process.argv.slice(2));
   if (doApply) process.env.DATABASE_URL = require("../lib/prodGuard").writerDbUrl();
   if (!process.env.DATABASE_URL) { console.error("DATABASE_URL is not set."); process.exit(2); }
   const local = /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL);
@@ -73,6 +83,7 @@ async function main() {
   const client = await pool.connect();
   try {
     await client.query(doApply ? "BEGIN" : "BEGIN READ ONLY");   // a dry run writes nothing, and its transaction can't
+    if (org && (SKIP_ORGS.includes(org) || !(await client.query("SELECT 1 FROM orgs WHERE id = $1", [org])).rows.length)) throw new Error("REFUSED: --org names no organization this may mark. Nothing was changed.");
     const found = await scan(client, org), done = doApply ? await apply(client, org) : found.filter(r => r.gifts);
     await client.query(doApply ? "COMMIT" : "ROLLBACK");
     for (const r of done) console.log(`${r.org_id}: ${n(r.gifts, "gift", "gifts")} from ${n(r.people, "person", "people")}`);
