@@ -13,6 +13,7 @@
 "use strict";
 const { newId } = require("../shared/newId");
 const ORG = require("../orgs/billingOrg");
+const ONE = require("./oneCheckout");
 const { withTransaction, queryTx, runTx } = require("../db/query");
 
 // The close link of an organization that exists, still open.
@@ -197,7 +198,11 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
   const pageToken = require("./closePage").newToken(), pageUrl = `${publicAppUrl()}/close/${pageToken}`;
   const setupCents = params.metadata.setupFeeUsd ? Number(plan.setupUsd) * 100 : 0;
 
+  const make = async () => {
   try {
+    // FIX-214: one person, one page she can finish. An older link of hers opens a fresh page when she presses it.
+    if (!targetOrg && !(await ONE.closeForContact({ query, stripe: billingStripe }, contactEmail, closeLinkId)))
+      return res.status(409).json({ error: "just_finished", message: `${contactEmail} just finished signing up with another link, so nothing was made. Their organization appears in a minute.` });
     const session = await billingStripe.checkout.sessions.create(params);
     const save = write => write(
       `INSERT INTO close_links (id, org_name, contact_email, plan, stripe_session_id, checkout_url, created_by, created_by_name, target_org_id, signin_key_hash,
@@ -241,6 +246,10 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
     if (handleBillingConfigError(err, res, { plan: plan.id, surface: "close-link" })) return;
     throw err;
   }
+  };
+  if (targetOrg) await make();
+  else if (((await ONE.contactTurn(contactEmail, async () => { await make(); return {}; })) || {}).busy)
+    return res.status(409).json({ error: "signup_busy", message: `${contactEmail} is signing up right now, so nothing was made. Try again in a minute.` });
   return out;
 }
 

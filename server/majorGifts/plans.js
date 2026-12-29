@@ -27,6 +27,7 @@ const {
   uuid, wrap,
 } = ctx;
 let app = routers.r1;
+require("../shared/outbox").configure(require("./journeySince"));   // FIX-242: outreach/meetingNote.js asks it
 
 // FIX-77 item 2: the people with a planned gift on file, their expectancies and stages, for Atlas's planned-giving briefing.
 app.get("/planned-giving/people", requireAuth, wrap(async (req, res) => {

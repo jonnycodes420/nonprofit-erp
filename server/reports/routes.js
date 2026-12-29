@@ -209,10 +209,11 @@ app.put("/saved-reports/:id", requireAuth, checkWriteAccess, wrap(async (req, re
   const v = RB.validateDefinition(def, { customDefs: await rbCustomDefs(req.user.orgId) });
   if (!v.ok) return res.status(400).json({ error: v.errors.join(" ") });
   const schedule = req.body && "schedule" in req.body ? (RB.SCHEDULES.includes(req.body.schedule) ? req.body.schedule : null) : r.schedule;
-  await run(`UPDATE saved_reports SET name=?, question=?, definition=?, shared=?, schedule=?, updated_at=NOW() WHERE id=? AND org_id=?`,
+  // FIX-181: a group can keep up with this report, and an approved email can go to that group.
+  const { said } = await require("../core/ownRules").around("saved_reports", req, r.id, () => run(`UPDATE saved_reports SET name=?, question=?, definition=?, shared=?, schedule=?, updated_at=NOW() WHERE id=? AND org_id=?`,
     [String(req.body?.name ?? r.name).trim().slice(0, 120) || r.name, req.body?.question ?? r.question, JSON.stringify(def),
-     typeof req.body?.shared === "boolean" ? req.body.shared : r.shared, schedule, r.id, req.user.orgId]);
-  res.json({ ok: true });
+     typeof req.body?.shared === "boolean" ? req.body.shared : r.shared, schedule, r.id, req.user.orgId]));
+  res.json({ ok: true, ...(said ? { waits: said } : {}) });
 }));
 
 // SAFE-5 item 5: Delete goes through the one Remove (removal.js kind saved_report): the confirm's words, the

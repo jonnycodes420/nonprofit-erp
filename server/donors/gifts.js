@@ -79,6 +79,8 @@ app = routers.r1;
 // QUICKADD-1: the body is kept as giftForm.body so "+ New person" (server/donors/quickAdd.js)
 // records its gift through exactly this door, after the person is added.
 // FIX-139: from the questions to the save is one turn at the gate, so two people saving the same gift can't both hear "no".
+// FIX-242: the after-meeting form saves its money before its note (server/outreach/meetingMoney.js).
+const meetingMoneyRefused = (...a) => require("../shared/outbox").dep("meetingMoneyRefused")(...a);
 app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body = atTheGate(async (req, res, atGate) => {
   const { amount, date, type, notes, pledgeId } = req.body;
   // GIFTS-3 item 1: the body is read by the one reader the edit uses too
@@ -110,6 +112,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     [req.params.id, req.user.orgId]
   );
   if (!donorExists.length) return res.status(404).json({ error: "Donor not found" });
+  { const no = await meetingMoneyRefused(req.user.orgId, req.params.id, req.body.idempotencyKey); if (no) return res.status(409).json(no); }   // FIX-242
   const preGiftStage = donorExists[0].stage;  // BUILD-22 auto-unlapse
   // SAFE-6 item 2: the two questions (far outside the pattern, already on file) are asked by the one step every
   // person-typed door calls (giftAsks.js), before any other refusal can hide them: a blank date refused first was
@@ -763,6 +766,7 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, 
   // cosmetic and does not survive a flaky connection.
   const idemKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
     ? req.body.idempotencyKey.trim().slice(0, 128) : null;
+  { const no = await meetingMoneyRefused(req.user.orgId, req.params.id, idemKey); if (no) return res.status(409).json(no); }   // FIX-242
 
   // BUILD-73 Part 2 — the money seam; was Math.round(Number(amount)) inline in
   // the parameter list, where a bad value became NaN and a cents value became

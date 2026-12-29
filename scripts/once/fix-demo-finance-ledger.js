@@ -36,7 +36,6 @@ const path = require("path");
 // pinned by tests/demo-content.test.js) — this one used to default to prod.
 const BASE = require("../lib/prodGuard").writerBase("http://localhost:5601"); // loopback default + --i-know-this-is-prod for remote (BUILD-55)
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@creoarts.org";
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "demo1234";
 const APPLY = process.argv.includes("--apply");
 
 const isOrphan = t =>
@@ -45,6 +44,7 @@ const isOrphan = t =>
   (/^Gift from/.test(t.description || "") || /^Online gift/.test(t.description || ""));
 
 async function main() {
+  const ADMIN_PASSWORD = require("../lib/demoPassword").needPassword("ADMIN_PASSWORD");
   const loginRes = await fetch(BASE + "/auth/login", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }),
