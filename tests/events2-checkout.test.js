@@ -370,6 +370,9 @@ async function fix192ArchivedTakesNobody(tok) {
   ok("§FIX-192 an event that has happened takes no registration, name for the waiting list or ticket",
     past.register.status === 409 && past.register.said === HAPPENED && past.waitlist.problem === HAPPENED && past.buy.problem === HAPPENED && past.buy.asked === 0
     && past.direct.status === 409 && past.direct.asked === 0 && past.added.join() === "0,0,0", past);
+  const tp = await fetch(`${BASE}/org/ev2-shore/event/${EVENT}/public`), told = await tp.json().catch(() => ({}));
+  ok("§FIX-192 ...and its tickets page still says which event and which day, that it has happened, and sells nothing",
+    tp.status === 200 && told.event?.name === "Shore Run" && told.event?.date === civilPlusDays(-4) && told.closed === HAPPENED && (told.levels || []).length === 0, told);
   ok("§FIX-192 ...and a gift from its page still goes through, as it always has", stripe(past.give), past.give);
   await day(30, null);
 }
