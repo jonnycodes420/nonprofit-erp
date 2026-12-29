@@ -82,7 +82,7 @@ function GivingLetters({ isReadOnly, letters }) {
   const mark = async () => {
     setBusy("mark"); setMsg("");
     try { const r = await apiFetch("/letters/giving/mark", { method: "POST", body: JSON.stringify({ ...choice(), thankYou }) }); setMarked(r); }
-    catch (e) { setMsg(errorMessage(e, "The letters could not be marked.")); }
+    catch (e) { setMsg(letters.gone(e) ? LETTER_GONE : errorMessage(e, "The letters could not be marked.")); }
     setBusy("");
   };
   const list = sources ? (kind === "event" ? sources.events : kind === "campaign" ? sources.campaigns : []) : [];
@@ -158,7 +158,7 @@ function Templates({ isReadOnly, templates, reload }) {
     try {
       const r = await apiFetch(`/acknowledgments/templates/${t.id}`, { method: "DELETE" });
       setMsg(`Deleted ${t.name}.${!r.wasUsual ? "" : r.usual.builtIn ? " Steward's letter is the usual one now, until you choose another." : ` ${usualNow(r.usual.name)}`}`);
-      reload();
+      reload({ here: true });
     } catch (e) { setMsg(errorMessage(e, "That template could not be deleted.")); }
   };
   const makeUsual = async t => {

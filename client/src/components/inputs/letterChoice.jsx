@@ -14,25 +14,28 @@ export const LETTER_GONE = "That letter was deleted. Choose another.";
 
 export function useLetterChoice() {
   const [d, setD] = useState(EMPTY);
-  const asked = useRef(0), usualNext = useRef(false);
+  const asked = useRef(0), usualNext = useRef(false), hereNext = useRef(false);
   // `to: "usual"` moves the box to the usual letter (she has just chosen one); `gone` empties it until she chooses.
-  const reload = useCallback(({ to = null, gone = null, live = false } = {}) => {
+  // `here`: she deleted a letter on this screen, which said what the usual one is now, so the box goes there.
+  const reload = useCallback(({ to = null, gone = null, live = false, here = false } = {}) => {
     const mine = ++asked.current;
     if (to === "usual") usualNext.current = true;   // kept if a re-read for somebody else's change overtakes this one
+    if (here) hereNext.current = true;   // the same: the live re-read of her own delete lands on a slower one
     return apiFetch("/acknowledgments/templates").then(r => {
       if (mine !== asked.current) return;
       const toUsual = usualNext.current; usualNext.current = false;
+      const mineGone = hereNext.current; hereNext.current = false;
       const list = r.templates || [], has = id => list.some(t => t.id === id);
       // An answer without startId is an older server's, and its list can leave out the letter that would print.
       if (!r.startId || !has(r.startId)) return setD({ ...EMPTY, state: "failed" });
       setD(was => {
         const kept = toUsual ? r.startId : has(was.id) && was.id !== gone ? was.id : null;
-        const waiting = !kept && (gone || was.state === "gone" || (live && was.id));   // deleted elsewhere: she chooses again, it never moves by itself
+        const waiting = !kept && (gone || was.state === "gone" || (live && was.id && !mineGone));   // deleted elsewhere: she chooses again, it never moves by itself
         return { list, startId: r.startId, id: kept || (waiting ? null : r.startId), state: waiting ? "gone" : "ready" };
       });
     }).catch(() => {
       if (mine !== asked.current) return;
-      usualNext.current = false;
+      usualNext.current = false; hereNext.current = false;
       setD(was => was.state === "ready" ? was : { ...EMPTY, state: "failed" });   // a re-read that fails keeps the choice she made; the server refuses a deleted letter
     });
   }, []);

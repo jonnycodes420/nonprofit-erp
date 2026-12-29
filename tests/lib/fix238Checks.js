@@ -164,8 +164,12 @@ async function letterBox({ page, APP, tok, EV }) {
   await ackPage();
   ok("FIX-238 and Acknowledgments starts on it too", (await shown("ack-template")) === TAX.name && (await print()) === again, await shown("ack-template"));
   await page.goto(`${APP}/app/communications?subtab=letters`, { waitUntil: "domcontentloaded" });
-  await page.locator(`button[aria-label="Delete ${TAX.name}"]`).click({ timeout: 15000 });
-  await page.waitForTimeout(700);
+  await page.locator(`button[aria-label="Delete ${TAX.name}"]`).waitFor({ timeout: 15000 });
+  // The list answers as slowly as it does over a real network: her own delete's re-read is overtaken by the live one.
+  await page.route(/\/acknowledgments\/templates$/, async r => { await new Promise(z => setTimeout(z, 300)); await r.continue().catch(() => {}); });
+  await page.locator(`button[aria-label="Delete ${TAX.name}"]`).click();
+  await page.waitForTimeout(1400);
+  await page.unroute(/\/acknowledgments\/templates$/);
   ok("FIX-238 deleting the usual letter says Steward's is the usual one now, and the box shows it", /Deleted Year-end tax letter\. Steward's letter is the usual one now, until you choose another\./.test(await text(T("letters-templates"))) && /Steward's letter/.test(await shown("letters-template")), await text(T("letters-templates")));
 }
 
