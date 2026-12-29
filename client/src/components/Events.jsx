@@ -1934,7 +1934,7 @@ export function Events({ data, isReadOnly }) {
         <Figure kind="count" value={yv("events")} label="Events this year" figureKey="events.thisYear" source={yearSrc.events}
           sub={archivedThisYear > 0 ? <button type="button" data-testid="events-archived-link" onClick={() => setFilter("archived")}
             style={{ background: "none", border: "none", padding: 0, font: "inherit", color: T.greenText, textDecoration: "underline", cursor: "pointer" }}>{archivedThisYear} archived</button> : undefined}
-          definition={`Every event dated in ${currentYear}, upcoming and past. An archived event is not counted; it is on the Archived tab.`} />
+          definition={`Every event dated in ${currentYear}, upcoming and past. An archived event is not counted. Once you archive one, it is on the Archived tab.`} />
         {/* EVENTS-3: parties, as the guest list counts them, with the people under */}
         <Figure kind="count" value={yv("came")} label="Came, this year" figureKey="events.came" source={yearSrc.came}
           sub={peopleLine(yearFig.came)}
