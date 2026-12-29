@@ -6,6 +6,7 @@
 //   save(client, orgId, email, from, donorIds, changed)
 //                                                the address stopped for this organization, unless a line since `changed` says so
 //                                                already, and those people's sequences closed
+//   keep(client, orgId, emails, from)            these addresses stopped for this organization, each once (an erased person's: FIX-241)
 //   saveEverywhere(email, from, donorIds)        the same with no organization on the link: the address is stopped everywhere
 //   since(q, orgId, emails, when)                which of these addresses somebody pressed the link for since then
 "use strict";
@@ -35,5 +36,6 @@ const giveBack = (orgId, donorId, mark, when) => withTransaction(async client =>
 module.exports = {
   wire, pressedSince, giveBack,
   save: (...a) => get().save(...a),
+  keep: (...a) => get().keep(...a),
   saveEverywhere: (...a) => get().saveEverywhere(...a),
 };

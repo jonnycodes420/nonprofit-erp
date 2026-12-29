@@ -10,7 +10,7 @@
 //   · its path does: /donors/:id/…, /people/:id/…, /drift/:id/…, /pipeline/:id/move, /funders/:id…,
 //     /recurring/:id/resend, /sequences/tracked/:id/enroll/:id, /top100/members/:id…, /custom-fields/kept-raw/:id
 //   · or its body does: donor_id, donorId, donor_ids, donorIds, person_id, personId, person_ids, personIds,
-//     relatedDonorId, people / donors (ids, or rows with an id), person.donor
+//     ids (a bulk change to people picked on a list), relatedDonorId, people / donors (ids, or rows with an id), person.donor
 // and when that person is erased the answer is 410 with one sentence (server/erasure/erased.js REFUSAL), and
 // nothing is written. A route that only DESCRIBES the person (Brief me, the prospect brief, the call script) is
 // answered with the erasure alone (ONLY): no facts.
@@ -61,7 +61,7 @@ const BOOKS = /^\/(gifts|pledges|receipts|refunds|finance|fin|ledger|deposits|tr
 const DESCRIBE = /^\/donors\/[^/]+\/(brief|prospect-brief|call-script|score|next-move|suggest|suggestions)$/;
 
 const BODY_ONE = ["donor_id", "donorId", "person_id", "personId", "relatedDonorId"];
-const BODY_MANY = ["donor_ids", "donorIds", "person_ids", "personIds", "people", "donors"];
+const BODY_MANY = ["ids", "donor_ids", "donorIds", "person_ids", "personIds", "people", "donors"]   // `ids` of anything else is nobody's id;
 const idOf = v => (typeof v === "string" ? v : v && typeof v === "object" && typeof v.id === "string" ? v.id : v && typeof v === "object" && typeof v.donorId === "string" ? v.donorId : null);
 
 // Every person id a request names. Exported for the suite and for the route inventory's reading.
@@ -70,7 +70,7 @@ function personIdsOf(method, path, body) {
   for (const re of PATH_PERSON) { const m = path.match(re); if (m) { ids.push(decodeURIComponent(m[1])); break; } }
   if (BOOKS.test(path) || !body || typeof body !== "object" || Array.isArray(body)) return ids;
   for (const k of BODY_ONE) { const v = idOf(body[k]); if (v) ids.push(v); }
-  for (const k of BODY_MANY) if (Array.isArray(body[k])) for (const x of body[k].slice(0, 5000)) { const v = idOf(x); if (v) ids.push(v); }
+  for (const k of BODY_MANY) if (Array.isArray(body[k])) for (const x of body[k]) { const v = idOf(x); if (v) ids.push(v); }
   if (body.person && typeof body.person === "object") { const v = idOf(body.person.donor) || idOf(body.person.donorId); if (v) ids.push(v); }
   return ids;
 }

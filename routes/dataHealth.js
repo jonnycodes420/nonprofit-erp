@@ -160,7 +160,7 @@ const REFUSE_WORDS = {
   cultivation_plans: "Both people are on an active cultivation plan. End one, then merge.",
   giving_recurring: "Both people have the same recurring gift from the same giving source. Look at the two in Recurring, then merge.",
 };
-const UNDO_DAYS = 30;
+const { UNDO_DAYS } = require("../server/erasure/family");   // 30
 
 // Donors columns that follow a fixed rule rather than a choice.
 const FILL_IF_EMPTY = ["stripe_customer_id", "stripe_subscription_id", "stripe_subscription_status", "wealth_score",
@@ -902,7 +902,8 @@ app.post("/data-health/bulk-merge", requireAuth, checkWriteAccess, wrap(async (r
 app.get("/data-health/merges", requireAuth, wrap(async (req, res) => {
   const rows = await query(
     `SELECT id, kept_id, merged_id, kept_name, merged_name, confidence, reasons, bulk, created_by_name, created_at, undone_at, undone_by_name
-       FROM donor_merges WHERE org_id=? AND created_at > NOW() - INTERVAL '${UNDO_DAYS} days'
+       FROM donor_merges m WHERE org_id=? AND created_at > NOW() - INTERVAL '${UNDO_DAYS} days'
+        AND NOT EXISTS (SELECT 1 FROM donors e WHERE e.org_id = m.org_id AND e.id IN (m.kept_id, m.merged_id) AND e.erased_at IS NOT NULL)   -- FIX-241: nothing to undo
       ORDER BY created_at DESC LIMIT 100`, [req.user.orgId]);
   res.json({ merges: rows, undoDays: UNDO_DAYS });
 }));
@@ -929,8 +930,9 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
       if (!m) { const e = new MergeRefused("That merge isn't on file."); e.status = 404; throw e; }
       if (m.undone_at) throw new MergeRefused("That merge was already undone.");
       if (Date.now() - new Date(m.created_at).getTime() > UNDO_DAYS * 86400000) throw new MergeRefused(`A merge can be undone for ${UNDO_DAYS} days. This one is older.`);
-      const [kept] = await queryTx(client, "SELECT deleted_at FROM donors WHERE id=? AND org_id=? FOR UPDATE", [m.kept_id, orgId]);
-      const [gone] = await queryTx(client, "SELECT deleted_at FROM donors WHERE id=? AND org_id=? FOR UPDATE", [m.merged_id, orgId]);
+      const [kept] = await queryTx(client, "SELECT deleted_at, erased_at FROM donors WHERE id=? AND org_id=? FOR UPDATE", [m.kept_id, orgId]);
+      const [gone] = await queryTx(client, "SELECT deleted_at, erased_at FROM donors WHERE id=? AND org_id=? FOR UPDATE", [m.merged_id, orgId]);
+      if ((kept && kept.erased_at) || (gone && gone.erased_at)) throw new MergeRefused("This person was erased, so the merge can't be undone.");   // FIX-241
       if (!kept || kept.deleted_at) throw new MergeRefused(`${m.kept_name} has since been merged or deleted. Undo that first.`);
       if (!gone || !gone.deleted_at) throw new MergeRefused(`${m.merged_name} is already back on file.`);
       const was = await MARKS.copiesToRestore(queryTx, client, orgId, m);   // both exactly as they were, but for a no set since (FIX-137)

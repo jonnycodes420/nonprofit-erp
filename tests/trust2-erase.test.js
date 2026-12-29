@@ -28,7 +28,7 @@ const SECRET = "the hospice bequest she mentioned in confidence";
 
 async function reset() {
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
-  for (const t of ["calendar_events", "receipts", "fin_transactions", "interactions", "gifts", "donors", "fin_funds", "accounts", "user_sessions", "users"])
+  for (const t of ["tasks", "recurring_subscriptions", "email_suppressions", "erasure_records", "donor_merges", "data_health_runs", "interaction_attachments", "survey_responses", "surveys", "supporter_sessions", "video_thanks", "calendar_events", "receipts", "fin_transactions", "interactions", "gifts", "donors", "fin_funds", "accounts", "user_sessions", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Trust Two','trust-two',1,'active','team')`, [ORG]);
@@ -126,6 +126,9 @@ async function findAnywhere(needle) {
   const audit = await q(`SELECT action, entity_label, before_fields, after_fields, changes, summary FROM fin_audit_log WHERE org_id=$1 AND action ILIKE '%erased%' ORDER BY created_at DESC LIMIT 1`, [ORG]);
   ok("§3 the erasure is in the audit log", audit.length === 1, audit.length);
   ok("§3 …without the erased details", audit.length === 1 && !JSON.stringify(audit[0]).includes("Quarrington") && !JSON.stringify(audit[0]).includes(EMAIL), JSON.stringify(audit[0] || {}).slice(0, 200));
+
+  // FIX-241: the records merged into them, what they sent, and their do not email.
+  await require("./lib/fix241Checks").checks({ ok, api, q, tok, ORG, slug: "trust-two", BASE, findAnywhere, totals });
 
   await closeDb();
   summary();
