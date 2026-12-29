@@ -15,15 +15,24 @@ const T = "{{total_giving}}";
 const F = { lifetime: 361, thisYear: 211, giftCount: 2, lastGift: { amount: 211 } };
 const BLANK = w => `Steward can't be sure of an amount in this email. Choose Edit, type it where it says [${w}], then save. Nothing was sent.`;
 
+// $25, $40, $150 or $211 said of something that isn't the person's running total.
+const NOT_THE_TOTAL = ["Last year you gave $150 in total.", "In 2025 you gave $150 in all, and we are grateful.", "In 2025, you gave $150 in all.", "You gave $211 in total in 2026.",
+  "Your $211 in December brought your lifetime giving to a new high.", "Your $211 this December will feed a family, and it is your largest so far.", "You have given $25 a month since 2023, and in total it has fed forty families.",
+  "Your $25 a month has added up to so much in total.", "Every $25 in total feeds a family.", "Your ticket was $40 in total.", "You have given $150, your largest so far.", "Last May you gave $150 in all.",
+  "Together we have given $900 in total.", "You have given $150 to the Winter Fund so far.", "You have given $150 since March in total.", "You gave $40 in total at the gala.", "Your company has given $900 in total."];
+
 function theWords() {
   const own = s => R.render(s, F);
   for (const s of ["Your gift of $211 will go so far.", "$211 will go so far this winter.", "Your $211 went to the Lifetime Learning Fund.", "We have raised $1.2 million in total.",
     "In total we are at $1.2 million.", "Together that is $40k in all.", "We are at $40,000 of our $50,000 goal in total.", "We raised $9,000 in all.",
-    "Your gift of $211 brings your total giving to $361.", "Your $211 gift brings your total giving to $400.", "Your gift of $211 brings the total up.", "Your $211 in May brings your total giving to $361."])
+    "Your gift of $211 brings your total giving to $361.", "Your $211 gift brings your total giving to $400.", "Your gift of $211 brings the total up.", "Your $211 in May brings your total giving to $361.",
+    // Review round 1: one figure, and a total's word, but the word isn't about that figure, or it is about another time.
+    ...NOT_THE_TOTAL])
     ok(`FIX-279 left alone: ${s}`, own(s) === s, own(s));
   for (const [s, want] of [["You've now given $90 with us.", "You've now given $361 with us."], ["Milestone: $90 lifetime", "Milestone: $361 lifetime"],
     ["You have given $90 so far this year.", "You have given $211 so far this year."], ["Just crossed $250 in total lifetime giving ($90 total).", "Just crossed $250 in total lifetime giving ($361 total)."],
-    ["Your giving has now reached $90.50.", "Your giving has now reached $361."]])
+    ["Your giving has now reached $90.50.", "Your giving has now reached $361."], ["Your giving to Riverside Fund has now reached $90, and we wanted to thank you.", "Your giving to Riverside Fund has now reached $361, and we wanted to thank you."],
+    ["We are so grateful that you have given $90 in total.", "We are so grateful that you have given $361 in total."], ["Lifetime: $90.", "Lifetime: $361."], ["You have given $90 over the years, so far.", "You have given $361 over the years, so far."]])
     ok(`FIX-279 one figure that claims the total is the true total: ${s}`, own(s) === want, own(s));
   const lost = (s, yearEnd = false) => (R.blankLost || (x => x))(s, { yearEnd });
   for (const [s, want] of [[`Your gift of ${T} means you have now given ${T} to us.`, `Your gift of [gift amount] means you have now given ${T} to us.`],
@@ -31,7 +40,17 @@ function theWords() {
     [`You have now given ${T}, with your latest gift of ${T}.`, `You have now given ${T}, with your latest gift of [gift amount].`],
     [`Your gift of ${T} will go so far.`, "Your gift of [gift amount] will go so far."],
     [`You've now given ${T}. That is ${T} in all.`, `You've now given ${T}. That is ${T} in all.`],
-    [`You gave {{giving_this_year}} this year, ${T} in all.`, `You gave {{giving_this_year}} this year, ${T} in all.`]])
+    [`You gave {{giving_this_year}} this year, ${T} in all.`, `You gave {{giving_this_year}} this year, ${T} in all.`],
+    // Review round 1: a lone key in a sentence that isn't about her total, and a repeated one that vouched for a wrong total.
+    ...NOT_THE_TOTAL.filter(s => !s.includes("[")).map(s => [s.replace(/\$\d+/, () => T), s.replace(/\$\d+/, () => "[gift amount]")]),
+    [`We have raised ${T} so far.`, "We have raised [gift amount] so far."], [`Your ${T} on May 2 will go so far.`, "Your [gift amount] on May 2 will go so far."],
+    [`We raised ${T} million in total.`, "We raised [gift amount] million in total."], [`Your ${T} went to the Lifetime Learning Fund.`, "Your [gift amount] went to the Lifetime Learning Fund."],
+    ["You gave {{giving_this_year}} this year, {{giving_this_year}} in all.", "You gave {{giving_this_year}} this year, [gift amount] in all."],
+    [`You have given ${T} in all, ${T} of it last year.`, `You have given ${T} in all, [gift amount] of it last year.`],
+    [`Just crossed ${T} in total lifetime giving (${T} total).`, `Just crossed [gift amount] in total lifetime giving (${T} total).`],
+    // A figure she put in herself, said of what it is, is still filled.
+    ...[`You have given ${T} over the years.`, `Lifetime: ${T}. This year: {{giving_this_year}}. Last gift: {{last_gift_amount}}.`, `Your giving to Riverside Pantry has now reached ${T}, and we wanted to thank you.`,
+      `Milestone: ${T} lifetime`, "You have given {{giving_this_year}} so far this year.", `Thank you for ${T}.`].map(s => [s, s])])
     ok(`FIX-279 an amount an older version lost is a blank, never a guess: ${s}`, lost(s) === want, lost(s));
   ok("FIX-279 a year-end draft's lost amount is the year's", lost(`Attached: ${T} in all.`, true) === "Attached: [year total] in all.", lost(`Attached: ${T} in all.`, true));
   ok("FIX-279 saving words changes none of them", ["Your gift of $211 brings your total giving to $361.", "Attached: $211 in all."].every(s => R.templatize(s) === s));
@@ -42,26 +61,27 @@ async function drafts({ tok, ORG, RUN, today }) {
   const sink = http.createServer((req, res) => { let b = ""; req.on("data", c => { b += c; }); req.on("end", () => { try { sent.push(JSON.parse(b)); } catch { /* not mail */ } res.setHeader("content-type", "application/json"); res.end('{"id":"re_x"}'); }); });
   await new Promise(r => sink.listen(SINK_PORT, r));
   try {
-    const lastYear = `${Number(today.slice(0, 4)) - 1}-05-02`, yearStart = `${today.slice(0, 4)}-01-01`;
+    const lastYear = `${Number(today.slice(0, 4)) - 1}-05-02`;
     let n = 0;
     const person = async (first = 150, latest = 211) => {
       const email = `f279-${RUN}-${++n}@example.org`;
       const r = await api("POST", "/donors", tok, { name: `Fable Person${n}`, email });
-      for (const [amount, date] of [[first, lastYear], [latest, yearStart]]) await api("POST", `/donors/${r.body.id}/gifts`, tok, { amount, date });
+      for (const [amount, date] of [[first, lastYear], [latest, today]]) await api("POST", `/donors/${r.body.id}/gifts`, tok, { amount, date });
       return { id: r.body.id, email };
     };
     const listed = async id => ((await api("GET", "/milestone-drafts", tok)).body || []).find(d => d.id === id) || {};
     const plain = s => String(s || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
     const send = async (id, to) => {
+      const to1 = () => sent.filter(m => [].concat(m.to).includes(to)), had = to1().length;
       const r = await api("POST", `/milestone-drafts/${id}/send`, tok, {});
       if (r.status !== 200) return { refused: r.body && r.body.error, code: r.body && r.body.code };
-      await waitFor(async () => sent.some(m => [].concat(m.to).includes(to)), { label: "the email reaches the sink" });
-      return { words: plain(sent.filter(m => [].concat(m.to).includes(to)).pop().html) };
+      await waitFor(async () => to1().length > had, { label: "the email reaches the sink" });
+      return { words: plain(to1().pop().html) };
     };
     const store = async (who, body, extra = {}) => {
       const id = `md_279_${RUN}_${++n}`;
-      await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,template_id,reviewed_at) VALUES ($1,$2,$3,$4,'Thank you',$5,'pending_review',$6,$7,NOW())`,
-        [id, ORG, who.id, extra.key || `threshold_${n}`, body, extra.source || null, extra.templateId || null]);
+      await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,template_id,reviewed_at) VALUES ($1,$2,$3,$4,'Thank you',$5,'pending_review',$6,$7,CASE WHEN $8::boolean THEN NULL ELSE NOW() END)`,
+        [id, ORG, who.id, extra.key || `threshold_${n}`, body, extra.source || null, extra.templateId || null, !!extra.unread]);
       return id;
     };
     const tpls = (await api("GET", "/templates", tok)).body.templates;
@@ -104,6 +124,33 @@ async function drafts({ tok, ORG, RUN, today }) {
       ok(`FIX-279 a ${source} email's figures are shown and sent as saved`, seen.body === words && !!out.words && out.words.includes(words), { seen: seen.body, out });
     }
 
+    {
+    // ── Review round 1: her words in Steward's own draft, and a figure that isn't the total ──
+    // Sent as she typed it, or refused by the check at Send. Never sent saying something else.
+    // One person for all of them, so this file's later "usual large gift" isn't moved.
+    const c = await person();
+    const asTyped = async (what, id, who, words, mustGo) => {
+      const seen = await listed(id), out = await send(id, who.email);
+      ok(`FIX-279 ${what}, on the screen and in the email: ${words}`, seen.body === words && (out.words ? out.words.includes(words) : !mustGo && out.code === "stale_figure"), { seen: seen.body, out });
+    };
+    for (const source of [null, "workflow:gift_thanks"]) for (const [words, mustGo] of [["Dear Fable, your $211 this December will feed a family, and it is your largest so far.", true], ["Dear Fable, last year you gave $150 in total.", true],
+      ["Dear Fable, this year you gave $211 in all.", true], ["Dear Fable, every $25 in total feeds a family.", false], ["Dear Fable, your $25 a month has added up to so much in total.", false], ["Dear Fable, you have now given $150 in total.", false]]) {
+      const id = await store(c, "Dear Fable, your giving has now reached $361.", { source, unread: true });
+      await api("PUT", `/milestone-drafts/${id}`, tok, { subject: "Thank you", body: words });
+      await asTyped(`what she types in Steward's own ${source || "milestone"} draft stays`, id, c, words, mustGo);
+    }
+    for (const [words, mustGo] of [["Dear Fable, last year you gave $150 in total.", true], ["Dear Fable, your $211 in December brought your lifetime giving to a new high.", true], ["Dear Fable, your ticket was $40 in total.", false]]) {
+      await asTyped("nobody edits Steward's own draft, and a figure that isn't the total stays", await store(c, words, { unread: true }), c, words, mustGo);
+    }
+    { const id = await store(c, "Dear Fable, your giving has now reached $90.", { unread: true }), seen = await listed(id), out = await send(id, c.email);
+      ok("FIX-279 Steward's own total, unread, is still the true one", /reached \$361\./.test(seen.body) && !!out.words && out.words.includes("reached $361."), { seen: seen.body, out }); }
+    for (const [source, words] of [["template", `Dear Fable, your ${T} on May 2 will go so far.`], ["sequence", `Dear Fable, we have raised ${T} so far.`], ["journey", `Dear Fable, last year you gave ${T} in total.`],
+      ["template", "Dear Fable, you gave {{giving_this_year}} this year, {{giving_this_year}} in all."], ["template", `Dear Fable, you have given ${T} in all, ${T} of it last year.`], [null, `Dear Fable, your ${T} went to the Lifetime Learning Fund.`]]) {
+      const id = await store(c, words, { source }), seen = await listed(id), out = await send(id, c.email);
+      ok(`FIX-279 already waiting, and held until she types the amount: ${words}`, String(seen.body).includes("[gift amount]") && out.refused === BLANK("gift amount"), { seen: seen.body, out });
+    }
+    }
+
     // ── Already waiting, with an amount an older version replaced ──
     for (const [what, words, blank, fix, extra] of [
       ["a renewal", `Dear Fable, your gift of ${T} means you have now given ${T} to us.`, "gift amount", ["[gift amount]", "$211"], { source: "template", key: `template:thanks_renewal:${RUN}` }],
@@ -131,9 +178,9 @@ async function drafts({ tok, ORG, RUN, today }) {
     const mine = Object.fromEntries((((await api("GET", "/agent/drafts", tok)).body || {}).drafts || []).map(d => [d.id, d.body]));
     ok("FIX-279 the helper's draft: a gift beside a total, a template's figure, and a lost amount", mine[a1] === two && mine[a2] === year && mine[a3] === "Your gift of [gift amount] brings your total giving to $361.", mine);
     const quote = 'From their file: "Her family gave $40 in total to the school fair"';
-    await q(`INSERT INTO note_reminders (id,org_id,donor_id,milestone_key,talking_points,status) VALUES ($1,$2,$3,'threshold_10000',$4,'pending')`, [`nr_279_${RUN}`, ORG, c.id, JSON.stringify(["Now given $90 total.", quote])]);
+    await q(`INSERT INTO note_reminders (id,org_id,donor_id,milestone_key,talking_points,status) VALUES ($1,$2,$3,'threshold_10000',$4,'pending')`, [`nr_279_${RUN}`, ORG, c.id, JSON.stringify(["Now given $90 total.", quote, quote.replace("$40", () => T), `Just crossed ${T} in total lifetime giving (${T} total).`])]);
     const note = ((await api("GET", "/note-reminders", tok)).body || []).find(r => r.id === `nr_279_${RUN}`) || {};
-    ok("FIX-279 a quote from her file is never changed, and the point above it is the true total", JSON.stringify(note.talking_points) === JSON.stringify(["Now given $361 total.", quote]), note.talking_points);
+    ok("FIX-279 a quote from her file is never changed, the point above it is the true total, and an amount already lost is a blank", JSON.stringify(note.talking_points) === JSON.stringify(["Now given $361 total.", quote, quote.replace("$40", "[gift amount]"), "Just crossed [gift amount] in total lifetime giving ($361 total)."]), note.talking_points);
   } finally { await new Promise(r => sink.close(r)); }
 }
 

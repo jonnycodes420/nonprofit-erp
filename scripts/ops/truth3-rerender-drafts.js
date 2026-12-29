@@ -9,7 +9,7 @@
 // the way out); this saves the key, so the stored words hold no number.
 // FIX-279: only Steward's own words, and only the one figure in a sentence that
 // claims the total (keyTotal). A template's, a journey's, a sequence's or a
-// person's draft is never read: this once turned their gifts into the lifetime.
+// person's draft, or one she has saved or reviewed, is never read: this once turned their gifts into the lifetime.
 //
 // Reads every unsent draft in every org: milestone_drafts (pending_review),
 // agent_drafts (pending) and note_reminders (pending). A draft whose stored
@@ -36,8 +36,8 @@ const SCRIPT = "scripts/ops/truth3-rerender-drafts.js";
 
 // table, the unsent condition, and the word columns.
 const TABLES = [
-  { table: "milestone_drafts", unsent: "status = 'pending_review' AND (source IS NULL OR source LIKE 'workflow:%') AND template_id IS NULL", cols: ["subject", "body"] },
-  { table: "agent_drafts", unsent: "status = 'pending' AND template_id IS NULL", cols: ["subject", "body"] },
+  { table: "milestone_drafts", unsent: "status = 'pending_review' AND (source IS NULL OR source LIKE 'workflow:%') AND template_id IS NULL AND reviewed_at IS NULL", cols: ["subject", "body"] },
+  { table: "agent_drafts", unsent: "status = 'pending' AND template_id IS NULL AND reviewed_at IS NULL", cols: ["subject", "body"] },
   { table: "note_reminders", unsent: "status = 'pending'", cols: ["talking_points"] },
 ];
 

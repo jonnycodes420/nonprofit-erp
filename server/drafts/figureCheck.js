@@ -14,6 +14,7 @@
 //     FIX-279: a gift may stand beside it ("Your gift of $150 brought your
 //     total giving to $361"), so one figure in the sentence must be a total,
 //     and a figure said to be the gift never counts as that one.
+//     A figure plainly for another time ("last year you gave $150 in total") claims no total of today.
 "use strict";
 const DRAFT_CHECK = require("../mail/draftCheck");
 const { draftFigures, dollars } = require("../../shared/numbers/draftFigures");
@@ -29,7 +30,8 @@ function wrongTotals(text, { lifetimeCents = 0, thisYearCents = 0 } = {}) {
   const out = [];
   for (const s of String(text || "").split(/(?<=[.!?])\s+|\n+/)) {
     if (!R.claimsTotal(s)) continue;
-    const said = [...s.matchAll(R.MONEY)].map(m => ({ words: m[0].replace(/\s/g, ""), cents: Math.round(Number(m[0].replace(/[$,\s]/g, "")) * 100), gift: R.isGift(s, m.index, m[0].length) }));
+    const said = [...s.matchAll(R.MONEY)].map(m => ({ words: m[0].replace(/\s/g, ""), cents: Math.round(Number(m[0].replace(/[$,\s]/g, "")) * 100), gift: R.isGift(s, m.index, m[0].length), other: R.isAnotherTimes(s, m.index, m[0].length) }))
+      .filter(f => !f.other);
     const claims = said.some(f => !f.gift) ? said.filter(f => !f.gift) : said;
     if (claims.length && !claims.some(f => f.cents === lifetimeCents || f.cents === thisYearCents)) out.push(...claims.map(f => f.words));
   }

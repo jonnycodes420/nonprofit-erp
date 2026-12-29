@@ -20,12 +20,15 @@
 // dollar figure in a sentence with a word like "in all" or "so far" into the lifetime, so "Your gift of $211 means you have
 // now given $361" went out saying $361 twice. Now:
 //   templatize  what the writers call before they save: the words, unchanged
-//   keyTotal    STEWARD'S OWN words only (server/drafts/render.js decides whose they are): in a sentence that claims a total,
-//               its one figure is read as the true total, as TRUTH-2 and TRUTH-3 asked. A figure said to be a gift, a
-//               threshold ("crossed $10,000"), and any sentence with two figures stay as written; the check at Send
-//               (server/drafts/figureCheck.js) refuses a total gone stale.
-//   blankLost   a waiting draft that lost its gift's amount to the old rule shows [gift amount] ([year total] on a year-end
+//   keyTotal    STEWARD'S OWN words, until she has saved or reviewed them (server/drafts/render.js decides whose they are): the
+//               one figure a sentence says is the person's running total (saysTotal) is read as the true total, as TRUTH-2 and
+//               TRUTH-3 asked. Every other figure stays as written; the check at Send (server/drafts/figureCheck.js) refuses a
+//               total gone stale.
+//   blankLost   a waiting draft that lost an amount to the old rule shows [gift amount] ([year total] on a year-end
 //               statement's email). Steward can't know it, so she types it, and until then it isn't sent (oneDraft.js).
+// ONE QUESTION DECIDES BOTH: does the sentence say THIS figure is what the person has given in all? A total's word somewhere
+// in the sentence isn't enough ("Last year you gave $150 in total", "your $211 is your largest so far"). Unsure means no: a
+// figure is left alone, and a key the old rule could have written is a blank.
 "use strict";
 
 const KEYS = {
@@ -36,6 +39,7 @@ const KEYS = {
 };
 const TOKEN = /\{\{(total_giving|giving_this_year|last_gift_amount|gift_count)\}\}/g;
 
+// TRUTH-3's own list, kept as it was: the old rule fired on these, so only a sentence with one can have lost an amount.
 const TOTAL_WORDS = /\b(now given|have given|you've given|given (?:us )?(?:a total|in total|in all|altogether|so far|to date)|in total|in all|altogether|so far|to date|lifetime|cumulative|total(?:ling|ed)?|has (?:now )?(?:reached|passed|grown to)|now (?:reached|passed|stands at))\b/i;
 const THIS_YEAR = /\bthis (?:fiscal )?year\b/i;
 // A whole figure: never the "$1.2" of "$1.2 million" or the "$40" of "$40k".
@@ -46,12 +50,76 @@ const GIFT_BEFORE = /\b(?:gift|donation|contribution|pledge) of\s*$/i;
 const GIFT_AFTER = /^\s+(?:(?!in\b|of\b|as\b)[a-z-]+\s+)?(?:gift|donation|contribution|pledge)\b/i;
 // Words that look like a claim about the person's total and aren't one.
 const NOT_A_CLAIM = [/\b(?:go|goes|going|gone|went)\s+so far\b/gi, /\b(?:Lifetime|Total)\s+(?:[A-Z][\w'&-]*\s+)*(?:Fund|Campaign|Program|Society|Circle|Club|Project)\b/g];
+// What the whole organization raised, not this person.
 const EVERYBODYS = /\b(raised?|raising|goal|match(?:ed|ing)?)\b/i;
 const KEY = "\\{\\{(?:total_giving|giving_this_year)\\}\\}";
-const GIFT_BLANK = "[gift amount]", YEAR_BLANK = "[year total]";
-
 const claimsTotal = s => TOTAL_WORDS.test(NOT_A_CLAIM.reduce((t, re) => t.replace(re, " "), String(s || "")));
 const isGift = (s, at, len) => GIFT_BEFORE.test(s.slice(0, at)) || GIFT_AFTER.test(s.slice(at + len));
+const GIFT_BLANK = "[gift amount]", YEAR_BLANK = "[year total]";
+
+
+// ── Is this figure the person's running total? ──
+const MONTH = "(?:January|February|March|April|June|July|August|September|October|November|December)";
+// Another time than "ever" or "this year". May is a month only where it is said as one.
+const ANOTHER_TIME = [/\b(?:last|past|previous|prior) (?:\w+ )?(?:year|month|week|quarter|spring|summer|fall|autumn|winter|season|time)s?\b/i, new RegExp(`\\b${MONTH}\\b`), /\b(?:[Ii]n|[Oo]n|[Tt]his|[Ll]ast|of|[Ss]ince|[Bb]y|[Ff]rom|until|through) May\b|\bMay \d/,
+  /\b(?:19|20)\d{2}\b/, /\bthis (?:calendar year|month|week|quarter|spring|summer|fall|autumn|winter|season)\b/i, /\bin (?:one|two|three|four|five|six|\d+) (?:year|month|week|day)s?\b/i];
+const SINCE = /\bsince\b(?! (?:your|their|his|her) first gift\b| (?:you|they) (?:first )?(?:joined|began|started|gave)\b)/i;
+const PER = /^\s*(?:(?:a|an|per|each|every|apiece|monthly|weekly|quarterly|yearly|annually)\b|\/)/i;
+const NOT_WHOLE = /^\s*(?:hundred|thousand|million|billion|[kmb]n?)\b/i;
+const NOT_THEIRS = [/\b(?:largest|biggest|highest|smallest|record|most generous|new high)\b/i, /\b(?:tickets?|dinner|raffle|auction|table|seats?|paid|costs?|price)\b/i, /\bour goal\b/i, /\b(?:company|employer|business|household|family|parents|church|school|class|team|foundation) (?:has (?:now )?given|have (?:now )?given|gave)\b/i, /\b(?:together|everyone|community giving|giving day|our (?:total|lifetime|giving|donors|supporters|neighbors))\b/i,
+  /\bto (?:the|our|a) (?:[\w'&-]+ )*(?:fund|campaign|program|project|appeal|drive|scholarship|fair|event)\b/i];
+const WE = /\bwe\b(?!.*\byou)/i;
+const NOUN = "(?:giving|generosity|support|contributions|donations|gifts)";
+const LINK = "(?:\\s+(?:is|are|now|has|have|reached|passed|stands?|at|comes?|to|of|up|grown|about))*[\\s:(,]*$";
+const FOR_US = "(?: (?:to|with|for) (?:us|(?:the )?[A-Z][\\w'&.-]*(?: (?:[A-Z&][\\w'&.-]*|of|the|for|and))*))?";
+// What stands right before the figure …
+const SAID_BEFORE = [
+  new RegExp(`\\b(?:[Tt]otal|[Ll]ifetime|[Cc]umulative|[Oo]verall)(?: lifetime)? ${NOUN}${FOR_US}(?: (?:to date|so far|in all|this (?:fiscal )?year))*${LINK}`),
+  new RegExp(`\\b[Ll]ifetime(?: total)?${FOR_US}${LINK}`), new RegExp(`\\b(?:[Yy]our|[Tt]heir) ${NOUN}${FOR_US} (?:to date|so far)${LINK}`), new RegExp(`\\btotal given(?: to date)?${LINK}`, "i"),
+  new RegExp(`(?:\\b(?:your|their|his|her)|['’]s)\\b.*\\b${NOUN}\\b.*\\b(?:(?:has|have) (?:now )?(?:reached|passed|grown to|risen to)|now (?:reached|passed|stands at))\\s*$`, "i"),
+  /\bthis (?:fiscal )?year(?:'s (?:giving|total|gifts))?(?: (?:is|so far|comes to|you(?:['’]ve| have)?|given|gave))*[\s:,(]*$/i,
+];
+// … or a verb before it, with the words after it saying the rest.
+const GIVEN = /(?:\b(?:you|they)(?:['’]ve| have)? |\bhas |^\s*)(?:now |already |just )*given(?: us| to us)?(?: a (?:grand )?total of)?\s*$/i;
+const GIVEN_ENDS = /^\s*(?:$|[.,;:!?)–—-]|and\b|(?:to|with) us\b|to (?:the )?[A-Z]|in (?:total|all)\b|altogether\b|so far\b|to date\b|over the years\b|across (?:all|\d|\{)|lifetime\b|total\b|since\b|this (?:fiscal )?year\b)/;
+const GAVE = /\byou(?:['’]ve| have)?\b.*\b(?:gave|given|donated|contributed)\b|\b(?:brings?|brought|takes?|makes?) (?:you|it|that)\b|\bthat(?:['’]s| is| makes)\b|\b(?:your|their)\b.*\bgiving\b/i;
+const IN_ALL = /^\s*(?:to us |with us )?(?:in (?:total|all)\b|altogether\b|so far\b|to date\b|over the years\b|in (?:total|lifetime) giving\b|this (?:fiscal )?year\b)/i;
+// "You gave $90 in total at the gala": some of it, not all of it.
+const FOR_SOMETHING = /\b(?:at|for|towards?|from|online|via|in (?:honor|memory) of)\b/i;
+const LIFETIME_AFTER = /^\s*lifetime\s*(?:$|[.,;:!?)]|(?:giving|total|support)\b)/i;
+
+// The words that belong to the figure at `at`: back to the figure before it (without that one's own date), on to the next one.
+const FIGURE = new RegExp(`${MONEY.source}|\\{\\{(?:total_giving|giving_this_year|last_gift_amount)\\}\\}`, "gi");
+function around(s, at, len) {
+  const others = [...s.matchAll(FIGURE)].map(m => ({ from: m.index, to: m.index + m[0].length })).filter(m => m.from !== at);
+  const last = others.filter(m => m.to <= at).pop(), next = others.find(m => m.from >= at + len);
+  let before = s.slice(last ? last.to : 0, at);
+  const after = s.slice(at + len, next ? next.from : s.length);
+  if (last) { const own = before.search(/,|\b(?:brings?|brought|means|makes?|takes?|and|you|your)\b/i); if (own > 0) before = before.slice(own).replace(/^,/, ""); }
+  // The clause it is in, and one that opens the sentence with a time ("In 2025, you gave …").
+  const clauses = before.split(/[,;]\s|\s[–—-]\s|\band\b(?= )/), clause = clauses.pop();
+  const opens = clauses.filter(c => /^\s*(?:in|last|during|this|since|for|over|on|by)\b/i.test(c)).join(" ");
+  const tail = after.split(/[;:(]|\s[–—-]\s|,(?!\s(?:in|last|during|this|since|on)\b)|\band\b/)[0];
+  return { before, after, near: `${opens} ${clause} · ${tail}`, tail };
+}
+const anotherTime = near => ANOTHER_TIME.some(re => re.test(near));
+// "lifetime", "this year", or null: which total the sentence says this figure is.
+function saysTotal(s, at, len) {
+  if (!claimsTotal(s) || isGift(s, at, len) || THRESHOLD_BEFORE.test(s.slice(0, at))) return null;
+  const { before, after, near, tail } = around(s, at, len);
+  if (PER.test(after) || NOT_WHOLE.test(after) || /\b(?:every|each)\s*$/i.test(before) || anotherTime(near) || SINCE.test(near)) return null;
+  if (EVERYBODYS.test(near) || WE.test(before) || NOT_THEIRS.some(re => re.test(near) || re.test(after))) return null;
+  const said = SAID_BEFORE.some(re => re.test(before)) || LIFETIME_AFTER.test(after)
+    || (!FOR_SOMETHING.test(tail) && ((GIVEN.test(before) && GIVEN_ENDS.test(after)) || (GAVE.test(s.slice(0, at)) && IN_ALL.test(after))));
+  return !said ? null : THIS_YEAR.test(near) ? "giving_this_year" : "total_giving";
+}
+// A figure that is plainly for another time, or for each of something, so the check at Send doesn't hold it to today's total:
+// "Last year you gave $150 in total". Never one said to be a total so far ("As of May 2026 you have given $150").
+function isAnotherTimes(s, at, len) {
+  const { before, after, near } = around(s, at, len);
+  if (PER.test(after) || /\b(?:every|each)\s*$/i.test(before)) return true;
+  return anotherTime(near) && /\b(?:gave|donated|contributed)\b/i.test(near) && !/\b(?:lifetime|reached|passed|given|so far|to date|cumulative|total giving)\b/i.test(near);
+}
 const bySentence = (text, f) => String(text).split(/((?<=[.!?])[ \t]+|\n+)/).map(f).join("");
 
 // "$21,000" / "$1,050.50": the way a draft writes a figure.
@@ -62,30 +130,30 @@ function dollars(v) {
 
 const templatize = text => text;
 
-// Pure: Steward's own words, with the one figure that claims the person's total as its key.
+// Pure: Steward's own words, with the one figure that is said to be the person's total as its key.
 function keyTotal(text) {
   if (text == null) return text;
   return bySentence(text, part => {
-    if (!claimsTotal(part) || EVERYBODYS.test(part) || new RegExp(KEY).test(part)) return part;
+    if (new RegExp(KEY).test(part)) return part;
     const figures = [...part.matchAll(MONEY)].filter(m => !THRESHOLD_BEFORE.test(part.slice(0, m.index)));
-    if (figures.length !== 1 || isGift(part, figures[0].index, figures[0][0].length)) return part;
-    const { index: at, 0: said } = figures[0];
-    return part.slice(0, at) + (THIS_YEAR.test(part) ? "{{giving_this_year}}" : "{{total_giving}}") + part.slice(at + said.length);
+    if (figures.length !== 1) return part;
+    const { index: at, 0: said } = figures[0], key = saysTotal(part, at, said.length);
+    return key ? `${part.slice(0, at)}{{${key}}}${part.slice(at + said.length)}` : part;
   });
 }
 
-// Pure: an amount the old rule replaced, as a blank. It wrote one key for a whole sentence, so the same key twice in one
-// sentence, or a "gift of" a total, is a gift whose amount is gone; the last one left is the total.
+// Pure: an amount the old rule replaced, as a blank. It wrote its key over every figure in a sentence with a total's word, so
+// there a key stays only where the sentence says it is that very total. A sentence without such a word was never touched.
 function blankLost(text, { yearEnd = false } = {}) {
   if (text == null) return text;
   if (yearEnd) return String(text).split("{{total_giving}}").join(YEAR_BLANK);
   return bySentence(text, part => {
-    const keys = [...part.matchAll(new RegExp(KEY, "g"))].map(m => ({ at: m.index, key: m[0], gift: isGift(part, m.index, m[0].length) }));
-    const rest = keys.filter(k => !k.gift);
-    const lost = new Set([...keys.filter(k => k.gift), ...rest.filter((k, i) => rest.slice(i + 1).some(l => l.key === k.key))].map(k => k.at));
-    return part.replace(new RegExp(KEY, "g"), (key, at) => (lost.has(at) ? GIFT_BLANK : key));
+    const touched = TOTAL_WORDS.test(part.replace(new RegExp(KEY, "g"), ""));
+    return part.replace(new RegExp(KEY, "g"), (key, at) => ((touched ? `{{${saysTotal(part, at, key.length)}}}` !== key : isGift(part, at, key.length)) ? GIFT_BLANK : key));
   });
 }
+// Pure: a quote from a person's file. Whatever key is in it, the old rule put it there.
+const blankAll = text => (text == null ? text : String(text).replace(new RegExp(KEY, "g"), GIFT_BLANK));
 // The blank a draft row still holds, as it would be read, or null.
 const isYearEnd = d => String((d && d.milestone_key) || "").startsWith("template:year_end:");
 function blankIn(d) {
@@ -112,4 +180,4 @@ function lifetimeHeader(F) {
   return `${dollars(F.lifetime)} lifetime giving${before}`;
 }
 
-module.exports = { templatize, keyTotal, blankLost, blankIn, isYearEnd, claimsTotal, isGift, MONEY, fill, render, hasKeys, lifetimeHeader, dollars, KEYS, TOTAL_WORDS };
+module.exports = { templatize, keyTotal, blankLost, blankAll, blankIn, isYearEnd, claimsTotal, isGift, isAnotherTimes, MONEY, fill, render, hasKeys, lifetimeHeader, dollars, KEYS, TOTAL_WORDS };

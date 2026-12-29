@@ -618,8 +618,9 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
 
 - **A draft's total is read today (TRUTH-3), and nothing else in it is guessed at (FIX-279).** Keys `{{total_giving}}`,
   `{{giving_this_year}}`, `{{last_gift_amount}}`, `{{gift_count}}` (`shared/numbers/draftRender.js`) are filled from
-  `draftFigures.js` on every open, preview and send (`server/drafts/render.js`). Only in Steward's own words is a plain figure
-  read as the total, and only the one figure in a sentence that claims it. A template's, a journey's, a sequence's and a person's
+  `draftFigures.js` on every open, preview and send (`server/drafts/render.js`). Only in Steward's own words, until
+  she saves or reviews the draft, is a plain figure read as the total, and only where the sentence says that figure is the
+  person's running total (`saysTotal`; unsure means no). A template's, a journey's, a sequence's and a person's
   words are filled and never rewritten, and saving a draft changes no word of it.
 - **An amount Steward can't be sure of is a blank she fills (FIX-279):** `[gift amount]`, `[year total]`. A draft that holds one
   isn't sent, and says why (`shared/numbers/oneDraft.js` `refusalOf`).

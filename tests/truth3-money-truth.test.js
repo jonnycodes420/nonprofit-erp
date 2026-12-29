@@ -109,8 +109,8 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
     Number(td.donor_before_steward) === 35906 && /including \$35,906 before Steward/.test(String(td.lifetime_header)), JSON.stringify({ b: td.donor_before_steward, h: td.lifetime_header }));
 
   // FIX-279: a template's year total, and a gift beside a total. The old rule made both the lifetime. Dismissed after.
-  for (const [k, body, src] of [["a", "Your statement: $8,500 in all.", "template"], ["b", "Your gift of $8,500 brings your total giving to $21,000.", null]])
-    await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source) VALUES ($1,$2,$3,$4,'Thank you',$5,'pending_review',$6)`, [`md_t3x_${RUN}_${k}`, ORG, ansel, `t3x_${k}`, body, src]);
+  for (const [k, body, src] of [["a", "Your statement: $8,500 in all.", "template"], ["b", "Your gift of $8,500 brings your total giving to $21,000.", null], ["c", "Your giving has now reached $8,500.", null]])
+    await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,reviewed_at) VALUES ($1,$2,$3,$4,'Thank you',$5,'pending_review',$6,CASE WHEN $4 = 't3x_c' THEN NOW() END)`, [`md_t3x_${RUN}_${k}`, ORG, ansel, `t3x_${k}`, body, src]);
 
   // The re-render script: dry run first (counts only), --apply stores keys with an audit row, a second run finds nothing.
   {
@@ -125,7 +125,7 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
       const mine = dry.orgs.find(o => o.orgId === ORG);
       ok("§1 the script's dry run counts this org's three drafts and writes nothing", !!mine && mine.count === 3 && dry.changed === 0, JSON.stringify(dry.orgs));
       const L = await S.scan(client, ORG);
-      ok("§1 FIX-279 the script never reads a template's draft, nor a gift beside a total", !L.some(o => o.changes.some(c => c.id.startsWith(`md_t3x_${RUN}`))), JSON.stringify(L.map(o => o.changes.map(c => c.id))));
+      ok("§1 FIX-279 the script never reads a template's draft, one she has read, nor a gift beside a total", !L.some(o => o.changes.some(c => c.id.startsWith(`md_t3x_${RUN}`))), JSON.stringify(L.map(o => o.changes.map(c => c.id))));
       const still = (await q(`SELECT COUNT(*)::int AS n FROM milestone_drafts WHERE org_id=$1 AND body LIKE '%{{total_giving}}%'`, [ORG]))[0].n;
       ok("§1 after the dry run the stored words are unchanged", still === 0, still);
       const app = await S.run({ client, orgId: ORG, apply: true, log: quiet });

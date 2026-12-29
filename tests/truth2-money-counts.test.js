@@ -142,6 +142,9 @@ const usd = v => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionD
     ok("§1 the check at Send passes a gift beside the true total", wrong("Your gift of $150 brought your total giving to $361.") === "" && wrong("Your gift of $211 brings your total giving to $361.") === "", wrong("Your gift of $150 brought your total giving to $361."));
     ok("§1 one gift said to be the total is refused, and named", wrong("Your giving has now reached $150.") === "$150" && wrong("Thanks to your gift of $361, your giving has now reached $150.") === "$150", wrong("Your giving has now reached $150."));
     ok("§1 a total gone stale beside this year's gift is refused", wrong("Your gift of $211 brings your total giving to $300.") === "$300", wrong("Your gift of $211 brings your total giving to $300."));
+    ok("§1 a true figure for another year isn't taken for the total, and a stale total said beside a date still is",
+      wrong("Last year you gave $150 in total.") === "" && wrong("In 2025 you gave $150 in all.") === "" && wrong("As of May 2026 you have given $150 in total.") === "$150" && /\$300/.test(wrong("Your $150 in May brings your total to $300.")) && wrong("In May your lifetime giving reached $150.") === "$150",
+      ["Last year you gave $150 in total.", "As of May 2026 you have given $150 in total.", "Your $150 in May brings your total to $300.", "In May your lifetime giving reached $150."].map(wrong));
   }
 
   // ── §2 · ONE DONOR COUNT, ONE LYBUNT, ONE SYBUNT ────────────────────────

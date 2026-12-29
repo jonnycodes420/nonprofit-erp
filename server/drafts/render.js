@@ -5,7 +5,7 @@
 // the profile reads) and fills them, for the draft queue (GET
 // /milestone-drafts), Atlas's drafts (GET /agent/drafts and the waiting
 // list), the note reminders' talking points, and the Send itself
-// (server/shared/milestoneDrafts.js). FIX-279: only STEWARD'S OWN draft (a milestone, a check-in, a recipe) has a total it
+// (server/shared/milestoneDrafts.js). FIX-279: only STEWARD'S OWN draft (a milestone, a check-in, a recipe) that nobody has saved or reviewed has a total it
 // states read again as the true one. A template's, a journey's, a sequence's or a person's words are filled and never guessed at.
 "use strict";
 const { query } = require("../../db");
@@ -29,7 +29,9 @@ function figureReader(orgId) {
   };
 }
 
-const stewardsOwn = row => (!row.source || String(row.source).startsWith("workflow:")) && !row.template_id;
+// Steward's own words, until she has saved or reviewed them: then every figure is one she stands behind, and only the check at
+// Send (figureCheck.js) judges it.
+const stewardsOwn = row => !row.reviewed_at && (!row.source || String(row.source).startsWith("workflow:")) && !row.template_id;
 // The words as they are read today: an amount an older version lost is a blank, then the figures.
 function wordsNow(row, F, own) {
   const say = w => (own ? R.render : R.fill)(R.blankLost(w, { yearEnd: R.isYearEnd(row) }), F);
@@ -70,7 +72,7 @@ async function renderDrafts(orgId, rows) {
 // Talking points (note reminders) are words too: each point is rendered. A quote from the file is a quote.
 async function renderPoints(orgId, donorId, points, read = figureReader(orgId)) {
   const F = await read(donorId);
-  return Array.isArray(points) && F ? points.map(p => (/^From their file:/.test(p) ? p : R.render(p, F))) : points;
+  return Array.isArray(points) && F ? points.map(p => (/^From their file:/.test(p) ? R.blankAll(p) : R.render(R.blankLost(p), F))) : points;
 }
 
 // Any other draft at Send, the same words the list shows: filled, nothing re-read as a total.
