@@ -29,7 +29,7 @@ export function mailboxShape(mail, badge) {
   const on = (mail.providers || []).filter(p => p.connected), first = on.slice().sort((a, b) => String(b.lastSyncedAt || "").localeCompare(String(a.lastSyncedAt || "")))[0];
   const at = first && ((first.health && first.health.lastMailReadAt) || first.lastSyncedAt);
   return shapeFor({ connected: on.length > 0, at, what: ["Last read"], stopped: !!badge && badge.state === "attention", reason: badge && badge.reason, example: !!badge && badge.state === "example",
-    step: { label: "Read now" }, title: on.length === 1 ? `Disconnect ${on[0].label}?` : "Disconnect both mailboxes?",
+    step: mail.archivedSentence ? null : { label: "Read now" }, title: on.length === 1 ? `Disconnect ${on[0].label}?` : "Disconnect both mailboxes?",
     keeps: "Steward stops reading your mail. Every conversation and meeting it already logged stays on the records.",
     calls: on.map(p => post("POST", `/oauth/${p.key}/disconnect`, {})) });
 }
