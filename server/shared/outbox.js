@@ -66,12 +66,16 @@ function on(type, name, run, { applies = () => true, maxAttempts = 5 } = {}) {
 // them at two a second while the undo waited behind. A listener here is called
 // once per org each time the relay moves that org's events of its types; what
 // it does is its own (it queues one folded job).
+// FIX-233: inside a transaction (a file being imported) it is called once that has committed. The folded job is one row for
+// the whole org: written inside, everybody else's gift waited for the file. A stop between the two loses only this: a stale
+// report is worked out again when it is opened, and the hourly sweep closes the gifts people had started.
 const relayedListeners = [];   // { types: Set, fn(orgId) }
 function onRelayed(types, fn) { relayedListeners.push({ types: new Set(types), fn }); }
 async function tellRelayed(rows) {
-  for (const l of relayedListeners) {
+  const { afterCommit } = require("../db/query");
+  for (const [n, l] of relayedListeners.entries()) {
     const orgs = new Set(rows.filter(ev => ev.org_id && l.types.has(ev.type)).map(ev => ev.org_id));
-    for (const orgId of orgs) await Promise.resolve().then(() => l.fn(orgId)).catch(e => console.error("[outbox] relayed:", e.message));
+    for (const orgId of orgs) await afterCommit(`relayed:${n}:${orgId}`, () => l.fn(orgId));
   }
 }
 

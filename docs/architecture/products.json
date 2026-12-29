@@ -1470,6 +1470,7 @@
       "import_gift_ids",
       "import_in_flight",
       "import_merges",
+      "import_owed_credits",
       "import_recent_jobs",
       "import_recent_work",
       "import_shape_mappings",

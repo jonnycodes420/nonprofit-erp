@@ -17,12 +17,14 @@
 //   §9 no stop: somebody credited in the first part of a long file, on a row of her own in the second, comes in whole
 //   §10 a gift deleted between the stop and the restart stays deleted
 //   §11 stopped inside a match, with its pledge saved and its installment not
+//   §13 a file's older gifts, whose credits are written after the file is saved: stopped before any, and with 50 of 61 written
 //   §12 a gift that was in and not finished: its pledge payment, membership renewal, donor role, timeline line and audit row
 //
 // Proven able to fail (2026-12-28): on main 20 of 41 are red, in every section from §1 to §8 and §10. What the rows said written
 // after each batch, as this build first did: §3, §4, §8, §9. Planted: the key taken out, §1, §3, §4 and §5 (and §0); the work
 // rows cleared before what they said is written, §4 and §5. A match's pledge and installment saved apart: §11, both. A stopped gift
-// left as it is: 6 of §12. One that was finished looked at again: the last of §12.
+// left as it is: 6 of §12. One that was finished looked at again: the last of §12. What an older gift's row said not finished by the job, or cleared before
+// it is written: §13. The second press not finishing the gift: §7, once for each kind of file. Who was merged not looked up: §13.
 "use strict";
 const { spawn } = require("child_process");
 const path = require("path");
@@ -379,6 +381,75 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       ok("§12 …and nobody is thanked for finishing a pledge whose money went back", stopped.people.every(p => p.drafts === 0), stopped.people.map(p => [p.name, p.drafts]));
     }
 
+    // ── §13 · a file's older gifts: saved with the file, their credits written after it ──
+    {
+      await kill(w);
+      const run = () => `imp_f163${++runs}older${testNow().toString(36)}ab`;
+      const send = (o, id, base = H.BASE) => fetch(`${base}/donors/import-combined`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + o.tok }, body: JSON.stringify({ importId: id, linkToExisting: true,
+        donors: Array.from({ length: 60 }, (_, i) => ({ name: `Person ${i}`, email: o.mail(`p${i}`) })), gifts: Array.from({ length: 61 }, (_, i) => ({ donorIndex: i % 60, amount: 100 + i / 100, date: back(60), softCredit: { name: i % 2 ? "Sol Spouse" : `Friend ${i}` },
+          ...(i % 3 ? {} : { tribute: { type: "in memory of", name: `Grandma ${i}`, notifyName: "The family" } }), ...(i % 4 ? {} : { matchEmployer: "Acme Works" }) })) }) }).then(async r => ({ status: r.status, body: await r.json() }), () => ({ status: "no answer" }));
+      const left = async o => (await one("SELECT COUNT(*)::int AS n FROM import_owed_credits WHERE org_id=$1", [o.id])).n;
+      const o = await org(), id = run(), sent = await send(o, id);
+      w = await worker(); await finished(id); await settle(o); await kill(w);
+      const whole13 = await facts(o);
+      same("§13 nobody stops it: the answer the screen gets is the count of what was written", sent.body.giftCredit, { softCredits: 61, tributes: 21, tributeNotices: 21, matches: 16, peopleCreated: 33, unresolved: [] });
+      ok("§13 …which is all there, with nothing owed, and none of it counted as a recent gift", whole13.gifts === 61 && whole13.credits === 61 && whole13.tributes === 21 && whole13.notices === 21 && whole13.matches === 16 && whole13.matched === 16
+        && whole13.job === "done 0/0 0 errors" && (await left(o)) === 0, { whole13, left: await left(o) });
+      for (const [batch, credits, what] of [[1, 0, "with the file saved and no credit written"], [2, 50, "with 50 credits written and 11 left"]]) {
+        const x = await org(), xid = run(), h = await hold(`import-owed:${xid}:${batch}`), doomed = await boot("web", await freePort());
+        const answer = send(x, xid, doomed.base);
+        const there = await until(async () => { const m = await facts(x); return m.gifts === 61 && m.credits === credits && (await left(x)) === 61 - credits; }, 60000, 25);
+        await sleep(300);   // held here, it goes no further
+        await kill(doomed); await h.release();
+        ok(`§13 it stopped ${what}`, there && (await answer).status === "no answer" && (await left(x)) === 61 - credits, { there, left: await left(x), mid: await facts(x) });
+        const p = await api("GET", `/imports/${xid}/progress`, x.tok);
+        ok("§13 …the screen counts no recent gifts", p.body.total === 0 || /\b0 recent gifts/.test(p.body.sentence || ""), p.body);
+        await q("UPDATE import_in_flight SET started_at = started_at - INTERVAL '11 minutes' WHERE org_id=$1", [x.id]);   // a request that went away counts as gone after ten minutes
+        w = await worker(); await finished(xid); await settle(x); await kill(w);
+        same(`§13 stopped ${what}, it ends as the file nobody stopped`, [await facts(x), await left(x)], [whole13, 0]);
+        const r = await assertSurfacesAgree(x.id, { token: x.tok, q, soft: true, label: "§13" });
+        ok("§13 …and every screen agrees on the money", r.ok, r.diffs.slice(0, 4));
+      }
+      {
+        // Somebody credited is merged into another record between the stop and the restart.
+        const x = await org(), xid = run(), h = await hold(`import-owed:${xid}:2`), doomed = await boot("web", await freePort()), answer = send(x, xid, doomed.base);
+        const there = await until(async () => (await left(x)) === 11, 60000, 25); await kill(doomed); await h.release(); await answer;
+        const sol = await one("SELECT id FROM donors WHERE org_id=$1 AND name='Sol Spouse'", [x.id]), kept = await one("SELECT id FROM donors WHERE org_id=$1 AND name='Person 1'", [x.id]);
+        const m = await api("POST", "/donors/merge", x.tok, { primaryId: kept.id, secondaryId: sol.id });
+        await q("UPDATE import_in_flight SET started_at = started_at - INTERVAL '11 minutes' WHERE org_id=$1", [x.id]);
+        w = await worker(); await finished(xid); await settle(x); await kill(w);
+        const who = (await q("SELECT d.name, COUNT(*)::int AS n FROM gift_soft_credits s JOIN donors d ON d.id=s.donor_id WHERE s.org_id=$1 AND d.name NOT LIKE 'Friend %' GROUP BY 1", [x.id]));
+        ok("§13 somebody merged between the stop and the restart isn't made again: the credits are the kept record's", there && m.status === 200 && who.length === 1 && who[0].name === "Person 1" && who[0].n === 29 && (await left(x)) === 0
+          && !(await one("SELECT 1 FROM donors WHERE org_id=$1 AND name='Sol Spouse' AND deleted_at IS NULL", [x.id])), { there, m: m.status, who, left: await left(x) });
+      }
+      {
+        // Undone after the stop: what was owed goes with the gifts, and nothing comes back for them.
+        const x = await org(), xid = run(), h = await hold(`import-owed:${xid}:1`), doomed = await boot("web", await freePort()), answer = send(x, xid, doomed.base);
+        await until(async () => (await left(x)) === 61, 60000, 25); await kill(doomed); await h.release(); await answer;
+        await q("UPDATE import_in_flight SET started_at = started_at - INTERVAL '11 minutes' WHERE org_id=$1", [x.id]);
+        await api("POST", "/imports", x.tok, { id: xid, name: "older.csv", sourceFilename: "older.csv", shape: "transaction", rowsIn: 61, giftsCreated: 61, donorsCreated: 60 });
+        const h2 = await hold(`import-owed:${xid}:1`);   // the job is about to write them as she presses Undo
+        w = await worker(); await until(async () => (await one("SELECT status FROM job_queue WHERE key=$1", [`importRecent:${xid}`]))?.status === "running", 30000, 25); await sleep(500);
+        const undo = undoAndWait(H.BASE, x.tok, xid); await until(async () => (await one("SELECT status FROM import_recent_jobs WHERE import_id=$1", [xid])).status === "cancelled", 30000, 25);
+        await h2.release(); const u = await undo; await settle(x);
+        const after = await facts(x);
+        ok("§13 undone after a stop: no gift, no credit, and nothing left owed", u.status === 200 && after.gifts === 0 && after.credits === 0 && after.matches === 0 && (await left(x)) === 0, { u: u.status, after, left: await left(x) });
+        await kill(w);
+      }
+      {
+        // One credit is refused as the request writes them: the job writes the rest, and lists that one.
+        await q(`CREATE FUNCTION f163_refuse() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.amount = 100.05 THEN RAISE EXCEPTION 'planted: this credit is refused'; END IF; RETURN NEW; END $f$`);
+        await q("CREATE TRIGGER f163_refuse BEFORE INSERT ON gift_soft_credits FOR EACH ROW EXECUTE FUNCTION f163_refuse()");
+        const x = await org(), xid = run(), said = await send(x, xid);
+        w = await worker(); await finished(xid); await settle(x); await kill(w);
+        await q("DROP FUNCTION f163_refuse() CASCADE");
+        const p = await api("GET", `/imports/${xid}/progress`, x.tok);
+        ok("§13 the answer says a credit failed, as it did", said.status === 200 && /planted/.test((said.body.giftCredit || {}).error || ""), said.body.giftCredit);
+        same("§13 …only that credit is missing", [await facts(x), await left(x)], [{ ...whole13, credits: 60, credited: 60, job: "done 0/0 1 errors" }, 0]);
+        ok("§13 …and it is listed with the import's errors", p.body.errors.length === 1 && /planted/.test(p.body.errors[0].error) && p.body.errors[0].rows === `gift ${back(60)}` && p.body.errors[0].saved === true, p.body.errors);
+      }
+    }
+
     // ── §10 · a gift she deletes while Steward is stopped stays deleted ────
     {
       await kill(w);
@@ -396,7 +467,8 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       "a file with no gift IDs": o => api("POST", "/donors/import-combined", o.tok, { importId: `imp_f163q${++runs}abcdefgh`, linkToExisting: true, donors: [{ name: "Lu Recent", email: o.mail("lu") }], gifts: [{ donorIndex: 0, amount: 211, date: back(60) }] }),
       "a file with gift IDs": o => api("POST", "/donors/import-combined", o.tok, { importId: `imp_f163q${++runs}abcdefgh`, linkToExisting: true, donors: [{ name: "Lu Recent", email: o.mail("lu") }], gifts: [{ donorIndex: 0, amount: 211, date: back(60), externalId: "Q-1" }] }),
       "the spreadsheet reader": async o => {
-        const file = { fileName: "gifts.csv", sheets: [{ name: "Sheet1", grid: [["Date", "Donor", "Email", "Amount"], [back(60), "Lu Recent", o.mail("lu"), "211"]] }] };
+        const file = { fileName: "gifts.csv", sheets: [{ name: "Sheet1", grid: [["Name", "Email", "Gift ID", "Type", "Amount", "Date", "Pledge ID"], ["Lu Recent", o.mail("lu"), "P-1", "Pledge", "844", back(110), ""],
+          ["Lu Recent", o.mail("lu"), "G-1", "Pledge Payment", "211", back(60), "P-1"]] }] };   // it names the pledge it pays, and never another
         await api("POST", "/sheet-import/understand", o.tok, file);
         return api("POST", "/sheet-import/commit", o.tok, file);
       },
@@ -410,6 +482,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       const asked = await until(async () => (await one("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [o.id])), 30000);
       const x = await one("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [o.id]);
       if (!asked) { ok(`§7 ${what}: it is asked about`, false, [im.status, im.text.slice(0, 400)]); continue; }
+      await api("POST", `/donors/${lu}/pledges`, o.tok, { amount: 211, dueDate: back(1) });   // the second gift pays it, and an overdue pledge reminds by itself
       const press = base => fetch(`${base}/giving-sources/duplicates/${x.id}/keep-both`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + o.tok }, body: "{}" })
         .then(async r => ({ status: r.status, body: await r.json() }), () => ({ status: "no answer" }));
       const doomed = await boot("web", await freePort(), { JOBS_TEST_CRASH_AFTER_OUTBOX: "1" });
@@ -419,6 +492,9 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       const r = await one(`SELECT COUNT(*)::int AS gifts, SUM(amount)::float AS dollars, (SELECT total_giving::float FROM donors WHERE id=$2) AS lifetime, (SELECT gift_count FROM donors WHERE id=$2)::int AS counted,
         (SELECT status FROM gift_duplicate_questions WHERE org_id=$1) AS question FROM gifts WHERE org_id=$1`, [o.id, lu]);
       same(`§7 ${what}: pressed again, there are two gifts and the question is answered`, r, { gifts: 2, dollars: 422, lifetime: 422, counted: 2, question: "kept_both" });
+      const rest = await one(`SELECT (SELECT string_agg(p.amount::float || ' ' || p.status || ' ' || (SELECT COALESCE(SUM(x.amount), 0)::float FROM gifts x WHERE x.pledge_id=p.id), ', ' ORDER BY p.amount) FROM pledges p WHERE p.org_id=$1) AS pledges,
+        (SELECT COUNT(*)::int FROM interactions WHERE org_id=$1 AND gift_id=$2) AS lines, (SELECT bool_and(ready) FROM events_outbox WHERE org_id=$1 AND type='gift.recorded' AND payload->>'giftId'=$2) AS finished`, [o.id, again.body.giftId || ""]);
+      same(`§7 ${what}: …paid onto the pledge an answer nobody stopped pays, and one line on the timeline`, rest, { pledges: what === "the spreadsheet reader" ? "211 open 0, 844 open 211" : "211 fulfilled 211", lines: 1, finished: true });
       ok(`§7 ${what}: …and the answer names the second gift`, again.status === 200 && !!again.body.giftId && (await one("SELECT COUNT(*)::int AS n FROM gifts WHERE id=$1 AND org_id=$2", [again.body.giftId, o.id])).n === 1, again);
     }
   } catch (e) { ok("the suite ran to its end", false, e.stack); }
