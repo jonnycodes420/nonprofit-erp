@@ -60,6 +60,12 @@ async function countRefs(query, orgId, personId, refs, refMatch) {
   return out;
 }
 
+// Which of these people have a row in any of `refs`, asked in one statement: a Set of ids (server/dataHealth/nameFixUndo.js).
+async function rowsAbout(query, orgId, ids, refs, refMatch) {
+  const parts = refs.map(([t, c]) => `SELECT u.id FROM u WHERE EXISTS (SELECT 1 FROM ${t} WHERE org_id = $2 AND ${refMatch(t, c).sql.replace("?", "u.id")})`);
+  return new Set((await query(`WITH u AS (SELECT UNNEST($1::text[]) AS id)\n${parts.join("\nUNION\n")}`, [ids, orgId])).map(r => r.id));
+}
+
 const setSql = (t, c, ref) => ref.array
   ? `UPDATE ${t} SET ${c} = CASE WHEN $1 = ANY(${c}) THEN array_remove(${c}, $3) ELSE array_replace(${c}, $3, $1) END WHERE org_id = $2 AND ${ref.sql.replace("?", "$3")}`
   : `UPDATE ${t} SET ${c} = $1 WHERE org_id = $2 AND ${ref.sql.replace("?", "$3")}`;
@@ -139,4 +145,4 @@ async function moveRefs(client, { orgId, keptId, mergedId, refs, refMatch, keyCo
   return { moved: slots.filter(Boolean), setAside };
 }
 
-module.exports = { moveRefs, countRefs, readRefs, tableShapes };
+module.exports = { moveRefs, countRefs, rowsAbout, readRefs, tableShapes };

@@ -85,7 +85,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
   const accept = (row, edit) => act("/data-health/suggestions/accept", { importId, items: [{ kind: row.kind, key: row.key, ...(edit !== undefined ? { edit } : {}) }] });
   const dismiss = row => act("/data-health/suggestions/dismiss", { items: [{ kind: row.kind, key: row.key }] });
   const acceptAll = k => act("/data-health/suggestions/accept", { importId, kind: k, all: true });
-  const undoNames = id => act("/data-health/suggestions/undo", { batchId: id }, () => setMsg({ sentence: "Undone. The names are back as they were." }));
+  const undoNames = id => act("/data-health/suggestions/undo", { batchId: id }, r => setMsg({ sentence: r.left ? r.sentence : "Undone. The names are back as they were." }));
 
   if (err && !data) return <Card><div style={{ fontSize: 14, color: T.ink2 }}>{err}</div><button style={{ ...btn(false), marginTop: 10 }} onClick={() => load()}>Try again</button></Card>;
   if (!data) return <Card><div style={{ color: T.ink3, fontSize: 13 }}>Looking for suggestions…</div></Card>;

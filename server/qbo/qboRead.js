@@ -673,7 +673,7 @@ async function createPerson(orgId, l, facts, importId, who) {
 async function reverseGift(orgId, giftId, { cents = null, note, today, recalcDonorSummary, recalcPledgePayment }) {
   if (!giftId) return null;
   return withAdvisoryLock(`gift:${giftId}`, async () => {
-    const [g] = await query(`SELECT * FROM gifts WHERE id=? AND org_id=?`, [giftId, orgId]);
+    const [g] = await query(`SELECT * FROM gifts WHERE id=? AND org_id=? FOR UPDATE`, [giftId, orgId]);   // FIX-209: as a group's decision left it
     if (!g) return null;
     const had = Math.round(Number(g.amount) * 100);
     const full = cents == null || cents >= had;
