@@ -8,6 +8,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   ten minutes, orgs of 5,000 people or more), never by a request (SPEED-7, `server/wealth/roomCache.js`).** A process with
   nothing kept starts from it and works out again only the people changed since its xmin; a row for another day is never
   read; the truth check (`surfacesAgree` roomStore) holds it to a fresh whole-org count.
+- **A thank-you page finds its gift by its own checkout's payment, never by the address (FIX-271, `server/core/checkoutGift.js`).** One
+  rule for a gift and a membership. Not here yet is "on its way"; it never shows somebody's other gift. With Stripe unreachable only a one-time, plain gift is ever matched.
 - **A gift counts in a total only when it is confirmed, received and not undone (FIX-66, `shared/numbers/countsInTotals.js`).**
   Four parts, one function (`countsInTotals(gift, asOf)`, SQL `COUNTS_ROW` / `PERSON_COUNTS`), and money.js `MONEY`, `GIFT`,
   `LIVE` and `LEDGER_LIVE` are built from it, so every total that reads them reads it: confirmed (a gift saved through
