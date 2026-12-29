@@ -37,7 +37,7 @@ const BASE = (process.env.BASE || "http://localhost:5601").replace(/\/+$/, "");
 const DB = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
 const ORG = process.env.ORG || "org_b72demo";
 const EMAIL = process.env.LOGIN_EMAIL || "director@harborlight.demo";
-const PASSWORD = process.env.LOGIN_PASSWORD || "demo-harbor-2026";
+const PASSWORD = process.env.LOGIN_PASSWORD || require("../lib/demoPassword").SCRATCH_PASSWORD;
 const PROXY = (process.env.PROXY || "http://localhost:6524").replace(/\/+$/, "");
 const OUT = process.env.OUT || "nightly-ai-summary.json";
 const ONLY = (process.env.ONLY || "").split(",").map(s => s.trim()).filter(Boolean);

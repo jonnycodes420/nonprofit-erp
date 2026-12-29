@@ -97,6 +97,9 @@ const GUARDED_WRITERS = [
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",
   "bill1-close-links",
+  // FIX-250: a private password for four demo sign-ins, and an end to what each left open (counts only). Dry run by default
+  // (READ ONLY); --apply writes through writerDbUrl, by system:demo-logins. Run on Jonathan's yes; never at deploy.
+  "demo-logins",
   // HONEST-16: typed gifts far larger than any on file, saved before Steward asked (ids and amounts only). Dry run by
   // default (READ ONLY); --apply marks them for someone to confirm through writerDbUrl, by system:honest-16. Never at deploy.
   "honest16-mark-big-gifts",
@@ -530,6 +533,8 @@ const PROD_READONLY = [
   "fix226-charts-readonly",
   // FIX-235: asks Stripe about each paused or running plan, and lists the paused ones it still tries, the ones only it calls paused, and card changes that may have charged one; plan ids only, READ ONLY session, Stripe only read, no --apply.
   "fix235-paused-plans-readonly",
+  // FIX-214: SELECT inside a read-only session, and Stripe's lists only. Ids, amounts and dates; no --apply exists.
+  "fix214-second-subscriptions-readonly",
   // FIX-236: people whose Lifetime showed too high, and past merges to look at; organization ids and counts, in one READ ONLY transaction.
   "fix236-old-totals-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
@@ -848,6 +853,7 @@ for (const s of PROD_READONLY) {
   ok(typeof seed.demoPassword === "function" && pw({ DEMO_ADMIN_PASSWORD: "a-long-enough-test-value" }) === "a-long-enough-test-value", "a production demo seed takes DEMO_ADMIN_PASSWORD");
   const smoke = read("prod-ai-smoke");
   ok(!/PASSWORD\s*=[^;\n]*\|\|\s*"[^"]+"/.test(smoke), "the prod AI smoke has no written-in password to fall back to");
+  require("./lib/fix250Checks").written({ ok, root });   // FIX-250
 }
 
 // ── 6. Loopback captures default to loopback ────────────────────────────────
@@ -1344,6 +1350,11 @@ function runReadableTitlesGuard() {
     try { out = execFileSync("node", ["scripts/ci/seed-demo.js"], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); }
     catch (e) { code = e.status; out = String(e.stdout || "") + String(e.stderr || ""); }
     ok(code === 0, `the demo seeds on run ${run} of 2 in a row on one database` + (code ? `:\n${out.split("\n").slice(-12).join("\n")}` : ""));
+    if (run === 1 && code === 0) {   // FIX-250: between the two, so the second puts the demo organizations back
+      const c = new Client({ connectionString: url }), F = require("./lib/fix250Checks"); await c.connect();
+      const give = { ok, root, q: (sql, p = []) => c.query(sql, p).then(r => r.rows), base: process.env.BASE || "http://localhost:5601" };
+      try { await F.seeds(give); await F.logins(give); } finally { await c.end(); }
+    }
   }
   // FIX-85: every suggestion in the seeded file keeps the eight rules (server/insights/suggestRules.js). Read only; it can
   // fail, and tests/suggest-rules.test.js plants one person against each rule to show it.

@@ -43,7 +43,6 @@ const { findManualDupes } = require("../ci/dedupe-finance-gift-stamps");
 
 const BASE = process.env.BASE || "https://nonprofit-erp-production.up.railway.app";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL || "admin@creoarts.org";
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "demo1234";
 const STRICT = process.argv.includes("--strict");
 const NO_REPORT = process.argv.includes("--no-report");
 
@@ -59,6 +58,7 @@ function add(level, code, summary, detail) {
 }
 
 async function main() {
+  const ADMIN_PASSWORD = require("../lib/demoPassword").needPassword("ADMIN_PASSWORD");
   // ── auth ──
   const loginRes = await fetch(BASE + "/auth/login", {
     method: "POST", headers: { "Content-Type": "application/json" },

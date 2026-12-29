@@ -77,9 +77,10 @@ function startBillingMock() {
           const id = "cs_test_ord1_" + seen.length;
           const f = seen[seen.length - 1].form, metadata = {};
           for (const [k, v] of f) { const m = k.match(/^metadata\[(\w+)\]$/); if (m) metadata[m[1]] = v; }
-          sessions.set(id, { id, object: "checkout.session", status: "open", metadata, success_url: f.get("success_url") });
+          sessions.set(id, { id, object: "checkout.session", status: "open", mode: f.get("mode"), customer: f.get("customer"), metadata, success_url: f.get("success_url") });
           return send({ id, object: "checkout.session", url: "https://checkout.stripe.test/ord1" });
         }
+        if (req.method === "GET" && u === "/v1/checkout/sessions") { const c = new URL(req.url, "http://x").searchParams.get("customer"); return send({ object: "list", has_more: false, data: [...sessions.values()].filter(s => s.status === "open" && s.customer === c) }); }   // FIX-214: the pages still open are closed first
         if (req.method === "GET" && /^\/v1\/checkout\/sessions\//.test(u) && sessions.has(u.split("/")[4])) return send(sessions.get(u.split("/")[4]));   // ORDER-4
         if (req.method === "GET" && /^\/v1\/prices\//.test(u)) return send({ id: u.split("/")[3], object: "price", product: "prod_test_steward", unit_amount: 19900, currency: "usd", recurring: { interval: "month", interval_count: 1 } });
         if (req.method === "GET" && /^\/v1\/subscriptions\//.test(u) && !madeSubs.has(u.split("/")[3])) {

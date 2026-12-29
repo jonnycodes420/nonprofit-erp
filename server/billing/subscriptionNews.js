@@ -12,6 +12,7 @@
 // `attaching` is the same question for a finished Checkout, before its subscription is written on her row.
 "use strict";
 const ORG = require("../orgs/billingOrg");
+const SECOND = require("./secondPlan");
 const { idOf, invoiceSubscription } = require("./stripeDates");
 
 const FRESH_MS = 5 * 60000;
@@ -38,7 +39,7 @@ async function newsFor({ query, stripe }, orgId, event, now = Date.now()) {
 
 //   { attach: true, held, sub }     write it, only while `held` is still the one on file
 //   { attach: false, why }          "over": it has ended since. "other": a different one is paid up, and stays. "gone": no such org
-async function attaching({ query, stripe }, orgId, subId) {
+async function attaching({ query, stripe, opsAlert = null }, orgId, subId) {
   const org = orgId ? await ORG.orgById(query, orgId) : null, held = (org && org.stripe_subscription_id) || null;
   if (orgId && !org) { console.error(`[billing] CRITICAL: a Checkout for ${subId} names ${orgId}, which doesn't exist. Nothing was changed; cancel the subscription in Stripe.`); return { attach: false, why: "gone", held, sub: null }; }
   if (!subId || !stripe) return { attach: true, held, sub: null };
@@ -51,6 +52,8 @@ async function attaching({ query, stripe }, orgId, subId) {
     // Only one in good standing keeps its place. She may be read-only because the old one is past due, unpaid or paused, and
     // this is her paying again: it goes on file, or she would be charged and stay locked out.
     const runs = has.state === "running", keep = runs && (good(has.sub) || !good(now.sub));
+    // FIX-214: two are running, so Jonathan is told. Nothing waits for the email, and nothing in Stripe is changed.
+    if (runs) SECOND.check({ query, stripe, opsAlert }, orgId, ORG.stopping(has.sub) ? { body: SECOND.AFTER_STOP } : { atLeast: 2 });
     if (runs && !keep) console.error(`[billing] CRITICAL: ${orgId} subscribed again with ${subId} while ${held} is ${has.sub.status}. Steward holds ${subId} now; cancel ${held} in Stripe.`);
     if (keep) {
       console.error(`[billing] CRITICAL: ${orgId} finished a Checkout for ${subId} while ${held} is running. She would be charged twice. Steward keeps ${held}; cancel one of them in Stripe.`);
