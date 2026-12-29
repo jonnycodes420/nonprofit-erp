@@ -300,6 +300,10 @@ const GUARDED_WRITERS = [
   // FIX-146: marks people who pressed unsubscribe before the link marked the person; --apply (and --moved) writes only that
   // mark through writerDbUrl, stamped system:fix146. org_creo and the demo left out.
   "fix146-unsubscribed-then-moved",
+  // FIX-153: do not ask for money on people whose imported "Do Not Solicit" was stored as Do not contact, and the mark a kept
+  // field names. Read only by default (the session is set read-only); --apply only adds marks, through writerDbUrl, stamped
+  // system:fix153-repair. org_creo and the demo left out.
+  "fix153-do-not-repair",
   // HONEST-12 item 4: drafts Mark not thanked brought back while their thank-you task stayed done; --apply opens the
   // task or step again. Dry run by default; --apply writes through writerDbUrl, stamped system:honest12-thanks-repair.
   // org_creo and the demo left out.
@@ -490,6 +494,9 @@ const PROD_READONLY = [
   // FIX-135: which campaigns are set to go that no admin may have said yes to. SELECT only, on a read-only session.
   "fix135-scheduled-without-admin-readonly",
   "fix85-suggestions-readonly",
+  // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
+  // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
+  "fix97-unfinished-gifts-readonly",
   // FIX-167: counts, by org, people sent a sequence email twice or from another track; READ ONLY session, no --apply.
   "fix167-sequence-doubles-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
@@ -501,6 +508,8 @@ const PROD_READONLY = [
   "fix113-missed-payments-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.
   "fix104-lost-marks-readonly",
+  // FIX-165: lists, by org and page id, giving pages whose fund Settings and the page editor undid for each other, with gift counts and dollars; READ ONLY session, no --apply.
+  "fix165-lost-page-funds-readonly",
   // FIX-144: lists, by org, the record ids of people an import marked deceased from a note about somebody else or one row for two people; no names, READ ONLY session, no --apply.
   "fix144-marked-by-mistake-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
@@ -1280,6 +1289,9 @@ function runReadableTitlesGuard() {
       ok(CR.unruled(`q(${sql.replace("WHERE", 'WHERE ${GIFT("g")} AND')})`) === 0, `counts-rule passes ${what} read through the rule`);
     }
   }
+
+  // FIX-97 item 4: the list of gifts that were never finished finds one of each, leaves out every gift that owes nothing, and can't write.
+  { const H = require("./helpers"); try { await require("./lib/fix97Checks").unfinishedGifts({ ok, root, q: H.q }); } finally { await H.closeDb(); } }
 
   for (const run of [1, 2]) {
     let out = "", code = 0;

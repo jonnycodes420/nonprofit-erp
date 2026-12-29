@@ -23,9 +23,6 @@ const hnorm = h => s(h).toLowerCase().replace(/[_]+/g, " ").replace(/\s+/g, " ")
 export const MAILING_REMOVE_RE = /\b(please remove|remove me|unsubscribe me|take me off|stop (emailing|mailing)|no more (emails?|mail))\b/i;
 export const PREF_SAYS_RE = /\b(no more|don'?t|do not|never|stop|remove|removed|take (me|them|her|him) off|unsubscrib\w*|opt(ed)?[- ]?(out|in)|only|prefers?|wants?|asked)\b/i;
 export const PREF_ABOUT_RE = /\b(e-?mails?|mail(ing|ings)?|newsletters?|letters?|calls?|phone|contact|solicit\w*|appeals?)\b/i;
-// Bloomerang's "Communication Restrictions" names each choice in its cells
-export const RESTRICTION_CODES = [["doNotCall", /do\s*not\s*call|no\s*calls?/i], ["doNotMail", /do\s*not\s*mail|no\s*mail/i],
-  ["doNotEmail", /do\s*not\s*e-?mail|no\s*e-?mail/i], ["doNotContact", /do\s*not\s*(contact|solicit)|no\s*solicit/i]];
 // IMPORT-8: a phone on more people than this is the org's switchboard, not a household's
 export const SHARED_PHONE_MAX = 10;
 // IMPORT-8: a money header that is about a person, not one gift
@@ -168,7 +165,7 @@ export function spouseQuestion(spouseLinks, answers = {}) {
 // not email')". A note that reads like a preference is a line to review.
 export function choiceLines(peopleList) {
   const COMMS_LINE = { optOut: "opted out of email", doNotEmail: "marked Do not email", doNotMail: "marked Do not mail", doNotCall: "marked Do not call",
-    doNotContact: "marked Do not contact", deceased: "marked Deceased", optIn: "on the mailing list" };
+    doNotContact: "marked Do not contact", doNotSolicit: "marked Do not ask for money", deceased: "marked Deceased", optIn: "on the mailing list" };
   const commsLines = Object.keys(COMMS_LINE).map(k => {
     const who = peopleList.filter(p => p.comms[k]);
     if (!who.length) return null;
@@ -261,6 +258,7 @@ export function importButtonSentence(u, extra = {}) {
   if (c.optOuts) parts.push(plural(c.optOuts, "opt-out"));
   if (c.doNotEmail) parts.push(`${c.doNotEmail.toLocaleString("en-US")} do not email`);
   if (c.doNotContact) parts.push(`${c.doNotContact.toLocaleString("en-US")} do not contact`);
+  if (c.doNotSolicit) parts.push(`${c.doNotSolicit.toLocaleString("en-US")} do not ask for money`);
   if (c.deceased) parts.push(`${c.deceased.toLocaleString("en-US")} deceased`);   // HONOR-1: what the file says about a person is said on the button
   if (extra.matched) parts.push(`${extra.matched.toLocaleString("en-US")} already in Steward`);
   if (extra.waiting) parts.push(`${extra.waiting.toLocaleString("en-US")} waiting on your answer`);
