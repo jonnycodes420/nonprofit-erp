@@ -2,7 +2,7 @@
 //
 // Each case is a made-up person with $120 gifts typed in the app, Stripe's own signed message, and then what is asked of the
 // staff: the open step and tasks, the shared draft, the timeline. FIX309=a,b runs some of them.
-// RED ON MAIN: a, b, c, d, f, g, j, k, l, m, r, o. Which check goes red for each part taken out: docs/history/FIX-309.md.
+// RED ON MAIN: a, b, c, d, f, g, j, k, l, m, o, p, r, s, t, u, v, w, x. Which check goes red for each part taken out: docs/history/FIX-309.md.
 "use strict";
 const crypto = require("crypto");
 const { dayOffset, testNow } = require("../clock");
@@ -14,8 +14,8 @@ async function fix309({ ok, q, api, login, base, secret }) {
   const tag = crypto.randomBytes(3).toString("hex"), ORG = `org_fix309_${tag}`, ACCT = `acct_${ORG}`;
   const one = async (s, p) => (await q(s, p))[0] || null;
   let n = 0;
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,stripe_account_id,stripe_connected,emails_enabled,onboarded_at,created_at)
-           VALUES ($1,'Thanks Fixture',$2,1,'active','team','America/New_York',NOW(),$3,true,true,NOW()-INTERVAL '90 days',NOW()-INTERVAL '90 days')`, [ORG, ORG.replace(/_/g, "-"), ACCT]);
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,stripe_account_id,stripe_connected,emails_enabled,receipts_enabled,receipt_address,onboarded_at,created_at)
+           VALUES ($1,'Thanks Fixture',$2,1,'active','team','America/New_York',NOW(),$3,true,true,true,'12 Quay Street, Saltmarsh, ME 04101',NOW()-INTERVAL '90 days',NOW()-INTERVAL '90 days')`, [ORG, ORG.replace(/_/g, "-"), ACCT]);
   await q("INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Rae Dunn','admin')", [`u_${ORG}`, ORG, `${ORG}@staff.test`, require("bcryptjs").hashSync("loadtest1234", 4)]);
   const tok = await login(`${ORG}@staff.test`, "loadtest1234");
   const post = (type, obj) => {
@@ -45,6 +45,19 @@ async function fix309({ ok, q, api, login, base, secret }) {
     await q(`CREATE TRIGGER f309_no BEFORE UPDATE ON ${table} FOR EACH ROW WHEN (NEW.org_id = '${ORG}') EXECUTE FUNCTION f309_no()`);
     try { return await fn(); } finally { await q(`DROP TRIGGER f309_no ON ${table}`); }
   };
+
+  // The gift's own lock held, as a slow save holds it, while fn starts its calls; at(n) answers once n of them wait for it.
+  const WAITS = "locktype='advisory' AND NOT granted AND objid::bigint = (hashtext($1)::bigint & 4294967295) AND database = (SELECT oid FROM pg_database WHERE datname=current_database())";
+  const whileHeld = async (g, fn) => {
+    const c = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL }), key = `gift:${g.id}`; await c.connect();
+    try {
+      await c.query("SELECT pg_advisory_lock(hashtext($1))", [key]);
+      const at = async n => { if (!(await until(async () => (await one(`SELECT COUNT(*)::int n FROM pg_locks WHERE ${WAITS}`, [key])).n >= n))) throw new Error(`${n} calls never waited for ${key}`); };
+      const calls = await fn(at); await c.query("SELECT pg_advisory_unlock(hashtext($1))", [key]); return await Promise.all(calls);
+    } finally { await c.end(); }
+  };
+  const money = async (g, d) => ({ ...(await one("SELECT COALESCE(SUM(cents),0)::float/100 AS back, COUNT(*)::int AS facts FROM gift_refund_facts WHERE org_id=$1 AND gift_id=$2 AND reversed_at IS NULL", [ORG, g.id])),
+    said: (await one("SELECT COUNT(*)::int n FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note LIKE 'Dispute LOST%'", [ORG, d])).n, total: Number((await one("SELECT total_giving t FROM donors WHERE id=$1", [d])).t) });
 
   const cases = {
     async a() {
@@ -152,6 +165,64 @@ async function fix309({ ok, q, api, login, base, secret }) {
         if (a !== 200) await back(g1); const t = await one("SELECT thanked_at FROM gifts WHERE id=$1", [g2.id]), r = await see(g1);
         ok(`r one thanked as the other is given back (${i + 1}): nobody is asked again`, a === 200 && b.status === 200 && r.gone && t.thanked_at && !r.step && !r.tasks.length, { a, b: b.status, body: b.body, t, r });
       }
+    },
+    async s() {   // the same lost dispute told twice, both waiting for the gift; then won back
+      const g = await gift(await person("Sam Reeve")), rc = await api("POST", `/gifts/${g.id}/receipt`, tok, { send: false });
+      const a = await whileHeld(g, async at => { const x = [dispute(g, "lost"), dispute(g, "lost")]; await at(2); return x; }), r = await see(g), m = await money(g, g.d);
+      ok("s a lost dispute told twice at once is taken off once: $120 back, one line, the person at $0", a.join() === "200,200" && quiet(r, BANK) && m.back === 120 && m.facts === 1 && m.said === 1 && m.total === 0, { a, m, r });
+      await post("charge.dispute.funds_reinstated", { id: `dp_${g.id}`, object: "dispute", payment_intent: g.pi, status: "won", amount: 12000 });
+      const rec = await q("SELECT voided_at, gift_id FROM receipts WHERE org_id=$1 AND donor_id=$2", [ORG, g.d]), m2 = await money(g, g.d);
+      ok("s won back later: the gift is on file, its receipt stands, and nothing is refunded", rc.status < 300 && rec.length === 1 && !rec[0].voided_at && rec[0].gift_id === g.id && m2.back === 0 && m2.total === 120, { rc: rc.status, rec, m2 });
+    },
+    async w() {   // a receipt is not a thank-you: a receipted gift is taken back like any other
+      for (const [how, off, line] of [["refunded", g => back(g), GIVEN], ["lost to a dispute", g => dispute(g, "lost"), BANK], ["deleted", g => api("DELETE", `/gifts/${g.id}`, tok)]]) {
+        // Two gifts, one step the first opened; the first is thanked, so the step is kept for the second, which has a receipt.
+        const d = await person(`Wes Dale ${how}`), g1 = await gift(d, -4), g2 = await gift(d, 0, 80), rc = await api("POST", `/gifts/${g2.id}/receipt`, tok, { send: false });
+        await q("UPDATE gifts SET thanked_at=NOW() WHERE id=$1", [g1.id]);
+        if (!line) await q("UPDATE receipts SET voided_at=NOW(), void_reason='Made by mistake' WHERE gift_id=$1", [g2.id]);
+        const was = await step(d); await off(g2); const r = await see(g2);
+        ok(`w a gift with a receipt, ${how}: the step kept for it closes${line ? ", and the timeline says so" : ""}`, rc.status === 201 && was && was.opening_gift_id === g1.id && r.gone && !r.step && !r.tasks.length && (!line || quiet(r, line)), { rc: rc.status, was: was && was.next_step_label, r });
+      }
+    },
+    async t() {   // it fails before anything is saved: asked for again
+      const g = await gift(await person("Tia Frost")), key = `gift:${g.id}`;
+      const [a] = await whileHeld(g, async at => {
+        let done = false; const x = dispute(g, "lost").finally(() => { done = true; }); await at(1);
+        while (!done) { await q(`SELECT pg_cancel_backend(pid) FROM pg_locks WHERE ${WAITS}`, [key]); await sleep(10); }
+        return [x];
+      });
+      const b = await see(g); await dispute(g, "lost");
+      ok("t a lost dispute that fails before it is saved: Stripe is asked to tell it again, and then it is done", a === 500 && !b.gone && b.tasks.length === 1 && quiet(await see(g), BANK), { a, b });
+    },
+    async u() {   // the person is merged into another while the gift waits to leave
+      for (const [how, off] of [["a lost dispute", g => dispute(g, "lost")], ["a delete", g => api("DELETE", `/gifts/${g.id}`, tok).then(x => x.status)]]) {
+        const keep = await person(`Una Birch ${how}`), away = await person(`Una Birch Two ${how}`), g1 = await gift(away, -4), g2 = await gift(away, 0, 80);
+        let merged; const a = await whileHeld(g1, async at => { const x = off(g1); await at(1); merged = (await api("POST", "/donors/merge", tok, { primaryId: keep, secondaryId: away })).status; return [x]; });
+        const m = await money(g1, keep), st = await step(keep), tasks = await open(keep);
+        ok(`u merged while ${how} waited: the person kept has $80, and the thank-you is for that gift`, merged === 200 && a[0] === 200 && await gone(g1) && m.total === 80 && st && st.opening_gift_id === g2.id && tasks.length === 1, { merged, a, m, st, tasks });
+      }
+    },
+    async x() {   // the person kept is held, then the gift, as a merge or a refund holds them: a delete never holds them the other way round
+      const keep = await person("Xena Moor"), away = await person("Xena Moor Two"), g = await gift(away), { Client } = require("pg");
+      const [c1, c2] = [1, 2].map(() => new Client({ connectionString: process.env.DATABASE_URL })); await c1.connect(); await c2.connect();
+      const held = async (c, d) => { await c.query("BEGIN"); await c.query("SELECT 1 FROM donors WHERE id=$1 FOR NO KEY UPDATE", [d]); return (await c.query("SELECT pg_backend_pid() p")).rows[0].p; };
+      const waitedFor = p => until(async () => (await one("SELECT COUNT(*)::int n FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [p])).n > 0);
+      try {
+        const p1 = await held(c1, away), p2 = await held(c2, keep), del = api("DELETE", `/gifts/${g.id}`, tok), w1 = await waitedFor(p1);
+        await c1.query("UPDATE gifts SET donor_id=$2 WHERE id=$1", [g.id, keep]); await c1.query("COMMIT");
+        const w2 = await waitedFor(p2), free = await c2.query("SELECT 1 FROM gifts WHERE id=$1 FOR UPDATE NOWAIT", [g.id]).then(() => true, e => e.message); await c2.query("ROLLBACK");
+        const a = (await del).status; ok("x a delete that finds its gift merged away holds the new person before the gift", w1 && w2 && free === true && a === 200 && await gone(g), { w1, w2, free, a });
+      } finally { await c1.end(); await c2.end(); }
+    },
+    async v() {   // $40 goes back while the lost dispute waits: $120 in all, never $160
+      const g = await gift(await person("Val Hurst"));
+      const a = await whileHeld(g, async at => {
+        const x = dispute(g, "lost"); await at(1);
+        await q("UPDATE gifts SET amount=80 WHERE id=$1", [g.id]); await q("UPDATE fin_transactions SET amount=80 WHERE gift_id=$1", [g.id]);
+        await q("INSERT INTO gift_refund_facts (id,org_id,gift_id,stripe_payment_id,cents,refunded_on,source,created_by,created_by_name) VALUES ($1,$2,$3,$4,4000,$5,'stripe_refund','system:stripe-webhook','Stripe (online)')", [`grf_${g.id}`, ORG, g.id, g.pi, dayOffset(0)]);
+        return [x];
+      });
+      const m = await money(g, g.d); ok("v $40 refunded while the lost dispute waited: $120 back in all", a[0] === 200 && await gone(g) && m.back === 120 && m.total === 0, { a, m });
     },
     async o() {   // Home and the profile's own answers
       const g = await gift(await person("Oda Quill")), has = async () => [JSON.stringify((await api("GET", "/threads?scope=all", tok)).body || {}), JSON.stringify((await api("GET", `/donors/${g.d}/tasks`, tok)).body || {})].map(t => /Send thank-you note/.test(t) && t.includes(g.d));

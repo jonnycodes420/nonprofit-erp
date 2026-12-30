@@ -53,8 +53,11 @@ async function cancelThanks(client, { orgId, donorId, giftId, who, snap = null }
   return { ...stopped, tasks };
 }
 const STEP = "id, donor_id, next_step_type, next_step_label, opening_gift_id";
+// The step before its task, as "Done" on a step takes them (the threads trigger writes the task after): two orders would stand still.
+const holdSteps = async (query, orgId, ids) => { if (ids.length) await query("SELECT id FROM threads WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, ids]); };
 // Void first: closing a step marks its task done (the threads trigger), and a cancelled thank-you is never "Done".
 async function closeSteps(db, orgId, ids, giftId = null) {
+  await holdSteps(db.query, orgId, ids);
   const v = await db.run(`UPDATE tasks SET voided_at = NOW(), voided_reason = 'gift_deleted', updated_at = NOW()
       WHERE org_id = ? AND voided_at IS NULL AND COALESCE(done, 0) = 0
         AND (thread_id = ANY(?::text[]) OR (thread_id IS NULL AND (source_gift_id = ? OR thanks_gift_id = ?)))`, [orgId, ids, giftId, giftId]);
@@ -123,6 +126,7 @@ async function stopPlans(client, orgId, donorId, giftId, who) {
   const openSteps = (await queryTx(client, `SELECT label FROM cultivation_plan_steps WHERE org_id = ? AND plan_id = ANY(?::text[]) AND status = 'open'`, [orgId, ids])).map(s => s.label);
   let tasks = 0;
   if (threads.length) {
+    await holdSteps((s, a) => queryTx(client, s, a), orgId, threads);
     // Void first: closing a thread marks its task done (the thread's trigger), and a voided task is
     // never "Done" on the timeline (the walk caught it reading done).
     const v = await runTx(client, `UPDATE tasks SET voided_at = NOW(), voided_reason = 'gift_deleted', updated_at = NOW()
