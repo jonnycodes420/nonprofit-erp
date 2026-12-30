@@ -254,8 +254,11 @@ export const NEVER_TOUCHES = ["total_giving", "last_gift_date", "drift", "lybunt
 //
 //   · `follow_up`, `try_again`, `send`, `follow_up_no_reply` are all "get in
 //     touch with this person", and an email to them is that, done.
-//   · `thank` and `thank_you_note` are too: a thank-you sent from her own
-//     mailbox is a thank-you.
+//   · `thank` and `thank_you_note` give up the step, but FIX-285: an email is
+//     not known to be the thank-you (it may be about anything, or be theirs),
+//     so while the gift waits for thanks the step is set aside, never called
+//     done, and the thank-you goes on as the gift's own task
+//     (server/thanks/contactStep.js).
 //
 // NOT here, on purpose: `check_in_ask` (the ask has a state of its own and
 // writing does not resolve it), `pledge_reminder` and `membership_renewal`

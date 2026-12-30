@@ -24,6 +24,7 @@
 //
 // §6 FIX-242: a pledge or gift confirmed after a meeting is saved once, or she is told it isn't saved yet
 //    (tests/lib/fix242AfterMeeting.js, with what makes it red).
+//    FIX-285, the same section: the thank-yous of the gifts that wait (tests/lib/fix285ThankYous.js, with what makes it red).
 //
 // Money and donor data: a gift that belongs to no event, a pledge whose
 // payments land on the wrong installment and a grant whose money is a typed
@@ -345,6 +346,8 @@ const inList = (list, id) => (list || []).some(p => p.id === id || (p.members ||
     await require("./lib/fix242AfterMeeting").run({ ORG, tok, api, q, ok, person, browser: br6, APP,
       login: () => api("POST", "/auth/login", null, { email: EMAIL, password: "loadtest1234" }) });
   } finally { if (br6) await br6.close(); }
+  // FIX-285: a meeting's note never marks a gift's thank-you done, and every gift that waits keeps one.
+  await require("./lib/fix285ThankYous").run({ ORG, tok, api, q, ok, person });
 
   await reset();
   await closeDb();

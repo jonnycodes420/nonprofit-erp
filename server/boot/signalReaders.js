@@ -14,6 +14,7 @@ require("../grants/signals");
 require("../outreach/signals");
 require("../thanks/giftCloses");   // FIX-70: what a thanked gift closes (server/donors/giftSignals.js onThanks)
 require("../pledges/heldByKey");   // FIX-152: the pledges an earlier import wrote (server/core/atOneEmail.js)
+require("../imports/titlesReader");   // FIX-294: what a name was written with (server/dataHealth/writtenApart.js)
 require("../events/auctionPlaced");   // FIX-163: the item an auction gift bought (server/core/auctionPlaced.js)
 require("../events/incomeKinds");   // QBO-2: what a gift bought (server/core/incomeKinds.js)
 require("../pledges/incomeKinds");
@@ -38,8 +39,10 @@ require("../give/giftDoors");   // FIX-118: the page, fundraiser or connection a
 require("../give/proposalAsk");   // FIX-159: whether a proposal that waited asks for more (server/shared/heldGiftAsk.js)
 require("../give/planStart");   // FIX-87: a canceled plan closes its welcome (server/donors/planHistory.js)
 require("../thanks/welcomeClose");
+require("../thanks/contactStep");   // FIX-285: a contact, or a journey, never loses a gift's thank-you
 require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of the moves and the unsubscribes (server/core/importPeople.js)
 require("../outreach/askedToStop");
+require("../outreach/bellWaiting");   // FIX-134: the emails that wait for an admin's yes (server/core/bellWaiting.js)
 require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)
 require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
 require("../volunteers/stillOne");
