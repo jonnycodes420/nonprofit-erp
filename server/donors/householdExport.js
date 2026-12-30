@@ -35,7 +35,8 @@ async function householdOthers(query, orgId, donors) {
 }
 
 // The rows of the file, and the columns this module adds.
-async function shape(query, orgId, donors, q) {
+async function shape(query, orgId, donors, q, viewer = null) {
+  donors = await require("../auth/portfolio").asSeen(viewer, orgId, donors);   // FIX-232: a household that isn't theirs is no household in their file
   let rows = donors;
   if (String(q.households || "") === "1") {
     // Each household's people together, in the order its first person came.

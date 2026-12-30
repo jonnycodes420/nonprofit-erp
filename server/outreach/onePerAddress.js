@@ -31,8 +31,8 @@ const carries = row => !!row.sent_at || mayHaveGone(String(row.failure_reason ||
 
 // The provider was asked and didn't say no: it may have the email. A refusal has a status from 400 to 499, or is one of
 // Steward's own, made before the provider is asked (server/boot/steps-1.js, server/mail/sendGate.js).
-const OURS = ["blocked_address", "org_mail_off", "auto_email_off", "send_gate_unreadable"];
-const noAnswer = error => !error || !(OURS.includes(error.name) || (Number(error.statusCode) >= 400 && Number(error.statusCode) < 500));
+const { OURS } = require("../core/whyNotSent");
+const noAnswer = error => !error || !(OURS.has(error.name) || (Number(error.statusCode) >= 400 && Number(error.statusCode) < 500));
 
 // What this campaign's rows already say.
 async function already(campaignId) {

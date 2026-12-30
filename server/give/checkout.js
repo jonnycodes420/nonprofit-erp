@@ -220,12 +220,12 @@ const donateHandler = async (req, res) => {
     const memberPriceCents = Number(eventLevel.member_price) > 0 ? Math.round(Number(eventLevel.member_price) * 100) : null;
     if (memberPriceCents && await emailHoldsMembership(org.id, email)) eventMemberPriced = true;
     baseCents = (eventMemberPriced ? memberPriceCents : Math.round(Number(eventLevel.price) * 100)) * eventQty;
-    if (eventLevel.capacity != null) {
-      eventHoldId = newId("esh");
-      await run(`INSERT INTO event_seat_holds (id,org_id,event_id,level_id,qty,email,expires_at)
-                 VALUES (?,?,?,?,?,?, NOW() + (? || ' minutes')::interval)`,
-        [eventHoldId, org.id, eventRow.id, eventLevel.id, eventQty, email, String(EVENT_HOLD_MINUTES)]);
-    }
+    // FIX-192: written for a ticket with no limit too. It counts against nothing there, and it is how the thank-you page
+    // finds what was paid for.
+    eventHoldId = newId("esh");
+    await run(`INSERT INTO event_seat_holds (id,org_id,event_id,level_id,qty,email,expires_at)
+               VALUES (?,?,?,?,?,?, NOW() + (? || ' minutes')::interval)`,
+      [eventHoldId, org.id, eventRow.id, eventLevel.id, eventQty, email, String(EVENT_HOLD_MINUTES)]);
   }
   let memLevel = null;
   if (membershipLevelId) {
@@ -821,7 +821,7 @@ app.post("/gift-starts/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
       const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: r.email, what: subject, by: me });
       const { error } = await resend.emails.send({ ...(await donorSendOpts(orgId, r.email, "campaign")), to: r.email, subject, html, _stewardConfirm: confirm,
         _stewardKind: "gift_unfinished", _stewardDonorId: r.donor_id || null });   // SEND-GATE-2: named for what it is
-      if (error) throw Object.assign(new Error(error.message), { name: error.name });
+      if (error) throw Object.assign(new Error(error.message), error);   // FIX-190: whole, so a refusal is told from no answer
     } catch (e) {
       await run("UPDATE gift_starts SET note_sent_at=NULL, note_sent_by=NULL, note_sent_by_name=NULL WHERE id=? AND org_id=?", [r.id, orgId]);
       return res.status(502).json({ error: "send_failed", sentence: require("../core/whyNotSent").notSentSentence("The note", { error: e }) });

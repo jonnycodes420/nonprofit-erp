@@ -41,14 +41,15 @@ function nameWord(w) {
   const low = w.toLowerCase();
   if (/^(ii|iii|iv|vi|vii)$/.test(low)) return low.toUpperCase();
   if (/^(jr|sr)\.?$/.test(low)) return low[0].toUpperCase() + low.slice(1);
-  return low.split("-").map(part => part.split("'").map((p, i, all) => {
-    if (!p) return p;
+  if (/^phd,?$/.test(low)) return low.replace("phd", "PhD");
+  // FIX-271: a capital starts the word and each part after a hyphen, a period, a slash, a bracket or a quotation mark.
+  return low.replace(/[^-./("“]+/g, part => part.split(/(['’])/).map((p, i, all) => {
+    if (!p || i % 2) return p;   // the odd ones are the apostrophes
     // O'Neill, D'Angelo: the letter after an apostrophe is a capital when the part before it is one letter
-    const cap = p[0].toUpperCase() + p.slice(1);
-    if (i > 0 && all[i - 1].length !== 1) return p;
+    if (i > 0 && all[i - 2].length !== 1) return p;
     if (/^mc[a-z]{2,}/.test(p)) return "Mc" + p[2].toUpperCase() + p.slice(3);
-    return cap;
-  }).join("'")).join("-");
+    return p[0].toUpperCase() + p.slice(1);
+  }).join(""));
 }
 const nameCase = s => String(s || "").trim().split(/\s+/).map(nameWord).join(" ");
 // A name typed all in capitals or all in lower case, with three letters or more.
@@ -85,11 +86,35 @@ const US = d => blank(d.country) || /^(us|usa|united states( of america)?)$/i.te
 const addressLine = a => [a.address, a.address2, [a.city, [a.state, a.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(x => !blank(x)).join(", ");
 // A ZIP the record already holds somewhere else: typed at the end of the street
 // line or the city, or on another person at the same street, city and state.
+// FIX-271: five digits after "PO Box", "Unit", "County Road" and the like number the box, the unit or the road. "FL 33101" is
+// Florida, never a floor, and "18 Weir Road 04915" ends in its ZIP: a plain Road numbers nothing, a County Road does. Nobody
+// can list every word for a box, so a street line with no number, comma or state before the digits ("Casilla 11842") is not
+// believed either: typing a ZIP costs a moment, and a wrong one saved by "Accept all" has no Undo.
+const NUMBERED = new RegExp("(?:" + [
+  String.raw`#`,
+  String.raw`(?:box|\bbx)\.?`,                              // PO Box, POBOX, Mailbox, Lockbox
+  String.raw`\bp\.?\s?o\.?(?:\s?b)?\.?`,                    // PO, P.O., POB, P.O.B., P O B
+  String.raw`\b(bag|drawer|caller|pmb|psc|cmr|msc|mail\s?stop)\.?`,
+  String.raw`\b(unit|suite|ste|apt|apto|apartment|room|rm|floor|lot|space|spc|trailer|trlr|building|bldg|dept|no|num|number)\.?`,
+  String.raw`\b(office|ofc|slip|berth|studio|hangar|hngr|cabin|stall|locker|parcel|tract)\.?`,
+  String.raw`(?:^|,|\b(?:st|street|ave|avenue|rd|road|dr|drive|blvd|ln|lane|way|ct|court|pl|place|pkwy|hwy)\.?)\s?bay`,   // never Green Bay
+  String.raw`\b(route|rte|rt|highway|hwy|interstate|i|u\.?\s?s|rr|hc|cr|sr|fm|rm)\.?`,
+  String.raw`\b(county|co|state|rural|township|twp|forest|ranch|farm|(farm|ranch)[\s-]to[\s-]market|private|service|business)\.?\s(road|rd|loop|spur)\.?`,
+  String.raw`(?:^|,)\s?(?:\d+[a-z]?\s)?(road|rd|loop|spur)\.?`,
+].join("|") + ")[\\s#.:-]*$", "i");
+const LONGEST = 120;   // only the end of a line is read, so a very long one costs nothing
+const tidy = s => String(s || "").replace(/\s+/g, " ").trim().slice(-LONGEST);
+const PLACED = s => /[\d,]/.test(s) || /\bgeneral delivery$/i.test(s) || DH.STATES.has((/(?:^|[\s.])([A-Za-z]{2})\.?$/.exec(s) || ["", ""])[1].toUpperCase());
+const IN_CITY = "1 City";   // what zipIn is told comes before a ZIP typed in the city's own box
+function zipIn(line, before) {
+  const m = tidy(line).match(/^(.*?)(\d{5}(?:-\d{4})?)$/), above = tidy(before);
+  if (!m || /[^\s,.-]$/.test(m[1]) || /\d-$/.test(m[1])) return null;   // "#10450", "A10450", "12-10450": part of something else
+  const own = m[1].replace(/[\s.-]+$/, ""), words = own.replace(/[\s,.-]+$/, "") || above;   // the digits alone on their line: what the line above ends in
+  return !words || NUMBERED.test(words) || !(PLACED(own) || PLACED(above) || PLACED(words)) ? null : m[2];
+}
 function zipFor(d, zipsByPlace) {
-  for (const v of [d.address2, d.city, d.address]) {
-    const m = String(v || "").match(/\b(\d{5})(?:-(\d{4}))?\s*$/);
-    if (m) return { zip: m[2] ? `${m[1]}-${m[2]}` : m[1], from: "typed into the address" };
-  }
+  const zip = zipIn(d.address2, d.address) || zipIn(d.city, IN_CITY) || zipIn(d.address, "");
+  if (zip) return { zip, from: "typed into the address" };
   const z = zipsByPlace.get(placeKey(d));
   return z ? { zip: z.zip, from: `on ${z.name}, at the same address` } : null;
 }
@@ -237,4 +262,4 @@ function cleanEdit(kind, raw) {
   return { error: "That suggestion can't be edited here." };
 }
 
-module.exports = { MEASURE, KINDS, KIND_WORDS, DISMISS_KIND, isKind, nameCase, nameCaseOf, buildSuggestions, countsOf, sentenceOf, importLine, cleanEdit };
+module.exports = { MEASURE, KINDS, KIND_WORDS, DISMISS_KIND, isKind, nameCase, nameCaseOf, buildSuggestions, countsOf, sentenceOf, importLine, cleanEdit, zipIn };

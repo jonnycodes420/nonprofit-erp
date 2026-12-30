@@ -353,6 +353,31 @@ const orgDay = instant => new Date(instant).toLocaleDateString("en-CA", { timeZo
   const gPost = sinceCalls(mark).find(c => c.method === "POST" && c.path === "/calendar/v3/calendars/primary/events");
   ok("§6 Google Calendar gets the event in the org's zone too", gb.status === 201 && gPost && gPost.body.start.timeZone === TZ && String(gPost.body.start.dateTime).startsWith(wall), JSON.stringify(gPost && gPost.body.start));
 
+  // FIX-222: the forms send the day, the time and the zone they showed. The invitation that goes out (to the stand-ins) is
+  // at that time, whatever clock the server or her computer is on.
+  for (const [who, tok, provider, path] of [["Outlook", dana.token, "microsoft", "/v1.0/me/events"], ["Google Calendar", sam.token, "google", "/calendar/v3/calendars/primary/events"]]) {
+    const nine = `${orgDay(testNow() + 11 * 864e5)}T09:00`, [date, time] = nine.split("T");
+    const book2 = b => api("POST", `/donors/${M}/book-visit`, tok, { provider, inviteDonor: true, ...b });
+    mark = S.calls.length;
+    const a = await book2({ date, time, zone: TZ, minutes: 45 });
+    const sent = sinceCalls(mark).find(c => c.method === "POST" && c.path === path);
+    ok(`§6 ${who}: an invitation for 9:00 AM starts at 9:00 AM the organization's time and lasts what she picked`, a.status === 201 && sent && sent.body.start.timeZone === TZ
+      && String(sent.body.start.dateTime).startsWith(nine) && String(sent.body.end.dateTime).startsWith(`${date}T09:45`) && sent.body.attendees.length === 1, JSON.stringify([a.body, sent && sent.body]));
+    mark = S.calls.length;
+    const long = await api("POST", `/calendar/events/${a.body.id}/move`, tok, { startsAt: (await q(`SELECT starts_at FROM calendar_events WHERE id=$1`, [a.body.id]))[0].starts_at, minutes: 90 });
+    const longer = sinceCalls(mark).find(c => c.method === "PATCH");
+    ok(`§6 ${who}: moved with only the length changed, the start it is told is the same`, long.status === 200 && longer && String(longer.body.start.dateTime).startsWith(nine) && String(longer.body.end.dateTime).startsWith(`${date}T10:30`), JSON.stringify(longer && longer.body));
+    mark = S.calls.length;
+    const seen = await book2({ date, time, zone: "America/Los_Angeles", minutes: 60 });
+    const west = sinceCalls(mark).find(c => c.method === "POST" && c.path === path);
+    ok(`§6 ${who}: a form that was showing another zone is booked at the time it showed`, seen.status === 201 && west && String(west.body.start.dateTime).startsWith(`${date}T12:00`), JSON.stringify(west && west.body.start));
+    mark = S.calls.length;
+    const no = [["skipped", { date: "2027-03-14", time: "02:30", zone: TZ, minutes: 60 }, "no_such_time"], ["no such day", { date: "2027-02-31", time: "09:00", minutes: 60 }, "time_unreadable"], ["no time", { date, minutes: 60 }, "bad_time"], ["no length", { date, time }, "bad_time"], ["nothing long", { date, time, minutes: 0 }, "bad_time"]];
+    const got = []; for (const [n, b, want] of no) { const r = await book2(b), m = await api("POST", `/calendar/events/${a.body.id}/move`, tok, b); if (r.status !== 400 || r.body.error !== want || m.status !== 400 || m.body.error !== want) got.push([n, r.status, r.body, m.status, m.body]); }
+    ok(`§6 ${who}: a time that doesn't exist or can't be read is refused, and the calendar is told nothing`, !got.length && !sinceCalls(mark).some(c => c.method !== "GET"), JSON.stringify(got));
+    for (const id of [a.body.id, seen.body.id]) await api("POST", `/calendar/events/${id}/cancel`, tok, {});
+  }
+
   // ── §8 · DATES ON HER CALENDAR ONLY WHEN SHE SAID SO ─────────────────────
   console.log("\n· §8 · put my dates on my calendar");
   await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name,created_by,created_by_name)

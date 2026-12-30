@@ -122,7 +122,7 @@ async function youSession(req, org) {
   if (!s) return null;
   if (org && s.org_id !== org.id) return null;   // one org per session, always
   const [p] = await query(
-    `SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+    `SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`,
     [s.person_id, s.org_id]);
   if (!p) return null;
   return { sessionId: s.id, orgId: s.org_id, person: p };
@@ -210,8 +210,8 @@ async function whatTheyGave(orgId, personId) {
     orgTz(orgId).then(tz => donorTotals(query, { ...tz, id: orgId }, [personId])),
     PERSON.row(orgId, personId),
     query(
-      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, f.name AS fund_name, ${IN_IMPORT("g")} AS in_import
-         FROM gifts g LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
+      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, ${require("../server/shared/publicFacts").GIFT_FUND_NAME("g")} AS fund_name, ${IN_IMPORT("g")} AS in_import
+         FROM gifts g
         WHERE g.org_id=? AND g.donor_id=? AND ${MONEY("g")}
         ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [orgId, personId]),
     query(
@@ -816,7 +816,7 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
     message: demo
       || (sent
         ? `Sent to ${person.email}. The link works once and lasts ${LINK_MINUTES} minutes; their page then stays open on that device for ${SESSION_DAYS} days.`
-        : told.reason ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
+        : told.reason || told.error ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
         : `The email service did not take the link for ${person.email} just now. Steward will try again in a few minutes; nothing else is needed.`) });
 }));
 }

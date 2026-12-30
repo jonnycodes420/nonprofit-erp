@@ -124,15 +124,17 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   const T = {}, A = {};
   // LIST-2: the one person rule (server/donors/personMatch.js): name, email,
   // phone, contact person, household and linked organization, accents folded.
+  const vis = require("../server/auth/portfolio").visibleSql(req);   // FIX-232: a household or an organization that isn't theirs finds nobody
+  const MATCH = vis.scoped ? PM.PERSON_MATCH_THEIRS_SQL : PM.PERSON_MATCH_SQL, REASON = vis.scoped ? PM.PERSON_MATCH_REASON_THEIRS_SQL : PM.PERSON_MATCH_REASON_SQL;
   T.people = `SELECT id, name, email, phone, kind, person_types, total_giving, gift_count, imported_total, contact_name,
-              ${PM.PERSON_MATCH_REASON_SQL} AS match_reason, ${PM.NAME_RANK_SQL} AS name_rank
+              ${REASON} AS match_reason, ${PM.NAME_RANK_SQL} AS name_rank
          FROM donors
         WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL
-          AND (${PM.PERSON_MATCH_SQL}
+          AND (${MATCH}
                ${digits.length >= 4 && !amt?.explicit ? "OR regexp_replace(COALESCE(phone,''), '\\D', '', 'g') LIKE ? OR regexp_replace(COALESCE(mobile,''), '\\D', '', 'g') LIKE ?" : ""})
         ORDER BY ${PM.RANK_ORDER_SQL}
         LIMIT ${Math.max(L, WHOLE_WORD_MAX + 1)}`;   // FLOWS-4: the exact name first, then starts-with, then contains, ties by recent activity (personMatch.js)
-  A.people = [...PM.personMatchReasonSql(fp).args, ...PM.rankArgs(q), orgId, ...PM.personMatchSql(fp, orgId).args, ...(digits.length >= 4 && !amt?.explicit ? ["%" + digits + "%", "%" + digits + "%"] : []),
+  A.people = [...PM.personMatchReasonSql(fp, vis).args, ...PM.rankArgs(q), orgId, ...PM.personMatchSql(fp, orgId, vis).args, ...(digits.length >= 4 && !amt?.explicit ? ["%" + digits + "%", "%" + digits + "%"] : []),
         ...PM.rankArgs(q)];
   // "Rafael gift": the person, opened on their gifts.
   if (read.personGifts) {
@@ -337,16 +339,17 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // only. Every other kind reads the whole org, so it is left out; each kept
   // kind is read through visiblePeople (server/auth/portfolio.js) on the
   // column that names its person, before the LIMIT.
-  const vis = require("../server/auth/portfolio").visibleSql(req);
   if (vis.scoped) {
     const PERSON_COL = { people: "id", personGifts: "id", receipts: "donor_id", gifts: "donor_id", plans: "donor_id", pledges: "donor_id",
-      meetings: "donor_id", emails: "donor_id", notes: "donor_id", files: "donor_id", tasks: "donor_id", households: "member_id" };
+      meetings: "donor_id", emails: "donor_id", notes: "donor_id", files: "donor_id", tasks: "donor_id", households: "member_id" }, OWN = { households: vis.household("pv.id"), tasks: require("../server/auth/portfolio").taskIdSql(req.user, orgId, "pv.id") };
     for (const k of Object.keys(T)) {
       if (!PERSON_COL[k]) { delete T[k]; delete A[k]; continue; }
       const m = String(T[k]).match(/^([\s\S]*?)\s+LIMIT\s+(\d+)\s*$/);
       if (!m) { delete T[k]; delete A[k]; continue; }
-      T[k] = `SELECT * FROM (${m[1]}) pv WHERE pv.${PERSON_COL[k]} IN (SELECT donors.id FROM donors WHERE donors.org_id = ?${vis.sql}) LIMIT ${m[2]}`;
-      A[k] = [...A[k], orgId, ...vis.args];
+      // FIX-232: a household and a task answer by their own rules (server/auth/portfolio.js householdSql, taskSql).
+      const w = OWN[k] || { sql: `pv.${PERSON_COL[k]} IN (SELECT donors.id FROM donors WHERE donors.org_id = ?${vis.sql})`, args: [orgId, ...vis.args] };
+      T[k] = `SELECT * FROM (${m[1]}) pv WHERE ${w.sql} LIMIT ${m[2]}`;
+      A[k] = [...A[k], ...w.args];
     }
   }
   // HONEST-16 item 6: somebody in the Trash is not listed, and the answer says how many match, so a person who can't be

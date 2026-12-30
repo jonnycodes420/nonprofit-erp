@@ -31,6 +31,9 @@
 //   §8  HER EDITS KEEP HER PEOPLE (FIX-230): the spouse suggested on a note comes
 //       from her people, one she adds is hers, and nobody without an owner
 //       leaves her people through her own change to a household.
+//   §9  HOUSEHOLDS (FIX-232, tests/lib/theirHouseholds.js): a household is hers
+//       only when everybody in it is, on every open read; a task by its person
+//       and its household; an answer, and a follow-up to it, by who is hers now.
 //   §7  THE APP'S LIST (ACCESS-2B): GET /me/portfolio-routes, which the app
 //       reads so it asks nothing closed, agrees with the live gate on every
 //       param-less read, first match deciding as in Express; a bundle answers
@@ -96,6 +99,7 @@ const SIDES = { hidden: "owned by a colleague", loose: "owned by nobody", away: 
 
 async function wipe() {
   const ids = Object.values(U).map(u => u[0]);
+  await require("./lib/theirHouseholds").wipe(q, ORG);
   await q(`DELETE FROM user_sessions WHERE user_id = ANY($1)`, [ids]).catch(() => {});
   for (const t of ["atlas_fixes", "atlas_actions", "voice_memos", "agent_actions", "donor_relationships", "pledge_installments", "pledges", "interactions", "tasks", "gifts", "threads"])
     await q(`DELETE FROM ${t} WHERE org_id = $1`, [ORG]).catch(() => {});
@@ -158,7 +162,7 @@ async function seed() {
   // FIX-230: what was asked of Atlas. Hers about her person, a colleague's about each outsider and about her person,
   // and (loose) one of her own about somebody who isn't hers any more.
   const asked = async ({ request, action, fix }, by, donorId, line) => {
-    await q(`INSERT INTO voice_memos (id,org_id,text,source,status,donor_ids,read,created_by,created_by_name) VALUES ($1,$2,$3,'atlas','done',$4,'{"atlas":{}}',$5,'test')`, [request, ORG, line, JSON.stringify([donorId]), by]);
+    await q(`INSERT INTO voice_memos (id,org_id,text,source,status,donor_ids,read,created_by,created_by_name) VALUES ($1,$2,$3,'atlas','done',$4,'{"atlas":{},"took":{}}',$5,'test')`, [request, ORG, line, JSON.stringify([donorId]), by]);
     await q(`INSERT INTO atlas_actions (id,org_id,request_id,kind,state,line,donor_id,place,waits,undoable,actor_id,created_by,created_by_name) VALUES ($1,$2,$3,'task','waiting',$4,$5,'tasks',true,false,'system:atlas',$6,'test')`, [action, ORG, request, line, donorId, by]);
     await q(`INSERT INTO atlas_fixes (id,org_id,request_id,kind,card,plan,state,created_by,created_by_name) VALUES ($1,$2,$3,'edit',$4,'[]','proposed',$5,'test')`, [fix, ORG, request, JSON.stringify({ title: line, after: { tab: "donor", donorId } }), by]);
   };
@@ -507,6 +511,9 @@ const SKIP = new Set([
   const atAdm = await api("POST", "/atlas", tok.admin, { text: "Tell me about Zzorvalden Zzquillon" });
   const admLines = ((atAdm.body && atAdm.body.request && atAdm.body.request.lines) || []).map(x => `${x.kind}: ${x.line}`);
   ok("§6 the control: an admin's Atlas finds them", admLines.some(l => /^answer:|^found:/.test(l)), admLines);
+
+  // ── §9 HOUSEHOLDS, TASKS AND ANSWERS (FIX-232) ────────────────────────────
+  await require("./lib/theirHouseholds").run({ ok, q, api, ORG, U, tok, reads, civilDay });
 
   await wipe();
   await closeDb();

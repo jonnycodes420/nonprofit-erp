@@ -7,6 +7,7 @@ require("../imports/bigJobs");   // FIX-71: the jobs running now (server/core/bi
 require("../donors/trashTwin");   // FIX-93: a new online person whose email is on somebody in the Trash
 require("../atlas/homeFacts");   // FIX-71: how many answers she pinned (server/core/homeFacts.js)
 require("../atlas/personRows");   // FIX-96: whether Atlas has a line about this person (server/core/personHas.js)
+require("../atlas/startedFromTemplate");   // FIX-279: which of its drafts began as a template (server/core/startedFromTemplate.js)
 require("../events/signals");
 require("../volunteers/signals");
 require("../grants/signals");
@@ -39,11 +40,14 @@ require("../thanks/welcomeClose");
 require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of the moves and the unsubscribes (server/core/importPeople.js)
 require("../outreach/askedToStop");
 require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)
+require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
 require("../volunteers/stillOne");
 require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)
 require("../majorGifts/draftedSteps");   // FIX-167: the sequence steps that became a draft (server/core/enrolledPerson.js)
 require("../volunteers/since");   // FIX-128: when somebody first signed up to volunteer (server/core/volunteerSince.js)
 require("../majorGifts/stageMoves");   // FIX-109: the moves, for the list of stage changes another tool reads (server/core/stageChanges.js)
 require("../outreach/campaignName");   // FIX-109: what a gift's campaign is called now (server/core/campaignName.js)
+require("../events/eventName");   // FIX-236: what a gift's event is called now (server/core/eventName.js)
+require("../outreach/draftFund");   // FIX-236: a draft's words as a donor may read them (server/core/draftWords.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
 require("../mail/sendPlan");   // FIX-161: whether an email about a canceled plan would go (server/core/planTold.js)

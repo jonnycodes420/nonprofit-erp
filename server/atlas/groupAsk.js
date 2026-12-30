@@ -29,6 +29,9 @@
 const SM = () => import("../../shared/showMe.js");
 const GO = require("../../shared/numbers/gaveOver");
 const P = require("../wealth/prospect");
+const RR = require("../auth/roleRules"), WH = require("./whose");
+const { visibleSql, hiddenOf } = require("../auth/portfolio");
+const NOT_HERS = "The Top 100 is for admins and staff with the major gifts permission.";
 const { newId } = require("../shared/newId");
 
 const MAX_PEOPLE = 2000;          // the journey apply's own limit
@@ -194,13 +197,17 @@ async function propose({ req, query, run, asHer, memoId, step: st, today }) {
   // reading the list, or adding to it with nothing else asked: nothing to plan
   if (top100Off && (g.membersOnly || !g.journey)) return { kind: "refused", state: "refused", line: SW.OFF_LINE };
   if (g.unsupported) return { kind: "refused", state: "refused", line: `I can't pick out "${String(g.unsupported).slice(0, 80)}" from Steward's filters yet, so I did nothing. Try Donors' filters, then "Add to a journey".` };
+  // FIX-232: the list is read as the page reads it for her: the Major gifts permission, and only people who are hers to see.
+  if (g.membersOnly && !(await P.canSee(req.user.userId, orgId))) return { kind: "refused", state: "refused", line: NOT_HERS };
+  if (g.membersOnly) RR.took(req, "majorGifts");
+  const seen = visibleSql(req, "d");
   let ids;
   const rules = rulesOf(g, st.window, today);
   if (g.membersOnly) ids = [...new Set((await query(`SELECT d.id FROM portfolio_members m JOIN donors d ON d.org_id = m.org_id AND (d.id = m.donor_id OR d.household_id = m.household_id)
-                                          WHERE m.org_id=? AND d.deleted_at IS NULL ORDER BY m.rank, d.id`, [orgId])).map(r => r.id))];   // HOUSEHOLD-1: a household's place is its people
+                                          WHERE m.org_id=? AND d.deleted_at IS NULL${seen.sql} ORDER BY m.rank, d.id`, [orgId, ...seen.args])).map(r => r.id))];   // HOUSEHOLD-1: a household's place is its people
   else ids = await idsFor(asHer, rules);
   // "gave over $1,000 in the last 12 months (Nov 12, 2025 to Nov 11, 2026)": from the rules, not her words echoed.
-  const whoWords = g.membersOnly ? "everyone on your Top 100"
+  const whoWords = g.membersOnly ? WH.TOP100
     : st.window ? `gave over $${Number(g.rules.gaveOver).toLocaleString("en-US")} ${GO.windowWords(st.window, today)}`
     : g.said.replace(/^(every(one|body)?|all( of)?( the| my| our)?|each)\s+((\w+\s+)?(donors?|people|givers?|supporters?|persons?|members?)\s+)?((who|that)\s+)?/i, "").trim();
   if (!ids.length) return { kind: "answer", state: "done", line: `Nobody in Steward matches that (${whoWords}), so there's nothing to do.` };
@@ -212,8 +219,9 @@ async function propose({ req, query, run, asHer, memoId, step: st, today }) {
     people: ordered.map(id => ({ id, name: byId.get(id).name })), list: null, journey: null, doneAt: null };
   // POLISH-12: with the Top 100 off, the plan's card has no List line (the journey part stands).
   if (g.top100Add && !top100Off) {
-    if (!(await P.canSee(req.user.userId, orgId))) plan.list = { refused: "The Top 100 is for admins and staff with the major gifts permission." };
+    if (!(await P.canSee(req.user.userId, orgId))) plan.list = { refused: NOT_HERS };
     else {
+      RR.took(req, "majorGifts");
       const [l] = await query("SELECT name FROM portfolio_lists WHERE org_id=?", [orgId]);
       const on = new Set((await query("SELECT donor_id FROM portfolio_members WHERE org_id=? AND donor_id = ANY(?::text[])", [orgId, ordered])).map(r => r.donor_id));
       plan.list = { name: (l && l.name) || "Top 100", add: ordered.filter(id => !on.has(id)).length, already: on.size, cap: null };
@@ -260,6 +268,10 @@ function publicPlan(plan) {
 // Claims the plan (one Do it, however many presses), then each action in turn.
 async function runPlan({ req, query, run, asHer, log, startJourney, memoId }) {
   const orgId = req.user.orgId;
+  // FIX-232: asked again, of whoever presses it, before anything is claimed or started.
+  const [w] = await query("SELECT read FROM voice_memos WHERE id=? AND org_id=?", [memoId, orgId]);
+  const waiting = ((j(w && w.read) || {}).atlas || {}).groupPlan;
+  if (waiting && (WH.planNeeds(waiting) && !(await P.canSee(req.user.userId, orgId)) || (await hiddenOf(req.user, orgId, waiting.people.map(p => p.id))).length)) return { refused: NOT_HERS };
   const at = new Date().toISOString();
   const took = await run(`UPDATE voice_memos SET read = jsonb_set(read::jsonb, '{atlas,groupPlan,doneAt}', to_jsonb(?::text))
                            WHERE id=? AND org_id=? AND undone_at IS NULL AND read->'atlas'->'groupPlan' IS NOT NULL
@@ -283,7 +295,7 @@ async function runPlan({ req, query, run, asHer, log, startJourney, memoId }) {
     }
     const after = new Set((await query("SELECT donor_id FROM portfolio_members WHERE org_id=? AND donor_id = ANY(?::text[])", [orgId, ids])).map(x2 => x2.donor_id));
     ran.listAdded = ids.filter(id => after.has(id) && !before.has(id));
-    await log({ kind: "group_list", state: ran.listAdded.length ? "done" : failed ? "failed" : "done", undoable: ran.listAdded.length > 0, link: { tab: "top100" }, place: "home",
+    await log({ needs: ["majorGifts"], kind: "group_list", state: ran.listAdded.length ? "done" : failed ? "failed" : "done", undoable: ran.listAdded.length > 0, link: { tab: "top100" }, place: "home",
       line: failed && !ran.listAdded.length ? `I couldn't add them to your ${plan.list.name}: ${failed}.`
         : `Added ${plural(ran.listAdded.length, "person", "people")} to your ${plan.list.name}${before.size ? `; ${before.size} ${before.size === 1 ? "was" : "were"} already on it` : ""}.` });
   } else if (plan.list && plan.list.refused) await log({ kind: "refused", state: "refused", line: plan.list.refused });
@@ -295,7 +307,7 @@ async function runPlan({ req, query, run, asHer, log, startJourney, memoId }) {
       description: `Made by Atlas from your words: ${jr.words}. Each step is a task for your team; nothing is sent.` });
     if (res.status === 201 && res.body && res.body.id) {
       journeyId = res.body.id; ran.journeyMade = journeyId;
-      await log({ kind: "group_journey_new", state: "done", undoable: true, place: "journey", placeId: journeyId, link: { tab: "journeys", journeyId },
+      await log({ needs: [], kind: "group_journey_new", state: "done", undoable: true, place: "journey", placeId: journeyId, link: { tab: "journeys", journeyId },
         line: `Made the journey "${jr.name}": ${jr.words}. It's in Journeys, where you can change it.` });
     } else {
       await log({ kind: "group_journey_new", state: "failed", line: `I couldn't make the journey "${jr.name}": ${(res.body && (res.body.message || res.body.sentence || res.body.error)) || "it did not go through"}.` });
@@ -312,7 +324,7 @@ async function runPlan({ req, query, run, asHer, log, startJourney, memoId }) {
     ran.journeyId = journeyId; ran.planIds = planIds;
     const span = planIds.length ? ` ${jr.spread}` : "";
     const left = [...jr.leftOut, ...(skipped.length ? [`${skipped.length} the journey turned away`] : [])];
-    await log({ kind: "group_journey", state: planIds.length ? "done" : "failed", undoable: planIds.length > 0, place: "journey", placeId: journeyId, link: { tab: "journeys", journeyId },
+    await log({ needs: [], kind: "group_journey", state: planIds.length ? "done" : "failed", undoable: planIds.length > 0, place: "journey", placeId: journeyId, link: { tab: "journeys", journeyId },
       line: `Put ${plural(planIds.length, "person", "people")} in "${jr.name}".${span}${left.length ? ` Left out: ${left.join(", ")}.` : ""}` });
   }
   await run("UPDATE voice_memos SET read = jsonb_set(read::jsonb, '{atlas,groupPlan,ran}', ?::jsonb) WHERE id=? AND org_id=?", [JSON.stringify(ran), memoId, orgId]);

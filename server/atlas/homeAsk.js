@@ -11,7 +11,7 @@
 const selfGet = req => async path => {
   const r = await fetch(`http://127.0.0.1:${process.env.PORT || 3001}${path}`, { headers: { authorization: req.headers.authorization || "" } });
   let body = null; try { body = await r.json(); } catch { body = null; }
-  return { status: r.status, body };
+  return { status: r.status, body, needs: require("../auth/roleRules").alsoTook(req, r.headers) };
 };
 
 // ATLAS-23 item 1 · ONE SHAPE FOR AN ANSWER ATLAS'S CODE WROTE. Reports' Ask panel draws `sentenceParts` and `counted`;
@@ -37,7 +37,7 @@ function askShape(line, people, extra = {}) {
 async function todayAnswer(req, typed) {
   const T = require("./todayAsk");
   if (!T.read(typed)) return null;
-  const out = await T.run({ kind: "today_plan", words: typed }, { get: selfGet(req), query: require("../../db").query, orgId: req.user.orgId });
+  const out = await T.run({ kind: "today_plan", words: typed }, { get: selfGet(req), query: require("../../db").query, orgId: req.user.orgId, viewer: req.user });
   const people = (out.answer && out.answer.people) || [];
   return askShape(out.line, people, { yearWords: await yearSaid(req), question: { text: typed },
     reasons: [], who: people.map(p => ({ donorId: p.donorId, name: p.name, reason: p.reason })), step: null,
@@ -48,7 +48,7 @@ async function todayAnswer(req, typed) {
 // same rule, and no rate under 10 people). A group's own rate on so few people is dropped from its reason.
 async function retentionSentence(req, query) {
   const R = require("./retentionAsk");
-  const out = await R.run({ kind: "retention", why: true }, { get: selfGet(req), query, orgId: req.user.orgId });
+  const out = await R.run({ kind: "retention", why: true }, { get: selfGet(req), query, orgId: req.user.orgId, viewer: req.user });
   const parts = (out.answer && out.answer.parts) || [];
   const small = /too small to call a trend/.test(out.line);
   return { line: out.line, small, counts: parts.map(p => ({ label: p.label, count: p.count })) };
@@ -83,7 +83,7 @@ async function codeAnswer(req, typed, { query, first = false }) {
   if (steps && steps.length === 1 && (truth || BRIDGE.has(steps[0].kind))) {
     const said = [];
     const log = async a => { said.push(a.line); out = { ...a, line: said.join(" ") }; return "ask-bridge"; };   // FIX-88: a briefing is all of its lines, never the last one alone
-    await require("./rowsSteps").run(steps[0], { log, save: async (id, ans) => { answer = ans; }, get, query, orgId, parse: x => (typeof x === "string" ? JSON.parse(x) : x), role: req.user.role });
+    await require("./rowsSteps").run(steps[0], { log, save: async (id, ans) => { answer = ans; }, get, query, orgId, parse: x => (typeof x === "string" ? JSON.parse(x) : x), role: req.user.role, viewer: req.user });
   } else if (!steps) {
     const CA = require("./campaignAsk");
     const st = (await CA.read(typed, { query, orgId }).catch(() => null)) || (await CA.readBrief(typed, { query, orgId }).catch(() => null));   // ATLAS-23 item 2
@@ -147,7 +147,7 @@ async function nameAnswer(req, typed, { query }) {
   }
   const OT = require("../../shared/numbers/orgTime");
   const [o] = await query(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
-  const pa = await require("./answers").personAnswer({ query, orgId, donorId: st[0].exactId, today: OT.orgToday(o || {}) });   // ORG_TZ_SEAM_OK
+  const pa = await require("./answers").personAnswer({ query, orgId, donorId: st[0].exactId, today: OT.orgToday(o || {}), viewer: req.user });   // ORG_TZ_SEAM_OK
   if (!pa) return null;
   return askShape(pa.spoke, [{ donorId: pa.donorId, name: pa.name }], { yearWords: await yearSaid(req), question: { text: typed }, reasons: [], who: [], step: null, atlas: { type: "person", topic: null }, followUps: [] });
 }

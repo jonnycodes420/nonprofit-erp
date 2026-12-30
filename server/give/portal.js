@@ -493,7 +493,7 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
   }
   const [donor] = await query(
     `SELECT id, name, email, stripe_customer_id, express_pm_id
-       FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [sess.donorId, org.id]);
+       FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [sess.donorId, org.id]);
   if (!donor || !donor.stripe_customer_id || !donor.express_pm_id) {
     return res.status(400).json({ error: "no_saved_card" });
   }
@@ -700,12 +700,11 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
     null,
     query(
       `SELECT g.id, g.date, g.amount, g.type, COALESCE(c.donor_facing_name, c.name, g.campaign) AS campaign,
-              ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund, g.stripe_payment_id IS NOT NULL AS online,   -- FIX-82 item 3
+              ${require("../shared/publicFacts").GIFT_FUND_NAME("g")} AS fund, g.stripe_payment_id IS NOT NULL AS online,   -- FIX-82 item 3, FIX-236
               g.recurring_subscription_id IS NOT NULL AS recurring,
               r.id AS receipt_id, r.receipt_number
        FROM gifts g
        LEFT JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id
-       LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
        LEFT JOIN receipts r ON r.gift_id = g.id AND r.org_id = g.org_id AND r.voided_at IS NULL AND r.type = 'gift'
        WHERE g.org_id = ? AND g.donor_id = ANY(?) AND ${NUMBERS.money.MONEY("g")}
        ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 500`,

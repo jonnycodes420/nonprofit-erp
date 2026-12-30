@@ -2492,10 +2492,11 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
   const twins = await require("../shared/numbers/sameThanks").lookalikes(query, orgId, ty.map(t => t.donor_id));
   const GT = require("../shared/numbers/giftText");
   const earlier = await require("../shared/numbers/giftCount").giftsBefore(query, orgId, ty.filter(t => GT.saysFirst(t.body)).map(t => t.gift_id));
+  const bodies = await require("../server/core/draftWords").bodiesForDonors(query, orgId, ty);   // FIX-236: no fund's own name
   const signer = ty.length ? await require("../server/core/signedBy").signerFor(query, orgId) : null;   // FIX-75 item 3
   for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id, sameAs: twins.get(t.donor_id) || null,
     signerMissing: !!signer && signer.missing,
-    title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(require("../server/core/signedBy").restate(GT.restateFirst(t.body, earlier.get(t.gift_id)), signer)) });
+    title: `A thank-you to ${t.name}`, who: `${t.name} · ${V.giverWordFor(t, words)}`, body: G.plainText(require("../server/core/signedBy").restate(GT.restateFirst(bodies.get(t.id), earlier.get(t.gift_id)), signer)) });
   const tn = await query(
     `SELECT t.id, t.donor_id, t.tribute_type, t.honouree_name, t.notify_name, t.body, t.created_at, d.name
        FROM tribute_notices t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
@@ -2937,7 +2938,7 @@ app.get("/sequences/tracked/:id/turn-on-preview", requireAuth, wrap(async (req, 
   if (!seq) return res.status(404).json({ error: "Sequence not found" });
   const gate = await sequenceTimezoneGate(req.user.orgId);
   const n = await retroactiveCount(req.user.orgId, seq.trigger);
-  const why = SENDS_OFF.sequenceActivationProblem(seq, await query(`SELECT body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order`, [seq.id]));
+  const why = SENDS_OFF.sequenceActivationProblem(seq, await query(`SELECT subject, body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order`, [seq.id]));
   res.json({
     canTurnOn: gate.ok && !why,
     blockedReason: !gate.ok ? gate.message : why ? why.sentence : null,
@@ -2954,7 +2955,7 @@ app.post("/sequences/tracked/:id/turn-on", requireAuth, requireAdmin, checkWrite
   if (!seq) return res.status(404).json({ error: "Sequence not found" });
   const gate = await sequenceTimezoneGate(req.user.orgId);
   if (!gate.ok) return res.status(400).json({ error: "no_timezone", message: gate.message });
-  const why = SENDS_OFF.sequenceActivationProblem(seq, await query(`SELECT body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order`, [seq.id]));
+  const why = SENDS_OFF.sequenceActivationProblem(seq, await query(`SELECT subject, body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order`, [seq.id]));
   if (why) return res.status(409).json({ ...why, message: why.sentence });
   // NOTHING TURNS ON WITHOUT A USER IN HER ORG PRESSING IT. Allie asked
   // Jonathan to set it up, and he can — build it, write nothing, leave it off.
@@ -3155,10 +3156,11 @@ app.get("/sequences", requireAuth, wrap(async (req, res) => {
   );
   // FLOWS-8 (W-1112-Fundraising-21): each sequence says whether it can be
   // turned on, by the same rule Resume and Turn on refuse with.
-  const steps = rows.length ? await query(`SELECT sequence_id, body FROM sequence_steps WHERE sequence_id = ANY(?) ORDER BY step_order`, [rows.map(r => r.id)]) : [];
+  const steps = rows.length ? await query(`SELECT sequence_id, subject, body FROM sequence_steps WHERE sequence_id = ANY(?) ORDER BY step_order`, [rows.map(r => r.id)]) : [];
   for (const r of rows) {
     const why = SENDS_OFF.sequenceActivationProblem(r, steps.filter(s => s.sequence_id === r.id));
-    r.not_ready = why ? why.sentence : null;
+    r.not_ready = why ? (r.status === "active" && why.whileOn) || why.sentence : null;
+    r.not_ready_why = why ? why.error : null;   // FIX-277: words with an unfilled field in them are not "no message yet"
   }
   res.json(rows);
 }));
@@ -3265,7 +3267,7 @@ app.put("/sequences/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   if (existing[0].tracks) return res.status(409).json({ error: "This sequence was made in the builder, so change it in the list above Earlier sequences. Nothing was saved.", code: "made_in_builder" });
   if ((status || "active") === "active") {
     const why = SENDS_OFF.sequenceActivationProblem({ trigger: trigger || "manual" },
-      Array.isArray(steps) ? steps : await query("SELECT body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order", [req.params.id]));
+      Array.isArray(steps) ? steps : await query("SELECT subject, body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order", [req.params.id]));
     if (why) return res.status(409).json({ ...why, error: why.sentence, code: why.error });
   }
   await run(
@@ -3291,7 +3293,7 @@ app.patch("/sequences/:id/status", requireAuth, requireAdmin, wrap(async (req, r
   if (!["active", "paused"].includes(status)) return res.status(400).json({ error: "Invalid status" });
   if (status === "active") {
     const [seq] = await query("SELECT id, trigger FROM sequences WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
-    const why = seq && SENDS_OFF.sequenceActivationProblem(seq, await query("SELECT body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order", [seq.id]));
+    const why = seq && SENDS_OFF.sequenceActivationProblem(seq, await query("SELECT subject, body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order", [seq.id]));
     if (why) return res.status(409).json({ ...why, error: why.sentence, code: why.error });
   }
   const affected = await run(

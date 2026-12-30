@@ -142,7 +142,7 @@ function groupName(text, today) {
 // ── 2. ONE PERSON ──────────────────────────────────────────────────────────
 // "Tell me about Marlowe": what is open (ATLAS-9: asks, gifts not yet thanked, the
 // next meeting, the next step), then giving, conversations and About, each a line with where it lives.
-async function personAnswer({ query, orgId, donorId, today, more = false }) {   // ATLAS-10: `more` is "Tell me more": every open item, more conversations
+async function personAnswer({ query, orgId, donorId, today, more = false, viewer = null }) {   // ATLAS-10: `more` is "Tell me more": every open item, more conversations
   // TRUTH-3: lifetime, the gift count and the last gift by the profile's rules (shared/numbers), never the stored rollup.
   const [d] = await query(`SELECT d.id, d.name, d.about_them, ROUND(${require("../../shared/numbers/lifetime").LIFETIME("d")}, 2) AS total_giving, ${require("../../shared/numbers/giftCount").GIFT_COUNT("d")} AS gift_count,
                                     (SELECT lg.amount FROM gifts lg WHERE lg.org_id = d.org_id AND lg.donor_id = d.id AND ${require("../../shared/numbers/money").GIFT("lg")} AND lg.date IS NOT NULL ORDER BY ${require("../../shared/numbers/lastGift").LAST_GIFT_ORDER.replace(/\bg\./g, "lg.")} LIMIT 1) AS last_gift_amount,
@@ -165,14 +165,14 @@ async function personAnswer({ query, orgId, donorId, today, more = false }) {   
   const about = String(d.about_them || "").trim();
   const TYPE = BR.TYPE;
   // ATLAS-9 item 1: what is open leads (asks, gifts not yet thanked, the next meeting, the next step), then what happened.
-  const open = await require("./briefOpen").openItems(query, orgId, donorId, { today, first, ...(more ? { show: 1000 } : {}) });
+  const open = await require("./briefOpen").openItems(query, orgId, donorId, { today, first, viewer, ...(more ? { show: 1000 } : {}) });
   // ATLAS-10 item 2: the profile's Next move, from the one function its panel reads (server/insights/nextMoveOf.js).
   // ATLAS-13 item 3: and the rail's Next step from the same function (withStep), never a second rule read here.
-  const nm = await require("../insights/nextMoveOf").nextMoveOf(query, orgId, donorId, today || require("../../shared/numbers/orgTime").civilOf(new Date()).slice(0, 10), { withStep: true })
+  const nm = await require("../insights/nextMoveOf").nextMoveOf(query, orgId, donorId, today || require("../../shared/numbers/orgTime").civilOf(new Date()).slice(0, 10), { withStep: true, viewer })
     .catch(e => { console.error("[atlas] next move:", e.message); return {}; });
   const MS = nm.move ? await import("../../shared/moveSentence.js") : null;
   const moveLine = nm.move ? { kind: "next_move", line: `Next move: ${MS.moveSentence(nm.move.item && nm.move.item.how, first, nm.move.title).replace(/\.$/, "")} (${nm.move.title}).`, link: { tab: "donor", donorId } }
-    : nm.after && nm.after.thank ? { kind: "next_move", line: `Next: thank ${first} for the ${nm.after.amount} gift on ${nm.after.day}.`, link: { tab: "donor", donorId, section: "giving" } }   // the profile's own words
+    : nm.after && nm.after.thank ? { kind: "next_move", line: nm.after.household ? nm.after.household.line : `Next: thank ${first} for the ${nm.after.amount} gift on ${nm.after.day}.`, link: { tab: "donor", donorId, section: "giving" } }   // the profile's own words
     : null;
   // FIX-66 item 4: one Next line, as on the profile: while a gift waits for thanks the thank-you is the Next, and the
   // rail's open step comes after it (shared/numbers/nextMove.js).
@@ -299,15 +299,18 @@ function publicAnswer(a) {
 // ── TELL ME MORE: THE CONVERSATION GOES ON ─────────────────────────────────
 // The request before this one, read for who it was about, so "what did she
 // give last year?" after "tell me about Marlowe" is about Marlowe.
-async function priorContext({ query, orgId, userId, followsId, parse }) {
+// FIX-232: as she may read it now (whose.js keptFor). About somebody, and nobody is left: nothing came before.
+async function priorContext({ query, orgId, userId, followsId, parse, viewer }) {
   if (!followsId) return null;
   const [m] = await query("SELECT id, read, donor_ids FROM voice_memos WHERE id=? AND org_id=? AND created_by=? AND source LIKE 'atlas%'", [String(followsId), orgId, userId]);
   if (!m) return null;
   const read = parse(m.read) || {};
-  const answers = Object.values(read.answers || {});
+  const WH = require("./whose"), kept = await WH.keptFor(viewer, orgId, m, parse);
+  if (kept.gone) return null;
+  const answers = kept.answers;
   const person = answers.reverse().find(a => a && a.type === "person");
   const list = answers.find(a => a && Array.isArray(a.people) && (a.type === "list" || a.type === "why" || a.type === "agent"));   // ATLAS-8: a why answer's people are its list
-  const ids = parse(m.donor_ids) || [];
+  const ids = kept.ids;
   let last = person ? { id: person.donorId, name: person.name } : null;
   if (!last && ids.length) { const [d] = await query("SELECT id, name FROM donors WHERE id=? AND org_id=?", [ids[ids.length - 1], orgId]); if (d) last = { id: d.id, name: d.name }; }
   const people = list ? list.people.map(p => ({ id: p.donorId, name: p.name })) : last ? [last] : [];
@@ -318,10 +321,10 @@ async function priorContext({ query, orgId, userId, followsId, parse }) {
   const period = withPeriod ? { from: withPeriod.period.from, to: withPeriod.period.to, words: withPeriod.period.words || null } : null;
   let lastList = null, lastCount = null;
   if (!list) {
-    const found = await require("./listBack").latestWithPeople(query, orgId, (read.atlas || {}).follows, parse).catch(() => null);
+    const found = await require("./listBack").latestWithPeople(query, orgId, (read.atlas || {}).follows, parse, viewer).catch(() => null);
     if (found && Array.isArray(found.answer.people)) { lastList = found.answer.people.map(p => ({ donorId: p.donorId, name: p.name })); lastCount = Number(found.answer.count) || null; }
   }
-  return { id: m.id, onPage: last, topic, ...(period ? { period } : {}), context: { ...(last ? { lastPerson: last } : {}), people, ...(list ? { list: list.people.map(p => ({ donorId: p.donorId, name: p.name })), listCount: Number(list.count) || null } : {}), ...(lastList ? { lastList, listCount: lastCount } : {}) } };
+  return { id: m.id, took: await WH.tookBack(orgId, m.id), onPage: last, topic, ...(period ? { period } : {}), context: { ...(last ? { lastPerson: last } : {}), people, ...(list ? { list: list.people.map(p => ({ donorId: p.donorId, name: p.name })), listCount: Number(list.count) || null } : {}), ...(lastList ? { lastList, listCount: lastCount } : {}) } };
 }
 
 module.exports = { periodTotalWords, matchWindow, LINK_CHOICES, recordFirstLine, publicAnswer, priorContext, listAnswer, answerPeople, groupName, personAnswer, unrecordedAmount, linkKind, LINK_WORD, MAX_IDS, SHOWN };
