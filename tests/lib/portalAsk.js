@@ -13,8 +13,10 @@ function form(base) {
   const real = Module.createRequire(path.join(ROOT, "package.json"));
   let state = [], at = 0;
   const useState = first => { const i = at++; if (!(i in state)) state[i] = first; return [state[i], v => { state[i] = typeof v === "function" ? v(state[i]) : v; }]; };
+  // The page's other hooks (FIX-298, lib/formFault.js): the cursor has nowhere to go here, so an effect does nothing.
+  const hooks = { useState, useRef: v => useState({ current: v })[0], useId: () => "id", useCallback: f => f, useEffect() {} };
   const m = { exports: {} };
-  new Function("module", "exports", "require", outputFiles[0].text)(m, m.exports, id => (id === "react" ? { ...real("react"), useState } : real(id)));
+  new Function("module", "exports", "require", outputFiles[0].text)(m, m.exports, id => (id === "react" ? { ...real("react"), ...hooks } : real(id)));
 
   const all = el => (Array.isArray(el) ? el.flatMap(all) : el && el.props ? [el, ...all(el.props.children)] : []);
   const text = el => (Array.isArray(el) ? el.map(text).join("") : el && el.props ? text(el.props.children) : typeof el === "string" || typeof el === "number" ? String(el) : "");
@@ -22,9 +24,10 @@ function form(base) {
   return async (email, answer) => {
     state = [];
     draw().find(e => e.type === "input").props.onChange({ target: { value: email } });
-    const was = global.fetch;
+    const was = global.fetch, doc = global.document;
     global.fetch = answer;
-    try { await draw().find(e => e.type === "form").props.onSubmit({ preventDefault() {} }); } catch { /* what the page shows is the answer */ } finally { global.fetch = was; }
+    global.document = { createElement: () => ({ validity: { typeMismatch: false } }) };   // the browser's own email box, which these addresses pass
+    try { await draw().find(e => e.type === "form").props.onSubmit({ preventDefault() {} }); } catch { /* what the page shows is the answer */ } finally { global.fetch = was; if (doc === undefined) delete global.document; else global.document = doc; }
     const els = draw(), input = els.find(e => e.type === "input"), button = els.find(e => e.type === "button"), alert = els.find(e => e.props.role === "alert");
     return { says: alert ? text(alert) : input ? "" : text(els.find(e => e.type === "p")), form: !!input, email: input && input.props.value, button: button && text(button), off: !!(button && button.props.disabled) };
   };

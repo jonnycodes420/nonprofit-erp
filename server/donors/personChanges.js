@@ -126,4 +126,16 @@ async function importNamesOf(query, orgId, rows) {
   return require("../core/bigJobs").fileNames(query, orgId, ids);
 }
 
-module.exports = { importIdOf, changesOf, intoHistory, doorsOf, importNamesOf, sentence, plain, wordOf, WORDS, NOT_KEPT, MARK };
+// FIX-319: of `ids`, those THIS import made and marked deceased, with nobody having said so since. An import writes its
+// marks as it adds a person, so History has no row for those and one for every mark turned on after: by hand, by a later
+// file or by a merge (FIX-104's rule). The profile's button leaves a time on the person too.
+async function fileMarkedDeceased(query, orgId, importId, ids) {
+  if (!ids.length) return [];
+  return query(
+    `SELECT d.id, d.name FROM donors d
+      WHERE d.org_id = ? AND d.created_import_id = ? AND d.id = ANY(?::text[]) AND d.deleted_at IS NULL AND d.deceased IS TRUE AND d.deceased_marked_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM person_changes p WHERE p.org_id = d.org_id AND p.donor_id = d.id AND p.after ->> 'deceased' = 'true')
+      ORDER BY d.name, d.id`, [orgId, importId, ids]);
+}
+
+module.exports = { fileMarkedDeceased, importIdOf, changesOf, intoHistory, doorsOf, importNamesOf, sentence, plain, wordOf, WORDS, NOT_KEPT, MARK };

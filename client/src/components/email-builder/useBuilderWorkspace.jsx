@@ -10,6 +10,7 @@
 // it, it is not drawn again (that would take her caret away); it is drawn when
 // she leaves the words, or when anything else changes.
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { tabOrg, tabUser } from "../../lib/tabSelf";   // FIX-286
 import { apiFetch } from "../../api";
 import { T, Spin } from "../shared";
 import MediaPicker from "../MediaPicker";
@@ -24,7 +25,6 @@ import { layerPath } from "../../../../shared/emailLayers.js";   // DONOR-3 item
 
 // BUILDER-2B: who is signed in (a Code block is admins' only) and their org
 // (a copied block pastes only into an email of the same org).
-const stored = k => { try { return JSON.parse(localStorage.getItem(k) || "null") || {}; } catch { return {}; } };
 const CLIP = "STEWARD-EMAIL-BLOCKS:";   // what a copied block carries on the clipboard
 const noIds = list => JSON.parse(JSON.stringify(list || [], (k, v) => (k === "id" || k === "_k" ? undefined : v)));
 
@@ -79,7 +79,7 @@ export function useBuilderWorkspace({ initialBlocks, blockTypes, mergeFields, re
   const [sheet, setSheet] = useState(null);
   const [plusAt, setPlusAt] = useState(null);   // BUILDER-2B: { at, rect } while the "+" list is open
   const [blocksRefresh, setBlocksRefresh] = useState(0);
-  const me = useMemo(() => ({ role: stored("npe_user").role || null, org: stored("npe_org").id || null }), []);
+  const me = useMemo(() => ({ role: tabUser().role || null, org: tabOrg().id || null }), []);
   const frameRef = useRef(null);
   const caret = useRef(null);
   const lastInput = useRef(null);   // "subject" | "preheader" | "frame"

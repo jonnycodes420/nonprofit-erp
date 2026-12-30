@@ -1316,7 +1316,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
           VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
-        run: node scripts/ci/site-release.js build --for hotfix --sha "$GITHUB_SHA" --live https://www.stewardapp.dev/ --api https://nonprofit-erp-production.up.railway.app
+        run: node scripts/ci/site-release.js build --for hotfix --sha "$GITHUB_SHA" --live https://www.stewardgives.com/ --api https://nonprofit-erp-production.up.railway.app
 
       - name: Deploy to Railway
         if: steps.turn.outputs.deploy == 'true'
@@ -1419,7 +1419,7 @@ jobs:
         id: turn
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/deploy-turnstile.js --job deploy-vercel --live-meta https://www.stewardapp.dev/
+        run: node scripts/ci/deploy-turnstile.js --job deploy-vercel --live-meta https://www.stewardgives.com/
 
       # deploy-railway built it; this points the domains at it, with no rebuild. The stamp the
       # check below reads is that build's BUILD_SHA (the remote build has no .git).
@@ -1427,14 +1427,14 @@ jobs:
         if: steps.turn.outputs.deploy == 'true'
         env:
           SITE: ${{ needs.deploy-railway.outputs.site }}
-        run: node scripts/ci/site-release.js promote --for hotfix --site "$SITE" --sha "$GITHUB_SHA" --live https://www.stewardapp.dev/ --api https://nonprofit-erp-production.up.railway.app
+        run: node scripts/ci/site-release.js promote --for hotfix --site "$SITE" --sha "$GITHUB_SHA" --live https://www.stewardgives.com/ --api https://nonprofit-erp-production.up.railway.app
 
       - name: Verify live site serves this commit (timeout 5 min)
         if: steps.turn.outputs.deploy == 'true'
         run: |
-          echo "Polling https://www.stewardapp.dev for build-sha == $GITHUB_SHA …"
+          echo "Polling https://www.stewardgives.com for build-sha == $GITHUB_SHA …"
           for i in $(seq 1 60); do
-            sha=$(curl -sf --max-time 10 https://www.stewardapp.dev/ | grep -o 'name="build-sha" content="[0-9a-f]*"' | grep -o '[0-9a-f]\{40\}' || true)
+            sha=$(curl -sf --max-time 10 https://www.stewardgives.com/ | grep -o 'name="build-sha" content="[0-9a-f]*"' | grep -o '[0-9a-f]\{40\}' || true)
             if [ "$sha" = "$GITHUB_SHA" ]; then echo "OK: live site serving $sha"; exit 0; fi
             echo "  [$i/60] build-sha=${sha:-none}"
             sleep 5
@@ -1483,6 +1483,7 @@ jobs:
         with:
           node-version: "22"
       - name: Staging is configured
+        id: began
         env:
           HAS_TOKEN: ${{ secrets.RAILWAY_STAGING_TOKEN != '' }}
           VERCEL_STAGING_PROJECT_ID: ${{ vars.VERCEL_STAGING_PROJECT_ID }}
@@ -1490,11 +1491,21 @@ jobs:
           [ -n "$STAGING_API_URL" ] || { echo "::error::STAGING_ENABLED is true but the repo variable STAGING_API_URL is not set (docs/needs-jonathan/STAGE-1.md)."; exit 1; }
           [ "$HAS_TOKEN" = "true" ] || { echo "::error::the RAILWAY_STAGING_TOKEN secret is not set."; exit 1; }
           [ -n "$VERCEL_STAGING_PROJECT_ID" ] || { echo "::error::the repo variable VERCEL_STAGING_PROJECT_ID is not set."; exit 1; }
+          echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
       - name: Wait for the merges before this one to reach staging (FLAKE-1)
         id: turn
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/deploy-turnstile.js --job deploy-staging --live-health "$STAGING_API_URL/health"
+      # FIX-263 · a Ship that was pressed goes before the next staging deploy: ship.yml sends only what staging
+      # serves when a machine takes it. Staging stays where it is until that check is done, for 25 minutes after
+      # the press at most. Before the overnight hold, so a wait that crosses 1:00 AM doesn't deploy mid-walk.
+      - name: A Ship that was pressed goes first (FIX-263)
+        if: steps.turn.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_BEGAN: ${{ steps.began.outputs.at }}
+        run: node scripts/ci/ship-goes-first.js
       # FASTLANE-1 · what changed between the commit staging's web serves and this one.
       # Only the marketing site or docs (frontend_only=true) is what lets the hold below
       # deploy the static frontend inside the walk window instead of holding it.
@@ -1518,6 +1529,8 @@ jobs:
           STAGING_WALK_WINDOW: ${{ vars.STAGING_WALK_WINDOW }}
           FRONTEND_ONLY: ${{ steps.since.outputs.frontend_only }}
         run: node scripts/ci/staging-hold.js
+      # FIX-263: /ops reads this step's name (MOVING_STEP in server/admin/shipSources.js). Once it is done staging is moving
+      # and Ship is off. Keep the name, and keep it before anything is built or moved.
       - name: The walk on this commit is pending
         if: steps.hold.outputs.deploy == 'true'
         env:
@@ -1618,19 +1631,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # First, so a version nobody can walk any more costs seconds. It never makes a walk green (scripts/ci/staging-moved.js).
+      - name: Is staging still on this version?
+        id: served
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/staging-moved.js before
       - name: Playwright cache keys
+        if: steps.served.outputs.moved != 'true'
         id: pw-keys
         run: |
           echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
           # The browsers are built for one Ubuntu; the key names the runner image (CI-PIN-2404).
           echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
+        if: steps.served.outputs.moved != 'true'
         with:
           path: |
             .playwright
             .playwright-browsers
           key: ${{ steps.pw-keys.outputs.browsers }}
       - uses: actions/cache/restore@v4
+        if: steps.served.outputs.moved != 'true'
         with:
           path: .playwright-debs
           key: ${{ steps.pw-keys.outputs.debs }}
@@ -1638,9 +1660,11 @@ jobs:
             ${{ steps.pw-keys.outputs.debs }}-
             pw-debs-
       - name: Install Playwright + Chromium
+        if: steps.served.outputs.moved != 'true'
         timeout-minutes: 35
         run: bash scripts/ci/install-playwright.sh 1.61.1
       - name: Walk staging
+        if: steps.served.outputs.moved != 'true'
         id: walk
         env:
           STAGING_WALK_PASSWORD: ${{ secrets.STAGING_WALK_PASSWORD }}
@@ -1649,7 +1673,7 @@ jobs:
         run: node scripts/ci/staging-walk.js --out walk.json
       # ORDER-5 item 6: the order flow's customer screens from step 9b (made-up people only).
       - name: Keep the walk's screenshots
-        if: always()
+        if: always() && steps.served.outputs.moved != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: staging-walk-shots
@@ -1662,7 +1686,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -f walk.json ]; then
-            state=$(node -e "process.stdout.write(require('./walk.json').ok ? 'success' : 'failure')")
+            node scripts/ci/staging-moved.js after
+            state=$(node -e "const w=require('./walk.json');process.stdout.write(w.ok === true ? 'success' : w.state === 'error' ? 'error' : 'failure')")
             line=$(node -e "process.stdout.write(require('./walk.json').line.slice(0,140))")
           else
             state=failure; line="The walk did not finish (see the run)."
@@ -1672,7 +1697,7 @@ jobs:
 
   # ATLAS-28 item 4: the seven questions directors ask most, five times each, against the screens' own figures. Code answers
   # all seven, so it spends nothing on AI (scripts/ci/atlas-consistency.js). A job of its own: when builds land close together
-  # the hour's questions run out and it waits for the hour to turn, and Ship is off for as long as staging-walk runs.
+  # the hour's questions run out and it waits for the hour to turn, and Ship is off while staging-walk runs on the version staging serves.
   # success: judged and right. failure: judged and wrong. pending: not judged yet. error: not judged.
   staging-atlas:
     runs-on: ubuntu-24.04

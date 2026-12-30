@@ -72,7 +72,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
 - **A proposal for more money is an ask, and every mark stops it.** New, or takes more in a year than today
   (`proposalAsks`, `server/shared/askRule.js`): it goes as `recurring_proposal`, is refused before it is saved, and the
   reminder asks again. The reconnect note (`reconnect`) is an ask too: its list, its send and `sendOne` all ask
-  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159)
+  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159) The screen asks the same rule when somebody is picked
+  (`GET /recurring/proposals/check`, a read); Send asks again and refuses as before, so a failed check holds nobody up. (FIX-290)
 - **Write `recurring_change_log` at every mutation site and decide the churn split at write time.** A delete
   while past_due/recovering is involuntary. A delete from active/paused is voluntary. The deleted-webhook
   skips rows already canceled. (BUILD-57)
@@ -141,6 +142,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   Never trust the link-created `stripe_connected` flag. Unreachable fails safe. (BUILD-58 W-1)
 - **On `charge.dispute.created`, flag the gift and open a loud staff task with the respond-by date.** The
   money is held, not reversed. Closed/lost reverses like a full refund. (BUILD-58)
+- **A gift Stripe takes back takes its thank-you with it, in the same transaction (FIX-309, `giftThanks.cancelThanks`, which a
+  person's delete runs too).** Tell `giftRemoved.removing` who and why; hold the person before the gift (`manyGifts.holdPeople`).
 - **Keep `reconcileStripeVsGifts` watching both directions.** It surfaces
   `/health.reconciliation`, and a charge with no gift is an alert. An unreadable account counts in `accountsErrored`,
   never as clean. (BUILD-62, BUILD-63)

@@ -111,8 +111,8 @@ async function capture(ctx, mailbox, events, now = Date.now()) {
 async function readNow(ctx, mb, { fetcher = null, token = null, now = Date.now() } = {}) {
   const scope = await MAIL.scopeOf(ctx.query, mb.address);
   if (!scope.addresses.size) return { stored: 0, updated: 0, moved: [] };
-  const tok = token || await MAIL.tokenFor(ctx, mb);
-  if (!tok) return { error: "reconnect" };
+  const { token: tok, ...no } = token ? { token } : await MAIL.tokenFor(ctx, mb);   // read again from its row, so a key the mail read just renewed is used
+  if (!tok) return no;
   const fetchEvents = fetcher || require("../../boot/share").ctx.fetchCalendarEvents;
   let events;
   try { events = await fetchEvents(mb.provider, tok, new Date(now - PAST_DAYS * 86400000).toISOString(), new Date(now + AHEAD_DAYS * 86400000).toISOString()); }

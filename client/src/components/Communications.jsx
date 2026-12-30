@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { tabOrg } from "../lib/tabSelf";   // FIX-286
 import { population } from "../../../shared/populationWords.js";   // DEFINE-1
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import CampaignTurnOn from "./CampaignTurnOn";   // COMMS-1
@@ -45,6 +46,7 @@ import { SentForYou, MoreOfSending } from "./communications/SentForYou";
 import { InkBanner } from "./publicPages/ppParts";
 import { SkeletonPage } from "./Skeleton";   // FIX-74 item 1
 import { takeCampaign } from "../lib/openCampaign";
+import { useApprove } from "./communications/useApprove";
 import { SegmentPicker, segLabel, asGroup } from "./communications/SegmentPicker";   // CAMPAIGN-2: moved out whole
 import { askSchedule, askAndSend } from "./communications/whoGetsIt";   // FIX-154: the box before it goes
 import { useCampaignSave, readToOpen } from "./communications/useCampaignSave";   // FIX-164: one save, and it names its version
@@ -198,7 +200,7 @@ function TimezoneGateBanner({ onChosen }) {
   const zone = browserZone();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const orgId = (() => { try { return JSON.parse(localStorage.getItem("npe_org") || "{}").id || ""; } catch { return ""; } })();
+  const orgId = tabOrg().id || "";
   const choose = async () => {
     setBusy(true); setErr("");
     try { await apiFetch(`/orgs/${orgId}`, { method: "PATCH", body: JSON.stringify({ timezone: zone }) }); _seqGate = null; onChosen && onChosen(); }
@@ -753,14 +755,15 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [highlightDraftId, loading]);
 
-  const startEdit = (d) => { setEditingId(d.id); setEditForm({ subject: d.subject, body: d.body }); };
+  const startEdit = (d) => { setEditingId(d.id); setEditForm({ subject: d.subject, body: d.body, opened: { subject: d.subject, body: d.body } }); };   // FIX-279: a gift can land while she edits, so Save says what she was shown
   const cancelEdit = () => { setEditingId(null); };
 
   const saveEdit = async (id) => {
     setBusyId(id);
     try {
-      await apiFetch(`/milestone-drafts/${id}`, { method: "PUT", body: JSON.stringify(editForm) });
-      setDrafts(prev => prev.map(d => d.id === id ? { ...d, ...editForm, reviewed_at: new Date().toISOString() } : d));
+      // FIX-279: what is on the screen is what was saved, never this page's own copy of what she typed.
+      const saved = await apiFetch(`/milestone-drafts/${id}`, { method: "PUT", body: JSON.stringify(editForm) });
+      setDrafts(prev => prev.map(d => d.id === id ? { ...d, ...saved } : d));
       setEditingId(null);
     } catch (e) { alert(errorMessage(e)); }
     setBusyId(null);
@@ -1334,20 +1337,19 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   };
 
   // FIX-164: from a list, it opens as it is saved now. A press on another one while this is read wins.
-  const openSaved = async c => {
+  const openSaved = async (c, gone) => {
     if (!c || !c.id) return openBuilder(c);
-    const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m));
+    const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m), gone);
     if (now && opening.current === mine) showBuilder(now, null, null);
   };
 
   // COMMS-4: "Edit" on a campaign's card on Everything opens it here, once the list is in.
   const [asked, setAsked] = useState(() => takeCampaign());
   useEffect(() => {
-    if (!asked || !campaignsRead.data) return;
-    const c = campaigns.find(x => x.id === asked);
+    if (!asked) return;
     setAsked(null);
-    if (c) openSaved(c);
-  }, [asked, campaignsRead.data]);   // eslint-disable-line react-hooks/exhaustive-deps
+    openSaved({ id: asked }, "That campaign isn't here any more.");   // FIX-134: read by itself, so one the list hasn't yet opens too
+  }, [asked]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // One of the six, opened as a campaign. The words arrive already written and
   // already in the org's name; what is left is the part that is hers.
@@ -1420,13 +1422,10 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     } catch (e) { if (still(mine)) setApprovalNote(errorMessage(e)); else alert(errorMessage(e)); }
     return saved;
   };
-  // FIX-181: `mark` came with the number of people on her screen. If somebody changed who gets it since, it isn't approved.
-  const approveCampaign = async (c, mark) => {
-    try {
-      const r = await apiFetch(`/campaigns/${c.id}/approve`, { method: "POST", body: JSON.stringify({ mark }) });
-      offerUndo({ message: r.sentence, undoAction: async () => { const x = await apiFetch(`/campaigns/${c.id}/unapprove`, { method: "POST", body: "{}" }); return x; } }, "approval");
-    } catch (e) { alert(errorMessage(e)); if (e.error === "audience_changed") { setExpandedId(null); sendingRead.reload(); } }
-  };
+  const readWho = id => apiFetch(`/campaigns/${id}/who`);   // who the saved email goes to now, asked at the press
+  // FIX-134: Approve, in the list and in the editor.
+  const { approveCampaign, approveHere } = useApprove({ readWho, openRow: view === "list" ? campaigns.find(c => c.id === expandedId) : null, editingId, here, still, save: saveCampaign, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift,
+    onDone: () => setView("list"), onStale: () => { setExpandedId(null); sendingRead.reload(); loadCampaigns(); } });
 
   // FIX-277: "This didn't go out at its time" is as true as the last save, not as the email was when it opened.
   const noteOf = (f, sv) => (f.source ? { source: { ...f.source, missedTime: sv.missedTime } } : {});
@@ -1470,7 +1469,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     }
     setSendResult(null);
     try {
-      const r = await askAndSend(id, () => apiFetch(`/campaigns/${id}/who`), setSending, version);   // FIX-154: the box says who and how many, and the send holds to it
+      const r = await askAndSend(id, () => readWho(id), setSending, version);   // FIX-154: the box says who and how many, and the send holds to it
       if (!r) return true;
       track("campaign_sent", { via: "communications", recipients: Number(r.sent ?? r.queued ?? r.recipients) || 0 });
       setSendResult(r); if (!directId && still(mine)) setView("list");
@@ -1640,7 +1639,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
             </div>
           )}
         </>}
-        onBack={() => setView("list")} onSaveDraft={saveDraft} onSend={email => sendNow(null, email)} onSchedule={scheduleIt}
+        onBack={() => setView("list")} onSaveDraft={saveDraft} onSend={email => sendNow(null, email)} onSchedule={scheduleIt} onApprove={approveHere} me={auth?.user?.id}
         onRequestApproval={requestApproval} onTest={sendTest} onDuplicate={duplicateToEdit} />
     );
   }

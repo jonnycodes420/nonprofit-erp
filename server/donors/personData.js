@@ -97,6 +97,8 @@ async function exportPerson(orgId, donorId) {
       flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email },
       emailSuppressions: donor.email ? await one(`SELECT email, reason, created_at FROM email_suppressions WHERE org_id=? AND lower(email)=lower(?)`, [orgId, donor.email]) : [],
     },
+    ...(await require("../erasure/alsoErase").gather({ orgId, donorId, name: donor.name, emails: [donor.email, donor.email2].filter(Boolean),   // FIX-111: what other products keep
+      rows: (sql, args) => one(sql.replace(/\$(\d+)/g, "?"), [...sql.matchAll(/\$(\d+)/g)].map(m => args[m[1] - 1])) })),
   };
   return out;
 }
@@ -137,7 +139,7 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     await step(`UPDATE gifts SET notes=NULL, custom_fields='{}'::jsonb WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
     await step(`UPDATE fin_transactions SET description='Gift', vendor_donor=$3, notes=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
     await step(`UPDATE receipts SET sent_to=NULL, pdf_data=NULL,
-                  snapshot = CASE WHEN snapshot IS NULL THEN NULL ELSE jsonb_set(snapshot - 'donorAddress' - 'donorEmail' - 'customMessage', '{donorName}', to_jsonb($3::text)) END
+                  snapshot = CASE WHEN snapshot IS NULL THEN NULL ELSE jsonb_set(snapshot - 'donorAddress' - 'donorEmail' - 'customMessage' - 'printAs', '{donorName}', to_jsonb($3::text)) END
                 WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
     for (const p of known) await require("../receipts/statementErase").eraseFromStatements({ client, step, orgId, donorId: p.id, name: p.name, household: p.household_id, erasedName: ERASED_NAME });   // YEAREND-1
     await step(`UPDATE pledges SET notes=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);

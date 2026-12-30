@@ -457,19 +457,23 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
     const said = all.map(c => `${c.at - from}ms ${c.source}: ${c.kinds.join(",")}`), wrote = all.filter(c => c.source === "write").map(c => c.at);
     return { reads, wrote, said, from, last: bodies[bodies.length - 1] || "", of: re => reads.filter(r => re.test(r.a)).map(r => r.at), list: reads.map(r => `${r.at - from}ms ${r.a}`) };
   };
-  // Late: a draft and a timeline line that land after the bell's first answer, so its second one announces them on their own.
-  // The rows are the change marks the worker's own inserts leave. Before GIFT_WAIT_MS (lib/changes.js) this was two rounds.
-  // Only a round where both were heard inside that wait says anything; a slow machine may need another go.
+  // Late: a timeline line is there when the bell first asks, and a draft lands before it asks again, so each is announced on its
+  // own. The rows are the change marks the worker's own inserts leave. Before GIFT_WAIT_MS (lib/changes.js) this was two rounds.
+  // The bell asks twice after a gift, 130 ms apart, but while one read is out the next shares it. On a slow machine the first was
+  // still out, so nothing was heard on its own and the round tested nothing (835 ms, PR 1130). So the bell is answered at once
+  // here: the server's own answer from just before the gift, with the marks of the rows this puts in. The rest is the page's own.
   const heard = r => r.said.filter(x => / worker: /.test(x)).map(x => parseInt(x, 10) - (r.wrote[0] - r.from));
   const lateOk = r => heard(r).length >= 2 && Math.max(...heard(r)) < 600 && /draft/.test(r.said.filter(x => / worker: /.test(x)).pop());
   let late = null;
   for (let i = 0; i < 6 && !(late && lateOk(late)); i++) {
-    let bells = 0;
+    await page.waitForTimeout(1500);   // what the round before set off is in the answer below
+    const before = await page.request.get(`${process.env.BASE || "http://localhost:5601"}/atlas/activity`, { headers: { Authorization: "Bearer " + tok, Origin: new URL(APP).origin } });
+    const answer = await before.json(), rows = ["interactions", "thank_you_drafts"];
     late = await round([P("pia")], { route: [u => u.pathname === "/atlas/activity", async r => {
-      const res = await r.fetch().catch(() => null);
-      if (!res) return;
-      if (++bells === 1) for (const t of ["interactions", "thank_you_drafts"]) await q(`INSERT INTO org_changes (org_key, tbl) VALUES ($1, $2)`, [ORG, t]);
-      await r.fulfill({ response: res }).catch(() => {});
+      if (r.request().method() !== "GET") return r.continue();
+      const t = rows.shift();
+      if (t) answer.changes.tables[t] = (await q(`INSERT INTO org_changes (org_key, tbl) VALUES ($1, $2) RETURNING id::text`, [ORG, t]))[0].id;
+      await r.fulfill({ response: before, json: answer }).catch(() => {});
     }] });
   }
   ok("§8 a thank-you draft that lands a moment late is heard on its own (so the next line tests something)", lateOk(late), late.said);
@@ -496,6 +500,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   // The worker's after-change step, a webhook, a timed job: no browser request
   // names it. The bell's 60-second read carries the change marks; on its next
   // answer the Tasks page re-reads. The clock is moved on, not waited for.
+  const day9 = await require("./clock").freshDay(60000);
   const page2 = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await page2.addInitScript(([tk, u, o]) => {
     localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);
@@ -506,7 +511,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   let loads2 = 0; page2.on("load", () => { loads2++; });
   const asked2 = [];
   page2.on("request", r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") asked2.push(r.method() + " " + u.pathname); });
-  await api("POST", "/tasks", tok, { title: "Server-made task for the lantern list", due: today, priority: "medium", type: "admin", assignedTo: ME, assignedToName: "Wren Talbot" });
+  await api("POST", "/tasks", tok, { title: "Server-made task for the lantern list", due: day9, priority: "medium", type: "admin", assignedTo: ME, assignedToName: "Wren Talbot" });
   await page2.clock.fastForward("01:05");
   const seen = await page2.waitForFunction(() => /Server-made task for the lantern list/.test(document.body.textContent), null, { timeout: WAIT }).then(() => true).catch(() => false);
   ok("§9 a task the server made shows on the open Tasks page after the bell's next read", seen && loads2 === 0, { seen, loads: loads2 });

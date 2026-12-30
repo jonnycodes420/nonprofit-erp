@@ -64,6 +64,17 @@ module.exports = async function fix158(ok) {
   add("Staging, all good: the words /ops reads, and staging's own build flags", () => staging(), "all new", false, s => s.statuses.map(x => x.says).join("|") === "Deploying to staging|Live on staging; the walk is next"
     && s.deployments.every(d => d.env.VITE_STEWARD_ENV === "staging" && d.env.VITE_API_URL === "https://web-staging.example"));
 
+  // FIX-263: a Ship that was pressed goes before the next staging deploy. Red when: the step sits below the hold or after anything
+  // that moves, waits for a roll back, waits past 25 minutes, or lets a silent GitHub stop or fail the deploy.
+  const press = (title, minutesAgo, checkedAt) => ({ mode: { pressed: { title, minutesAgo, checkedAt } } }), SHIP = `Ship ${OLD} (pressed by test)`;
+  add("Staging, no Ship pressed: it asks once and goes on", () => staging(), "all new", false, s => s.shipAsked === 1 && !s.movedFirst && /No Ship is waiting for its first check/.test(s.log));
+  add("Staging, a Ship was pressed: nothing moves until its check is done on the third look", () => staging(press(SHIP, 1, 3)), "all new", false, s => s.shipAsked === 3 && !s.movedFirst && s.log.split("Staging stays where it is until then").length === 3);
+  add("Staging, a Ship pressed 24 minutes ago that never gets a machine: it waits, then goes on", () => staging({ mode: { pressed: { title: SHIP, minutesAgo: 24, checkedAt: 999 } } }), "all new", false, s => s.shipAsked >= 2 && s.shipAsked <= 4);
+  add("Staging, a Ship pressed 26 minutes ago: not waited for", () => staging(press(SHIP, 26, 999)), "all new", false, s => s.shipAsked === 1);
+  add("Staging, a roll back: never waited for", () => staging(press(`Roll back to ${OLD} (pressed by test)`, 1, 999)), "all new", false, s => s.shipAsked === 1);
+  add("Staging, GitHub silent: three tries, then it goes on", () => staging({ mode: { githubSilent: true } }), "all new", false, s => s.shipAsked === 3 && /GitHub didn't say whether a Ship was pressed/.test(s.log));
+  add("Staging, a job that has already waited 65 minutes for its turn: it goes on, with time left to deploy", () => staging({ ...press(SHIP, 1, 999), mutate: wf => { wf.jobs["deploy-staging"].steps.find(x => x.id === "began").run = `echo "at=$(( $(date +%s) - 3900 ))" >> "$GITHUB_OUTPUT"`; } }), "all new", false, s => s.shipAsked === 0 && /running out of time/.test(s.log));
+
   const RB = { input: "rollback" };
   add("Roll back, the old website is found: no new deployment", () => ship({ ...RB, tagged: [OLD, NEW] }), "all old", false, s => s.made === 0 && s.vercel.some(v => /^rollback /.test(v)) && s.trace.length === 4 && s.trace[1].site === OLD);
   add("Roll back, Vercel won't roll back: it builds that commit instead", () => ship({ ...RB, tagged: [OLD, NEW], mode: { rollbackRefused: true } }), "all old", false, s => s.made === 1);

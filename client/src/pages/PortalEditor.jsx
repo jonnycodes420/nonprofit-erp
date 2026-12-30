@@ -44,14 +44,14 @@ const PageThemeRail = later(() => import("../components/PageThemeRail"));   // F
 const HistoryPanel = later(() => import("../components/PageHistoryPanel"));   // and only while History is open
 import { keepTyped } from "../lib/keepTyped";   // INPUT-1: an autosave never eats a space she is typing
 import { LOOKS, NEW_LOOKS, renderLook } from "../../../shared/looks.js";   // DONOR-4: the four looks, and Classic drawn as the one form
-import WidgetOptions, { PortalBannerCrop, E, btnQuiet, inp, lbl, useStaffLook } from "./PortalEditorBlockOptions";   // PAGES-1: split out (file size)   // PAGES-1: moved to its own module (file size)        // PAGES-1: the page's own theme
+import WidgetOptions, { blockNote, SAME_WORDS, PortalBannerCrop, E, btnQuiet, inp, lbl, useStaffLook } from "./PortalEditorBlockOptions";   // PAGES-1: split out (file size)   // PAGES-1: moved to its own module (file size)        // PAGES-1: the page's own theme
 import { pageVarsFor, PAGE_BUTTON_CSS } from "../lib/pageVars";   // PAGES-1: the same theme CSS as the public page
 import { draftForm } from "../lib/previewForm";   // GIFTS-3 item 4: the preview draws the draft's form
 import { impactPlaceholder, repeatedImpact } from "../../../shared/impactLines.js";   // FLOWS-13 item 5: each amount its own line
 import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 import PageLayersTab, { PageAddPane } from "../components/page-layers/PageLayersTab";   // DONOR-2: the page as layers
 import LayerSettingsPane, { PageWordsField } from "../components/page-layers/LayerSettingsPane";
-import { usePageLayers, layerAt, PICK_LAYER, withBlockIds } from "../components/page-layers/usePageLayers";
+import { usePageLayers, layerAt, PICK_LAYER, withBlockIds, sameBlock, endOf, stepBlock } from "../components/page-layers/usePageLayers";
 import { pageCheck } from "../components/page-layers/pageCheck";
 import { paneNote } from "../components/email-builder/controls";
 import { useSettingsSave } from "../components/page-layers/useSettingsSave";   // FIX-165: a save sends what she changed,
@@ -415,7 +415,7 @@ export default function PortalEditor() {
         const r = await saveV("/draft", "PUT", () => ({ body: { widgets: next, formPosition: pos ?? formPosition } }));
         // Adopt the server's canonical draft (data-URI images became asset
         // paths) ONLY if nothing changed while the request was in flight.
-        if (seq === editSeq.current) { saveTimer.current = null; setWidgets(keepTyped(next, r.draft)); setSaveState("saved"); loadPreview(); }   // INPUT-1
+        if (seq === editSeq.current) { saveTimer.current = null; setWidgets(keepTyped(next, r.draft)); const follow = sameBlock(next, r.draft); setSelected(follow); L.setSel(follow); setSaveState("saved"); loadPreview(); }   // INPUT-1
       } catch (e) { if (e !== STOPPED) setErr(errorMessage(e, "Could not save the draft.")); setSaveState("error"); }
     }, 1200);
   }, [saveV, formPosition, loadPreview]);
@@ -494,12 +494,8 @@ export default function PortalEditor() {
   const updateWidget = (id, patch) => update(widgets.map(w => w.id === id ? { ...w, ...patch } : w));
   const removeWidget = (id) => { update(widgets.filter(w => w.id !== id)); if (selected === id) setSelected(null); };
   const move = (id, dir) => {
-    const i = widgets.findIndex(w => w.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= widgets.length) return;
-    const next = widgets.slice();
-    [next[i], next[j]] = [next[j], next[i]];
-    update(next);
+    const next = stepBlock(surface, widgets, id, dir);
+    if (next) update(next);
   };
   // EDITOR-1: a block lands where its "+" was pressed (else at the end), and
   // a duplicate lands under the one it copies.
@@ -507,10 +503,10 @@ export default function PortalEditor() {
     const w = { ...defaultWidget(type), id: "new_" + Math.random().toString(36).slice(2, 10) };
     // Part 3: a new photo block starts with one of Steward's photos, never an empty box.
     if ((type === "hero" || type === "image") && !w.image) { const p = await stockPhotoForBlock(); if (p) { w.image = p.src; w.alt = p.alt; } }
-    const at = afterId ? widgets.findIndex(x => x.id === afterId) + 1 : widgets.length;
-    const next = widgets.slice(); next.splice(at > 0 ? at : widgets.length, 0, w);
+    const at = afterId ? widgets.findIndex(x => x.id === afterId) + 1 : endOf(widgets);
+    const next = widgets.slice(); next.splice(at > 0 || !afterId ? at : endOf(widgets), 0, w);
     update(next);
-    setSelected(w.id); setAddAfter(null);
+    setSelected(w.id); setAddAfter(null); if (layersOn) L.select("w:" + w.id);   // FIX-299: its settings open
     askSection("block");
   };
   const duplicateWidget = (id) => {
@@ -701,7 +697,7 @@ export default function PortalEditor() {
       <div style={{ fontFamily: "var(--pt-sans, inherit)", fontSize: 16, lineHeight: 1.6, color: E.body, padding: "6px 4px" }}>
         <InlineText as="div" multiline field="richtext" testid="inline-richtext" value={storyToText(w.blocks)} label="The block's words"
           placeholder={w.hint || "Write something in your own words."} onChange={t => updateWidget(w.id, { blocks: textToStory(t), hint: "" })} />
-        <div style={{ fontSize: 11.5, color: E.muted, marginTop: 6 }}>A blank line starts a new paragraph, "## " a heading, "- " a list.</div>
+        <div style={{ fontSize: 11.5, color: E.muted, marginTop: 6 }}>{w.storyTwice ? SAME_WORDS : 'A blank line starts a new paragraph, "## " a heading, "- " a list.'}</div>
       </div>
     );
     if (w.type === "quote") return (
@@ -715,7 +711,7 @@ export default function PortalEditor() {
   };
   const decorateWidget = (w, node) => {
     const on = selected === w.id;
-    const typed = on ? inPlace(w) : null;
+    const typed = on ? inPlace({ ...(widgets.find(x => x.id === w.id) || w), storyTwice: w.storyTwice }) : null;   // FIX-299: her saved words, not the ones left once the story's are out
     return (
       <div className={"se-block" + (on ? " se-on" : "")} data-testid="editor-block" data-block-type={w.type} tabIndex={0} data-editor-wrap="" data-layer={"w:" + w.id}
         draggable={!typed}
@@ -736,7 +732,7 @@ export default function PortalEditor() {
           <button type="button" aria-label="Duplicate block" data-testid="block-duplicate" onClick={() => duplicateWidget(w.id)}>Duplicate</button>
           <button type="button" aria-label="Remove widget" data-testid="block-remove" onClick={() => removeWidget(w.id)}>✕</button>
         </div>
-        {typed || <div data-editor-node="" style={{ pointerEvents: "none" }}>{node}</div>}
+        {typed || <div data-editor-node="" data-note={blockNote(w)} style={{ pointerEvents: "none" }}>{node}</div>}
         <button type="button" className="se-add" data-editor-only="" aria-label="Add a block here" data-testid="block-add-here" onClick={e => { e.stopPropagation(); setAddAfter(a => a === w.id ? null : w.id); }}>+</button>
         {addAfter === w.id && blockMenu(w.id)}
       </div>
@@ -751,7 +747,7 @@ export default function PortalEditor() {
 .se-handles button,.se-tag{background:${E.inkFill};color:${E.onFill};border:none;border-radius:6px;height:22px;min-width:24px;font-size:11px;font-weight:700;cursor:pointer;padding:0 7px;font-family:var(--font-sans);line-height:22px}
 .se-tag{cursor:default}
 .se-block>[data-editor-node]:empty{min-height:44px;border:1px dashed ${E.bg3};border-radius:8px}
-.se-block>[data-editor-node]:empty::after{content:"Empty block: click it to type, or remove it";display:block;padding:12px 14px;font-size:13px;color:${E.muted};font-family:var(--font-sans)}
+.se-block>[data-editor-node]:empty::after{content:attr(data-note);display:block;padding:12px 14px;font-size:13px;color:${E.muted};font-family:var(--font-sans)}
 .se-add{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%);z-index:6;width:26px;height:26px;border-radius:50%;border:none;background:${E.green};color:${E.onFill};font-size:17px;line-height:26px;cursor:pointer;opacity:0;padding:0}
 .se-block:hover>.se-add,.se-block:focus-within>.se-add{opacity:1}
 .se-menu{position:absolute;left:50%;transform:translateX(-50%);top:calc(100% + 16px);z-index:9;background:${E.white};border:1px solid ${E.bg3};border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:8px;width:260px;max-height:320px;overflow:auto;cursor:default}
@@ -863,7 +859,8 @@ ${INLINE_CSS}`;
   // DONOR-4: a page still on Classic is drawn in the one form's look, as its public page is.
   const blockLook = isBlockPage && layersOn && !!ds ? (
     <BlockLookCanvas pageId={givingPageId} kind={surface} asLook={previewOnly ? previewLook : ""} draftKey={JSON.stringify([ds.design, widgets, dsSave, saveState])} volData={volData} memData={memData}
-      orgSlug={ps.org_slug} pageSlug={meta?.pageSlug} widgets={widgets || []} />) : null;   // a click selects its layer through the canvas's own layerAt
+      orgSlug={ps.org_slug} pageSlug={meta?.pageSlug} widgets={widgets || []}
+      blocks={resolvedWidgets.filter(w => !w.hidden)} blockCtx={{ ...blockCtx, editing: !previewOnly }} decorate={previewOnly ? undefined : decorateWidget} />) : null;   // a click selects its layer through the canvas's own layerAt
   const canvasInner = useRealPage || blockLook
     ? (device === "desktop" && !narrow ? <ScaledDesktop>{realPage || blockLook}</ScaledDesktop> : (realPage || blockLook))
     : (
@@ -883,7 +880,7 @@ ${INLINE_CSS}`;
   const sections = [];
   if (selectedWidget) sections.push(
     <RailSection key={"block-" + selectedWidget.id} id="block" testid="rail-block" title={"This block: " + (WIDGET_META[selectedWidget.type]?.label || "Block")} focus={at("block")}>
-      <WidgetOptions w={selectedWidget} funds={funds} camps={camps} volData={volData}
+      <WidgetOptions w={selectedWidget} funds={funds} camps={camps} volData={volData} leads={surface === "give" && selectedWidget === heroWidget}
         onChange={patch => updateWidget(selectedWidget.id, patch)}
         onClose={() => setSelected(null)} />
     </RailSection>
@@ -989,8 +986,8 @@ ${INLINE_CSS}`;
     const pageSettings = [facts, volPath ? <div key="door" style={{ marginBottom: 12 }}><DoorQr path={volPath} filenameBase={"volunteer-page-" + meta.pageSlug} /></div> : null, stylesOn ? null : railBy.look, stylesOn ? null : railBy.pagetheme, surface === "give" && !L.look ? railBy.layout : null,
       railBy.after, isBlockPage ? railBy.cover : null, stylesOn ? null : railBy.design].filter(Boolean);
     const stylesPane = <div data-testid="page-styles" style={{ padding: "4px 2px" }}>{[railBy.look, railBy.pagetheme, railBy.design].filter(Boolean).map(cloneOpen)}</div>;
-    // Add: a Classic or block page adds blocks; a look draws its own sections, so Add brings back one hidden.
-    const addPane = <PageAddPane look={L.look} tree={L.tree} blocks={railBy.blocks ? cloneOpen(railBy.blocks) : null} onShow={id => { L.hide(id, false); setLeftTab("layers"); selectLayer(id); }} />;
+    // Add: a block of her own (FIX-299: on every look), or a look's own section she hid.
+    const addPane = <PageAddPane surface={surface} look={L.look} tree={L.tree} blocks={railBy.blocks ? cloneOpen(railBy.blocks) : null} onShow={id => { L.hide(id, false); setLeftTab("layers"); selectLayer(id); }} />;
     const left = (
       <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <EditorTabs testid="page-left-tabs" on={leftTab} onPick={setLeftTab} before={isVolunteer ? [{ id: "shifts", label: "Shifts" }] : []} />

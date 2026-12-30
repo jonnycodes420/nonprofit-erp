@@ -93,6 +93,9 @@ const GUARDED_WRITERS = [
   // name). Dry run by default (READ ONLY); --apply writes them through writerDbUrl, by system:erase-3. Skips org_creo and
   // the demo. Jonathan runs it on staging then prod; never at deploy.
   "erase3-backfill",
+  // FIX-257: imported gifts whose note keeps the file's own "anonymous: yes" (org ids and counts only). Dry run by default
+  // (READ ONLY); --apply marks them through writerDbUrl, by system:fix257. Skips org_creo and the demo. Jonathan runs it; never at deploy.
+  "fix257-mark-anonymous",
   // SQUARE-1: Square sources whose history was marked as read by a check that could read nothing (counts only). Dry run
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",
@@ -392,6 +395,7 @@ const GUARDED_WRITERS = [
   // TRASH-1 — staging's walkers' trash, purged through purgePeople. Dry run by default, --apply to act;
   // --staging, STEWARD_ENV=staging, writerBase and /health's database must all agree it is staging.
   "staging-trash-tidy",
+  "staging-donor-links",
 ];
 
 // Writes data but HARD-REFUSES any non-loopback target outright (stricter
@@ -505,6 +509,8 @@ const PROD_READONLY = [
   "fix85-suggestions-readonly",
   // FIX-180: counts, by org, IRA, fund and workplace gifts and the papers standing for people who have one; one READ ONLY transaction, no --apply.
   "fix180-count-readonly",
+  // FIX-255: lists, by org, bank deposits half saved or recorded twice; ids, dates and counts, READ ONLY, no --apply.
+  "fix255-half-deposits-readonly",
   // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
   // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
   "fix97-unfinished-gifts-readonly",
@@ -524,6 +530,8 @@ const PROD_READONLY = [
   "fix208-emailed-after-stopping-readonly",
   // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
   "fix209-half-saved-groups-readonly",
+  // FIX-299: published pages holding blocks donors haven't seen, by org and page id. One READ ONLY transaction, no write path.
+  "fix299-blocks-count-readonly",
   // FIX-264: counts, by org, gifts left with one fund line; ids and counts, READ ONLY session, no --apply.
   "fix264-one-line-splits-readonly",
   "fix170-gone-funds-readonly",
@@ -544,6 +552,8 @@ const PROD_READONLY = [
   "fix236-old-totals-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix113-missed-payments-readonly",
+  // FIX-312: lists, by org, receipts and statements still in force whose PDF spells a name or address in other letters; paper numbers only, one READ ONLY transaction, no --apply.
+  "fix312-misspelled-papers-readonly",
   // FIX-205: counts, by org, refunds that may be written down twice; counts and (with --ids) gift ids, one READ ONLY transaction, no --apply.
   "fix205-doubled-refunds-readonly",
   // FIX-204: reads every connected giving source's payments again and counts gifts saved a day out; provider ids, counts and dollars, READ ONLY session, no --apply.
@@ -556,6 +566,8 @@ const PROD_READONLY = [
   "fix210-file-gifts-readonly",
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
+  // FIX-285: counts, by org, people whose thank-you step a meeting or an email marked done while their gift still waits; counts only, one READ ONLY transaction, no --apply.
+  "fix285-thanks-readonly",
   // FIX-271: counts, by org, ZIPs that are the person's own box or unit number and names like "J.r. Smith"; READ ONLY transaction, no --apply.
   "fix271-counts-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.
@@ -568,12 +580,18 @@ const PROD_READONLY = [
   "fix238-standard-letters-readonly",
   // FIX-262: counts year-end statements a run withdrew while the person was in the Trash; counts only, READ ONLY transaction, no --apply.
   "fix262-withdrawn-in-trash-readonly",
+  // FIX-309: counts, by org, open thank-you steps and tasks whose gift is gone; ids and counts, READ ONLY transaction, no --apply.
+  "fix309-steps-without-gifts-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
   "atlas21-negative-writes-readonly",
   // FIX-152: lists, by record id, people an import joined because they shared an email; no names, READ ONLY session, no --apply.
   "fix152-joined-readonly",
+  // FIX-294: lists, by org and record id, merges whose two names carried different titles or suffixes; no names, READ ONLY session, no --apply.
+  "fix294-joined-readonly",
+  // FIX-307: lists, by org and record id, merges whose two first or middle names may be two people's; no names, READ ONLY session, no --apply.
+  "fix307-joined-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.
@@ -726,6 +744,7 @@ const EXEMPT = {
   "delete-scan": "TRASH-1 — a pure SOURCE scan (server, routes, the DDL) for an app.delete( that hard-deletes a money or person table without removal.js. Its text names DELETE FROM only as the pattern it looks for and in its self-test fixture; it opens no database, no server and no network",
   "stagingFounder": "ORDER-5 — a module, not a command: exports ensureFounder(q, email) and issueLink(q, url), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "stagingWalkOrg": "FIX-68 — a module, not a command: exports dressWalkOrg(q, org) and tidyWalkTitles(q, org), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging).",
+  "stagingLatePlan": "FIX-274 — a module, not a command: exports run({ q, base, org, env }), called only by staging-donor-links.js after every one of its refusals (writerBase --staging, the server says staging, the same database, a Stripe test key, a fixture organization). No require.main entry; reads no BASE or DATABASE_URL, and its network is the server it is handed and Stripe's test mode",
   "stagingStoppedAdd": "FIX-206 — a module, not a command: exports stoppedAdd({ q, api, token, org }), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "stagingWalkerSeat": "FIX-92 — a module, not a command: exports seatWalker(q), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "sales-staging-seed": "SALES-1 — a module, not a command: exports seedSales(q) and is called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). It has no require.main entry and reads no BASE, DATABASE_URL or network",
@@ -773,6 +792,7 @@ const EXEMPT = {
   "deploy-turnstile": "FLAKE-1 — before a deploy job deploys, waits for older push-to-main runs' deploy job of the same name (GitHub Actions API, read-only) and compares this commit with the live one (git, and the live site's public build stamp). No BASE, no DB, no app call, no secret; writes only $GITHUB_OUTPUT and the step summary",
   "atlas-consistency": "ATLAS-28 — asks STAGING's walk org the same seven questions (POST /atlas and /ask keep the question, nothing else) and reads figures; refuses any server whose /health env is not staging and any org but org_stagewalk",
   "staging-walk": "STAGE-1 — the CI walk of STAGING: signs in, records one gift and one import (then undoes it) in the walk org; ORDER-3: takes one yearly order through Send to sign and Stripe TEST-mode Checkout on the walk org, then cancels it, deletes its test customer and restores the org's billing columns. Refuses to write anything unless the target's /health says env \"staging\"; prod's says \"production\"",
+  "ship-goes-first": "FIX-263 — deploy-staging asks it, before the overnight hold, whether a pressed Ship is still waiting for its first check, and waits for that (25 minutes from the press at most). Reads ship.yml's runs and jobs through `gh` with the job's GH_TOKEN; writes nothing. No BASE, no DB, no app call",
   "staging-hold": "STAGE-3 — deploy-staging asks it, right before it deploys, whether the overnight walk window holds the deploy (scripts/lib/stagingWindow.js). Reads and writes only this commit's GitHub statuses; writes $GITHUB_OUTPUT and the step summary. No BASE, no DB, no app call, no secret beyond the job's GH_TOKEN",
   "runner-canary": "PIPE-1 — watches the weekly runner canary job from the pinned image. Reads the run's jobs; on a failed canary opens or comments on one GitHub issue (scheduled runs, or by hand when asked). No DB, no app call, no deploy secret",
   "staging-release": "STAGE-3 — after the walk window, marks the latest held merge released and re-runs its ci.yml deploy-staging job. Reads GitHub and staging's public /health (refuses unless it says env staging); writes only commit statuses and the job re-run. No DB, no app call, no deploy secret",
@@ -785,6 +805,7 @@ const EXEMPT = {
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",
   "raw-write-scan": "FRESH-5 item 2 — a pure SOURCE scan (client/src) for a non-GET fetch( outside api.js. No BASE, no DB, no network, no writes",
   "newest-main": "HOLD-1 — CI-side: a push run on main reads main's other runs through `gh` and cancels only itself, before it tests, when a newer waiting run contains its commit. `clear` (main-line.yml, after each merge) stops the versions still waiting between the oldest and the newest, never one that has begun its plan. No BASE, no DB, no app data",
+  "staging-moved": "MAIN-FIX-WALK-MOVED — ci.yml's staging-walk asks it before and after the walk whether staging has gone on to a newer version. One GET of staging's /health and one compare through `gh`; it writes walk.json (never a green), $GITHUB_OUTPUT and the step summary. No DB, no secret, no write to any API.",
   "hold": "HOLD-1 — CI-side: reads one PR's label and its runs through `gh`; when no-automerge comes off it runs that PR's own quick CI run again, whole. Never merges, labels or comments. No BASE, no DB, no app data",
   "held-green": "PIPE-2 — CI-side: reads one PR and its checks through `gh` and comments once on a green PR held by no-automerge with no reason written. Never merges or labels. No BASE, no DB, no app data",
   "room-left": "PIPE-2 — CI-side: reads the shards' perf-app log and writes the PR comment body to the path it is given when Home is within 3 KB of its limit. No BASE, no DB, no network, no app data",

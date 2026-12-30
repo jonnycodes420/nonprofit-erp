@@ -185,7 +185,7 @@ app.get("/donors/ids", requireAuth, requireCrm, wrap(async (req, res) => {
 // it came off. A profile's tag chip × is this call for one person.
 app.post("/donors/bulk-tag", requireAuth, requireCrm, checkWriteAccess, wrap(async (req, res) => {
   const { orgId } = req.user;
-  const remove = !!(req.body && req.body.remove === true);
+  const remove = !!(req.body && req.body.remove === true), undo = !!(req.body && req.body.undo === true);   // undo: the toast's Undo, which starts no journey (FIX-265)
   const tag = String((req.body && req.body.tag) || "").trim().slice(0, 60);
   const ids = Array.isArray(req.body && req.body.ids) ? [...new Set(req.body.ids.map(String))].slice(0, IDS_CAP) : [];
   if (!tag) return res.status(400).json({ error: "tag_required", sentence: remove ? "Type the tag to remove." : "Type the tag to add." });
@@ -206,7 +206,7 @@ app.post("/donors/bulk-tag", requireAuth, requireCrm, checkWriteAccess, wrap(asy
                 WHERE donors.id = v.id AND donors.org_id = ?`, [changed.map(c => c[0]), changed.map(c => c[1]), orgId]);
     req.audit && req.audit.action && req.audit.action(`${remove ? "removed" : "added"} the tag "${tag}" ${remove ? "from" : "to"} ${changed.length} ${changed.length === 1 ? "person" : "people"}`);
     // A tag can move someone into (or out of) a group by rule.
-    await require("../server/effects/afterChange").afterChange(orgId, changed.map(c => c[0]), { door: "list_tag", recalc: false }).catch(() => {});
+    await require("../server/effects/afterChange").afterChange(orgId, changed.map(c => c[0]), { door: "list_tag", recalc: false, starts: undo ? false : null }).catch(() => {});
   }
   const n = changed.length, who = k => `${k.toLocaleString("en-US")} ${k === 1 ? "person" : "people"}`;
   res.json({ ...(remove ? { removed: n } : { tagged: n }), already: rows.length - n, tag, changedIds: changed.map(c => c[0]),

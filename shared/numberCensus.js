@@ -405,6 +405,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/stewardStart.js": "the day the org started with Steward",
   "shared/numbers/tags.js": "major, and every giving-level tag",
   "shared/numbers/mayAsk.js": "who may be asked today, and who is thanked or told what a first gift did first",
+  "shared/numbers/holdWords.js": "the words for why nobody is asking somebody today, with a do not ask mark said beside a thank-you",
   "shared/numbers/nextMove.js": "a person's one next move (thank first, ask held) and the twelve-month floor under any ask",
   "shared/numbers/taskDue.js": "which tasks are due or overdue",
   "shared/numbers/oneDraft.js": "which waiting milestone or hours draft may be shown: none naming $0 or 0 hours, one of each kind a person; it holds no figure",

@@ -118,6 +118,7 @@ const HISTORY = new Set(["fin_funds.id", "fund_merges.merged_ids", "fund_merges.
   "fin_audit_log.before_fields", "fin_audit_log.after_fields", "fin_audit_log.changes", "fin_audit_log.entity_id", "fin_audit_log.path", "fin_audit_log.summary",   // the audit trail
   "giving_page_versions.snapshot",   // earlier versions of a page: Restore follows the merge
   "events_outbox.payload", "job_queue.payload", "webhook_deliveries.payload", "person_signals.facts", "person_signals.source_id",   // what happened, already told
+  "source_mappings.mapping", "source_message_gifts.fund_id",   // a connected company: what she chose is only added to, and is read through the merge
   "bookkeeping_connections.mapping",   // which QuickBooks account each fund uses: decided there, never by a merge
   "insight_reviews.row_data"]);   // a row taken out as "Not a gift": it follows the merge when it is put back
 
@@ -221,6 +222,18 @@ const SECTIONS = {
     await y.call("POST", "/donors/import-combined", { donors: [], linkToExisting: true, gifts: [{ ...row, amount: 64, date: OLD + 4, fund: C }], proposals: [{ donorName: "Dana Whitlow", purpose: "Robes", askAmount: "500", fund: C }] });
     const named = tb => q(`SELECT fund_id FROM ${tb} WHERE org_id=$1`, [y.O]).then(r => r.map(x => x.fund_id === now1 ? "new" : x.fund_id === old1 ? "put away" : y.nm(x.fund_id)).join()), took = [await named("gifts"), await named("opportunities")];
     ok("§1 a new fund that takes the merged fund's old name gets the gifts and the asks of a file that names it", took.join() === "new,new", took);
+    // A company she connected by its own address says "Youth choir" in every message, and she matched that word to the fund.
+    const z = await org(), co = (await z.call("POST", "/giving-sources/custom", { name: "Harvest Give" })).body, R = `/giving-sources/custom/${co.id}`; let sent = 0;
+    const send = async () => {
+      const pid = `HG-${++sent}`, said = { donation_id: pid, amount: "25.00", date: `${TODAY.slice(5, 7)}/${TODAY.slice(8)}/${TODAY.slice(0, 4)}`, donor_name: "Dana Whitlow", donor_email: `dana-${z.key}@f170.invalid`, designation: C, status: "paid" };
+      const r = await fetch(`${BASE}/in/${co.address.split("/in/")[1]}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(said) });
+      if (sent === 1) { await pause(300); const o = await z.call("POST", `${R}/on`, { mapping: (await z.call("GET", R)).body.mapping }); if (o.status !== 200) return `${o.status} ${o.text}`; }
+      for (let i = 0; i < 60; i++) { const [g] = await q("SELECT id FROM gifts WHERE org_id=$1 AND external_id LIKE $2", [z.O, `%${pid}`]); if (g) { await pause(600); return z.fundOf(g.id); } await pause(250); }
+      return [r.status, "no gift", ((await z.call("GET", R)).body.waiting || []).map(w => w.title)].join();
+    };
+    await send();   // the sample she matched the fields on, before it was turned on: history, with no books line
+    const first = await send(), zm = await z.merge(G, C), second = await send(); await z.undo(zm);
+    ok("§1 a connected company's gifts say Youth choir: on it before, on Garden beds after the merge, on it again after Undo", first === C && second === G && await send() === C, [first, second]);
   },
 
   // ── §2 ─────────────────────────────────────────────────────────────────

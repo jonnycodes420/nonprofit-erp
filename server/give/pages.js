@@ -29,7 +29,7 @@ const {
   actor, bumpFormEvent, campaignPageMod, checkWriteAccess, coverFeePayload, donateLimiter,
   donorFacingOrgName, formConfigMod, GIVE_MONTHLY_DEFAULT, GIVE_ONETIME_DEFAULT, GIVE_THEME_COLS,
   giveThemePayload, orgTime, orgToday, orgTz, pruneWidgetAssets, publicAppUrl, query,
-  recordAssetPointerHistory, requireAdmin, requireAuth, run, slugifyGivingPage, stripeChargesEnabled,
+  recordAssetPointerHistory, requireAdmin, requireAuth, resolveWidgetsPublic, run, slugifyGivingPage, stripeChargesEnabled,
   toDollars, uuid, validateWidget, validateWidgets, widgetMod, widgetPathsOrNull, withSmartAmounts, wrap,
 } = ctx;
 const onKept = async (orgId, sent) => KEPT.remap(await KEPT.awayMap(query, orgId), sent).doc;   // FIX-170: saved from a screen opened before a merge
@@ -523,7 +523,7 @@ app.get("/campaigns/:id/plan", requireAuth, wrap(async (req, res) => {
 // cleared by sending nothing.
 app.put("/campaigns/:id/match", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [c] = await query("SELECT id, name FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const [c] = await query("SELECT id, name, to_char(end_date,'YYYY-MM-DD') AS ends FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!c) return res.status(404).json({ error: "not_found" });
   const raw = req.body?.matchCents;
   if (raw === null || raw === "" || raw === undefined) {
@@ -542,11 +542,15 @@ app.put("/campaigns/:id/match", requireAuth, requireAdmin, checkWriteAccess, wra
   await run(
     `UPDATE campaigns SET match_cents=?, match_sponsor=?, match_started_at=COALESCE(match_started_at, NOW())
       WHERE id=? AND org_id=?`, [cents, sponsor, req.params.id, orgId]);
-  const CP = await campaignPageMod();
+  // FIX-299: staff read what donors now read, worked out by the same code; when the campaign is over or hasn't begun, that donors read nothing.
+  const today = orgToday(await orgTz(orgId));                    // ORG_TZ_SEAM_OK
+  const [w] = await resolveWidgetsPublic({ id: orgId }, [{ type: "matchchallenge" }], { campaignId: c.id, campaignEndDate: c.ends, today });
+  const { displayDayLong } = await import("../../shared/displayDate.js");
   res.json({
-    match: { potCents: cents, sponsor },
-    sentence: CP.matchSentence({ matchCents: cents, raisedSinceMatchCents: 0, sponsor: sponsor || "" }),
-    definition: CP.MATCH_DEFINITION,
+    match: { potCents: cents, sponsor, state: w.match.state },
+    sentence: w.match.sentence || "The match is saved. This campaign " + (w.match.state === "early"
+      ? `starts ${displayDayLong(w.match.startDate)}, so donors see the match from that day.` : `ended ${displayDayLong(c.ends)}, so donors don't see it.`),
+    definition: w.match.definition,
   });
 }));
 
@@ -981,6 +985,7 @@ app.put("/giving-pages/:id/page/settings", requireAuth, requireAdmin, checkWrite
     // defaults. Without this the preview and Publish kept a never-set-up page's old
     // form (monthly first, an Annual button, the org's $10 to $500 ladder).
     if (sent.formSet === true || base.formSet === true) v.settings.formSet = true;
+    if (sent.formSet === false) delete v.settings.formSet;   // FIX-165: she undid the change that set it
     // EDITOR-1: "stock" is believed only of a photo that IS one of Steward's.
     if (v.settings.imageMeta && v.settings.imageMeta.stock && !(await require("../../routes/stockPhotos").isStockUrl(req.user.orgId, v.settings.imageUrl))) delete v.settings.imageMeta.stock;
     if (photos) v.settings.design.photos = photos;

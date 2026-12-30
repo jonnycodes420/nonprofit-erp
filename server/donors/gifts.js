@@ -440,7 +440,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // the torn state needs two DIFFERENT target amounts, i.e. two concurrent
   // editors — a P1 coherence race, not P0 single-user corruption.
   const fundMoved = fund_id !== undefined && (fund_id || null) !== (g.fund_id || null);   // MONEY-5 item 5
-  let refused = null;
+  let refused = null, unticked = false;
   const rows = await withAdvisoryLock(`gift:${req.params.id}`, async () => {
     await SIG.together(async () => {
       // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift out, or part of it, since it was read
@@ -450,6 +450,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       const parts = await GFL.partsOf(query, req.user.orgId, req.params.id);
       if (!GFL.stillFits({ fund_id: g.fund_id, parts: partsRead }, { fund_id: held.fund_id, parts }, { fund_id, linesOut })) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return; }
       if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return; }
+      unticked = thanked === false && await require("../core/meetingRecord").isThanked(g.id);   // FIX-285: the form always sends its box
       if (thanked !== undefined && thanked !== null) await require("../../shared/numbers/thanks").moveOldLetter(run, req.user.orgId, req.params.id);   // FIX-156: the form always sends its box, and an edit is not an answer about the letter
       const [now] = await query(
       `UPDATE gifts SET amount=?,date=?,type=?,campaign=?,campaign_id=?,event_id=?,notes=?,fund_id=?,payment_method=?,
@@ -474,6 +475,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     if (now && thanked === true) await GSIG.thanked(req.user.orgId, now.id, actor(req), async () => now);   // FIX-70: its thank-you task and step close with it
     if (now && thanked === false) await GSIG.unthanked(req.user.orgId, now.id, actor(req)); });
     if (refused) return [];
+    if (unticked) await require("../shared/outbox").dep("giftWaitsAgain")(req.user.orgId, g.donor_id, g.id, actor(req));   // FIX-285
     await require("./giftConfirm").afterAmountEdit({ query, run }, { orgId: req.user.orgId, g, newCents: Math.round(newAmt * 100), answers: GA.answersOf(req.body) });   // HONEST-16
     // NUMBERS-1: a soft credit follows the gift's new amount.
     for (const sql of require("./donorSummary").SOFT_CREDIT_RESIZE) await run(sql, [req.params.id, req.user.orgId]);
@@ -578,14 +580,12 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   await withAdvisoryLock(`gift:${req.params.id}`, async () => {
   await withTransaction(async (client) => {
     const _db = require("../../db"), _fx = require("../effects/writeEffects").onClient(client, _db.queryTx, _db.runTx);
+    // FIX-309: the person, then the gift, as a refund does. What goes is the gift as it is now, on the person it is on now (a merge).
+    const { gifts: [held] } = await require("./manyGifts").holdWithPeople(_fx.query, req.user.orgId, [req.params.id]);
     // FIX-209: marked Not a gift since it was read, it has its own Undo; a second one here would bring the money back twice
-    if (!(await require("./manyGifts").giftNow(_fx.query, req.user.orgId, req.params.id))) { gone = true; return; }
+    if (!held) { gone = true; return; }
+    Object.assign(g, held, { thanked: await require("../core/thanksOwed").isThanked(_fx.query, req.user.orgId, held.id) });
     const snap = await GDU.snapshot(_fx, req.user.orgId, req.params.id);   // THANKS-1: before anything is detached
-    // Voided receipts keep their frozen `snapshot`/`pdf_data` record — just
-    // detach the gift reference so the FK doesn't block deletion (same
-    // tolerated-dangling pattern as gifts.giving_page_id, except here the FK
-    // is real so it must be NULLed, not left dangling).
-    await runTx(client, "UPDATE receipts SET gift_id=NULL WHERE gift_id=? AND org_id=?", [req.params.id, req.user.orgId]);
     // Clear the fulfilled_gift_id FK before the gift row goes (F-5: whether
     // the pledge actually reopens is decided AFTER the delete by
     // recalcPledgePayment — remaining payments may still cover it).
@@ -614,21 +614,19 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     // Inside the SAME transaction as the gift row's delete: a void that
     // committed without the delete would cancel a thank-you for a gift that
     // still exists.
-    // FIX-31: the next step the gift opened (its thank-you) is dismissed with
-    // it, so its task is closed and voided below with the gift's others.
-    await runTx(client,
-      "UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='gift_deleted' WHERE org_id=? AND opening_gift_id=? AND closed_at IS NULL",
-      [req.user.orgId, req.params.id]);
-    const voided = await runTx(client,
-      "UPDATE tasks SET voided_at=NOW(), voided_reason='gift_deleted', updated_at=NOW() WHERE org_id=? AND source_gift_id=? AND voided_at IS NULL",
-      [req.user.orgId, req.params.id]);
-    voidedTaskCount = Number(voided?.changes ?? voided?.rowCount ?? 0) || 0;
-    // FLOWS-11 (W-1114-Finance-04X): and the journey the gift started (a past first gift's
-    // "Call to say thank you"), its open thank-you voided the same way. One delete path.
-    const stopped = await require("./giftThanks").stopJourneysOfGift(client, req.user.orgId, g.donor_id, req.params.id, actor(req), snap);   // MONEY-3: and its drafts
-    voidedTaskCount += stopped.tasks; stoppedJourneys = stopped.journeys;
+    // FIX-31, FLOWS-11, MONEY-3: with them go the thank-you step the gift opened, the journeys it started and its
+    // drafts. FIX-309: all of it in giftThanks.cancelThanks, which a gift Stripe took back runs too. A task already
+    // done stays done.
+    const stopped = await require("./giftThanks").cancelThanks(client, { orgId: req.user.orgId, donorId: g.donor_id, giftId: req.params.id, who: actor(req), snap });
+    voidedTaskCount = stopped.tasks; stoppedJourneys = stopped.journeys;
     // NUMBERS-10 item 6: a cancelled thank-you says so on the timeline; the Undo takes the line away.
     if (snap) snap.cancelLineIds = await require("./giftThanks").cancelLine(client, { orgId: req.user.orgId, g, who: actor(req), tasks: voidedTaskCount, journeys: stoppedJourneys, openSteps: stopped.openSteps || [] });
+    // Voided receipts keep their frozen `snapshot`/`pdf_data` record — just
+    // detach the gift reference so the FK doesn't block deletion (same
+    // tolerated-dangling pattern as gifts.giving_page_id, except here the FK
+    // is real so it must be NULLed, not left dangling).
+    // FIX-309: after the thank-you, which reads whether the gift was thanked with its receipt still on it.
+    await runTx(client, "UPDATE receipts SET gift_id=NULL WHERE gift_id=? AND org_id=?", [req.params.id, req.user.orgId]);
     if (withRefunds) refundsRemoved = (await PAIRS.removeRefundsOf(PAIRS.onClient(client), req.user.orgId, [req.params.id])).count;
     const guest = await require("../events/registrationEffects").reverseForGift(_fx, req.user.orgId, req.params.id, actor(req));   // UNDO-1 item 5
     await runTx(client, GDU.TIMELINE_SQL, [req.user.orgId, req.params.id]);   // POLISH-13 item 2: its own timeline line goes with it
@@ -641,10 +639,11 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     // FLOWS-9: a refund row taken back un-marks its gift when the gift is no longer netted to $0,
     // so the counts (giftCount.js, which read the mark) count it again.
     if (g.refund_of) await runTx(client, require("../../shared/numbers/refunds").REMARK_IN_FULL_SQL, [g.refund_of, req.user.orgId]);
+    // Full recalc: old delta left last_gift_date and last_gift_amount stale when deleting the most recent gift. FIX-309: saved
+    // with the delete, since nobody would try it again.
+    if (g.donor_id) await require("../../shared/numbers/donorTotals").recomputeStoredTotals((s, a) => runTx(client, s, a), req.user.orgId, [g.donor_id]);
   });
   if (gone) return;
-  // Full recalc: old delta left last_gift_date and last_gift_amount stale when deleting the most recent gift
-  await recalcDonorSummary(g.donor_id, req.user.orgId);
   // F-5: this gift may have been paying down a pledge — recompute honestly
   // (reopens only if remaining payments no longer cover the pledge amount).
   if (g.pledge_id) await recalcPledgePayment(g.pledge_id, req.user.orgId);
@@ -652,7 +651,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   if (gone) return res.status(404).json({ error: "Gift not found" });
   // LEDGER-1: the one after-change step, as every gift door runs it (the
   // totals were just written above, so recalc is off).
-  if (g.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false })
+  if (g.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false, starts: false })
     .catch(e => console.error("[gift-delete] after-change:", e.message));
   // THANKS-1 item 3 (Jonathan's call): a removed gift is a change to the record, not something
   // that happened with the donor, so nothing goes on the timeline. FIX-10's sentence (which
@@ -1150,7 +1149,7 @@ app.post("/gifts/:id/receipt", requireAuth, checkWriteAccess, wrap(async (req, r
   const result = await issueGiftReceipt(gift, org, donor, { send: !(req.body && req.body.send === false), by: actor(req), manual: true });
   // RACE-1: a second click at the same moment gets the answer a later click gets.
   if (result.skipped === "already_issued") return res.status(409).json({ error: "This gift already has an active receipt.", receipt: result.receipt });
-  if (result.skipped === "no_property_description") return res.status(409).json({ error: "no_property_description", message: RP1.NO_DESCRIPTION_MESSAGE });
+  if (result.skipped === "no_property_description") return res.status(409).json({ error: "no_property_description", message: RP1.noDescription(gift) });
   if (result.skipped === "gift_removed") return res.status(404).json({ error: "gift_removed", message: "This gift is no longer on file: it was removed or marked not a gift just now. No receipt was made." });
   if (result.skipped === "gift_changed") return res.status(409).json({ error: "gift_changed", message: "This gift changed just now, so no receipt was made. Look at it again, then send the receipt." });
   if (result.skipped === "undated_gift") return res.status(409).json({ error: "undated_gift",

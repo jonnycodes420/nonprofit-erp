@@ -44,15 +44,15 @@ app.get("/bookkeeping", requireAuth, wrap(async (req, res) => {
     `SELECT id, vendor, status, realm_id, mapping, donor_names, last_sent_at, last_error, last_error_at
        FROM bookkeeping_connections WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
   const funds = await query(`SELECT id, name, restricted FROM fin_funds WHERE org_id=? ORDER BY name`, [orgId]);
-  const sourceKeys = (await query(
-    `SELECT DISTINCT provider FROM giving_sources WHERE org_id=? AND status <> 'disconnected'`, [orgId]))
-    .map(r => r.provider).concat(["stripe"]);
+  const sourceRows = await query(
+    `SELECT DISTINCT provider, display_name FROM giving_sources WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
+  const sourceKeys = sourceRows.map(r => r.provider).concat(["stripe"]);
   const sources = [...new Set(sourceKeys)];
   // FIX-9 Part A.6 — A PROVIDER IS ITS LABEL. The mapping screen printed the
   // raw registry keys ("givebutter settles to", "paypal settles to"), which is
   // the database talking to the person filling in their bank accounts.
-  const { providerLabel } = await import("../../shared/givingSources.js");
-  const sourceLabels = Object.fromEntries(sources.map(k => [k, providerLabel(k) || k]));
+  const { sourceLabel } = await import("../../shared/givingSources.js");
+  const sourceLabels = Object.fromEntries(sources.map(k => [k, sourceLabel({ provider: k, display_name: (sourceRows.find(r => r.provider === k) || {}).display_name }) || k]));
   const connections = rows.map(r => {
     const mapping = (typeof r.mapping === "string" ? JSON.parse(r.mapping || "{}") : r.mapping) || {};
     const ready = BK.mappingReady({
@@ -217,7 +217,7 @@ app.post("/bookkeeping/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
       if (tok && !tok.ok) throw new Error(tok.body.sentence);
       let r = await post(tok ? tok.accessToken : null);
       if (r.status === 401 && tok) {
-        tok = await accessTokenFor(orgId, c, oauthKeyFor(c.vendor), { force: true });
+        tok = await accessTokenFor(orgId, c, oauthKeyFor(c.vendor), { force: tok.accessToken });
         if (!tok.ok) throw new Error(tok.body.sentence);
         r = await post(tok.accessToken);
       }
@@ -331,6 +331,7 @@ app.get("/qbo", requireAuth, wrap(async (req, res) => {
   res.json({
     enabled: true, autoSync: org.qbo_auto_sync === true, demo, companySentence,
     paused: c ? require("./qboPause").pausedOf(c, (await query("SELECT timezone FROM orgs WHERE id=?", [orgId]))[0]?.timezone || undefined) : null,   // HONEST-4 item 2
+    stopped: c && !demo ? await require("../qbo/outage").stateOf(orgId, c, { ...org, ...(await orgTz(orgId)) }) : null,   // FIX-296 item 3
     mappingReady: gaps.ok, canSync: !!gaps.canSync,
     mappingGaps: gaps.ok ? null : { funds: gaps.funds, depositAccount: gaps.depositAccount, sentence: gaps.sentence },
     sent,
@@ -368,10 +369,14 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
   // QBO-2: what else is waiting, or needs a person, beside the gifts.
   const realm = c && c.realm_id ? String(c.realm_id) : "";
   const refunds = await EN.refundsWaiting(orgId, realm, since), sales = await EN.salesWaiting(orgId, realm, since, map), voided = await EN.voids(orgId, realm);
+  // FIX-296: a try nobody can tell about, for something that isn't waiting any more, still needs somebody to look.
+  const open = c ? await require("../qbo/tries").unlisted(orgId, realm, new Set([...rows, ...refunds, ...sales.rows].map(x => x.id))) : [];
   const totalCents = rows.reduce((t, r) => t + Number(r.cents), 0);
   // MOPUP-3: a split gift lands as its fund lines, each where its own fund maps.
   const GP = require("../qbo/giftParts");
   const linesByGift = await GP.loadLines(query, orgId, rows.slice(0, 50));
+  // FIX-296 item 4: the customer QuickBooks has that might be this person. Somebody answers it here.
+  const askOf = v => { const a = typeof v === "string" ? JSON.parse(v) : v; return a ? { customerId: a.customerId, customerName: a.customerName } : null; };
   const shown = rows.slice(0, 50).map(r => {
     const placed = GP.landingsOf(GP.partsOf(r, linesByGift), map, QS.landingFor);
     const landing = placed.ok ? { ok: true, sentence: GP.landsSentence(placed.items) } : placed.landing;
@@ -381,12 +386,12 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
         : landing.sentence;
     return { giftId: r.id, donorId: r.donor_id, donorName: r.donor_name, date: String(r.date).slice(0, 10),
       amount: Number(r.amount), cents: Number(r.cents), fund: r.fund_name || null, campaign: r.campaign_name || null,
-      lands: where, problem: r.sync_status === "failed" ? (r.sync_error || "The last try did not finish.") : (landing.ok ? null : landing.sentence),
-      tried: r.sync_status === "failed", source: { key: "one-gift", params: { id: r.id } } };
+      lands: where, problem: r.sync_status === "failed" && r.sync_error ? r.sync_error : (landing.ok ? null : landing.sentence),
+      tried: r.sync_status === "failed" && !!r.sync_error, ask: askOf(r.ask_customer), source: { key: "one-gift", params: { id: r.id } } };
   });
   const recent = await query(
     `SELECT s.gift_id, s.status, s.qbo_id, s.txn_type, COALESCE(s.synced_at, s.updated_at) AS at, s.created_by_name,
-            g.date, ROUND(g.amount::numeric, 2) AS amount, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
+            g.date, ROUND(CASE WHEN s.status = 'synced' AND s.amount_cents IS NOT NULL THEN s.amount_cents::numeric / 100 ELSE g.amount::numeric END, 2) AS amount, s.amount_cents, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
        FROM gift_bookkeeping_syncs s JOIN gifts g ON g.id = s.gift_id AND g.org_id = s.org_id
        LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE s.org_id=? AND s.vendor='quickbooks' AND s.realm_id=? AND s.status IN ('synced','skipped')
@@ -397,17 +402,18 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
     since, mode: map.mode, count: rows.length, shown: shown.length, undated,
     total: { value: totalCents / 100, cents: totalCents, kind: "money", label: "Waiting to go to QuickBooks",
       definition: `Every gift dated on or after ${since} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
-      source: { key: "qbo-pending", params: { since } } },
+      source: require("../../shared/numbers/attach").qboPending(since) },
     rows: shown,
-    refunds: refunds.map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: -x.cents / 100, date: x.day, problem: x.problem || (x.syncStatus === "failed" ? x.syncError : null), tried: x.syncStatus === "failed",
+    refunds: refunds.map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: -x.cents / 100, date: x.day, problem: x.problem || (x.syncStatus === "failed" ? x.syncError : null), tried: x.syncStatus === "failed" && !!x.syncError,
       source: FIG.ofRefund(x.key) })),
     sales: { count: sales.count, cents: sales.cents, sentence: sales.sentence, rows: sales.rows.slice(0, 50).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: x.cents / 100, date: x.day, source: FIG.of("sale", x.key),
-      problem: x.syncStatus === "failed" ? x.syncError : null, tried: x.syncStatus === "failed" })) },
-    voided,
+      problem: x.syncStatus === "failed" ? x.syncError : null, tried: x.syncStatus === "failed" && !!x.syncError, ask: askOf(x.ask) })) },
+    voided, open,
     notSent: "In-kind gifts and gifts of stock aren't sent: nothing reached the bank. Your bookkeeper enters those.",
     recent: recent.map(r => ({ giftId: r.gift_id, status: r.status, donorName: r.donor_name, date: String(r.date).slice(0, 10),
       amount: Number(r.amount), qboId: r.qbo_id, link: r.status === "synced" ? QS.txnLink(r.txn_type, r.qbo_id) : null,
-      at: r.at, by: r.created_by_name || null, source: { key: "one-gift", params: { id: r.gift_id } } })),
+      at: r.at, by: r.created_by_name || null,
+      source: r.status === "synced" && r.amount_cents != null ? FIG.of("went", r.gift_id) : { key: "one-gift", params: { id: r.gift_id } } })),   // FIX-296: what went, whatever the gift says now
   });
 }));
 
@@ -525,8 +531,22 @@ app.post("/qbo/sync", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
   const shown = Array.isArray(req.body?.shown) ? req.body.shown.filter(x => x && x.id && x.sig) : null;
   if (shown && !shown.length) return res.status(400).json({ error: "nothing_chosen", sentence: "There was nothing on that list to send." });
   const out = await QS.syncGifts({ orgId, giftIds, all, shown, runStartedAt, who: actor(req), tokenFor: qboTokenFor(orgId) });
-  if (!out.ok) return res.status(out.status || 409).json({ error: out.error, sentence: out.sentence });
-  await require("../qbo/companyName").remember(orgId);   // FIX-86 item 3
+  if (!out.ok) return res.status(out.status || 409).json({ error: out.error, sentence: out.sentence, ...(out.stopped ? { stopped: out.stopped } : {}) });
+  if (!out.stopped) await require("../qbo/companyName").remember(orgId);   // FIX-86 item 3
+  res.json(out);
+}));
+
+// FIX-296 item 4 · IS THIS THE SAME PERSON? The answer to a question on the
+// list, by an admin and nobody else: auto-sync never gives it. "Add a new
+// customer" adds them in QuickBooks now; no gift is sent either way.
+app.post("/qbo/customer", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+  const QS = qboSyncMod(), orgId = req.user.orgId, b = req.body || {};
+  if (!b.giftId || !b.customerId || typeof b.same !== "boolean") return res.status(400).json({ error: "bad_answer", sentence: "Say which gift this is about, and whether it's the same person." });
+  const ready = await QS.readyToSync({ orgId, all: true });
+  if (!ready.ok) return res.status(ready.status).json({ error: ready.error, sentence: ready.sentence });
+  const c = ready.conn, out = await require("../qbo/customers").answer({ orgId, realmId: String(c.realm_id), who: actor(req), token: c.credentials_sealed ? force => qboTokenFor(orgId)(c, force) : null },
+    { ref: String(b.giftId), customerId: String(b.customerId), same: b.same });
+  if (!out.ok) return res.status(out.status).json({ error: "not_answered", sentence: out.sentence });
   res.json(out);
 }));
 
@@ -550,15 +570,17 @@ app.post("/qbo/skip", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
     n = await EN.voidDone(orgId, realm, ids, who);
     return res.json({ ok: true, done: n, sentence: n ? "Marked as done in QuickBooks." : "That was already marked as done." });
   }
+  // FIX-296: a try nobody knows the outcome of is skipped, and put back, whole and as it was (server/qbo/tries.js).
+  const TRY = require("../qbo/tries"), moved = c ? await (req.body?.restore === true ? TRY.putBack : TRY.skip)(orgId, realm, ids) : [];
   const entries = ids.filter(id => /^(refund|sale):/.test(id));
   if (entries.length && c) {
-    const map = QS.readMapping(c), restore = req.body?.restore === true, k = await EN.skipEntries(orgId, realm, entries, who, map, QS.startDateOf(c, map), restore);
+    const map = QS.readMapping(c), restore = req.body?.restore === true, k = moved.filter(id => entries.includes(id)).length + await EN.skipEntries(orgId, realm, entries, who, map, QS.startDateOf(c, map), restore);
     if (entries.length === ids.length) return res.json({ ok: true, [restore ? "restored" : "skipped"]: k, sentence: restore ? `${k} back in Pending.` : `${k} skipped. Nothing about ${k === 1 ? "it" : "them"} goes to QuickBooks.` });
   }
   if (req.body?.restore === true) {
     const r = await run(`DELETE FROM gift_bookkeeping_syncs WHERE org_id=? AND vendor=? AND realm_id=? AND status='skipped' AND gift_id = ANY(?)`,
       [orgId, QS.VENDOR, c && c.realm_id ? String(c.realm_id) : "", mine.map(g => g.id)]);
-    n = (r && r.changes) || 0;
+    n = ((r && r.changes) || 0) + moved.length;
     return res.json({ ok: true, restored: n, sentence: `${n} ${n === 1 ? "gift is" : "gifts are"} back in Pending.` });
   }
   for (const g of mine) {
@@ -566,10 +588,11 @@ app.post("/qbo/skip", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
       `INSERT INTO gift_bookkeeping_syncs (id,org_id,gift_id,vendor,connection_id,realm_id,status,amount_cents,created_by,created_by_name)
        VALUES (?,?,?,?,?,?,'skipped',?,?,?)
        ON CONFLICT (org_id, gift_id, vendor, realm_id) DO UPDATE SET status='skipped', error=NULL, error_code=NULL, updated_at=NOW()
-        WHERE gift_bookkeeping_syncs.status = 'failed'`,
+        WHERE gift_bookkeeping_syncs.status = 'failed' AND NOT ${TRY.OPEN_SQL("gift_bookkeeping_syncs")}`,
       [newId("gbs"), orgId, g.id, QS.VENDOR, c ? c.id : null, c && c.realm_id ? String(c.realm_id) : "", Number(g.cents), who.id, who.name]);
     n += (r && r.changes) || 0;
   }
+  n += moved.length;
   res.json({ ok: true, skipped: n, sentence: `${n} ${n === 1 ? "gift" : "gifts"} skipped. ${n === 1 ? "It" : "They"} will not go to QuickBooks unless you put ${n === 1 ? "it" : "them"} back.` });
 }));
 
@@ -854,9 +877,10 @@ app.get("/xero", requireAuth, wrap(async (req, res) => {
     pending: { count: pending.length, cents: pendingCents, undated,
       definition: `Every gift dated on or after ${since} that has not been sent to this Xero organization. Real money only: never a sample, a refund, stock or in-kind.`,
       rows: pending.slice(0, 50).map(r => ({ giftId: r.id, donorName: r.donor_name, date: String(r.date instanceof Date ? orgTime.civilOf(r.date) : r.date).slice(0, 10),
-        cents: Number(r.cents), fund: r.fund_name || null, problem: r.sync_status === "failed" ? (r.sync_error || "The last try did not finish.") : null })) },
+        cents: Number(r.cents), fund: r.fund_name || null, problem: r.sync_status === "failed" ? (r.sync_error || "The last try did not finish.") : r.sync_status === "sending" ? XS.plainError({ kind: "network" }) : null })) },
     sent,
-    lastSentAt: c.last_sent_at || null, lastError: c.last_error || null, lastErrorAt: c.last_error_at || null,
+    lastSentAt: c.last_sent_at || null, lastErrorAt: c.last_error_at || null,
+    lastError: [c.last_error, await XS.otherAmountsSentence(orgId)].filter(Boolean).join(" ") || null,   // FIX-317
     definition: "Each gift becomes one bank transaction in Xero (money received), on the income account its fund is mapped to, in the bank account you choose, with any processing fee as a negative line. Nothing is sent until somebody presses Sync, and a gift is never sent twice.",
   });
 }));
@@ -956,15 +980,16 @@ sharedProcessXeroAutoSync = async function processXeroAutoSync(onlyOrgId = null)
        JOIN bookkeeping_connections c ON c.org_id = o.id AND c.vendor='xero' AND c.status <> 'disconnected'
       WHERE o.xero_auto_sync = true AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}
         AND (?::text IS NULL OR o.id = ?::text)`, [onlyOrgId, onlyOrgId]);
-  let sent = 0, waiting = 0;
+  let sent = 0, waiting = 0, found = 0;
   for (const { id } of orgs) {
     const r = await XS.syncGifts({ orgId: id, all: true, limit: 50, tokenFor: xeroTokenFor(id), everyFundMapped: true,
       who: { id: "system:xero/auto-sync", name: "Steward (Xero auto-sync)" } })
       .catch(e => { console.error("[xero-auto-sync]", id, e.message); return null; });
-    if (r && r.ok) { sent += r.synced; waiting += r.failed; }
+    if (r && r.ok) { sent += r.synced; waiting += r.failed; found += r.found; }
   }
-  return { detail: `${orgs.length} org(s) with Xero auto-sync on; ${sent} sent, ${waiting} left in Pending`,
-           summary: `Xero auto-sync sent ${sent} and left ${waiting} in Pending.` };
+  const there = found ? ` ${found} ${found === 1 ? "was" : "were"} already there.` : "";
+  return { detail: `${orgs.length} org(s) with Xero auto-sync on; ${sent} sent, ${waiting} left in Pending${there && "."}${there}`,
+           summary: `Xero auto-sync sent ${sent} and left ${waiting} in Pending.${there}` };
 };
 app.post("/xero/auto-sync/run", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   res.json(await sharedProcessXeroAutoSync(req.user.orgId));

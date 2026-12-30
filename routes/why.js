@@ -568,6 +568,11 @@ async function runQueryPlan(req, plan, typed, source) {
     return { answered: false, refused: true, kind: "answer", sentence: require("../server/wealth/access").REFUSAL.sentence, question: { text: typed }, followUps: [] };
   }
   if (AQ.usesWealth(plan)) RR.took(req, "wealth");
+  // FIX-253: and one that reads everybody's asks, only for somebody the Major Gifts page opens for.
+  if (AQ.readsAsks(plan)) {
+    if (!RR.hasMajorGifts(req.user)) return { answered: false, refused: true, kind: "answer", sentence: RR.MAJOR_GIFTS_LINE, question: { text: typed }, followUps: [] };
+    RR.took(req, "majorGifts");
+  }
   const today = orgToday(await orgTz(req.user.orgId));
   // ATLAS-24 item 2: a count in a screen family is the screen's (server/atlas/askBridge.js), in the box as in Atlas.
   const br = await require("../server/atlas/askBridge").answer(req, plan, typed, { query, today }).catch(e => { console.error("[ask] bridge:", e.message); return null; });
@@ -822,7 +827,7 @@ async function peopleAsks(req, res, { typed, list, n }) {
     answered: true, question: { key: "people", text: typed }, campaign: null, compare: null, donor: null,
     readAs: `${who.length === 1 ? "One person" : `The first ${who.length}`} from the last answer · suggested asks`,
     sentence: firstAsk ? `Here ${who.length === 1 ? "is the suggested ask" : `are suggested asks for ${spellN(who.length)} people`} from the last answer, each from their own gifts; ${firstAsk.name} is first at ${fmtUsd(firstAsk.cents)}.`
-      : who.some((w, i) => asks[i] && asks[i].noAsk) ? `Nobody here should be asked${asks.some(a => a && a.noAsk && !require("../shared/numbers/mayAsk").isMarked(a.hold)) ? " yet" : ""}: each line says why.` : "None of these people has a gift on file to suggest an ask from.",
+      : who.some((w, i) => asks[i] && asks[i].noAsk) ? `Nobody here should be asked${asks.some(a => a && a.noAsk && !a.mark) ? " yet" : ""}: each line says why.` : "None of these people has a gift on file to suggest an ask from.",
     sentenceSource: "template", reasons: [], who, cantSee: "A suggested ask is worked out from their own gifts only; it is a starting point for your judgment.",
     step: { kind: "plan", label: `Plan calls to ${who.length === 1 ? "them" : `all ${spellN(who.length)}`}`, items: who.map(w => ({ donorId: w.donorId, name: w.name, label: w.cents ? `Ask for ${fmtUsd(w.cents)}` : "Call" })), dueIn: 1, due: orgTime.addDays(today, 1) },
     alsoSteps: [],

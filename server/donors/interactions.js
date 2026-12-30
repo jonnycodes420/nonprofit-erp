@@ -495,7 +495,7 @@ app.get("/briefs/:runId/pdf", requireAuth, wrap(async (req, res) => {
 // letterhead block is deliberately the same shape as renderLettersPdf's (BUILD-98
 // Part 2) rather than a second idea about where an org's name goes.
 function renderBriefPdf({ org, donorName, brief, footer, droppedSentence, sectionTitle }) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", margins: { top: 50, bottom: 46, left: 72, right: 72 }, autoFirstPage: false });
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -517,7 +517,7 @@ function renderBriefPdf({ org, donorName, brief, footer, droppedSentence, sectio
     if (org.receipt_address) doc.font("Helvetica").fontSize(8.5).fillColor(SUB).text(org.receipt_address, 72, 44, { width: PW - 220 });
 
     let y = 92;
-    doc.font("Times-Bold").fontSize(19).fillColor(INK).text(donorName || "Prospect brief", 72, y, { width: PW - 144 });
+    doc.font("Times-Bold").fontSize(19).fillColor(INK).text((PDFDocument.canPrint(donorName) && donorName) || "Prospect brief", 72, y, { width: PW - 144 });
     y = doc.y + 4;
     if (brief.headline) {
       doc.font("Times-Italic").fontSize(11.5).fillColor(SUB).text(brief.headline, 72, y, { width: PW - 144 });
@@ -569,28 +569,32 @@ function ixAttachmentRow(r, orgId) {
 // POST /interactions/:id/attachments — one file, on an entry that exists.
 app.post("/interactions/:id/attachments", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [ix] = await query("SELECT id, donor_id FROM interactions WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const [ix] = await query("SELECT id, donor_id, import_id FROM interactions WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!ix || !ix.donor_id) return res.status(404).json({ error: "Interaction not found" });
 
+  // FIX-237: a letter from a notes file that can't be taken is remembered with its import, so the Imports list says why.
+  const refuse = async (code, error) => {
+    await Promise.resolve(require("../core/importRun").letterRefused(orgId, ix.import_id, ix.id, String(req.body.fileName || "a file").slice(0, 200), error)).catch(e => console.error("[attachments] refused:", e.message));
+    return res.status(400).json({ code, error });
+  };
+  const tooBig = bytes => refuse("file_too_large", `That file is ${(bytes / 1024 / 1024).toFixed(1)} MB, over the ${IXF.FILE_MAX_BYTES / 1024 / 1024} MB limit.`);
+  // The notes screen doesn't send a file it knows is over the limit, only its size: one that big wouldn't get this far.
+  if (!req.body.file && Number(req.body.bytes) > IXF.FILE_MAX_BYTES) return tooBig(Number(req.body.bytes));
+  if (/^data:[^,]*,$/.test(String(req.body.file || ""))) return refuse("no_file", "That file is empty.");
   const m = /^data:([a-zA-Z0-9.+/-]*);base64,(.+)$/s.exec(String(req.body.file || ""));
   if (!m) return res.status(400).json({ code: "no_file", error: "Attach a file." });
   const mime = IXF.resolveMime(m[1], req.body.fileName);
   if (!IXF.mimeAllowed(mime)) {
-    return res.status(400).json({ code: "bad_file_type",
-      error: `Steward stores ${IXF.TYPES_SENTENCE}. It refuses anything that can carry a script.` });
+    return refuse("bad_file_type", `Steward stores ${IXF.TYPES_SENTENCE}. It refuses anything that can carry a script.`);
   }
   let buffer;
   try { buffer = Buffer.from(m[2], "base64"); }
   catch { return res.status(400).json({ code: "no_file", error: "That file could not be read." }); }
-  if (!buffer.length) return res.status(400).json({ code: "no_file", error: "That file is empty." });
-  if (buffer.length > IXF.FILE_MAX_BYTES) {
-    return res.status(400).json({ code: "file_too_large",
-      error: `That file is ${(buffer.length / 1024 / 1024).toFixed(1)} MB, over the ${IXF.FILE_MAX_BYTES / 1024 / 1024} MB limit.` });
-  }
+  if (!buffer.length) return refuse("no_file", "That file is empty.");
+  if (buffer.length > IXF.FILE_MAX_BYTES) return tooBig(buffer.length);
   // THE BYTES DECIDE, before anything is stored.
   if (!IXF.bytesMatchMime(buffer, mime)) {
-    return res.status(400).json({ code: "file_type_mismatch",
-      error: `That file does not look like a ${IXF.extensionFor(mime) || mime}. Check you attached what you meant to.` });
+    return refuse("file_type_mismatch", `That file does not look like a ${IXF.extensionFor(mime) || mime}. Check you attached what you meant to.`);
   }
   const asset = await putThemeAsset({ orgId, kind: IXF.FILE_ASSET_KIND, buffer, contentType: mime });
   const id = newId("iatt");
@@ -1031,6 +1035,7 @@ app.post("/interactions/:id/chips", requireAuth, checkWriteAccess, wrap(async (r
         await runTx(client, "INSERT INTO households (id,org_id,name,primary_donor_id,joint_acknowledgment,created_by,created_by_name) VALUES (?,?,?,?,?,?,?)",
           [hh, orgId, ln ? `The ${ln} Household` : "Household", i.donor_id, true, who.id, who.name]);
       }
+      await require("./donorSummary").lockPeople(client, orgId, [i.donor_id, spouseId]);
       await runTx(client, "UPDATE donors SET household_id = ? WHERE org_id = ? AND id = ANY(?)", [hh, orgId, [i.donor_id, spouseId]]);
     });
     sentence = `${name} is linked to ${i.donor_name}'s household.`;

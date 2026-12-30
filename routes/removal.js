@@ -55,7 +55,9 @@ const SOFT = {
     : K.table === "cultivation_templates"
       ? { cols: ["archived_at"], set: () => ["NOW()"], also: "journey_enabled = false, updated_at = NOW()" }
     : { cols: ["status"], set: () => ["archived"] },
-  unassign: () => ({ cols: ["unassigned_at", "updated_at"], set: () => ["clock_timestamp()", "NOW()"] }),
+  unassign: () => ({ cols: ["unassigned_at", "updated_at"], set: () => ["clock_timestamp()", "NOW()"],
+    // FIX-231: a payment that was taken away belonged to that winner, so restoring it never pays for the next one's item
+    also: `paid_gift_id = CASE WHEN EXISTS (SELECT 1 FROM gifts pg WHERE pg.id = auction_items.paid_gift_id AND pg.org_id = auction_items.org_id) THEN paid_gift_id WHEN paid_payment_id IS NOT NULL THEN 'removed' END` }),
 };
 
 // What goes with a deleted row, and how it comes back (the TRASH_WITH idea
@@ -350,6 +352,7 @@ function mount(ctx) {
     rows.push(...await require("../server/finance/postingState").recentChangeRows(query, orgId, userId, LIST_DAYS));
     // POLISH-11: a volunteer marked former (or paused, or active again), undone for a day.
     rows.push(...await require("../server/volunteers/statusChanges").recentRows(query, orgId, userId));
+    rows.push(...await require("../server/dataHealth/recentFixes").recentRows(query, orgId, userId));   // FIX-291: Data health's own fixes
     for (const d of added) {
       rows.push({ id: "add:" + d.id, kind: "person_added", sentence: `Added ${d.name || "a person"}.`, at: d.created_at,
         until: plus(d.created_at, 1), undoLabel: "Take back out",

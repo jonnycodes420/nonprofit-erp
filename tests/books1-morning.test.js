@@ -264,6 +264,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     const back = await api("POST", "/qbo/morning/run", tok, {});
     is("§7 signed in again, Check now works and says what it looked at", [back.body.ok, (await card()).state], [true, "ok"]);
     is("§8 no check, card, record or reconnect wrote anything to QuickBooks", state.writes.length, writesAfterSync);
+    is("no request number was sent to one company twice", state.numbers.repeated, []);
   } catch (e) { ok("the suite ran to the end", false, e.stack); }
   finally { await wipe().catch(() => {}); child.kill(); C.stop(); await closeDb(); await require("../db").pool?.end?.().catch(() => {}); }
   summary();

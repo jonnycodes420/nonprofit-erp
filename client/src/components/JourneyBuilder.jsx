@@ -1442,9 +1442,9 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
             </div>
           )}
 
-          <p style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55 }}>
-            {applyPanel.window} Each person who joins gets the journey&apos;s steps from today. Nothing is sent, and every step waits for you.
-          </p>
+          {!applyPanel.noLookBack && <p style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55 }}>
+            {applyPanel.window} Each person who joins gets the journey&apos;s steps from today. {current?.sendSentence || "Nothing is sent, and every step waits for you."}
+          </p>}
           <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
             <button data-testid="jb-apply-confirm" disabled={!applyPanel.willJoin || counting}
               onClick={async () => {

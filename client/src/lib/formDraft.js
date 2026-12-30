@@ -21,6 +21,7 @@
 // opened with in every field she did not touch (`shape`), so an edit dialog for one record never takes the draft
 // typed into the same dialog for another.
 import { onFormSaved } from "./dirtyGuard";
+import { tabOrg } from "./tabSelf.js";   // FIX-286
 
 const PREFIX = "steward:draft:";
 const KEEP_DAYS = 14;
@@ -34,7 +35,7 @@ const DAY_LIKE = /^(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4})/;   // today's 
 
 const attr = (el, k) => (el && typeof el.getAttribute === "function" ? el.getAttribute(k) : null) || "";
 const store = () => { try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; } };
-const orgId = () => { try { return (JSON.parse(store()?.getItem("npe_org") || "null") || {}).id || ""; } catch { return ""; } };
+const orgId = () => tabOrg().id || "";
 const personFromUrl = () => {
   if (typeof window === "undefined") return "";
   const m = window.location.pathname.match(/^\/donors\/([^/?#]+)/);

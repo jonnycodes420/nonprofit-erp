@@ -48,6 +48,8 @@
 //      by recordGift on the page's fund, with the fee as the org set it → §12.
 //      Planted and watched go red: the payload's fundId dropped for a moved
 //      page; Classic left as Classic (no renderLook).
+//  12. FIX-299: LookPage handed no blocks, so what she adds never reaches a
+//      donor → §13 red on every look, and §5's band. (Red on main, Dec 29.)
 // On main the whole suite is red: the preview route, the design field and the
 // layouts do not exist. 1, 3 and 6 were planted and watched go red.
 //
@@ -102,7 +104,7 @@ async function fire(evt) {
 }
 
 async function reset() {
-  const CHILD = ["grants", "giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages",
+  const CHILD = ["grants", "giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages", "events",
     "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts", "interactions", "tasks", "threads", "portal_settings", "asset_pointer_history", "portal_assets"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
@@ -294,6 +296,11 @@ async function reset() {
     const lg = await api("PUT", "/portal-settings", TOK, { logoData: "data:image/png;base64," + png.toString("base64"), primaryColor: "#1F4E5F" });
     ok("§6 the wide logo saves", lg.status === 200, lg.status);
 
+    // FIX-299: the story page carries a block of its own, so §5 compares the band the blocks are drawn in too.
+    const setBlocks = async (id, widgets) => { const d = await api("PUT", `/giving-pages/${id}/page/draft`, TOK, { widgets }); const u = await publish(id); return d.status === 200 && u.status === 200; };
+    const noBlocks = id => q(`UPDATE giving_pages SET draft=NULL, published=NULL WHERE id=$1 AND org_id=$2`, [id, ORG]);
+    ok("§13 a block saves and publishes on a page that never chose a look", await setBlocks(PAGES.story, [{ type: "faq", items: [{ q: "Do you lend boats?", a: "Yes, on Saturdays." }] }]));
+
     const { chromium } = require(PW);
     const browser = await chromium.launch();
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
@@ -348,6 +355,7 @@ async function reset() {
     ok("§5 the editor draws the real page (desktop, then phone)", !!desk && !!phone, { desk: !!desk, phone: !!phone });
     ok("§5 desktop preview = the live page at 1440 (look, sections, amounts, button)", !!desk && desk === l1440.html, { d: desk, l: l1440.html });
     ok("§5 phone preview = the live page at 390 (look, sections, amounts, button)", !!phone && phone === l390.html, { p: phone, l: l390.html });
+    ok("§5 FIX-299: and both draw the page's own blocks", /look-blocks/.test(desk || "") && /look-blocks/.test(l390.html || ""), { d: desk, l: l390.html });
     ok("§5 the headline typed in place is the live page's headline", deskH1 === l1440.h1, { deskH1, live: l1440.h1 });
     const layoutAt = async (w) => { await live.setViewportSize({ width: w, height: 900 }); await live.waitForTimeout(150);
       return live.evaluate(() => { const g = document.querySelector(".lk-grid"); return g ? getComputedStyle(g).gridTemplateColumns.split(" ").length : 0; }); };
@@ -419,6 +427,72 @@ async function reset() {
       ok(`§6 ${layout}: renders as the one form, every section present`, r.look === "evening" && r.form && r.secs.length === 0, r);
       ok(`§6 ${layout}: no tax line without an EIN`, r.tax === false, r.tax);
       if (layout === "campaign") ok("§6 the campaign page shows its donors", /\b3\b/.test(String(r.donors || "")), r.donors);
+    }
+
+    // ── §13 · FIX-299: what she adds to a giving page shows, and a match only while it is true ──
+    // Planted and watched go red: LookPage handed no blocks (every look, below); the state left off the match (its heading
+    // stayed "Gifts are being doubled" once it was met); the story's text block drawn as it is saved (the story twice).
+    console.log("\n— §13 · the page's own blocks, on every look —");
+    {
+      await q(`INSERT INTO fin_funds (id,org_id,name,public_name) VALUES ('fund_give3_lend',$1,'Lending GL 4410','Lending boats'),('fund_give3_priv',$1,'Zzprivate GL 9',NULL) ON CONFLICT DO NOTHING`, [ORG]);
+      await q(`UPDATE campaigns SET match_cents=500000, match_sponsor='Fenn Family Fund', match_started_at=NOW() WHERE id='camp_give3' AND org_id=$1`, [ORG]);
+      const [was] = await q(`SELECT story, design FROM giving_pages WHERE id=$1`, [PAGES.campaign]);
+      const blocks = [{ type: "video", url: "https://youtu.be/dQw4w9WgXcQ", caption: "The boathouse, end to end" },
+        { type: "richtext", blocks: [{ type: "p", text: was.story }] },                                        // the story over again, as a campaign plan saves it
+        { type: "richtext", blocks: [{ type: "p", text: "Forty oars arrived in May." }] },
+        { type: "faq", items: [{ q: "Can I visit?", a: "Any Saturday." }] }, { type: "matchchallenge" }, { type: "countdown" },
+        { type: "funds", heading: "Where it goes", fundIds: ["fund_give3_priv", "fund_give3_lend"] }];
+      ok("§13 the blocks save and publish", await setBlocks(PAGES.campaign, blocks));
+      const read = async () => {
+        await live.goto(`${APP}/give/${SLUG}/campaign-page`, { waitUntil: "domcontentloaded" });
+        await live.waitForSelector('[data-testid="look-footer"]', { timeout: 20000 });
+        return live.evaluate(story => { const g = document.querySelector('[data-testid="giving-page"]'), b = g.querySelector('[data-testid="look-blocks"]'), f = g.querySelector("#look-give-form");
+          return { look: g.dataset.look, text: b ? b.innerText : "", video: b ? b.querySelectorAll('iframe[src*="youtube-nocookie.com/embed/dQw4w9WgXcQ"]').length : 0, story: g.innerText.split(story).length - 1,
+            under: !!(b && f && f.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING), give: b ? [...b.querySelectorAll("a")].map(x => x.getAttribute("href")) : [], whole: g.innerText }; }, was.story);
+      };
+      await live.setViewportSize({ width: 1440, height: 900 });
+      for (const look of [null, "evening", "morning", "editorial", "bold"]) {
+        await q(`UPDATE giving_pages SET design=(COALESCE(design,'{}'::jsonb)-'look') || $2::jsonb WHERE id=$1`, [PAGES.campaign, JSON.stringify(look ? { look } : {})]);
+        const r = await read(), name = look || "never chose a look";
+        ok(`§13 ${name}: the video, the words, the question, the match and the days left are under the form`, r.look === (look || "evening") && r.video === 1 && r.under
+          && ["The boathouse, end to end", "Forty oars arrived in May.", "Can I visit?", "Gifts are being doubled", "Fenn Family Fund is doubling every gift up to $5,000.", "of the match is left.", "weeks left."].every(w => r.text.includes(w)), r);
+        ok(`§13 ${name}: a screen reader hears the match as a heading, and which fund each Give is for`, await live.getByRole("heading", { name: "Gifts are being doubled" }).count() === 1 && await live.getByRole("link", { name: "Give to Lending boats" }).count() === 1);   // FIX-298
+        ok(`§13 ${name}: the story is there once`, r.story === 1, r.story);
+        ok(`§13 ${name}: a fund with no public name is nowhere, and the other's Give link names it`, !/Zzprivate|GL 4410/.test(r.whole) && r.text.includes("Lending boats") && r.give.join() === `/give/${SLUG}?fund=fund_give3_lend`, r.give);
+      }
+      await q(`UPDATE campaigns SET match_cents=1000 WHERE id='camp_give3' AND org_id=$1`, [ORG]);
+      const met = await read();
+      ok("§13 a match gifts have used up says so, and never that a gift is doubled", /The match has been met/.test(met.text) && /have reached the \$10 Fenn Family Fund promised to match\. Your gift still counts\./.test(met.text) && !/doubl/i.test(met.whole), met.text);
+      await q(`UPDATE campaigns SET match_cents=500000, end_date=$2::date WHERE id='camp_give3' AND org_id=$1`, [ORG, civilPlusDays(-1)]);
+      const over = await read();
+      ok("§13 once the campaign is over the page says nothing of a match or the days left, and keeps the rest", !/doubl|match|days left|has closed/i.test(over.text) && over.text.includes("Forty oars arrived in May."), over.text);
+      ok("§13 and the server sends no sentence that a gift is doubled", !/doubl(ed|ing)/i.test(JSON.stringify((await pub("campaign-page")).body.givingPage.page.filter(w => w.type !== "matchchallenge" || (w.match && w.match.sentence)))), null);
+      // Nothing left to show: no empty band.
+      await setBlocks(PAGES.campaign, [{ type: "matchchallenge" }, { type: "countdown" }, { type: "funds", fundIds: ["fund_give3_priv"] }]);
+      const none = await live.goto(`${APP}/give/${SLUG}/campaign-page`, { waitUntil: "networkidle" }).then(() => live.evaluate(() => ({ band: !!document.querySelector('[data-testid="look-blocks"]'), form: !!document.querySelector("#look-give-form"), words: /No funds selected/.test(document.body.innerText) })));
+      ok("§13 with nothing to show there is no band and no empty card", none.form && !none.band && !none.words, none);
+      // A block saved damaged (put straight in the page; today's save refuses each) is left out by itself. The form stays.
+      const [saved] = await q(`SELECT published FROM giving_pages WHERE id=$1`, [PAGES.campaign]);
+      const bad = [{ id: "x1", type: "richtext", blocks: [null, { type: "p", text: "Hidden words" }] }, { id: "x2", type: "richtext", blocks: [{ type: "ul", items: [{ text: "a" }] }] },
+        { id: "x3", type: "faq", items: [{ q: { a: 1 }, a: "b" }] }, { id: "x4", type: "quote", text: { a: 1 } }];
+      const putRaw = w => q(`UPDATE giving_pages SET published=$2::jsonb WHERE id=$1`, [PAGES.campaign, JSON.stringify(w)]);
+      await putRaw([...bad, { id: "x5", type: "faq", items: [{ q: "Still here?", a: "Yes." }] }]);
+      const hurt = await read().catch(e => ({ text: "", whole: String(e.message).slice(0, 80) }));
+      ok("§13 a damaged block is left out by itself: the form and the block after it are there", hurt.under && hurt.text.includes("Still here?"), hurt);
+      await putRaw([{ id: "x6", type: "sparkle" }, { id: "x7", type: "columns" }]);
+      const odd = await read().catch(e => ({ whole: String(e.message).slice(0, 80) }));
+      ok("§13 a kind of block this page doesn't know draws no empty band", odd.look && odd.text === "" && await live.evaluate(() => !document.querySelector('[data-testid="look-blocks"]')), odd);
+      await putRaw(saved.published);
+      // The editor lists the blocks where they are drawn, says why donors don't see one, and offers more on a look.
+      await page.goto(`${APP}/portal-editor?page=${PAGES.campaign}`, { waitUntil: "domcontentloaded", timeout: 60000 });
+      await page.waitForSelector(PREV_DESK + ' [data-testid="editor-block"]', { timeout: 20000 }).catch(() => {});
+      const ed = await page.evaluate(() => ({ layers: [...document.querySelectorAll('[data-testid="page-layers"] [aria-level="1"]')].map(n => n.dataset.layerId.replace(/^w:.*/, "block")).join(),
+        notes: [...document.querySelectorAll('[data-testid="look-blocks"] [data-editor-node]:empty')].map(n => n.dataset.note) }));
+      ok("§13 the editor's Layers lists the blocks right after the form", /ask,(story,)?block,block,block,/.test(ed.layers), ed.layers);
+      ok("§13 and the page in the editor says why donors don't see each", ed.notes.length === 3 && ed.notes.filter(x => /^This campaign ended .+, so donors don't see this block\.$/.test(x)).length === 2 && ed.notes.includes("None of these funds has a name donors see, so donors don't see this block."), ed.notes);
+      await q(`UPDATE campaigns SET match_cents=NULL, match_sponsor=NULL, match_started_at=NULL, end_date=$2::date WHERE id='camp_give3' AND org_id=$1`, [ORG, civilPlusDays(20)]);
+      await q(`UPDATE giving_pages SET design=$2::jsonb WHERE id=$1`, [PAGES.campaign, JSON.stringify(was.design)]);
+      for (const id of [PAGES.campaign, PAGES.story]) await noBlocks(id);
     }
 
     // ── §7 · POLISH-3: the org's Donation form is the page, header image and all ──
@@ -676,6 +750,24 @@ async function reset() {
         ok(`§10 the editor's preview: the box starts ${word}`, await eb.count() === 1 && (await eb.isChecked()) === start);
         await ed.close();
       }
+
+      // FIX-298 · an event page's Give button can be read, in every look and with the org's own button color, a hard one
+      // included. A plain link's color won over the button's, so its words were drawn in the page's ink on the button.
+      // Red on main at f6e7b04; planted: take `.lk a.lk-pill` back out of server/public/lookHtml.js.
+      await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name)
+               VALUES ('ev_give3',$1,'Lantern Night','gala',CURRENT_DATE + 30,'upcoming','give3-lantern-night','system:test','Test')`, [ORG]);
+      const PT = await import("../shared/pageTheme.js");
+      for (const own of [null, "#0D5C3A", "#FFFF00"]) {
+        await q(`UPDATE portal_settings SET button_color=$2 WHERE org_id=$1`, [ORG, own]);
+        for (const k of ["evening", "morning", "editorial", "bold"]) {
+          await q(`UPDATE events SET look=$2 WHERE id=$1`, ["ev_give3", k]);
+          const p = await ctx.newPage(); await p.goto(`${BASE}/e/give3-lantern-night`, { waitUntil: "domcontentloaded" });
+          const c = await p.evaluate(() => { const e = document.querySelector(".lk-nav a.lk-pill"); if (!e) return null; const s = getComputedStyle(e); return [s.color, s.backgroundColor].map(v => "#" + v.match(/\d+/g).slice(0, 3).map(n => (+n).toString(16).padStart(2, "0")).join("")); });
+          ok(`§10 an event page in ${k}, ${own ? "button " + own : "the look's own colors"}: Give reads at 4.5 to 1 or better`, !!c && PT.contrastRatio(c[0], c[1]) >= 4.5, c && [c, PT.contrastRatio(c[0], c[1])]);
+          await p.close();
+        }
+      }
+      await q(`UPDATE portal_settings SET button_color=NULL WHERE org_id=$1`, [ORG]);
       await browser.close();
     }
   }

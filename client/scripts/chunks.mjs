@@ -11,7 +11,7 @@ const GROUPS = {
     // What shared.jsx itself imports and Rollup kept beside it before there were groups.
     "client/src/lib/taskDue.js", "shared/driftWords.js", "shared/phone.js", "client/src/lib/pickerFocus.js", "client/src/lib/useModalGuard.js",
     "client/src/lib/rowOpen.js", "client/src/lib/ago.js", "client/src/lib/pages.js", "client/src/lib/latestSearch.js", "client/src/lib/liveRead.js",
-    "client/src/lib/people.js"],
+    "client/src/lib/people.js", "client/src/lib/stayIn.jsx"],   // FIX-298: shared.jsx's windows keep the cursor with it
   amountBox: ["client/src/components/inputs/AmountInput.jsx", "client/src/lib/amountInput.js"],
   figure: ["client/src/components/Figure.jsx", "client/src/components/HelpLine.jsx",   // FIX-102: Home's five and Donors' Team, which both draw figures
     "client/src/components/RecordLink.jsx"],   // every staff page loads it with them
@@ -21,6 +21,10 @@ const GROUPS = {
   pictures: ["client/src/components/Uploader.jsx", "client/src/components/PhotoField.jsx", "client/src/components/MediaPicker.jsx",
     "client/src/lib/imageResize.js"],   // only the first two read it
   publicLook: ["client/src/pages/publicTheme.js", "client/src/lib/publicFonts.js", "client/src/lib/givePrefetch.js"],   // every page a donor sees, and the page editor that previews it
+  pageBlocks: ["client/src/components/PortalWidgets.jsx", "client/src/pages/looks/LookBlocks.jsx", "shared/pageBlockKinds.js",
+    "client/src/components/PortalBanner.jsx"],   // FIX-299: the renderer and the pictures it always reads, and the band every look draws with it
+  looksDraw: ["client/src/pages/looks/looksCss.js", "client/src/pages/looks/lookBits.jsx"],   // FIX-299: every page in a look loads both
+  pageTheme: ["shared/pageTheme.js", "client/src/lib/pageVars.js"],   // FIX-299: the second is the first as CSS (0.4 KB)
   givingPages: ["client/src/lib/pagePublish.js", "client/src/lib/storyBlocks.js", "client/src/lib/onlyChanged.js"],   // FIX-165: the page editor loads all three; Fundraising the first two, Settings the last (0.5 KB more for each)
 };
 const ROOT = new URL("../../", import.meta.url).pathname;

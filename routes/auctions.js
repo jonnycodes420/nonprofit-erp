@@ -9,6 +9,8 @@
 //   PUT    /auction-items/:id                edit an item
 //   DELETE /auction-items/:id                remove an item nobody has bid on
 //   POST   /auction-items/:id/in-kind        record the donated item as an in-kind gift (once)
+//   POST   /auction-items/:id/paid           a check or cash, or "Yes, that's this payment" (auctionPaid.js)
+//   POST   /auction-items/:id/unmatch        the Undo of that Yes
 //   POST   /auctions/:id/closing-note        prepare "bidding closes soon" drafts, one per bidder
 //   POST   /auctions/:id/winner-emails       prepare the winners' drafts, with their pay links
 //
@@ -37,6 +39,7 @@
 
 const express = require("express");
 const AC = require("../server/events/auctionCore");
+const AP = require("../server/events/auctionPaid");   // FIX-231: whether a won item is paid, said once
 const PIC = require("../server/shared/pictures");
 const figureSources = require("../server/figures");
 const orgTime = require("../shared/numbers/orgTime");
@@ -69,6 +72,7 @@ const MESSAGES = {
   link_bad: ["err", "That sign-in link has expired or was already used. Ask for a new one below."],
   signed_in: ["ok", "You are signed in on this device. Your bids and your bidder number are the same as on your other one."],
   paid_already: ["ok", "This item has already been paid for."],
+  pay_clearing: ["ok", "Your bank payment for this item is on its way. It can take a few days to clear, so there is nothing more to do."],
   pay_in_progress: ["err", "A payment for this item is already going through. If it does not show as paid in a few minutes, ask the organization."],
   pay_try_again: ["err", "We could not check on an earlier payment for this item. Try again in a minute."],
   pay_open_elsewhere: ["err", "A payment page for this item was just opened somewhere else. Finish it there, or try again in a minute."],   // FIX-205
@@ -80,9 +84,10 @@ function mount(ctx) {
 const {
   actor, brandEmailHeaderHtml, checkWriteAccess, donateLimiter, donorMailDecision, donorSendOpts, publicAppUrl,
   portalLinkEmailLimiter, portalLinkIpLimiter, query, queryTx, recordGift, requireAuth, resend, resolveOrgBrandTheme,
-  run, runTx, storeAuctionPhoto, uuid, withTransaction, wrap, processAuctionUnpaid, requireAdmin, processUnansweredMail,
+  run, runTx, storeAuctionPhoto, stripe, uuid, withTransaction, wrap, processAuctionUnpaid, requireAdmin, processUnansweredMail,
 } = ctx;
 const app = routers.r0;
+require("../server/events/auctionCardPage").rules(stripe);   // FIX-231: what taking a winner off, or putting one back, asks first
 
 // WIRE-1: the ops/test door onto the won-but-unpaid sweep, this org only (the
 // /memberships/run-sweep shape). The hourly tick runs it for every org.
@@ -314,11 +319,14 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
   if (!a) return res.status(404).json({ error: "Not found" });
   const tz = await tzOf(orgId);
   const itemRows = await AC.itemStates(query, orgId, a.id);   // FIX-82: read once, for the items and for whether the auction is closed
+  const maybe = await AP.fits(orgId, a, itemRows, tz);   // FIX-231: gifts on file that could be a winner's payment
+  const also = await AP.alsoOnFile(orgId, a, itemRows, tz);   // …and another gift for an item that is paid
+  const receipts = await require("../server/core/itemPaid").overstated(orgId, itemRows.map(st => st.paid_gift_id).filter(Boolean));
   const items = itemRows.map(st => {
     const winner = st.closed && st.bid_id ? {
-      bidderId: st.bidder_id, name: st.bidder_name, email: st.bidder_email, bidderNumber: st.bidder_number,
+      bidderId: st.bidder_id, bidId: st.bid_id, name: st.bidder_name, email: st.bidder_email, bidderNumber: st.bidder_number,
       donorId: st.bidder_donor_id, amount: Number(st.high_amount),
-      payUrl: `${publicAppUrl()}/auction/pay/${AC.payToken(st.id, st.bid_id)}`,
+      payUrl: st.card_closed ? null : `${publicAppUrl()}/auction/pay/${AC.payToken(st.id, st.bid_id)}`,
     } : null;
     return {
       id: st.id, title: st.title, description: st.description, category: st.category, photos: PIC.readPhotos(st.photos),
@@ -331,6 +339,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
       retired: !!st.retired_at, unassigned: !!st.unassigned_at && !st.bid_id,   // FIX-41
       closedWords: AC.closedWords(st),   // HONEST-8 item 6: a closed item's words read its bids
       inKindGiftId: st.in_kind_gift_id, paidGiftId: st.paid_gift_id, paidAt: st.paid_at,
+      cardArriving: !!st.card_arriving, maybePaid: maybe.get(st.id) || [], alsoOnFile: also.get(st.id) || [], wrongReceipt: receipts.get(st.paid_gift_id) || null,   // FIX-231
       deductibleOfWin: winner ? AC.dollars(AC.deductibleCents(AC.cents(st.high_amount), AC.cents(st.fmv))) : null,
     };
   });
@@ -338,11 +347,11 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
     `SELECT bd.id, ${require("../shared/numbers/giftPerson").BIDDER("name")} AS name, ${require("../shared/numbers/giftPerson").BIDDER("email")} AS email, ${require("../shared/numbers/giftPerson").BIDDER("phone")} AS phone, bd.bidder_number, ${require("../shared/numbers/giftPerson").BIDDER("donor_id")} AS donor_id, bd.created_at,
             (SELECT COUNT(*)::int FROM auction_bids b WHERE b.bidder_id=bd.id AND b.org_id=bd.org_id) AS bids
        FROM auction_bidders bd WHERE bd.org_id=? AND bd.auction_id=? ORDER BY bd.bidder_number`, [orgId, a.id]);
-  const drafts = await query(
-    `SELECT m.id, m.donor_id, d.name AS donor_name, m.subject, m.body, m.status, m.sent_at, m.milestone_key
+  const drafts = await require("../server/core/draftText").readDrafts(orgId, await query(   // FIX-279: as they go out
+    `SELECT m.id, m.donor_id, d.name AS donor_name, m.subject, m.body, m.status, m.sent_at, m.milestone_key, m.source, m.template_id, m.reviewed_at, m.words_rule
        FROM milestone_drafts m LEFT JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
       WHERE m.org_id=? AND d.erased_at IS NULL AND m.milestone_key IN (?, ?) AND m.status NOT IN ${GONE_DRAFT}
-      ORDER BY m.created_at DESC`, [orgId, `auction-closing:${a.id}`, `auction-winner:${a.id}`]);
+      ORDER BY m.created_at DESC`, [orgId, `auction-closing:${a.id}`, `auction-winner:${a.id}`]));
   for (const it of items) {
     if (it.winner && !it.paidGiftId) it.winner.mailBlocked = await winnerMailBlock(orgId, it.winner.email);
   }
@@ -357,7 +366,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
   const [org] = await query(`SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
   res.json({
     refundFlags,
-    refundSentence: "A second payment arrived for an item that was already paid for. Steward recorded no gift for it. Refund this in Stripe; Steward does not refund on its own.",
+    refundSentence: "A payment arrived for an item that was already paid for, or whose winner had changed. Steward recorded no gift for it. Refund this in Stripe; Steward does not refund on its own.",
     auction: { ...a, opensLocal: localOf(a.opens_at, tz), closesLocal: localOf(a.closes_at, tz),
                opensWords: whenWords(a.opens_at, tz), closesWords: whenWords(a.closes_at, tz),
                closed: AC.auctionClosed(a, itemRows), notOpen: new Date(a.opens_at) > new Date(),   // FIX-82 item 4
@@ -447,7 +456,7 @@ app.post("/auction-items/:id/winner", requireAuth, checkWriteAccess, wrap(async 
   const orgId = req.user.orgId;
   const item = await loadItem(orgId, req.params.id);
   if (!item) return res.status(404).json({ error: "Not found" });
-  if (item.paid_at || item.paid_gift_id) return res.status(409).json({ error: "This item is already paid for, so its winner stays as it is." });
+  if (await AP.itemPaid(query, orgId, item.id)) return res.status(409).json({ error: "This item is already paid for, so its winner stays as it is." });
   const [d] = await query(`SELECT id, name, email, phone FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [String(req.body?.donorId || ""), orgId]);
   if (!d) return res.status(404).json({ error: "That person is not one of yours." });
   const email = String(d.email || "").trim().toLowerCase();
@@ -482,6 +491,23 @@ app.post("/auction-items/:id/winner", requireAuth, checkWriteAccess, wrap(async 
   });
   if (req.audit) req.audit.entity("winner", item.id, `Winner: ${item.title}`);
   res.json({ ok: true, sentence: `${d.name} won ${item.title} at ${AC.fmtMoney(amount)}.` });
+}));
+
+// FIX-231 · A CHECK OR CASH, FOR THE WINNING BID. Everything it does and refuses is auctionPaid.js; the amount is never typed.
+app.post("/auction-items/:id/paid", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const b = req.body || {};
+  const r = await AP.record({ recordGift, stripe }, { orgId: req.user.orgId, itemId: req.params.id, who: actor(req), bidId: b.bidId ? String(b.bidId) : null, method: String(b.method || ""), checkNumber: cleanText(b.checkNumber, 24) || null,
+    date: String(b.date || ""), giftId: b.giftId ? String(b.giftId) : null, notThese: Array.isArray(b.notThese) ? b.notThese.map(String) : [] });
+  if (r.refused) return res.status(r.refused.status).json(r.refused.body);
+  if (req.audit) { req.audit.entity("auction item", req.params.id); req.audit.summary(r.sentence); }
+  res.json(r);
+}));
+app.post("/auction-items/:id/unmatch", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  if (!(await loadItem(req.user.orgId, req.params.id))) return res.status(404).json({ error: "Not found" });
+  const r = await AP.unmatch({ orgId: req.user.orgId, itemId: req.params.id, giftId: String((req.body && req.body.giftId) || ""), eventAdded: !!(req.body && req.body.eventAdded), who: actor(req) });
+  if (r.refused) return res.status(r.refused.status).json(r.refused.body);
+  if (req.audit) { req.audit.entity("auction item", req.params.id); req.audit.summary(r.sentence); }
+  res.json(r);
 }));
 
 // TRASH-1 item 3: through the one remove (removal.js, kind "auction_item"):
@@ -538,8 +564,8 @@ async function writeDrafts(req, a, key, people, compose) {
   for (const p of people) {
     if (have.has(p.donorId)) continue;
     const { subject, body } = compose(p);
-    await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-               VALUES (?,?,?,?,?,?, 'pending_review', ?, ?, ?)`,
+    await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
+               VALUES (?,?,?,?,?,?, 'pending_review',1, ?, ?, ?)`,
       [newId("md"), orgId, p.donorId, key, subject, body, key.split(":")[0], who.id, who.name]);
     made++;
   }
@@ -573,7 +599,14 @@ app.post("/auctions/:id/winner-emails", requireAuth, checkWriteAccess, wrap(asyn
   const a = await loadAuction(orgId, req.params.id);
   if (!a) return res.status(404).json({ error: "Not found" });
   const states = await AC.itemStates(query, orgId, a.id);
-  const won = states.filter(s => s.closed && s.bid_id && !s.paid_gift_id);
+  const unpaid = states.filter(AP.unpaidWinner);
+  // FIX-231: somebody whose gift on file may be the payment is asked for nothing until that is answered. `notThese`: answered No.
+  const said = new Set(Array.isArray(req.body?.notThese) ? req.body.notThese.map(String) : []);
+  const fit = await AP.fits(orgId, a, states, await tzOf(orgId));
+  const waits = new Set(unpaid.filter(s => (fit.get(s.id) || []).some(g => !said.has(g.id))).map(s => s.bidder_donor_id));
+  const won = unpaid.filter(s => !waits.has(s.bidder_donor_id) && !s.card_closed);
+  const mayHavePaid = waits.size, maySentence = !mayHavePaid ? null : `${mayHavePaid} ${mayHavePaid === 1 ? "winner" : "winners"} may have paid already. Answer the question beside their name first.`;
+  if (!won.length && mayHavePaid) return res.json({ made: 0, winners: 0, unreachable: 0, mayHavePaid, maySentence });
   if (!won.length) return res.status(409).json({ error: "There is nobody to write to yet: no closed item has an unpaid winner." });
   const [org] = await query(`SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
   if (!(org && org.stripe_connected && org.stripe_account_id)) {
@@ -590,7 +623,7 @@ app.post("/auctions/:id/winner-emails", requireAuth, checkWriteAccess, wrap(asyn
     byPerson.get(k).items.push(s);
   }
   const made = await writeDrafts(req, a, `auction-winner:${a.id}`, [...byPerson.values()], p => winnerNote(a, p, orgName));
-  res.json({ made, winners: byPerson.size, unreachable });
+  res.json({ made, winners: byPerson.size, unreachable, mayHavePaid, maySentence });
 }));
 
 // The winner's note, in one place: the drafts above and the preview below
@@ -653,13 +686,13 @@ app.get("/auction/pay/:token", donateLimiter, wrap(async (req, res) => {
   const amountC = AC.cents(item.high_amount), fmvC = AC.cents(item.fmv) || 0;
   const dedC = AC.deductibleCents(amountC, fmvC);
   const [org] = await query(`SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
-  const canPay = !!(org && org.stripe_connected && org.stripe_account_id);
+  const canPay = !!(org && org.stripe_connected && org.stripe_account_id) && !item.card_closed;   // FIX-231: closed once a card has paid
   const problem = MESSAGES[String(req.query.m || "")];
   const photo = PIC.readPhotos(item.photos)[0];
   let body;
   if (item.paid_gift_id) {
-    body = `<div class="card"><h1>Paid. Thank you.</h1><div class="ok">${esc(item.title)}, ${esc(fmt(amountC))}. Your receipt is on its way by email.</div></div>`;
-  } else if (req.query.paid === "1") {
+    body = `<div class="card"><h1>Paid. Thank you.</h1><div class="ok">${esc(item.title)}, ${esc(fmt(amountC))}.${item.paid_by_card ? " Your receipt is on its way by email." : ""}</div></div>`;
+  } else if (req.query.paid === "1" || item.card_arriving) {
     body = `<div class="card"><h1>Thank you. Your payment went through.</h1><p class="muted">We are recording it now. If this page does not say so within a minute, your email receipt is your proof of payment and ${esc(brand.displayName || "the organization")} has the record.</p></div>`;
   } else {
     body = `
@@ -739,7 +772,7 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
       <h2>Register to bid</h2>
       <p class="small">Your name, email and phone, so ${esc(brand.displayName || "the organization")} can reach you if you win. Nothing is charged until you win and choose to pay.</p>
       <form method="post" action="${self}/register">
-        <input class="hp" name="website" tabindex="-1" autocomplete="off">
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <label>Your name<input name="name" required autocomplete="name"></label>
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
         <label>Phone<input name="phone" type="tel" required autocomplete="tel"></label>
@@ -914,7 +947,7 @@ app.post("/auction/:slug/signin-link", express.urlencoded({ extended: false }), 
         <p><a href="${e(url)}" style="display:inline-block;background:#0D5C3A;color:#FFFFFF;padding:12px 20px;border-radius:6px;text-decoration:none">Sign in to bid</a></p>
         <p style="font-size:14px">If you did not ask for this, nothing has happened and you can ignore it. ${e(orgName)} never asks for a password.</p>
       </div>`,
-      text: `Hello ${firstName(b.name)},\n\nHere is your sign-in link for ${a.title}. It works once, for the next fifteen minutes.\n\n${url}\n\nIf you did not ask for this, nothing has happened and you can ignore it.`,
+      text: `Hello ${firstName(b.name)},\n\nHere is your sign-in link for ${a.title}, from ${orgName}. It works once, for the next fifteen minutes.\n\n${url}\n\nIf you did not ask for this, nothing has happened and you can ignore it.`,
     });
     if (out && out.error) console.error("[auction] sign-in link refused by the provider:", out.error.message);
   })().catch(err => console.error("[auction] sign-in link failed:", err.message));

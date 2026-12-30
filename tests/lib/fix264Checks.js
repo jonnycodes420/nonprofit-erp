@@ -60,6 +60,16 @@ module.exports = async function fix264({ api, q, ok, run: RUN }) {
   const TABLES = (await q(`SELECT c.table_name AS t FROM information_schema.columns c JOIN information_schema.tables x ON x.table_schema=c.table_schema AND x.table_name=c.table_name AND x.table_type='BASE TABLE'
                             WHERE c.table_schema='public' AND c.column_name='org_id' ORDER BY 1`)).map(r => r.t);
   const census = async O => new Map((await q(TABLES.map(t => `SELECT '${t}' AS t, COUNT(*)::int AS n FROM "${t}" WHERE org_id='${O}'`).join(" UNION ALL "))).map(r => [r.t, r.n]));
+  // Before: once the setup's own audit rows and background work are done. After: every table at once, but a request's audit
+  // row is saved after its answer, so that count alone waits for the row it is owed (at most 15 s) and until none has come for 0.7 s.
+  const audits = async (O, owed) => {
+    const read = async () => (await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1`, [O]))[0].n;
+    let n = await read(), quiet = 0;
+    for (let i = 0; i < 150 && (n < owed || quiet < 7); i++) { await new Promise(r => setTimeout(r, 100)); const now = await read(); quiet = now === n ? quiet + 1 : 0; n = now; }
+    return n;
+  };
+  const before = async O => { await audits(O, 0); await require("./drainQueue").drainQueue(q, { orgId: O, scores: true }); return census(O); };
+  const after1 = async (O, was) => { const all = await census(O); return all.set("fin_audit_log", await audits(O, was.get("fin_audit_log") + 1)); };
   const grew = (a, b) => [...b].filter(([t, n]) => n !== a.get(t)).map(([t, n]) => `${t} ${n - a.get(t) > 0 ? "+" : ""}${n - a.get(t)}`).sort().join(", ");
 
   // ── There and back: every column ────────────────────────────────────────
@@ -75,15 +85,15 @@ module.exports = async function fix264({ api, q, ok, run: RUN }) {
     ["split with only one of the two", { Meals: 60, Choir: 40 }, "Garden", "Choir", "Garden 40, Meals 60"],
     ["$10 refunded before", { Garden: 40, Choir: 60 }, "Garden", "Choir", "Garden 90", 10],
   ]) {
-    const k = await org(), g = await k.gift(parts);
+    const k = await org(), g = await k.gift(parts), counts = what === "the larger part kept";
     if (refund) await api("POST", `/gifts/${g}/refund`, k.t, { amount: refund, date: "2026-12-21", reason: "asked" });
-    const start = await k.rows(), was = await k.funds(), n0 = await census(k.O);
-    const m = await k.merge(keep, gone), now = await k.funds(), n1 = await census(k.O);
-    const u = m.status === 200 ? await k.undo(m) : {}, n2 = await census(k.O), same = (await k.rows()) === start;
+    const start = await k.rows(), was = await k.funds(), n0 = counts && await before(k.O);
+    const m = await k.merge(keep, gone), now = await k.funds(), n1 = counts && await after1(k.O, n0), n1b = counts && await before(k.O);
+    const u = m.status === 200 ? await k.undo(m) : {}, n2 = counts && await after1(k.O, n1b), same = (await k.rows()) === start;
     ok(`§5 a split gift, ${what}: merged to ${after}, and Undo restores every column`, m.status === 200 && now === after && u.status === 200 && same && (await k.funds()) === was,
       { merge: [m.status, m.body], now, undo: u.body, same });
-    if (what === "the larger part kept") ok("§5 …the merge and its Undo each write one audit row, and nothing else anywhere: nobody is emailed and nothing is queued",
-      grew(n0, n1) === "fin_audit_log +1, fund_merges +1, gift_fund_lines -2" && grew(n1, n2) === "fin_audit_log +1, gift_fund_lines +2", { merge: grew(n0, n1), undo: grew(n1, n2) });
+    if (counts) ok("§5 …the merge and its Undo each write one audit row, and nothing else anywhere: nobody is emailed and nothing is queued",
+      grew(n0, n1) === "fin_audit_log +1, fund_merges +1, gift_fund_lines -2" && grew(n1b, n2) === "fin_audit_log +1, gift_fund_lines +2", { merge: grew(n0, n1), undo: grew(n1b, n2) });
   }
   ok("§5 another organization's split gift, on funds with the same names, is untouched", (await other.rows()) === theirs);
 

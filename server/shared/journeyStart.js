@@ -533,6 +533,7 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
     if (changes) {
       await run("UPDATE cultivation_plan_steps SET status='pending', thread_id=NULL WHERE id=? AND status='open'", [holder.step.id]);
       await run("UPDATE cultivation_plan_steps SET status='open', thread_id=?, label=? WHERE id=? AND status='pending'", [holder.step.thread_id, step.label, step.id]);
+      await thanksOf(orgId, holder.step, false);
       await journeyStepOpened(orgId, donorId, plan, step);
       return plan.id;
     }
@@ -564,11 +565,14 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
 // Calendar (calendar.js reads the step and the thread as one item), and the
 // person's timeline, one line per step, here. Its template draft, if any, is
 // written for review.
+// FIX-285: when it is the thank-you of the gift that started the journey, it takes the place of that gift's task, and gives it back when it waits again.
+const thanksOf = async (orgId, step, open) => require("../thanks/contactStep").isThank(step) && require("../thanks/contactStep").journeyThanks(orgId, step.id, { open }).catch(e => console.error("[journey] thank-you:", e.message));
 async function journeyStepOpened(orgId, donorId, plan, step) {
   await TL.timelineLine({ orgId, donorId, actorId: JOURNEY_ACTOR.id, actorName: JOURNEY_ACTOR.name,
     note: `Journey step: ${step.label}, due ${step.due_date} (${plan.template_name}).`,
     key: `journey-step:${step.id}`, metadata: { via: "journey_step", step_id: step.id, plan_id: plan.id } });
   // AUTO-1: a step whose switch is on is scheduled to send itself instead.
+  await thanksOf(orgId, step, true);
   const auto = await scheduleAutoSend(orgId, donorId, plan, step).catch(e => { console.error("[journey] auto-send schedule:", e.message); return false; });
   if (!auto) await journeyTemplateDraft(orgId, donorId, step).catch(e => console.error("[journey] template draft:", e.message));
 }
@@ -592,11 +596,11 @@ async function journeyTemplateDraft(orgId, donorId, step) {
   const key = `journey-step:${step.id}`;
   const id = newId("md");
   await run(
-    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,template_id,created_by,created_by_name)
-     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','journey',?::text,?::text,?::text
+    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,template_id,words_rule,created_by,created_by_name)
+     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','journey',?::text,?::int,?::text,?::text
       WHERE NOT EXISTS (SELECT 1 FROM milestone_drafts WHERE org_id=?::text AND milestone_key=?::text)
      ON CONFLICT DO NOTHING`,   // RACE-1: milestone_drafts_journey_step_once (server/db/race1Indexes.js)
-    [id, orgId, donorId, key, words.subject || step.label || t.name, words.body, t.id,
+    [id, orgId, donorId, key, words.subject || step.label || t.name, words.body, t.id, require("../../shared/numbers/draftRender").WORDS_RULE,
      JOURNEY_ACTOR.id, JOURNEY_ACTOR.name, orgId, key]);
   // SENDS-3 item 6: a step undone and opened again gets back the draft its undo archived.
   await run(`UPDATE milestone_drafts SET status='pending_review', archived_at=NULL, archived_by=NULL, archived_by_name=NULL

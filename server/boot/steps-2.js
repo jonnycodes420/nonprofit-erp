@@ -332,7 +332,7 @@ OUTBOX.configure({ query, queueThankYouDraft, enrollInSequences, maybeStartJourn
   afterChangeNow: AFTER.afterChangeNow, orgToday, orgTz });   // INPUT-1: giftDay.js reads the org's day
 // SPLIT-2 end
 // SPLIT-2 server.js piece 197
-for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "receipts/mergedGifts", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys", "outreach/handlers/giftWebhooks",
+for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "receipts/mergedGifts", "events/auctionMerge", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys", "outreach/handlers/giftWebhooks",
                  "give/handlers/giftStarts", "donors/handlers/afterChange", "donors/handlers/scores", "insights/store",
                  "reports/storedRefresh"]) require(`../${h}`);   // SPEED-4: the stored reports, at once after a change
 // SPLIT-2 end
@@ -359,6 +359,9 @@ require("../jobs/jobQueue").handle("orgSummaryRefresh", (payload) => ORG_SUMMARY
 require("../jobs/jobQueue").define("refreshStoredDrift", { everyMs: 15 * 60 * 1000, firstMs: 10 * 60 * 1000, long: true, run: () => refreshStoredDrift() });   // SCALE-4: long
 // FIX-199: a change to a monthly gift whose answer never came, and a pause whose day has come.
 require("../jobs/jobQueue").define("settlePlanChanges", { everyMs: 2 * 60 * 1000, firstMs: 90 * 1000, run: () => require("../give/planChanges").settleDue() });
+// FIX-111: messages from companies people connected themselves: read as they come (sourceMessages), and swept for one left behind.
+require("../connections/custom/drain").configure(require("./share").ctx);
+require("../jobs/jobQueue").define("sweepSourceMessages", { everyMs: 15 * 60 * 1000, firstMs: 3 * 60 * 1000, run: () => require("../connections/custom/drain").sweep() });
 // FIX-140: one org, as soon as the nightly gift-summary check has written its rows again (server/money/giftSummary.js check).
 require("../jobs/jobQueue").handle("refreshOrgDrift", (payload) => refreshStoredDrift({ orgId: payload.orgId }), { long: true });
 // SPLIT-2 end
@@ -378,8 +381,8 @@ require("../jobs/jobQueue").define("atlasQuestionsExpire", { everyMs: 24 * 60 * 
 // FIX-33, and LIVE-1: a meeting synced from the calendar is a change to the
 // people in it, so it runs the after-change step (which schedules the scores).
 // SCORES-1: a change that names nobody waits for the six-hour pass.
-require("../donors/meetingEffects").onChange = (orgId, ids) => {
-  if (ids && ids.length) AFTER.afterChangeSoon(orgId, ids, { door: "mail_calendar_sync", recalc: false });
+require("../donors/meetingEffects").onChange = (orgId, ids, { starts = false } = {}) => {
+  if (ids && ids.length) AFTER.afterChangeSoon(orgId, ids, { door: "mail_calendar_sync", recalc: false, starts });
 };
 // SPLIT-2 end
 // SPLIT-2 server.js piece 208
@@ -782,7 +785,7 @@ app.get("/legal/dpa.pdf", wrap(async (req, res) => {
   const preview = !dpaPublished() && (await dpaViewer(req));
   if (!dpaPublished() && !preview) return res.status(404).json({ error: "The data processing agreement is not published yet." });
   const D = await import("../../shared/dpa.js");
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 56, size: "LETTER" });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="steward-data-processing-agreement.pdf"`);

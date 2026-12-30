@@ -125,6 +125,12 @@ async function markReady(id, facts = {}) {
   await query(`UPDATE events_outbox SET payload = payload || ?::jsonb, ready = TRUE WHERE id = ?`, [JSON.stringify(facts), id]);
 }
 
+// FIX-255: the same for every gift of a bank slip, in one statement. list: [{ id, facts }].
+async function markAllReady(list) {
+  if (list.length) await query(`UPDATE events_outbox e SET payload = e.payload || v.facts::jsonb, ready = TRUE FROM unnest(?::text[], ?::text[]) AS v(id, facts) WHERE e.id = v.id`,
+    [list.map(x => x.id), list.map(x => JSON.stringify(x.facts || {}))]);
+}
+
 // Move events onto the queue. `ids` relays those (a door's own, ready or not);
 // without it, every ready event and every one left not ready past STALE_MS.
 async function relay(ids = null) {
@@ -201,6 +207,23 @@ async function pending(orgId, donorIds = null) {
         OR EXISTS (SELECT 1 FROM job_queue j WHERE j.key = 'scores:' || ? AND j.status IN ('waiting','running')) AS updating`,
     ids ? [orgId, ids, orgId] : [orgId, orgId]);
   return !!(r && r.updating);
+}
+
+// FIX-265 · WHOSE CHANGE HAS ITS AFTER-CHANGE STEP STILL TO RUN, for the hourly look at groups (server/groups/groups.js), which
+// leaves them to it. `waiting`: not relayed yet, or its job waiting or running (a try that failed waits for its next one).
+// `quiet`: the step was given up on, and it was one that starts no journey (a file, an Undo). A gift starts one unless it came
+// from a file or is an old one, as the step's own handler decides (server/donors/handlers/afterChange.js).
+async function stillToRun(orgId) {
+  const rows = await query(
+    `SELECT e.donor_ids, j.status, (CASE WHEN e.type = 'gift.recorded' THEN COALESCE(e.payload->>'history','') = 'true' OR COALESCE(e.payload->>'oldHistory','') = 'true' OR COALESCE(e.payload->>'fromImport','') = 'true'
+                                         ELSE COALESCE(e.payload->>'startsJourneys','') <> 'true' END) AS quiet
+       FROM job_queue j JOIN events_outbox e ON e.id = j.round AND e.org_id = j.org_id
+      WHERE j.org_id = ? AND j.name = 'handler:afterChange' AND j.status IN ('waiting','running','dead')
+     UNION ALL
+     SELECT e.donor_ids, 'waiting', false FROM events_outbox e WHERE e.org_id = ? AND e.relayed_at IS NULL AND e.type IN ('gift.recorded','donor.changed')`, [orgId, orgId]);
+  const out = { waiting: new Set(), quiet: new Set() };
+  for (const r of rows) for (const id of r.donor_ids || []) if (r.status !== "dead") out.waiting.add(id); else if (r.quiet) out.quiet.add(id);
+  return out;
 }
 
 // A door a person is waiting on (To confirm shows the thank-you draft in its
@@ -284,5 +307,5 @@ async function stepAhead(orgId, type, name, giftIds) {
   return new Set([...facts.filter(p => (!p.only || p.only.includes(name)) && h.applies(p)).map(p => p.giftId), ...held.map(x => x.gift_id)]);
 }
 
-module.exports = { stepAhead, waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, relay, relaySoon, startSweep, prune, pending,
+module.exports = { stepAhead, waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, markAllReady, relay, relaySoon, startSweep, prune, pending, stillToRun,
   ACTOR, STALE_MS, jobName };

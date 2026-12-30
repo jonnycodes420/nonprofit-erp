@@ -560,6 +560,7 @@ app.post("/donors/merge", requireAuth, checkWriteAccess, wrap(async (req, res) =
   }
   try { await markDonorsForGeocoding(orgId, { donorIds: [primaryId] }); }
   catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
+  await require("../groups/groups").settle(orgId, [primaryId]).catch(e => console.error("[merge] groups:", e.message));   // FIX-265: already so, no journey starts
   require("../dataHealth/mergeGifts").auditMerge(req.audit, out);
   const reassigned = Object.fromEntries(out.moved.map(m => [m.table, m.rows]));
   res.json({ merged: true, primaryId, secondaryId, reassigned, mergeId: out.mergeId });
@@ -597,6 +598,7 @@ const RESTORE_WITH = {
   // A member who joined another household since is left where they are.
   households: async (client, x, recordId, orgId) => {
     if (x && Array.isArray(x.member_ids) && x.member_ids.length) {
+      await require("./donorSummary").lockPeople(client, orgId, x.member_ids);
       await runTx(client, "UPDATE donors SET household_id = ? WHERE id = ANY(?) AND org_id = ? AND household_id IS NULL",
         [recordId, x.member_ids, orgId]);
     }
@@ -678,7 +680,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
     await require("../tasks/meetingCancel").restored(row, who).catch(e => console.error("[restore] meeting:", e.message));
   }
   // FRESH-5: what Undo put back on a person goes through the one after-change step, as its delete did (trash.js).
-  if (row && row.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [row.donor_id], { door: t.table_name === "pledges" ? "pledge" : "logged_touch", recalc: false })
+  if (row && row.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [row.donor_id], { door: t.table_name === "pledges" ? "pledge" : "logged_touch", recalc: false, starts: false })
     .catch(e => console.error(`[restore] after-change (${t.table_name}):`, e.message));
   // The audit row is about the record that came back, not the trash row.
   if (req.audit) {

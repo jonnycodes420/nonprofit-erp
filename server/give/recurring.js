@@ -665,7 +665,8 @@ app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(asy
       return res.status(400).json({ error: "bad_resume_date", message: "Resume date must be in the future." });
     }
   }
-  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId)) : null;   // ORG_TZ_SEAM_OK
+  // FIX-184: said to people (the email, the timeline), so in words from here on.
+  const resumeOn = resumeAt ? (await import("../../shared/displayDate.js")).displayDate(orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId))) : null;   // ORG_TZ_SEAM_OK
   await staffChange(req, res, sub, { action: "pause", resumeAt, from: PLANS.RUNNING, cannot: { error: "not_pausable", message: "Only an active subscription can be paused." },
     data: { resumeOn }, note: r => `Paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` });
 }));
@@ -709,6 +710,13 @@ app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async
 }));
 
 // ── Proposals: the invitation path for anything that can move money ────────
+// FIX-290: may this person be asked? Read when they are picked, before anybody types an amount.
+app.get("/recurring/proposals/check", requireAuth, wrap(async (req, res) => {
+  if (!PROPOSAL_KIND_LABELS[req.query.kind]) return res.status(400).json({ error: "bad_kind" });
+  const refused = await require("./proposalAsk").whenPicked(query, req.user.orgId, req.query);
+  return refused === undefined ? res.status(404).json({ error: "donor_not_found" }) : res.json({ refused });
+}));
+
 app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const { donorId, kind } = req.body || {};
@@ -843,7 +851,7 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
 
 // ── The donor-facing completion pages (public, tokenized, org-branded) ─────
 function proposalPageHtml({ orgName, title, bodyHtml, button = null, formAction = null, token = null }) {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escHtmlWf(title)}, ${escHtmlWf(orgName)}</title></head>
 <body style="margin:0;background:#f0ede6;font-family:Georgia,'Times New Roman',serif;color:#0f1a12;">
   <div style="max-width:520px;margin:48px auto;padding:0 20px;">

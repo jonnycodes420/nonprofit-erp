@@ -411,7 +411,7 @@ export function Prose({ children }) {
 
 // ── Head tags ──────────────────────────────────────────────────────────────
 // Title, description, canonical and the Open Graph / Twitter tags, per route.
-export const SITE_ORIGIN = "https://www.stewardapp.dev";
+export const SITE_ORIGIN = "https://www.stewardgives.com";
 function setMeta(attr, key, value) {
   let el = document.head.querySelector(`meta[${attr}="${key}"]`);
   if (!el) { el = document.createElement("meta"); el.setAttribute(attr, key); document.head.appendChild(el); }
