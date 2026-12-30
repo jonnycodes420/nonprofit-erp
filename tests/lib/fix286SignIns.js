@@ -11,7 +11,7 @@ const A = "org_sec1_a", B = "org_sec1_b", PW = "loadtest1234", KEY = 2860286;
 
 module.exports = async function signIns({ ok, api, q }) {
   const hash = bcrypt.hashSync(PW, 4);
-  const holder = new Client({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+  const holder = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });   // as tests/helpers.js
   await holder.connect();
   const triggers = [["user_sessions", "fix286_new"], ["user_sessions", "fix286_end"], ["support_sessions", "fix286_sup"], ["user_sessions", "fix286_fail"]];
   const untrigger = async () => { for (const [t, n] of triggers) await q(`DROP TRIGGER IF EXISTS ${n} ON ${t}`); };
