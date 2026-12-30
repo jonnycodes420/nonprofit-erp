@@ -329,6 +329,7 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   with the first person. The records are read and held inside the save, so a second click makes nobody. Any later path that adds the
   second person keeps this. **Undo of a name fix leaves alone a record where anything was added or changed since** (`nameFixUndo.js`,
   which reads `MERGE_REFS`); a table Steward fills by itself about everybody goes in its `BY_ITSELF`, with the reason. Couples split before it: `scripts/ops/fix179-split-couples.js`.
+- **A Data health fix is a row in Recent changes for 30 days, and its Undo never writes over a later change** (FIX-291, `server/dataHealth/recentFixes.js`, `pledgeDateUndo.js`): a new kind of fix gets its words there; a pledge and its installments go back together or not at all.
 - **A merge keeps every "do not" either record had, and Undo and Cancel never lose one** (FIX-137, `server/dataHealth/mergeMarks.js`).
   Never wins over Always, with who set it and when. A wrong-number mark stays with its number and a returned letter with its
   address; the other record's bounce comes across only with its email, and the kept record's own bounce stays (FIX-136). A new true-or-false column on `donors` is named there or `clean1-merge` fails. Undo puts both records
