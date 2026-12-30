@@ -766,7 +766,7 @@ function DirectorySearch({ autoFocus, onChanged, btnBg, btnFg }) {
   };
   const mailBody = encodeURIComponent(
     "I use Steward to keep my giving in one place, history, receipts, and recurring gifts.\n\n" +
-    "It looks like your organization isn't on it yet. If you're curious: https://www.stewardapp.dev\n\n" +
+    "It looks like your organization isn't on it yet. If you're curious: https://www.stewardgives.com\n\n" +
     "Thanks for everything you do.");
   return (
     <div>
