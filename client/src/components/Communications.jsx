@@ -671,7 +671,7 @@ function SequencesPanel({ data }) {
                       </div>
                       {/* FLOWS-8 (W-1112-Fundraising-21): a step with no words is not a finished step */}
                       {seq.not_ready && <div data-testid="seq-not-ready" style={{ fontSize: 12.5, color: T.ink, marginTop: 6, lineHeight: 1.5 }}>
-                        <strong>Not ready: no message yet.</strong> {seq.not_ready}</div>}
+                        <strong>{seq.not_ready_why === "unfilled_field" ? "Needs a fix." : "Not ready: no message yet."}</strong> {seq.not_ready}</div>}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexShrink: 0, flexWrap: "wrap" }}>
                       <button onClick={() => viewEnrollments(seq.id)} style={{ ...S.btn("ghost"), fontSize: 11, padding: "5px 10px" }}>
@@ -1412,7 +1412,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       const sv = await saveCampaign(payload, timeOf(form));
       if (!sv) return false;
       const id = sv.id;
-      saved = true;
+      saved = true; if (still(mine)) setForm(f => ({ ...f, ...noteOf(f, sv) }));
       const r = await apiFetch(`/campaigns/${id}/request-approval`, { method: "POST", body: JSON.stringify({ version: sv.version }) })
         .catch(async e => { if (!isElsewhere(e)) throw e; await elsewhere(e, payload, timeOf(form), mine); });
       if (!r) return false;
@@ -1428,6 +1428,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       offerUndo({ message: r.sentence, undoAction: async () => { const x = await apiFetch(`/campaigns/${c.id}/unapprove`, { method: "POST", body: "{}" }); return x; } }, "approval");
     } catch (e) { alert(errorMessage(e)); if (e.error === "audience_changed") { setExpandedId(null); sendingRead.reload(); } }
   };
+
+  // FIX-277: "This didn't go out at its time" is as true as the last save, not as the email was when it opened.
+  const noteOf = (f, sv) => (f.source ? { source: { ...f.source, missedTime: sv.missedTime } } : {});
 
   const saveDraft = async (email) => {
     if (!form.name.trim()) return alert("Campaign name is required.");
@@ -1449,7 +1452,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       if (!sv) return false;
       if (sv.status === "scheduled") { if (still(mine)) setView("list"); return true; }
       // FIX-134: a Schedule that didn't schedule never closes as if it had.
-      if (still(mine)) setForm(f => ({ ...f, status: sv.status }));
+      if (still(mine)) setForm(f => ({ ...f, status: sv.status, ...noteOf(f, sv) }));
       alert(`${still(mine) ? "This email" : payload.name} isn't scheduled. ${sv.status === "awaiting_approval" ? "It is still waiting for approval." : "It was saved as a draft."}`);
       return true;
     } catch (e) { alert(errorMessage(e)); return false; }
@@ -1463,7 +1466,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       try {
         const sv = await saveCampaign(payload, timeOf(form));
         if (!sv || !still(mine)) return;   // she went on to something else: nothing asks her to send this one there
-        id = sv.id; version = sv.version;
+        id = sv.id; version = sv.version; setForm(f => ({ ...f, ...noteOf(f, sv) }));
       } catch (e) { alert(errorMessage(e)); return; }
     }
     setSendResult(null);
@@ -1485,7 +1488,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     const mine = here(), payload = payloadOf(email, form.status === "awaiting_approval" ? form.status : "draft", gone ? {} : timeOf(form));
     const saved = await saveCampaign(payload, timeOf(form));
     if (!saved) return null;
-    if (still(mine)) setForm(f => ({ ...f, status: saved.status || f.status }));
+    if (still(mine)) setForm(f => ({ ...f, status: saved.status || f.status, ...noteOf(f, saved) }));
     return saved.id;
   };
 

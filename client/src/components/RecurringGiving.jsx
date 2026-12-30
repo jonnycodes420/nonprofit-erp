@@ -62,7 +62,7 @@ function StatusPill({ status }) {
 }
 
 // ── The movement summary: MRR, the waterfall, 12-month retention ───────────
-// Involuntary (card failure) and voluntary (donor chose) churn render as
+// Involuntary (card failure) and voluntary (stopped on purpose, whoever did it) churn render as
 // SEPARATE rows always — one is a technical problem you can fix, the other a
 // relationship problem you can't. Never collapse them.
 function MovementSummary({ movement, listSentence }) {
@@ -82,7 +82,7 @@ function MovementSummary({ movement, listSentence }) {
   };
   const net = w.net || 0;
   return (
-    <div style={{ background: T.bgCard, border: `1px solid ${T.bg3}`, borderRadius: 12, padding: "20px 22px", display: "grid", gridTemplateColumns: "minmax(180px,1fr) minmax(240px,1.4fr) minmax(200px,1fr)", gap: 28 }} className="rec-movement">
+    <div style={{ background: T.bgCard, border: `1px solid ${T.bg3}`, borderRadius: 12, padding: "20px 22px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: 28 }} className="rec-movement">
       <div>
         {/* BUILD-97 Part 2 — the figure's own sentence, from the census. The
             line under it says how many sustainers it is made of, which is its
@@ -130,7 +130,7 @@ function MovementSummary({ movement, listSentence }) {
         {row("Downgraded", w.downgraded, "−", T.ink2)}
         {row("Paused", w.paused, "−", T.ink2)}
         {row("Lost to card failure", w.involuntaryChurn, "−", T.terraText)}
-        {row("Canceled by donor", w.voluntaryChurn, "−", T.ink2)}
+        {row("Canceled", w.voluntaryChurn, "−", T.ink2)}
         {w.inTrash?.sentence && <div data-testid="rec-change-trash" style={{ fontSize: 11.5, color: T.ink3, marginTop: 4 }}>{w.inTrash.sentence}</div>}
         <div style={{ display: "flex", justifyContent: "space-between", borderTop: `1px solid ${T.bg3}`, marginTop: 6, paddingTop: 6 }}>
           <span style={{ fontSize: 12.5, fontWeight: 800, color: T.ink }}>Net</span>
