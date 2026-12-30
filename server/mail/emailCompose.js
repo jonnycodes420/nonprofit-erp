@@ -24,6 +24,7 @@
 
 const { query } = require("../../db");
 const { publicAppUrl } = require("../shared/publicUrl");
+const UNFILLED = require("../../shared/numbers/unfilled");   // FIX-277
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 // Server functions this module needs but cannot require (they live in
@@ -157,7 +158,7 @@ async function render(ctx, { blocks, subject, preheader, fields, mode = "send" }
     // so there is no html to send by mistake. Said here as problems.
     if (e && e.code === "EMAIL_NOT_READY") {
       const problems = blockingProblems(e.problems);
-      return { html: "", text: "", images: [], problems: problems.length ? problems : ["The email is not ready."], slot: B.FOOTER_SLOT };
+      return { html: "", text: "", images: [], problems: problems.length ? problems : ["The email is not ready."], unfilled: e.unfilled || [], slot: B.FOOTER_SLOT };
     }
     throw e;
   }
@@ -169,7 +170,7 @@ async function render(ctx, { blocks, subject, preheader, fields, mode = "send" }
   const slots = html.split(B.FOOTER_SLOT).length - 1;
   const problems = blockingProblems(out && out.problems);
   if (mode === "send" && slots !== 1) problems.push("The email has no place for the unsubscribe footer, so it cannot be sent.");
-  return { html, text: String((out && out.text) || ""), images, problems, slot: B.FOOTER_SLOT };
+  return { html, text: String((out && out.text) || ""), images, problems, unfilled: (out && out.unfilled) || [], slot: B.FOOTER_SLOT };
 }
 
 // The subject line, filled the way the renderer fills the body: a known field
@@ -208,19 +209,51 @@ function refusalSentence(problems) {
   return `This email cannot go out yet: ${first.replace(/\.$/, "")}${more}. Nothing was sent.`;
 }
 
-// Before a template campaign is sent, scheduled or approved: render it once
-// with sample fields. A problem that is in the blocks (a picture with no alt,
-// a field Steward does not fill) is in everybody's copy.
+// Before a campaign is sent, scheduled or approved, and before the first person: read it once with sample
+// fields. A problem that is in the blocks (a picture with no alt, a field Steward does not fill) is in
+// everybody's copy. FIX-277: a plain campaign is read too, and so is the version a person who has never
+// given gets, or half the people would have had the email by the time theirs was refused.
 async function campaignPreflight(campaign, orgId) {
-  if (!hasBlocks(campaign)) return { ok: true };
+  if (!hasBlocks(campaign)) return plainPreflight(campaign);
   const ctx = await orgRenderContext(orgId);
-  const r = await render(ctx, {
-    blocks: campaign.email_blocks, subject: campaign.subject, preheader: campaign.preheader,
-    fields: sampleFields(ctx, { name: "Margaret Chen", email: "margaret@example.com", campaignName: campaign.name }),
-    mode: "send",
-  });
-  if (r.problems.length) return { ok: false, problems: r.problems, message: refusalSentence(r.problems) };
-  return { ok: true };
+  const fields = sampleFields(ctx, { name: "Margaret Chen", email: "margaret@example.com", campaignName: campaign.name });
+  const problems = new Set(), unfilled = new Set();
+  for (const f of [fields, { ...fields, last_gift_amount: "", last_gift_date: "" }]) {
+    const r = await render(ctx, { blocks: campaign.email_blocks, subject: campaign.subject, preheader: campaign.preheader, fields: f, mode: "send" });
+    r.problems.forEach(p => problems.add(p)); r.unfilled.forEach(x => unfilled.add(x));
+  }
+  return answer([...problems], [...unfilled]);
+}
+// `unfilled`: the fields nobody filled, as she wrote them. Empty when only something else is wrong.
+const answer = (problems, unfilled) => (problems.length ? { ok: false, problems, unfilled, message: refusalSentence(problems) } : { ok: true, unfilled: [] });
+
+// FIX-277: the fields a plain campaign fills. The send (legacyCampaignBody) and the check below both fill with this, so a
+// field the send fills is never refused, and one it doesn't fill is never missed. Two steps, in this order: the name after
+// "Dear" or "Hi" ({{donor_name}}, {{full_name}} or {{name}}, shared/greeting.js), then the list, spelled exactly.
+const PLAIN_FIELDS = ["first_name", "last_name", "donor_name", "org_name", "gift_amount", "last_gift_amount", "total_giving", "year"];
+// `greeting` is the name to greet and `valueOf(field)` the words, both already escaped for where they go.
+async function plainFiller(greeting, valueOf) {
+  const { greetMerge } = await import("../../shared/greeting.js");
+  return words => PLAIN_FIELDS.reduce((s, f) => s.replaceAll(`{{${f}}}`, () => valueOf(f)), greetMerge(words, greeting));
+}
+
+// FIX-277: what a plain campaign would still show once its fields are filled. "Dear ," is left to the send gate, as before.
+async function plainPreflight(campaign) {
+  const BK = await import("../../shared/brandKit.js"), fill = await plainFiller("x", () => "x");   // the send's own
+  const left = new Set();
+  for (const w of [campaign.subject, campaign.body]) {
+    for (const raw of UNFILLED.unfilledAfter(w, fill)) left.add(raw);
+    for (const raw of BK.placeholdersIn(UNFILLED.wordsOfHtml(fill(w || "")))) if (!/,$/.test(raw)) left.add(raw);
+  }
+  return answer([...left].map(raw => `${UNFILLED.wouldReach([raw])} Replace it with a field or take it out.`), [...left]);
+}
+
+// FIX-277: a draft whose time has gone. The send looked at it then, or would have: when words nobody filled are why it
+// can't go, opening it says so. Read from the campaign as it is, so taking the words out is all it takes.
+async function missedTime(campaign) {
+  if (campaign.status !== "draft" || !campaign.scheduled_at || new Date(campaign.scheduled_at) > new Date()) return null;
+  const { unfilled } = await campaignPreflight(campaign, campaign.org_id);
+  return unfilled.length ? `This didn't go out at its time. ${UNFILLED.wouldReach(unfilled)}` : null;
 }
 
 // A template, read for an org, never another's.
@@ -326,7 +359,7 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
 }
 
 module.exports = {
-  campaignFromTemplate,
+  campaignFromTemplate, PLAIN_FIELDS, plainFiller,
   configure, blocksMod, hasBlocks, orgRenderContext, personFields, sampleFields, giveLink,
-  render, withFooter, subjectFor, blockingProblems, refusalSentence, campaignPreflight, templateFor, templateTextFor, toArray, templateMergeGaps,
+  render, withFooter, subjectFor, blockingProblems, refusalSentence, campaignPreflight, missedTime, templateFor, templateTextFor, toArray, templateMergeGaps,
 };
