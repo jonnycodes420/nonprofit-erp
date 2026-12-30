@@ -579,6 +579,8 @@ const PROD_READONLY = [
   "fix152-joined-readonly",
   // FIX-294: lists, by org and record id, merges whose two names carried different titles or suffixes; no names, READ ONLY session, no --apply.
   "fix294-joined-readonly",
+  // FIX-307: lists, by org and record id, merges whose two first or middle names may be two people's; no names, READ ONLY session, no --apply.
+  "fix307-joined-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.

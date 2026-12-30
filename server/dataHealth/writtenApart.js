@@ -47,11 +47,12 @@ async function writtenApart(query, orgId) {
   };
   const says = (a, b) => T.saysTwo(of(a), of(b));
   says.any = d => { const w = of(d); return w.he || w.she || !!w.generation; };   // does this name say anything at all
+  says.merged = d => merged.get(d.id) || [];   // FIX-307: the names merged into this record (mayBeTwo.js keeps those of its own first name)
   return says;
 }
 
 // The people among `ids` still on file: [{ id, name, email, and what `says` reads }]
-const recordsAmong = (query, orgId, ids) => query(`SELECT id, name, email, salutation, middle_name, suffix, file_name_as_written, created_import_id
+const recordsAmong = (query, orgId, ids) => query(`SELECT id, name, kind, email, salutation, middle_name, suffix, file_name_as_written, created_import_id
   FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND deleted_at IS NULL`, [orgId, ids]);
 
 module.exports = { register, writtenApart, namesOf, recordsAmong };

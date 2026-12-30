@@ -20,6 +20,7 @@
 const parseAddress = require("parse-address");
 // HOTFIX-RHYTHM: only a real, personal email or phone matches two people.
 const RV = require("./realValues");
+const { mayBeTwo, MIDDLES } = require("./mayBeTwo");   // FIX-307
 
 // ── Names ──────────────────────────────────────────────────────────────────
 const NICKNAMES = [
@@ -121,6 +122,9 @@ const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 //   medium at most   Mrs. or Jr. on one side only · a namesake of either is on
 //           file (Mr. and Mrs. Rex Vane, and a plain Rex Vane)
 //   never   Mr. and Mrs., Sr. and Jr., whatever else they share
+//   (FIX-307, when the caller hands in `oneFirst`, nearNames.js surelyOneFirst:)
+//   medium at most   two first names that may be two people (Paul and Paula) · two different middle names · a short name between
+//           two people (Ted, beside an Edward and a Theodore)
 //   never   two different full first names on one surname ("Jay Acorn" and
 //           "Jami Acorn" at one address): a possible family, returned as
 //           { family: true } for the Possible families line · a shared phone
@@ -134,7 +138,7 @@ function givingOverlaps(a, b) {
   const x = span(a), y = span(b);
   return !!x && !!y && Math.max(x[0], y[0]) <= Math.min(x[1], y[1]) + 365;
 }
-const ONE_SIDE = "one was written with a title or suffix and the other without", NAMESAKE = "somebody else here has the same name";
+const ONE_SIDE = "one was written with a title or suffix and the other without", NAMESAKE = "somebody else here has the same name", BETWEEN = "the name fits two people here";
 function judgePair(a, b, opts = {}) { return asWritten(judgeNames(a, b, opts), opts.says ? opts.says(a, b) : null); }
 // What the names as written make of a judged pair (FIX-294). A family (two first names) is not asked.
 function asWritten(j, said) {
@@ -142,7 +146,7 @@ function asWritten(j, said) {
   return said === "two" ? null : { ...j, confidence: RANK[j.confidence] > RANK.medium ? "medium" : j.confidence, reasons: [...j.reasons, ONE_SIDE] };
 }
 // The pair with the names' titles and suffixes set aside. `alike`: the two names are one name, or nearly.
-function judgeNames(a, b, { near = null, shared = null } = {}) {
+function judgeNames(a, b, { near = null, shared = null, oneFirst = null, says = null } = {}) {
   let rel = nameRelation(a.name, b.name);
   // HOTFIX-RHYTHM: "Gary Clark" and "Mary Clark", "Mark White" and "Mary
   // White", are a letter apart and two people. A first name that differs in
@@ -215,7 +219,10 @@ function judgeNames(a, b, { near = null, shared = null } = {}) {
   const alone = nd ? nd.sentence : near && rel === "same" ? "the names are the same" : null;
   if (!confidence && alone && rel && !RV.contradicts(a, b, { shared, addressKey })) meet("low", `name only: ${alone}; no address, phone or email in common`);
   if (!confidence) return null;
-  return { confidence, reasons: joinReasons(reasons), alike: !!rel };
+  const two = rel && oneFirst ? mayBeTwo(a, b, oneFirst, says ? says.merged : undefined) : null;
+  if (two) { reasons.push(two); if (RANK[confidence] > RANK.medium) confidence = "medium"; }
+  // `middles`: two people of one name who share an email, a phone or an address, which the sure read compares too
+  return { confidence, reasons: joinReasons(reasons), alike: !!rel, middles: two === MIDDLES && (sameEmail || samePhone || sameAddress) };
 }
 // SWEEP-2: "same address, names differ by a letter or two; same household,
 // names differ by a letter or two" said the name twice. Reasons that end in
@@ -247,7 +254,7 @@ function sameGiftWords(g) {
   const amt = require("../connections/sameGift").dollarsOf(g.cents);
   return `same name, and both hold the same ${amt}${g.method ? ` ${String(g.method).toLowerCase()}` : ""} gift${m ? ` on ${MON3[+m[2] - 1]} ${+m[3]}` : ""}`;
 }
-function findPairs(rows, { orgId, dismissed = new Set(), near = null, says = null, familiesDismissed = new Set(), linked = new Set(), sure = false, sameGift = new Map(), giftDismissed = new Set() } = {}) {
+function findPairs(rows, { orgId, dismissed = new Set(), near = null, oneFirst = null, says = null, familiesDismissed = new Set(), linked = new Set(), sure = false, sameGift = new Map(), giftDismissed = new Set() } = {}) {
   const live = rows.filter(d => !d.deleted_at && !d.erased_at && (!orgId || d.org_id === orgId));
   if (orgId && live.length !== rows.filter(d => !d.deleted_at && !d.erased_at).length) {
     throw new Error("findDuplicatePairs: rows from another org");
@@ -295,8 +302,8 @@ function findPairs(rows, { orgId, dismissed = new Set(), near = null, says = nul
   const apart = new Set(), sures = [], judged = new Map();
   const no = key => dismissed.has(key) || giftDismissed.has(key);
   const look = (key) => {
-    const [x, y] = key.split("|"), a = byId.get(x), b = byId.get(y), names = judgeNames(a, b, { near, shared }), said = names && says ? says(a, b) : null;
-    if (names ? names.alike && !names.family : no(key) && nameRelation(a.name, b.name) === "same") { if (said === "two" || no(key)) apart.add(x).add(y); else if (names.confidence === "high") sures.push([x, y]); }
+    const [x, y] = key.split("|"), a = byId.get(x), b = byId.get(y), names = judgeNames(a, b, { near, shared, oneFirst, says }), said = names && says ? says(a, b) : null;
+    if (names ? names.alike && !names.family : no(key) && nameRelation(a.name, b.name) === "same") { if (said === "two" || (names && names.middles) || no(key)) apart.add(x).add(y); else if (names.confidence === "high") sures.push([x, y]); }
     judged.set(key, { names, j: asWritten(names, said) });
   };
   for (const key of candidates) look(key);
@@ -312,6 +319,12 @@ function findPairs(rows, { orgId, dismissed = new Set(), near = null, says = nul
   }
   const unsure = new Set(apart);
   for (const [x, y] of sures) { if (apart.has(x)) unsure.add(y); if (apart.has(y)) unsure.add(x); }
+  // FIX-307: a record surely the same as two others, who may be two people, isn't surely either's
+  const between = new Set(), withs = new Map();
+  if (oneFirst) {
+    for (const [x, y] of sures) for (const [p, o] of [[x, y], [y, x]]) withs.set(p, [...(withs.get(p) || []), byId.get(o)]);
+    for (const [x, l] of withs) if (l.some((p, i) => l.slice(i + 1).some(o => mayBeTwo(p, o, oneFirst, says ? says.merged : undefined)))) between.add(x);
+  }
 
   const pairs = [], families = [];
   for (const key of candidates) {
@@ -322,6 +335,7 @@ function findPairs(rows, { orgId, dismissed = new Set(), near = null, says = nul
     const { names } = judged.get(key);
     let { j } = judged.get(key);
     if (j && j.confidence === "high" && (unsure.has(x) || unsure.has(y))) j = { ...j, confidence: "medium", reasons: [...j.reasons, NAMESAKE] };
+    if (j && j.confidence === "high" && (between.has(x) || between.has(y))) j = { ...j, confidence: "medium", reasons: [...j.reasons, BETWEEN] };
     if (!j && names && linked.has(key)) j = names;   // Mr. and Mrs. linked as spouses are still the family they are, below
     if (gift && (!j || j.family)) j = { confidence: "medium", reasons: [] };
     if (!j) continue;
@@ -702,7 +716,7 @@ function businessLinks(rows, { linked = new Set(), dismissed = new Set() } = {})
 
 module.exports = {
   businessLinks, isOrgPerson, FREE_MAIL,
-  NICKNAMES, normName, nameRelation, judgePair, findDuplicatePairs, findPairs, pairKey, phoneKey, addressKey,
+  NICKNAMES, normName, nameTokens, nameRelation, judgePair, findDuplicatePairs, findPairs, pairKey, phoneKey, addressKey,
   MERGE_FIELDS, ADDRESS_GROUP, defaultChoices, keptFirstChoices, resolveMergedValues,
   tidyAddress, oneLine, titleCase, STATES,
   TYPO_DOMAINS, ROLE_LOCALS, isValidEmail, emailIssues,

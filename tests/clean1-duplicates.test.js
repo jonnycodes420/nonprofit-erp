@@ -17,6 +17,8 @@
 //   §4  merging across orgs is a 404 that writes nothing
 //   §5  FIX-294: one press never joins two people of one name whose titles or
 //       suffixes say they are two (tests/lib/fix294Checks.js, how it goes red there)
+//   §6  FIX-307: nor two whose first or middle names may be two people's, and
+//       "Not a duplicate" goes with a person who is merged (tests/lib/fix307Checks.js)
 //
 // HOW IT WOULD GO RED. Drop `org_id=?` from livePeople (§1 pairs across orgs);
 // drop the dismissed set from duplicatePairs, or key it by name instead of by
@@ -129,6 +131,9 @@ const waitFor = async (fn, ms = 8000) => { const t0 = testNow(); while (testNow(
 
   // §5 ─────────────────────────────────────────────────────────────────────
   await require("./lib/fix294Checks")({ call, token });
+
+  // §6 ─────────────────────────────────────────────────────────────────────
+  await require("./lib/fix307Checks")({ call, token });
 
   await closeDb();
   summary();

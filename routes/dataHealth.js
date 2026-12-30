@@ -51,6 +51,7 @@ const NMONEY = require("../shared/numbers/money");   // NUMBERS-5
 const MOVES = require("../server/donors/mergeMoves");   // SPEED-2: the merge's moves, set-based
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const MG = require("../server/dataHealth/mergeGifts"), SAME = require("../shared/numbers/sameGifts");   // FIX-63 item 4: the gifts both records hold
+const ANSWERED = require("../server/dataHealth/answered");   // FIX-307: "Not a duplicate" goes with a person who is merged
 const MARKS = require("../server/dataHealth/mergeMarks"), TRASH = require("../server/dataHealth/mergeFromTrash");   // FIX-137: every true-or-false mark, and somebody merged straight from the Trash
 const SPLIT = require("../server/dataHealth/coupleSplit"), NAME_UNDO = require("../server/dataHealth/nameFixUndo");   // FIX-179: a couple's record becomes two people, and its Undo
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
@@ -198,6 +199,7 @@ const brief = d => d && ({ id: d.id, name: d.name, email: d.email, phone: d.phon
   lifetimeCents: cents(d.total_giving), giftCount: Number(d.gift_count || 0), lastGiftDate: d.last_gift_date || null });
 const livePeople = orgId => query(`SELECT ${PERSON_COLS} FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId]);
 async function dismissedKeys(orgId, kind) {
+  if (ANSWERED.FOLLOWED.has(kind)) return ANSWERED.answeredPairs(query, orgId, kind);   // FIX-307: an answer about two people goes with them through a merge
   const rows = await query("SELECT key FROM data_health_dismissals WHERE org_id=? AND kind=?", [orgId, kind]);
   return new Set(rows.map(r => r.key));
 }
@@ -207,8 +209,8 @@ async function dismissedKeys(orgId, kind) {
 const NN = () => import("../shared/nearNames.js");
 const saysFor = orgId => require("../server/dataHealth/writtenApart").writtenApart(query, orgId);   // FIX-294: Mr. and Mrs., Sr. and Jr.
 async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
-  const { nearDuplicate } = await NN();
-  return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, says: await saysFor(orgId), sure,
+  const { nearDuplicate, surelyOneFirst } = await NN();
+  return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, oneFirst: surelyOneFirst, says: await saysFor(orgId), sure,
     sameGift: sure ? new Map() : await require("../shared/numbers/sameThanks").sameGiftPairs(require("../db").querySetwise, orgId), giftDismissed:   // FIX-75 item 1; FIX-126: a set read, so stale statistics can't slow it
     await dismissedKeys(orgId, "pair_gift"),
     dismissed: await dismissedKeys(orgId, "pair"), familiesDismissed: await dismissedKeys(orgId, "family"),
@@ -218,7 +220,7 @@ async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
 async function duplicatePairs(orgId, people) {
   return (await pairsAndFamilies(orgId, people)).pairs;
 }
-const judge = async (a, b) => DH.judgePair(a, b, { near: (await NN()).nearDuplicate, says: await saysFor(a.org_id) });
+const judge = async (a, b) => DH.judgePair(a, b, { near: (await NN()).nearDuplicate, oneFirst: (await NN()).surelyOneFirst, says: await saysFor(a.org_id) });
 async function bounceMap(orgId, people) {
   const emails = [...new Set(people.map(d => String(d.email || "").trim().toLowerCase()).filter(Boolean))];
   const sup = emails.length ? await query(
@@ -1249,7 +1251,8 @@ app.post("/data-health/event-pairs/answer", requireAuth, checkWriteAccess, wrap(
 app.post("/data-health/pairs/undismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { a, b } = req.body || {};
   if (!a || !b || a === b) return res.status(400).json({ error: "Two different people are needed." });
-  const r = await run("DELETE FROM data_health_dismissals WHERE org_id=? AND kind IN ('pair','pair_gift') AND key=?", [req.user.orgId, DH.pairKey(String(a), String(b))]);   // FIX-75: and its gift answer
+  const r = await run("DELETE FROM data_health_dismissals WHERE org_id=? AND kind IN ('pair','pair_gift') AND key = ANY(?::text[])",   // FIX-75: and its gift answer. FIX-307: and the answer that came with a merge
+    [req.user.orgId, await ANSWERED.answersFor(query, req.user.orgId, ["pair", "pair_gift"], String(a), String(b))]);
   if (!r.changes) return res.status(404).json({ error: "Nothing to undo." });
   res.json({ ok: true });
 }));
