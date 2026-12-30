@@ -809,7 +809,7 @@ require("../../routes/prospect").mount({ checkWriteAccess, query, requireAdmin, 
 // GRANTS-1: one shared context for the four grant modules.
 const GRANTS1_CTX = { actor, checkWriteAccess, query, run, requireAdmin, requireAuth, requireCrm, uuid, wrap, orgTz, orgToday, orgTime,
   grantMoneyRows, grantBalanceFrom, agentGate, withTransaction, testMode, putThemeAsset, recordAssetPointerHistory,
-  grantMsMod, orgLeadDays, raiseGrantMilestone };   // FIX-217: a report that went closes its deadline
+  grantMsMod, orgLeadDays, raiseGrantMilestone, finishReportStep: require("../tasks/threadDone").finishReportStep };   // FIX-217: a report that went closes its deadline
 // SPLIT-2 end
 __share({ GRANTS1_CTX });
 // SPLIT-2 server.js piece 759

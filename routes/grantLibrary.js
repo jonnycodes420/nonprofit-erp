@@ -543,6 +543,7 @@ app.post("/grant-reports/:id/submit", requireAuth, checkWriteAccess, wrap(async 
                VALUES (?,?,?,?,'report',?,?,?,?,'out','manual',?,?)`,
       [sendId, orgId, r.grant_id, r.funder_donor_id || null, r.id, submittedOn, toName, toEmail || null, w.id, w.name]);
     if (ms && !["done", "skipped"].includes(ms.state)) await markMilestoneDone(orgId, ms.id, w);
+    if (ms) await ctx.finishReportStep({ run }, orgId, ms.thread_id);   // its step on Home; Reopen raises it again (raiseIfDue)
   });
   if (req.audit) { req.audit.entity("grant", r.grant_id, r.program || r.funder_name || r.funder); req.audit.summary(`Submitted the report "${r.title}" to ${toName || r.funder_name || "the funder"} on ${submittedOn}`); }
   res.json({ report: reportShape(await reportRow(orgId, r.id)), sendId });

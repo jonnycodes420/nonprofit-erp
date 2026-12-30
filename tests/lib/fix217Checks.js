@@ -4,7 +4,7 @@
 //   greetings(), run by tests/send-gate.test.js: a greeting with a name isn't a blank, and a blank still never goes.
 //
 // HOW IT GOES RED: on main (a52c5db5) in all three. Planted, each seen red: the old greeting pattern put back, a paragraph's
-// end read as a space, the deadline left open by a submit, and a deadline that was taken off the grant closed as if done.
+// end read as a space, the deadline left open by a submit, its step left open on Home, a step retyped by a person closed, and a deadline that was taken off the grant closed as if done.
 "use strict";
 const O = require("../fleet/lib/org");
 const { dayOffset } = require("../clock");
@@ -23,6 +23,8 @@ async function grants({ ok, api, q }) {
   const state = async id => (await q(`SELECT state, completed_by, completed_by_name FROM grant_milestones WHERE id=$1`, [id]))[0];
   const tasks = async id => q(`SELECT link_kind, done FROM tasks WHERE milestone_id=$1 ORDER BY link_kind`, [id]);
   const onCalendar = async () => { const r = await api("GET", `/calendar/items?from=${due}&to=${due}&types=deadline`, tok); const items = r.body.items || r.body.events || []; return items.filter(i => i.ref && i.ref.grantId === g && /^Report due/.test(i.title)); };
+  const steps = async () => q(`SELECT next_step_label AS label, closed_at IS NOT NULL AS closed, close_kind, close_reason FROM threads WHERE org_id=$1 AND next_step_label ~ 'Boats' ORDER BY created_at`, [ORG]);
+  const open = async () => (await steps()).filter(t => !t.closed).map(t => t.label);
   const start = (gid, body) => api("POST", `/grants/${gid}/reports`, tok, body);
   const fill = id => api("PUT", `/grant-reports/${id}`, tok, { sections: [{ key: "summary", title: "Summary", text: "It went well." }] });
   const submit = async id => { await fill(id); return api("POST", `/grant-reports/${id}/submit`, tok, { toName: "The fund" }); };
@@ -37,14 +39,19 @@ async function grants({ ok, api, q }) {
   ok("FIX-217 …and neither does one that's refused", no.status === 400 && (await state(ms)).state !== "done", no.body);
   await api("POST", `/grant-reports/${empty.id}/remove`, tok, {});
 
+  const WRITE = "Write the report for Tidewell Fund: Boats";
+  ok("FIX-217 …so Home still asks for it to be written", (await open()).join() === WRITE, await steps());
   const sent = await submit(r1.id);
   const s = await state(ms);
   ok("FIX-217 submitting it marks the deadline done, by the person who submitted", sent.status === 200 && s.state === "done" && s.completed_by === "u_" + ORG && s.completed_by_name === "Fenna Fleetwood", { s, b: sent.body.error });
   ok("FIX-217 …nothing is owed on that grant, and the calendar and its tasks show it done", !(await owed(g)).length && (await onCalendar()).every(i => i.done) && (await tasks(ms)).length > 0 && (await tasks(ms)).every(t => t.done === 1), { owed: await owed(g), cal: await onCalendar(), tasks: await tasks(ms) });
+  ok("FIX-217 …and Home's step to write it is done, not left asking", !(await open()).includes(WRITE) && (await steps())[0].close_reason === "done", await steps());
   ok("FIX-217 …and another grant's deadline that day is still owed", (await owed(g2)).length === 1);
 
   const back = await api("POST", `/grant-reports/${r1.id}/reopen`, tok, {});
   ok("FIX-217 Reopen owes it again, once, with its task", back.status === 200 && (await owed(g)).join() === ms && (await tasks(ms)).some(t => t.link_kind === "deadline" && t.done === 0), { s: await state(ms), tasks: await tasks(ms) });
+
+  ok("FIX-217 …and with Home's step to write it, once", (await open()).filter(l => l === WRITE).length === 1, await steps());
 
   await submit(r1.id);
   const r2 = (await start(g, { title: "Year one, corrected", milestoneId: ms })).body.report;
@@ -58,6 +65,23 @@ async function grants({ ok, api, q }) {
   const ms3 = await deadline(g, other);
   await submit(r3.id);
   ok("FIX-217 a report started before its deadline was added closes it when it goes", (await state(ms3)).state === "done" && !(await owed(g)).includes(ms3), await state(ms3));
+
+  // Its due date typed again: the report follows the day, and Undo takes it back.
+  const d5 = dayOffset(90), d6 = dayOffset(95), ms5 = await deadline(g, d5), ms6 = await deadline(g, d6);
+  const r5 = (await start(g, { title: "Year four", dueDate: d5 })).body.report;
+  const redate = async dueDate => (await api("PUT", `/grant-reports/${r5.id}`, tok, { dueDate })).body.report.milestoneId;
+  const went = [await redate(d6), await redate(dayOffset(99)), await redate(""), await redate(d5)];
+  ok("FIX-217 a draft's new due date takes it to that day's deadline, or to none", r5.milestoneId === ms5 && went.join() === [ms6, null, null, ms5].join(), went);
+  await redate(d6); await submit(r5.id);
+  ok("FIX-217 …and submitting closes that one, not the one it left", (await state(ms6)).state === "done" && (await state(ms5)).state !== "done");
+
+  // The step on Home, retyped by a person into something of their own, is theirs to finish.
+  const g3 = (await api("POST", "/grants", tok, { program: "Sails", funder: "Lantern Trust", amount: "700", status: "submitted" })).body.id, ms7 = await deadline(g3, due);
+  const r7 = (await start(g3, { title: "Sails", dueDate: due })).body.report;
+  await q(`UPDATE threads SET next_step_label='Call Maren about lunch' WHERE id=(SELECT thread_id FROM grant_milestones WHERE id=$1)`, [ms7]);
+  await submit(r7.id);
+  const own = (await q(`SELECT t.closed_at FROM threads t JOIN grant_milestones m ON m.thread_id=t.id WHERE m.id=$1`, [ms7]))[0];
+  ok("FIX-217 a step a person retyped stays open", (await state(ms7)).state === "done" && own && !own.closed_at, own);
 
   // A deadline somebody took off the grant stays off: neither press puts it back.
   const later = dayOffset(70), ms4 = await deadline(g, later);
