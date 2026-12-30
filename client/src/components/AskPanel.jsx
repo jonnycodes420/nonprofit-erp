@@ -21,6 +21,7 @@ import { errorMessage } from "../lib/domainError";
 import { orgTodayPlus } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
 import { drawable, NOT_THROUGH } from "../../../shared/askDrawable.js";   // ATLAS-23 item 1
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
+import { StayIn, useStayIn } from "../lib/stayIn";
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
 const CHIP = { background: T.white, color: T.greenText, border: "1px solid " + T.bg3, borderRadius: 999, padding: "6px 12px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
@@ -94,11 +95,13 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
   }, [onClose]);
   const followUp = q => { if (!busy && q) send(q, lastPlan()); };
   const { openPerson } = useContext(FigureContext);
+  const box = useStayIn();   // FIX-298
   return (
     <FigureContext.Provider value={{ openPerson, panelZ: 1260 }}>{/* ATLAS-28: an amount's rows open over this panel (1200), not under it */}
-    <div role="dialog" aria-modal="true" aria-label="Ask" data-testid="ask-panel"
-      style={{ position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(var(--t-shade,15,26,18),0.35)" }}
+    <div role="dialog" aria-modal="true" aria-label="Ask" data-testid="ask-panel" ref={box} tabIndex={-1}
+      style={{ outline: "none", position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(var(--t-shade,15,26,18),0.35)" }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <StayIn box={box}>
       <div style={{ width: "min(600px, 100vw)", height: "100%", display: "flex", flexDirection: "column", background: T.white, boxShadow: "-8px 0 30px rgba(var(--t-shade,15,26,18),0.15)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "14px 20px", borderBottom: "1px solid " + T.hair }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: T.ink3 }}>Ask about your file</div>
@@ -128,6 +131,7 @@ export function AskPanel({ first, scope, isReadOnly, onClose, onStepTaken }) {
           <button type="submit" disabled={busy || !text.trim()} style={{ ...BTN, opacity: busy || !text.trim() ? 0.5 : 1 }}>Ask</button>
         </form>
       </div>
+      </StayIn>
     </div>
     </FigureContext.Provider>
   );
