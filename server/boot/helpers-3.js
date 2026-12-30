@@ -1097,7 +1097,7 @@ async function smartAmountsFor(spec, { orgId, givingPageId, personalToken }) {
     const decoded = verifyReconnectToken(personalToken);
     if (decoded && decoded.orgId === orgId) {
       const [d] = await query(
-        `SELECT last_gift_amount FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+        `SELECT last_gift_amount FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`,
         [decoded.donorId, orgId]);
       const ladder = d ? S.ladderFromLastGift(storedCentsOr0(d.last_gift_amount)) : null;
       if (ladder) return ladder;

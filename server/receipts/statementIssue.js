@@ -104,18 +104,21 @@ function make(ctx) {
   }
 
   // The active statement(s) this one takes the place of. In a run, a household's one statement also takes the place of
-  // its members' own, and a person's own takes the place of a household's that covered them: a gift is on one paper.
+  // its members' own, and either kind takes the place of another household's that covered somebody on it (FIX-262: they
+  // moved): a gift is on one paper.
   async function standing(orgId, entry, year, swap) {
     const ids = entry.people.map(p => p.id);
     // A statement a family asked for with someone who has died on it is theirs: a run's own paper for the survivor doesn't replace it.
     // FIX-70: each half by its own index. Asked as one OR, every statement made read every other one of the year.
-    const COLS = "SELECT r.id, r.receipt_number, r.type, r.snapshot, r.sent_at, r.mailed_at, r.sent_to, r.replaces_id, r.created_at FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL";
+    const COLS = "SELECT r.id, r.receipt_number, r.type, r.household_id, r.snapshot, r.sent_at, r.mailed_at, r.sent_to, r.replaces_id, r.created_at FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL";
     const own = `${COLS} AND r.type = 'year_end' AND r.donor_id = ANY(?::text[])`, house = `${COLS} AND r.type = 'household_year_end'`;
-    const rows = entry.household
-      ? [...await query(`${house} AND r.household_id = ?`, [orgId, year, entry.household.id]), ...(swap ? await query(own, [orgId, year, ids]) : [])]
-      : [...await query(own, [orgId, year, [ids[0]]]), ...(swap ? await query(`${house} AND (r.donor_id = ANY(?::text[]) OR ${FACTS("r")} -> 'memberIds' @> to_jsonb(ARRAY[?::text]))
-            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${FACTS("r")} -> 'memberIds') m JOIN donors dd ON dd.id = m AND dd.org_id = r.org_id WHERE dd.deceased)`, [orgId, year, ids, ids[0]]) : [])];
-    return rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const hh = entry.household ? entry.household.id : null;
+    const covered = () => query(`${house} AND r.household_id IS DISTINCT FROM ? AND (r.donor_id = ANY(?::text[]) OR jsonb_exists_any(${FACTS("r")} -> 'memberIds', ?::text[]))
+            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${FACTS("r")} -> 'memberIds') m JOIN donors dd ON dd.id = m AND dd.org_id = r.org_id WHERE dd.deceased)`, [orgId, year, hh, ids, ids]);
+    const newest = rows => rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const mine = [...(hh ? await query(`${house} AND r.household_id = ?`, [orgId, year, hh]) : []), ...(!hh || swap ? await query(own, [orgId, year, ids]) : [])], other = swap ? await covered() : [];
+    // The first is the one the new statement names. A household's own come before the one somebody brought with them, however new.
+    return hh ? [...newest(mine), ...newest(other)] : newest([...mine, ...other]);
   }
   // The last statement before this one that reached the donor: the one before it, or one further back.
   async function lastGone(orgId, r) {
@@ -155,7 +158,7 @@ function make(ctx) {
       if (!got.entry) return { skipped: got.reason, sentence: got.sentence };
       const entry = got.entry;
       const before = await standing(org.id, entry, year, swap);
-      const own = before.filter(b => b.type === entry.type);
+      const own = before.filter(b => b.type === entry.type && (!entry.household || b.household_id === entry.household.id));   // another household's is never left standing as this one's
       if (leaveRight && own.length) includeHours = require("./statementHours").includedOn(own[0]);
       if (leaveRight && before.length === 1 && own.length === 1 && OUT.gone(own[0]) && !paperFieldsMissing(snapOf(own[0])).length
         && await require("./statementOutOfDate").saysNow(query, org.id, own[0], entry, year)) return { receipt: own[0], created: false, change: "same", entry };
