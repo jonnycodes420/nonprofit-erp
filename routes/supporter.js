@@ -279,7 +279,7 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
 
   const [have, regular] = await Promise.all([whatTheyHave(org.id, sess.person.id, sess.person.email),
     yourGift.cards(req, org, brand.displayName || org.name, sess)]);
-  const first = String(sess.person.name || "").split(/\s+/)[0];
+  const first = require("../shared/spokenName.cjs").spokenFirst(sess.person.name);
   const sections = [];
 
   // ── Your membership ───────────────────────────────────────────────────
@@ -415,7 +415,7 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
     ${regular.flash}
     ${SAID[req.query.saved] ? `<div class="ok" role="status">${esc(SAID[req.query.saved])}</div>` : ""}
     <div class="card">
-      <h1>Hello, ${esc(first)}.</h1>
+      <h1>Hello${first ? `, ${esc(first)}` : ""}.</h1>
       <p class="muted">Everything you have with ${esc(brand.displayName || "us")}, in one place. Nothing here needs a password.</p>
     </div>
     ${sections.length ? sections.join("") : `<div class="card"><p class="muted">${esc(SP.nothingYetLine(brand.displayName))}</p></div>`}

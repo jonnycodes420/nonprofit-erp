@@ -368,7 +368,7 @@ async function sendExpressLinkEmail(org, donor, token) {
   if (!decision.send) { console.log(`[give] express link refused (${decision.reason})`); return false; }
   const orgName = await donorFacingOrgName(org.id, org.name);
   const url = `${publicAppUrl()}/give/${encodeURIComponent(org.org_slug)}?express=${encodeURIComponent(token)}`;
-  const first = String(donor.name || "").trim().split(/\s+/)[0] || "there";
+  const first = require("../../shared/spokenName.cjs").spokenFirst(donor.name) || "there";
   const card = donor.express_pm_last4
     ? `${donor.express_pm_brand ? displayNameCase(donor.express_pm_brand) : "card"} ending ${donor.express_pm_last4}`
     : "the card you saved";
@@ -420,7 +420,7 @@ app.post("/express/:orgSlug/open", portalLinkIpLimiter, wrap(async (req, res) =>
   res.json({
     session: signExpressSession(donor.id, org.id),
     expiresInMinutes: EXPRESS_SESSION_MINUTES,
-    firstName: String(donor.name || "").trim().split(/\s+/)[0] || "",
+    firstName: require("../../shared/spokenName.cjs").spokenFirst(donor.name),
     orgName: await donorFacingOrgName(org.id, org.name),
     card: { brand: donor.express_pm_brand || null, last4: donor.express_pm_last4 || null },
     amountsCents: ladder ? ladder.amountsCents : S.ladderFromDistribution([]).amountsCents,
@@ -591,7 +591,7 @@ app.get("/portal/:orgSlug/give-default", requireMembershipSession, wrap(async (r
   // PARITY-1 E: the give form says who is signed in. The donor's OWN first
   // name, read through their own session, or their email when no record has a
   // name. Nothing here is anybody else's.
-  const firstName = donors.length ? String(donors[0].first_name || String(donors[0].name || "").split(" ")[0] || "").trim() : "";
+  const firstName = donors.length ? String(donors[0].first_name || require("../../shared/spokenName.cjs").spokenFirst(donors[0].name) || "").trim() : "";
   const signedInAs = firstName || email;
   if (!donors.length) return res.json({ arrangement: null, signedInAs, membership: null, prefill: { firstName: "", lastName: "", email } });
   // PARITY-2 Part 1: the membership page asks who is here so a member sees
@@ -599,7 +599,7 @@ app.get("/portal/:orgSlug/give-default", requireMembershipSession, wrap(async (r
   // Every value is this session's own: the email it signed in with, and the
   // record(s) that email already is in this org.
   const d0 = donors[0];
-  const nameParts = String(d0.name || "").trim().split(/\s+/);
+  const nameParts = require("../../shared/spokenName.cjs").nameIsAddress(d0.name) ? [] : String(d0.name || "").trim().split(/\s+/);
   const prefill = { firstName: nameParts[0] || "", lastName: nameParts.slice(1).join(" "), email };
   const [mem] = await query(
     `SELECT m.level_id, m.status, m.expires_on, l.name AS level_name, l.term, l.active,

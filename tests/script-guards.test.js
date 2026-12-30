@@ -511,6 +511,8 @@ const PROD_READONLY = [
   "fix180-count-readonly",
   // FIX-255: lists, by org, bank deposits half saved or recorded twice; ids, dates and counts, READ ONLY, no --apply.
   "fix255-half-deposits-readonly",
+  // FIX-282: lists, by org, gifts that waited and never got a thank-you draft; ids and dates, one READ ONLY transaction, no --apply.
+  "fix282-missed-thanks-readonly",
   // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
   // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
   "fix97-unfinished-gifts-readonly",
@@ -563,6 +565,8 @@ const PROD_READONLY = [
   "fix277-unfilled-readonly",
   // FIX-210: counts, by org and import, file gifts that could be saved a day late; ids, counts and dollars, READ ONLY session, no --apply.
   "fix210-file-gifts-readonly",
+  // FIX-212: lists, by org, gifts whose amount or day differs from their line in the books; ids, days and dollars, READ ONLY session, no --apply.
+  "fix212-gift-and-books-readonly",
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
   "fix243-old-years-readonly",

@@ -542,7 +542,7 @@ const DEFAULT_DUNNING_BODY = `<p>Hi {{first_name}},</p>
 <p>With gratitude,<br/>{{org_name}}</p>`;
 
 function applyDunningTokens(str, { donor, org, amount, updateUrl }) {
-  const firstName = donor.name ? firstNamesOf(donor) : "";
+  const firstName = donor.name ? firstNamesOf(donor) || "friend" : "";
   return greetIn(str, donor)
     .replace(/{{donor_name}}/g, donor.name || "")
     .replace(/{{first_name}}/g, firstName)
@@ -842,7 +842,7 @@ const DEFAULT_PLEDGE_REMINDER_BODY = `<p>Hi {{first_name}},</p>
 <p>With gratitude,<br/>{{org_name}}</p>`;
 
 function applyPledgeReminderTokens(str, { donor, org, amount, dueDate, giveUrl }) {
-  const firstName = donor.name ? firstNamesOf(donor) : "";
+  const firstName = donor.name ? firstNamesOf(donor) || "friend" : "";
   return greetIn(str, donor)
     .replace(/{{donor_name}}/g, donor.name || "")
     .replace(/{{first_name}}/g, firstName)

@@ -332,7 +332,7 @@ async function noteFor({ F, person, a, per, cents, was = {}, data, first = null,
     stop: () => m ? [`Your ${m.level} membership won't renew by itself`, `You turned off automatic renewal on ${on}. Nothing more will be charged for it.${m.through ? ` Your membership runs through ${full(m.through)}.` : ""}`]
       : [`Your ${kind} gift to ${org} has stopped`, `You stopped your ${per} gift to ${org} on ${on}. Nothing more will be charged.`, `${stay} Thank you for what you gave.`],
   }[a]();
-  const first1 = String(person.name || "").trim().split(/\s+/)[0];
+  const first1 = require("../../shared/spokenName.cjs").spokenFirst(person.name);
   return NOTE.send({ orgId: F.id, donorId: person.id, email: person.email, brand: b, subject, lines: [first1 ? `Hello ${first1},` : "Hello,", ...lines, F.contact ? `If you didn't do this, write to ${F.contact} right away.` : `If you didn't do this, tell ${org} right away.`],
     button: ["Open my page", `${T.publicAppUrl()}${home(F)}`] });
 }

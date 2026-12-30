@@ -22,6 +22,7 @@ const RCE = require("./receiptEmail");   // FLOWS-1: a receipt or statement emai
 const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 const EG = require("../events/eventGifts");   // GIFTS-1: the event a gift was given at
 const GFL = require("./giftFundLines");   // GIFTS-2: a gift split across funds
+const MOVE = require("./moveGift");   // FIX-212: everything that repeats a gift's amount and day moves with it
 const GE = require("./giftEdit");   // SAFE-2 item 2: "Gift edited", no audit row for a save that changed nothing, the tribute's removal
 const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
 const { atTheGate } = require("../connections/giftGate");   // FIX-139
@@ -44,6 +45,7 @@ const {
   staffWho, storeChequeImage, toDollars, trashRow, uuid, withAdvisoryLock, withTransaction, wrap,
   writeGiftExtras, giftHooks, queueThankYouDraft,
 } = ctx;
+MOVE.mount({ recalcPledgePayment, queueThankYouDraft });
 let app = routers.r0;
 const RD = require("../receipts/drift");
 const RP1 = require("../receipts/receiptParts");   // RECEIPTS-1: in-kind receipts describe the property
@@ -413,13 +415,13 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   } else if (linesIn === null || (Array.isArray(linesIn) && !linesIn.length)) {
     linesOut = [];
   } else {
-    const held = await query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id=? AND gift_id=?", [req.user.orgId, req.params.id]);
-    if (held.length === 1) {   // FIX-264: one line alone is no split. It is an ordinary gift on that fund, and this save clears the line
+    const held = (await MOVE.linesOf(req.user.orgId, [req.params.id])).get(req.params.id) || [];
+    if (held.length === 1) {   // FIX-264: one line alone is no split
       if (fund_id === undefined) fund_id = held[0].fund_id;
       linesOut = [];
     } else if (held.length) {
-      const refusal = require("../../shared/numbers/fundLines").linesRefusal(newAmt, held.map(h => ({ fundId: h.fund_id, amount: h.amount })));
-      if (refusal) return res.status(400).json({ error: refusal + " Change the fund lines with the amount.", code: "fund_lines" });
+      const refusal = MOVE.splitRefusal(Math.round(newAmt * 100), held);
+      if (refusal) return res.status(400).json({ error: refusal, code: "fund_lines" });
       if (fund_id !== undefined && fund_id !== g.fund_id) linesOut = [];   // a single fund chosen ends the split
     }
   }
@@ -436,17 +438,24 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // editors — a P1 coherence race, not P0 single-user corruption.
   const fundMoved = fund_id !== undefined && (fund_id || null) !== (g.fund_id || null);   // MONEY-5 item 5
   let refused = null, unticked = false;
-  const rows = await withAdvisoryLock(`gift:${req.params.id}`, async () => {
-    await SIG.together(async () => {
+  // FIX-212: the gift and everything that repeats it are one transaction, so a stop halfway leaves none of it.
+  const generalFund = fundMoved && !fund_id ? (await ensureOrgLedger(req.user.orgId, { heal: true })).genFundId : null;
+  const rows = await withAdvisoryLock(`gift:${req.params.id}`, () => SIG.together(async () => {
       // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift out, or part of it, since it was read
-      const held = await require("./manyGifts").giftNow(query, req.user.orgId, req.params.id);
-      if (!held) { refused = [404, { error: "Gift not found" }]; return; }
-      // FIX-264: its funds may have been merged, or un-merged, since it was read
+      const held = (await require("./manyGifts").holdWithPeople(query, req.user.orgId, [req.params.id])).gifts[0];
+      if (!held) { refused = [404, { error: "Gift not found" }]; return []; }
+      g.donor_id = held.donor_id;   // FIX-212: its giver may have been merged since it was read
       const parts = await GFL.partsOf(query, req.user.orgId, req.params.id);
-      if (!GFL.stillFits({ fund_id: g.fund_id, parts: partsRead }, { fund_id: held.fund_id, parts }, { fund_id, linesOut })) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return; }
-      if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return; }
+      if (!GFL.stillFits({ fund_id: g.fund_id, parts: partsRead }, { fund_id: held.fund_id, parts }, { fund_id, linesOut })) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
+      if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
+      // FIX-212: an import, or another tab, moved its amount or day since: this save would put the old one back unseen. A Save pressed twice says what is there already.
+      const now0 = [Math.round(held.amount * 100), String(held.date || "").slice(0, 10)].join(), was0 = [Math.round(g.amount * 100), String(g.date || "").slice(0, 10)].join(), to0 = [Math.round(newAmt * 100), String(newDate || "").slice(0, 10)].join();
+      if (now0 !== was0 && now0 !== to0) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
       unticked = thanked === false && await require("../core/meetingRecord").isThanked(g.id);   // FIX-285: the form always sends its box
       if (thanked !== undefined && thanked !== null) await require("../../shared/numbers/thanks").moveOldLetter(run, req.user.orgId, req.params.id);   // FIX-156: the form always sends its box, and an edit is not an answer about the letter
+      // FIX-212: what she didn't send stays as it stands now, not as it was read: two campaigns merged meanwhile moved this gift
+      if (newCampaignId === g.campaign_id && newCampaign === g.campaign) { newCampaignId = held.campaign_id; newCampaign = held.campaign; }
+      if (eventIn === undefined) newEventId = held.event_id || null;
       const [now] = await query(
       `UPDATE gifts SET amount=?,date=?,type=?,campaign=?,campaign_id=?,event_id=?,notes=?,fund_id=?,payment_method=?,
               ${require("./giftThankedBox").THANKED_BOX_SET},   -- THANKS-1: the "Thanked" box is the thank-you clock
@@ -454,65 +463,44 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
               property_description=?, stock_shares=?, stock_ticker=?,   -- RECEIPTS-1
               appeal_id=?, giving_page_id=?, peer_fundraiser_id=?, anonymous=?   -- GIFTS-3
         WHERE id=? AND org_id=? RETURNING *`,
-      [newAmt, newDate, require("../money/giftTypeStored").storedGiftType(type||g.type, payment_method!==undefined?payment_method:g.payment_method), newCampaign, newCampaignId, newEventId,
-       notes!==undefined?notes:g.notes, fund_id!==undefined?fund_id:g.fund_id,
-       payment_method!==undefined?payment_method:g.payment_method,
+      [newAmt, newDate, require("../money/giftTypeStored").storedGiftType(type||held.type, payment_method!==undefined?payment_method:held.payment_method), newCampaign, newCampaignId, newEventId,
+       notes!==undefined?notes:held.notes, fund_id!==undefined?fund_id:held.fund_id,
+       payment_method!==undefined?payment_method:held.payment_method,
        ...require("./giftThankedBox").thankedBoxArgs(thanked, actor(req)),
        require("../../shared/numbers/scheduled").scheduledOn(newDate, orgToday(await orgTz(req.user.orgId))),   // ORG_TZ_SEAM_OK
-       ...RP1.propertyValues(RP1.propertyFields(req.body), g),
-       G.appealId !== undefined ? attr.appealId : (g.appeal_id || null),
-       attrSent && (G.givingPageId !== undefined || G.peerFundraiserId !== undefined) ? attr.givingPageId : (g.giving_page_id || null),
-       G.peerFundraiserId !== undefined || G.givingPageId !== undefined ? attr.peerFundraiserId : (g.peer_fundraiser_id || null),
-       G.anonymous !== undefined ? G.anonymous : g.anonymous === true,
+       ...RP1.propertyValues(RP1.propertyFields(req.body), held),
+       G.appealId !== undefined ? attr.appealId : (held.appeal_id || null),
+       attrSent && (G.givingPageId !== undefined || G.peerFundraiserId !== undefined) ? attr.givingPageId : (held.giving_page_id || null),
+       G.peerFundraiserId !== undefined || G.givingPageId !== undefined ? attr.peerFundraiserId : (held.peer_fundraiser_id || null),
+       G.anonymous !== undefined ? G.anonymous : held.anonymous === true,
        req.params.id, req.user.orgId]
     );
     if (now) await GSIG.changed(req.user.orgId, "edited", g, now, actor(req));   // SIGNALS-1: the edit and what it tells, one transaction
     if (now && thanked === true) await GSIG.thanked(req.user.orgId, now.id, actor(req), async () => now);   // FIX-70: its thank-you task and step close with it
-    if (now && thanked === false) await GSIG.unthanked(req.user.orgId, now.id, actor(req)); });
-    if (refused) return [];
-    if (unticked) await require("../shared/outbox").dep("giftWaitsAgain")(req.user.orgId, g.donor_id, g.id, actor(req));   // FIX-285
+    if (now && thanked === false) await GSIG.unthanked(req.user.orgId, now.id, actor(req));
     await require("./giftConfirm").afterAmountEdit({ query, run }, { orgId: req.user.orgId, g, newCents: Math.round(newAmt * 100), answers: GA.answersOf(req.body) });   // HONEST-16
-    // NUMBERS-1: a soft credit follows the gift's new amount.
-    for (const sql of require("./donorSummary").SOFT_CREDIT_RESIZE) await run(sql, [req.params.id, req.user.orgId]);
-    // Full recalc replaces the old delta — delta was wrong when editing a non-latest gift's amount
-    await recalcDonorSummary(g.donor_id, req.user.orgId);
-    // BUILD-43 (state-diff harness finding): the gift's LEDGER STAMP must move
-    // with it. Editing a stamped gift's amount/date left fin_transactions at the
-    // old figures — Cash on Hand permanently disagreed with the gift record and
-    // (unlike receipts) no mismatch queue ever surfaced it. Same sync the
-    // partial-refund webhook already does by hand; fund follows when provided.
-    await run(
-      `UPDATE fin_transactions SET amount=?, date=?, fund_id=COALESCE(?, fund_id)
-        WHERE gift_id=? AND org_id=?`,
-      // NUMBERS-2: a fund cleared on the gift moves its ledger stamp to the
-      // general fund, where recordGift puts a gift with no fund (the old
-      // COALESCE kept the money in the fund that was cleared).
-      // MONEY-5 item 5: only a fund she CHANGED moves the stamp. An untouched save of a gift with no fund
-      // sends its empty fund back, and that is not a choice of the default fund.
-      [newAmt, newDate, fundMoved ? (fund_id || (await ensureOrgLedger(req.user.orgId, { heal: true })).genFundId) : null, req.params.id, req.user.orgId]
-    );
+    // BUILD-43: soft credits, the giver's totals and the gift's line in the books follow it (moveGift.js).
+    // NUMBERS-2: a fund cleared on the gift moves its ledger stamp to the general fund, where recordGift puts a gift with no
+    // fund. MONEY-5 item 5: only a fund she CHANGED moves the stamp. An untouched save of a gift with no fund sends its
+    // empty fund back, and that is not a choice of the default fund.
+    if (now) await MOVE.carry(req.user.orgId, [{ before: held, after: now, amount: true, date: true, fundId: fundMoved ? fund_id || generalFund : null }]);
     // F-5: an amount edit on a pledge-linked payment changes the pledge's paid
     // total — recompute (may fulfill, may reopen; canceled never resurrected).
     if (linesOut !== undefined) await GFL.writeLines(run, req.user.orgId, req.params.id, linesOut, actor(req));
-    if (g.pledge_id) await recalcPledgePayment(g.pledge_id, req.user.orgId);
+    await MOVE.pledges(req.user.orgId, [g.pledge_id]);
+    // SAFE-2 item 2: a "Gift edited" line naming what moved; a save that moved nothing leaves no audit row.
+    await GE.recordEdit(req, editedFrom, await GE.snapshot(req.user.orgId, req.params.id));
     return query("SELECT * FROM gifts WHERE id=?", [req.params.id]);
-  });
+  }));
   if (refused) return res.status(refused[0]).json(refused[1]);
+  // FIX-285: thanked no longer, so it waits again. Once the save is in, never inside it: a meeting's note holds the same step and gift (contactStep.js).
+  if (unticked) await require("../shared/outbox").dep("giftWaitsAgain")(req.user.orgId, g.donor_id, g.id, actor(req)).catch(e => console.error("[gift-edit] waits again:", e.message));
   // LEDGER-1 · AN EDIT MOVES EVERY FIGURE. The thank-you waiting on this gift
   // was written about the old amount, fund and date: an unsent, unskipped
   // draft is written again from the gift as it now stands (a sent letter is
   // never touched). Then the one after-change step, as every gift door runs
   // it: this year, the household, the rhythm, groups and the stored Home figures.
-  const after = rows[0] || {};
-  // SAFE-2 item 2: a "Gift edited" line naming what moved; a save that moved nothing leaves no audit row.
-  await GE.recordEdit(req, editedFrom, await GE.snapshot(req.user.orgId, req.params.id));
-  const [draft] = await query(
-    "SELECT id FROM thank_you_drafts WHERE org_id=? AND gift_id=? AND sent_at IS NULL AND skipped_at IS NULL", [req.user.orgId, req.params.id]);
-  if (draft && queueThankYouDraft) {
-    await queueThankYouDraft(req.user.orgId, { giftId: req.params.id, donorId: after.donor_id, cents: money.toCents(after.amount) ?? 0,
-      fundId: after.fund_id || null, type: after.type || "cash", force: true, replace: true })
-      .catch(e => console.error("[gift-edit] redraft:", e.message));
-  }
+  await MOVE.redraft(req.user.orgId, [req.params.id]).catch(e => console.error("[gift-edit] redraft:", e.message));
   await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false })
     .catch(e => console.error("[gift-edit] after-change:", e.message));
   // POLISH-9 (W-1107-Finance-04X): the edited screen draws from this answer, never
@@ -576,7 +564,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     const { gifts: [held] } = await require("./manyGifts").holdWithPeople(_fx.query, req.user.orgId, [req.params.id]);
     // FIX-209: marked Not a gift since it was read, it has its own Undo; a second one here would bring the money back twice
     if (!held) { gone = true; return; }
-    Object.assign(g, held, { thanked: await require("../core/thanksOwed").isThanked(_fx.query, req.user.orgId, held.id) });
+    Object.assign(g, held, { thanked: await require("../core/thanksOwed").isThanked(_fx.query, req.user.orgId, held.id) });   // FIX-212: whoever has it now is recounted, as is the pledge it pays now
     const snap = await GDU.snapshot(_fx, req.user.orgId, req.params.id);   // THANKS-1: before anything is detached
     // Clear the fulfilled_gift_id FK before the gift row goes (F-5: whether
     // the pledge actually reopens is decided AFTER the delete by

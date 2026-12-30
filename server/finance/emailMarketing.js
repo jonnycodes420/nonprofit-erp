@@ -618,7 +618,8 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
     // Read again right before they are sent (emailToolFetch): the read may have been going for minutes.
     const still = async () => (await marks([p.email])).person(p);
     const person = byId.get(p.id);
-    const [firstName, ...rest] = String(person.name || "").trim().split(/\s+/);
+    const [firstName, ...rest] = String(require("../../shared/spokenName.cjs").nameIsAddress(person.name) ? "" : person.name || "")   // FIX-212: never an address as their name
+     .trim().split(/\s+/);
     try {
     if (provider === "mailchimp") {
       // Mailchimp keys a member by the MD5 of the lowercased address, and PUT

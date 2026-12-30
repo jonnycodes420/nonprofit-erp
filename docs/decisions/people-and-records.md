@@ -754,6 +754,7 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   day and the same Trash row, unless it holds money it didn't have then (compared row by row, never by date), another merge into it still stands, or its 30
   days ran out: then it stays on file.
   "Leave them in Trash" is Data health's own "not the same person". An erased person is never offered.
+- **Work that waits names the gift; the person is read from the gift when it runs** (FIX-282, `peopleNow` in `server/shared/outbox.js`).
 - **A new person keeps the do-not marks of a deleted record with the same email** (FIX-104). It is a rule on the table, so no
   route shows it: `trg_new_person_keeps_marks` and `trg_kept_marks_line` on `donors` (`server/db/changes/2026-12-28-fix104.js`).
   Every way of adding a person has it. It reads the same organization's Trash and merged records, never an erased person or a
