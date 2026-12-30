@@ -189,6 +189,13 @@ name so `/ops` shows it as Muse's latest staging walk.
   questions on the API keys card for the fleet to answer; `--open-questions-only` adds just those. The rebuild of 23 Dec lost all three, and
   the walk went red on two good merges.
 
+- **To open a made-up donor's own pages, run `staging-donor-links.js --staging` (FIX-274).** Testers never send email, so it leaves
+  one-use links in a "Test links" note on up to ten made-up donors of org_stagewalk; `--late-plan` also makes one Past due test
+  gift. It is run from Jonathan's Mac, by whoever is testing and not by Jonathan by hand, on a fresh copy at the commit staging
+  serves, as `staging-trash-tidy.js` is. It refuses anything but staging, and the app never loads it. A browser stays signed in as that
+  donor for 30 days, one donor at a time: to change donor, open another person's link or sign out. Nothing needs cleaning
+  up: unused links end after 7 days, at the next run, or when that donor asks for a real one.
+
 ## The officer and the messy files (GATE-1)
 
 - **org_stagewalk has two people:** the walker (admin) and the officer (`officer@walk.staging.invalid`,
