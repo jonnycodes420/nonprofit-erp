@@ -366,6 +366,7 @@
       "client/src/pages/TermsPage.jsx",
       "client/src/pages/WelcomePage.jsx",
       "client/src/pages/looks/NotOpenLook.jsx",
+      "client/src/pages/looks/lookBits.jsx",
       "client/src/pages/looks/lookPagesCss.js",
       "client/src/pages/looks/lookParts.jsx",
       "client/src/pages/looks/looksCss.js",

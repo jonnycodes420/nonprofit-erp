@@ -12,7 +12,18 @@
 // widgets: the block list; labels: { type: label };
 // setWidgets(next): save the block list; setDesign(next): save the design.
 import { useMemo, useState, useCallback } from "react";
-import { layerTree, moveId, toggleHidden, normalizeLayers } from "../../../../shared/pageLayers.js";
+import { layerTree, ownBlocks, moveId, toggleHidden, normalizeLayers } from "../../../../shared/pageLayers.js";
+
+// FIX-299: the end of the blocks, before the page's own footer when it has one.
+export const endOf = list => list.length - (list.length && list[list.length - 1].type === "pagefooter" ? 1 : 0);
+// The block list with one block moved a place up or down among the blocks the page draws in its band: a volunteer page's
+// shifts and sign-up sit above it, so trading places with one of those would move nothing. Null when there is no place to go.
+export function stepBlock(kind, list, id, dir) {
+  const own = ownBlocks(kind, list), seen = own.some(w => w.id === id) ? own : list;
+  const i = seen.findIndex(w => w.id === id), other = seen[i + dir];
+  if (i < 0 || !other) return null;
+  return list.map(w => (w === seen[i] ? other : w === other ? seen[i] : w));
+}
 
 export function usePageLayers({ surface, design, widgets, labels, setWidgets, setDesign }) {
   const look = design && design.look && design.look !== "classic" ? design.look : null;
@@ -41,8 +52,8 @@ export function usePageLayers({ surface, design, widgets, labels, setWidgets, se
       // trust panel), or nothing, means the end of the blocks.
       // FIX-299: before a section that sits above the blocks (a look's ask or story photo) means the first of them.
       const ids = tree.map(s => s.id), above = beforeId && !beforeId.startsWith("w:") && ids.indexOf(beforeId) < ids.findIndex(x => x.startsWith("w:"));
-      const to = above ? 0 : beforeId && beforeId.startsWith("w:") ? list.findIndex(w => "w:" + w.id === beforeId) : -1;
-      list.splice(to < 0 ? list.length : to, 0, moved);
+      const to = above ? (list[0] && list[0].type === "pageheader" ? 1 : 0) : beforeId && beforeId.startsWith("w:") ? list.findIndex(w => "w:" + w.id === beforeId) : -1;
+      list.splice(to < 0 ? endOf(list) : to, 0, moved);
       setWidgets(list);
       return;
     }
