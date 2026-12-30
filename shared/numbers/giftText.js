@@ -147,4 +147,4 @@ function staleFigures(text, g) {
   return out;
 }
 
-module.exports = { restateFirst, saysFirst, restateGift, restateFund, staleFigures, usd, longDay };
+module.exports = { THING, restateFirst, saysFirst, restateGift, restateFund, staleFigures, usd, longDay };

@@ -178,6 +178,49 @@ async function check({ tok, ORG, run, today, api, q, ok, person, give, pdfText, 
     const want = `finishing your pledge with your gift of ${name === "Lou Mapleton" ? "40 shares of ACME" : "$1,000"} on ${on(-3)}`;
     ok(`§7 an older draft for a finished pledge paid partly in stock (${name}): its last payment, in both lists`, shown.includes(want) && waiting.includes(want) && !/6,000/.test(shown + waiting), { shown, waiting });
   }
+  // THE JOIN WITH FIX-279: an email draft keeps keys for its gift and its totals. Red on the plain merge: "Your gift of $5,000 means
+  // you have now given $5,020".
+  await joined();
+  async function joined() {
+  const tr = (await api("GET", "/templates", tok)).body.templates.find(t => t.kind === "thanks_renewal");
+  await api("PUT", "/templates/thanks_renewal", tok, { subject: tr.subject, body: tr.body });
+  const mails = async () => { const r = (await api("GET", "/milestone-drafts", tok)).body; return Array.isArray(r) ? r : r.drafts || []; };
+  const read = async id => ((await mails()).find(x => x.id === id) || {}).body || "", kept = async id => (await q(`SELECT body FROM milestone_drafts WHERE id=$1`, [id]))[0].body;
+  const put = (id, body) => api("PUT", `/gifts/${id}`, tok, { amount: 5000, date: addDays(today, -3), ...body });
+  const ren = await who("Ren Saltway"); await add(ren, -5, { amount: 20 }); const r1 = await add(ren, -3, STOCK);
+  const rd = (await api("POST", "/templates/thanks_renewal/draft", tok, { donorId: ren })).body.draftId, STOCKED = "Your gift of 40 shares of ACME means you have now given $20 in money and 1 gift of property to ", CASHED = "Your gift of $5,000 means you have now given $5,020 to ";
+  let seen = await read(rd);
+  ok("§7 an email draft from Settings: the shares, and the total in money and property", seen.includes(STOCKED) && !/5,0/.test(seen + await kept(rd)), seen);
+  await put(r1, { type: "check", paymentMethod: "Check", payment_method: "Check" }); seen = await read(rd);
+  ok("§7 …the gift corrected to a check while it waits: the amounts", seen.includes(CASHED), seen);
+  await put(r1, { type: "stock", paymentMethod: "Stock", payment_method: "Stock" }); seen = await read(rd);
+  ok("§7 …and back to stock: the shares again", seen.includes(STOCKED) && !/5,0/.test(seen), seen);
+  // Her edit: her own sentence stays as typed, whatever the gift becomes; the ones she left alone still follow it.
+  const HERS = "Your broker told us $5,000 in total.", ed = await api("PUT", `/milestone-drafts/${rd}`, tok, { subject: "Thank you", body: `${seen}\n\n${HERS}`, opened: { subject: "Thank you", body: seen } });
+  const e1 = await read(rd); await put(r1, { type: "check", paymentMethod: "Check", payment_method: "Check" }); const e2 = await read(rd); await put(r1, { type: "stock", paymentMethod: "Stock", payment_method: "Stock" }); const e3 = await read(rd);
+  ok("§7 …after her edit: her sentence is never read again, and Steward's still follow the gift both ways", ed.status < 300 && [e1, e2, e3].every(w => w.includes(HERS)) && e1.includes(STOCKED) && e2.includes(CASHED) && e3.includes(STOCKED), { s: ed.status, e1, e2, e3 });
+  // Opened while the gift was a check, and saved after it was corrected to stock: the words she left alone read as the gift is now.
+  await put(r1, { type: "check", paymentMethod: "Check", payment_method: "Check" }); const open1 = await read(rd); await put(r1, { type: "stock", paymentMethod: "Stock", payment_method: "Stock" });
+  await api("PUT", `/milestone-drafts/${rd}`, tok, { subject: "Thank you", body: `${open1} Warmly.`, opened: { subject: "Thank you", body: open1 } }); seen = await read(rd);
+  ok("§7 …an edit saved after the gift was corrected under it", seen.includes(STOCKED) && seen.includes("Warmly."), seen);
+  await q(`UPDATE gifts SET property_description=NULL, notes=NULL, stock_shares=NULL, stock_ticker=NULL, type='in_kind' WHERE id=$1`, [r1]); seen = await read(rd);
+  const refused = await api("POST", `/milestone-drafts/${rd}/send`, tok, {});
+  ok("§7 …goods nobody described: a blank she must fill, and Send refuses it", /Your gift of \[gift amount\] means you have now given \$20 in money and 1 gift of property/.test(seen) && refused.status === 409 && /\[gift amount\]/.test((refused.body || {}).error || ""), { seen, r: refused.body });
+  await q(`UPDATE gifts SET property_description='A used canoe' WHERE id=$1`, [r1]);
+  await q(`UPDATE donors SET imported_total=9000, imported_through=$2, imported_import_id='imp_f301' WHERE id=$1`, [ren, today]); seen = await read(rd);
+  const refused2 = await api("POST", `/milestone-drafts/${rd}/send`, tok, {});
+  ok("§7 …a total that may count the property from before Steward: a blank, and Send refuses it", /gift of property \(A used canoe\) means you have now given \[gift amount\] to /.test(seen) && refused2.status === 409, { seen, r: refused2.body });
+  // Steward's own milestone, with its key and as an older version stored it.
+  const sol = await who("Sol Tidewell"); await add(sol, -5, { amount: 20 }); await add(sol, -4, { amount: 55 }); await add(sol, -3, STOCK);
+  const FC = require("../../server/drafts/figureCheck");
+  for (const [k, words, rule] of [["key", "{{total_giving}}", 1], ["old", "$5,075", null]]) {
+    const id = `md_f301${k}_${run}`;
+    await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule) VALUES ($1,$2,$3,$4,'Thank you',$5,'pending_review',$6)`, [id, ORG, sol, `total_${k}`, `Dear Sol,\n\nYou have now given ${words}.`, rule]);
+    const w = await read(id);
+    ok(`§7 Steward's own milestone (${k}): the total in money and property, and the check at Send agrees`, w.includes("You have now given $75 in money and 1 gift of property.") && !(await FC.staleFigures(ORG, { donor_id: sol, subject: "", body: w })).length
+      && (await FC.staleFigures(ORG, { donor_id: sol, subject: "", body: "You have now given $4,000." })).length === 1, w);
+  }
+  }
 }
 const CONTROL = on => `Dear Gil,\n\nThank you for your gifts of $850.00.\n\nThis letter covers your 3 gifts:\n${on(-4)}: your gift of $200.00, all of it deductible: $200.00.\n${on(-3)}: your gift of $500.00, which came straight from an IRA, so we haven't counted it as tax-deductible.\n${on(-2)}: your gift of $150.00. You received goods or services valued at $40.00; the deductible amount is $110.00.\nIn all you gave $850.00, and the deductible amount of these 3 gifts is $310.00.`;
 module.exports = { check };

@@ -654,6 +654,8 @@ place on the Thread, but while the gift waits for thanks its thank-you goes on a
   total, and only where the sentence says so (`saysTotal`: a short list of sure forms, never a list of exceptions).
 - **A draft's key is letters and underscores only (FIX-279).** An older server, after a Roll back, holds an email with a key it doesn't
   know only when `placeholdersIn` sees it. An editor of a draft sends the words it opened with (`opened`) beside the edit.
+- **A key for stock or goods says what was given, never a value (FIX-301).** The gift's key reads `propertyWords.ofGifts`, and the
+  totals' keys read `shared/numbers/totalsSaid.js`. A new key that names a gift or a total asks the same two.
 - **An amount Steward can't be sure of is a blank she fills (FIX-279):** `[gift amount]`, `[year total]`. A draft that holds one
   isn't sent, and says why (`shared/numbers/oneDraft.js` `refusalOf`).
 

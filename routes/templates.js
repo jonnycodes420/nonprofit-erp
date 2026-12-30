@@ -140,11 +140,12 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const [vh] = await query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::int AS hh FROM volunteer_shifts WHERE org_id=? AND person_id=? AND LEFT(date,4)=? AND ${require("../shared/numbers/served").SERVED(null, orgTime.orgToday(org))}`, [org.id, d.id, year]);
   const c = v => money.toCents(String(v ?? "0")) ?? 0;
   const k = kitOf(org);
+  const yr = S ? S.year(year, c(tot.yr), fmt$) : c(tot.yr) > 0 ? fmt$(c(tot.yr)) : "", life = S ? S.life(c(tot.life), fmt$) : c(tot.life) > 0 ? fmt$(c(tot.life)) : "";
   // FIX-279: a DRAFT says which gift and which total, not how much: filled each time it is read (server/core/draftText.js). A
   // preview and a printed letter say the amounts. A monthly amount has no key.
   const K = require("../shared/numbers/draftRender"), gk = x => (x ? K.giftKey(x.id) : "");
   const keys = { gift_amount: gk(pick), first_gift_amount: gk(facts.first), last_gift_amount: gk(facts.last), largest_gift_amount: gk(facts.largest),
-    lifetime_total: money.toCents(tot.life) > 0 ? "{{total_giving}}" : "", year_total: money.toCents(tot.yr) > 0 ? K.yearKey(year) : "" };
+    lifetime_total: life ? "{{total_giving}}" : "", year_total: yr ? K.yearKey(year) : "" };
   return {
     keys, unsure: !!(S && S.unsure), donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
     values: {
@@ -155,7 +156,7 @@ async function factsFor(org, donorId, signer = null, kind = null) {
       last_gift_amount: gf("last"), last_gift_date: gf("last", "date"),
       largest_gift_amount: gf("largest"), largest_gift_date: gf("largest", "date"),
       tribute: last && last.tribute_name ? `${/memor/i.test(last.tribute_type || "") ? "in memory of" : "in honor of"} ${last.tribute_name}` : "",
-      year, year_total: S ? S.year(year, c(tot.yr), fmt$) : c(tot.yr) > 0 ? fmt$(c(tot.yr)) : "", lifetime_total: S ? S.life(c(tot.life), fmt$) : c(tot.life) > 0 ? fmt$(c(tot.life)) : "",
+      year, year_total: yr, lifetime_total: life,
       monthly_amount: sub ? fmt$(c(sub.amount)) : "", event_name: ev ? ev.name : "",
       volunteer_hours: vh && vh.hh ? String(vh.hh / 100) : "",
       org_name: org.name, signature: B.senderSignature(org, signer).text, org_address: k.address, tax_language: k.taxLanguage || k.taxLanguageDefault,
