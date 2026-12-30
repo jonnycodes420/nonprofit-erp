@@ -11,7 +11,7 @@ import { useStaffLook } from "../theme/theme";
 import { T } from "../theme/tokens";   // signed out there is no look, so an outside reviewer always gets the light page
 
 const INK = T.ink, WHITE = T.white, CREAM = T.bg, EMERALD = T.greenText;
-const input = { fontSize: 14, padding: "9px 11px", border: `1px solid ${T.bg3}`, borderRadius: 8, fontFamily: "inherit", width: "100%", boxSizing: "border-box", background: WHITE, color: INK };
+const input = { fontSize: 14, padding: "9px 11px", border: `1px solid ${T.edge}`, borderRadius: 8, fontFamily: "inherit", width: "100%", boxSizing: "border-box", background: WHITE, color: INK };
 const when = d => { try { return new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric" }); } catch { return ""; } };
 
 export default function ReviewPage({ inside = false }) {

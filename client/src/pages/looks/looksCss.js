@@ -17,6 +17,8 @@ export const LOOK_FONTS_HREF = "https://fonts.googleapis.com/css2?family=DM+Sans
 export const LOOK_CSS = `
 .lk{container-type:inline-size;width:100%;min-height:100vh;background:var(--lk-bg);color:var(--lk-body);font-family:'DM Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 .lk *{box-sizing:border-box}
+.lk{--focus-out:var(--lk-text);--focus-in:var(--lk-bg)}
+.lk-blocks,.lk-tilesec{--focus-out:initial;--focus-in:initial}
 .lk h1,.lk h2,.lk h3,.lk .lk-serif{font-family:var(--lk-serif);font-weight:500;color:var(--lk-text);margin:0}
 .lk h1 em,.lk h2 em,.lk h3 em{color:var(--lk-acc);font-style:italic}
 .lk p{margin:0}
@@ -68,7 +70,7 @@ export const LOOK_CSS = `
 .lk-check input{width:18px;height:18px;margin:1px 0 0;flex:none;accent-color:var(--lk-acc)}
 .lk-fine{font-size:.8rem;color:var(--lk-muted);text-align:center;line-height:1.5}
 .lk-field{display:flex;flex-direction:column;gap:6px;font-size:.85rem;color:var(--lk-muted)}
-.lk-field input,.lk-field select{border:1px solid var(--lk-line);border-radius:10px;padding:11px 12px;font-size:1rem;background:var(--lk-surf);color:var(--lk-text);min-height:46px;width:100%}
+.lk-field input,.lk-field select{border:1px solid var(--lk-edge);border-radius:10px;padding:11px 12px;font-size:1rem;background:var(--lk-surf);color:var(--lk-text);min-height:46px;width:100%}
 .lk-row2{display:grid;grid-template-columns:1fr;gap:10px}
 .lk-err{font-size:.875rem;color:var(--lk-text);border-left:3px solid var(--lk-acc);padding:6px 10px}
 /* sections */

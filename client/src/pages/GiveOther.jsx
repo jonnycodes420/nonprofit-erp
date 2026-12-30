@@ -183,7 +183,7 @@ export function TicketsPage({ orgSlug, eventId, th, BASE, card }) {
       window.location.href = j.url;
     } catch (e2) { fault.say(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   };
-  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 10, padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite };
+  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.edge}`, borderRadius: 10, padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite };
   return (
     <div style={BASE}>
       <form onSubmit={buy} noValidate style={{ ...card, width: "100%", maxWidth: 520, padding: 28, display: "flex", flexDirection: "column", gap: 14 }} data-testid="tickets-page">
@@ -253,7 +253,7 @@ export function MembershipPage({ orgSlug, levelId, th, BASE, card }) {
       window.location.href = j.url;
     } catch (e2) { fault.say(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   };
-  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 10, padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite };
+  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.edge}`, borderRadius: 10, padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite };
   return (
     <div style={BASE}>
       <form onSubmit={join} noValidate style={{ ...card, width: "100%", maxWidth: 520, padding: 28, display: "flex", flexDirection: "column", gap: 14 }} data-testid="membership-page">

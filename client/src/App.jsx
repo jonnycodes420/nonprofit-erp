@@ -888,7 +888,7 @@ function AppShell() {
   // Dashboard greeting). Falls back to Steward gold when unset, so an org
   // that never sets branding is visually identical to before.
   const orgAccent=data.org?.brandAccent||T.gold500;
-  const orgAccentFg=data.org?.brandAccentFg||T.ink;
+  const orgAccentFg=data.org?.brandAccentFg||T.onBrass;
   return <PhotoContext.Provider value={photoCtx}>
     {welcome&&<FirstRunWelcome firstName={welcome.firstName} orgName={welcome.orgName}
       mission={welcome.mission} motif={welcome.motif} words={welcome.words||[]}

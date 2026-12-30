@@ -10,7 +10,7 @@ const PAL = {
   warmField: "#faf6f3",
   field: "#f8f6f0",
   terracotta: "#b8593f",
-  fieldEdge: "#e8e4da",
+  fieldEdge: "#857c6b",
   ink: "#0f1a12",
   sageGrey: "#5a554f",
   off: "#6b7c72",
