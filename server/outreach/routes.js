@@ -14,6 +14,7 @@ const { clockAsked } = require("../shared/clockAsked");   // FIX-222: the one re
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
 const VER = require("./campaignVersion");   // FIX-164: which version of the email a save started from
+const { sql } = require("../db/sql");
 const YES = require("./campaignYes");   // FIX-135: whose yes sends a campaign
 const PEOPLE = require("./campaignPeople");   // FIX-181: and who that yes covers
 const UNFILLED = require("../../shared/numbers/unfilled");   // FIX-277: what counts as a field nobody filled
@@ -111,6 +112,8 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
   // FLOWS-15 item 1: the editor says whether its live blocks carry donor-only copy, so the count here
   // is the send's (never-givers left out until she writes a first-gift version or ticks them in).
   // FIX-125: and whether they ask for a gift; the send reads the saved email for itself.
+  // FIX-134: the box before Approve asks for the mark of who this is, read before the number, and gives it back with the yes.
+  const mark = req.body?.mark === true ? PEOPLE.markOf(await PEOPLE.says(query, orgId, seg)) : undefined;
   const aud = await campaignAudience({ segment: JSON.stringify(seg) }, orgId, { donorOnlyCopy: req.body?.donorOnlyCopy === true, asksForGift: req.body?.asksForGift === true })
     .catch(() => ({ recipients: [], leftOut: [], leftOutCount: 0, orgGate: { send: false, reason: "unreadable" } }));
   const donors = aud.recipients;
@@ -134,7 +137,7 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
   const WHO = require("./whoIsGreeted"), shown = donors[0] ? (await WHO.greetedIn(orgId, aud, donors[0])).person : null;
   const first = shown ? await require("./previewPerson").previewPerson(query, orgId, { ...shown, name: displayNameCase(shown.name || "") }) : null;
   res.json({
-    count: donors.length,
+    count: donors.length, mark,
     names: donors.slice(0, 8).map(d => ({ id: d.id, name: displayNameCase(d.name || ""), email: d.email })),
     sentence: T.segmentSentence(donors.length, names, noun),
     // The first recipient is whose name the preview shows, so what she reads on
@@ -314,8 +317,9 @@ app.post("/campaigns/:id/take-template", requireAuth, checkWriteAccess, wrap(asy
     const after = { ...now, email_blocks: blocks, subject: t.subject || "", preheader: t.preheader || "" };
     if (!YES.changed(now, after)) { if (admin) await PEOPLE.keepYes(inside(client), orgId, now); return { row: now, changed: false }; }
     const next = YES.statusFor({ act: "save", admin, was: now, wants: now.status, at: now.scheduled_at, changed: true });
-    const [row] = await queryTx(client, `UPDATE campaigns SET email_blocks=?::jsonb, subject=?, preheader=?, status=?, updated_at=NOW()${next.yesGone ? YES_GONE : ""} WHERE id=? AND org_id=? RETURNING *`,
-      [JSON.stringify(blocks), after.subject, after.preheader, next.status, c.id, orgId]);
+    const ask = YES.asked({ was: now, status: next.status, by: actor(req) });
+    const [row] = await queryTx(client, sql`UPDATE campaigns SET email_blocks=${JSON.stringify(blocks)}::jsonb, subject=${after.subject}, preheader=${after.preheader}, status=${next.status},
+      updated_at=NOW()${next.yesGone ? YES_GONE : sql.empty}${ask} WHERE id=${c.id} AND org_id=${orgId} RETURNING *`);
     if (admin) await PEOPLE.keepYes(inside(client), orgId, row);
     return { row, changed: true };
   });
@@ -431,9 +435,11 @@ app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(
       if (VER.hasGone(now)) return { gone: true };
       if (!VER.sameAsk(version, await VER.versionOf(now), now)) return { newer: now };
     }
+    if (!now) return {};
+    const ask = YES.asked({ was: now, status: "awaiting_approval", by: actor(req), press: true });
     await runTx(client,
-      `UPDATE campaigns SET status='awaiting_approval', approved_at=NULL, approved_by=NULL, approved_by_name=NULL, updated_at=NOW()
-        WHERE id=? AND org_id=? AND status IN ('draft','scheduled','awaiting_approval')`, [c.id, req.user.orgId]);
+      sql`UPDATE campaigns SET status='awaiting_approval', updated_at=NOW()${YES_GONE}${ask}
+        WHERE id=${c.id} AND org_id=${req.user.orgId} AND status IN ('draft','scheduled','awaiting_approval')`);
     return {};
   });
   if (asked.deleted) return VER.refuseDeleted(req, res);
@@ -463,32 +469,45 @@ app.post("/campaigns/:id/withdraw-approval", requireAuth, checkWriteAccess, wrap
 }));
 
 app.post("/campaigns/:id/approve", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
-  const c = await campaignForApproval(req, res); if (!c) return;
-  if (c.status !== "awaiting_approval") return res.status(400).json({ error: "not_waiting", message: "That campaign is not waiting for approval." });
+  // FIX-134: a yes covers what was on her screen. She names the version she read, and a newer one isn't approved.
+  const version = VER.sentVersion(req.body && req.body.version), notWaiting = { error: "not_waiting", message: "That campaign is not waiting for approval." };
+  const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+  if (!c) return version ? VER.refuseDeleted(req, res) : res.status(404).json({ error: "Campaign not found" });
+  if (version && VER.hasGone(c)) return VER.refuseGone(req, res);
+  if (version && version !== await VER.versionOf(c)) return VER.refuseOlder(req, res, { query, now: c, version });
+  if (c.status !== "awaiting_approval") return res.status(400).json(notWaiting);
   const pre = await emailCompose.campaignPreflight(c, req.user.orgId);
   if (!pre.ok) return res.status(400).json({ error: "email_not_ready", message: pre.message, problems: pre.problems });
-  const nextStatus = YES.statusFor({ act: "approve", admin: await YES.isAdminHere(req), was: c, at: c.scheduled_at }).status;
+  const admin = await YES.isAdminHere(req);
   const who = actor(req);
   const [me] = await query("SELECT name FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
   // FIX-154: a report's old mailing draft (`group`) is saved as the group it is, so the scheduler knows this yes saw who gets it.
   // FIX-181: the yes covers who the admin was shown (`mark`), and keeps it.
   const mark = req.body && req.body.mark;
-  const no = await withTransaction(async client => {
+  const { no, now: newer, row: yes } = await withTransaction(async client => {
     const q = inside(client);
     await PEOPLE.turn(q, req.user.orgId);
-    const [now] = await q("SELECT id, segment, retired_at FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [c.id, req.user.orgId]);
-    if (now && now.retired_at) return "retired";
-    const said = now && await PEOPLE.says(q, req.user.orgId, now.segment, { hold: true });   // read once: what is checked is what is kept
-    if (mark && said && mark !== PEOPLE.markOf(said)) return "changed";
+    const [now] = await q("SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [c.id, req.user.orgId]);
+    if (!now) return { no: "deleted" };
+    if (now.retired_at) return { no: "retired" };
+    if (version && VER.hasGone(now)) return { no: "gone" };
+    if (version && version !== await VER.versionOf(now)) return { no: "newer", now };
+    if (now.status !== "awaiting_approval") return { no: "not_waiting" };
+    const said = await PEOPLE.says(q, req.user.orgId, now.segment, { hold: true });   // read once: what is checked is what is kept
+    if (mark && mark !== PEOPLE.markOf(said)) return { no: "changed" };
     const [row] = await q(
       `UPDATE campaigns SET status=?, approved_at=NOW(), approved_by=?, approved_by_name=?, updated_at=NOW(),
               segment = CASE WHEN segment LIKE '%"group"%' THEN CASE WHEN segment::jsonb->>'mode'='group' AND segment::jsonb->>'audienceId' <> ''
                 THEN jsonb_set(segment::jsonb, '{mode}', '"audience"')::text ELSE segment END ELSE segment END
         WHERE id=? AND org_id=? AND status='awaiting_approval' RETURNING *`,
-      [nextStatus, who.id, (me && me.name) || who.name, c.id, req.user.orgId]);
+      [YES.statusFor({ act: "approve", admin, was: now, at: now.scheduled_at }).status, who.id, (me && me.name) || who.name, c.id, req.user.orgId]);
     await PEOPLE.keepYes(q, req.user.orgId, row, said);
-    return null;
+    return { row };
   });
+  if (no === "deleted") return version ? VER.refuseDeleted(req, res) : res.status(404).json({ error: "Campaign not found" });
+  if (no === "gone") return VER.refuseGone(req, res);
+  if (no === "newer") return VER.refuseOlder(req, res, { query, now: newer, version });
+  if (no === "not_waiting") return res.status(400).json(notWaiting);
   if (no === "retired") { req.audit.skip("a retired campaign's email isn't approved"); return res.status(409).json(RETIRED); }
   if (no) {
     req.audit.skip("who gets it changed, so nothing was approved");
@@ -496,8 +515,8 @@ app.post("/campaigns/:id/approve", requireAuth, requireAdmin, checkWriteAccess, 
   }
   req.audit.entity("campaign", c.id, c.name);
   req.audit.action("approved the campaign");
-  const when = c.scheduled_at ? new Date(c.scheduled_at) : null;
-  res.json({ ok: true, status: nextStatus,
+  const when = yes.scheduled_at ? new Date(yes.scheduled_at) : null;
+  res.json({ ok: true, status: yes.status,
     sentence: !when ? "Approved. It has no send time, so it waits as a draft until somebody sends it."
       : when <= new Date() ? "Approved. Its send time has passed, so it goes out within five minutes."
       : "Approved. It goes out at its scheduled time." });
@@ -610,7 +629,8 @@ app.get("/campaigns", requireAuth, wrap(async (req, res) => {
        WHERE cr.campaign_id = ? ORDER BY cr.created_at DESC`,
       [c.id]
     );
-    return { ...c, ...(await missedNote(c)), recipients: CD.withWhy(c, recipients) };
+    // FIX-134: Approve is pressed in this list too, so one that waits says which version it shows. Few ever wait at once.
+    return { ...c, ...(await missedNote(c)), ...(c.status === "awaiting_approval" ? { version: await VER.versionOf(c) } : {}), recipients: CD.withWhy(c, recipients) };
   }));
   // SECURE-2: each one says what it actually did (campaignDelivery.js).
   res.json(await CD.withDelivery(req.user.orgId, result));
@@ -792,13 +812,14 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
       if (req.body.asking === true && VER.yesSince(version, now)) return { newer: was };
       if (version !== now && await VER.versionOf({ ...after, status: next.status, approved_at: next.yesGone ? null : was.approved_at }) !== now) return { newer: was };
     }
+    const ask = YES.asked({ was, status: next.status, by: actor(req) });
     if (was.retired_at && status === "scheduled" && next.status !== "draft") return { retired: true };
     if (code) return { code };
     const [row] = await queryTx(client,
-      `UPDATE campaigns SET name=?,type=?,subject=?,body=?,segment=?,status=?,scheduled_at=?,email_blocks=?::jsonb,template_id=?,preheader=?,updated_at=NOW()${next.yesGone ? YES_GONE : ""}
-       WHERE id=? AND org_id=? RETURNING *`,
-      [after.name, after.type, after.subject, after.body, after.segment, next.status, at,
-       after.email_blocks == null ? null : JSON.stringify(after.email_blocks), after.template_id, after.preheader, req.params.id, req.user.orgId]);
+      sql`UPDATE campaigns SET name=${after.name},type=${after.type},subject=${after.subject},body=${after.body},segment=${after.segment},status=${next.status},scheduled_at=${at},
+         email_blocks=${after.email_blocks == null ? null : JSON.stringify(after.email_blocks)}::jsonb,template_id=${after.template_id},preheader=${after.preheader},
+         updated_at=NOW()${next.yesGone ? YES_GONE : sql.empty}${ask}
+       WHERE id=${req.params.id} AND org_id=${req.user.orgId} RETURNING *`);
     if (admin) await PEOPLE.keepYes(inside(client), req.user.orgId, row);
     return { row };   // as this save left it: read after the lock, it could be somebody else's, and carry their version
   });

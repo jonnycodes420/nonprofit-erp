@@ -76,9 +76,9 @@ const mock = http.createServer((req, res) => {
   send(200, { items: [] });
 });
 
-const TABLES = ["mail_reply_steps", "milestone_drafts", "event_attendees", "events", "recurring_subscriptions", "agent_instructions",
-  "interactions", "mailbox_connections", "tasks", "threads", "deleted_records", "donors", "user_sessions", "users",
-  "fin_transactions", "budgets", "accounts", "fin_funds"];
+const TABLES = ["mail_reply_steps", "thank_you_drafts", "write_effects", "donor_gift_summary", "milestone_drafts", "event_attendees", "events", "recurring_subscriptions", "agent_instructions",
+  "interactions", "mailbox_connections", "tasks", "threads", "deleted_records",
+  "fin_transactions", "gifts", "donors", "user_sessions", "users", "budgets", "accounts", "fin_funds"];
 async function reset() {
   for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
@@ -125,6 +125,30 @@ async function reset() {
   // sweep must still open no admin task of its own.
   const tasks1 = await q(`SELECT id FROM tasks WHERE org_id=$1 AND link_kind IS NULL`, [ORG]);
   ok("§1 the sweep again opens nothing more", again.status === 200 && again.body.opened === 0 && again.body.tasks === 0 && tasks1.length === 0, again.body);
+
+  // ── §1b FIX-285: an email never marks a gift's thank-you done ─────────────
+  // Whoever wrote it, and whatever about: the $20 stays under "To thank" and its thank-you goes on as the gift's own task.
+  // RED ON MAIN: both directions left the step an outcome and no thank-you. Planted: contactStep.js closing it as an outcome.
+  console.log("\n§1b a gift waits for thanks, and an email goes either way");
+  const { dayOffset } = require("./clock");
+  const WRITERS = [["ines", "Ines Calder", "in", "FROM the donor"], ["otis", "Otis Frame", "out", "TO the donor from staff"]];
+  for (const [key, name] of WRITERS) {
+    await q(`INSERT INTO donors (id,org_id,name,email,stage,created_by,created_by_name) VALUES ($1,$2,$3,$4,'steward',${sys})`, [`d_t3_${key}`, ORG, name, `${key}@donor.example.com`]);
+    await api("POST", `/donors/d_t3_${key}/gifts`, dana, { amount: 20, date: dayOffset(-3) });
+  }
+  const steps = async d => (await q(`SELECT next_step_label l, COALESCE(close_kind,'open') k FROM threads WHERE org_id=$1 AND donor_id=$2 ORDER BY created_at`, [ORG, d])).map(t => `${t.l}: ${t.k}`).join("; ");
+  const tasksOf = async d => (await q(`SELECT title, done FROM tasks WHERE org_id=$1 AND donor_id=$2 AND thanks_gift_id IS NOT NULL AND voided_at IS NULL`, [ORG, d])).map(t => `${t.title}${t.done ? " (done)" : ""}`).join("; ");
+  const until = async (read, want) => { let v; for (let i = 0; i < 40; i++) { v = await read(); if (v === want) return v; await new Promise(r => setTimeout(r, 250)); } return v; };
+  for (const [key] of WRITERS) await until(() => steps(`d_t3_${key}`), "Send thank-you note: open");
+  const write = (n, about) => { for (const [key, name, way] of WRITERS) { const id = `m_t3_${key}${n}`, her = `${name} <${key}@donor.example.com>`, us = `Dana <${DANA}>`;
+    MESSAGES[id] = msg(id, FRESH, way === "in" ? her : us, way === "in" ? us : her, about, "We moved last week."); } };
+  for (const n of [1, 2]) {
+    write(n, n === 1 ? "Change of address" : "Saturday's schedule");
+    const s = await api("POST", "/mailbox/google/sync", dana, { what: "mail" });
+    for (const [key, , , way] of WRITERS) { const d = `d_t3_${key}`, task = await until(() => tasksOf(d), "Send thank-you note for the $20 gift"), step = await steps(d);
+      ok(`§1b ${n === 1 ? "an email" : "a second email"} ${way}: the $20's thank-you is still open, once`, s.status === 200 && task === "Send thank-you note for the $20 gift" && step === "Send thank-you note: dismissed", { sync: s.status, task, step }); }
+  }
+  await q(`DELETE FROM tasks WHERE org_id=$1 AND donor_id = ANY($2)`, [ORG, WRITERS.map(w => `d_t3_${w[0]}`)]);   // §2 and §3 count the org's own
 
   // ── §2 no-shows ──────────────────────────────────────────────────────────
   console.log("\n§2 an event's no-shows");
