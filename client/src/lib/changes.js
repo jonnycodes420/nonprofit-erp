@@ -90,7 +90,7 @@ const RULES = [
   [/^\/pipeline\/stage-top\b/, ["person", "totals"]],
   [/^\/(atlas|tell|voice|memos?|requests)\b/, ALL],
   [/^\/(imports?|spreadsheet-import|csv|history-import|old-reports)\b|\/undo\b.*import|import.*\/undo\b/, ALL],
-  [/^\/donors\/[^/]+\/gifts\b|^\/gifts\b|^\/donations\b|^\/checks?\b|^\/deposits?\b|^\/batches?\b|^\/recurring\b|^\/refunds?\b|^\/soft-credits?\b|^\/ledger\b|^\/finance\b|^\/offline-plans?\b/, GIFT],   // FLOWS-13: a staff-recorded plan's payment or cancel
+  [/^\/donors\/[^/]+\/gifts\b|^\/gifts\b|^\/donations\b|^\/checks?\b|^\/deposits?\b|^\/batches?\b|^\/recurring\b|^\/refunds?\b|^\/soft-credits?\b|^\/ledger\b|^\/finance\b|^\/offline-plans?\b|^\/auction-items\/[^/]+\/(?:paid|unmatch)$/, GIFT],   // FLOWS-13: a staff-recorded plan's payment or cancel
   [/^\/pledges?\b|\/pledges?\b/, ["pledge", "gift", "person", "totals"]],
   // STALE-2: a grant's deadlines are tasks too (trg_milestone_task_sync).
   [/^\/grants?\b|^\/funders?\b/, ["grant", "pledge", "gift", "person", "totals", "task"]],
