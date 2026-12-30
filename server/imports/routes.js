@@ -1372,27 +1372,34 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
     // FIX-66 item 3: the soft credits Undo takes with it, as the commit wrote them (summary_json.giftExtras); none once undone
     softCredits: imp.reversed_at ? 0 : Number((sj.giftExtras || {}).softCredits) || 0,
   };
-  const parts = [];
-  const add = (k, one, many) => { if (counts[k]) parts.push(`${counts[k].toLocaleString("en-US")} ${counts[k] === 1 ? one : many}`); };
-  add("gifts", "gift", "gifts"); add("softCredits", "soft credit", "soft credits"); add("pledges", "pledge", "pledges"); add("people", "person", "people"); add("events", "event", "events");
-  add("attendance", "attendance", "attendances"); add("households", "household", "households"); add("notes", "timeline line", "timeline lines");
-  add("customFields", "custom field", "custom fields");
-  const sentence = (parts.length ? `Undo removes ${parts.join(", ")}` : "Undo removes what is left of this import")
-    + (counts.alreadyDeleted ? ` (${counts.alreadyDeleted.toLocaleString("en-US")} of the people were already deleted)` : "")
-    // FIX-55: the receipt counts everyone in the file who was already here; Undo
-    // puts back only those the import changed, and says which of them it is
-    + (counts.peopleRestored ? (() => {
-        const r = counts.peopleRestored, m = Number(sj.peopleMatched) || 0, rs = r.toLocaleString("en-US");
-        if (here.changed > r) return `, and puts back as they were ${rs} of the ${here.changed.toLocaleString("en-US")} people already here that this import changed`;   // FIX-95: the rest are named next
-        if (m > r) return `, and puts back as they were the ${rs} of the ${m.toLocaleString("en-US")} people already here that this import changed (it changed nothing on the other ${(m - r).toLocaleString("en-US")})`;
-        return `, and puts ${rs} ${r === 1 ? "person who was already here" : "people who were already here"} back as they were`;
-      })() : "")
-    + "." + keeps + " It sends nothing and starts nothing." + await require("./bigJobs").undoTakes(query, orgId, imp);   // FIX-71: and about how long it takes
   // INTEGRITY-2: who has activity since, named in the confirm with the choice up front (undoPeople.js)
   const activitySince = imp.reversed_at ? [] : await require("./undoPeople").peopleWithActivity(query, orgId, imp, sj.restoredFromTrash || []);
+  // FIX-319: the ones this file made stay, so they are not counted as removed, and a deceased mark that stays is said
+  const SAYS = require("./undoSays"), takes = await require("./bigJobs").undoTakes(query, orgId, imp);   // FIX-71: about how long it takes
+  const stayMarked = await SAYS.markedByTheFile(query, orgId, id, activitySince.map(p => p.id));
+  const sentenceFor = kept => {   // said twice: as the undo goes if she keeps them, and if she moves them too
+    const stays = kept.filter(p => !p.restored), parts = [];
+    const add = (k, one, many, less = 0) => { const c = counts[k] - less; if (c > 0) parts.push(`${c.toLocaleString("en-US")} ${c === 1 ? one : many}`); };
+    add("gifts", "gift", "gifts"); add("softCredits", "soft credit", "soft credits"); add("pledges", "pledge", "pledges"); add("people", "person", "people", stays.length); add("events", "event", "events");
+    add("attendance", "attendance", "attendances"); add("households", "household", "households"); add("notes", "timeline line", "timeline lines");
+    add("customFields", "custom field", "custom fields");
+    const sentence = (parts.length ? `Undo removes ${parts.join(", ")}` : "Undo removes what is left of this import")
+      + (counts.alreadyDeleted ? ` (${counts.alreadyDeleted.toLocaleString("en-US")} of the people were already deleted)` : "")
+      // FIX-55: the receipt counts everyone in the file who was already here; Undo
+      // puts back only those the import changed, and says which of them it is
+      + (counts.peopleRestored ? (() => {
+          const r = counts.peopleRestored, m = Number(sj.peopleMatched) || 0, rs = r.toLocaleString("en-US");
+          if (here.changed > r) return `, and puts back as they were ${rs} of the ${here.changed.toLocaleString("en-US")} people already here that this import changed`;   // FIX-95: the rest are named next
+          if (m > r) return `, and puts back as they were the ${rs} of the ${m.toLocaleString("en-US")} people already here that this import changed (it changed nothing on the other ${(m - r).toLocaleString("en-US")})`;
+          return `, and puts ${rs} ${r === 1 ? "person who was already here" : "people who were already here"} back as they were`;
+        })() : "")
+      + "." + SAYS.keeps(kept) + SAYS.staysMarked(stayMarked.filter(m => kept.some(p => p.id === m.id))) + keeps + " It sends nothing and starts nothing." + takes;
+    return sentence;
+  };
+  const sentence = sentenceFor(activitySince), sentenceIfMoved = sentenceFor(activitySince.filter(p => p.movable === false));
   // SENDS-3 item 5: the receipts the movable people hold, asked about in the same confirm
   const moveReceipts = activitySince.some(p => p.movable) ? await require("./undoReceipts").moveReceipts(query, orgId, imp) : null;
-  res.json({ ...win, reversedAt: imp.reversed_at || null, counts, sentence, activitySince: activitySince.slice(0, 200), activitySinceCount: activitySince.length, moveReceipts });
+  res.json({ ...win, reversedAt: imp.reversed_at || null, counts, sentence, sentenceIfMoved, activitySince: activitySince.slice(0, 200), activitySinceCount: activitySince.length, moveReceipts });
 }));
 
 // The Undo itself (POST /imports/:id/reverse, its status, and the job that
