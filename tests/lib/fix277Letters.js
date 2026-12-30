@@ -24,6 +24,11 @@ const LETTER = [
   "{{signer}}",
 ];
 
+// Braces round anything (the separate look, 2026-12-29): Word curls the quotes, and other systems put marks inside.
+const ODD = ["{Gift Amount $}", "{$ Amount}", "{Amount: $}", "{Amount ($)}", "{1st Name}", "{2026 Total}", "{“First Name”}", "{*First Name*}", "{$first_name}", "${first_name}", "{first name + last name}",
+  "{first\tname}", "{first\nname}", "{[x]}", "{ {first_name} }", "{Dear {{first_name}}}", "<<1st Name>>", "{" + "a".repeat(90) + "}"];
+const shownAs = raw => raw.replace(/\s/g, " ");
+
 async function inPrint({ tok, ORG, EV, gifts, download, pdfPages, docxText }) {
   const upload = async paras => (await api("POST", "/acknowledgments/templates/docx", tok, { file: await wordFile(paras) })).body || {};
   const save = (layout, fields, x = {}) => api("POST", "/acknowledgments/templates", tok, { name: "Camp letter", layout, fields, ...x });
@@ -60,6 +65,17 @@ async function inPrint({ tok, ORG, EV, gifts, download, pdfPages, docxText }) {
   const o1 = r5.status === 201 ? await outs(id) : {}, w1 = r5.status === 201 ? await words(o1) : {};
   ok("FIX-277 once each is chosen it saves, and the PDFs and the Word file print her name and [enclosed], with no field left",
     r5.status === 201 && Object.values(w1).every(t => /Dear\s+Ada\s*,/.test(t) && /Your Ada and Ada and Quillfeather and Ada Quillfeather are one person/.test(t.replace(/\s+/g, " ")) && /\[enclosed\]/.test(t) && /June Riverbend Gala/.test(t) && !BRACES.test(t)), { r5, w1 });
+  const one = { ...up.layout, header: [], footer: [] }, para = text => ({ ...one, body: [{ type: "paragraph", runs: [{ text }] }] });
+  const missed = [];
+  for (const raw of ODD) {
+    const [a, b] = raw.split("\n"), seen = ((await upload([b ? ["Dear " + a, { text: b + ", thank you.", break: 1 }] : `Dear ${raw}, thank you.`])).candidates || []).filter(c => !c.token);
+    const r = await save(para(`Dear ${raw}, thank you.`), { "[x]": "as_written", [shownAs(raw)]: "as_written" });
+    if (seen.length !== 1 || seen[0].raw !== shownAs(raw) || seen[0].asWritten || r.status !== 400 || said(r) !== `Choose what goes in ${shownAs(raw)} before you save.`) missed.push([raw, seen, r.status, said(r)]);
+  }
+  ok("FIX-277 braces round anything are one field to choose for, and can't be kept as written", !missed.length, missed);
+  const odd = await save(para("Dear {“First Name”}, thank you for {Gift Amount $}. [{first name}] {}"), { "{“First Name”}": "first_name", "{Gift Amount $}": "name", "{first name}": "last_name" });
+  const tOdd = odd.status === 201 ? (await words(await outs(odd.body.id))).ackPdf : "";
+  ok("FIX-277 and once chosen they print filled", /Dear Ada\s*, thank you for Ada Quillfeather\s*\. \[Quillfeather\]/.test(tOdd.replace(/\s+/g, " ")), { odd, tOdd });
   // Two fields side by side: one replaced after the other would turn {{first_name}} into {{{first_name}}}.
   const both = await upload(["{first_name}{{first_name}} {last_name} [first_name] and enough words here."]);
   const r6 = await save(both.layout, { "{first_name}": "last_name", "{last_name}": "first_name", "[first_name]": "as_written" });
@@ -102,12 +118,16 @@ async function templates({ tok, ORG, download, pdfPages }) {
   const WOULD = raw => `${raw} would reach people as it is written. Pick the field from the list.`;
   const put = (body, subject = "Thank you") => api("PUT", "/templates/thanks_first", tok, { subject, body });
   const said = r => (r.body || {}).sentence || "";
-  const bad = [["Dear {first name},\n\nThank you.", "{first name}"], ["Dear {{First Name}},\n\nThank you.", "{{First Name}}"], ["Dear {{gift2}},\n\nThank you.", "{{gift2}}"], ["Dear [First Name],\n\nThank you.", "[First Name]"]];
+  const bad = [["Dear {first name},\n\nThank you.", "{first name}"], ["Dear {{First Name}},\n\nThank you.", "{{First Name}}"], ["Dear {{gift2}},\n\nThank you.", "{{gift2}}"], ["Dear [First Name],\n\nThank you.", "[First Name]"],
+    ...["[Donor Name]", "[Name]", ...ODD].map(raw => [`Dear ${raw},\n\nThank you.`, shownAs(raw)])];
   for (const [body, raw] of bad) { const r = await put(body); ok(`FIX-277 a Brand kit letter can't be saved with ${raw}`, r.status === 400 && said(r) === WOULD(raw), r); }
   const subj = await put("Dear {{first_name}},\n\nThank you.", "For {first name}");
   ok("FIX-277 nor with one in its subject", subj.status === 400 && said(subj) === WOULD("{first name}"), subj);
-  const fine = await put("Dear {{full_name}},\n\nThank you [sic] for {{ gift_amount }}. [Add a line of your own]\n\n{{signature}}");
+  const fine = await put("Dear {{full_name}},\n\nThank you [sic] for {{ gift_amount }}, see [our site] and the flyer [enclosed]. [Add a line of your own]\n\n{{signature}}");
   ok("FIX-277 an honest one is saved", fine.status === 200, fine);
+  const K = (await import("../../shared/brandKit.js")).TEMPLATE_KINDS, L = require("../../server/shared/templateLeft").leftInTemplate, own = [];
+  for (const [kind, k] of Object.entries(K)) own.push(...(await L(k.subject, k.body)).map(x => [kind, x]));
+  ok(`FIX-277 none of Steward's own ${Object.keys(K).length} are held`, Object.keys(K).length > 5 && Object.values(K).every(k => k.body) && !own.length, own);
   const print = () => download("/templates/thanks_first/letter.pdf", tok, { donorId: "d_lt1_ada" });
   const p0 = await print();
   await q(`UPDATE message_templates SET body=$2 WHERE org_id=$1 AND kind='thanks_first'`, [ORG, "Dear {first name},\n\nThank you."]);
@@ -126,11 +146,11 @@ async function receipts({ tok, ORG, download, pdfPages }) {
   const patch = b => api("PATCH", `/orgs/${ORG}`, tok, b);
   const HAS = raw => `Your message has ${raw} in it, which would print as it is written. The fields it can use are {{donor_name}} and {{org_name}}.`;
   const saved = async () => (await q(`SELECT receipt_custom_message AS m, receipt_signature_title AS t FROM orgs WHERE id=$1`, [ORG]))[0];
-  for (const raw of ["{first name}", "{{first_name}}", "{{gift2}}", "[First Name]"]) {
+  for (const raw of ["{first name}", "{{first_name}}", "{{gift2}}", "[First Name]", "[Donor Name]", "[Name]", ...ODD]) {
     const r = await patch({ receiptCustomMessage: `Dear ${raw}, you make this work.` });
-    ok(`FIX-277 a receipt's message can't be saved with ${raw}`, r.status === 400 && said(r) === HAS(raw) && (await saved()).m === null, r);
+    ok(`FIX-277 a receipt's message can't be saved with ${raw}`, r.status === 400 && said(r) === HAS(shownAs(raw)) && (await saved()).m === null, r);
   }
-  const GOOD = "Dear {{donor_name}}, {{org_name}} thanks you [really].";
+  const GOOD = "Dear {{donor_name}}, {{org_name}} thanks you [really], see [our site].";
   const g = await patch({ receiptCustomMessage: GOOD });
   ok("FIX-277 an honest one is saved", g.status === 200 && (await saved()).m === GOOD && !((g.body || {}).receipt_message_left || []).length, g.status);
 
@@ -145,7 +165,7 @@ async function receipts({ tok, ORG, download, pdfPages }) {
   const year = require("../clock").dayOffset(-3).slice(0, 4);
   const statement = async () => { const r = await api("POST", "/donors/d_lt1_ada/year-end-statement", tok, { year }); return { status: r.status, amount: (r.body || {}).amount, deductible: (r.body || {}).deductible_amount, text: r.status === 201 ? await pdf(`/receipts/${r.body.id}/pdf`) : JSON.stringify(r.body) }; };
   const r0 = await issue(), s0 = await statement();
-  ok("FIX-277 its fields print", /Dear Ada Quillfeather, Riverbend Literacy Circle thanks you \[really\]\.|Dear Ada, Riverbend Literacy Circle thanks you \[really\]\./.test(r0.text) && /\$121\.00/.test(r0.text), r0);
+  ok("FIX-277 its fields print", /Dear Ada Quillfeather, Riverbend Literacy Circle thanks you \[really\], see \[our site\]\.|Dear Ada, Riverbend Literacy Circle thanks you \[really\], see \[our site\]\./.test(r0.text) && /\$121\.00/.test(r0.text), r0);
   const BAD = "Dear {first name}, you make this work.";
   await q(`UPDATE orgs SET receipt_custom_message=$2, tax_language='No goods or services were provided.' WHERE id=$1`, [ORG, BAD]);
   const r1 = await issue(), s1 = await statement(), p1 = await pdf("/receipts/preview");

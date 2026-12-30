@@ -49,40 +49,12 @@ function faceOf(font) {
 }
 
 // ── merge-field candidates ─────────────────────────────────────────────────
-// What a Word letter writes where a name goes, mapped to Steward's field.
-const ALIASES = {
-  firstname: "first_name", first: "first_name", fname: "first_name", givenname: "first_name",
-  lastname: "last_name", last: "last_name", surname: "last_name", lname: "last_name", familyname: "last_name",
-  name: "name", fullname: "name", donorname: "name", donorsname: "name", donor: "name",
-  donorfirstname: "first_name", donorsfirstname: "first_name", donorlastname: "last_name", donorslastname: "last_name",
-  salutation: "salutation", dear: "salutation", greeting: "salutation",
-  amount: "gift_amount", giftamount: "gift_amount", donationamount: "gift_amount", gift: "gift_amount", donation: "gift_amount", totalamount: "gift_amount",
-  date: "gift_date", giftdate: "gift_date", donationdate: "gift_date", datereceived: "gift_date",
-  event: "event_name", eventname: "event_name",
-  campaign: "campaign_name", campaignname: "campaign_name",
-  deductible: "deductible_amount", deductibleamount: "deductible_amount", taxdeductibleamount: "deductible_amount", taxdeductible: "deductible_amount",
-  fund: "fund", fundname: "fund", designation: "fund",
-  address: "address_block", addressblock: "address_block", mailingaddress: "address_block",
-  today: "today", todaysdate: "today", currentdate: "today", letterdate: "today",
-  signer: "signer", signature: "signer", yourname: "signer",
-  title: "signer_title", signertitle: "signer_title",
-  year: "year", taxyear: "year",
-  tribute: "tribute", inmemoryof: "tribute", inhonorof: "tribute",
-};
+const { suggestFor } = require("../shared/fieldNames");
 const U = require("../../shared/numbers/unfilled");
 const TOKEN = /^\{\{\s*[a-zA-Z_]+\s*\}\}$/;   // as this file fills one (fillLayout)
 // Every place a name or an amount goes, once each: a {{token}}, and anything nobody has said the field for.
 const AS_WRITTEN = "as_written";   // her choice for "[enclosed]": not a field
 const placesIn = text => U.unfilledIn(text, { square: true, raw: true });
-// The {{org_name}} field, written in two parts so the org-specific ratchet
-// (which reads a quoted "org_…" as an org id) does not count a field name.
-const ORG_FIELD = ["org", "name"].join("_");
-for (const k of ["orgname", "organization", "organizationname", "organisation"]) ALIASES[k] = ORG_FIELD;
-function suggestFor(raw) {
-  // "{!Contact.FirstName}" is the person's; "{organization.name}" is not, so only a person's word is dropped.
-  const k = U.nameOf(raw).toLowerCase().replace(/^\s*(contact|donor|recipient|person)\s*\./, "").replace(/[^a-z0-9]/g, "");
-  return Object.hasOwn(ALIASES, k) ? ALIASES[k] : null;
-}
 
 // ── XML helpers ────────────────────────────────────────────────────────────
 const kids = (el, local) => {
@@ -433,7 +405,8 @@ const isEmptyPara = b => b && b.type === "paragraph" && !b.runs.some(r => r.text
 
 // The layout's words, in order: what `body` stores, so the save-time field
 // check and the missing-field check read the same tokens the print fills.
-function layoutText(layout) {
+const layoutText = layout => paragraphsOf(layout).join("\n");
+function paragraphsOf(layout) {
   const lines = [];
   const walk = blocks => {
     for (const b of blocks || []) {
@@ -442,7 +415,7 @@ function layoutText(layout) {
     }
   };
   walk(layout.header); walk(layout.body); walk(layout.footer);
-  return lines.join("\n");
+  return lines;
 }
 
 // Her confirmed choices: "[First Name]" → {{first_name}}. One with nothing
@@ -502,12 +475,13 @@ function cleanLayout(l) {
 }
 
 // FIX-277: what would print as somebody typed it: every place that isn't a {{token}}, less the square brackets she
-// said are her own words, which the layout keeps.
-const leftIn = (words, layout) => { const hers = new Set((layout && layout.asWritten) || []); return placesIn(words).filter(raw => !TOKEN.test(raw) && !(U.isSquare(raw) && hers.has(raw))); };
+// said are her own words, which the layout keeps. A letter from Word is read a paragraph at a time, as it was uploaded.
+const leftIn = (words, layout) => { const hers = new Set((layout && layout.asWritten) || []);
+  return [...new Set((layout ? paragraphsOf(layout) : [words]).flatMap(placesIn))].filter(raw => !TOKEN.test(raw) && !(U.isSquare(raw) && hers.has(raw))); };
 const chooseFirst = left => (left.length ? `Choose what goes in ${U.andList(left)} before you save.` : "");
-// A letter saved before that was asked. `words` is what the letters list keeps; the layout is what prints.
+// A letter saved before that was asked. With a layout, the layout is what prints; `words` is what the letters list keeps.
 const cannotPrint = (words, layout) => {
-  const left = leftIn(layout ? `${words}\n${layoutText(layout)}` : words, layout);
+  const left = leftIn(words, layout);
   return left.length ? `This letter still has ${U.wouldPrint(left)} Upload the Word file again and choose what goes there.` : "";
 };
 
@@ -520,8 +494,8 @@ function fromRequest(b, { preview = false } = {}) {
   const fields = b.fields && typeof b.fields === "object" ? b.fields : {};
   const layout = applyFields(cleanLayout(b.layout), fields);
   if (!layout.body.length) return { error: "That letter has nothing in it. Upload the Word file again." };
-  layout.asWritten = placesIn(layoutText(layout)).filter(raw => U.isSquare(raw) && Object.hasOwn(fields, raw) && fields[raw] === AS_WRITTEN);
-  const error = preview ? "" : chooseFirst(leftIn(layoutText(layout), layout));
+  layout.asWritten = paragraphsOf(layout).flatMap(placesIn).filter(raw => U.isSquare(raw) && Object.hasOwn(fields, raw) && fields[raw] === AS_WRITTEN);
+  const error = preview ? "" : chooseFirst(leftIn(null, layout));
   if (error) return { error };
   return { layout, body: layoutText(layout), sourceName: String(b.sourceName || "").slice(0, 200) || null,
     notCarried: Array.isArray(b.notCarried) ? b.notCarried.slice(0, 30).map(x => String(x).slice(0, 400)) : null };

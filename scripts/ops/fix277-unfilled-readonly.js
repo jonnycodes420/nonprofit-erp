@@ -6,6 +6,8 @@ const READS = [   // name, sql giving org_id, a (words), layout; square brackets
   ["letters", `SELECT org_id, body AS a, layout FROM ack_letter_templates`, true],
   ["brand kit templates", `SELECT org_id, concat_ws(E'\\n', subject, body) AS a FROM message_templates`],
   ["receipt messages", `SELECT id AS org_id, receipt_custom_message AS a FROM orgs WHERE receipt_custom_message IS NOT NULL`],
+  // Made before this and not sent yet: the PDF on file still has the message, and "Email it" sends that PDF. Making it again drops it.
+  ["receipts and statements made, not sent", `SELECT org_id, snapshot->>'customMessage' AS a FROM receipts WHERE sent_at IS NULL AND mailed_at IS NULL AND voided_at IS NULL AND pdf_data IS NOT NULL AND snapshot->>'customMessage' <> ''`],
   ["tax sentences", `SELECT id AS org_id, tax_language AS a FROM orgs WHERE tax_language IS NOT NULL`],
   ["scheduled campaigns", `SELECT org_id, concat_ws(E'\\n', subject, preheader, CASE WHEN email_blocks IS NULL THEN body END, email_blocks::text) AS a FROM campaigns WHERE status='scheduled'`],
   ["draft campaigns", `SELECT org_id, concat_ws(E'\\n', subject, preheader, CASE WHEN email_blocks IS NULL THEN body END, email_blocks::text) AS a FROM campaigns WHERE status='draft'`],
@@ -14,6 +16,9 @@ const READS = [   // name, sql giving org_id, a (words), layout; square brackets
   ["drafts waiting for a person", `SELECT org_id, concat_ws(E'\\n', subject, body) AS a FROM milestone_drafts WHERE status='pending_review'`],
 ];
 (async () => {
+  await import("../../shared/greeting.js"); await import("../../shared/brandKit.js");
+  const RM = require("../../server/shared/receiptMessage"), T = require("../../server/shared/templateLeft"); await T.leftInTemplate("");
+  const ASKS = { "receipt messages": RM.leftIn, "receipts and statements made, not sent": RM.taxLeftIn, "tax sentences": RM.taxLeftIn, "brand kit templates": T.leftInTemplate };   // the same answer the app gives
   const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: /@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL || "") ? false : { rejectUnauthorized: false } });
   await c.connect(); await c.query("BEGIN READ ONLY"); await c.query("SET LOCAL statement_timeout='30s'");
   const out = [];
@@ -23,8 +28,8 @@ const READS = [   // name, sql giving org_id, a (words), layout; square brackets
     const by = {};
     for (const r of rows) {
       let lay = r.layout; if (typeof lay === "string") { try { lay = JSON.parse(lay); } catch { lay = null; } }
-      const wrong = name === "receipt messages" && /\{\{\s*\w+\s*\}\}/.test(String(r.a).replace(/\{\{(donor_name|org_name)\}\}/g, ""));   // a receipt fills only these two
-      if (wrong || U.unfilledIn(U.wordsOfHtml(r.a), { square: !!square }).some(x => !((lay && lay.asWritten) || []).includes(x))) by[r.org_id] = (by[r.org_id] || 0) + 1;
+const left = ASKS[name] ? await ASKS[name](r.a) : U.unfilledIn(square ? r.a : U.wordsOfHtml(r.a), { square: !!square }).filter(x => !((lay && lay.asWritten) || []).includes(x));
+      if (left.length) by[r.org_id] = (by[r.org_id] || 0) + 1;
     }
     for (const [organization, unfilled] of Object.entries(by)) out.push({ what: name, organization, unfilled });
     if (!Object.keys(by).length) out.push({ what: name, organization: "none", unfilled: 0 });
