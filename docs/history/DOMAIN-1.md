@@ -1,20 +1,18 @@
 # DOMAIN-1 · Steward moves to stewardgives.com
 
-Links, the site map, the canonical tags and the app move to www.stewardgives.com. It ships and rolls back with the code:
-a FRONTEND_URL that still names stewardapp.dev is read as the new address, so no setting changes.
+**Two parts, on the separate review's word.** Part 1 makes Steward work fully at the new address: the API accepts it, usage is
+counted there, own-address lists and the draft video check know both, and the site map, page tags and Ship checks name it.
+Part 2 changes the links in email and hands the old address's site and app pages on.
 
-- **The old address keeps SERVING** donors' pages, embeds, the API, webhooks and files. Only the site, the app and the
-  connected apps' return addresses are handed on (vercel.json, first redirect). A redirect would break a POST or a script
-  on a customer's own site.
-- **The return addresses registered with Google, Intuit, Square and the rest stay as they are.** They come back to the old
-  address, which hands them to the new one, where the person is signed in.
-- **The hand-on is temporary (307) on purpose.** A browser remembers a permanent one, and after a roll back it would keep
-  sending people to an address the older server refuses. Make it permanent once the move has settled.
-- **stewardgives.com must be serving before this ships**, or everybody is sent to an address that doesn't answer.
-- Left on stewardapp.dev: the mailboxes (jonathan@, privacy@, legal@, support@), the sending address, staging, the API
-  host, inbound mail, Zapier's published app, and the wording of the terms, privacy policy and signed agreements.
-- **Found while listing what must be true before the Ship:** the analytics door still named only the old address, so usage
-  would have gone unmeasured; and a draft's video link at the old address was no longer checked against the donor it was
-  recorded for. Both fixed, each with a check in `landing2-marketing` that was red first.
-- **The staff session cookie** (SECURE-3) is set by the API host. Today the Bearer token decides, so nothing changes. Before
-  Release B, the API needs an address under stewardgives.com, or the cookie is a third party's and browsers may drop it.
+- **Why two.** The first version did both. The review ran its website against main's server: a giving link at the new address
+  said "Page not found", because the older server refuses that origin. So a roll back would have killed every new link already
+  in donors' inboxes. With part 1 live first, rolling part 2 back lands on a server that accepts both.
+- A days-old address inside receipts and appeals can be blocked by mail and office filters, so the year-end mail keeps the old one.
+- The hand-on signs staff out once (a session belongs to its address) and leaves browser-kept drafts behind.
+- **The old address keeps SERVING** donors' pages, embeds, the API, webhooks and files, in both parts and for good.
+- **The usage door** named only the old address, so usage would have gone unmeasured; and a draft's video link at the other
+  address was not checked against its donor. Both fixed, each with a check in `landing2-marketing` that was red first.
+- **The staff session cookie** (SECURE-3) is set by the API host. The Bearer token decides today. Before Release B the API needs
+  an address under stewardgives.com, or the cookie is a third party's and browsers may drop it.
+- Left on stewardapp.dev: the mailboxes, the sending address, staging, the API host, inbound mail, Zapier's published app, and
+  the wording of the terms, privacy policy and signed agreements.

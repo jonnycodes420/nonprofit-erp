@@ -76,7 +76,7 @@ app.post("/lost-and-found/lead", registerLimiter, wrap(async (req, res) => {
         + (isDemo
           ? [`Demo request from ${organization}`, `${name} · ${email}`,
              `Active donors: ${orgSize || "not given"}`, `Where their donors are today: ${currentSystem || "not given"}`,
-             "Source: book-a-demo. They asked for a demo on stewardgives.com/demo. Reply to pick a time."]
+             "Source: book-a-demo. They asked for a demo on stewardapp.dev/demo. Reply to pick a time."]
           : [organization, `${name} · ${email}`, ref ? `Came from: ${ref}` : "No referrer.",
              "They ran the audit and downloaded the report. Their donor file never reached us."])
             .map(l => `<div>${String(l).replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]))}</div>`).join("")

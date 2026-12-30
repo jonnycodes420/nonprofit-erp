@@ -341,7 +341,7 @@ async function sendCloseWelcomeEmail({ userId, email, orgName, plan, trialEndsAt
         <p style="margin:0 0 8px;font-size:14px;color:#0f1a12;line-height:1.6;">${CHECK_LINE}</p>
         <p style="margin:0;font-size:12px;color:#8a857f;">Or copy this link: <span style="color:#0f1a12;word-break:break-all;">${link}</span></p>
       </td></tr>
-      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardgives.com</td></tr>
+      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
     </table></td></tr>
   </table>
 </body></html>`,
@@ -387,7 +387,7 @@ async function sendExistingOrgCloseEmail({ email, orgName, plan, trialEndsAt, tz
         <p style="margin:0 0 8px;font-size:14px;color:#0f1a12;line-height:1.6;">${CHECK_LINE}</p>
         <p style="margin:0;font-size:12px;color:#8a857f;">Billing lives in <span style="color:#0f1a12;word-break:break-all;">${settings}</span></p>
       </td></tr>
-      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardgives.com</td></tr>
+      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
     </table></td></tr>
   </table>
 </body></html>`,

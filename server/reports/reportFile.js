@@ -475,7 +475,7 @@ async function writeXlsx(m, behind) {
     summaryCols = widths(t.columns, [...t.rows, ...(t.total ? [t.total] : [])]);
     if ((t.closing || []).length) summaryCols[t.closing[0].at - 1] = { width: 48 };
   }
-  summary.push([], [textCell(behind ? `Every row ties to the "${behind.sheet}" sheet. Made by Steward · stewardgives.com` : "Made by Steward · stewardgives.com", { textColor: GREY })]);
+  summary.push([], [textCell(behind ? `Every row ties to the "${behind.sheet}" sheet. Made by Steward · stewardapp.dev` : "Made by Steward · stewardapp.dev", { textColor: GREY })]);
   const sheets = [{ sheet: "Summary", data: summary, columns: summaryCols, stickyRowsCount: t.summary ? 4 : 5, showGridLines: false }];
 
   if (behind) {

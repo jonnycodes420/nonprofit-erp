@@ -7,17 +7,6 @@
   "outputDirectory": "client/dist",
   "redirects": [
     {
-      "source": "/:path((?!(?:api|portal-api|account-api|network-api|portal-assets|person-photos|grant-documents|interaction-files|inbound-email|_vercel|assets|unsubscribe|v|watch|survey|e|event|auction|ticket|you|volunteer/[^/]+|volunteer-with|volunteer-page|membership-page|billing|recurring|give|giving|embed|portal|join|fundraiser|review)(?:/|$)|.*\\.).*)",
-      "has": [
-        {
-          "type": "host",
-          "value": "www.stewardapp.dev"
-        }
-      ],
-      "destination": "https://www.stewardgives.com/:path",
-      "permanent": false
-    },
-    {
       "source": "/favicon-16x16.png",
       "destination": "/favicon-16.png",
       "permanent": true

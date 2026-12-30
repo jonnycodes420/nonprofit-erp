@@ -9,7 +9,7 @@
 // deployment host is REJECTED and the canonical domain used instead. The
 // /unsubscribe and /recurring/update-card backend routes are reachable on the
 // canonical domain via the proxy rewrites in vercel.json (root), which is what
-// lets those two donor-visible links carry our own address too.
+// lets those two donor-visible links carry stewardapp.dev too.
 //
 // Env source: FRONTEND_URL (the pre-existing var — deliberately not a second
 // one), with CORS_ORIGIN's first origin as the local-dev fallback (the scratch
@@ -17,10 +17,7 @@
 // FRONTEND_URL). http:// is upgraded to https:// except for localhost.
 // Pure + JSX/Express-free so tests can assert every branch directly.
 
-const CANONICAL_APP_URL = "https://www.stewardgives.com";
-// DOMAIN-1: Steward's first address. It keeps serving every link already sent, but no new link carries it: a FRONTEND_URL
-// that still names it is read as the address above, so the move ships (and rolls back) with the code, not with a setting.
-const FORMER_HOSTS = new Set(["stewardapp.dev", "www.stewardapp.dev"]);
+const CANONICAL_APP_URL = "https://www.stewardapp.dev";
 
 // Hosts that must never appear in a user-facing link: platform deployment
 // domains. localhost is allowed only when it came from an explicit env value
@@ -44,7 +41,6 @@ function resolvePublicAppUrl(env = process.env) {
     if (!/^https?:\/\//i.test(v)) v = "https://" + v;
     const host = hostOf(v);
     if (!host) return { url: CANONICAL_APP_URL, fromEnv: false, rejected: raw.trim() };
-    if (FORMER_HOSTS.has(host.toLowerCase())) return { url: CANONICAL_APP_URL, fromEnv: true, rejected: null };
     if (DEPLOYMENT_HOST_RE.test(host)) return { url: CANONICAL_APP_URL, fromEnv: false, rejected: raw.trim() };
     const isLocal = host === "localhost" || host === "127.0.0.1";
     if (!isLocal) v = v.replace(/^http:\/\//i, "https://");
@@ -83,4 +79,4 @@ function publicApiUrl(env = process.env) {
   return `http://localhost:${env.PORT || 3001}`;
 }
 
-module.exports = { CANONICAL_APP_URL, FORMER_HOSTS, resolvePublicAppUrl, publicAppUrl, publicApiUrl, oauthLandingUrl };
+module.exports = { CANONICAL_APP_URL, resolvePublicAppUrl, publicAppUrl, publicApiUrl, oauthLandingUrl };

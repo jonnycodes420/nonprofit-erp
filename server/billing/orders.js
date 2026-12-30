@@ -170,7 +170,7 @@ async function sendSigninLinkEmail(user) {
 // is; only the public door went. Orgs that signed up publicly before this keep their accounts.
 const SIGNUP_CLOSED = Object.freeze({
   error: "signup_closed",
-  message: "Steward starts with a call. Book one at www.stewardgives.com/book and we'll set Steward up with you.",
+  message: "Steward starts with a call. Book one at www.stewardapp.dev/book and we'll set Steward up with you.",
   book: "/book",
 });
 // THE PLANTED DEFECT (ONBOARD4_PLANT=signupopen, tests only): the door answers as if it were open.

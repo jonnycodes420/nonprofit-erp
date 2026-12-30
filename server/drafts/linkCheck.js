@@ -29,6 +29,7 @@ const VIDEO_PATH = /^\/v\/([A-Za-z0-9_-]{16,})\/?$/;
 const ANY_VIDEO_PATH = /^\/(v|watch)\//;
 const NOT_HERE = /That video is not here/i;
 const STEWARD_HOST = /(^|\.)(stewardapp\.dev|stewardgives\.com)$|\.up\.railway\.app$/i;
+const OWN_ADDRESSES = ["www.stewardapp.dev", "stewardapp.dev", "www.stewardgives.com", "stewardgives.com"];
 const VIDEO_WORDS = /\b(video|videos|recorded a|filmed)\b/i;
 const TTL_MS = 10 * 60 * 1000;
 const cache = new Map();   // url -> { at, dead, why }
@@ -36,9 +37,9 @@ const cache = new Map();   // url -> { at, dead, why }
 const trimUrl = u => String(u).replace(/[.,;:!?]+$/, "");
 const urlsIn = text => [...new Set((String(text || "").match(URL_RE) || []).map(trimUrl))];
 const ownHosts = () => {
-  const { publicAppUrl, CANONICAL_APP_URL, FORMER_HOSTS } = require("../shared/publicUrl");
-  // DOMAIN-1: a draft written before the move links a video at the old address, which still serves it: same donor check.
-  const out = new Set(publicAppUrl() === CANONICAL_APP_URL ? FORMER_HOSTS : []);
+  const { publicAppUrl } = require("../shared/publicUrl");
+  // DOMAIN-1: Steward answers at both addresses, so a video link at either is checked against its donor. Staging owns neither.
+  const out = new Set(OWN_ADDRESSES.includes(new URL(publicAppUrl()).host) ? OWN_ADDRESSES : []);
   for (const u of [publicAppUrl(), process.env.PUBLIC_API_URL, process.env.API_URL]) {
     try { if (u) out.add(new URL(u).host); } catch { /* not a URL */ }
   }

@@ -1,5 +1,5 @@
 date: 2026-12-30
-title: Steward has a new address, stewardgives.com
+title: Steward also opens at stewardgives.com
 product: platform
 ---
-Steward now lives at www.stewardgives.com. The first time you open it there, sign in again with the same email and password. Every link, giving page and form you already shared keeps working at the old address.
+You can now open Steward at www.stewardgives.com. The first time you use it there, sign in with the same email and password. The address you use today keeps working, and so does every link and giving page you have shared.

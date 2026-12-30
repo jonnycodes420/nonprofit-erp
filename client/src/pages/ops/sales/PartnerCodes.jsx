@@ -13,14 +13,14 @@ export default function PartnerCodes() {
   useEffect(() => { load(); }, []);
   const add = async () => {
     setMsg(null);
-    try { const r = await apiFetch("/ops/sales/partner-codes", { method: "POST", body: JSON.stringify(f) }); setF({ code: "", name: "", market: "" }); setMsg(`Added. The link is www.stewardgives.com${r.link}`); load(); }
+    try { const r = await apiFetch("/ops/sales/partner-codes", { method: "POST", body: JSON.stringify(f) }); setF({ code: "", name: "", market: "" }); setMsg(`Added. The link is www.stewardapp.dev${r.link}`); load(); }
     catch (e) { setMsg(e.message || "Not added."); }
   };
   const remove = async code => { setMsg(null); try { await apiFetch(`/ops/sales/partner-codes/${encodeURIComponent(code)}`, { method: "DELETE" }); setMsg(`Removed ${code}. Its link now books without a partner.`); load(); } catch (e) { setMsg(e.message || "Not removed."); } };
   const set = k => e => setF(v => ({ ...v, [k]: e.target.value }));
   return <section style={card} data-sales-partner-codes="1">
     <h2 style={h2}>Partner codes</h2>
-    <p style={says}>A partner's link is www.stewardgives.com/book?partner=&lt;code&gt;. The booking page then says "Recommended by" the name, and the deal is tagged with the code and its market. Bookings counts the forms sent with each code.</p>
+    <p style={says}>A partner's link is www.stewardapp.dev/book?partner=&lt;code&gt;. The booking page then says "Recommended by" the name, and the deal is tagged with the code and its market. Bookings counts the forms sent with each code.</p>
     {list === false ? <p style={says}>The codes could not be read.</p> : null}
     {list && list.length ? <table style={{ width: "100%", fontSize: 13, borderCollapse: "collapse", marginBottom: 10 }}>
       <thead><tr style={{ textAlign: "left", opacity: 0.7 }}><th>Code</th><th>Name</th><th>Market</th><th style={{ textAlign: "right" }}>Bookings</th><th></th></tr></thead>
