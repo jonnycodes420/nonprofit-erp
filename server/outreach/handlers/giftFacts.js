@@ -16,7 +16,7 @@
 "use strict";
 const { PAID_AN_INSTALLMENT } = require("../../core/incomeKinds");
 const { wasPutBack } = require("../../core/planBack");
-const { giftPlace } = require("../../../shared/numbers/giftCount");
+const { giftPlace, CAME_BEFORE } = require("../../../shared/numbers/giftCount");
 const { LAPSED_DAYS } = require("../../../shared/numbers/lapseRule");
 const { addDays } = require("../../../shared/numbers/orgTime");
 
@@ -55,20 +55,22 @@ async function judged(p, query) {
     `SELECT LEFT(g.date, 10) AS day, d.stage, d.status, d.stripe_subscription_status AS sub,
             (SELECT array_agg(DISTINCT c.trigger_key) FROM cultivation_plans c WHERE c.org_id = g.org_id AND c.donor_id = g.donor_id AND c.source_gift_id = g.id) AS started,
             (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = g.org_id AND x.donor_id = g.donor_id AND x.id <> g.id
-                AND (x.date IS NULL OR LEFT(x.date, 10) <= LEFT(g.date, 10)) AND (x.notes ILIKE '%recurring%' OR x.type = 'recurring')) AS noted,
+                AND ${CAME_BEFORE("x", "g")} AND (x.notes ILIKE '%recurring%' OR x.type = 'recurring')) AS noted,
             (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = g.org_id AND x.donor_id = g.donor_id AND x.id <> g.id AND x.amount > 0
-                AND (x.date IS NULL OR LEFT(x.date, 10) <= LEFT(g.date, 10)) AND (x.recurring_subscription_id IS NOT NULL OR x.type = 'recurring')) AS monthly
+                AND ${CAME_BEFORE("x", "g")} AND (x.recurring_subscription_id IS NOT NULL OR x.type = 'recurring')) AS monthly
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE g.id = ? AND g.org_id = ?`, [p.giftId, p.orgId]);
   if (!d) return p;
   // What this gift has already started stands: a second run after a merge must not add a next-gift journey to its welcome.
   const started = d.started || [];
   const giftCount = started.includes("first_gift") ? 1 : started.includes("next_gift") || started.includes("lapsed_return") ? Math.max(2, at.place) : at.place;
-  // Back after lapsing: one of the records was marked Lapsed, and neither had given in the year before this gift.
+  const counts = { ...p, giftCount, subscriptionStatus: p.subscriptionStatus || d.sub || null, priorRecurringNoted: d.noted, priorRecurring: d.monthly };
+  // It only waited: its person was marked Lapsed or not when it was saved, which is what any other gift goes by.
+  if (!p.movedFrom && !merges.length) return counts;
+  // Back after lapsing, once somebody was merged: one of the records was marked Lapsed, and neither had given in the year before this gift.
   const marked = [p, d, ...merges.flatMap(m => [{ stage: m.k_stage, status: m.k_status }, { stage: m.m_stage, status: m.m_status }])].some(x => x.stage === "lapsed" || x.status === "lapsed");
   const cameBack = marked && !!at.lastDate && at.lastDate <= addDays(d.day, -LAPSED_DAYS);
   const not = v => (v === "lapsed" ? null : v || null);
-  return { ...p, giftCount, status: cameBack ? "lapsed" : not(p.status), stage: cameBack ? "lapsed" : not(p.stage),
-           subscriptionStatus: p.subscriptionStatus || d.sub || null, priorRecurringNoted: d.noted, priorRecurring: d.monthly };
+  return { ...counts, status: cameBack ? "lapsed" : not(p.status), stage: cameBack ? "lapsed" : not(p.stage) };
 }
 
 // The live gift triggers: never for history, an import, or a gift already

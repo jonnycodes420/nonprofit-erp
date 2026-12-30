@@ -58,7 +58,8 @@ async function releaseDueHolds(deps, { orgId = null } = {}) {
     const rows = await deps.query(
       `SELECT h.gift_id, h.handler, h.payload, h.due_on, g.id AS live, g.donor_id, g.scheduled_on, g.amount, g.amount_asked_at, g.amount_confirmed_at
          FROM gift_day_holds h LEFT JOIN gifts g ON g.id = h.gift_id AND g.org_id = h.org_id
-        WHERE h.org_id = ? AND h.released_at IS NULL AND h.due_on <= ?`, [org_id, t]);
+        WHERE h.org_id = ? AND h.released_at IS NULL AND h.due_on <= ?
+        ORDER BY LEFT(g.date, 10), g.created_at, g.id`, [org_id, t]);   // FIX-282: of two let go together, the earlier has its turn first
     const byGift = new Map();
     for (const r of rows) {
       if (!r.live) { await deps.query(`UPDATE gift_day_holds SET released_at = NOW() WHERE gift_id = ? AND handler = ?`, [r.gift_id, r.handler]); continue; }
@@ -70,6 +71,10 @@ async function releaseDueHolds(deps, { orgId = null } = {}) {
       if (!byGift.has(r.gift_id)) byGift.set(r.gift_id, { payload: r.payload, amount: r.amount, donorId: r.donor_id, only: [] });
       byGift.get(r.gift_id).only.push(r.handler);
     }
+    // FIX-282: the totals' own hourly tick may not have run yet. A welcome email remembers how many gifts there were when it started, and
+    // this gift, counted only afterwards, would read as another one and stop it.
+    const people = [...new Set([...byGift.values()].map(h => h.donorId).filter(Boolean))];
+    if (people.length) await require("../../shared/numbers/donorTotals").recomputeStoredTotals(deps.query, org_id, people);
     for (const [giftId, h] of byGift) {
       const payload = typeof h.payload === "string" ? JSON.parse(h.payload) : (h.payload || {});
       const cents = centsOf(h);   // the amount as it stands now: it may have been corrected while it waited

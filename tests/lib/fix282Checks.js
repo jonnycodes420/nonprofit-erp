@@ -14,6 +14,9 @@
 //   · giftFacts.js not looking for a merge onto the gift's own person  → the kept person's own gift, both the other way round
 //   · giftFacts.js forgetting what the gift already started           → again
 //   · giftPlace without the tie rule (giftCount.js)                  → both, both the other way round
+//   · TURN as the day the gift was saved, not let go (giftCount.js)  → an old gift that was on another record
+//   · only gifts dated on or before counted; a refunded gift placed; no totals before the release; the year's rule with no merge
+//     → the six checks marked "the review's four"
 "use strict";
 const HOLD = "fix282_hold";
 
@@ -54,10 +57,10 @@ async function run({ ORG, tok, api, q, ok, drainQueue, civilPlusDays }) {
     await q(`CREATE TRIGGER ${HOLD} BEFORE INSERT ON job_queue FOR EACH ROW WHEN (NEW.org_id = '${ORG}' AND NEW.name LIKE 'handler:%') EXECUTE FUNCTION ${HOLD}()`);
   };
   async function settled() { await drainQueue({ orgId: ORG }); await drainQueue({ orgId: ORG }); }
-  const comes = async g => {   // its day comes: the clock is moved by moving the gift, as §2 does
+  const comes = async (g, totals = true) => {   // its day comes: the clock is moved by moving the gift, as §2 does
     const y = civilPlusDays(-1);
     await q(`UPDATE gifts SET date=$1, scheduled_on=$1 WHERE id=$2`, [y, g]); await q(`UPDATE gift_day_holds SET due_on=$1 WHERE gift_id=$2`, [y, g]);
-    await require("../../server/numbers/cameDue").recomputeCameDue(query, { orgId: ORG });
+    if (totals) await require("../../server/numbers/cameDue").recomputeCameDue(query, { orgId: ORG });
     const r = await GD.releaseDueHolds(deps, { orgId: ORG }); await settled(); return r.released;
   };
   // every handler of the gift's newest event, once more
@@ -117,6 +120,27 @@ async function run({ ORG, tok, api, q, ok, drainQueue, civilPlusDays }) {
     { const { a, b } = await pair(); await behind(true); const g = await give(a, 80); await merge(b, a);
       await q(`UPDATE job_queue SET status='done' WHERE org_id=$1 AND status='waiting' AND round IN (SELECT id FROM events_outbox WHERE payload->>'giftId'=$2)`, [ORG, g]); await behind(false); await again(g, { fromImport: true });
       const got = await has(b); ok("§2 a gift from a file still starts no journey and no email", /journeys none, emails 0$/.test(got), got); }
+    // the review's four: what "first" means for a gift that waited
+    const old = async id => { for (const d of [-400, -200, -30]) await give(id, 50, civilPlusDays(d)); await done(id); await q(`DELETE FROM sequence_enrollments WHERE donor_id=$1`, [id]); };
+    { const a = await person("Olda Lane"); await old(a); const g = await give(a, 60000, civilPlusDays(-900)); await right(g);
+      const got = await has(a); ok("§2 an old gift typed late for somebody who has given since: not called new", /journeys Again, emails 0$/.test(got), got); }
+    { const { a, b } = await pair(); const g = await give(a, 60000, civilPlusDays(-900)); await old(b); await merge(b, a); await right(g);
+      const got = await has(b); ok("§2 …nor when it was on another record", /journeys Again, emails 0$/.test(got), got); }
+    { const a = await person("Mona Lane"), m = await give(a, 15, civilPlusDays(-40)); await q(`UPDATE gifts SET type='recurring' WHERE id=$1`, [m]); await done(a);
+      const g = await give(a, 60000, civilPlusDays(-900)); await q(`UPDATE gifts SET type='recurring' WHERE id=$1`, [g]);
+      await q(`UPDATE gift_day_holds SET payload = payload || '{"recurring":true}' WHERE gift_id=$1`, [g]); await right(g);
+      const got = await has(a); ok("§2 …nor called a new monthly giver", /Again/.test(got) && !/Monthly/.test(got), got); }
+    { const a = await person("Refund Lane"), g = await asked(a, 60000), r = await api("POST", `/gifts/${g}/refund`, tok, { amount: "60000", date: today, reason: "x" }); await right(g);
+      const got = await has(a); ok("§2 a first gift given back in full before its yes starts no welcome", r.status < 300 && /journeys none, emails 0$/.test(got), { s: r.status, got }); }
+    { const a = await person("Tick Lane"), g = await give(a, 75, civilPlusDays(20)); await comes(g, false);
+      const [e] = await q(`SELECT gift_count_at_enroll AS n FROM sequence_enrollments WHERE donor_id=$1`, [a]), [d] = await q(`SELECT gift_count AS n FROM donors WHERE id=$1`, [a]);
+      ok("§2 its day comes before the totals' own tick: the welcome emails already count this gift, so it doesn't stop them", e && Number(e.n) === 1 && Number(d.n) === 1, { e, d }); }
+    { const a = await person("Twice Lane"), g1 = await give(a, 75, civilPlusDays(20)), g2 = await give(a, 85, civilPlusDays(20)), y = civilPlusDays(-1);
+      await q(`UPDATE gifts SET date=$1, scheduled_on=$1 WHERE id=$2`, [y, g2]); await q(`UPDATE gift_day_holds SET due_on=$1 WHERE gift_id=$2`, [y, g2]); await comes(g1, false);
+      const got = await has(a); ok("§2 two dated the same day ahead: one welcome, one next gift", /journeys Again\+Welcome, emails 1$/.test(got), got); }
+    for (const amount of [80, 60000]) { const a = await person("Lapsed Lane"); await give(a, 30, civilPlusDays(-600)); await give(a, 30, civilPlusDays(-300)); await done(a);
+      await q(`UPDATE donors SET stage='lapsed' WHERE id=$1`, [a]); const g = await give(a, amount); if (amount > 10000) await right(g);
+      const got = await has(a); ok(`§2 marked Lapsed by hand, last gift 300 days ago, $${amount}: they came back`, /Again\+Back/.test(got), got); }
     // back after lapsing: neither record had given lately
     for (const [words, keptGave, want] of [["both quiet for over a year: they came back", civilPlusDays(-500), /Back/], ["the kept person gave last month: nobody came back", civilPlusDays(-30), /^(?!.*Back)/]]) {
       const { a, b } = await pair(); await give(a, 30, civilPlusDays(-600)); await give(b, 30, keptGave); await done(a, b);
