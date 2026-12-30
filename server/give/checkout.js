@@ -12,6 +12,7 @@ const AC = require("../events/auctionCore");   // PARITY-2 Part 4: the one defin
 const VP = require("../volunteers/volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
 const SR = require("./stripeRefusal");   // SAFE-3 item 1: Stripe refusing is a sentence, never a 500
 const { unfinishedRefusal } = require("../shared/askRule");   // FIX-159
+const SF = require("./startForm");   // FIX-289: one form, one key
 const { orgTakesGifts } = require("./takesGifts");   // SAFE-3: the one rule, Stripe's answers included
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -597,6 +598,7 @@ const donateHandler = async (req, res) => {
         amount: amountCents / 100, frequency, email, firstName, lastName,
       }).catch(e => { console.error("[gift-starts] could not record:", e.message); return null; })
     : null;
+  if (startId) metadata.gift_start_id = startId;   // FIX-289: Stripe's messages say which record they are about (startOf.js)
   // Stripe has said it can't take a gift for this account (SAFE-2's charges_enabled, or a refusal in
   // the last day): the donor reads why in a sentence, and Stripe is not asked again (stripeRefusal.js).
   if (!orgTakesGifts(org)) return SR.answerRefusal({ run, query, res, orgId: org.id, eventHoldId });
@@ -642,7 +644,8 @@ const donateHandler = async (req, res) => {
   await SR.clearRefusal(run, org.id).catch(() => {});   // a checkout opened: Stripe's last refusal no longer stands
   if (eventHoldId) await run(`UPDATE event_seat_holds SET stripe_session_id=? WHERE id=?`, [session.id, eventHoldId]).catch(() => {});
   // PARITY-4 Part 2 · the started gift (recorded above) gets its checkout, the key the webhook finds it by.
-  if (startId) await run(`UPDATE gift_starts SET checkout_session_id=? WHERE id=? AND org_id=?`, [session.id, startId, org.id]).catch(e => console.error("[gift-starts] could not link:", e.message));
+  // FIX-289: with a new payment page open, the gift isn't "payment page closed" any more.
+  if (startId) await run(`UPDATE gift_starts SET checkout_session_id=?, expired_at=NULL WHERE id=? AND org_id=?`, [session.id, startId, org.id]).catch(e => console.error("[gift-starts] could not link:", e.message));
   res.json({ url: session.url });
 };
 let app = routers.r1;
@@ -715,17 +718,17 @@ const GSS = require("./giftStartSteps");
 app.post("/gift-starts/sweep", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   res.json(await GSS.sweep(req.user.orgId));
 }));
-const formKey = r => r.giving_page_id || r.form_path || "";
 async function giftStartRow(orgId, id) {
   const [r] = await query(
-    `SELECT s.*, ${GS().giftStartFinishedSql("s")} AS finished_gift_id, (${GS().giftStartOpenSql("s")}) AS is_open
+    `SELECT s.*, ${SF.formNameSql("s")} AS form_name, ${GS().giftStartFinishedSql("s")} AS finished_gift_id, (${GS().giftStartOpenSql("s")}) AS is_open
        FROM gift_starts s WHERE s.id=? AND s.org_id=?`, [id, orgId]);
   return r || null;
 }
 async function alreadyNoted(orgId, r) {
   const [n] = await query(
-    `SELECT id FROM gift_starts WHERE org_id=? AND LOWER(email)=LOWER(?) AND COALESCE(giving_page_id, form_path, '')=? AND note_sent_at IS NOT NULL LIMIT 1`,
-    [orgId, r.email, formKey(r)]);
+    `SELECT n.id FROM gift_starts n JOIN gift_starts s ON s.org_id = n.org_id AND s.id=?
+      WHERE n.org_id=? AND LOWER(n.email)=LOWER(s.email) AND ${SF.formKeySql("n")} = ${SF.formKeySql("s")} AND n.note_sent_at IS NOT NULL LIMIT 1`,
+    [r.id, orgId]);
   return !!n;
 }
 async function giftStartDraft(req, r) {
@@ -735,12 +738,13 @@ async function giftStartDraft(req, r) {
   const [me] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
   const signer = String((me && me.name) || "").trim();
   const first = String(r.first_name || "").trim();
-  const link = `${publicAppUrl()}${r.form_path || ""}`;
+  const path = await require("./finishLink").finishPath(orgId, r);   // FIX-289: worked out now, never what was saved
+  const link = path ? `${publicAppUrl()}${path}` : null;
   const amount = r.amount ? ` of $${Number(r.amount).toLocaleString("en-US", { minimumFractionDigits: Number(r.amount) % 1 ? 2 : 0, maximumFractionDigits: 2 })}` : "";
   return {
     to: r.email,
     subject: `Your gift to ${orgName}`,
-    body: `${first ? `Hi ${first},` : "Hello,"}\n\nIt looks like your gift${amount} to ${orgName} didn't go through. Here's the link if you'd like to finish:\n${link}\n\nIf you meant to stop, that's completely fine, and you won't hear about it again.\n\nThank you,\n${signer && !signer.includes("@") ? signer.split(" ")[0] : orgName}\n${orgName}`,
+    body: `${first ? `Hi ${first},` : "Hello,"}\n\nIt looks like your gift${amount} to ${orgName} didn't go through.${link ? ` Here's the link if you'd like to finish:\n${link}` : ""}\n\nIf you meant to stop, that's completely fine, and you won't hear about it again.\n\nThank you,\n${signer && !signer.includes("@") ? signer.split(" ")[0] : orgName}\n${orgName}`,
     link,
   };
 }
@@ -751,11 +755,11 @@ app.get("/gift-starts", requireAuth, wrap(async (req, res) => {
   // FIX-70 item 6: one window for the total, the count, the Thread's step and these rows (unfinishedGifts), so the dollars
   // above the list are the list's. The header said "this month" over sixty days of rows.
   const open = await require("../numbers/screenTotals").unfinishedGifts(orgId, orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
-  const COLS = `s.id, s.form_name, s.form_path, s.giving_page_id, s.amount, s.frequency, s.email, s.first_name, s.last_name,
+  const COLS = `s.id, ${SF.formNameSql("s")} AS form_name, s.form_path, s.giving_page_id, s.amount, s.frequency, s.email, s.first_name, s.last_name,
             s.started_at, s.expired_at, s.dismissed_at, s.note_sent_at, s.note_sent_by_name,
             (SELECT d.id FROM donors d WHERE d.org_id=s.org_id AND LOWER(d.email)=LOWER(s.email) AND d.deleted_at IS NULL ORDER BY d.created_at LIMIT 1) AS donor_id,
             EXISTS (SELECT 1 FROM gift_starts o WHERE o.org_id=s.org_id AND LOWER(o.email)=LOWER(s.email)
-                      AND COALESCE(o.giving_page_id, o.form_path, '')=COALESCE(s.giving_page_id, s.form_path, '') AND o.note_sent_at IS NOT NULL) AS noted`;
+                      AND ${SF.formKeySql("o")} = ${SF.formKeySql("s")} AND o.note_sent_at IS NOT NULL) AS noted`;
   const IN_WINDOW = GS().inOrgDays("s.started_at", "s", "?", "?");
   // Asked for separately, each newest first: 300 finished ones can't push an open one off the list.
   const [waiting, done] = await Promise.all([

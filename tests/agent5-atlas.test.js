@@ -20,6 +20,7 @@
 //   §7 the Agent page is gone: no rail entry, and its old address lands on
 //      Home with Atlas open;
 //   §8 nothing was sent to anyone.
+//   §13 to §17 FIX-240: Undo takes back all of what an action did, and says what can't be (tests/lib/fix240Checks.js).
 //   §11 ATLAS-15: "What should I do today?" is answered with people and writes nothing;
 //   §9 POLISH-3: a gift already recorded elsewhere (the Add Gift form) stops
 //      the "tap to record" prompt everywhere: Home, the bell, its count, and
@@ -195,8 +196,12 @@ async function reset() {
   // ── §4 UNDO THE JOURNEY ──────────────────────────────────────────────────
   console.log("\n§4 Undo");
   const u4 = await api("POST", `/atlas/actions/${jl && jl.id}/undo`, tok, {});
-  const [plan2] = await q(`SELECT status FROM cultivation_plans WHERE id=$1`, [plan && plan.id]);
-  ok("§4 Undo on the journey takes her out of Major giving", u4.status === 200 && !!plan2 && plan2.status !== "active" && u4.body.action.state === "undone", { u4: u4.body, plan2 });
+  // FIX-240: this expected the plan's row to be there, only no longer active: its step and task were left. Nothing of it is left now.
+  const left4 = await q(`SELECT 'plan' AS what, status AS said FROM cultivation_plans WHERE org_id=$1 AND id=$2 UNION ALL SELECT 'step', label FROM cultivation_plan_steps WHERE org_id=$1 AND plan_id=$2
+    UNION ALL SELECT 'next step', next_step_label FROM threads WHERE org_id=$1 AND donor_id='d_a5_uf' AND closed_at IS NULL AND next_step_label='Call them the same week'
+    UNION ALL SELECT 'task', title FROM tasks WHERE org_id=$1 AND donor_id='d_a5_uf' AND title='Call them the same week'
+    UNION ALL SELECT 'line', note FROM interactions WHERE org_id=$1 AND donor_id='d_a5_uf' AND note LIKE '%Major giving%'`, [ORG, plan && plan.id]);
+  ok("§4 Undo on the journey takes her out of Major giving, and leaves no step, task or line of it", u4.status === 200 && !!plan && left4.length === 0 && u4.body.action.state === "undone", { u4: u4.body, left4 });
   ok("§4 the other lines stand", !!(await q(`SELECT 1 FROM event_attendees WHERE org_id=$1 AND donor_id='d_a5_uf' AND status='attended'`, [ORG])).length, null);
 
   // ── §5 THE TAP ───────────────────────────────────────────────────────────
@@ -303,6 +308,11 @@ async function reset() {
   }
   const TD = require("../server/atlas/topDonorDraft");
   ok("§12 a question about them, or a call to them, is not a draft", ["Who is our largest donor?", "Did we thank our largest donor?", "Call our largest donor tomorrow", "Thank our largest donors"].every(t => TD.read(t) === null) && TD.read("Thank our largest donor this year").period.kind === "fiscal", null);
+
+  // ── §13 to §17 FIX-240 (tests/lib/fix240Checks.js), in organizations of their own ──
+  const mailed = MAIL.length;   // §14 lets one email go, to see Undo say so
+  await require("./lib/fix240Checks")({ ok, api, q, mail: MAIL, atlasSaved });
+  MAIL.length = mailed;
 
   ok("§8 nothing was sent to anyone", MAIL.length === 0, MAIL.map(m => m.to));
   mock.close(); sink.close();

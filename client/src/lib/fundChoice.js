@@ -11,9 +11,10 @@
 import { NO_FUND_LABEL } from "../../../shared/giftWords.js";   // FIX-90 item 4: one word for it
 export { NO_FUND_LABEL };
 export const emptyFund = () => ({ fund_id: "", split: false, lines: [] });
-export const fundFromGift = g => (Array.isArray(g.fund_lines) && g.fund_lines.length
+// FIX-264: one line alone is no split. The gift is an ordinary one on that line's fund, and its next save clears the line.
+export const fundFromGift = g => (Array.isArray(g.fund_lines) && g.fund_lines.length > 1
   ? { fund_id: g.fund_id || "", split: true, lines: g.fund_lines.map(l => ({ fundId: l.fundId, amount: String(Number(l.amount)) })) }
-  : { fund_id: g.fund_id || "", split: false, lines: [] });
+  : { fund_id: ((g.fund_lines || [])[0] || {}).fundId || g.fund_id || "", split: false, lines: [] });
 
 // The words on the box's empty choice. `def` is the org's default fund, when it has one.
 export function emptyFundLabel(def, { editing = false } = {}) {
