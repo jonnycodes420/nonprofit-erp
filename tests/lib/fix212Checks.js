@@ -246,6 +246,15 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
       } finally { await turn.end(); }
       n("two people merged while a gift of the second is deleted: the one kept has the right total", rs.every(r => r.status === 200) && t.t === 40 && t.g === 40, [rs.map(r => r.status), t]);
     },
+    // with FIX-255's deposits: a slip puts Bo's gift on file on its deposit, and its new check pays the pledge Bo's gift pays too
+    slipMeanwhile: async () => {
+      const { o, p, ids, status } = await shared100("slipmean"), D = "Dee Moss", d = o.did(D); await q("INSERT INTO donors (id,org_id,name,status,stage,created_by,created_by_name) VALUES ($1,$2,$3,'active','steward','system:test','test')", [d, o.id, D]);
+      const dee = (await api("POST", `/donors/${d}/gifts`, o.tok, { amount: 25, date: D30, type: "cash" })).body.gift.id; await q("UPDATE gifts SET pledge_id=$1, payment_method='Check' WHERE org_id=$2", [p, o.id]);
+      await q("INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,1,$4,20)", [`pi_${o.id}`, o.id, p, J1]); await q("UPDATE pledges SET amount=130, status='open', fulfilled_gift_id=NULL WHERE id=$1", [p]);
+      const slip = { paste: "Bo Lark\t40\tGeneral Operating\nAnn Lark\t20\tGeneral Operating", depositDate: D31, slipTotal: "60.00", confirmFarOutsideLines: [1, 2] };
+      const rs = await slowly(o, "gifts", "UPDATE", () => api("POST", "/deposits/commit", o.tok, slip), () => api("PUT", `/gifts/${dee}`, o.tok, { amount: 55 }), { row: `NEW.id = '${ids[1]}'` });
+      n("a deposit recorded while another gift on its pledge is corrected: both are saved, and the pledge is paid", rs[0].status === 201 && rs[0].body.gifts === 1 && rs[1].status === 200 && (await status()) === "fulfilled" && (await q("SELECT 1 FROM gifts WHERE id=$1 AND deposited_on IS NOT NULL", [ids[1]])).length === 1, [rs.map(r => [r.status, r.body.error || r.body.gifts]), await status()]);
+    },
     nameMeanwhile: async () => {
       const o = await org("namemean"); await o.put(file(st("ch_a", NOON, 60, "jo@example.org")), ADD); const [d] = await q("SELECT id FROM donors WHERE org_id=$1", [o.id]);
       const [r, ed] = await slowly(o, "import_person_changes", "INSERT", () => o.put(file(st("ch_b", NOON, 61, "jo@example.org", "Jo Moss"))), () => api("PUT", `/donors/${d.id}`, o.tok, { name: "Jordan M" }));
