@@ -11,6 +11,34 @@
 //                 no value. No AMOUNT box (IRS Pub 1771: the donor determines the value).
 "use strict";
 
+const { canPrint } = require("../shared/pdfDoc");
+const GOODS = "goods or services";   // what a paper says when nobody wrote what was given in return
+
+// FIX-312: a receipt is always made, because the donor needs it for tax. A name whose letters the PDF can't print yet
+// (Arabic, Hebrew, Thai, Hindi) gives way to the email address on file, and with none to a line that says where the name
+// is: never question marks, never other letters. The snapshot keeps the real name; `printAs` holds the addresses, frozen
+// when the paper is made. An address that can't be printed is left off, as a blank one is.
+function printAs(people) {
+  const by = {};
+  for (const p of people) if (p && p.name && !canPrint(p.name) && String(p.email || "").trim() && canPrint(p.email)) by[p.name] = String(p.email).trim();
+  return Object.keys(by).length ? { printAs: by } : {};
+}
+function asPrinted(snapshot) {
+  const name = n => (canPrint(n) ? n : (snapshot.printAs || {})[n] || `Name on file with ${snapshot.orgLegalName}`);
+  const donor = snapshot.donorName, out = { ...snapshot, donorName: donor && name(donor) };
+  // The organization's own message can greet them: their whole name first, then a part of it standing alone.
+  const parts = canPrint(donor) ? [] : [donor, ...String(donor).split(/\s+/)].filter(p => p && !canPrint(p));
+  if (snapshot.customMessage) out.customMessage = parts.reduce((s, p) => s.split(p).join(name(donor)), snapshot.customMessage);
+  // What the organization typed and the paper can't print is left off, never drawn with a gap in it. Settings says so
+  // (server/shared/orgPapers.js). Without tax words of its own, the footer has Steward's.
+  for (const k of ["donorAddress", "customMessage", "signatureName", "signatureTitle", "taxLanguage"]) if (!canPrint(out[k])) out[k] = "";
+  const got = snapshot.quidProQuoDesc;
+  if (!canPrint(got)) { out.quidProQuoDesc = GOODS; if (out.goodsServicesSentence) out.goodsServicesSentence = out.goodsServicesSentence.split(got).join(GOODS); }
+  if (snapshot.members) out.members = snapshot.members.map(m => ({ ...m, name: name(m.name) }));
+  if (snapshot.lineItems) out.lineItems = snapshot.lineItems.map(l => ({ ...l, ...(l.giver ? { giver: name(l.giver) } : {}), ...(canPrint(l.goods) ? {} : { goods: GOODS }) }));
+  return out;
+}
+
 const oneLine = s => String(s || "").split(/\n+/).map(x => x.trim()).filter(Boolean).join(", ");
 
 function orgLine(snapshot) {
@@ -81,4 +109,4 @@ function giftBox(doc, snapshot, y, C, fmtD) {
   return goodsServices(doc, snapshot, y, C, fmtD) + 16;
 }
 
-module.exports = { orgLine, donorBlock, giftBox };
+module.exports = { printAs, asPrinted, orgLine, donorBlock, giftBox };

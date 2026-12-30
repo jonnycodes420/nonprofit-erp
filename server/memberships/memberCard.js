@@ -11,7 +11,8 @@
 // page by construction.
 
 function renderMemberCardPdf({ orgName, accent, logo, memberName, levelName, expiresOn, memberSince, qrPng = null }) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
+  const spelled = PDFDocument.canPrint(memberName) ? memberName : "Name on file";   // FIX-312
   const doc = new PDFDocument({ size: "LETTER", margin: 0, autoFirstPage: false });
   return new Promise((resolve, reject) => {
     const chunks = []; doc.on("data", c => chunks.push(c)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject);
@@ -29,7 +30,7 @@ function renderMemberCardPdf({ orgName, accent, logo, memberName, levelName, exp
     if (qrPng) { try { doc.image(qrPng, X + W - QR - 12, Y + 20, { fit: [QR, QR] }); } catch { /* the same */ } }
     doc.font("Helvetica-Bold").fontSize(10).fillColor(INK).text(orgName, X + 14, Y + 20, { width: textW, height: 26, ellipsis: true });
     doc.font("Helvetica").fontSize(8).fillColor(SUB).text("MEMBER", X + 14, Y + 58, { characterSpacing: 1.5 });
-    doc.font("Helvetica-Bold").fontSize(15).fillColor(INK).text(memberName, X + 14, Y + 70, { width: textW, height: 20, ellipsis: true });
+    doc.font("Helvetica-Bold").fontSize(15).fillColor(INK).text(spelled, X + 14, Y + 70, { width: textW, height: 20, ellipsis: true });
     doc.font("Helvetica").fontSize(10).fillColor(INK).text(`${levelName} membership`, X + 14, Y + 96, { width: W - 28, height: 14, ellipsis: true });
     doc.font("Helvetica").fontSize(9).fillColor(SUB)
       .text(expiresOn ? `Valid through ${expiresOn}` : "Lifetime member", X + 14, Y + 118, { width: W - 28, height: 12 })

@@ -495,7 +495,7 @@ app.get("/briefs/:runId/pdf", requireAuth, wrap(async (req, res) => {
 // letterhead block is deliberately the same shape as renderLettersPdf's (BUILD-98
 // Part 2) rather than a second idea about where an org's name goes.
 function renderBriefPdf({ org, donorName, brief, footer, droppedSentence, sectionTitle }) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", margins: { top: 50, bottom: 46, left: 72, right: 72 }, autoFirstPage: false });
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -517,7 +517,7 @@ function renderBriefPdf({ org, donorName, brief, footer, droppedSentence, sectio
     if (org.receipt_address) doc.font("Helvetica").fontSize(8.5).fillColor(SUB).text(org.receipt_address, 72, 44, { width: PW - 220 });
 
     let y = 92;
-    doc.font("Times-Bold").fontSize(19).fillColor(INK).text(donorName || "Prospect brief", 72, y, { width: PW - 144 });
+    doc.font("Times-Bold").fontSize(19).fillColor(INK).text((PDFDocument.canPrint(donorName) && donorName) || "Prospect brief", 72, y, { width: PW - 144 });
     y = doc.y + 4;
     if (brief.headline) {
       doc.font("Times-Italic").fontSize(11.5).fillColor(SUB).text(brief.headline, 72, y, { width: PW - 144 });

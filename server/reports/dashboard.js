@@ -81,7 +81,7 @@ app.get("/home/annual-goal", requireAuth, wrap(async (req, res) => {
 // sentence a board member reads on hover and the one printed under the table
 // are one string, not two copies.
 async function renderDashboardPdf(board, org) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const DD = await import("../../shared/displayDate.js");
   const doc = new PDFDocument({ margin: 50, size: "LETTER", bufferPages: true });
   return new Promise((resolve, reject) => {

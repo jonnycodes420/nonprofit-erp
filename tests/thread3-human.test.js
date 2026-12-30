@@ -32,7 +32,7 @@
 const http = require("http");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
-const { testNow } = require("./clock");
+const { testNow, earlierToday } = require("./clock");
 
 const PORT = Number(process.env.CALENDAR_MOCK_PORT || 5618);
 const STRIPE_PORT = Number(process.env.STRIPE_MOCK_PORT || 0);
@@ -44,8 +44,9 @@ const MARION = "marion@donor.example.com", FUNDER = "news@riverbend-fdn.example.
 const ROSA = "rosa@donor.example.com", QUINN = "quinn@donor.example.com", STORE = "receipts@shop.example.com";
 const b64 = s => Buffer.from(s).toString("base64url");
 const DAY = 86400000, now = testNow();
-// Four days back is past one business day whatever weekday this runs on.
-const OLD = now - 4 * DAY, ANSWERED = now - 3 * DAY, FRESH = now - 2 * 3600000;
+// Four days back is past one business day whatever weekday this runs on. Fresh is two hours ago but still today in New York: from
+// midnight to 2 AM "two hours ago" was yesterday, before the thank-you step §1b opens, and an older email never closes a step.
+const OLD = now - 4 * DAY, ANSWERED = now - 3 * DAY, FRESH = earlierToday(2);
 
 const msg = (id, t, from, to, subject, text, extra = []) => ({
   id, threadId: "t_" + id, internalDate: String(t), snippet: text,
