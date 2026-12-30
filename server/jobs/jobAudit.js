@@ -50,7 +50,7 @@ const JOB_WRITES = {
   deliverWebhooks:                   "delivers a queued webhook to the org's endpoint",
   sendPhoneAlerts:                   "FIX-119: sends a staff member the phone alerts they turned on for themselves; never a donor, and no org's data changes",
   retryFailedNotifications:          "retries a notification that failed to send",
-  processRecordBands:                "notes an org over its band two months running, and moves a band price only with the owner's yes",
+  processRecordBands:                "counts each organization's records for the month, and changes no price",
   syncHubspotCloses:                 "CLOSE-1: mints a close link for a HubSpot deal in \"Send close link\" (close_links, stamped system:hubspot-close) and writes the link and Stripe's outcome back to the deal; no org's data changes",
   expireAtlasGroups:                 "TIDY-1: removes a list Atlas made over 30 days ago that nobody renamed, pinned or used in a campaign (the people stay)",
   // AUDIT-3: the jobs registered straight on jobQueue.define, which passed no seam until now.

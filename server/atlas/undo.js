@@ -115,7 +115,7 @@ async function takeBack({ query, run, orgId, who, press, req }, writes, { only =
   }
   const sent = await T.part("sentBy")(orgId, [...plans]), called = await T.calledOf(orgId, [...new Set(sent.map(s => s.donor_id))]);
   out.gone = sent.map(s => ({ who: called.get(s.donor_id) || "them", subject: s.subject, going: s.going }));
-  if (people.size && out.undone) require("../effects/afterChange").afterChangeSoon(orgId, [...people], { door: "logged_touch", recalc: false });
+  if (people.size && out.undone) require("../effects/afterChange").afterChangeSoon(orgId, [...people], { door: "logged_touch", recalc: false, starts: false });   // FIX-265: an Undo starts nobody's journey
   return out;
 }
 

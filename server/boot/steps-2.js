@@ -378,8 +378,8 @@ require("../jobs/jobQueue").define("atlasQuestionsExpire", { everyMs: 24 * 60 * 
 // FIX-33, and LIVE-1: a meeting synced from the calendar is a change to the
 // people in it, so it runs the after-change step (which schedules the scores).
 // SCORES-1: a change that names nobody waits for the six-hour pass.
-require("../donors/meetingEffects").onChange = (orgId, ids) => {
-  if (ids && ids.length) AFTER.afterChangeSoon(orgId, ids, { door: "mail_calendar_sync", recalc: false });
+require("../donors/meetingEffects").onChange = (orgId, ids, { starts = false } = {}) => {
+  if (ids && ids.length) AFTER.afterChangeSoon(orgId, ids, { door: "mail_calendar_sync", recalc: false, starts });
 };
 // SPLIT-2 end
 // SPLIT-2 server.js piece 208

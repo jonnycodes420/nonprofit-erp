@@ -177,7 +177,7 @@ app.post("/volunteer-hours/import", requireAuth, checkWriteAccess, wrap(async (r
       cache.set(ck, pid);
     }
     const key = VH.shiftKey({ email, name, date: v.shift.date, hundredths: v.shift.hundredths, role: v.shift.role });
-    const id = await insertShift(orgId, pid, v.shift, { via: "import", importKey: key, who });
+    const id = await insertShift(orgId, pid, v.shift, { via: "import", importKey: key, who, history: true });
     if (id) out.imported++; else out.alreadyThere++;
   }
   res.json(out);
@@ -474,9 +474,11 @@ app.post("/volunteer-hub/import", requireAuth, checkWriteAccess, wrap(async (req
         [pid, orgId, p.name || p.email, p.email || null, p.phone || null, importId, who.id, who.name]);
       out.peopleCreated++;
     }
+    // FIX-265: everybody in the file is a volunteer now, with hours or without. It was already so: no journey starts, here or at the hourly look.
+    require("../server/effects/afterChange").afterChangeSoon(orgId, [pid], { door: "volunteer_hours", history: true, recalc: false });
 
     for (const s of p.shifts) {
-      const id = await insertShift(orgId, pid, s, { via: "import", importKey: s.key, who });
+      const id = await insertShift(orgId, pid, s, { via: "import", importKey: s.key, who, history: true });
       if (id) { out.shifts++; await run("UPDATE volunteer_shifts SET import_id=? WHERE id=?", [importId, id]); }
       else out.shiftsAlreadyThere++;
     }
