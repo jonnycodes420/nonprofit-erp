@@ -124,6 +124,9 @@ run on staging.
   Its own job (`staging-atlas`), because Ship is off while `staging-walk` runs. Out of questions for the hour, it waits for the hour
   to turn and asks again. `success` and `failure` mean the answers were judged; `pending` is not judged yet and `error` is not
   judged (it couldn't ask, or staging had moved on to another commit). Never green unjudged, and the question limit isn't raised for it.
+- **A walk counts only for the version it walked.** Since main's line got shorter (29 Dec) staging can move on before a walk gets its
+  machine. When staging already serves a newer version, the walk steps out; when it moves on during a green walk, that green isn't
+  kept. Both write `staging/walk` as `error`, never `success`, and the run isn't red (`scripts/ci/staging-moved.js`). A red walk stays red.
 - **What lands mid-walk is named.** /ops's Ship card lists, under "Landed during the walk", every
   staging deploy between 11:30 PM and 7:30 AM ET on the latest night, with its time and the fleet
   file of every merge it carried. One source: the `staging/walk` statuses `deploy-staging` writes.
@@ -185,6 +188,13 @@ name so `/ops` shows it as Muse's latest staging walk.
   "Winter Drive". `--walk-needs-only` puts those back without rebuilding anything. It also leaves two open "Same gift?"
   questions on the API keys card for the fleet to answer; `--open-questions-only` adds just those. The rebuild of 23 Dec lost all three, and
   the walk went red on two good merges.
+
+- **To open a made-up donor's own pages, run `staging-donor-links.js --staging` (FIX-274).** Testers never send email, so it leaves
+  one-use links in a "Test links" note on up to ten made-up donors of org_stagewalk; `--late-plan` also makes one Past due test
+  gift. It is run from Jonathan's Mac, by whoever is testing and not by Jonathan by hand, on a fresh copy at the commit staging
+  serves, as `staging-trash-tidy.js` is. It refuses anything but staging, and the app never loads it. A browser stays signed in as that
+  donor for 30 days, one donor at a time: to change donor, open another person's link or sign out. Nothing needs cleaning
+  up: unused links end after 7 days, at the next run, or when that donor asks for a real one.
 
 ## The officer and the messy files (GATE-1)
 

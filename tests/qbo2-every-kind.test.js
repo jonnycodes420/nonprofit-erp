@@ -23,7 +23,7 @@ const is = (name, got, want) => ok(name, same(got, want), { got, want });
 // ── THE STAND-INS ─────────────────────────────────────────────────────────
 const books = { Customer: [], Item: [], SalesReceipt: [], RefundReceipt: [], Deposit: [] };
 const KIND = { customer: "Customer", item: "Item", salesreceipt: "SalesReceipt", refundreceipt: "RefundReceipt", deposit: "Deposit" };
-const payouts = [], parts = {};
+const payouts = [], parts = {}, numbers = require("./lib/pretendQuickBooks").requests();
 let next = 1000, writes = 0;
 const serve = (port, fn) => new Promise((res, rej) => {
   const s = http.createServer((rq, rs) => { let b = ""; rq.on("data", c => { b += c; }); rq.on("end", () => { rs.setHeader("Content-Type", "application/json"); const [code, body] = fn(rq, b); rs.statusCode = code; rs.end(JSON.stringify(body)); }); });
@@ -32,10 +32,11 @@ const serve = (port, fn) => new Promise((res, rej) => {
 function quickbooks(rq, raw) {
   const u = new URL(rq.url, "http://x"), kind = KIND[u.pathname.split("/").pop()];
   if (rq.method === "POST" && kind) {
+    const rid = u.searchParams.get("requestid"), first = numbers.again(rid); if (first) return first;   // as Intuit does (FIX-296)
     const t = { ...JSON.parse(raw), Id: String(next++), MetaData: { LastUpdatedTime: new Date(testNow()).toISOString() } };
     books[kind].push(t);
     if (kind !== "Customer" && kind !== "Item") writes++;
-    return [200, { [kind]: t }];
+    return numbers.keep(rid, [200, { [kind]: t }]);
   }
   const s = u.searchParams.get("query") || "", m = s.match(/where (?:DisplayName|Name) = '([^']*)'/);
   if (/from Department/.test(s)) return [200, { QueryResponse: { Department: [{ Id: PLACE, Name: "Main hall", Active: true }] } }];
@@ -157,6 +158,7 @@ const TABLES = ["books_check_rows", "books_checks", "bookkeeping_entries", "gift
     is("§4 that refund is on file as part of the deposit", own.map(r => [r.status, r.txn_type]), [["synced", "Deposit"]]);
     const anon = await q("SELECT COUNT(*)::int AS n FROM bookkeeping_entries WHERE org_id=$1 AND (created_by IS NULL OR created_by='')", [ORG]);
     is("every entry says who sent it", anon[0].n, 0);
+    is("no request number was sent to QuickBooks twice", numbers.repeated, []);
   } finally { await wipe(); S.forEach(s => { s.closeAllConnections(); s.close(); }); await closeDb(); }
   summary();
 })().catch(e => { console.error(e); process.exit(1); });

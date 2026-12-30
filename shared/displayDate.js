@@ -33,6 +33,14 @@ export function displayDate(value) {
   return p ? `${MON[p.mo - 1]} ${p.d}, ${p.y}` : "";
 }
 
+// FIX-299: "December 20", with the year only when it isn't this one.
+export function displayDayLong(value) {
+  const p = parts(value);
+  if (!p) return "";
+  const month = new Date(Date.UTC(2000, p.mo - 1, 1)).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  return `${month} ${p.d}${p.y === new Date().getFullYear() ? "" : ", " + p.y}`;
+}
+
 // FIX-39 — "Dec 2, 2026, 9:00 AM". A moment someone chose (a scheduled send),
 // read in local time like any Date. A civil date with no time reads as the day.
 export function displayDateTime(value) {

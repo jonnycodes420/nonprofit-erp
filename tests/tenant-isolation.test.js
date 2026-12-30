@@ -16,7 +16,7 @@
 
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
-const { civilDay } = require("./clock");
+const { civilDay, dayOffset } = require("./clock");
 
 const A = "org_iso_a", B = "org_iso_b";
 const iso = d => d.toISOString().slice(0, 10);
@@ -24,7 +24,8 @@ const TODAY = civilDay();
 
 async function reset() {
   for (const org of [A, B]) {
-    for (const t of ["fin_audit_log", "program_grants", "fin_transactions", "budgets", "tasks", "interactions", "gifts", "grants", "programs", "fin_funds", "accounts", "donors", "users"])
+    for (const t of ["volunteer_magic_links", "volunteer_signups", "volunteer_slots", "volunteer_opportunities", "volunteer_recruitment",
+      "fin_audit_log", "program_grants", "fin_transactions", "budgets", "tasks", "interactions", "gifts", "grants", "programs", "fin_funds", "accounts", "donors", "users"])
       await q(`DELETE FROM ${t} WHERE org_id=$1`, [org]).catch(() => {});
     await q(`DELETE FROM orgs WHERE id=$1`, [org]);
   }
@@ -50,6 +51,103 @@ async function seedOrg(o, tag) {
   // read/summary leak would be unmistakable).
   await q(`INSERT INTO fin_transactions (id,org_id,date,description,amount,type,account_id,fund_id) VALUES ($1,$2,$3,$4,$5,'income',$6,$7)`,
     [`ft_${o}`, o, TODAY, `Txn ${tag}`, tag === "b" ? 88888 : 222, `acct_${o}`, `fnd_${o}`]);
+}
+
+// ── FIX-306 · A VOLUNTEER LINK CARRIES ITS ORGANIZATION'S OWN ADDRESS ────────
+// server/volunteers/address.js. Goes red when opportunityAt or ofShift stops taking the organization into account.
+async function volunteerAddresses(tokenA, tokenB) {
+  const day = dayOffset(9);
+  const make = async (tok, name) => {
+    const op = (await api("POST", "/volunteer-hub/opportunities", tok, { name, isPublic: true })).body;
+    const s = (await api("POST", "/volunteer-hub/slots", tok, { opportunityId: op.id, date: day, startTime: "09:00", endTime: "12:00", capacity: 9 })).body;
+    return { ...op, slot: s.id, path: new URL(op.publicUrl).pathname };
+  };
+  const visit = async (p, opts = {}) => {
+    const r = await fetch(process.env.BASE + p, { redirect: "manual", ...opts });
+    return { status: r.status, to: r.headers.get("location"), frame: r.headers.get("x-frame-options"), text: await r.text() };
+  };
+  const send = (p, slot, who, email = `${who.toLowerCase().replace(/\W+/g, ".")}@iso.local`) => visit(p, { method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ slot, name: who, email, phone: "6035550123" }).toString() });
+  const at = async who => (await q(`SELECT DISTINCT d.org_id FROM donors d WHERE d.name=$1`, [who])).map(r => r.org_id).join();
+  const onShift = async (who, slot) => (await q(`SELECT 1 FROM volunteer_signups su JOIN donors d ON d.id=su.person_id WHERE d.name=$1 AND su.slot_id=$2`, [who, slot])).length;
+
+  const a = await make(tokenA, "Iso front desk"), b = await make(tokenB, "Iso front desk");
+  ok("each link carries its organization", a.path === "/volunteer-with/iso-a/iso-front-desk" && b.path === "/volunteer-with/iso-b/iso-front-desk", [a.path, b.path]);
+  const listed = (await api("GET", "/volunteer-hub/opportunities", tokenB)).body.opportunities.find(o => o.id === b.id);
+  ok("the Volunteers list copies the same link", listed && listed.publicUrl === b.publicUrl, listed && listed.publicUrl);
+  const pg = await visit(b.path);
+  ok("a link opens its own organization's page, and can be framed", pg.status === 200 && pg.text.includes("Iso b") && pg.text.includes(b.slot) && !pg.text.includes(a.slot) && !pg.frame, { status: pg.status, frame: pg.frame });
+  const form = await visit(`${b.path}/signup?slot=${b.slot}`);
+  ok("its sign-up form posts to the same address", form.status === 200 && form.text.includes(`action="${b.path}/signup"`), form.status);
+  const r1 = await send(`${b.path}/signup`, b.slot, "Ada Isolane");
+  ok("a sign-up is saved at the link's organization, on its shift", r1.status === 200 && await at("Ada Isolane") === B && await onShift("Ada Isolane", b.slot) === 1, [r1.status, await at("Ada Isolane")]);
+  ok("…and \"See the other dates\" stays there", r1.text.includes(`href="${b.path}"`));
+  const r2 = await send(`${a.path}/signup`, b.slot, "Dee Isohart");
+  ok("a form takes only its own organization's shifts, and saves nobody otherwise", r2.status === 404 && /That shift is not here any more/.test(r2.text) && await at("Dee Isohart") === "", [r2.status, await at("Dee Isohart")]);
+  const r3 = await visit(`${a.path}/signup?slot=${b.slot}`);
+  ok("…nor opens one", r3.status === 404, r3.status);
+  const bad = await send(`${b.path}/signup`, b.slot, "Bo Isomail", "not-an-address");
+  ok("\"Go back\" returns to the same form", bad.status === 400 && bad.text.includes(`${b.path}/signup?slot=${b.slot}`), bad.status);
+
+  // Addresses already shared.
+  const old = await visit("/volunteer/iso-front-desk");
+  ok("a shared address asks which organization, names both, and can be framed", old.status === 200 && /Which organization are you helping\?/.test(old.text)
+    && old.text.includes(`href="${a.path}"`) && old.text.includes(`href="${b.path}"`) && !old.frame, { status: old.status, frame: old.frame });
+  const oldForm = await visit(`/volunteer/iso-front-desk/signup?slot=${b.slot}`);
+  ok("an earlier sign-up address goes to its shift's organization", oldForm.status === 302 && oldForm.to === `${b.path}/signup?slot=${b.slot}`, [oldForm.status, oldForm.to]);
+  const lost = await visit("/volunteer/iso-front-desk/signup?slot=vsl_none");
+  ok("…and with no such shift, back to the address", lost.status === 302 && lost.to === "/volunteer/iso-front-desk", [lost.status, lost.to]);
+  const r4 = await send("/volunteer/iso-front-desk/signup", b.slot, "Cal Isoreed");
+  ok("a form already open is saved where its shift is", r4.status === 200 && await at("Cal Isoreed") === B && await onShift("Cal Isoreed", b.slot) === 1, [r4.status, await at("Cal Isoreed")]);
+  const r5 = await send("/volunteer/iso-front-desk/signup", "vsl_none", "Eve Isonone");
+  ok("…and with no such shift, says so and saves nobody", r5.status === 404 && /That shift is not here any more/.test(r5.text) && await at("Eve Isonone") === "", r5.status);
+  // What isn't public now is never named, and never answered by opening another.
+  const asksFor = async (what, offered, other) => {
+    const v = await visit("/volunteer/iso-front-desk");
+    ok(`a shared address still asks when one is ${what}, and offers only the other`, v.status === 200 && /Which organization are you helping\?/.test(v.text)
+      && v.text.includes(`href="${offered.path}"`) && !v.text.includes(other.path) && !v.text.includes(`Iso ${other === a ? "a" : "b"}<`), [v.status, v.to]);
+  };
+  for (const [what, set, back] of [["archived", "archived_at=NOW()", "archived_at=NULL"], ["not public", "is_public=FALSE", "is_public=TRUE"]]) {
+    await q(`UPDATE volunteer_opportunities SET ${set} WHERE id=$1`, [a.id]);
+    await asksFor(what, b, a);
+    await q(`UPDATE volunteer_opportunities SET ${back} WHERE id=$1`, [a.id]);
+  }
+  await q(`UPDATE orgs SET archived_at=NOW() WHERE id=$1`, [B]);
+  await asksFor("an archived organization's", a, b);
+  await q(`UPDATE orgs SET archived_at=NULL WHERE id=$1`, [B]);
+  const only = await make(tokenA, "Iso only one");
+  const one = await visit("/volunteer/iso-only-one");
+  ok("a shared address with one organization opens in one step", one.status === 302 && one.to === only.path, [one.status, one.to]);
+
+  // An organization's own short address.
+  await q(`INSERT INTO volunteer_recruitment (org_id,title,published) VALUES ($1,'Help us',TRUE) ON CONFLICT (org_id) DO UPDATE SET published=TRUE`, [A]);
+  const short0 = await visit("/volunteer/iso-a");
+  ok("an organization's short address opens its volunteer page", short0.status === 302 && short0.to === "/volunteer-with/iso-a", [short0.status, short0.to]);
+  const named = await make(tokenB, "Iso A");
+  const short1 = await visit("/volunteer/iso-a");
+  ok("…and asks when an opportunity has the same address", named.slug === "iso-a" && short1.status === 200 && short1.text.includes('href="/volunteer-with/iso-a"') && short1.text.includes(`href="${named.path}"`), short1.status);
+  await q(`UPDATE volunteer_recruitment SET published=FALSE WHERE org_id=$1`, [A]);
+  const short2 = await visit("/volunteer/iso-a");
+  ok("…never naming an organization whose page isn't public, and never opening another's unasked", short2.status === 200 && !short2.text.includes("Iso a<") && short2.text.includes(`href="${named.path}"`), short2.status);
+  await q(`UPDATE volunteer_recruitment SET published=TRUE WHERE org_id=$1`, [A]);
+  await q(`UPDATE orgs SET archived_at=NOW() WHERE id=$1`, [A]);
+  const short3 = await visit("/volunteer/iso-a");
+  ok("…nor when that organization is archived", short3.status === 200 && !short3.text.includes("Iso a<") && short3.text.includes(`href="${named.path}"`), [short3.status, short3.to]);
+  await q(`UPDATE orgs SET archived_at=NULL WHERE id=$1`, [A]);
+  ok("the organization's own list links to its own addresses", (await visit("/volunteer-with/iso-a")).text.includes(`href="${a.path}"`));
+  const LIB = await import("../shared/emailTemplateLibrary.js");
+  const key = LIB.EMAIL_STARTERS.find(x => x.blocks.some(k => k.type === "button" && k.action === "volunteer")).key;
+  const mail = await api("GET", `/email-templates/starters/${key}/picture`, tokenA);
+  ok("an email's volunteer button goes to that organization's page itself", /\/volunteer-with\/iso-a["?&]/.test(mail.body.html) && !/\/volunteer\/iso-a/.test(mail.body.html), mail.status);
+
+  // "Apply" belongs to the application form.
+  const ap = await make(tokenA, "Apply");
+  ok("an opportunity called Apply gets an address of its own", ap.path === "/volunteer-with/iso-a/apply-1" && (await visit(ap.path)).text.includes(ap.slot), ap.path);
+  ok("…and the application form keeps its own", /Apply to volunteer/.test((await visit("/volunteer-with/iso-a/apply")).text));
+  await q(`UPDATE volunteer_opportunities SET slug='apply' WHERE id=$1`, [ap.id]);
+  const made = await visit("/volunteer/apply");
+  ok("one made earlier is reached the same way", made.status === 302 && made.to === ap.path && (await visit(ap.path)).text.includes(ap.slot), [made.status, made.to]);
+  ok("…and a second one takes the next address", (await make(tokenA, "Apply")).path === "/volunteer-with/iso-a/apply-2");
 }
 
 (async () => {
@@ -156,6 +254,8 @@ async function seedOrg(o, tag) {
   const sum = (await api("GET", "/finance/summary", tokenA)).body || {};
   ok("A /finance/summary cashOnHand = A's ledger only (B's amount absent)",
     Number(sum.cashOnHand) === 222, sum.cashOnHand);
+
+  await volunteerAddresses(tokenA, await login("b@iso.local"));
 
   // ── Positive controls — the guard must NOT over-block A's own refs ─────────
   const good = await api("POST", "/finance/transactions", tokenA, { date: TODAY, description: "ok", amount: 5, type: "income", accountId: "acct_org_iso_a", fundId: "fnd_org_iso_a", donorId: "d_org_iso_a" });
