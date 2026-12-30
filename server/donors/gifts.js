@@ -562,6 +562,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   await withAdvisoryLock(`gift:${req.params.id}`, async () => {
   await withTransaction(async (client) => {
     const _db = require("../../db"), _fx = require("../effects/writeEffects").onClient(client, _db.queryTx, _db.runTx);
+    await require("./manyGifts").holdPeople(_fx.query, req.user.orgId, [g.donor_id]);   // FIX-309: the person, then the gift, as a refund does
     // FIX-209: marked Not a gift since it was read, it has its own Undo; a second one here would bring the money back twice
     if (!(await require("./manyGifts").giftNow(_fx.query, req.user.orgId, req.params.id))) { gone = true; return; }
     const snap = await GDU.snapshot(_fx, req.user.orgId, req.params.id);   // THANKS-1: before anything is detached
@@ -598,19 +599,11 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     // Inside the SAME transaction as the gift row's delete: a void that
     // committed without the delete would cancel a thank-you for a gift that
     // still exists.
-    // FIX-31: the next step the gift opened (its thank-you) is dismissed with
-    // it, so its task is closed and voided below with the gift's others.
-    await runTx(client,
-      "UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='gift_deleted' WHERE org_id=? AND opening_gift_id=? AND closed_at IS NULL",
-      [req.user.orgId, req.params.id]);
-    const voided = await runTx(client,
-      "UPDATE tasks SET voided_at=NOW(), voided_reason='gift_deleted', updated_at=NOW() WHERE org_id=? AND source_gift_id=? AND voided_at IS NULL",
-      [req.user.orgId, req.params.id]);
-    voidedTaskCount = Number(voided?.changes ?? voided?.rowCount ?? 0) || 0;
-    // FLOWS-11 (W-1114-Finance-04X): and the journey the gift started (a past first gift's
-    // "Call to say thank you"), its open thank-you voided the same way. One delete path.
-    const stopped = await require("./giftThanks").stopJourneysOfGift(client, req.user.orgId, g.donor_id, req.params.id, actor(req), snap);   // MONEY-3: and its drafts
-    voidedTaskCount += stopped.tasks; stoppedJourneys = stopped.journeys;
+    // FIX-31, FLOWS-11, MONEY-3: with them go the thank-you step the gift opened, the journeys it started and its
+    // drafts. FIX-309: all of it in giftThanks.cancelThanks, which a gift Stripe took back runs too. A task already
+    // done stays done.
+    const stopped = await require("./giftThanks").cancelThanks(client, { orgId: req.user.orgId, donorId: g.donor_id, giftId: req.params.id, who: actor(req), snap });
+    voidedTaskCount = stopped.tasks; stoppedJourneys = stopped.journeys;
     // NUMBERS-10 item 6: a cancelled thank-you says so on the timeline; the Undo takes the line away.
     if (snap) snap.cancelLineIds = await require("./giftThanks").cancelLine(client, { orgId: req.user.orgId, g, who: actor(req), tasks: voidedTaskCount, journeys: stoppedJourneys, openSteps: stopped.openSteps || [] });
     if (withRefunds) refundsRemoved = (await PAIRS.removeRefundsOf(PAIRS.onClient(client), req.user.orgId, [req.params.id])).count;

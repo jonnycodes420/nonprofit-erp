@@ -19,6 +19,7 @@
 // first-gift journey whose person has no other gift left (the gift that started it is gone).
 "use strict";
 const { queryTx, runTx } = require("../db/query");
+const OWED = require("../core/thanksOwed");
 
 const SKIPPED = "Skipped, the gift was removed";
 
@@ -28,6 +29,77 @@ const STARTED_BY = `SELECT p.id, p.template_name FROM cultivation_plans p
      AND (p.source_gift_id = ? OR p.trigger_event = 'gift:' || ?
           OR (p.source_gift_id IS NULL AND p.trigger_key = 'first_gift'
               AND NOT EXISTS (SELECT 1 FROM gifts og WHERE og.org_id = p.org_id AND og.donor_id = p.donor_id AND og.id <> ? AND og.amount > 0)))`;   // any gift row left, refunded or not: only a gift that is GONE stops it
+
+// FIX-309 · A GIFT IS LEAVING THE FILE, AND SO DOES ITS THANK-YOU. The one function for a person's delete (gifts.js) and for a
+// gift Stripe took back, a refund in full or a lost dispute (outreach/handlers/giftRemoved.js). In the caller's transaction,
+// before the gift's row goes:
+//   · its open tasks are voided and the thank-you step it opened is closed. A task already done stays done, and a step a
+//     person wrote over it, or a meeting that took its place, stays;
+//   · the journeys it started stop, and the shared draft lets go of it (stopJourneysOfGift below);
+//   · one person has one open step, so the step may have stood for another gift that came in while it was open. It stays then,
+//     for that gift. And a step another gift opened, kept only for this one because that other is thanked, closes.
+// Answers { tasks, journeys, openSteps, drafts }; `snap` is the delete's snapshot, so its Undo puts all of it back.
+async function cancelThanks(client, { orgId, donorId, giftId, who, snap = null }) {
+  const db = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
+  const TP = require("../thanks/thankPair");
+  // The person's gifts still owed thanks, held in id order before any step is touched: one being thanked right now is waited for.
+  const owed = await OWED.holdOwed(db.query, orgId, donorId, giftId), others = owed.filter(g => g.id !== giftId);
+  const opened = (await db.query(`SELECT ${STEP} FROM threads WHERE org_id = ? AND opening_gift_id = ? AND closed_at IS NULL`, [orgId, giftId])).filter(TP.isThankThread);
+  let tasks = await closeSteps(db, orgId, opened.map(t => t.id), giftId);
+  const stopped = await stopJourneysOfGift(client, orgId, donorId, giftId, who, snap);
+  tasks += stopped.tasks;
+  if (donorId && others.length) tasks -= await handOver(db, orgId, { donorId, ids: [...opened.map(t => t.id), ...(stopped.threads || [])], others, snap });
+  else if (donorId && owed.length) tasks += await closeKept(db, orgId, { donorId, giftId, snap });
+  return { ...stopped, tasks };
+}
+const STEP = "id, donor_id, next_step_type, next_step_label, opening_gift_id";
+// Void first: closing a step marks its task done (the threads trigger), and a cancelled thank-you is never "Done".
+async function closeSteps(db, orgId, ids, giftId = null) {
+  const v = await db.run(`UPDATE tasks SET voided_at = NOW(), voided_reason = 'gift_deleted', updated_at = NOW()
+      WHERE org_id = ? AND voided_at IS NULL AND COALESCE(done, 0) = 0
+        AND (thread_id = ANY(?::text[]) OR (thread_id IS NULL AND (source_gift_id = ? OR thanks_gift_id = ?)))`, [orgId, ids, giftId, giftId]);
+  if (ids.length) await db.run(`UPDATE threads SET closed_at = NOW(), close_kind = 'dismissed', close_reason = 'gift_deleted'
+      WHERE org_id = ? AND id = ANY(?::text[]) AND closed_at IS NULL`, [orgId, ids]);
+  return Number(v && v.changes) || 0;
+}
+// The step just closed stood for the person's newest gift that came in while it was open (or typed just before it opened).
+async function handOver(db, orgId, { donorId, ids, others, snap }) {
+  const TP = require("../thanks/thankPair");
+  if (!ids.length || (await db.query("SELECT 1 FROM threads WHERE org_id = ? AND donor_id = ? AND closed_at IS NULL", [orgId, donorId])).length) return 0;
+  const [th] = (await db.query(`SELECT ${STEP}, created_at - INTERVAL '10 minutes' AS since FROM threads WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY created_at DESC`, [orgId, ids])).filter(TP.isThankThread);
+  // A gift with an open task of its own has its thank-you there.
+  const own = new Set((await db.query(`SELECT thanks_gift_id AS id FROM tasks WHERE org_id = ? AND thanks_gift_id = ANY(?::text[]) AND thread_id IS NULL
+      AND voided_at IS NULL AND COALESCE(done, 0) = 0`, [orgId, others.map(g => g.id)])).map(t => t.id));
+  const next = th && others.find(g => g.opens && !own.has(g.id) && new Date(g.created_at) >= new Date(th.since));
+  if (!next) return 0;
+  await TP.openForGift(db, orgId, th, next.id, snap);
+  return 1;
+}
+// Nobody of theirs is owed thanks once this gift goes, and the step was opened by a gift already thanked.
+async function closeKept(db, orgId, { donorId, giftId, snap }) {
+  const TP = require("../thanks/thankPair");
+  const [th] = (await db.query(`SELECT ${STEP} FROM threads WHERE org_id = ? AND donor_id = ? AND closed_at IS NULL AND opening_gift_id <> ?`, [orgId, donorId, giftId])).filter(TP.isThankThread);
+  if (!th || !(await OWED.isThanked(db.query, orgId, th.opening_gift_id))) return 0;
+  const ids = [th.id];
+  if (snap) {
+    snap.threads = [...new Set([...(snap.threads || []), ...ids])];
+    snap.tasks = [...new Set([...(snap.tasks || []), ...(await db.query("SELECT id FROM tasks WHERE org_id = ? AND thread_id = ANY(?::text[]) AND voided_at IS NULL AND COALESCE(done, 0) = 0", [orgId, ids])).map(t => t.id)])];
+  }
+  return closeSteps(db, orgId, ids);
+}
+
+// What the timeline says when Stripe took the gift: `why` is "the gift was given back" or "the bank took the gift back".
+function takenBackWords(g, { tasks = 0, journeys = [] }, why) {
+  const names = journeys.join(", "), many = journeys.length > 1;
+  if (tasks > 0 && !wasThanked(g)) return `The thank-you for this gift was cancelled: ${why}.${journeys.length ? ` The ${many ? "journeys" : "journey"} it started (${names}) ${many ? "were" : "was"} stopped.` : ""}`;
+  return journeys.length ? `The ${many ? "journeys" : "journey"} this gift started (${names}) ${many ? "were" : "was"} stopped: ${why}.` : null;
+}
+async function takenBack(client, { orgId, giftId, who, why }) {
+  const g = await OWED.theGift((s, a) => queryTx(client, s, a), orgId, giftId);
+  if (!g) return;
+  const note = takenBackWords(g, await cancelThanks(client, { orgId, donorId: g.donor_id, giftId, who }), why);
+  if (note && g.donor_id) await writeLine(client, { orgId, g, who, note, metadata: { via: "stripe", removed_gift_id: g.id, line_key: `thanks-cancelled:${g.id}` } });
+}
 
 // In the delete's transaction, before the gift row goes. Answers { tasks, journeys: [names] }.
 // MONEY-3 item 6: then the gift's thank-you drafts follow the steps the delete closed (thanks/thankPair.js);
@@ -112,18 +184,19 @@ function deleteLines(g, { tasks = 0, journeys = [], openSteps = [] } = {}) {
 async function cancelLine(client, { orgId, g, who, tasks, journeys, openSteps }) {
   const notes = deleteLines(g, { tasks, journeys, openSteps });
   if (!notes.length) return [];
+  const ids = [];
+  for (const [i, note] of notes.entries()) ids.push(await writeLine(client, { orgId, g, who, note,
+    metadata: { via: "gift_delete", removed_gift_id: g.id, line_key: `${i ? "thanks-cancelled" : "gift-deleted"}:${g.id}` } }));
+  return ids;
+}
+async function writeLine(client, { orgId, g, who, note, metadata }) {
   const [o] = await queryTx(client, "SELECT timezone FROM orgs WHERE id = ?", [orgId]);
   const day = require("../../shared/numbers/orgTime").orgToday({ timezone: o && o.timezone });   // ORG_TZ_SEAM_OK (the org's civil today)
-  const ids = [];
-  for (const [i, note] of notes.entries()) {
-    const id = require("../shared/newId").newId("i");
-    await runTx(client, `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata)
-                          VALUES (?, ?, ?, 'activity', ?, ?, ?, ?, ?)`,
-      [id, orgId, g.donor_id, note, day, (who && who.id) || "system:gift-delete", (who && who.name) || null,
-       JSON.stringify({ via: "gift_delete", removed_gift_id: g.id, line_key: `${i ? "thanks-cancelled" : "gift-deleted"}:${g.id}` })]);
-    ids.push(id);
-  }
-  return ids;
+  const id = require("../shared/newId").newId("i");
+  await runTx(client, `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata)
+                        VALUES (?, ?, ?, 'activity', ?, ?, ?, ?, ?)`,
+    [id, orgId, g.donor_id, note, day, (who && who.id) || "system:gift-delete", (who && who.name) || null, JSON.stringify(metadata)]);
+  return id;
 }
 
 // The timeline's one note for a delete: the words FIX-10 wrote for the gift's own tasks, and the
@@ -143,4 +216,4 @@ function cancelledWords(tasks, journeys = []) {
   return n ? n.replace(/^Gift removed, thank-you cancelled\.\s*/, "Its thank-you was cancelled. ").trim() : "";
 }
 
-module.exports = { stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, deleteLines, deletedWords, STARTED_BY, SKIPPED };
+module.exports = { cancelThanks, takenBack, takenBackWords, stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, deleteLines, deletedWords, STARTED_BY, SKIPPED };

@@ -235,8 +235,11 @@ async function releaseThread(e, { interactionId = null, reason }) {
   if (!e.thread_id) return;
   const [t] = await query(`SELECT * FROM threads WHERE id=? AND closed_at IS NULL AND calendar_event_id=?`, [e.thread_id, e.calendar_event_id]);
   if (!t) return;
-  if (!e.thread_created && e.prev_step) {
-    const p = typeof e.prev_step === "string" ? JSON.parse(e.prev_step) : e.prev_step;
+  const p = e.thread_created ? null : typeof e.prev_step === "string" ? JSON.parse(e.prev_step) : e.prev_step;
+  // FIX-309: a thank-you isn't put back when its gift has gone since and nothing else of theirs waits for thanks.
+  const gone = p && t.opening_gift_id && require("../thanks/thankPair").isThankThread({ next_step_type: p.type, next_step_label: p.label })
+    && await require("../core/thanksOwed").nothingLeft(query, t.org_id, t.donor_id, t.opening_gift_id);
+  if (p && !gone) {
     await run(`UPDATE threads SET next_step_type=?, next_step_label=?, due_date=?, due_time=?, calendar_event_id=NULL WHERE id=?`,
       [p.type, p.label, p.due, p.time || null, t.id]);
     return;

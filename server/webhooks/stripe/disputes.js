@@ -8,6 +8,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { sql } = require("../../db/sql");   // REDTEAM-2: SQL text only from the code
+const { queryTx } = require("../../db/query");
 
 function mount(ctx) {
 const {
@@ -60,6 +61,7 @@ async function disputeEvents(event, res) {
                      SET gift_snapshot=EXCLUDED.gift_snapshot, receipt_id=EXCLUDED.receipt_id, dispute_id=EXCLUDED.dispute_id, created_at=NOW()`,
                   [newId("drev"), orgId, piId, dispute.id, JSON.stringify(g), rcptToVoid?.id || null]).catch(e => console.error("[stripe] reversal snapshot failed:", e.message));
                 await withTransaction(async (client) => {
+                  await require("../../donors/manyGifts").holdPeople((s, a) => queryTx(client, s, a), orgId, [g.donor_id]);   // FIX-309: the person, then the gift, as a refund does
                   // QBO-2 item 3: the money went back, so QuickBooks hears of it as a refund (server/qbo/entries.js).
                   await require("../../donors/refundFacts").noteDisputeLost(client, { orgId, g, pi: piId, day: today });
                   await runTx(client,
@@ -68,9 +70,9 @@ async function disputeEvents(event, res) {
                   await runTx(client, "UPDATE receipts SET gift_id=NULL WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
                   await runTx(client, "UPDATE pledges SET fulfilled_gift_id=NULL, updated_at=NOW() WHERE fulfilled_gift_id=$1 AND org_id=$2", [g.id, orgId]);
                   await runTx(client, "DELETE FROM fin_transactions WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
-                  await require("../../donors/giftRemoved").removing(client, orgId, g.id);   // FIX-61: the day's shared thank-you draft lets go of it
+                  await require("../../donors/giftRemoved").removing(client, orgId, g.id, { who: SYS_STRIPE, why: "the bank took the gift back" });   // FIX-61, FIX-309: its thank-you goes with it
                   await runTx(client, "DELETE FROM gifts WHERE id=$1 AND org_id=$2", [g.id, orgId]);
-                });
+                }).catch(e => { throw Object.assign(e, { tellAgain: true }); });   // FIX-309: nothing was saved, so Stripe is asked to tell it again
                 if (g.pledge_id) await recalcPledgePayment(g.pledge_id, orgId).catch(() => {});
                 if (g.donor_id) {
                   await recalcDonorSummary(g.donor_id, orgId);
