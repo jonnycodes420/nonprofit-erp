@@ -49,10 +49,13 @@ function make(ctx) {
   async function snapshotOf(org, entry, year, { number, includeHours = false, replaces = null, replacesSent = false, shared = null } = {}) {
     const { brand, logo } = shared || await brandOf(org);
     const now = await today(org.id);
-    const [donor] = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [entry.donorId, org.id]);
+    const on = await query("SELECT * FROM donors WHERE org_id = ? AND id = ANY(?::text[])", [org.id, [entry.donorId, ...entry.people.map(p => p.id)]]), donor = on.find(d => d.id === entry.donorId);
     // The household's mailing address is the one its members share, else the primary member's.
     const block = await require("./receiptParts").donorBlock(donor);
     const methods = await import("../../shared/giftMethods.js");
+    // FIX-312: made by hand for a name the paper can't spell, it prints their email address (receiptDraw.js).
+    const mail = id => (on.find(d => d.id === id) || {}).email;
+    const spelled = require("./receiptDraw").printAs([entry, ...entry.people].map(p => ({ name: p.name, email: mail(p.id || entry.donorId) })));
     // COMMS-2 §3 — "your year with us": the events they came to that year, unless the org turned the section off.
     let yourYear = null;
     if (!entry.household && org.statement_your_year !== false) {
@@ -78,7 +81,7 @@ function make(ctx) {
       receiptNumber: number,
       issueDate: orgTime.formatCivil(now),
       donorName: entry.name,
-      ...block,   // RECEIPTS-1: the donor's own address, "" when none
+      ...block, ...spelled,   // RECEIPTS-1: the donor's own address, "" when none
       taxYear: year,
       // civil dates formatted from their own Y/M/D — never round-tripped through new Date()
       lineItems: entry.lines.map(l => (l.kind === "property" ? {   // YEAREND-1b: described, and no value is stored either

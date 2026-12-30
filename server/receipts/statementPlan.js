@@ -16,6 +16,7 @@
 "use strict";
 const { statementLines, offStatement } = require("./statementTotals");
 const { toCents } = require("../money/cents");
+const { canPrint } = require("../shared/pdfDoc");
 const { add, yearGifts, refundParents } = require("../../shared/numbers/statementYear");
 
 const cents = v => toCents(String(v ?? "0")) ?? 0;
@@ -68,8 +69,17 @@ const REASONS = {
   credits_only: "Only soft or matching credits. Those are recognition, not money they gave.",
   sample: "Only sample gifts, which are not real.",
   no_description: "Gave property with no description, and a statement says what it was, never its value. Add a Description of property to the gift, then make the statements again.",
+  no_letters: "Steward can't print the letters in this name yet. Put the spelling you use on mail in the name on their record, or write to them by hand.",
+  no_letters_address: "Steward can't print the letters in this address yet. Put the address on their record the way you write it on mail, or write to them by hand.",
   zero: "Only $0 gifts, so there is nothing to state.",
 };
+
+// FIX-312: what of theirs the paper can't spell.
+const ADDRESS = ["address", "address2", "city", "state", "zip"];
+function unprinted(d) {
+  if (!canPrint(d.name)) return "no_letters";
+  return ADDRESS.every(k => canPrint(d[k])) ? null : "no_letters_address";
+}
 
 // One address for the household: every member (who can get one) has the same street, city, state and zip.
 const addrKey = m => [m.address, m.address2, m.city, m.state, m.zip].map(x => String(x || "").trim().toLowerCase().replace(/\s+/g, " ")).join("|");
@@ -79,7 +89,9 @@ const emailOf = m => (String(m.email || "").trim() || null);
 
 // People (PERSON_COLS rows) + their gifts -> { entries, leftOut }. Pure. `households` is Map id -> { id, name, primary_donor_id }.
 // `combine` false keeps everyone on their own (a statement asked for from one person's profile).
-function assemble({ people, gifts, refunded, households, today, combine = true }) {
+// `hand` is a statement somebody asked for by name: a run leaves out a name the paper can't spell (FIX-312), and one made by
+// hand still gets made, with their email address where the name goes (receiptDraw.js).
+function assemble({ people, gifts, refunded, households, today, combine = true, hand = false }) {
   const byPerson = new Map();
   for (const g of gifts) { if (!byPerson.has(g.donor_id)) byPerson.set(g.donor_id, []); byPerson.get(g.donor_id).push(g); }
   const leftOut = [], able = [];
@@ -93,6 +105,8 @@ function assemble({ people, gifts, refunded, households, today, combine = true }
     if (why) { out(why); continue; }
     if (ST.lines.some(l => l.kind === "property" && !l.description)) { out("no_description"); continue; }
     if (!(ST.totalCents > 0) && !ST.lines.some(l => l.kind === "property")) { out(emptyReason(mine, refunded)); continue; }
+    const letters = hand ? null : unprinted(d);
+    if (letters) { out(letters); continue; }
     able.push({ d, ST, gifts: mine });
   }
   const groups = new Map();
@@ -104,7 +118,8 @@ function assemble({ people, gifts, refunded, households, today, combine = true }
   for (const p of able) {
     if (done.has(p.d.id)) continue;
     const g = (p.d.household_id && groups.get(p.d.household_id)) || [];
-    if (g.length > 1 && g.every(x => hasStreet(x.d)) && new Set(g.map(x => addrKey(x.d))).size === 1) {
+    // FIX-312: a household whose own name can't be printed gets each member's own statement instead of one with a gap in it.
+    if (g.length > 1 && (hand || canPrint(households.get(p.d.household_id).name)) && g.every(x => hasStreet(x.d)) && new Set(g.map(x => addrKey(x.d))).size === 1) {
       const hh = households.get(p.d.household_id);
       g.sort((a, b) => (b.d.id === hh.primary_donor_id) - (a.d.id === hh.primary_donor_id) || String(a.d.name).localeCompare(String(b.d.name)) || String(a.d.id).localeCompare(String(b.d.id)));
       g.forEach(x => done.add(x.d.id));
@@ -195,7 +210,7 @@ async function planPerson(query, orgId, donorId, year, { today } = {}) {
 }
 // The same from rows already read (statementOutOfDate.js asks it of a whole year's papers): `gifts` are this person's.
 function personEntry(d, { gifts, refunded, today }) {
-  const r = assemble({ people: [byHand(d)], gifts, refunded, households: new Map(), today, combine: false });
+  const r = assemble({ people: [byHand(d)], gifts, refunded, households: new Map(), today, combine: false, hand: true });
   if (r.entries.length) return { entry: r.entries[0], person: d };
   const reason = r.leftOut.length ? r.leftOut[0].reason : "no_gifts";
   return { reason, sentence: REASONS[reason], person: d };
@@ -219,7 +234,7 @@ const notOnIt = (hh, leftOut) => leftOut.filter(x => x.name && !x.trashed && x.r
 // The same from rows already read: `found` are its members, `gifts` theirs.
 function householdEntry(hh, { found, gifts, refunded, today, asked = false, year }) {
   const people = asked ? found.map(byHand) : found;
-  const r = assemble({ people, gifts, refunded, households: new Map([[hh.id, hh]]), today });
+  const r = assemble({ people, gifts, refunded, households: new Map([[hh.id, hh]]), today, hand: asked });
   const bare = asked && r.leftOut.find(x => x.reason === "no_description");   // asked for by hand: nobody is dropped from it in silence
   if (bare) return { reason: bare.reason, sentence: `${bare.name}: ${REASONS.no_description}`, household: hh };
   const notOn = notOnIt(hh, r.leftOut);

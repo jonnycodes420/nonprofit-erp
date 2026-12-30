@@ -4,7 +4,7 @@
 "use strict";
 
 function render(sig) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 56, size: "LETTER" });
   return new Promise((resolve, reject) => {
     const chunks = [];

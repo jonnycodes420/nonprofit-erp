@@ -11,6 +11,30 @@
 //                 no value. No AMOUNT box (IRS Pub 1771: the donor determines the value).
 "use strict";
 
+const { canPrint } = require("../shared/pdfDoc");
+
+// FIX-312: a receipt is always made, because the donor needs it for tax. A name whose letters the PDF can't print yet
+// (Arabic, Hebrew, Thai, Hindi) gives way to the email address on file, and with none to a line that says where the name
+// is: never question marks, never other letters. The snapshot keeps the real name; `printAs` holds the addresses, frozen
+// when the paper is made. An address that can't be printed is left off, as a blank one is.
+function printAs(people) {
+  const by = {};
+  for (const p of people) if (p && p.name && !canPrint(p.name) && String(p.email || "").trim() && canPrint(p.email)) by[p.name] = String(p.email).trim();
+  return Object.keys(by).length ? { printAs: by } : {};
+}
+function asPrinted(snapshot) {
+  const name = n => (canPrint(n) ? n : (snapshot.printAs || {})[n] || `Name on file with ${snapshot.orgLegalName}`);
+  const donor = snapshot.donorName, own = !canPrint(donor);
+  if (!own && canPrint(snapshot.donorAddress) && (snapshot.members || []).every(m => canPrint(m.name)) && (snapshot.lineItems || []).every(l => canPrint(l.giver))) return snapshot;
+  // The organization's own message can greet them: their whole name first, then a part of it standing alone.
+  const parts = own ? [donor, ...String(donor).split(/\s+/)].filter(p => p && !canPrint(p)) : [];
+  return { ...snapshot, donorName: donor && name(donor),
+    ...(canPrint(snapshot.donorAddress) ? {} : { donorAddress: "" }),
+    ...(snapshot.customMessage ? { customMessage: parts.reduce((s, p) => s.split(p).join(name(donor)), snapshot.customMessage) } : {}),
+    ...(snapshot.members ? { members: snapshot.members.map(m => ({ ...m, name: name(m.name) })) } : {}),
+    ...(snapshot.lineItems ? { lineItems: snapshot.lineItems.map(l => (l.giver ? { ...l, giver: name(l.giver) } : l)) } : {}) };
+}
+
 const oneLine = s => String(s || "").split(/\n+/).map(x => x.trim()).filter(Boolean).join(", ");
 
 function orgLine(snapshot) {
@@ -81,4 +105,4 @@ function giftBox(doc, snapshot, y, C, fmtD) {
   return goodsServices(doc, snapshot, y, C, fmtD) + 16;
 }
 
-module.exports = { orgLine, donorBlock, giftBox };
+module.exports = { printAs, asPrinted, orgLine, donorBlock, giftBox };

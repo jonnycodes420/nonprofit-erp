@@ -33,7 +33,8 @@ function logoOf(doc, snapshot, cache) {
 }
 
 // Draws one snapshot from the top of the page `doc` is on, adding pages as it needs, then foots every page it drew.
-function draw(doc, snapshot, { logos = null } = {}) {
+function draw(doc, made, { logos = null } = {}) {
+  const snapshot = RD1.asPrinted(made);   // FIX-312: a name this paper can't spell gives way to the email on file
   const HEADER = snapshot.orgAccent || GREEN;
   const HEADER_FG = snapshot.orgAccentFg || "#ffffff";
   // The band's small words, a little quieter than the name. (They were "#ffffffcc", which pdfkit reads as cyan.)
@@ -235,7 +236,7 @@ function goodsSentence(items) {
 const pageIndex = doc => { const r = doc.bufferedPageRange(); return r.start + r.count - 1; };
 
 function renderReceiptPdf(snapshot) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 50, size: "LETTER", bufferPages: true });
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -250,7 +251,7 @@ function renderReceiptPdf(snapshot) {
 // Many snapshots, one file. `next()` gives the next list of snapshots, or an empty one at the end, so a run of thousands
 // is never in memory at once; the pages go out to `out` as they are drawn, and the event loop gets a turn between papers.
 async function renderBatch(next, out) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 50, size: "LETTER", bufferPages: true, autoFirstPage: false });
   const ended = new Promise((resolve, reject) => { out.on("finish", resolve); out.on("close", resolve); out.on("error", reject); doc.on("error", reject); });
   doc.pipe(out);

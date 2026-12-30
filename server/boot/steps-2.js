@@ -782,7 +782,7 @@ app.get("/legal/dpa.pdf", wrap(async (req, res) => {
   const preview = !dpaPublished() && (await dpaViewer(req));
   if (!dpaPublished() && !preview) return res.status(404).json({ error: "The data processing agreement is not published yet." });
   const D = await import("../../shared/dpa.js");
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 56, size: "LETTER" });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="steward-data-processing-agreement.pdf"`);

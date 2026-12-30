@@ -38,9 +38,10 @@ async function mailingAddress(d) {
 }
 
 // The donor block: the person's (or, on a household statement, the household's) mailing address,
-// "" when there is none. `d` is a donors row (address, address2, city, state, zip).
+// "" when there is none. `d` is a donors row (address, address2, city, state, zip,
+// and the name and email: FIX-312, what prints for a name whose letters the paper can't spell).
 async function donorBlock(d) {
-  return { [DONOR_BLOCK_KEY]: d ? await mailingAddress(d) : "" };
+  return { ...(d ? require("./receiptDraw").printAs([d]) : {}), [DONOR_BLOCK_KEY]: d ? await mailingAddress(d) : "" };
 }
 
 // The description of property: what she typed for it, else the gift's notes. A stock gift with
