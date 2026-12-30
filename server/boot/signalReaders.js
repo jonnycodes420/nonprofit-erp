@@ -22,6 +22,7 @@ require("../receipts/featureState");   // ATLAS-28: what each feature is doing n
 require("../mail/featureState");
 require("../mail/mailboxAccess");   // FIX-186: closing a mailbox whose owner has left (server/core/mailboxDoors.js)
 require("../imports/depositSlips");   // FIX-86: the bank slips still standing (server/core/deposits.js)
+require("../give/finishLink").wire({ ...require("../events/startedOn"), giveKind: require("../volunteers/volunteerPage").GIVE_KIND_SQL });   // FIX-289: where "finish your gift" goes
 require("../give/planFailure");   // FIX-86: a failed card's plan, and its task (server/core/cardFailed.js)
 require("../give/planMove");   // FIX-93: a plan's own rows, when it moves to a live person (server/core/onlinePerson.js)
 require("../give/planBackRows");   // FIX-161: a lost plan's row, put back (server/core/planBack.js)
@@ -40,6 +41,7 @@ require("../thanks/welcomeClose");
 require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of the moves and the unsubscribes (server/core/importPeople.js)
 require("../outreach/askedToStop");
 require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)
+require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
 require("../volunteers/stillOne");
 require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)
 require("../majorGifts/draftedSteps");   // FIX-167: the sequence steps that became a draft (server/core/enrolledPerson.js)
@@ -49,4 +51,9 @@ require("../outreach/campaignName");   // FIX-109: what a gift's campaign is cal
 require("../events/eventName");   // FIX-236: what a gift's event is called now (server/core/eventName.js)
 require("../outreach/draftFund");   // FIX-236: a draft's words as a donor may read them (server/core/draftWords.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
+require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it takes a row back (server/core/takeBack.js)
+require("../outreach/takeBack");
+require("../events/takeBack");
+require("../volunteers/takeBack");
+require("../groups/takeBack");
 require("../mail/sendPlan");   // FIX-161: whether an email about a canceled plan would go (server/core/planTold.js)
