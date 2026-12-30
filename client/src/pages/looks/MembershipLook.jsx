@@ -20,6 +20,7 @@
 // chosen level and its term in words, never a date: on a public page there is
 // no member, so there is no renewal date to show.
 import { useState } from "react";
+import { useFault, isEmail } from "../../lib/formFault";   // FIX-298
 import { LookShell, LookHero, LookFooter, Photo } from "./lookParts";
 import { joinMembership, deductibleSentence, RENEW_WORD, fmtPrice as usd } from "../MembershipsPage";
 import { visibleSectionIds, isHidden } from "../../../../shared/pageLayers.js";
@@ -41,7 +42,7 @@ function LevelCardLook({ l, chosen, onChoose, badge }) {
       {l.description ? <p style={{ fontSize: ".95rem", lineHeight: 1.55 }}>{l.description}</p> : null}
       {l.benefits && l.benefits.length > 0 && (
         <ul className="lkp-ticks">{l.benefits.map((b, i) => <li key={i}><span>{b}</span></li>)}</ul>)}
-      <button type="button" className="lkp-choose" aria-pressed={chosen ? "true" : "false"} data-testid="membership-look-choose" onClick={() => onChoose(l.id)}>
+      <button type="button" className="lkp-choose" aria-pressed={chosen ? "true" : "false"} data-testid="membership-look-choose" aria-label={chosen ? "Chosen, " + l.name : undefined} onClick={() => onChoose(l.id)}>
         {chosen ? "Chosen" : "Choose " + l.name}
       </button>
     </div>
@@ -54,23 +55,24 @@ function JoinPanel({ level, orgSlug, preview, join }) {
   const [email, setEmail] = useState("");
   const [autoRenew, setAutoRenew] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const fault = useFault();
   const [manual, setManual] = useState("");
   if (!level) return null;
   async function pay(e) {
     e.preventDefault();
-    if (preview) { setErr("This is the preview. On the live page this goes to secure payment."); return; }
-    if (!firstName.trim() || !lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
-      setErr("Your first and last name and your email, for the receipt."); return;
+    if (preview) { fault.say("This is the preview. On the live page this goes to secure payment."); return; }
+    const box = !firstName.trim() ? "first" : !lastName.trim() ? "last" : !isEmail(email) ? "email" : null;
+    if (box) {
+      fault.say("Your first and last name and your email, for the receipt.", box); return;
     }
-    setBusy(true); setErr("");
+    setBusy(true); fault.say("");
     try {
       const held = await joinMembership({ orgSlug, level, firstName, lastName, email, autoRenew });
       if (held) { setManual(held); setBusy(false); }
-    } catch (e2) { setErr((e2 && e2.message) || "Something went wrong. Please try again."); setBusy(false); }
+    } catch (e2) { fault.say((e2 && e2.message) || "Something went wrong. Please try again."); setBusy(false); }
   }
   return (
-    <form className="lkp-join" onSubmit={pay} data-testid="membership-look-join" data-layer="join">
+    <form className="lkp-join" onSubmit={pay} noValidate data-testid="membership-look-join" data-layer="join">
       <div>
         <div className="lk-eyebrow">You are joining</div>
         <h3 data-testid="membership-look-joining">{level.name}, {usd(level.price)} {level.priceSuffix}</h3>
@@ -81,14 +83,14 @@ function JoinPanel({ level, orgSlug, preview, join }) {
       ) : (
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div className="lkp-fields">
-          <label className="lk-field">First name<input value={firstName} onChange={e => setFirstName(e.target.value)} autoComplete="given-name" /></label>
-          <label className="lk-field">Last name<input value={lastName} onChange={e => setLastName(e.target.value)} autoComplete="family-name" /></label>
+          <label className="lk-field">First name<input {...fault.box("first")} value={firstName} onChange={e => setFirstName(e.target.value)} autoComplete="given-name" /></label>
+          <label className="lk-field">Last name<input {...fault.box("last")} value={lastName} onChange={e => setLastName(e.target.value)} autoComplete="family-name" /></label>
         </div>
-        <label className="lk-field">Email, for your receipt<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" /></label>
+        <label className="lk-field">Email, for your receipt<input type="email" {...fault.box("email")} value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" /></label>
         {level.autoRenewFrequency && (
           <label className="lk-check"><input type="checkbox" checked={autoRenew} onChange={e => setAutoRenew(e.target.checked)} />
             <span>Renew automatically {RENEW_WORD[level.autoRenewFrequency]} at {usd(level.price)}. You can cancel any time.</span></label>)}
-        {err && <div role="status" style={{ fontSize: ".9rem", color: "var(--lk-text)" }}>{err}</div>}
+        {fault.words && <div {...fault.alert} style={{ fontSize: ".9rem", color: "var(--lk-text)" }}>{fault.words}</div>}
         {manual
           ? <a className="lk-btn lk-block" href={manual} target="_top" rel="noopener" data-testid="membership-continue">Continue to secure payment</a>
           : <button type="submit" className="lk-btn lk-block" disabled={busy} data-testid="membership-look-pay">{busy ? "One moment…" : `Join for ${usd(level.price)}`}</button>}

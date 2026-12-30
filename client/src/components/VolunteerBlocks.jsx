@@ -17,6 +17,7 @@
 import { createContext, useContext, useState } from "react";
 import { API } from "../lib/apiBase";   // SPLIT-6
 import Picture from "./Picture";
+import { useFault, focusHere } from "../lib/formFault";   // FIX-298
 
 const PAL = {
   hair: "#e8e4db",
@@ -178,7 +179,7 @@ function SignupForm({ w, ctx }) {
   const [f, setF] = useState({ name: "", email: "", phone: "", availability: [], interests: [], answers: {}, website: "", roleId: "",
                                group: { name: "", kind: "church", size: "", leaderPhone: "" } });
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const fault = useFault();
   const [done, setDone] = useState(null);
   const set = (k, val) => setF(x => ({ ...x, [k]: val }));
   const toggle = (k, val) => setF(x => ({ ...x, [k]: x[k].includes(val) ? x[k].filter(y => y !== val) : [...x[k], val] }));
@@ -193,9 +194,9 @@ function SignupForm({ w, ctx }) {
   const submit = async e => {
     e.preventDefault();
     if (v.preview || busy) return;
-    setErr("");
-    if (!f.name.trim() || !EMAIL_RE.test(f.email.trim())) { setErr("Please give your name and an email address."); return; }
-    if (group && !f.group.name.trim()) { setErr("Please give your group's name."); return; }
+    fault.say("");
+    if (!f.name.trim() || !EMAIL_RE.test(f.email.trim())) { fault.say("Please give your name and an email address.", f.name.trim() ? "email" : "name"); return; }
+    if (group && !f.group.name.trim()) { fault.say("Please give your group's name.", "group"); return; }
     setBusy(true);
     try {
       const body = {
@@ -206,17 +207,17 @@ function SignupForm({ w, ctx }) {
         ...(group ? { group: { name: f.group.name.trim(), kind: f.group.kind, size: Math.max(1, parseInt(f.group.size, 10) || 1), leaderPhone: f.group.leaderPhone.trim() || undefined } } : {}),
       };
       const { ok, j } = await postVolunteerSignup(v.orgSlug, v.pageSlug, body);
-      if (!ok) { setErr(j.message); setBusy(false); return; }
+      if (!ok) { fault.say(j.message); setBusy(false); return; }
       setDone(j);
     } catch {
-      setErr("We could not reach the sign-up. Please check your connection and try again.");
+      fault.say("We could not reach the sign-up. Please check your connection and try again.");
     }
     setBusy(false);
   };
 
   if (done) {
     return (
-      <div id="vp-signup" className="vp-signup-done" style={cardStyle}>
+      <div id="vp-signup" className="vp-signup-done" role="status" tabIndex={-1} ref={focusHere} style={cardStyle}>
         <h2 style={h2}>Thank you.</h2>
         <p style={{ fontSize: 15, lineHeight: 1.6, margin: "0 0 10px" }}>{done.message || "You are signed up."}</p>
         {done.link && <p style={{ ...muted, margin: 0 }}>Your shifts, in one place: <a href={done.link} style={{ color: "var(--pt-button, var(--pt-primary))", fontWeight: 700 }}>open your volunteer page</a>. Keep the link; it works for thirty days.</p>}
@@ -235,7 +236,7 @@ function SignupForm({ w, ctx }) {
       {group && (
         <div style={{ background: PAL.wash, borderRadius: 10, padding: "12px 12px 2px", marginBottom: 12 }}>
           <label style={lbl} htmlFor="vp-gname">Group name</label>
-          <input id="vp-gname" style={inp} value={f.group.name} onChange={e => set("group", { ...f.group, name: e.target.value })} placeholder="Grace Church youth group" />
+          <input id="vp-gname" {...fault.box("group")} style={inp} value={f.group.name} onChange={e => set("group", { ...f.group, name: e.target.value })} placeholder="Grace Church youth group" />
           <label style={lbl} htmlFor="vp-gkind">What kind of group</label>
           <select id="vp-gkind" style={inp} value={f.group.kind} onChange={e => set("group", { ...f.group, kind: e.target.value })}>
             {GROUP_KINDS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
@@ -247,9 +248,9 @@ function SignupForm({ w, ctx }) {
         </div>
       )}
       <label style={lbl} htmlFor="vp-name">{group ? "Your name (the group leader)" : "Your name"}</label>
-      <input id="vp-name" style={inp} autoComplete="name" value={f.name} onChange={e => set("name", e.target.value)} />
+      <input id="vp-name" {...fault.box("name")} style={inp} autoComplete="name" value={f.name} onChange={e => set("name", e.target.value)} />
       <label style={lbl} htmlFor="vp-email">Email</label>
-      <input id="vp-email" style={inp} type="email" autoComplete="email" value={f.email} onChange={e => set("email", e.target.value)} />
+      <input id="vp-email" {...fault.box("email")} style={inp} type="email" autoComplete="email" value={f.email} onChange={e => set("email", e.target.value)} />
       {w.askPhone !== false && <>
         <label style={lbl} htmlFor="vp-phone">Phone <span style={{ fontWeight: 400, color: PAL.muted }}>(optional)</span></label>
         <input id="vp-phone" style={inp} type="tel" autoComplete="tel" value={f.phone} onChange={e => set("phone", e.target.value)} />
@@ -295,7 +296,7 @@ function SignupForm({ w, ctx }) {
       {/* The honeypot: hidden from people, filled by bots, thanked and dropped. */}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website}
         onChange={e => set("website", e.target.value)} style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }} />
-      {err && <div role="alert" style={{ background: PAL.errBg, color: PAL.errInk, borderRadius: 10, padding: "10px 12px", fontSize: 14, marginBottom: 10 }}>{err}</div>}
+      {fault.words && <div {...fault.alert} style={{ background: PAL.errBg, color: PAL.errInk, borderRadius: 10, padding: "10px 12px", fontSize: 14, marginBottom: 10 }}>{fault.words}</div>}
       <button type="submit" disabled={busy || v.preview} style={{ ...btn, width: "100%", padding: "13px", fontSize: 16, opacity: v.preview ? 0.7 : 1, cursor: v.preview ? "default" : busy ? "wait" : "pointer" }}>
         {busy ? "Signing you up…" : slot && slot.full ? "Join the waiting list" : group ? "Sign up our group" : "Sign me up"}
       </button>

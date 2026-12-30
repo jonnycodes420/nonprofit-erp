@@ -15,6 +15,7 @@
 // (signUp in routes/volunteerScheduling.js). The sign-up posts to the very
 // same route as the Classic form (postVolunteerSignup).
 import { useState } from "react";
+import { useFault, focusHere } from "../../lib/formFault";   // FIX-298
 import { LookShell, LookHero, LookFooter } from "./lookParts";
 import { postVolunteerSignup } from "../../components/VolunteerBlocks";
 import { visibleSectionIds } from "../../../../shared/pageLayers.js";
@@ -36,6 +37,7 @@ const canJoin = s => !s.full || s.waitlist !== false;
 function ShiftRow({ s, chosen, onPick }) {
   const d = dayParts(s.date);
   const o = openWords(s);
+  const which = `${s.oppName}, ${s.repeats ? `${s.repeats} ${s.timeWords}` : s.label}`;   // FIX-298: a row of buttons that each say which shift
   return (
     <div className={"lkp-shift" + (chosen ? " lkp-on" : "")} data-testid="volunteer-look-shift" data-slot={s.slotId} data-full={s.full ? "1" : undefined}>
       <div className="lkp-day">{d.num}<small>{d.word}</small></div>
@@ -50,9 +52,9 @@ function ShiftRow({ s, chosen, onPick }) {
           {o.pct != null && <div className="lk-bar"><b style={{ width: o.pct + "%" }} /></div>}
         </div>
         {!s.full
-          ? <button type="button" className="lkp-signbtn" data-testid="volunteer-look-signup" onClick={() => onPick(s.slotId)}>{chosen ? "Chosen" : "Sign up"}</button>
+          ? <button type="button" className="lkp-signbtn" data-testid="volunteer-look-signup" aria-label={`${chosen ? "Chosen" : "Sign up"}, ${which}`} onClick={() => onPick(s.slotId)}>{chosen ? "Chosen" : "Sign up"}</button>
           : s.waitlist !== false
-            ? <button type="button" className="lkp-signbtn lkp-wait" data-testid="volunteer-look-waitlist" onClick={() => onPick(s.slotId)}>Join waitlist</button>
+            ? <button type="button" className="lkp-signbtn lkp-wait" data-testid="volunteer-look-waitlist" aria-label={`Join waitlist, ${which}`} onClick={() => onPick(s.slotId)}>Join waitlist</button>
             : <span className="lkp-full" data-testid="volunteer-look-full">Full</span>}
       </div>
     </div>
@@ -62,7 +64,7 @@ function ShiftRow({ s, chosen, onPick }) {
 function SignupPanel({ data, slot, setSlot, orgSlug, pageSlug, signup, hasGroup, preview }) {
   const [f, setF] = useState({ name: "", email: "", phone: "", website: "", isGroup: false, groupName: "", size: "" });
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const fault = useFault();
   const [done, setDone] = useState(null);
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
   const shifts = (data.shifts || []).filter(canJoin);
@@ -71,9 +73,9 @@ function SignupPanel({ data, slot, setSlot, orgSlug, pageSlug, signup, hasGroup,
   async function submit(e) {
     e.preventDefault();
     if (preview || busy) return;
-    setErr("");
-    if (!f.name.trim() || !EMAIL_RE.test(f.email.trim())) { setErr("Please give your name and an email address."); return; }
-    if (f.isGroup && !f.groupName.trim()) { setErr("Please give your group's name."); return; }
+    fault.say("");
+    if (!f.name.trim() || !EMAIL_RE.test(f.email.trim())) { fault.say("Please give your name and an email address.", f.name.trim() ? "email" : "name"); return; }
+    if (f.isGroup && !f.groupName.trim()) { fault.say("Please give your group's name.", "group"); return; }
     setBusy(true);
     try {
       const body = {
@@ -82,16 +84,16 @@ function SignupPanel({ data, slot, setSlot, orgSlug, pageSlug, signup, hasGroup,
         ...(f.isGroup ? { group: { name: f.groupName.trim(), kind: "other", size: Math.max(1, parseInt(f.size, 10) || 1) } } : {}),
       };
       const { ok, j } = await postVolunteerSignup(orgSlug, pageSlug, body);
-      if (!ok) setErr(j.message); else setDone(j);
+      if (!ok) fault.say(j.message); else setDone(j);
     } catch {
-      setErr("We could not reach the sign-up. Please check your connection and try again.");
+      fault.say("We could not reach the sign-up. Please check your connection and try again.");
     }
     setBusy(false);
   }
 
   if (done) {
     return (
-      <div className="lkp-panel" data-testid="volunteer-look-done">
+      <div className="lkp-panel" data-testid="volunteer-look-done" role="status" tabIndex={-1} ref={focusHere}>
         <h3>Thank you.</h3>
         <p style={{ lineHeight: 1.6 }}>{done.message || "You are signed up."}</p>
         {done.link && <p className="lk-fine" style={{ textAlign: "left" }}>Your shifts, in one place: <a href={done.link} style={{ color: "var(--lk-text)", fontWeight: 700 }}>open your volunteer page</a>. Keep the link; it works for thirty days.</p>}
@@ -107,8 +109,8 @@ function SignupPanel({ data, slot, setSlot, orgSlug, pageSlug, signup, hasGroup,
           {shifts.map(s => <option key={s.slotId} value={s.slotId}>{s.label}, {s.oppName}{s.full ? " (waiting list)" : ""}</option>)}
         </select>
       </label>
-      <label className="lk-field">Your name<input autoComplete="name" value={f.name} onChange={e => set("name", e.target.value)} /></label>
-      <label className="lk-field">Email<input type="email" autoComplete="email" value={f.email} onChange={e => set("email", e.target.value)} /></label>
+      <label className="lk-field">Your name<input autoComplete="name" {...fault.box("name")} value={f.name} onChange={e => set("name", e.target.value)} /></label>
+      <label className="lk-field">Email<input type="email" autoComplete="email" {...fault.box("email")} value={f.email} onChange={e => set("email", e.target.value)} /></label>
       {askMobile && (
         <label className="lk-field" data-testid="volunteer-look-mobile">Mobile, for shift reminders (optional)
           <input type="tel" autoComplete="tel" value={f.phone} onChange={e => set("phone", e.target.value)} /></label>)}
@@ -116,13 +118,13 @@ function SignupPanel({ data, slot, setSlot, orgSlug, pageSlug, signup, hasGroup,
         <label className="lk-check"><input type="checkbox" checked={f.isGroup} onChange={e => set("isGroup", e.target.checked)} /><span>I am bringing a group</span></label>)}
       {hasGroup && f.isGroup && (
         <div className="lkp-fields">
-          <label className="lk-field">Group name<input value={f.groupName} onChange={e => set("groupName", e.target.value)} /></label>
+          <label className="lk-field">Group name<input {...fault.box("group")} value={f.groupName} onChange={e => set("groupName", e.target.value)} /></label>
           <label className="lk-field">How many people<input inputMode="numeric" value={f.size} onChange={e => set("size", e.target.value.replace(/[^0-9]/g, ""))} /></label>
         </div>)}
       {slot && slot.minAge ? <div className="lk-fine" style={{ textAlign: "left" }}>This shift is for ages {slot.minAge} and up.</div> : null}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website}
         onChange={e => set("website", e.target.value)} style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }} />
-      {err && <div role="alert" style={{ fontSize: ".9rem", color: "var(--lk-text)", border: "1px solid var(--lk-acc)", borderRadius: 10, padding: "10px 12px" }}>{err}</div>}
+      {fault.words && <div {...fault.alert} style={{ fontSize: ".9rem", color: "var(--lk-text)", border: "1px solid var(--lk-acc)", borderRadius: 10, padding: "10px 12px" }}>{fault.words}</div>}
       <button type="submit" className="lk-btn lk-block" disabled={busy || preview} title={preview ? "The form takes sign-ups once the page is published" : undefined} data-testid="volunteer-look-submit">
         {busy ? "Signing you up…" : slot && slot.full ? "Join the waiting list" : f.isGroup ? "Sign up our group" : "Sign me up"}
       </button>
