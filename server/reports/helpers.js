@@ -570,7 +570,19 @@ function tileFigureKind(sDef, params) {
   return typeof sDef.measure === "function" && sDef.measure(params) === "sum" ? "money" : "count";
 }
 
-async function composeDashboardTiles(orgId, dash, window, deps, userId) {
+// FIX-253: `looker` is whoever is looking (the owner, on a send nobody is looking at). The owner decides whose private
+// report a list may read; the looker decides whether asks and Wealth Scores show. A plain total stays on a dashboard
+// somebody who may open it shared, and never on one the looker made.
+async function tileClosed(orgId, dash, looker, source, params) {
+  const RR = require("../auth/roleRules"), { mayAsks } = require("./asksReport");
+  const noWealth = await RR.wealthClosed(looker, orgId, params);
+  if (noWealth) return noWealth;
+  if (!figureSources.needsMajorGifts(source, params) || (await mayAsks(looker, orgId))) return null;
+  if (dash.owner_id && dash.owner_id !== looker && (await mayAsks(dash.owner_id, orgId))) return null;
+  return RR.MAJOR_GIFTS_ONLY.message;
+}
+
+async function composeDashboardTiles(orgId, dash, window, deps, looker) {
   const B = await BP_READY;
   const filters = window.filters || {};
   const sections = [];
@@ -580,6 +592,8 @@ async function composeDashboardTiles(orgId, dash, window, deps, userId) {
       if (!sDef) { sections.push({ key: `tile${i}`, kind: "missing", title: "A number Steward no longer has",
         definition: `This tile asks for "${tile.source}", which is not a figure Steward knows any more. Edit the dashboard to replace it.` }); continue; }
       const params = tileSourceParams(sDef, tile.params, filters, window);
+      const closed = await tileClosed(orgId, dash, looker, tile.source, params);
+      if (closed) { sections.push({ key: `tile${i}`, kind: "missing", title: tile.label || sDef.label, definition: closed }); continue; }
       let f;
       try {
         f = await packFigure(orgId, { key: `tile${i}`, label: sDef.label, kind: tileFigureKind(sDef, params),
@@ -614,7 +628,7 @@ async function composeDashboardTiles(orgId, dash, window, deps, userId) {
       }
     } else if (tile.kind === "list") {
       try {
-        const list = await packReportList(orgId, tile.report, tile.limit || 10, userId);
+        const list = await packReportList(orgId, tile.report, tile.limit || 10, dash.owner_id || looker, looker);
         sections.push({ key: `tile${i}`, kind: "report", title: list.name, columns: list.columns, rows: list.rows,
           totalRows: list.totalRows, definition: list.question || `Every row the report "${list.name}" returns.` });
       } catch (e) {
@@ -640,14 +654,16 @@ async function packGivingByMonth(orgId, deps) {
 // the same rows the report tab shows.
 // `userId` is WHOSE reports this may read: a private saved report belongs to
 // one person, and a dashboard carrying a list tile of it is read as its OWNER
-// would read it — on a scheduled send too, where nobody is signed in.
-async function packReportList(orgId, reportId, limit, userId) {
-  const rep = await savedReportFor(orgId, userId || null, reportId);
+// would read it — on a scheduled send too, where nobody is signed in. `looker` is who it is shown to.
+async function packReportList(orgId, reportId, limit, ownerId, looker) {
+  const rep = await savedReportFor(orgId, ownerId || null, reportId);
   if (!rep) return { name: "A report Steward no longer has", columns: [], rows: [], totalRows: 0,
                      question: `This tile asks for a report ("${reportId}") that is not there any more. Edit the dashboard to replace it.` };
-  // FIX-253: a list of everybody's asks, for the person looking (or the person whose schedule it is).
-  if (await require("./asksReport").closedTo(userId, orgId, rep.def)) return { name: rep.name, columns: [], rows: [], totalRows: 0,
-                     question: require("../auth/roleRules").MAJOR_GIFTS_ONLY.message };
+  // FIX-253: a list of everybody's asks, or of Wealth Scores, for the person looking.
+  const shut = question => ({ name: rep.name, columns: [], rows: [], totalRows: 0, question }), RR = require("../auth/roleRules");
+  if (await require("./asksReport").closedTo(looker, orgId, rep.def)) return shut(RR.MAJOR_GIFTS_ONLY.message);
+  const noWealth = await RR.wealthClosed(looker, orgId, rep.def);
+  if (noWealth) return shut(noWealth);
   const out = await runSaved(orgId, rep);
   if (out.errors) return { name: rep.name, columns: [], rows: [], totalRows: 0, question: out.errors.join(" ") };
   return { name: rep.name, question: rep.question || null, columns: out.columns,
@@ -673,7 +689,7 @@ async function composeBoardPack(orgId, opts = {}) {
   if (opts.dashboardId) {
     dashboard = await savedDashboardFor(orgId, opts.userId, opts.dashboardId);
     if (!dashboard) return null;
-    sections = await composeDashboardTiles(orgId, dashboard, window, deps, dashboard.owner_id || opts.userId || null);
+    sections = await composeDashboardTiles(orgId, dashboard, window, deps, opts.userId || dashboard.owner_id || null);
   } else {
     sections = [];
     for (const s of B.PACK_SECTIONS) {

@@ -24,6 +24,7 @@
 "use strict";
 const N = require("../../shared/numbers");
 const PF = require("../auth/portfolio");
+const { hasMajorGifts } = require("../auth/roleRules");
 
 const SENTENCES = {
   // SCOPE-1 item 5 (wave 160: "'You own 100 givers' vs rail '100 people in your care' vs Donors Mine 86 vs portfolio card
@@ -52,14 +53,15 @@ async function portfolioCard(query, req, atInstant = new Date()) {
   const given = await N.givingBetween.givingBetween(query, orgId, { from: fy.from, to: fy.to, today: fy.today, visible });
   const overdue = await N.nextSteps.peopleWithStepOverdue(query, orgId, fy.today, visible);
   const top = await N.givingBetween.givingBetweenByPerson(query, orgId, { from: fy.from, to: fy.to, today: fy.today, visible, limit: 5 });
+  const top100 = !!(org && org.top100_enabled === true) && hasMajorGifts(req.user);
   return {
     scoped: true, empty: false, today: fy.today,
     year: { from: fy.from, to: fy.to, label: fy.label },
     people, inHouseholds, givenCents: given.cents, overdue, top,
-    // POLISH-12: the Top 100 part only for an org that has turned it on.
-    top100: !!(org && org.top100_enabled === true),
-    next: org && org.top100_enabled === true ? await nextOnTop100(query, orgId, visible, fy.today) : [],
-    onTop100: org && org.top100_enabled === true ? await onTop100(query, orgId, visible) : 0,
+    // POLISH-12: the Top 100 part only for an org that has turned it on. FIX-253: and for somebody with the Major gifts tick.
+    top100,
+    next: top100 ? await nextOnTop100(query, orgId, visible, fy.today) : [],
+    onTop100: top100 ? await onTop100(query, orgId, visible) : 0,
     sentences: SENTENCES,
   };
 }

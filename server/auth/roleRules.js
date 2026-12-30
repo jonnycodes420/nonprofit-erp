@@ -109,8 +109,10 @@ function doorTook(req) {
 }
 // The permissions a kept answer can need that this person doesn't have now. A Wealth Score's is its own module's to say
 // (server/wealth/access.js registers it); until it has, nobody but its own rule opens it.
-let maySeeWealth = async () => false;
-const registerWealth = fn => { maySeeWealth = fn; };
+let maySeeWealth = async () => false, wealthSays = "Wealth Scores are not open to you.";
+const registerWealth = (fn, sentence) => { maySeeWealth = fn; wealthSays = sentence; };
+// FIX-253: the sentence that closes something naming the Wealth Score to this person, or null when it is open to them.
+const wealthClosed = async (userId, orgId, what) => (!JSON.stringify(what || {}).includes("wealth_score") || (await maySeeWealth(userId, orgId)) ? null : wealthSays);
 async function lacks(user) {
   const out = [], mg = hasMajorGifts(user), wealth = !(user.portfolio && user.portfolio.canWealth === false);
   if (!mg) out.push("majorGifts");
@@ -180,4 +182,4 @@ function atlasRefusal(text, user) {
 }
 
 module.exports = { ADMIN_ONLY, MAJOR_GIFTS_ONLY, CHROME, CHROME_KEEPS, STRENGTH_KEYS, patternOf, ruleFor, refusalFor, shapeAnswers, strip,
-  hasMajorGifts, isAdmin, atlasRefusal, MAJOR_GIFTS_LINE, took, needsMajorGifts, doorTook, alsoTook, lacks, registerWealth };
+  hasMajorGifts, isAdmin, atlasRefusal, MAJOR_GIFTS_LINE, took, needsMajorGifts, doorTook, alsoTook, lacks, registerWealth, wealthClosed };

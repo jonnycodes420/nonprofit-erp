@@ -8,7 +8,7 @@ let RB = null;
 import("../../shared/reportBuilder.js").then(m => { RB = m; });
 
 // The same rule as reportBuilder's usesAsks; the entity's own name until that module has loaded.
-const usesAsks = def => (RB ? RB.usesAsks(def) : !!def && def.entity === "proposals");
+const usesAsks = def => (RB ? RB.usesAsks(def) : !!def && (typeof def.entity === "string" ? def.entity === "proposals" : def.entity != null));
 
 // By who they are now: an admin, or staff with the tick (roleRules.hasMajorGifts). Nobody named, or somebody who has left, is not.
 async function mayAsks(userId, orgId) {

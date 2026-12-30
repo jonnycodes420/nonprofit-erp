@@ -234,6 +234,13 @@ async function taskCounts(orgId, scope) {
 app.post("/tasks/owner-sees", requireAuth, wrap(async (req, res) => {
   if (req.audit) req.audit.skip("asks who will see a task and writes nothing");
   const b = req.body || {}, orgId = req.user.orgId, ids = Array.isArray(b.taskIds) ? b.taskIds : null;
+  // Somebody limited is told nothing. The gate answers 404 for a person or a task that is hidden, so one that isn't there is the same.
+  const PF = require("../auth/portfolio");
+  if (PF.isScoped(req.user)) {
+    const [there] = await query(`SELECT (SELECT COUNT(*) FROM tasks WHERE org_id = ? AND id = ANY(?::text[]))::int AS tasks, (SELECT COUNT(*) FROM donors WHERE org_id = ? AND id = ?)::int AS people`,
+      [orgId, (ids || []).map(String), orgId, String(b.donorId || "")]);
+    return there.tasks < new Set((ids || []).map(String)).size || (b.donorId && !there.people) ? res.status(404).json(PF.NOT_FOUND) : res.json({ sentence: null });
+  }
   if (ids && ids.length !== 1) return res.json({ sentence: await SEES.noteForMany(req.user, orgId, b.ownerId, ids) });
   const [t] = ids ? await query("SELECT donor_id, household_id FROM tasks WHERE id = ? AND org_id = ?", [String(ids[0]), orgId]) : [{ donor_id: b.donorId, household_id: b.householdId }];
   res.json({ sentence: t ? await SEES.noteFor(req.user, orgId, b.ownerId, { donorId: t.donor_id, householdId: t.household_id }) : null });

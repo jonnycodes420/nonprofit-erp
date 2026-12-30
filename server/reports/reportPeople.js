@@ -252,6 +252,14 @@ function mount(ctx) {
   }));
 }
 
+// FIX-253: whose eyes a kept-in-step group's report is read with is the server's to say: whoever saved this rule. One
+// saved again with the same report keeps who it had. `was` is the rule it replaces.
+function ruleSavedBy(rule, userId, was = null) {
+  const spec = api && api.readSpec(rule), old = was && api && api.readSpec(was);
+  if (!spec) return rule;   // nothing Steward can read: it finds nobody
+  const same = s => JSON.stringify({ ...s, by: null, label: null });
+  return JSON.stringify({ ...spec, by: old && same(old) === same(spec) ? old.by : userId });
+}
 // A kept-in-step group's members: the report as it reads now (groups.js memberSql).
 async function idsForRule(orgId, rule) {
   if (!api) return [];
@@ -261,4 +269,4 @@ async function idsForRule(orgId, rule) {
 }
 const ruleLabel = rule => { try { const s = typeof rule === "string" ? JSON.parse(rule) : rule; return s && s.label ? String(s.label) : "a report"; } catch { return "a report"; } };
 
-module.exports = { routers, mount, idsForRule, ruleLabel };
+module.exports = { routers, mount, idsForRule, ruleLabel, ruleSavedBy };

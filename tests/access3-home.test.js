@@ -87,6 +87,7 @@ async function seed() {
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,$6)`, [id, ORG, email, hash, name, role]);
     await q(`UPDATE users SET sees=$2, can_export=$3, can_wealth=$3 WHERE id=$1`, [id, sees, canExport]);
   }
+  await q(`UPDATE users SET can_major_gifts=true WHERE id=$1`, [U.cab[0]]);   // FIX-253: what the card says of the Top 100 needs it
   const cab = U.cab[0], admin = U.admin[0];
   // [id, name, owner, gifts [days ago, amount]]: one this year and one long before for Amara.
   const people = [
@@ -202,6 +203,13 @@ function adminShape() {
       && next.map(n => n.label).join("|") === "call Amara about the spring visit|Tour the studio with Amara|Send Bram the impact note",
     next);
   ok("§card nobody outside their portfolio is named anywhere in it", !leaked(text).length, leaked(text));
+
+  // FIX-253: a place on the Top 100 is said only to somebody with the Major gifts tick; the rest of the card stays.
+  await q(`UPDATE users SET can_major_gifts=false WHERE id=$1`, [U.cab[0]]);
+  const plain = await get(cab.token, "/home/portfolio").then(x => x.json());
+  await q(`UPDATE users SET can_major_gifts=true WHERE id=$1`, [U.cab[0]]);
+  ok("§card without the tick the card is the same, less the Top 100", plain.top100 === false && !plain.next.length && !plain.onTop100 && card.top100 === true && card.onTop100 === 2
+    && plain.people === card.people && plain.givenCents === card.givenCents && plain.overdue === card.overdue, plain);
 
   // §empty / §admin
   const e = await get(empty.token, "/home/portfolio").then(x => x.json());

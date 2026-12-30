@@ -125,7 +125,7 @@ async function wipe() {
   const ids = Object.values(U).map(u => u[0]);
   await require("./lib/keptAnswers").wipe(q, ORG);
   await q(`DELETE FROM user_sessions WHERE user_id = ANY($1)`, [ids]).catch(() => {});
-  for (const t of ["saved_reports", "care_plans", "interactions", "portfolio_members", "portfolio_lists", "atlas_actions", "voice_memos", "opportunities", "tasks", "donor_scores", "gifts", "recurring_subscriptions"])
+  for (const t of ["report_schedule_sends", "report_schedules", "saved_dashboards", "audiences", "saved_reports", "care_plans", "interactions", "portfolio_members", "portfolio_lists", "atlas_actions", "voice_memos", "opportunities", "tasks", "donor_scores", "gifts", "recurring_subscriptions"])
     await q(`DELETE FROM ${t} WHERE org_id = $1`, [ORG]).catch(() => {});
   await q(`DELETE FROM donors WHERE org_id = $1`, [ORG]).catch(() => {});
   await q(`DELETE FROM users WHERE id = ANY($1)`, [ids]).catch(() => {});
@@ -347,6 +347,85 @@ const text = b => (typeof b === "string" ? b : JSON.stringify(b || ""));
       ok(`§8 ${who}'s visit is on their day and in their morning email, ${may ? "with" : "without"} the place on the list`, r.text.includes("Hyla Zzlarkmoor") && rows.length > 0 && LIST_WORDS.test(r.text) === may
         && mail.includes("Hyla Zzlarkmoor") && LIST_WORDS.test(mail) === may, { status: r.status, day: (r.text.match(LIST_WORDS) || [])[0], mail: (mail.match(LIST_WORDS) || [])[0], named: [r.text.includes("Hyla Zzlarkmoor"), mail.includes("Hyla Zzlarkmoor")] });
     }
+
+    // SCHEDULES, DASHBOARDS AND GROUPS: each is shown for the person looking, and saved as the person saving.
+    const send = (m, path, who, body) => api(m, path, tok[who], body), quiet = t => !ASK_NAMES.some(n => t.includes(n)) && !/35,?000|Marta Zzchen/.test(t);
+    const asksDef = { entity: "proposals", columns: ["donor", "purpose", "ask"], filter: { op: "and", rules: [] } }, WEALTH = "std:donors-by-wealth";
+    const mine = await send("POST", "/saved-reports", "admin", { name: "Zz kept by the admin", definition: asksDef, shared: false }), RPT = mine.body && mine.body.id;
+    ok("§8 the fixture has a report the admin keeps to themselves", mine.status < 300 && !!RPT, mine.body);
+    // 1. What a report is about is one word. Anything else is refused, typed now or saved before.
+    const odd = [];
+    await q(`INSERT INTO saved_reports (id, org_id, name, definition, shared, owner_id, created_by, created_by_name) VALUES ('rpt_acc4_odd', $1, 'Odd', $2, true, $3, $3, 'Acc4 staff')`,
+      [ORG, JSON.stringify({ ...asksDef, entity: ["proposals"] }), U.staff[0]]);
+    for (const entity of [["proposals"], [["proposals"]], { toString: 1 }]) for (const who of ["admin", "staff", "viewer"]) {
+      const def = { ...asksDef, entity };
+      for (const [way, r] of [["run", await send("POST", "/report-builder/run", who, { definition: def })], ["save", await send("POST", "/saved-reports", who, { name: "Odd " + who, definition: def })],
+        ["people", await raw(`/report-people?ids=1&spec=${encodeURIComponent(JSON.stringify({ kind: "builder", def }))}`, who)]]) {
+        const t = r.text || text(r.body), n = (r.body && r.body.ids || []).length;
+        if (way === "people" ? !(r.status === 200 && !n && r.body.cannot) : !(r.status === 400 || (who !== "admin" && r.status === 403)) || !quiet(t)) odd.push([way, who, JSON.stringify(entity), r.status, t.slice(0, 90)]);
+      }
+    }
+    for (const who of ["admin", "staff", "viewer"]) { const r = await raw("/saved-reports/rpt_acc4_odd/run", who); if (r.status < 400 || r.status >= 500 || !quiet(r.text)) odd.push(["saved before", who, r.status, r.text.slice(0, 90)]); }
+    ok("§8 what a report is about is one word Steward knows, typed now or saved before", !odd.length, odd);
+    // 2 and 3. A schedule's preview is for the person looking; what it sends is still the admin's.
+    const RH = require("../routes/crm").reportHooks, compose = RH.composeBoardDeck; let decks = [];
+    RH.composeBoardDeck = async (...a) => { const d = await compose(...a); decks.push(d.pages.some(p => p.key === "pipeline")); return d; };
+    const sched = {}, shown = [], key = process.env.RESEND_API_KEY;
+    for (const [k, target] of [["asks", "report:" + RPT], ["wealth", "report:" + WEALTH], ["deck", "board-deck"]])
+      sched[k] = (await send("POST", "/report-schedules", "admin", { target, frequency: "monthly", day: 1, hour: 8, recipients: ["zzboard-acc4@example.org"], enabled: true })).body.id;
+    ok("§8 the fixture has the admin's three schedules", Object.values(sched).every(Boolean), sched);
+    for (const who of ["admin", "staffMG", "staff", "viewer"]) {
+      const may = mayOpen(who, "majorGifts");
+      for (const k of ["asks", "wealth"]) { const r = await raw(`/report-schedules/${sched[k]}/preview.pdf`, who); if (may ? !(r.status === 200 && r.text.startsWith("%PDF")) : !(r.status === 403 && r.body)) shown.push([k, who, r.status]); }
+      for (const p of [`/report-schedules/${sched.deck}/preview.pdf`, "/report-schedules/preview.pdf?target=board-deck"]) {
+        decks = []; const r = await raw(p, who); if (r.status !== 200 || decks.length !== 1 || decks[0] !== may) shown.push(["deck", who, r.status, decks]);
+      }
+    }
+    ok("§8 a schedule's preview shows the person looking what they may open, and no more", !shown.length, shown);
+    await q("UPDATE orgs SET staff_mail_enabled=true, onboarded_at=NOW() WHERE id=$1", [ORG]);
+    decks = []; delete process.env.RESEND_API_KEY;   // nothing leaves: with no key a send is only composed
+    const went = [];
+    for (const k of Object.keys(sched)) { const r = await send("POST", "/report-schedules/run", "admin", { force: true, scheduleId: sched[k] }); went.push([k, r.body && r.body.sent, r.body && r.body.schedules]); }
+    process.env.RESEND_API_KEY = key; await q("UPDATE orgs SET staff_mail_enabled=false, onboarded_at=NULL WHERE id=$1", [ORG]); RH.composeBoardDeck = compose;
+    ok("§8 what the admin scheduled still goes whole to the addresses the admin typed", went.every(w => w[1] === 1) && decks.length === 1 && decks[0] === true, { went, decks });
+    // 4. A dashboard's list and its numbers: the owner decides whose private report it is, the person looking what they may see.
+    const STAGE = { kind: "figure", source: "pipeline-stage", params: { stage: "solicit" } }, MORE = { kind: "figure", source: "why", params: { q: "more", part: "room" } };
+    const board = (await send("POST", "/saved-dashboards", "admin", { name: "Zz board", shared: true, tiles: [{ kind: "list", report: RPT, limit: 10 }, { kind: "list", report: WEALTH, limit: 10 }, STAGE] })).body.id;
+    const tiles = [];
+    for (const who of ["admin", "staffMG", "staff", "viewer"]) for (const p of [`/saved-dashboards/${board}/run`, `/board-pack?dashboard=${board}`]) {
+      const r = await raw(p, who), S = (r.body && r.body.sections) || [], may = mayOpen(who, "majorGifts");
+      if (r.status !== 200 || S.length !== 3 || (may ? !(ASK_NAMES.every(n => r.text.includes(n)) && S[1].rows.length === 2) : !(quiet(r.text) && !S[0].rows.length && !S[1].rows.length && S[0].definition === sentence))) tiles.push([who, p.split("/")[1], r.status, S.map(x => [x.kind, (x.rows || []).length, String(x.definition).slice(0, 60)])]);
+      if (!(S[2] && S[2].kind === "figures")) tiles.push([who, "a plain total on an admin's shared dashboard stays", S[2]]);
+    }
+    ok("§8 a shared dashboard's lists are for the person looking, and its plain totals stay", !tiles.length, tiles);
+    const own = [];
+    for (const who of ["staffMG", "staff"]) {
+      const made = await send("POST", "/saved-dashboards", who, { name: "Zz own " + who, shared: false, tiles: [STAGE, MORE] });
+      const r = await raw(`/saved-dashboards/${made.body && made.body.id}/run`, who), S = (r.body && r.body.sections) || [], may = mayOpen(who, "majorGifts");
+      if (made.status !== 201 || r.status !== 200 || S.length !== 2 || !S.every(x => (may ? x.kind === "figures" : x.kind === "missing" && x.definition === sentence)) || (!may && !quiet(r.text))) own.push([who, made.status, r.status, S.map(x => [x.kind, x.definition])]);
+    }
+    ok("§8 a number somebody puts on their own dashboard is one they may open", !own.length, own);
+    // 5. A group kept in step with a report reads it as whoever saved it, whatever the request says.
+    const rule = (def, by) => ({ report: JSON.stringify({ kind: "builder", def, label: "Zz asks", by }) }), over = { ...asksDef, filter: { op: "and", rules: [{ field: "ask", cmp: "gte", value: 20000 }] } };
+    const inIt = async id => { const [g] = (await raw("/groups", "admin")).body.groups.filter(x => x.id === id); return g ? [g.count, JSON.parse(g.rules.report).by] : null; };
+    const g1 = (await send("POST", "/groups", "staff", { name: "Zz one", kind: "dynamic", rules: rule(asksDef, U.admin[0]) })).body.id, G = { made: await inIt(g1) };
+    await send("PATCH", `/groups/${g1}`, "staff", { rules: rule(over, U.admin[0]) }); G.changed = await inIt(g1);
+    const g2 = (await send("POST", "/groups", "admin", { name: "Zz two", kind: "dynamic", rules: rule(asksDef, U.admin[0]) })).body.id; G.admins = await inIt(g2);
+    await send("PATCH", `/groups/${g2}`, "staff", { name: "Zz two again", rules: rule(asksDef, U.staff[0]) }); G.renamed = await inIt(g2);
+    await send("PATCH", `/groups/${g2}`, "staff", { rules: rule(over, U.admin[0]) }); G.taken = await inIt(g2);
+    await send("PATCH", `/groups/${g2}`, "admin", { rules: rule({ ...over, columns: ["donor"] }, null) }); G.back = await inIt(g2);
+    ok("§8 a group kept in step with a report reads it as whoever saved that rule", JSON.stringify(G) === JSON.stringify({ made: [0, U.staff[0]], changed: [0, U.staff[0]], admins: [2, U.admin[0]], renamed: [2, U.admin[0]], taken: [0, U.staff[0]], back: [1, U.admin[0]] }), G);
+    // 6 and 7. Somebody who sees only their own people: the place on the list is said to the ticked; and who would see a task, never.
+    await q("UPDATE users SET sees='assigned' WHERE id = ANY($1)", [[U.staff[0], U.staffMG[0]]]);
+    await q("UPDATE donors SET assigned_to=$1 WHERE id='d_acc4r_marta'", [U.staffMG[0]]);
+    const H1 = (await raw("/home/portfolio", "staff")).body || {};
+    await set("staff", true); const H2 = (await raw("/home/portfolio", "staff")).body || {}; await set("staff", false);
+    ok("§8 their own people's card says the place on the list only to the ticked", H1.scoped === true && H1.top100 === false && !(H1.next || []).length && !H1.onTop100 && H2.top100 === true && H2.onTop100 === 1 && H2.next.length > 0, { H1: [H1.top100, H1.next, H1.onTop100], H2: [H2.top100, H2.next, H2.onTop100] });
+    const seen = [];
+    for (const b of [{ donorId: "d_acc4r_marta" }, { donorId: "d_acc4r_nobody" }, { taskIds: ["t_acc4r_admin"] }, { taskIds: ["t_acc4r_none"] }, { taskIds: ["t_acc4r_none", "t_acc4r_nor"] }, { householdId: "h_acc4r_none" }]) { const r = await send("POST", "/tasks/owner-sees", "staff", { ownerId: U.admin[0], ...b }); seen.push(r.status + text(r.body)); }
+    const theirs = await send("POST", "/tasks/owner-sees", "staff", { ownerId: U.admin[0], donorId: PERSON });
+    ok("§8 who would see a task is answered the same for somebody hidden and somebody who isn't there", new Set(seen).size === 1 && seen[0].startsWith("404") && theirs.status === 200 && theirs.body.sentence === null, { seen, theirs: theirs.body });
+    await q("UPDATE users SET sees='everyone' WHERE id = ANY($1)", [[U.staff[0], U.staffMG[0]]]);
 
     // Every figure that reads those tables says who may open it. What it reads is heard from the figure itself, asked as the
     // admin, and read from its declaration, so one that needs an answer this can't guess is judged too.
