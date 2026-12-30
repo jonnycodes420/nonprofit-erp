@@ -216,6 +216,10 @@ async function seedGift(orgId, donorId, piId, amount) {
     await q(`DELETE FROM users WHERE id=$1`, ["u_" + orgId]).catch(() => {});
   }
 
+  // ── §7 FIX-309: a gift Stripe took back asks for no thank-you (tests/lib/fix309Checks.js) ──
+  console.log("\n§7 FIX-309: a gift given back in Stripe, or lost to a dispute, takes its thank-you with it");
+  await require("./lib/fix309Checks").fix309({ ok, q, api, login, base: BASE, secret: WEBHOOK_SECRET });
+
   // cleanup
   for (const t of ["dispute_reversals", "fin_transactions", "receipts", "tasks", "interactions", "gifts", "budgets", "accounts", "fin_funds", "donors"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [orgId]).catch(() => {});

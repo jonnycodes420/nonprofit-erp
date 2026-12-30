@@ -189,7 +189,7 @@ const importJobs = importId => one(
   const ty = await api("GET", "/thank-yous", tok);
   const way = ((ty.body && ty.body.onTheWay) || []).find(w => w.giftId === LATE);
   ok("§5 the gift waiting on its draft says \"Draft on its way, queued 12 minutes ago\" (Sending, and the profile's thank-yous)",
-    held.n === 1 && ty.status === 200 && !!way && way.donorId === MARI && /^Draft on its way, queued 12 minutes ago\.$/.test(way.sentence), { held: held.n, status: ty.status, way, onTheWay: ty.body && ty.body.onTheWay });
+    held.n === 1 && ty.status === 200 && !!way && way.donorId === MARI && /^Draft on its way, queued 12 minutes ago\.$/.test(way.sentence), { held: held.n, status: ty.status, code: ty.body && ty.body.code, way, onTheWay: ty.body && ty.body.onTheWay });
   ok("§5 a gift drafted on time is not listed as on its way", ty.status === 200 && !((ty.body.onTheWay || []).some(w => w.giftId === GIFT)), { onTheWay: ty.body && ty.body.onTheWay });
   const st = await api("GET", "/status/summary", null);
   ok("§5 /status says thank-you drafts are slow while the oldest person-made draft job is past ten minutes",

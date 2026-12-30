@@ -9,7 +9,7 @@
 //   ALIKE        the same day and amount only (another fund, or another source). Named, and both are kept unless
 //                she says otherwise.
 // Which copy stays: the one with a receipt, a refund, a pledge, a payment id or a thank-you on it. A copy with a
-// receipt, a refund or a pledge is never the one removed, nor one the person merging may not delete (SECURE-1).
+// receipt, a refund, a pledge or an auction item is never the one removed, nor one the person merging may not delete (SECURE-1).
 "use strict";
 const { GIFT } = require("./money");
 const { DUE } = require("./scheduled");
@@ -33,7 +33,7 @@ const side = g => `json_build_object('id', ${g}.id, 'donorId', ${g}.donor_id, 'a
     'counts', ${DUE(g)}, 'inside', ${IN_IMPORT(g)}, 'oldTotal', (SELECT COALESCE(p.imported_total, 0) FROM donors p WHERE p.id = ${g}.donor_id AND p.org_id = ${g}.org_id),
     'refund', EXISTS (SELECT 1 FROM gifts rf WHERE rf.refund_of = ${g}.id AND rf.org_id = ${g}.org_id))`;
 
-const stays = (g, by) => g.receipt ? "has a tax receipt" : g.refund ? "has a refund against it" : g.pledge ? "pays a pledge"
+const stays = (g, by) => g.receipt ? "has a tax receipt" : g.refund ? "has a refund against it" : g.pledge ? "pays a pledge" : g.auction ? "paid for an auction item"
   : !(by && (by.admin || (g.createdBy && g.createdBy === by.id))) ? "not yours" : null;
 const whyBoth = ([p, q]) => p.stays === "not yours" || q.stays === "not yours" ? "Only the person who entered a gift, or an administrator, can remove it, so both stay."
   : p.stays === q.stays ? `Each one ${p.stays}, so both stay.` : `One ${p.stays} and the other ${q.stays}, so both stay.`;

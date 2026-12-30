@@ -111,7 +111,7 @@ function PhoneList({ groups, labelOf, dot, hrefOf, onGo, held, startOpen, onSign
 }
 
 // item: the setting on screen (null on the phone's list) · refusal: the sentence for one this person can't open.
-export function SettingsShell({ groups, item, tab, phone, isAdmin, labelOf, dot, values, hrefOf, onGo, onHome, onList, orgName, held, onSignOut, refusal, viewerOk, children }) {
+export function SettingsShell({ groups, item, tab, phone, isAdmin, labelOf, dot, values, hrefOf, onGo, onHome, onList, orgName, held, onSignOut, refusal, viewerOk, heading = null, children }) {
   const [q, setQ] = useState("");
   const typed = q.trim();
   const rows = typed ? searchSettings(groups, typed, isAdmin) : [];
@@ -123,8 +123,8 @@ export function SettingsShell({ groups, item, tab, phone, isAdmin, labelOf, dot,
   if (item) last.current = (groups.find(g => g.items.some(t => t.id === item.id)) || {}).id || null;
   const tabs = item && item.tabs && !refusal ? item.tabs.map(t => ({ id: t.id, label: t.id === "signs" && dot ? <>{t.label}<Dot/></> : t.label })) : null;
   const page = item && <div hidden={!!typed} data-setting={item.id} data-setting-tab={tab || undefined} data-viewer-ok={viewerOk ? "1" : undefined}>
-    <h1 data-testid="settings-title" style={{ ...SERIF, fontSize: 30 }}>{labelOf(item)}</h1>
-    <p style={{ fontSize: 15, color: T.ink3, margin: "6px 0 20px", lineHeight: 1.5 }}>{item.line}</p>
+    <h1 data-testid="settings-title" style={{ ...SERIF, fontSize: 30, overflowWrap: "anywhere" }}>{heading ? heading.title : labelOf(item)}</h1>
+    <p style={{ fontSize: 15, color: T.ink3, margin: "6px 0 20px", lineHeight: 1.5 }}>{heading ? heading.line : item.line}</p>
     {tabs && <SectionTabs className="settings-subtabs" dataKey="subtab" style={{ width: "100%", marginBottom: 22 }} tabs={tabs} active={tab} onSelect={t => onGo(item.id, t)}/>}
     {refusal
       ? <div data-testid="settings-refused" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px", fontSize: 14, color: T.ink, lineHeight: 1.55 }}>{refusal}</div>

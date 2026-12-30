@@ -40,6 +40,8 @@ async function liveByEmail(orgId, email, q = query) {
                            WHERE d.org_id = ? AND d.erased_at IS NULL AND LOWER(TRIM(d.email)) = ? ORDER BY m.created_at DESC LIMIT 1`, [orgId, e]);
   return gone ? keptOf(orgId, gone.id, q) : null;
 }
+// Everybody on file with exactly this name (two at most: one is an answer, two are not).
+const liveByName = (orgId, name, q = query) => q(`SELECT d.id, d.email FROM donors d WHERE d.org_id = ? AND ${LIVE("d")} AND LOWER(TRIM(d.name)) = LOWER(TRIM(?)) ORDER BY d.id LIMIT 2`, [orgId, name]);
 // The live record a merged one went into, however many merges since; null when there is none.
 async function keptOf(orgId, id, q = query) {
   for (let at = id, k = 0; k < 10; k++) {
@@ -177,4 +179,4 @@ async function termToContinue(orgId, { donorId, giftId }) {
   return TERM ? TERM(query, { orgId, people: rows.map(r => r.id) }) : null;
 }
 
-module.exports = { onPlan, onTerm, termToContinue, liveByEmail, insertPerson, personFor, planOf, planOwner, planPerson, nowGives, over, SYS };
+module.exports = { onPlan, onTerm, termToContinue, liveByEmail, liveByName, insertPerson, personFor, planOf, planOwner, planPerson, nowGives, over, SYS };

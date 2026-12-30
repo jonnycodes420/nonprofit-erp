@@ -332,7 +332,7 @@ OUTBOX.configure({ query, queueThankYouDraft, enrollInSequences, maybeStartJourn
   afterChangeNow: AFTER.afterChangeNow, orgToday, orgTz });   // INPUT-1: giftDay.js reads the org's day
 // SPLIT-2 end
 // SPLIT-2 server.js piece 197
-for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "receipts/mergedGifts", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys", "outreach/handlers/giftWebhooks",
+for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "receipts/mergedGifts", "events/auctionMerge", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys", "outreach/handlers/giftWebhooks",
                  "give/handlers/giftStarts", "donors/handlers/afterChange", "donors/handlers/scores", "insights/store",
                  "reports/storedRefresh"]) require(`../${h}`);   // SPEED-4: the stored reports, at once after a change
 // SPLIT-2 end
@@ -359,6 +359,9 @@ require("../jobs/jobQueue").handle("orgSummaryRefresh", (payload) => ORG_SUMMARY
 require("../jobs/jobQueue").define("refreshStoredDrift", { everyMs: 15 * 60 * 1000, firstMs: 10 * 60 * 1000, long: true, run: () => refreshStoredDrift() });   // SCALE-4: long
 // FIX-199: a change to a monthly gift whose answer never came, and a pause whose day has come.
 require("../jobs/jobQueue").define("settlePlanChanges", { everyMs: 2 * 60 * 1000, firstMs: 90 * 1000, run: () => require("../give/planChanges").settleDue() });
+// FIX-111: messages from companies people connected themselves: read as they come (sourceMessages), and swept for one left behind.
+require("../connections/custom/drain").configure(require("./share").ctx);
+require("../jobs/jobQueue").define("sweepSourceMessages", { everyMs: 15 * 60 * 1000, firstMs: 3 * 60 * 1000, run: () => require("../connections/custom/drain").sweep() });
 // FIX-140: one org, as soon as the nightly gift-summary check has written its rows again (server/money/giftSummary.js check).
 require("../jobs/jobQueue").handle("refreshOrgDrift", (payload) => refreshStoredDrift({ orgId: payload.orgId }), { long: true });
 // SPLIT-2 end
