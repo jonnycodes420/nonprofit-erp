@@ -186,8 +186,9 @@ async function emailToolFetch(orgId, provider, row, path, { method = "GET", body
   // A 401 gets ONE forced renewal and one retry. More than one is how a
   // revoked connection turns into a loop against somebody else's rate limit.
   if (r.status === 401) {
-    const again = await accessTokenFor(orgId, row, provider, { force: true });
+    const again = await accessTokenFor(orgId, row, provider, { force: first.accessToken });
     if (again.ok) r = await call(again.accessToken);
+    else if (again.outage) { const e = new Error(again.body.sentence); e.status = again.status; throw e; }   // FIX-296: their sign-in is down, not the permission
   }
   if (!r.ok) {
     const text = await r.text().catch(() => "");

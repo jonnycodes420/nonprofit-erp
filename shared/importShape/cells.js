@@ -307,7 +307,7 @@ export { numlike };
 // person checks it. Each side is { name, salutation, middleName, suffix }: a title may sit in the name or in a column of its own.
 const HE = new Set(["mr"]), SHE = new Set(["mrs", "ms", "miss"]), COUPLE_RE = /\b(?:mr|dr)\.?\s*(?:and|&|\/)\s*(?:mrs|ms|dr)\b/i;
 const GENERATION_RE = /[\s,]+(jr|sr|ii|iii|iv|2nd|3rd|4th)\.?$/i, GENERATION = { "2nd": "ii", "3rd": "iii", "4th": "iv" };
-function whoIsNamed({ name, salutation, middleName, suffix } = {}) {
+export function whoIsNamed({ name, salutation, middleName, suffix } = {}) {
   let s = String(normalizeName(name) || "").trim();
   const titles = new Set(), title = t => { if (t) titles.add(t.toLowerCase().replace(/^revd$/, "rev")); };
   const gen = s.match(GENERATION_RE), genCol = String(suffix || "").trim().match(/^(jr|sr|ii|iii|iv|2nd|3rd|4th)\.?$/i);

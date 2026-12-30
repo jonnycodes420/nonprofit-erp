@@ -27,7 +27,7 @@ export function useSettingsSave({ version, ds, show }) {
         // The server trims "Every " to "Every" and her box keeps the space, so the words are remembered as sent, or they
         // would look changed at every later save.
         known.current = keepTyped(rest, answer);
-        const next = keepTyped(ds.current, catchUp(ds.current, was, answer));
+        const next = keepTyped(ds.current, catchUp(ds.current, rest, answer));   // from what this save sent: an Undo made since is hers
         if (imageData && next.imageData === imageData) { delete next.imageData; next.imageUrl = answer.imageUrl; }   // stored: it has an address now
         show(next);
       };
