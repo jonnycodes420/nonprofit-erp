@@ -8,13 +8,15 @@ import { HouseholdPhotos } from "../majorGifts/HouseholdName";
 
 const n = (k, one, many) => `${Number(k).toLocaleString("en-US")} ${k === 1 ? one : many}`;
 
-export function HouseholdListRow({ unit, open, onToggle, colGrid, gridMin, onOpenPerson }) {
+export function HouseholdListRow({ unit, open, onToggle, colGrid, gridMin, cols = 0, onOpenPerson }) {
   const others = unit.otherPeople || [];
+  const cell = cols ? { role: "cell", "aria-colspan": cols } : {};   // FIX-298: one cell across the list's columns; none on a phone
   return (
-    <div data-testid="dir-household-row" data-household={unit.householdId}
+    <div data-testid="dir-household-row" role={cols ? "row" : undefined} data-household={unit.householdId}
       style={{ display: "grid", gridTemplateColumns: colGrid, minWidth: gridMin, background: T.bg2, borderBottom: "1px solid " + T.bg3, alignItems: "center" }}>
-      <div />
-      <div style={{ gridColumn: "2 / -1", display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", flexWrap: "wrap" }}>
+      <div role={cols ? "cell" : undefined} />
+      <div {...cell} style={{ gridColumn: "2 / -1", minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", flexWrap: "wrap" }}>
         <HouseholdPhotos people={unit.people} size={30} />
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 13, fontWeight: 800, color: T.ink }}>{unit.name}</div>
@@ -31,11 +33,12 @@ export function HouseholdListRow({ unit, open, onToggle, colGrid, gridMin, onOpe
         </button>
       </div>
       {open && others.length > 0 && (
-        <div style={{ gridColumn: "2 / -1", padding: "0 12px 8px", fontSize: 11.5, color: T.ink3 }}>
+        <div style={{ padding: "0 12px 8px", fontSize: 11.5, color: T.ink3 }}>
           Also in this household, not in this list's filter: {others.map((p, i) => <span key={p.id}>{i ? ", " : ""}
             <button type="button" onClick={() => onOpenPerson && onOpenPerson(p)} style={{ background: "none", border: "none", padding: 0, color: T.greenText, cursor: "pointer", fontSize: 11.5, fontFamily: "inherit" }}>{p.name}</button></span>)}
         </div>
       )}
+      </div>
     </div>
   );
 }
