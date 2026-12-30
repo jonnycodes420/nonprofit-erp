@@ -111,14 +111,14 @@ const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { 
 
 const MAIL = [];
 const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b += d; }); rq.on("end", () => { let j = {}; try { j = JSON.parse(b); } catch { /* not json */ }
-  MAIL.push({ to: [].concat(j.to || []).join(",").toLowerCase(), subject: j.subject }); rs.writeHead(200, { "Content-Type": "application/json" }); rs.end(JSON.stringify({ id: "re_" + MAIL.length })); }); });
+  MAIL.push({ to: [].concat(j.to || []).join(",").toLowerCase(), subject: j.subject, html: String(j.html || "") }); rs.writeHead(200, { "Content-Type": "application/json" }); rs.end(JSON.stringify({ id: "re_" + MAIL.length })); }); });
 
 (async () => {
   console.log("plan-changes (FIX-199)");
   await new Promise(r => sink.listen(SINK, r)); await new Promise(r => mock.listen(MOCK, r));
   require("../server.js"); await untilReady();
   let PC = null; try { PC = require("../server/give/planChanges"); } catch { console.log("  (no server/give/planChanges.js: this is main)"); }
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,onboarded_at,emails_enabled,stripe_account_id,stripe_connected) VALUES ($1,'Harbor Test',$2,1,'active','team','America/New_York',NOW(),NOW(),true,$3,true)`, [ORG, SLUG, ACCT]);
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,onboarded_at,emails_enabled,staff_mail_enabled,stripe_account_id,stripe_connected) VALUES ($1,'Harbor Test',$2,1,'active','team','America/New_York',NOW(),NOW(),true,true,$3,true)`, [ORG, SLUG, ACCT]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Dana Reyes','admin')`, ["u_" + T, ORG, `admin.${T}@f199-fixture.org`, bcrypt.hashSync(PW, 4)]);
   await q(`INSERT INTO portal_settings (org_id,enabled) VALUES ($1,true) ON CONFLICT (org_id) DO UPDATE SET enabled=true`, [ORG]);
   await q(`INSERT INTO membership_levels (id,org_id,name,price,term,active) VALUES ($1,$2,'Friend',25,'1_month',true)`, ["ml_" + T, ORG]);
@@ -287,6 +287,15 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     ok("§3 when Stripe can't say whether it is still paused, the pause stays and the event is asked for again", down === 500 && (await row("pa")).status === "paused", down);
     subs.get(S("pa")).pause_collection = null; const again = await invoiceEvent("pa", "payment_succeeded", { id: "evt_pad" + T, n: "z" });
     ok("§3 told again once the pause is over: it runs", again === 200 && (await row("pa")).status === "active" && (await logs("pa")).map(x => x.kind).join() === "paused,resumed", await logs("pa"));
+    // FIX-184: a pause with a day to start again says that day in words, in the email, on the timeline and to staff. Red on 80657c71: "2027-02-01".
+    const till = require("./clock").dayOffset(40), words = (await import("../shared/displayDate.js")).displayDate(till), RAW = /\d{4}-\d{2}-\d{2}/, text = m => m.html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, " ");
+    await q("UPDATE users SET notify_portfolio_gifts=true WHERE id=$1", ["u_" + T]);   // she asked to hear
+    await plan("dp", "active"); await plan("ds", "active"); await portal("dp", "pause", { resumeDate: till }); await staff("ds", "pause", { resumeAt: till });
+    const alert = () => MAIL.filter(m => m.to.includes(`admin.${T}@`) && m.html.includes("Test dp"));
+    await mailCame("dp", "ds"); await waitFor(() => alert().length > 0);
+    const told = { portal: mailTo("dp").map(text), staff: mailTo("ds").map(text), alert: alert().map(text), line: (await lines("dp")).map(l => l.note), staffLine: (await lines("ds")).map(l => l.note) };
+    ok("§3 a pause until a day says the day in words to the donor, on the timeline and to staff, whoever paused it", Object.values(told).every(x => x.length === 1 && x[0].includes(words) && !RAW.test(x[0])), { words, told: Object.fromEntries(Object.entries(told).map(([n, x]) => [n, x.map(v => (v.match(/.{0,50}(\d{4}-\d\d-\d\d|resume|until).{0,40}/) || [v.slice(0, 80)])[0])])) });
+    await q("UPDATE users SET notify_portfolio_gifts=false WHERE id=$1", ["u_" + T]);
     await plan("lp", "past_due"); await portal("lp", "pause"); await tellSub("lp", "updated"); await invoiceEvent("lp", "payment_failed", { made: before }); await wait(300);
     ok("§3 a late gift that is paused: its open invoice is voided first, and nobody hears that their card worked", !(await agree("lp")).length && (await row("lp")).status === "paused" && invoices.get(`in_lp_${T}`).status === "void" && !mailTo("lp").some(m => /all set/.test(m.subject)) && asked.findIndex(a => a.path.includes(`in_lp_${T}/void`)) < asked.findIndex(a => a.path.includes(S("lp")) && a.body.includes("pause_collection")), mailTo("lp"));
     // running still behaves

@@ -183,15 +183,13 @@ function graphToMessage(m) {
  * Only contact-shaped steps. A pledge reminder, a membership renewal or a
  * check-in on an ask are about something happening, not about having written,
  * and having written does not finish them.
+ *
+ * FIX-285: and never a gift's thank-you while the gift is owed one. Its step gives way and its task goes on
+ * (server/thanks/contactStep.js, the meeting's note reads the same rule).
  */
 async function closeThreadStepForContact(orgId, donorId, date, interactionId) {
-  const ML = await import("../../shared/mailboxLog.js");
-  await query(
-    `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
-      WHERE org_id=? AND donor_id=? AND closed_at IS NULL
-        AND next_step_type = ANY(?)
-        AND opened_on <= ?`,
-    [interactionId, orgId, donorId, ML.CONTACT_STEP_TYPES, String(date || "9999-12-31")]).catch(() => {});
+  try { await require("../shared/outbox").dep("answerContactStep")(orgId, donorId, interactionId, { date: String(date || "9999-12-31") }); }
+  catch (e) { console.error("[contact step]", e.message); }   // the email is in; its step stays open
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 665
