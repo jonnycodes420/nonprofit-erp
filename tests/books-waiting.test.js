@@ -29,14 +29,15 @@ const serve = (port, fn) => new Promise((res, rej) => {
   const s = http.createServer((rq, rs) => { let b = ""; rq.on("data", c => { b += c; }); rq.on("end", () => { rs.setHeader("Content-Type", "application/json"); rs.end(JSON.stringify(fn(rq, b))); }); });
   s.on("error", rej); s.listen(port, () => res(s));
 });
-const sent = { qbo: [], xero: [] };
+const sent = { qbo: [], xero: [] }, numbers = require("./lib/pretendQuickBooks").requests();
 let next = 500; const items = [], customers = [];
 function quickbooks(rq, raw) {
   const u = new URL(rq.url, "http://x"), kind = u.pathname.split("/").pop();
   if (rq.method === "POST" && ["customer", "item", "salesreceipt", "refundreceipt", "deposit"].includes(kind)) {
+    const rid = u.searchParams.get("requestid"), first = numbers.again(rid); if (first) return first;   // as Intuit does (FIX-296)
     const t = { ...JSON.parse(raw), Id: String(next++), MetaData: { LastUpdatedTime: new Date(testNow()).toISOString() } };
     if (kind === "item") items.push(t); else if (kind === "customer") customers.push(t); else sent.qbo.push(Math.round(t.Line.reduce((n, l) => n + l.Amount, 0) * 100));
-    return { [{ customer: "Customer", item: "Item", salesreceipt: "SalesReceipt", refundreceipt: "RefundReceipt", deposit: "Deposit" }[kind]]: t };
+    return numbers.keep(rid, { [{ customer: "Customer", item: "Item", salesreceipt: "SalesReceipt", refundreceipt: "RefundReceipt", deposit: "Deposit" }[kind]]: t });
   }
   const s = u.searchParams.get("query") || "", m = s.match(/where (?:DisplayName|Name) = '([^']*)'/);
   if (/from Item where/.test(s)) return { QueryResponse: { Item: items.filter(i => m && i.Name === m[1]) } };
@@ -102,6 +103,7 @@ const wipe = async () => {
     const want = [4000, 30000], up = a => [...a].sort((x, y) => x - y);
     ok("§4 a sync sends QuickBooks the two live gifts and nothing else", same(up(sent.qbo), want), { sent: sent.qbo, r: s[0].body });
     ok("§4 a sync sends Xero the two live gifts and nothing else", same(up(sent.xero), want), { sent: sent.xero, r: s[1].body });
+    ok("no request number was sent to QuickBooks twice", numbers.repeated.length === 0, numbers.repeated);
   } finally {
     await wipe();
     for (const s of servers) s.close();

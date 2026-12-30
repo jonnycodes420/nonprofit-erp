@@ -491,79 +491,35 @@ app.post("/oauth/xero/tenant", requireAuth, requireAdmin, checkWriteAccess, wrap
 // because a token that expires halfway through a send turns one deposit into a
 // retry, and INT-2's whole safety model is about not retrying into a second
 // deposit. A 401 from the provider is the other trigger, once: the caller
-// passes `force` and gets a fresh token or a typed refusal.
+// passes `force`, the token that was refused, and gets a fresh one or a typed
+// refusal.
+//
+// FIX-296: how it is renewed, once however many ask, is server/shared/renewSignIn.js.
+// `outage: true` on a refusal means the provider isn't answering: nothing is
+// wrong with the connection, and `retryAfter` is how long it asked us to wait.
 //
 // Nothing here is logged. The refusal a caller may show says the connection
 // needs signing in again; it never says what was in the blob.
 async function accessTokenFor(orgId, row, providerKey, { force = false } = {}) {
-  const O = await oauthMod();
-  const refuse = (status, error, sentence) => ({ ok: false, status, body: { error, sentence } });
-  if (!row?.credentials_sealed)
-    return refuse(409, "not_connected", `${O.PROVIDERS[providerKey].label} is not connected, so Steward has nothing to send with.`);
-  let bag;
-  try {
-    const { openBag } = await import("../../shared/secretBox.js");
-    bag = openBag(row.credentials_sealed, { aad: orgId });
-  } catch {
-    // A blob that will not open for THIS org is either a missing key or a row
-    // that does not belong here. Either way it is a refusal, never a retry.
-    return refuse(503, "credentials_unreadable",
-      `Steward could not open the stored ${O.PROVIDERS[providerKey].label} credentials. Disconnect and connect again, and nothing already imported is affected.`);
-  }
-  const stale = force || O.needsRefresh(row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
-                                        new Date().toISOString());
-  if (!stale) return { ok: true, accessToken: bag.accessToken };
-  if (!bag.refreshToken)
-    return refuse(409, "reauth_needed", `${O.PROVIDERS[providerKey].label} needs signing in again: this connection has no refresh token.`);
-
-  const { values } = oauthEnv(providerKey, O.ENV_VARS);
-  const spec = O.tokenRequest(providerKey, { refreshToken: bag.refreshToken,
-    clientId: values.clientId, clientSecret: values.clientSecret, apiBase: values.apiBase });
-  let fresh;
-  try {
-    const r = await fetch(tokenEndpoint(spec.url), { method: "POST",
-      headers: { ...spec.headers,
-        ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) },
-      body: spec.body });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      console.error(`[oauth] ${providerKey} refresh endpoint answered ${r.status}`);
-      throw new Error(O.providerErrorText(body, { secrets: [values.clientSecret, values.clientId] }));
-    }
-    fresh = O.readTokens(body);
-    if (!fresh) throw new Error("the provider sent no access token");
-  } catch (e) {
-    console.error(`[oauth] ${providerKey} refresh failed:`, e.message);
-    return refuse(409, "reauth_needed",
-      `${O.PROVIDERS[providerKey].label} would not renew Steward's access: ${e.message}. Connect it again when you have a moment.`);
-  }
-  // A refresh usually ROTATES the refresh token, and losing the new one locks
-  // the connection out at the next renewal, so the whole bag is re-sealed.
-  const sealed = await sealTokens(orgId, { accessToken: fresh.accessToken,
-    refreshToken: fresh.refreshToken || bag.refreshToken, scope: fresh.scope || bag.scope || null });
-  const expiresAt = fresh.expiresInSeconds ? new Date(Date.now() + fresh.expiresInSeconds * 1000).toISOString() : null;
-  // INT-3 — THREE KINDS, THREE TABLES. A refresh that writes the rotated token
-  // to the wrong table changes no rows and fails silently: the next renewal
-  // then presents a refresh token the provider has already retired, and the
-  // connection locks itself out. The kind picks the table, once.
-  const kind = O.PROVIDERS[providerKey].kind;
-  // INT-4 — a mailbox row is keyed by USER, so its update is too. A rotated
-  // Google refresh token written against the org would change no rows and the
-  // connection would lock itself out at the next renewal.
-  if (kind === "mailbox") {
-    await run(
-      `UPDATE mailbox_connections SET credentials_sealed=?, token_expires_at=?, updated_at=NOW()
-        WHERE org_id=? AND provider=? AND status <> 'disconnected' AND user_id=?`,
-      [sealed, expiresAt, orgId, providerKey, row.user_id]);
-    return { ok: true, accessToken: fresh.accessToken, refreshed: true };
-  }
-  const sql = kind === "bookkeeping"
-    ? `UPDATE bookkeeping_connections SET credentials_sealed=?, token_expires_at=?, updated_at=NOW() WHERE org_id=? AND vendor=? AND status <> 'disconnected'`
-    : kind === "email"
-    ? `UPDATE email_marketing_connections SET credentials_sealed=?, token_expires_at=?, updated_at=NOW() WHERE org_id=? AND provider=? AND status <> 'disconnected'`
-    : `UPDATE giving_sources SET credentials_sealed=?, token_expires_at=?, updated_at=NOW() WHERE org_id=? AND provider=? AND status <> 'disconnected'`;
-  await run(sql, [sealed, expiresAt, orgId, O.vendorKeyOf(providerKey)]);
-  return { ok: true, accessToken: fresh.accessToken, refreshed: true };
+  const O = await oauthMod(), { label, kind } = O.PROVIDERS[providerKey];
+  const refuse = (status, error, sentence, more = {}) => ({ ok: false, status, body: { error, sentence }, ...more });
+  const notConnected = () => refuse(409, "not_connected", `${label} is not connected, so Steward has nothing to send with.`);
+  if (!row?.credentials_sealed) return notConnected();
+  const got = await require("../shared/renewSignIn").signInNow({ query }, { kind: ["bookkeeping", "email", "mailbox"].includes(kind) ? kind : "giving",
+    id: row.id, orgId, providerKey, force, seen: row.credentials_sealed, realmId: row.realm_id || null });
+  if (got.ok) return { ok: true, accessToken: got.accessToken, refreshed: got.refreshed };
+  if (got.why === "gone") return notConnected();
+  // A blob that will not open for THIS org is either a missing key or a row
+  // that does not belong here. Either way it is a refusal, never a retry.
+  if (got.why === "unreadable") return refuse(503, "credentials_unreadable",
+    `Steward could not open the stored ${label} credentials. Disconnect and connect again, and nothing already imported is affected.`);
+  if (got.why === "no_key") return refuse(409, "reauth_needed", `${label} needs signing in again: this connection has no refresh token.`);
+  if (got.why === "refused") return refuse(409, "reauth_needed",
+    `${label} no longer accepts Steward's sign-in. Connect it again, and nothing already sent is affected.`);
+  if (got.why === "unrenewed") return refuse(409, "reauth_needed",
+    `Steward couldn't renew its sign-in to ${label}. Connect it again, and if this comes back, write to us. Nothing already sent is affected.`);
+  return refuse(503, "sign_in_unavailable", got.status === 429 ? `${label} asked Steward to slow down. Nothing is wrong with your connection, and Steward tries again by itself.`
+    : `${label} isn't answering. Nothing is wrong with your connection, and Steward tries again by itself.`, { outage: true, slow: got.status === 429, retryAfter: got.retryAfter || null });
 }
 
 sharedAccessTokenFor = accessTokenFor;
@@ -634,7 +590,7 @@ app.post("/oauth/:provider/disconnect", requireAuth, requireAdminUnlessMailbox, 
 async function runApiCheck(conn) {
   const APIC = require("../org/apiCheck");
   if (!(await DOORS.stillOpen({ query }, conn.id))) return null;   // FIX-195: archived while it was being read
-  const token = await mailboxAccessToken(conn, conn.org_id, conn.provider);
+  const token = await mailboxAccessToken(conn, conn.org_id, conn.provider).catch(() => null);   // FIX-296: not answering is no answer, never a refusal
   if (!token) return null;
   const apis = await APIC.checkApis(conn.provider, token, { calendarGranted: conn.calendar_granted === true });
   await run(`UPDATE mailbox_connections SET api_check=?, api_checked_at=NOW() WHERE id=?`, [JSON.stringify(apis), conn.id]);
