@@ -6,7 +6,7 @@
 //   mayMove(row, admin)                              may this person take it out, or put it back? null, or why not
 //   back(runTx, client, id, orgId)                   it has just come back: what came back differently, or null
 //   backMany(n)                                      the same said about n of several that came back together
-//   renaming(queryTx, runTx, client, id, orgId, name, admin)   a new name is about to be written
+//   renaming(queryTx, runTx, client, id, orgId, name, admin, by)   a new name is about to be written
 // `back` and `renaming` run inside the caller's transaction, so if one fails nothing changed.
 //
 // FIX-181 · and four about what an email, or anything else a product keeps, leans on. `q(sql, params)` is the caller's transaction:

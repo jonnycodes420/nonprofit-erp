@@ -242,6 +242,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   General; a blank memo takes `orgs.default_fund_id` only if someone chose one. (BUILD-88b)
 - **The deposit gate is on the server.** `/deposits/plan` writes nothing; `/deposits/commit` re-plans
   and writes from `plan.lines`, never the client's copy; key attachments by line number. (BUILD-88b, BUILD-95)
+- **A deposit is saved in one transaction, under the id its sheet made; the same id again writes nothing** (FIX-255).
 - **The deposit sheet uses the importer's person match and duplicate rule** (`server/imports/depositKnown.js`). A name
   that matches someone on file is never a new person; the same person, cents and date as a gift on file is `on_file`
   ("Already on file: …"), counts toward the slip, and is written only on "Record it anyway". (SAFE-4)
@@ -411,8 +412,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   (org, gift, vendor, realm_id) and claimed before the call. The sent list belongs to a QuickBooks COMPANY: a
   connection moved to a different company starts empty there, and a mapping chosen in another company is not
   used (its account ids are that company's). Sync all runs in batches of 100 with progress; a payout is never
-  split across two batches (FIX-20); Intuit's `requestid` is kept across a retry whose outcome was
-  unknown. A gift whose campaign and fund have no account stays in Pending with the sentence, never a default
+  split across two batches (FIX-20); the request number and the exact entry are saved before it goes, and a try
+  whose outcome is unknown is finished as it was before anything new is made from that gift (FIX-296, `server/qbo/tries.js`).
+  Two people with one name or one email are asked about, never guessed. A gift whose campaign and fund have no account stays in Pending with the sentence, never a default
   account. Nothing is sent until someone presses Sync or the org's admin turns auto-sync on; the per-org flag is
   the founder's until Intuit's assessment passes. See `docs/integrations/quickbooks.md`. (PARITY-2)
 - **Xero does not send yet, and says so.** Its old send posted to an endpoint Xero does not have. The route

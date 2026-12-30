@@ -4,6 +4,7 @@ import { apiFetch } from "../api";
 import { useAuth } from "../main";
 import { T, PageTitle, EmptyState, Modal, interactive } from "./shared";
 import { errorMessage } from "../lib/domainError";
+import { announce } from "../lib/announce";   // FIX-298
 import { DonorLink } from "./RecordLink";
 import { urlParam } from "../lib/appUrls";
 import { offerUndo } from "./EditHistory";
@@ -383,7 +384,7 @@ function QuickAdd({ onSaved, today }) {
         title: p.title.trim(), due: p.due || "", dueTime: p.time || null, kind: p.kind, priority: p.priority,
         recur: p.recur || null, donorId: p.donorId || undefined, requestKey: reqKey.current }) });
       reqKey.current = newRequestKey();
-      setText(""); setP(null); await onSaved(row);
+      setText(""); setP(null); announce("Task saved."); await onSaved(row);
     } catch (e) { setErr((e && e.sentence) || errorMessage(e, "That did not save.")); }
     setBusy(false);
   };

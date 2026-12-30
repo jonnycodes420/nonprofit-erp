@@ -800,7 +800,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   `, [orgId, todayStr, ...scopeParams]),
     // Milestone-ready donors — pending AI-drafted stewardship emails
     query(`
-    SELECT md.id AS draft_id, md.donor_id, md.subject, md.created_at, d.name AS donor_name, d.total_giving
+    SELECT md.id AS draft_id, md.donor_id, md.subject, md.source, md.template_id, md.reviewed_at, md.milestone_key, md.words_rule, md.created_at, d.name AS donor_name, d.total_giving
     FROM milestone_drafts md
     JOIN donors d ON d.id = md.donor_id
     WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' AND ${require("../../shared/numbers/oneDraft").LISTED("md", "milestone_drafts")} ${scopeClause}
@@ -818,7 +818,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   `, [orgId, ...scopeParams]),
     // Personal-note reminders
     query(`
-    SELECT nr.id AS reminder_id, nr.donor_id, nr.talking_points, nr.created_at, d.name AS donor_name, d.total_giving
+    SELECT nr.id AS reminder_id, nr.donor_id, nr.talking_points, nr.words_rule, nr.created_at, d.name AS donor_name, d.total_giving
     FROM note_reminders nr
     JOIN donors d ON d.id = nr.donor_id
     WHERE nr.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND nr.status = 'pending' ${scopeClause}
@@ -1000,7 +1000,8 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   // staff review (see milestone_drafts / retention feature). Unified into
   // the same ranked queue as lapsed/no-contact/overdue-task reasons so this
   // one endpoint is the single source for "needs your attention".
-  for (const m of milestoneRows) {
+  const DRAFT_WORDS = require("../core/draftText"), figures = DRAFT_WORDS.figureReader(orgId);   // FIX-279: as Drafts to review says them
+  for (const m of await DRAFT_WORDS.readDrafts(orgId, milestoneRows)) {
     const milestoneItem = {
       donorId: m.donor_id, donorName: m.donor_name,
       reason: `Milestone email drafted · "${m.subject}" ready for review`,
@@ -1035,7 +1036,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   // since these represent the org's highest-value/most-personal moments by
   // design (see isNoteMoment()).
   for (const n of noteReminderRows) {
-    const points = typeof n.talking_points === "string" ? JSON.parse(n.talking_points) : n.talking_points;
+    const points = await DRAFT_WORDS.renderPoints(orgId, n.donor_id, typeof n.talking_points === "string" ? JSON.parse(n.talking_points) : n.talking_points, n.words_rule, figures);
     upsertItem({
       donorId: n.donor_id, donorName: n.donor_name,
       reason: "Worth a personal note: see talking points",
