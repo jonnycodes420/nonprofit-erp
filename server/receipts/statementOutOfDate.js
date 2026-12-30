@@ -131,30 +131,40 @@ async function contextFor(query, orgId, year, papers, { plan = null, today, line
   for (const [id, x] of await linesOf(query, orgId, rest)) lines.set(id, x);
   for (const r of papers) { const x = lines.get(r.id) || {}; r.lines = Array.isArray(x.lines) ? x.lines : []; r.members = x.members; r.memberIds = x.ids; }
   const people = new Map((plan ? plan.people : []).map(d => [d.id, d])), hh = [...new Set(papers.map(r => r.household_id).filter(Boolean))];
-  const missing = [...new Set(papers.flatMap(idsOn))].filter(id => !people.has(id));
+  const missing = [...new Set(papers.flatMap(r => [...idsOn(r), r.donor_id]).filter(Boolean))].filter(id => !people.has(id));
   for (const d of await peopleById(query, orgId, PLAN.PERSON_COLS, missing, plan ? [] : hh)) people.set(d.id, d);
   const gifts = plan ? plan.gifts : await YEAR.yearGifts(query, orgId, year, [...people.keys()]);
   const households = new Map((await householdsById(query, orgId, hh)).map(h => [h.id, h]));
   // Whose gifts are whose is only needed for a paper that doesn't match today's list, so it is worked out when first asked.
-  const on = new Map();
   let gm = null, hm = null;
   const giftsOf = id => { if (!gm) { gm = new Map(); for (const g of gifts) (gm.get(g.donor_id) || gm.set(g.donor_id, []).get(g.donor_id)).push(g); } return gm.get(id) || []; };
   const membersOf = id => { if (!hm) { hm = new Map(); for (const d of people.values()) if (d.household_id && giftsOf(d.id).length) (hm.get(d.household_id) || hm.set(d.household_id, []).get(d.household_id)).push(d); } return hm.get(id) || []; };
-  for (const e of plan ? plan.all : []) for (const p of e.people) on.set(p.id, e);
-  return { year, today, plan, people, households, giftsOf, membersOf, on, want: new Map((plan ? plan.all : []).map(e => [e.key, e])),
-    reason: new Map((plan ? plan.leftOutAll : []).map(x => [x.donorId, x.reason])), refunded: plan ? plan.refunded : await YEAR.refundParents(query, orgId, year, gifts) };
+  return { year, today, plan, households, giftsOf, membersOf, ...asOf(plan || { all: [], leftOutAll: [] }, people), refunded: plan ? plan.refunded : await YEAR.refundParents(query, orgId, year, gifts) };
 }
 
 // A run for everyone voids a standing paper when nobody on it has anything left to state. One it leaves out for another
-// reason keeps theirs. (statementRuns.js withdraw() asks this too, so the page never says one thing and the run does another.)
+// reason keeps theirs. THE ONE ANSWER: the page's count, the words under both buttons, the year's list (statementLedger.js)
+// and the run itself (statementRuns.js withdraw()) all ask nobodyLeft(), with what asOf() gives it, so none can say another thing.
 const KEEP = new Set(["deceased", "erased", "no_name", "no_description"]);
-const nobodyLeft = (r, { reason, on, want }) => !(r.type === HOUSE && want.has(`h:${r.household_id}`)) && idsOn(r).every(id => !KEEP.has(reason.get(id)) && !on.has(id));
+// `people` is Map id -> { erased_at, deleted_at }, everyone on the papers and everyone they are filed under.
+const asOf = (plan, people) => ({ people, want: new Map(plan.all.map(e => [e.key, e])), on: new Map(plan.all.flatMap(e => e.people.map(p => [p.id, e]))), reason: new Map(plan.leftOutAll.map(x => [x.donorId, x.reason])) });
+// FIX-262: a paper whose people are all in the Trash is left alone. Their gifts count for nothing while they are there, which
+// isn't the same as nothing left to state: it is right again when they come back. Somebody the plan read in the Trash counts
+// as there still, since their gifts are in none of its sums. "erased" (somebody on it is, or nobody is on file), "trash", or null.
+function aside(r, { people, reason }) {
+  const known = ids => ids.map(id => people.get(id)).filter(Boolean), on = known(idsOn(r)), all = [...on, ...known([r.donor_id])];
+  return !on.length || all.some(d => d.erased_at) ? "erased" : all.every(d => d.deleted_at || reason.get(d.id) === "trash") ? "trash" : null;
+}
+// A household's filed under somebody who is on another statement today is replaced by that one (statementIssue.js standing()).
+const ownNow = (r, now) => (r.type === HOUSE && now.on.get(r.donor_id)) || null;
+const nobodyLeft = (r, now) => !(r.type === HOUSE && now.want.has(`h:${r.household_id}`)) && !ownNow(r, now) && !aside(r, now)
+  && idsOn(r).every(id => !KEEP.has(now.reason.get(id)) && !now.on.has(id));
 // Does a run for everyone put this paper right: make it again, take its place with the statement today's list has for the
 // same people (statementIssue.js standing()), or withdraw it?
 function runDoes(r, ctx) {
   if (ctx.want.has(r.type === HOUSE ? `h:${r.household_id}` : `d:${r.donor_id}`)) return true;
   const ids = idsOn(r);
-  if (ids.some(id => ctx.on.has(id)) && !(r.type === HOUSE && ids.some(id => (ctx.people.get(id) || {}).deceased === true))) return true;
+  if ((ids.some(id => ctx.on.has(id)) || ownNow(r, ctx)) && !(r.type === HOUSE && ids.some(id => (ctx.people.get(id) || {}).deceased === true))) return true;
   return nobodyLeft(r, ctx);
 }
 
@@ -177,7 +187,7 @@ function withGivers(file, r, ctx) {
 //   whole         `why` already ends in what to do
 function judge(r, ctx) {
   const { year, today, refunded } = ctx, house = r.type === HOUSE, ids = idsOn(r), ppl = ids.map(id => ctx.people.get(id)).filter(Boolean);
-  if (!ppl.length || ppl.some(d => d.erased_at) || ppl.every(d => d.deleted_at)) return { skip: true };
+  if (aside(r, ctx)) return { skip: true };
   const giftsOf = list => list.flatMap(d => ctx.giftsOf(d.id));
   const today1 = ctx.want.get(house ? `h:${r.household_id}` : `d:${r.donor_id}`);
   const check = now => { const w = house ? withGivers(now.lines, r, ctx) : { file: now.lines, paper: r.lines }; return whyNot({ ...now, lines: w.file }, { ...r, lines: w.paper }, year); };
@@ -190,16 +200,27 @@ function judge(r, ctx) {
     const hh = ctx.households.get(r.household_id), found = hh ? ctx.membersOf(hh.id) : ppl;   // a household since taken apart: the people on the paper
     own = [true, false].map(asked => PLAN.householdEntry(hh || { id: r.household_id, name: r.name, primary_donor_id: r.donor_id }, { found, gifts: giftsOf(found), refunded, today, asked, year }));
   }
-  const could = [today1, ...own.map(o => o.entry)].filter(Boolean), right = could.find(e => e !== today1 && !check(e).length);
+  // FIX-262: whether a run withdraws it is asked of the run's own rule first, so the page's count and the run can't differ.
+  const empty = !!ctx.plan && nobodyLeft(r, ctx);
+  const could = empty ? [] : [today1, ...own.map(o => o.entry)].filter(Boolean), right = could.find(e => e !== today1 && !check(e).length);
   if (right) return { right: true, entry: right, now: today1 || null, hand };
+  // Nobody in the household has one to make, and somebody on the paper is on another statement now: what changed is asked of
+  // the paper's own people's gifts, never of whoever else is on that other one.
+  const moved = house && !could.length && !empty && (ownNow(r, ctx) || ids.some(id => ctx.on.has(id)));
   const e = could[0] || null;
-  if (!e) {
+  let why, now = e;
+  if (moved) {
+    const lines = ppl.filter(d => !d.deleted_at).flatMap(d => statementLines(ctx.giftsOf(d.id), { year: true, refunded }).lines.map(l => ({ ...l, giver: d.name, giverId: d.id })));
+    now = { lines, totalCents: YEAR.add(lines, l => l.amountCents), deductibleCents: YEAR.add(lines, l => l.deductibleCents) };
+    const at = ppl.filter(d => ctx.on.has(d.id)).map(d => { const to = ctx.on.get(d.id); return to.household ? `${d.name} is on the statement for ${to.name} now.` : `${d.name} gets a statement of their own now.`; });
+    why = [...check(now), ...(at.length ? at : ["Somebody on it is on another statement now."])];
+  } else if (!e) {
     const no = (own.find(o => o.reason === "no_description" || o.reason === "no_name") || {});
-    if (no.reason) return { why: [no.sentence], entry: null, hand: true, whole: true };
+    if (no.reason && !empty) return { why: [no.sentence], entry: null, hand: true, whole: true };
     return { why: [`Nothing is left to state for ${year}.`, hand ? "A run leaves it on file, since it is for someone who has died." : "Making the statements again withdraws this one, and no new one is made."], entry: null, nothingLeft: true, hand, whole: true };
   }
-  let why = check(e);
-  if (house) {
+  else why = check(e);
+  if (house && !moved) {
     // Somebody on the paper who isn't on today's statement: their own gifts are still what is said of them, so a refund is a
     // refund and not a gift that isn't on file; and if they have something to state, that they aren't on it.
     const off = ppl.filter(d => !d.deleted_at && !e.people.some(p => p.id === d.id)).map(d => ({ d, ST: statementLines(ctx.giftsOf(d.id), { year: true, refunded }) }));
@@ -212,7 +233,7 @@ function judge(r, ctx) {
   }
   if (why.length > SAID) why = [...why.slice(0, SAID - 1), `And ${(why.length - SAID + 1).toLocaleString("en-US")} more changes.`];
   if (hand && dead) why.push(house ? "Make the household's statement again from a member's profile." : "Make it again from their profile.");
-  return { why, entry: e, hand, whole: hand && dead };
+  return { why, entry: now, hand, whole: hand && dead };
 }
 
 // Does this one paper say what `entry` says? For the run behind the list's button, which leaves a right one alone
@@ -260,4 +281,4 @@ async function outOfDate(query, orgId, year, plan, { today, day, lines }) {
   return out.sort((a, b) => !!b.had - !!a.had || a.name.localeCompare(b.name) || a.receiptId.localeCompare(b.receiptId));
 }
 
-module.exports = { whyNot, contextFor, judge, nobodyLeft, outOfDate, yearLines, saysNow, earlierGone, stillHave };
+module.exports = { idsOn, asOf, aside, whyNot, contextFor, judge, nobodyLeft, outOfDate, yearLines, saysNow, earlierGone, stillHave };
