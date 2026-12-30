@@ -57,7 +57,7 @@ async function lockPair(db, client, { orgId, keptId, mergedId, fromTrash }) {
   let snap = await read();
   const back = fromTrash && snap.some(r => r.j.deleted_at) ? await bringBack(db, client, orgId, snap) : null;
   if (back) snap = await read();
-  const live = id => snap.find(r => r.id === id && !r.j.deleted_at)?.j;
+  const live = id => snap.find(r => r.id === id && !r.j.deleted_at && !r.j.erased_at)?.j;   // FIX-241: nor anybody erased
   return { kept: live(keptId), merged: live(mergedId), back };
 }
 

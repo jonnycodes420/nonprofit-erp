@@ -311,7 +311,7 @@ app.post("/survey/:orgSlug/:slug", donateLimiter, express.urlencoded({ extended:
   if (!anonymous) {
     donorId = SL.readToken(r.id, body.t);
     if (donorId) {
-      const [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, r.org_id]);
+      const [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [donorId, r.org_id]);
       if (!d) donorId = null;
     }
     if (!donorId) {

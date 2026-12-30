@@ -81,7 +81,7 @@ async function byToken(token) {
     `SELECT v.*, d.name AS donor_name, o.name AS org_name
        FROM video_thanks v JOIN donors d ON d.id = v.donor_id AND d.org_id = v.org_id
        JOIN orgs o ON o.id = v.org_id
-      WHERE v.token = ? AND d.deleted_at IS NULL`, [String(token)]);
+      WHERE v.token = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [String(token)]);
   return v || null;
 }
 const shape = v => ({

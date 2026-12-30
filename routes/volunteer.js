@@ -125,7 +125,7 @@ app.post("/volunteer/log", donateLimiter, express.urlencoded({ extended: false }
   await VH_READY;
   const t = verifyVolunteerToken(req.body?.token);
   if (!t) return res.status(404).send(volunteerPage("Link expired", "<p>This link has expired or is not valid.</p>"));
-  const [p] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [t.personId, t.orgId]);
+  const [p] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [t.personId, t.orgId]);
   if (!p) return res.status(404).send(volunteerPage("Link expired", "<p>This link is no longer valid.</p>"));
   const token = String(req.body.token);
   res.setHeader("Cache-Control", "no-store");
