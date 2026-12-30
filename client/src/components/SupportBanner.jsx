@@ -6,6 +6,7 @@
 // every change until then (requireAuth). Ending the session puts the
 // super-admin's own session back.
 import { useEffect, useState } from "react";
+import { learnUser, tabUser } from "../lib/tabSelf";   // FIX-286
 import { apiFetch } from "../api";
 import { leaveSupport } from "../lib/supportSession";
 import { T } from "./shared";
@@ -30,10 +31,7 @@ export default function SupportBanner({ support: initial, orgName }) {
     try {
       const r = await apiFetch("/support-session/allow-changes", { method: "POST", body: JSON.stringify({ confirm: true }) });
       setSupport(s => ({ ...s, ...(r.support || {}), writable: true }));
-      try {
-        const u = JSON.parse(localStorage.getItem("npe_user") || "{}");
-        localStorage.setItem("npe_user", JSON.stringify({ ...u, support: { ...(u.support || {}), writable: true } }));
-      } catch { /* the banner state is enough */ }
+      learnUser({ support: { ...(tabUser().support || {}), writable: true } });
       setAsking(false);
     } catch (e) { setErr(e.message || "Could not allow changes."); }
     setBusy(false);

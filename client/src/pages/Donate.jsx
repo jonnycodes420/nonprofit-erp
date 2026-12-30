@@ -3,9 +3,10 @@ import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 // server (`routes/give.js` reads the same module for the charge).
 import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
 import * as RATES from "../../../shared/processingRates.js";
-import { emailStepSentence, firstFacts, noAnswerSentence, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
+import { emailStepSentence, emailNeededSentence, firstFacts, noAnswerSentence, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
 import { useParams } from "react-router-dom";
 import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
+import { useFault, useTabTitle, isEmail } from "../lib/formFault";   // FIX-298
 import { dropOneTap, keepOneTap, keptOneTap } from "../lib/oneTapKept";   // FIX-247
 import { API } from "../lib/apiBase";   // SPLIT-6
 import { T, baseInp, fmtMoney } from "./publicTheme";
@@ -164,7 +165,7 @@ function DonorSignIn({ orgSlug, enabled, signedInAs, th, returnTo = null }) {
   const [open, setOpen] = useState(false);
   const [addr, setAddr] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const fault = useFault();
   if (signedInAs) {
     return (
       <div className="give-signed-in" style={{ fontSize: 13, color: T.ink2, marginBottom: 14 }}>
@@ -175,16 +176,17 @@ function DonorSignIn({ orgSlug, enabled, signedInAs, th, returnTo = null }) {
   if (!enabled) return null;
   async function send(e) {
     if (e) e.preventDefault();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(addr.trim())) { setMsg("Please type the email you give with."); return; }
-    setBusy(true); setMsg("");
+    if (!isEmail(addr)) { fault.say("Please type the email you give with.", "email"); return; }
+    setBusy(true); fault.say("");
     try {
       const r = await fetch(`${PORTAL_BASE}/${orgSlug}/request-link`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(returnTo ? { email: addr.trim(), returnTo } : { email: addr.trim() }),
       });
       const d = await r.json().catch(() => ({}));
-      setMsg(r.ok ? (d.message || "If we have this address on file, a sign-in link is on its way.") : "That did not go through. Please try again in a minute.");
-    } catch { setMsg("That did not go through. Please try again in a minute."); }
+      if (r.ok) fault.tell(d.message || "If we have this address on file, a sign-in link is on its way.");
+      else fault.say("That did not go through. Please try again in a minute.");
+    } catch { fault.say("That did not go through. Please try again in a minute."); }
     setBusy(false);
   }
   return (
@@ -202,7 +204,7 @@ function DonorSignIn({ orgSlug, enabled, signedInAs, th, returnTo = null }) {
           <label style={{ display: "block" }}>
             <span style={{ fontWeight: 600 }}>Your email</span>
             <span style={{ display: "flex", gap: 8, marginTop: 4 }}>
-              <input className="give-signin-email" type="email" value={addr} onChange={ev => setAddr(ev.target.value)}
+              <input className="give-signin-email" type="email" aria-label="Your email" autoComplete="email" autoFocus {...fault.box("email")} value={addr} onChange={ev => setAddr(ev.target.value)}
                 onKeyDown={ev => { if (ev.key === "Enter") send(ev); }}
                 style={{ ...baseInp, fontFamily: th.sans, flex: 1, marginBottom: 0 }} />
               <button type="button" className="give-signin-send" onClick={send} disabled={busy}
@@ -212,8 +214,8 @@ function DonorSignIn({ orgSlug, enabled, signedInAs, th, returnTo = null }) {
               </button>
             </span>
           </label>
-          <div style={{ fontSize: 12, color: T.ink3, marginTop: 6, lineHeight: 1.5 }}>
-            {msg || "We email you a link that signs you in. No password."}
+          <div {...(fault.words ? fault.alert : fault.told ? fault.status : {})} style={{ fontSize: 12, color: T.ink3, marginTop: 6, lineHeight: 1.5 }}>
+            {fault.words || fault.told || "We email you a link that signs you in. No password."}
           </div>
         </div>
       )}
@@ -442,7 +444,8 @@ export default function Donate({ preview = null }) {
   const [reconnectToken, setReconnectToken] = useState(null);   // BUILD-77 Part 6 — stitches the new subscription to the imported donor
   const [preset, setPreset] = useState(null);   // the selected ladder amount (null until org loads)
   const [customAmt, setCustomAmt] = useState("");
-  const [isCustom, setIsCustom] = useState(false);
+  const [cleared, setCleared] = useState(0);   // a new box each time it is emptied for the donor: a typed 0 would stay in the old one
+  const clearCustom = () => { setCustomAmt(""); setCleared(n => n + 1); };
   const [fundId, setFundId] = useState("");
   const [coverFees, setCoverFees] = useFeeBox(org?.coverFeesStartChecked);   // HOTFIX-FEE: the org's setting, unchecked by default
   // BUILD-103 — a donor's own choice about their first name reaching the
@@ -453,6 +456,7 @@ export default function Donate({ preview = null }) {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitErr, setSubmitErr] = useState("");
+  const fault = useFault();   // FIX-298: this form's own refusals; submitErr also reaches the looks and the three-step form
   const [returning, setReturning] = useState(false); // signed-in donor prefill applied
   // PARITY-1 E — who the portal session says is here, for "Signed in as".
   const [signedInAs, setSignedInAs] = useState("");
@@ -646,7 +650,7 @@ export default function Donate({ preview = null }) {
       const rAmt = parseFloat(params.get("amount"));
       const rFreq = params.get("frequency") === "annual" ? "annual" : "monthly";
       setFrequency(rFreq);
-      if (rAmt > 0) { setIsCustom(true); setCustomAmt(String(rAmt)); setPreset(null); }
+      if (rAmt > 0) { setCustomAmt(String(rAmt)); setPreset(null); }
     }
     const url = fundraiserSlug
       ? `${API}/org/${orgSlug}/giving-page/${pageSlug}/fundraiser/${fundraiserSlug}/public`
@@ -701,8 +705,8 @@ export default function Donate({ preview = null }) {
         const { frequency: f, amount } = d.arrangement;
         const ladder = f === "monthly" ? (org.theme?.monthlyAmounts || MONTHLY_FALLBACK) : (org.theme?.onetimeAmounts || ONETIME_FALLBACK);
         setFrequency(f);
-        if (ladder.includes(amount)) { setPreset(amount); setIsCustom(false); setCustomAmt(""); }
-        else { setIsCustom(true); setCustomAmt(String(amount)); setPreset(null); }
+        if (ladder.includes(amount)) { setPreset(amount); clearCustom(); }
+        else { setCustomAmt(String(amount)); setPreset(null); }
         setReturning(true);
       })
       .catch(() => { /* anonymous / no proxy — ignore */ });
@@ -715,19 +719,24 @@ export default function Donate({ preview = null }) {
     const ladder = f === "monthly" ? th.monthlyAmounts : th.onetimeAmounts;
     setFrequency(f);
     setPreset(ladder[defaultTierIndex(ladder)]);
-    setIsCustom(false);
-    setCustomAmt("");
+    clearCustom();
   }
 
   // GIVE-2 §5 — this org's own gross-up, from the rate the public payload
   // carried. Declared above every line that reads it (the TDZ rule).
   const grossUpCents = grossUpWith(org?.feeRate);
+  // FIX-298: the custom box counts only while something is typed in it. Reaching it by Tab, or emptying it, leaves the picked amount.
+  const isCustom = customAmt !== "";
   const effectiveAmount = isCustom ? (typedCents(customAmt) || 0) / 100 : (preset || 0);
   const baseCents = Math.round(effectiveAmount * 100);
   const feeCents = baseCents >= 100 ? grossUpCents(baseCents) - baseCents : 0;
   // GIVE-EDIT-1 — a page may hide the fee-cover box; the org's switch still wins.
   const showCoverFees = org?.coverFeesEnabled && giveSpec?.showCoverFee !== false && baseCents >= 100;
   const chargedAmount = showCoverFees && coverFees ? (baseCents + feeCents) / 100 : effectiveAmount;
+
+  // FIX-298: the browser tab says whose page it is. The editor's preview keeps the editor's own.
+  const tabOrg = !preview && org ? th.displayName || org.name || "" : "";
+  useTabTitle(tabOrg && (donated ? `Thank you · ${tabOrg}` : givingPage?.title ? `${givingPage.title} · ${tabOrg}` : membershipsMode || membershipLevelId ? `Membership · ${tabOrg}` : ticketEventId ? `Tickets · ${tabOrg}` : `Give to ${tabOrg}`));
 
   const isRecurring = frequency !== "one-time";
   const perLabel = frequency === "monthly" ? "every month" : "every year";
@@ -770,12 +779,13 @@ export default function Donate({ preview = null }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (preview || org?.example) return org?.example ? setSubmitErr(org.example) : undefined;   // the editor's preview takes no gift; HONEST-3: nor the demo's example
-    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
-      setSubmitErr("Please fill in your name and email."); return;
-    }
+    fault.say("");
+    const blank = !firstName.trim() ? "first" : !lastName.trim() ? "last" : !email.trim() ? "email" : null;
+    if (blank) { fault.say("Please fill in your name and email.", blank); return; }
+    if (!isEmail(email)) { fault.say(emailNeededSentence({ receipts: receiptComing }), "email"); return; }
     if (isCustom && !amountsOk(customAmt)) return;
-    if (effectiveAmount < 1) { setSubmitErr("Please enter a valid amount."); return; }
-    setSubmitting(true); setSubmitErr("");
+    if (effectiveAmount < 1) { fault.say("Please enter a valid amount.", "amount"); return; }
+    setSubmitting(true);
     try {
       const r = await fetch(`${API}/donate/${orgSlug}`, {
         method: "POST",
@@ -793,7 +803,7 @@ export default function Donate({ preview = null }) {
       if (!r.ok) throw new Error(data.error || "Something went wrong.");
       window.location.href = data.url;
     } catch (e) {
-      setSubmitErr(e.message);
+      fault.say(e.message);
       setSubmitting(false);
     }
   };
@@ -922,7 +932,7 @@ export default function Donate({ preview = null }) {
                 </label>
               ) : null}
               {expressErr ? (
-                <div className="express-err" style={{ fontSize: 13, color: expressEnd ? T.ink : T.gold, marginBottom: 10, lineHeight: 1.5 }}>{expressErr}</div>
+                <div className="express-err" role="alert" style={{ fontSize: 13, color: expressEnd ? T.ink : T.gold, marginBottom: 10, lineHeight: 1.5 }}>{expressErr}</div>
               ) : null}
               {expressEnd === "refused" ? (
                 <a href={basePath} className="express-usual" style={{ display: "block", textAlign: "center", background: th.primary, color: th.primaryFg,
@@ -1048,7 +1058,7 @@ export default function Donate({ preview = null }) {
 
   // A ladder button (per-frequency).
   const ladderBtn = (amt, selected, onClick) => (
-    <button key={amt} type="button" onClick={onClick}
+    <button key={amt} type="button" onClick={onClick} aria-pressed={selected}
       style={{
         background: selected ? th.button : T.bg,
         border: `1.5px solid ${selected ? th.button : T.bg3}`,
@@ -1134,17 +1144,17 @@ export default function Donate({ preview = null }) {
       {/* Form. FIXED — it is not a widget and cannot be removed, because a
           giving page that stopped taking gifts says nothing on screen. She
           chooses only whether it leads the page or follows the story. */}
-      <form id={giveSpec && giveSpec.configured ? undefined : "give-form"} onSubmit={handleSubmit} style={{ width: "100%", maxWidth: 480, scrollMarginTop: 16, display: giveSpec && giveSpec.configured ? "none" : "flex",
+      <form id={giveSpec && giveSpec.configured ? undefined : "give-form"} onSubmit={handleSubmit} noValidate style={{ width: "100%", maxWidth: 480, scrollMarginTop: 16, display: giveSpec && giveSpec.configured ? "none" : "flex",
                                             flexDirection: "column", gap: 20,
                                             order: formPosition === "top" ? 1 : 3 }}>
 
         {/* Frequency — FIRST, above the amount. Monthly is pre-selected. */}
         <div style={card}>
           <DonorSignIn orgSlug={orgSlug} enabled={!!org?.portalSignIn} signedInAs={signedInAs} th={th} />
-          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 12 }}>How often</div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 12 }} id="give-often">How often</div>
+          <div role="group" aria-labelledby="give-often" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
             {[["monthly", "Monthly"], ["one-time", "One-time"], ["annual", "Annual"]].map(([v, l]) => (
-              <button key={v} type="button" onClick={() => switchFrequency(v)}
+              <button key={v} type="button" aria-pressed={frequency === v} onClick={() => switchFrequency(v)}
                 style={{
                   position: "relative",
                   background: frequency === v ? th.button : T.bg,
@@ -1170,17 +1180,17 @@ export default function Donate({ preview = null }) {
 
         {/* Amount — the per-frequency ladder, second tier pre-selected. */}
         <div style={card}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 12 }}>
+          <div id="give-amount" style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 12 }}>
             {frequency === "monthly" ? "Monthly amount" : frequency === "annual" ? "Annual amount" : "Donation amount"}
           </div>
           {/* FIX-85: as many to a row as fit, so the fifth amount wraps on a phone and never leaves the card */}
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${activeLadder.length > 4 ? 76 : 64}px, 1fr))`, gap: 8, marginBottom: 12 }}>
-            {activeLadder.map(p => ladderBtn(p, !isCustom && preset === p, () => { setPreset(p); setIsCustom(false); setCustomAmt(""); }))}
+          <div role="group" aria-labelledby="give-amount" style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${activeLadder.length > 4 ? 76 : 64}px, 1fr))`, gap: 8, marginBottom: 12 }}>
+            {activeLadder.map(p => ladderBtn(p, !isCustom && preset === p, () => { setPreset(p); clearCustom(); }))}
           </div>
-          <AmountInput placeholder={frequency === "monthly" ? "Custom monthly amount ($)" : "Custom amount ($)"}
+          <AmountInput key={cleared} placeholder={frequency === "monthly" ? "Custom monthly amount ($)" : "Custom amount ($)"}
             value={customAmt}
-            onChange={e => { setCustomAmt(e.target.value); setIsCustom(true); }}
-            onFocus={() => setIsCustom(true)}
+            aria-label={frequency === "monthly" ? "Custom monthly amount in dollars" : "Custom amount in dollars"} {...fault.box("amount", "inputRef")}
+            onChange={e => setCustomAmt(e.target.value)}
             style={{ ...inp, border: `1.5px solid ${isCustom ? th.button : T.bg3}`, fontWeight: 700, fontSize: 16 }}
           />
           {/* GIVE-3 — the line the picked amount carries, when the page gave it one. */}
@@ -1237,7 +1247,7 @@ export default function Donate({ preview = null }) {
         {funds.length > 0 && !givingPage?.fundId && (
           <div style={card}>
             <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 12 }}>Where your gift goes (optional)</div>
-            <select value={fundId} onChange={e => setFundId(e.target.value)} style={{ ...inp, cursor: "pointer" }}>
+            <select aria-label="Where your gift goes (optional)" value={fundId} onChange={e => setFundId(e.target.value)} style={{ ...inp, cursor: "pointer" }}>
               <option value="">Where it's needed most</option>
               {funds.map(f => (
                 <option key={f.id} value={f.id}>{f.name}</option>
@@ -1250,17 +1260,17 @@ export default function Donate({ preview = null }) {
         <div style={card}>
           <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2, marginBottom: 14 }}>About you</div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 10 }}>
-            <input placeholder="First name" value={firstName} onChange={e => setFirstName(e.target.value)} style={inp} required />
-            <input placeholder="Last name" value={lastName} onChange={e => setLastName(e.target.value)} style={inp} required />
+            <input placeholder="First name" aria-label="First name" autoComplete="given-name" {...fault.box("first")} value={firstName} onChange={e => setFirstName(e.target.value)} style={inp} required />
+            <input placeholder="Last name" aria-label="Last name" autoComplete="family-name" {...fault.box("last")} value={lastName} onChange={e => setLastName(e.target.value)} style={inp} required />
           </div>
-          <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={inp} required />
+          <input type="email" placeholder="Email address" aria-label="Email address" autoComplete="email" {...fault.box("email")} value={email} onChange={e => setEmail(e.target.value)} style={inp} required />
           <div className="give-email-kept" style={{ fontSize: 12, color: T.ink3, marginTop: 6, lineHeight: 1.5 }}>
             {emailStepSentence(th.displayName || org?.name, { receipts: receiptComing })}
           </div>
         </div>
 
-        {submitErr && (
-          <div style={{ background: T.terra100, border: "1px solid "+T.terra200, borderRadius: 10, padding: "10px 14px", fontSize: 13, color: T.terra700 }}>{submitErr}</div>
+        {(fault.words || submitErr) && (
+          <div {...fault.alert} style={{ background: T.terra100, border: "1px solid "+T.terra200, borderRadius: 10, padding: "10px 14px", fontSize: 13, color: T.terra700 }}>{fault.words || submitErr}</div>
         )}
 
         {/* Submit — the button STATES the commitment in full. */}
@@ -1413,7 +1423,7 @@ export default function Donate({ preview = null }) {
     } : undefined;
     // DONOR-1 — one of the four looks; Classic (no look) falls through to the page below, byte for byte as it was.
     if (givingPage.look && givingPage.look.key !== "classic" && givingPage.look.tokens) return (<Suspense fallback={null}><LookPage givingPage={givingPage} org={org} look={givingPage.look}
-      spec={giveSpec} impacts={impacts} impactFor={c => designImpact(design, c)} headline={headline} lede={String(givingPage.story || "").trim()} submitting={submitting} submitErr={submitErr || (org?.example || "")} onSubmit={postDonation} preview={preview} InlineText={InlineText} INLINE_CSS={INLINE_CSS} pick={pick}
+      spec={giveSpec} impacts={impacts} impactFor={c => designImpact(design, c)} headline={headline} lede={String(givingPage.story || "").trim() || String((heroW && heroW.sub) || "").trim()} submitting={submitting} submitErr={submitErr || (org?.example || "")} onSubmit={postDonation} preview={preview} InlineText={InlineText} INLINE_CSS={INLINE_CSS} pick={pick}
       blocks={bodyWidgets} blockCtx={{ me: null, theme: th, giveSlug: org?.org_slug || org?.slug, orgSlug: org?.org_slug || org?.slug }} /></Suspense>);
     const ptv = th.pageTheme || null;
     const vars = {

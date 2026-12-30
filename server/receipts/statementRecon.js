@@ -32,11 +32,16 @@ const WORDS = {
   credit: n => `${gifts(n)} tied to a soft or matching credit: recognition, not on a statement.`,
   property: n => `${gifts(n)} of property: in your totals at the value on file, described on the statements with no value.`,
   no_description: n => `${gifts(n)} from people whose gift of property has no description yet: their statements wait for it.`,
+  no_letters: n => `${gifts(n)} from people whose name has letters Steward can't print yet: in your totals, left off this run.`,
+  no_letters_address: n => `${gifts(n)} from people whose address has letters Steward can't print yet: in your totals, left off this run.`,
+  no_letters_property: n => `${gifts(n)} from people whose gift of property is described in letters Steward can't print yet: their statements wait for it.`,
+  on_household: n => `${gifts(n)} from people on a household's statement that a run leaves as it is, because somebody on it has letters Steward can't print yet.`,
   scheduled: n => `${gifts(n)} dated later this year: on the statements already, and not in your totals until ${n === 1 ? "its" : "their"} day, so ${n === 1 ? "it comes" : "they come"} off here. ${n === 1 ? "That statement waits" : "Those statements wait"} until then to go out.`,
   not_chosen: n => `${gifts(n)} from people who are not in this list.`,
   changed: n => `${n.toLocaleString("en-US")} ${n === 1 ? "statement" : "statements"} behind the gifts on file: a gift changed, or a newer statement took ${n === 1 ? "its" : "their"} place, since this run. Make them again to bring them up to date.`,
 };
-const ORDER = ["erased", "no_name", "deceased", "no_description", "nothing_left", "property", "lost_dispute", "sample", "credit", "scheduled", "not_chosen"];
+const BY_PERSON = ["erased", "no_name", "deceased", "no_description", "no_letters", "no_letters_address", "no_letters_property", "on_household"];   // left out whole, whatever the gift
+const ORDER = [...BY_PERSON, "nothing_left", "property", "lost_dispute", "sample", "credit", "scheduled", "not_chosen"];
 
 // One line: its rows biggest first, and its amount their sum.
 function lineOf(key, rows) {
@@ -76,7 +81,7 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
     if (left.has(r.donor_id)) leftCents.set(r.donor_id, (leftCents.get(r.donor_id) || 0) + kept);
     if (g === s) continue;
     const why = s && !g ? "scheduled" : elsewhere.has(r.id) ? "not_chosen" : property.has(r.id) ? "property"
-      : ["erased", "no_name", "deceased", "no_description"].includes(left.get(r.donor_id)) ? left.get(r.donor_id)
+      : BY_PERSON.includes(left.get(r.donor_id)) ? left.get(r.donor_id)
       : offStatement(r) || (left.has(r.donor_id) ? "nothing_left" : "credit");
     if (!diff.has(why)) diff.set(why, []);
     const name = nameOf.get(r.donor_id) || null;

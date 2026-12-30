@@ -119,6 +119,9 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const p = await PLAN.planYear(query, orgId, year, { today });
     if (!donorId) return p.all.length ? { entry: p.all[0] } : { reason: "no_gifts", sentence: `Nobody has a gift in ${year} to state yet.` };
     const e = p.all.find(x => x.people.some(y => y.id === donorId));
+    // FIX-312: somebody a run leaves on their household's statement sees that one.
+    const on = !e && p.leftOutAll.find(x => x.donorId === donorId && x.reason === "on_household"), house = on && await PLAN.planHousehold(query, orgId, on.householdId, year, { today, asked: true });
+    if (house && house.entry) return house;
     return e ? { entry: e } : PLAN.planPerson(query, orgId, donorId, year, { today });
   }
   async function preview(req, res) {

@@ -62,7 +62,7 @@ const READY = Promise.all([
   import("../shared/passCode.js").then(m => { PASS = m; }),
 ]);
 
-const { renderMemberCardPdf } = require("../server/memberships/memberCard");
+const { buildMemberCard } = require("../server/memberships/memberCard");
 
 // What the page says after a press (FIX-199: never "Saved" when Stripe didn't agree).
 const SAID = {
@@ -249,7 +249,7 @@ function signInBody(esc, orgSlug, brand, { sent = false, prefill = "" } = {}) {
     <h1>Your page.</h1>
     <p class="muted">Your membership, your tickets, your shifts and your giving with ${esc(brand.displayName || "us")}, in one place.</p>
     <form method="post" action="/you/${esc(orgSlug)}/link">
-      <input class="hp" name="website" tabindex="-1" autocomplete="off">
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label for="em">Your email</label>
       <input id="em" name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(prefill)}">
       <button class="btn" type="submit">Send me my link</button>
@@ -657,30 +657,16 @@ app.get("/you/:orgSlug/card.pdf", donateLimiter, wrap(async (req, res) => {
   const sess = await youSession(req, org);
   if (!sess) return res.status(404).send("Not found");
   const [m] = await query(
-    `SELECT m.id, m.joined_on, m.expires_on, l.name AS level_name
+    `SELECT m.id, m.status, m.joined_on, m.expires_on, l.name AS level_name
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
       WHERE m.org_id=? AND m.donor_id=? AND m.status IN ('active','grace') LIMIT 1`,
     [org.id, sess.person.id]);
   if (!m) return res.status(404).send("Not found");
-  const pdf = await buildCardPdf(org, m, sess.person.name);
+  const pdf = await buildMemberCard({ orgId: org.id, orgName: org.name, m, memberName: sess.person.name, brandTheme: resolveOrgBrandTheme });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `inline; filename="member-card.pdf"`);
   res.send(pdf);
 }));
-
-async function buildCardPdf(org, m, memberName) {
-  const theme = await resolveOrgBrandTheme(org.id).catch(() => null);
-  let logo = null;
-  if (theme?.logoDataUri && /^data:image\/(png|jpe?g);base64,/.test(theme.logoDataUri)) {
-    try { logo = Buffer.from(theme.logoDataUri.split(",")[1], "base64"); } catch { logo = null; }
-  }
-  const code = PASS.makePassCode({ kind: "membership", orgId: org.id, id: m.id,
-    expiresOn: m.expires_on, secret: passSecret() });
-  let qrPng = null;
-  try { qrPng = await require("qrcode").toBuffer(code, { width: 300, margin: 0, errorCorrectionLevel: "M" }); } catch { qrPng = null; }
-  return renderMemberCardPdf({ orgName: theme?.displayName || org.name, accent: theme?.band, logo,
-    memberName, levelName: m.level_name, expiresOn: m.expires_on, memberSince: m.joined_on, qrPng });
-}
 
 // ── A receipt, as a file ─────────────────────────────────────────────────
 // The receipt PDF that was already rendered and stored when the gift was

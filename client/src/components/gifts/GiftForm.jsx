@@ -10,6 +10,7 @@
 // Every picker holds a record only once one is clicked (AttributionField,
 // PersonField); text typed and not picked is kept in form.typed and Save says so.
 import { ANON_PROMISE } from "../../../../shared/anonymousWords.js";   // SAFE-3 item 3
+import { tabUser } from "../../lib/tabSelf";   // FIX-286
 import { T, alpha, fmtFull } from "../shared";
 import DateInput from "../inputs/LazyDateInput";
 import { giftTypeLabel } from "../../../../shared/giftWords.js";
@@ -30,8 +31,6 @@ import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one mon
 
 const TYPES = ["cash", "check", "card", "stock", "in_kind", "matching", "other"];
 const UNCONFIRMED_SAYS = "For a gift that arrived from a sync and needs checking. It is saved on file and in no total until someone presses The amount is right.";
-// The role this browser signed in with; the server checks it again (FIX-66 item 2).
-const signedInAdmin = () => { try { return (JSON.parse(localStorage.getItem("npe_user") || "null") || {}).role === "admin"; } catch { return false; } };
 
 export default function GiftForm({ mode = "create", form: f, setForm, pledges = [], giftCfDefs = [], pledgeCoverWords = null,
   saving = false, error = "", onEdit = () => {}, onSave, onCancel, moreOpen = false, setMoreOpen = () => {}, testid }) {
@@ -53,7 +52,7 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
   const amountSaid = error === NEGATIVE_GIFT_SENTENCE;   // INPUT-1: said under the Amount, not at the foot of the form
   // FORMS-1 item 1: Cancel, Escape, Back and a refresh ask before her typing goes (lib/formLeave.js).
   const { leave, guardProps } = useFormLeave(onCancel);
-  const isAdmin = signedInAdmin();
+  const isAdmin = tabUser().role === "admin";   // the server checks it again (FIX-66 item 2)
 
   return (
     <div data-testid={edit ? "gift-edit-form" : "dp-add-gift-form"} data-mode={mode} data-form-guard="" onKeyDown={guardProps.onKeyDown}

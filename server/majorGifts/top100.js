@@ -34,6 +34,7 @@ const express = require("express");
 const P = require("../wealth/prospect");
 const { newId } = require("../shared/newId");
 const { csvCell } = require("../shared/csvCell");
+const SEES = require("../auth/ownerSees");   // FIX-253: a touch given to somebody who can't see this person
 const HH = require("./top100Households");   // HOUSEHOLD-1: a household holds a place
 const HG = require("../../shared/numbers/householdGiving");
 const FY = require("../../shared/numbers/fiscalYear");
@@ -529,7 +530,8 @@ app.post("/donors/:id/care-plan/touches", requireAuth, mg, checkWriteAccess, wra
   if (b.ownerId && !(await OU.orgUser(orgId, b.ownerId)).ok) return OU.refuse(res, "ownerId");
   const plan = await ensurePlan(orgId, d.id, req);
   const taskId = await addTouch(orgId, d, plan, { type: b.type, due: b.due, ownerId: b.ownerId || null }, actor(req));
-  res.status(201).json({ taskId, ...(await planPayload(orgId, d)) });
+  const ownerNote = await SEES.noteFor(req.user, orgId, b.ownerId, { donorId: d.id }).catch(() => null);
+  res.status(201).json({ taskId, ...(await planPayload(orgId, d)), ...(ownerNote ? { ownerNote } : {}) });
 }));
 
 app.post("/donors/:id/care-plan/template", requireAuth, mg, checkWriteAccess, wrap(async (req, res) => {
@@ -548,7 +550,8 @@ app.post("/donors/:id/care-plan/template", requireAuth, mg, checkWriteAccess, wr
   const made = [];
   for (const t of S.touchesFromTemplate(tpl, start)) made.push(await addTouch(orgId, d, plan, { type: t.type, due: t.due, ownerId: b.ownerId || null }, a));
   await run("UPDATE care_plans SET template_name=?, updated_at=NOW() WHERE id=? AND org_id=?", [tpl.name, plan.id, orgId]);
-  res.status(201).json({ added: made.length, taskIds: made, ...(await planPayload(orgId, d)) });
+  const ownerNote = await SEES.noteFor(req.user, orgId, b.ownerId, { donorId: d.id }).catch(() => null);
+  res.status(201).json({ added: made.length, taskIds: made, ...(await planPayload(orgId, d)), ...(ownerNote ? { ownerNote } : {}) });
 }));
 
 app.get("/care-templates", requireAuth, mg, wrap(async (req, res) => {

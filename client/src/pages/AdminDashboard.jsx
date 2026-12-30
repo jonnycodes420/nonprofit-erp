@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { daysAgo as orgDaysAgo } from "../lib/orgToday"; import { agoLabel } from "../lib/ago";   // FIX-72 item 1: the one relative day
 import { roleWord } from "../../../shared/viewOnly.js";
@@ -1862,9 +1863,7 @@ export default function AdminDashboard() {
   const [metrics, setMetrics] = useState(null);
   const [loadingOrgs, setLoadingOrgs] = useState(true);
 
-  const rawUser = localStorage.getItem("npe_user");
-  const storedUser = rawUser ? JSON.parse(rawUser) : null;
-  const isSuperAdmin = !!storedUser?.isSuperAdmin;
+  const isSuperAdmin = !!tabUser().isSuperAdmin;
 
   // Hooks stay ABOVE the non-super-admin early return below and run
   // unconditionally (react-hooks/rules-of-hooks) — the "only fetch for a super
@@ -1947,7 +1946,7 @@ export default function AdminDashboard() {
 
         {/* Bottom */}
         <div style={{ padding: "14px 16px", borderTop: `1px solid ${A.border}` }}>
-          <div style={{ fontSize: 12, color: A.secondary, marginBottom: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{storedUser.email}</div>
+          <div style={{ fontSize: 12, color: A.secondary, marginBottom: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tabUser().email}</div>
           <button onClick={logout} style={{ background: "none", border: "none", color: A.red, fontSize: 12, cursor: "pointer", padding: 0, fontWeight: 500, transition: "opacity 0.15s ease" }}>Sign out</button>
         </div>
       </div>

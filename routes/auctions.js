@@ -338,11 +338,11 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
     `SELECT bd.id, ${require("../shared/numbers/giftPerson").BIDDER("name")} AS name, ${require("../shared/numbers/giftPerson").BIDDER("email")} AS email, ${require("../shared/numbers/giftPerson").BIDDER("phone")} AS phone, bd.bidder_number, ${require("../shared/numbers/giftPerson").BIDDER("donor_id")} AS donor_id, bd.created_at,
             (SELECT COUNT(*)::int FROM auction_bids b WHERE b.bidder_id=bd.id AND b.org_id=bd.org_id) AS bids
        FROM auction_bidders bd WHERE bd.org_id=? AND bd.auction_id=? ORDER BY bd.bidder_number`, [orgId, a.id]);
-  const drafts = await query(
-    `SELECT m.id, m.donor_id, d.name AS donor_name, m.subject, m.body, m.status, m.sent_at, m.milestone_key
+  const drafts = await require("../server/core/draftText").readDrafts(orgId, await query(   // FIX-279: as they go out
+    `SELECT m.id, m.donor_id, d.name AS donor_name, m.subject, m.body, m.status, m.sent_at, m.milestone_key, m.source, m.template_id, m.reviewed_at, m.words_rule
        FROM milestone_drafts m LEFT JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
       WHERE m.org_id=? AND d.erased_at IS NULL AND m.milestone_key IN (?, ?) AND m.status NOT IN ${GONE_DRAFT}
-      ORDER BY m.created_at DESC`, [orgId, `auction-closing:${a.id}`, `auction-winner:${a.id}`]);
+      ORDER BY m.created_at DESC`, [orgId, `auction-closing:${a.id}`, `auction-winner:${a.id}`]));
   for (const it of items) {
     if (it.winner && !it.paidGiftId) it.winner.mailBlocked = await winnerMailBlock(orgId, it.winner.email);
   }
@@ -538,8 +538,8 @@ async function writeDrafts(req, a, key, people, compose) {
   for (const p of people) {
     if (have.has(p.donorId)) continue;
     const { subject, body } = compose(p);
-    await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-               VALUES (?,?,?,?,?,?, 'pending_review', ?, ?, ?)`,
+    await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
+               VALUES (?,?,?,?,?,?, 'pending_review',1, ?, ?, ?)`,
       [newId("md"), orgId, p.donorId, key, subject, body, key.split(":")[0], who.id, who.name]);
     made++;
   }
@@ -739,7 +739,7 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
       <h2>Register to bid</h2>
       <p class="small">Your name, email and phone, so ${esc(brand.displayName || "the organization")} can reach you if you win. Nothing is charged until you win and choose to pay.</p>
       <form method="post" action="${self}/register">
-        <input class="hp" name="website" tabindex="-1" autocomplete="off">
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <label>Your name<input name="name" required autocomplete="name"></label>
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
         <label>Phone<input name="phone" type="tel" required autocomplete="tel"></label>

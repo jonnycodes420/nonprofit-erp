@@ -1015,7 +1015,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
   // The editor's own preview passes keepHints, so she can still click the hint and write over it.
   if (!ctx.keepHints) widgets = (await import("../../shared/placeholderCopy.js")).widgetsWithoutHints(widgets) || [];
   // DONOR-2: a block hidden in Layers is drawn nowhere: not on the live page and not in the editor's preview.
-  widgets = (Array.isArray(widgets) ? widgets : []).filter(w => !(w && w.hidden === true));
+  widgets = (Array.isArray(widgets) ? widgets : []).filter(w => w && typeof w === "object" && w.hidden !== true);   // FIX-299: an entry that is no block is left out, not an error for the page
   // BUILD-54 §1 discipline: the per-widget resolution queries are independent
   // reads — resolve them in PARALLEL (this is the donor's first paint; a
   // sequential loop re-created the exact round-trip stacking §1 removed).
