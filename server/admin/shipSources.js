@@ -113,10 +113,12 @@ const MOVING_STEP = "The walk on this commit is pending";   // ci.yml, deploy-st
 const DEPLOY_MS = 80 * 60000;   // deploy-staging's own time limit. GitHub can leave a dead job "in progress" for a day.
 async function deploysInFlight(serving, now = Date.now()) {
   const runs = (await gh(`/repos/${REPO()}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=50`)).workflow_runs || [];
-  const out = { staging: null, again: false, later: false, hotfix: false };
+  const out = { staging: null, again: false, later: false, hotfix: false, unread: null };
   const served = runs.find(r => r.head_sha === serving);
   await Promise.all(runs.filter(r => r.status !== "completed").map(async r => {
-    const jobs = (await gh(`/repos/${REPO()}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`)).jobs || [];
+    let jobs;
+    try { jobs = (await gh(`/repos/${REPO()}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`)).jobs || []; }
+    catch (e) { out.unread = e; return; }   // what the other runs said still counts
     const d = jobs.find(x => x.name === "deploy-staging"), w = jobs.find(x => x.name === "staging-walk");
     const marked = d && (d.steps || []).some(x => x.name === MOVING_STEP && x.conclusion === "success");
     if (marked && d.status !== "completed" && !(now - Date.parse(d.started_at) >= DEPLOY_MS)) out.staging = { sha: r.head_sha, url: r.html_url };
@@ -253,9 +255,10 @@ async function readCard({ run, query, prodSha }) {
   // STAGE-4 · what reached staging between 11:30 PM and 7:30 AM, for the fleet to re-check.
   const landed = staging.configured ? await settle("what landed during the walk", () => LANDED.landedDuringWalk({ gh, repo: REPO(), live: `${staging.web}|${staging.frontend}` }), null) : null;
   const deploys = staging.configured ? await settle("staging's deploys", () => deploysInFlight(staging.web), null) : null;
+  if (deploys && deploys.unread) await settle("staging's deploys", () => { throw deploys.unread; }, null);
   const inFlight = deploys && deploys.staging;
   const shipsRead = await settle("the ships", shipRuns, null), ships = shipsRead || [];
-  const prod = await readProd({ prodSha, staging, sure: !!deploys && !!shipsRead });
+  const prod = await readProd({ prodSha, staging, sure: !!deploys && !deploys.unread && !!shipsRead });
   const previous = await settle("the previous prod commit", () => previousSha({ run, query, current: prodSha }), null);
   const verdict = decide({ prodSha, staging, pending, walk, inFlight, ship: ships[0] || null, previous, prod, hotfix: !!(deploys && deploys.hotfix), again: !!(deploys && deploys.again) });
   return { prodSha, prod, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, atlas, inFlight, later: !!(deploys && deploys.later), held: held && held.rows.length ? held : null, landed: landed && landed.rows.length ? landed : null, lastShip: ships[0] || null, errors, ...verdict };

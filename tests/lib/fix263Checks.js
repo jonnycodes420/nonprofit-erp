@@ -2,7 +2,7 @@
 //
 // tests/stage1-staging.test.js §3c calls this. The real shipSources.js and shipRoutes.js run in this process against a made-up
 // GitHub and staging on localhost. What would make it fail: a run still in its tests turning Ship off; a version moving onto
-// staging, or a hotfix, missed because it isn't among the newest; a dead job turning it off for good; the press sending
+// staging, or a hotfix, missed because it isn't among the newest or because another run couldn't be read; a dead job turning it off for good; the press sending
 // anything but the green commit staging serves; ci.yml's step renamed, or put after something has moved.
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path");
@@ -20,6 +20,7 @@ module.exports = async function fix263(ok) {
     if (/ship\.yml\/runs$/.test(p)) return say({ workflow_runs: [] });
     if (/ci\.yml\/runs$/.test(p)) return say({ workflow_runs: world.runs.slice(0, Number(url.searchParams.get("per_page"))).map(({ jobs, ...r }) => r) });
     const job = /\/actions\/runs\/(\d+)\/jobs$/.exec(p);
+    if (job && world.unread === Number(job[1])) return say({}, 502);
     if (job) return say({ jobs: world.runs.find(r => r.id === Number(job[1])).jobs });
     if (/\/commits\/b{40}\/status$/.test(p)) return say({ statuses: [{ context: "staging/walk", state: world.walk || "success", description: "All checks passed" }] });
     if (p.endsWith(`/compare/${A}...${B}`)) return say({ status: "ahead", ahead_by: 1, commits: [{ sha: B, commit: { message: "FIX-1 · made up" } }] });
@@ -61,6 +62,13 @@ module.exports = async function fix263(ok) {
     const hot = run(11, C, [j("deploy-railway", "in_progress")]);
     world = { runs: [...five.slice(0, 4), hot, served] };
     ok("a hotfix behind four newer runs is seen", (await SHIP.deploysInFlight(B)).hotfix === true);
+    const lost = [];   // GitHub fails on one run (12). What the others said still counts, and the card says it couldn't read everything.
+    for (const [runs, off] of [[[testing(12), run(11, C, [deploy("in_progress", "success")]), served], moving],
+      [[testing(12), run(10, B, [deploy("completed", "success"), j("staging-walk", "queued")], "queued")], "Staging's walk on bbbbbbb is being run again. Ship turns on when it passes."]]) {
+      world = { runs, unread: 12 }; const c = await card();
+      if (c.canShip || c.shipReason !== off || c.errors.filter(e => e === "staging's deploys: GitHub answered 502.").length !== 1) lost.push([c.canShip, c.shipReason, c.errors]);
+    }
+    ok("GitHub fails on one run: a version moving onto staging, or a second walk of the served one, still keeps Ship off, and the card says what it couldn't read", !lost.length, lost);
     const bad = [];
     for (const [w, says] of [[{ worker: C }, /different versions/], [{ walk: "pending" }, /has not finished/], [{ walk: "failure" }, /failed/], [{ walk: "error" }, /doesn't count/]]) {
       world = { runs: [testing(11, C), served], ...w }; const c = await card(); if (c.canShip || !says.test(c.shipReason)) bad.push([w, c.shipReason]);
