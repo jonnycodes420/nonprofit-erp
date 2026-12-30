@@ -24,7 +24,7 @@ const orgTime = require("../../shared/numbers/orgTime");
 const { storedCentsOr0 } = require("../money/cents");
 const PAYS = require("../core/giftThatPays"), ITEM = require("../core/itemPaid"), { orgRow } = require("../core/orgRow"), { peopleById } = require("../core/peopleById");
 const core = () => require("./auctionCore");   // it reads PAID_SQL from here, so this side waits until it is asked
-const methodsReady = import("../../shared/giftMethods.js");
+const { GIFT_METHODS } = require("../../shared/giftMethods.js");   // never import() here: a file that requires it while that is under way fails to load, and the server with it
 
 const HERE = i => PAYS.HERE(`${i}.org_id`, `${i}.paid_gift_id`);
 // All of the winning bid went back through Stripe. A part of it did not take the gift away: a person did.
@@ -159,7 +159,6 @@ async function cardInTheWay(st, sessionId, { stripe, account }) {
 // giftId: "Yes, that's this payment". notThese: the gifts
 // already answered "No" about. Answers { sentence, giftId, undo } or { refused: { status, body } }.
 async function record({ recordGift, stripe }, { orgId, itemId, who, bidId, method, checkNumber = null, date, giftId = null, notThese = [] }) {
-  const { GIFT_METHODS } = await methodsReady;
   const AC = core(), { tz, account } = await orgOf(orgId), today = orgTime.orgToday({ timezone: tz });   // ORG_TZ_SEAM_OK
   if (!giftId) {
     if (!GIFT_METHODS.includes(method)) return no(400, "bad_method", "Choose how they paid.");
