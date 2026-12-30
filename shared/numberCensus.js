@@ -299,6 +299,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/donorType.js": "who has given, and so is a donor and not a contact",
   "shared/numbers/draftFigures.js": "the figures a draft to a donor states",
   "shared/numbers/draftRender.js": "a stored draft's figures, read again when shown",
+  "shared/numbers/unfilled.js": "which words in a letter or an email are a field nobody filled, like {first name} (FIX-277)",
   "shared/numbers/drift.js": "who is past their own giving pattern",
   "shared/numbers/driftFigures.js": "Drift's heading: its rows, added",
   "shared/numbers/endsOn.js": "days left on a page or a campaign",

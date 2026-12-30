@@ -304,14 +304,14 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
 
 // The movement summary — current MRR plus the month-to-date waterfall over
 // the append-only recurring_change_log. Involuntary (card failure) and
-// voluntary (donor chose) churn are SEPARATE rows by design: one is a
+// voluntary (stopped on purpose, by the donor, by staff or in Stripe) churn are SEPARATE rows by design: one is a
 // technical problem you can fix, the other a relationship problem you can't.
 // HONEST-10 item 3: what "Change this month" counts, in one sentence (the card's "?").
 const MON_W = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function waterfallSentence(monthStart) {
   const [, m, d] = String(monthStart || "").slice(0, 10).split("-").map(Number);
   const since = m ? `${MON_W[m - 1]} ${d}` : "the first of the month";
-  return `Plans started (New), changed or stopped since ${since}, card and offline, each at its monthly amount. A plan started and stopped in the same month is in both New and Canceled. Plans of people since deleted are left out, as in the monthly total.`;
+  return `Plans started (New), changed or stopped since ${since}, card and offline, each at its monthly amount. A plan started and stopped in the same month is in both New and Canceled. Canceled is every plan stopped on purpose, by the donor, by your staff or in Stripe. Plans of people since deleted are left out, as in the monthly total.`;
 }
 app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -678,7 +678,7 @@ app.post("/recurring/subs/:subId/resume", requireAuth, checkWriteAccess, wrap(as
 app.post("/recurring/subs/:subId/cancel", requireAuth, wrap(async (req, res) => {
   const sub = await staffOwnedSub(req, res);
   if (sub) await staffChange(req, res, sub, { action: "stop", from: [...PLANS.RUNNING, ...PLANS.LATE, "paused"], cannot: { error: "not_cancelable", message: "This gift can't be canceled in its current state." },
-    note: r => `Canceled their ${planAmount(r)} recurring gift ${sub.erased ? "after they were erased" : sub.in_trash ? "while they were in the Trash" : "at their request"}` });
+    note: r => `Canceled their ${planAmount(r)} recurring gift${sub.erased ? " after they were erased" : sub.in_trash ? " while they were in the Trash" : ""}` });   // FIX-271: nobody recorded that the donor asked
 }));
 
 app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async (req, res) => {

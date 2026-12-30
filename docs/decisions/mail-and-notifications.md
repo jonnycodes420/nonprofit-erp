@@ -232,6 +232,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   email whose words still carry a merge placeholder (`brandKit.placeholdersIn`: "[org address]", a `{{field}}`,
   "Dear ,"), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
   address out rather than print "[org address]", and reports it missing.
+- **What counts as an unfilled field is decided in `shared/numbers/unfilled.js` and nowhere else (FIX-277).** A campaign with
+  one can't be sent, scheduled or approved, and a sequence with one can't be saved or turned on; nobody is mailed first.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
 - **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
@@ -303,7 +305,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **One mail policy: `mailPolicy.js`, asked by `orgMaySendEmail` and the client proxy (MAIL-1).** Every send
   is staff, donor, account, billing, Jonathan or onboarding by its `_stewardKind`; an unknown kind on an
   org's send is donor mail. Onboarding never sends. Staff and donor mail wait for `orgs.onboarded_at` (first
-  real donor-file import, or a super-admin's mark) and the org switch. Account and Jonathan mail always go;
+  real donor-file import, or a super-admin's mark) and the org switch. Account and Jonathan mail always go,
+  except that a demonstration organization sends nothing outside itself (`server/core/demoMail.js`, a closed list: a new account kind
+  starts refused there, and the screen that asked says nothing was sent) (FIX-252);
   billing goes before onboarding unless `MAIL_BILLING_BEFORE_ONBOARDING=0`. Tag every new org send with
   `_stewardOrgId` and a kind, or route it through `donorSendOpts`, `notifyUserOnce` or `sendDigestEmail`.
 - **Three mail switches per org, in super-admin (FIX-48).** `POST /admin/orgs/:id/mail-switches` sets Staff
@@ -697,6 +701,11 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
   time zone" is said only of the zone the organization is on now.
 - **A time that doesn't exist (the hour the clocks skip) or can't be read is refused with a sentence,** never moved and never dropped.
 - A time on a screen goes through `orgWhen` (`client/src/lib/orgClock.js`), which names the zone when this computer is on another.
+- **A meeting is the same** (part 2). Every form that books or moves one shows the organization's clock, asks for the zone as it opens
+  (`useMeetingZone`, `client/src/lib/meetingTime.js`) and sends the day, the time, that zone and the minutes. The server makes the moment
+  (`server/shared/clockAsked.js`, which `timeAsked` uses too), never the browser. A start or a length she didn't touch goes back as it
+  was. The Calendar's Reschedule and its drag send the same (`shared/calendarMoves.js`), worked out on the clock the Calendar shows: a day is
+  never 1,440 minutes. Only Undo sends two moments. Read a meeting's time with `orgTimeOf` or `whenLabel`.
 
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.

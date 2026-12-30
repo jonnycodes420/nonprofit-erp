@@ -19,6 +19,7 @@
 "use strict";
 const { query, run } = require("../../db");
 const { newId } = require("../shared/newId");
+const SF = require("./startForm");   // FIX-289: one form, one key
 
 // AUDIT-3: the job's own actor, so the audit's "Who" filter for it finds every task it opened or closed.
 const ACTOR = require("../jobs/jobAudit").jobActor("giftStartSteps");
@@ -85,7 +86,7 @@ async function sweep(orgId = null) {
     const landed = await closeFinished(o.id);
     // Raise: open for a day, a person on file, no note about this form yet, no step for it yet.
     const due = await query(
-      `SELECT s.id, s.email, s.donor_id AS named_id, s.amount, s.frequency, s.form_name, s.started_at, d.id AS donor_id, d.assigned_to, d.assigned_to_name
+      `SELECT s.id, s.email, s.donor_id AS named_id, s.amount, s.frequency, ${SF.formNameSql("s")} AS form_name, s.started_at, d.id AS donor_id, d.assigned_to, d.assigned_to_name
          FROM gift_starts s
          JOIN LATERAL (SELECT x.id, x.assigned_to, x.assigned_to_name FROM donors x
                         WHERE x.org_id = s.org_id AND LOWER(x.email) = LOWER(s.email) AND x.deleted_at IS NULL
@@ -94,7 +95,7 @@ async function sweep(orgId = null) {
         WHERE s.org_id = ? AND s.started_at < NOW() - INTERVAL '${OPEN_FOR}' AND s.started_at >= NOW() - INTERVAL '${LOOK_BACK}'
           AND s.note_sent_at IS NULL AND ${GS.giftStartOpenSql("s")}
           AND NOT EXISTS (SELECT 1 FROM gift_starts n WHERE n.org_id = s.org_id AND LOWER(n.email) = LOWER(s.email)
-                            AND COALESCE(n.giving_page_id, n.form_path, '') = COALESCE(s.giving_page_id, s.form_path, '') AND n.note_sent_at IS NOT NULL)
+                            AND ${SF.formKeySql("n")} = ${SF.formKeySql("s")} AND n.note_sent_at IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k.org_id = s.org_id AND k.gift_start_id = s.id)
         ORDER BY s.started_at`, [o.id]);
     if (due.length) {

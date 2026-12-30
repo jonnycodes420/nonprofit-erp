@@ -123,6 +123,11 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   `server/donors/giftFundLines.js`, and they add up to the gift to the cent (`shared/numbers/fundLines.js`
   `linesRefusal`). One gift, one receipt, one ledger row; `gifts.fund_id` is the largest line. Anything that
   sums by fund reads `GIFT_FUND_ROWS` (gifts) or `LEDGER_FUND_ROWS` (the ledger), never `g.fund_id` alone.
+- **A split gift has two lines or none (FIX-264).** Merging funds joins the parts that meet (`server/core/splitFunds.js`): one left
+  is an ordinary gift. Undo splits it again only if its amount, fund and lines haven't changed. A gift an Undo puts back goes through
+  `throughMerges`, never straight onto a fund that was merged away. Two budgets or two open asks stop a merge with a sentence; they are never added up.
+  An edit checks the gift's fund and parts again once it holds the gift (`giftFundLines.stillFits`). Locks go funds, the merge, gifts.
+  A merge and its Undo hold all their gifts before writing one. An Undo leaves a gift that a later standing merge joined, and says so.
 - **Every pledge has its installments (SWEEP-4, FIX-60).** A pledge is written only by `writePledges` /
   `writePledge` (`pledgeWrite.js`), with its installments, from every door: the profile (and API), file import,
   history import (`import-semantics`), To confirm, proposals, grants, event sponsorships and recordGift's
@@ -237,6 +242,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   General; a blank memo takes `orgs.default_fund_id` only if someone chose one. (BUILD-88b)
 - **The deposit gate is on the server.** `/deposits/plan` writes nothing; `/deposits/commit` re-plans
   and writes from `plan.lines`, never the client's copy; key attachments by line number. (BUILD-88b, BUILD-95)
+- **A deposit is saved in one transaction, under the id its sheet made; the same id again writes nothing** (FIX-255).
 - **The deposit sheet uses the importer's person match and duplicate rule** (`server/imports/depositKnown.js`). A name
   that matches someone on file is never a new person; the same person, cents and date as a gift on file is `on_file`
   ("Already on file: …"), counts toward the slip, and is written only on "Record it anyway". (SAFE-4)

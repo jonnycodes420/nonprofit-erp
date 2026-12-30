@@ -505,6 +505,8 @@ const PROD_READONLY = [
   "fix85-suggestions-readonly",
   // FIX-180: counts, by org, IRA, fund and workplace gifts and the papers standing for people who have one; one READ ONLY transaction, no --apply.
   "fix180-count-readonly",
+  // FIX-255: lists, by org, bank deposits half saved or recorded twice; ids, dates and counts, READ ONLY, no --apply.
+  "fix255-half-deposits-readonly",
   // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
   // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
   "fix97-unfinished-gifts-readonly",
@@ -524,6 +526,8 @@ const PROD_READONLY = [
   "fix208-emailed-after-stopping-readonly",
   // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
   "fix209-half-saved-groups-readonly",
+  // FIX-264: counts, by org, gifts left with one fund line; ids and counts, READ ONLY session, no --apply.
+  "fix264-one-line-splits-readonly",
   // FIX-156: counts, by org, gifts a tax letter's mark made read as thanked; ids, counts and dollars, only SELECTs, no --apply.
   "fix156-letter-marks",
   // FIX-162: lists Stripe accounts no org has, and orgs nobody can sign in to, with plans that can still charge; ids, dollars and dates,
@@ -547,6 +551,8 @@ const PROD_READONLY = [
   "fix204-evening-gifts-readonly",
   // FIX-222: lists, by org, saves that moved a campaign email's time by the hours between two time zones; ids, times and a status, one READ ONLY transaction, no --apply.
   "fix222-moved-times-readonly",
+  // FIX-277: counts, by org, emails, letters and receipts with a name field left unfilled; ids and counts, READ ONLY session, no --apply.
+  "fix277-unfilled-readonly",
   // FIX-210: counts, by org and import, file gifts that could be saved a day late; ids, counts and dollars, READ ONLY session, no --apply.
   "fix210-file-gifts-readonly",
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
@@ -561,6 +567,8 @@ const PROD_READONLY = [
   "fix144-marked-by-mistake-readonly",
   // FIX-238: lists, by org, who has a letter of its own and none marked as the usual one, with how many letter downloads since; ids and counts, READ ONLY transaction, no --apply.
   "fix238-standard-letters-readonly",
+  // FIX-262: counts year-end statements a run withdrew while the person was in the Trash; counts only, READ ONLY transaction, no --apply.
+  "fix262-withdrawn-in-trash-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
@@ -778,6 +786,7 @@ const EXEMPT = {
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",
   "raw-write-scan": "FRESH-5 item 2 — a pure SOURCE scan (client/src) for a non-GET fetch( outside api.js. No BASE, no DB, no network, no writes",
   "newest-main": "HOLD-1 — CI-side: a push run on main reads main's other runs through `gh` and cancels only itself, before it tests, when a newer waiting run contains its commit. `clear` (main-line.yml, after each merge) stops the versions still waiting between the oldest and the newest, never one that has begun its plan. No BASE, no DB, no app data",
+  "staging-moved": "MAIN-FIX-WALK-MOVED — ci.yml's staging-walk asks it before and after the walk whether staging has gone on to a newer version. One GET of staging's /health and one compare through `gh`; it writes walk.json (never a green), $GITHUB_OUTPUT and the step summary. No DB, no secret, no write to any API.",
   "hold": "HOLD-1 — CI-side: reads one PR's label and its runs through `gh`; when no-automerge comes off it runs that PR's own quick CI run again, whole. Never merges, labels or comments. No BASE, no DB, no app data",
   "held-green": "PIPE-2 — CI-side: reads one PR and its checks through `gh` and comments once on a green PR held by no-automerge with no reason written. Never merges or labels. No BASE, no DB, no app data",
   "room-left": "PIPE-2 — CI-side: reads the shards' perf-app log and writes the PR comment body to the path it is given when Home is within 3 KB of its limit. No BASE, no DB, no network, no app data",
