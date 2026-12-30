@@ -26,7 +26,7 @@ const { dayOffset } = require("./clock");
 const check = (cond, name, extra) => ok(name, cond, extra);
 const ORG = "org_rp6sched", ORG2 = "org_rp6sched2";
 const PW = "loadtest1234";
-const TABLES = ["report_schedule_unsubs", "report_schedule_sends", "report_schedules", "saved_report_sends", "saved_reports", "digest_sends", "notification_failures", "notification_sends", "opportunities", "board_pack_sends", "board_pack_schedules", "campaigns", "org_memberships", "deleted_records", "gifts", "donors", "users"];
+const TABLES = ["report_schedule_unsubs", "report_schedule_sends", "report_schedules", "saved_report_sends", "saved_reports", "digest_sends", "notification_failures", "notification_sends", "order_signatures", "opportunities", "board_pack_sends", "board_pack_schedules", "campaigns", "org_memberships", "deleted_records", "gifts", "donors", "users"];
 async function reset() {
   for (const o of [ORG, ORG2]) {
     for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
@@ -256,6 +256,17 @@ const counts = async () => {
       return { weekly, sched, digest, month, board, reply, replyTo };
     };
 
+    // Steward's own billing email: the contact on the signed order (blank there means the signer), and in the other
+    // organization a bookkeeper who never had an account.
+    const BOOKS = "books@ledger.example.org";
+    for (const [org, to] of [[ORG, E("first")], [ORG2, BOOKS]])
+      await q(`INSERT INTO order_signatures (id,org_id,start_link_id,order_number,order_version,snapshot,snapshot_sha256,terms_version,signer_name,signer_title,signer_email,billing_email,first_charge_at,created_by,created_by_name)
+        VALUES ($1,$2,$1,$1,1,'{}'::jsonb,'x','t','Zz signer','ED',$3,$3,NOW(),'system:test','test')`, ["os_" + org, org, to]);
+    const { billingRecipient } = require("../server/onboard/billingContact"), dbq = require("../db").query;
+    const billing = async () => [await billingRecipient(dbq, ORG), await billingRecipient(dbq, ORG2)];
+    const billBefore = await billing();
+    check(billBefore[0] === E("first") && billBefore[1] === BOOKS, "§8 control: Steward's billing email goes to the signer, and to an outside contact", billBefore);
+
     const before = await round();
     check(same(before.weekly.to, [E("staff"), E("stays")]), "§8 control: on the team, each owner gets their weekly report", before.weekly.to);
     check(same(before.sched.to, LIST), "§8 control: everybody on the list gets the scheduled report, an address from another team included", before.sched);
@@ -282,6 +293,10 @@ const counts = async () => {
     check(after.month.to.includes(E("stays")) && !gone.some(e => after.month.to.includes(e)), "§8 the monthly report: the team, and nobody else", after.month.to);
     check(same(after.board.to, [TREAS]), "§8 the board pack goes to the rest of its list", after.board);
     check(after.replyTo === E("next"), "§8 a donor's reply goes to the first admin on the team", after.replyTo);
+
+    const billAfter = await billing(), [order] = await q(`SELECT billing_email FROM order_signatures WHERE org_id=$1`, [ORG]);
+    check(billAfter[0] === E("next"), "§8 Steward's billing email goes to the first admin on the team", billAfter);
+    check(billAfter[1] === BOOKS && order.billing_email === E("first"), "§8 an outside contact still gets it, and the signed order is as it was signed", [billAfter, order]);
 
     for (const k of ["staff", "visits"]) {
       const r = await api("POST", "/report-schedules", boss, { target: "report:std:lybunt", frequency: "weekly", day: 2, hour: 8, recipients: `${TREAS}, ${E(k)}` });
