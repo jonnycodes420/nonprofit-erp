@@ -1065,7 +1065,8 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
   // click; the Tasks badge when an older read lands last; Room to give after a gift delete.
   {
     const F6 = require("./lib/fresh6Walk");
-    const { dayOffset } = require("./clock");
+    const { dayOffset, freshDay } = require("./clock");
+    const today = await freshDay(120000);
     const tagO = "o" + String(today).replace(/-/g, "").slice(-4);
     await person("f6ash", "Ash Tamberlane");
     await person("f6bex", "Bex Oyelaran");
@@ -1095,7 +1096,7 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
   // ── §P · FIX-90 item 1: AFTER ANY CHANGE THE SCREEN IS THE SCREEN A RELOAD SHOWS (tests/stale2-screens.part.js) ──
   {
     const lgP = (await api("POST", "/auth/login", null, { email: EMAIL, password: PASSWORD })).body;
-    await require("./stale2-screens.part")({ ok, api, q, browser, app: APP, org: ORG, tok, session: { token: lgP.token, user: lgP.user, org: lgP.org }, today });
+    await require("./stale2-screens.part")({ ok, api, q, browser, app: APP, org: ORG, tok, session: { token: lgP.token, user: lgP.user, org: lgP.org }, today: await require("./clock").freshDay(180000) });
   }
 
   await browser.close();

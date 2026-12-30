@@ -11,3 +11,7 @@ person saw an error and had to press again.
 Every place that puts several people into a household now takes them in id order first
 (`lockPeople`, `server/donors/donorSummary.js`): making one, changing one, bringing one back from the
 trash, and "yes" to a spouse found in a note. `race1-concurrency` section 3c holds the moment by hand.
+
+The separate review found the same jam when a household is deleted, and when two people are merged or a
+merge is undone. Those take the people in id order now too: `TRASH_WITH.households`, `lockPair` and
+`undoMergeIn`. Only the order of waiting changes. What is merged, kept or put back is as it was.

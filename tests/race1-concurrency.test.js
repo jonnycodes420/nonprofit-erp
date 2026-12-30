@@ -276,6 +276,25 @@ async function householdsTakeTurns(tok) {
     const cut = await held(() => api("PUT", `/households/${hh}`, tok, { memberIds: ids.slice(0, 3), primaryDonorId: ids[0] }));
     const left = (await q(`SELECT id FROM donors WHERE household_id=$1 ORDER BY id`, [hh])).map(r => r.id);
     ok("§3c and one person taken out of it at such a moment: both finish, three stay", cut.met && cut.rest === "took them" && cut.r.status === 200 && left.join() === ids.slice(0, 3).join(), { ...cut, r: cut.r.status, left });
+    const gone = await held(() => api("DELETE", `/households/${hh}`, tok));
+    ok("§3c and the household deleted at such a moment: both finish", gone.met && gone.rest === "took them" && gone.r.status === 200, { ...gone, r: gone.r.status });
+    // Merging two of them, and the Undo of it, take the pair in id order too: kept is the higher id, so kept first is the wrong order.
+    const two = [ids[0], ids[1]], pair = { keptId: ids[1], mergedId: ids[0] };
+    const db = require("../db");
+    const order = async (name, take) => {
+      const c = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+      await c.connect();
+      try {
+        const r = await held(async () => { await c.query("BEGIN"); try { await take(c); await c.query("ROLLBACK"); return { status: 200 }; } catch (e) { await c.query("ROLLBACK"); return { status: 500, why: e.message }; } });
+        ok(name, r.met && r.rest === "took them" && r.r.status === 200, { ...r, r: r.r });
+      } finally { await c.end(); }
+    };
+    await order("§3c two of them merged at such a moment: both finish", c => require("../server/dataHealth/mergeFromTrash").lockPair(db, c, { orgId: ORG, ...pair }));
+    const merge = await api("POST", "/data-health/merge", tok, pair);
+    const mergeId = merge.body && (merge.body.mergeId || merge.body.id);
+    ok("§3c the two are merged", merge.status < 300 && !!mergeId, { s: merge.status, b: merge.body, two });
+    const undo = await held(() => api("POST", `/data-health/merges/${mergeId}/undo`, tok, {}));
+    ok("§3c and the merge undone at such a moment: both finish", undo.met && undo.rest === "took them" && undo.r.status === 200, { ...undo, r: undo.r.status, b: undo.r.body });
   } finally { await other.end(); }
 }
 
