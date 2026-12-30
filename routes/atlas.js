@@ -1438,9 +1438,10 @@ app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const { lines, folded } = await GC.foldLines({ query, parse: j }, orgId, waitingRows.filter(r => !settled.has(r.id)), lines0);
   // FIX-77, FIX-118: the money notices, each kind read on its own (server/core/bell.js), in their place by time.
   const bell = await require("../server/core/bell").bellNotices(query, req.user);
-  const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...(bell.items.length ? [...bell.items, ...lines].sort((a, b) => new Date(b.at) - new Date(a.at)) : lines)];
-  res.json({ name: atlasName(), waiting: waitingRows.length - settled.size - folded + asking.length + mentioned.length,
-    ...require("../server/atlas/bellPanel").panel(items, bell),   // the lines as the panel draws them, and how many are new
+  const yes = await require("../server/core/bellWaiting").waitingLines(query, req);   // FIX-134: the emails that wait for an admin, first
+  const items = [...yes.lines, ...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...(bell.items.length ? [...bell.items, ...lines].sort((a, b) => new Date(b.at) - new Date(a.at)) : lines)];
+  res.json({ name: atlasName(), waiting: waitingRows.length - settled.size - folded + asking.length + mentioned.length + yes.lines.length,
+    ...require("../server/atlas/bellPanel").panel(items, { ...bell, failed: [...bell.failed, ...yes.failed] }),   // the lines as the panel draws them, and how many are new
     changes: await require("../server/shared/changeMarks").changeMarks(query, orgId) });
 }));
 // The notes on one page: what Atlas did there that nobody has seen yet, and anything still waiting there. Reading never marks them seen (a GET changes
