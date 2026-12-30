@@ -22,29 +22,11 @@ const stripe = require("./reads").quickReads(ctx.stripe);   // FIX-157: ten seco
 // closes it), checkout.session.completed.
 async function checkoutEvents(event, res) {
 
-    // PARITY-4 Part 2 · A CHECKOUT THAT EXPIRED UNPAID. The row was written
-    // when the session was made; this marks it. A session Steward made before
-    // rows existed is written now, from the metadata the form put on it. Only
-    // a gift: an auction payment, a ticket or a membership is not one.
+    // PARITY-4 Part 2 · A CHECKOUT THAT EXPIRED UNPAID (server/give/pageClosed.js, which says what it writes and when it doesn't).
     if (event.type === "checkout.session.expired") {
-      const session = event.data.object;
-      const md = session.metadata || {};
-      const email = String(md.donor_email || session.customer_email || session.customer_details?.email || "").trim();
+      const session = event.data.object, md = session.metadata || {};
       const orgRow = event.account ? await query("SELECT id FROM orgs WHERE stripe_account_id=?", [event.account]) : [];
-      const orgId = orgRow.length ? orgRow[0].id : null;
-      if (orgId && session.id && md.org_id === orgId) {
-        const marked = await run("UPDATE gift_starts SET expired_at=COALESCE(expired_at, NOW()) WHERE checkout_session_id=? AND org_id=?", [session.id, orgId]);
-        const isGift = !md.event_level_id && !md.membership_level_id && !md.auction_item_id && !md.auction_bid_id;
-        if (!marked.changes && isGift && email) {
-          const [first, ...rest] = String(md.donor_name || "").trim().split(/\s+/);
-          await run(`INSERT INTO gift_starts (id, org_id, checkout_session_id, giving_page_id, form_name, amount, frequency, email, first_name, last_name,
-                                              started_at, expired_at, created_by, created_by_name)
-                     VALUES (?,?,?,?,?,?,?,?,?,?,to_timestamp(?),NOW(),?,?)`,
-            [newId("gs"), orgId, session.id, md.giving_page_id || null, null,
-             session.amount_total != null ? session.amount_total / 100 : null, md.frequency || null, email,
-             first || null, rest.join(" ") || null, session.created || Math.floor(Date.now() / 1000), SYS_STRIPE.id, SYS_STRIPE.name]);
-        }
-      }
+      if (orgRow.length && session.id && md.org_id === orgRow[0].id) await DG.pageClosed(orgRow[0].id, session, SYS_STRIPE);
     }
     if (event.type === "payment_intent.payment_failed" || DG.closesDecline(event)) await DG.onEvent(event, { stripe });   // MONEY-3 item 1: a declined card leaves a record; a later success closes it. Sends nothing.
     if (event.type === "checkout.session.completed") {
