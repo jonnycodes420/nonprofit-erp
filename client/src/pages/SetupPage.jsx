@@ -294,7 +294,7 @@ function Invite({ inv, onSent }) {
     } catch (e) { setMsg(errorMessage(e, "That invitation was not sent.")); }
     setBusy(false);
   };
-  if (inv.status === "sent") return <div style={line}>Invitation sent to {inv.name}.</div>;
+  if (inv.status === "sent") return <div style={line}>{inv.sentence}</div>;
   return (
     <div style={{ ...line, display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }} data-testid={`setup-invite-${inv.id}`}>
       <span style={{ flex: "1 1 200px" }}>{inv.name}{inv.title ? `, ${inv.title}` : ""}</span>
