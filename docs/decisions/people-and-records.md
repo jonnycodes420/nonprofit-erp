@@ -298,6 +298,10 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   email fixes and change-of-address moves; each change is a POST a person pressed. "Not a duplicate" is a
   `data_health_dismissals` row by the two ids, so it survives every later import. A bounce mark clears only
   on a separate confirm. The old address is kept in `donor_address_history`. (CLEAN-1)
+- **Titles and suffixes that contradict are two people (FIX-294).** Mr. and Mrs., Sr. and Jr.: never a duplicate pair, whatever else they share. When only one
+  side has "Mrs." or a suffix, or a plain name sits beside both, the pair is at most medium and says why, so no single press merges it. One reading
+  (`shared/importShape/twoPeople.js`), asked through `server/dataHealth/writtenApart.js` by every list, bulk press and assistant answer. Work out who is apart
+  before looking at "Not a duplicate". A new way to merge without a person looking at both records must ask it too.
 - **A name or an email already on file is shown before a second record is made (HONEST-16).** `server/donors/personOnFile.js`
   asks (409 `person_on_file`) for + Add, Record a gift's + New person, To confirm's new person, Add a volunteer and a voice
   memo: Open them, or Add anyway (`confirmNew`). A form sends `askFirst`; an import keeps its own matching.
