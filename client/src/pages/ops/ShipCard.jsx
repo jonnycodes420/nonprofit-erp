@@ -17,8 +17,8 @@ const btn = (primary, disabled) => ({ minHeight: 40, padding: "8px 16px", border
   cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.45 : 1,
   background: primary ? EMERALD : WHITE, color: primary ? WHITE : INK, border: primary ? 0 : `1px solid ${INK}40` });
 const short = s => (s ? String(s).slice(0, 7) : "none");
-const walkWord = w => (!w || !w.state ? "not walked" : w.state === "success" ? "passed" : w.state === "pending" ? "walking" : "failed");
-const walkGood = w => (!w || !w.state || w.state === "pending" ? null : w.state === "success");
+const walkWord = w => (!w || !w.state ? "not walked" : w.state === "success" ? "passed" : w.state === "pending" ? "walking" : w.state === "error" ? "not walked" : "failed");
+const walkGood = w => (!w || !w.state || w.state === "pending" || w.state === "error" ? null : w.state === "success");
 const atlasWord = a => (!a || !a.state ? "not checked" : a.state === "success" ? "agree with the app" : a.state === "pending" ? "not judged yet" : a.state === "error" ? "not judged" : "wrong answer");   // ATLAS-28
 const atlasGood = a => (a && a.state === "success" ? true : a && a.state === "failure" ? false : null);
 const runWord = r => (!r ? "none yet" : r.status !== "completed" ? "running" : r.conclusion === "success" ? "live, smoke passed" : r.conclusion || "stopped");

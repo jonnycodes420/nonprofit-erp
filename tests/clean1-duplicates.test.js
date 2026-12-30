@@ -15,6 +15,8 @@
 //       own Data health run included), even when the import brings in a
 //       third record of the same person, which IS a new pair
 //   §4  merging across orgs is a 404 that writes nothing
+//   §5  FIX-294: one press never joins two people of one name whose titles or
+//       suffixes say they are two (tests/lib/fix294Checks.js, how it goes red there)
 //
 // HOW IT WOULD GO RED. Drop `org_id=?` from livePeople (§1 pairs across orgs);
 // drop the dismissed set from duplicatePairs, or key it by name instead of by
@@ -124,6 +126,9 @@ const waitFor = async (fn, ms = 8000) => { const t0 = testNow(); while (testNow(
   ok("and wrote nothing", JSON.stringify(before) === JSON.stringify(afterCross));
   const crossDismiss = await call(tx, "POST", "/data-health/pairs/dismiss", { a: `${X}_c`, b: `${Y}_c` });
   ok("so is marking a cross-org pair", crossDismiss.status === 404);
+
+  // §5 ─────────────────────────────────────────────────────────────────────
+  await require("./lib/fix294Checks")({ call, token });
 
   await closeDb();
   summary();

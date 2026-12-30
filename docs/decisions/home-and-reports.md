@@ -990,6 +990,10 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **A list of who gave closes to the period's total (FIX-211).** Somebody whose only row in the dates is a refund of an earlier gift gave
   nothing, so they are never listed, and the total never changes to match the list. The lines under the list (`closing`,
   `server/reports/topDonors.js`) say what is missing, each opens its people, and they add up to the Giving summary, on the screen and in every file.
+- **A contact never marks a gift's thank-you done; with the place taken it is the gift's one task (FIX-285).** `server/thanks/contactStep.js` is the one rule for a
+  meeting's note, a synced email and a gift that finds the person's step taken. A thank-you never holds a journey back: it gives up the place and goes on as a task. A step
+  names, asks about and thanks for the same gift (`server/thanks/stepGift.js`). What she put away ("No thank-you needed", a step handled outside Steward, a deleted task) never
+  comes back, and a monthly plan's own charge gets no task.
 - **Whose name gets printed (FIX-200).** `shared/numbers/givenByName.js` says who gave by name, `server/reports/printNames.js` how each home prints.
   Somebody whose every gift in the year was anonymous is never named, not even beside a spouse, and somebody who gave both ways is placed by the
   gifts given by name alone. Paper can't be taken back, so a doubtful name is asked about and stays out of the list, the copy and the file until a
