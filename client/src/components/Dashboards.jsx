@@ -108,7 +108,7 @@ export function Row({ r, first, indent }) {
                   borderTop: first ? "none" : "1px solid " + T.hair, paddingLeft: indent ? 14 : 0 }}>
       <span style={{ fontSize: 13.5, color: T.ink, fontWeight: r.group ? 700 : 400, minWidth: 0, overflowWrap: "anywhere" }}>
         {r.label}{r.definition ? <Def text={r.definition} /> : null}
-        {r.whenLabel ? <span style={{ color: T.ink3 }}> · due {r.whenLabel}</span> : null}
+        {r.whenLabel ? (r.passed ? <span data-testid="dash-row-passed">. Passed {r.whenLabel}.</span> : <span style={{ color: T.ink3 }}> · due {r.whenLabel}</span>) : null}
         {/* FIX-67 item 2: a designation's restriction, from the fund's own setting */}
         {r.note ? <span data-testid="dash-row-note" style={{ display: "block", fontSize: 12, color: T.ink3, fontWeight: 400 }}>{r.note}</span> : null}
       </span>
@@ -347,7 +347,7 @@ export function FundraisingBody({ get }) {
         <RowsCard m={get("goals")} empty="No active goals. A goal set in Fundraising shows here with its pace.">
           {(r, i) => <GoalRow key={i} r={r} first={i === 0} />}
         </RowsCard>
-        <RowsCard m={get("grantDeadlines")} empty="No grant deadlines in the next ninety days." />
+        <RowsCard m={get("grantDeadlines")} empty="No grant deadlines passed or coming in the next ninety days." />
       </div>
       {funnel && <div style={{ marginTop: 16 }}><RowsCard m={funnel} empty="Nobody is assigned to an officer yet." /></div>}
     </>

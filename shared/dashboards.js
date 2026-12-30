@@ -95,8 +95,8 @@ export const DASHBOARDS = [
       // nothing on them was paid.
       { key: "pledgedPaid", label: "Pledged and paid", kind: "money", optional: true,
         definition: "Payments received against pledges, whether or not the pledge is fully settled." },
-      { key: "grantDeadlines", rowsAre: "money", label: "Grant deadlines, next 90 days", kind: "breakdown",
-        definition: "Grants still being pursued whose deadline falls in the next ninety days. A grant already awarded or closed is not listed." },
+      { key: "grantDeadlines", rowsAre: "money", label: "Grant deadlines", kind: "breakdown",
+        definition: "Grants still being pursued whose deadline has passed or falls in the next ninety days. One already sent in is not listed as passed, and a grant awarded or closed is not listed at all." },
       // TEAM ONLY. A shop with one executive director does not have a funnel,
       // and showing them an empty one teaches them the product is not for them.
       { key: "pipelineFunnel", label: "Pipeline", kind: "breakdown", teamOnly: true,
@@ -182,6 +182,8 @@ export const ANSWER_FIGURES = {
       definition: "Unpaid pledge installments due by the last day of this fiscal year, overdue ones included." },
     { key: "pledgedOutstanding", label: "Pledged, over all years", kind: "money",
       definition: "The unpaid balance of open pledges, whenever it falls due. A pledge part-paid counts only the remainder." },
+    { key: "grantDeadlinePassedCount", label: "Grant deadlines that have passed", kind: "count",
+      definition: "Grants still being pursued, and not sent in yet, whose deadline passed in the last year. A grant already awarded or closed is not counted." },
     { key: "grantDeadlineCount", label: "Grant deadlines in the next ninety days", kind: "count",
       definition: "Grants still being pursued whose deadline falls in the next ninety days. A grant already awarded or closed is not counted." },
   ],
