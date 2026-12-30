@@ -13,6 +13,7 @@ const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // SCALE-2: org-wide figures are stored per org and served until something changes.
 const OS = require("../orgs/orgSummary");
+const RR = require("../auth/roleRules");   // FIX-253: who may see the pipeline
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
 
 const routers = {
@@ -49,7 +50,7 @@ let app = routers.r1;
 
 app.get("/dashboards/:key", requireAuth, wrap(async (req, res) => {
   const out = await computeDashboard(req.user.orgId, String(req.params.key),
-    { isTeam: orgPlanTier(await orgRow(req.user.orgId)) === "team" });
+    { isTeam: RR.hasMajorGifts(req.user) && orgPlanTier(await orgRow(req.user.orgId)) === "team" });   // FIX-253: isTeam draws the Pipeline tile alone
   if (!out) return res.status(404).json({ error: "Unknown dashboard" });
   res.json(out);
 }));
@@ -179,7 +180,7 @@ async function renderDashboardPdf(board, org) {
 app.get("/dashboards/:key/pdf", requireAuth, wrap(async (req, res) => {
   const org = await orgRow(req.user.orgId);
   const board = await computeDashboard(req.user.orgId, String(req.params.key),
-    { isTeam: orgPlanTier(org) === "team" });
+    { isTeam: RR.hasMajorGifts(req.user) && orgPlanTier(org) === "team" });
   if (!board) return res.status(404).json({ error: "Unknown dashboard" });
   const pdf = await renderDashboardPdf(board, org);
   res.setHeader("Content-Type", "application/pdf");
@@ -373,7 +374,7 @@ app.get("/dashboard/my-stats", requireAuth, wrap(async (req, res) => {
 // graceful: a Core org gets Tasks + a giving snapshot, no broken Team headers.
 // The Need-to-do LIST itself is the existing /dashboard/today queue (the client
 // already fetches it) — this endpoint returns the four headers' summary data.
-app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home"), wrap(async (req, res) => {
+app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home", { vary: req => (RR.hasMajorGifts(req.user) ? "mg" : "") }), wrap(async (req, res) => {
   const { orgId, userId } = req.user;
   const scope = req.query.scope === "all" ? "all" : "mine";
   // THE ORG'S CIVIL DATE, NOT THE UTC DAY. These four counts are Home's Today
@@ -391,7 +392,8 @@ app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home"), wrap(async 
   // queries only join the batch on team tier (results unchanged).
   const taskScope = scope === "mine" ? "AND assigned_to=?" : "";
   const mMine = tier === "team" ? portfolioMembership({ orgId, userId, scope: "mine", alias: "" }) : null;
-  const mScope = tier === "team" ? portfolioMembership({ orgId, userId, scope, alias: "" }) : null;
+  const seesPipeline = tier === "team" && RR.hasMajorGifts(req.user);
+  const mScope = seesPipeline ? portfolioMembership({ orgId, userId, scope, alias: "" }) : null;
   const owner = scope === "mine" ? "assigned_to = ?" : "assigned_to IS NOT NULL";
   const oppParams = scope === "mine" ? [orgId, orgId, userId] : [orgId, orgId];
   const nullQ = Promise.resolve(null);
@@ -447,9 +449,10 @@ app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home"), wrap(async 
   // summary. total/value are computed over the whole portfolio so they equal the
   // Portfolio card and the board exactly; the per-stage rows are the display
   // breakdown. The open-ask forecast is scoped to the SAME portfolio donors the
-  // board sums, so Home's forecast and the board's asks agree. Null on Core.
+  // board sums, so Home's forecast and the board's asks agree. Null on Core,
+  // and for somebody without the Major gifts tick, as the board itself is.
   let pipeline = null;
-  if (tier === "team") {
+  if (seesPipeline) {
     const byStage = Object.fromEntries(stageRows.map(r => [r.stage, r]));
     const stages = ALL_PIPELINE_STAGES.map(s => ({
       stage: s,

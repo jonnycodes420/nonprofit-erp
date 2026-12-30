@@ -2577,7 +2577,7 @@
    "link": "/help/major-gifts",
    "route": "/app/majorgifts",
    "screen": "majorgifts",
-   "text": "Major Gifts is one page with six tabs: Top 100, Portfolios, Pipeline, Plans, At a glance and Proposals. When your organization has the Top 100 on, it is the first tab and the page opens on it; otherwise the page opens on Pipeline. When Major Gifts is on the sidebar (under Raise, after Fundraising), Fundraising has no Major gifts tab. When it is not, Fundraising's Major gifts tab is this same page. Admins see it, and so does anyone with the major gifts permission. An admin chooses which tabs show in Settings, Major gifts. A proposal is one ask to one person: what it's for, how much, and when you expect an answer. Each proposal moves through six stages: Identified, Cultivating, Asked, Committed, Declined and Stewarding."
+   "text": "Major Gifts is one page with six tabs: Top 100, Portfolios, Pipeline, Plans, At a glance and Proposals. When your organization has the Top 100 on, it is the first tab and the page opens on it; otherwise the page opens on Pipeline. When Major Gifts is on the sidebar (under Raise, after Fundraising), Fundraising has no Major gifts tab. When it is not, Fundraising's Major gifts tab is this same page. Admins see it, and so does anyone with the major gifts permission. The Solicitations report opens for the same people. An admin chooses which tabs show in Settings, Major gifts. A proposal is one ask to one person: what it's for, how much, and when you expect an answer. Each proposal moves through six stages: Identified, Cultivating, Asked, Committed, Declined and Stewarding."
   },
   {
    "id": "helpdoc:major-gifts:2",

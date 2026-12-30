@@ -19,6 +19,7 @@ import { useTop100On } from "../../lib/top100On";   // POLISH-12
 import { touchesFromTemplate, touchKind } from "../../../../shared/careShape.js";
 import { TOUCH_KINDS } from "../../../../shared/touchKinds.js";
 import { InlineCell } from "./InlineCell";   // TOUCH-1: the same click-to-edit cells as the Top 100
+import { OwnerSees } from "../inputs/OwnerSees";   // FIX-253
 import { LogConversationModal } from "../LogConversation";
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
@@ -204,12 +205,13 @@ export function CarePlanPanel({ donorId, isReadOnly, onChanged, onNavigate, comp
               </select></label>
             <label><span style={lbl}>Day</span><DateInput style={{ ...inp, width: 130 }} value={touch.due} onChange={e => setTouch(t => ({ ...t, due: e.target.value }))} /></label>
             <label><span style={lbl}>Owner</span>
-              <select style={inp} value={touch.ownerId} onChange={e => setTouch(t => ({ ...t, ownerId: e.target.value }))}>
+              <select data-testid="care-touch-owner" style={inp} value={touch.ownerId} onChange={e => setTouch(t => ({ ...t, ownerId: e.target.value }))}>
                 <option value="">{d.owner ? `${d.owner.name} (owner)` : "Me"}</option>
                 {(d.owners || []).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
               </select></label>
             <button data-testid="care-add-touch" onClick={addTouch} style={btn}>Add touch</button>
           </div>
+          <OwnerSees ownerId={touch.ownerId} about={{ donorId }} style={{ fontSize: 12.5 }} />
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             <select data-testid="care-template" style={inp} value={tplId} onChange={e => setTplId(e.target.value)}>
               {(d.templates || []).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}

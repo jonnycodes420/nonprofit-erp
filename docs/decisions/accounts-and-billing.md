@@ -19,6 +19,12 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   stage change stay with staff. **Tasks' Everyone stays for staff** (this file was silent; the Team table now says
   "everyone's tasks"). Atlas refuses, in one sentence, a question about a page the asker can't open.
   `tests/access4-roles.test.js` walks the live router against the suite's own copy of these rules.
+  **FIX-253.** The tick covers the same work wherever it is shown. A figure that reads `opportunities`, `portfolio_members`
+  or `planned_gifts` declares `majorGifts` (`server/figures/majorGiftsRule.js`): true, a function of what was asked, or the
+  reason it is open. A Top 100 place is said only to them. The Solicitations report, and any built report about proposals,
+  is theirs on the page, in a file, on a dashboard and on a schedule (`server/reports/asksReport.js`). A kept answer that
+  turns on a permission is kept under it (`vary`, `server/orgs/orgSummary.js`). A way to give a task to a colleague says
+  when they won't see it (`server/auth/ownerSees.js`): it warns, and never stops the save.
 - **ACCESS-2 (2026-11-10). A portfolio user sees their people and nobody else, decided in one door.** "Sees: Everyone /
   Only people assigned to them" is `users.sees` (home org) or `org_memberships.sees` (a further org); admins always see
   everyone. `requireAuth` runs `server/auth/portfolio.js` `gate` for a portfolio user after the route matched: every
