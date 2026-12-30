@@ -176,7 +176,7 @@ module.exports = async function tabs({ ok, api, q, browser, app, org, only = nul
       ok("§11c after an idle sign-out a draft waits for the person who typed it, and for nobody else", mine.length === 1 && mine[0].includes(p.id) && theirs.length === 0, { mine, theirs });
       await ctx.close(); await q(`DELETE FROM donors WHERE org_id=$1 AND name LIKE 'Zaxby%'`, [org]);
     },
-    async slept() {
+    async refused() {
       const p = await person("sleeper", "staff", null), other = await person("waker", "admin", null), b = await open(p.email, "/app/tasks");
       await keepIn(b.one, await signIn(other.email));
       const quiet = await says(b.one), tried = await send(b.one, "/tasks", "POST", { title: "Zaxby Never" });
@@ -220,5 +220,5 @@ module.exports = async function tabs({ ok, api, q, browser, app, org, only = nul
   };
   // Name changes are read back from the one organization, so those run in turn; the rest have nothing in common.
   const run = async names => { for (const k of names) if (!only || only.includes(k)) await legs[k]().catch(async e => { ok(`§11c ${k} ran to its end`, false, String(e.message).slice(0, 300)); await q(`UPDATE orgs SET name=$2 WHERE id=$1`, [org, NAME]); }); };
-  await Promise.all([run(["name", "role", "back", "moved"]), run(["mark", "draft", "another", "both"]), run(["person", "slept", "invited"])]);
+  await Promise.all([run(["name", "role", "back", "moved"]), run(["mark", "draft", "another", "both"]), run(["person", "refused", "invited"])]);
 };

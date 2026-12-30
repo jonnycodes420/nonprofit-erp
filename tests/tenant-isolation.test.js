@@ -273,15 +273,20 @@ async function volunteerAddresses(tokenA, tokenB) {
   // Only server/admin/sales/ and its DDL name a sales_ table: no org route, export, seed or tenant query does.
   const fs = require("fs"), path = require("path");
   const ROOT = path.join(__dirname, "..");
-  const readers = [];
+  const readers = [], askers = [];
   const walk = dir => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) { if (!["node_modules", "client", "tests", "docs", ".git", "dist", ".generated"].includes(e.name)) walk(p); }
     else if (/\.js$/.test(e.name) && /\bsales_(orgs|contacts|deals|links|activities|activity_links|pipelines|stages|stage_history|views|merges|imports|settings|properties|mailboxes|emails|email_links|partners|partner_terms|deal_partners|payouts|lists|list_members|cadences|cadence_enrollments|referral_links|quotes|customer_proof|nurture|auto_moves)\b/.test(fs.readFileSync(p, "utf8"))) readers.push(path.relative(ROOT, p));
+    if (e.isFile() && /\.js$/.test(e.name)) { const src = fs.readFileSync(p, "utf8"); if (/\bsignInNow\b/.test(src) && /\bkind\b[^\n]{0,80}["'`]sales["'`]/.test(src)) askers.push(path.relative(ROOT, p)); }
   } };
   walk(ROOT);
-  const allowed = f => f.startsWith("server/admin/sales/") || f === "server/db/ddl/sales1.js" || f === "server/db/ddl/sales1b.js" || f === "server/db/ddl/sales2.js" || f === "server/db/ddl/sales2b.js" || f === "server/db/ddl/sales3.js" || f === "server/db/ddl/sales3b.js" || f === "server/db/ddl/sales4.js" || f === "server/db/ddl/onboard4.js" || f === "server/db/ddl/order2.js" || f === "scripts/ops/staging-seed.js" || f.startsWith("scripts/ops/sales");
+  const allowed = f => f.startsWith("server/admin/sales/") || f === "server/db/ddl/sales1.js" || f === "server/db/ddl/sales1b.js" || f === "server/db/ddl/sales2.js" || f === "server/db/ddl/sales2b.js" || f === "server/db/ddl/sales3.js" || f === "server/db/ddl/sales3b.js" || f === "server/db/ddl/sales4.js" || f === "server/db/ddl/onboard4.js" || f === "server/db/ddl/order2.js" || f === "scripts/ops/staging-seed.js" || f.startsWith("scripts/ops/sales")
+    || f === "server/shared/renewSignIn.js" || f === "server/db/changes/2026-12-30-fix317.js";   // FIX-317: every sign-in renews in one file, and that build's two columns
   ok("SALES-1: only the /ops sales routes, their DDL and the staging seed name a sales_ table", readers.every(allowed), readers.filter(f => !allowed(f)));
+  // FIX-317: renewSignIn.js reads a sales mailbox only for a caller that asks for kind "sales", and only /ops sales asks.
+  const salesAsk = askers.filter(f => f !== "server/shared/renewSignIn.js");
+  ok("SALES-1: only server/admin/sales/ asks for a sales mailbox's sign-in", salesAsk.length > 0 && salesAsk.every(f => f.startsWith("server/admin/sales/")), salesAsk);
   await q(`INSERT INTO sales_orgs (id,name,domain,created_by,created_by_name) VALUES ('sor_iso_sentinel','Sentinel Sales Prospect','sentinel-iso.example.org','system:test','test') ON CONFLICT (id) DO NOTHING`);
   for (const p of ["/ops/sales/list/org", "/ops/sales/search?q=Sentinel", "/ops/sales/export/org", "/ops/sales/rec/org/sor_iso_sentinel", "/ops/sales/plans", "/ops/sales/deals/sde_iso_none/quotes", "/ops/sales/customers", "/ops/sales/health"]) {   // SALES-3: the quote routes too
     const r = await api("GET", p, tokenA);
