@@ -17,6 +17,8 @@ const SOURCES = {
   "volunteer-hours": (donor, span = "lifetime") => ({ key: "volunteer-hours", params: { ...(span === "lifetime" ? LIFETIME : { from: span.from, to: span.to }), donor } }),
   // What `donor` gives through `through` (an organization, a trust, a DAF): the same figure from either side.
   "gives-through": (donor, through) => ({ key: "gives-through", params: { donor, through } }),
+  // Gifts waiting to go to QuickBooks, dated on or after `since`: the Pending list, and the line that says a send stopped.
+  "qbo-pending": since => ({ key: "qbo-pending", params: { since } }),
 };
 
-module.exports = { SOURCES, gifts: SOURCES.gifts, volunteerHours: SOURCES["volunteer-hours"], givesThrough: SOURCES["gives-through"], LIFETIME };
+module.exports = { SOURCES, gifts: SOURCES.gifts, volunteerHours: SOURCES["volunteer-hours"], givesThrough: SOURCES["gives-through"], qboPending: SOURCES["qbo-pending"], LIFETIME };

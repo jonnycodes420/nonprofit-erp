@@ -23,9 +23,10 @@ const { formatCents } = require("../money/cents");
 const crypto = require("crypto");
 const FIG = require("./entryFigure");
 const QS = () => require("./qboSync");
-const VENDOR = "quickbooks", STALE = "10 minutes";
+const TRY = () => require("./tries"), OUT = require("./outage");   // FIX-296
+const VENDOR = "quickbooks";
 
-const OPEN = e => `(${e}.id IS NULL OR ${e}.status = 'failed' OR (${e}.status = 'sending' AND ${e}.updated_at < NOW() - INTERVAL '${STALE}'))`;
+const OPEN = e => `(${e}.id IS NULL OR ${TRY().IDLE_SQL(e)})`;
 const json = v => (typeof v === "string" ? JSON.parse(v) : v);
 
 // The refunds of these gifts, whatever became of them: gift id → [{ key, cents, day }].
@@ -42,7 +43,7 @@ async function refundsWaiting(orgId, realmId, since) {
   const rows = await query(
     `SELECT x.*, s.sent_lines, s.account_id, s.class_id, s.amount_cents, s.customer_id, s.txn_type AS gift_txn, s.qbo_id AS gift_qbo_id, s.deposit_account_id,
             x.stripe_payment_id AS pi, bc.customer_name AS name,
-            e.status AS sync_status, e.error AS sync_error, e.updated_at AS sync_updated_at
+            e.status AS sync_status, e.error AS sync_error, e.ask_customer, e.trouble_since, e.updated_at AS sync_updated_at
        FROM (${REFUNDS_SQL}) x
        JOIN gift_bookkeeping_syncs s ON s.org_id = ? AND s.gift_id = x.gift_id AND s.vendor = '${VENDOR}' AND s.realm_id = ? AND s.status = 'synced'
        LEFT JOIN LATERAL (SELECT customer_name FROM bookkeeping_customers b WHERE b.org_id = s.org_id AND b.vendor = s.vendor AND b.realm_id = s.realm_id AND b.customer_id = s.customer_id LIMIT 1) bc ON true
@@ -55,7 +56,7 @@ async function refundsWaiting(orgId, realmId, since) {
     [orgId, VENDOR, realmId, rows.map(r => r.gift_id)])) addTo(gone, e.gift_id, json(e.sent_lines) || []);
   return rows.map(r => {
     const base = { id: `refund:${r.key}`, key: r.key, giftId: r.gift_id, rowId: r.row_id, cents: whole(r.cents), day: r.day, pi: r.pi || null, name: r.name || "a donor",
-      customerId: r.customer_id, giftTxn: r.gift_txn, depositAccountId: r.deposit_account_id || null, syncStatus: r.sync_status, syncError: r.sync_error, syncUpdatedAt: r.sync_updated_at };
+      customerId: r.customer_id, giftTxn: r.gift_txn, depositAccountId: r.deposit_account_id || null, syncStatus: r.sync_status, syncError: r.sync_error, ask: r.ask_customer, known: !!r.trouble_since, syncUpdatedAt: r.sync_updated_at };
     const lines = mirror(sentLinesOf(r), gone.get(r.gift_id) || [], base.cents);
     if (!lines) return { ...base, lines: [], problem: `Steward sent ${formatCents(whole(r.amount_cents))} for this gift, and this refund is more than what is left of it there. Enter it in QuickBooks by hand, then press Skip.` };
     addTo(gone, r.gift_id, lines);   // a second refund of the same gift in this list starts from what this one leaves
@@ -81,7 +82,7 @@ function mirror(sent, back, cents) {
 const SALE_CENTS = "(p.total_cents - p.gift_cents)";
 async function salesWaiting(orgId, realmId, since, map) {
   const rows = await query(
-    `SELECT p.id, p.occurred_on, p.person_id, p.event_id, COALESCE(p.buyer_name, d.name) AS name, d.email, ${SALE_CENTS} AS cents, e.status AS sync_status, e.error AS sync_error, e.updated_at AS sync_updated_at
+    `SELECT p.id, p.occurred_on, p.person_id, p.event_id, COALESCE(p.buyer_name, d.name) AS name, d.email, ${SALE_CENTS} AS cents, e.status AS sync_status, e.error AS sync_error, e.ask_customer, e.trouble_since, e.updated_at AS sync_updated_at
        FROM pos_sales p ${BG.toLivePerson("d", "p.person_id", "p.org_id")}
        LEFT JOIN bookkeeping_entries e ON e.org_id = p.org_id AND e.vendor = '${VENDOR}' AND e.realm_id = ? AND e.kind = 'sale' AND e.source_key = p.id
       WHERE p.org_id = ? AND ${SALE_CENTS} > 0 AND LEFT(p.occurred_on, 10) >= ? AND ${OPEN("e")} ORDER BY p.occurred_on, p.id`, [realmId, orgId, since]);
@@ -93,7 +94,7 @@ async function salesWaiting(orgId, realmId, since, map) {
   return { count: rows.length, cents, sentence: null, rows: rows.map(r => ({ id: `sale:${r.id}`, key: r.id, cents: whole(r.cents), day: String(r.occurred_on).slice(0, 10), name: r.name || "Register sale",
     person: r.name && r.person_id ? { donor_id: r.person_id, donor_name: r.name, donor_email: r.email } : { donor_id: "register", donor_name: "Register sales", donor_email: null },
     lines: [{ accountId: acct.accountId, accountName: acct.accountName, classId: acct.classId, className: acct.className, locationId: acct.locationId, cents: whole(r.cents), revenue: true }],
-    syncStatus: r.sync_status, syncError: r.sync_error, syncUpdatedAt: r.sync_updated_at })) };
+    syncStatus: r.sync_status, syncError: r.sync_error, ask: r.ask_customer, known: !!r.trouble_since, syncUpdatedAt: r.sync_updated_at })) };
 }
 
 // ── GONE IN STEWARD, STILL IN QUICKBOOKS ──────────────────────────────────
@@ -127,49 +128,47 @@ async function voidDone(orgId, realmId, ids, who) {
 // ── SENDING ONE ───────────────────────────────────────────────────────────
 const kindOf = x => (x.id.startsWith("refund:") ? "refund" : "sale");
 async function claimEntry(ctx, x, txnType) {
-  const [prior] = await query(`SELECT request_id, error_code FROM bookkeeping_entries WHERE org_id=? AND vendor=? AND realm_id=? AND kind=? AND source_key=?`, [ctx.orgId, VENDOR, ctx.realmId, kindOf(x), x.key]);
+  const [prior] = await query(`SELECT status, request_id, error, error_code, updated_at FROM bookkeeping_entries WHERE org_id=? AND vendor=? AND realm_id=? AND kind=? AND source_key=?`, [ctx.orgId, VENDOR, ctx.realmId, kindOf(x), x.key]);
   const got = await query(
-    `INSERT INTO bookkeeping_entries AS e (id,org_id,vendor,realm_id,kind,source_key,gift_id,status,txn_type,amount_cents,sent_lines,created_by,created_by_name)
-     VALUES (?,?,?,?,?,?,?,'sending',?,?,?::jsonb,?,?)
-     ON CONFLICT (org_id, vendor, realm_id, kind, source_key) DO UPDATE SET status='sending', attempts=e.attempts + 1, txn_type=EXCLUDED.txn_type,
+    `INSERT INTO bookkeeping_entries AS e (id,org_id,vendor,realm_id,kind,source_key,gift_id,status,send_step,txn_type,amount_cents,sent_lines,created_by,created_by_name)
+     VALUES (?,?,?,?,?,?,?,'sending','claimed',?,?,?::jsonb,?,?)
+     ON CONFLICT (org_id, vendor, realm_id, kind, source_key) DO UPDATE SET status='sending', send_step='claimed', sent_body=NULL, tried_at=NULL, attempts=e.attempts + 1, txn_type=EXCLUDED.txn_type,
             amount_cents=EXCLUDED.amount_cents, sent_lines=EXCLUDED.sent_lines, updated_at=NOW()
-      WHERE ${OPEN("e")} RETURNING id`,
+      WHERE ${TRY().FREE_SQL("e")} RETURNING id, attempts, (xmax = 0) AS fresh`,
     [newId("bke"), ctx.orgId, VENDOR, ctx.realmId, kindOf(x), x.key, x.giftId || null, txnType, x.cents, JSON.stringify(x.lines), ctx.who.id, ctx.who.name]);
-  if (!got.length) return null;
-  return { keepRid: prior && prior.error_code === "outcome_unknown" && prior.request_id ? prior.request_id : null };
-}
-async function settle(ctx, x, { ok, qboId = null, rid = null, customerId = null, error = null, code = null }) {
-  await run(`UPDATE bookkeeping_entries SET status=?, qbo_id=?, request_id=COALESCE(?, request_id), customer_id=COALESCE(?, customer_id), error=?, error_code=?, synced_at=CASE WHEN ? THEN NOW() END, updated_at=NOW()
-              WHERE org_id=? AND vendor=? AND realm_id=? AND kind=? AND source_key=?`,
-    [ok ? "synced" : "failed", qboId, rid, customerId, error ? String(error).slice(0, 400) : null, code, ok, ctx.orgId, VENDOR, ctx.realmId, kindOf(x), x.key]);
+  return got.length ? { table: "entry", id: got[0].id, attempts: got[0].attempts, prior: got[0].fresh ? null : prior || { status: "sending" }, customerId: null } : null;
 }
 function buildEntry(x, { customerId, itemIds, depositAccountId }) {
   const dollars = c => Math.round(whole(c)) / 100, refund = kindOf(x) === "refund", loc = require("./giftParts").locationOf(x.lines);
   return { TxnDate: x.day, CustomerRef: { value: String(customerId) }, DepositToAccountRef: { value: String(depositAccountId) }, ...(loc ? { DepartmentRef: { value: String(loc) } } : {}),
     PrivateNote: refund ? `Refund to ${QS().safeName(x.name, 200)} via Steward` : "Sale at the register via Steward",
-    DocNumber: String(refund ? x.key.replace(/^\w+:/, "") : x.key).slice(0, 21),
+    DocNumber: QS().docNumber(x.key),
     Line: x.lines.map((l, i) => ({ l, item: itemIds[i] })).filter(y => y.l.cents > 0).map(({ l, item }) => ({ Amount: dollars(l.cents), DetailType: "SalesItemLineDetail",
       Description: refund ? "Refund" : "Sale at the register", SalesItemLineDetail: { ItemRef: { value: String(item) }, Qty: 1, UnitPrice: dollars(l.cents), ...(l.classId ? { ClassRef: { value: String(l.classId) } } : {}) } })) };
 }
-// One RefundReceipt or one SalesReceipt, once. `h` is what qboSync lends: itemFor, customerFor, codeOf.
+// One RefundReceipt or one SalesReceipt, once. `h` is what qboSync lends: itemFor, codeOf, markAsk. Null when it never left
+// because QuickBooks stopped the run (FIX-296, outage.js).
 async function sendEntry(ctx, x, h) {
   const refund = kindOf(x) === "refund", txn = refund ? "RefundReceipt" : "SalesReceipt", bad = (sentence, status = "failed") => ({ giftId: x.id, status, sentence, cents: 0 });
   if (x.problem) return bad(x.problem, "needs_mapping");
   const claimed = await claimEntry(ctx, x, txn);
   if (!claimed) return bad("Already sent to QuickBooks, or being sent right now. Steward did not send it again.", "already");
-  const fail = async (res, rid) => { const s = QS().plainError(res, { date: x.day, accountName: x.lines[0].accountName }); await settle(ctx, x, { ok: false, rid, error: s, code: h.codeOf(res) }); return bad(s); };
-  const cust = refund && x.customerId ? { ok: true, id: x.customerId } : await h.customerFor(ctx, x.person || { donor_id: "register", donor_name: "Register sales" });
-  if (!cust.ok) return fail(cust, null);
+  const words = { date: x.day, accountName: x.lines[0].accountName }, tryKey = `${x.key}:${claimed.attempts}`;
+  const before = async res => {
+    if (OUT.stopOf(res)) return await TRY().before(ctx, [claimed], res, x.known) ? null : { ...bad(TRY().SET_ASIDE), trouble: true };
+    ctx.trouble = null;
+    if (res.ask) { await h.markAsk([claimed], res); return bad(res.sentence, "asks"); }
+    const s = QS().plainError(res, words); await TRY().refused([claimed], s, h.codeOf(res)); return bad(s);
+  };
+  const cust = refund && x.customerId ? { ok: true, id: x.customerId } : await require("./customers").customerFor(ctx, x.person || { donor_id: "register", donor_name: "Register sales" }, tryKey);
+  if (!cust.ok) return before(cust);
   const itemIds = [];
-  for (const l of x.lines) { const it = await h.itemFor(ctx, l); if (!it.ok) return fail(it, null); itemIds.push(it.id); }
+  for (const l of x.lines) { const it = await h.itemFor(ctx, l, tryKey); if (!it.ok) return before(it); itemIds.push(it.id); }
   const body = buildEntry(x, { customerId: cust.id, itemIds, depositAccountId: x.depositAccountId || ctx.map.depositAccount.id });
-  const rid = claimed.keepRid || QS().requestId(ctx.orgId, ctx.realmId, refund ? "rr" : "ps", x.key, body);
-  const r = await QS().qboCall(ctx, "POST", txn.toLowerCase(), { body, params: { requestid: rid } });
-  if (!r.ok) return fail(r, rid);
-  const made = r.body[txn] || {};
-  if (!made.Id) return fail({ kind: "server", status: 502 }, rid);
-  await settle(ctx, x, { ok: true, qboId: String(made.Id), rid, customerId: cust.id });
-  return { giftId: x.id, status: "synced", qboId: String(made.Id), link: QS().txnLink(txn, made.Id), cents: refund ? -x.cents : x.cents,
+  const out = await TRY().sendNew(ctx, { txn, rid: QS().requestId(ctx.orgId, ctx.realmId, refund ? "rr" : "ps", tryKey, body), body, claims: [{ ...claimed, customerId: cust.id }], words, known: x.known });
+  if (out.state === "notsent") return null;
+  if (out.state !== "synced") return { ...bad(out.sentence), trouble: out.trouble };
+  return { giftId: x.id, status: "synced", qboId: out.id, link: QS().txnLink(txn, out.id), cents: refund ? -x.cents : x.cents,
     sentence: refund ? `Sent to QuickBooks as a refund receipt for ${formatCents(x.cents)}.` : "Sent to QuickBooks as a sales receipt for the sale." };
 }
 
@@ -182,10 +181,10 @@ async function skipEntries(orgId, realmId, ids, who, map, since, restore) {
   let n = 0;
   for (const x of [...await refundsWaiting(orgId, realmId, since), ...(await salesWaiting(orgId, realmId, since, map)).rows].filter(y => ids.includes(y.id))) {
     n += (await query(`INSERT INTO bookkeeping_entries AS e (id,org_id,vendor,realm_id,kind,source_key,gift_id,status,amount_cents,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,'skipped',?,?,?)
-        ON CONFLICT (org_id, vendor, realm_id, kind, source_key) DO UPDATE SET status='skipped', error=NULL, error_code=NULL, updated_at=NOW() WHERE e.status='failed' RETURNING id`,
+        ON CONFLICT (org_id, vendor, realm_id, kind, source_key) DO UPDATE SET status='skipped', error=NULL, error_code=NULL, updated_at=NOW() WHERE e.status='failed' AND NOT ${TRY().OPEN_SQL("e")} RETURNING id`,
       [newId("bke"), orgId, VENDOR, realmId, kindOf(x), x.key, x.giftId || null, x.cents, who.id, who.name])).length;
   }
   return n;
 }
 
-module.exports = { REFUND_KEYS_SQL, refundsOf, refundsWaiting, salesWaiting, voids, voidDone, claimEntry, settle, sendEntry, sigOf, skipEntries, mirror, putBack };
+module.exports = { REFUND_KEYS_SQL, refundsOf, refundsWaiting, salesWaiting, voids, voidDone, claimEntry, sendEntry, sigOf, skipEntries, mirror, putBack };
