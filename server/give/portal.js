@@ -15,6 +15,9 @@ const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../mone
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
 
+// The same words for every address, so they never say who is on file.
+const DEMO_LINK_SENTENCE = "Nothing was sent: this is the demonstration organization. In a real organization, a sign-in link would go to that address if it is on file.";
+
 const routers = {
   r1: express.Router(),
 };
@@ -269,12 +272,16 @@ app.post("/portal/:orgSlug/request-link", portalLinkIpLimiter, portalLinkEmailLi
   const email = String(req.body?.email || "").trim().toLowerCase();
   // P-2 — identical response AND timing for known and unknown emails: respond
   // first, do the lookup + send asynchronously.
-  res.json({ received: true, message: "If we have this address on file, a sign-in link is on its way." });
+  // FIX-252: a demonstration organization sends no link and says so. Asked here because this mail carries no org, so a real
+  // donor's link goes whatever the org's switches say and the one gate can't see whose it is. No link is made either.
+  const nothingSent = require("../core/demoMail").demoHolds(org, "magic_link", email);
+  res.json(nothingSent ? { received: true, demo: true, message: DEMO_LINK_SENTENCE }
+    : { received: true, message: "If we have this address on file, a sign-in link is on its way." });
   if (!email || email.length > 320 || !email.includes("@")) return;
   (async () => {
     const donors = await portalDonorsFor(org.id, email);
     await portalAudit(org.id, donors[0]?.id || null, email, "link_requested", req, { matched: donors.length > 0 });
-    if (!donors.length) return;
+    if (!donors.length || nothingSent) return;
     // Re-request invalidates any live prior link (P-1).
     await run(
       `UPDATE portal_magic_links SET superseded_at = NOW()
