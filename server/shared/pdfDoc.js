@@ -14,6 +14,7 @@ const PDFKit = require("pdfkit"), fontkit = require("fontkit"), fs = require("fs
 const DIR = path.join(__dirname, "..", "assets", "fonts");
 const CJK = "WenQuanYiMicroHei";
 const NOT_PRINTED = "[can't be printed]";
+const REPEATED = /\[can't be printed\](?:[^\S\n]+\[can't be printed\])+/g;   // two such words in a row say it once
 const SCRIPTS = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Armenian}\p{Script=Georgian}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\p{Script=Common}\p{Script=Inherited}]/u;
 const LETTER = /[\p{L}\p{M}\p{N}]/u;
 // Written for a screen (color, joining, direction): nothing to print, and letters on either side are not hurt by its going.
@@ -100,8 +101,7 @@ class PdfDoc extends PDFKit {
       return out;
     });
     let out = words.join("");
-    const twice = NOT_PRINTED.replace(/[[\]]/g, "\\$&");
-    out = out.replace(new RegExp(`${twice}(?:[^\\S\\n]+${twice})+`, "g"), NOT_PRINTED);
+    out = out.replace(REPEATED, NOT_PRINTED);
     return gone ? out.replace(/(\S) {2,}(?=\S)/g, "$1 ").replace(/^ +(?=\S)/, "") : out;   // an emoji leaves no gap behind
   }
   // A line in pieces, each with the type that holds it: null is the document's own.
