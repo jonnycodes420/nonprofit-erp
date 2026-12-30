@@ -95,7 +95,7 @@ async function openSourceReader(orgId, source, { adapter = null, fetchImpl = und
   // bag. A pasted personal token has no expiry and is used as it is.
   if (source.provider === "square" && source.token_expires_at && credentials.refreshToken) {
     const tok = await require("../../routes/finance").accessTokenFor(orgId, source, "square");
-    if (!tok.ok) throw Object.assign(new Error(tok.body.sentence), { status: 401, step: "auth" });
+    if (!tok.ok) throw Object.assign(new Error(tok.body.sentence), tok.outage ? { status: tok.slow ? 429 : 503, code: tok.slow ? "rate" : "unreachable" } : { status: 401, step: "auth" });   // FIX-296: Square not answering isn't Square refusing
     credentials = { ...credentials, accessToken: tok.accessToken };
   }
   // FIX-204: whoever reads through here (a check, its preview, its refunds) reads in the organization's own days.

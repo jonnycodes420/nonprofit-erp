@@ -33,6 +33,7 @@
 const http = require("http");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const numbers = require("./lib/pretendQuickBooks").requests();
 
 const ORG = "org_f20realm";
 const ADMIN = "f20realm-admin@example.org";
@@ -70,12 +71,15 @@ function startStub() {
           res.end(JSON.stringify({ QueryResponse: out })); return;
         }
         let body = {}; try { body = JSON.parse(b || "{}"); } catch { /* the stub is not under test */ }
-        if (kind === "customer") { const c = { ...body, Id: String(100 + co.customers.length) }; co.customers.push(c); res.end(JSON.stringify({ Customer: c })); return; }
-        if (kind === "item") { const it = { ...body, Id: String(200 + co.items.length) }; co.items.push(it); res.end(JSON.stringify({ Item: it })); return; }
-        if (kind === "refundreceipt") { const r = { ...body, Id: String(3000 + co.refunds.length) }; co.refunds.push(r); res.end(JSON.stringify({ RefundReceipt: r })); return; }
-        // NO requestid dedupe: every POST is a new receipt.
+        // A repeated request number gets its first answer, in its own company, as Intuit's does (FIX-296).
+        const rid = u.searchParams.get("requestid"), key = rid && `${m[1]}:${rid}`, first = numbers.again(key);
+        if (first) { res.end(first); return; }
+        const say = o => res.end(numbers.keep(key, JSON.stringify(o)));
+        if (kind === "customer") { const c = { ...body, Id: String(100 + co.customers.length) }; co.customers.push(c); say({ Customer: c }); return; }
+        if (kind === "item") { const it = { ...body, Id: String(200 + co.items.length) }; co.items.push(it); say({ Item: it }); return; }
+        if (kind === "refundreceipt") { const r = { ...body, Id: String(3000 + co.refunds.length) }; co.refunds.push(r); say({ RefundReceipt: r }); return; }
         const sr = { ...body, Id: String(1000 + co.receipts.length) }; co.receipts.push(sr);
-        res.end(JSON.stringify({ SalesReceipt: sr }));
+        say({ SalesReceipt: sr });
       });
     });
     srv.on("error", () => resolve(null));
@@ -178,6 +182,7 @@ const receiptsFor = (realm, gid) => books[realm].receipts.filter(r => r.DocNumbe
   await api("PUT", "/qbo/mapping", tok, mappingBody("Contributions (B)"));
   await sync({ all: true }); await sync({ all: true });
   ok("§6 back on B, which has the gift too, it goes there once", JSON.stringify(refunds()) === "[[1234],[1234]]", refunds());
+  ok("no request number was sent to one company twice", numbers.repeated.length === 0, numbers.repeated);
 
   await clean();
   if (stub) stub.close();
