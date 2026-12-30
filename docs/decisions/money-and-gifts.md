@@ -417,9 +417,12 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   Two people with one name or one email are asked about, never guessed. A gift whose campaign and fund have no account stays in Pending with the sentence, never a default
   account. Nothing is sent until someone presses Sync or the org's admin turns auto-sync on; the per-org flag is
   the founder's until Intuit's assessment passes. See `docs/integrations/quickbooks.md`. (PARITY-2)
-- **Xero does not send yet, and says so.** Its old send posted to an endpoint Xero does not have. The route
-  refuses (409) and every Xero surface reads "Sending to Xero is not available yet." A real send is the
-  QuickBooks shape again (accounts and tracking categories from the org's own Xero, Pending, sent once). (FIX-20)
+- **A gift goes to Xero once, and Xero itself says whether it is there (FIX-317).** One bank transaction per gift, when somebody
+  presses Sync or the org's admin turned auto-sync on (`server/finance/xeroSync.js`). Each carries the gift's id as its Reference. A try
+  with no answer, or one its server stopped in, is looked for there before anything goes again, at least a minute later: one there
+  is this gift's, none means send, two or no answer means nothing goes and Pending says why. Xero's request key is not proof: it
+  forgets one after 6 minutes. What Steward says went is what Xero holds; if the gift has another amount by then, the Xero panel says
+  so until the two agree. Steward never changes or deletes anything in Xero, and only a try with no answer is looked for.
 - **What a pledge has due is one rule.** Due by a day = what the schedule asked for by then, less what has
   been paid (its payments or its installments marked paid, whichever is more), never more than the
   balance. `shared/numbers/pledges.js` `dueOf` (rows) and `DUE_SQL` (the figure sources); Due, Overdue and
