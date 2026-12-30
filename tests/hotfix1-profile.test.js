@@ -507,11 +507,17 @@ async function seed() {
       const box = p10.locator('[data-testid="dp-spouse-input"]').first();
       await box.fill("Ruth Vale", { timeout: 10000 }).catch(() => {});
       ok("§12 while she types, it says how letters will greet them", await words(p10, "dp-spouse-says") === "Letters will greet them as Verity and Ruth. Leave it empty to greet Verity alone.", await words(p10, "dp-spouse-says"));
+      // The page reads her again after the save. That answer is held until the next name is half typed.
+      let letGo; const held = new Promise(z => { letGo = z; }), hers = u => u.pathname === "/donors/d_hf1" && u.origin !== new URL(p10.url()).origin;
+      await p10.route(hers, async r => { if (r.request().method() === "GET") await held; await r.continue(); });
       await box.press("Enter", { timeout: 5000 }).catch(() => {});
       ok("§12 Enter saves, and the profile shows the name and the greeting", /^Spouse or partner Ruth Vale/.test(await words(p10, "dp-spouse")) && await words(p10, "dp-spouse-greets") === "Letters greet them as Verity and Ruth."
         && (await q(`SELECT spouse_name FROM donors WHERE id='d_hf1'`))[0].spouse_name === "Ruth Vale", await words(p10, "dp-spouse"));
       await p10.locator('[data-testid="dp-spouse-change"]').first().click({ timeout: 10000 }).catch(() => {});
       await box.fill("None", { timeout: 10000 }).catch(() => {});
+      const reread = p10.waitForResponse(r => hers(new URL(r.url())) && r.request().method() === "GET", { timeout: 10000 }).then(() => true, () => false);
+      letGo(); const came = await reread; await p10.waitForTimeout(500);
+      ok("§12 the page reading her again while a name is being typed leaves the box and the words in it", came && await box.inputValue({ timeout: 2000 }).catch(() => null) === "None", { came, box: await box.inputValue({ timeout: 500 }).catch(() => null) });
       await box.press("Enter", { timeout: 5000 }).catch(() => {});
       await p10.locator('[data-testid="dp-spouse-says"][role="alert"]').first().waitFor({ timeout: 10000 }).catch(() => {});
       ok("§12 None is refused, on the screen", await words(p10, "dp-spouse-says") === "That isn't a name to greet. Leave it empty if there is nobody.", await words(p10, "dp-spouse-says"));
