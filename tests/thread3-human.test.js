@@ -140,8 +140,9 @@ async function reset() {
   const tasksOf = async d => (await q(`SELECT title, done FROM tasks WHERE org_id=$1 AND donor_id=$2 AND thanks_gift_id IS NOT NULL AND voided_at IS NULL`, [ORG, d])).map(t => `${t.title}${t.done ? " (done)" : ""}`).join("; ");
   const until = async (read, want) => { let v; for (let i = 0; i < 40; i++) { v = await read(); if (v === want) return v; await new Promise(r => setTimeout(r, 250)); } return v; };
   for (const [key] of WRITERS) await until(() => steps(`d_t3_${key}`), "Send thank-you note: open");
+  // Written now, not two hours ago: from midnight to 2 AM in New York that was yesterday, before the step it answers was opened.
   const write = (n, about) => { for (const [key, name, way] of WRITERS) { const id = `m_t3_${key}${n}`, her = `${name} <${key}@donor.example.com>`, us = `Dana <${DANA}>`;
-    MESSAGES[id] = msg(id, FRESH, way === "in" ? her : us, way === "in" ? us : her, about, "We moved last week."); } };
+    MESSAGES[id] = msg(id, now, way === "in" ? her : us, way === "in" ? us : her, about, "We moved last week."); } };
   for (const n of [1, 2]) {
     write(n, n === 1 ? "Change of address" : "Saturday's schedule");
     const s = await api("POST", "/mailbox/google/sync", dana, { what: "mail" });
