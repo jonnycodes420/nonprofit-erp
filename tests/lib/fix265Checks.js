@@ -16,7 +16,7 @@ const D = id => `d_f265_${id}`, nap = ms => new Promise(r => setTimeout(r, ms));
 function doorsInCode() {
   const files = [], walk = d => { for (const f of fs.readdirSync(path.join(ROOT, d), { withFileTypes: true })) f.isDirectory() ? walk(`${d}/${f.name}`) : f.name.endsWith(".js") && files.push(`${d}/${f.name}`); };
   ["server", "routes", "scripts/ops"].forEach(walk);
-  const out = new Map(), odd = [];
+  const out = new Map(), odd = [], undos = [];
   const names = s => [...s.matchAll(/"([a-z][a-z0-9_]*)"/g)].map(m => m[1]);
   // The four that take the door from their caller; the caller's own words are read instead.
   const PASSED_ON = { "server/effects/afterChange.js": 1, "server/donors/handlers/afterChange.js": 1, "server/donors/personTrash.js": 1, "server/pledges/pledgeWrite.js": 1 };
@@ -29,6 +29,7 @@ function doorsInCode() {
       while (deep && k < src.length) { if (src[k] === "(") deep++; else if (src[k] === ")") deep--; k++; }
       const call = src.slice(from, k - 1), at = call.search(/\bdoor\b/);
       if (at < 0) continue;
+      if (/undo/i.test(path.basename(f)) && !/starts: false|history: true/.test(call)) undos.push(f);   // an Undo says it is one
       const said = call.slice(at).match(/^door\s*:\s*((?:[^,{}]|\{[^}]*\})*)/);
       const got = said ? names(said[1].replace(/===\s*"[a-z_]+"/g, "")) : [];
       got.forEach(add);
@@ -38,16 +39,17 @@ function doorsInCode() {
     for (const m of src.matchAll(/undoNameFixes\([^;]*\], "([a-z_]+)"\)/g)) add(m[1]);
     if (/addPledges?\(|pledgeWrite/.test(src)) for (const m of src.matchAll(/\}\)?, \{ door: "([a-z_]+)" \}\)/g)) add(m[1]);
   }
-  return { out, odd };
+  return { out, odd, undos };
 }
 
 async function fix265Checks({ ok, q, api, login, civilPlusDays, drainQueue, waitFor, bcrypt }) {
   // ── every door is named, and marked either way ────────────────────────────
   const AC = require("../../server/effects/afterChange");
-  const { out: used, odd } = doorsInCode(), marks = AC.STARTS_JOURNEYS || {};
+  const { out: used, odd, undos } = doorsInCode(), marks = AC.STARTS_JOURNEYS || {};
   ok("§7 every door the code hands to the after-change step is on the list, marked to start journeys or not",
      used.size > 20 && !odd.length && [...used.keys()].every(d => AC.DOORS.includes(d) && typeof marks[d] === "boolean") && AC.DOORS.every(d => typeof marks[d] === "boolean") && Object.keys(marks).length === AC.DOORS.length,
      { notNamed: [...used].filter(([d]) => !AC.DOORS.includes(d) || typeof marks[d] !== "boolean"), odd, unmarked: AC.DOORS.filter(d => typeof marks[d] !== "boolean") });
+  ok("§7 every file that undoes something tells the step to start nobody", undos.length === 0, undos);
   ok("§7 a door nobody named starts nothing, and neither does history, whatever is asked", !!AC.startsJourneys && AC.startsJourneys({ door: "made_up" }) === false && AC.startsJourneys({ door: "toString" }) === false
      && AC.startsJourneys({ door: "volunteer_hours", history: true, starts: true }) === false && AC.startsJourneys({ door: "gift_form", starts: false }) === false && AC.startsJourneys({ door: "volunteer_hours" }) === true);
 
