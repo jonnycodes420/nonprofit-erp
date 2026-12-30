@@ -16,6 +16,8 @@
 // there is exactly one of it. A second builder for giving pages would be two
 // places to keep a widget, which is the problem this module just solved.
 
+import { PAGE_BLOCKS } from "./pageBlockKinds.js";
+
 // EMAIL-1: email is the third surface. The blocks a page and an email share
 // are the same widgets (same keys, same fields, same editor options); the few
 // only an email needs are listed below with surfaces ["email"].
@@ -29,32 +31,32 @@ export const SURFACES = ["portal", "give", "email", "volunteer", "membership"];
 // The three donor-facing page kinds, which share PAGES-1's page blocks.
 const PAGES = ["give", "volunteer", "membership"];
 
-// `full` = spans both grid tracks on a wide screen (the old FULL_WIDTH_WIDGETS).
+// `full` = spans both grid tracks on a wide screen: a page block's is in pageBlockKinds.js, which a public page can read without this file.
 // `defaults` = what the editor inserts. Both were separate literals before.
 export const WIDGETS = [
-  { key: "hero",     label: "Hero",             hint: "Big photo + headline",        surfaces: ["portal", "give", "email", "volunteer", "membership"], full: true,
+  { key: "hero",     label: "Hero",             hint: "Big photo + headline",        surfaces: ["portal", "give", "email", "volunteer", "membership"], full: PAGE_BLOCKS.hero,
     defaults: { heading: "", sub: "", image: null, alt: "", size: "standard" } },
-  { key: "richtext", label: "Rich text",        hint: "Paragraphs, headings, lists", surfaces: ["portal", "give", "email", "volunteer", "membership"], full: true,
+  { key: "richtext", label: "Rich text",        hint: "Paragraphs, headings, lists", surfaces: ["portal", "give", "email", "volunteer", "membership"], full: PAGE_BLOCKS.richtext,
     defaults: { blocks: [{ type: "p", text: "Write something in your own words." }] } },
-  { key: "image",    label: "Image + caption",  hint: "One photo",                   surfaces: ["portal", "give", "email", "volunteer", "membership"], full: false,
+  { key: "image",    label: "Image + caption",  hint: "One photo",                   surfaces: ["portal", "give", "email", "volunteer", "membership"], full: PAGE_BLOCKS.image,
     defaults: { image: null, alt: "", caption: "" } },
-  { key: "gallery",  label: "Gallery",          hint: "Up to 8 photos",              surfaces: ["portal", "give", "volunteer", "membership"], full: false,
+  { key: "gallery",  label: "Gallery",          hint: "Up to 8 photos",              surfaces: ["portal", "give", "volunteer", "membership"], full: PAGE_BLOCKS.gallery,
     defaults: { images: [] } },
-  { key: "stats",    label: "Stats",            hint: "Your own numbers",            surfaces: ["portal", "give", "email", "volunteer", "membership"], full: false,
+  { key: "stats",    label: "Stats",            hint: "Your own numbers",            surfaces: ["portal", "give", "email", "volunteer", "membership"], full: PAGE_BLOCKS.stats,
     defaults: { items: [{ value: "", label: "" }] } },
-  { key: "funds",    label: "Programs & funds", hint: "Cards from your real funds",  surfaces: ["portal", "give"], full: false,
+  { key: "funds",    label: "Programs & funds", hint: "Cards from your real funds",  surfaces: ["portal", "give"], full: PAGE_BLOCKS.funds,
     defaults: { heading: "Where you can give", fundIds: [] } },
-  { key: "campaign", label: "Campaign",         hint: "A campaign's story + goal",   surfaces: ["portal", "give"], full: false,
+  { key: "campaign", label: "Campaign",         hint: "A campaign's story + goal",   surfaces: ["portal", "give"], full: PAGE_BLOCKS.campaign,
     defaults: { campaignId: "" } },
-  { key: "impact",   label: "Impact feed",      hint: "Your impact updates",         surfaces: ["portal", "give"], full: false,
+  { key: "impact",   label: "Impact feed",      hint: "Your impact updates",         surfaces: ["portal", "give"], full: PAGE_BLOCKS.impact,
     defaults: { heading: "What your giving made possible" } },
-  { key: "quote",    label: "Quote",            hint: "A voice from your community", surfaces: ["portal", "give", "email", "volunteer", "membership"], full: false,
+  { key: "quote",    label: "Quote",            hint: "A voice from your community", surfaces: ["portal", "give", "email", "volunteer", "membership"], full: PAGE_BLOCKS.quote,
     defaults: { text: "", attribution: "" } },
-  { key: "staff",    label: "People & contact", hint: "Faces + a way to reach you",  surfaces: ["portal", "give", "volunteer", "membership"], full: false,
+  { key: "staff",    label: "People & contact", hint: "Faces + a way to reach you",  surfaces: ["portal", "give", "volunteer", "membership"], full: PAGE_BLOCKS.staff,
     defaults: { members: [{ name: "", role: "", photo: null }], contactEmail: "" } },
-  { key: "faq",      label: "FAQ",              hint: "Questions donors ask",        surfaces: ["portal", "give", "volunteer", "membership"], full: false,
+  { key: "faq",      label: "FAQ",              hint: "Questions donors ask",        surfaces: ["portal", "give", "volunteer", "membership"], full: PAGE_BLOCKS.faq,
     defaults: { items: [{ q: "", a: "" }] } },
-  { key: "video",    label: "Video",            hint: "YouTube or Vimeo link",       surfaces: ["portal", "give", "email", "volunteer", "membership"], full: true,
+  { key: "video",    label: "Video",            hint: "YouTube or Vimeo link",       surfaces: ["portal", "give", "email", "volunteer", "membership"], full: PAGE_BLOCKS.video,
     defaults: { url: "", caption: "" } },
 
   // ── EMAIL-1 · WHAT ONLY AN EMAIL NEEDS ───────────────────────────────────
@@ -108,41 +110,41 @@ export const WIDGETS = [
   // public act unless the person giving it says so. AMOUNTS are off by default
   // too, and that is the org's setting rather than the donor's, because the
   // size of a gift beside a name is a second disclosure.
-  { key: "recentgifts", label: "Recent gifts",  hint: "Who has given, as each donor chose", surfaces: ["give"], full: false,
+  { key: "recentgifts", label: "Recent gifts",  hint: "Who has given, as each donor chose", surfaces: ["give"], full: PAGE_BLOCKS.recentgifts,
     defaults: { count: 8, showAmounts: false, heading: "Recent gifts" } },
   // A countdown reads the CAMPAIGN's end date. It has no date of its own, so
   // there is one answer to "when does this close" and the page cannot contradict
   // the record.
-  { key: "countdown",  label: "Countdown",      hint: "Days left, from the campaign's end date", surfaces: ["give"], full: false,
+  { key: "countdown",  label: "Countdown",      hint: "Days left, from the campaign's end date", surfaces: ["give"], full: PAGE_BLOCKS.countdown,
     defaults: { heading: "" } },
   // The matching challenge, which renders NOTHING until the organisation has
   // entered one on the campaign. A match on a page that nobody has funded is a
   // claim about somebody else's money.
-  { key: "matchchallenge", label: "Matching challenge", hint: "Shown only when you have entered one", surfaces: ["give"], full: false,
+  { key: "matchchallenge", label: "Matching challenge", hint: "Shown only when you have entered one", surfaces: ["give"], full: PAGE_BLOCKS.matchchallenge,
     defaults: {} },
 
   // ── VOL-PAGE-1 · WHAT ONLY A VOLUNTEER PAGE NEEDS ────────────────────────
   // Every number and every place on these blocks is read from the volunteer
   // programme when the page is opened: roles, shifts, spots, hours and the
   // roster are never typed in, so the page cannot contradict Volunteers.
-  { key: "opportunities", label: "Opportunities", hint: "A card for each role, with Sign up", surfaces: ["volunteer"], full: true,
+  { key: "opportunities", label: "Opportunities", hint: "A card for each role, with Sign up", surfaces: ["volunteer"], full: PAGE_BLOCKS.opportunities,
     defaults: { heading: "Ways to help", opportunityIds: [] } },
-  { key: "shiftpicker", label: "Shift picker", hint: "Upcoming shifts with open spots", surfaces: ["volunteer"], full: true,
+  { key: "shiftpicker", label: "Shift picker", hint: "Upcoming shifts with open spots", surfaces: ["volunteer"], full: PAGE_BLOCKS.shiftpicker,
     defaults: { heading: "Pick a shift", opportunityIds: [] } },
   // The sign-up form creates or matches ONE person (WIRE-1 rule 1) through
   // the same path as VOL-1's sign-up, and the org adds its own questions.
-  { key: "volsignup", label: "Sign-up form", hint: "Name, email, phone, availability, interests", surfaces: ["volunteer"], full: true,
+  { key: "volsignup", label: "Sign-up form", hint: "Name, email, phone, availability, interests", surfaces: ["volunteer"], full: PAGE_BLOCKS.volsignup,
     defaults: { heading: "Sign up to help", askPhone: true, askAvailability: true, askInterests: true, questions: [] } },
   // What VOL-1 already asks before a first shift, read from each role.
-  { key: "volwaiver", label: "Waiver and background check", hint: "What each role asks for first", surfaces: ["volunteer"], full: false,
+  { key: "volwaiver", label: "Waiver and background check", hint: "What each role asks for first", surfaces: ["volunteer"], full: PAGE_BLOCKS.volwaiver,
     defaults: { heading: "Before your first shift" } },
-  { key: "volimpact", label: "Impact numbers", hint: "Hours served and volunteers, from your records", surfaces: ["volunteer"], full: false,
+  { key: "volimpact", label: "Impact numbers", hint: "Hours served and volunteers, from your records", surfaces: ["volunteer"], full: PAGE_BLOCKS.volimpact,
     defaults: { heading: "What our volunteers did this year" } },
   // A quote shows only with the volunteer's permission ticked. Templates carry
   // none: words in a volunteer's mouth are theirs to give.
-  { key: "volquote", label: "Volunteer quote", hint: "A real volunteer's words, with permission", surfaces: ["volunteer"], full: false,
+  { key: "volquote", label: "Volunteer quote", hint: "A real volunteer's words, with permission", surfaces: ["volunteer"], full: PAGE_BLOCKS.volquote,
     defaults: { text: "", name: "", permission: false } },
-  { key: "groupsignup", label: "Group sign-up", hint: "For churches, schools and companies", surfaces: ["volunteer"], full: false,
+  { key: "groupsignup", label: "Group sign-up", hint: "For churches, schools and companies", surfaces: ["volunteer"], full: PAGE_BLOCKS.groupsignup,
     defaults: { heading: "Bringing a group?", text: "Churches, schools and companies are welcome. Tell us about your group and we will be in touch to plan the day together." } },
 
   // ── PAGES-1 · ONE PAGE SYSTEM FOR EVERY DONOR-FACING PAGE ────────────────
@@ -152,13 +154,13 @@ export const WIDGETS = [
   // a typed number: a giving page's gifts toward its goal, a volunteer page's
   // spots filled on its upcoming shifts, a membership page's members of the
   // number it is aiming for. The levels block is the membership page's form.
-  { key: "pageheader", label: "Header with logo", hint: "Your logo and name, from your brand", surfaces: ["volunteer", "membership"], full: true,
+  { key: "pageheader", label: "Header with logo", hint: "Your logo and name, from your brand", surfaces: ["volunteer", "membership"], full: PAGE_BLOCKS.pageheader,
     defaults: {} },
-  { key: "goalbar",    label: "Goal bar",         hint: "Progress from your records", surfaces: ["volunteer", "membership"], full: true,
+  { key: "goalbar",    label: "Goal bar",         hint: "Progress from your records", surfaces: ["volunteer", "membership"], full: PAGE_BLOCKS.goalbar,
     defaults: { heading: "", target: null } },
-  { key: "memberlevels", label: "Membership levels", hint: "Each level with Join: the page's form", surfaces: ["membership"], full: true,
+  { key: "memberlevels", label: "Membership levels", hint: "Each level with Join: the page's form", surfaces: ["membership"], full: PAGE_BLOCKS.memberlevels,
     defaults: { heading: "Become a member" } },
-  { key: "pagefooter", label: "Footer",           hint: "Your name, contact and EIN, from your records", surfaces: ["volunteer", "membership"], full: true,
+  { key: "pagefooter", label: "Footer",           hint: "Your name, contact and EIN, from your records", surfaces: ["volunteer", "membership"], full: PAGE_BLOCKS.pagefooter,
     defaults: {} },
 
   // PORTAL ONLY, and each for a reason a giving page cannot satisfy.
@@ -166,11 +168,11 @@ export const WIDGETS = [
   // `give` sends somebody TO a giving page; on the giving page they are already
   // there, and the form is on the screen. A button that scrolls to the thing
   // under it is the software admiring itself.
-  { key: "give",     label: "Give button",      hint: "A clear way to give",         surfaces: ["portal"], full: true,
+  { key: "give",     label: "Give button",      hint: "A clear way to give",         surfaces: ["portal"], full: PAGE_BLOCKS.give,
     defaults: { heading: "Make a new gift", buttonLabel: "Give" } },
   // `mygiving` is a donor's own history, which needs a donor session. A giving
   // page is opened by a stranger from a QR code on a flyer.
-  { key: "mygiving", label: "My Giving",        hint: "The donor's own history",     surfaces: ["portal"], full: false,
+  { key: "mygiving", label: "My Giving",        hint: "The donor's own history",     surfaces: ["portal"], full: PAGE_BLOCKS.mygiving,
     defaults: {} },
 ];
 

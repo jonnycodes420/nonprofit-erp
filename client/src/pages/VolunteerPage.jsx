@@ -24,8 +24,8 @@ import { T } from "./publicTheme";
 import { resolvePairing, resolveCardStyle, THEME_DEFAULTS } from "../lib/portalTheme";
 import { portalScaleVars } from "../lib/portalScale";
 import { resolveAssetUrl } from "../lib/assetUrl";
-import { PageRenderer } from "../components/PortalWidgets";
 import { VolunteerProvider } from "../components/VolunteerBlocks";
+import { PageRenderer, LookBlocks } from "./looks/LookBlocks";   // FIX-299: the one renderer, and the band a look draws with it
 import Picture from "../components/Picture";
 import { pageVarsFor, PAGE_BUTTON_CSS } from "../lib/pageVars";
 
@@ -110,12 +110,13 @@ export default function VolunteerPage({ kind = "volunteer" }) {
   // DONOR-2: the look, when the page wears one (the public read carries `look`
   // only then). Classic below is drawn exactly as before.
   if (page.look && !isEmbed) {
+    const band = (own, said) => <LookBlocks blocks={own} ctx={ctx} said={said} />;   // FIX-299
     return (
       <Suspense fallback={<div style={{ ...shell, padding: 40, color: "#6b6b64" }}>Loading…</div>}>
         {isMembership
-          ? <MembershipLook look={page.look} levels={(page.data && page.data.levels) || []} data={page.data || {}} orgSlug={orgSlug} />
+          ? <MembershipLook look={page.look} levels={(page.data && page.data.levels) || []} data={page.data || {}} orgSlug={orgSlug} blocks={widgets} band={band} />
           : <VolunteerLook look={page.look} data={page.data || {}} orgSlug={orgSlug} pageSlug={pageSlug}
-              signup={widgets.find(w => w && w.type === "volsignup") || null} hasGroup={hasGroup} />}
+              signup={widgets.find(w => w && w.type === "volsignup") || null} hasGroup={hasGroup} blocks={widgets} band={band} />}
       </Suspense>
     );
   }
