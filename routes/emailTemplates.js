@@ -434,6 +434,8 @@ async function saveTemplate(req, res, row, b) {
     const unknown = [...new Set([...BK.unknownFields(words.subject), ...BK.unknownFields(words.body)])];
     if (unknown.length) return res.status(400).json({ error: "unknown_fields",
       sentence: `These are not fields a one-person email can fill: ${unknown.map(u => "{{" + u + "}}").join(", ")}. Pick fields from the list.` });
+    const TL = require("../server/shared/templateLeft"), left = await TL.leftInTemplate(words.subject, words.body);   // FIX-277
+    if (left.length) return res.status(400).json({ error: "unknown_fields", sentence: TL.refuseSave(left) });
   }
   // FIX-39: in use, and not an explicit publish, it waits as a draft.
   const usage = await templateUsage(orgId, row);

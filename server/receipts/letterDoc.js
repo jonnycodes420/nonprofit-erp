@@ -19,7 +19,9 @@
 //      Word's own «FirstName» merge fields are `candidates` with a suggested
 //      Steward field; she confirms each, and only then does the text become
 //      {{first_name}}. A {{token}} already in the file is a field as it stands,
-//      and an unknown one is refused at save (shared/ackLetter.js).
+//      and an unknown one is refused at save (shared/ackLetter.js). FIX-277: what
+//      a field looks like is shared/numbers/unfilled.js's to say, and a letter is
+//      neither saved nor printed while one has nothing chosen for it.
 //   3. THE LAYOUT IS DATA. No HTML and no script is kept; a picture is kept as
 //      a PNG or JPEG data URI and nothing else.
 //
@@ -51,7 +53,8 @@ function faceOf(font) {
 const ALIASES = {
   firstname: "first_name", first: "first_name", fname: "first_name", givenname: "first_name",
   lastname: "last_name", last: "last_name", surname: "last_name", lname: "last_name", familyname: "last_name",
-  name: "name", fullname: "name", donorname: "name", donor: "name",
+  name: "name", fullname: "name", donorname: "name", donorsname: "name", donor: "name",
+  donorfirstname: "first_name", donorsfirstname: "first_name", donorlastname: "last_name", donorslastname: "last_name",
   salutation: "salutation", dear: "salutation", greeting: "salutation",
   amount: "gift_amount", giftamount: "gift_amount", donationamount: "gift_amount", gift: "gift_amount", donation: "gift_amount", totalamount: "gift_amount",
   date: "gift_date", giftdate: "gift_date", donationdate: "gift_date", datereceived: "gift_date",
@@ -66,15 +69,19 @@ const ALIASES = {
   year: "year", taxyear: "year",
   tribute: "tribute", inmemoryof: "tribute", inhonorof: "tribute",
 };
-const CANDIDATE_RE = /\{\{\s*[a-zA-Z_]+\s*\}\}|\[[A-Za-z][A-Za-z0-9 _'.-]{0,38}\]|<<\s*[A-Za-z][A-Za-z0-9 _'.-]{0,38}\s*>>|«\s*[A-Za-z][A-Za-z0-9 _'.-]{0,38}\s*»/g;
+const U = require("../../shared/numbers/unfilled");
+const TOKEN = /^\{\{\s*[a-zA-Z_]+\s*\}\}$/;   // as this file fills one (fillLayout)
+// Every place a name or an amount goes, once each: a {{token}}, and anything nobody has said the field for.
+const AS_WRITTEN = "as_written";   // her choice for "[enclosed]": not a field
+const placesIn = text => U.unfilledIn(text, { square: true, raw: true });
 // The {{org_name}} field, written in two parts so the org-specific ratchet
 // (which reads a quoted "org_…" as an org id) does not count a field name.
 const ORG_FIELD = ["org", "name"].join("_");
 for (const k of ["orgname", "organization", "organizationname", "organisation"]) ALIASES[k] = ORG_FIELD;
 function suggestFor(raw) {
-  const inner = String(raw).replace(/^(\[|<<|«)|(\]|>>|»)$/g, "");
-  const k = inner.toLowerCase().replace(/[^a-z0-9]/g, "");
-  return ALIASES[k] || null;
+  // "{!Contact.FirstName}" is the person's; "{organization.name}" is not, so only a person's word is dropped.
+  const k = U.nameOf(raw).toLowerCase().replace(/^\s*(contact|donor|recipient|person)\s*\./, "").replace(/[^a-z0-9]/g, "");
+  return Object.hasOwn(ALIASES, k) ? ALIASES[k] : null;
 }
 
 // ── XML helpers ────────────────────────────────────────────────────────────
@@ -269,9 +276,10 @@ function makeReader({ zip, rels, styles, notes, candidates, fonts }) {
     };
     await walk(p);
     para.runs = mergeRuns(para.runs);
-    for (const r of para.runs) for (const m of r.text.matchAll(CANDIDATE_RE)) {
-      const raw = m[0];
-      if (!candidates.has(raw)) candidates.set(raw, { raw, token: /^\{\{/.test(raw), suggest: /^\{\{/.test(raw) ? raw.replace(/[{}\s]/g, "") : suggestFor(raw) });
+    // asWritten: "[enclosed]" can be her own words, so she may say so. Braces never are.
+    for (const r of para.runs) for (const raw of placesIn(r.text)) {
+      const token = TOKEN.test(raw);
+      if (!candidates.has(raw)) candidates.set(raw, { raw, token, suggest: token ? raw.replace(/[{}\s]/g, "") : suggestFor(raw), ...(U.isSquare(raw) ? { asWritten: true } : {}) });
     }
     const out = [];
     for (const img of pics) out.push({ ...img, align: para.align || "left" });
@@ -319,18 +327,18 @@ function mergeRuns(runs) {
     const last = out[out.length - 1];
     if (last && same(last, r)) last.text += r.text; else out.push({ ...r });
   }
-  // A field split across runs of different looks
-  let i = 0;
-  while (i < out.length - 1) {
-    const text = out[i].text;
-    const open = Math.max(text.lastIndexOf("{{"), text.lastIndexOf("["), text.lastIndexOf("<<"), text.lastIndexOf("«"));
-    const closeAfter = open >= 0 ? /\}\}|\]|>>|»/.exec(text.slice(open)) : null;
-    if (open >= 0 && !closeAfter && /^[^\n]{0,40}?(\}\}|\]|>>|»)/.test(out.slice(i + 1).map(r => r.text).join(""))) {
-      out[i].text += out[i + 1].text; out.splice(i + 1, 1); continue;
-    }
-    i++;
-  }
-  return out;
+  // A field split across runs of different looks goes whole into the run it starts in; the words after it keep their own look.
+  const spans = U.spansIn(out.map(r => r.text).join(""));
+  let at = 0;
+  const pieces = out.map(r => ({ from: at, to: (at += r.text.length), text: r.text }));
+  out.forEach((r, i) => {
+    const { from, to, text } = pieces[i];
+    const before = spans.find(([s, e]) => s < from && e > from), after = spans.find(([s, e]) => s >= from && s < to && e > to);
+    let own = text.slice(before ? Math.min(before[1], to) - from : 0);
+    if (after) own += pieces.map(p => p.text).join("").slice(to, after[1]);
+    r.text = own;
+  });
+  return out.filter(r => r.text);
 }
 
 async function relsOf(zip, part) {
@@ -437,12 +445,12 @@ function layoutText(layout) {
   return lines.join("\n");
 }
 
-// Her confirmed choices: "[First Name]" → {{first_name}}; a choice of null
-// leaves the text as she wrote it. Applied to every run in every part.
+// Her confirmed choices: "[First Name]" → {{first_name}}. One with nothing
+// chosen stays as it is. Applied to every run in every part.
 function applyFields(layout, mapping) {
-  const pairs = Object.entries(mapping || {}).filter(([raw, key]) => raw && key && /^[a-z_]+$/.test(key));
+  const chosen = Object.fromEntries(Object.entries(mapping || {}).filter(([, key]) => key !== AS_WRITTEN && /^[a-z_]+$/.test(key || "")));
   const fix = blocks => (blocks || []).map(b => {
-    if (b.type === "paragraph") return { ...b, runs: b.runs.map(r => ({ ...r, text: pairs.reduce((t, [raw, key]) => t.split(raw).join(`{{${key}}}`), r.text) })) };
+    if (b.type === "paragraph") return { ...b, runs: b.runs.map(r => ({ ...r, text: U.putFields(r.text, chosen) })) };
     if (b.type === "table") return { ...b, rows: b.rows.map(row => ({ cells: row.cells.map(c => ({ ...c, blocks: fix(c.blocks) })) })) };
     return b;
   });
@@ -493,16 +501,30 @@ function cleanLayout(l) {
     header: blocks(l && l.header), body: blocks(l && l.body), footer: blocks(l && l.footer) };
 }
 
+// FIX-277: what would print as somebody typed it: every place that isn't a {{token}}, less the square brackets she
+// said are her own words, which the layout keeps.
+const leftIn = (words, layout) => { const hers = new Set((layout && layout.asWritten) || []); return placesIn(words).filter(raw => !TOKEN.test(raw) && !(U.isSquare(raw) && hers.has(raw))); };
+const chooseFirst = left => (left.length ? `Choose what goes in ${U.andList(left)} before you save.` : "");
+// A letter saved before that was asked. `words` is what the letters list keeps; the layout is what prints.
+const cannotPrint = (words, layout) => {
+  const left = leftIn(layout ? `${words}\n${layoutText(layout)}` : words, layout);
+  return left.length ? `This letter still has ${U.wouldPrint(left)} Upload the Word file again and choose what goes there.` : "";
+};
+
 // A save from the upload screen: { layout, fields: { "[First Name]": "first_name" },
 // sourceName, notCarried }. The layout is cleaned, her confirmed fields are
-// applied, and the words are read back off the layout.
-function fromRequest(b) {
+// applied, and the words are read back off the layout. `preview` shows one she is still choosing for.
+function fromRequest(b, { preview = false } = {}) {
   if (!b || !b.layout) return {};
   if (typeof b.layout !== "object") return { error: "That letter layout could not be read. Upload the Word file again." };
-  const layout = applyFields(cleanLayout(b.layout), b.fields && typeof b.fields === "object" ? b.fields : {});
+  const fields = b.fields && typeof b.fields === "object" ? b.fields : {};
+  const layout = applyFields(cleanLayout(b.layout), fields);
   if (!layout.body.length) return { error: "That letter has nothing in it. Upload the Word file again." };
+  layout.asWritten = placesIn(layoutText(layout)).filter(raw => U.isSquare(raw) && Object.hasOwn(fields, raw) && fields[raw] === AS_WRITTEN);
+  const error = preview ? "" : chooseFirst(leftIn(layoutText(layout), layout));
+  if (error) return { error };
   return { layout, body: layoutText(layout), sourceName: String(b.sourceName || "").slice(0, 200) || null,
     notCarried: Array.isArray(b.notCarried) ? b.notCarried.slice(0, 30).map(x => String(x).slice(0, 400)) : null };
 }
 
-module.exports = { fromRequest, parseDocx, applyFields, fillLayout, layoutText, cleanLayout, faceOf, suggestFor, mergeRuns, MAX_DOCX_BYTES };
+module.exports = { fromRequest, leftIn, chooseFirst, cannotPrint, parseDocx, applyFields, fillLayout, layoutText, cleanLayout, faceOf, suggestFor, mergeRuns, MAX_DOCX_BYTES };

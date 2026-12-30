@@ -63,6 +63,11 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
     if (!ids.length) return { error: "Choose the gifts to write letters for." };
     const tpl = await ackTemplate(orgId, templateId);
     if (!tpl) return { notFound: true };
+    let layout = null;
+    if (tpl.layout) { try { layout = typeof tpl.layout === "string" ? JSON.parse(tpl.layout) : tpl.layout; } catch { layout = null; } }
+    // FIX-277: a letter saved with {first name} in it prints for nobody. Labels carry no words of hers, so they still print.
+    const why = addressesOnly || tpl.builtIn ? "" : L.cannotPrint(tpl.body, layout);
+    if (why) return { error: why };
     const org = await ackOrg(orgId);
     const rows = await query(
       `SELECT g.id, g.donor_id, g.amount, g.date, g.tribute_type, g.tribute_name, ${GIFT_FUND_NAME("g")} AS fund, ${GIFT_FUND_UNNAMED("g")} AS fund_unnamed, g.quid_pro_quo_value, g.deductible_amount,
@@ -87,8 +92,6 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
     // Never blank: an unsigned letter is not posted.
     const signer = await signerOf(org, userId);
     const orgFields = { name: org.display, signer: signer.name, signerTitle: signer.title };
-    let layout = null;
-    if (tpl.layout) { try { layout = typeof tpl.layout === "string" ? JSON.parse(tpl.layout) : tpl.layout; } catch { layout = null; } }
     const letters = [], skipped = [];
     for (const { donor, gifts, rows: theirs } of byDonor.values()) {
       const giftIdsHere = gifts.map(g => g.id);

@@ -21,8 +21,17 @@ const REAL = /^\{\{\s*[a-zA-Z0-9_]+\s*\}\}$/;
 // Every one in these words, once each, as it was written.
 function unfilledIn(text, { square = false, raw = false } = {}) {
   const found = String(text == null ? "" : text).match(square ? WITH_SQUARE : ALWAYS) || [];
-  return [...new Set(found.filter(f => raw || !REAL.test(f)).map(f => f.replace(/\u00a0/g, " ")))];
+  return [...new Set(found.filter(f => raw || !REAL.test(f)).map(plain))];
 }
+const plain = f => f.replace(/\u00a0/g, " ");   // a space Word won't break a line at is still a space
+
+// For a letter from Word, where she says what goes in each.
+const ONLY_SQUARE = new RegExp(`^(?:${SQUARE.join("|")})$`, "u");
+const isSquare = raw => ONLY_SQUARE.test(String(raw));                                        // may be her own words
+const spansIn = text => [...String(text).matchAll(WITH_SQUARE)].map(m => [m.index, m.index + m[0].length]);
+const nameOf = raw => String(raw).replace(/^[{<«[*|%!\s]+|[}>»\]*|%\s]+$/g, "").split("|")[0];   // "{{first_name|friend}}" is first_name
+// Every one at once: one after the other, {first_name} would take the middle out of the {{first_name}} beside it.
+const putFields = (text, chosen) => String(text).replace(WITH_SQUARE, m => (Object.hasOwn(chosen, plain(m)) ? `{{${chosen[plain(m)]}}}` : m));
 
 // An email's HTML as the words a person reads: its style sheet is full of braces, and a word can be half in bold.
 // "<<First Name>>" typed as HTML is not a tag, so it stays.
@@ -68,4 +77,7 @@ const andList = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} 
 // "{first name} would reach people as it is written."
 const wouldReach = raws => `${andList(raws)} would reach people as ${raws.length === 1 ? "it is" : "they are"} written.`;
 
-module.exports = { unfilledIn, unfilledAfter, wordsOfHtml, wouldReach };
+// "Your message has {first name} in it, which would print as it is written."
+const wouldPrint = raws => `${andList(raws)} in it, which would print as ${raws.length === 1 ? "it is" : "they are"} written.`;
+
+module.exports = { unfilledIn, unfilledAfter, wordsOfHtml, wouldReach, wouldPrint, andList, isSquare, spansIn, nameOf, putFields };

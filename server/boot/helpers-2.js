@@ -14,14 +14,13 @@ const WAITING = require("../connections/waiting");   // FIX-113
 const { findSameGifts, newPlanMemo } = require("../connections/sameGift");   // CONNECT-5
 const AGAIN = require("../connections/sourceAsksAgain");   // FIX-139
 const REFUNDS = require("../connections/sourceRefunds");   // CONNECT-5
-let AFTER, AUTO_MOVE_OFFICER, BUILD_SHA, DB_NAME, DONOR_SUMMARY_UPDATE, GREET, HISTORY, LAPSE_DAYS, PRODUCT_ID, SKIPPED_KEPT, SKIP_LISTED_REASONS, SOURCE_AUTH_SENTENCE, SOURCE_PERMISSION_SENTENCE, SOURCE_SYNC_MAX_PAGES, SOURCE_SYNC_RESYNC_DAYS, SYS_AUTO, SYS_SOURCE, THANK_YOU_PLEDGE_FLOOR_CENTS, TOTP, _ROMAN_SUFFIX, assetHealth, billingModeStatus, dbReady, givingSourcesMod, guardFailures, guardState, guardsOk, ledgerChartSelfHeals, mailboxSyncHealth, maybeStartJourneyFromServer, money, newId, notifyFailedPending, openSourceCredentials, openThreadTx, orgTime, orgToday, orgTz, query, raiseToldFailures, reconciliationHealth, recordGift, refreshRecurringForDonors, resolvePublicAppUrl, run, signToken, sourceAdapters, sourceConfig, sweepMissedRecurring, webhookSubHealth, withAdvisoryLock, withTransaction;
+let AFTER, AUTO_MOVE_OFFICER, BUILD_SHA, DB_NAME, DONOR_SUMMARY_UPDATE, HISTORY, LAPSE_DAYS, PRODUCT_ID, SKIPPED_KEPT, SKIP_LISTED_REASONS, SOURCE_AUTH_SENTENCE, SOURCE_PERMISSION_SENTENCE, SOURCE_SYNC_MAX_PAGES, SOURCE_SYNC_RESYNC_DAYS, SYS_AUTO, SYS_SOURCE, THANK_YOU_PLEDGE_FLOOR_CENTS, TOTP, _ROMAN_SUFFIX, assetHealth, billingModeStatus, dbReady, givingSourcesMod, guardFailures, guardState, guardsOk, ledgerChartSelfHeals, mailboxSyncHealth, maybeStartJourneyFromServer, money, newId, notifyFailedPending, openSourceCredentials, openThreadTx, orgTime, orgToday, orgTz, query, raiseToldFailures, reconciliationHealth, recordGift, refreshRecurringForDonors, resolvePublicAppUrl, run, signToken, sourceAdapters, sourceConfig, sweepMissedRecurring, webhookSubHealth, withAdvisoryLock, withTransaction;
 __boot.register(c => {
   if ("AFTER" in c) AFTER = c.AFTER;
   if ("AUTO_MOVE_OFFICER" in c) AUTO_MOVE_OFFICER = c.AUTO_MOVE_OFFICER;
   if ("BUILD_SHA" in c) BUILD_SHA = c.BUILD_SHA;
   if ("DB_NAME" in c) DB_NAME = c.DB_NAME;
   if ("DONOR_SUMMARY_UPDATE" in c) DONOR_SUMMARY_UPDATE = c.DONOR_SUMMARY_UPDATE;
-  if ("GREET" in c) GREET = c.GREET;
   if ("HISTORY" in c) HISTORY = c.HISTORY;
   if ("LAPSE_DAYS" in c) LAPSE_DAYS = c.LAPSE_DAYS;
   if ("PRODUCT_ID" in c) PRODUCT_ID = c.PRODUCT_ID;
@@ -1430,10 +1429,7 @@ async function allocateReceiptNumber(orgId) {
 // SPLIT-2 server.js piece 313
 
 function applyReceiptTokens(str, org, donor) {
-  if (!str) return "";
-  // FIX-46: "Dear {{donor_name}}" greets (shared/greeting.js), loaded at boot.
-  const greeted = GREET ? GREET.greetMerge(str, GREET.greetingName(donor || {})) : String(str);
-  return greeted.replace(/\{\{donor_name\}\}/g, donor.name || "").replace(/\{\{org_name\}\}/g, org.name || "");
+  return require("../shared/receiptMessage").receiptMessage(str, org, donor);   // FIX-277: "" while it has a field nobody filled
 }
 // SPLIT-2 end
 

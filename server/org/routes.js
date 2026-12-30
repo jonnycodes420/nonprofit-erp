@@ -777,6 +777,12 @@ app.patch("/orgs/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
       return res.status(400).json({ error: `Legal name, EIN, and receipt address are required before enabling tax receipts. Still needed: ${RR.fieldList(stillMissing)}.`, missing: stillMissing });
     }
 
+    // FIX-277: an old message sent back as it was is no reason to refuse the rest of the page; it is off the receipts already.
+    if (receiptCustomMessage && receiptCustomMessage !== existing.receipt_custom_message) {
+      const RM = require("../shared/receiptMessage"), left = RM.leftIn(receiptCustomMessage);
+      if (left.length) return res.status(400).json({ error: RM.refusal(left) });
+    }
+
     await run(
       `UPDATE orgs SET legal_name=?, ein=?, receipt_address=?, receipt_signature_name=?, receipt_signature_title=?, receipt_custom_message=?, receipts_enabled=? WHERE id=?`,
       [

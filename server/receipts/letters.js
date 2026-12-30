@@ -76,7 +76,7 @@ function mount(ctx) {
   }));
 
   app.post("/acknowledgments/templates/docx/preview", requireAuth, wrap(async (req, res) => {
-    const word = L.fromRequest(req.body);
+    const word = L.fromRequest(req.body, { preview: true });
     if (word.error || !word.layout) return res.status(400).json({ error: word.error || "Upload a Word file first." });
     const ACK = await ACK_READY;
     const org = await ackOrg(req.user.orgId);
