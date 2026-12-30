@@ -1316,7 +1316,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
           VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
-        run: node scripts/ci/site-release.js build --for hotfix --sha "$GITHUB_SHA" --live https://www.stewardapp.dev/ --api https://nonprofit-erp-production.up.railway.app
+        run: node scripts/ci/site-release.js build --for hotfix --sha "$GITHUB_SHA" --live https://www.stewardgives.com/ --api https://nonprofit-erp-production.up.railway.app
 
       - name: Deploy to Railway
         if: steps.turn.outputs.deploy == 'true'
@@ -1419,7 +1419,7 @@ jobs:
         id: turn
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/deploy-turnstile.js --job deploy-vercel --live-meta https://www.stewardapp.dev/
+        run: node scripts/ci/deploy-turnstile.js --job deploy-vercel --live-meta https://www.stewardgives.com/
 
       # deploy-railway built it; this points the domains at it, with no rebuild. The stamp the
       # check below reads is that build's BUILD_SHA (the remote build has no .git).
@@ -1427,14 +1427,14 @@ jobs:
         if: steps.turn.outputs.deploy == 'true'
         env:
           SITE: ${{ needs.deploy-railway.outputs.site }}
-        run: node scripts/ci/site-release.js promote --for hotfix --site "$SITE" --sha "$GITHUB_SHA" --live https://www.stewardapp.dev/ --api https://nonprofit-erp-production.up.railway.app
+        run: node scripts/ci/site-release.js promote --for hotfix --site "$SITE" --sha "$GITHUB_SHA" --live https://www.stewardgives.com/ --api https://nonprofit-erp-production.up.railway.app
 
       - name: Verify live site serves this commit (timeout 5 min)
         if: steps.turn.outputs.deploy == 'true'
         run: |
-          echo "Polling https://www.stewardapp.dev for build-sha == $GITHUB_SHA …"
+          echo "Polling https://www.stewardgives.com for build-sha == $GITHUB_SHA …"
           for i in $(seq 1 60); do
-            sha=$(curl -sf --max-time 10 https://www.stewardapp.dev/ | grep -o 'name="build-sha" content="[0-9a-f]*"' | grep -o '[0-9a-f]\{40\}' || true)
+            sha=$(curl -sf --max-time 10 https://www.stewardgives.com/ | grep -o 'name="build-sha" content="[0-9a-f]*"' | grep -o '[0-9a-f]\{40\}' || true)
             if [ "$sha" = "$GITHUB_SHA" ]; then echo "OK: live site serving $sha"; exit 0; fi
             echo "  [$i/60] build-sha=${sha:-none}"
             sleep 5
