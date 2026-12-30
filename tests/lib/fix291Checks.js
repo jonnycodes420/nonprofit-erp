@@ -3,9 +3,12 @@
 // Every fix is made over the API and undone from the row GET /recent-changes gives, never from the number the panel kept.
 //
 // What would make it fail: main, where the list has no such row and the pledge Undo writes the old date whatever the date is now;
-// `= f.after_due` taken out of server/dataHealth/pledgeDateUndo.js (planted); the erased left in the list (planted).
+// `= f.after_due` taken out of server/pledges/healthDates.js (planted); the erased left in the list (planted); the Undo that doesn't
+// ask before a reminder, or counts somebody the reminder pass passes over (planted): the count is held to the pass's own emails.
 "use strict";
-const { ok, q, api } = require("../helpers");
+const http = require("http");
+const { ok, q, api, SINK_PORT, mailTypesOn, civilToday } = require("../helpers");
+const { testNow, RealDate } = require("../clock");
 
 const j = v => JSON.stringify(v);
 const settled = async f => { let v; for (let i = 0; i < 60 && !(v = await f()); i++) await new Promise(r => setTimeout(r, 100)); return v; };
@@ -115,6 +118,80 @@ async function run({ ORG, tok, tokB, tokX }) {
   ok("§11 a pledge moved again since is the newer press's to undo", m2.body.applied === 1 && u5.body.sentence === "Undone. 1 pledge is back as it was. 1 was changed since, so it stays as it is." && (await dates(b)) === DEC, [m2.body, u5.body, await dates(b)]);
   const u6 = await api("POST", "/data-health/pledge-dates/undo", tok, { batchId: m2.body.batchId });
   ok("§11 none could go back: \"Nothing was undone. These dates were changed since.\"", u6.status === 200 && u6.body.undone === 0 && u6.body.sentence === "Nothing was undone. These dates were changed since." && (await dates(b)) === DEC, [u6.body, await dates(b)]);
+
+  // ── only the pledge's own date was set since ──────────────────────────────
+  const w = `${ORG}_p_own`;
+  await q("INSERT INTO pledges (id,org_id,donor_id,amount,due_date,event_id,installment_count) VALUES ($1,$2,$3,600,'2027-06-01',$4,2)", [w, ORG, giver, ORG + "_ev"]);
+  for (const [seq, due] of [[1, "2027-01-18"], [2, "2027-06-01"]]) await q("INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,$4,$5,300)", [`${w}_${seq}`, ORG, w, seq, due]);
+  const mw = await move([w]), was = await dates(w), back = await api("POST", "/data-health/pledge-dates/undo", tok, { batchId: mw.body.batchId });
+  ok("§11 a pledge whose own date the move leaves alone goes back like any other", was === "2027-06-01 | 2027-12-31 2027-06-01" && back.body.undone === 1 && (await dates(w)) === "2027-06-01 | 2027-01-18 2027-06-01", [was, back.body, await dates(w)]);
+  const mw2 = await move([w]);
+  await api("PUT", `/pledges/${w}`, tok, { dueDate: "2027-09-01" });
+  const uw = await api("POST", "/data-health/pledge-dates/undo", tok, { batchId: mw2.body.batchId });
+  ok("§11 and with that date set since, all of it is left alone", uw.body.sentence === "Nothing was undone. These dates were changed since." && (await dates(w)) === "2027-09-01 | 2027-12-31 2027-06-01", [uw.body, await dates(w)]);
+
+  await reminders({ ORG, tok, person, mine, press, dates });
+}
+
+// ── an Undo that brings on a reminder email asks first ───────────────────────
+// The rows are written as the move writes them, so the dates are past and ahead whatever day this runs. The number she is told is held
+// to the emails the reminder pass then sends, read at a stand-in mail service.
+async function reminders({ ORG, tok, person, mine, press, dates }) {
+  const day = k => new Date(Date.parse(civilToday() + "T12:00:00Z") + k * 864e5).toISOString().slice(0, 10), PAST = day(-20), AHEAD = day(200);
+  const [{ created_by: me }] = await q("SELECT created_by FROM pledge_date_fixes WHERE org_id=$1 LIMIT 1", [ORG]);
+  let n = 0;
+  const pledge = async (who, set = {}, before = PAST, after = AHEAD) => {
+    const c = { id: `${ORG}_r${++n}`, org_id: ORG, donor_id: who, amount: 300, due_date: after, installment_count: 1, ...set }, k = Object.keys(c);
+    await q(`INSERT INTO pledges (${k}) VALUES (${k.map((_, i) => "$" + (i + 1))})`, Object.values(c));
+    await q("INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,1,$4,300)", [c.id + "_1", ORG, c.id, after]);
+    return { id: c.id, before, after };
+  };
+  const moved = async list => {
+    const batch = `${ORG}_b${++n}`;
+    for (const p of list) for (const inst of [null, p.id + "_1"]) await q(`INSERT INTO pledge_date_fixes (id,org_id,batch_id,pledge_id,installment_id,before_due,after_due,created_by,created_by_name)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'FIX-291 test')`, [`${batch}_${p.id}_${inst ? 1 : 0}`, ORG, batch, p.id, inst, p.before, p.after, me]);
+    return { undo: { method: "POST", path: "/data-health/pledge-dates/undo", body: { batchId: batch } }, batch };
+  };
+  const mail = async (name, x = {}) => person(name, { email: `${name.toLowerCase().replace(/ /g, ".")}.${ORG}@fleet.invalid`, ...x });
+  const told = (step, first, next) => ({ reminder_step: step, first_overdue_at: new RealDate(testNow() + first * 864e5), next_reminder_at: next == null ? null : new RealDate(testNow() + next * 864e5) });
+  const yes = r => ({ undo: { ...r.undo, body: { ...r.undo.body, confirm: true } } });
+  const stand = list => Promise.all(list.map(p => dates(p.id))), all = (list, k) => list.map(p => `${p[k]} | ${p[k]}`);
+
+  await q("UPDATE orgs SET emails_enabled=true, onboarded_at=NOW(), onboarded_via='test', pledge_reminder_enabled=true WHERE id=$1", [ORG]);
+  await mailTypesOn(ORG, "everyone", ["pledge_reminder"]);
+  await new Promise(r => setTimeout(r, 5200));   // the organization's email setting is kept five seconds
+  const never = await mail("Nell Never"), once = await mail("Otis Once"), quiet = await mail("Una Quiet", { do_not_email: true }), hush = await mail("Hal Hush", { auto_email_never: true });
+  const DUE = [await pledge(never), await pledge(once, told(1, -19, -10))];
+  const PASSED = [await pledge(await mail("Fay File"), { import_id: "imp_test" }), await pledge(await mail("Stan Stopped"), told(4, -19, null)), await pledge(await mail("Lee Later"), told(1, -2, 1)),
+    await pledge(quiet), await pledge(hush), await pledge(await person("Noah Noemail")), await pledge(never, {}, day(30)), await pledge(once, { status: "written_off" })];
+  const list = [...DUE, ...PASSED], changed = await pledge(await mail("Cy Changed"));
+  const r = await moved([...list, changed]);
+  await q("UPDATE pledges SET due_date=$2 WHERE id=$1", [changed.id, day(90)]);
+
+  const asked = await press(r);
+  ok("§11 an Undo that would send reminders asks first, with how many donors", asked.status === 409 && asked.body.code === "confirm_reminders" && asked.body.sentence === "2 donors will get a pledge reminder within the hour, because these dates have passed. Undo anyway?", [asked.status, asked.body]);
+  ok("§11 and changes nothing before the yes: every date, and the row with its Undo", j(await stand(list)) === j(all(list, "after")) && (await mine()).some(x => x.id === "dhfix:" + r.batch), await stand(list));
+  const got = [], sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", x => b += x); rq.on("end", () => { try { for (const m of [].concat(JSON.parse(b))) got.push(...[].concat(m.to)); } catch { /* not a mail */ } rs.setHeader("content-type", "application/json"); rs.end(`{"id":"m${got.length}"}`); }); });
+  await new Promise((done, no) => { sink.once("error", no); sink.listen(SINK_PORT, done); });
+  try {
+    const pass = async () => { await api("POST", "/pledges/process-reminders", tok, {}); return got.splice(0).map(e => e.split(".").slice(0, 2).join(" ")).sort(); };
+    const before = await pass(), sure = await press(yes(r)), after = await pass();
+    ok("§11 after the yes the dates are back, all but the one changed since", sure.status === 200 && sure.body.undone === list.length && sure.body.left === 1 && j(await stand(list)) === j(all(list, "before")), [sure.body, await stand(list)]);
+    ok("§11 the number she was told is who the reminder pass then emails", !before.length && j(after) === j(["nell never", "otis once"]), [before, after]);
+
+    const two = await moved([await pledge(await mail("Tess Two")), await pledge((await q("SELECT id FROM donors WHERE org_id=$1 AND name='Tess Two'", [ORG]))[0].id)]);
+    const t2 = await press(two);
+    ok("§11 one donor with two pledges is told as two reminders", t2.body.sentence === "1 donor will get 2 pledge reminders within the hour, because these dates have passed. Undo anyway?", t2.body);
+    const late = [await pledge(await mail("Olive Overdue"), {}, day(-400), day(-30))];
+    const lateUndo = await press(await moved(late));
+    ok("§11 a pledge that is overdue either way isn't asked about: the Undo changes nothing for that donor", lateUndo.status === 200 && lateUndo.body.undone === 1, lateUndo.body);
+    await q("UPDATE org_mail_types SET is_on=false WHERE org_id=$1 AND type_key='pledge_reminder'", [ORG]);
+    const typeOff = await press(await moved([await pledge(await mail("Ty Off"))]));
+    await mailTypesOn(ORG, "everyone", ["pledge_reminder"]);
+    await q("UPDATE orgs SET pledge_reminder_enabled=false WHERE id=$1", [ORG]);
+    const off = await press(await moved([await pledge(await mail("Ozzie Off"))]));
+    ok("§11 with reminders off there is no question", typeOff.status === 200 && off.status === 200 && off.body.undone === 1, [typeOff.body, off.body]);
+  } finally { await new Promise(done => { sink.closeAllConnections && sink.closeAllConnections(); sink.close(done); }); }
 }
 
 module.exports = { run };

@@ -31,8 +31,7 @@ async function recentRows(query, orgId, userId) {
               AND NOT EXISTS (SELECT 1 FROM donors b WHERE b.id = f.created_donor_id AND b.org_id = f.org_id AND b.erased_at IS NOT NULL)
               AND NOT EXISTS (SELECT 1 FROM erasure_records e WHERE e.org_id = f.org_id AND e.person_id IN (f.donor_id, f.created_donor_id))
             GROUP BY f.batch_id, f.kind ORDER BY at DESC LIMIT ${ROWS}`, [orgId, userId, Object.keys(NAMES)]),
-    query(`SELECT f.batch_id, MIN(f.created_at) AS at, COUNT(DISTINCT f.pledge_id)::int AS n FROM pledge_date_fixes f
-            WHERE ${HERS} GROUP BY f.batch_id ORDER BY at DESC LIMIT ${ROWS}`, [orgId, userId]),
+    require("../core/pledgeDateFixes").recent(query, orgId, userId, LIST_DAYS, ROWS),
   ]);
   return [...names.map(r => row(r, NAMES[r.kind].path, NAMES[r.kind].say(r))), ...dates.map(r => row(r, "pledge-dates", datesSay(r)))];
 }

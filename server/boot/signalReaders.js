@@ -14,6 +14,7 @@ require("../grants/signals");
 require("../outreach/signals");
 require("../thanks/giftCloses");   // FIX-70: what a thanked gift closes (server/donors/giftSignals.js onThanks)
 require("../pledges/heldByKey");   // FIX-152: the pledges an earlier import wrote (server/core/atOneEmail.js)
+require("../pledges/healthDates");   // FIX-291: the dates Data health moved, and their Undo (server/core/pledgeDateFixes.js)
 require("../events/auctionPlaced");   // FIX-163: the item an auction gift bought (server/core/auctionPlaced.js)
 require("../events/incomeKinds");   // QBO-2: what a gift bought (server/core/incomeKinds.js)
 require("../pledges/incomeKinds");
