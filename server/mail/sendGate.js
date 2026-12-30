@@ -15,7 +15,8 @@
 // asked just above it, by the same proxy, and refuses first.
 //
 // THE RULE, for one message:
-//   1. The donor portal sign-in link the donor asked for (`express_link`) goes.
+//   1. The sign-in link the donor asked for goes: to the donor portal (`express_link`) or to Your page (`your_page_link`,
+//      FIX-199). The mail block, Donor mail off, a bounced address, a death and the Trash still stop it.
 //   2. A message a person on staff sent by hand carries `_stewardConfirm`: the
 //      id of a `send_confirms` row recorded by their click, for this
 //      recipient, unused. It goes, and the row is used up (once, ever).
@@ -31,7 +32,7 @@ const { query, run, uuid } = require("../../db");
 const TYPES = require("./mailTypes");   // SEND-GATE-2: which emails, and who turned each on
 const CONFIRM_SCOPE = require("./confirmScope");   // SENDS-2: a second confirm in one request needs a plan
 
-const EXEMPT_KINDS = new Set(["express_link"]);
+const EXEMPT_KINDS = new Set(["express_link", "your_page_link"]);
 const REFUSAL = "auto_email_off";
 
 // The words for a blocked line when the caller did not say (`_stewardWhat`).

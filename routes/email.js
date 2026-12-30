@@ -264,6 +264,7 @@ const DONOR_MAIL_POLICY = {
   volunteer_reminder: "transactional",  // "Tomorrow: <shift>", the day before, once each
   volunteer_link:     "transactional",  // a staff member sends a volunteer their own page link
   express_link:       "transactional",  // GIVE-2 §4 — the sign-in link a donor asked for, seconds ago
+  your_page_link:     "transactional",  // FIX-199: the link to their own page, asked for by them or sent by a person on staff
   // FIX-20 Parts 5 and 6, by Jonathan's brief. A winner's pay link is sent by
   // a person pressing Send; a bidder's sign-in link is one they asked for.
   auction_winner:     "transactional",  // the pay link for an item they won

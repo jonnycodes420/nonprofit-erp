@@ -170,7 +170,7 @@ async function whatTheyGave(slug, tokC, day) {
   ok("only the receipt that opens is linked", p.rows.map(r => r.receipt).filter(Boolean).join() === "rc_m2_good", p.rows);
 
   // Monthly gifts, as they are.
-  const FAILED = "Your $15 a month gift did not go through.", CARD = FAILED + " Updating your card starts it again.", RUNS = "You give $15 a month.";
+  const FAILED = "Your $15 a month gift did not go through.", CARD = FAILED, RUNS = "You give $15 a month.";
   for (const [status, says, interval] of [["incomplete", null], ["incomplete_expired", null], ["canceled", null], ["active", RUNS], ["recovered", RUNS],
     ["past_due", CARD], ["recovering", CARD], ["unpaid", FAILED], ["paused", "Your $15 a month gift is paused. Nothing is being charged."],
     ["trialing", "We can't tell from here if your $15 a month gift is still running. The organization can tell you."],
@@ -241,6 +241,8 @@ async function whatTheyGave(slug, tokC, day) {
   const tA1 = await linkFor(slugA, "d_m2_a1", tokA);
   const sA1 = await enter(slugA, tA1);
   ok("A's link mints a session", sA1.status === 303 && !!sA1.cookie, sA1);
+  const proved = async cookie => (await q("SELECT proved_at FROM supporter_sessions WHERE token_hash=$1", [require("crypto").createHash("sha256").update(cookie.split("=")[1]).digest("hex")]))[0];
+  ok("a one-use link opened just now is proof enough to change a gift (FIX-199)", !!(await proved(sA1.cookie)).proved_at);
   const pageA1 = await pageWith(slugA, sA1.cookie);
   ok("A's page greets A", pageA1.status === 200 && /Hello, Alma/.test(pageA1.html));
   ok("A's page shows A's $111", /\$111\b/.test(pageA1.html));

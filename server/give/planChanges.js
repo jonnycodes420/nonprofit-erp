@@ -47,6 +47,7 @@ const centsOf = r => storedCentsOr0(r.amount);
 const sum = cents => lineMoney(cents / 100);
 const each = (cents, interval) => `${sum(cents)} ${intervalWords(interval)}`;
 const group = s => (RUNNING.includes(s) ? "running" : LATE.includes(s) ? "late" : s);
+const secondsOf = d => (d ? Math.floor(new Date(d).getTime() / 1000) : null);
 const yearly = i => (i === "year" ? "year" : "month");
 const load = async (orgId, id) => (await query("SELECT * FROM recurring_subscriptions WHERE id = ? AND org_id = ?", [id, orgId]))[0] || null;
 // The plan as the page that was pressed showed it, when it says; else as it was read just now.
@@ -167,6 +168,7 @@ async function finish(orgId, id, key) {
     if (p.action === "amount" && p.cents !== was) await history(c, orgId, now, p.cents > was ? "amount_up" : "amount_down", { from: was, to: p.cents, ...kept });
     if (p.action === "stop") await PL.term().unhook(c, orgId, id);
     if (p.proposalId) await runTx(c, "UPDATE recurring_proposals SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE id = ? AND org_id = ?", [p.proposalId, orgId]);
+    if (p.closes) await runTx(c, "UPDATE recurring_proposals SET status = 'canceled', updated_at = NOW() WHERE subscription_id = ? AND org_id = ? AND status = 'pending'", [id, orgId]);
     await PL.record(c, { orgId, donorId: now.donor_id, status: p.action === "stop" ? "canceled" : null, line: { note: p.note, by: p.lineBy || p.by, meta: p.meta } });
     if (p.log) await runTx(c, "INSERT INTO portal_audit_log (id, org_id, donor_id, email, action, ip, meta) VALUES (?,?,?,?,?,?,?)",   // the portal's own log, when the donor did it there
       [newId("pal"), orgId, now.donor_id, p.log.email || null, p.log.action, p.log.ip || null, JSON.stringify(p.log.meta || {})]);
@@ -214,14 +216,17 @@ async function settle(orgId, row, acct, young = false) {
 async function tell(orgId, saved, extra = {}) {
   const { p, plan } = saved, told = doors[p.door];
   if (!told) return null;
-  try { return await told({ orgId, donorId: plan.donor_id, action: p.action, plan, was: { cents: p.was, interval: p.wasInterval }, data: p.data || {}, ...extra }); }
+  try { return await told({ orgId, donorId: plan.donor_id, action: p.action, key: p.key, plan, was: { cents: p.was, interval: p.wasInterval }, data: p.data || {}, ...extra }); }
   catch (e) { console.error("[plan] the email about a change:", e.message); return false; }
 }
 
 // ── The one way in ──
 //   plan    { id, orgId }
 //   want    { action: "stop" | "pause" | "resume" | "amount", door, seen: { status, amount, interval }, from: [states], cannot: { error, message },
-//             cents, interval (a new one only), resumeAt, note(row) -> the timeline's words, lineBy, meta, log, data, proposalId }
+//             cents, interval (a new one only), resumeAt, note(row) -> the timeline's words, lineBy, meta, log, data, proposalId,
+//             mine: the plan must be this person's, now; closes: true, an open proposal about this plan is closed with it;
+//             check(row, acct) -> null, or a refusal: a last look, inside the lock }
+//   `seen` may also carry resume_at, the restart day the page showed (null: none).
 //   actor   { kind: "donor" | "staff", id, name }
 // -> { ok: true, already, plan, told, firstOn, waiting } | { ok: false, why, status, error, message }
 async function change(plan, want, actor) {
@@ -237,7 +242,7 @@ async function change(plan, want, actor) {
 
 async function inside(orgId, id, want, actor, mail, tries = 3) {
   let row = await load(orgId, id);
-  if (!row) return no("gone", 404, "not_found", "That gift is no longer on file.");
+  if (!row || (want.mine && row.donor_id !== want.mine)) return no("gone", 404, "not_found", "That gift is no longer on file.");
   const org = await PL.stripeOrg(orgId), acct = org && org.stripe_account_id, sub = row.stripe_subscription_id, { action } = want;
   if (!stripe || !acct) return no("off", 503, "stripe_unavailable", "Payments aren't connected right now, so nothing was saved.");
   if (row.pending_change) {   // the last press never heard its answer, or left an invoice: that is settled first
@@ -249,7 +254,7 @@ async function inside(orgId, id, want, actor, mail, tries = 3) {
   const left = row.pending_change;   // an invoice that still can't be put away. It holds nobody up, and it isn't forgotten
   const interval = action === "amount" ? yearly(want.interval || row.interval) : row.interval;
   const until = want.resumeAt ? Math.floor(want.resumeAt.getTime() / 1000) : null;
-  const sameDay = until === (row.resume_at ? Math.floor(new Date(row.resume_at).getTime() / 1000) : null);
+  const sameDay = until === secondsOf(row.resume_at);
   if (action === "stop" ? row.status === "canceled" : action === "pause" ? row.status === "paused" && sameDay
     : action === "resume" ? RUNNING.includes(row.status) : row.status !== "canceled" && centsOf(row) === want.cents && interval === yearly(row.interval)) {
     if (want.proposalId) await run("UPDATE recurring_proposals SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE id = ? AND org_id = ? AND status = 'pending'", [want.proposalId, orgId]);
@@ -257,14 +262,17 @@ async function inside(orgId, id, want, actor, mail, tries = 3) {
   }
   const seen = want.seen || row, stops = action === "stop";
   const moved = group(seen.status) !== group(row.status) && !(stops && group(seen.status) !== "paused" && LATE.concat(RUNNING).includes(row.status));
-  const other = centsOf(seen) !== centsOf(row) || (seen.interval && yearly(seen.interval) !== yearly(row.interval));
+  const other = centsOf(seen) !== centsOf(row) || (seen.interval && yearly(seen.interval) !== yearly(row.interval))
+    || ("resume_at" in seen && secondsOf(seen.resume_at) !== secondsOf(row.resume_at));
   if ((moved || other) && !(stops && actor.kind === "donor")) return changedFirst(orgId, row, seen, actor);
   if (!want.from.includes(row.status)) return no("cannot", 409, want.cannot.error, want.cannot.message);
   if (action === "amount" && (row.membership_level_id || await PL.term().named(orgId, id)))
     return no("cannot", 409, "membership_plan", MEMBERSHIP_PRICE);
+  const last = want.check ? await want.check(row, acct) : null;
+  if (last) return last;
 
   const p = { key: newId("chg"), action, door: want.door, at: new Date().toISOString(), by: actor, was: centsOf(row), wasInterval: row.interval, note: want.note(row),
-    lineBy: want.lineBy || null, meta: want.meta || null, log: want.log || null, data: want.data || null, proposalId: want.proposalId || null };
+    lineBy: want.lineBy || null, meta: want.meta || null, log: want.log || null, data: want.data || null, proposalId: want.proposalId || null, closes: !!want.closes };
   if (left) p.left = { action: "clean", key: left.key, tries: left.tries || 1, at: left.at };
   if (action === "pause") p.resumesAt = until;
   if (action === "amount") {
@@ -461,3 +469,4 @@ module.exports = { mount, door, change, newCard, again, unsure, seenIn, settleDu
 require("../core/runningPlans").onPlans(module.exports);
 // On a line of its own, so it doesn't clash with every build that shares another name above.
 Object.assign(module.exports, { handOver, lateEmailsSent });   // FIX-190
+Object.assign(module.exports, { no, secondsOf, twice, unsaved, stands: require("./planWords").stands });   // FIX-199, Your page

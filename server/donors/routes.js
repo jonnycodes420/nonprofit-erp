@@ -618,9 +618,11 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     const s = subs[0], failed = ["past_due", "recovering"].includes(s.status);
     const source = { key: "donor-gifts-from", params: { donor: id, origin: "plan", ref: s.id } };
     const word = s.interval === "year" ? "yearly" : "monthly";
+    // FIX-199: until when, or which one they are skipping, in the words every other screen uses.
+    const held = s.status === "paused" ? (await require("../core/runningPlans").plans().stands(orgId, [s.id])).get(s.id) : null;
     recurring = { amount: Number(s.amount), interval: s.interval || "month", nextCharge: failed || s.status === "paused" ? null : s.next_charge || null,
       failed, paused: s.status === "paused",
-      sentence: failed ? `The card on their ${word} gift is failing` : s.status === "paused" ? `Their ${word} gift is paused` : `Gives ${railMoney(s.amount)} ${word}`,
+      sentence: failed ? `The card on their ${word} gift is failing` : s.status === "paused" ? `Their ${word} gift is ${held ? held.words[0].toLowerCase() + held.words.slice(1) : "paused"}` : `Gives ${railMoney(s.amount)} ${word}`,
       source, given: await val(source) };
   } else if (srcRec[0]) {
     const s = srcRec[0], amount = Number(s.amount_cents) / 100;
