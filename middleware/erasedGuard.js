@@ -139,6 +139,7 @@ const inAnswer = (req, res, path, body) => {
 
 // The answer to give instead of `body`, or null to give it as it is.
 async function askedAgain(req, res, path, asked, body, since) {
+  if (req.savedMoney) return null;   // the gift is on the books: the database asked as it saved it
   const named = { one: [...asked.one], many: [...asked.many, ...(req.alsoNamed || [])] }, told = WORDS.TOLD.test(path);
   if (!named.one.length && !named.many.length) named.one = await erasedMeanwhile(req, [...new Set([...asked.rows, ...inAnswer(req, res, path, body)])], since);
   if (!named.one.length && !named.many.length) return null;
@@ -154,7 +155,6 @@ async function askedAgain(req, res, path, asked, body, since) {
 async function otherAnswer(req, res, path, named, body, since, { found, ours }) {
   const own = body && [body.sentence, body.message, body.error].filter(x => typeof x === "string").join(" ");
   if (res.statusCode >= 400 && res.statusCode < 500 && /\berased\b/i.test(own || "")) return null;   // the route has said it, in words of its own
-  if (req.savedMoney) return null;   // the gift is on the books: the database asked as it saved it
   if (!ours.length) return null;
   const one = new Set(named.one), many = [...new Set(named.many)];
   const about = ours.find(id => one.has(id));
