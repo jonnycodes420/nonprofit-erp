@@ -140,12 +140,30 @@ const SECTIONS = {
     await api("POST", "/portal-page/publish", t, {});
     await k.plan("a", C);
     const off = await api("POST", `/donors/${D}/offline-plans`, t, { amount: 20, interval: "month", frequency: "monthly", startDate: TODAY, startedOn: TODAY, method: "Check", fundId: id[C] });
+    const A = "acct_" + O, disputed = `pi_dp${k.key}`, dispute = (type, status) => k.hook(`charge.dispute.${type}`, { id: `dp_${k.key}`, object: "dispute", payment_intent: disputed, charge: `ch_${k.key}`, amount: 2500, currency: "usd", status, reason: "fraudulent" });
+    await k.hook("payment_intent.succeeded", { id: disputed, object: "payment_intent", amount: 2500, amount_received: 2500, currency: "usd", receipt_email: `lost-${k.key}@f170.invalid`, metadata: { donor_name: "Lou Ash", org_id: O, fund_id: id[C] } });
+    await dispute("created", "needs_response"); await dispute("closed", "lost");
+    const [acc] = await q("SELECT id FROM accounts WHERE org_id=$1 AND type='expense' LIMIT 1", [O]);
+    await k.call("POST", "/finance/transactions", { date: TODAY, description: "Robes", vendorDonor: "Shop", amount: 40, type: "expense", accountId: acc && acc.id, fundId: id[C] });
+    await k.call("POST", "/grants", { funder: "Reed Trust", program: "Choir", amount: 500, status: "researching", fundId: id[C], restriction: "program_restricted" }); await q("UPDATE grants SET fund_id=$2 WHERE org_id=$1", [O, id[C]]);
+    const rowOf = async (tb, more = "") => (await q(`SELECT id, fund_id FROM ${tb} WHERE org_id=$1 ${more}`, [O]))[0], undos = [];
+    for (const [kind, tb, more] of [["transaction", "fin_transactions", "AND type='expense'"], ["grant", "grants"]]) { const row = await rowOf(tb, more), r = await k.call("POST", `/removals/${kind}/${(row || {}).id}`, { choice: "keep" }); undos.push([tb, more, (row || {}).fund_id, (r.body.undoIds || [])[0], !(await rowOf(tb, more))]); }
     const before = await k.gift({ [C]: 10 }), trashed = [await k.gift({ [C]: 11 }), await k.gift({ [G]: 6, [C]: 4 })]; for (const g of trashed) await k.call("DELETE", `/gifts/${g}`);
     const m = await k.merge(G, C);
     ok("§1 the merge goes through", m.status === 200, m.body);
     const lands = async (what, got) => { const to = await got; ok(`§1 ${what}: the gift and its books line are on Garden beds`, to === G, to); };
     await lands("a gift made before", k.fundOf(before));
     for (const [g, what] of [[trashed[0], "a gift deleted before the merge and put back after"], [trashed[1], "one split between the two, the same"]]) { const r = await k.call("POST", `/gifts/${g}/restore`, {}); await lands(what, r.status === 200 ? k.fundOf(g) : `${r.status} ${r.text}`); }
+    const lost = await q("SELECT 1 FROM gifts WHERE stripe_payment_id=$1", [disputed]); await dispute("funds_reinstated", "won");
+    const [won] = await q("SELECT id FROM gifts WHERE stripe_payment_id=$1", [disputed]);
+    ok("§1 (the disputed gift was gone when the funds were merged)", lost.length === 0); await lands("a dispute lost before the merge and won back after", k.fundOf(won && won.id));
+    for (const [tb, more, was, undoId, gone] of undos) { await k.call("POST", "/removals/undo", { undoId }); const row = await rowOf(tb, more); ok(`§1 a row of ${tb} taken out before the merge and put back after is on Garden beds`, was === id[C] && gone && row && k.nm(row.fund_id) === G, [was, undoId, gone, row]); }
+    const OLD = `${+TODAY.slice(0, 4) - 2}-03-0`, file = async (path, body) => { const r = await k.call("POST", path, body); return [r.status, r.body.sentence || r.body, (await q("SELECT fund_id FROM gifts WHERE org_id=$1 AND campaign='File'", [O])).map(g => k.nm(g.fund_id)).join()]; };
+    const row = { donorName: "Dana Whitlow", name: "Dana Whitlow", campaign: "File" };
+    const f1 = await file("/donors/import-combined", { donors: [], linkToExisting: true, gifts: [{ ...row, amount: 61, date: OLD + 1, fund: C }, { ...row, amount: 62, date: OLD + 2, fund: "The choir" }], fundMatches: { "The choir": id[C] } });
+    ok("§1 a workbook with gifts older than a month: the fund's old name, and her own answer that named it, are Garden beds", f1[0] < 300 && f1[2] === `${G},${G}`, f1);
+    const f2 = await file("/gifts/import-history", { gifts: [{ donorId: D, amount: 63, date: OLD + 3, fund_id: id[C], campaign: "File" }] });
+    ok("§1 …and so is an old gift in a gift history file", f2[0] < 300 && f2[2] === `${G},${G},${G}`, f2);
     await lands("a page whose fund was picked in the page editor", k.give(fixed));
     await lands("a page where the donor chooses, and picks the kept fund", k.give(both, G));
     await lands("a page opened before the merge, where the donor picks Youth choir", k.give(both, C));
@@ -212,7 +230,9 @@ const SECTIONS = {
       await api("POST", "/impact-updates", x.t, { title: "News", body: "b", targets: [{ kind: "fund", id: X }] });
       await q("INSERT INTO cultivation_templates (id,org_id,name,trigger_key,trigger_filters,journey_enabled) VALUES ($1,$2,'Choir gift','gift',$3,false)", [`ct_${x.key}`, x.O, JSON.stringify({ fundId: X })]);
       await q("INSERT INTO saved_reports (id,org_id,name,definition,created_by) VALUES ($1,$2,'Choir gifts',$3,'t')", [`sr_${x.key}`, x.O, JSON.stringify({ entity: "gifts", columns: [], filter: { op: "and", rules: [{ field: "fund", cmp: "in", value: [X, x.id.Meals] }] } })]);
-      await q("INSERT INTO audiences (id,org_id,name,segment,kind,rules,created_by) VALUES ($1,$2,'Choir givers','{}','dynamic',$3,'t')", [`au_${x.key}`, x.O, JSON.stringify({ report: { kind: "tab", key: "annual", query: { fundId: X } } })]);
+      const rep = { kind: "tab", key: "giving-summary", query: { fundId: X, yearMode: "calendar", year: TODAY.slice(0, 4) } }, gr = await api("POST", "/groups", x.t, { name: "Choir givers", kind: "dynamic", rules: { report: rep } });   // the route keeps the report as text
+      if (gr.status > 299) throw new Error(`group: ${gr.text}`);
+      await q("INSERT INTO audiences (id,org_id,name,segment,kind,source_report,created_by) VALUES ($1,$2,'Choir givers that day','{}','static',$3,'t')", [`au_${x.key}`, x.O, JSON.stringify(rep)]);
       await q("INSERT INTO donor_list_views (id,org_id,user_id,name,filters,created_by) VALUES ($1,$2,$3,'Choir',$4,$3)", [`dv_${x.key}`, x.O, x.U, JSON.stringify([{ field: "fund", value: X }])]);
       await q("INSERT INTO saved_dashboards (id,org_id,name,tiles,filters,owner_id,created_by) VALUES ($1,$2,'Choir','[]',$3,$4,'t')", [`sd_${x.key}`, x.O, JSON.stringify({ fund: X }), x.U]);
       await q("INSERT INTO bookkeeping_connections (id,org_id,vendor,mapping) VALUES ($1,$2,'quickbooks',$3)", [`bk_${x.key}`, x.O, JSON.stringify({ qbo: { funds: { [X]: { accountId: "44" } } } })]);
@@ -221,8 +241,9 @@ const SECTIONS = {
     };
     await fill(k); await fill(other);
     const start = await snapshot(O), theirs = await snapshot(other.O), counts = async () => (await q("SELECT (SELECT COUNT(*) FROM fin_audit_log WHERE org_id=$1)::int AS audit, (SELECT COUNT(*) FROM events_outbox WHERE org_id=$1)::int AS told, (SELECT COUNT(*) FROM tasks WHERE org_id=$1)::int AS tasks", [O]))[0];
-    await pause(600); const n0 = await counts();
+    const seen = (await k.look(G, C)).body; await pause(600); const n0 = await counts();
     const m = await k.merge(G, C); await pause(300); const n1 = await counts();
+    ok("§2 See what moves counts the groups that follow a report on the fund", /\b2 groups\b/.test(seen.sentence || ""), seen.sentence);
     const left = (await searchAll(id[C])).filter(c => !HISTORY.has(c));
     ok("§2 after the merge nothing in the database names Youth choir but history", m.status === 200 && left.length === 0, [m.status, m.body, left]);
     const lists = await q("SELECT id, form_config->'designation'->'fundIds' AS f FROM giving_pages WHERE org_id=$1 AND form_config->'designation'->>'mode'='choice' ORDER BY title", [O]);
@@ -271,6 +292,29 @@ const SECTIONS = {
     ok("§3 a waiting draft published in between goes back to Youth choir, on the page and in its form; one thrown away doesn't", await w.give(pub) === C && w.nm((await w.row(pub)).fund_id) === C && await w.give(off) === G && w.nm((await w.row(off)).fund_id) === G
       && wu.body.sentence === "Undone: Youth choir is back, with every row that moved.", [wu.body, (await w.row(pub)).form_config, await w.row(off)]);
 
+    // A group kept in step with a report, and a journey that starts when somebody joins it.
+    for (const kind of ["tab", "saved"]) {
+      const j = await org(), person = async n => { const r = (await j.call("POST", "/donors", { name: n, email: `${n.split(" ")[0]}-${j.key}@f170.invalid`.toLowerCase() })).body; return r.id || r.donor.id; };
+      const give = async (who, f) => j.call("POST", `/donors/${who}/gifts`, { amount: 11, date: TODAY, fund_id: j.id[f] });
+      await give(await person("Ann Reed"), C); for (const n of ["Bob Lane", "Cy Holt", "Dee Marsh"]) await give(await person(n), G);
+      let report = { kind, key: "giving-summary", query: { fundId: j.id[C], yearMode: "calendar", year: TODAY.slice(0, 4) } };
+      if (kind === "saved") report = { kind, id: (await j.call("POST", "/saved-reports", { name: "Choir people", shared: true, definition: { entity: "people", columns: ["name"], filter: { op: "and", rules: [{ field: "gave_to_fund", cmp: "yes", value: [j.id[C]], period: "ever" }] } } })).body.id };
+      const gid = (await j.call("POST", "/groups", { name: "Choir givers", kind: "dynamic", rules: { report } })).body.id;
+      await j.call("POST", "/journeys", { name: "Welcome", trigger: "joined_group", triggerFilters: { groupId: gid }, enabled: true, steps: [{ label: "Call them", type: "follow_up", channel: "call", offsetDays: 1, daysAfter: 1, dayOffset: 1 }] });
+      const look = async () => { await j.call("POST", "/journeys/run-sweep", {}); return (await q("SELECT 1 FROM cultivation_plans WHERE org_id=$1", [j.O])).length; }, size = async () => (((await j.call("GET", `/groups/${gid}`)).body || {}).members || []).length;
+      const n0 = [await size(), await look()], jm = await j.merge(G, C), n1 = [await size(), await look()];
+      await give(await person("Eve Stone"), G); await pause(700); const n2 = [await size(), await look()];
+      await j.undo(jm); const n3 = [await size(), await look()];
+      ok(`§3 a group on a ${kind === "tab" ? "report tab" : "saved report"} follows the merge and its Undo, and starts its journey only for somebody who gives after`, JSON.stringify([n0, n1, n2, n3]) === "[[1,0],[4,0],[5,1],[1,1]]", [n0, n1, n2, n3]);
+    }
+
+    // Saved while a merge ran, a gift and its books line can be on its list one without the other. Undo ends with both on one fund.
+    const h = await org(), [ha, hb] = [await h.gift({ [C]: 21 }), await h.gift({ [C]: 22 })], hm = await h.merge(G, C), [doc] = await q("SELECT id, funds FROM fund_merges WHERE id=$1", [hm.body.mergeId]);
+    const [line] = await q("SELECT id FROM fin_transactions WHERE gift_id=$1", [ha]), sp = doc.funds.split, C1 = h.id[C];
+    sp.fin_transactions[C1] = sp.fin_transactions[C1].filter(x => x !== line.id); sp.gifts[C1] = sp.gifts[C1].filter(x => x !== hb);
+    await q("UPDATE fund_merges SET funds=$2 WHERE id=$1", [doc.id, JSON.stringify(doc.funds)]); await h.undo(hm);
+    ok("§3 after Undo a gift and its books line are on one fund, whichever of the two the merge had listed", await h.fundOf(ha) === C && await h.fundOf(hb) === G, [await h.fundOf(ha), await h.fundOf(hb)]);
+
     // 1124's leftover: the same split saved again by hand writes new rows, which Undo can't find by row.
     const s = await org(), sg = await s.gift({ [C]: 30, Meals: 70 }), sm = await s.merge(G, C);
     await s.call("PUT", `/gifts/${sg}`, { fundLines: [{ fundId: s.id[G], amount: 30 }, { fundId: s.id.Meals, amount: 70 }] });
@@ -291,13 +335,28 @@ const SECTIONS = {
     ok("§4 …and so is one naming the first fund", await k.fundOf(await k.paid({ fund_id: k.id[C] })) === "Meals");
     const no = await k.undo(a);
     ok("§4 undoing the first while the second stands is refused, and nothing changes", no.status === 409 && no.body.sentence === "Garden beds was merged into Meals after this. Undo that merge first." && await k.fundOf(g) === "Meals", [no.status, no.body]);
-    await q("DELETE FROM gifts WHERE org_id=$1 AND id<>$2", [k.O, g]).catch(() => null);
+    for (const x of await q("SELECT id FROM gifts WHERE org_id=$1 AND id<>$2", [k.O, g])) await k.call("DELETE", `/gifts/${x.id}`);
     const u2 = await k.undo(b), mid = await k.fundOf(g), u1 = await k.undo(a), end = await snapshot(k.O);
     ok("§4 newest first: each step is back as it was", u2.status === 200 && mid === G && u1.status === 200 && await k.fundOf(g) === C && differs(start, end).filter(t => !["gifts", "fin_transactions", "receipts"].includes(t)).length === 0, [u2.body, mid, u1.body, differs(start, end)]);
 
     const n = await org(["Garden beds", "Youth choir", "Boat"]), names = async () => (await q("SELECT aliases FROM fin_funds WHERE id=$1", [n.id[G]]))[0].aliases || [];
     const n1 = await n.merge(G, C), n2 = await n.merge(G, "Boat"), was = await names(); await n.undo(n1); const left = await names(); await n.undo(n2);
     ok("§4 undoing one merge takes off only the other name it added", was.join() === "Youth choir,Boat" && left.join() === "Boat" && (await names()).length === 0, [was, left, await names()]);
+  },
+
+  async "§4b"() {
+    // Three funds on one list, two of them merged into the third, undone in every order.
+    const k = await org(["Garden beds", "Youth choir", "Boat", "Meals"]), G = "Garden beds", list = async p => (await k.row(p)).form_config.designation.fundIds.map(k.nm).join();
+    const all = [G, "Youth choir", "Boat", "Meals"], out = [];
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [2, 1, 0]]) {
+      const p = await k.page("All", k.choice(...all)), ms = []; for (const f of all.slice(1)) ms.push(await k.merge(G, f));
+      const said = []; for (const i of order) { said.push((await k.undo(ms[i])).body.sentence); if (i === 0 && order[0] === 0 && said.length === 1) said.push(await list(p)); }
+      if (await list(p) !== all.join() || said.some(s => /changed since/.test(s)) || (order[0] === 0 && said[1] !== "Garden beds,Youth choir")) out.push([order, await list(p), said]);
+    }
+    ok("§4 a page that offers all three has all three back, in whatever order the merges are undone, and nobody is told it changed", out.length === 0, out);
+    const p = await k.page("Hers", k.choice(...all)), a = await k.merge(G, "Youth choir"), b = await k.merge(G, "Boat"); await k.wait(p, k.choice("Meals", G)); await k.publish(p);
+    const ua = await k.undo(a); await k.undo(b);
+    ok("§4 …and a list she did change stays hers", await list(p) === "Meals,Garden beds" && /1 giving page has changed since/.test(ua.body.sentence), [await list(p), ua.body]);
   },
 
   // ── §5 ─────────────────────────────────────────────────────────────────
@@ -349,6 +408,17 @@ const SECTIONS = {
       ok("§6 …and one split between the two is one gift on Garden beds", split.put === 0 && n.length === 0 && await split.k.fundOf(split.x) === G, [split.put, n.length, await split.k.fundOf(split.x)]);
       const edit = await halfway((k, g) => k.call("PUT", `/gifts/${g}`, { fund_id: k.id[C] }));
       ok("§6 …and one edited onto Youth choir at that moment", edit.x.status === 200 && edit.put === 0 && await edit.k.fundOf(edit.first) === G, [edit.x.status, edit.put, await edit.k.fundOf(edit.first)]);
+      // The edit has moved the gift and waits to move its books line; the whole merge runs in between.
+      const l = await org(), lg = await l.gift({ Meals: 9 }); await c.query("BEGIN"); await c.query("SELECT 1 FROM fin_transactions WHERE gift_id=$1 FOR UPDATE", [lg]);
+      const le = l.call("PUT", `/gifts/${lg}`, { fund_id: l.id[C] }); await pause(400); const lm = l.merge(G, C); await pause(700); await c.query("COMMIT"); const [e1, m1] = await Promise.all([le, lm]);
+      ok("§6 …and one whose books line is written after the merge", e1.status === 200 && m1.status === 200 && await l.fundOf(lg) === G, [e1.status, m1.status, m1.body, await l.fundOf(lg)]);
+      const f = await org(), n1 = 2500; let wrong = [], at = 0;
+      for (const wait of [60, 150, 260, 400]) {
+        const to = await f.fund(`Trip ${wait}`), gifts = Array.from({ length: n1 }, (_, i) => ({ donorName: "Dana Whitlow", name: "Dana Whitlow", amount: 1 + i % 90, date: `20${18 + i % 7}-0${1 + i % 9}-1${i % 10}`, fund: `Trip ${wait}` }));
+        const im = f.call("POST", "/donors/import-combined", { donors: [], linkToExisting: true, gifts }); await pause(wait); const mm = await f.merge(G, `Trip ${wait}`), r = await im;
+        const [n] = await q("SELECT COUNT(*) FILTER (WHERE fund_id=$2)::int AS n, COUNT(*) FILTER (WHERE fund_id=$3)::int AS kept FROM gifts WHERE org_id=$1", [f.O, to, f.id[G]]); if (r.status > 299 || mm.status !== 200 || n.n || n.kept < at + n1 / 2) wrong.push([wait, r.status, mm.status, n, r.body.giftsInserted]); at = n.kept;
+      }
+      ok("§6 a file being written while its fund is merged: none of its gifts is on the fund that was put away", wrong.length === 0, wrong);
       const plan = await halfway(k => k.plan("z", C));
       ok("§6 …and a monthly plan that starts then", await plan.k.planFund("z") === G, await plan.k.planFund("z"));
       const pages = await halfway(async k => { const id = await k.page("Mid", null); await k.wait(id, k.fixed(C)); await k.publish(id); return id; });

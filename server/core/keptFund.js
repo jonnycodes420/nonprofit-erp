@@ -19,7 +19,7 @@
 //
 // JSON is walked by value: a fund's id is long and random, so a string equal to it is the fund. A block is found again by its own
 // `id`, never its position, so a card she moved since is still found. A list that names funds is one place: both its order and
-// the double it loses come back together.
+// the double it loses come back together. A text that is itself JSON (a group's report rule is saved so) is read, and is one place too.
 "use strict";
 const DB = require("../db/query");
 const { noMergeNow, joinParts } = require("./splitFunds");
@@ -67,15 +67,21 @@ async function giftOnKept(query, o) {
 
 // One text for one value, whatever order Postgres gave its keys back in.
 const text = v => JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x));
+const same = (a, b) => text(a) === text(b);
 const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
 // A list of ids, or of { kind, id }: the funds are the list itself.
 const listsFunds = (away, v) => v.some(x => (typeof x === "string" ? away.has(x) : isObject(x) && typeof x.id === "string" && away.has(x.id)));
 
+// '{"kind":"tab","query":{"fundId":"…"}}' with its fund on the kept one, written back as text.
+function inText(away, v) {
+  if (!/^\s*[[{]/.test(v) || ![...away.keys()].some(id => v.includes(id))) return v;
+  try { const r = remap(away, JSON.parse(v)); return r.changes.length ? JSON.stringify(r.doc) : v; } catch { return v; }   // her own words that start with a bracket
+}
 function remap(away, doc) {
   const changes = [];
   const on = x => (typeof x === "string" ? away.get(x) || x : isObject(x) && away.has(x.id) ? { ...x, id: away.get(x.id) } : x);
   const walk = (v, path) => {
-    if (typeof v === "string") { if (!away.has(v)) return v; const now = away.get(v); changes.push({ path, was: v, now }); return now; }
+    if (typeof v === "string") { const now = away.get(v) || inText(away, v); if (now !== v) changes.push({ path, was: v, now }); return now; }
     if (Array.isArray(v)) {
       if (listsFunds(away, v)) {
         const seen = new Set(), now = v.map(on).filter(x => !seen.has(text(x)) && seen.add(text(x)));
@@ -145,4 +151,4 @@ async function follow(orgId, giftId) {
   return (await DB.query("SELECT * FROM gifts WHERE org_id = ? AND id = ?", [orgId, giftId]))[0] || null;
 }
 
-module.exports = { awayMap, keptFund, keptIds, keptLines, remap, unmap, rowOnKept, holdFor, giftOnKept, settle };
+module.exports = { same, awayMap, keptFund, keptIds, keptLines, remap, unmap, rowOnKept, holdFor, giftOnKept, settle };

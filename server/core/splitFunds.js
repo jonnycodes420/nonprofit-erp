@@ -18,6 +18,8 @@
 //   joinedSince(client, orgId, m, …)       Undo: gifts a later merge joined onto the same fund and nobody could split since. They stay whole
 //   throughMerges(query, run, orgId, back) gifts an Undo just put back, taken through every merge that still stands
 //   changedParts(client, orgId, split, …)  Undo, before anything goes back: gifts on its plain list that were changed since (FIX-170)
+//   booksOf, booksFollow                   Undo: a books line ends on its gift's fund, whichever of the two the merge had listed
+//   cameBack(orgId, giftId)                a gift written back by itself, through every merge that still stands
 //   splitCount                             how many gifts are split between these funds
 "use strict";
 const FL = require("../../shared/numbers/fundLines");
@@ -42,11 +44,15 @@ async function holdFunds(client, orgId, ids, queryTx) {
 // Gifts are about to be put back onto funds a merge may be putting away. No fund of the organization is merged, un-merged or
 // renamed until this commits. All of them, since a fund may have been merged into another and that one into a third.
 const noMergeNow = (query, orgId) => query("SELECT id FROM fin_funds WHERE org_id = ? ORDER BY id FOR SHARE", [orgId]);
-// The merge an Undo takes back, or null when somebody else's Undo was first. Its funds are held first, as a merge holds them.
+// The merge an Undo takes back, or null when somebody else's Undo was first. Its funds are held first, as a merge holds them. With it,
+// `later`: the merges into the same fund made after it that still stand, oldest first, held in one go and by id, as Publish holds them.
 async function holdMerge(client, orgId, id, queryTx) {
   await queryTx(client, `SELECT f.id FROM fin_funds f JOIN fund_merges m ON m.id = ? AND m.org_id = f.org_id AND (f.id = m.keeper_id OR m.merged_ids @> to_jsonb(f.id))
                           WHERE f.org_id = ? ORDER BY f.id FOR NO KEY UPDATE OF f`, [id, orgId]);
-  return (await queryTx(client, "SELECT * FROM fund_merges WHERE id = ? AND org_id = ? AND undone_at IS NULL FOR UPDATE", [id, orgId]))[0] || null;
+  const all = await queryTx(client, `SELECT *, created_at::text AS at FROM fund_merges WHERE org_id = ? AND undone_at IS NULL
+     AND (id = ? OR keeper_id = (SELECT keeper_id FROM fund_merges WHERE id = ? AND org_id = ?)) ORDER BY id FOR UPDATE`, [orgId, id, id, orgId]);
+  const m = all.find(x => x.id === id);
+  return m ? { ...m, later: all.filter(x => x.at > m.at).sort((a, b) => (a.at < b.at ? -1 : 1)) } : null;
 }
 
 // Writing one gift also touches its person (the donor_drift trigger), so a merge that wrote some of a person's gifts and then
@@ -229,4 +235,21 @@ async function throughMerges(query, run, orgId, back) {
   }
 }
 
-module.exports = { holdFunds, holdMerge, holdGifts, noMergeNow, joinParts, splitAgain, ownFundStays, joinedSince, changedParts, throughMerges, splitCount };
+// Whatever a merge listed, a books line ends an Undo on the fund its gift ends on. One saved while the merge ran can be listed without
+// the other. `gifts`, `books`: the ids listed; `funds`: the kept fund and the ones that are back.
+const booksOf = async (client, orgId, books, { queryTx }) => (books.length ? await queryTx(client, `SELECT gift_id FROM ${LEDGER} WHERE org_id = ? AND id = ANY(?::text[]) AND gift_id IS NOT NULL`, [orgId, books]) : []).map(b => b.gift_id);
+const booksFollow = (client, orgId, { gifts, books, funds }, { runTx }) => runTx(client, `UPDATE ${LEDGER} f SET fund_id = g.fund_id FROM gifts g
+   WHERE f.org_id = ? AND (f.gift_id = ANY(?::text[]) OR f.id = ANY(?::text[])) AND g.id = f.gift_id AND g.org_id = f.org_id AND f.fund_id <> g.fund_id
+     AND f.fund_id = ANY(?::text[]) AND g.fund_id = ANY(?::text[])`, [orgId, gifts, books, funds, funds]);
+
+// A gift written back by itself, long after (a dispute won back): through the merges made meanwhile, with its books line.
+async function cameBack(orgId, giftId) {
+  const DB = require("../db/query");
+  await DB.inOneStep(async () => {
+    await noMergeNow(DB.query, orgId);
+    const [book] = await DB.query(`SELECT id FROM ${LEDGER} WHERE org_id = ? AND gift_id = ?`, [orgId, giftId]);
+    await throughMerges(DB.query, DB.run, orgId, [{ gift: giftId, book: book ? book.id : null }]);
+  });
+}
+
+module.exports = { booksOf, booksFollow, cameBack, holdFunds, holdMerge, holdGifts, noMergeNow, joinParts, splitAgain, ownFundStays, joinedSince, changedParts, throughMerges, splitCount };

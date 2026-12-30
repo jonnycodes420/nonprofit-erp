@@ -502,7 +502,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   });
   if (refused) return res.status(refused[0]).json(refused[1]);
   // FIX-170: the fund it was just put on was merged at that same moment
-  const followed = rows[0] && await KEPT.settle(req.user.orgId, req.params.id, [rows[0].fund_id, ...(linesOut || []).map(l => l.fundId)]);
+  const followed = rows[0] && await KEPT.settle(req.user.orgId, req.params.id, [fund_id, rows[0].fund_id, ...(linesOut || []).map(l => l.fundId)]);
   if (followed) rows[0] = followed;
   // LEDGER-1 · AN EDIT MOVES EVERY FIGURE. The thank-you waiting on this gift
   // was written about the old amount, fund and date: an unsent, unskipped

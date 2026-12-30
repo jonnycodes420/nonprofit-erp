@@ -864,6 +864,12 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req
   // the reconciliation invariant asserted before it commits.
   await withTransaction(async (txc) => {
   const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
+  const named = [...toInsert, ...asked.map(x => x.row || x)].filter(g => g.fund_id);
+  if (named.length) {   // FIX-170: the fund kept, and none is merged until this file is in
+    const KEPT = require("../core/keptFund"); await KEPT.holdFor(onTx, orgId);
+    const away = await KEPT.awayMap(onTx, orgId);
+    for (const g of named) g.fund_id = away.get(g.fund_id) || g.fund_id;
+  }
   await PEOPLE.mark(onTx, jobRunId);   // FIX-95
   for (const g of recentToRecord) ledger.created(g.amount);
   await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => g.fund_id });   // CONNECT-5

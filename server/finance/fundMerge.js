@@ -101,6 +101,7 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
     await runTx(client, `UPDATE ${r.table} SET ${r.col} = ? WHERE org_id = ? AND ${r.col} = ANY(?::text[])`, [L.keeperId, L.orgId, L.mergeIds]);
   }
   const inside = await PLACES.moveInside(client, L, { queryTx, runTx });
+  await PLACES.freshLines(client, L.orgId, { runTx });
   const [o] = await queryTx(client, "SELECT default_fund_id FROM orgs WHERE id = ?", [L.orgId]);
   if (o && L.mergeIds.includes(o.default_fund_id)) {
     moved.orgs = [o.default_fund_id];
@@ -129,7 +130,8 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   const moved = typeof m.moved === "string" ? JSON.parse(m.moved) : m.moved;
   const split = (funds && funds.split) || {};
   const joined = (funds && funds.joined) || [], ids = typeof m.merged_ids === "string" ? JSON.parse(m.merged_ids) : m.merged_ids;
-  await SPLITS.holdGifts(client, orgId, { gifts: [...Object.values(split.gifts || {}).flat(), ...joined.map(j => j.gift)], lines: Object.values(split.gift_fund_lines || {}).flat() }, queryTx);
+  const books = Object.values(split.fin_transactions || {}).flat(), ofBooks = await SPLITS.booksOf(client, orgId, books, { queryTx });
+  await SPLITS.holdGifts(client, orgId, { gifts: [...new Set([...Object.values(split.gifts || {}).flat(), ...joined.map(j => j.gift), ...ofBooks])], lines: Object.values(split.gift_fund_lines || {}).flat() }, queryTx);
   const since = await SPLITS.joinedSince(client, orgId, m, { split, joined }, { queryTx });
   const { left, stayed } = await SPLITS.splitAgain(client, orgId, { merged_ids: ids }, joined, since.rows, { queryTx, runTx });
   const own = await SPLITS.ownFundStays(client, orgId, split, m.keeper_id, since.rows, { queryTx });
@@ -147,7 +149,9 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
     if (there.size) stay.set(r.table, there);
     if (back.size) wentBack.set(r.table, back);
   }
-  const inside = await PLACES.moveBack(client, orgId, funds.inside, { queryTx, runTx });
+  await SPLITS.booksFollow(client, orgId, { gifts: Object.values(split.gifts || {}).flat(), books, funds: [m.keeper_id, ...ids] }, { runTx });
+  const inside = await PLACES.moveBack(client, orgId, funds.inside, m.later, { queryTx, runTx });
+  await PLACES.freshLines(client, orgId, { runTx });
   const into = (t, k) => (stay.get(t) || stay.set(t, new Set()).get(t)).add(k);
   for (const [t, keys] of inside.left) for (const k of keys) into(t, k);
   for (const [t, keys] of inside.gone) for (const k of keys) if (!(wentBack.get(t) || new Set()).has(k) && !(inside.back.get(t) || new Set()).has(k)) into(t, k);

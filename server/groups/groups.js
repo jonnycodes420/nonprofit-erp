@@ -984,6 +984,7 @@ async function dynamicJoins(orgId, { donorId = null, today = "", fire } = {}) {
     const seen = new Set(seenRows.map(r => r.donor_id));
     const now = donorId ? ((await isMember(orgId, g, donorId)) ? [donorId] : []) : await memberIds(orgId, g);
     const nowSet = new Set(now);
+    if (!(await hasBaseline(g))) { await baselineGroup(orgId, g, today); continue; }   // FIX-170: a fund merge took the line away while this looked
     for (const id of now) {
       if (seen.has(id)) continue;
       await query(`INSERT INTO group_sweep_seen (org_id, group_id, donor_id, seen_on) VALUES (?,?,?,?)

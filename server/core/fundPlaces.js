@@ -4,7 +4,7 @@
 // a merge moves what the count said and a fund still in use is never deleted. A new column or document that keeps a fund goes here;
 // tests/fix170-merged-funds.test.js searches the whole database for a merged fund's id, and is red until it does.
 //   REFS     a column that holds one fund's id. `key` names the row
-//   INSIDE   JSON that has funds somewhere in it. `key` names the row, `cols` hold the documents
+//   INSIDE   JSON that has funds somewhere in it. `key` names the row, `cols` hold the documents (`texts`: those kept in a text column)
 // Not here, on purpose: history (the audit trail, a page's earlier versions, signals), which says what was true that day, and
 // bookkeeping_connections.mapping, which says which QuickBooks account each fund uses and is decided on that screen.
 "use strict";
@@ -35,10 +35,10 @@ const INSIDE = [
   { table: "saved_reports", key: "id", cols: ["definition"], words: ["saved report", "saved reports"] },
   { table: "saved_dashboards", key: "id", cols: ["filters", "tiles"], words: ["dashboard", "dashboards"] },
   { table: "donor_list_views", key: "id", cols: ["filters"], words: ["saved view", "saved views"] },
-  { table: "audiences", key: "id", cols: ["rules"], words: ["group", "groups"] },
+  { table: "audiences", key: "id", cols: ["rules", "source_report"], texts: ["source_report"], words: ["group", "groups"] },
 ];
-// The id in quotes, as JSON writes it. One parameter: the ids.
-const names = cols => `EXISTS (SELECT 1 FROM unnest(?::text[]) f(id) WHERE ${cols.map(c => `position('"' || f.id || '"' in ${c}::text) > 0`).join(" OR ")})`;
+// The id in quotes, as JSON writes it, or as JSON writes a text that is JSON itself. One parameter: the ids.
+const names = cols => `EXISTS (SELECT 1 FROM unnest(?::text[]) f(id) WHERE ${cols.map(c => `position('"' || f.id || '"' in ${c}::text) > 0 OR position('\\"' || f.id || '\\"' in ${c}::text) > 0`).join(" OR ")})`;
 const MISSING = new Set(["42P01", "42703"]);   // a table this database hasn't built yet
 const counted = async (query, sql, args) => { try { return await query(sql, args); } catch (e) { if (MISSING.has(e.code)) return []; throw e; } };
 
@@ -92,15 +92,19 @@ function inWords(counts, extra = []) {
 async function holdPages(client, orgId, { queryTx }) {
   for (const t of ["giving_pages", "portal_pages"]) await queryTx(client, `SELECT 1 FROM ${t} WHERE org_id = ? ORDER BY ${t === "giving_pages" ? "id" : "org_id"} FOR NO KEY UPDATE`, [orgId]);
 }
+const write = (client, runTx, spec, orgId, key, col, doc) => (spec.texts || []).includes(col)
+  ? runTx(client, `UPDATE ${spec.table} SET ${col} = ? WHERE org_id = ? AND ${spec.key} = ?`, [doc, orgId, key])
+  : runTx(client, `UPDATE ${spec.table} SET ${col} = ?::jsonb WHERE org_id = ? AND ${spec.key} = ?`, [JSON.stringify(doc), orgId, key]);
 // L = { orgId, keeperId, mergeIds }. Answers what it changed, for the merge's own row: [{ table, key, col, changes }].
 async function moveInside(client, L, { queryTx, runTx }) {
   const away = new Map(L.mergeIds.map(id => [id, L.keeperId])), out = [];
-  for (const { table, key, cols } of INSIDE) {
+  for (const spec of INSIDE) {
+    const { table, key, cols } = spec;
     const rows = await queryTx(client, `SELECT ${key}::text AS key, ${cols.join(", ")} FROM ${table} WHERE org_id = ? AND ${names(cols)} ORDER BY ${key} FOR NO KEY UPDATE`, [L.orgId, L.mergeIds]);
     for (const row of rows) for (const col of cols) {
       const { doc, changes } = KEPT.remap(away, row[col]);
       if (!changes.length) continue;
-      await runTx(client, `UPDATE ${table} SET ${col} = ?::jsonb WHERE org_id = ? AND ${key} = ?`, [JSON.stringify(doc), L.orgId, row.key]);
+      await write(client, runTx, spec, L.orgId, row.key, col, doc);
       out.push({ table, key: row.key, col, changes });
     }
   }
@@ -109,8 +113,9 @@ async function moveInside(client, L, { queryTx, runTx }) {
 // Undo: each place goes back where it still says what the merge wrote. Answers, per table, the rows with a place she changed since
 // ({ left }) and the rows something went back on ({ back }). A draft that was published or thrown away is no place any more: its row is
 // counted only when nothing else on it went back.
-async function moveBack(client, orgId, inside, { queryTx, runTx }) {
-  const left = new Map(), back = new Map(), gone = new Map();
+// `later`: the merges into the same fund that were made after this one and still stand, oldest first (splitFunds.holdMerge).
+async function moveBack(client, orgId, inside, later, { queryTx, runTx }) {
+  const left = new Map(), back = new Map(), gone = new Map(), rewritten = new Set();
   const add = (m, t, k) => (m.get(t) || m.set(t, new Set()).get(t)).add(k);
   for (const { table, key, col, changes } of inside || []) {
     const spec = INSIDE.find(i => i.table === table);
@@ -118,14 +123,56 @@ async function moveBack(client, orgId, inside, { queryTx, runTx }) {
     const [row] = await queryTx(client, `SELECT ${col} AS doc FROM ${table} WHERE org_id = ? AND ${spec.key} = ? FOR NO KEY UPDATE`, [orgId, key]);
     if (!row) continue;   // deleted since
     if (row.doc === null) { add(gone, table, key); continue; }
-    const r = KEPT.unmap(row.doc, changes);
+    const r = { doc: row.doc, back: 0, left: 0 };
+    for (const c of changes) {
+      let one = KEPT.unmap(r.doc, [c]);
+      if (one.left) one = underLater({ table, key, col }, c, r.doc, later, rewritten) || one;
+      r.doc = one.doc; r.back += one.back; r.left += one.left;
+    }
     if (r.left) add(left, table, key);
     if (!r.back) continue;
     add(back, table, key);
-    await runTx(client, `UPDATE ${table} SET ${col} = ?::jsonb WHERE org_id = ? AND ${spec.key} = ?`, [JSON.stringify(r.doc), orgId, key]);
+    await write(client, runTx, spec, orgId, key, col, r.doc);
   }
+  for (const m of rewritten) await runTx(client, "UPDATE fund_merges SET funds = ?::jsonb WHERE id = ? AND org_id = ?", [JSON.stringify(m.funds), m.id, orgId]);
   return { left, back, gone };
 }
+// A list offers Garden, Choir and Boat. Choir is merged into Garden, then Boat, and Choir's merge is undone first: the list says what
+// Boat's merge wrote, which nobody changed by hand. It is worked out again as if Choir's merge had never been (Garden and Choir), and
+// so is what Boat's merge remembers, so that undoing it gives all three. Null when somebody did change it.
+function underLater(spot, c, doc, later, rewritten) {
+  if (!Array.isArray(c.was)) return null;
+  const hits = [], path = JSON.stringify(c.path);
+  let read = c.now, now = c.was;
+  for (const m of later) {
+    const at = (m.funds.inside || []).filter(x => x.table === spot.table && x.key === spot.key && x.col === spot.col).flatMap(x => x.changes)
+      .find(d => JSON.stringify(d.path) === path && KEPT.same(d.was, read));
+    if (!at) continue;
+    const was = now;
+    read = at.now; now = KEPT.remap(new Map(m.merged_ids.map(id => [id, m.keeper_id])), was).doc;
+    hits.push({ m, at, was, now });
+  }
+  const one = hits.length ? KEPT.unmap(doc, [{ path: c.path, was: now, now: read }]) : null;
+  if (!one || !one.back) return null;
+  for (const h of hits) { h.at.was = h.was; h.at.now = h.now; rewritten.add(h.m); }
+  return one;
+}
+// A row about to come back from the trash names its funds as they were that day. On the kept ones, before it is written.
+async function rowBack(query, orgId, table, row) {
+  const ref = REFS.find(r => r.table === table), doc = INSIDE.find(r => r.table === table);
+  if (!row || (!ref && !doc)) return row;
+  await KEPT.holdFor(query, orgId);
+  const away = await KEPT.awayMap(query, orgId), out = { ...row };
+  if (!away.size) return row;
+  if (ref && away.has(row[ref.col])) out[ref.col] = away.get(row[ref.col]);
+  for (const c of doc ? doc.cols : []) if (row[c]) out[c] = KEPT.remap(away, row[c]).doc;
+  return out;
+}
+// A group kept in step with a report can gain everybody in the kept fund, who did nothing today. A merge and its Undo take its starting
+// line away, so the next look takes a new one and starts no journey (server/groups/groups.js, dynamicJoins).
+const GROUPS = "audiences";
+const freshLines = (client, orgId, { runTx }) => runTx(client, `DELETE FROM group_sweep_seen WHERE org_id = ? AND group_id IN
+  (SELECT id FROM ${GROUPS} WHERE org_id = ? AND kind = 'dynamic' AND (rules->'report' IS NOT NULL OR rules->'groupId' IS NOT NULL))`, [orgId, orgId]);
 // A draft a merge rewrote is published. What it said is live now, so its places in the merge's list go live with it, and Undo finds them there.
 // Two steps, because the merge is held before the page, as its Undo holds them: draftsOf first, wentLive once the page is published.
 // `settings`, `blocks`: the drafts as they were published. `on`: the page's id, or the organization's for its donor portal.
@@ -181,4 +228,4 @@ async function dropNames(client, orgId, m, funds, { queryTx, runTx }) {
   await runTx(client, "UPDATE fin_funds SET aliases = ?::jsonb WHERE id = ? AND org_id = ?", [keep.length ? JSON.stringify(keep) : null, m.keeper_id, orgId]);
 }
 
-module.exports = { REFS, INSIDE, mergedOn, dropNames, MISSING, countNamed, usedBy, inUse, inWords, list, plural, holdPages, moveInside, moveBack, draftsOf, wentLive, thrownAway, wordsFor };
+module.exports = { REFS, INSIDE, mergedOn, dropNames, MISSING, countNamed, usedBy, inUse, inWords, list, plural, holdPages, moveInside, moveBack, rowBack, freshLines, draftsOf, wentLive, thrownAway, wordsFor };
