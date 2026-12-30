@@ -232,15 +232,17 @@ app.get("/old-reports", requireAuth, wrap(async (req, res) => {
   if (start > 1) {
     const kept = await query(
       `SELECT s.id, s.file_name, s.headers, s.rows, s.mapping, s.period_from, s.period_to,
-              (SELECT json_agg(DISTINCT jsonb_build_object('from', h.period_from, 'to', h.period_to)) FROM historical_totals h WHERE h.org_id = s.org_id AND h.sheet_id = s.id) AS spans
+              (SELECT json_agg(json_build_object('from', h.period_from, 'to', h.period_to, 'amount', h.amount::text, 'label', h.label)) FROM historical_totals h WHERE h.org_id = s.org_id AND h.sheet_id = s.id) AS kept
          FROM stored_sheets s
         WHERE s.org_id = ? AND s.kind = 'old_report' AND s.removed_at IS NULL AND s.mapping->>'daysRead' IS NULL
           AND (RIGHT(COALESCE(s.period_from, ''), 5) = '01-01' OR EXISTS (SELECT 1 FROM historical_totals h WHERE h.org_id = s.org_id AND h.sheet_id = s.id AND RIGHT(h.period_from, 5) = '01-01'))
           AND (s.file_name ~* 'fy|fiscal' OR s.headers::text ~* 'fy|fiscal' OR s.rows::text ~* '"\\s*(fy|fiscal)')`, [req.user.orgId]);
     for (const s of kept) {
-      const ys = O.fiscalSavedAsCalendar({ fileName: s.file_name, headers: s.headers || [], rows: s.rows || [], mapping: s.mapping,
-        totals: s.spans, period: s.period_from && s.period_to ? { from: s.period_from, to: s.period_to } : null }, start).map(y => `FY${y}`);
-      if (ys.length) wrongYear[s.id] = `This says ${ys.length > 1 ? `${ys.slice(0, -1).join(", ")} and ${ys[ys.length - 1]}` : ys[0]} and was saved as January to December. Take it out and bring it in again to put it in your fiscal year.`;
+      const y = O.fiscalSavedAsCalendar({ fileName: s.file_name, headers: s.headers || [], rows: s.rows || [], mapping: s.mapping,
+        totals: s.kept, period: s.period_from && s.period_to ? { from: s.period_from, to: s.period_to } : null }, start);
+      const and = l => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}` : String(l[0]));
+      // The year it was saved as is said when it isn't the one the file names ("FY2023-24" was kept as 2023).
+      if (y.says.length) wrongYear[s.id] = `This says ${and(y.says.map(v => `FY${v}`))} and was saved as January to December${y.says.join() === y.saved.join() ? "" : ` ${and(y.saved)}`}. Take it out and bring it in again to put it in your fiscal year.`;
     }
   }
   res.json({ reports: rows.map(r => ({

@@ -30,13 +30,13 @@ const json = (v, d) => { if (v && typeof v === "object") return v; try { return 
   const orgs = new Map((await c.query("SELECT * FROM orgs")).rows.map(o => [o.id, FY.startMonth(o)]));
   const kept = (await c.query(
     `SELECT s.org_id, s.id, s.file_name, s.headers, s.rows, s.mapping, s.period_from, s.period_to,
-            (SELECT json_agg(DISTINCT jsonb_build_object('from', h.period_from, 'to', h.period_to)) FROM historical_totals h WHERE h.org_id = s.org_id AND h.sheet_id = s.id) AS spans
+            (SELECT json_agg(json_build_object('from', h.period_from, 'to', h.period_to, 'amount', h.amount::text, 'label', h.label)) FROM historical_totals h WHERE h.org_id = s.org_id AND h.sheet_id = s.id) AS kept
        FROM stored_sheets s
       WHERE s.kind = 'old_report' AND s.removed_at IS NULL AND s.mapping->>'daysRead' IS NULL
         AND (s.file_name ~* 'fy|fiscal' OR s.headers::text ~* 'fy|fiscal' OR s.rows::text ~* '"\\s*(fy|fiscal)') ORDER BY 1, 2`)).rows;
   show("Old reports that say FY and were saved January to December", kept.filter(r => {
     return orgs.get(r.org_id) > 1 && O.fiscalSavedAsCalendar({ fileName: r.file_name, headers: json(r.headers, []), rows: json(r.rows, []), mapping: json(r.mapping, null),
-      totals: r.spans, period: r.period_from && r.period_to ? { from: r.period_from, to: r.period_to } : null }, orgs.get(r.org_id)).length > 0;
+      totals: r.kept, period: r.period_from && r.period_to ? { from: r.period_from, to: r.period_to } : null }, orgs.get(r.org_id)).says.length > 0;
   }));
   show("Old reports taken off that still hold giving totals (their old-system amount leaves the figures at the Ship)", (await c.query(
     `SELECT s.org_id, s.id FROM stored_sheets s

@@ -80,9 +80,10 @@ const YR = "((?:19|20)\\d{2}|\\d{2})(?!\\d)";
 const TO = "\\s*(?:[-\u2013\u2014/_]|\\b(?:to|thru|through)\\b)\\s*(?:fy\\s*)?'?";
 const FISCAL_WORD = "(?:fye?|fiscal(?:[\\s_-]*(?:year|yr))?)";
 const MONTHS = "(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*";
+const NOT_A_YEAR = /(?<![a-z])fiscal[\s_-]*(?:sponsor|agent)[a-z]*/gi;   // a fiscal sponsor is an organization
 // A date names the year written in it, and its month and day are never a year: "06-30-2024", "6.30.24", "2024-06-30" and
 // "June 30, 2024" all read as 2024.
-const dateYears = t => String(t ?? "")
+const dateYears = t => String(t ?? "").replace(NOT_A_YEAR, " ")
   .replace(/(?<!\d)((?:19|20)\d{2})[-./_](?:0?[1-9]|1[0-2])[-./_](?:0?[1-9]|[12]\d|3[01])(?!\d)/g, "$1")
   .replace(/(?<!\d)(?:0?[1-9]|1[0-2])([-./_ ])(?:0?[1-9]|[12]\d|3[01])\1((?:19|20)\d{2})(?!\d)/g, "$2")
   .replace(/(?<!\d)(?:0?[1-9]|1[0-2])([-./_])(?:0?[1-9]|[12]\d|3[01])\1(\d{2})(?!\d)/g, (m, sep, y) => String(fullYear(y)))
@@ -109,10 +110,12 @@ const yearSpan = (y, fiscal, startMonth) => (fiscal ? FY.fiscalSpan(y, startMont
 // 2023-24"), or, when none is, the one before it ("2023-2024 fiscal year"). A pair of years is the later one.
 function fiscalYearsIn(text) {
   const t = dateYears(text), word = "(?:(?<![A-Za-z])[Ff][Yy][Ee]?|(?<=[a-z])FY|(?<![A-Za-z])[Ff][Ii][Ss][Cc][Aa][Ll](?:[\\s_-]*(?:[Yy]ear|YEAR|[Yy]r))?)";
-  const to = TO.replace("fy", "[Ff][Yy]"), late = (a, b) => { const y = fullYear(a); return laterYear(y, b) || y; };
+  const to = TO.replace("fy", "[Ff][Yy]");
+  // "FY22 to FY24": a second one that says FY itself is a whole year, however it is written.
+  const late = (a, b, sep) => { const y = fullYear(a); return laterYear(y, b && /fy/i.test(sep) ? String(fullYear(b)) : b) || y; };
   const after = [...t.matchAll(new RegExp(`${word}[\\s_.:'\u2019-]*${YR}(?:(${to}|\\s+)${YR})?`, "g"))]
     // "FY 23 24" is a pair; "FY2024 12 donors" is not.
-    .map(m => late(m[1], m[2] && !m[2].trim() && (m[1].length !== m[3].length || laterYear(fullYear(m[1]), m[3]) !== fullYear(m[1]) + 1) ? null : m[3]));
+    .map(m => late(m[1], m[2] && !m[2].trim() && (m[1].length !== m[3].length || laterYear(fullYear(m[1]), m[3]) !== fullYear(m[1]) + 1) ? null : m[3], m[2] || ""));
   if (after.length) return after;
   return [...t.matchAll(new RegExp(`(?<!\\d)((?:19|20)\\d{2})(?:${to}${YR})?[\\s_.-]*${word}(?![A-Za-z])`, "g"))].map(m => late(m[1], m[2]));
 }
@@ -376,17 +379,24 @@ function totalsFromWide({ headers = [], rows = [] }, mapping, fiscalStart = 1) {
 
 // FIX-243: a report kept before a fiscal year was read as one. Which fiscal years would bringing the same file in again, as
 // Steward reads it by itself, save on other days than the January to December it is on now? → [2023, 2024], or [].
-// `totals` are the days its pulled-in totals are on; with none pulled in, `period` is the days the file is kept under.
+// → { says: [2024], saved: [2023] }, both empty when nothing would move. `totals` are its pulled-in totals as they are kept
+// ({ from, to, amount, label }), each set beside the same line read again; with none pulled in, `period` is the file's days.
 function fiscalSavedAsCalendar({ fileName, headers = [], rows = [], mapping, totals, period }, startMonth) {
-  if (!(startMonth > 1)) return [];
+  const says = new Set(), saved = new Set(), out = () => ({ says: [...says].sort(), saved: [...saved].sort() });
+  if (!(startMonth > 1)) return out();
   const file = guessPeriod({ fileName, fiscalStart: startMonth }), named = file && file.label.startsWith("FY") ? Number(file.label.slice(2)) : null;
-  const saved = (totals || []).length ? totals : [period || {}];
-  let says = named ? [named] : [];
-  if ((totals || []).length) {
-    const t = totalsFromTable({ headers, rows }, mapping || {}, file || period, startMonth);
-    says = t.ok ? t.rows.map(r => (r.year ? (r.fiscal ? r.year : null) : named && r.from === file.from && r.to === file.to ? named : null)) : [];
+  const calendar = d => (d && d.from && d.from.slice(4) === "-01-01" && d.to === `${d.from.slice(0, 4)}-12-31` ? Number(d.from.slice(0, 4)) : null);
+  const beside = (y, was) => { if (y && calendar(was)) { says.add(y); saved.add(calendar(was)); } };
+  if (!(totals || []).length) { beside(named, period); return out(); }
+  const t = totalsFromTable({ headers, rows }, mapping || {}, file || period, startMonth);
+  if (!t.ok) return out();
+  const key = (c, label) => `${c}|${label || ""}`, byDay = (a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0), kept = new Map();
+  for (const h of [...totals].sort(byDay)) { const k = key(cents(h.amount), h.label); kept.set(k, [...(kept.get(k) || []), h]); }
+  for (const r of [...t.rows].sort(byDay)) {
+    const was = (kept.get(key(r.cents, r.label)) || []).shift();
+    beside(r.year ? (r.fiscal ? r.year : null) : named && r.from === file.from && r.to === file.to ? named : null, was);
   }
-  return [...new Set(says)].filter(y => y && saved.some(s => s.from === `${y}-01-01` && s.to === `${y}-12-31`)).sort();
+  return out();
 }
 
 // What a person would map, guessed from the headers.

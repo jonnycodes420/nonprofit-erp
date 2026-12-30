@@ -77,6 +77,8 @@ async function run({ clear }) {
     ["Fiscal Year Report 2023-2024.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]], ["FY 2023 to 2024.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]],
     ["FYE 06-30-2024 giving.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]], ["FYE 6.30.24.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]],
     ["Giving FY2024 exported 2025-01-03.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]],
+    ["2024 fiscal sponsor report.csv", ["2024", "Jan 1, 2024 to Dec 31, 2024"]], ["2024 fiscal agent.csv", ["2024", "Jan 1, 2024 to Dec 31, 2024"]],
+    ["FY22 to FY24.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]],
     ["lybunt-2024.csv", ["2024", "Jan 1, 2024 to Dec 31, 2024"]], ["notify24.csv", null]]) {
     const got = await covers(o, name);
     ok(`§fy "${name}" covers ${want ? want.join(", ") : "no year it can name"}`, eq(got, want), got);
@@ -116,6 +118,18 @@ async function run({ clear }) {
   await asBefore(plainIn.sheet); await asBefore(typed.sheet);
   ok("§old ...kept before this build, only the one that would change is", !(await line(plainIn.sheet)).savedAsCalendar && /^This says FY2024 and was saved/.test((await line(typed.sheet)).savedAsCalendar || ""), [await line(plainIn.sheet), await line(typed.sheet)]);
   for (const b of [plainIn, typed]) await api("POST", `/old-reports/batches/${b.batch}/undo`, o.dana, {});
+  // "2023-24" was kept as January to December 2023: it is told too, and which year it was kept as. A sponsor's report isn't.
+  for (const [name, want] of [["Giving FY2023-24.csv", "2023"], ["2023-2024 fiscal year.csv", "2023"], ["2024 fiscal sponsor report.csv", null]]) {
+    const r = await bringIn(o, name, "Fund,Amount\nBoats,900\nSails,900\n", { kind: "by_fund" }), y = want || "2024";
+    await q(`UPDATE historical_totals SET period_from=$2, period_to=$3 WHERE sheet_id=$1`, [r.sheet, `${y}-01-01`, `${y}-12-31`]);
+    await q(`UPDATE stored_sheets SET period_from=$2, period_to=$3 WHERE id=$1`, [r.sheet, `${y}-01-01`, `${y}-12-31`]);
+    await asBefore(r.sheet);
+    const pulled = (await line(r.sheet)).savedAsCalendar;
+    await q(`DELETE FROM historical_totals WHERE sheet_id=$1`, [r.sheet]);
+    const file = (await line(r.sheet)).savedAsCalendar, says = want ? `This says FY2024 and was saved as January to December ${want}. Take it out and bring it in again to put it in your fiscal year.` : null;
+    ok(`§old "${name}" kept as ${y} ${want ? "is told, naming the year it was kept as" : "is right, and isn't told anything"}, with its numbers in or only the file`, pulled === says && file === says, [pulled, file]);
+    await api("POST", `/old-reports/batches/${r.batch}/undo`, o.dana, {});
+  }
   ok("§old an organization on the calendar year has no line", !(await line(j.sheet, jan)).savedAsCalendar);
   const cal = async () => ((await api("GET", "/reports/giving-summary?year=2024&yearMode=calendar", o.dana)).body.importedThisPeriod || {}).value || 0;
   ok("§old it stands under the calendar year until it is taken out", (await cal()) === 61000, await cal());
