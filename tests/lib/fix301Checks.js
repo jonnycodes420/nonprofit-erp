@@ -84,7 +84,7 @@ async function check({ tok, ORG, run, today, api, q, ok, person, give, pdfText, 
   ok("§7 a campaign's letters: $50.00 in money and 2 gifts of property, and $50.00 deductible", String(pv.sentence).includes("covering 3 gifts: $50.00 in money and 2 gifts of property. Gifts of property have no amount here.")
     && pv.total === 50 && pv.deductible === 50 && /\$50\.00 in all\./.test(pv.deductibleSentence), pv);
   const file = async kind => Buffer.from(await (await fetch(`${base}/letters/giving/${kind}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ campaignId: cid, templateId: PLAIN }) })).arrayBuffer());
-  const pdf = await pdfText(await file("pdf")), word = (await (await require("jszip").loadAsync(await file("docx"))).file("word/document.xml").async("string")).replace(/<[^>]+>/g, "");
+  const pdf = await pdfText(await file("pdf")), xml = await (await require("jszip").loadAsync(await file("docx"))).file("word/document.xml").async("string"), word = [...xml.matchAll(/<w:t(?: [^>]*)?>([^<]*)/g)].map(m => m[1]).join("");
   for (const [what, t] of [["PDF", pdf], ["Word file", word]])
     ok(`§7 the ${what} names both gifts of property and prints no value for either`, t.includes("40 shares of ACME") && t.includes("property (A used canoe)") && t.includes("$50.00") && !/5,000|800/.test(t), t.slice(0, 500));
 
