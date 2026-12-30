@@ -18,6 +18,7 @@ import { apiFetch } from "../api";
 import { T } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import { errorMessage } from "../lib/domainError";
+import { civilDayOf, daysAgo, orgTimeOf } from "../lib/orgToday";   // FIX-222
 import { Figure } from "./Figure";
 import { DonorLink } from "./RecordLink";
 import { countLabel } from "../../../shared/countWords.js";
@@ -179,7 +180,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
   };
   const look = first?.worthALook || [];
   const lookLine = w => w.kind === "meeting"
-    ? <><b style={{ fontWeight: 600 }}>{w.name}</b> · you meet {new Date(w.startsAt).toDateString() === new Date(Date.now() + 864e5).toDateString() ? "tomorrow" : new Date(w.startsAt).toLocaleDateString("en-US", { weekday: "long" })} at {new Date(w.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</>
+    ? <><b style={{ fontWeight: 600 }}>{w.name}</b> · you meet {daysAgo(w.startsAt) === -1 ? "tomorrow" : new Date(civilDayOf(w.startsAt) + "T12:00:00").toLocaleDateString("en-US", { weekday: "long" })} at {orgTimeOf(w.startsAt)}</>
     : w.kind === "unanswered"
     ? <><b style={{ fontWeight: 600 }}>{w.name}</b> · emailed you{w.count > 1 ? ` ${w.count === 2 ? "twice" : `${w.count} times`}` : ""}, no reply in {w.days} days</>
     : <><b style={{ fontWeight: 600 }}>{w.name}</b> · gave {"$" + Math.round(w.given).toLocaleString("en-US")}, {w.lastMet ? `last met ${new Date(w.lastMet + "T12:00:00").toLocaleDateString("en-US", { month: "short", year: "numeric" })}` : "no meeting on record"}</>;

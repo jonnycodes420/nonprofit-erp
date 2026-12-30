@@ -629,11 +629,11 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
 
     // a GET that writes nothing: every row this organization has, before and after
     const tables = (await q("SELECT c.table_name t FROM information_schema.columns c JOIN information_schema.tables b USING (table_schema, table_name) WHERE c.table_schema='public' AND c.column_name='org_id' AND b.table_type='BASE TABLE' ORDER BY 1")).map(r => r.t);
-    const all = async () => JSON.stringify(await q(tables.map(t => `SELECT '${t}' t, COUNT(*)::int n, md5(COALESCE(string_agg(x::text, '|' ORDER BY x::text), '')) h FROM "${t}" x WHERE org_id::text = $1`).join(" UNION ALL "), [ORG]));
+    const all = async () => JSON.stringify(await q(tables.map(t => `SELECT '${t}' t, COUNT(*)::int n, md5(COALESCE(string_agg(x::text, '|' ORDER BY x::text), '')) h FROM "${t}" x WHERE org_id::text = $1`).join(" UNION ALL ") + " ORDER BY 1", [ORG]));   // in one order: Postgres answers a long UNION in whichever part is done first
     await plan("wgrun", "active"); await plan("wglate", "past_due"); await plan("wgpau", "paused"); await plan("wgstop", "canceled"); await hold("wgask", "stop");   // never read before, so a write made only the first time shows too
     const ids = ["wgrun", "wglate", "wgpau", "wgstop", "wgask"].map(k => back(k)); await wait(500); asked.length = 0; const before = await all(), mails = MAIL.length, heads = [];
     for (const s of ids) for (const m of ["GET", "HEAD", "GET"]) heads.push((await page(s, SLUG, m)).status);
-    await wait(500); ok(`§10 GET and HEAD write nothing in any of ${tables.length} tables, ask Stripe to do nothing and send nothing`, tables.length > 100 && heads.every(h => h === 200) && (await all()) === before && !asked.length && MAIL.length === mails, { heads, asked });
+    await wait(500); let after = null; ok(`§10 GET and HEAD write nothing in any of ${tables.length} tables, ask Stripe to do nothing and send nothing`, tables.length > 100 && heads.every(h => h === 200) && (after = await all()) === before && !asked.length && MAIL.length === mails, { wrote: after === null ? "not read" : JSON.parse(after).filter((x, i) => JSON.stringify(x) !== JSON.stringify(JSON.parse(before)[i])).map(x => `${x.t}: ${JSON.parse(before).find(y => y.t === x.t).n} rows, now ${x.n}`), mail: MAIL.length - mails, heads, asked });
 
     // both ways a donor comes to Stripe's page, and back
     await plan("wlink", "active"); await plan("wlend", "active"); st("wlend").status = "canceled"; await plan("wlpau", "active"); st("wlpau").pause_collection = { behavior: "void", resumes_at: null };

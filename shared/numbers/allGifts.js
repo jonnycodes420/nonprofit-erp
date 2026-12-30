@@ -89,11 +89,11 @@ async function erasedIn(query, orgId, span = null) {
 }
 
 // ERASE-3: one erased person's part of that line, { gifts, cents }: what their erasure record says was kept. The same rule
-// (ERASED), so the records of every erasure foot to the line while the gifts stay as they were.
+// (ERASED; `personId` is a list when records merged into them were erased with them), so the records of every erasure foot to the line while the gifts stay as they were.
 async function erasedOf(query, orgId, personId) {
   const [r] = await query(`SELECT COUNT(*) FILTER (WHERE ${GIFT("g")})::int AS gifts, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.id = ? AND ${ERASED("g", "d")}`, [orgId, personId]);
+      WHERE g.org_id = ? AND d.id = ANY(?::text[]) AND ${ERASED("g", "d")}`, [orgId, [].concat(personId)]);
   return { gifts: Number(r && r.gifts) || 0, cents: Number(r && r.cents) || 0 };
 }
 
