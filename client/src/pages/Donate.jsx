@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
 // GIVE-2 §5 — the one place the gross-up arithmetic lives, shared with the
 // server (`routes/give.js` reads the same module for the charge).
 import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
 import * as RATES from "../../../shared/processingRates.js";
 import { emailStepSentence, emailNeededSentence, firstFacts, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
 import { useParams } from "react-router-dom";
+import { picksFor, readPicks } from "../../../shared/giftPicks.js";   // FIX-289
 import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
 import { useFault, useTabTitle, isEmail } from "../lib/formFault";   // FIX-298
 import { API } from "../lib/apiBase";   // SPLIT-6
@@ -445,6 +446,7 @@ export default function Donate({ preview = null }) {
   const [cleared, setCleared] = useState(0);   // a new box each time it is emptied for the donor: a typed 0 would stay in the old one
   const clearCustom = () => { setCustomAmt(""); setCleared(n => n + 1); };
   const [fundId, setFundId] = useState("");
+  const linkPicked = useRef(false);   // FIX-289: the link said which gift
   const [coverFees, setCoverFees] = useFeeBox(org?.coverFeesStartChecked);   // HOTFIX-FEE: the org's setting, unchecked by default
   // BUILD-103 — a donor's own choice about their first name reaching the
   // fundraiser. Unticked by default, and the default IS the decision.
@@ -578,6 +580,17 @@ export default function Donate({ preview = null }) {
     // the org's ladders are known.
     const ladder = (d.org?.theme?.monthlyAmounts && d.org.theme.monthlyAmounts.length) ? d.org.theme.monthlyAmounts : MONTHLY_FALLBACK;
     setPreset(ladder[defaultTierIndex(ladder)]);
+    // FIX-289: a "finish your gift" link opens the form at that gift. The two other forms read it themselves (lib/linkPicks.js).
+    const picks = readPicks(params);
+    if (picks && picks.frequency) {
+      const once = d.org?.theme?.onetimeAmounts && d.org.theme.onetimeAmounts.length ? d.org.theme.onetimeAmounts : ONETIME_FALLBACK;
+      const mine = picks.frequency === "monthly" ? ladder : once;
+      const at = picksFor(picks, { frequencies: [picks.frequency], amountsCents: mine.map(a => Math.round(a * 100)) });
+      setFrequency(picks.frequency === "once" ? "one-time" : picks.frequency);
+      setPreset(at.cents ? at.cents / 100 : mine[defaultTierIndex(mine)]);
+      if (at.typed) setCustomAmt(at.typed);
+      linkPicked.current = true;
+    }
     if (d.givingPage) {
       setGivingPage(d.givingPage);
       if (d.givingPage.fundId) setFundId(d.givingPage.fundId);
@@ -695,7 +708,7 @@ export default function Donate({ preview = null }) {
       .then(d => {
         if (cancelled || !d) return;
         if (d.signedInAs) setSignedInAs(String(d.signedInAs).slice(0, 120));
-        if (pageSlug || !d.arrangement) return;
+        if (pageSlug || !d.arrangement || linkPicked.current) return;   // FIX-289: they came to finish the gift in the link
         const { frequency: f, amount } = d.arrangement;
         const ladder = f === "monthly" ? (org.theme?.monthlyAmounts || MONTHLY_FALLBACK) : (org.theme?.onetimeAmounts || ONETIME_FALLBACK);
         setFrequency(f);

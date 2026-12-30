@@ -16,6 +16,7 @@ import { lookFeeCents, lookTotalCents } from "../../../../shared/lookTruth.js";
 import AmountInput from "../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk, typedCents } from "../../lib/amountInput";
 import { useFeeBox } from "../../lib/feeBox";
+import { useLinkPicks } from "../../lib/linkPicks";   // FIX-289: a "finish your gift" link opens at that gift
 import { useFault, isEmail } from "../../lib/formFault";   // FIX-298
 import { emailStepSentence, emailNeededSentence } from "../../../../shared/giftStartWords.js";   // MONEY-3 item 4: the one receipt promise
 
@@ -38,11 +39,13 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
   const designation = (spec && spec.designation) || { mode: "none" };
   const choices = designation.mode === "choice" && Array.isArray(designation.options) ? designation.options : [];
 
-  const [freq, setFreq] = useState(freqs.includes(amount.defaultFrequency) ? amount.defaultFrequency : freqs[0]);
-  const [picked, setPicked] = useState(ladder[Math.min(1, ladder.length - 1)]);
-  const [other, setOther] = useState(null);   // a string while "Other" is open
+  const link = useLinkPicks({ frequencies: freqs, amountsCents: ladder, allowOther, fundIds: choices.map(o => o.fundId) }, !!preview);
+  const [freq, setFreq] = useState(link.frequency || (freqs.includes(amount.defaultFrequency) ? amount.defaultFrequency : freqs[0]));
+  const [picked, setPicked] = useState(link.cents || ladder[Math.min(1, ladder.length - 1)]);
+  const [other, setOther] = useState(link.typed || null);   // a string while "Other" is open
+  const [opened, setOpened] = useState(false);   // the donor pressed Other: only then does the cursor go to its box
   const [cover, setCover] = useFeeBox(truth.fee && truth.fee.startChecked);   // HOTFIX-FEE: the org's setting, never "the box is offered"
-  const [fundId, setFundId] = useState("");
+  const [fundId, setFundId] = useState(link.fundId || "");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [email, setEmail] = useState("");
@@ -101,11 +104,11 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
           );
         })}
         {allowOther && (
-          <button type="button" className="lk-amt" aria-pressed={other != null} onClick={() => setOther(other == null ? "" : other)}>Other<small>any amount</small></button>
+          <button type="button" className="lk-amt" aria-pressed={other != null} onClick={() => { setOpened(true); setOther(other == null ? "" : other); }}>Other<small>any amount</small></button>
         )}
       </div>
       {other != null && (
-        <AmountInput className="lk-other" autoFocus {...fault.box("amount", "inputRef")} aria-label="Your amount in dollars" placeholder="Amount in dollars"
+        <AmountInput className="lk-other" autoFocus={opened} {...fault.box("amount", "inputRef")} aria-label="Your amount in dollars" placeholder="Amount in dollars"
           value={other} onChange={e => setOther(e.target.value)} />
       )}
       {choices.length > 0 && (

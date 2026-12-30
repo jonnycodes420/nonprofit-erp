@@ -37,6 +37,7 @@ import { T } from "./publicTheme";
 import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { typedCents } from "../lib/amountInput";
 import { useFeeBox } from "../lib/feeBox";
+import { useLinkPicks } from "../lib/linkPicks";   // FIX-289: a "finish your gift" link opens at that gift
 import { useFault, isEmail } from "../lib/formFault";   // FIX-298
 
 // A refusal on this page is BRASS, never red. Nothing a donor typed is
@@ -133,11 +134,12 @@ export default function GiveSteps({
   const { card, inp, btn, quiet } = styles;
   const [step, setStep] = useState(0);
   // GIVE-EDIT-1 — a form may open on annual too, when it offers it.
-  const [frequency, setFrequency] = useState(["monthly", "annual"].includes(spec.amount.defaultFrequency) ? spec.amount.defaultFrequency : "once");
-  const [amountCents, setAmountCents] = useState(spec.amount.amountsCents[1] ?? spec.amount.amountsCents[0] ?? null);
-  const [isCustom, setIsCustom] = useState(!spec.amount.amountsCents.length);
-  const [customAmt, setCustomAmt] = useState("");
-  const [fundId, setFundId] = useState("");
+  const link = useLinkPicks({ ...spec.amount, fundIds: spec.designation.mode === "choice" ? spec.designation.options.map(o => o.fundId) : [] }, !apiBase);
+  const [frequency, setFrequency] = useState(link.frequency || (["monthly", "annual"].includes(spec.amount.defaultFrequency) ? spec.amount.defaultFrequency : "once"));
+  const [amountCents, setAmountCents] = useState(link.cents || (spec.amount.amountsCents[1] ?? spec.amount.amountsCents[0] ?? null));
+  const [isCustom, setIsCustom] = useState(!!link.typed || !spec.amount.amountsCents.length);
+  const [customAmt, setCustomAmt] = useState(link.typed || "");
+  const [fundId, setFundId] = useState(link.fundId || "");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -285,7 +287,7 @@ export default function GiveSteps({
     if (apiBase && orgSlug && startToken) {
       fetch(`${apiBase}/give/${orgSlug}/started`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ startToken, email: email.trim(), firstName, lastName, amount: chosenCents / 100,
-          frequency: frequency === "once" ? "once" : frequency, givingPageId: formId || undefined }) }).catch(() => {});
+          frequency: frequency === "once" ? "once" : frequency, givingPageId: formId || undefined, fundId: fundId || undefined }) }).catch(() => {});
     }
     go(2);
   }

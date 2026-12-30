@@ -230,6 +230,96 @@ async function picksInLink({ org, K, at }) {
   ok("§9b somebody who stopped at the email step: what they had picked", step.status === 201 && await K.askOf(r.id) === "?amount=60&frequency=once&fund=ff_f289", [step.status, r && await K.askOf(r.id)]);
 }
 
+// Part 2, in a browser: each of the three giving forms opens at the gift the note's link carries. `browser`: Playwright's.
+async function formsOpenThere({ org, slug, acct, tok, browser, app }) {
+  const S = await standIn("p4f289b");
+  ok("§10 the stand-in Stripe is up", !!S, STRIPE_MOCK_PORT);
+  if (!S) return;
+  const K = kit({ org, slug, acct, tok, stripe: S }), at = n => `${n}@f289b.test`, FUND = "ff_f289c";
+  await q("INSERT INTO fin_funds (id, org_id, name, public_name) VALUES ('ff_f289c',$1,'Heron','Heron'),('ff_f289d',$1,'Willow','Willow') ON CONFLICT DO NOTHING", [org]);
+  const form = x => JSON.stringify({ amountsCents: [2500, 5000, 10000], offerMonthly: true, defaultFrequency: "monthly", designation: { mode: "choice", fundIds: [FUND, "ff_f289d"] }, ...x });
+  await K.page("gp_f289b_steps", { slug: "steps" }); await K.page("gp_f289b_look", { slug: "look" });
+  const setForm = (id, x) => q("UPDATE giving_pages SET form_config=$1 WHERE id=$2", [form(x), id]);
+  await setForm("gp_f289b_steps"); await setForm("gp_f289b_look");
+  await q(`UPDATE giving_pages SET design = '{"look":"evening"}' WHERE id='gp_f289b_look'`);
+
+  const pg = await browser.newPage({ serviceWorkers: "block" });
+  await pg.route("http://pay.invalid/**", r => r.fulfill({ body: "Stripe" }));
+  await pg.route("**/framed-here", r => r.fulfill({ contentType: "text/html", body: framed }));
+  // The three-step form is drawn where a page is framed on somebody's own site; every other page wears a look.
+  let framed = "", view = pg;   // the form's own window: the page, or the frame
+  const openAt = async url => {
+    if (/\/steps/.test(url)) {
+      framed = `<iframe width=700 height=1600 src="${(app + url).replace(/&/g, "&amp;")}"></iframe>`;
+      await pg.goto(app + "/framed-here", { waitUntil: "networkidle" });
+      view = await (await pg.locator("iframe").elementHandle()).contentFrame();
+    } else { await pg.goto(app + url, { waitUntil: "networkidle", timeout: 45000 }); view = pg; }
+    await view.locator("#give-form").first().waitFor({ timeout: 20000 });
+  };
+  // What the open form has picked.
+  const picked = () => view.evaluate(() => {
+    const shown = e => e.getClientRects().length > 0, on = [...document.querySelectorAll('button[aria-pressed="true"]')].filter(shown).map(e => e.innerText.trim().split("\n")[0].replace("/mo", ""));
+    const box = [...document.querySelectorAll('input[inputmode="decimal"]')].filter(shown).map(e => e.value).find(Boolean) || "";
+    const fund = [...document.querySelectorAll("select")].filter(shown).map(e => e.value)[0];
+    return { on: on.filter(t => !/^Other/.test(t)), box, fund, typing: /^(INPUT|SELECT)$/.test(document.activeElement.tagName) };
+  });
+  const says = (p, often, amount, fund) => p.on.includes(often) && !p.on.some(t => t !== often && t !== amount) && (p.on.includes(amount) ? p.box === "" : amount === "$" + p.box) && p.fund === fund && !p.typing;
+  const pageOf = async link => { const u = new URL(link); await openAt(u.pathname + u.search); return picked(); };
+  const linkFor = async (who, amount, x) => { const s = await K.give(at(who), amount, { startToken: "tok_f289b_" + who, ...x }), [r] = await K.rows(at(who)); return { link: (await K.draft(r.id)).link, first: s }; };
+
+  const FORMS = [
+    { name: "the organization's own form", who: "own", x: {}, often: ["One-time", "Monthly"], fee: 'input[type="checkbox"]', give: 'button[type="submit"]' },
+    { name: "the three-step form", who: "steps", x: { givingPageId: "gp_f289b_steps" }, often: ["One time", "Monthly"], steps: true },
+    { name: "a page in a look", who: "look", x: { givingPageId: "gp_f289b_look" }, often: ["One time", "Monthly"], fee: '[data-testid="look-fee"] input', give: '[data-testid="look-give"]' },
+  ];
+  for (const f of FORMS) {
+    const { link, first } = await linkFor(f.who, 40, { ...f.x, fundId: FUND, coverFees: true });
+    const n = S.n, p = await pageOf(link);
+    ok(`§10 ${f.name} is the form on screen`, await view.locator(".give-steps").count() === (f.steps ? 1 : 0) && await view.locator('[data-testid="look-form"]').count() === (f.who === "look" ? 1 : 0));
+    ok(`§10 ${f.name}: $40 once to a fund, with the fee added, opens at One time, $40 and that fund, and moves nobody's cursor`, says(p, f.often[0], "$40", FUND), [link, p]);
+    // The donor finishes it: the fee ticked as before is charged once, on $40.
+    if (f.steps) {
+      await view.locator(".give-next").click();
+      const no = view.locator(".give-upsell-no");
+      await view.locator(".give-upsell-no, .give-first").first().waitFor({ timeout: 10000 });
+      if (await no.isVisible()) await no.click();
+      await view.locator(".give-first").fill("Wren"); await view.locator(".give-last").fill("Alder"); await view.locator(".give-email").fill(at(f.who));
+      await view.locator(".give-next").click();
+      await view.locator(".give-cover input").check();
+    } else {
+      await view.locator(f.fee).first().check();
+      const by = view.locator("#give-form");
+      await by.locator('[autocomplete="given-name"]').fill("Wren"); await by.locator('[autocomplete="family-name"]').fill("Alder"); await by.locator('input[type="email"]').last().fill(at(f.who));
+    }
+    ok(`§10 ${f.name}: opening the link asked Stripe for nothing`, S.n === n, [n, S.n]);
+    await view.locator(f.steps ? ".give-pay" : f.give).last().click();
+    await view.waitForURL(/pay\.invalid/, { timeout: 15000 }).catch(() => {});
+    const again = Object.values(S.pages).pop();
+    ok(`§10 ${f.name}: finished from the link, the total is the first one's, to the cent, to the same fund`, S.n === n + 1 && again.amount_total === first.amount_total && again.mode === "payment" && again.metadata.fund_id === FUND, [first.amount_total, again]);
+
+    const m = await linkFor(f.who + "m", 100, { ...f.x, fundId: "ff_f289d", frequency: "monthly" }), pm = await pageOf(m.link);
+    ok(`§10 ${f.name}: $100 a month opens at Monthly, $100`, says(pm, f.often[1], "$100", "ff_f289d"), [m.link, pm]);
+  }
+
+  // What a page doesn't offer stays its own choice.
+  const bare = async id => { await openAt(`/give/${slug}/${id}`); return picked(); };
+  for (const [id, gp] of [["steps", "gp_f289b_steps"], ["look", "gp_f289b_look"]]) {
+    const { link } = await linkFor(id + "off", 40, { givingPageId: gp, fundId: FUND, frequency: "monthly" });
+    await setForm(gp, { offerMonthly: false, defaultFrequency: "once", designation: { mode: "choice", fundIds: ["ff_f289d"] } });
+    let own = await bare(id), now = await pageOf(link);
+    ok(`§10 ${id}: monthly and the fund aren't offered any more: the page's own choices, never $40 once`, JSON.stringify(now) === JSON.stringify(own) && !now.on.includes("$40") && now.box === "", [own, now]);
+    await setForm(gp, { allowOther: false });
+    own = await bare(id); now = await pageOf(link);
+    ok(`§10 ${id}: an amount the page doesn't take: its own amount, and still Monthly and the fund`, now.on.includes("Monthly") && now.box === "" && now.fund === FUND && now.on.filter(t => t.startsWith("$")).join() === own.on.filter(t => t.startsWith("$")).join(), [own, now]);
+    await setForm(gp);
+  }
+  // Only a gift: nothing here prices a membership, and a link with no gift in it changes nothing.
+  const plain = await (async () => { await openAt(`/give/${slug}`); return picked(); })();
+  await openAt(`/give/${slug}?amount=40&utm_source=news`);
+  ok("§10 an amount with no \"how often\", and a tagged link, open the form as it always opens", JSON.stringify(await picked()) === JSON.stringify(plain), [plain, await picked()]);
+  await pg.close(); await S.close();
+}
+
 async function declinedPages({ org, slug, acct, tok }) {
   const S = await standIn("m3f289");
   ok("FIX-289: the stand-in Stripe is up", !!S, STRIPE_MOCK_PORT);
@@ -356,4 +446,4 @@ async function declinedPages({ org, slug, acct, tok }) {
   } finally { await free("recurring_subscriptions"); await q("DROP TRIGGER IF EXISTS f289_hold ON gift_starts"); }
   await S.close();
 }
-module.exports = { closedPages, declinedPages };
+module.exports = { formsOpenThere, closedPages, declinedPages };
