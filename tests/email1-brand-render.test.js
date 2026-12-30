@@ -165,7 +165,9 @@ async function sendAndWait(tok, id) {
   await api("PUT", "/brand-kit", tok, { signatureName: "Brand Tester" });
   const dr = await api("POST", "/templates/receipt/draft", tok, { donorId: rosa.id });
   const [draft] = await q("SELECT body FROM milestone_drafts WHERE id=$1", [dr.body.draftId || ""]);
-  ok("§4 the draft holds the words saved in this editor", dr.status === 201 && draft && /the bridge words for \$120/.test(draft.body), [dr.status, dr.body, draft]);
+  // FIX-279: it keeps WHICH gift, and she reads that gift's amount.
+  const shown = ((await api("GET", "/milestone-drafts", tok)).body || []).find(d => d.id === (dr.body || {}).draftId) || {};
+  ok("§4 the draft holds the words saved in this editor", dr.status === 201 && draft && /the bridge words for \{\{gift_[a-p]+\}\}/.test(draft.body) && /the bridge words for \$120\./.test(shown.body), [dr.status, dr.body, draft, shown.body]);
   const cp = await api("POST", "/email-templates", tok, { copyOf: receipt.id });
   ok("§4 a one-person email is not copied", cp.status === 409, cp.body);
   const asCampaign = await api("POST", "/campaigns/from-template", tok, { templateId: receipt.id, name: "Receipt to all" });
