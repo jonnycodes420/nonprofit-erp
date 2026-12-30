@@ -19,6 +19,9 @@
 // HOW IT GOES RED ON MAIN: no fundLines (the gift saves on one fund, §1); no
 // Recurring part in Money in or Finance, no search entry (§2); no commitment on
 // the goal (§3); "Request a gift" and no lib/previewAs.js (§4).
+//   §7 (FIX-228) GIFT_FUND_ROWS asks once per gift; its rows are the old form's, gift by gift,
+//      and each fund's Giving summary is the lines added up by hand, to the cent.
+//      PLANTED: a gift with lines also giving its own row (both §7 row checks and the sums red).
 // PLANTED: linesRefusal accepting lines that do not add up (§1 red).
 // Tests set their own clock (tests/clock.js). Sends nothing.
 "use strict";
@@ -288,6 +291,64 @@ async function person(name) {
       ok(`§6 an untouched save of ${what} changes neither its fund nor its ledger stamp`, put.status === 200 && before.fund === after.fund && before.ledger === after.ledger,
         { put: put.status, before, after, sent: body.fund_id });
     }
+  }
+
+  // ── §7 FIX-228: a gift's money by fund is asked a faster way, and not one row moves ──
+  // OLD is GIFT_FUND_ROWS as it was before FIX-228, word for word. Every kind of gift: whole, split in two and
+  // in three, a refund of part of a split gift and of a whole one, no fund at all, and a fund merged away.
+  {
+    const OLD = g => `LATERAL (
+    SELECT ${g}.id AS gift_id, l.fund_id, l.amount FROM gift_fund_lines l
+     WHERE l.gift_id = ${g}.id AND l.org_id = ${g}.org_id
+    UNION ALL
+    SELECT ${g}.id, ${g}.fund_id, ${g}.amount
+     WHERE NOT EXISTS (SELECT 1 FROM gift_fund_lines l2 WHERE l2.gift_id = ${g}.id AND l2.org_id = ${g}.org_id)
+  )`;
+    const NEW = require("../shared/numbers/fundLines").GIFT_FUND_ROWS;
+    const fund = async name => { const b = (await api("POST", "/finance/funds", tok, { name, restricted: true })).body; return b.id || (b.fund && b.fund.id); };
+    const garden = await fund("Community Garden"), van = await fund("Van Repairs");
+    const ivo = await person("Ivo Marchbanks");
+    const give = async b => { const r = await api("POST", `/donors/${ivo}/gifts`, tok, { date: TODAY, payment_method: "check", ...b }); return r.body.gift && r.body.gift.id; };
+    const three = await give({ amount: "100.00", fundLines: [{ fundId: pantryId, amount: "33.34" }, { fundId: garden, amount: "33.33" }, { fundId: general.id, amount: "33.33" }] });
+    const part = await give({ amount: "80.00", fundLines: [{ fundId: garden, amount: "50.01" }, { fundId: general.id, amount: "29.99" }] });
+    const whole = await give({ amount: "60.00", fund_id: garden });
+    const moved = await give({ amount: "45.10", fundLines: [{ fundId: van, amount: "30.05" }, { fundId: general.id, amount: "15.05" }] });
+    const none = await give({ amount: "17.77" });
+    await q(`UPDATE gifts SET fund_id = NULL WHERE id = $1`, [none]);
+    const ref1 = await api("POST", `/gifts/${part}/refund`, tok, { amount: "20.00", reason: "Paid twice" });
+    const ref2 = await api("POST", `/gifts/${whole}/refund`, tok, { amount: "10.00", reason: "Paid twice" });
+    const mg = await api("POST", "/finance/funds/merge", tok, { keeperId: pantryId, mergeIds: [van] });
+    const kinds = await q(`SELECT g.id, g.amount, g.fund_id, COUNT(l.id)::int AS n, COUNT(l.id) FILTER (WHERE l.fund_id = $2)::int AS van
+                             FROM gifts g LEFT JOIN gift_fund_lines l ON l.gift_id = g.id WHERE g.org_id = $1 GROUP BY g.id`, [ORG, van]);
+    const n = id => (kinds.find(k => k.id === id) || {}).n;
+    ok("§7 setup: a split in three, one in two, a whole gift, one with no fund, refunds, and a fund merged away", n(three) === 3 && n(part) === 2 && n(moved) === 2 && n(whole) === 0
+      && n(none) === 0 && kinds.some(k => Number(k.amount) < 0) && [ref1, ref2].every(r => r.status < 300) && mg.status === 200 && kinds.every(k => !k.van),
+      { kinds: kinds.map(k => [k.amount, k.fund_id, k.n]), ref1: ref1.body, ref2: ref2.body, mg: mg.body });
+    const rows = async F => (await q(`SELECT g.id, gf.gift_id, gf.fund_id, gf.amount::text AS amount FROM gifts g JOIN ${F("g")} gf ON gf.gift_id = g.id WHERE g.org_id = $1`, [ORG]))
+      .map(r => JSON.stringify([r.id, r.gift_id, r.fund_id, r.amount])).sort();
+    const was = await rows(OLD), now = await rows(NEW);
+    ok(`§7 all ${kinds.length} gifts give the same rows as before, fund by fund, to the cent`, was.length > kinds.length && JSON.stringify(was) === JSON.stringify(now),
+      { was: was.length, now: now.length, onlyWas: was.filter(r => !now.includes(r)).slice(0, 4), onlyNow: now.filter(r => !was.includes(r)).slice(0, 4) });
+    // By hand, from the tables: a gift's lines, or the gift itself.
+    const lines = await q(`SELECT gift_id, fund_id, amount FROM gift_fund_lines WHERE org_id = $1`, [ORG]);
+    const byHand = new Map(); let all = 0;
+    for (const k of kinds) {
+      const own = lines.filter(l => l.gift_id === k.id);
+      all += C(k.amount);
+      for (const r of own.length ? own : [k]) byHand.set(r.fund_id || "none", (byHand.get(r.fund_id || "none") || 0) + C(r.amount));
+    }
+    const year = TODAY.slice(0, 4), off = []; let sumOfFunds = 0;
+    const summaryOf = async f => (await api("GET", `/reports/giving-summary?year=${year}&yearMode=calendar${f ? `&fundId=${f}` : ""}`, tok)).body;
+    for (const [f, cents] of byHand) {
+      const r = await summaryOf(f);
+      const open = (await api("GET", `/figures/gifts/rows?${new URLSearchParams({ ...r.totalSource.params, pageSize: 100 })}`, tok)).body || {};
+      const opened = (open.rows || []).flatMap(x => [x, ...(x.refunds || [])]).reduce((c, x) => c + C(x.amount), 0);   // a refund is listed under its gift
+      sumOfFunds += C(r.total);
+      if (C(r.total) !== cents || opened !== cents) off.push({ f, byHand: cents, report: C(r.total), opened, first: open.error || (open.rows || [])[0] });
+    }
+    ok("§7 the Giving summary of each fund, and the rows it opens, are the lines added up by hand", byHand.size >= 4 && off.length === 0, off);
+    const allFunds = await summaryOf("");
+    ok("§7 and the funds add up to the summary of everything: a split gift is there once", sumOfFunds === all && C(allFunds.total) === all, { sumOfFunds, all, report: C(allFunds.total) });
   }
 
   await closeDb();

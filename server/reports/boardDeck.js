@@ -114,7 +114,7 @@ function mount(ctx) {
   const fmt = (kind, v) => (v === null || v === undefined ? "None yet" : kind === "money" ? money(v) : kind === "percent" ? `${v}%` : Number(v).toLocaleString("en-US"));
 
   async function renderBoardDeckPdf(deck) {
-    const PDFDocument = require("pdfkit");
+    const PDFDocument = require("../shared/pdfDoc");
     const doc = new PDFDocument({ size: [960, 540], margin: 0, bufferPages: true, compress: false, autoFirstPage: false });
     const chunks = []; doc.on("data", c => chunks.push(c));
     const done = new Promise(r => doc.on("end", r));

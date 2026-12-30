@@ -777,6 +777,10 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
 
   let logged = 0;
   const dropped = {};
+  // FIX-265: everybody this sync logged mail for, and each message's day. Old mail marks its person at once; for the rest, the step
+  // waits for the end of the sync, when it is known that nothing older came in with it (startsFromMail).
+  const mailDays = new Map();
+  try {
   for (const m of messages) {
     const decision = ML.classifyMailboxMessage(m, {
       paused: false, neverLog, excludedIds, mailboxAddress: conn.address,
@@ -824,7 +828,8 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
       // could: the only write is to `interactions` and to an open thread step.
       await closeThreadStepForContact(orgId, donorId, decision.date, intId).catch(() => {});
       // LIVE-1 — the after-change step, once per sync for everyone it logged.
-      AFTER.afterChangeSoon(orgId, [donorId], { door: "mail_calendar_sync", recalc: false });
+      mailDays.set(donorId, [...(mailDays.get(donorId) || []), decision.date]);
+      if (!ML.startsFromMail(mailDays.get(donorId), today)) AFTER.afterChangeSoon(orgId, [donorId], { door: "mail_calendar_sync", recalc: false });
     }
 
     // GRANTS-1 · A MESSAGE TO OR FROM A FUNDER CONTACT ALSO LANDS ON THE
@@ -847,6 +852,9 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
       provider: providerKey, messageId: String(m.id), receivedAt: m.receivedAt, actorId, actorName: staffName,
       loadAttachments: async () => { await still(true); return fetchMailboxAttachments(providerKey, token, m); },
     }).catch(e => console.error("[mailbox] capture:", e.message));
+  }
+  } finally {   // a sync that stops partway has still logged what it logged
+    AFTER.afterChangeSoon(orgId, [...mailDays].filter(([, days]) => ML.startsFromMail(days, today)).map(([id]) => id), { door: "mail_calendar_sync", recalc: false, starts: true });
   }
 
   await run(
@@ -950,6 +958,9 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
   const actorId = `system:calendar/${providerKey}/${userId}`;
   const ctx = { paused: false, neverLog, excludedIds, mailboxAddress: conn.address, staffEmails, donorsByEmail, ownerUserId: userId,
                 people: people.map(p => ({ id: p.id, name: p.name })), staffNames };
+  // FIX-265: a meeting new to a calendar read within the last two days was booked since. A first read, or the first after a longer
+  // gap, finds meetings made any time, so it starts no "joins a group" journey.
+  const bookedLately = !!conn.calendar_synced_at && Date.now() - new Date(conn.calendar_synced_at).getTime() <= 2 * 864e5;
   const seen = new Set();
   let kept = 0;
   for (const ev of events) {
@@ -980,7 +991,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
     kept++;
     // FIX-33 Part 3: a meeting with somebody on file changes their record,
     // and a moved one moves what it changed.
-    if (row) await ME.applyMeeting(row.id, { actorId, actorName: "Calendar sync" })
+    if (row) await ME.applyMeeting(row.id, { actorId, actorName: "Calendar sync", starts: bookedLately })
       .catch(e => console.error("[calendar] meeting effects:", e.message));
   }
   // A meeting that left her calendar (cancelled, moved out of the window, the
@@ -1239,45 +1250,21 @@ async function googleCalendarGate(conn, token, still) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 654
 
-// A mailbox token, refreshed through the same seam every other connection
-// uses. Returns null rather than throwing so one broken mailbox never stops
-// the tick for everybody else.
+// A mailbox token, renewed through the one seam every connection uses (FIX-296: server/shared/renewSignIn.js), and kept only
+// on a connection that is still open (FIX-186). Returns null rather than throwing when it needs connecting again, so one
+// broken mailbox never stops the tick for everybody else. Google or Microsoft not answering is thrown as that, and the
+// mailbox stays as it was: it used to be marked "connect it again".
 async function mailboxAccessToken(conn, orgId, providerKey) {
-  try {
-    const { openBag } = await import("../../shared/secretBox.js");
-    const O = await import("../../shared/oauth.js");
-    const bag = openBag(conn.credentials_sealed, { aad: orgId });
-    const stale = O.needsRefresh(conn.token_expires_at ? new Date(conn.token_expires_at).toISOString() : null,
-                                 new Date().toISOString());
-    if (!stale) return bag.accessToken;
-    if (!bag.refreshToken) throw new Error("no refresh token");
-    const { values } = (() => {
-      const names = O.ENV_VARS[providerKey] || {};
-      const out = {};
-      for (const [k, n] of Object.entries(names)) out[k] = process.env[n] || null;
-      return { values: out };
-    })();
-    const spec = O.tokenRequest(providerKey, { refreshToken: bag.refreshToken,
-      clientId: values.clientId, clientSecret: values.clientSecret });
-    const r = await fetch(spec.url, { method: "POST",
-      headers: { ...spec.headers, ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) },
-      body: spec.body });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(`token endpoint ${r.status}: ${O.providerErrorText(body, { secrets: [values.clientSecret, values.clientId] })}`);
-    const fresh = O.readTokens(body);
-    if (!fresh) throw new Error("no access token");
-    const { sealBag } = await import("../../shared/secretBox.js");
-    const sealed = sealBag({ accessToken: fresh.accessToken,
-      refreshToken: fresh.refreshToken || bag.refreshToken, scope: fresh.scope || null }, { aad: orgId });
-    const kept = await require("../core/mailboxDoors").keepToken({ query }, conn.id, sealed,
-      fresh.expiresInSeconds ? new Date(Date.now() + fresh.expiresInSeconds * 1000).toISOString() : null);
-    return kept ? fresh.accessToken : null;   // FIX-186: it was disconnected meanwhile
-  } catch (e) {
-    console.error(`[mailbox] ${providerKey} token for ${conn.id}:`, e.message);
-    await require("../core/mailboxDoors").markRefused({ query }, conn.id,
-      "That mailbox needs connecting again. Steward's permission was withdrawn or expired.").catch(() => {});
-    return null;
-  }
+  const got = await require("../shared/renewSignIn").signInNow({ query }, { kind: "mailbox", id: conn.id, orgId, providerKey })
+    .catch(e => ({ ok: false, why: "outage", status: null, message: e.message }));
+  if (got.ok) return got.accessToken;
+  console.error(`[mailbox] ${providerKey} token for ${conn.id}: ${got.message || got.why}`);
+  if (got.why === "gone") return null;   // disconnected meanwhile
+  if (got.why === "outage") throw APIC.providerError(providerKey, "mail", got.status == null ? null : got.status === 429 ? 429 : 503, null, got.retryAfter || null);
+  await require("../core/mailboxDoors").markRefused({ query }, conn.id,
+    got.why === "unrenewed" ? "Steward couldn't renew its sign-in to that mailbox. Connect it again, and if this comes back, write to us."
+      : "That mailbox needs connecting again. Steward's permission was withdrawn or expired.").catch(() => {});
+  return null;
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 657

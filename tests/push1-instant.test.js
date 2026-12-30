@@ -92,10 +92,10 @@ const mock = http.createServer((req, res) => {
     const body = raw ? (() => { try { return JSON.parse(raw); } catch { return raw; } })() : null;
     S.calls.push({ method: req.method, path: p, search: u.search, body, at: testNow() });
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(obj == null ? "" : JSON.stringify(obj)); };
-    if (p === "/token" && S.slowToken) await sleep(S.slowToken);
+    if (/\/token$/.test(p) && S.slowToken) await sleep(S.slowToken);
     if (p === "/calendar/v3/calendars/primary/events" && req.method === "POST") { if (S.slowDates) await sleep(S.slowDates); return send(200, { id: "date_" + S.calls.length }); }
     if (req.method === "DELETE" && p.startsWith("/calendar/v3/calendars/primary/events/")) return send(204, null);
-    if (p === "/token") return send(200, { access_token: "tok_renewed", refresh_token: "ref_renewed", expires_in: 3600, scope: "https://www.googleapis.com/auth/calendar.events" });
+    if (/\/token$/.test(p)) return send(200, { access_token: "tok_renewed", refresh_token: "ref_renewed", expires_in: 3600, scope: "https://www.googleapis.com/auth/calendar.events" });
     if (S.slow && req.method === "GET" && /\/messages(\/|$)|\/events$/.test(p)) await sleep(S.slow);
     if (p === "/certs") {
       const jwk = google.publicKey.export({ format: "jwk" });

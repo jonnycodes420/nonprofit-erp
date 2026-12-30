@@ -191,7 +191,7 @@ async function who(req) {
 const PERSON_COLS = `id, org_id, name, kind, person_types, email, email2, phone, mobile, address, address2, city, state, zip, country,
   employer, household_id, deceased, do_not_contact, do_not_mail, email_unreachable, email_unreachable_reason,
   address_unmailable, address_unmailable_reason, total_giving, gift_count, first_gift_date, last_gift_date, created_at, updated_at,
-  created_import_id, deleted_at, erased_at`;
+  created_import_id, deleted_at, erased_at, salutation, middle_name, suffix, file_name_as_written`;   // the last four: how the name was written (FIX-294)
 // One person in a pair, as a pair's row shows them (declared above every reader: the TDZ rule).
 const brief = d => d && ({ id: d.id, name: d.name, email: d.email, phone: d.phone || d.mobile || null,
   place: [d.city, d.state].filter(Boolean).join(", ") || null, householdId: d.household_id || null,
@@ -205,9 +205,10 @@ async function dismissedKeys(orgId, kind) {
 // health (shared/nearNames.js). It is an ES module, so it is loaded once here
 // and handed to the pure rules.
 const NN = () => import("../shared/nearNames.js");
+const saysFor = orgId => require("../server/dataHealth/writtenApart").writtenApart(query, orgId);   // FIX-294: Mr. and Mrs., Sr. and Jr.
 async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
   const { nearDuplicate } = await NN();
-  return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, sure,
+  return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, says: await saysFor(orgId), sure,
     sameGift: sure ? new Map() : await require("../shared/numbers/sameThanks").sameGiftPairs(require("../db").querySetwise, orgId), giftDismissed:   // FIX-75 item 1; FIX-126: a set read, so stale statistics can't slow it
     await dismissedKeys(orgId, "pair_gift"),
     dismissed: await dismissedKeys(orgId, "pair"), familiesDismissed: await dismissedKeys(orgId, "family"),
@@ -217,7 +218,7 @@ async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
 async function duplicatePairs(orgId, people) {
   return (await pairsAndFamilies(orgId, people)).pairs;
 }
-const judge = async (a, b) => DH.judgePair(a, b, { near: (await NN()).nearDuplicate });
+const judge = async (a, b) => DH.judgePair(a, b, { near: (await NN()).nearDuplicate, says: await saysFor(a.org_id) });
 async function bounceMap(orgId, people) {
   const emails = [...new Set(people.map(d => String(d.email || "").trim().toLowerCase()).filter(Boolean))];
   const sup = emails.length ? await query(
@@ -828,6 +829,12 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
 async function afterMerge(orgId, keptId) {
   try { await markDonorsForGeocoding(orgId, { donorIds: [keptId] }); } catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
+  await settleGroups(orgId, [keptId]);
+}
+// FIX-265: one record can meet a group's rule where neither did alone (two $300 lifetimes make $600). It was already so: they are
+// marked, and no "joins a group" journey starts at the next hourly look.
+async function settleGroups(orgId, ids) {
+  try { await require("../server/groups/groups").settle(orgId, ids); } catch (e) { console.error("[data-health] groups after a merge:", e.message); }
 }
 function sendRefusal(res, e) {
   if (e instanceof MergeRefused) return res.status(e.status || 409).json({ error: "merge_refused", sentence: e.sentence });
@@ -1023,6 +1030,7 @@ app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(asy
     // No geocode re-mark: both records came back with the coordinates and
     // geocode state they had, which belong to the addresses they came back with.
     await TRASH.afterUndo(orgId, out);
+    await settleGroups(orgId, [out.keptId, out.mergedId]);
     if (req.audit) { req.audit.entity("donor", out.keptId); req.audit.summary(TRASH.undoWords(out)); req.audit.after({ merged_id: out.mergedId, merge_id: req.params.id }); }
     recheckSoon(orgId, "merge_undo");   // FIX-59
     res.json(out);
@@ -1199,7 +1207,7 @@ app.post("/data-health/businesses/link", requireAuth, checkWriteAccess, wrap(asy
   const id = newId("drel");
   await run("INSERT INTO donor_relationships (id, org_id, donor_id_a, donor_id_b, relationship_type, notes, created_by, created_by_name) VALUES (?,?,?,?,?,?,?,?)",
     [id, orgId, p.id, o.id, "owner", "Linked from Data health: people and their businesses", me.id, me.name]);
-  await require("../server/effects/afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
+  await require("../server/effects/afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false, starts: false }).catch(e => console.error("[polish-4] link:", e.message));
   res.status(201).json({ id, sentence: `${p.name} now gives through ${o.name}. A gift from either keeps both off Lapsed.` });
 }));
 app.post("/data-health/businesses/dismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
