@@ -13,10 +13,10 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
 import { T, firstNameOf } from "./shared";
 import { displayDate } from "../../../shared/displayDate.js";
+import { orgTimeOf } from "../lib/orgToday";   // FIX-222
 import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
 const LABEL = { fontSize: 11, fontWeight: 800, color: T.ink3 };
-const time = iso => (iso ? new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "");
 
 export function useBeforeMeeting(donorId, refreshKey = 0) {
   const [data, setData] = useState(null);
@@ -49,7 +49,7 @@ export default function BeforeYourMeeting({ donorId, data: given, compact = fals
   const { meeting, brief } = data;
   const first = firstNameOf((brief && brief.name) || "") || "them";
   const lines = beforeLines(brief);
-  const when = `${meeting.day === "today" ? "Today" : "Tomorrow"}${meeting.startsAt ? `, ${time(meeting.startsAt)}` : ""}`;
+  const when = `${meeting.day === "today" ? "Today" : "Tomorrow"}${meeting.startsAt ? `, ${orgTimeOf(meeting.startsAt)}` : ""}`;
   return (
     <section data-testid="before-meeting" aria-label="Before your meeting"
       style={{ background: T.white, border: "1px solid " + T.bg3, borderLeft: "3px solid " + T.gold, borderRadius: 12, padding: compact ? "10px 12px" : "16px 18px" }}>

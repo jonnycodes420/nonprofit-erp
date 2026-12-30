@@ -3,8 +3,7 @@
 // moment it was given, so a save never moves a time she didn't change. `form.zone` is the clock the box was opened on: if
 // an admin changes the organization's time zone while she writes, the email still goes at the time she read.
 import { orgTimezone } from "../../lib/orgToday";
-import { orgClock, orgZone, otherClock, momentOf } from "../../lib/orgClock";
-import { displayDateLong } from "../../../../shared/displayDate.js";
+import { orgClock, orgZone, otherClock, momentOf, whereYouAre } from "../../lib/orgClock";
 import { clockTime, noSuchTime, zoneWords } from "../../../../shared/orgClock.js";
 
 export const PAST = "That time has already gone. Pick a time from now on.";
@@ -41,6 +40,5 @@ export function boxNote(form, isAdmin) {
   if (bad) return bad;
   const here = otherClock(moment(form), zone), after = isAdmin ? "" : ", once an admin approves it";
   if (!here) return `Goes out at ${clockTime(form.scheduledAt)} ${words}${after}.`;
-  const day = here.slice(0, 10) === form.scheduledAt.slice(0, 10) ? "" : ` on ${displayDateLong(here).replace(/, \d{4}$/, "")}`;
-  return `Goes out at ${clockTime(form.scheduledAt)} ${words}${yours}${after}. That's ${clockTime(here)}${day} where you are.`;
+  return `Goes out at ${clockTime(form.scheduledAt)} ${words}${yours}${after}. ${whereYouAre(here, form.scheduledAt)}`;
 }

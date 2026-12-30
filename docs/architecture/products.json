@@ -284,6 +284,7 @@
       "client/src/lib/photoStep.js",
       "client/src/lib/orgToday.js",
       "client/src/lib/orgClock.js",
+      "client/src/lib/meetingTime.js",
       "client/src/lib/pageEditor.js",
       "client/src/lib/pageEditorParts.js",
       "client/src/lib/pageReads.js",

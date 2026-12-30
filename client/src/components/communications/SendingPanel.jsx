@@ -334,7 +334,7 @@ export default function SendingPanel({ x, results }) {
                               {res.gave && res.gave.value > 0 && <> &middot; <Figure variant="inline" whole value={res.gave.value} label={`Who gave to ${c.name}`} source={res.gave.source} figureKey="camp.gave" why={false} /> gave</>}
                               {res.raised && res.raised.value > 0 && <> &middot; <Figure variant="inline" kind="money" whole value={res.raised.value} label={`Given to ${c.name}`} source={res.raised.source} figureKey="camp.raised" why={false} /></>}
                             </span>
-                            : c.status === "awaiting_approval" ? "Waiting for an admin to approve it." : c.status === "scheduled" ? "It goes then. You can change it until it does." : c.status === "sending" ? "Going out now." : gone ? "It reached nobody." : "Still a draft. It goes when you press Send."}
+                            : c.status === "awaiting_approval" ? "Waiting for an admin to approve it." : c.status === "scheduled" ? "It goes then. You can change it until it does." : c.status === "sending" ? "Going out now." : gone ? "It reached nobody." : c.missedTime || "Still a draft. It goes when you press Send."}
                         </div>
                         <div className="fx39-cell fx39-actions" style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap", position: "relative" }}>
                           {gone

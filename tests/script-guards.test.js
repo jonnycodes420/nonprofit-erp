@@ -547,10 +547,14 @@ const PROD_READONLY = [
   "fix204-evening-gifts-readonly",
   // FIX-222: lists, by org, saves that moved a campaign email's time by the hours between two time zones; ids, times and a status, one READ ONLY transaction, no --apply.
   "fix222-moved-times-readonly",
+  // FIX-277: counts, by org, emails, letters and receipts with a name field left unfilled; ids and counts, READ ONLY session, no --apply.
+  "fix277-unfilled-readonly",
   // FIX-210: counts, by org and import, file gifts that could be saved a day late; ids, counts and dollars, READ ONLY session, no --apply.
   "fix210-file-gifts-readonly",
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
+  // FIX-271: counts, by org, ZIPs that are the person's own box or unit number and names like "J.r. Smith"; READ ONLY transaction, no --apply.
+  "fix271-counts-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.
   "fix104-lost-marks-readonly",
   // FIX-165: lists, by org and page id, giving pages whose fund Settings and the page editor undid for each other, with gift counts and dollars; READ ONLY session, no --apply.
@@ -559,6 +563,8 @@ const PROD_READONLY = [
   "fix144-marked-by-mistake-readonly",
   // FIX-238: lists, by org, who has a letter of its own and none marked as the usual one, with how many letter downloads since; ids and counts, READ ONLY transaction, no --apply.
   "fix238-standard-letters-readonly",
+  // FIX-262: counts year-end statements a run withdrew while the person was in the Trash; counts only, READ ONLY transaction, no --apply.
+  "fix262-withdrawn-in-trash-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.

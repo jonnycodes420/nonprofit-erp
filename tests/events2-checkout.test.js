@@ -356,6 +356,44 @@ async function fix192ArchivedTakesNobody(tok) {
   ok("§FIX-192 a payment under way when the event was archived is kept: the gift, the place and the email",
     (await gifts()).length === giftsBefore + 1 && ivyGift && ivyGift.amount === 40 && ivyGift.event_id === EVENT && ivy.status !== "cancelled" && Number(ivy.quantity) === 1 && !!ivyMail, { ivy, ivyGift, mail: !!ivyMail });
 
+  // Jarvis, 29 Dec: the page was taken down while somebody was paying, and Stripe sent them back to a bare "Not found".
+  // Red: look the event up by its address only.
+  await q(`UPDATE event_seat_holds SET stripe_session_id='cs_ev2_192' WHERE org_id=$1 AND LOWER(email)='ivy@ev2.test'`, [ORG]);
+  // The review of PR 1127: the page checks the payment, and finds one for a ticket with no limit.
+  const OPEN = "evl_ev2_open", OTHER = "ev_ev2_other";
+  await q(`UPDATE events SET archived_at=NULL WHERE id=$1`, [EVENT]);
+  await q(`INSERT INTO event_levels (id,org_id,event_id,kind,name,price,fmv,capacity,position,created_by,created_by_name) VALUES ('${OPEN}',$1,$2,'ticket','Open entry',40,10,NULL,3,'u_ev2','Ev2 Admin')`, [ORG, EVENT]);
+  seen.length = 0;
+  await form({ levelId: OPEN, name: "Ola Fenwick", email: "ola@ev2.test", quantity: "1" });
+  const [open] = seen;
+  await fire({ id: "evt_ev2_192b", type: "payment_intent.succeeded", account: ACCT,
+    data: { object: { id: "pi_ev2_192b", object: "payment_intent", amount: 4000, amount_received: 4000, currency: "usd", metadata: { ...(open && open.metadata), org_id: ORG } } } });
+  await waitFor(async () => (await q(`SELECT 1 FROM event_attendees WHERE org_id=$1 AND LOWER(email)='ola@ev2.test'`, [ORG]))[0], { timeout: 8000 }); await settle();
+  const see = async id => { const r = await fetch(`${BASE}/e/${SLUG}/thanks?s=${id}`); return { status: r.status, html: await r.text() }; };
+  const confirmed = v => q(`UPDATE event_seat_holds SET confirmed_at=${v ? "NOW()" : "NULL"} WHERE org_id=$1 AND stripe_session_id='cs_ev2_192'`, [ORG]);
+  const waits = r => /If you finished paying, we are putting you on the list now/.test(r.html) && !/Ivy|You are coming|Your payment went through/.test(r.html);
+  await confirmed(false); const waitUp = await see("cs_ev2_192"), openUp = await see(open && open.id);
+  await q(`UPDATE events SET public_slug=NULL, previous_slug=NULL WHERE id=$1`, [EVENT]);
+  const waitDown = await see("cs_ev2_192"), openDown = await see(open && open.id); await confirmed(true);
+  ok("§FIX-192 the ticket page checks the payment, page up or down", waits(waitUp) && waits(waitDown), { up: waitUp.html.slice(-600), down: waitDown.html.slice(-600) });
+  ok("§FIX-192 a ticket type with no limit: its buyer comes back to the ticket, page up or down",
+    /You are coming, Ola/.test(openUp.html) && openDown.status === 200 && /You are coming, Ola/.test(openDown.html), { up: openUp.status, down: openDown.status });
+  await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name) VALUES ('${OTHER}',$1,'Other Gala','other',CURRENT_DATE+30,'upcoming',$2,'u_ev2','Ev2 Admin')`, [ORG, SLUG]);
+  const taken = await see("cs_ev2_192");
+  ok("§FIX-192 another event has the address now: the payer still comes back to the event they paid for", /You are coming, Ivy/.test(taken.html) && /Shore Run/.test(taken.html) && !/Other Gala/.test(taken.html), taken.html.slice(0, 300));
+  await q(`DELETE FROM events WHERE id='${OTHER}' AND org_id=$1`, [ORG]);
+  await q(`UPDATE events SET archived_at=NOW() WHERE id=$1`, [EVENT]);
+  const back = async path => { const r = await fetch(`${BASE}/e/${SLUG}${path}`); return { status: r.status, html: await r.text() }; };
+  const paidBack = await back("/thanks?s=cs_ev2_192"), stranger = await back("/thanks?s=cs_nobody"), gaveBack = await back("?gave=1"), plainBack = await back("");
+  ok("§FIX-192 paid while the page was being taken down: they come back to their ticket, with no link to the address that is gone",
+    paidBack.status === 200 && /You are coming, Ivy/.test(paidBack.html) && !/\/e\/null|calendar\.ics/.test(paidBack.html), { status: paidBack.status, html: paidBack.html.slice(-400) });
+  ok("§FIX-192 ...a payment Steward can't match shows nothing about the event, and says only what is sure", stranger.status === 404 && !/Shore Run|Ivy/.test(stranger.html) && /If you finished paying, your payment went through/.test(stranger.html), stranger.status);
+  ok("§FIX-192 ...and somebody who gave is thanked, and told about their receipt", /If you finished paying, your gift went through/.test(gaveBack.html) && /That page is not here/.test(plainBack.html), gaveBack.status);
+  await q(`UPDATE events SET status='cancelled' WHERE id=$1`, [EVENT]);
+  const cancelledBack = await back("/thanks?s=cs_ev2_192");
+  ok("§FIX-192 ...and if the event was cancelled it says so, never \"You are coming\"", cancelledBack.status === 200 && /This event has been cancelled/.test(cancelledBack.html) && !/You are coming/.test(cancelledBack.html), cancelledBack.status);
+  await q(`UPDATE events SET status='upcoming', public_slug=$2 WHERE id=$1`, [EVENT, SLUG]);
+
   const backAgain = await api("POST", `/events/${EVENT}/unarchive`, tok, {});
   const again = await page(), againDoors = await doors();
   ok("§FIX-192 brought back, everything opens again", backAgain.status === 200 && !again.html.includes(CLOSED) && /action="[^"]*\/(checkout|register)"/.test(again.html) && allOpen(againDoors), againDoors);

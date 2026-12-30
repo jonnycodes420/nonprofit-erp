@@ -25,6 +25,7 @@
 //            problem, so a send with it is refused. Admin-only in the block
 //            model (pageWidgets.js `roles`); the screen enforces it.
 
+import UNFILLED from "./numbers/unfilled.js";   // FIX-277
 import { sanitizeEmailCode } from "./emailCodeSanitize.js";
 import { SOCIAL_NETWORKS } from "./socialNetworks.js";
 import { blockLayerName } from "./emailLayers.js";   // FIX-192: a part is called what the Layers list calls it
@@ -176,6 +177,8 @@ function drawCode(w, i, where, rows, ctx) {
   const words = flat.replace(/[<>]/g, "").replace(/&(?:nbsp|amp|lt|gt|quot|#39);/g, m => ENT[m])
     .split("\n").map(s => s.trim()).filter(Boolean).join("\n");
   if (words) text.push(words);
+  ctx.readUnfilled(UNFILLED.wordsOfHtml(clean.html), where);   // FIX-277
+  for (const im of clean.images) ctx.readUnfilled(im.alt, where);
   rows.push(ctx.row(clean.html || "&nbsp;", `12px ${ctx.frame().HP}px`));
   return true;
 }

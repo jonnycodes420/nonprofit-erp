@@ -232,6 +232,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   email whose words still carry a merge placeholder (`brandKit.placeholdersIn`: "[org address]", a `{{field}}`,
   "Dear ,"), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
   address out rather than print "[org address]", and reports it missing.
+- **What counts as an unfilled field is decided in `shared/numbers/unfilled.js` and nowhere else (FIX-277).** A campaign with
+  one can't be sent, scheduled or approved, and a sequence with one can't be saved or turned on; nobody is mailed first.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
 - **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
@@ -637,11 +639,14 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
 ### Route ordering note
 `POST /sequences/process` is declared BEFORE `GET /sequences/:id` routes to prevent Express matching "process" as an :id param
 
-- **A draft stores figure keys, never numbers (TRUTH-3).** `{{total_giving}}`, `{{giving_this_year}}`,
-  `{{last_gift_amount}}`, `{{gift_count}}` (`shared/numbers/draftRender.js`), filled from `draftFigures.js` on
-  every open, preview and send (`server/drafts/render.js`). A total in a stored draft's words is read as its key.
-  Header lines (the subject, the card's lifetime) use the same keys.
-
+- **A draft's total is read today (TRUTH-3), and nothing else in it is guessed at (FIX-279).** Keys `{{total_giving}}`,
+  `{{giving_this_year}}`, `{{last_gift_amount}}`, `{{gift_count}}` (`shared/numbers/draftRender.js`) are filled from
+  `draftFigures.js` on every open, preview and send (`server/drafts/render.js`). Only in Steward's own words, until
+  she saves or reviews the draft, is a plain figure read as the total, and only where the sentence says that figure is the
+  person's running total (`saysTotal`: a short list of sure forms, never a list of exceptions). A template's, a journey's, a sequence's and a person's
+  words are filled and never rewritten, and saving a draft changes no word of it.
+- **An amount Steward can't be sure of is a blank she fills (FIX-279):** `[gift amount]`, `[year total]`. A draft that holds one
+  isn't sent, and says why (`shared/numbers/oneDraft.js` `refusalOf`).
 
 ## A letter that thanks them for giving (FLOWS-12)
 - **A never-giver reads her first-gift version, or the preview says they won't.** `shared/pastGiving.js` finds the
@@ -705,6 +710,11 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
   time zone" is said only of the zone the organization is on now.
 - **A time that doesn't exist (the hour the clocks skip) or can't be read is refused with a sentence,** never moved and never dropped.
 - A time on a screen goes through `orgWhen` (`client/src/lib/orgClock.js`), which names the zone when this computer is on another.
+- **A meeting is the same** (part 2). Every form that books or moves one shows the organization's clock, asks for the zone as it opens
+  (`useMeetingZone`, `client/src/lib/meetingTime.js`) and sends the day, the time, that zone and the minutes. The server makes the moment
+  (`server/shared/clockAsked.js`, which `timeAsked` uses too), never the browser. A start or a length she didn't touch goes back as it
+  was. The Calendar's Reschedule and its drag send the same (`shared/calendarMoves.js`), worked out on the clock the Calendar shows: a day is
+  never 1,440 minutes. Only Undo sends two moments. Read a meeting's time with `orgTimeOf` or `whenLabel`.
 
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.
