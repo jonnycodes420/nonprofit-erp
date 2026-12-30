@@ -30,10 +30,10 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
   let n = 0;
   const meet = async (key, name) => {
     const donor = await person(key, name), ev = `cal_${ORG}_${key}`;
-    await q(`INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,location,person_ids,created_by,created_by_name)
-             VALUES ($1,$2,$3,'google',$1,'Coffee',NOW()-INTERVAL '10 minutes',NOW()-INTERVAL '5 minutes','Harbor Cafe',$4,'system:test','test')`, [ev, ORG, `u_${ORG}`, [donor]]);
+    const [at] = await q(`INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,location,person_ids,created_by,created_by_name)
+             VALUES ($1,$2,$3,'google',$1,'Coffee',NOW()-INTERVAL '10 minutes',NOW()-INTERVAL '5 minutes','Harbor Cafe',$4,'system:test','test') RETURNING starts_at`, [ev, ORG, `u_${ORG}`, [donor]]);
     n++;
-    return { donor, ev };
+    return { donor, ev, held: civilDay(new Date(at.starts_at).getTime()) };   // the form dates its gift by the meeting's day: yesterday, just after midnight
   };
   // pledges/payments/gifts/books/notes, for one person
   const counts = async d => { const [r] = await q(
@@ -220,7 +220,7 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
     },
     async H() {
       const c = await start("h242", "Harriet Vale", GAVE, "Gift $500");
-      await api("POST", `/donors/${c.donor}/gifts`, tok, { amount: 500, date: day() });
+      await api("POST", `/donors/${c.donor}/gifts`, tok, { amount: 500, date: c.held });
       await form(c.p).locator("button[type=submit]").click();
       await c.p.getByRole("button", { name: /^It's the same/ }).click({ timeout: 15000 });
       const line = await c.p.locator('[data-testid="dp-meeting-saved"] span').innerText({ timeout: 15000 }).catch(() => "(nothing)");
