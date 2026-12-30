@@ -991,7 +991,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
       : [synced ? `${synced} sent to QuickBooks` : null,
          failed ? `${failed} could not go yet and ${failed === 1 ? "stays" : "stay"} in Pending with the reason` : null,
          asks ? `${asks} ${asks === 1 ? "waits" : "wait"} for your answer about who it is` : null,
-         already ? `${already} already there, not sent again` : null].filter(Boolean).join("; ") + ".",
+         already ? `${already} already there, not sent again` : null].filter(Boolean).join("; ").concat(".").replace(/^\.$/, "Nothing could go yet. Pending says why beside each one."),
   };
 }
 
