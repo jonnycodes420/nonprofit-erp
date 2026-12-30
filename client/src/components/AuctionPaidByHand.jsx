@@ -80,7 +80,7 @@ export default function AuctionPaidByHand({ it, isReadOnly, btn, money, notThese
               </select></label>
             {f.method === "Check" && <label style={label}>Check number
               <input value={f.checkNumber} onChange={e => setF(x => ({ ...x, checkNumber: e.target.value }))} placeholder="Optional" maxLength={24} style={field} data-testid="auction-paid-check-number" /></label>}
-            <label style={label}>Date received
+            <label style={label}>Date received{" "}
               <DateInput value={f.date} max={orgTodayCivil()} onChange={e => setF(x => ({ ...x, date: e.target.value }))} style={field} data-testid="auction-paid-date" /></label>
             <div className="paid-by-hand-go" style={{ ...row, flexWrap: "nowrap", marginTop: 20 }}><style>{"@media (max-width: 600px) { .paid-by-hand-go { margin-top: 2px !important; } }"}</style>
               <button type="submit" style={btn(true)} title={why || (f.date ? undefined : "Enter the date you received it.")} disabled={isReadOnly || busy || !f.date} data-testid="auction-paid-save">{busy ? "Saving…" : `Record ${amount}`}</button>

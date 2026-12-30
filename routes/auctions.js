@@ -503,6 +503,7 @@ app.post("/auction-items/:id/paid", requireAuth, checkWriteAccess, wrap(async (r
   res.json(r);
 }));
 app.post("/auction-items/:id/unmatch", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  if (!(await query("SELECT id FROM auction_items WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]))[0]) return res.status(404).json({ error: "Not found" });
   const r = await AP.unmatch({ orgId: req.user.orgId, itemId: req.params.id, giftId: String((req.body && req.body.giftId) || ""), eventAdded: !!(req.body && req.body.eventAdded), who: actor(req) });
   if (r.refused) return res.status(r.refused.status).json(r.refused.body);
   if (req.audit) { req.audit.entity("auction item", req.params.id); req.audit.summary(r.sentence); }
