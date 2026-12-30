@@ -32,6 +32,13 @@ export async function askOddDate(askConfirm, e) {
   return !!(await askConfirm({ title: q.title || "Is this date right?", body: q.sentence, yes: "Yes, keep it", no: "Change it" }));
 }
 
+// FIX-255 item 3 · A DEPOSIT OF THIS DAY AND TOTAL STANDS ALREADY (server/imports/depositOnce.js, a 409 second_deposit).
+export const isSecondDeposit = e => !!e && (e.code === "second_deposit" || (e.body && e.body.code === "second_deposit"));
+export async function askSecondDeposit(askConfirm, e) {
+  const q = (e && e.body) || e || {};
+  return !!(await askConfirm({ title: "Is this a second deposit?", body: q.sentence, yes: "Record a second one", no: "Go back" }));
+}
+
 // SAFE-5 items 1 and 2 · EVERY FORM THAT WRITES A GIFT ASKS THE SAME TWO QUESTIONS.
 // send(answers) posts the gift with her answers so far ({ confirmFarOutside, confirmOnFile }, and for the deposit
 // sheet confirmFarOutsideLines: the lines she said yes to). Each question the server asks is put to her once; "Go
@@ -53,6 +60,7 @@ export async function sendAsking(send, askConfirm, answers = {}) {
         if (Array.isArray(lines)) a.confirmFarOutsideLines = lines;   // the deposit sheet names its lines
         continue;
       }
+      if (isSecondDeposit(e) && !a.confirmSecondDeposit) { if (!(await askSecondDeposit(askConfirm, e))) return null; a.confirmSecondDeposit = true; continue; }
       if (isOnFile(e) && !(a.confirmOnFile && a.secondGift)) { if (!(await askOnFile(askConfirm, e))) return null; a.confirmOnFile = true; a.secondGift = true; continue; }
       if (isPersonOnFile(e) && !a.confirmNew) { if ((await askPersonOnFile(askConfirm, e)) !== "add") return null; a.confirmNew = true; continue; }
       throw e;

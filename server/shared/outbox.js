@@ -125,6 +125,12 @@ async function markReady(id, facts = {}) {
   await query(`UPDATE events_outbox SET payload = payload || ?::jsonb, ready = TRUE WHERE id = ?`, [JSON.stringify(facts), id]);
 }
 
+// FIX-255: the same for every gift of a bank slip, in one statement. list: [{ id, facts }].
+async function markAllReady(list) {
+  if (list.length) await query(`UPDATE events_outbox e SET payload = e.payload || v.facts::jsonb, ready = TRUE FROM unnest(?::text[], ?::text[]) AS v(id, facts) WHERE e.id = v.id`,
+    [list.map(x => x.id), list.map(x => JSON.stringify(x.facts || {}))]);
+}
+
 // Move events onto the queue. `ids` relays those (a door's own, ready or not);
 // without it, every ready event and every one left not ready past STALE_MS.
 async function relay(ids = null) {
@@ -284,5 +290,5 @@ async function stepAhead(orgId, type, name, giftIds) {
   return new Set([...facts.filter(p => (!p.only || p.only.includes(name)) && h.applies(p)).map(p => p.giftId), ...held.map(x => x.gift_id)]);
 }
 
-module.exports = { stepAhead, waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, relay, relaySoon, startSweep, prune, pending,
+module.exports = { stepAhead, waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, markAllReady, relay, relaySoon, startSweep, prune, pending,
   ACTOR, STALE_MS, jobName };
