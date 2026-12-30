@@ -23,18 +23,6 @@ const {
   registerLimiter, requireAdmin, requireAuth, resend, run, sessionCache, signToken, uuid, wrap,
 } = ctx;
 let app = routers.r1;
-// BUILD-38 Part 1 — kill all of a user's live sessions: stamp sessions_valid_after
-// (auth.js rejects any token issued before it) and evict this instance's cache
-// entry so revocation is immediate locally (other instances expire within TTL).
-// Call on password reset/change, role change, removal, and deactivation. A future
-// role-change/removal/deactivation route MUST call this.
-async function invalidateUserSessions(userId) {
-  await run("UPDATE users SET sessions_valid_after = NOW() WHERE id = ?", [userId]);
-  sessionCache.evict(userId);
-  // SEC-1 — and the rows, so the session list says what is true.
-  await require("../auth/twoFactor").revokeSessions("user_id=?", [userId], "system:sessions-invalidated").catch(() => {});
-}
-
 // ── Auth ───────────────────────────────────────────────────────────────────
 app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, res) => {
   const { email, password } = req.body;
@@ -80,7 +68,7 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
     req.audit.action(verb);
     if (Object.keys(extra).length) req.auditLegacyChanges = { ...(req.auditLegacyChanges || {}), ...extra };
   };
-  let trustToken = null;
+  let trustToken = null, trustThis = false;
   const must = TF.needsTwoFactor(user, org, user.role);   // FIX-172: the one question, asked by every door
   if (user.mfa_enabled_at) {
     const trusted = await TF.isTrusted(user, req.body.trustToken);
@@ -115,20 +103,27 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
         await TF.mailUser(user, resend, "A recovery code was used on your Steward account",
           `Someone signed in to your Steward account with one of your recovery codes. ${left} ${left === 1 ? "code is" : "codes are"} left. If it was not you, change your password and make new codes in Settings, Your preferences, Sign-in.`);
       }
-      if (req.body.trustBrowser === true) trustToken = await TF.trustBrowser(user, req);
+      trustThis = req.body.trustBrowser === true;
     }
   } else if (must) {
     // Two-factor is required here and this person has not set it up (or an
     // owner reset it). The session opens ONLY the setup routes (auth.js), so
     // no donor data is reachable until it is done.
-    const setupToken = signToken({ userId: user.id, orgId: user.org_id, email: user.email, role: user.role, isSuperAdmin, mfaSetup: true });
+    const setupToken = await TF.whileUnchanged(user, () => signToken({ userId: user.id, orgId: user.org_id, email: user.email, role: user.role, isSuperAdmin, mfaSetup: true }));
+    if (!setupToken) return res.status(401).json(TF.SIGN_IN_AGAIN);
     return res.json({ mfaSetupRequired: true, token: setupToken,
       message: must === "super" ? "Super-admin accounts always use two-factor. Set it up to continue."
         : must === "reset" ? "Your two-factor was reset by an owner. Set it up again to continue."
         : "Your organization requires two-factor sign-in. Set it up to continue." });
   }
 
-  const { token } = await TF.issueSession(user, req, signToken);
+  // FIX-286: only while the account is as it was when the password was checked.
+  const made = await TF.whileUnchanged(user, async () => {
+    if (trustThis) trustToken = await TF.trustBrowser(user, req);
+    return TF.issueSession(user, req, signToken);
+  });
+  if (!made) return res.status(401).json(TF.SIGN_IN_AGAIN);
+  const { token } = made;
   // SECURE-2 item 7: a browser this person has not signed in from before
   // gets them one short email (sign-in mail: always on, only to themselves,
   // never on the shared demo login). The answer does not wait for it.
@@ -326,14 +321,19 @@ app.post("/auth/reset-password", passwordResetLimiter, wrap(async (req, res) => 
 
   const prt = rows[0];
   const hash = bcrypt.hashSync(password, 12);
-  await run("UPDATE users SET password_hash = ?, first_password_due = false WHERE id = ?", [hash, prt.user_id]);   // ORDER-5: she chose one
-  // Invalidate this token plus any other outstanding, unused reset tokens for
-  // the same user — an old link left in an inbox shouldn't still work after
-  // the password has already been changed.
-  await run("UPDATE password_reset_tokens SET used = true WHERE user_id = ? AND used = false", [prt.user_id]);
-  // BUILD-38 Part 1 — a password reset kills every live session for this user
-  // (a stolen/older token must not survive the reset the victim just performed).
-  await invalidateUserSessions(prt.user_id);
+  // FIX-286: one step. The password is hers, every sign-in she had has ended (BUILD-38) and the link is used up, or none of it
+  // is and the link still works.
+  const TF = require("../auth/twoFactor");
+  const done = await TF.inTurn(prt.user_id, async () => {
+    // This link plus any other unused one: an old link left in an inbox shouldn't still work.
+    const used = await query("UPDATE password_reset_tokens SET used = true WHERE user_id = ? AND used = false RETURNING id", [prt.user_id]);
+    if (!used.some(r => r.id === prt.id)) return false;   // pressed twice, or another link was first
+    await run("UPDATE users SET password_hash = ?, first_password_due = false WHERE id = ?", [hash, prt.user_id]);   // ORDER-5: she chose one
+    await TF.endSessions(prt.user_id, { by: "system:sessions-invalidated", cutOff: true });
+    return true;
+  });
+  if (!done) return res.status(400).json({ error: "Invalid or expired reset link" });
+  sessionCache.evict(prt.user_id);
 
   res.json({ success: true });
 }));
@@ -544,7 +544,7 @@ app.post("/auth/invite", requireAuth, requireAdmin, wrap(async (req, res) => {
   // Return the invite id/email/derived name so the caller (e.g. the import
   // officer-mapping screen) can make the newly-invited officer immediately
   // selectable + assignable as PENDING, without re-running the import.
-  res.json({ success: true, inviteLink, emailSent, emailMessage: sent.message, id, email: normalizedEmail, name: inviteeDisplayName(normalizedEmail) });
+  res.json({ success: true, inviteLink, emailSent, emailMessage: sent.message, emailReason: sent.reason, id, email: normalizedEmail, name: inviteeDisplayName(normalizedEmail) });
 }));
 
 app.get("/auth/invite/:token", wrap(async (req, res) => {

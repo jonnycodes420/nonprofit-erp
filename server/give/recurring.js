@@ -304,14 +304,14 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
 
 // The movement summary — current MRR plus the month-to-date waterfall over
 // the append-only recurring_change_log. Involuntary (card failure) and
-// voluntary (donor chose) churn are SEPARATE rows by design: one is a
+// voluntary (stopped on purpose, by the donor, by staff or in Stripe) churn are SEPARATE rows by design: one is a
 // technical problem you can fix, the other a relationship problem you can't.
 // HONEST-10 item 3: what "Change this month" counts, in one sentence (the card's "?").
 const MON_W = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function waterfallSentence(monthStart) {
   const [, m, d] = String(monthStart || "").slice(0, 10).split("-").map(Number);
   const since = m ? `${MON_W[m - 1]} ${d}` : "the first of the month";
-  return `Plans started (New), changed or stopped since ${since}, card and offline, each at its monthly amount. A plan started and stopped in the same month is in both New and Canceled. Plans of people since deleted are left out, as in the monthly total.`;
+  return `Plans started (New), changed or stopped since ${since}, card and offline, each at its monthly amount. A plan started and stopped in the same month is in both New and Canceled. Canceled is every plan stopped on purpose, by the donor, by your staff or in Stripe. Plans of people since deleted are left out, as in the monthly total.`;
 }
 app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -665,7 +665,8 @@ app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(asy
       return res.status(400).json({ error: "bad_resume_date", message: "Resume date must be in the future." });
     }
   }
-  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId)) : null;   // ORG_TZ_SEAM_OK
+  // FIX-184: said to people (the email, the timeline), so in words from here on.
+  const resumeOn = resumeAt ? (await import("../../shared/displayDate.js")).displayDate(orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId))) : null;   // ORG_TZ_SEAM_OK
   await staffChange(req, res, sub, { action: "pause", resumeAt, from: PLANS.RUNNING, cannot: { error: "not_pausable", message: "Only an active subscription can be paused." },
     data: { resumeOn }, note: r => `Paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` });
 }));
@@ -678,7 +679,7 @@ app.post("/recurring/subs/:subId/resume", requireAuth, checkWriteAccess, wrap(as
 app.post("/recurring/subs/:subId/cancel", requireAuth, wrap(async (req, res) => {
   const sub = await staffOwnedSub(req, res);
   if (sub) await staffChange(req, res, sub, { action: "stop", from: [...PLANS.RUNNING, ...PLANS.LATE, "paused"], cannot: { error: "not_cancelable", message: "This gift can't be canceled in its current state." },
-    note: r => `Canceled their ${planAmount(r)} recurring gift ${sub.erased ? "after they were erased" : sub.in_trash ? "while they were in the Trash" : "at their request"}` });
+    note: r => `Canceled their ${planAmount(r)} recurring gift${sub.erased ? " after they were erased" : sub.in_trash ? " while they were in the Trash" : ""}` });   // FIX-271: nobody recorded that the donor asked
 }));
 
 app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -842,7 +843,7 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
 
 // ── The donor-facing completion pages (public, tokenized, org-branded) ─────
 function proposalPageHtml({ orgName, title, bodyHtml, button = null, formAction = null, token = null }) {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escHtmlWf(title)}, ${escHtmlWf(orgName)}</title></head>
 <body style="margin:0;background:#f0ede6;font-family:Georgia,'Times New Roman',serif;color:#0f1a12;">
   <div style="max-width:520px;margin:48px auto;padding:0 20px;">

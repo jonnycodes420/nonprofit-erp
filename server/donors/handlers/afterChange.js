@@ -7,7 +7,7 @@
 //   donor.changed   every other door (afterChange() writes this event).
 //
 // Idempotent: the totals and the rhythm are recomputed, never added to, and a
-// person crosses into a group once (group_sweep_seen). An error the step hit
+// person crosses into a group once (group_sweep_seen, written after the start). An error the step hit
 // is thrown, so the queue tries it again.
 "use strict";
 const OUTBOX = require("../../shared/outbox");

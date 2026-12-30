@@ -123,6 +123,11 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   `server/donors/giftFundLines.js`, and they add up to the gift to the cent (`shared/numbers/fundLines.js`
   `linesRefusal`). One gift, one receipt, one ledger row; `gifts.fund_id` is the largest line. Anything that
   sums by fund reads `GIFT_FUND_ROWS` (gifts) or `LEDGER_FUND_ROWS` (the ledger), never `g.fund_id` alone.
+- **A split gift has two lines or none (FIX-264).** Merging funds joins the parts that meet (`server/core/splitFunds.js`): one left
+  is an ordinary gift. Undo splits it again only if its amount, fund and lines haven't changed. A gift an Undo puts back goes through
+  `throughMerges`, never straight onto a fund that was merged away. Two budgets or two open asks stop a merge with a sentence; they are never added up.
+  An edit checks the gift's fund and parts again once it holds the gift (`giftFundLines.stillFits`). Locks go funds, the merge, gifts.
+  A merge and its Undo hold all their gifts before writing one. An Undo leaves a gift that a later standing merge joined, and says so.
 - **Every pledge has its installments (SWEEP-4, FIX-60).** A pledge is written only by `writePledges` /
   `writePledge` (`pledgeWrite.js`), with its installments, from every door: the profile (and API), file import,
   history import (`import-semantics`), To confirm, proposals, grants, event sponsorships and recordGift's
@@ -237,6 +242,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   General; a blank memo takes `orgs.default_fund_id` only if someone chose one. (BUILD-88b)
 - **The deposit gate is on the server.** `/deposits/plan` writes nothing; `/deposits/commit` re-plans
   and writes from `plan.lines`, never the client's copy; key attachments by line number. (BUILD-88b, BUILD-95)
+- **A deposit is saved in one transaction, under the id its sheet made; the same id again writes nothing** (FIX-255).
 - **The deposit sheet uses the importer's person match and duplicate rule** (`server/imports/depositKnown.js`). A name
   that matches someone on file is never a new person; the same person, cents and date as a gift on file is `on_file`
   ("Already on file: …"), counts toward the slip, and is written only on "Record it anyway". (SAFE-4)
@@ -406,13 +412,17 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   (org, gift, vendor, realm_id) and claimed before the call. The sent list belongs to a QuickBooks COMPANY: a
   connection moved to a different company starts empty there, and a mapping chosen in another company is not
   used (its account ids are that company's). Sync all runs in batches of 100 with progress; a payout is never
-  split across two batches (FIX-20); Intuit's `requestid` is kept across a retry whose outcome was
-  unknown. A gift whose campaign and fund have no account stays in Pending with the sentence, never a default
+  split across two batches (FIX-20); the request number and the exact entry are saved before it goes, and a try
+  whose outcome is unknown is finished as it was before anything new is made from that gift (FIX-296, `server/qbo/tries.js`).
+  Two people with one name or one email are asked about, never guessed. A gift whose campaign and fund have no account stays in Pending with the sentence, never a default
   account. Nothing is sent until someone presses Sync or the org's admin turns auto-sync on; the per-org flag is
   the founder's until Intuit's assessment passes. See `docs/integrations/quickbooks.md`. (PARITY-2)
-- **Xero does not send yet, and says so.** Its old send posted to an endpoint Xero does not have. The route
-  refuses (409) and every Xero surface reads "Sending to Xero is not available yet." A real send is the
-  QuickBooks shape again (accounts and tracking categories from the org's own Xero, Pending, sent once). (FIX-20)
+- **A gift goes to Xero once, and Xero itself says whether it is there (FIX-317).** One bank transaction per gift, when somebody
+  presses Sync or the org's admin turned auto-sync on (`server/finance/xeroSync.js`). Each carries the gift's id as its Reference. A try
+  with no answer, or one its server stopped in, is looked for there before anything goes again, at least a minute later: one there
+  is this gift's, none means send, two or no answer means nothing goes and Pending says why. Xero's request key is not proof: it
+  forgets one after 6 minutes. What Steward says went is what Xero holds; if the gift has another amount by then, the Xero panel says
+  so until the two agree. Steward never changes or deletes anything in Xero, and only a try with no answer is looked for.
 - **What a pledge has due is one rule.** Due by a day = what the schedule asked for by then, less what has
   been paid (its payments or its installments marked paid, whichever is more), never more than the
   balance. `shared/numbers/pledges.js` `dueOf` (rows) and `DUE_SQL` (the figure sources); Due, Overdue and

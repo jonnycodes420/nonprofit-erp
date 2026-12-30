@@ -143,7 +143,9 @@ function mount(ctx) {
     req.audit.actor({ kind: "user", id: user.id, name: user.name || user.email });
     req.audit.entity("user", user.id, user.email);
     req.audit.action(`signed in after signing order ${link.order_number}`);
-    const { token } = await TF.issueSession(user, req, signToken);
+    const made = await TF.whileUnchanged(user, () => TF.issueSession(user, req, signToken));   // FIX-286
+    if (!made) return res.status(410).json({ ...BAD, orgName: link.org_name });
+    const { token } = made;
     res.json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin: false, mfaEnabled: false },
       org: { ...require("../org/orgForBrowser").orgForBrowser(org, user.role), onboarding_complete: org.onboarding_complete ?? 0 } });
   }));

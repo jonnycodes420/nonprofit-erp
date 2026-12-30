@@ -20,7 +20,7 @@ const change = fn => {
 const unknown = what => { change(s => { s.unknown.push(what); }); console.error(`fake: I don't know "${what}"`); process.exit(97); };
 const health = s => JSON.stringify({ status: "ok", env: s.env, buildSha: s.web, worker: { role: "worker", buildSha: s.worker } });
 const page = s => `<html><head><meta name="build-sha" content="${s.site}"></head></html>`;
-const answer = url => { const s = read(); return /\/health$/.test(url) ? health(s.env !== "staging" && /web-staging/.test(url) ? { ...s, env: "staging", web: s.stagingAt } : s) : /^https:\/\/(www|staging)\.stewardapp\.dev\/?$/.test(url) ? page(s) : null; };
+const answer = url => { const s = read(); return /\/health$/.test(url) ? health(s.env !== "staging" && /web-staging/.test(url) ? { ...s, env: "staging", web: s.stagingAt } : s) : /^https:\/\/(www\.stewardgives\.com|staging\.stewardapp\.dev)\/?$/.test(url) ? page(s) : null; };
 
 if (require.main !== module) {
   // Preloaded into a real script: its fetch and its clock.
@@ -28,7 +28,7 @@ if (require.main !== module) {
   const now = Date.now.bind(Date), later = global.setTimeout;
   Date.now = () => now() + ahead;
   global.setTimeout = (fn, ms, ...a) => later(() => { ahead += ms || 0; fn(...a); }, 0);
-  global.fetch = async url => { const s = read(); if (s.mode.siteGoesDark && s.vercel.length && /stewardapp\.dev/.test(url)) throw new Error("fetch failed"); const body = answer(String(url)); if (body == null) unknown(`fetch ${url}`); return new Response(body, { status: 200 }); };
+  global.fetch = async url => { const s = read(); if (s.mode.siteGoesDark && s.vercel.length && /stewardapp\.dev|stewardgives\.com/.test(url)) throw new Error("fetch failed"); const body = answer(String(url)); if (body == null) unknown(`fetch ${url}`); return new Response(body, { status: 200 }); };
 } else {
   const [, , tool, ...a] = process.argv;
   const opt = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };

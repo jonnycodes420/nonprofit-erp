@@ -209,7 +209,7 @@ const resend = new Proxy(_rawResend, {
           const orgId = opts && opts._stewardOrgId;
           const category = mailPolicy.categoryOf(opts && opts._stewardKind);
           if (orgId || category === mailPolicy.CATEGORY.ONBOARDING) {
-            const gate = await orgMaySendEmail(orgId, category, opts && opts._stewardKind);
+            const gate = await orgMaySendEmail(orgId, category, opts && opts._stewardKind, mailPolicy.recipientsOf(opts));
             if (!gate.send) {
               const why = "org_mail_off: " + gate.reason;
               console.warn(`[mail-gate] REFUSED at the client: org ${orgId} (${gate.reason}), kind=${opts._stewardKind || "?"}`);
@@ -612,7 +612,7 @@ app.use("/demo-site", express.static(require("path").join(__dirname, "scripts", 
 // CORS_ORIGIN can only ADD extra origins (e.g. a staging domain), never
 // remove/override the baseline ones. Whatever Railway's CORS_ORIGIN is
 // currently set to, it can no longer take production down by itself.
-const DEFAULT_CORS_ORIGINS = ["https://stewardapp.dev", "https://www.stewardapp.dev", "https://client-five-tau-13.vercel.app"];
+const DEFAULT_CORS_ORIGINS = ["https://stewardapp.dev", "https://www.stewardapp.dev", "https://stewardgives.com", "https://www.stewardgives.com", "https://client-five-tau-13.vercel.app"];
 // SPLIT-2 end
 __share({ DEFAULT_CORS_ORIGINS });
 // SPLIT-2 server.js piece 85

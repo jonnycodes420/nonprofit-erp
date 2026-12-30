@@ -14,13 +14,16 @@
 //      finds it, --apply stores keys, and a second run finds nothing
 //   §1b FIX-279: a draft states the gift it thanks for beside the total, and
 //      what she reads is what goes out (tests/lib/fix279Checks.js)
+//   §9 FIX-279 part two: a corrected or a later gift, her edits, Undo, the
+//      letter, Emails sent, and every screen that shows a waiting draft
 //   §2 Atlas: two people summed in code; the right gift count; an ambiguous
 //      name asks "Which Walter?" with each lifetime and never merges (no
 //      model is called: the question is answered in code)
 //   §3 a $0 soft-credit row is never counted: By year, the profile's count
 //      figure and the truth check's "gift count agrees"
 //   §4 Top donors (lifetime) = the Directory; a sort is numeric
-//   §5 a fund merge moves everything, and Undo restores it
+//   §5 a fund merge moves everything, and Undo restores it; a gift split between the funds is joined, and split again by Undo
+//      (tests/lib/fix264Checks.js)
 //   §6 the ledger's three figures foot to every gift
 //   §7 a grant's deadline and award state; the retention label; the
 //      Re-engage order; "Sent to 0"
@@ -146,6 +149,7 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
 
   // ── §1b · FIX-279: THE GIFT IT THANKS FOR, AND WHAT SHE READS IS WHAT GOES OUT ──
   require("./lib/fix279Checks").theWords();
+  require("./lib/fix279Checks").theKeys();
   await require("./lib/fix279Checks").drafts({ tok, ORG, RUN, today });
 
   // ── §2 · ATLAS: AMOUNTS AND COUNTS IN CODE ──────────────────────────────
@@ -251,6 +255,8 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
   const fq = (await api("POST", "/donors/import-combined", tok, { dryRun: true, fundCheck: true, donors: [{ name: "Fixture Row" }], gifts: [{ fund: "general fund" }, { fund: "Brand New Fund" }] })).body || {};
   ok("§5 an import naming \"general fund\" asks before it makes a fund", (fq.fundQuestions || []).length === 1 && fq.fundQuestions[0].existing && /Is it the same fund\?/.test(fq.fundQuestions[0].sentence), JSON.stringify(fq).slice(0, 300));
 
+  await require("./lib/fix264Checks")({ api, q, ok, run: RUN });   // FIX-264: a gift split between the two
+
   // ── §6 · THE LEDGER'S THREE FIGURES FOOT TO EVERY GIFT ──────────────────
   const hist = await person("Hollis Ashgrove");
   await rawGift("h1", hist, 900, orgTime.addDays(cur.from, -500), "gift", `imp_t3h_${RUN}`);
@@ -319,6 +325,9 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
     const after = (await api("GET", "/receipts?status=voided", tok)).body || {};
     ok("§8 Void keeps its note and the list shows it", v.status === 200 && (after.receipts || []).some(r => r.id === `rc_t3_${RUN}` && r.void_reason === "Issued to the wrong household"), String(JSON.stringify(after.receipts)).slice(0, 300));
   }
+
+  // ── §9 · FIX-279, part two: a gift's own amount, her edits, and one way to fill a draft ──
+  await require("./lib/fix279Checks").drafts({ tok, ORG, RUN, today, part: 2 });
 
   await closeDb();
   summary();

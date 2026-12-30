@@ -4,6 +4,7 @@ import { apiFetch } from "../api";
 import { useAuth } from "../main";
 import { T, PageTitle, EmptyState, Modal, interactive } from "./shared";
 import { errorMessage } from "../lib/domainError";
+import { announce } from "../lib/announce";   // FIX-298
 import { DonorLink } from "./RecordLink";
 import { urlParam } from "../lib/appUrls";
 import { offerUndo } from "./EditHistory";
@@ -18,6 +19,7 @@ import { countLabel } from "../../../shared/countWords.js";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { PlannedTouchOffer } from "./majorGifts/PlannedTouchOffer";   // TOUCH-1
 import { TaskSheet } from "./tasks/TaskSheet";   // EDIT-1: the one sheet, which the profile opens too
+import { OwnerSees } from "./inputs/OwnerSees";   // FIX-253
 import { FinishSheet } from "./tasks/FinishSheet";   // FLOWS-20: the one finish dialog, which the profile opens too
 export { FinishSheet };
 import { useMorningEmail } from "../lib/morningEmail";   // FLOWS-18: what the morning email really does
@@ -265,7 +267,7 @@ export function Tasks({ data, setData, isReadOnly, onNavigate, initialScope, ini
                   top while she scrolls, so it never sits over a row she is
                   about to pick (at 390 a bar pinned to the bottom did). */}
               {view !== "done" && !isReadOnly && allIds.length > 0 && (selecting
-                ? <BulkBar n={selected.size} team={team} today={today} allPicked={allPicked}
+                ? <BulkBar n={selected.size} ids={[...selected]} team={team} today={today} allPicked={allPicked}
                     onAll={() => setSelected(allPicked ? new Set() : new Set(allIds))} onClear={stopSelecting} onBulk={bulk} />
                 : <div><button onClick={() => setSelecting(true)} data-testid="tasks-select" style={{ ...textBtn, paddingLeft: 0 }}>Select</button></div>)}
               {rows.map(t => (
@@ -383,7 +385,7 @@ function QuickAdd({ onSaved, today }) {
         title: p.title.trim(), due: p.due || "", dueTime: p.time || null, kind: p.kind, priority: p.priority,
         recur: p.recur || null, donorId: p.donorId || undefined, requestKey: reqKey.current }) });
       reqKey.current = newRequestKey();
-      setText(""); setP(null); await onSaved(row);
+      setText(""); setP(null); announce("Task saved."); await onSaved(row);
     } catch (e) { setErr((e && e.sentence) || errorMessage(e, "That did not save.")); }
     setBusy(false);
   };
@@ -455,7 +457,7 @@ function SnoozeSheet({ t, today, onClose, onSnooze }) {
   );
 }
 
-function BulkBar({ n, team, today, allPicked, onAll, onClear, onBulk }) {
+function BulkBar({ n, ids, team, today, allPicked, onAll, onClear, onBulk }) {
   const [who, setWho] = useState("");
   const [note, setNote] = useState("");
   const [day, setDay] = useState(addDays(today, 1));
@@ -477,6 +479,7 @@ function BulkBar({ n, team, today, allPicked, onAll, onClear, onBulk }) {
       <button onClick={() => onBulk("done")} data-testid="bulk-done" {...needsOne} style={{ ...barBtn, opacity: n ? 1 : 0.55 }}>Mark done</button>
       <button onClick={() => onBulk("delete")} data-testid="bulk-delete" {...needsOne} style={{ ...barBtn, opacity: n ? 1 : 0.55 }}>Delete</button>
       <button onClick={onClear} data-testid="bulk-cancel" style={{ ...barBtn, background: "transparent", border: "none", color: T.onFill, textDecoration: "underline" }}>Cancel</button>
+      <OwnerSees ownerId={who} about={{ taskIds: ids }} off={!n} style={{ flexBasis: "100%", color: T.onFill }} />
     </div>
   );
 }

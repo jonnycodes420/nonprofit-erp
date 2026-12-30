@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense } from "react";
 import { ShellLogo } from "./ShellLogo";   // LOGO-1
 import { apiFetch } from "../api";
 import { T, firstNameOf } from "./shared";
@@ -46,23 +46,26 @@ function SearchBox(props) {
   const { inputRef, style, autoFocus = false, placeholder = `Search people, gifts, notes, meetings… ${searchShortcutLabel()}` } = props;
   const [Search, setSearch] = useState(null);
   const [typed, setTyped] = useState("");
-  const wantRef = useRef(false);
+  const wantRef = useRef(false), asked = useRef(autoFocus);   // FIX-298: asked to open, by a press, a key or a letter; Tab alone is not
   const want = () => {
     if (wantRef.current) return;
     wantRef.current = true;
     loadSearch().then(m => setSearch(() => m.default)).catch(() => { wantRef.current = false; });
   };
+  const open = () => { asked.current = true; want(); };
+  useLayoutEffect(() => { const el = inputRef.current; if (Search || !el) return undefined; el.addEventListener(OPEN_EVENT, open); return () => el.removeEventListener(OPEN_EVENT, open); });
   // A desktop shows the bar, so its search is asked for as the bar is drawn and ⌘K opens it at once; a phone's header
   // opens it with the box focused (autoFocus). A phone's hidden bar never asks.
   useEffect(() => { if (autoFocus || (window.matchMedia && window.matchMedia("(min-width: 769px)").matches)) want(); }, [autoFocus]);
   if (Search) {
     const el = inputRef.current, focused = !!el && el === document.activeElement;
-    return <Search {...props} initialQ={typed} autoFocus={autoFocus || focused}/>;
+    return <Search {...props} initialQ={typed} autoFocus={autoFocus || focused} startOpen={asked.current}/>;
   }
   return <div style={style}>
     <span style={{position:"absolute",left:11,top:"50%",transform:"translateY(-50%)",color:"rgba(240,237,230,0.62)",fontSize:13,pointerEvents:"none"}}>⌕</span>
     <input ref={inputRef} className="topbar-search" data-testid="global-search" value={typed}
-      onChange={e=>{setTyped(e.target.value);want();}} onFocus={want} onClick={want} onPointerEnter={want}
+      onChange={e=>{setTyped(e.target.value);open();}} onFocus={want} onClick={open} onPointerEnter={want} aria-label="Search"
+      onKeyDown={e=>{ if (e.key==="ArrowDown") { e.preventDefault(); open(); } }}
       aria-keyshortcuts={isApplePlatform() ? "Meta+K" : "Control+K"} autoFocus={autoFocus} placeholder={placeholder}
       style={{width:"100%",boxSizing:"border-box",background:T.bgElevated,border:"1px solid "+T.green650,borderRadius:10,padding:"7px 12px 7px 30px",color:T.inkInverse,fontSize:13,outline:"none",fontFamily:"inherit"}}/>
   </div>;

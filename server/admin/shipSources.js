@@ -211,6 +211,7 @@ function decide({ prodSha, staging, pending, walk, inFlight, ship, previous, pro
     shipReason = `Staging is mid-deploy: web ${short(staging.web)}, worker ${short(staging.worker)}, frontend ${short(staging.frontend)}.`;
   else if (!finishing && (staging.web === prodSha || (pending && pending.ahead === 0))) shipReason = `Nothing to ship: customers already have ${short(prodSha)}.`;
   else if (!walk || !walk.state || walk.state === "pending") shipReason = `Staging's walk on ${short(staging.web)} has not finished.`;
+  else if (walk.state === "error") shipReason = `Staging's walk on ${short(staging.web)} doesn't count${walk.says ? `: ${walk.says}` : ""}. Run its walk again.`;
   else if (walk.state !== "success") shipReason = `Staging's walk on ${short(staging.web)} failed${walk.says ? `: ${walk.says}` : ""}. Fix it on main first.`;
   else canShip = true;
   let canRollback = false, rollbackReason = null;

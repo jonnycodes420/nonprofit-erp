@@ -4,6 +4,7 @@
 // nothing here ever injects markup — strings render as React text nodes, and
 // the only iframe sources are BUILT here from a stored {provider, videoId}
 // (allowlisted, parsed server-side — never a caller-supplied URL).
+import { Component } from "react";
 import { fmtFull } from "../lib/money";
 import { WIDGETS } from "../../../shared/pageWidgets.js";
 import { resolveAssetUrl } from "../lib/assetUrl";
@@ -30,6 +31,22 @@ export function blockHasContent(w) {
     case "video": return filled(w.videoId);
     case "quote": return filled(w.text);
     default: return true;
+  }
+}
+
+// FIX-299: does a donor see anything where this block is? Its own content above, and what the server filled in: a match or
+// a countdown only while its campaign runs, a list only with something in it. WidgetView draws nothing when this says no,
+// so a page can ask first and leave out an empty band.
+export function blockDraws(w, ctx) {
+  if (!blockHasContent(w)) return false;
+  switch (w.type) {
+    case "countdown": return !!w.sentence && w.state !== "ended";
+    case "matchchallenge": return !!(w.match && w.match.sentence) && (w.match.state === "open" || w.match.state === "met");
+    case "recentgifts": return Array.isArray(w.gifts) && w.gifts.length > 0;
+    case "campaign": return !!w.campaign;
+    case "funds": return Array.isArray(w.funds) && w.funds.length > 0;
+    case "impact": return !!(ctx && ctx.me && ctx.me.impact && ctx.me.impact.length) || (Array.isArray(w.updates) && w.updates.length > 0);
+    default: return WIDGETS.some(k => k.key === w.type && k.surfaces.some(s => s !== "email"));   // an email's own block, or a kind nobody knows, draws nothing
   }
 }
 
@@ -80,7 +97,7 @@ function GoalBar({ goal }) {
 // ctx: { giveSlug, me | null, renderMyGiving() — supplied by the host page
 //        (live donor data on the portal, SAMPLE data in the editor) }
 export function WidgetView({ w, ctx }) {
-  if (!blockHasContent(w)) return null;
+  if (!blockDraws(w, ctx)) return null;
   switch (w.type) {
     case "hero":
       return (
@@ -94,7 +111,7 @@ export function WidgetView({ w, ctx }) {
           )}
           {(w.heading || w.sub) && (
             <div style={{ padding: w.image ? "14px 4px 0" : "8px 4px 0" }}>
-              {w.heading && <div style={{ ...h2, fontSize: w.size === "tall" ? 30 : 24, marginBottom: 4 }}>{w.heading}</div>}
+              {w.heading && <div role="heading" aria-level={2} style={{ ...h2, fontSize: w.size === "tall" ? 30 : 24, marginBottom: 4 }}>{w.heading}</div>}
               {w.sub && <div style={{ fontSize: 15, lineHeight: 1.6, color: PAL.bodyDark }}>{w.sub}</div>}
             </div>
           )}
@@ -144,15 +161,13 @@ export function WidgetView({ w, ctx }) {
               {/* BUILD-55 — each card's Give carries ITS fund as the designation
                   (?fund= preselects on the giving page → gifts.fund_id → the
                   impact matcher), never the generic undesignated link. */}
-              <a href={`/give/${ctx.giveSlug}?fund=${encodeURIComponent(f.id)}`} style={{ background: "var(--pt-button, var(--pt-primary))", color: "var(--pt-button-fg, "+PAL.white+")", textDecoration: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>Give</a>
+              <a href={`/give/${ctx.giveSlug}?fund=${encodeURIComponent(f.id)}`} aria-label={`Give to ${f.name}`} style={{ background: "var(--pt-button, var(--pt-primary))", color: "var(--pt-button-fg, "+PAL.white+")", textDecoration: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>Give</a>
             </div>
           ))}
-          {!(w.funds || []).length && <div style={muted}>No funds selected yet.</div>}
         </div>
       );
     case "campaign": {
-      const c = w.campaign;
-      if (!c) return null;    // never fabricate — no content, no widget
+      const c = w.campaign;   // never fabricate: no content, no widget (blockDraws)
       return (
         <div style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
           {/* BUILD-65 Part 3 — non-destructive crop (or focal fallback) into a
@@ -175,23 +190,22 @@ export function WidgetView({ w, ctx }) {
     // Each renders NOTHING when the server had nothing true to hand it: the
     // `campaign` branch above's rule ("never fabricate — no content, no
     // widget"), applied to a deadline nobody set, a match nobody funded and a
-    // list with no gifts in it yet.
+    // list with no gifts in it yet. FIX-299: nor a match or a countdown whose
+    // campaign is over. blockDraws, above, says so for all three.
     case "countdown": {
-      if (!w.sentence) return null;
       return (
         <div style={{ ...cardStyle, textAlign: "center" }}>
-          {w.heading ? <div style={{ ...h2, marginBottom: 6 }}>{w.heading}</div> : null}
+          {w.heading ? <div role="heading" aria-level={2} style={{ ...h2, marginBottom: 6 }}>{w.heading}</div> : null}
           <div className="w-countdown" style={{ fontSize: 20, fontWeight: 800, color: PAL.bodyDark }}>{w.sentence}</div>
         </div>
       );
     }
     case "matchchallenge": {
       const m = w.match;
-      if (!m) return null;           // nobody has entered one
       const pct = m.potCents > 0 ? Math.min(100, Math.round((m.claimedCents / m.potCents) * 100)) : 0;
       return (
         <div className="w-match" style={{ ...cardStyle }}>
-          <div style={{ ...h2, marginBottom: 6 }}>Your gift is doubled</div>
+          <div role="heading" aria-level={2} style={{ ...h2, marginBottom: 6 }}>{m.state === "met" ? "The match has been met" : "Gifts are being doubled"}</div>
           <p style={{ fontSize: 14, lineHeight: 1.7, margin: "0 0 10px", color: PAL.bodyDark }}>{m.sentence}</p>
           <div style={{ height: 10, background: PAL.wash, borderRadius: 5, overflow: "hidden" }}>
             <div style={{ width: `${Math.max(2, pct)}%`, height: "100%", background: "var(--pt-primary)" }} />
@@ -200,12 +214,12 @@ export function WidgetView({ w, ctx }) {
       );
     }
     case "recentgifts": {
-      const gifts = Array.isArray(w.gifts) ? w.gifts : [];
-      if (!gifts.length) return null;   // an empty list says nothing worth a card
+      const gifts = w.gifts;
+      const nobodyNamed = gifts.every(g => !g.amount && g.who === "Anonymous");   // FIX-299: a count, not eight lines of one word
       return (
         <div className="w-recentgifts" style={{ ...cardStyle }}>
-          <div style={{ ...h2, marginBottom: 8 }}>{w.heading || "Recent gifts"}</div>
-          <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+          <div role="heading" aria-level={2} style={{ ...h2, marginBottom: 8 }}>{w.heading || "Recent gifts"}</div>
+          {nobodyNamed ? <p style={{ fontSize: 14, margin: 0, color: PAL.bodyDark }}>{gifts.length} recent {gifts.length === 1 ? "gift" : "gifts"}.</p> : <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
             {gifts.map((g, i) => (
               <li key={i} style={{ display: "flex", justifyContent: "space-between", gap: 10,
                                    fontSize: 14, padding: "6px 0", borderTop: i ? `1px solid ${PAL.wash}` : "none" }}>
@@ -216,7 +230,7 @@ export function WidgetView({ w, ctx }) {
                 {g.amount ? <span style={muted}>{g.amount}</span> : null}
               </li>
             ))}
-          </ul>
+          </ul>}
           <div style={{ ...muted, fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>{w.definition}</div>
         </div>
       );
@@ -227,7 +241,6 @@ export function WidgetView({ w, ctx }) {
       // no matches, and the editor's sample donor, used to see nothing/sample
       // here even when the org had real published updates).
       const updates = (ctx.me?.impact?.length) ? ctx.me.impact : (w.updates || []);
-      if (!updates.length) return null;
       return (
         <div style={cardStyle}>
           <h2 style={h2}>{w.heading || "What your giving made possible"}</h2>
@@ -274,7 +287,7 @@ export function WidgetView({ w, ctx }) {
               </div>
             ))}
           </div>
-          {w.contactEmail && <div style={{ ...muted, marginTop: 12 }}>Questions? <a href={`mailto:${w.contactEmail}`} style={{ color: "var(--pt-button, var(--pt-primary))" }}>{w.contactEmail}</a></div>}
+          {w.contactEmail && <div style={{ ...muted, marginTop: 12 }}>Questions? <a href={`mailto:${w.contactEmail}`} style={{ color: "var(--pt-link, var(--pt-button, var(--pt-primary)))" }}>{w.contactEmail}</a></div>}
         </div>
       );
     case "faq":
@@ -308,7 +321,7 @@ export function WidgetView({ w, ctx }) {
       // white card in a uniform stack.
       return (
         <div style={{ background: "var(--pt-primary)", color: "var(--pt-primary-fg, "+PAL.white+")", borderRadius: "var(--pt-card-radius, 14px)", padding: "26px 24px", marginBottom: 18, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <div style={{ fontFamily: "var(--pt-serif, Georgia,serif)", fontSize: 20 }}>{w.heading || "Make a new gift"}</div>
+          <div role="heading" aria-level={2} style={{ fontFamily: "var(--pt-serif, Georgia,serif)", fontSize: 20 }}>{w.heading || "Make a new gift"}</div>
           <a href={`/give/${ctx.giveSlug}`} style={{ background: "var(--pt-primary-fg, "+PAL.white+")", color: "var(--pt-primary)", textDecoration: "none", borderRadius: 10, padding: "12px 26px", fontSize: 15, fontWeight: 700 }}>{w.buttonLabel || "Give"}</a>
         </div>
       );
@@ -343,13 +356,21 @@ const FULL_WIDTH_WIDGETS = new Set(WIDGETS.filter(w => w.full).map(w => w.key));
 // with chrome INSIDE its grid cell — the editor's selection/reorder controls
 // ride this seam so the desktop preview keeps the REAL .pt-widgets grid
 // instead of falling back to one PageRenderer per widget (BUILD-55 Part 2).
+// FIX-299: a block that can't be drawn (damaged saved data) is left out by itself. It never takes the page, and the giving form, with it.
+class OneBlock extends Component {
+  constructor(p) { super(p); this.state = { bad: false }; }
+  static getDerivedStateFromError() { return { bad: true }; }
+  componentDidUpdate(was) { if (this.state.bad && was.w !== this.props.w) this.setState({ bad: false }); }   // mended in the editor
+  render() { return this.state.bad ? null : <WidgetView w={this.props.w} ctx={this.props.ctx} />; }
+}
+
 export function PageRenderer({ page, ctx, decorate }) {
   if (!page || !Array.isArray(page.widgets) || !page.widgets.length) return null;
   return (
     <div className="pt-widgets">
       {page.widgets.map(w => (
         <div key={w.id} style={FULL_WIDTH_WIDGETS.has(w.type) ? { gridColumn: "1 / -1", minWidth: 0 } : { minWidth: 0 }}>
-          {decorate ? decorate(w, <WidgetView w={w} ctx={ctx} />) : <WidgetView w={w} ctx={ctx} />}
+          {decorate ? decorate(w, <OneBlock w={w} ctx={ctx} />) : <OneBlock w={w} ctx={ctx} />}
         </div>
       ))}
     </div>

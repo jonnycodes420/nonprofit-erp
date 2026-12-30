@@ -57,9 +57,10 @@ const TRASH_WITH = {
   }),
   // FIX-87: its "Planned gift indicated" line goes with it (server/donors/ownLine.js).
   planned_gifts: (client, id, orgId) => require("../donors/ownLine").takeWith(client, "planned_gifts", id, orgId),
-  households: async (client, id, orgId) => ({
-    member_ids: (await queryTx(client, "SELECT id FROM donors WHERE household_id = ? AND org_id = ?", [id, orgId])).map(d => d.id),
-  }),
+  households: async (client, id, orgId) => {
+    const member_ids = (await queryTx(client, "SELECT id FROM donors WHERE household_id = ? AND org_id = ? ORDER BY id FOR NO KEY UPDATE", [id, orgId])).map(d => d.id);
+    return { member_ids };
+  },
   // A campaign's recipient rows cascade with it; a board-pack schedule loses
   // its dashboard (SET NULL). Both come back with Undo.
   campaigns: async (client, id, orgId) => ({
@@ -96,7 +97,7 @@ async function trashRow(table, id, req) {
     // FRESH-5 item 1 (staging, 28 Nov): a row taken off a person goes through the one after-change step, as
     // its create did. A pledge deleted left "Suggested one-time ask: $1,875" on the profile for seconds:
     // nothing ran, so the scores' read saw nothing landing and served the stored row (FRESH-4 item 3).
-    if (t.donorId) await require("../effects/afterChange").afterChange(req.user.orgId, [t.donorId], { door: TRASH_DOOR[table] || "logged_touch", recalc: false })
+    if (t.donorId) await require("../effects/afterChange").afterChange(req.user.orgId, [t.donorId], { door: TRASH_DOOR[table] || "logged_touch", recalc: false, starts: false })
       .catch(e => console.error(`[trash] after-change (${table}):`, e.message));
     return t.trashId;
   });

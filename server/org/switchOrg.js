@@ -79,10 +79,14 @@ function mount(ctx) {
     req.audit.forOrg(org.id);
     req.audit.entity("organization", org.id, org.name);
 
+    // FIX-286: that sign-in has ended. No switch happened, so no log says one did.
+    const signedOut = () => { req.audit.skip("session_revoked"); return res.status(401).json(TF.SIGNED_OUT); };
+
     if (role) {
-      const { token, sid } = await TF.issueSession({ id: me.id, org_id: org.id, email: me.email, role, is_super_admin: superAdmin }, req, signToken);
+      const moved = await TF.moveSession(req.user, { id: me.id, org_id: org.id, email: me.email, role, is_super_admin: superAdmin }, req, signToken);
+      if (!moved) return signedOut();
+      const { token, sid } = moved;
       if (req.user.sid && sid) await require("../core/phone/devices").move(query, req.user.sid, sid).catch(() => {});   // FIX-119: her alerts, in either organization, stay on
-      if (req.user.sid) await TF.revokeSessions("id=?", [req.user.sid], "system:switch-org").catch(() => {});
       req.audit.action("switched into this organization");
       req.audit.summary(needsReason
         ? `${who} (Steward staff) opened this organization. Reason: ${reason}`
@@ -101,8 +105,9 @@ function mount(ctx) {
     const sid = require("../shared/newId").newId("sup");
     const now = new Date();
     const expires = new Date(now.getTime() + S.SUPPORT_HOURS * 3600 * 1000);
-    await run(`INSERT INTO support_sessions (id, org_id, user_id, support_name, created_by, created_by_name, started_at, expires_at, reason)
-               VALUES (?,?,?,?,?,?,?,?,?)`, [sid, org.id, me.id, name, me.id, name, now, expires, reason || null]);
+    const opened = await TF.whileSignedIn(req.user, () => run(`INSERT INTO support_sessions (id, org_id, user_id, support_name, created_by, created_by_name, started_at, expires_at, reason)
+               VALUES (?,?,?,?,?,?,?,?,?)`, [sid, org.id, me.id, name, me.id, name, now, expires, reason || null]));
+    if (!opened) return signedOut();
     const sentence = needsReason
       ? `Steward support (${name}) opened your account read-only, ${S.orgClock(now, org.timezone)}. Reason: ${reason}`
       : `Steward support (${name}) opened this organization read-only, ${S.orgClock(now, org.timezone)}`;

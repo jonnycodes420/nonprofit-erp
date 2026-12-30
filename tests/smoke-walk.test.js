@@ -47,7 +47,7 @@
 const path = require("path");
 const fs = require("fs");
 const { ok, summary, api, closeDb, browserLegOrSkip } = require("./helpers");
-const looks = require("./lib/looks"), units = require("./lib/units");   // APPEAR-1: a screen's colours, in both themes ·   // FIX-60: a money figure is money, a count a count
+const looks = require("./lib/looks"), units = require("./lib/units"), BYEAR = require("./lib/staffByEar");   // APPEAR-1: a screen's colours, in both themes ·   // FIX-60: a money figure is money, a count a count
 
 const ROOT = path.join(__dirname, "..");
 const { DIST } = require("./lib/dist");   // CI-2: this shard's dist
@@ -641,6 +641,18 @@ async function publicPagesUnderTheCsp(browser) {
 // PROFILE-3: the donor profile is the one exception, above 768: its main
 // column and its rail each scroll on their own and the page does not
 // (profileColumnsScroll below). At 390 it is one page again, and checked here.
+//
+// A red Page Down says two things about the two seconds after the key. WebKit gives a Page Down up for good when the page is shorter
+// than the screen for even one frame of its glide (shown in WebKitGTK, 29 Dec), so `shortest` is the page's least height, and
+// `shortest` no more than `screen` is a fault of the page that a person meets too. `frames` is how many it drew: next to none means the
+// machine never got to draw the scroll. Fundraising went red three times in WebKit at 1440 with neither known.
+const watchKey = () => {
+  const w = { frames: 0, gap: 0, shortest: document.documentElement.scrollHeight, at: performance.now() };
+  let on = true;
+  const see = t => { if (!on) return; w.frames++; w.gap = Math.max(w.gap, t - w.at); w.at = t; w.shortest = Math.min(w.shortest, document.documentElement.scrollHeight); requestAnimationFrame(see); };
+  requestAnimationFrame(see);
+  window.__keyWatch = () => { on = false; return { frames: w.frames, longestWait: Math.round(Math.max(w.gap, performance.now() - w.at)), shortest: w.shortest, screen: innerHeight }; };
+};
 async function everyPageScrolls(pw, auth) {
   const { q } = require("./helpers");
   const orgId = auth.org && auth.org.id;
@@ -703,11 +715,12 @@ async function everyPageScrolls(pw, auth) {
           // give it focus can land on a control, which then takes the key).
           await page.evaluate(() => { document.body.setAttribute("tabindex", "-1"); document.body.focus({ preventScroll: true });
             window.__pageDown = null; addEventListener("keydown", e => setTimeout(() => { window.__pageDown = { key: e.key, on: e.target.tagName, refused: e.defaultPrevented }; }), { once: true, capture: true }); });
+          await page.evaluate(watchKey);
           await page.keyboard.press("PageDown");
           const moved = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2000 }).then(() => true).catch(() => false);
           await page.evaluate(() => document.body.removeAttribute("tabindex"));
           // A red here says whether the key reached the page, and what the page was then (WebKit, Fundraising, 29 Dec: red once, cause not found).
-          ok(`${tag} — Page Down moves the page`, moved, moved ? undefined : await page.evaluate(() => ({ heard: window.__pageDown, focus: document.activeElement && document.activeElement.tagName, docH: document.documentElement.scrollHeight, y: window.scrollY, focused: document.hasFocus() })));
+          ok(`${tag} — Page Down moves the page`, moved, moved ? undefined : await page.evaluate(() => ({ heard: window.__pageDown, focus: document.activeElement && document.activeElement.tagName, docH: document.documentElement.scrollHeight, y: window.scrollY, focused: document.hasFocus(), ...window.__keyWatch() })));
           const last = await require("./lib/pageBottom")(page);
           ok(`${tag} — at the bottom, the last element is on screen`, last.bottom <= last.vh + 2, last);
         }
@@ -1438,7 +1451,7 @@ async function donorScreensSayNothingWrong(browser) {
   const once = (name, cond, got) => { if (runs("tabs") || !cond) ok(name, cond, got); };
   // SWEEP-6: SMOKE_LEG=<a leg below> runs that one leg alone (how a leg's red on main is watched).
   const live2WriteLeg = b => require("./lib/live2WriteLeg")(b, { ok, q: require("./helpers").q, api, APP, BASE });   // LIVE-2: screens move from what a write changed
-  const LEGS = { donorScreensSayNothingWrong, givingSideAndPhoneSayNothingWrong, commsScreensSayNothingWrong, moneyScreensSayNothingWrong, eventsAndPledgesSayNothingWrong, homeSaysNothingWrong, live2WriteLeg, ...require("./lib/numbers13Walk").legs({ api, ok, APP, path, ROOT }), ...require("./lib/dialogLeave").legs({ api, ok, APP, DEMO }), ...require("./lib/safe6GiftAsk").legs({ api, ok, APP, DEMO }), ...require("./lib/busyNoticeLeg").legs({ api, ok, APP, DEMO }), ...require("./lib/firstFrameLeg").legs({ api, ok, APP, DEMO }), ...require("./settings1/walk").legs({ api, ok, APP, DEMO }), ...require("./lib/freshPhotoLeg").legs({ api, ok, APP, q: require("./helpers").q }), ...require("./lib/writeToThemLeg").legs({ api, ok, APP, BASE, q: require("./helpers").q }) };   // NUMBERS-13; SAFE-5 item 4; SAFE-6; POOL-2 item 4; FIX-74 item 1
+  const LEGS = { donorScreensSayNothingWrong, givingSideAndPhoneSayNothingWrong, commsScreensSayNothingWrong, moneyScreensSayNothingWrong, eventsAndPledgesSayNothingWrong, homeSaysNothingWrong, live2WriteLeg, ...require("./lib/numbers13Walk").legs({ api, ok, APP, path, ROOT }), ...require("./lib/dialogLeave").legs({ api, ok, APP, DEMO }), ...require("./lib/safe6GiftAsk").legs({ api, ok, APP, DEMO }), ...require("./lib/busyNoticeLeg").legs({ api, ok, APP, DEMO }), ...BYEAR.legs({ api, ok, APP, DEMO }), ...require("./lib/firstFrameLeg").legs({ api, ok, APP, DEMO }), ...require("./settings1/walk").legs({ api, ok, APP, DEMO }), ...require("./lib/freshPhotoLeg").legs({ api, ok, APP, q: require("./helpers").q }), ...require("./lib/writeToThemLeg").legs({ api, ok, APP, BASE, q: require("./helpers").q }) };   // NUMBERS-13; SAFE-5 item 4; SAFE-6; POOL-2 item 4; FIX-74 item 1
   if (process.env.SMOKE_LEG) { const b = await chromium.launch(); await LEGS[process.env.SMOKE_LEG](b); await b.close(); await closeDb(); return summary("smoke-walk"); }
   const login = await api("POST", "/auth/login", null, DEMO);
   if (login.status !== 200) {
@@ -1566,6 +1579,7 @@ async function donorScreensSayNothingWrong(browser) {
     const words = await page.evaluate(wordsOnScreen).catch(e => ({ caps: ["(could not read: " + e.message.slice(0, 60) + ")"], why: [] }));
     ok(`${what} — no ALL-CAPS text outside the one eyebrow style`, words.caps.length === 0, words.caps.slice(0, 5));
     ok(`${what} — no figure's "?" sits between a count and its noun`, words.why.length === 0, words.why.slice(0, 4)); await looks.readBothWays(page, ok, what);   // APPEAR-1: every screen, in light and in dark
+    await BYEAR.heardOnScreen(page, ok, what);   // FIX-298: every number is said as it is drawn, one main part, a name on the tab
   };
 
   // FIX-13 Part 6 — REAL LINKS. Every donor name on Home, Donors and a report
@@ -1694,6 +1708,7 @@ async function donorScreensSayNothingWrong(browser) {
     await look("groups · click anywhere");
   }
 
+  await LEGS.staffByKeyboard(browser); trouble = [];   // FIX-298: Tab, Enter and Escape on the staff screens
   await require("./lib/mapTabLeg").mapTabWhenConnected(browser, auth, { ok, api, APP }); trouble = [];   // FIX-55 item 6: moved to tests/lib by CI-SPEED-2
 
   ok("the walk visited a DIFFERENT screen each time (not the dashboard N times)",

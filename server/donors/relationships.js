@@ -266,6 +266,7 @@ app.post("/households", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   await withTransaction(async (client) => {
     await runTx(client, "INSERT INTO households (id,org_id,name,primary_donor_id,joint_acknowledgment,created_by,created_by_name) VALUES (?,?,?,?,?,?,?)",
       [id, req.user.orgId, hhName, v.primary, jointAcknowledgment !== false, actor(req).id, actor(req).name]);
+    await require("./donorSummary").lockPeople(client, req.user.orgId, v.ids);
     await runTx(client, "UPDATE donors SET household_id=? WHERE id = ANY(?) AND org_id=?", [id, v.ids, req.user.orgId]);
   });
   await householdLines(req, hhName, id, v.ids, []);   // WIRE-1
@@ -295,6 +296,7 @@ app.put("/households/:id", requireAuth, checkWriteAccess, wrap(async (req, res) 
   const KM = require("./keepMine"), owner = await KM.ownerOfNew(query, req);   // FIX-230
   const kept = await withTransaction(async (client) => {
     if (ids) {
+      await require("./donorSummary").lockPeople(client, req.user.orgId, [...membersBefore, ...ids]);
       // drop members no longer in the set, then (re)attach the set
       await runTx(client, "UPDATE donors SET household_id=NULL WHERE household_id=? AND org_id=? AND NOT (id = ANY(?))", [req.params.id, req.user.orgId, ids]);
       await runTx(client, "UPDATE donors SET household_id=? WHERE id = ANY(?) AND org_id=?", [req.params.id, ids, req.user.orgId]);

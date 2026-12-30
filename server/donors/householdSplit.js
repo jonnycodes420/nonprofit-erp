@@ -91,6 +91,7 @@ app.post("/donors/:id/split-to-household", requireAuth, checkWriteAccess, wrap(a
     if (e instanceof DH().MergeRefused) return res.status(e.status || 409).json({ error: "split_refused", sentence: e.sentence });
     throw e;
   }
+  await require("../groups/groups").settle(orgId, [out.keptId, out.mergedId]).catch(e => console.error("[split] groups:", e.message));   // FIX-265: two people again, as they were: no journey starts
   // WIRE-1: joining a household is a line on the person (as POST /households writes it).
   const who = await staffWho(req);
   for (const donorId of out.joined)
