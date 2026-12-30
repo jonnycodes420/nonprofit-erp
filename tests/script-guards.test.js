@@ -505,6 +505,8 @@ const PROD_READONLY = [
   "fix85-suggestions-readonly",
   // FIX-180: counts, by org, IRA, fund and workplace gifts and the papers standing for people who have one; one READ ONLY transaction, no --apply.
   "fix180-count-readonly",
+  // FIX-255: lists, by org, bank deposits half saved or recorded twice; ids, dates and counts, READ ONLY, no --apply.
+  "fix255-half-deposits-readonly",
   // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
   // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
   "fix97-unfinished-gifts-readonly",
@@ -556,6 +558,8 @@ const PROD_READONLY = [
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
   "fix243-old-years-readonly",
+  // FIX-285: counts, by org, people whose thank-you step a meeting or an email marked done while their gift still waits; counts only, one READ ONLY transaction, no --apply.
+  "fix285-thanks-readonly",
   // FIX-271: counts, by org, ZIPs that are the person's own box or unit number and names like "J.r. Smith"; READ ONLY transaction, no --apply.
   "fix271-counts-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.
@@ -574,6 +578,8 @@ const PROD_READONLY = [
   "atlas21-negative-writes-readonly",
   // FIX-152: lists, by record id, people an import joined because they shared an email; no names, READ ONLY session, no --apply.
   "fix152-joined-readonly",
+  // FIX-294: lists, by org and record id, merges whose two names carried different titles or suffixes; no names, READ ONLY session, no --apply.
+  "fix294-joined-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.
@@ -785,6 +791,7 @@ const EXEMPT = {
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",
   "raw-write-scan": "FRESH-5 item 2 — a pure SOURCE scan (client/src) for a non-GET fetch( outside api.js. No BASE, no DB, no network, no writes",
   "newest-main": "HOLD-1 — CI-side: a push run on main reads main's other runs through `gh` and cancels only itself, before it tests, when a newer waiting run contains its commit. `clear` (main-line.yml, after each merge) stops the versions still waiting between the oldest and the newest, never one that has begun its plan. No BASE, no DB, no app data",
+  "staging-moved": "MAIN-FIX-WALK-MOVED — ci.yml's staging-walk asks it before and after the walk whether staging has gone on to a newer version. One GET of staging's /health and one compare through `gh`; it writes walk.json (never a green), $GITHUB_OUTPUT and the step summary. No DB, no secret, no write to any API.",
   "hold": "HOLD-1 — CI-side: reads one PR's label and its runs through `gh`; when no-automerge comes off it runs that PR's own quick CI run again, whole. Never merges, labels or comments. No BASE, no DB, no app data",
   "held-green": "PIPE-2 — CI-side: reads one PR and its checks through `gh` and comments once on a green PR held by no-automerge with no reason written. Never merges or labels. No BASE, no DB, no app data",
   "room-left": "PIPE-2 — CI-side: reads the shards' perf-app log and writes the PR comment body to the path it is given when Home is within 3 KB of its limit. No BASE, no DB, no network, no app data",

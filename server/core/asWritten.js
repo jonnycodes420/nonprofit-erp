@@ -32,4 +32,9 @@ function seen(d) {
   return { ...d, name, salutation: TITLED.test(d.salutation || "") ? d.salutation : (w && w.title) || d.salutation, middleName: d.middle_name || (w && w.middle), suffix: d.suffix || (w && w.suffix),
     titleUnknown: !!d.created_import_id && !json(d.file_name_as_written) && !TITLED.test(d.salutation || "") && !TITLED.test(d.name || "") };
 }
-module.exports = { forNew, nameOf, seen };
+// the whole name and columns the file gave, whatever the record is called now, with `saved`; null when nothing was kept
+function filed(d) {
+  const w = json(d.file_name_as_written);
+  return w && w.name ? { saved: w.saved || w.name, name: w.name, salutation: w.title || null, middleName: w.middle || null, suffix: w.suffix || null } : null;
+}
+module.exports = { forNew, nameOf, seen, filed };

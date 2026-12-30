@@ -975,6 +975,7 @@ app.put("/giving-pages/:id/page/settings", requireAuth, requireAdmin, checkWrite
     // defaults. Without this the preview and Publish kept a never-set-up page's old
     // form (monthly first, an Annual button, the org's $10 to $500 ladder).
     if (sent.formSet === true || base.formSet === true) v.settings.formSet = true;
+    if (sent.formSet === false) delete v.settings.formSet;   // FIX-165: she undid the change that set it
     // EDITOR-1: "stock" is believed only of a photo that IS one of Steward's.
     if (v.settings.imageMeta && v.settings.imageMeta.stock && !(await require("../../routes/stockPhotos").isStockUrl(req.user.orgId, v.settings.imageUrl))) delete v.settings.imageMeta.stock;
     if (photos) v.settings.design.photos = photos;

@@ -12,6 +12,7 @@ import { T } from "../components/shared";
 import { errorMessage } from "../lib/domainError";
 import { orgTodayPlus } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
 import { countLabel } from "../../../shared/countWords.js";
+import { demoInviteSentence, NOT_EMAILED } from "../../../shared/inviteWords.js";
 import DateInput from "../components/inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { useStaffLook } from "../theme/theme";   // APPEAR-1
@@ -294,8 +295,8 @@ export default function WelcomePage() {
     const results = [];
     for (const email of emails) {
       try {
-        await apiFetch("/auth/invite", { method: "POST", body: JSON.stringify({ email, role: "staff" }) });
-        results.push({ email, ok: true });
+        const r = await apiFetch("/auth/invite", { method: "POST", body: JSON.stringify({ email, role: "staff" }) });
+        results.push({ email, ok: true, emailSent: r.emailSent, emailReason: r.emailReason });
       } catch (e) {
         // FIX-10 F — never "Team includes up to 10 users". There is no such cap.
         if (e.error === "seat_limit") { setSeatMsg(SEAT_REFUSED_SENTENCE); results.push({ email, ok: false, error: "seat limit" }); }
@@ -550,13 +551,15 @@ export default function WelcomePage() {
               <>
                 <div style={{ marginBottom: 20 }}>
                   {invited.map((r, i) => (
-                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 0", borderBottom: i < invited.length - 1 ? `1px solid ${T.hair}` : "none" }}>
-                      <span style={{ color: r.ok ? green : T.terraText, fontWeight: 800, fontSize: 14 }}>{r.ok ? "✓" : "✕"}</span>
-                      <span style={{ fontSize: 14, color: ink, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.email}</span>
-                      <span style={{ fontSize: 12, color: r.ok ? ink3 : T.terraText }}>{r.ok ? "invite sent" : r.error}</span>
+                    <div key={i} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "9px 0", borderBottom: i < invited.length - 1 ? `1px solid ${T.hair}` : "none" }}>
+                      <span style={{ color: !r.ok ? T.terraText : r.emailSent ? green : ink3, fontWeight: 800, fontSize: 14 }}>{!r.ok ? "✕" : r.emailSent ? "✓" : "–"}</span>
+                      <span style={{ fontSize: 14, color: ink, flex: "1 1 170px", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.email}</span>
+                      <span style={{ fontSize: 12, color: r.ok ? ink3 : T.terraText }}>{!r.ok ? r.error : r.emailSent ? "invite sent" : r.emailReason === "demo_org" ? "not emailed" : NOT_EMAILED}</span>
                     </div>
                   ))}
                 </div>
+                {invited.some(r => r.emailReason === "demo_org") && <p role="status" style={{ fontSize: 13, color: ink3, margin: "0 0 16px", lineHeight: 1.6 }}>
+                  {demoInviteSentence(invited.filter(r => r.emailReason === "demo_org").map(r => r.email))}</p>}
                 {seatMsg && <div style={errBox}>{seatMsg}</div>}
                 <button onClick={goNext} style={primaryBtn(false)}>Continue →</button>
               </>
