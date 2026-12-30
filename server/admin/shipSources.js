@@ -244,7 +244,7 @@ async function readProd({ prodSha, staging, sure }) {
 }
 
 // Everything the card shows, read now. Each source fails on its own.
-async function readCard({ run, query, prodSha }) {
+async function readCard({ run, query, prodSha, now }) {
   const errors = [];
   const settle = async (what, fn, dflt) => { try { return await fn(); } catch (e) { errors.push(`${what}: ${e instanceof SourceError ? e.message : "it could not be read."}`); return dflt; } };
   const staging = await readStaging();
@@ -254,7 +254,7 @@ async function readCard({ run, query, prodSha }) {
   const held = staging.web && SHA.test(staging.web) ? await settle("the held staging deploys", () => heldBuilds(staging.web), null) : null;
   // STAGE-4 · what reached staging between 11:30 PM and 7:30 AM, for the fleet to re-check.
   const landed = staging.configured ? await settle("what landed during the walk", () => LANDED.landedDuringWalk({ gh, repo: REPO(), live: `${staging.web}|${staging.frontend}` }), null) : null;
-  const deploys = staging.configured ? await settle("staging's deploys", () => deploysInFlight(staging.web), null) : null;
+  const deploys = staging.configured ? await settle("staging's deploys", () => deploysInFlight(staging.web, now), null) : null;
   if (deploys && deploys.unread) await settle("staging's deploys", () => { throw deploys.unread; }, null);
   const inFlight = deploys && deploys.staging;
   const shipsRead = await settle("the ships", shipRuns, null), ships = shipsRead || [];

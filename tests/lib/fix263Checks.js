@@ -33,7 +33,7 @@ module.exports = async function fix263(ok) {
   const env = { OPS_GITHUB_API: at, STAGING_API_URL: at, STAGING_FRONTEND_URL: `${at}/site`, STEWARD_ENV: "staging", OPS_SHIP_TOKEN: "made-up", OPS_GITHUB_TOKEN: "" }, was = {};
   for (const k of Object.keys(env)) { was[k] = process.env[k]; process.env[k] = env[k]; }
   try {
-    const ago = m => new Date(Date.now() - m * 60000).toISOString();
+    const NOW = Date.parse("2026-12-29T18:00:00Z"), ago = m => new Date(NOW - m * 60000).toISOString();
     const j = (name, status, more = {}) => ({ name, status, conclusion: status === "completed" ? "success" : null, steps: [], ...more });
     const run = (n, sha, jobs, status = "in_progress") => ({ id: n, run_number: n, head_sha: sha, html_url: `https://github.example/${n}`, status, jobs });
     const deploy = (status, step, m = 3) => j("deploy-staging", status, { started_at: ago(m), steps: [{ name: "Hold during the overnight walk (STAGE-3)", conclusion: "success" }, { name: STEP, conclusion: step }] });
@@ -53,7 +53,7 @@ module.exports = async function fix263(ok) {
       ["the served version's walk run again over a green", [run(10, B, [deploy("completed", "success"), j("staging-walk", "queued")], "queued")], "Staging's walk on bbbbbbb is being run again. Ship turns on when it passes.", false],
       ["an older version's walk that never ends", [served, run(9, "9".repeat(40), [deploy("completed", "success"), j("staging-walk", "queued")], "queued")], null, false],
     ];
-    const deps = { query: async () => [], run: async () => ({}) }, card = () => SHIP.readCard({ ...deps, prodSha: A });
+    const deps = { query: async () => [], run: async () => ({}) }, card = () => SHIP.readCard({ ...deps, prodSha: A, now: NOW });
     for (const [name, runs, off, later] of rows) {
       world = { runs };
       const c = await card();
@@ -83,7 +83,8 @@ module.exports = async function fix263(ok) {
     world = { runs: [testing(11, C), served] };
     const wrong = await press(C), went = await press(B);
     ok("a press while a merge is in its tests sends staging's commit, once, and never the newer one", wrong.status === 409 && wrong.body.error === "moved" && went.status === 202 && sent.length === 1 && sent[0].inputs.sha === B && sent[0].inputs.mode === "ship", [wrong, went, sent]);
-    world = { runs: [run(11, C, [deploy("in_progress", "success")]), served] };
+    // The route reads the real clock, so this deploy doesn't say when it began: then it counts as moving.
+    world = { runs: [run(11, C, [{ ...deploy("in_progress", "success"), started_at: null }]), served] };
     const late = await press(B);
     ok("a press from a page left open while staging is moving is refused, in the card's words", late.status === 409 && late.body.message === moving && sent.length === 1, late);
   } finally {

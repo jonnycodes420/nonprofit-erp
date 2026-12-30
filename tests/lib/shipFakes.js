@@ -110,12 +110,12 @@ if (require.main !== module) {
     gh() {
       const url = a.find(x => /^repos\//.test(x)) || "", jq = opt("--jq");
       if (/\/statuses\/[0-9a-f]{40}$/.test(url)) { const f = Object.fromEntries(all("-f").map(x => x.split(/=(.*)/s).slice(0, 2))); return change(s => { s.statuses.push({ state: f.state, says: f.description }); }); }
-      // FIX-263: the pressed Ship (mode.pressed: { title, minutesAgo, checkedAt: the look that finds its check done }).
+      // FIX-263: the pressed Ship (mode.pressed: { title, minutesAgo: before this job began, checkedAt: the look that finds its check done }).
       // movedFirst: something had already moved, or been marked, when staging asked.
       if (/\/workflows\/ship\.yml\/runs\?/.test(url)) {
         const s = change(x => { x.shipAsked++; if (x.vercel.length || x.ups.length || x.statuses.length) x.movedFirst = true; return { ...x }; }), p = s.mode.pressed;
         if (s.mode.githubSilent) { console.error("gh: HTTP 502"); process.exit(1); }
-        return say({ workflow_runs: p ? [{ id: 8, status: "queued", display_title: p.title, run_started_at: new Date(Date.now() - p.minutesAgo * 60000).toISOString() }] : [] });
+        return say({ workflow_runs: p ? [{ id: 8, status: "queued", display_title: p.title, run_started_at: new Date(process.env.JOB_BEGAN * 1000 - p.minutesAgo * 60000).toISOString() }] : [] });
       }
       if (/\/actions\/runs\/8\/jobs/.test(url)) { const s = read(); return say({ jobs: [{ name: "ship", status: "in_progress", steps: s.shipAsked >= s.mode.pressed.checkedAt ? [{ name: "Check the commit may go out", status: "completed" }] : [] }] }); }
       const body = /\/commits\/[0-9a-f]{40}\/status$/.test(url) ? { statuses: [{ context: "staging/walk", state: "success" }] }
