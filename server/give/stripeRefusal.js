@@ -23,14 +23,19 @@ const DONOR = "This organization can't take gifts online right now, so nothing w
 
 // The org's contact line, from what the org itself published: the giving page's contact email
 // (portal_settings.contact_email, read as give_contact), else its website, else its name alone.
-function contactLine(org) {
+// `lead` is what she would be writing for.
+function contactLine(org, lead = "To give another way") {
   const name = String((org && (org.display_name || org.name)) || "").trim() || "the organization";
   const email = String((org && org.give_contact) || "").trim();
   const site = String((org && org.website) || "").trim();
-  if (email) return `To give another way, write to ${name} at ${email}.`;
-  if (site) return `To give another way, contact ${name} through ${site}.`;
-  return `To give another way, contact ${name} directly.`;
+  if (email) return `${lead}, write to ${name} at ${email}.`;
+  if (site) return `${lead}, contact ${name} through ${site}.`;
+  return `${lead}, contact ${name} directly.`;
 }
+
+// The org as contactLine reads it, and whether its receipts are on.
+const orgToAsk = async (query, orgId) => (await query(`SELECT o.id, o.name, o.website, o.receipts_enabled, ps.display_name, ps.contact_email AS give_contact
+                             FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.id = ?`, [orgId]))[0] || null;
 
 // Whether an error came from Stripe answering (a refusal), or from not reaching it at all.
 const fromStripe = e => !!(e && (e.raw || /^Stripe/.test(String(e.type || "")) || /^Stripe/.test(String(e.name || ""))));
@@ -48,8 +53,7 @@ async function clearRefusal(run, orgId) {
 
 // The donor's answer from /donate: never a 500, never Stripe's words.
 async function donorRefusal(query, orgId) {
-  const [o] = await query(`SELECT o.name, o.website, ps.display_name, ps.contact_email AS give_contact
-                             FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.id = ?`, [orgId]).catch(() => []);
+  const o = await orgToAsk(query, orgId).catch(() => null);
   return { error: `${DONOR} ${contactLine(o || {})}`, code: "stripe_refused", notTaking: true };
 }
 
@@ -84,4 +88,4 @@ function cardNotice(org) {
   return null;
 }
 
-module.exports = { HEADING, DONOR, contactLine, fromStripe, refusedByStripe, recordRefusal, clearRefusal, donorRefusal, answerRefusal, notTakingBody, cardNotice };
+module.exports = { HEADING, DONOR, contactLine, orgToAsk, fromStripe, refusedByStripe, recordRefusal, clearRefusal, donorRefusal, answerRefusal, notTakingBody, cardNotice };
