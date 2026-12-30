@@ -72,6 +72,27 @@ async function giftsUpTo(query, orgId, giftId) {
   return { before: Number(r.before) || 0, lastDate: r.last_date || null };
 }
 
+// FIX-282 · WHERE A GIFT STANDS AMONG ITS PERSON'S, for a gift whose "first gift" is judged after it was saved (it waited, or its person
+// was merged). The count is giftsUpTo's, the one the letter's words use, less the gifts of its own day that were saved after it: of two
+// on one day, the one saved first is the first. A gift with no day, and a total brought from an old system, came before, whatever the day.
+//   { place, lastDate }  place 1 is their first; lastDate the day of their gift before it. Null for a gift with no date.
+async function giftPlace(query, orgId, giftId) {
+  const { before } = await giftsUpTo(query, orgId, giftId);
+  if (before === null) return null;
+  const [r] = await query(
+    `SELECT COUNT(o.id) FILTER (WHERE LEFT(o.date, 10) = LEFT(t.date, 10) AND (o.created_at, o.id) > (t.created_at, t.id))::int AS later,
+            COUNT(o.id) FILTER (WHERE o.date IS NULL)::int AS undated,
+            GREATEST(MAX(LEFT(o.date, 10)) FILTER (WHERE LEFT(o.date, 10) < LEFT(t.date, 10) OR (LEFT(o.date, 10) = LEFT(t.date, 10) AND (o.created_at, o.id) < (t.created_at, t.id))),
+                     NULLIF(LEFT(d.imported_last_gift_date, 10), '')) AS last_date,
+            (COALESCE(d.imported_total, 0) > 0 OR COALESCE(d.imported_gift_count, 0) > 0) AS old_system
+       FROM gifts t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
+       LEFT JOIN gifts o ON o.org_id = t.org_id AND o.donor_id = t.donor_id AND o.id <> t.id AND ${COUNTED("o")}
+      WHERE t.id = ? AND t.org_id = ? GROUP BY t.id, d.id`, [giftId, orgId]);
+  if (!r) return null;
+  const earlier = before - r.later + r.undated;
+  return { place: 1 + (earlier || (r.old_system ? 1 : 0)), lastDate: r.last_date || null };
+}
+
 // FIX-73 item 1 · giftsUpTo's `before` for many gifts at once: Map gift id -> n. A thank-you that says "your first gift"
 // (giftText.js restateFirst) is checked against it wherever drafts are listed.
 async function giftsBefore(query, orgId, giftIds) {
@@ -113,4 +134,4 @@ function zeroOnFileSql(where, args, byFund) {
 
 const SENTENCE = "A gift is a hard-credit gift above $0. A $0 or soft-credit record shows in history, labeled, but is never counted, averaged or receipted.";
 
-module.exports = { giftCountAt, giftsUpTo, giftsBefore, KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };
+module.exports = { giftCountAt, giftsUpTo, giftPlace, giftsBefore, KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };

@@ -40,6 +40,27 @@ const dep = (name) => {
   return deps[name];
 };
 
+// FIX-282 · THE WORK FOLLOWS THE GIFT. An event keeps who its gift was from when it was saved. Work can wait (a long queue, an amount
+// nobody has confirmed, a gift dated ahead), and by then that record may have been merged into another: every handler looked for
+// somebody nobody can see, and stopped without a word. So who it is about is read when the work runs, here, for the queued run and for
+// `runNow` alike: the gift's own person, with the one saved beside it as `movedFrom` when they differ (outreach/handlers/giftFacts.js
+// judges "first gift" again for them). An event that names people and no gift, or whose gift is gone, follows the merges themselves.
+async function peopleNow(p) {
+  const { keptNow } = require("../core/whoNow");
+  const [g] = p.giftId ? await query(`SELECT donor_id FROM gifts WHERE id = ? AND org_id = ?`, [p.giftId, p.orgId]) : [];
+  if (!g) {
+    const donorIds = await keptNow(query, p.orgId, p.donorIds || []);
+    return p.donorId ? { ...p, donorIds, donorId: (await keptNow(query, p.orgId, [p.donorId]))[0] } : { ...p, donorIds };
+  }
+  if (!p.donorId || g.donor_id === p.donorId) return p;
+  return { ...p, donorId: g.donor_id, movedFrom: p.donorId, donorIds: [...new Set((p.donorIds || []).map(id => (id === p.donorId ? g.donor_id : id)))] };
+}
+// What a handler is given: the event's facts, about whoever they are about now.
+async function handed(ev) {
+  const payload = typeof ev.payload === "string" ? JSON.parse(ev.payload) : (ev.payload || {});
+  return peopleNow({ ...payload, eventId: ev.id, orgId: ev.org_id, donorIds: ev.donor_ids || [], ready: ev.ready === true });
+}
+
 const jobName = (name) => `handler:${name}`;
 // One job name per handler name; a handler name may serve several event types
 // (the after-change step follows both gift.recorded and donor.changed), so the
@@ -55,8 +76,7 @@ function on(type, name, run, { applies = () => true, maxAttempts = 5 } = {}) {
     if (!ev) return;   // pruned: it ran long ago
     const fn = runs.get(`${ev.type}|${name}`);
     if (!fn) throw new Error(`No ${name} handler for ${ev.type} in this process`);
-    const payload = typeof ev.payload === "string" ? JSON.parse(ev.payload) : (ev.payload || {});
-    await fn({ ...payload, eventId: ev.id, orgId: ev.org_id, donorIds: ev.donor_ids || [], ready: ev.ready === true }, deps);
+    await fn(await handed(ev), deps);
   });
 }
 
@@ -218,8 +238,7 @@ async function runNow(eventId, name) {
   const fn = ev && runs.get(`${ev.type}|${name}`);
   const h = ev && (handlers.get(ev.type) || []).find(x => x.name === name);
   if (!fn || !h) return false;
-  const payload = typeof ev.payload === "string" ? JSON.parse(ev.payload) : (ev.payload || {});
-  const p = { ...payload, eventId: ev.id, orgId: ev.org_id, donorIds: ev.donor_ids || [], ready: ev.ready === true };
+  const p = await handed(ev);
   if (!h.applies(p)) return false;
   try { await fn(p, deps); return true; } catch (e) { console.error(`[outbox] ${name} now (the queue will try again):`, e.message); return false; }
 }
@@ -290,5 +309,5 @@ async function stepAhead(orgId, type, name, giftIds) {
   return new Set([...facts.filter(p => (!p.only || p.only.includes(name)) && h.applies(p)).map(p => p.giftId), ...held.map(x => x.gift_id)]);
 }
 
-module.exports = { stepAhead, waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, markAllReady, relay, relaySoon, startSweep, prune, pending,
+module.exports = { peopleNow, stepAhead, waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, markAllReady, relay, relaySoon, startSweep, prune, pending,
   ACTOR, STALE_MS, jobName };

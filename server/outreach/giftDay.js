@@ -37,7 +37,7 @@ async function held(p, deps, handler) {
   if (!g || (!g.scheduled_on && !isUnconfirmed(g))) return false;
   const now = await today(deps, p.orgId);
   if (!isUnconfirmed(g) && String(g.scheduled_on) <= now) return false;
-  const { eventId, orgId, donorIds, ready, only, ...payload } = p;
+  const { eventId, orgId, donorIds, ready, only, movedFrom, ...payload } = p;
   await deps.query(
     `INSERT INTO gift_day_holds (gift_id, org_id, handler, due_on, payload, created_by, created_by_name)
      VALUES (?,?,?,?,?::jsonb,?,?) ON CONFLICT (gift_id, handler) DO NOTHING`,
@@ -56,7 +56,7 @@ async function releaseDueHolds(deps, { orgId = null } = {}) {
   for (const { org_id } of orgs) {
     const t = await today(deps, org_id);
     const rows = await deps.query(
-      `SELECT h.gift_id, h.handler, h.payload, h.due_on, g.id AS live, g.scheduled_on, g.amount, g.amount_asked_at, g.amount_confirmed_at
+      `SELECT h.gift_id, h.handler, h.payload, h.due_on, g.id AS live, g.donor_id, g.scheduled_on, g.amount, g.amount_asked_at, g.amount_confirmed_at
          FROM gift_day_holds h LEFT JOIN gifts g ON g.id = h.gift_id AND g.org_id = h.org_id
         WHERE h.org_id = ? AND h.released_at IS NULL AND h.due_on <= ?`, [org_id, t]);
     const byGift = new Map();
@@ -67,7 +67,7 @@ async function releaseDueHolds(deps, { orgId = null } = {}) {
         continue;
       }
       if (isUnconfirmed(r)) continue;   // FIX-70: still waiting for "The amount is right"
-      if (!byGift.has(r.gift_id)) byGift.set(r.gift_id, { payload: r.payload, amount: r.amount, only: [] });
+      if (!byGift.has(r.gift_id)) byGift.set(r.gift_id, { payload: r.payload, amount: r.amount, donorId: r.donor_id, only: [] });
       byGift.get(r.gift_id).only.push(r.handler);
     }
     for (const [giftId, h] of byGift) {
@@ -75,8 +75,10 @@ async function releaseDueHolds(deps, { orgId = null } = {}) {
       const cents = centsOf(h);   // the amount as it stands now: it may have been corrected while it waited
       if (payload.cents !== undefined) payload.cents = cents;
       if (payload.amount !== undefined) payload.amount = cents / 100;
+      // FIX-282: about whoever the gift is on now, so "updating" shows on their profile. The payload's own donorId stays the one it
+      // was saved with: outbox.js reads the gift's person again when each step runs.
       const ev = OUTBOX.rowFor(org_id, "gift.recorded", { ...payload, giftId, dayCame: true, only: h.only },
-        { donorIds: [payload.donorId], ready: true, actor: ACTOR, id: `ev_day_${giftId}`.slice(0, 64) });
+        { donorIds: [h.donorId], ready: true, actor: ACTOR, id: `ev_day_${giftId}`.slice(0, 64) });
       const ins = await deps.query(
         `INSERT INTO events_outbox (id, org_id, type, payload, donor_ids, ready, created_by, created_by_name)
          VALUES (?,?,?,?::jsonb,?::text[],?,?,?) ON CONFLICT (id) DO NOTHING RETURNING id`,
