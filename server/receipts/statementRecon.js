@@ -106,12 +106,14 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
     + (notChosen ? `; ${people(notChosen)} who gave ${notChosen === 1 ? "is" : "are"} not in this list` : "")
     + (outGave ? `; ${people(outGave)} who gave ${outGave === 1 ? "is" : "are"} left out, listed below` : "")
     + (later ? `; ${people(later)} on a statement ${later === 1 ? "is" : "are"} not in Reports' count yet, because all they gave this year is dated later` : "") + ".";
+  const even = lines.length > 0 && figure.cents === shown && !unexplained;   // FIX-262: they match, and what is below cancels out
   return { moved: moved || unexplained !== 0,
     statementsCents: shown, givenCents: figure.cents, postedCents: posted, waitingCents: waiting.cents, unexplainedCents: unexplained, lines, leftCents,
-    differenceCents: figure.cents - shown, footSentence: lines.length ? `The whole difference. ${usd(shown)} on the statements and ${usd(figure.cents - shown)} here make ${usd(figure.cents)}.` : null,
+    differenceCents: figure.cents - shown, footSentence: even ? "Together they cancel out." : lines.length ? `The whole difference. ${usd(shown)} on the statements and ${usd(figure.cents - shown)} here make ${usd(figure.cents)}.` : null,
     people: { reports: figure.givers, covered, statements: plan.entries.length, notChosen, leftOut: outGave, later, foots: figure.givers === covered + notChosen + outGave - later, sentence: peopleSentence },
     givenSource: { key: "gifts", params: { from, to: to > today ? today : to } },
-    sentence: lines.length ? `The statements add up to ${usd(shown)}. All giving dated in ${year} is ${usd(figure.cents)}. The difference, ${usd(figure.cents - shown)}, is:`
+    sentence: even ? `The statements add up to ${usd(shown)}, exactly all the giving dated in ${year}. These are counted in one and not the other, and they cancel out:`
+      : lines.length ? `The statements add up to ${usd(shown)}. All giving dated in ${year} is ${usd(figure.cents)}. The difference, ${usd(figure.cents - shown)}, is:`
       : `The statements add up to ${usd(shown)}, exactly all the giving dated in ${year}.`,
     postedSentence: `Finance has ${usd(posted)} of ${year}'s giving posted to the ledger${waiting.n ? `. The other ${usd(waiting.cents)}, in ${gifts(waiting.n)}, is not posted: it is waiting to post, or is history from before this fiscal year` : ", all of it"}.`,
     creditSentence: credits.n ? `${credits.n.toLocaleString("en-US")} soft or matching ${credits.n === 1 ? "credit" : "credits"} (${usd(credits.cents)}) ${credits.n === 1 ? "is" : "are"} in neither figure: recognition, not money given.` : null,

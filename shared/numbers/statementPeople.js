@@ -7,7 +7,7 @@ const { IN_TRASH } = require("./trash");
 // Map id -> { id, erased, trashed, deceased } for the people on some statements.
 async function standingOf(query, orgId, ids) {
   if (!ids.length) return new Map();
-  return new Map((await query(`SELECT d.id, d.erased_at IS NOT NULL AS erased, ${IN_TRASH("d")} AS trashed, d.deceased IS TRUE AS deceased FROM donors d WHERE d.org_id = ? AND d.id = ANY(?::text[])`, [orgId, ids])).map(d => [d.id, d]));
+  return new Map((await query(`SELECT d.id, d.erased_at, d.deleted_at, d.erased_at IS NOT NULL AS erased, ${IN_TRASH("d")} AS trashed, d.deceased IS TRUE AS deceased FROM donors d WHERE d.org_id = ? AND d.id = ANY(?::text[])`, [orgId, ids])).map(d => [d.id, d]));
 }
 
 // The Donors export with households together: everyone on the Donors tab, and the others in their households.
