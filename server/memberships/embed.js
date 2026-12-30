@@ -130,7 +130,7 @@ function mount(app, ctx) {
   app.get("/memberships/embed", requireAuth, wrap(async (req, res) => {
     const orgId = req.user.orgId;
     const [o] = await query(
-      `SELECT o.id, o.name, o.org_slug, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
+      `SELECT o.id, o.name, o.org_slug, o.org_kind, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
               ps.display_name FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.id = ?`, [orgId]);
     if (!o) return res.status(404).json({ error: "Not found" });
     const [n] = await query(`SELECT COUNT(*)::int AS n FROM membership_levels WHERE org_id = ? AND active IS NOT FALSE AND hidden IS NOT TRUE`, [orgId]);

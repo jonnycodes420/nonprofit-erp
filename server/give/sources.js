@@ -21,6 +21,7 @@ const {
   sourceErrorSentence, sweepMissedRecurring, sweepQuietConnections, syncSource, testMode, wrap,
   previewSource, publicAppUrl,
 } = ctx;
+const MC = require("../orgs/mayConnect");   // FIX-254: a demo connects no outside company
 const FIRST_READ = require("../connections/firstRead");   // SQUARE-1
 
 // BUILD-95 §5A — the answers an organisation gave a source, as a plain object.
@@ -60,6 +61,7 @@ app.get("/giving-sources/providers", requireAuth, wrap(async (req, res) => {
   const { PROVIDERS } = await import("../../shared/givingSources.js");
   const { credentialsConfigured, credentialKeyProblem } = await import("../../shared/secretBox.js");
   const { isLive } = await import("../../shared/connectionsLive.js");   // BOOKS-1 item 4
+  const demoSays = await MC.demoSentences(query, req.user.orgId, Object.values(PROVIDERS));   // FIX-254
   res.json({
     // A provider is offered only when an adapter for it actually exists and
     // loads. An advertised connection that does not work is worse than an
@@ -72,6 +74,7 @@ app.get("/giving-sources/providers", requireAuth, wrap(async (req, res) => {
       // company's screens. Both are optional; a provider without them falls
       // back to `help`.
       steps: p.steps || null, waitNote: p.waitNote || null,
+      demoSentence: demoSays[p.key] || null,   // FIX-254: said before a key is asked for
       available: p.mode === "file" ? true : isLive(p.key) && sourceAdapters.adapterAvailable(p.key),
     })),
     // The one honest reason a connect button can be unavailable for every
@@ -599,6 +602,7 @@ app.post("/giving-sources/test", requireAuth, requireAdmin, wrap(async (req, res
   const credentials = trimCredentials(req.body?.credentials || {});
   const missing = spec.credentialFields.filter(f => !String(credentials[f.name] || "").trim()).map(f => f.label);
   if (missing.length) return res.status(400).json({ error: "missing_credentials", message: `Still needed: ${missing.join(", ")}.` });
+  if (!await MC.sameConnection(query, req.user.orgId, spec, credentials) && await MC.refuseDemo(query, req, res, spec.label)) return;   // FIX-254: before the key is tried
   const out = await runSourceCredentialTest(provider, credentials, req.user.orgId, normalizeSourceConfig(req.body?.config));
   res.json({ ok: !!out.ok, count: out.count || 0, totalCents: out.totalCents || 0,
              message: out.message || null, requests: out.requests || 0,
@@ -625,6 +629,10 @@ app.post("/giving-sources", requireAuth, requireAdmin, checkWriteAccess, wrap(as
   const credentials = trimCredentials(req.body?.credentials || {});
   const missing = spec.credentialFields.filter(f => !String(credentials[f.name] || "").trim()).map(f => f.label);
   if (missing.length) return res.status(400).json({ error: "missing_credentials", message: `Still needed: ${missing.join(", ")}.` });
+
+  // FIX-254: a demo starts no connection, and no key is tried first. A file is not a connection.
+  const newKeyFor = spec.mode === "api" && await MC.isDemo(query, orgId) ? await MC.sameConnection(query, orgId, spec, credentials) : null;
+  if (spec.mode === "api" && !newKeyFor && await MC.refuseDemo(query, req, res, spec.label)) return;
 
   // BUILD-92 A2 item 3 — ASK THE PROVIDER BEFORE STORING THE KEY.
   // A credential the provider has already refused must not be saved: it
@@ -676,6 +684,14 @@ app.post("/giving-sources", requireAuth, requireAdmin, checkWriteAccess, wrap(as
       }
       throw e;
     }
+  }
+
+  // FIX-254: a new key for the account a demo already reads. The row keeps its id, its name and everything it brought in.
+  if (newKeyFor) {
+    const kept = await query("UPDATE giving_sources SET credentials_sealed=?, last_error=NULL, last_error_at=NULL, updated_at=NOW() WHERE id=? AND org_id=? AND status <> 'disconnected' AND credentials_sealed=? RETURNING id",
+      [sealed, newKeyFor.id, orgId, newKeyFor.credentials_sealed]);
+    if (!kept.length) return res.status(409).json({ error: "changed", message: "That connection changed while this was being saved. Reload the page and look again." });
+    return res.json({ id: newKeyFor.id, provider, displayName: newKeyFor.display_name, status: newKeyFor.status, reconnected: true, moment: null });
   }
 
   const displayName = String(req.body?.displayName || "").trim().slice(0, 60) || providerLabel(provider);

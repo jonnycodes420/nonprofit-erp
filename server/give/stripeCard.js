@@ -11,12 +11,12 @@
 //
 // THE RULE:
 //   · Take gifts on your giving pages is the public page's own check (server/give/takesGifts.js
-//     orgTakesGifts: Stripe connected and an account on file). On exactly when the page is open.
+//     accountTakesGifts: Stripe connected and an account on file). On exactly when the page is open.
 //   · Read your Stripe history is the history connection's own state, and says only that.
 //   · One weekly rate for the card: shared/connections.js rhythmOf over every Stripe gift either
 //     half brought in, its window named. The halves never carry a rate of their own.
 "use strict";
-const { orgTakesGifts } = require("./takesGifts");
+const { accountTakesGifts } = require("./takesGifts");
 
 const PAGES_ON = "On. Your giving pages take gifts through your Stripe account.";
 const PAGES_OFF = "Off. Your giving pages show donors \"Not open yet\" until Stripe is set up for them.";
@@ -35,7 +35,7 @@ function ago(at, today, org = null) {
 // history half was made from (or null); today: the org's civil today.
 function settleStripeCard(card, { org, C, ownDates = [], historyDates = [], historyCard = null, today }) {
   if (!card) return card;
-  const takes = orgTakesGifts(org);
+  const takes = accountTakesGifts(org);
   const pages = (card.parts || []).find(p => p.key === "pages");
   // SAFE-3 item 1: Stripe refused a gift. Its reason, in its words, is the pages half's sentence.
   const refusal = require("./stripeRefusal").cardNotice(org);
