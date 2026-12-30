@@ -157,11 +157,20 @@ export const PROVIDERS = {
   },
 };
 
+// FIX-111 · A COMPANY STEWARD HAS NEVER HEARD OF. One entry for all of them, and not in PROVIDERS above: those are the
+// companies a screen offers by name. Each connection people set up is a source of its own, `custom-<16 hex>`, so its payment
+// ids are `custom-<hex>:<id>` and two of them can never meet. Its rows come by message (server/connections/custom/), and then
+// through normalizeRow, planSourceRows and writeSourceRow like any other source's. Its name is the source's display_name.
+export const CUSTOM = { key: "custom", label: "A company you connected", mode: "message", recurring: "inferred", credentialFields: [] };
+export const isCustom = key => String(key || "").startsWith("custom-");
+// What a screen calls a source: Steward's name for a company it knows, hers for one she connected.
+export const sourceLabel = s => (isCustom(s.provider) ? s.display_name || CUSTOM.label : providerLabel(s.provider));
+
 export const PROVIDER_KEYS = Object.keys(PROVIDERS);
 export const FILE_PROVIDERS = PROVIDER_KEYS.filter(k => PROVIDERS[k].mode === "file");
 
 export function providerLabel(key) {
-  return PROVIDERS[key]?.label || String(key || "");
+  return PROVIDERS[key]?.label || (isCustom(key) ? CUSTOM.label : String(key || ""));
 }
 
 // ── READ ONLY, AND PROVABLY ────────────────────────────────────────────────
@@ -235,6 +244,8 @@ export function normalizeRow(raw, { provider = "" } = {}) {
       // CONNECT-5: how much of this payment the provider has given back, when it says so (whole cents, never over the payment).
       refundedCents: Number.isInteger(r.refundedCents) && r.refundedCents > 0 ? Math.min(r.refundedCents, amountCents) : null,
       locationId: r.locationId ? String(r.locationId).slice(0, 80) : null,   // FIX-113: Square's alone
+      // FIX-111: what a connection people set up can also say. `fundSaid`: its fund was named, and "none" is an answer.
+      ...(isCustom(provider) ? { fundId: r.fundId || null, fundSaid: r.fundSaid === true, campaign: String(r.campaign || ""), campaignId: r.campaignId || null, startsNothing: r.startsNothing === true } : {}),
       provider: provider || null,
     },
   };
@@ -389,20 +400,20 @@ export function isMissed(expectedNext, today, { grace = MISSED_GRACE_DAYS } = {}
 // about a number that is four hours old has told its first lie to a person
 // whose job is being accurate about money.
 
-export function recurringPhrase(c, { provider = "" } = {}) {
+export function recurringPhrase(c, { provider = "", sourceName = "" } = {}) {
   const amt = money(c.amountCents);
   const per = c.interval === "year" ? "yearly" : "monthly";
-  const through = provider ? ` through ${providerLabel(provider)}` : "";
+  const through = provider ? ` through ${sourceLabel({ provider, display_name: sourceName })}` : "";
   return c.confidence === CONFIDENCE.PROVIDER
     ? `Gives ${amt} ${per}${through}`
     : `Looks like ${amt} ${per}${through}`;
 }
 
 // "Dana's monthly $50 through PayPal did not arrive on the 14th."
-export function missedPhrase({ firstName, amountCents, provider, expectedNext, interval = "month" }) {
+export function missedPhrase({ firstName, amountCents, provider, sourceName = "", expectedNext, interval = "month" }) {
   const who = String(firstName || "").trim();
   const per = interval === "year" ? "yearly" : "monthly";
-  const through = provider ? ` through ${providerLabel(provider)}` : "";
+  const through = provider ? ` through ${sourceLabel({ provider, display_name: sourceName })}` : "";
   return `${who ? who + "'s " : "A "}${per} ${money(amountCents)}${through} did not arrive on the ${ordinalDay(expectedNext)}`;
 }
 

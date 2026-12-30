@@ -448,6 +448,9 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const marksOff = await PEOPLE.marksOff(query, orgId, changed);   // FIX-138: people already here whose marks it took off
   const marksSaid = marksOff ? ` The marks it put on ${marksOff === 1 ? "1 person who was" : `${marksOff.toLocaleString("en-US")} people who were`} already here are off.` : "";
   const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("") + require("./lateDays").keptSaid(giftsKept);
+  // FIX-319: somebody the file made and this undo keeps is as they were; a deceased mark it put on them is said
+  const SAYS = require("./undoSays"), stayMarked = await SAYS.markedByTheFile(query, orgId, id, stayed.map(p => p.id));
+  const markedSaid = SAYS.staysMarked(stayMarked);
   await step("finishing");
   // FLAKE-2 (import7 §4): the import is marked undone in the SAME statement
   // that writes its sentence. reversed_at used to be written here, before the
@@ -467,7 +470,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       sentence: `Undone. ${removed.interactions.toLocaleString()} history ${removed.interactions === 1 ? "line" : "lines"}, ${removed.tasks} ${removed.tasks === 1 ? "task" : "tasks"}`
         + " removed"
         + (removed.people ? `; ${removed.people} ${removed.people === 1 ? "person" : "people"} this file created ${removed.people === 1 ? "is" : "are"} in the trash, restorable for 30 days` : "")   // INTEGRITY-3
-        + "." + marksSaid + (keptSaid || " Nothing else was touched.") });
+        + "." + markedSaid + marksSaid + (keptSaid || " Nothing else was touched.") });
   }
   // LIVE-1 — the people it touched are recomputed by the one after-change step.
   await require("../effects/afterChange").afterChange(orgId, [...new Set([...recompute, ...restaged])], { door: "csv_import", history: true });
@@ -495,12 +498,13 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     stayed: stayed.slice(0, 500), stayedCount: stayed.length,
     offDeposit: removed.offDeposit || 0, detailsKept: kept.kept,
     sentence: lead
-      + (onlyMarks ? "" : (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
+      // FIX-319: nothing removed beside a mark that stays is not "nothing it wrote was left"
+      + (onlyMarks || (stayMarked.length && !money && !ppl && !backSaid && !offSaid && !removed.journeys && !movedSaid) ? "" : (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
       + (removed.journeys ? `, ${n(removed.journeys, "journey", "journeys")} it started stopped` : "") + movedSaid + ".")
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
       + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
-      + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
+      + markedSaid + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
       + ` Nothing was sent.${stayed.length || keptSaid ? "" : " Nothing else was touched."}` });
 }
 }

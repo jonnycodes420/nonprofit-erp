@@ -25,9 +25,10 @@ export function WriteToThem({ name, draft, onAnother, onClose }) {
   const another = async () => {
     if (busy) return;
     setBusy(true); setNote("");
-    const text = await onAnother();
+    let why = "";   // FIX-319: why none came, when the server said why
+    const text = await onAnother(w => { why = w; });
     if (text) setNow({ text, home: false });
-    else setNote("Suggestions aren't available right now.");
+    else setNote(why || "Suggestions aren't available right now.");
     setBusy(false);
   };
   return (
