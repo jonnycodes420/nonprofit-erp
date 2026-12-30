@@ -161,6 +161,7 @@ const mailRefusal = require("../mail/mailRefusal"); // FIX-48: a refused send is
 __share({ mailRefusal });
 // SPLIT-2 server.js piece 20
 const SEND_GATE = require("../mail/sendGate");      // SEND-GATE-1: the one gate for mail to a donor
+const ONE_SEND = require("../mail/oneSend");        // FIX-308: one yes at a time for one email a person sends
 // SPLIT-2 end
 __share({ SEND_GATE });
 // SPLIT-2 server.js piece 21
@@ -232,6 +233,9 @@ const resend = new Proxy(_rawResend, {
             const wire = {};
             for (const k of Object.keys(opts || {})) if (!k.startsWith("_steward")) wire[k] = opts[k];
             let out, thrown = null;
+            // FIX-308: a person's yes is marked as used in the same moment, and one that was given up sends nothing.
+            const yes = opts && (opts._stewardConfirm || opts._stewardPress);
+            if (yes && !(await ONE_SEND.leaving(yes))) return { data: null, error: { ...ONE_SEND.GIVEN_UP } };
             try {
               at.asked = true;
               out = await eTarget.send(wire);
@@ -260,9 +264,11 @@ const resend = new Proxy(_rawResend, {
         };
         // FIX-190: an error from before the mail service was asked says so, so nobody is told the email may have gone.
         return async function send(opts) {
-          const at = { asked: false };
-          try { return await door(opts, at); }
-          catch (e) { if (!at.asked && e && typeof e === "object") e.notAsked = true; throw e; }
+          const at = { asked: false }, yes = opts && (opts._stewardConfirm || opts._stewardPress);
+          // FIX-308: what became of a person's press is kept with it, here for every place that sends.
+          const settled = error => yes ? ONE_SEND.settle(yes, !error ? "sent" : at.asked && require("../core/whyNotSent").mayHaveGone(error) ? "unknown" : "refused") : null;
+          try { const out = await door(opts, at); await settled(out ? out.error : { notAsked: true }); return out; }
+          catch (e) { if (!at.asked && e && typeof e === "object") e.notAsked = true; await settled(e || {}); throw e; }
         };
       },
     });
