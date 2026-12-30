@@ -147,7 +147,7 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const keys = { gift_amount: gk(pick), first_gift_amount: gk(facts.first), last_gift_amount: gk(facts.last), largest_gift_amount: gk(facts.largest),
     lifetime_total: life ? "{{total_giving}}" : "", year_total: yr ? K.yearKey(year) : "" };
   return {
-    keys, unsure: !!(S && S.unsure), donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
+    keys, unsure: !!(S && S.unsure), goods: [...property.values()].map(p => p.given).filter(Boolean), donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
     values: {
       first_name: (await import("../shared/greeting.js")).firstNames(d) || "", full_name: d.name || "",
       greeting: (await import("../shared/greeting.js")).greetingName(d) || "",
@@ -265,7 +265,12 @@ app.post("/templates/:kind/draft", requireAuth, checkWriteAccess, wrap(async (re
 app.post("/templates/:kind/letter.pdf", requireAuth, wrap(async (req, res) => {
   await READY;
   const u = await usable(req, res); if (!u) return;
-  const k = kitOf(u.org);
+  const k = kitOf(u.org), LS = require("../server/shared/unprinted"), to = u.f.donor;
+  // FIX-301, FIX-312: a letter whose words the PDF can't print isn't made; the reason says which words. The name counts where it shows.
+  const named = to.address || [u.f.values.first_name, u.f.values.full_name, u.f.values.greeting].some(n => n && u.body.includes(n));
+  const cant = LS.unprinted(named ? to.name : "", to.address.split("\n")) || (u.f.goods.some(g => u.body.includes(g) && LS.unprinted("", [], [g])) ? LS.GOODS_UNPRINTED : null)
+    || LS.unprinted("", [], [u.body, u.org.name, k.address]);
+  if (cant) return res.status(409).json({ error: "unprinted", sentence: `${cant}.` });
   const PDFDocument = require("../server/shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", margin: 64 });
   const chunks = []; doc.on("data", c => chunks.push(c));

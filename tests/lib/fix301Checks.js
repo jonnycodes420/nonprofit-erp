@@ -180,6 +180,14 @@ async function check({ tok, ORG, run, today, api, q, ok, person, give, pdfText, 
   const made = await api("POST", "/templates/year_end/draft", tok, { donorId: ben }), ml = (await api("GET", "/milestone-drafts", tok)).body, mail = ((Array.isArray(ml) ? ml : ml.drafts || []).find(x => x.id === made.body.draftId) || {}).body || "";
   ok("§7 the year-end email waiting for her: 1 gift of property in all, and no figure", made.status === 201 && /is attached: 1 gift of property in all\./.test(mail) && !/\$/.test(mail), { made, mail });
 
+  // A letter printed from a Settings template: words the PDF can't print make no letter, and the reason says which words.
+  const paper = async id => { const r = await fetch(`${base}/templates/thanks_first/letter.pdf`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ donorId: id }) }); return { s: r.status, why: r.status === 200 ? "" : (await r.json().catch(() => ({}))).sentence || "" }; };
+  const tf = (await api("GET", "/templates", tok)).body.templates.find(t => t.kind === "thanks_first"); await api("PUT", "/templates/thanks_first", tok, { subject: tf.subject, body: tf.body });
+  const odd = await who("Sora Cohenfeld"); await add(odd, -3, { amount: 60 }); await q(`UPDATE donors SET name='שרה כהן' WHERE id=$1`, [odd]);
+  const paid = await paper(ivy), table = await paper(oz), spelled = await paper(odd);
+  ok("§7 a letter printed from a Settings template: refused for goods, or a name, in letters the PDF can't print, with the reason; made for a used canoe", paid.s === 200 && table.s === 409 && /letters in a gift's description yet\. Change the Description of property on the gift/.test(table.why)
+    && spelled.s === 409 && /letters in this name yet/.test(spelled.why), { paid, table, spelled });
+
   // A waiting draft from an older version, for a pledge finished in stock, and for one finished in money after stock.
   for (const name of ["Lou Mapleton", "Moe Nettlefold"]) {
     const [t] = await q(`SELECT t.id, t.gift_id FROM thank_you_drafts t JOIN donors d ON d.id=t.donor_id WHERE d.org_id=$1 AND d.name=$2 AND t.body LIKE '%finishing%'`, [ORG, name]);

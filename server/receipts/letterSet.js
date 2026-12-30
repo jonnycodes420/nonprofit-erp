@@ -12,15 +12,7 @@
 "use strict";
 const { GIFT_FUND_NAME, GIFT_FUND_UNNAMED } = require("../shared/publicFacts");
 
-// FIX-312: a letter or label whose letters the PDF can't print isn't made: somebody else's letters, or a gap, never go in an
-// envelope. The Word file prints any name, so `word` keeps them there.
-const BY_HAND = "or write to them by hand";
-const unprinted = (name, address, words = []) => {
-  const { canPrint } = require("../shared/pdfDoc");
-  return !canPrint(name) ? `Steward can't print the letters in this name yet. Put the spelling you use on mail in the name on their record, ${BY_HAND}`
-    : !address.every(canPrint) ? `Steward can't print the letters in this address yet. Put the address on their record the way you write it on mail, ${BY_HAND}`
-    : !words.every(w => String(w || "").split(/\s+/).every(x => canPrint(x) || !/[\p{L}\p{N}]/u.test(x))) ? `Steward can't print some of the letters in this letter's own words yet. Change those words, ${BY_HAND}` : null;
-};
+const { unprinted, GOODS_UNPRINTED } = require("../shared/unprinted");
 
 function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
   async function ackOrg(orgId) {
@@ -122,7 +114,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       if (!gifts.length) continue;
       if (gifts.some(g => g.given === "")) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "a gift of property here has no description; add one on the gift first" }); continue; }
       const goods = word ? null : gifts.some(g => g.given && unprinted("", [], [g.given]));   // FIX-312: which words, so she knows where to change them
-      if (goods) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: `Steward can't print the letters in a gift's description yet. Change the Description of property on the gift, ${BY_HAND}`, letters: true }); continue; }
+      if (goods) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: GOODS_UNPRINTED, letters: true }); continue; }
       const fields = ACK.letterFields({ donor, gifts, org: orgFields, today });
       const r = ACK.renderLetter(tpl.body, fields);
       if (r.missing.length) {
