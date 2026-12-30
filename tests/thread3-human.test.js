@@ -142,7 +142,8 @@ async function reset() {
   const until = async (read, want) => { let v; for (let i = 0; i < 40; i++) { v = await read(); if (v === want) return v; await new Promise(r => setTimeout(r, 250)); } return v; };
   for (const [key] of WRITERS) await until(() => steps(`d_t3_${key}`), "Send thank-you note: open");
   const write = (n, about) => { for (const [key, name, way] of WRITERS) { const id = `m_t3_${key}${n}`, her = `${name} <${key}@donor.example.com>`, us = `Dana <${DANA}>`;
-    MESSAGES[id] = msg(id, FRESH, way === "in" ? her : us, way === "in" ? us : her, about, "We moved last week."); } };
+    // Written at now, not FRESH: two hours ago is yesterday until 2 AM, and an email from before the step opened rightly leaves it.
+    MESSAGES[id] = msg(id, now, way === "in" ? her : us, way === "in" ? us : her, about, "We moved last week."); } };
   for (const n of [1, 2]) {
     write(n, n === 1 ? "Change of address" : "Saturday's schedule");
     const s = await api("POST", "/mailbox/google/sync", dana, { what: "mail" });
