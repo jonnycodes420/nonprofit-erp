@@ -88,7 +88,8 @@ function givenWords(g) {
   const p = nonCash(g);
   if (!p) return null;
   if (p.stock && (String(g.stock_ticker || "").trim() || !String(g.property_description || "").trim())) return p.stock.replace(/^Shares/, "shares").replace(/\.+$/, "");
-  const d = String(p.description || "").replace(/\s+/g, " ").replace(/[.\s]+$/, "").replace(/\(/g, "[").replace(/\)/g, "]");
+  // FIX-312: words the PDF can't print still describe it: an email and the Word file say them, and letterSet.js holds the PDF.
+  const d = propertyDescription(g).replace(/\s+/g, " ").replace(/[.\s]+$/, "").replace(/\(/g, "[").replace(/\)/g, "]");
   return d ? `${p.kind === "stock" ? "stock" : "property"} (${d})` : "";
 }
 // A draft waits for a person to read it, so with no description it says only what kind of gift it was.

@@ -121,6 +121,8 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       if (returned) skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: returned, why: `a gift of property here was returned${gifts.length ? ", so the letter leaves it out" : ""}` });
       if (!gifts.length) continue;
       if (gifts.some(g => g.given === "")) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "a gift of property here has no description; add one on the gift first" }); continue; }
+      const goods = word ? null : gifts.some(g => g.given && unprinted("", [], [g.given]));   // FIX-312: which words, so she knows where to change them
+      if (goods) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: `Steward can't print the letters in a gift's description yet. Change the Description of property on the gift, ${BY_HAND}`, letters: true }); continue; }
       const fields = ACK.letterFields({ donor, gifts, org: orgFields, today });
       const r = ACK.renderLetter(tpl.body, fields);
       if (r.missing.length) {

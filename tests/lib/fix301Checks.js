@@ -88,6 +88,15 @@ async function check({ tok, ORG, run, today, api, q, ok, person, give, pdfText, 
   for (const [what, t] of [["PDF", pdf], ["Word file", word]])
     ok(`§7 the ${what} names both gifts of property and prints no value for either`, t.includes("40 shares of ACME") && t.includes("property (A used canoe)") && t.includes("$50.00") && !/5,000|800/.test(t), t.slice(0, 500));
 
+  // THE JOIN WITH FIX-312: a description in letters the PDF can't print is still a description. No PDF, the reason names the gift's
+  // description, and the Word file and the email draft say it. Red when givenWords reads nonCash's printable words: "has no description".
+  const TABLE = "שולחן עץ", oz = await who("Oz Quillfeather"), z1 = await add(oz, -3, { amount: 800, type: "in_kind", paymentMethod: "In-Kind", payment_method: "In-Kind", property_description: TABLE, propertyDescription: TABLE });
+  const camp2 = (await api("POST", "/campaigns", tok, { name: `Chairs ${run}` })).body; await q(`UPDATE gifts SET campaign_id=$1 WHERE id=$2`, [camp2.id || (camp2.campaign || {}).id, z1]);
+  const ask = JSON.stringify({ campaignId: camp2.id || (camp2.campaign || {}).id, templateId: PLAIN }), send = kind => fetch(`${base}/letters/giving/${kind}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: ask });
+  const pz = (await api("POST", "/letters/giving/preview", tok, JSON.parse(ask))).body, zdoc = await send("docx").then(r => r.arrayBuffer()).then(b => require("jszip").loadAsync(Buffer.from(b))).then(z => z.file("word/document.xml").async("string")).catch(e => `no Word file: ${e.message}`), zpdf = await send("pdf");
+  ok("§7 goods described in letters the PDF can't print: left out of it with that reason, and named in the Word file", !(pz.letters || []).length && /can't print the letters in a gift's description yet/.test(((pz.skipped || [])[0] || {}).why || "")
+    && /Their letter is in the Word file/.test(pz.skipped[0].why) && zpdf.status >= 400 && zdoc.includes(`property (${TABLE})`) && !/800/.test(zdoc), { pz, s: zpdf.status, z: zdoc.slice(-900) });
+
   // The drafts, as she reads them and as they are stored.
   const drafts = async () => { const r = (await api("GET", "/thank-yous", tok)).body; return [...(r.drafts || []), ...((r.before || {}).drafts || [])]; };
   const waitFor = async (id, n = 80) => { for (let i = 0; i < n; i++) { const x = (await drafts()).find(t => t.donorId === id); if (x) return x; await new Promise(r => setTimeout(r, 250)); } return { body: "" }; };
@@ -100,6 +109,7 @@ async function check({ tok, ORG, run, today, api, q, ok, person, give, pdfText, 
   ok("§7 a draft written before this build is read with the shares in place of the figure", old.includes(`your first gift, 40 shares of ACME on ${on(-3)}.`) && !/\$/.test(old), old);
   const ivy = await who("Ivy Jessop"); await add(ivy, -3, CANOE);
   await says("goods", ivy, `your first gift of property (A used canoe) on ${on(-3)}`);
+  await says("goods described in letters the PDF can't print", oz, `your first gift of property (${TABLE}) on ${on(-3)}`);
   const jon = await who("Jon Kettlewell"), j1 = await add(jon, -3, CANOE); await waitFor(jon);
   await q(`UPDATE gifts SET property_description=NULL, notes=NULL WHERE id=$1`, [j1]);
   const bare = await body(jon);
