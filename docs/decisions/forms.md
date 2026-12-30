@@ -393,6 +393,8 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   the item in one UPDATE (`auction_items.paid_payment_id`); a second payment records no gift and becomes an
   `auction_refund_flags` row the staff screen shows with its Stripe payment id. Steward never refunds; a person
   refunds in Stripe and marks it. `tests/fix20-auction-double-checkout.test.js`.
+- **An item is paid in one place, `server/events/auctionPaid.js`, and a payment that is taken away makes it unpaid.** Read
+  `PAID_SQL`, never the bare `paid_gift_id`. (FIX-231)
 - **The donated item is an in-kind gift at fair market value, recorded once by a person pressing "Record as
   in-kind gift"** (`recordGift`, `idempotency_key auction-inkind:<item>`, `auction_items.in_kind_gift_id`).
   Never on item creation: the value may be corrected after listing. (PARITY-2)

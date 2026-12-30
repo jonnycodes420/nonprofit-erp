@@ -825,6 +825,7 @@
     ],
     "programs": [
       "client/src/components/AddMember.jsx",
+      "client/src/components/AuctionPaidByHand.jsx",
       "client/src/components/Auctions.jsx",
       "client/src/components/BulkWealthScore.jsx",
       "client/src/components/EventPageEditor.jsx",

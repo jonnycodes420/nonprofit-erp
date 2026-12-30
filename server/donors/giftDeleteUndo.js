@@ -110,10 +110,13 @@ async function reopenWhatItStopped(db, orgId, s) {
                                      WHERE org_id = ? AND id = ANY(?::text[]) AND voided_reason = 'gift_deleted'`, [orgId, s.tasks]);
   let kept = 0;
   for (const t of s.threads) {
+    // FIX-231: a person has one open step at a time, and the database refuses a second. Refused inside a savepoint, because
+    // the refusal ends the whole transaction otherwise: a gift with a newer step open could not be put back at all.
+    await db.run("SAVEPOINT step_back");
     try {
       await db.run(`UPDATE threads SET closed_at = NULL, close_kind = NULL, close_reason = NULL
                      WHERE org_id = ? AND id = ? AND close_reason = 'gift_deleted'`, [orgId, t]);
-    } catch (e) { if (/threads_one_open|unique/i.test(e.message)) kept++; else throw e; }
+    } catch (e) { if (/threads_one_open|unique/i.test(e.message)) { kept++; await db.run("ROLLBACK TO SAVEPOINT step_back"); } else throw e; }
   }
   for (const st of s.steps) await db.run(`UPDATE cultivation_plan_steps SET status = ?, closed_at = NULL, closed_by = NULL, closed_by_name = NULL, skip_reason = NULL
                                            WHERE org_id = ? AND id = ? AND skip_reason = ?`, [st.status, orgId, st.id, SKIPPED]);

@@ -152,6 +152,7 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       <button type="button" data-testid="rollback-button" disabled={!data.canRollback || busy} title={data.rollbackReason || ""} style={btn(false, !data.canRollback || busy)} onClick={() => setConfirm("rollback")}>Roll back</button>
     </div>
     {!data.canShip && data.shipReason ? <p style={{ ...says, margin: "8px 0 0" }}>Ship is off: {data.shipReason}</p> : null}
+    {data.canShip && data.later ? <p data-testid="ship-later" style={{ ...says, margin: "8px 0 0" }}>Newer merges are still being tested. This ship sends {short(st.web)} and nothing newer.</p> : null}
     {result ? <p style={{ fontSize: 13, margin: "8px 0 0" }}>{result}</p> : null}
   </section>;
 }
