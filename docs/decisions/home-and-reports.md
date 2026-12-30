@@ -283,6 +283,7 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   weekend rule applies to the thread section only. Compose first, then apply the preference. (BUILD-85)
 - **Steward holds things and does not nag.** "keeps asking", "until you've done it" and "recovered" as an
   outcome are banned from rendered text. Nudge subjects are facts. (BUILD-81)
+- **A rhythm is read from the days somebody gave: never a refund, a gift given back in full or a credit row (FIX-261).** `money.js` `GAVE` for Drift, `GIFT` elsewhere.
 - **`drift.js` is the one definition and `computeDriftForDonors` the one integration point.** Drift is computed
   on read and never cached without write-path invalidation. Its reasons are spoken sentences about money at risk. (BUILD-76)
   SCALE-2: the gift-derived half of each person's answer (the assessment, yesterday's state, the recent-pledge
