@@ -86,4 +86,15 @@ async function heldNamesTheDead(orgId, row) {
   return to && await typedSpouseIsOut(orgId, to) ? `This email also greets ${S().displayNameCase(to.spouse_name)}, who is marked deceased. ${again}` : null;
 }
 
-module.exports = { otherOf, greetedAs, greetedIn, thanksGivers, previewedAs, greetedThen, heldNamesTheDead };
+// FIX-316 · ON PAPER: the spouse a printed letter or a note greets beside each of these people, Map id -> name. A word that is
+// no name ("None") and somebody marked deceased are left off, so nobody's envelope holds them.
+async function spousesOnPaper(orgId, ids) {
+  const { partnerIn } = await import("../../shared/sheetReadLines.js"), out = new Map();
+  for (const p of await PEOPLE.withSpouse(orgId, ids)) {
+    const said = partnerIn(p.spouse_name, p.name);
+    if (said && said.name && !await typedSpouseIsOut(orgId, p)) out.set(p.id, said.name);
+  }
+  return out;
+}
+
+module.exports = { spousesOnPaper, otherOf, greetedAs, greetedIn, thanksGivers, previewedAs, greetedThen, heldNamesTheDead };

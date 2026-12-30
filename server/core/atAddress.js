@@ -20,6 +20,11 @@ async function closeTo(orgId, person) {
   return [...(person.household_id ? await near("household_id = ?", person.household_id) : []), ...(emailKey(person.email) ? await near("LOWER(email) = ?", emailKey(person.email)) : [])];
 }
 
+// Of these people, the ones with a spouse typed on their record.
+async function withSpouse(orgId, ids) {
+  return ids.length ? query(`SELECT id, name, email, household_id, spouse_name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND COALESCE(spouse_name, '') <> '' AND ${ON_FILE}`, [orgId, ids]) : [];
+}
+
 // Of these people, whoever has the address, in the Trash or not: an email that went there went there.
 async function whoHas(orgId, email, ids) {
   const key = emailKey(email);
@@ -62,4 +67,4 @@ async function addressesOfMarked(orgId, except) {
   return ids.length ? require("./whoseAddress").everyAddress(query, orgId, ids) : [];
 }
 
-module.exports = { aboutPeople, addressesOfMarked, marksAt, peopleAt, closeTo, whoHas, namedOn };
+module.exports = { withSpouse, aboutPeople, addressesOfMarked, marksAt, peopleAt, closeTo, whoHas, namedOn };

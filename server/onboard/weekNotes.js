@@ -70,11 +70,11 @@ async function list(query, orgId, today, visible = null) {
      ORDER BY MIN(LEFT(x.due, 10)), d.name`,
     [orgId, orgId, orgId, ...(due ? [wk.from, wk.to] : []), ...v.args]);
   const last = await lastGifts(query, orgId, rows.map(r => r.donor_id));
-  const G = await import("../../shared/greeting.js");
+  const G = await import("../../shared/greeting.js"), spouses = await require("../outreach/whoIsGreeted").spousesOnPaper(orgId, rows.map(r => r.donor_id));   // FIX-316
   const people = rows.map(r => {
     const about = clip(r.about_them);
     const lg = last.get(r.donor_id) || null;
-    const hi = G.greetingLine({ name: r.name, salutation: r.salutation, person_types: r.person_types, contact_name: r.contact_name });
+    const hi = G.greetingLine({ name: r.name, salutation: r.salutation, person_types: r.person_types, contact_name: r.contact_name, spouse_name: spouses.get(r.donor_id) });
     const addr = r.no_mail ? null : [r.address, r.address2, [r.city, [r.state, r.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].map(v => String(v || "").trim()).filter(Boolean);
     return { id: r.donor_id, name: r.name, due: r.due, step: r.step,
       address: addr && addr.length ? addr : null, noMail: !!r.no_mail,

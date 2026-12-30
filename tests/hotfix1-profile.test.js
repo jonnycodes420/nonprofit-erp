@@ -100,7 +100,7 @@ async function frontendBase() {
 async function seed() {
   const CHILD = ["threads", "donor_designations", "workflow_runs", "workflows", "moves", "opportunities",
     "tasks", "receipts", "pledges", "fin_audit_log", "fin_transactions", "gifts", "interactions",
-    "notification_sends", "metric_snapshots"];
+    "notification_sends", "metric_snapshots", "donor_relationships"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "budgets", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
@@ -110,6 +110,7 @@ async function seed() {
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role)
            VALUES ($1,$2,'hf1prof@t.local',$3,'Admin User','admin')`,
     [`u_${ORG}`, ORG, bcrypt.hashSync("loadtest1234", 10)]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_hf1v',$1,'hf1view@t.local',$2,'Vi Viewer','viewer')`, [ORG, bcrypt.hashSync("loadtest1234", 10)]);
   await q(`INSERT INTO accounts (id,org_id,code,name,type) VALUES ($1,$2,'4010','Contributions','revenue')`, [`acct_${ORG}`, ORG]);
   await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ($1,$2,'General Operating',false)`, [`ff_${ORG}`, ORG]);
   await q(`INSERT INTO donors (id,org_id,name,email,stage,total_giving,gift_count,last_gift_date,assigned_to,assigned_to_name,created_by,created_by_name)
@@ -291,6 +292,52 @@ async function seed() {
   const NA = await import("../shared/nextStepAgree.js");
   ok("§7 …and with one open, the step is left as she wrote it", NA.stepAgainstProposals("Send the proposal", 1).label === "Send the proposal");
 
+  // ── §12 · FIX-316 · the spouse or partner on file ───────────────────────
+  // Letters greeted a name no screen showed and nobody could correct. WHAT WOULD MAKE IT FAIL (planted): save a cleared
+  // name as NULL → "kept as empty text" goes red; drop partnerIn from the route → the refusals go red.
+  console.log("\n— §12 · the spouse or partner on file —");
+  const GR = await import("../shared/greeting.js"), SR = await import("../shared/sheetReadLines.js");
+  const spouse = (v, id = "d_hf1", t = tok7) => api("PATCH", `/donors/${id}/spouse`, t, { spouseName: v });
+  const onFile = async (id = "d_hf1") => (await q(`SELECT spouse_name FROM donors WHERE id=$1`, [id]))[0].spouse_name;
+  const nobody = ["", " ", "None", "none.", "N/A", "n.a.", "-", "2", "Single", "Widowed", "Unknown", "Verity  Yarrowdale"].filter(v => SR.partnerIn(v, "Verity Yarrowdale") !== null);
+  const people = ["Ruth Vale", "Nona Vale", "Noah", "Latesha Vale", "Ñ Vale", "Юлия", "Yes Vale", "Singleton Vale"].filter(v => (SR.partnerIn(v, "Verity Yarrowdale") || {}).name !== v);
+  const died = ["Bea Late (deceased)", "late husband Tom", "the late Tom Vale", "Tom Vale †", "Tom, passed away 2024"].filter(v => !(SR.partnerIn(v, "Verity Yarrowdale") || {}).note);
+  ok("§12 one rule says who is nobody, who is a name and who has died", !nobody.length && !people.length && !died.length, { nobody, people, died });
+  const sp0 = await spouse("");
+  ok("§12 leaving it empty where nobody ever said saves nothing", sp0.status === 200 && (await onFile()) === null, sp0.body);
+  const sp1 = await spouse("  Ruth   Vale ");
+  ok("§12 a name saves, tidied, and the record hands it back", sp1.status === 200 && sp1.body.spouseName === "Ruth Vale" && (await onFile()) === "Ruth Vale"
+    && (await api("GET", "/donors/d_hf1", tok7)).body.spouse_name === "Ruth Vale", sp1.body);
+  // The sentence on the profile has to be true of the paper: the printed thank-you left the name out (found on the walk).
+  await q(`UPDATE donors SET address='1 Quay Street', city='Saltmarsh', state='ME', zip='04101' WHERE id='d_hf1' AND org_id=$1`, [ORG]);
+  const opens = async () => String((((await api("POST", "/acknowledgments/letters/preview", tok7, { giftIds: ["g_hf1"] })).body.letters || [])[0] || {}).text || "").split("\n")[0];
+  const couple = await opens();
+  await q(`UPDATE donors SET spouse_name='None' WHERE id='d_hf1'`);
+  const none = await opens();
+  await q(`UPDATE donors SET spouse_name='Ruth Vale' WHERE id='d_hf1'`);
+  await q(`INSERT INTO donors (id,org_id,name,email,deceased,created_by,created_by_name) VALUES ('d_hf1r',$1,'Ruth Vale','verity@hf1.test',true,'system:test','Test')`, [ORG]);
+  const died1 = await opens();
+  await q(`DELETE FROM donors WHERE id='d_hf1r' AND org_id=$1`, [ORG]);
+  ok("§12 the printed letter greets them both, as the profile says", couple === "Dear Verity and Ruth,", couple);
+  ok("§12 …and never \"None\", nor a spouse whose own record says they have died", none === "Dear Verity," && died1 === "Dear Verity,", { none, died1 });
+  const no = await spouse("None"), gone = await spouse("Ruth Vale (deceased)"), notText = await spouse({ a: 1 }), long = await spouse("R".repeat(201));
+  ok("§12 a word that is no name is refused in words", no.status === 400 && no.body.sentence === "That isn't a name to greet. Leave it empty if there is nobody.", no.body);
+  ok("§12 …and so is somebody who has died", gone.status === 400 && /^Letters would greet somebody who has died\./.test(gone.body.sentence), gone.body);
+  ok("§12 …and none of them, nor something that is no text or too long, changes the name", notText.status === 400 && long.status === 400 && (await onFile()) === "Ruth Vale", [notText.status, long.status]);
+  const sp2 = await spouse("");
+  ok("§12 a cleared name is kept as empty text, so an older file can't bring it back", sp2.status === 200 && (await onFile()) === "", await onFile());
+  const fh = (await api("GET", "/donors/d_hf1/field-history?field=spouse_name", tok7)).body;
+  ok("§12 History shows both changes with their values", fh.label === "Spouse or partner" && (fh.rows || []).filter(r => r.what === "Changed" && r.fromKind === "typed").map(r => `${r.old || ""}>${r.new || ""}`).join("|") === "Ruth Vale>|>Ruth Vale", fh);
+  const trail = JSON.stringify(await q(`SELECT summary, changes, before_fields, after_fields FROM fin_audit_log WHERE org_id=$1`, [ORG]));
+  ok("§12 …and the audit trail, which can't be erased, never holds the name", !/Ruth Vale/.test(trail), "");
+  await q(`INSERT INTO donors (id,org_id,name,kind,created_by,created_by_name) VALUES ('d_hf1o',$1,'Oak Fund','organisation','system:test','Test')`, [ORG]);
+  const orgSp = await spouse("Jo Oak", "d_hf1o");
+  ok("§12 an organization has none", orgSp.status === 400 && (await onFile("d_hf1o")) === null, orgSp.body);
+  const viewTok = await login("hf1view@t.local");
+  const vw = await spouse("Someone Else", "d_hf1", viewTok);
+  ok("§12 somebody who can only look can't change it", vw.status === 403 && (await onFile()) === "", vw.status);
+  ok("§12 a cleared name greets one person", GR.greetingName({ name: "Verity Yarrowdale", spouse_name: "" }) === "Verity");
+
   // ── §1 · the rail ───────────────────────────────────────────────────────
   console.log("\n— §1 · the donor profile always has its right rail at 1440 —");
   ok("§1 CLAUDE.md carries the rule in its never-crossed list",
@@ -443,6 +490,48 @@ async function seed() {
     const settled = await p2.locator('[data-tab-count="giving"]').first().textContent({ timeout: 20000 }).catch(() => null);
     ok("§1b after a failed first read, the record recovers by itself: Giving 1", settled === "1" && held >= 2, { settled, held });
     await ctx2.close();
+    // §12 FIX-316 — the name, how letters greet them, Change, and who isn't offered it.
+    {
+      const seen = async (t, u, id, width = 1440) => {
+        const cx = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: "block" });
+        await cx.addInitScript(([a, b, c]) => { localStorage.setItem("npe_token", a); localStorage.setItem("npe_user", b); localStorage.setItem("npe_org", c); },
+          [t, JSON.stringify(u), JSON.stringify(login.body.org)]);
+        const p = await cx.newPage();
+        await p.goto(`${APP}/donors/${id}`, { waitUntil: "domcontentloaded", timeout: 60000 });
+        await p.locator('[data-testid="dp-rail-about"]').first().waitFor({ timeout: 30000 });
+        return p;
+      };
+      const words = async (p, id) => (await p.locator(`[data-testid="${id}"]`).first().textContent({ timeout: 10000 }).catch(() => null) || "").replace(/\s+/g, " ").trim();
+      const p10 = await seen(login.body.token, login.body.user, "d_hf1");
+      await p10.locator('[data-testid="dp-spouse-add"]').first().click({ timeout: 15000 }).catch(() => {});
+      const box = p10.locator('[data-testid="dp-spouse-input"]').first();
+      await box.fill("Ruth Vale", { timeout: 10000 }).catch(() => {});
+      ok("§12 while she types, it says how letters will greet them", await words(p10, "dp-spouse-says") === "Letters will greet them as Verity and Ruth. Leave it empty to greet Verity alone.", await words(p10, "dp-spouse-says"));
+      await box.press("Enter", { timeout: 5000 }).catch(() => {});
+      ok("§12 Enter saves, and the profile shows the name and the greeting", /^Spouse or partner Ruth Vale/.test(await words(p10, "dp-spouse")) && await words(p10, "dp-spouse-greets") === "Letters greet them as Verity and Ruth."
+        && (await q(`SELECT spouse_name FROM donors WHERE id='d_hf1'`))[0].spouse_name === "Ruth Vale", await words(p10, "dp-spouse"));
+      await p10.locator('[data-testid="dp-spouse-change"]').first().click({ timeout: 10000 }).catch(() => {});
+      await box.fill("None", { timeout: 10000 }).catch(() => {});
+      await box.press("Enter", { timeout: 5000 }).catch(() => {});
+      await p10.locator('[data-testid="dp-spouse-says"][role="alert"]').first().waitFor({ timeout: 10000 }).catch(() => {});
+      ok("§12 None is refused, on the screen", await words(p10, "dp-spouse-says") === "That isn't a name to greet. Leave it empty if there is nobody.", await words(p10, "dp-spouse-says"));
+      await box.press("Escape", { timeout: 5000 }).catch(() => {});
+      ok("§12 Esc leaves the name as it was", /Ruth Vale/.test(await words(p10, "dp-spouse")), await words(p10, "dp-spouse"));
+      await p10.context().close();
+      await q(`UPDATE donors SET salutation='Dr. Yarrowdale' WHERE id='d_hf1' AND org_id=$1`, [ORG]);
+      const vs = await api("POST", "/auth/login", null, { email: "hf1view@t.local", password: "loadtest1234" });
+      const p11 = await seen(vs.body.token, vs.body.user, "d_hf1");
+      ok("§12 somebody who can only look sees the name, no Change, and the saved greeting when there is one", /Ruth Vale/.test(await words(p11, "dp-spouse"))
+        && await words(p11, "dp-spouse-greets") === "Letters greet them as Dr. Yarrowdale." && await p11.locator('[data-testid="dp-spouse-change"]').count() === 0, await words(p11, "dp-spouse"));
+      await p11.context().close();
+      await q(`UPDATE donors SET spouse_name='' WHERE id='d_hf1' AND org_id=$1`, [ORG]);
+      await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ('d_hf1s',$1,'Sam Yarrowdale','system:test','Test')`, [ORG]);
+      await q(`INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type,created_by,created_by_name) VALUES ('dr_hf1',$1,'d_hf1','d_hf1s','spouse','system:test','Test')`, [ORG]);
+      const p12 = await seen(login.body.token, login.body.user, "d_hf1", 390);
+      await p12.waitForTimeout(1500);
+      ok("§12 with a spouse already linked, nothing asks for one", await p12.locator('[data-testid="dp-rail-about"]').count() > 0 && await p12.locator('[data-testid="dp-spouse-add"]').count() === 0);
+      await p12.context().close();
+    }
     // §8 FIX-45 — donor search filters as you type. The server's answer is
     // held back three seconds here (a slow day on prod), and the list must
     // still narrow within a second of typing: before, nothing moved until the
