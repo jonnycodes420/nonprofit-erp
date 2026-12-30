@@ -366,6 +366,18 @@ the morning email unless the person turned on its own reminder, so no step goes 
   Who an address is, is asked of `server/core/whoseAddress.js` only: whoever has it, or whoever had it when nobody does now. Receipts,
   year-end statements and failed-card notices still go. No Undo (a merge, an import, a memo) takes the mark off afterwards
   (`pressedSince`, `server/core/unsubscribed.js`).
+- **Somebody who unsubscribed gets email again only when they asked** (FIX-123, `server/donors/emailAgain.js`), with how and which
+  day, in one transaction that keeps the ask (`email_asked_again`). Only this organization's unsubscribes go: never a bounce, a
+  complaint, another organization's line or one with none. The email tool's older word is skipped, a newer or undated one counts
+  (`askedSince`). Who said no is asked of `server/donors/emailNo.js` only, which never guesses. Whoever shares the address and
+  didn't ask is marked themselves. A box opened before a newer unsubscribe is refused (`seen`).
+- **What a person said about their own email is kept on that person until they ask again** (FIX-123, `email_said_no`,
+  `server/core/ownNo.js`), marked already or not: the link, the email tool and a spam complaint write it, and `keep` writes down
+  what is said only elsewhere before that goes (another's ask, a couple's split, an erase, an emptied Trash). Only their own ask
+  ends it. Two records that are one each keep their own, so undoing a merge gives each back what they said. An Undo asks `kept`.
+- **Mailchimp's date for an unsubscribe is the last time anything on that contact changed there**, a tag Steward put on included.
+  So somebody who asked for email again and is still unsubscribed there can be stopped again, dated that day. It is the safe side,
+  and why the dialog says to change it there too.
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)

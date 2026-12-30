@@ -25,7 +25,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const [unprinted, setUnprinted] = useState(0);   // FIX-236: letters that weren't printed, whose gifts were unticked
   const [busy, setBusy] = useState(false);
   const load = () => {
-    apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased && !g.doNotContact).map(g => g.id))); })
+    apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased && !g.doNotContact && !g.doNotMail).map(g => g.id))); })
       .catch(e => setMsg(errorMessage(e, "Could not load the gifts waiting for a thank-you.")));
     letters.reload();
   };
@@ -140,7 +140,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
               <span>{fmtFull(g.amount)}</span>
               {g.fund && <span style={{ color: T.ink3 }}>{g.fund}</span>}
               <span style={{ marginLeft: "auto", color: T.ink3, fontSize: 12 }}>
-                {g.deceased ? "Marked deceased: thank the family by hand" : g.doNotContact ? "Marked do not contact, so no letter" : !g.hasAddress ? "No postal address, so no letter" : ""}
+                {g.deceased ? "Marked deceased: thank the family by hand" : g.doNotContact ? "Marked do not contact, so no letter" : g.doNotMail ? "Marked do not mail, so no letter" : !g.hasAddress ? "No postal address, so no letter" : ""}
               </span>
             </label>
           ))}

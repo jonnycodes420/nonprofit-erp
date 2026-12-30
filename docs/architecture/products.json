@@ -1132,6 +1132,8 @@
       "donor_materials",
       "donor_merges",
       "donor_relationships",
+      "email_asked_again",
+      "email_said_no",
       "donor_rhythm",
       "donor_scores",
       "donors",
