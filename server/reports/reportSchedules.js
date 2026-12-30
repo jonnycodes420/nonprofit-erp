@@ -25,6 +25,7 @@ const R = require("./scheduleRules");
 const { renderReportPdf, pdfFilename } = require("./reportPdf");
 const { newId } = require("../shared/newId");
 const { orgMailDecision } = require("../mail/mailPolicy");
+const { leftTheTeam } = require("../auth/access");
 
 const routers = { r1: express.Router() };
 const SYSTEM = { id: "system:report-schedules", name: "Scheduled reports" };
@@ -112,6 +113,8 @@ function mount(ctx) {
   }
   async function refuseRecipients(orgId, emails) {
     for (const e of emails) if (isBlockedAddress(e)) return `Steward does not send to ${e}.`;
+    const [gone] = await leftTheTeam(orgId, emails);
+    if (gone) return `${gone} was removed from your team, so reports don't go there. Take that address off the list.`;
     const donors = await donorAddresses(orgId, emails);
     if (donors.size) return `${[...donors][0]} is on file as a donor. A scheduled report goes to your staff and board, never to a donor. Mark them as staff or board on their record first.`;
     return null;
@@ -163,10 +166,12 @@ function mount(ctx) {
     const recipients = asJson(s.recipients, []).map(e => String(e).toLowerCase());
     const unsubs = new Set((await query(`SELECT email FROM report_schedule_unsubs WHERE schedule_id=? AND org_id=?`, [s.id, org.id])).map(r => r.email));
     const donors = await donorAddresses(org.id, recipients);
+    const left = await leftTheTeam(org.id, recipients);   // FIX-318: asked at the moment it sends
     const held = [], go = [];
     for (const e of recipients) {
       if (unsubs.has(e)) held.push({ email: e, reason: "unsubscribed" });
       else if (isBlockedAddress(e)) held.push({ email: e, reason: "on the mail block" });
+      else if (left.has(e)) held.push({ email: e, reason: "removed from your team" });
       else if (donors.has(e)) held.push({ email: e, reason: "on file as a donor" });
       else go.push(e);
     }

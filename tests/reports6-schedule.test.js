@@ -11,6 +11,7 @@
 //      the report, and writes nothing on GET or HEAD; the report is the PDF;
 //   §3 it stops when the org's Staff mail switch is off (nothing reserved,
 //      nothing sent) and goes again when it is on;
+//   §8 staff mail goes to people on the team when it is sent (FIX-318);
 //   §4 an Unsubscribe stops that schedule for that one address, and a period
 //      goes once.
 // Planted and seen red (docs/history/REPORTS-6.md): the send mailing every
@@ -20,11 +21,12 @@ const bcrypt = require("bcryptjs");
 const http = require("http");
 const { ok, summary, login, api, q, closeDb, SINK_PORT, BASE } = require("./helpers");
 
+const { dayOffset } = require("./clock");
 // helpers.ok takes (name, cond); each check below reads as the claim it makes, condition first.
 const check = (cond, name, extra) => ok(name, cond, extra);
 const ORG = "org_rp6sched", ORG2 = "org_rp6sched2";
 const PW = "loadtest1234";
-const TABLES = ["report_schedule_unsubs", "report_schedule_sends", "report_schedules", "saved_report_sends", "saved_reports", "deleted_records", "gifts", "donors", "users"];
+const TABLES = ["report_schedule_unsubs", "report_schedule_sends", "report_schedules", "saved_report_sends", "saved_reports", "digest_sends", "notification_failures", "notification_sends", "opportunities", "board_pack_sends", "board_pack_schedules", "campaigns", "org_memberships", "deleted_records", "gifts", "donors", "users"];
 async function reset() {
   for (const o of [ORG, ORG2]) {
     for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
@@ -203,6 +205,101 @@ const counts = async () => {
     check(un.status === 200 && (await label()) === "monthly" && (await live()) === 1, "§7 Undo brings the report back with its schedule", { status: un.status, label: await label(), live: await live() });
     const other = await api("DELETE", `/saved-reports/${rid}`, tok2);
     check(other.status === 404, "§7 another org cannot delete it", other.status);
+  }
+
+  // §8 FIX-318: whatever Steward mails to staff asks who is on the team at the moment it sends. Every row is asked first
+  // with everybody on the team (the control), then after an admin takes three people off it.
+  {
+    const E = k => `${k}@rp6-team.example.org`, U = k => `u_rp6_${k}`, TREAS = "treasurer@linden.example.org";
+    const person = (k, org, role, days) => q(`INSERT INTO users (id,org_id,email,password_hash,name,role,created_at,notify_week_in_review,notify_monthly_report,notify_connection_alerts)
+      VALUES ($1,$2,$3,$4,$5,$6,NOW()-($7||' days')::interval,true,true,true)`, [U(k), org, E(k), hash, "Zz " + k, role, String(days)]);
+    await q(`UPDATE orgs SET plan='team' WHERE id=$1`, [ORG]);
+    await person("first", ORG, "admin", 900); await person("next", ORG, "admin", 800); await person("staff", ORG, "staff", 700); await person("stays", ORG, "staff", 650);
+    await person("visits", ORG2, "admin", 600); await person("visitor2", ORG2, "staff", 600); await person("leftother", ORG, "staff", 500); await person("outside", ORG2, "staff", 400);
+    for (const [k, org, gone] of [["visits", ORG, false], ["visitor2", ORG, false], ["leftother", ORG2, true]])
+      await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by,revoked_at) VALUES ($1,$2,$3,'staff','system:test',$4)`, ["mem_rp6_" + k, U(k), org, gone ? dayOffset(-1) : null]);
+    await q(`UPDATE orgs SET board_pack_emails=$2 WHERE id=$1`, [ORG, JSON.stringify([E("staff").toUpperCase(), TREAS])]);
+    // The Monday of last week, by the run's clock.
+    const week = Array.from({ length: 7 }, (_, i) => dayOffset(-7 - i)).find(d => new Date(d + "T12:00:00Z").getUTCDay() === 1);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('g_rp6s_8',$1,'d_rp6s_1',77.25,$2,'cash')`, [ORG, week]);
+
+    // An ask of each one's own that week, so their own summaries have something in them before and after.
+    for (const k of ["first", "staff", "stays"]) await q(`INSERT INTO opportunities (id,org_id,donor_id,officer_id,name,target_amount,status,created_at) VALUES ($1,$2,'d_rp6s_1',$3,'Ask',500,'open',$4)`, ["op_rp6_" + k, ORG, U(k), week + "T16:00:00Z"]);
+    await q(`UPDATE donors SET assigned_to=$2 WHERE id='d_rp6s_1' AND org_id=$1`, [ORG, U("stays")]);
+    await q(`UPDATE saved_reports SET schedule=NULL WHERE org_id=$1`, [ORG]);   // §7's own weekly report is not this section's
+
+    const boss = await login(E("next")), staffTok = await login(E("staff")), staysTok = await login(E("stays"));
+    const def = { entity: "gifts", columns: ["donor", "amount", "date"] };
+    const mine = await api("POST", "/saved-reports", staffTok, { name: "Staff weekly", schedule: "weekly", definition: def });
+    const kept = await api("POST", "/saved-reports", staysTok, { name: "Stays weekly", schedule: "weekly", definition: def });
+    const LIST = ["staff", "visits", "visitor2", "leftother", "outside"].map(E).concat(TREAS);
+    const sc = await api("POST", "/report-schedules", boss, { target: "report:std:lybunt", frequency: "weekly", day: 1, hour: 8, recipients: LIST.join(", ") });
+    const pack = await api("PUT", "/board-pack/schedule", boss, { frequency: "monthly", dayOfMonth: 1, enabled: true });
+    const cp = await api("POST", "/campaigns", boss, { name: "Reply check", subject: "Hello", body: "Hi {{first_name}}" });
+    const cid = cp.body.id || (cp.body.campaign && cp.body.campaign.id);
+    check(mine.status === 201 && kept.status === 201 && sc.status === 201 && pack.status < 300 && !!cid, "§8 the reports, the schedule, the pack and the email are set up", [mine.status, kept.status, sc.status, sc.body.error, pack.status, pack.body.error, cp.status]);
+
+    const took = async f => { mails.length = 0; const r = await f(); await new Promise(s => setTimeout(s, 150)); return { r, to: sentTo() }; };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify([...b].sort());
+    let n = 0;
+    const round = async () => {
+      n++;
+      await q(`DELETE FROM digest_sends WHERE org_id=$1`, [ORG]);
+      await q(`DELETE FROM board_pack_sends WHERE org_id=$1`, [ORG]);
+      const weekly = await took(() => api("POST", "/saved-reports/run-schedule", boss, { weekKey: `wk:2031-01-0${n}` }));
+      const sched = await took(() => run1(boss, { scheduleId: sc.body.id, today: n === 1 ? "2026-11-02" : "2026-11-09" }));
+      const digest = await took(() => api("POST", "/digests/run", boss, { type: "weekly", weekStart: week }));
+      const month = await took(() => api("POST", "/digests/run", boss, { type: "monthly", monthStart: week.slice(0, 8) + "01" }));
+      const board = await took(() => api("POST", "/board-pack/schedule/run", boss, { force: true }));
+      const reply = await took(() => api("POST", `/campaigns/${cid}/test`, boss, {}));
+      const replyTo = [].concat((mails[0] || {}).reply_to || [])[0];
+      return { weekly, sched, digest, month, board, reply, replyTo };
+    };
+
+    const before = await round();
+    check(same(before.weekly.to, [E("staff"), E("stays")]), "§8 control: on the team, each owner gets their weekly report", before.weekly.to);
+    check(same(before.sched.to, LIST), "§8 control: everybody on the list gets the scheduled report, an address from another team included", before.sched);
+    check(["first", "next", "stays"].every(k => before.digest.to.includes(E(k))), "§8 control: Week in Review goes to those who turned it on", before.digest.to);
+    check(["first", "staff", "stays"].every(k => before.month.to.includes(E(k))), "§8 control: the monthly report too", before.month.to);
+    check(same(before.board.to, [E("staff"), TREAS]), "§8 control: the board pack goes to its list", before.board);
+    const [firstNow] = await q(`SELECT email FROM users WHERE org_id=$1 AND role='admin' AND deactivated_at IS NULL ORDER BY created_at LIMIT 1`, [ORG]);
+    check(firstNow.email === E("first") && before.replyTo === E("first"), "§8 control: a donor's reply goes to the first admin", before.replyTo);
+
+    for (const k of ["staff", "first", "visits"]) { const r = await api("DELETE", "/users/" + U(k), boss); check(r.status === 200, `§8 ${k} is taken off the team`, r.body); }
+    // Two notices that were waiting to be tried again: one for somebody who left, one for somebody who didn't.
+    for (const k of ["staff", "stays"]) await q(`INSERT INTO notification_failures (id,org_id,event_key,recipient_user_id,recipient_email,channel,subject,body_html,attempts,next_retry_at)
+      VALUES ($1,$2,$3,$4,$5,'import','Your file is in','<p>x</p>',1,NOW())`, ["nf_rp6_" + k, ORG, "rp6:" + k, U(k), E(k)]);
+
+    const after = await round();
+    const gone = ["staff", "first", "visits"].map(E);
+    check(same(after.weekly.to, [E("stays")]), "§8 the weekly report goes only to the owner still on the team", after.weekly.to);
+    const reps = await q(`SELECT id, schedule FROM saved_reports WHERE id = ANY($1)`, [[mine.body.id, kept.body.id]]);
+    check(reps.length === 2 && reps.find(r => r.id === mine.body.id).schedule === null && reps.find(r => r.id === kept.body.id).schedule === "weekly", "§8 the other's weekly email is off and the report is kept", reps);
+    check(same(after.sched.to, LIST.filter(e => !gone.includes(e))), "§8 the scheduled report goes to everybody else on its list", after.sched.to);
+    const held = ((after.sched.r.body.schedules || [])[0] || {}).held || [];
+    check(same(held.filter(h => h.reason === "removed from your team").map(h => h.email).sort(), [E("staff"), E("visits")]), "§8 and says who it was held back from, and why", held);
+    check(after.digest.to.includes(E("stays")) && after.digest.to.includes(E("next")) && !gone.some(e => after.digest.to.includes(e)), "§8 Week in Review: the team, and nobody else", after.digest.to);
+    check(after.month.to.includes(E("stays")) && !gone.some(e => after.month.to.includes(e)), "§8 the monthly report: the team, and nobody else", after.month.to);
+    check(same(after.board.to, [TREAS]), "§8 the board pack goes to the rest of its list", after.board);
+    check(after.replyTo === E("next"), "§8 a donor's reply goes to the first admin on the team", after.replyTo);
+
+    for (const k of ["staff", "visits"]) {
+      const r = await api("POST", "/report-schedules", boss, { target: "report:std:lybunt", frequency: "weekly", day: 2, hour: 8, recipients: `${TREAS}, ${E(k)}` });
+      check(r.status === 400 && r.body.error === `${E(k)} was removed from your team, so reports don't go there. Take that address off the list.`, `§8 a new schedule naming ${k} is refused, and says why`, r.body);
+    }
+    const saved = await api("PUT", `/report-schedules/${sc.body.id}`, boss, { recipients: LIST.filter(e => !gone.includes(e)).join(", ") });
+    check(saved.status === 200, "§8 with those addresses off the list it saves", saved.body);
+
+    await q(`UPDATE users SET is_super_admin=true WHERE id=$1`, [U("next")]);
+    const retry = await took(async () => api("POST", "/admin/notifications/retry", await login(E("next")), { force: true }));
+    check(retry.r.status === 200 && retry.to.includes(E("stays")) && !retry.to.includes(E("staff")), "§8 a waiting notice still goes to somebody on the team, and is dropped for somebody who isn't", { status: retry.r.status, to: retry.to });
+    const wait = await q(`SELECT id FROM notification_failures WHERE org_id=$1`, [ORG]);
+    check(wait.length === 0, "§8 and neither is left waiting", wait);
+
+    // Back on the team: the membership is live again, so their address is an ordinary one again.
+    await q(`UPDATE org_memberships SET revoked_at=NULL WHERE user_id=$1 AND org_id=$2`, [U("visits"), ORG]);
+    const again = await api("POST", "/report-schedules", await login(E("next")), { target: "report:std:lybunt", frequency: "weekly", day: 2, hour: 8, recipients: E("visits") });
+    check(again.status === 201, "§8 somebody who joins again can be put on a schedule again", again.body);
   }
 
   await reset();

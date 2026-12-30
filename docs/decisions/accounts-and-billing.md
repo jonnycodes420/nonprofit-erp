@@ -255,6 +255,8 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **Enforce cross-officer visibility (all portfolios, the officer filter, bulk assign) as admin-only on the
   server.** Do not merely hide it. (BUILD-31, BUILD-36)
 - **Revoke sessions by bumping `users.sessions_valid_after`** on password reset, role change or removal.
+- **Whatever Steward mails to staff asks who is on the team at the moment it sends (FIX-318).** `server/auth/access.js` answers:
+  `liveRoleIn` for a person, `leftTheTeam` for typed addresses, `firstAdmin` for who hears instead.
   `requireAuth` checks it through a 30s cache. `requireAdmin`/`requireSuperAdmin` read live. (BUILD-38)
 - **Verify two-step codes with `totp.js`; accept a code at most once (`users.mfa_last_counter` advances
   atomically).** The secret is sealed with `secretBox`. An unset `STEWARD_CREDENTIAL_KEY` gets 503.

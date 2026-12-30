@@ -966,9 +966,7 @@ async function orgSendingIdentity(orgId, { replyTo = null } = {}) {
   if (!verified) {
     reply = replyTo || (org && org.sending_from_email) || null;
     if (!reply) {
-      const [admin] = await query(
-        "SELECT email FROM users WHERE org_id=? AND email IS NOT NULL AND role='admin' ORDER BY created_at ASC, id ASC LIMIT 1",
-        [orgId]).catch(() => []);
+      const admin = await require("../auth/access").firstAdmin(orgId).catch(() => null);   // FIX-318: on the team today
       reply = admin?.email || null;
     }
   }

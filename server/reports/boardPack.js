@@ -239,7 +239,9 @@ function boardPackFilename(pack) {
 async function boardPackRecipients(orgId) {
   const [o] = await query("SELECT board_pack_emails FROM orgs WHERE id=?", [orgId]);
   const list = asJson(o && o.board_pack_emails, []);
-  return (Array.isArray(list) ? list : []).map(String).filter(Boolean);
+  const all = (Array.isArray(list) ? list : []).map(String).filter(Boolean);
+  const left = await require("../auth/access").leftTheTeam(orgId, all);   // FIX-318: the pack goes to nobody who was removed
+  return all.filter(e => !left.has(e.trim().toLowerCase()));
 }
 
 // FIX-90 item 2: can a pack leave at all? The gate the send itself asks, read here so the page and the refusal agree.
