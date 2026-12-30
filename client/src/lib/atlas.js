@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
 import { editPageHref, donorHref } from "./appUrls";
+import { askCampaign } from "./openCampaign";
 
 let statusPromise = null;
 let known = { name: "Atlas", ai: "on", rules: [], aiOffLine: null };
@@ -44,6 +45,7 @@ export function linkTarget(link) {
     // FIX-61: "open Finance yourself" opens Finance (these were named on lines and opened nothing).
     case "finance": return ["finance", link.subtab ? { subtab: link.subtab, ...(link.fundId ? { fundId: link.fundId } : {}) } : {}];   // ATLAS-29: a fund's card
     case "volunteers": case "grants": return [link.tab, {}];
+    case "campaign": return ["communications", { subtab: "campaigns", campaignId: link.campaignId }];   // FIX-134: followLink opens it in its editor
     case "givingpage": return ["communications", {}];   // followLink opens its editor
     default: return null;
   }
@@ -57,6 +59,7 @@ export function followLink(link) {
     window.location.assign(`/app/communications?subtab=templates&template=${encodeURIComponent(link.templateId)}`);
     return null;
   }
+  if (link && link.tab === "campaign") askCampaign(link.campaignId);   // FIX-134: an email that waits opens in its editor
   // ATLAS-29: a giving page's goal is set in its editor.
   if (link && link.tab === "givingpage" && /^[\w-]+$/.test(String(link.pageId || ""))) {
     window.location.assign(editPageHref(`page=${encodeURIComponent(link.pageId)}`));

@@ -37,6 +37,7 @@ function makeNotThanked({ query, run, unsend }) {
       await run(`UPDATE gifts SET ${THANKED_BOX_SET} WHERE id=? AND org_id=?`, [...thankedBoxArgs(false, who), giftId, orgId]);
       await require("../donors/giftSignals").unthanked(orgId, giftId, who);   // FIX-70: the task and step its thanks closed
     });
+    await require("../thanks/contactStep").waitAgain(orgId, g.donor_id, giftId, who);   // FIX-285: its step's place was taken since
     return { status: 200, body: { ok: true, giftId, draftsBack: drafts.length, donorId: g.donor_id,
       reopened: back.reopened,
       sentence: (drafts.length ? `Marked not thanked. Its thank-you is waiting again${back.reopened ? ", and its task is open again" : ""}.` : "Marked not thanked.")

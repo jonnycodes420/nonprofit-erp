@@ -124,6 +124,9 @@ run on staging.
   Its own job (`staging-atlas`), because Ship is off while `staging-walk` runs. Out of questions for the hour, it waits for the hour
   to turn and asks again. `success` and `failure` mean the answers were judged; `pending` is not judged yet and `error` is not
   judged (it couldn't ask, or staging had moved on to another commit). Never green unjudged, and the question limit isn't raised for it.
+- **A walk counts only for the version it walked.** Since main's line got shorter (29 Dec) staging can move on before a walk gets its
+  machine. When staging already serves a newer version, the walk steps out; when it moves on during a green walk, that green isn't
+  kept. Both write `staging/walk` as `error`, never `success`, and the run isn't red (`scripts/ci/staging-moved.js`). A red walk stays red.
 - **What lands mid-walk is named.** /ops's Ship card lists, under "Landed during the walk", every
   staging deploy between 11:30 PM and 7:30 AM ET on the latest night, with its time and the fleet
   file of every merge it carried. One source: the `staging/walk` statuses `deploy-staging` writes.
