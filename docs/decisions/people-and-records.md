@@ -472,7 +472,11 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **An event has a volunteer team.** A shift made from the event page carries `volunteer_slots.event_id`
   (through the one shift write, POST /volunteer-hub/slots with eventId); the page lists its shifts and who
   is on them (`server/volunteers/eventTeam.js`). (VOL-3)
-- **Erasing a person takes their volunteer applications** (by person and by any of their addresses), their
+- **An erasure is about the person and every record merged into them (FIX-241).** `server/erasure/family.js` says who that is, once;
+  a new step of `erasePerson` takes its `ids`, never the one id. It holds the `merge:<org>` lock that merge, Undo and Split hold.
+  Undo and Split refuse once either side is erased, and a record merged away is erased through the one kept. A product's own table
+  that holds a person registers with `server/erasure/alsoErase.js`. Whoever was marked do not email goes on the do-not-email list.
+- **Erasing a person takes their volunteer applications** (theirs, or nobody's and sent from one of their addresses), their
   volunteer record and page sign-ups. An approved application whose person is gone shows a Delete; a live
   one's is refused. (VOL-3)
 - **A group signs up on a screen now.** Volunteers → Schedule → Groups. A group is a LABEL on a
@@ -855,6 +859,7 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   their own ids (`/gifts/…`, `/pledges/…`, `/receipts/…`, `/finance/…`, `/refunds/…`), and `/atlas`, `/ask`,
   `/report-builder/run`, which answer for themselves. A route that sends to a person by name and email only must also
   send the person's id (the payment link does since SAFE-7).
+  A bulk change's `ids` count too (FIX-241): name a new list of people in a body with a key the guard reads (`BODY_MANY`).
 - **Describing an erased person** (Atlas, Reports Ask, Brief me, Next move) says `ONLY`: "This person was erased on
   <date>." and no fact. No name lookup finds them (`shared/numbers/pickable.js` `NOT_ERASED`).
 - **No suggestion points at them:** insights moves (`insights.js` strips erased ids from every card but the gift

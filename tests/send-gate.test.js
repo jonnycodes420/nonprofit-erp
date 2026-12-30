@@ -19,6 +19,8 @@
 //   §7 an import (gifts, a pledge, event attendance) with a first-gift
 //      sequence armed makes zero provider calls, zero staff notices, zero
 //      switch changes and no enrolment; its undo sends nothing either.
+//   §9 FIX-277: a campaign or a sequence with a field nobody filled, however it
+//      is spelled, can't be sent, scheduled or turned on (tests/lib/fix277Checks.js).
 //
 // Against main it fails at §1 (sendGate.js does not exist; the receipt send
 // carries no org tag) and §2 (every automatic send goes). Planted defects that
@@ -32,7 +34,7 @@ const path = require("path");
 const http = require("http");
 const bcrypt = require("bcryptjs");
 const stripe = require("stripe")("sk_test_dummy");
-const { BASE, ok, summary, login, api, q, closeDb, SINK_PORT, waitFor, civilToday } = require("./helpers");
+const { BASE, ok, summary, login, api, q, closeDb, SINK_PORT, waitFor, civilToday, mailTypesOn } = require("./helpers");
 
 const ROOT = path.join(__dirname, "..");
 const ORG = "org_sendgate", ACCT = "acct_sendgate";
@@ -48,7 +50,7 @@ function startSink() {
       req.on("data", c => (body += c));
       req.on("end", () => {
         let j = {}; try { j = JSON.parse(body); } catch { /* not json */ }
-        captured.push({ to: [].concat(j.to || [], j.cc || [], j.bcc || []).join(",").toLowerCase(), subject: j.subject || "" });
+        captured.push({ to: [].concat(j.to || [], j.cc || [], j.bcc || []).join(",").toLowerCase(), subject: j.subject || "", html: j.html || "" });
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ id: "sink_" + captured.length }));
       });
@@ -326,6 +328,14 @@ const held = id => q(`SELECT kind, what, sent_at FROM mail_blocked WHERE org_id=
   const [heldBlank] = await q(`SELECT held_reason FROM mail_blocked WHERE org_id=$1 AND donor_id=$2 AND held_reason='placeholder'`, [ORG, PEOPLE.off[0]]);
   ok("§8 a draft with a blank in it is held, even when a person pressed Send", captured.length === before8b && blank.status !== 200 && !!heldBlank,
      { status: blank.status, body: blank.body, heldBlank });
+
+  // ── §9 FIX-277: a field nobody filled, however it is spelled (tests/lib/fix277Checks.js) ──
+  const F277 = require("./lib/fix277Checks");
+  console.log("\n§9 what an unfilled field looks like");
+  await F277.pure({ ok });
+  await mailTypesOn(ORG, "everyone");
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ('d_sg_never',$1,'Nell Neverly','nell@sendgate.example','prospect','["donor"]'::jsonb,${sys})`, [ORG]);
+  await F277.server({ ok, api, q, waitFor, captured, tok, org: ORG, giver: { id: PEOPLE.on[0], email: ON, first: "Owen" }, never: { id: "d_sg_never" } });
 
   await reset();
   sink.close();
