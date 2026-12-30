@@ -35,7 +35,7 @@ const onGiveSite = host => {
   return /^(?:give|giving|donate|donations?)[.]/i.test(host) || parts.some((x, i) => GIVE_SITES.has(parts.slice(i).join(".")));
 };
 const PAYPAL_GIVE = /^[/](?:ncp[/]payment|fundraiser|paypalme|donate)(?=[/?#]|$)|[?&]hosted_button_id=/i;
-const OWN_HOST = /(?:^|[.])stewardapp[.]dev$|[.]up[.]railway[.]app$|^localhost$/i;   // a giving form framed on her own site: /embed
+const OWN_HOST = /(?:^|[.])stewardapp[.]dev$|(?:^|[.])stewardgives[.]com$|[.]up[.]railway[.]app$|^localhost$/i;   // a giving form framed on her own site: /embed
 const GIVE_FIELD = /\{\{\s*give_link\s*\}\}/i;
 export function isGivingLink(url) {
   const u = String(url || "").trim();

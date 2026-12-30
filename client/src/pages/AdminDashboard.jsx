@@ -1839,7 +1839,7 @@ function LeadsAdmin() {
   if (err) return <div style={box}>{err}</div>;
   if (!d) return <div style={box}>Loading…</div>;
   return <div data-testid="admin-leads">
-    <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 6 }}>{d.leads.length} {d.leads.length === 1 ? "lead" : "leads"}, newest first. A lead is what the person typed on stewardapp.dev; no donor file ever reaches this server.</div>
+    <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 6 }}>{d.leads.length} {d.leads.length === 1 ? "lead" : "leads"}, newest first. A lead is what the person typed on stewardgives.com; no donor file ever reaches this server.</div>
     <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 14 }}>By source: {(d.byRef || []).map(r => `${r.ref === "book-a-demo" ? "Book a demo" : r.ref} ${r.n}`).join(" · ") || "none yet"}</div>
     {!d.leads.length && <div style={box}>No leads yet.</div>}
     {d.leads.map(l => <div key={l.id} style={box} data-lead-ref={l.ref || "direct"}>

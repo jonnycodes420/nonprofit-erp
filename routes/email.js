@@ -914,7 +914,7 @@ function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cance
         <p style="margin:0;font-size:14px;color:#5A554F;line-height:1.6;">If you are staying, there is nothing to do. Reply to this email with any question, it reaches us.</p>
         <p style="margin:18px 0 0;font-size:14px;color:#5A554F;line-height:1.6;">Steward</p>
       </td></tr>
-      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
+      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardgives.com</td></tr>
     </table></td></tr>
   </table>
 </body></html>`;

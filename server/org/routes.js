@@ -41,7 +41,7 @@ function invalidateOrgTz(orgId) { _tzCache.delete(orgId); }
 // Reply-To that reaches a human, and every screen says which of the two is in
 // force.
 const DOMAIN_RE = /^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/i;
-const RESERVED_SENDING_DOMAINS = new Set(["stewardapp.dev", "send.stewardapp.dev", "resend.dev", "gmail.com",
+const RESERVED_SENDING_DOMAINS = new Set(["stewardapp.dev", "send.stewardapp.dev", "stewardgives.com", "send.stewardgives.com", "resend.dev", "gmail.com",
   "googlemail.com", "outlook.com", "hotmail.com", "yahoo.com", "icloud.com", "aol.com", "me.com", "live.com"]);
 
 function sendingDomainPayload(org) {

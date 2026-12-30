@@ -265,6 +265,10 @@ async function secureLinkLeg(known, emailed) {
     ok("no X-Powered-By", !r.headers.get("x-powered-by"));
     const pre = await fetch(`${BASE}/donors`, { method: "OPTIONS", headers: { Origin: "https://www.stewardapp.dev", "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "authorization" } });
     ok("a preflight is cached (Access-Control-Max-Age)", Number(pre.headers.get("access-control-max-age")) >= 600, pre.headers.get("access-control-max-age"));
+    // DOMAIN-1: the app opens at both addresses. Goes red if either is missing from DEFAULT_CORS_ORIGINS, or a lookalike is let in.
+    const allowed = async Origin => (await fetch(`${BASE}/health`, { headers: { Origin } })).headers.get("access-control-allow-origin");
+    for (const o of ["https://www.stewardapp.dev", "https://www.stewardgives.com", "https://stewardgives.com"]) ok(`the app may call the API from ${o}`, await allowed(o) === o, await allowed(o));
+    ok("…and a lookalike address may not", !(await allowed("https://www.stewardgives.com.example.org")));
   }
 
   console.log("\n§10 · a stored website is a web address and nothing else");
