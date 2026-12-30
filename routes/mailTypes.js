@@ -166,7 +166,7 @@ app.get("/mail-types/:key/preview", requireAuth, wrap(async (req, res) => {
   const [o] = await query(`SELECT name FROM orgs WHERE id = ?`, [orgId]);
   const [d] = await query(`SELECT d.name FROM donors d JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
                             WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY g.date DESC NULLS LAST, g.id LIMIT 1`, [orgId]).catch(() => []);
-  const s = GOING.sampleFor(t.key, d ? (String(d.name || "").split(/\s+/)[0]) : "");
+  const s = GOING.sampleFor(t.key, d ? require("../shared/spokenName.cjs").spokenFirst(d.name) : "");
   const name = await donorFacingOrgName(orgId, o && o.name).catch(() => null) || (o && o.name) || "your organization";
   const header = await brandEmailHeaderHtml(orgId).catch(() => "");
   // DONOR-4 item 3: the ticket's sample shows the photo the real one carries (named, never stored, on a GET).

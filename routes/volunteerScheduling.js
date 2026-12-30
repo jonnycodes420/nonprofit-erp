@@ -940,7 +940,7 @@ app.get("/volunteer/me", donateLimiter, wrap(async (req, res) => {
     brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" },
     body: `<div class="card"><h1>This link is no longer valid.</h1></div>` }));
   const { brand, person, mine, summary, mineCreds, needWaiver } = page;
-  const first = String(person.name || "").split(/\s+/)[0];
+  const first = require("../shared/spokenName.cjs").spokenFirst(person.name);   // FIX-212
   const T = escapeHtml(token);
 
   const shiftCards = mine.length ? mine.map(m => {
@@ -975,7 +975,7 @@ app.get("/volunteer/me", donateLimiter, wrap(async (req, res) => {
     ${req.query.done === "1" ? `<div class="ok">Saved. Thank you.</div>` : ""}
     ${req.query.cancelled === "1" ? `<div class="ok">Taken off that shift. Thank you for telling us.</div>` : ""}
     <div class="card">
-      <h1>Hello, ${escapeHtml(first)}.</h1>
+      <h1>Hello${first ? `, ${escapeHtml(first)}` : ""}.</h1>
       <p class="muted">${summary.totalHours ? `You have given ${summary.totalHours} hours to ${escapeHtml(brand.displayName || "us")}.` : `Thank you for volunteering with ${escapeHtml(brand.displayName || "us")}.`}</p>
       ${credLines.join("")}
     </div>
