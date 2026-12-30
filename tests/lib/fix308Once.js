@@ -120,6 +120,15 @@ module.exports = async function once({ ok, api, q, tok, tokB, ORG, RUN, state, t
   { const ps = [await person(), await person(), await person()], ds = []; for (const p of ps) ds.push(await draft(p));
     const r = await (await plan("milestone", ds))();
     ok("§6 a list of three sends three, one each", r.body.sent === 3 && ps.every(p => mail(p.e).length === 1) && r.body.message === "3 emails sent.", r.body); }
+  for (const [kind, x] of [["milestone", {}], ["volunteer", { source: "volunteer_message" }]]) {
+    // Everybody on the list is accounted for: who it went to, who it didn't, and who nobody can tell about.
+    const [good, no, lost] = [await person(), await person(), await person()], ds = []; for (const p of [good, no, lost]) ds.push(await draft(p, x));
+    const commit = await plan(kind, ds); state.how.set(no.e, "no"); state.how.set(lost.e, "drop");
+    const r = await commit(); state.how.delete(no.e); state.how.delete(lost.e);
+    const f = r.body.failed || [], of = p => (f.find(y => y.name === p.name) || {}).why || "";
+    ok(`§6 a ${kind} list with one good, one refused and one unanswered names the other two, and says which may have gone`,
+      r.body.sent === 1 && f.length === 2 && r.body.skipped.length === 0 && of(no) && !/may have gone/.test(of(no)) && /may have gone/.test(of(lost))
+        && /^1 email sent\. 2 not sent: /.test(r.body.message) && r.body.message.includes(no.name) && r.body.message.includes(lost.name), r.body); }
   { // One press holds no lock while the mail service is asked: anybody can take it meanwhile.
     const p = await person(), d = await draft(p), going = api("POST", `/milestone-drafts/${d}/send`, tok, {});
     for (let i = 0; i < 40 && !mail(p.e).length; i++) await wait(15);

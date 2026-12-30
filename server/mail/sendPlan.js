@@ -135,7 +135,8 @@ function mount(ctx) {
         let r;
         try { r = await K.send(req, item); } catch (e) { r = { ok: false, error: e.message, code: e.code }; }
         if (r && r.ok) sent++;
-        else if (r && ONCE.isCode(r.code)) skipped.push({ ref: item.ref, name: item.name, why: ONCE.whyOf(r.code), going: true });   // FIX-308: another press has it else failed.push({ ref: item.ref, name: item.name, why: (r && r.error) || "not sent" });
+        else if (r && ONCE.isCode(r.code)) skipped.push({ ref: item.ref, name: item.name, why: ONCE.whyOf(r.code), going: true });   // FIX-308: another press has it
+        else failed.push({ ref: item.ref, name: item.name, why: (r && r.error) || "not sent" });
       }
     });
     const result = { sent, skipped, failed };
