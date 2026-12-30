@@ -256,6 +256,8 @@ async function deadControls(page, { what = "", scope = null, skip = null, global
     // earlier click (a card already open) answers now; a dead one is dead twice.
     if (r.found && r.clicked && !r.how.length && !r.short && depth > 0) {
       await reopen(page, home, settle);
+      // A card that is still reading draws its controls late on a slow machine: judged once it is there, not before.
+      await page.waitForFunction(([sc, k]) => window.__dc && window.__dc.find(sc, k), [scope || null, c.key], { timeout: 10000 }).catch(() => {});
       const again = await clickAndWatch(page, scope, c.key, { want });
       if (again.found && again.clicked) r = again;
     }
