@@ -1286,32 +1286,24 @@ app.post("/data-health/pledge-dates/apply", requireAuth, checkWriteAccess, wrap(
         await runTx(client, `INSERT INTO pledge_date_fixes (id, org_id, batch_id, pledge_id, installment_id, before_due, after_due, created_by, created_by_name)
                              VALUES (?,?,?,?,?,?,?,?,?)`, [newId("pdx"), orgId, batchId, p.pledgeId, i.id, i.before, i.after, me.id, me.name]);
       }
-      if (p.pledgeDueAfter !== p.pledgeDueBefore) {
-        await runTx(client, "UPDATE pledges SET due_date=?, updated_at=NOW() WHERE id=? AND org_id=?", [p.pledgeDueAfter, p.pledgeId, orgId]);
-        await runTx(client, `INSERT INTO pledge_date_fixes (id, org_id, batch_id, pledge_id, installment_id, before_due, after_due, created_by, created_by_name)
-                             VALUES (?,?,?,?,NULL,?,?,?,?)`, [newId("pdx"), orgId, batchId, p.pledgeId, p.pledgeDueBefore, p.pledgeDueAfter, me.id, me.name]);
-      }
+      if (p.pledgeDueAfter !== p.pledgeDueBefore) await runTx(client, "UPDATE pledges SET due_date=?, updated_at=NOW() WHERE id=? AND org_id=?", [p.pledgeDueAfter, p.pledgeId, orgId]);
+      // FIX-291: kept when it stays too, so Undo sees a later change to it and leaves the pledge whole.
+      await runTx(client, `INSERT INTO pledge_date_fixes (id, org_id, batch_id, pledge_id, installment_id, before_due, after_due, created_by, created_by_name)
+                           VALUES (?,?,?,?,NULL,?,?,?,?)`, [newId("pdx"), orgId, batchId, p.pledgeId, p.pledgeDueBefore, p.pledgeDueAfter, me.id, me.name]);
       touched.add(p.donorId); n++;
     }
   }));
   if (touched.size) await require("../server/effects/afterChange").afterChange(orgId, [...touched], { door: "data_health_pledge_dates" }).catch(e => console.error("[data-health] pledge dates after change:", e.message));
   res.status(201).json({ applied: n, batchId: n ? batchId : null, sentence: `${pledgeWord(n)} ${n === 1 ? "its" : "their"} first installment on Dec 31 of the event's year now.` });
 }));
+// FIX-291: a date somebody changed since stays, and one that would bring on reminder emails asks first (server/pledges/healthDates.js).
 app.post("/data-health/pledge-dates/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, batchId = String(req.body?.batchId || "");
-  const rows = await query("SELECT * FROM pledge_date_fixes WHERE org_id=? AND batch_id=? AND undone_at IS NULL", [orgId, batchId]);
-  if (!rows.length) return res.status(404).json({ error: "Nothing to undo." });
-  const pledgeIds = [...new Set(rows.map(r => r.pledge_id))];
-  await withTransaction(async (client) => {
-    for (const r of rows) {
-      if (r.installment_id) await runTx(client, "UPDATE pledge_installments SET due_date=? WHERE id=? AND org_id=?", [r.before_due, r.installment_id, orgId]);
-      else await runTx(client, "UPDATE pledges SET due_date=?, updated_at=NOW() WHERE id=? AND org_id=?", [r.before_due, r.pledge_id, orgId]);
-    }
-    await runTx(client, "UPDATE pledge_date_fixes SET undone_at=NOW() WHERE org_id=? AND batch_id=?", [orgId, batchId]);
-  });
-  const donors = (await query("SELECT DISTINCT donor_id FROM pledges WHERE org_id=? AND id = ANY(?)", [orgId, pledgeIds])).map(r => r.donor_id);
-  await require("../server/effects/afterChange").afterChange(orgId, donors, { door: "data_health_pledge_dates_undo" }).catch(() => {});
-  res.json({ undone: pledgeIds.length, sentence: `Undone. ${pledgeIds.length.toLocaleString("en-US")} ${pledgeIds.length === 1 ? "pledge is" : "pledges are"} back as ${pledgeIds.length === 1 ? "it was" : "they were"}.` });
+  const out = await withAdvisoryLock(`pledge-dates:${orgId}`, () => require("../server/core/pledgeDateFixes").undo(orgId, batchId, req.body?.confirm === true));
+  if (!out) return res.status(404).json({ error: "Nothing to undo." });
+  if (out.ask) return res.status(409).json({ error: "confirm_reminders", code: "confirm_reminders", sentence: out.ask, donors: out.donors, reminders: out.reminders });
+  if (out.undone) await require("../server/effects/afterChange").afterChange(orgId, out.donorIds, { door: "data_health_pledge_dates_undo" }).catch(e => console.error("[data-health] pledge dates undo after change:", e.message));
+  res.json({ undone: out.undone, left: out.left, sentence: out.sentence });
 }));
 
 // ── Emails ─────────────────────────────────────────────────────────────────
