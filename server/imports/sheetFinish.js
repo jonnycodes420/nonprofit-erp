@@ -162,6 +162,8 @@ async function finishNow(req, orgId, importId, left) {
 // A file whose server stopped. Undo's lock is held from the last look at the run to the last step.
 async function finishLater(orgId, importId) {
   const j = await jobRow(outside, orgId, importId);
+  const [k] = await outside("SELECT kind FROM import_finish WHERE import_id=? AND org_id=?", [importId, orgId]);
+  if (k && k.kind) return require("./runFinish").finish(orgId, importId);   // a workbook, a notes file or an older gift file
   if (RUNNING.has(importId) || (j && j.status === "running" && !j.untouched)) return { skipped: "still running" };
   if (!j || !j.is_in) {
     // nothing was saved: its transaction went with its server
@@ -199,7 +201,7 @@ async function sweep() {
   const rows = await outside(`SELECT x.id, x.org_id FROM (
         SELECT j.id, j.org_id FROM sheet_import_jobs j WHERE j.status='running' AND j.updated_at < NOW() - ${QUIET}
         UNION SELECT f.import_id, f.org_id FROM import_finish f LEFT JOIN sheet_import_jobs j ON j.id=f.import_id AND j.org_id=f.org_id
-               WHERE COALESCE(j.updated_at, f.created_at) < NOW() - ${QUIET}) x
+               WHERE COALESCE(j.updated_at, f.touched_at, f.created_at) < NOW() - ${QUIET}) x
      WHERE x.id <> ALL(?::text[]) LIMIT 50`, [gaveUp]);
   for (const r of rows) await JQ.enqueue({ name: "importFinish", orgId: r.org_id, key: `importFinish:${r.id}`, payload: { orgId: r.org_id, importId: r.id }, priority: JQ.PRIORITY.PERSON });
   return rows.length ? `queued ${rows.length} to finish` : null;
@@ -211,4 +213,4 @@ function mount(d) {
   if (process.env.DISABLE_BACKGROUND_TICKS !== "1") JQ.define("finishImports", { everyMs: 60 * 1000, firstMs: 30 * 1000, run: () => sweep() });
 }
 
-module.exports = { mount, RUNNING, RESTARTED, isIn, jobRow, sameFile, cutOff, stopped, readJob, keepTouched, save, howItEnded, finishNow, finishLater, sweep };
+module.exports = { mount, RUNNING, RESTARTED, isIn, jobRow, sameFile, cutOff, stopped, readJob, keepTouched, save, howItEnded, once, finishNow, finishLater, sweep };

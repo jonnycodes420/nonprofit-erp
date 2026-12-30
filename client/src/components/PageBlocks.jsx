@@ -32,7 +32,7 @@ function EditorNote({ ctx, children }) {
   return <div data-editor-only="" data-testid="block-editor-note" style={{ border: "1.5px dashed #6b6b6b", borderRadius: 12, padding: "14px 16px", fontSize: 13, color: "#6b6b6b", marginBottom: 18 }}>{children}</div>;
 }
 
-function goalFor(w, ctx) {
+export function goalFor(w, ctx) {
   const surface = ctx.surface;
   if (surface === "volunteer") {
     const shifts = (ctx.volData && Array.isArray(ctx.volData.shifts)) ? ctx.volData.shifts : [];

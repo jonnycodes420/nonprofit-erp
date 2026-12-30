@@ -753,6 +753,7 @@ const GIVING_PREFS = new Set(["portfolio_gifts", "task_assignments"]), GIVING_CH
 async function notifyUserOnce({ org, userId, email, eventKey, channel, prefKind, subject, bodyHtml }) {
   if (!org || !userId || !email || !eventKey) return { sent: false, reason: "no_recipient" };
   if (prefKind && !(await userWantsEmail(userId, prefKind))) return { sent: false, reason: "opted_out" };
+  if (!(await require("../auth/access").liveRoleIn(userId, org.id))) return { sent: false, reason: "not_on_the_team" };   // FIX-318: staff mail of any kind
   // FIX-172: asked before anything is reserved, so an admin's copy of the same notice still goes.
   if (GIVING_PREFS.has(prefKind) && !(await require("../auth/access").mayHearGiving(userId, org.id))) return { sent: false, reason: "not_theirs_to_hear" };
   // MAIL-1: staff mail waits for onboarding. Asked before anything is reserved
@@ -860,10 +861,10 @@ async function retryFailedNotifications({ force = false } = {}) {
     const org = orgRows[0];
     // FIX-172: it was written for the role they had then. Asked again, and if it isn't theirs to hear now it goes to the first
     // admin, once, unless that admin has it already or turned these off. Another person's task is nobody else's email.
-    if (GIVING_CHANNELS.has(f.channel) && !(await require("../auth/access").mayHearGiving(f.recipient_user_id, f.org_id))) {
+    const A = require("../auth/access"), giving = GIVING_CHANNELS.has(f.channel);   // FIX-318: any other kind is dropped once they have left
+    if (giving ? !(await A.mayHearGiving(f.recipient_user_id, f.org_id)) : (await A.leftTheTeam(f.org_id, [f.recipient_email])).size) {
       await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]);
-      const a = f.channel === "task_assignment" ? null : await require("../auth/access").firstAdmin(f.org_id);
-      const [waits] = a ? await query("SELECT id FROM notification_failures WHERE org_id=? AND event_key=? AND recipient_user_id=?", [f.org_id, f.event_key, a.id]) : [];
+      const a = !giving || f.channel === "task_assignment" ? null : await A.firstAdmin(f.org_id), [waits] = a ? await query("SELECT id FROM notification_failures WHERE org_id=? AND event_key=? AND recipient_user_id=?", [f.org_id, f.event_key, a.id]) : [];
       if (!a || waits) continue;
       const r = await notifyUserOnce({ org, userId: a.id, email: a.email, eventKey: f.event_key, channel: f.channel, prefKind: "portfolio_gifts", subject: f.subject, bodyHtml: f.body_html });
       if (r.sent) delivered++; else if (r.reason === "send_failed") stillFailing++;

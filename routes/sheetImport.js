@@ -1273,13 +1273,13 @@ async function runJob(req, body, importId, who) {
       xid = await FIN.save(query, orgId, importId, left);
       await require("../server/donors/moveGift").tellImports(orgId, r.days || []);   // FIX-212: last, because it holds the earlier files' rows
       await require("../server/db/query").lockKept();   // FIX-197: its lock dropped, so nothing is kept
-    }));
+    }).catch(async e => { if (e && !e.refused) e.ended = await FIN.howItEnded(xid); throw e; }));   // FIX-237: asked inside the lock, so the next file in line sees these people
     await FIN.finishNow(req, orgId, importId, left);
   } catch (e) {
     if (e && e.refused) { await finishJob(importId, "failed", e.refused, e.refused.body.message); return; }
     console.error("[sheet-import] job failed:", importId, e && (e.stack || e.message));
     // the commit itself can lose its answer and land later, so Postgres is asked how the transaction ended. While it hasn't said, the job stays as it is, and the queue looks again
-    const how = await FIN.howItEnded(xid);
+    const how = e && e.ended !== undefined ? e.ended : await FIN.howItEnded(xid);
     if (!how) return;
     if (how === "committed") { await FIN.finishNow(req, orgId, importId, left); return; }
     const why = "Something went wrong while writing it" + (e && e.code ? ` (${e.code})` : "") + ", so all of it was rolled back.";

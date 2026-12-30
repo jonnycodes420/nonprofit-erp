@@ -727,6 +727,11 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
     // FIX-172: asked before the week is reserved. A report is about giving, so it isn't a volunteer coordinator's.
     const [owner] = await query("SELECT email, name, role FROM users WHERE id=? AND org_id=?", [r.owner_id, org.id]);
     if (owner && owner.role === "volunteer_coordinator") { skipped++; continue; }
+    // FIX-318: an owner who isn't on the team any more gets nothing, and the weekly email is switched off. The report stays.
+    if (r.owner_id && !(await require("../auth/access").liveRoleIn(r.owner_id, org.id))) {
+      await run("UPDATE saved_reports SET schedule=NULL, updated_at=NOW() WHERE id=? AND org_id=? AND schedule='weekly'", [r.id, org.id]);
+      skipped++; continue;
+    }
     const reserved = await query(
       "INSERT INTO saved_report_sends (id,org_id,report_id,period_key) VALUES (?,?,?,?) ON CONFLICT (report_id, period_key) DO NOTHING RETURNING id",
       [newId("rps"), org.id, r.id, weekKey]);
@@ -734,6 +739,8 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
     if (!owner?.email) { skipped++; continue; }
     // WEALTH-1: a report that reads the Wealth Score goes only to an owner who may still see it.
     if (RB.usesWealth(asJson(r.definition, {})) && !(await require("../wealth/access").maySee(r.owner_id, org.id))) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
+    // FIX-253: and one that lists everybody's asks, only to an owner with the Major gifts permission.
+    if (await require("../reports/asksReport").closedTo(r.owner_id, org.id, asJson(r.definition, {}))) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     const out = await runBuilderDef(org.id, asJson(r.definition, {}));
     if (out.errors) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     const link = `${publicAppUrl()}/dashboard?report=${encodeURIComponent(r.id)}`;
@@ -1032,7 +1039,7 @@ async function runDigestsForOrg(org, { wk, mo, types = ["weekly", "monthly"], se
       return out;
     }
   }
-  const users = await query("SELECT id, name, email, role FROM users WHERE org_id=? AND email IS NOT NULL AND role IS DISTINCT FROM 'volunteer_coordinator'", [org.id]);
+  const users = await query("SELECT id, name, email, role FROM users WHERE org_id=? AND email IS NOT NULL AND deactivated_at IS NULL AND role IS DISTINCT FROM 'volunteer_coordinator'", [org.id]);
 
   // ── Weekly Week-in-Review — every user. On Team, an admin/ED sees org-wide;
   //    an officer sees their own portfolio + a team roll-up. On Core (incl.

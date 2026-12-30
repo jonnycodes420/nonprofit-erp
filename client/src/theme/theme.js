@@ -5,12 +5,13 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { apiFetch } from "../api";
 import { lookOf } from "../../../shared/appearance.js";
+import { tabUser } from "../lib/tabSelf.js";   // FIX-286
 import { SHEET_ID, STAFF_PATHS, THEME_CSS } from "./sheet";
 
 const KEY = "npe_look", STAFF = new RegExp(STAFF_PATHS);
 const read = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
-const userId = () => (read("npe_user") || {}).id || null;
-const kept = () => { const u = read("npe_user"), l = read(KEY); return lookOf(l && u && l.u === u.id ? l : u && u.appearance); };
+const userId = () => tabUser().id || null;
+const kept = () => { const u = tabUser(), l = read(KEY); return lookOf(l && l.u === u.id ? l : u.appearance); };
 
 let now = kept(), open = 0;
 const heard = new Set();

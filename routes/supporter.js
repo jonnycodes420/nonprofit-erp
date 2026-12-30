@@ -249,7 +249,7 @@ function signInBody(esc, orgSlug, brand, { sent = false, prefill = "" } = {}) {
     <h1>Your page.</h1>
     <p class="muted">Your membership, your tickets, your shifts and your giving with ${esc(brand.displayName || "us")}, in one place.</p>
     <form method="post" action="/you/${esc(orgSlug)}/link">
-      <input class="hp" name="website" tabindex="-1" autocomplete="off">
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label for="em">Your email</label>
       <input id="em" name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(prefill)}">
       <button class="btn" type="submit">Send me my link</button>

@@ -15,6 +15,7 @@
 // reports6 pass reads the numbers back out of the PDF).
 "use strict";
 const express = require("express");
+const { hasMajorGifts } = require("../auth/roleRules");
 
 const routers = { r1: express.Router() };
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C", GREY = "#5A554F";
@@ -40,12 +41,12 @@ function mount(ctx) {
   const pageFig = (m, extra = {}) => m && ({ label: m.label, kind: m.kind, value: m.value, source: m.source || null,
     definition: m.definition, blank: m.blank || null, ...extra });
 
-  async function composeBoardDeck(orgId, { isTeam = false } = {}) {
+  async function composeBoardDeck(orgId, { isTeam = false, pipeline = true } = {}) {   // FIX-253: `pipeline` false leaves out the major gift page and tile, for somebody without the tick
     const DD = await import("../../shared/displayDate.js");
     const org = await orgRow(orgId);
     const tzOrg = await orgTz(orgId);
     const today = orgToday(tzOrg);                                   // ORG_TZ_SEAM_OK
-    const board = await computeDashboard(orgId, "board", { isTeam });
+    const board = await computeDashboard(orgId, "board", { isTeam: isTeam && pipeline });
     const pages = [];
     pages.push({ key: "cover", kind: "cover", title: "Board deck", orgName: org.name || "", logo: org.logo_data || null,
       sub: `${board.fiscalYear.fyLabel || board.fiscalYear.label} · as of ${board.asOfLabel}` });
@@ -70,7 +71,7 @@ function mount(ctx) {
       rows: (top.rows || []).slice(0, TOP_N).map(r => ({ name: r.name, detail: r.dateLabel || "", value: r.amount, kind: "money" })) });
 
     // 4. The major-gift pipeline, only when Major Gifts is on.
-    if (majorGiftsOn(org)) {
+    if (pipeline && majorGiftsOn(org)) {
       const stages = await query(
         `SELECT COALESCE(stage, 'none') AS stage FROM donors WHERE org_id = ? AND deleted_at IS NULL AND assigned_to IS NOT NULL GROUP BY 1`, [orgId]);
       const rows = [];
@@ -207,10 +208,10 @@ function mount(ctx) {
   // A GET: the deck is a read, and survives HEAD.
   const app = routers.r1;
   app.get("/board-deck", requireAuth, wrap(async (req, res) => {
-    res.json(await composeBoardDeck(req.user.orgId, { isTeam: await isTeamOf(req.user.orgId) }));
+    res.json(await composeBoardDeck(req.user.orgId, { isTeam: await isTeamOf(req.user.orgId), pipeline: hasMajorGifts(req.user) }));
   }));
   app.get("/board-deck/pdf", requireAuth, wrap(async (req, res) => {
-    const deck = await composeBoardDeck(req.user.orgId, { isTeam: await isTeamOf(req.user.orgId) });
+    const deck = await composeBoardDeck(req.user.orgId, { isTeam: await isTeamOf(req.user.orgId), pipeline: hasMajorGifts(req.user) });
     const pdf = await renderBoardDeckPdf(deck);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename="${deckFilename(deck)}"`);

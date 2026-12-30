@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const RS = require("./runSaved");   // FIX-237: the run is saved with its file
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
 const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
@@ -24,7 +25,7 @@ function mount(ctx) {
 const {
   CF_ENTITIES, DEPOSIT_REVERSE_HOURS, IMPORT_GIFT_BATCH, IMPORT_RUN_ID_RE, IT, UNDO_NOT_YOURS, actor, aiGate,
   campaignIdResolver, checkWriteAccess, duplicateGroupsFrom, ensureOrgLedger, imageBytesMatchMime, importId,
-  importLedger, importValueMapper, kickRecentWork, markImportInFlight, mayUndoImport, membersAmong, money, moveMod,
+  importLedger, importValueMapper, kickRecentWork, mayUndoImport, membersAmong, money, moveMod,
   noteServerError,
   normalizeGiftDate, orgFiscalYearStart, orgToday, orgTz, query, queryTx, queueRecentWork,
   recalcDonorSummaryBatch, recalcPledgePayment, recordGift, requireAdmin, requireAuth, round2, run, runTx,
@@ -780,8 +781,7 @@ app.post("/import-merges/:id/undo", requireAuth, checkWriteAccess, wrap(async (r
 }));
 
 // FIX-139: under the organization's import lock, as the other two file doors are, so a giving source waits for its gifts.
-app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req, res) => require("../connections/giftGate").fileTurn(req.user.orgId, async () => {
-  markImportInFlight(req.user.orgId, res);   // FIX-37: the background job waits for this request
+app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.door((req, res) => require("../connections/giftGate").fileTurn(req.user.orgId, async () => {   // FIX-37: the background job waits for this request
   const { gifts } = req.body;
   if (!Array.isArray(gifts) || !gifts.length)
     return res.status(400).json({ error: "gifts array required" });
@@ -881,6 +881,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req
   }
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
   const runId = IMPORT_RUN_ID_RE.test(String(req.body.importId || "")) ? String(req.body.importId) : null;
+  const part = RS.partKey(gifts), prior = await RS.before(orgId, runId, { whole: false, part });   // FIX-237
   const SGF = require("../connections/sameGiftFile");
   // FIX-139: before the look, not after it: a gift that lands in between is asked about when the recent ones are written.
   const [{ at: askedAt }] = await query("SELECT clock_timestamp()::text AS at");
@@ -946,7 +947,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req
 
   // BUILD-72 Part 1 — ONE transaction for the request, SAVEPOINT per batch, and
   // the reconciliation invariant asserted before it commits.
-  await withTransaction(async (txc) => {
+  await RS.sure(req, withTransaction, async (txc) => {
   const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
   await PEOPLE.mark(onTx, jobRunId);   // FIX-95
   for (const g of recentToRecord) ledger.created(g.amount);
@@ -1030,12 +1031,16 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req
 
   // THE ASSERTION — before commit. A throw rolls the whole import back.
   ledger.assertBalanced();
-  }); // end withTransaction
+  const got = [...new Set([...affectedDonorIds, ...recentToRecord.map(g => g.donorId)])];
+  await RS.saveRun(onTx, { orgId, importId: runId, prior, part, who: actor(req), shape: "gifts", people: false, thanks: thanksAnswer, ledger: ledger.report(), created: 0, matched: 0, duplicates: externalIdDupes, externalIdDupes,
+    left: { affected: got, explicit: [], stages: "unplaced", dated: [], fields: [], semantics: null } });   // FIX-237: on the list with its gifts
+  }); // end the transaction
 
   // Recalc donor summaries — always full recalc from gifts table, never delta.
   // ONE set-based query (import hang fix), not a per-donor loop.
+  const steps = [];
   if (affectedDonorIds.size) {
-    try { await recalcDonorSummaryBatch([...affectedDonorIds], orgId); }
+    try { await recalcDonorSummaryBatch([...affectedDonorIds], orgId); steps.push("totals"); }
     catch (e) { console.error(`[gift-import] batch recalc failed:`, e.message); }
   }
   // FIX-37: the recent gifts and the after-change step run behind the
@@ -1063,7 +1068,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req
   // prospect forever. The guard is now the honest one: revise a SUGGESTION,
   // never a stage a human placed.
   if (affectedDonorIds.size > 0) {
-    try { await require("../core/suggestStage").suggestStages(run, orgId, [...affectedDonorIds], orgToday(await orgTz(orgId)), { unplacedOnly: true }); }   // ORG_TZ_SEAM_OK
+    try { await require("../core/suggestStage").suggestStages(run, orgId, [...affectedDonorIds], orgToday(await orgTz(orgId)), { unplacedOnly: true }); steps.push("stages"); }   // ORG_TZ_SEAM_OK
     catch (e) { console.error(`[gift-import] stage inference failed:`, e.message); }
   }
 
@@ -1077,7 +1082,8 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req
              matchesExistingCount: matchesExisting.length,
              reconciliation: ledger.report(),
              roundingAdjustment: round2(roundingAdjustment) });
-})));
+  await RS.did(runId, [...steps, "tables", "recent", "geocode", "fields", "reminders"]);
+}))));
 
 app.get("/import-field-mappings", requireAuth, wrap(async (req, res) => {
   const entity = String(req.query.entity || "").toLowerCase();

@@ -264,10 +264,10 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const seo = await import(path.join(MK, "seo.js"));
     const sm = seo.sitemapXml(ROUTES);
     const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
-    const want = ROUTES.map(r => "https://www.stewardapp.dev" + r.path);
+    const want = ROUTES.map(r => "https://www.stewardgives.com" + r.path);
     ok("sitemap.xml lists exactly the marketing routes", JSON.stringify([...locs].sort()) === JSON.stringify([...want].sort()), { missing: want.filter(w => !locs.includes(w)), extra: locs.filter(l => !want.includes(l)) });
     const robots = seo.ROBOTS;
-    ok("robots.txt points at the sitemap", /Sitemap: https:\/\/www\.stewardapp\.dev\/sitemap\.xml/.test(robots));
+    ok("robots.txt points at the sitemap", /Sitemap: https:\/\/www\.stewardgives\.com\/sitemap\.xml/.test(robots));
     const lib = SRC_TEXT["client/src/marketing/lib.jsx"];
     ok("each page sets its title, description, canonical and Open Graph tags", ["document.title", '"description"', 'rel", "canonical"', '"og:title"', '"og:description"', '"og:url"'].every(s => lib.includes(s)));
   }
@@ -706,7 +706,20 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const dis = seo.ROBOTS.split("\n").filter(l => l.startsWith("Disallow: ")).map(l => l.slice(10));
     const { FILE_LINK_TARGETS } = await import(path.join(MK, "routes.js"));
     ok("every file a page links to exists (the feed is written by the prerender)", FILE_LINK_TARGETS.every(p => p === "/rss.xml" ? /prerender[^]*rss\.xml/.test(fs.readFileSync(path.join(CLIENT, "scripts", "prerender.mjs"), "utf8")) : fs.existsSync(path.join(CLIENT, "public", p))), FILE_LINK_TARGETS);
-    ok("robots.txt points at the sitemap and keeps the app out", /Sitemap: https:\/\/www\.stewardapp\.dev\/sitemap\.xml/.test(seo.ROBOTS)
+    // DOMAIN-1, part 1: Steward opens at both addresses.
+    {
+      // HOW IT GOES RED: name only the old address in the door (usage goes unmeasured) or in the draft check (a video link written
+      // before the move is no longer checked against the person it was recorded for).
+      const { ON_HOSTS } = await import(path.join(CLIENT, "src", "lib", "analytics.js"));
+      const doorRe = new RegExp((fs.readFileSync(path.join(CLIENT, "src", "lib", "analyticsDoor.js"), "utf8").match(/!\/(\^.*?\$)\/\.test\(location\.hostname\)/) || [, "$^"])[1]);
+      ok("usage is measured at both addresses, by the door as by the module", ON_HOSTS.every(h => doorRe.test(h)) && !doorRe.test("staging.stewardapp.dev"), ON_HOSTS.filter(h => !doorRe.test(h)));
+      const { ownHosts } = require(path.join(ROOT, "server", "drafts", "linkCheck.js"));
+      const was = process.env.FRONTEND_URL; process.env.FRONTEND_URL = "https://www.stewardapp.dev";
+      const mine = ownHosts(); process.env.FRONTEND_URL = "https://staging.stewardapp.dev"; const stg = ownHosts();
+      if (was === undefined) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = was;
+      ok("a video link at either address is checked against its donor, and staging owns neither", ["www.stewardgives.com", "www.stewardapp.dev"].every(h => mine.has(h) && !stg.has(h)), [...mine]);
+    }
+    ok("robots.txt points at the sitemap and keeps the app out", /Sitemap: https:\/\/www\.stewardgives\.com\/sitemap\.xml/.test(seo.ROBOTS)
       && ["/dashboard", "/donors", "/app/", "/login", "/signup", "/admin"].every(p => dis.includes(p))
       && ROUTES.every(r => !dis.some(d => r.path === d || r.path.startsWith(d.endsWith("/") ? d : d + "/"))), dis);
     const vj = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
@@ -774,7 +787,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     ok("…and an event that still names a donor's page is dropped before it leaves",
       A.scrubEvent({ properties: { $current_url: "https://www.stewardapp.dev/give/harbor" } }) === null && !!A.scrubEvent({ properties: { $current_url: "https://www.stewardapp.dev/dashboard" } }));
     ok("…nor under a test browser on production", !A.analyticsAllowed({ hostname: "www.stewardapp.dev", pathname: "/dashboard", webdriver: true }));
-    ok("…and does load on the production app and site", A.analyticsAllowed({ hostname: "www.stewardapp.dev", pathname: "/dashboard" }) && A.analyticsAllowed({ hostname: "stewardapp.dev", pathname: "/book" }));
+    ok("…and does load on the production app and site", A.analyticsAllowed({ hostname: "www.stewardapp.dev", pathname: "/dashboard" }) && A.analyticsAllowed({ hostname: "stewardapp.dev", pathname: "/book" }) && A.analyticsAllowed({ hostname: "www.stewardgives.com", pathname: "/dashboard" }));
     const dirty = { donor_name: "Ada Lovelace", donorName: "Ada Lovelace", email: "ada@example.org", contact: "ada@example.org", giftAmount: 250, amount: 250,
       question: "who stopped giving", label: "Ada Lovelace", note: "call her", rowsImported: 12, via: "dialog", on_profile: true };
     const kept = A.clean(dirty);
@@ -866,7 +879,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       "PayPal, Square, Zeffy, Givebutter": /(^|\.)(paypal\.com|squareup\.com|zeffy\.com|givebutter\.com)$/, "Geocodio": /^api\.geocod\.io$/, "OpenStreetMap": /\.tile\.openstreetmap\.org$/,
       "YouTube and Vimeo": /^((www\.)?youtube(-nocookie)?\.com|img\.youtube\.com|youtu\.be|(player\.)?vimeo\.com)$/, "Calendly": /(^|\.)calendly\.com$/, "HubSpot": /^api\.hubapi\.com$/ };
     const NOT_A_PROVIDER = [
-      [/(^|\.)stewardapp\.dev$/, "Steward itself"],
+      [/(^|\.)(stewardapp\.dev|stewardgives\.com)$/, "Steward itself"],
       [/^(api\.)?github\.com$/, "Steward's own build and ship status, read by /ops; no customer data is sent"],
       [/^projects\.propublica\.org$/, "a public list of nonprofits /ops searches by place and kind; no customer data is sent"],
       [/^www\.irs\.gov$/, "a page a person downloads a public file from"],

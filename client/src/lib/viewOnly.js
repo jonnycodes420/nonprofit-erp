@@ -7,12 +7,11 @@
 //
 // The rule is shared/viewOnly.js, the same file the server reads.
 import { VIEWER, VIEW_ONLY_TIP, VIEW_ONLY_SENTENCE, VIEW_ONLY_ERROR, isWriteMethod, viewerMayWrite } from "../../../shared/viewOnly.js";
+import { tabUser } from "./tabSelf.js";   // FIX-286: her role in THIS tab's organization
 
 export { VIEWER, VIEW_ONLY_TIP };
 
-export function currentRole() {
-  try { return (JSON.parse(localStorage.getItem("npe_user") || "null") || {}).role || null; } catch { return null; }
-}
+export const currentRole = () => tabUser().role || null;
 export const isViewer = () => currentRole() === VIEWER;
 
 // For apiFetch: an Error to throw instead of sending, or null.

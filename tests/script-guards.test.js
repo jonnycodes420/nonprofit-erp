@@ -581,6 +581,8 @@ const PROD_READONLY = [
   "fix238-standard-letters-readonly",
   // FIX-262: counts year-end statements a run withdrew while the person was in the Trash; counts only, READ ONLY transaction, no --apply.
   "fix262-withdrawn-in-trash-readonly",
+  // FIX-309: counts, by org, open thank-you steps and tasks whose gift is gone; ids and counts, READ ONLY transaction, no --apply.
+  "fix309-steps-without-gifts-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
@@ -589,6 +591,8 @@ const PROD_READONLY = [
   "fix152-joined-readonly",
   // FIX-294: lists, by org and record id, merges whose two names carried different titles or suffixes; no names, READ ONLY session, no --apply.
   "fix294-joined-readonly",
+  // FIX-307: lists, by org and record id, merges whose two first or middle names may be two people's; no names, READ ONLY session, no --apply.
+  "fix307-joined-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.

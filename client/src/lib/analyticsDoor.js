@@ -11,6 +11,6 @@ export const identifyFrom = (...a) => call("identifyFrom", a);
 export const forget = () => call("forget", []);
 export function start() {
   if (started) return; started = 1;
-  if (!/^(www\.)?stewardapp\.dev$/.test(location.hostname) || navigator.webdriver) return void (off = 1, q.length = 0);
+  if (!/^(www\.)?(stewardapp\.dev|stewardgives\.com)$/.test(location.hostname) || navigator.webdriver) return void (off = 1, q.length = 0);
   quietly(() => import("./analytics")).then(m => { m.start(); mod = m; for (const [n, a] of q.splice(0)) call(n, a); }, () => { off = 1; q.length = 0; });
 }

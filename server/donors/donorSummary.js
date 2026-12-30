@@ -186,6 +186,9 @@ async function inBatches(ids, fn) {
 // person takes on them (a gift, a task, a timeline line), and two of those at once
 // deadlocked on the one row: the gift was saved, and the answer was a 500 (race1 §2e).
 const LOCK_PEOPLE = `SELECT id FROM donors WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR NO KEY UPDATE`;
+// The same order for a writer that changes several people in one statement (a household's members): the UPDATE alone takes
+// them in file order, and deadlocked with a recompute of the same people. The person making the household got a 500.
+const lockPeople = (client, orgId, ids) => client.query(LOCK_PEOPLE, [orgId, [...new Set((ids || []).filter(Boolean))]]);
 function recomputeSummaries(run, orgId, ids) {
   const Q = require("../db/query");
   const people = [...new Set((ids || []).filter(Boolean))].sort();
@@ -201,4 +204,4 @@ function recomputeSummaries(run, orgId, ids) {
 }
 const keepImportedTotalsFor = (run, orgId, ids, words, today, importId = null) => inBatches(ids, part => run(KEEP_IMPORTED_TOTAL, [orgId, part, words, today, importId || null]));
 
-module.exports = { SUMMARY_OF, BATCH, recomputeSummaries, keepImportedTotalsFor, DONOR_SUMMARY_UPDATE, DONOR_SUMMARY_DIFF, KEEP_IMPORTED_TOTAL, LAST_GIFT_ORDER, SOFT_CREDIT_RESIZE, SOFT_CREDIT_RESIZE_MANY, IMPORTED_FIRST };
+module.exports = { SUMMARY_OF, BATCH, lockPeople, recomputeSummaries, keepImportedTotalsFor, DONOR_SUMMARY_UPDATE, DONOR_SUMMARY_DIFF, KEEP_IMPORTED_TOTAL, LAST_GIFT_ORDER, SOFT_CREDIT_RESIZE, SOFT_CREDIT_RESIZE_MANY, IMPORTED_FIRST };

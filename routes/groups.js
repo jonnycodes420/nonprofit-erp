@@ -21,6 +21,7 @@ const { querySetwise } = require("../db");
 const DS = require("../server/donors/donorStatus");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const RS = require("../server/groups/reportSource");   // FLOWS-8: groups frozen from a report
+const { ruleSavedBy } = require("../server/reports/reportPeople");   // FIX-253
 const ownRules = require("../server/core/ownRules");   // FIX-181: a change to a group is asked about by whatever uses it
 const told = (sentence, said) => (said ? `${sentence} ${said}` : sentence);
 
@@ -141,6 +142,7 @@ app.post("/groups/starters/:key", requireAuth, checkWriteAccess, wrap(async (req
 app.post("/groups", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const v = validate(req.body || {});
   if (!v.ok) return res.status(400).json({ error: v.errors[0], errors: v.errors });
+  if (v.value.rules && v.value.rules.report) v.value.rules.report = ruleSavedBy(v.value.rules.report, req.user.userId);
   const id = newId("grp");
   const a = actor(req);
   // FLOWS-8 (W-1112-Volunteers-34X): a hand-kept group frozen from a list
@@ -167,6 +169,7 @@ app.patch("/groups/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =>
   const name = v.value.name !== undefined ? v.value.name : g.name;
   const description = v.value.description !== undefined ? v.value.description : g.description;
   const rules = g.kind === "dynamic" ? (v.value.rules !== undefined ? v.value.rules : g.rules) : null;
+  if (v.value.rules && v.value.rules.report) v.value.rules.report = ruleSavedBy(v.value.rules.report, req.user.userId, g.rules && g.rules.report);
   let said = null;
   try {
     // TIDY-1: a new name is somebody keeping it, so a group Atlas made stays past 30 days.

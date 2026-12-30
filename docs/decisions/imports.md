@@ -636,6 +636,13 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **After a COMMIT that lost its answer, ask Postgres how the transaction ended** (`howItEnded`), never whether the row is there yet: it can
   land seconds later. What a newer file or a person can change since (her column answers) is saved in the file's own transaction,
   never by the last steps. (FIX-237)
+- **Every import writes its `imports` row in the file's own transaction** (the workbook, notes and `/gifts/import-history` doors through
+  `server/imports/runSaved.js`: `door`, `before`, `sure`, `saveRun`). A new way in does the same, and never leaves it to the browser. What the
+  browser would still have asked for goes in `import_finish`, and `runFinish.js` does what it didn't. (FIX-237)
+- **A step taken after the file is saved never looks a person up by name or email again.** Their id is settled in the file's transaction
+  (`server/core/rowPeople.js` `settle`), and `now` follows a merge. What can't be placed is said on the Imports list (`semantics.js` `notPlaced`). (FIX-237)
+- **An import's id is made once for each preview and sent with every press.** The same id again is answered from what is saved. After a
+  lost connection the screen asks `/imports/:id/standing`; it never guesses. (FIX-237)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 

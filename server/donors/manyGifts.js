@@ -35,10 +35,19 @@ const giftNow = async (query, orgId, id) => (await holdGifts(query, orgId, [id])
 
 // The gifts with their people: { people: Map id -> person, gifts }.
 async function holdWithPeople(query, orgId, giftIds) {
-  const who = await query("SELECT DISTINCT donor_id AS id FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, uniq(giftIds)]);
-  const people = new Map((await holdPeople(query, orgId, who.map(r => r.id))).map(d => [d.id, d]));
+  // FIX-309: merged into somebody else while we waited, a gift has another person. They are held before the gift is, too: held
+  // after it, a merge or a refund holding them and waiting for the gift stood still against us.
+  const people = new Map();
+  for (let turn = 0; turn < 5; turn++) {
+    const who = await query("SELECT DISTINCT donor_id AS id FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, uniq(giftIds)]);
+    const next = who.map(r => r.id).filter(id => id && !people.has(id));
+    if (!next.length) break;
+    for (const id of next) people.set(id, null);
+    for (const d of await holdPeople(query, orgId, next)) people.set(d.id, d);
+  }
+  for (const [id, d] of people) if (!d) people.delete(id);
   const gifts = await holdGifts(query, orgId, giftIds);
-  const late = gifts.map(g => g.donor_id).filter(id => id && !people.has(id));   // merged into somebody else meanwhile
+  const late = gifts.map(g => g.donor_id).filter(id => id && !people.has(id));   // moved without its person held
   if (late.length) for (const d of await holdPeople(query, orgId, late)) people.set(d.id, d);
   return { people, gifts };
 }

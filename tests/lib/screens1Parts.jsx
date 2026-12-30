@@ -96,6 +96,7 @@ import * as EmailAndLate from "../../client/src/components/import/EmailAndLate.j
 import * as SheetKinds from "../../client/src/components/import/SheetKinds.jsx";   // IMPORT-11
 import * as EventPick from "../../client/src/components/import/EventPick.jsx";   // IMPORT-10
 import * as ImportedBefore from "../../client/src/components/import/ImportedBefore.jsx";   // IMPORT-10
+import * as SavedAnyway from "../../client/src/components/import/SavedAnyway.jsx";   // FIX-237
 import * as FileChoices from "../../client/src/components/import/FileChoices.jsx";   // IMPORT-13
 import * as RemindersToday from "../../client/src/components/import/RemindersToday.jsx";   // FIX-116
 import * as NewFunds from "../../client/src/components/import/NewFunds.jsx";   // IMPORT-14
@@ -261,6 +262,9 @@ export const CASES = [
     questions={[{ id: "unreadableDates", count: 1, default: "aside", text: "1 gift has a date Steward couldn't read: 'next Friday'", rows: [{ line: 37, who: "Bram Whitlock", cents: 50000, words: "next Friday" }],
       options: [{ key: "aside", label: "Set them aside" }, { key: "undated", label: "Import them undated" }] }]}/>, /1 gift has a date Steward couldn't read: 'next Friday'[\s\S]*Import them undated/],
   // IMPORT-14: funds the org doesn't have are asked; who is already here, in groups, every match shown
+  // FIX-237: the answer after a lost connection, each way it can end. Only the import that is in has a Done button.
+  ["import/SavedAnyway", () => <div>{["asking", "in", "undone", "not_in", "unknown"].map(state => <SavedAnyway.SavedAnyway key={state} state={state} what="workbook" onDone={noop}/>)}<SavedAnyway.SavedAnyway state="in" what="notes" onDone={noop}/></div>,
+    /^\s*Steward lost the connection\. Checking what was saved…\s*Your workbook is in\s*The connection was lost after everything was saved, so don't import it again\.[^]*Settings, Imports\.\s*Done\s*This import was undone\. Open the file again to bring it in\.\s*Not imported\s*The connection was lost before your workbook was saved\. Nothing was written\. Try again\.\s*Steward still can't be reached\.[^]*look in Settings, Imports\.\s*Your notes are in[^]*Done\s*$/],
   ["import/NewFunds", () => <NewFunds.NewFunds setAnswers={noop} disabled={false} answers={{}}
     q={{ kind: "newFunds", text: "2 funds aren't in Steward yet: Fund That Does Not Exist 2099, Buidling Fund.", hint: "Nothing is created until you say so.",
       funds: [{ key: "fund that does not exist 2099", name: "Fund That Does Not Exist 2099", sentence: "1 gift, $300.00" }, { key: "buidling fund", name: "Buidling Fund", sentence: "1 gift, $125.00", suggest: { id: "f_b", name: "Building Fund" } }],
