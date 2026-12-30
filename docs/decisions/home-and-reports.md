@@ -146,6 +146,7 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   facts (`numbersOk`); a GET writes nothing (the page POSTs `/insights/seen`). Review leads the first look and
   follows the people cards on Home. A person with an undated gift is never in Drift or "Gone quiet"
   (`excludedReason: undated_gift`).
+- **A card compares a new year with the same days last year until October (FIX-300).** Which years a card means is `server/insights/years.js`, never worked out in a card.
 - **Not a gift is Finance revenue, never a gift row (INSIGHTS-1, Jonathan 27 Oct; the INT-POS rule).** Review's
   Not a gift makes the money a `fin_transactions` line (`source 'not_a_gift'`, type income, the person, date,
   amount and memo; 4050 Special Events for a purchase or tickets, 4060 Other Revenue for a reimbursement) and
