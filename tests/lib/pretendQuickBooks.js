@@ -29,7 +29,7 @@ function pretend() {
   const query = text => {
     const m = text.match(/from (\w+)(?: where (.*?))?(?: startposition (\d+))?(?: maxresults (\d+))?$/i);
     if (!m) return {};
-    const want = [...String(m[2] || "").matchAll(/(\w+) = '((?:[^'\\]|\\.)*)'/g)].map(x => [x[1], plain(x[2]).toLowerCase()]), from = Number(m[3] || 1) - 1;
+    const want = [...String(m[2] || "").matchAll(/(?:^|[ (])(\w+) = '((?:[^'\\]|\\.)*)'/g)].map(x => [x[1], plain(x[2]).toLowerCase()]), from = Number(m[3] || 1) - 1;
     const rows = (s.books[m[1]] || []).filter(r => want.every(([k, v]) => String(field(r, k) == null ? "" : field(r, k)).toLowerCase() === v)).slice(from, from + Number(m[4] || 100));
     return rows.length ? { [m[1]]: rows } : {};
   };
