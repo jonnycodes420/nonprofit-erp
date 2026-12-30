@@ -114,7 +114,7 @@ async function seed() {
       [bid, ORG, winner, winner, `${winner}@example.org`, ++bn, `hash_${winner}`]);
     await q(`INSERT INTO auction_bids (id,org_id,auction_id,item_id,bidder_id,amount,created_by) VALUES ($1,$2,'au_a3',$3,$4,$5,'system:test')`, [id("bid_a3"), ORG, iid, bid, amount]);
     // FIX-231: an item is paid by a gift, so hers has one, as every real one does.
-    if (paid) await q(`UPDATE auction_items SET paid_gift_id=$1 WHERE id=$2`, [await gift(ORG, winner, amount), iid]);
+    if (paid) await q(`UPDATE auction_items SET paid_gift_id=$1 WHERE id=$2`, [await gift(ORG, winner, amount, civilPlusDays(-1)), iid]);
   }
   // 150 people in one city, for the plans that must finish at any size.
   for (const b of BATCH) await q(`INSERT INTO donors (id,org_id,name,email,city,stage,status,tags,created_by,created_by_name) VALUES ($1,$2,$3,$4,'Batchville','donor','active','[]','system:test','agent3 suite')`,
