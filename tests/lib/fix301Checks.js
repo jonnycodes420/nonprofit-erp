@@ -181,6 +181,8 @@ async function check({ tok, ORG, run, today, api, q, ok, person, give, pdfText, 
   // THE JOIN WITH FIX-279: an email draft keeps keys for its gift and its totals. Red on the plain merge: "Your gift of $5,000 means
   // you have now given $5,020".
   await joined();
+  // The dates and old totals above were set in SQL, so the stored totals are made again: the after-battery check reads every person's.
+  await require("../../shared/numbers/donorTotals").recomputeStoredTotals(q, ORG, (await q(`SELECT id FROM donors WHERE org_id=$1`, [ORG])).map(d => d.id));
   async function joined() {
   const tr = (await api("GET", "/templates", tok)).body.templates.find(t => t.kind === "thanks_renewal");
   await api("PUT", "/templates/thanks_renewal", tok, { subject: tr.subject, body: tr.body });
