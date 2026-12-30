@@ -35,7 +35,7 @@ async function claim({ orgId, about, to, what = null, by, planId = null, since =
     if (name) {
       await queryTx(t, "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", [`send:${orgId}:${name}`]);
       [last = null] = await queryTx(t,
-        `SELECT id, outcome, outcome_at, used_at, created_by, created_by_name, EXTRACT(EPOCH FROM clock_timestamp() - created_at)::float8 AS age,
+        `SELECT id, what, outcome, outcome_at, used_at, created_at, created_by, created_by_name, EXTRACT(EPOCH FROM clock_timestamp() - created_at)::float8 AS age,
                 EXTRACT(EPOCH FROM clock_timestamp() - outcome_at)::float8 AS ago, created_at >= ?::timestamptz AS after_since
            FROM send_confirms WHERE org_id = ? AND about = ? ORDER BY created_at DESC LIMIT 1`, [since, orgId, name]);
       const v = verdict(last, SCOPE.pressedFor(), since);

@@ -164,6 +164,25 @@ module.exports = async function once({ ok, api, q, tok, tokB, ORG, RUN, state, t
     const r = await post(`/milestone-drafts/${d}/send`)(), [m] = await q(`SELECT status, EXTRACT(EPOCH FROM NOW()-sent_at)::int AS ago FROM milestone_drafts WHERE id=$1`, [d]), l = await lines(p);
     ok("§7 it went, and Steward stopped before marking it: not sent again, marked sent, with one line in the sender's name", r.status === 409 && r.body.error === ALREADY && mail(p.e).length === 0
       && m.status === "sent" && m.ago > 200 && l.length === 1 && l[0].logged_by_name === "Teodor Vane", [r.body, m, l]); }
+  // A task's Send writes its words down as a draft, so the one it leaves behind is how the task knows that email went.
+  for (const [what, key, press] of [["thank-you", "thanks", t => post(`/tasks/${t}/thank`, { mode: "send", subject: "Thank you", body: "Thank you so much." })],
+    ["email", "email", t => post(`/tasks/${t}/email`, { subject: "Hello again", body: "I hope you are well." })]]) {
+    const p = await person(); await gift(p); const t = await task(p, "Write to them"), left = await draft(p, { minutes: 5 }), about = `task:${t}:${key}`;
+    await q(`UPDATE milestone_drafts SET milestone_key=$2 WHERE id=$1`, [left, `task-${key}:${t}:1`]);
+    await yes(about, p, { ago: 200, outcome: "sent" }); await past(about, `what='The words that went'`);
+    const a = await press(t)(), [m] = await q(`SELECT status, body, EXTRACT(EPOCH FROM NOW()-sent_at)::int AS ago FROM milestone_drafts WHERE id=$1`, [left]), l = await lines(p), none = mail(p.e).length;
+    ok(`§7 a task's ${what} went, and Steward stopped before marking it: the task says so, and marks the one that went`, a.status === 409 && said(a) === ALREADY && none === 0
+      && m.status === "sent" && m.ago > 150 && m.body === "Thank you for being here." && l.length === 1 && l[0].logged_by_name === "Teodor Vane" && /The words that went$/.test(l[0].note), [a.body, m, l]);
+    const b = await press(t)(), n2 = (await q(`SELECT status FROM milestone_drafts WHERE donor_id=$1`, [p.id])).map(r => r.status);
+    ok(`§7 …and the press after that is hers`, b.status === 200 && mail(p.e).length === 1 && (await lines(p)).length === 2 && n2.join() === "sent,sent", [b.body, n2]);
+  }
+  { // One nobody could vouch for, sent again by her: the draft the first press left is gone, so it is never taken for a third email.
+    const p = await person(), t = await task(p, "Write to them"), left = await draft(p, { minutes: 5 }), press = post(`/tasks/${t}/email`, { subject: "Hello", body: "Hello there." }), about = `task:${t}:email`;
+    await q(`UPDATE milestone_drafts SET milestone_key=$2 WHERE id=$1`, [left, `task-email:${t}:1`]); await yes(about, p, { ago: 180 });
+    const a = await press(), b = await press(), n3 = await q(`SELECT status FROM milestone_drafts WHERE donor_id=$1`, [p.id]);
+    await past(about, `created_at = created_at - INTERVAL '61 seconds', outcome_at = outcome_at - INTERVAL '61 seconds'`); const c = await press();
+    ok("§7 a task's email that may have gone, sent again by her: one line for each that went, and a later one goes", said(a) === STOPPED && b.status === 200 && n3.length === 1 && n3[0].status === "sent"
+      && c.status === 200 && mail(p.e).length === 2 && (await lines(p)).length === 2, [said(a), b.body, n3, c.body]); }
   { const p = await person(), d = await draft(p, { source: "volunteer_message" }); await yes(`draft:${d}`, p, { ago: 180 });
     const press = post("/volunteer-hub/drafts/send", { ids: [d] }), a = await press(), b = await press();
     ok("§7 a volunteer's draft is not set aside by it: said once, then it goes", a.status === 409 && a.body.message === STOPPED && b.status === 200 && b.body.sent === 1 && mail(p.e).length === 1, [a.body, b.body]); }
