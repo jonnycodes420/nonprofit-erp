@@ -26,4 +26,10 @@ require("../core/unsubscribed").wire({
       WHERE (org_id=? OR org_id IS NULL) AND LOWER(email) = ANY(?::text[]) AND source NOT LIKE 'import:%'`, [orgId, emails]) : []).map(r => r.e)),
   since: async (q, orgId, emails, when) => (emails.length ? await q(`SELECT DISTINCT LOWER(TRIM(email)) AS e FROM email_suppressions
       WHERE org_id=? AND LOWER(email) = ANY(?::text[]) AND reason='unsubscribed' AND source NOT LIKE 'import:%' AND created_at > ?`, [orgId, emails, when]) : []).map(r => r.e),
+  // FIX-123. An older import wrote its lines with the reason `unsubscribe`.
+  rows: async (q, orgId, emails) => (emails.length ? q(`SELECT LOWER(TRIM(email)) AS e, CASE WHEN reason = 'unsubscribe' THEN 'unsubscribed' ELSE reason END AS reason, source, created_at AS at, org_id IS NOT NULL AS ours
+      FROM email_suppressions WHERE (org_id = ? OR org_id IS NULL) AND LOWER(TRIM(email)) = ANY(?::text[]) ORDER BY created_at DESC, id`, [orgId, emails]) : []),
+  askedAgain: async (client, orgId, emails) => (emails.length ? (await runTx(client, `DELETE FROM email_suppressions
+      WHERE org_id = ? AND LOWER(TRIM(email)) = ANY(?::text[]) AND reason IN ('unsubscribed', 'unsubscribe')`, [orgId, emails])).changes : 0),
+  hadTool: async (q, orgId) => (await q(`SELECT EXISTS (SELECT 1 FROM email_marketing_connections WHERE org_id = ?) OR EXISTS (SELECT 1 FROM email_marketing_campaigns WHERE org_id = ?) AS y`, [orgId, orgId]))[0].y === true,
 });

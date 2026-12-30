@@ -351,6 +351,11 @@ the morning email unless the person turned on its own reminder, so no step goes 
   Who an address is, is asked of `server/core/whoseAddress.js` only: whoever has it, or whoever had it when nobody does now. Receipts,
   year-end statements and failed-card notices still go. No Undo (a merge, an import, a memo) takes the mark off afterwards
   (`pressedSince`, `server/core/unsubscribed.js`).
+- **Somebody who unsubscribed gets email again only when they asked** (FIX-123, `server/donors/emailAgain.js`), with how and which
+  day, in one transaction that keeps the ask (`email_asked_again`). Only this organization's unsubscribes go: never a bounce, a
+  complaint, another organization's line or one with none. The email tool's older word is skipped, a newer or undated one counts
+  (`askedSince`). Who said no is asked of `server/donors/emailNo.js` only, which never guesses. Whoever shares the address and
+  didn't ask is marked themselves.
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)

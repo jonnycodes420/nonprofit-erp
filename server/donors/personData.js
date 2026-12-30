@@ -61,7 +61,8 @@ const DELETE_BY_DONOR = ["interaction_attachments", "interactions", "tasks", "th
   "screening_results", "public_filings",
   // SAFE-7 item 5 — what was still waiting to reach them or point at them: a video thank-you and its public link,
   // a give or change-card link not yet used, this week's five, and a journey's "skipped" line that names them.
-  "video_thanks", "recurring_proposals", "home_week_five", "journey_start_skips"];
+  "video_thanks", "recurring_proposals", "home_week_five", "journey_start_skips",
+  "email_asked_again"];   // FIX-123: when and how they asked for email again
 
 async function exportPerson(orgId, donorId) {
   // FIX-128: a table this database doesn't have is an empty part. A column it doesn't have is a wrong question, and the copy
@@ -94,8 +95,9 @@ async function exportPerson(orgId, donorId) {
     relationships: await one(`SELECT id, donor_id_a, donor_id_b, relationship_type AS relationship, notes FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?)`, [orgId, donorId, donorId]),
     printedInTheAnnualReport: await one(`SELECT print_as, off AS not_printed, created_at, created_by_name FROM print_names WHERE org_id=? AND ?=ANY(person_ids) ORDER BY created_at`, [orgId, donorId]),   // FIX-200
     optOuts: {
-      flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email },
+      flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email, do_not_call: donor.do_not_call },
       emailSuppressions: donor.email ? await one(`SELECT email, reason, created_at FROM email_suppressions WHERE org_id=? AND lower(email)=lower(?)`, [orgId, donor.email]) : [],
+      askedForEmailAgain: await one(`SELECT emails, how, day::text AS day, note, created_at, created_by_name FROM email_asked_again WHERE org_id=? AND donor_id=? ORDER BY created_at`, [orgId, donorId]),   // FIX-123
     },
   };
   return out;

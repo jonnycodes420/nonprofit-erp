@@ -110,6 +110,7 @@ const MERGE_REFS = [
   ["qbo_read_lines", "donor_id"],
   // AUTO-1: an email a journey step sends on its own, waiting or sent.
   ["journey_sends", "donor_id"],
+  ["email_asked_again", "donor_id"],   // FIX-123
   // FIX-200: how a name is printed goes with the person, then is asked again.
   ["print_names", "person_ids"], ["print_names", "speaks_for_person_ids"], ["print_names", "told_person_ids"],
 ];

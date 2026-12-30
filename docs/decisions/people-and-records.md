@@ -96,6 +96,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   envelope's), never a second formatter, and a partial address gets no Copy. A joint addressee names only the
   people at that address (`addresseeHere` on `GET /households/:id`), never a household member who lives elsewhere.
   It uses no emerald, so Log a touch stays the one green button.
+- **The five do-not marks have one save (FIX-123).** Change on the Contact tab and Tell Steward's card both call
+  `server/donors/contactMarks.js`: only what changed is written, nothing is sent, and no journey a mark ended comes back. Do not
+  mail leaves a person out of event and campaign letters by name, and their waiting thank-you starts unticked.
 - **Contact is read from the person's own columns first (CONTACT-1).** `shared/contactDetails.js` builds the
   address line and answers "is there anything", for the rail read and the profile alike, so the section never
   waits on `GET /donors/:id/rail` and never misses `mobile` or `email2` (the workbook import fills them). Every rail section is one white card

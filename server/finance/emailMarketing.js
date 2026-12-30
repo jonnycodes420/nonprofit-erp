@@ -903,6 +903,7 @@ async function ccActivity(orgId, provider, row, activityId) {
         const email = String(t.email_address || "").trim().toLowerCase();
         const m = byEmail.get(email) || { email, opened: false, clicked: false, unsubscribed: false, clickedLabel: null, occurred: null };
         m[flag] = true;
+        if (flag === "unsubscribed" && String(t.created_time || "") > String(m.unsubscribedAt || "")) m.unsubscribedAt = t.created_time;   // FIX-123
         if (flag === "clicked" && t.link_url && !m.clickedLabel) m.clickedLabel = t.link_url;
         if (t.created_time && (!m.occurred || String(t.created_time) < String(m.occurred))) m.occurred = t.created_time;
         byEmail.set(email, m);
@@ -939,6 +940,7 @@ async function pullActivity(orgId, provider, row, campaignRowId, campaign, touch
           unsubscribed: acts.some(a => a.action === "unsub"),
           clickedLabel: (acts.find(a => a.action === "click" && a.url) || {}).url || null,
           occurred: (acts.find(a => a.timestamp) || {}).timestamp || null,
+          unsubscribedAt: acts.filter(a => a.action === "unsub" && a.timestamp).map(a => a.timestamp).sort().pop() || null,   // FIX-123
         };
       });
     } else {
@@ -959,6 +961,8 @@ async function pullActivity(orgId, provider, row, campaignRowId, campaign, touch
     `SELECT id, LOWER(email) AS email FROM donors
       WHERE org_id=? AND deleted_at IS NULL AND LOWER(email) = ANY(?)`, [orgId, emails]);
   const byEmail = new Map(donors.map(d => [d.email, d.id]));
+  // FIX-123: an unsubscribe from before they asked for email again is history, and stops nothing now.
+  const askedSince = await require("../core/emailToolOptOuts").askedSince(orgId, await orgTz(orgId), usable.filter(m => m.unsubscribed).map(m => ({ email: m.email, at: m.unsubscribedAt })));
 
   for (const m of usable) {
     const email = m.email;
@@ -979,7 +983,7 @@ async function pullActivity(orgId, provider, row, campaignRowId, campaign, touch
     // TOO, through the one write BUILD-94 owns, so Steward's own donor mail
     // stops for that address the same run, not only when the member listing
     // catches up.
-    if (unsubscribed) {
+    if (unsubscribed && !askedSince.has(email)) {
       const already = await query(
         `SELECT 1 FROM email_suppressions WHERE LOWER(email)=? AND (org_id=? OR org_id IS NULL) AND source NOT LIKE 'import:%' LIMIT 1`,
         [email, orgId]);

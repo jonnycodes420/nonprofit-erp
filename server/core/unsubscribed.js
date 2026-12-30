@@ -10,6 +10,11 @@
 //   saveEverywhere(email, from, donorIds)        the same with no organization on the link: the address is stopped everywhere
 //   stopped(orgId, emails)                       which of these addresses are stopped here already, a file's own line aside
 //   since(q, orgId, emails, when)                which of these addresses somebody pressed the link for since then
+//   rows(q, orgId, emails)                       every line about these addresses: { e, reason, source, at, ours }, `ours` false for
+//                                                one with no organization, newest first (FIX-123: who said it, and when)
+//   askedAgain(client, orgId, emails)            they asked for email again: this organization's own unsubscribes for these addresses
+//                                                go. Never a bounce, a spam complaint, or a line that isn't this organization's
+//   hadTool(q, orgId)                            whether an email tool was ever connected, so a line can be its word
 "use strict";
 const { queryTx, withTransaction } = require("../../db");
 const { whose, everyAddress } = require("./whoseAddress");
@@ -40,4 +45,7 @@ module.exports = {
   keep: (...a) => get().keep(...a),
   stopped: (...a) => get().stopped(...a),
   saveEverywhere: (...a) => get().saveEverywhere(...a),
+  rows: (...a) => get().rows(...a),
+  askedAgain: (...a) => get().askedAgain(...a),
+  hadTool: (...a) => get().hadTool(...a),
 };

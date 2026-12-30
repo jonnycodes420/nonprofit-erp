@@ -577,10 +577,9 @@ async function sendThanks(req, m, card) {
 async function applyDirect(req, card) {
   const orgId = req.user.orgId;
   if (card.kind === "flag") {
-    const [was] = await query("SELECT do_not_email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [card.donorId, orgId]);
-    if (!was) return { status: 404, error: "not_found", sentence: "That person is not on file." };
-    await run("UPDATE donors SET do_not_email=?, updated_at=NOW() WHERE id=? AND org_id=?", [card.value !== false, card.donorId, orgId]);
-    return { before: { do_not_email: was.do_not_email === true } };
+    // FIX-123: the one save the Contact tab uses, so it doesn't take the mark off somebody who unsubscribed.
+    const done = await require("../server/donors/contactMarks").save(orgId, card.donorId, { doNotEmail: card.value !== false }, actor(req), await orgTz(orgId));
+    return done.error ? done : { before: { do_not_email: done.before.do_not_email } };
   }
   const [op] = await query(`SELECT id, target_amount FROM opportunities WHERE org_id=? AND donor_id=? AND status='open' ORDER BY created_at DESC LIMIT 1`, [orgId, card.donorId]);
   if (!op) return { status: 409, error: "no_open_ask", sentence: "There is no open ask on file to change. Add one under Asks & pipeline." };
