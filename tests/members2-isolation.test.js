@@ -191,6 +191,9 @@ async function whatTheyGave(slug, tokC, day) {
   const card = (account.orgs || []).find(o => o.orgSlug === slug) || {};
   const drawer = (await api("GET", `/figures/donor-lifetime/rows?donor=${mix}`, tokC)).body;   // the rows staff open from Lifetime
   const everywhere = { page: (await page(mix)).total / 100, portal: portal.giving && portal.giving.lifetime, account: card.lifetime, profile: await lifetime(mix) / 100, drawer: Number(drawer.total ?? drawer.value) };
+  const portalOf = async d => { const [r] = await q(`SELECT email FROM donors WHERE id=$1`, [d]), t = rand() + rand(); await insert("portal_sessions", { id: "ps_" + t, org_id: ORG_C, email: r.email, token_hash: sha(t), expires_at: new Date(testNow() + 36e5) });
+    return (await fetch(`${BASE}/portal/${slug}/me`, { headers: { Cookie: "steward_portal=" + t } })).json(); };
+  await require("./lib/fix236Names").onPages({ ORG: ORG_C, slug, tok: tokC, insert, person: P, page, portal: portalOf, day: day(-4) });   // FIX-236
   ok("Your page, the portal, their account and the profile say the same total", Object.values(everywhere).every(v => v === 82.25), everywhere);
 }
 
@@ -298,6 +301,9 @@ async function whatTheyGave(slug, tokC, day) {
   // ── 7. WHAT THEY GAVE (FIX-188) ─────────────────────────────────────────
   await whatTheyGave(slugC, await loginAs(`admin.c.${suffix}@example.test`), dayOffset);   // days in the organization's own calendar
   await clearC();
+
+  // ── 8. THE CARD AT THE DOOR (FIX-217) ───────────────────────────────────
+  await require("./lib/fix217Checks").door({ ok, api, q, BASE });
 
   // Tidy up after ourselves, so a re-run starts where this one did.
   for (const orgId of [ORG_A, ORG_B, ORG_C]) {

@@ -2,7 +2,7 @@
 //
 // A pledge reminder Resend refused never advanced its step, so the hourly
 // sweep sent it again every hour, forever, and Resend refused it every hour.
-// The sweeps treated every "not delivered" alike. There are three kinds, and
+// The sweeps treated every "not delivered" alike. There are four kinds, and
 // this file is the one place that says which one a result is:
 //
 //   wait       the ORGANIZATION is not sending right now (mail off, not
@@ -10,6 +10,9 @@
 //              the day the org's mail is on. Not a failure, not consumed.
 //   transient  the provider could not take it right now (5xx, 429, a network
 //              error, Steward's own key or From address). Retried later.
+//   unsure     asked, and no answer or no confirmation number came back
+//              (FIX-190). It may have gone: never said to be sent, and never
+//              sent again by itself.
 //   permanent  this send will never go: Resend refused it (a 4xx that is about
 //              the message, a 422 for an address it will not take), the
 //              address hard-bounced or complained, the person is deceased or
@@ -33,7 +36,7 @@ function classifyDecision(reason) {
 }
 
 // FIX-90: which kind a provider's answer is lives in server/core/whyNotSent.js, where every product can read it.
-const { classifyProviderError } = require("../core/whyNotSent");
+const { classifyProviderError, mayHaveGone, UNSURE } = require("../core/whyNotSent");
 
 function reasonText(err) {
   if (!err) return "unknown";
@@ -41,4 +44,7 @@ function reasonText(err) {
   return String(err.message || err.name || "refused").slice(0, 300);
 }
 
-module.exports = { classifyDecision, classifyProviderError, reasonText, ORG_WAIT_REASONS };
+// FIX-190: what a saved row says from the moment its email is handed over until the answer is in.
+const CUT_OFF = UNSURE + "Steward stopped while this was being sent, so it may have arrived.";
+
+module.exports = { UNSURE, CUT_OFF, mayHaveGone, classifyDecision, classifyProviderError, reasonText, ORG_WAIT_REASONS };

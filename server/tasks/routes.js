@@ -145,13 +145,10 @@ const TASK_JOINS = `LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org
 // own rule (composeThreads), so Home's Thread and Home's numbers agree.
 async function taskScope(req) {
   const base = await taskScopeOrg(req);
-  // ACCESS-2: a portfolio user's tasks are about their people, or about no
-  // person and theirs (server/auth/portfolio.js visibleSql).
-  const vis = require("../auth/portfolio").visibleSql(req);
-  if (base.refused || !vis.scoped) return base;
-  return { sql: `${base.sql} AND ((t.donor_id IS NULL AND t.assigned_to = ?)
-      OR t.donor_id IN (SELECT donors.id FROM donors WHERE donors.org_id = t.org_id${vis.sql}))`,
-    params: [...base.params, req.user.userId, ...vis.args] };
+  // ACCESS-2, FIX-232: which tasks a portfolio user has is one rule, the door's too (server/auth/portfolio.js taskSql).
+  const theirs = require("../auth/portfolio").taskSql(req.user, req.user.orgId);
+  if (base.refused || !theirs) return base;
+  return { sql: `${base.sql} AND ${theirs.sql}`, params: [...base.params, ...theirs.args] };
 }
 async function taskScopeOrg(req) {
   const { orgId, userId } = req.user;
@@ -279,11 +276,12 @@ app.post("/tasks/parse", requireAuth, wrap(async (req, res) => {
 app.get("/donors/:id/tasks", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId)))
     return res.status(404).json({ error: "Donor not found" });
+  const theirs = require("../auth/portfolio").taskSql(req.user, req.user.orgId);   // FIX-232
   const tasks = await query(
     // FLOWS-5: the Calendar's rule too (server/tasks/openTaskRule.js), so a thank-you shows once in both.
-    `SELECT t.* FROM tasks t WHERE t.org_id = ? AND t.donor_id = ? AND ${require("./openTaskRule").SHOWN("t")} AND ${require("./openTaskRule").ONE_THANKS("t")}
+    `SELECT t.* FROM tasks t WHERE t.org_id = ? AND t.donor_id = ? AND ${require("./openTaskRule").SHOWN("t")} AND ${require("./openTaskRule").ONE_THANKS("t")}${theirs ? ` AND ${theirs.sql}` : ""}
       ORDER BY t.done ASC, t.due ASC NULLS LAST, t.created_at DESC`,
-    [req.user.orgId, req.params.id]
+    [req.user.orgId, req.params.id, ...(theirs ? theirs.args : [])]
   );
   res.json(tasks);
 }));
@@ -757,11 +755,12 @@ app.delete("/tasks/:id", requireAuth, wrap(async (req, res) => {
 // arrives. `donorId` asks for one donor's thread and bypasses scope and cap —
 // a donor record shows its own thread whoever owns it.
 const GIFT_START_NEXT = "Send the drafted note, or dismiss it";   // JOURNEYS-5
-async function composeThreads(orgId, { donorId = null, scope = "mine", userId = null, isAdmin = false, cap = null, visible = null } = {}) {
+async function composeThreads(orgId, { donorId = null, scope = "mine", userId = null, isAdmin = false, cap = null, visible = null, viewer = null } = {}) {
   // ACCESS-2B: for someone who sees only their own people, the Thread is about
   // them only (server/auth/portfolio.js visibleSql over `d`); "" for everyone else.
   const vis = visible && visible.sql ? visible : { sql: "", args: [] };
   const DDth = await import("../../shared/displayDate.js");   // CHECK-2: a line Steward wrote reads "Fri, Oct 23"
+  const PFth = require("../auth/portfolio"), theirs = PFth.taskSql(viewer, orgId, "k");   // FIX-232: only the tasks that are theirs
   const org = await orgTz(orgId);
   const today = orgToday(org);                         // ORG_TZ_SEAM_OK
   const rank = await threadRankMod();
@@ -802,7 +801,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
   // is not a follow-up and does not belong on a donor's record.
   const taskRows = await query(
     `SELECT k.id, k.title, k.due, k.type, k.donor_id, k.assigned_to, k.assigned_to_name, k.calendar_event_id,
-            k.created_at, k.source_gift_id, k.gift_start_id, gs.started_at AS gift_started_at, gs.declined_at AS gift_declined_at, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
+            k.created_at, k.source_gift_id, ${require("../thanks/thankPair").THANK_TASK("k")} AS thanks, k.gift_start_id, gs.started_at AS gift_started_at, gs.declined_at AS gift_declined_at, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
             sg.amount AS source_gift_amount, sg.date AS source_gift_date
        FROM tasks k
        JOIN donors d ON d.id = k.donor_id AND d.org_id = k.org_id
@@ -816,11 +815,11 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
         AND NOT EXISTS (SELECT 1 FROM grant_milestones m JOIN threads th ON th.id = m.thread_id AND th.closed_at IS NULL
                          WHERE m.id = k.milestone_id AND m.org_id = k.org_id AND k.link_kind = 'deadline')
         ${donorId ? "AND k.donor_id = ?" : ""}
-        ${effScope === "all" || !userId ? "" : "AND (k.assigned_to = ? OR (k.assigned_to IS NULL AND d.assigned_to = ?))"}${vis.sql}
-      ORDER BY k.due ASC, k.id ASC`,
+        ${effScope === "all" || !userId ? "" : "AND (k.assigned_to = ? OR (k.assigned_to IS NULL AND d.assigned_to = ?))"}${vis.sql}${theirs ? ` AND ${theirs.sql}` : ""}
+      ORDER BY k.due ASC, sg.date DESC NULLS LAST, k.id ASC`,
     [...(donorId
       ? (effScope === "all" || !userId ? [orgId, donorId] : [orgId, donorId, userId, userId])
-      : (effScope === "all" || !userId ? [orgId] : [orgId, userId, userId])), ...vis.args]);
+      : (effScope === "all" || !userId ? [orgId] : [orgId, userId, userId])), ...vis.args, ...(theirs ? theirs.args : [])]);
 
   // ── The rank signals, read in BATCHES ────────────────────────────────────
   // Four queries for the whole list, never one per row (the BUILD-15 board
@@ -903,6 +902,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
       // FIX-14: the rail's next step shows "Edited" from these.
       edited_at: t.edited_at || null, edited_by_name: t.edited_by_name || null,
       owner: t.owner_id ? { id: t.owner_id, name: t.owner_name } : null,
+      thankYou: require("../thanks/thankPair").isThankThread(t),   // FIX-285
       calendarEventId: t.calendar_event_id || null,   // FIX-33: a meeting step opens its meeting
       lastTouch, snoozedUntil: snoozedOut ? t.snoozed_until : null,
       followon: t.followon_type ? { type: t.followon_type, label: t.followon_label, due: t.followon_due } : null,
@@ -926,7 +926,8 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
     // out from this donor's own gifts (engagement.js; never wealth data).
     if (t.next_step_type === "check_in_ask" || /\bask\b/i.test(String(t.next_step_label || ""))) {
       // ONE-MOVE-1: the person's one move's ask (Home's), engagement's only when there is no move
-      const pa = await require("../insights/personAsk").askFor(query, orgId, t.donor_id, today, () => engagementMod.suggestedAsk(query, orgId, t.donor_id)).catch(() => null);
+      const apart = await PFth.apart(viewer, orgId, [t.donor_id]);
+      const pa = await require("../insights/personAsk").askFor(query, orgId, t.donor_id, today, () => engagementMod.suggestedAsk(query, orgId, t.donor_id, { apart }), apart).catch(() => null);
       list[list.length - 1].suggestedAsk = pa && pa.ask && !pa.ask.noAsk ? pa.ask : null;
     }
   }
@@ -947,6 +948,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
       stepRef: k.calendar_event_id ? { kind: "meeting", id: k.calendar_event_id, donorId: k.donor_id, date: due } : { kind: "task", id: k.id, donorId: k.donor_id },
       // JOURNEYS-5: an unfinished gift reads as what happened, and the step is the note.
       nextStep: { type: k.type || "task", label: k.gift_start_id && !k.gift_declined_at ? GIFT_START_NEXT : k.title, due, time: null, originalDue: null },
+      thankYou: k.thanks === true,   // FIX-285: this line is a gift's thank-you, with its own Mark done on the person's page
       // FIX-33: a meeting's prep and after tasks open the meeting they belong to.
       calendarEventId: k.calendar_event_id || null,
       // FIX-34: Done on a task row finishes THAT task, through its own route,
@@ -1004,7 +1006,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
     }
   }
   // Rank + band + cap in the ONE place that decides it.
-  const forRank = await require("../majorGifts/top100Lead").annotate(query, orgId, shownList.map(t => ({ ...t, ...t.signals })), today);   // TOP100-1: Top 100 touches lead
+  const forRank = await require("../majorGifts/top100Lead").annotate(query, orgId, shownList.map(t => ({ ...t, ...t.signals })), today, viewer);   // TOP100-1: Top 100 touches lead
   const q = rank.buildQueue(forRank, today, { cap: donorId ? 0 : (cap == null ? rank.QUEUE_CAP : cap) });
   let ranked = q.list.map(r => {
     const { signals, ...rest } = r;
@@ -1111,6 +1113,7 @@ app.get("/threads", requireAuth, wrap(async (req, res) => {
     userId: req.user.userId,
     isAdmin: req.user.role === "admin",
     visible: require("../auth/portfolio").visibleSql(req, "d"),   // ACCESS-2B: their people only
+    viewer: req.user,
   }) });
 }));
 
@@ -1329,11 +1332,11 @@ app.get("/note-reminders", requireAuth, wrap(async (req, res) => {
     [req.user.orgId, status]
   );
   // TRUTH-3: talking points are filled from the person's figures today, like every draft.
-  const R = require("../drafts/render"), read = R.figureReader(req.user.orgId);
+  const R = require("../core/draftText"), read = R.figureReader(req.user.orgId);
   const out = [];
   for (const r of rows) {
     const pts = typeof r.talking_points === "string" ? JSON.parse(r.talking_points) : r.talking_points;
-    out.push({ ...r, talking_points: status === "pending" ? await R.renderPoints(req.user.orgId, r.donor_id, pts, read) : pts });
+    out.push({ ...r, talking_points: status === "pending" ? await R.renderPoints(req.user.orgId, r.donor_id, pts, r.words_rule, read) : pts });
   }
   res.json(out);
 }));
@@ -1347,11 +1350,13 @@ app.post("/note-reminders/:id/send", requireAuth, wrap(async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: "Not found or already handled" });
   const reminder = rows[0];
-  const points = typeof reminder.talking_points === "string" ? JSON.parse(reminder.talking_points) : reminder.talking_points;
+  // FIX-279: the points as she read them, on the record and kept with the reminder.
+  const points = await require("../core/draftText").renderPoints(req.user.orgId, reminder.donor_id,
+    typeof reminder.talking_points === "string" ? JSON.parse(reminder.talking_points) : reminder.talking_points, reminder.words_rule);
 
   await run(
-    "UPDATE note_reminders SET status='sent', sent_at=NOW(), sent_by=? WHERE id=?",
-    [req.user.userId, reminder.id]
+    "UPDATE note_reminders SET status='sent', sent_at=NOW(), sent_by=?, talking_points=? WHERE id=?",
+    [req.user.userId, JSON.stringify(points), reminder.id]
   );
   const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
   await run(

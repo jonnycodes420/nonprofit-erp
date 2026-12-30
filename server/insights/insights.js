@@ -50,6 +50,7 @@ const CHECK = require("../../shared/numbers/giftCheck");   // HONEST-16
 const MAY_ASK = require("../../shared/numbers/mayAsk");   // HONEST-15: who may be asked today
 const CHANNEL = require("./channel");   // FIX-85: a call needs a number, a note somewhere to go
 const THANK = require("./thankFirst"), LEGACY = require("./legacy");   // HONEST-15
+const { yearsOf, behindOf } = require("./years");   // FIX-300: which year a card means
 const OUTCOME_DAYS = 60;
 const LAPSING_MAX_DAYS = 548;   // 18 months
 
@@ -63,6 +64,7 @@ const daysBetween = (a, b) => dayNum(b) - dayNum(a);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MON = MONTHS.map(m => m.slice(0, 3));
 const longDate = s => `${MON[+s.slice(5, 7) - 1]} ${+s.slice(8, 10)}, ${s.slice(0, 4)}`;
+const dayOf = s => `${MONTHS[+s.slice(5, 7) - 1]} ${+s.slice(8, 10)}`;
 const monthYear = s => `${MONTHS[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}`;
 
 // ── money ──────────────────────────────────────────────────────────────────
@@ -373,9 +375,9 @@ function computeInsights(input) {
       installments: (p.installments || []).map(i => ({ ...i, due_date: ymd(i.due_date), cents: Math.round(Number(i.amount || 0) * 100) })) });
   }
 
-  // coverage: what the data covers
+  // coverage: what the data covers. FIX-232: `lastDated` is the whole file's last gift, when only some people's rows are here
   const datedAll = gifts.filter(g => g.date && g.amount_cents > 0).map(g => g.date).sort();
-  const lastDated = datedAll[datedAll.length - 1] || null, firstDated = datedAll[0] || null;
+  const lastDated = input.lastDated || datedAll[datedAll.length - 1] || null, firstDated = datedAll[0] || null;
   const undatedCount = gifts.filter(g => !g.date && g.amount_cents > 0).length;
   const gapDays = lastDated ? daysBetween(lastDated, asOf) : null;
   const dataEnd = lastDated && gapDays > 30 ? lastDated : asOf;
@@ -386,6 +388,7 @@ function computeInsights(input) {
                       : `Gift history ends ${longDate(lastDated)} (it starts ${longDate(firstDated)}).`)
       + (undatedCount ? ` ${plural(undatedCount, "gift")} ${undatedCount === 1 ? "has" : "have"} no date.` : ""),
   };
+  const Y = yearsOf(asOf, dataEnd);
   // time windows run to the end of the data when the data stops early
   const L12from = addDays(dataEnd, -364), P12from = addDays(dataEnd, -729), P12to = addDays(dataEnd, -365);
 
@@ -419,7 +422,7 @@ function computeInsights(input) {
       // rollup, shared/numbers/lifetime.js's rule: the old system's total in,
       // refunds off, credit rows out), added up; it summed gifts above zero.
       lifetime: u.people.reduce((n, p) => n + (Number(p.lifetime_cents) || 0), 0), largest: gs.reduce((m, g) => Math.max(m, g.amount_cents), 0),
-      L12: sum(inSpan(L12from, dataEnd)), P12: sum(inSpan(P12from, P12to)),
+      L12: sum(inSpan(L12from, dataEnd)), P12: sum(inSpan(P12from, P12to)), byThen: sum(inSpan(Y.behind.from, Y.behind.by)),
       byYear, first: dated[0] || null, last: dated[dated.length - 1] || null,
       pledges: ps, openPledges,
       rhythm: rhythmOf(dated, asOf),
@@ -511,10 +514,10 @@ function computeInsights(input) {
     const inWindow = r.next && dataEnd <= r.next.to;   // their usual time hasn't passed
     const lateByRhythm = r.next ? dataEnd > r.next.to : (sinceLast != null && sinceLast >= 274);
     x.timeQuiet = !x.undated.length && !x.openPledges.length && sinceLast != null && lateByRhythm && !inWindow;
-    // a major giver far below last calendar year, unless their usual time (a
-    // year-end giver in October) has not come yet
-    const y0 = +dataEnd.slice(0, 4), lastYr = x.byYear[y0 - 1] || 0;
-    x.yearBehind = lastYr > 0 && (x.byYear[y0] || 0) < lastYr * 0.5 && r.kind !== "year_end" && !x.undated.length && !x.openPledges.length;
+    // a major giver far below last calendar year (until October, the same days of it: years.js), unless
+    // their usual time (a year-end giver in October) has not come yet
+    x.behind = behindOf(x, Y.behind, dataEnd, line.cents);
+    x.yearBehind = x.behind.is && r.kind !== "year_end" && !x.undated.length && !x.openPledges.length;
     // FIX-60: a pledge is giving activity (lapseRule.js): an open pledge, or
     // one made in the last 12 months, keeps a giver off "slipping" entirely.
     x.pledgeActive = x.openPledges.length > 0 || x.pledges.some(p => p.status !== "cancelled" && p.status !== "written_off" && p.made_on && ymd(p.made_on) >= L12from);
@@ -532,11 +535,11 @@ function computeInsights(input) {
     if (x.openPledges.length) x.signals.push(`Open pledge ${money(x.openPledges.reduce((n, p) => n + p.balance, 0))}`);
   }
 
-  const stats = orgStats(U, gifts, asOf, dataEnd, reviewed, lastDated);
+  const stats = orgStats(U, gifts, Y, dataEnd, reviewed, lastDated);
   // SWEEP-1: the org's fiscal year began on fyStart (orgTime's month, default July).
   // NUMBERS-3: the boundary is shared/numbers/fiscalYear.js's.
   const { cyFrom: fyStart, cyTo: fyEnd } = require("../../shared/numbers/fiscalYear").thisAndLast(asOf, Number(input.org && input.org.fiscalStartMonth) || 7);
-  const ctx = { asOf, dataEnd, thisYear, fyStart, fyEnd, line, coverage, stats, importName, reviewed, outcomes: indexOutcomes(input.outcomes, asOf), linksDismissed: input.linksDismissed || new Set(),
+  const ctx = { asOf, dataEnd, thisYear, years: Y, fyStart, fyEnd, line, coverage, stats, importName, reviewed, outcomes: indexOutcomes(input.outcomes, asOf), linksDismissed: input.linksDismissed || new Set(),
     personById: new Map(people.map(p => [p.id, p])) };   // HONEST-6 item 4: what tells two same-named records apart
   const cards = [];
   // SAFE-7 item 5: no move points at an erased person. Their gifts stay in every unit's money (the books keep them);
@@ -597,17 +600,17 @@ function indexOutcomes(rows, asOf) {
 }
 
 // Facts the brief asks the org to see about itself (the first-look numbers).
-function orgStats(U, gifts, asOf, dataEnd, reviewed, lastDated) {
+function orgStats(U, gifts, years, dataEnd, reviewed, lastDated) {
   const pos = gifts.filter(g => g.amount_cents > 0 && reviewed[g.id] !== "not_gift" && !CHECK.isUnconfirmed(g));   // FIX-70: the one counts rule's half a loaded row can answer
   const givers = U.filter(x => x.count > 0);
   const yearSet = y => new Set(givers.filter(x => x.byYear[y] > 0).map(x => x.key));
   const y0 = +dataEnd.slice(0, 4), y1 = y0 - 1, y2 = y0 - 2;
   const S0 = yearSet(y0), S1 = yearSet(y1), S2 = yearSet(y2);
   const firstIn = y => givers.filter(x => x.first && +x.first.date.slice(0, 4) === y);
-  const ft1 = firstIn(y1);
+  const again = years.again, ft = firstIn(again.first);
   const lybunt = givers.filter(x => S1.has(x.key) && !S0.has(x.key));
   const big = lybunt.filter(x => x.byYear[y1] >= 100000);
-  const decSpan = [`${y1}-12-01`, `${y1}-12-31`];
+  const decSpan = [`${years.december}-12-01`, `${years.december}-12-31`];   // FIX-300: the year-end card's own December
   const dec = givers.filter(x => x.dated.some(g => g.date >= decSpan[0] && g.date <= decSpan[1]));
   const decCents = pos.filter(g => g.date && g.date >= decSpan[0] && g.date <= decSpan[1]).reduce((n, g) => n + g.amount_cents, 0);
   const totals = givers.map(x => x.lifetime).sort((a, b) => b - a);
@@ -623,9 +626,9 @@ function orgStats(U, gifts, asOf, dataEnd, reviewed, lastDated) {
     givers: givers.length,
     byYear: { [y2]: S2.size, [y1]: S1.size, [y0]: S0.size },
     retainedFromPrior: [...S2].filter(k => S1.has(k)).length, retainedYears: [y2, y1],
-    firstTime: { year: y1, count: ft1.length, gaveAgain: ft1.filter(x => S0.has(x.key)).length },
+    firstTime: { year: again.first, count: ft.length, gaveAgain: ft.filter(x => x.byYear[again.next] > 0).length, soFar: again.soFar },
     lybunt: { year: y1, count: lybunt.length, cents: lybunt.reduce((n, x) => n + x.byYear[y1], 0), big: big.length, bigCents: big.reduce((n, x) => n + x.byYear[y1], 0) },
-    december: { year: y1, count: dec.length, cents: decCents },
+    december: { year: years.december, count: dec.length, cents: decCents },
     top10Share: all ? Math.round((top10 / all) * 10000) / 100 : 0,
     once: givers.filter(x => x.count === 1).length,
     pace: { end: paceEnd, lastEnd, thisCents: paceThis, lastCents: paceLast },
@@ -788,7 +791,10 @@ const LIBRARY = [
   // from numbers.vsLastYear so Home, Fundraising and the Board say one number.
   // 2. Year-end givers due
   function yearEnd(U, ctx) {
-    const y1 = ctx.thisYear - 1, from = `${y1}-12-01`, to = `${y1}-12-31`, season = `${ctx.thisYear}-11-01`;
+    if (!ctx.years.yearEnd.open) return null;   // FIX-300: nobody missed a year-end that hasn't come
+    // "yet" once it is year-end, and never as if the gifts on file reached today when they stop before it
+    const yet = ctx.years.yearEnd.begun, ends = ctx.coverage.stale ? ` Your gifts on file end ${longDate(ctx.coverage.lastDated)}, so check before you ask.` : "";
+    const y1 = ctx.years.december, from = `${y1}-12-01`, to = `${y1}-12-31`, season = `${ctx.thisYear}-11-01`;
     const xs = U.filter(x => reachable(x) && x.dated.some(g => g.date >= from && g.date <= to) && !x.dated.some(g => g.date >= season));
     if (!xs.length) return null;
     // SWEEP-1: what they already gave this fiscal year is said, and the ask is
@@ -804,8 +810,8 @@ const LIBRARY = [
       const since = longDate(ctx.fyStart).replace(/, \d{4}$/, "");
       const when = ctx.asOf <= `${ctx.thisYear}-11-15` ? windowWords(ctx.asOf > season ? ctx.asOf : season, `${ctx.thisYear}-11-15`) : windowWords(ctx.asOf, `${ctx.thisYear}-12-15`);
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: dec - fy,
-        what: fy > 0 ? `Gave ${money(dec)} in December ${y1}, and ${money(fy)} since ${since}. Nothing yet this year-end.` : `Gave ${money(dec)} in December ${y1}. Nothing yet this year-end.`,
-        facts: [[`December ${y1}`, money(dec)], ...(fy > 0 ? [[`since ${since}`, money(fy)]] : []), ...(ask ? [["ask", money(ask)]] : [])],
+        what: `Gave ${money(dec)} in December ${y1}${fy > 0 ? `, and ${money(fy)} since ${since}` : ""}.${yet ? " Nothing yet this year-end." : ""}${ends}`,
+        facts: [[`December ${y1}`, money(dec)], ...(ends ? [["gifts on file end", longDate(ctx.coverage.lastDated)]] : []), ...(fy > 0 ? [[`since ${since}`, money(fy)]] : []), ...(ask ? [["ask", money(ask)]] : [])],
         how: { who: whoFor(x, x.rung), channel: dec >= 100000 ? "Call" : "Note", when,
           say: `${hello(x)}, thank you for your gift last December. It mattered. We're planning this year's year-end and hoped we could count on you again.`,
           ask: x.noAsk || !one ? null : fy > 0
@@ -822,7 +828,7 @@ const LIBRARY = [
     for (const it of items) if (dueOf.has(it.lead)) it.taskDue = dueOf.get(it.lead);
     return {
       kind: "year_end", rung: "retain", title: "Year-end givers due",
-      what: c => `${plural(c.items.length, "giver")} gave ${money(c.items.reduce((n, i) => n + i.cents, 0))} in December ${y1} and haven't given this year-end yet.`,
+      what: c => `${plural(c.items.length, "giver")} gave ${money(c.items.reduce((n, i) => n + i.cents, 0))} in December ${y1}${yet ? " and haven't given this year-end yet" : ""}.${ends}`,
       why: `In your own data, ${plural(ctx.stats.december.count, "donor")} gave ${wholeMoney(ctx.stats.december.cents)} in December ${y1}. December givers do best when asked in early November.`,
       cardFacts: [["December givers", String(ctx.stats.december.count)], ["December dollars", money(ctx.stats.december.cents)], ["December dollars, rounded", wholeMoney(ctx.stats.december.cents)], ["year", String(y1)]],
       items, does: [{ action: "call_list", label: "Make a call list" }, { action: "task", label: plan.label, says: plan.sentence }, { action: "group", label: "Make a group" }],
@@ -920,7 +926,7 @@ const LIBRARY = [
     return {
       kind: "second_gift", rung: "second", title: "First gift, no second yet",
       what: c => `${plural(c.items.length, "donor")} made a first gift in the last 12 months, ${MAY_ASK.SECOND_ASK_DAYS} days ago or more, and no second.`,
-      why: ft.count ? `In your own data, ${ft.gaveAgain} of ${ft.count} first-time donors from ${ft.year} gave again. ${thankedAll(xs)}, and their first gift is ${MAY_ASK.SECOND_ASK_DAYS} days old or more, so a second ask is welcome now.`
+      why: ft.count ? `In your own data, ${ft.gaveAgain} of ${ft.count} first-time donors from ${ft.year} ${ft.soFar ? "have given again so far this year" : "gave again the next year"}. ${thankedAll(xs)}, and their first gift is ${MAY_ASK.SECOND_ASK_DAYS} days old or more, so a second ask is welcome now.`
                     : `${thankedAll(xs)}, and their first gift is ${MAY_ASK.SECOND_ASK_DAYS} days old or more, so a second ask is welcome now.`,
       cardFacts: [["gave again", String(ft.gaveAgain)], ["first-time donors", String(ft.count)], ["year", String(ft.year)], ["days", "90"], ["months", "12"]],
       items, does: [{ action: "draft", label: "Draft a note" }, { action: "task", label: "Create tasks" }, { action: "group", label: "Make a group" }],
@@ -994,24 +1000,26 @@ const LIBRARY = [
   },
   // 1. Major donor slipping
   function majorSlipping(U, ctx) {
-    const y0 = ctx.thisYear, y1 = y0 - 1;
+    // FIX-300: the years the status compared (years.js), so the card and the profile never disagree
+    const y = ctx.years.behind, y0 = y.now, y1 = y.last;
     const xs = U.filter(x => reachable(x) && x.rung === "major" && x.status === "slipping" && x.yearBehind && (x.byYear[y1] || 0) >= ctx.line.cents);
     if (!xs.length) return null;
     const items = xs.map(x => {
-      const last = x.byYear[y1] || 0, now = x.byYear[y0] || 0;
+      const last = x.byYear[y1] || 0, { due, now } = x.behind, gap = due - now;
       // NUMBERS-4: the range runs from half the one rule's ask to the ask.
       const one = oneAsk(x), hi = one ? one.cents : naturalCents(last), lo = naturalCents(Math.round(hi * 0.5));
       const decGiver = x.rhythm.kind === "year_end";
-      return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: last - now,
-        what: `${money(last)} in ${y1}, ${money(now)} so far in ${y0}: ${money(last - now)} to match last year.`,
-        facts: [["giving by year", yearsLine(x)], [`${y1}`, money(last)], [`${y0} so far`, money(now)], ["to match last year", money(last - now)]],
-        how: { who: "The director", channel: "Visit", when: decGiver ? windowWords(ctx.asOf <= `${y0}-11-01` ? `${y0}-11-01` : ctx.asOf, `${y0}-11-15`) : windowWords(ctx.asOf, addDays(ctx.asOf, 21)),
+      return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: gap,
+        what: y.early ? (y.current ? `${money(due)} by ${dayOf(y.by)} last year, ${money(now)} so far in ${y0}.` : `${money(due)} by ${dayOf(y.by)}, ${y1}, ${money(now)} by ${dayOf(ctx.dataEnd)}, ${y0}.`)
+          : `${money(due)} in ${y1}, ${money(now)} ${y.current ? "so far " : ""}in ${y0}: ${money(gap)} to match ${y.current ? "last year" : y1}.`,
+        facts: [["giving by year", yearsLine(x)], [y.early ? `by ${longDate(y.by)}` : `${y1}`, money(due)], [y.current ? `${y0} so far` : `by ${longDate(ctx.dataEnd)}`, money(now)], [`to match ${y.early ? "it" : y.current ? "last year" : y1}`, money(gap)]],
+        how: { who: "The director", channel: "Visit", when: decGiver ? windowWords(ctx.asOf <= `${ctx.thisYear}-11-01` ? `${ctx.thisYear}-11-01` : ctx.asOf, `${ctx.thisYear}-11-15`) : windowWords(ctx.asOf, addDays(ctx.asOf, 21)),
           say: `${hello(x)}, your support has carried this work${Object.keys(x.byYear).length > 1 ? " year after year" : ""}. Before we plan next year, I'd like to sit down and hear what matters most to you now.`,
           ask: x.noAsk ? null : { range: [lo, hi], words: `History: ${yearsLine(x)}. A range to talk about: ${money(lo)} to ${money(hi)}.`, rule: `Major shows their history and suggests a range, never a single number: half the suggested ask to the ask. ${ASK.RULE}` } } };
     });
     return {
       kind: "major_slipping", rung: "major", title: "Major donor slipping",
-      what: c => `${plural(c.items.length, "major donor")} ${c.items.length === 1 ? "is" : "are"} far below last year: ${money(c.items.reduce((n, i) => n + i.cents, 0))} to match it.`,
+      what: c => `${plural(c.items.length, "major donor")} ${c.items.length === 1 ? "is" : "are"} far below ${!y.current ? "the year before" : y.early ? "this time last year" : "last year"}: ${money(c.items.reduce((n, i) => n + i.cents, 0))} to match it.`,
       why: `A major donor who slips is the largest single risk on the ladder. ${ctx.line.rule}`,
       cardFacts: [["line", money(ctx.line.cents)], ["line rule", ctx.line.rule]], items,
       does: [{ action: "brief", label: "Build a visit briefing" }, { action: "task", label: "Create a task" }],

@@ -314,15 +314,11 @@ async function legacyCampaignBody(body, donor, orgName, year, { text = false } =
   // FLOWS-14 (W-1116-Fundraising-15X): the person's last GIFT (shared/numbers/lastGift.js), never the newest row ("$-25" was a refund).
   const giftRows    = [await require("../donors/lastGiftWords").lastGiftRow(query, donor.org_id, donor.id)].filter(Boolean);
   const giftAmount  = giftRows[0] ? `$${Number(giftRows[0].amount).toLocaleString()}` : "";   // TRUST-1: no gift, no gift sentence (shared/giftSentence.js)
-  return (await GREET_READY).greetMerge((await import("../../shared/giftSentence.js")).withoutMissingGift(body || "", { hasGift: !!giftRows[0], hasTotal: Number(donor.total_giving) > 0 }), e(GREET.greetingName(donor)))
-    .replace(/{{first_name}}/g,   firstName)
-    .replace(/{{last_name}}/g,    lastName)
-    .replace(/{{donor_name}}/g,   e(donor.name))
-    .replace(/{{org_name}}/g,     e(displayNameCase(orgName)))
-    .replace(/{{gift_amount}}/g,  giftAmount)
-    .replace(/{{last_gift_amount}}/g, giftAmount)   // FLOWS-18: the starters' field (the block engine's name), the same gift
-    .replace(/{{total_giving}}/g, totalGiving)
-    .replace(/{{year}}/g,         year);
+  const words = (await import("../../shared/giftSentence.js")).withoutMissingGift(body || "", { hasGift: !!giftRows[0], hasTotal: Number(donor.total_giving) > 0 });
+  // FIX-277: what is filled, the greeting included, is what the check before a send fills.
+  const values = { first_name: firstName, last_name: lastName, donor_name: e(donor.name), org_name: e(displayNameCase(orgName)),
+    gift_amount: giftAmount, last_gift_amount: giftAmount, total_giving: totalGiving, year };   // FLOWS-18: last_gift_amount is the starters' name for the same gift
+  return (await emailCompose.plainFiller(e(GREET.greetingName(donor)), f => values[f]))(words);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 439
@@ -747,7 +743,8 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
       <table style="border-collapse:collapse">${head ? `<tr>${head}</tr>` : ""}${body}</table>
       ${out.totals.count > 20 ? `<p style="font-size:12px;color:#5a554f">and ${out.totals.count - 20} more.</p>` : ""}
       <p><a href="${link}">Open the report in Steward</a></p></div>`;
-    const ok = await sendGiftAlertEmail(org, owner.email, `${r.name}: your weekly report`, html);
+    const told = {}, ok = await sendGiftAlertEmail(org, owner.email, `${r.name}: your weekly report`, html, told);
+    if (told.unsure) { skipped++; continue; }   // FIX-190: it may have gone, so this week stays taken and nothing says it went
     if (!ok) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     await run("UPDATE saved_reports SET last_sent_at=NOW() WHERE id=?", [r.id]);
     sent++;

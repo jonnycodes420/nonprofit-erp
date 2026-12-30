@@ -28,5 +28,6 @@ follow to the new one. pricing2 §9 runs all of it against a server with its set
 Not changed, for FIX-293: a close link for an organization that already exists still carries no setup fee.
 Charging it safely means telling somebody new from a customer who came before the fee existed.
 
-Not changed: the Customer Agreement says a move up a band needs the owner's agreement and 30 days' notice;
-PRICING-2's code moves it at the renewal after an in-app notice. That difference is older than this build.
+Joined with FIX-293 part 1 (a price moves only with the owner's yes, and never on a signed order): the mover
+now asks both questions, whether there is a yes and whether the band is on sale. r500 and r2500 stay soft
+plans, so an organization on one is never refused for its size.

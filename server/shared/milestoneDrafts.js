@@ -11,9 +11,10 @@ const SEND_GATE = require("../mail/sendGate");   // SEND-GATE-1: a staff click i
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 const FIGURE_CHECK = require("../drafts/figureCheck");   // TRUTH-2
 const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
-const DRAFT_RENDERER = require("../drafts/render");   // TRUTH-3: every send re-renders
+const DRAFT_RENDERER = require("../core/draftText");   // TRUTH-3: every send re-renders
 const HELD = require("./heldGiftAsk");   // FIX-169: who this is written to, now
 const DRAFT_ASKS = require("./draftAsks");   // FIX-159: Steward's own draft that asks, for somebody marked do not ask
+const WNS = require("../core/whyNotSent");   // FIX-190: "it may have gone" in the words every send uses
 
 function mount(ctx) {
 const {
@@ -28,13 +29,9 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   // FIX-169: the person first. In the Trash, or nobody found: refused, and the draft stays as it is. Merged since: the kept person.
   const who = await HELD.heldWho(query, req.user.orgId, stored.donor_id);
   if (!who.person) return { status: 409, error: who.sentence, code: who.reason };
-  // TRUTH-3: what is sent is the draft rendered now: its figure keys filled
-  // from the person's figures today, and a total stored as a number (a draft
-  // from before this build) read as the true total. Words she typed (a
-  // task's email, a video thank-you) only have their keys filled.
-  const steward = !stored.source || String(stored.source).startsWith("workflow:");
-  const draft = steward ? await DRAFT_RENDERER.renderDraft(req.user.orgId, stored)
-    : { ...stored, ...(await DRAFT_RENDERER.fillOnly(req.user.orgId, stored)) };
+  // TRUTH-3, FIX-279: what is sent is the draft as the list shows it now, whoever wrote it (core/draftText.js), for the person it
+  // goes to: their gifts moved with them if they were merged since.
+  const [draft] = await DRAFT_RENDERER.readDrafts(req.user.orgId, [{ ...stored, donor_id: who.person.id }]);
   const [one] = await query(`SELECT ${ONE.LISTED("md", "milestone_drafts")} AS listed FROM milestone_drafts md WHERE md.id = ? AND md.org_id = ?`, [draft.id, req.user.orgId]);
   const nothing = ONE.refusalOf(draft, one && one.listed);   // FIX-70: "$0", "0 hours", or an older letter at another number
   if (nothing) return { status: 409, error: nothing, code: "stale_figure" };
@@ -82,16 +79,17 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
         ...(await donorSendOpts(req.user.orgId, donor.email, "sequence")),
         to: donor.email, subject: draft.subject, html: bodyHtml, _stewardConfirm: confirm, _stewardDonorId: donor.id,
       });
-      if (sendErr) return { status: 502, error: `Send failed: ${sendErr.message}` };
+      if (sendErr) return { status: 502, error: WNS.mayHaveGone(sendErr) ? WNS.notSentSentence("The email", { error: sendErr }) : `Send failed: ${sendErr.message}` };   // FIX-190
     } catch (e) {
       return { status: 502, error: `Send failed: ${e.message}` };
     }
   }
 
   const by = actor(req);
+  // FIX-279: a sent draft keeps the words that went, so "Emails sent" never fills them again.
   await run(
-    "UPDATE milestone_drafts SET status='sent', sent_at=NOW(), reviewed_by=?, reviewed_by_name=COALESCE(reviewed_by_name, ?) WHERE id=?",
-    [req.user.userId, by.name, draft.id]
+    "UPDATE milestone_drafts SET status='sent', sent_at=NOW(), subject=?, body=?, reviewed_by=?, reviewed_by_name=COALESCE(reviewed_by_name, ?) WHERE id=?",
+    [draft.subject, draft.body, req.user.userId, by.name, draft.id]
   );
   const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
   const intId = newId("i");

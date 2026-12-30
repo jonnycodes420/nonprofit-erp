@@ -306,18 +306,22 @@ async function apart() {
     ok(`nor does the card wait for it`, !/can't be read/.test(words(await l.card())), words(await l.card()));
   }
 
-  // A merge's copy, after an erasure of either record cleared what the merge kept.
-  for (const side of ["kept", "merged"]) {
+  // A merge's copy, after an erasure cleared what the merge kept. The merged record goes with the kept one, never by itself
+  // (FIX-241); and with whoever that one was merged into since.
+  for (const side of ["kept", "last"]) {
     const o = await fresh("zeffy", `outerase${side}`, { from: 22 });
     o.S.list.push(o.pay("g", "Bo Harlan", 50000, back(20)), o.pay("p", "Cy Marlowe", 1000, back(21), "pending"));
     await o.check(20); await o.check(16);
     const [g] = await o.gifts("g"), [d] = await q("SELECT donor_id FROM gifts WHERE id=$1", [g.id]);
     await ways.merge.out(o, g);
-    const id = side === "kept" ? `dk_${o.org}` : d.donor_id, er = await api("POST", `/donors/${id}/erase`, o.tok, { confirm: "ERASE" });
+    const alone = (await api("POST", `/donors/${d.donor_id}/erase`, o.tok, { confirm: "ERASE" })).status;
+    let id = `dk_${o.org}`;
+    if (side === "last") { const top = (await api("POST", "/donors", o.tok, { name: "Bo Harlan Senior" })).body.id; await api("POST", "/data-health/merge", o.tok, { keptId: top, mergedId: id }); id = top; }
+    const er = await api("POST", `/donors/${id}/erase`, o.tok, { confirm: "ERASE" });
     const cleared = (await q("SELECT gift_undo FROM donor_merges WHERE id=$1", [o.mergeId]))[0].gift_undo === null;
     await o.check(0);
     const asked = await q("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [o.org]);
-    ok(`a copy taken off in a merge stays out, and isn't asked about, after the ${side} record is erased`, er.status === 200 && cleared && !(await o.gifts("g")).length && !asked.length, { status: er.status, cleared, asked: asked.length, gifts: await o.gifts("g") });
+    ok(`a copy taken off in a merge stays out, and isn't asked about, after the ${side} record is erased`, alone === 409 && er.status === 200 && cleared && !(await o.gifts("g")).length && !asked.length, { alone, status: er.status, cleared, asked: asked.length, gifts: await o.gifts("g") });
   }
 
   // An old failed payment of somebody who has paid since.

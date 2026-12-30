@@ -18,6 +18,8 @@ const mailPolicy = require("../mail/mailPolicy");
 const { newId } = require("../shared/newId");
 const DRAFT_KEYS = require("../../shared/numbers/draftRender");   // TRUTH-3: a draft stores figure keys, never numbers
 
+const UNFILLED = require("../../shared/numbers/unfilled");   // FIX-277
+
 const DRAFT_ACTOR = { id: "system:sequence", name: "Steward (email is off, so this waits for you)" };
 
 // The master, as the sweeps and the page read it. `org` may be passed when the
@@ -35,10 +37,10 @@ async function master(orgId, org = undefined) {
 async function sequenceStepDraft({ orgId, enrollmentId, donorId, stepOrder, subject, body }) {
   const key = `sequence-step:${enrollmentId}:${stepOrder}`;
   const r = await run(
-    `INSERT INTO milestone_drafts (id,org_id,donor_id,sequence_enrollment_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','sequence',?::text,?::text
+    `INSERT INTO milestone_drafts (id,org_id,donor_id,sequence_enrollment_id,milestone_key,subject,body,status,source,words_rule,created_by,created_by_name)
+     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','sequence',?::int,?::text,?::text
       WHERE NOT EXISTS (SELECT 1 FROM milestone_drafts WHERE org_id=?::text AND milestone_key=?::text)`,
-    [newId("md"), orgId, donorId, enrollmentId, key, DRAFT_KEYS.templatize(subject || ""), DRAFT_KEYS.templatize(body || ""), DRAFT_ACTOR.id, DRAFT_ACTOR.name, orgId, key]);
+    [newId("md"), orgId, donorId, enrollmentId, key, subject || "", body || "", DRAFT_KEYS.WORDS_RULE, DRAFT_ACTOR.id, DRAFT_ACTOR.name, orgId, key]);
   return !!(r && r.changes);
 }
 
@@ -58,6 +60,12 @@ function sequenceActivationProblem(seq, steps) {
   if (!list.length) return { error: "no_steps", sentence: "This sequence can't be turned on: it has no steps yet. Write its first email first." };
   const empty = list.findIndex(s => isBlank(s.body));
   if (empty >= 0) return { error: "empty_step", sentence: `This sequence can't be turned on: step ${empty + 1} has no words yet. Write it, then turn it on.` };
+  // FIX-277: "Dear {first name}," would go out as typed. The steps are read with their subjects.
+  for (const [i, s] of list.entries()) {
+    const left = [...new Set([s.subject, s.body].flatMap(w => UNFILLED.unfilledAfter(w)))];
+    if (left.length) return { error: "unfilled_field", sentence: `Step ${i + 1} has ${left.join(", ")} in it, which would reach people as ${left.length === 1 ? "it is" : "they are"} written. Choose ${left.length === 1 ? "the field" : "the fields"} from the list instead, then turn it on.`,
+      whileOn: `Step ${i + 1} is going out with ${left.join(", ")} in it, as ${left.length === 1 ? "it is" : "they are"} written. Pause this sequence, choose ${left.length === 1 ? "the field" : "the fields"} from the list instead, then turn it on again.` };
+  }
   return null;
 }
 

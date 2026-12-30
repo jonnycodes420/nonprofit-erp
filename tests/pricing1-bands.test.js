@@ -8,7 +8,7 @@
 //
 // PRICING-2 re-read it: the prices, the count and the band move are PRICING-2's (shared/pricing.js,
 // shared/numbers/records.js; the edges and the 24-month window are tests/pricing2.test.js). What
-// stays here is the close link's money and the move at renewal.
+// stays here is the close link's money and what may move a price.
 //
 // WHAT WOULD MAKE THIS FAIL (each planted and watched go red before the green
 // was trusted):
@@ -16,7 +16,8 @@
 //   · a close link selling a band at a price shared/pricing.js does not hold → §2
 //   · the setup fee missing from Checkout, or on it twice          → §3
 //   · the first invoice (it carries the setup fee) ending the trial → §3
-//   · a band change that moves the price before the renewal (mid-cycle) → §4
+//   · the daily job moving a price, or a move with no yes or on a signed order (FIX-293) → §4
+//   · an org over its plan's size refused a new person, or a note that outlives a start (FIX-293) → §4
 //   · a custom-price org measured or moved                         → §5
 //
 //   §1  the count is people with at least one gift
@@ -24,13 +25,16 @@
 //   §3  the close link charges the setup fee once and the monthly starts on the first charge date
 //       (ONBOARD-4: public signup is closed, so §2 and §3 go through Jonathan's close link, the
 //       one way in, which builds the same Checkout from the same plans)
-//   §4  crossing a band raises an in-app notice dated the renewal; the price moves at the renewal, unprorated
+//   §4  FIX-293: records outside the band are counted; no price moves, up or down, without the owner's yes; a signed order's never
 //   §5  a custom-price org is never moved
 //
 // Run on the scratch stack: BASE, DATABASE_URL, and the shard server env in
 // tests/shard.sh (the twelve STRIPE_PRICE_R* test ids, the billing mock seam).
 
 const http = require("http");
+const path = require("path");
+const { execFile } = require("child_process");
+const { promisify } = require("util");
 const bcrypt = require("bcryptjs");
 const stripe = require("stripe")("sk_test_dummy");
 const { BASE, ok, summary, login, api, q, closeDb, BILLING_MOCK_PORT } = require("./helpers");
@@ -101,8 +105,21 @@ async function fireBilling(id, type, object) {
   return r.status;
 }
 
+// processRecordBands as routes/jobs.js registers it, run twice, in a server of its own on this database and this Stripe
+// stand-in. It is a web process, so no queued job runs here. perBoot is what makes a start run it (jobQueue.js startLocal).
+async function dailyJob() {
+  const code = `(async () => { const Q = require("./server/jobs/jobQueue"), define = Q.define; let job; Q.define = (n, o) => { if (n === "processRecordBands") job = o; return define(n, o); };
+    require("./server"); await require("./server/boot/share").ctx.DB_READY; const out = []; for (let i = 0; i < 2; i++) out.push(await job.run()); out.push(job.perBoot === true);
+    process.stdout.write("\\nJOB:" + JSON.stringify(out) + "\\n", () => process.exit(0)); })().catch(e => { console.error(e); process.exit(1); })`;
+  const env = { ...process.env, PORT: process.env.MATRIX_PORT || "5698", DISABLE_BACKGROUND_TICKS: "0", STEWARD_PROCESS: "web", TEST_MODE: "1", JWT_SECRET: "local-test-secret",
+    RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "http://localhost:1", STRIPE_SECRET_KEY: "sk_test_dummy", STRIPE_BILLING_SECRET_KEY: "sk_test_dummy", STRIPE_BILLING_API_BASE: `http://localhost:${BILLING_MOCK_PORT}` };
+  for (const b of PRICING.TIERS) for (const [k, v] of [[b.envMonthly, "m"], [b.envYearly, "y"], [b.envSetup, "s"]]) env[k] = `price_test_${b.id}${v}`;
+  const { stdout } = await promisify(execFile)(process.execPath, ["-e", code], { cwd: path.join(__dirname, ".."), env, timeout: 120000, maxBuffer: 1 << 26 });
+  return JSON.parse(stdout.split("\nJOB:")[1].split("\n")[0]);
+}
+
 async function wipeOrg(o) {
-  for (const t of ["interactions", "gifts", "donors", "users", "org_record_months", "platform_payments"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
+  for (const t of ["interactions", "gifts", "donors", "invites", "users", "org_record_months", "platform_payments", "start_links", "org_price_terms"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [o]).catch(() => {});
 }
 async function reset() {
@@ -237,31 +254,71 @@ const orgRow = async id => (await q(`SELECT plan, subscription_status, trial_end
   ok("a second completion is still one org and one setup fee, paid at the same moment",
     orgs[0].n === 1 && after.setup_fee_cents === 7500 && new Date(after.setup_fee_paid_at).getTime() === new Date(paidAt).getTime(), after);
 
-  console.log("\n— §4 · crossing a band: an in-app notice dated the renewal, and the price moves at the renewal —");
+  console.log("\n— §4 · FIX-293: records outside the band are counted, and no price moves, up or down, without the owner's yes —");
   await addGivers(ORG, "dp_", 499);    // 2 + 499 = 501, one over the first band
-  const upd0 = updates.length;
+  const upd0 = updates.length, planWas = (await orgRow(ORG)).plan;
   const renewAt = new Date((await q(`SELECT current_period_end FROM orgs WHERE id=$1`, [ORG]))[0].current_period_end).getTime();
-  r = await api("GET", "/billing/donor-band?recount=1", admin);
-  let row = await orgRow(ORG);
-  ok("501 records: the notice is raised for the next band, dated the next renewal", r.body.count === 501 && r.body.noted === true
-    && row.tier_notice_band === "b1000" && Math.abs(new Date(row.tier_notice_effective_at).getTime() - renewAt) < 1000, { body: r.body, row });
-  ok("…and the price has not moved", row.plan === "b500_monthly" && updates.length === upd0, { plan: row.plan, updates: updates.length - upd0 });
-  r = await api("POST", "/billing/band/apply-now", admin, { at: new Date(renewAt - 3 * DAY).toISOString() });
-  row = await orgRow(ORG);
-  ok("three days before the renewal, nothing moves (never mid-cycle)", r.status === 200 && r.body.moved.length === 0
-    && row.plan === "b500_monthly" && updates.length === upd0, { body: r.body, plan: row.plan });
-  const st2 = await api("GET", "/billing/status", admin);
-  ok("Billing shows the notice, the next band's price and the renewal date", st2.body.notice && st2.body.notice.band === "b1000"
-    && st2.body.notice.monthlyUsd === PRICING.tierById("b1000").monthlyUsd && !!st2.body.notice.effectiveAt, st2.body.notice);
-  r = await api("POST", "/billing/band/agree", admin);
-  ok("there is nothing to agree to: the old yes route says so and changes nothing", r.status === 410 && (await orgRow(ORG)).plan === "b500_monthly", r.body);
+  const lastDay = { at: new Date(renewAt - 12 * 60 * 60 * 1000).toISOString() };
   SUB = { id: "sub_p1_bands", status: "active", items: { data: [{ id: "si_bands", price: { id: "price_test_b500m", recurring: { interval: "month" } } }] } };
-  r = await api("POST", "/billing/band/apply-now", admin, { at: new Date(renewAt - 12 * 60 * 60 * 1000).toISOString() });
-  row = await orgRow(ORG);
+  r = await api("GET", "/billing/donor-band?recount=1", admin);
+  const month = await q(`SELECT record_count, over FROM org_record_months WHERE org_id=$1`, [ORG]);
+  let row = await orgRow(ORG);
+  ok("501 records: the month is counted as over the band", r.body.count === 501 && month.some(m => m.record_count === 501 && m.over === true), { body: r.body, month });
+  ok("…and no notice says the price will change on its own", !row.tier_notice_band && !(await api("GET", "/billing/status", admin)).body.notice, row);
+  r = await api("POST", "/billing/band/apply-now", admin, lastDay);
+  ok("the day before the renewal, nothing moves", r.body.moved.length === 0 && (await orgRow(ORG)).plan === planWas && updates.length === upd0, r.body);
+  const to = PRICING.tierForRecordCount(501).id;
+  await q(`UPDATE orgs SET tier_notice_band=$2, tier_notice_at=NOW(), tier_notice_effective_at=$3 WHERE id=$1`, [ORG, to, new Date(renewAt).toISOString()]);
+  r = await api("POST", "/billing/band/apply-now", admin, lastDay);
+  ok("a notice left from the old rule, with no yes, moves nothing", r.body.moved.length === 0 && (await orgRow(ORG)).plan === planWas && updates.length === upd0, r.body);
+  // The job a start runs, in a server of its own: the old rule's notice is due, and one org has a yes on file too.
+  const job = async () => { const before = updates.length, out = await dailyJob(); return { out, sent: updates.length - before, row: await orgRow(ORG) }; };
+  const [{ now: jobAt }] = await q(`SELECT clock_timestamp() AS now`), j1 = await job();
+  ok("the daily job, twice, with that notice due: nothing is sent to Stripe, and the notice is taken down once", j1.sent === 0 && j1.row.plan === planWas
+    && !j1.row.tier_notice_band && j1.out[0].orgs.includes(ORG) && !j1.out[1].orgs.includes(ORG), j1);
+  const [trail] = await q(`SELECT COUNT(*)::int AS n, MIN(summary) AS words FROM fin_audit_log WHERE org_id=$1 AND entity_id='processRecordBands' AND created_at >= $2`, [ORG, jobAt]);   // audit rows outlive a reset
+  ok("…and each start of the server runs it, so an old notice doesn't wait for the daily time kept from the build before", j1.out[2] === true, j1.out);
+  ok("…with one line in the audit log that says the price has not changed", trail.n === 1 && /Your price has not changed/.test(trail.words), trail);
+  await q(`UPDATE orgs SET tier_notice_band=$2, tier_notice_at=NOW(), tier_notice_effective_at=NOW(), tier_notice_agreed_at=NOW() WHERE id=$1`, [ORG, to]);
+  await q(`UPDATE orgs SET org_kind='fixture' WHERE id=$1`, [ORG]);   // staging's walk organization is one
+  const j2 = await job();
+  ok("…nor with a yes on file: the job changes no price, and a test organization's notice comes down too", j2.sent === 0 && j2.row.plan === planWas && !j2.row.tier_notice_band && !j2.row.tier_notice_agreed_at, j2);
+  await q(`UPDATE orgs SET org_kind=NULL WHERE id=$1`, [ORG]);
+  // Over the plan's size (505 people on file, first charge paid), and the plan no longer moves up by itself: every door still opens.
+  const doors = async n => [await api("POST", "/donors", admin, { name: `Door Person ${n}` }), await api("POST", "/donors/import", admin, { donors: [{ name: `Door Import ${n}` }] }),
+    await api("POST", "/donors/import-combined", admin, { donors: [{ name: `Door Sheet ${n}` }], gifts: [] })].map(x => [x.status, x.body && x.body.error]);
+  const d1 = await doors("one");
+  ok("an organization over its plan's size, its first charge paid, still adds and imports people", d1.every(([s]) => s < 300), d1);
+  await q(`UPDATE orgs SET plan='seed' WHERE id=$1`, [ORG]);
+  const many = await api("POST", "/donors/import", admin, { donors: Array.from({ length: 600 }, (_, i) => ({ name: `Too Many ${i}` })) });
+  ok("…while the old Seed plan keeps its limit of 1,000", many.status === 403 && many.body.error === "record_limit" && many.body.limit === 1000, many.body);
+  // Seats keep their own number: the free portal plan has three (its two here and one more), and a fourth is refused.
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_p1_third',$1,'p1-third@t.local',$2,'Third','staff')`, [ORG, hash]);
+  await q(`UPDATE orgs SET plan='portal' WHERE id=$1`, [ORG]);
+  const seat = await api("POST", "/auth/invite", admin, { email: "p1-fourth@t.local", role: "staff" });
+  ok("…and the portal plan's three seats still hold", seat.status === 403 && seat.body.error === "seat_limit" && seat.body.limit === 3, seat);
+  await q(`UPDATE orgs SET plan=$2 WHERE id=$1`, [ORG, planWas]);
+  await q(`UPDATE orgs SET tier_notice_band=$2, tier_notice_at=NOW(), tier_notice_effective_at=$3 WHERE id=$1`, [ORG, to, new Date(renewAt).toISOString()]);
+  // The planted yes shows the rule is the yes and the order, not a mover that never runs.
+  await q(`INSERT INTO start_links (id, org_id, token_hash, contact_name, contact_email, price_cents, price_basis, charge_mode, status, order_json, signed_at, expires_at, created_by, created_by_name)
+           VALUES ('sl_p1_order',$1,'p1-order-hash','Ada Vale','ada@p1-bands.example',14900,'custom','delayed','completed','{"interval":"month"}',NOW(),NOW(),'system:test','test')`, [ORG]);
+  await q(`UPDATE orgs SET tier_notice_agreed_at=NOW() WHERE id=$1`, [ORG]);
+  r = await api("GET", "/billing/donor-band?recount=1", admin);
+  const mv = await api("POST", "/billing/band/apply-now", admin, lastDay);
+  ok("a signed order is never measured, and never moved, even with a yes on file", r.body.checked === false && r.body.reason === "order"
+    && mv.body.moved.length === 0 && (await orgRow(ORG)).plan === planWas && updates.length === upd0, { counted: r.body, moved: mv.body });
+  const d2 = await doors("two");
+  ok("…and it still adds and imports people over the size it was sold", d2.every(([s]) => s < 300), d2);
+  // A negotiated rate beside the order, set on /ops: the same doors, and an old notice still comes down.
+  const rate = await api("POST", `/ops/pricing/${ORG}/terms`, sup, { kind: "rate", monthlyUsd: 149, reason: "The price on their order" });
+  const d3 = await doors("three"), file = await api("POST", "/donors/import", admin, { donors: Array.from({ length: 120 }, (_, i) => ({ name: `Rate List ${i}` })) }), j3 = await job();
+  ok("…with a negotiated rate too: people and a list of 120 come in, and the old notice comes down", rate.status === 201 && d3.every(([s]) => s < 300) && file.status < 300 && j3.sent === 0 && !j3.row.tier_notice_band, { rate: rate.status, d3, file: file.status, row: j3.row });
+  await q(`DELETE FROM org_price_terms WHERE org_id=$1`, [ORG]);
+  await q(`UPDATE orgs SET tier_notice_band=$2, tier_notice_at=NOW(), tier_notice_effective_at=$3, tier_notice_agreed_at=NOW() WHERE id=$1`, [ORG, to, new Date(renewAt).toISOString()]);
+  await q(`DELETE FROM start_links WHERE id='sl_p1_order'`);
+  r = await api("POST", "/billing/band/apply-now", admin, lastDay);
   const up = updates[updates.length - 1];
-  ok("the day of the renewal, the subscription moves to the next band's price, unprorated, so the renewal invoice is the first at it",
-    r.body.moved.length === 1 && row.plan === "b1000_monthly" && !row.tier_notice_band && up && up.form.get("items[0][price]") === "price_test_b1000m"
-    && up.form.get("proration_behavior") === "none", { body: r.body, plan: row.plan, sent: up && Object.fromEntries(up.form) });
+  ok("the same organization with a yes and no order does move, unprorated", r.body.moved.length === 1 && updates.length === upd0 + 1 && up.form.get("proration_behavior") === "none", r.body);
 
   console.log("\n— §5 · a custom-price org is never moved —");
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,stripe_subscription_id,custom_price_cents,custom_price_ends_on)

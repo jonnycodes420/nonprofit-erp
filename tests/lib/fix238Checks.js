@@ -121,9 +121,15 @@ async function letterBox({ page, APP, tok, EV }) {
   ok("FIX-238 a preview that arrives after she changed the box is not shown", await page.locator(T("ack-preview-list")).count() === 0);
   await page.unroute(/\/acknowledgments\/letters\/preview/);
 
-  // Deleted by somebody else while the page is open.
+  // Deleted by somebody else while the page is open, and she presses before the page has heard. It listens, so on a slow machine it
+  // can hear first and turn Print off by itself (the other tab, below, covers that): its re-read of the list is held until she has pressed.
+  let hear = null; const unheard = new Promise(r => { hear = r; });
+  await page.route(/\/acknowledgments\/templates$/, async r => { await unheard; await r.continue().catch(() => {}); });
   await api("DELETE", `/acknowledgments/templates/${tax}`, tok);
-  await page.click(T("ack-print")); await page.waitForTimeout(900);
+  await page.click(T("ack-print"), { timeout: 10000 });
+  await page.getByText("That letter was deleted. Choose another.").first().waitFor({ timeout: 10000 }).catch(() => {});
+  hear(); await page.waitForTimeout(900);
+  await page.unroute(/\/acknowledgments\/templates$/);
   const off = [await page.locator(T("ack-print")).isDisabled(), await page.locator(T("ack-preview")).isDisabled(), await page.locator(T("ack-labels")).isDisabled()];
   ok("FIX-238 a letter deleted meanwhile: it says so, nothing prints until she chooses, and labels still work", /That letter was deleted\. Choose another\./.test(await text(T("ack-view"))) && off.join() === "true,true,false" && (await shown("ack-template")) === "Choose a letter", { off, box: await shown("ack-template") });
 

@@ -22,6 +22,9 @@ const PACE_MS = () => Math.max(0, Number(process.env.YEAR_END_SEND_PACE_MS ?? 15
 const MAX = 20000;
 const STALE = "This statement is out of date. Make it again, then send it.";
 const GONE = "Steward stopped while this one was being sent, so it may have gone. Ask them, or email it from their profile.";
+// FIX-190: the email service was asked and never confirmed it. The claim stays, marked, so no plan sends it again.
+const UNSURE = "The email service didn't confirm it, so it may have gone. Ask them, or email it from their profile.";
+const MARK = "unsure:", unsureClaim = c => String(c || "").startsWith(MARK), planOf = c => String(c || "").replace(MARK, "");
 
 // Why an address can't be mailed, in her words. Anything not listed says the plain thing.
 const WHY = {
@@ -70,7 +73,12 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     if (!decision.send) return { ok: false, why: whyOf(decision.reason, d.email) };
     const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId: org.id, to: d.email, what, by });
     trying();
-    const ok = await sendReceiptEmail(org, d, snap(r), Buffer.from(r.pdf_data, "base64"), fileOf(r), { _stewardConfirm: confirm });
+    const told = {};
+    const ok = await sendReceiptEmail(org, d, snap(r), Buffer.from(r.pdf_data, "base64"), fileOf(r), { _stewardConfirm: confirm }, told);
+    if (told.unsure) {
+      await run("UPDATE receipts SET send_claim = ? || COALESCE(send_claim, 'by_hand') WHERE id = ? AND org_id = ? AND sent_at IS NULL AND COALESCE(send_claim, '') NOT LIKE ?", [MARK, r.id, org.id, MARK + "%"]);
+      return { ok: false, unsure: true, to: d.email, why: UNSURE };
+    }
     if (!ok) return { ok: false, why: "The mail service did not take it. Nothing went; try it again." };
     await run("UPDATE receipts SET sent_to = ?, sent_at = NOW() WHERE id = ? AND org_id = ?", [d.email, r.id, org.id]);
     return { ok: true, to: d.email };
@@ -113,7 +121,9 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     const went = r.sent_at ? `It was emailed to ${r.sent_to || "them"} on ${day(on(r.sent_at))}.` : r.mailed_at ? `It was marked as mailed on ${day(on(r.mailed_at))}.` : null;
     if (j.nothingLeft && went) return [...j.why, went, "Tell them not to use it."].join(" ");
     if (j.nothingLeft && earlier) return [...j.why, stillHave(earlier, on)].join(" ");
-    const why = j.why || [j.hand ? "They're marked deceased now, so a run leaves them out. If the family asks for one, make it from their profile." : "Their gifts are on another statement now: their household's, or their own."];
+    const why = j.why || [j.unspelled ? (r.type === "household_year_end" ? "Somebody on it has a name or address with letters Steward can't print yet, so a run leaves it as it is. If it spells one wrong, make the household's again from a member's profile, then send that one."
+      : "Their name or address has letters Steward can't print yet, so a run leaves them out. Make theirs again from their profile, then send that one: it prints their email address in place of a name it can't print, and leaves off such an address.")
+      : j.hand ? "They're marked deceased now, so a run leaves them out. If the family asks for one, make it from their profile." : "Their gifts are on another statement now: their household's, or their own."];
     return [...why, went, j.whole || (j.right && j.hand) ? null : went ? "Make the statements again to get a corrected one." : "Make the statements again, then send."].filter(Boolean).join(" ");
   }
 
@@ -141,7 +151,7 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
         : w.r.sent_at ? `Already emailed to ${w.r.sent_to || "them"} on ${day(on(w.r.sent_at))}.`
         : w.bad ? w.bad
         : w.held ? `It has a gift dated ${day(w.held)}, so it can go out from that day.`
-        : w.r.send_claim ? GONE
+        : w.r.send_claim ? (unsureClaim(w.r.send_claim) ? UNSURE : GONE)
         : !w.r.has_pdf ? "Its PDF is no longer on file."
         : !w.to ? (w.mailable ? WHY.no_email : "No email and no postal address on file. Print theirs and hand it over, or add one.")
         : !(d && d.send) ? whyOf(d && d.reason, w.to.email) : null;
@@ -213,15 +223,15 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     await CONFIRM_SCOPE.under(planId, async () => {
       for (let i = 0; i < refs.length; i++) {
         const [was] = await query("SELECT id, sent_at, send_claim FROM receipts WHERE id = ? AND org_id = ?", [refs[i], orgId]);
-        if (was && was.send_claim === planId) { if (was.sent_at) sent++; else notSent.push({ receiptId: refs[i], why: GONE }); continue; }
+        if (was && planOf(was.send_claim) === planId) { if (was.sent_at) sent++; else notSent.push({ receiptId: refs[i], why: unsureClaim(was.send_claim) ? UNSURE : GONE }); continue; }
         const not = await refusal(await orgOf(orgId));
         const [r] = await query("UPDATE receipts SET send_claim = ? WHERE id = ? AND org_id = ? AND voided_at IS NULL AND sent_at IS NULL AND send_claim IS NULL RETURNING *", [planId, refs[i], orgId]);
-        if (!r) { notSent.push({ receiptId: refs[i], why: was && was.sent_at ? "It was already emailed." : "A newer statement took its place." }); continue; }
+        if (!r) { notSent.push({ receiptId: refs[i], why: was && was.sent_at ? "It was already emailed." : was && unsureClaim(was.send_claim) ? UNSURE : "A newer statement took its place." }); continue; }
         let out, handed = false;   // handed to the mailer: from here an error can't be read as "it didn't go"
         try {
           const d = await recipientOf(r), no = (not && not.body.sentence) || await stopped(org, r, d);
           out = no ? { ok: false, why: no } : await deliver(org, r, d, by, `Year-end statement for ${r.tax_year}`, () => { handed = true; });
-          if (!out.ok) handed = false;
+          if (!out.ok) handed = !!out.unsure;
         } catch (e) {
           console.error(`[year-end] ${planId} ${r.id}:`, e.message);
           out = { ok: false, why: handed ? GONE : "Steward stopped on an error of its own while making it, before the email service had it. Nothing went; try it again." };

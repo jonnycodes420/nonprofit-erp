@@ -24,7 +24,7 @@ function receiptFacts(imp, verify, tz) {
   const gifts = imp.giftLine ? imp.giftLine.rows : imp.giftsCreated;
   const given = imp.dollarsGiven != null ? imp.dollarsGiven : imp.dollarsCreated;
   const lines = [
-    { key: "rowsIn", label: people ? "Rows of people in the file" : "Rows in the file", value: count(people ? (imp.peopleRowsIn != null ? imp.peopleRowsIn : imp.donorsCreated + (imp.peopleMatched || 0)) : imp.rowsIn),
+    { key: "rowsIn", label: people && imp.shape !== "history" ? "Rows of people in the file" : "Rows in the file", value: count(people ? (imp.peopleRowsIn != null ? imp.peopleRowsIn : imp.donorsCreated + (imp.peopleMatched || 0)) : imp.rowsIn),
       sentence: "Every row the file held, counted once when it was read." },
     { key: "peopleAdded", label: "People added", value: count(imp.donorsCreated), sentence: "New records this file made." },
     { key: "peopleMatched", label: "People already here", value: count(imp.peopleHere != null ? imp.peopleHere : imp.peopleMatched != null ? imp.peopleMatched : imp.donorsMerged),
@@ -66,7 +66,7 @@ function receiptFacts(imp, verify, tz) {
 }
 
 async function renderReceiptPdf(f, org) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 50, size: "LETTER" });
   return new Promise((resolve, reject) => {
     const chunks = [];

@@ -28,6 +28,11 @@
 //       peak is not the measure here: the in-process queue and the Donors
 //       list's own parallel reads move it whatever the reports do.
 //
+//       And the Giving summary of ONE fund (FIX-228), right after two thousand
+//       gifts were split between funds (Postgres hasn't counted the lines yet):
+//       it answers under Annual's 1,500 ms, and its total is the lines added up
+//       by hand. Main: refused after 10 s.
+//
 //   §3  STORED AFTER A GIFT (SPEED-4). Annual, SYBUNT, Three-year and Year over
 //       year are stored answers; each gift through the gift form makes them
 //       stale. Five gifts: after each, without anyone asking, every one of the
@@ -43,6 +48,8 @@
 //     counted as a gift) → §1 red on the refunds org.
 //   * the per-year loop back: orgByYear asks orgYearsSql once per span → §2's
 //     statement count red.
+//   * FIX-228, the lines looked up twice for each gift (GIFT_FUND_ROWS as main
+//     had it) → §2's one-fund check red (refused after 10 s).
 //   * a connection held across JS work: reportAnnual inside withClient → §2's
 //     pool budget red.
 //   * SPEED-4, a stale answer served after a gift: "gifts" out of
@@ -237,6 +244,39 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
   ok("§2 the connections report requests hold, by any path, stay under 70% of the pool", lane.heldPeak != null && lane.heldPeak < 0.7 * max, { heldPeak: lane.heldPeak, max });
   // Main: 3 reads, the slowest 2,288 ms (the reports had the pool); this build: 11, the slowest 359 ms (laptop).
   ok("§2 the Donors list kept being served beside them, none over 2,000 ms", listMs.length >= 3 && listMs.every(ms => ms < 2000), { reads: listMs.length, slowest: Math.max(...listMs) });
+
+  // FIX-228: one fund. The splits are written here, just before the reads, so the planner has no fresh count of them:
+  // the state an import of split gifts, or a table too small to be analyzed, leaves. They are taken away again after.
+  {
+    const F = n => `${BIG.id}_f${n}`, yr = yearNow - 2, SPLIT = 2000;
+    // Take the splits away, and the stored answers with them: each read below is worked out, never served from a run before.
+    const cut = async () => { await q(`DELETE FROM gift_fund_lines WHERE org_id = $1`, [BIG.id]); await q(`DELETE FROM org_summary WHERE org_key = $1`, [BIG.id]); };
+    await cut();
+    for (const [n, amt] of [[1, "1.01"], [2, "g.amount - 1.01"]])
+      await q(`INSERT INTO gift_fund_lines (id, org_id, gift_id, fund_id, amount, created_by, created_by_name)
+               SELECT 'gl${n}_' || g.id, g.org_id, g.id, $2, ${amt}, 'system:test', 'Test'
+                 FROM (SELECT * FROM gifts WHERE org_id = $1 AND date LIKE $3 ORDER BY id LIMIT ${SPLIT}) g`, [BIG.id, F(n), yr + "%"]);
+    const lines = new Map(), byHand = { [F(1)]: 0, [F(2)]: 0 };
+    for (const l of await q(`SELECT gift_id, fund_id, amount FROM gift_fund_lines WHERE org_id = $1`, [BIG.id])) lines.set(l.gift_id, [...(lines.get(l.gift_id) || []), l]);
+    for (const g of await q(`SELECT id, fund_id, amount FROM gifts WHERE org_id = $1 AND date LIKE $2`, [BIG.id, yr + "%"]))
+      for (const r of lines.get(g.id) || [g]) if (r.fund_id in byHand) byHand[r.fund_id] += Math.round(Number(r.amount) * 100);
+    const one = [];
+    // The better of two asks, both worked out: one stall of the machine is not the report's. Main refuses every time.
+    for (const n of [1, 2]) {
+      const asks = [];
+      for (let k = 0; k < 2; k++) {
+        asks.push(await get(bigTok, `/reports/giving-summary?year=${yr}&yearMode=calendar&fundId=${F(n)}`));
+        await q(`DELETE FROM org_summary WHERE org_key = $1`, [BIG.id]);
+      }
+      one.push({ n, ...(asks.filter(r => r.status === 200).sort((x, y) => x.ms - y.ms)[0] || asks[0]) });
+    }
+    await cut();
+    console.log(`   one fund, ${SPLIT} gifts just split: ${one.map(r => `Fund ${r.n} ${r.status} in ${r.ms} ms`).join(", ")}`);
+    ok("§2 the Giving summary of one fund answers under 1,500 ms right after gifts were split between funds", lines.size === SPLIT && one.every(r => r.status === 200 && r.ms < 1500),
+      one.map(r => ({ fund: r.n, status: r.status, ms: r.ms, error: r.status === 200 ? undefined : r.body.slice(0, 120) })));
+    ok("§2 and each fund's total is its lines and its whole gifts added up by hand, to the cent",
+      one.every(r => r.status === 200 && Math.round(JSON.parse(r.body).total * 100) === byHand[F(r.n)]), { byHand });
+  }
 
   // ── §3 STORED AFTER A GIFT (SPEED-4) ────────────────────────────────────
   const S3 = ORGS[3].id, tok3 = await token(S3);

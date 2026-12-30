@@ -45,6 +45,7 @@ import { SentForYou, MoreOfSending } from "./communications/SentForYou";
 import { InkBanner } from "./publicPages/ppParts";
 import { SkeletonPage } from "./Skeleton";   // FIX-74 item 1
 import { takeCampaign } from "../lib/openCampaign";
+import { useApprove } from "./communications/useApprove";
 import { SegmentPicker, segLabel, asGroup } from "./communications/SegmentPicker";   // CAMPAIGN-2: moved out whole
 import { askSchedule, askAndSend } from "./communications/whoGetsIt";   // FIX-154: the box before it goes
 import { useCampaignSave, readToOpen } from "./communications/useCampaignSave";   // FIX-164: one save, and it names its version
@@ -670,7 +671,7 @@ function SequencesPanel({ data }) {
                       </div>
                       {/* FLOWS-8 (W-1112-Fundraising-21): a step with no words is not a finished step */}
                       {seq.not_ready && <div data-testid="seq-not-ready" style={{ fontSize: 12.5, color: T.ink, marginTop: 6, lineHeight: 1.5 }}>
-                        <strong>Not ready: no message yet.</strong> {seq.not_ready}</div>}
+                        <strong>{seq.not_ready_why === "unfilled_field" ? "Needs a fix." : "Not ready: no message yet."}</strong> {seq.not_ready}</div>}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexShrink: 0, flexWrap: "wrap" }}>
                       <button onClick={() => viewEnrollments(seq.id)} style={{ ...S.btn("ghost"), fontSize: 11, padding: "5px 10px" }}>
@@ -753,14 +754,15 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [highlightDraftId, loading]);
 
-  const startEdit = (d) => { setEditingId(d.id); setEditForm({ subject: d.subject, body: d.body }); };
+  const startEdit = (d) => { setEditingId(d.id); setEditForm({ subject: d.subject, body: d.body, opened: { subject: d.subject, body: d.body } }); };   // FIX-279: a gift can land while she edits, so Save says what she was shown
   const cancelEdit = () => { setEditingId(null); };
 
   const saveEdit = async (id) => {
     setBusyId(id);
     try {
-      await apiFetch(`/milestone-drafts/${id}`, { method: "PUT", body: JSON.stringify(editForm) });
-      setDrafts(prev => prev.map(d => d.id === id ? { ...d, ...editForm, reviewed_at: new Date().toISOString() } : d));
+      // FIX-279: what is on the screen is what was saved, never this page's own copy of what she typed.
+      const saved = await apiFetch(`/milestone-drafts/${id}`, { method: "PUT", body: JSON.stringify(editForm) });
+      setDrafts(prev => prev.map(d => d.id === id ? { ...d, ...saved } : d));
       setEditingId(null);
     } catch (e) { alert(errorMessage(e)); }
     setBusyId(null);
@@ -1334,20 +1336,19 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   };
 
   // FIX-164: from a list, it opens as it is saved now. A press on another one while this is read wins.
-  const openSaved = async c => {
+  const openSaved = async (c, gone) => {
     if (!c || !c.id) return openBuilder(c);
-    const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m));
+    const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m), gone);
     if (now && opening.current === mine) showBuilder(now, null, null);
   };
 
   // COMMS-4: "Edit" on a campaign's card on Everything opens it here, once the list is in.
   const [asked, setAsked] = useState(() => takeCampaign());
   useEffect(() => {
-    if (!asked || !campaignsRead.data) return;
-    const c = campaigns.find(x => x.id === asked);
+    if (!asked) return;
     setAsked(null);
-    if (c) openSaved(c);
-  }, [asked, campaignsRead.data]);   // eslint-disable-line react-hooks/exhaustive-deps
+    openSaved({ id: asked }, "That campaign isn't here any more.");   // FIX-134: read by itself, so one the list hasn't yet opens too
+  }, [asked]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // One of the six, opened as a campaign. The words arrive already written and
   // already in the org's name; what is left is the part that is hers.
@@ -1411,7 +1412,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       const sv = await saveCampaign(payload, timeOf(form));
       if (!sv) return false;
       const id = sv.id;
-      saved = true;
+      saved = true; if (still(mine)) setForm(f => ({ ...f, ...noteOf(f, sv) }));
       const r = await apiFetch(`/campaigns/${id}/request-approval`, { method: "POST", body: JSON.stringify({ version: sv.version }) })
         .catch(async e => { if (!isElsewhere(e)) throw e; await elsewhere(e, payload, timeOf(form), mine); });
       if (!r) return false;
@@ -1420,13 +1421,13 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     } catch (e) { if (still(mine)) setApprovalNote(errorMessage(e)); else alert(errorMessage(e)); }
     return saved;
   };
-  // FIX-181: `mark` came with the number of people on her screen. If somebody changed who gets it since, it isn't approved.
-  const approveCampaign = async (c, mark) => {
-    try {
-      const r = await apiFetch(`/campaigns/${c.id}/approve`, { method: "POST", body: JSON.stringify({ mark }) });
-      offerUndo({ message: r.sentence, undoAction: async () => { const x = await apiFetch(`/campaigns/${c.id}/unapprove`, { method: "POST", body: "{}" }); return x; } }, "approval");
-    } catch (e) { alert(errorMessage(e)); if (e.error === "audience_changed") { setExpandedId(null); sendingRead.reload(); } }
-  };
+  const readWho = id => apiFetch(`/campaigns/${id}/who`);   // who the saved email goes to now, asked at the press
+  // FIX-134: Approve, in the list and in the editor.
+  const { approveCampaign, approveHere } = useApprove({ readWho, openRow: view === "list" ? campaigns.find(c => c.id === expandedId) : null, editingId, here, still, save: saveCampaign, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift,
+    onDone: () => setView("list"), onStale: () => { setExpandedId(null); sendingRead.reload(); loadCampaigns(); } });
+
+  // FIX-277: "This didn't go out at its time" is as true as the last save, not as the email was when it opened.
+  const noteOf = (f, sv) => (f.source ? { source: { ...f.source, missedTime: sv.missedTime } } : {});
 
   const saveDraft = async (email) => {
     if (!form.name.trim()) return alert("Campaign name is required.");
@@ -1448,7 +1449,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       if (!sv) return false;
       if (sv.status === "scheduled") { if (still(mine)) setView("list"); return true; }
       // FIX-134: a Schedule that didn't schedule never closes as if it had.
-      if (still(mine)) setForm(f => ({ ...f, status: sv.status }));
+      if (still(mine)) setForm(f => ({ ...f, status: sv.status, ...noteOf(f, sv) }));
       alert(`${still(mine) ? "This email" : payload.name} isn't scheduled. ${sv.status === "awaiting_approval" ? "It is still waiting for approval." : "It was saved as a draft."}`);
       return true;
     } catch (e) { alert(errorMessage(e)); return false; }
@@ -1462,12 +1463,12 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       try {
         const sv = await saveCampaign(payload, timeOf(form));
         if (!sv || !still(mine)) return;   // she went on to something else: nothing asks her to send this one there
-        id = sv.id; version = sv.version;
+        id = sv.id; version = sv.version; setForm(f => ({ ...f, ...noteOf(f, sv) }));
       } catch (e) { alert(errorMessage(e)); return; }
     }
     setSendResult(null);
     try {
-      const r = await askAndSend(id, () => apiFetch(`/campaigns/${id}/who`), setSending, version);   // FIX-154: the box says who and how many, and the send holds to it
+      const r = await askAndSend(id, () => readWho(id), setSending, version);   // FIX-154: the box says who and how many, and the send holds to it
       if (!r) return true;
       track("campaign_sent", { via: "communications", recipients: Number(r.sent ?? r.queued ?? r.recipients) || 0 });
       setSendResult(r); if (!directId && still(mine)) setView("list");
@@ -1484,7 +1485,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     const mine = here(), payload = payloadOf(email, form.status === "awaiting_approval" ? form.status : "draft", gone ? {} : timeOf(form));
     const saved = await saveCampaign(payload, timeOf(form));
     if (!saved) return null;
-    if (still(mine)) setForm(f => ({ ...f, status: saved.status || f.status }));
+    if (still(mine)) setForm(f => ({ ...f, status: saved.status || f.status, ...noteOf(f, saved) }));
     return saved.id;
   };
 
@@ -1637,7 +1638,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
             </div>
           )}
         </>}
-        onBack={() => setView("list")} onSaveDraft={saveDraft} onSend={email => sendNow(null, email)} onSchedule={scheduleIt}
+        onBack={() => setView("list")} onSaveDraft={saveDraft} onSend={email => sendNow(null, email)} onSchedule={scheduleIt} onApprove={approveHere} me={auth?.user?.id}
         onRequestApproval={requestApproval} onTest={sendTest} onDuplicate={duplicateToEdit} />
     );
   }

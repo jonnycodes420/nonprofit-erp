@@ -18,53 +18,78 @@ import { useLetterChoice, LetterBox, LetterChoiceLine, LETTER_GONE } from "../in
 // then mark them sent. Printing changes nothing; marking is its own press,
 // because a printed letter still in the tray has not been sent.
 export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
-  const { data, setData, sel, setSel } = useAckBacklog();   // HONEST-6 item 2: re-read on I sent it and Undo (fundraising/ackBacklog.js)
+  const { data, setData, sel, setSel, reread, printed } = useAckBacklog();   // HONEST-6 item 2: re-read on I sent it and Undo (fundraising/ackBacklog.js)
   const [preview, setPreview] = useState(null);
   const letters = useLetterChoice();   // FIX-238: the box, Preview and the PDF read one choice
   const [msg, setMsg] = useState("");
+  const [unprinted, setUnprinted] = useState(0);   // FIX-236: letters that weren't printed, whose gifts were unticked
   const [busy, setBusy] = useState(false);
-  // FIX-71: after a change made elsewhere the list re-reads and keeps who she had ticked or unticked
-  const reread = () => apiFetch("/acknowledgments/backlog").then(r => {
-    const had = new Set(((data && data.gifts) || []).map(g => g.id));
-    setData(r); setSel(s => new Set((r.gifts || []).filter(g => (had.has(g.id) ? s.has(g.id) : g.hasAddress && !g.deceased && !g.doNotContact)).map(g => g.id)));
-  }).catch(() => {});
   const load = () => {
     apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased && !g.doNotContact).map(g => g.id))); })
       .catch(e => setMsg(errorMessage(e, "Could not load the gifts waiting for a thank-you.")));
     letters.reload();
   };
   useEffect(() => { load(); }, []);
+  // FIX-71: after a change made elsewhere the list re-reads and keeps who she had ticked or unticked
   useLive("fundraising.acknowledgments", ["gift", "person", "draft"], reread);
   const ids = [...sel];
   // FIX-238: a preview belongs to the letter and the gifts it was asked for. Change either and it goes, and an answer
   // that lands after the change is dropped.
-  const askedFor = [letters.id, ...ids].join(" "), now = useRef(askedFor);
+  const choiceOf = list => [letters.id, ...[...list].sort()].join(" ");   // a re-read can put the same gifts in another order
+  const askedFor = choiceOf(ids), now = useRef(askedFor);
   now.current = askedFor;
-  useEffect(() => { setPreview(null); }, [askedFor]);
-  const body = () => JSON.stringify({ giftIds: ids, templateId: letters.id });
-  const download = async (path, name, labels) => {
+  const settled = useRef(null);
+  useEffect(() => { if (askedFor !== settled.current) { setPreview(null); setUnprinted(0); } }, [askedFor]);
+  // FIX-236: "Mark as sent" marks what is ticked, so a gift whose letter wasn't printed is unticked, whatever else moved on the
+  // list while Steward looked. She can tick it again.
+  const ticked = useRef(sel);
+  ticked.current = sel;
+  const settle = p => {
+    const out = new Set((p.skipped || []).flatMap(s => s.giftIds || [])), left = [...ticked.current].filter(id => !out.has(id));
+    settled.current = choiceOf(left);
+    setPreview(p); setUnprinted((p.skipped || []).length); setSel(s => new Set([...s].filter(id => !out.has(id))));
+    return out;
+  };
+  const body = (giftIds = ids) => JSON.stringify({ giftIds, templateId: letters.id });
+  const look = giftIds => { printed.current = true; return apiFetch("/acknowledgments/letters/preview", { method: "POST", body: body(giftIds) }); };
+  const file = (path, name, giftIds, words) => downloadFile(null, name, { request: () => apiWriteFile(path, { body: body(giftIds) })   // FRESH-5: through api.js, so the write announces
+    .catch(e => { throw letters.gone(e) ? { sentence: LETTER_GONE } : e; }), words, say: r => setMsg(r.sentence) });
+  const skips = r => Number(r.headers.get("X-Letters-Skipped") || 0);
+  const leftOff = r => { const s = decodeURIComponent(r.headers.get("X-Labels-Left-Out") || ""); return s && ` ${s}`; };   // FIX-312: labels have no list below, so the names are said here
+  const labels = async () => {
     setBusy(true); setMsg("");
-    await downloadFile(null, name, { request: () => apiWriteFile(path, { body: body() })   // FRESH-5: through api.js, so the write announces
-      .catch(e => { throw letters.gone(e) ? { sentence: LETTER_GONE } : e; }),
-      words: (n, r) => {
-        const skipped = Number(r.headers.get("X-Letters-Skipped") || 0);
-        return `Downloaded ${n}, ready to print${labels ? "" : `, written with ${letters.name}`}.${skipped ? ` ${skipped} could not be printed. Check the list below for why.` : ""}`;
-      }, say: r => setMsg(r.sentence) });
+    await file("/acknowledgments/labels/pdf", "mailing-labels.pdf", ids, (n, r) => `Downloaded ${n}, ready to print.${leftOff(r)}`);
+    setBusy(false);
+  };
+  // Which letters can be printed is asked first, and only those are: what stays ticked is what is in the file.
+  const print = async () => {
+    setBusy(true); setMsg("");
+    let p, late = false;
+    try { p = await look(ids); }
+    catch (e) { setMsg(letters.gone(e) ? LETTER_GONE : "Steward couldn't check which letters can be printed, so nothing was printed. Try again."); setBusy(false); return; }
+    const out = settle(p), can = ids.filter(id => !out.has(id)), left = (p.skipped || []).length;
+    if (!(p.letters || []).length) setMsg("None of these letters can be printed yet. The list below says why.");
+    else await file("/acknowledgments/letters/pdf", "thank-you-letters.pdf", can, (n, r) => {
+      late = skips(r) > 0;   // something changed between the look and the file
+      return `Downloaded ${n}, ready to print, written with ${letters.name}.${left ? ` ${left} could not be printed. Check the list below for why.` : ""}`;
+    });
+    if (late) await look(can).then(settle).catch(() => {
+      setSel(s => new Set([...s].filter(id => !can.includes(id))));
+      setMsg("Something changed while Steward printed, and it couldn't check which letters are in the file, so nothing is ticked. Print again before you mark them.");
+    });
     setBusy(false);
   };
   const doPreview = async () => {
     setBusy(true); setMsg("");
-    try {
-      const p = await apiFetch("/acknowledgments/letters/preview", { method: "POST", body: body() });
-      if (now.current === askedFor) setPreview(p);
-    } catch (e) { if (now.current === askedFor) setMsg(letters.gone(e) ? LETTER_GONE : errorMessage(e, "Could not preview the letters.")); }
+    try { const p = await look(ids); if (now.current === askedFor) settle(p); }
+    catch (e) { if (now.current === askedFor) setMsg(letters.gone(e) ? LETTER_GONE : errorMessage(e, "Could not preview the letters.")); }
     setBusy(false);
   };
   const mark = async () => {
     setBusy(true); setMsg("");
     try {
       const r = await apiFetch("/acknowledgments/mark", { method: "POST", body: JSON.stringify({ giftIds: ids, via: "letter" }) });
-      setMsg(`${r.marked} marked as thanked by letter.`); setPreview(null); load();
+      setMsg(`${r.marked} marked as thanked by letter.`); setPreview(null); setUnprinted(0); reread();   // FIX-236: what she unticked, or Steward did, stays unticked
     } catch (e) { setMsg(errorMessage(e, "Could not mark them.")); }
     setBusy(false);
   };
@@ -86,7 +111,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
           Days
           <input type="number" min={0} max={365} defaultValue={data.days} data-testid="ack-days" disabled={isReadOnly}
             onBlur={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n !== data.days)
-              apiFetch("/acknowledgments/settings", { method: "PUT", body: JSON.stringify({ backlogDays: n }) }).then(load)
+              apiFetch("/acknowledgments/settings", { method: "PUT", body: JSON.stringify({ backlogDays: n }) }).then(reread)
                 .catch(err => setMsg(errorMessage(err, "Only an administrator can change this."))); }}
             style={{ width: 60, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 8px", fontSize: 13, color: T.ink }} />
         </label>
@@ -97,8 +122,8 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <LetterBox letters={letters} testId="ack-template" onPick={() => setMsg(m => m === LETTER_GONE ? "" : m)} style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink }} />
           {btn("Preview", doPreview, false, "ack-preview", !letters.id)}
-          {btn("Print letters", () => download("/acknowledgments/letters/pdf", "thank-you-letters.pdf"), false, "ack-print", !letters.id)}
-          {btn("Mailing labels", () => download("/acknowledgments/labels/pdf", "mailing-labels.pdf", true), false, "ack-labels")}
+          {btn("Print letters", print, false, "ack-print", !letters.id)}
+          {btn("Mailing labels", labels, false, "ack-labels")}
           {btn("Mark as sent", mark, true, "ack-mark")}
           <span style={{ fontSize: 12, color: T.ink3 }}>{ids.length} of {gifts.length} chosen</span>
         </div>
@@ -127,6 +152,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
           {preview.skipped?.length > 0 && (
             <div style={{ fontSize: 13, color: T.ink }}>
               Not printed: {preview.skipped.map(s => `${s.name} (${s.why})`).join("; ")}.
+              {unprinted > 0 && <div data-testid="ack-unticked" style={{ marginTop: 4 }}>{unprinted === 1 ? "1 letter wasn't printed, so its gifts aren't ticked." : `${unprinted} letters weren't printed, so their gifts aren't ticked.`}</div>}
             </div>
           )}
           {(preview.letters || []).slice(0, 3).map(l => (

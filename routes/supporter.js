@@ -62,7 +62,7 @@ const READY = Promise.all([
   import("../shared/passCode.js").then(m => { PASS = m; }),
 ]);
 
-const { renderMemberCardPdf } = require("../server/memberships/memberCard");
+const { buildMemberCard } = require("../server/memberships/memberCard");
 
 // What the page says after a press (FIX-199: never "Saved" when Stripe didn't agree).
 const SAID = {
@@ -122,7 +122,7 @@ async function youSession(req, org) {
   if (!s) return null;
   if (org && s.org_id !== org.id) return null;   // one org per session, always
   const [p] = await query(
-    `SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+    `SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`,
     [s.person_id, s.org_id]);
   if (!p) return null;
   return { sessionId: s.id, orgId: s.org_id, person: p };
@@ -210,8 +210,8 @@ async function whatTheyGave(orgId, personId) {
     orgTz(orgId).then(tz => donorTotals(query, { ...tz, id: orgId }, [personId])),
     PERSON.row(orgId, personId),
     query(
-      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, f.name AS fund_name, ${IN_IMPORT("g")} AS in_import
-         FROM gifts g LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
+      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, ${require("../server/shared/publicFacts").GIFT_FUND_NAME("g")} AS fund_name, ${IN_IMPORT("g")} AS in_import
+         FROM gifts g
         WHERE g.org_id=? AND g.donor_id=? AND ${MONEY("g")}
         ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [orgId, personId]),
     query(
@@ -657,30 +657,16 @@ app.get("/you/:orgSlug/card.pdf", donateLimiter, wrap(async (req, res) => {
   const sess = await youSession(req, org);
   if (!sess) return res.status(404).send("Not found");
   const [m] = await query(
-    `SELECT m.id, m.joined_on, m.expires_on, l.name AS level_name
+    `SELECT m.id, m.status, m.joined_on, m.expires_on, l.name AS level_name
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
       WHERE m.org_id=? AND m.donor_id=? AND m.status IN ('active','grace') LIMIT 1`,
     [org.id, sess.person.id]);
   if (!m) return res.status(404).send("Not found");
-  const pdf = await buildCardPdf(org, m, sess.person.name);
+  const pdf = await buildMemberCard({ orgId: org.id, orgName: org.name, m, memberName: sess.person.name, brandTheme: resolveOrgBrandTheme });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `inline; filename="member-card.pdf"`);
   res.send(pdf);
 }));
-
-async function buildCardPdf(org, m, memberName) {
-  const theme = await resolveOrgBrandTheme(org.id).catch(() => null);
-  let logo = null;
-  if (theme?.logoDataUri && /^data:image\/(png|jpe?g);base64,/.test(theme.logoDataUri)) {
-    try { logo = Buffer.from(theme.logoDataUri.split(",")[1], "base64"); } catch { logo = null; }
-  }
-  const code = PASS.makePassCode({ kind: "membership", orgId: org.id, id: m.id,
-    expiresOn: m.expires_on, secret: passSecret() });
-  let qrPng = null;
-  try { qrPng = await require("qrcode").toBuffer(code, { width: 300, margin: 0, errorCorrectionLevel: "M" }); } catch { qrPng = null; }
-  return renderMemberCardPdf({ orgName: theme?.displayName || org.name, accent: theme?.band, logo,
-    memberName, levelName: m.level_name, expiresOn: m.expires_on, memberSince: m.joined_on, qrPng });
-}
 
 // ── A receipt, as a file ─────────────────────────────────────────────────
 // The receipt PDF that was already rendered and stored when the gift was
@@ -816,7 +802,7 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
     message: demo
       || (sent
         ? `Sent to ${person.email}. The link works once and lasts ${LINK_MINUTES} minutes; their page then stays open on that device for ${SESSION_DAYS} days.`
-        : told.reason ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
+        : told.reason || told.error ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
         : `The email service did not take the link for ${person.email} just now. Steward will try again in a few minutes; nothing else is needed.`) });
 }));
 }

@@ -1388,7 +1388,8 @@ export default function Donate({ preview = null }) {
     } : undefined;
     // DONOR-1 — one of the four looks; Classic (no look) falls through to the page below, byte for byte as it was.
     if (givingPage.look && givingPage.look.key !== "classic" && givingPage.look.tokens) return (<Suspense fallback={null}><LookPage givingPage={givingPage} org={org} look={givingPage.look}
-      spec={giveSpec} impacts={impacts} impactFor={c => designImpact(design, c)} headline={headline} lede={String(givingPage.story || "").trim()} submitting={submitting} submitErr={submitErr || (org?.example || "")} onSubmit={postDonation} preview={preview} InlineText={InlineText} INLINE_CSS={INLINE_CSS} pick={pick} /></Suspense>);
+      spec={giveSpec} impacts={impacts} impactFor={c => designImpact(design, c)} headline={headline} lede={String(givingPage.story || "").trim()} submitting={submitting} submitErr={submitErr || (org?.example || "")} onSubmit={postDonation} preview={preview} InlineText={InlineText} INLINE_CSS={INLINE_CSS} pick={pick}
+      blocks={bodyWidgets} blockCtx={{ me: null, theme: th, giveSlug: org?.org_slug || org?.slug, orgSlug: org?.org_slug || org?.slug }} /></Suspense>);
     const ptv = th.pageTheme || null;
     const vars = {
       ...(ptv ? { "--g3-radius": ptv.radius + "px", "--g3-btn-radius": ptv.buttonRadius + "px" } : {}),
@@ -1565,7 +1566,7 @@ export default function Donate({ preview = null }) {
                 </div>
               ) : (
                 <div style={{ background: T.terra100, border: "1px solid "+T.terra200, borderRadius: 12, padding: "10px 14px", fontSize: 12, color: T.terra700, marginBottom: 14 }}>
-                  Your fundraiser is live, but the email with your link to manage it was not sent. {({ off: `${org.name} isn't sending email from Steward right now.`, address: "Steward can't send to the address you gave." })[justCreatedWhy] || "The email service did not take it just now."} Ask {org.name} for help when you want to change your page.
+                  Your fundraiser is live, but {justCreatedWhy === "unsure" ? "the email with your link to manage it may not have arrived. Look in your inbox." : "the email with your link to manage it was not sent."} {justCreatedWhy === "unsure" ? "" : ({ off: `${org.name} isn't sending email from Steward right now.`, address: "Steward can't send to the address you gave." })[justCreatedWhy] || "The email service did not take it just now."} Ask {org.name} for help when you want to change your page.
                 </div>
               )
             )}

@@ -11,7 +11,7 @@ import { useState, useEffect, lazy, Suspense } from "react";
 import { apiFetch } from "../api";
 import { T, firstNameOf } from "./shared";
 import { errorMessage } from "../lib/domainError";
-import { civilDaysAgo, daysAgo } from "../lib/orgToday";
+import { civilDaysAgo, civilDayOf, orgTimeOf } from "../lib/orgToday";
 import { retryImport } from "../lib/lazyRetry";
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
@@ -29,12 +29,10 @@ const AfterMeetingForm = lazy(() => retryImport(() => import("./MeetingPanels"))
 
 export function relDay(dateLike) {
   if (!dateLike) return "";
-  const s = String(dateLike);
-  const civil = /^\d{4}-\d{2}-\d{2}$/.test(s);
-  const d = civil ? new Date(s + "T12:00:00") : new Date(s);
-  // FIX-14 Part 1 — a civil date is compared with the ORG's today, as civil
-  // dates; only an instant is placed on the browser's clock.
-  const days = -(civil ? civilDaysAgo(s) : daysAgo(d));   // HONEST-15 item 5: an instant on the org's calendar too
+  // FIX-14 Part 1 — a civil date is compared with the ORG's today, as civil dates. An instant is put on the org's calendar
+  // first (HONEST-15 item 5), and named by that day too, never the browser's (FIX-222).
+  const s = /^\d{4}-\d{2}-\d{2}$/.test(String(dateLike)) ? String(dateLike) : civilDayOf(new Date(dateLike));
+  const d = new Date(s + "T12:00:00"), days = -civilDaysAgo(s);
   if (days === 0) return "Today";
   if (days === -1) return "Yesterday";
   if (days === 1) return "Tomorrow";
@@ -143,7 +141,7 @@ export function MorningBrief({ userName, onOpenPerson, compact = false, skipMeet
           {rest.map((m, i) => <div key={m.id}>
             {i > 0 && <div style={{ height: 1, background: T.bg2, marginBottom: 12 }}/>}
             <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 15 }}>
-              <span><b style={{ fontWeight: 600 }}>{new Date(m.startsAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ [AP]M$/, "")}</b> {m.title}</span>
+              <span><b style={{ fontWeight: 600 }}>{orgTimeOf(m.startsAt).replace(/ [AP]M$/, "")}</b> {m.title}</span>
               {!m.people?.length
                 ? <AddToRecord eventId={m.id} candidates={m.candidates || []} onDone={s => { setDone(s); load(); }}/>
                 : m.people?.length === 1 && onOpenPerson

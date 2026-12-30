@@ -38,16 +38,7 @@ const AS = () => import("../shared/agentShape.js");
 const PS = () => import("../shared/agentPersonas.js");
 const engine = () => require("./agent").routers.engine;
 
-// Her own click on one of Steward's routes, in-process, with her session. Not
-// marked as the Agent: a yes on a card is hers.
-async function asHer(req, method, path, body) {
-  const port = process.env.PORT || 3001;
-  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method,
-    headers: { "content-type": "application/json", authorization: req.headers.authorization || "" },
-    body: body === undefined ? undefined : JSON.stringify(body) });
-  let out = null; try { out = await r.json(); } catch { out = null; }
-  return { status: r.status, body: out };
-}
+const { asHer } = require("../server/ai/agentCall");   // her own click on one of Steward's routes, in-process, with her session
 const j = v => (typeof v === "string" ? (() => { try { return JSON.parse(v); } catch { return null; } })() : v);
 
 async function orgFunds(orgId) {
@@ -68,8 +59,10 @@ async function which(orgId, group) {
     people: w.people.map(p => ({ ...p, detail: p.detail + (byId.get(p.id) ? ` · last contact ${byId.get(p.id)}` : " · no contact logged") })) };
 }
 
-async function memoRow(orgId, id) {
+// FIX-232: `req` where a route names the memo: a request that is closed to whoever asks is not found (server/atlas/whose.js).
+async function memoRow(orgId, id, req = null) {
   const [m] = await query("SELECT * FROM voice_memos WHERE id=? AND org_id=?", [id, orgId]);
+  if (m && req && !(await require("../server/atlas/whose").requestOpen(req, id))) return null;
   return m || null;
 }
 
@@ -213,13 +206,15 @@ async function closeMeeting(req, { donorId, date, how, today, interactionId }) {
     effects: effects.map(e => e.id) };
 }
 async function reopenMeeting(orgId, mt) {
-  if (!mt || !mt.eventId) return;
-  await run(`UPDATE calendar_events SET logged_at=NULL, logged_by=NULL, interaction_id=NULL, updated_at=NOW() WHERE id=? AND org_id=? AND interaction_id=?`, [mt.eventId, orgId, mt.interactionId]);
+  if (!mt || !mt.eventId) return false;
+  const open = await run(`UPDATE calendar_events SET logged_at=NULL, logged_by=NULL, interaction_id=NULL, updated_at=NOW() WHERE id=? AND org_id=? AND interaction_id=?`, [mt.eventId, orgId, mt.interactionId]);
+  if (!open.changes) return false;   // reopened already, by a press before this one
   // A step comes back only if nothing else has opened since (one open step per person).
   for (const tid of mt.threadIds || [])
     await run(`UPDATE threads t SET closed_at=NULL, close_kind=NULL, closing_interaction_id=NULL WHERE t.org_id=? AND t.id=?
                  AND NOT EXISTS (SELECT 1 FROM threads o WHERE o.org_id=t.org_id AND o.donor_id=t.donor_id AND o.closed_at IS NULL)`, [orgId, tid]);
   if ((mt.taskIds || []).length) await run(`UPDATE tasks SET done=0, completed_at=NULL, completed_by_name=NULL, updated_at=NOW() WHERE org_id=? AND id = ANY(?::text[])`, [orgId, mt.taskIds]);
+  return true;
 }
 
 // ── BUILD THE PLAN AND RUN IT ──────────────────────────────────────────────
@@ -459,7 +454,7 @@ async function fileMemo(req, res, { text, source, donorId = null, picks = null }
 // She answers "who?": add a heard name as a new person, pick somebody, or leave a name out.
 app.post("/voice/memos/:id/people", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   if (m.status !== "needs_people") return res.status(409).json({ error: "already_filed", sentence: "This memo has already been filed." });
   const read = j(m.read) || {};
@@ -491,15 +486,16 @@ app.post("/voice/memos/:id/people", requireAuth, checkWriteAccess, wrap(async (r
 app.get("/voice/memos", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const did = req.query.donorId ? String(req.query.donorId) : null;
-  const rows = await query(`SELECT * FROM voice_memos WHERE org_id=? AND status <> 'needs_people'${did ? " AND donor_ids @> ?::jsonb" : ""} ORDER BY created_at DESC LIMIT 20`,
-    did ? [orgId, JSON.stringify([did])] : [orgId]);
+  const open = await require("../server/atlas/whose").requestsSql(req);   // FIX-232
+  const rows = await query(`SELECT * FROM voice_memos WHERE org_id=? AND status <> 'needs_people'${did ? " AND donor_ids @> ?::jsonb" : ""}${open.sql} ORDER BY created_at DESC LIMIT 20`,
+    [orgId, ...(did ? [JSON.stringify([did])] : []), ...open.args]);
   const out = [];
   for (const m of rows) out.push(await memoOut(orgId, m));
   res.json({ memos: out });
 }));
 
 app.get("/voice/memos/:id", requireAuth, wrap(async (req, res) => {
-  const m = await memoRow(req.user.orgId, req.params.id);
+  const m = await memoRow(req.user.orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   res.json({ memo: await memoOut(req.user.orgId, m) });
 }));
@@ -595,7 +591,7 @@ const setCard = (orgId, m, cardId, patch) => patchCard(run, orgId, m.id, cardId,
 const CT = require("../server/atlas/cardToken");
 app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   if (m.undone_at) return res.status(409).json({ error: "memo_undone", sentence: "This memo was undone." });
   const card = (j(m.cards) || []).find(c => c.id === req.params.cardId);
@@ -693,7 +689,7 @@ async function cardYes(req, res, m, card) {
 
 app.post("/voice/memos/:id/cards/:cardId/no", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   const card = (j(m.cards) || []).find(c => c.id === req.params.cardId);
   if (!card) return res.status(404).json({ error: "Not found" });
@@ -715,7 +711,7 @@ app.post("/voice/memos/:id/cards/:cardId/no", requireAuth, checkWriteAccess, wra
 const ALL_KINDS = ["money", "thanks", "contact", "flag", "ask"];
 app.post("/voice/memos/:id/all", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  let m = await memoRow(orgId, req.params.id);
+  let m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   if (m.undone_at) return res.status(409).json({ error: "memo_undone", sentence: "This memo was undone." });
   const failed = [];
@@ -747,7 +743,7 @@ app.post("/voice/memos/:id/all", requireAuth, checkWriteAccess, wrap(async (req,
 // part of that memo, so the memo's one Undo reaches it too.
 app.post("/voice/memos/:id/runs", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   const runId = String((req.body && req.body.runId) || "");
   const [r] = runId ? await query("SELECT id FROM agent_runs WHERE id=? AND org_id=?", [runId, orgId]) : [];
@@ -760,7 +756,7 @@ app.post("/voice/memos/:id/runs", requireAuth, checkWriteAccess, wrap(async (req
 app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const A = await AS();
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   if (m.undone_at) return res.status(409).json({ error: "already_undone" });
   if (Date.now() - new Date(m.created_at).getTime() > A.UNDO_DAYS * 86400000) return res.status(409).json({ error: "outside_undo_window", days: A.UNDO_DAYS });
@@ -769,14 +765,11 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   if (!took || took.changes === 0) return res.status(409).json({ error: "already_undone" });
   const runIds = j(m.run_ids) || [];
   const writes = runIds.length ? await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id = ANY(?::text[]) AND undone_at IS NULL ORDER BY created_at DESC, id DESC", [orgId, runIds]) : [];
-  let undone = 0;
-  const failed = [], waits = [];
-  for (const w of writes) {
-    const r = await engine().agentUndoWrite(w, orgId, req);
-    if (r.sentence) waits.push(r.sentence);   // FIX-181
-    if (r.ok) { undone++; await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [actor(req).id, actor(req).name, w.id, orgId]); }
-    else failed.push(w.tool);
-  }
+  const UN = require("../server/atlas/undo"), read = j(m.read) || {};
+  const reopened = read.meeting ? await reopenMeeting(orgId, read.meeting) : false;   // first: the step it closed no longer stands on the conversation
+  const back = await UN.takeBack({ query, run, orgId, who: actor(req), req, press: (method, path, body) => asHer(req, method, path, body) }, writes);   // FIX-240: the one way back
+  let undone = back.undone + (reopened ? 1 : 0);
+  const failed = back.stays.map(x => x.tool);
   // VOICE-4: the one Undo covers the whole memo, her yeses included. The gift
   // she confirmed comes off through the gift's own delete, a changed flag or
   // ask goes back to what it was, and the meeting it marked happened is open
@@ -786,7 +779,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   // receipt cannot be deleted, and the receipt was for this memo's gift.
   const savedCards = (j(m.cards) || []).filter(x => x.state === "saved").sort((a, b) => (a.kind === "thanks" ? 0 : 1) - (b.kind === "thanks" ? 0 : 1));
   const stays = new Set();
-  const UN = require("../server/atlas/undo"), onFile = [];   // FIX-198: what would not come off, and why: it keeps its card, and the memo can be undone again
+  const onFile = [];   // FIX-198: what would not come off, and why: it keeps its card, and the memo can be undone again
   for (const c of savedCards) {
     let ok = true;
     if (c.kind === "thanks" && c.receiptId) {
@@ -808,19 +801,20 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
       await run(`UPDATE tasks SET done=0, completed_at=NULL, completed_by_name=NULL, updated_at=NOW() WHERE org_id=? AND id = ANY(?::text[])`, [orgId, c.closedTaskIds]);
   }
   for (const s of onFile) stays.add(s.c.id);
-  if (onFile.length) await run("UPDATE voice_memos SET undone_at=NULL, undone_by=NULL, undone_by_name=NULL, status=? WHERE id=? AND org_id=?", [m.status, m.id, orgId]);
+  if (onFile.length || back.stays.length) await run("UPDATE voice_memos SET undone_at=NULL, undone_by=NULL, undone_by_name=NULL, status=? WHERE id=? AND org_id=?", [m.status, m.id, orgId]);
   const V$ = onFile.length ? (await VM()).cents$ : null;
   const names = await require("../server/core/orgRow").namesOf(query, orgId, onFile.map(s => s.c.donorId));
-  const stayed = UN.stayedSentence(onFile.map(({ c, reason, cents }) => ({ reason, cents, a: { kind: c.moneyKind === "pledge" ? "pledge" : "gift", donor_id: c.donorId, line: `Recorded the ${V$(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}` } })), names);
-  const read = j(m.read) || {};
-  if (read.meeting) { await reopenMeeting(orgId, read.meeting); undone++; }
+  const did = back.stays.length ? await query("SELECT id, plan FROM agent_runs WHERE org_id=? AND id = ANY(?::text[])", [orgId, back.stays.map(x => x.run)]) : [];
+  const lineOf = x => { const s = (((j((did.find(r => r.id === x.run) || {}).plan) || {}).steps) || []).find(p => p.tool === x.tool) || {}; return s.line || s.describes || "one of the changes"; };
+  const stayed = UN.stayedSentence([...back.stays.map(x => ({ ...x, a: { kind: x.tool, line: lineOf(x) } })), ...onFile.map(({ c, reason, cents }) => ({ reason, cents, a: { kind: c.moneyKind === "pledge" ? "pledge" : "gift", donor_id: c.donorId, line: `Recorded the ${V$(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}` } }))], names);
+  const also = [UN.goneSentence(back.gone), ...back.notes].filter(Boolean).join(" ");
   for (const c of j(m.cards) || []) {
     if (c.state === "waiting") await patchCard(run, orgId, m.id, c.id, { state: "discarded", ...(c.kind === "sensitive" ? { quote: null } : {}) }, "waiting");
     else if (c.state === "saved" && c.kind !== "thanks" && !stays.has(c.id)) await patchCard(run, orgId, m.id, c.id, { state: "undone" });
   }
   res.json({ ok: true, undone, failed, memo: await memoOut(orgId, await memoRow(orgId, m.id)),
     sentence: `Undone: ${undone} ${undone === 1 ? "change" : "changes"} taken back.`
-      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + [stayed, ...waits].filter(Boolean).map(s => " " + s).join("") });
+      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + (also ? ` ${also}` : "") + (stayed ? ` ${stayed}` : "") });
 }));
 
 // ── VOICE-3 · TALK TO STEWARD ───────────────────────────────────────────────

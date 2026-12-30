@@ -305,7 +305,7 @@ export default function SendingPanel({ x, results }) {
                   return (
                     <div key={c.id} data-testid="camp-row" data-status={c.status} style={{ borderTop: "1px solid " + T.hair }}>
                       <div {...interactive(() => setExpandedId(isOpen ? null : c.id), { row: true, className: "fx39-row", href: tabHref("communications", { subtab: "campaigns", campaignId: c.id }) })} aria-expanded={isOpen}>
-                        <div className="fx39-cell fx39-pic"><EmailPicture path={`/communications/picture/campaign/${encodeURIComponent(c.id)}`} ratio="4 / 3" label={`${c.name}, as it arrives`} /></div>
+                        <div className="fx39-cell fx39-pic"><EmailPicture path={`/communications/picture/campaign/${encodeURIComponent(c.id)}${c.version ? `?v=${encodeURIComponent(c.version)}` : ""}`} ratio="4 / 3" label={`${c.name}, as it arrives`} /></div>
                         <div className="fx39-cell fx39-name">
                           <RecordLink to={tabHref("communications", { subtab: "campaigns", campaignId: c.id })} data-record-link="email-campaign"
                             onOpen={() => setExpandedId(isOpen ? null : c.id)}
@@ -334,7 +334,7 @@ export default function SendingPanel({ x, results }) {
                               {res.gave && res.gave.value > 0 && <> &middot; <Figure variant="inline" whole value={res.gave.value} label={`Who gave to ${c.name}`} source={res.gave.source} figureKey="camp.gave" why={false} /> gave</>}
                               {res.raised && res.raised.value > 0 && <> &middot; <Figure variant="inline" kind="money" whole value={res.raised.value} label={`Given to ${c.name}`} source={res.raised.source} figureKey="camp.raised" why={false} /></>}
                             </span>
-                            : c.status === "awaiting_approval" ? "Waiting for an admin to approve it." : c.status === "scheduled" ? "It goes then. You can change it until it does." : c.status === "sending" ? "Going out now." : gone ? "It reached nobody." : "Still a draft. It goes when you press Send."}
+                            : c.status === "awaiting_approval" ? "Waiting for an admin to approve it." : c.status === "scheduled" ? "It goes then. You can change it until it does." : c.status === "sending" ? "Going out now." : gone ? "It reached nobody." : c.missedTime || "Still a draft. It goes when you press Send."}
                         </div>
                         <div className="fx39-cell fx39-actions" style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap", position: "relative" }}>
                           {gone
@@ -375,7 +375,7 @@ export default function SendingPanel({ x, results }) {
                           <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
                             {c.status !== "sent" && c.status !== "failed" && c.status !== "sending" && <button type="button" data-testid="edit-in-editor" onClick={() => openBuilder(c)} style={S.btn("subtle")}>Edit in editor</button>}
                             {c.status === "awaiting_approval" && (isAdmin
-                              ? <button onClick={() => approveCampaign(c, res.mark)} data-testid="campaign-approve" style={S.btn("send")}>Approve</button>
+                              ? <button onClick={() => approveCampaign(c)} data-testid="campaign-approve" style={S.btn("send")}>Approve</button>
                               : <span style={{ fontSize: 12.5, color: T.ink2, alignSelf: "center" }}>Waiting for an admin to approve it.</span>)}
                             {c.approved_by_name && c.status !== "awaiting_approval" && (
                               <span style={{ fontSize: 12.5, color: T.ink3, alignSelf: "center" }}>Approved by {c.approved_by_name}</span>

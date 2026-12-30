@@ -11,7 +11,7 @@
 "use strict";
 const PEOPLE = require("../../shared/numbers/statementPeople");
 const { FACTS } = require("./statementFacts");
-const { nobodyLeft, earlierGone } = require("./statementOutOfDate");
+const { asOf, aside, nobodyLeft, earlierGone, UNSPELLED } = require("./statementOutOfDate");
 
 const num = n => Number(n || 0).toLocaleString("en-US");
 const is = (n, one, many) => (n === 1 ? one : many);
@@ -35,15 +35,16 @@ async function ledger(query, orgId, year, { plan, channels }) {
   const peopleOf = r => (r.type === "household_year_end" && Array.isArray(r.members) ? r.members : [r.donor_id]).map(id => who.get(id)).filter(Boolean);
 
   // ── who gets one today -> what stands ──
-  const standing = papers.filter(r => !r.voided), want = new Map(plan.all.map(e => [e.key, e])), met = new Set(), extra = { erased: [], trashed: [], deceased: [], nothing: [], other: [] };
+  const standing = papers.filter(r => !r.voided), want = new Map(plan.all.map(e => [e.key, e])), met = new Set(), extra = { erased: [], trashed: [], deceased: [], letters: [], nothing: [], other: [] };
   // Nobody on it has anything left to state: the run's own rule, which needs none of the paper's lines (FIX-202).
-  const now = { reason: new Map(plan.leftOutAll.map(x => [x.donorId, x.reason])), on: new Set(plan.all.flatMap(e => e.people.map(p => p.id))), want };
+  const now = asOf(plan, who);
   const nothingLeft = r => nobodyLeft({ ...r, memberIds: r.members }, now);
   for (const r of standing) {
     const key = r.type === "household_year_end" ? `h:${r.household_id}` : `d:${r.donor_id}`;
     if (want.has(key) && !met.has(key)) { met.add(key); continue; }
     const on = peopleOf(r);
-    extra[!on.length || on.some(d => d.erased) ? "erased" : on.some(d => d.trashed) ? "trashed" : on.some(d => d.deceased) ? "deceased" : nothingLeft(r) ? "nothing" : "other"].push(r);
+    const off = aside({ ...r, memberIds: r.members }, now);
+    extra[!on.length || off === "erased" ? "erased" : off ? "trashed" : nothingLeft(r) ? "nothing" : on.some(d => d.deceased) ? "deceased" : on.some(d => UNSPELLED.has(now.reason.get(d.id))) ? "letters" : "other"].push(r);
   }
   const unmade = plan.all.filter(e => !met.has(e.key));
   const rowsOf = list => list.slice(0, SHOWN).map(r => ({ donorId: r.donor_id, name: r.name || "A person on file" }));
@@ -51,9 +52,10 @@ async function ledger(query, orgId, year, { plan, channels }) {
   line("unmade", -unmade.length, `${is(unmade.length, "person or household has", "people or households have")} none yet. They gave, or their gifts changed, since the last run for everyone.`,
     unmade.slice(0, SHOWN).map(e => ({ donorId: e.people[0].id, name: e.name })));
   line("erased", extra.erased.length, `already sent or handed over to ${is(extra.erased.length, "a person", "people")} since erased. It stays as your record, with no name on it.`);
-  line("trashed", extra.trashed.length, `for ${is(extra.trashed.length, "a person", "people")} now in the Trash.`, rowsOf(extra.trashed));
+  line("trashed", extra.trashed.length, `for ${is(extra.trashed.length, "a person", "people")} now in the Trash. A run leaves ${is(extra.trashed.length, "it as it is", "them as they are")}.`, rowsOf(extra.trashed));
   line("deceased", extra.deceased.length, `for someone who has died. A run leaves ${is(extra.deceased.length, "it as it is", "them as they are")}.`, rowsOf(extra.deceased));
-  line("other", extra.other.length, `made by hand for someone today's list covers another way: on their household's, or on their own.`, rowsOf(extra.other));
+  line("letters", extra.letters.length, `for ${is(extra.letters.length, "someone", "people")} whose name or address has letters Steward can't print yet, or on a statement with them. A run leaves ${is(extra.letters.length, "it as it is", "them as they are")}.`, rowsOf(extra.letters));
+  line("other", extra.other.length, `for ${is(extra.other.length, "someone", "people")} today's list covers another way: on their household's, on another household's, or on their own.`, rowsOf(extra.other));
   line("nothing", extra.nothing.length, `for ${is(extra.nothing.length, "someone", "people")} with nothing left to state for ${year}. Making the statements again withdraws ${is(extra.nothing.length, "it", "them")}.`, rowsOf(extra.nothing));
 
   // ── every one ever made ──
@@ -85,7 +87,7 @@ async function ledger(query, orgId, year, { plan, channels }) {
   const files = [], last = runs.find(r => r.status === "done");
   if (last) {
     const all = await channels(last.id), print = all.filter(w => w.same && !w.held && !w.bad).length, late = all.filter(w => !w.j.right && !w.bad).length, moved = all.filter(w => w.j.right && !w.same && !w.bad).length, held = all.filter(w => w.same && w.held && !w.bad).length, bad = all.filter(w => w.bad).length;
-    const less = [late && `${num(late)} whose gifts changed since`, moved && `${num(moved)} for people on another statement now, or marked deceased`, held && `${num(held)} waiting for a gift's day`, bad && `${num(bad)} made without a required field`].filter(Boolean);
+    const less = [late && `${num(late)} whose gifts changed since`, moved && `${num(moved)} for people on another statement now, marked deceased, or left out for letters Steward can't print`, held && `${num(held)} waiting for a gift's day`, bad && `${num(bad)} made without a required field`].filter(Boolean);
     files.push({ key: "print", n: print, sentence: `in the print file ("Print every one") of the newest run${less.length ? `: the ${num(all.length)} of its statements that stand, less ${less.join(", less ")}` : ": every statement of that run that still stands"}.` });
   }
   const x = await PEOPLE.exportRows(query, orgId);

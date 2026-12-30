@@ -95,7 +95,7 @@ async function openSourceReader(orgId, source, { adapter = null, fetchImpl = und
   // bag. A pasted personal token has no expiry and is used as it is.
   if (source.provider === "square" && source.token_expires_at && credentials.refreshToken) {
     const tok = await require("../../routes/finance").accessTokenFor(orgId, source, "square");
-    if (!tok.ok) throw Object.assign(new Error(tok.body.sentence), { status: 401, step: "auth" });
+    if (!tok.ok) throw Object.assign(new Error(tok.body.sentence), tok.outage ? { status: tok.slow ? 429 : 503, code: tok.slow ? "rate" : "unreachable" } : { status: 401, step: "auth" });   // FIX-296: Square not answering isn't Square refusing
     credentials = { ...credentials, accessToken: tok.accessToken };
   }
   // FIX-204: whoever reads through here (a check, its preview, its refunds) reads in the organization's own days.
@@ -678,9 +678,10 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
 
   // FIX-45: the reads below do not depend on each other, so they go together:
   // a person is often waiting on this draft (To confirm shows it at once).
-  const [[org], fundRows, [hist], thisGiftRows] = await Promise.all([
+  const PF = require("../shared/publicFacts");
+  const [[org], went, [hist], thisGiftRows] = await Promise.all([
     query("SELECT name, voice_samples FROM orgs WHERE id=?", [orgId]),
-    fundId ? query("SELECT name, public_name FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]) : [],
+    giftId ? PF.giftFunds(query, orgId, [giftId]) : new Map(),
     // SAFE-2 item 3: the gifts dated on or before this one, from the one function (shared/numbers/giftCount.js).
     require("../../shared/numbers/giftCount").giftsUpTo(query, orgId, giftId).then(h => [h.before === null ? null : { before: h.before, last_date: h.lastDate }]),
     // ONE-MOVE-1: the same read finds the person's open draft for that day (no extra statement per gift)
@@ -692,16 +693,17 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   ]);
   const samples = Array.isArray(org?.voice_samples) ? org.voice_samples
     : (typeof org?.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);
-  const [fund] = fundRows;
+  // FIX-236: read from the gift, whose parts can be in several funds; one split between them went to no one of them.
+  const to = went.get(giftId) || { name: await PF.fundPublicName(orgId, fundId), split: false, fundId };
   // POLISH-2: a donor reads the fund's public name, or "where it's needed
-  // most" for the org's general fund. Never the bookkeeping name of that one.
-  const fundPublic = fund && String(fund.public_name || "").trim() || null;
+  // most" for the org's general fund. FIX-236: never the bookkeeping name of any fund.
+  const fundPublic = to.name;
   // The general fund is the org's oldest unrestricted fund, the same probe
   // ensureOrgLedger reads, but READ ONLY: drafting a letter never heals a
   // ledger or creates a fund (connect2-sources caught the healing version).
   // LEDGER-3: the org's one default fund (shared/numbers/defaultFund.js).
-  const genId = fund && !fundPublic ? await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId) : null;
-  const generalFund = !!genId && genId === fundId;
+  const genId = to.fundId && !to.split && !fundPublic ? await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId) : null;
+  const generalFund = !!genId && genId === to.fundId;
   const draftMod = await import("../../shared/draftNote.js");
   const voice = draftMod.voiceFrom(samples);
   // ── FIX-6 follow-up 8 · THE FACTS THE DRAFT MAY REST ON ─────────────────
@@ -734,9 +736,9 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   // FIX-45: the greeting reads the record's salutation or both names on it.
   const person = { salutation: d.salutation, spouseName: d.spouse_name, kind: d.kind };
   const draft = reason === "pledge_completed"
-    ? (() => { const t = draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic || fund?.name || null, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null });
+    ? (() => { const t = draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null });
                return { ...t, body: t.body.replace("Thank you for your gift of", "Thank you for finishing your pledge of") }; })()
-    : draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic || fund?.name || null, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, ...facts });
+    : draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, ...facts });
   // ONE DRAFT PER GIFT. `replace` is for the one case where Steward has a
   // better thing to say about a gift it has already drafted (a final pledge
   // payment that COMPLETED the pledge) — and it never overwrites a letter she
@@ -751,10 +753,10 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
       // NUMBERS-10 item 4: the draft names each gift ("your gifts of $1,000 and $25"), never their sum
       // as one gift; and it names the fund only when every gift went to it.
       // FIX-70 item 3: after refunds, and only those still owed thanks ("your gifts of $25 and $0" named a refunded one).
-      const dayGifts = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, g.fund_id, g.date FROM gifts g
+      const dayGifts = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, g.fund_id, ${PF.GIFT_SPLIT("g")} AS split, g.date FROM gifts g
         WHERE g.org_id=? AND g.id = ANY(?) AND (g.id = ? OR ${require("../../shared/numbers/thanks").AWAITING("g")}) ORDER BY g.created_at, g.id`, [orgId, ids, giftId]);
-      const oneFund = dayGifts.every(r => (r.fund_id || null) === (fundId || null));
-      const day = draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? (fundPublic || fund?.name || null) : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...facts, giftCountBefore: null, isFirstGift: null });
+      const oneFund = dayGifts.every(r => (r.fund_id || null) === (to.fundId || null) && !r.split);
+      const day = draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? fundPublic : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...facts, giftCountBefore: null, isFirstGift: null });
       await query(`UPDATE thank_you_drafts SET body=?, also_gift_ids=? WHERE id=? AND org_id=? AND sent_at IS NULL AND skipped_at IS NULL`,
         [day.body, ids.filter(x => x !== open.gift_id), open.id, orgId]);
       return { id: open.id, voice: day.voice, folded: true };

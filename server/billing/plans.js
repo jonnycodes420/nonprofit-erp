@@ -438,11 +438,10 @@ app.get("/billing/donor-band", requireAuth, wrap(async (req, res) => {
   });
 }));
 
-// PRICING-2: a band change applies at the org's next renewal, never mid-cycle,
-// and needs no yes (Jonathan, 29 Nov 2026). These two answer so an old page
-// that still posts here is told plainly; they change nothing.
-const BAND_AT_RENEWAL = { error: "band_at_renewal", message: "A band change applies at your next renewal on its own. Nothing to agree to, and nothing changed." };
-app.post("/billing/band/agree", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(BAND_AT_RENEWAL); }));
+// FIX-293: no price moves on a record count, and the owner's yes comes with its part 2. These two answer so an
+// old page that still posts here is told plainly; they change nothing.
+const NO_BAND_MOVE = { error: "band_at_renewal", message: "Your plan and its price stay as they are, however many records you have. Nothing to agree to, and nothing changed." };
+app.post("/billing/band/agree", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(NO_BAND_MOVE); }));
 
 // TEST_MODE only: run the daily band moves now, at a pinned instant, for the
 // caller's own org, so a suite can prove a price moves only with a yes.
@@ -452,7 +451,7 @@ app.post("/billing/band/apply-now", requireAuth, requireAdmin, wrap(async (req, 
   res.json(await applyAgreedBandMoves({ orgId: req.user.orgId, ...(Number.isFinite(at) ? { now: at } : {}) }));
 }));
 
-app.post("/billing/band/move-down", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(BAND_AT_RENEWAL); }));
+app.post("/billing/band/move-down", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(NO_BAND_MOVE); }));
 
 // Dismissing the banner hides the BANNER. It does not withdraw the notice, it
 // does not move the date, and the sentence stays in Settings → Billing — a

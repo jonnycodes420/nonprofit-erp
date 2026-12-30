@@ -24,7 +24,8 @@ const MARKED_LINE = "No ask: they are marked do not ask for money.";
 const MARKED_HOME_LINE = "No ask: someone in their household is marked do not ask for money.";
 const WAIT_LINE = "Show them what their first gift did: no ask until it is ninety days old.";
 
-const isMarked = hold => hold === "marked" || hold === "marked_home", markedLine = hold => (hold === "marked_home" ? MARKED_HOME_LINE : MARKED_LINE);   // FIX-159
+const QUIET_LINE = "No ask is suggested for them right now.";   // FIX-232 (mayAsk.js "quiet")
+const isMarked = hold => hold === "marked" || hold === "marked_home" || hold === "quiet", markedLine = hold => (hold === "quiet" ? QUIET_LINE : hold === "marked_home" ? MARKED_HOME_LINE : MARKED_LINE);   // FIX-159
 
 // person: { hold: a mayAsk.js reason ("check" | "thank" | "coming" | "marked" | "marked_home" | "wait" | "asked") or null, owedCents (the gifts owed thanks, in all; optional),
 //   askCents (a suggested ask, or null), proposalCents (an ask a person entered, or null), last12Cents }
@@ -73,13 +74,13 @@ async function last12For(query, orgId, ids, today) {
   return new Map(rows.map(r => [r.id, Number(r.cents) || 0]));
 }
 // donorId -> { hold, last12Cents } for every id, so a surface calls nextMove({ ...readsFor(id), askCents | proposalCents }).
-async function readsFor(query, orgId, donorIds, today = null) {
+async function readsFor(query, orgId, donorIds, today = null, apart = null) {
   const ids = [...new Set((donorIds || []).filter(Boolean).map(String))];
   const out = new Map();
   if (!ids.length) return out;
   const MA = require("./mayAsk");
   const day = today || await (async () => { const [o] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]); return require("./orgTime").orgToday(o || {}); })();   // ORG_TZ_SEAM_OK
-  const [holds, last12] = await Promise.all([MA.holdsFor(query, orgId, ids, day), last12For(query, orgId, ids, day)]);
+  const [holds, last12] = await Promise.all([MA.holdsFor(query, orgId, ids, day, apart), last12For(query, orgId, ids, day)]);
   for (const id of ids) out.set(id, { hold: holds.get(id) || null, last12Cents: last12.get(id) || 0 });
   return out;
 }

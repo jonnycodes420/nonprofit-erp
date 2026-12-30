@@ -304,14 +304,14 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
 
 // The movement summary — current MRR plus the month-to-date waterfall over
 // the append-only recurring_change_log. Involuntary (card failure) and
-// voluntary (donor chose) churn are SEPARATE rows by design: one is a
+// voluntary (stopped on purpose, by the donor, by staff or in Stripe) churn are SEPARATE rows by design: one is a
 // technical problem you can fix, the other a relationship problem you can't.
 // HONEST-10 item 3: what "Change this month" counts, in one sentence (the card's "?").
 const MON_W = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function waterfallSentence(monthStart) {
   const [, m, d] = String(monthStart || "").slice(0, 10).split("-").map(Number);
   const since = m ? `${MON_W[m - 1]} ${d}` : "the first of the month";
-  return `Plans started (New), changed or stopped since ${since}, card and offline, each at its monthly amount. A plan started and stopped in the same month is in both New and Canceled. Plans of people since deleted are left out, as in the monthly total.`;
+  return `Plans started (New), changed or stopped since ${since}, card and offline, each at its monthly amount. A plan started and stopped in the same month is in both New and Canceled. Canceled is every plan stopped on purpose, by the donor, by your staff or in Stripe. Plans of people since deleted are left out, as in the monthly total.`;
 }
 app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -665,7 +665,8 @@ app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(asy
       return res.status(400).json({ error: "bad_resume_date", message: "Resume date must be in the future." });
     }
   }
-  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId)) : null;   // ORG_TZ_SEAM_OK
+  // FIX-184: said to people (the email, the timeline), so in words from here on.
+  const resumeOn = resumeAt ? (await import("../../shared/displayDate.js")).displayDate(orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId))) : null;   // ORG_TZ_SEAM_OK
   await staffChange(req, res, sub, { action: "pause", resumeAt, from: PLANS.RUNNING, cannot: { error: "not_pausable", message: "Only an active subscription can be paused." },
     data: { resumeOn }, note: r => `Paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` });
 }));
@@ -678,7 +679,7 @@ app.post("/recurring/subs/:subId/resume", requireAuth, checkWriteAccess, wrap(as
 app.post("/recurring/subs/:subId/cancel", requireAuth, wrap(async (req, res) => {
   const sub = await staffOwnedSub(req, res);
   if (sub) await staffChange(req, res, sub, { action: "stop", from: [...PLANS.RUNNING, ...PLANS.LATE, "paused"], cannot: { error: "not_cancelable", message: "This gift can't be canceled in its current state." },
-    note: r => `Canceled their ${planAmount(r)} recurring gift ${sub.erased ? "after they were erased" : sub.in_trash ? "while they were in the Trash" : "at their request"}` });
+    note: r => `Canceled their ${planAmount(r)} recurring gift${sub.erased ? " after they were erased" : sub.in_trash ? " while they were in the Trash" : ""}` });   // FIX-271: nobody recorded that the donor asked
 }));
 
 app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -704,9 +705,7 @@ app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async
     fundId ? `Changed their recurring gift's designation to ${fundName}` : "Cleared their recurring gift's fund designation", actorName);
   const donorNotified = await sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name },
     "Your recurring gift's designation changed",
-    fundId
-      ? `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift to ${orgPublic} now supports ${fundPublic}. Future charges will be designated there.`
-      : `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift to ${orgPublic} is no longer designated to a specific fund; it will support the organization's general work.`);
+    require("./fundChanged").fundChangedWords({ amount: sub.amount, interval: sub.interval, org: orgPublic, fundId, fundPublic }));
   res.json({ ok: true, fundId, fundName, donorNotified });
 }));
 
@@ -869,7 +868,7 @@ async function loadLiveProposal(token) {
   const rows = await query(
     `SELECT p.*, d.name AS donor_name, d.email AS donor_email,
             o.name AS org_name, o.org_slug, o.stripe_account_id,
-            f.name AS fund_name
+            ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund_name   -- FIX-236: the donor reads this page
        FROM recurring_proposals p
        JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
        JOIN orgs o ON o.id = p.org_id
@@ -1417,6 +1416,10 @@ app.post("/recurring/:donorId/resend", requireAuth, wrap(async (req, res) => {
   const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: donor.email, what: "Failed-payment notice", by: actor(req) });
   const result = await sendDunningEmail(orgRows[0], donor, rs, { _stewardConfirm: confirm });
   if (result.refused) return res.status(400).json({ error: require("../core/whyNotSent").notSentSentence("The notice", { reason: result.refused }) });
+  if (result.unsure) {   // FIX-190: it may have gone, so nothing says it did or it didn't
+    await logRecoveryEvent(orgId, donor.id, rs.stripe_subscription_id, "dunning_unsure", null, { manual: true });
+    return res.status(502).json({ sent: false, error: require("../core/whyNotSent").notSentSentence("The notice", { error: result.error }) });
+  }
   if (!result.sent) return res.status(502).json({ sent: false, error: "The email provider rejected the send, nothing was recorded as sent. Try again shortly." });
   await logRecoveryEvent(orgId, donor.id, rs.stripe_subscription_id, "dunning_sent", null, { manual: true });
   res.json({ sent: true });

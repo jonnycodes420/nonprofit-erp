@@ -902,6 +902,8 @@ function peopleLine(r, summary) {
   // TYPES-1: rows_in is every row of the file now (people too), so a file of people is one whose receipt has no money rows
   const rc = summary.receipt && summary.receipt.parts ? summary.receipt.parts : null;
   const moneyRows = rc ? rc.gift + rc.pledge_payment + rc.refund + rc.pledge + rc.soft_credit + rc.already : rowsIn;
+  // FIX-138: an undone file of notes has no footing, and the receipt fell back to "2 gift rows in the file = 0 written ✓". It keeps its own line, without the tick.
+  if (r.reversed_at && r.shape === "history") return { peopleRowsIn: rowsIn, peopleSentence: importFootingOf(r, summary).rowsSentence.replace(/ [✓✗]$/, ""), ...counted };
   if (moneyRows || gifts || !(made + matchedAll)) return { peopleRowsIn: null, peopleSentence: null, ...counted };
   const rowsP = summary.personRowsInFile != null ? Number(summary.personRowsInFile) || 0 : null;
   const folded = rowsP != null ? Math.max(0, rowsP - made - matchedAll) : 0;
@@ -1107,7 +1109,7 @@ app.get("/imports/:id/move-report", requireAuth, wrap(async (req, res) => {
 // packet already follows. Every number keeps its defining sentence as a
 // footnote, because a treasurer reading this has no hover.
 async function renderMoveReportPdf({ report, org, imp, vendor }) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 50, size: "LETTER", bufferPages: true });
   return new Promise((resolve, reject) => {
     const chunks = [];

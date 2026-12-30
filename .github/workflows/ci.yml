@@ -1631,19 +1631,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # First, so a version nobody can walk any more costs seconds. It never makes a walk green (scripts/ci/staging-moved.js).
+      - name: Is staging still on this version?
+        id: served
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/staging-moved.js before
       - name: Playwright cache keys
+        if: steps.served.outputs.moved != 'true'
         id: pw-keys
         run: |
           echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
           # The browsers are built for one Ubuntu; the key names the runner image (CI-PIN-2404).
           echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
+        if: steps.served.outputs.moved != 'true'
         with:
           path: |
             .playwright
             .playwright-browsers
           key: ${{ steps.pw-keys.outputs.browsers }}
       - uses: actions/cache/restore@v4
+        if: steps.served.outputs.moved != 'true'
         with:
           path: .playwright-debs
           key: ${{ steps.pw-keys.outputs.debs }}
@@ -1651,9 +1660,11 @@ jobs:
             ${{ steps.pw-keys.outputs.debs }}-
             pw-debs-
       - name: Install Playwright + Chromium
+        if: steps.served.outputs.moved != 'true'
         timeout-minutes: 35
         run: bash scripts/ci/install-playwright.sh 1.61.1
       - name: Walk staging
+        if: steps.served.outputs.moved != 'true'
         id: walk
         env:
           STAGING_WALK_PASSWORD: ${{ secrets.STAGING_WALK_PASSWORD }}
@@ -1662,7 +1673,7 @@ jobs:
         run: node scripts/ci/staging-walk.js --out walk.json
       # ORDER-5 item 6: the order flow's customer screens from step 9b (made-up people only).
       - name: Keep the walk's screenshots
-        if: always()
+        if: always() && steps.served.outputs.moved != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: staging-walk-shots
@@ -1675,7 +1686,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -f walk.json ]; then
-            state=$(node -e "process.stdout.write(require('./walk.json').ok ? 'success' : 'failure')")
+            node scripts/ci/staging-moved.js after
+            state=$(node -e "const w=require('./walk.json');process.stdout.write(w.ok === true ? 'success' : w.state === 'error' ? 'error' : 'failure')")
             line=$(node -e "process.stdout.write(require('./walk.json').line.slice(0,140))")
           else
             state=failure; line="The walk did not finish (see the run)."

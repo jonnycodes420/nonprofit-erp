@@ -28,6 +28,7 @@ const FACTS = require("./statementFacts");
 const OLD = require("./statementOutOfDate");
 const ELSEWHERE = require("../../shared/numbers/deductibleElsewhere");
 const OS = require("../orgs/orgSummary");
+const { peopleById } = require("../core/peopleById");
 
 const LANES = 4;
 // FIX-70 item 1: the year's count and the year's runs are kept once worked out (orgSummary.js), until one of the tables
@@ -118,6 +119,9 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const p = await PLAN.planYear(query, orgId, year, { today });
     if (!donorId) return p.all.length ? { entry: p.all[0] } : { reason: "no_gifts", sentence: `Nobody has a gift in ${year} to state yet.` };
     const e = p.all.find(x => x.people.some(y => y.id === donorId));
+    // FIX-312: somebody a run leaves on their household's statement sees that one.
+    const on = !e && p.leftOutAll.find(x => x.donorId === donorId && x.reason === "on_household"), house = on && await PLAN.planHousehold(query, orgId, on.householdId, year, { today, asked: true });
+    if (house && house.entry) return house;
     return e ? { entry: e } : PLAN.planPerson(query, orgId, donorId, year, { today });
   }
   async function preview(req, res) {
@@ -181,8 +185,10 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       const c = counts(p.entries);
       return res.json({ dryRun: true, donorCount: p.entries.length, ...c, includeHours, withHours: H.withHours, hoursSentence: H.hoursSentence, rows: rows.slice(0, DRY_SHOWN), rowsTotal: rows.length, missing: (not && not.body.missing) || [], blockSentence: not ? not.body.sentence : null });
     }
-    // The list's button also withdraws, so it runs when there is only that to do.
-    if (!p.entries.length && !(again && (await toWithdraw(orgId, taxYear, p)).length)) return res.status(409).json({ error: "nobody", sentence: `Nobody${filter ? " in that list" : ""} has a gift in ${taxYear} to state, so nothing was made.` });
+    // FIX-262: what this run may withdraw is settled here, as the page has just said it, and goes with the job, so nothing that
+    // happens while it waits, works or is cut off can add one. The list's button also withdraws, so it runs when there is only that to do.
+    const may = filter ? [] : (await toWithdraw(orgId, taxYear, p)).map(r => r.id);
+    if (!p.entries.length && !(again && may.length)) return res.status(409).json({ error: "nobody", sentence: `Nobody${filter ? " in that list" : ""} has a gift in ${taxYear} to state, so nothing was made.` });
     const who = actor(req);
     const out = await require("../shared/personLock").withPersonLock("year-end-run", orgId, String(taxYear), async () => {
       const going = await live(orgId, taxYear);
@@ -190,7 +196,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       const id = require("../shared/newId").newId("yer");
       await run("INSERT INTO statement_runs (id, org_id, tax_year, filter, include_hours, total, created_by, created_by_name) VALUES (?,?,?,?::jsonb,?,?,?,?)",
         [id, orgId, taxYear, filter ? JSON.stringify(filter) : null, includeHours, p.entries.length, who.id, who.name]);
-      await JQ.enqueue({ name: "yearEndRun", orgId, key: `yearEndRun:${id}`, payload: { orgId, runId: id, again }, priority: 3 });
+      await JQ.enqueue({ name: "yearEndRun", orgId, key: `yearEndRun:${id}`, payload: { orgId, runId: id, again, may }, priority: 3 });
       return { status: 202, body: { runId: id, year: taxYear, total: p.entries.length, status: "waiting", sentence: !p.entries.length ? `Nobody has a gift in ${taxYear} to state now, so this withdraws the statements still on file. Nothing is emailed.` : `Making ${p.entries.length.toLocaleString("en-US")} ${p.entries.length === 1 ? "statement" : "statements"} for ${taxYear}. Nothing is emailed.` } };
     });
     res.status(out.status).json(out.body);
@@ -213,7 +219,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   }
 
   JQ.handle("yearEndRun", async payload => {
-    const { orgId, runId, again } = payload || {};
+    const { orgId, runId, again, may } = payload || {};
     const [R] = await query("SELECT * FROM statement_runs WHERE id = ? AND org_id = ? AND status IN ('waiting','running')", [runId || "", orgId || ""]);
     if (!R) return { skipped: true };
     const org = await orgOf(orgId), not = await refusal(org);
@@ -223,7 +229,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const today = await issuer.today(orgId), year = R.tax_year, by = { id: R.created_by, name: R.created_by_name };
     const p = await PLAN.planYear(query, orgId, year, { today, filter: R.filter });
     const had = new Set((await query("SELECT entry_key FROM statement_run_items WHERE run_id = ?", [runId])).map(x => x.entry_key));
-    const shared = await issuer.brandOf(org), failed = [];
+    const shared = await issuer.brandOf(org), failed = [], mayGo = new Set(R.filter ? [] : may || (await toWithdraw(orgId, year, p)).map(r => r.id));   // one queued before FIX-262 says none: asked before the first is made
     let done = had.size, at = Date.now();
     await run("UPDATE statement_runs SET status = 'running', total = ?, done = ? WHERE id = ?", [p.entries.length, done, runId]);
     const queue = p.entries.filter(e => !had.has(e.key));
@@ -246,7 +252,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       }
     };
     await Promise.all(Array.from({ length: LANES }, lane));
-    const withdrawn = R.filter ? 0 : await withdraw(orgId, year, runId, p);
+    const withdrawn = R.filter ? 0 : await withdraw(orgId, year, runId, mayGo, today);
     const made = await YEAR.runTotals(query, runId);
     await finish("done", { failed, done, result: { ...made, withdrawn } });
     return { statements: made.statements, failed: failed.length };
@@ -255,14 +261,16 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   // After a run for everyone: a statement still standing for someone who has nothing left to state (the gift was refunded,
   // moved or deleted since) is voided, with the reason. One made by hand for a family stays.
   async function toWithdraw(orgId, year, p, runId = "") {
-    const ctx = { reason: new Map(p.leftOutAll.map(x => [x.donorId, x.reason])), want: new Set(p.all.map(e => e.key)), on: new Set(p.all.flatMap(e => e.people.map(x => x.id))) };
     const rows = await query(`SELECT r.id, r.donor_id, r.household_id, r.type, ${FACTS.FACTS("r")} -> 'memberIds' AS "memberIds" FROM receipts r
         WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL AND r.type IN ('year_end','household_year_end')
           AND NOT EXISTS (SELECT 1 FROM statement_run_items i WHERE i.run_id = ? AND i.receipt_id = r.id)`, [orgId, year, runId]);
-    return rows.filter(r => OLD.nobodyLeft(r, ctx));   // a household today's list still has is its own failure, already named
+    const people = new Map((await peopleById(query, orgId, "d.id, d.erased_at, d.deleted_at", [...new Set(rows.flatMap(r => [...OLD.idsOn(r), r.donor_id]).filter(Boolean))])).map(d => [d.id, d])), now = OLD.asOf(p, people);
+    return rows.filter(r => OLD.nobodyLeft(r, now));   // a household today's list still has is its own failure, already named
   }
-  async function withdraw(orgId, year, runId, p) {
-    const go = await toWithdraw(orgId, year, p, runId);
+  // A run of thousands takes minutes. FIX-262: `may` is what it was to withdraw when it was pressed, and each is asked about
+  // again of the books as they are now, so somebody brought back from the Trash, or given a gift, since then keeps theirs.
+  async function withdraw(orgId, year, runId, may, today) {
+    const go = !may.size ? [] : (await toWithdraw(orgId, year, await PLAN.planYear(query, orgId, year, { today }), runId)).filter(r => may.has(r.id));
     if (go.length) await run("UPDATE receipts SET voided_at = NOW(), void_reason = ? WHERE org_id = ? AND id = ANY(?::text[]) AND voided_at IS NULL",
       [`Withdrawn by the ${year} year-end run: there is nothing left to state for ${year}.`, orgId, go.map(r => r.id)]);
     return go.length;

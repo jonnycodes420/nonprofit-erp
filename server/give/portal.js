@@ -15,6 +15,9 @@ const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../mone
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
 
+// The same words for every address, so they never say who is on file.
+const DEMO_LINK_SENTENCE = "Nothing was sent: this is the demonstration organization. In a real organization, a sign-in link would go to that address if it is on file.";
+
 const routers = {
   r1: express.Router(),
 };
@@ -269,12 +272,16 @@ app.post("/portal/:orgSlug/request-link", portalLinkIpLimiter, portalLinkEmailLi
   const email = String(req.body?.email || "").trim().toLowerCase();
   // P-2 — identical response AND timing for known and unknown emails: respond
   // first, do the lookup + send asynchronously.
-  res.json({ received: true, message: "If we have this address on file, a sign-in link is on its way." });
+  // FIX-252: a demonstration organization sends no link and says so. Asked here because this mail carries no org, so a real
+  // donor's link goes whatever the org's switches say and the one gate can't see whose it is. No link is made either.
+  const nothingSent = require("../core/demoMail").demoHolds(org, "magic_link", email);
+  res.json(nothingSent ? { received: true, demo: true, message: DEMO_LINK_SENTENCE }
+    : { received: true, message: "If we have this address on file, a sign-in link is on its way." });
   if (!email || email.length > 320 || !email.includes("@")) return;
   (async () => {
     const donors = await portalDonorsFor(org.id, email);
     await portalAudit(org.id, donors[0]?.id || null, email, "link_requested", req, { matched: donors.length > 0 });
-    if (!donors.length) return;
+    if (!donors.length || nothingSent) return;
     // Re-request invalidates any live prior link (P-1).
     await run(
       `UPDATE portal_magic_links SET superseded_at = NOW()
@@ -493,7 +500,7 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
   }
   const [donor] = await query(
     `SELECT id, name, email, stripe_customer_id, express_pm_id
-       FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [sess.donorId, org.id]);
+       FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [sess.donorId, org.id]);
   if (!donor || !donor.stripe_customer_id || !donor.express_pm_id) {
     return res.status(400).json({ error: "no_saved_card" });
   }
@@ -700,12 +707,11 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
     null,
     query(
       `SELECT g.id, g.date, g.amount, g.type, COALESCE(c.donor_facing_name, c.name, g.campaign) AS campaign,
-              ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund, g.stripe_payment_id IS NOT NULL AS online,   -- FIX-82 item 3
+              ${require("../shared/publicFacts").GIFT_FUND_NAME("g")} AS fund, g.stripe_payment_id IS NOT NULL AS online,   -- FIX-82 item 3, FIX-236
               g.recurring_subscription_id IS NOT NULL AS recurring,
               r.id AS receipt_id, r.receipt_number
        FROM gifts g
        LEFT JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id
-       LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
        LEFT JOIN receipts r ON r.gift_id = g.id AND r.org_id = g.org_id AND r.voided_at IS NULL AND r.type = 'gift'
        WHERE g.org_id = ? AND g.donor_id = ANY(?) AND ${NUMBERS.money.MONEY("g")}
        ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 500`,
@@ -960,7 +966,8 @@ app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requi
     }
     resumeAt = d;
   }
-  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, org) : null;
+  // FIX-184: said to people (the email, the timeline, the alert to staff), so in words from here on.
+  const resumeOn = resumeAt ? (await import("../../shared/displayDate.js")).displayDate(orgTime.orgDayOf(resumeAt, org)) : null;
   await portalChange(req, res, found, { action: "pause", resumeAt, from: [...PLANS.RUNNING, ...PLANS.LATE], cannot: { error: "not_pausable", message: "This gift can't be paused in its current state." },
     data: { resumeOn }, note: r => `Portal: paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` }, "recurring_pause", { resumeAt }, () => ({ status: "paused", resumeAt }));
 }));

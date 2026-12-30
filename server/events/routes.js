@@ -765,6 +765,11 @@ app.post("/events/:id/check-in", requireAuth, checkWriteAccess, wrap(async (req,
 //
 // Every answer names a PERSON, because the thing the door actually needs is a
 // name to say out loud.
+async function alreadyScanned(req, kind, was) {
+  req.audit && req.audit.skip && req.audit.skip("already checked in; nothing changed");
+  return { ok: false, kind, reason: "already_in", already: true, attendee: was,
+    sentence: `Already scanned. ${was.name} came in at ${await doorTime(req.user.orgId, was.checked_in_at)}${was.table_label ? `, ${was.table_label}` : ""}.` };
+}
 app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [event] = await query("SELECT id, name, date FROM events WHERE id=? AND org_id=?", [req.params.id, orgId]);
@@ -784,9 +789,7 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
       `SELECT id, name, table_label, quantity, checked_in_at FROM event_attendees
         WHERE id=? AND event_id=? AND org_id=? AND status <> 'cancelled'`, [read.id, event.id, orgId]);
     if (was && was.checked_in_at) {
-      req.audit && req.audit.skip && req.audit.skip("already checked in; nothing changed");
-      return res.json({ ok: false, kind: "ticket", reason: "already_in", already: true, attendee: was,
-        sentence: `Already scanned. ${was.name} came in at ${await doorTime(orgId, was.checked_in_at)}${was.table_label ? `, ${was.table_label}` : ""}.` });
+      return res.json(await alreadyScanned(req, "ticket", was));
     }
     const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
       `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
@@ -818,16 +821,21 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
     if (!m) return res.json({ ok: false, reason: "unknown", sentence: "That card is not one of ours." });
     const [att] = await query(
       `SELECT id, name, table_label, checked_in_at FROM event_attendees
-        WHERE org_id=? AND event_id=? AND donor_id=? AND status <> 'cancelled' LIMIT 1`, [orgId, event.id, m.donor_id]);
+        WHERE org_id=? AND event_id=? AND donor_id=? AND status <> 'cancelled'
+        ORDER BY checked_in_at NULLS LAST, id LIMIT 1`, [orgId, event.id, m.donor_id]);
     if (!att) {
       // A member with no ticket is not turned away and is not checked in
       // either. The door says who they are and the person decides.
       return res.json({ ok: false, kind: "membership", reason: "not_registered", member: m,
         sentence: `${m.name} is a ${m.level_name} member${m.status === "active" ? "" : ", " + m.status} but is not on the list for ${event.name}. Add them or take a payment.` });
     }
+    // FIX-217: a card shown twice is told as a ticket is, and the first scan stands.
+    if (att.checked_in_at) return res.json({ ...await alreadyScanned(req, "membership", att), member: m });
     const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
       `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
-        WHERE id=? AND org_id=? RETURNING id, name, table_label`, [att.id, orgId]));
+        WHERE id=? AND org_id=? RETURNING id, name, table_label, donor_id`, [att.id, orgId]));
+    await logEventAttendance(orgId, rows[0], event, "attended", await staffWho(req));   // FIX-217: as a ticket's scan does
+    delete rows[0].donor_id;
     return res.json({ ok: true, kind: "membership", attendee: rows[0], member: m,
       sentence: `${rows[0].name} is in${rows[0].table_label ? `, table ${rows[0].table_label}` : ""} · ${m.level_name} member.` });
   }
@@ -873,8 +881,9 @@ app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(
     </div>`;
   // FIX-15 Part 3: the provider's answer decides the sentence (a refused
   // offer is queued for retry by the lifecycle helper).
+  const told = {};   // FIX-190: `told.error` when it isn't queued to go again
   const offerSent = await sendDonorLifecycleEmail("event_waitlist_offer", w.email, `A place has come free at ${event.name}`,
-    html, null, orgId).catch(e => { console.error("[event] waitlist offer:", e.message); return false; });
+    html, null, orgId, null, told).catch(e => { console.error("[event] waitlist offer:", e.message); return false; });
   // FIX-7 Part 6.2 — the demonstration org sends no ticket email; the screen
   // says what would have gone out and to whom rather than implying it did.
   const demoNote = await demoMailNote(orgId, { what: "the offer of a place, with the event's link", to: w.email });
@@ -882,6 +891,7 @@ app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(
     sent: !demoNote && !!offerSent,
     sentence: demoNote || (offerSent
       ? `Offered to ${w.name}. Nothing is held and nothing is charged: they still have to buy the ticket.`
+      : told.error || told.reason ? `Marked as offered to ${w.name}. ${require("../core/whyNotSent").notSentSentence("The email", told)}`
       : `Marked as offered to ${w.name}, but the email provider did not take the message just now. Steward will try again in a few minutes.`) });
 }));
 

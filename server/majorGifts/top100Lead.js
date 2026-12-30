@@ -22,14 +22,15 @@ function dayWords(day, today) {
 }
 
 // The Top 100 ranks and the care touches among `taskIds`, in two reads.
-async function facts(query, orgId, donorIds, taskIds) {
+async function facts(query, orgId, donorIds, taskIds, viewer = null) {
   const ranks = new Map(), touches = new Map();
   if (!donorIds.length) return { ranks, touches };
+  const apart = await require("../auth/portfolio").apart(viewer, orgId, donorIds);   // FIX-232: a household's place is for somebody the household is for
   for (const r of await query(
-    `SELECT d.id AS donor_id, m.rank FROM portfolio_members m JOIN portfolio_lists l ON l.id = m.list_id AND l.org_id = m.org_id
+    `SELECT d.id AS donor_id, m.rank, m.household_id FROM portfolio_members m JOIN portfolio_lists l ON l.id = m.list_id AND l.org_id = m.org_id
        JOIN donors d ON d.org_id = m.org_id AND (d.id = m.donor_id OR d.household_id = m.household_id)   -- HOUSEHOLD-1: a household's place is its people's
       WHERE m.org_id = ? AND d.id = ANY(?::text[])`, [orgId, donorIds]).catch(() => []))
-    ranks.set(r.donor_id, r.rank);
+    if (!(r.household_id && apart && apart.has(r.donor_id))) ranks.set(r.donor_id, r.rank);
   if (ranks.size && taskIds.length)
     for (const t of await query(
       `SELECT id, donor_id, touch_type, due FROM tasks WHERE org_id = ? AND id = ANY(?::text[]) AND care_plan_id IS NOT NULL AND done = 0 AND voided_at IS NULL`,
@@ -40,7 +41,7 @@ async function facts(query, orgId, donorIds, taskIds) {
 
 // Home's rows (composeThreads, before the ranking): each row is one person,
 // its head step plus `moreSteps`.
-async function annotate(query, orgId, rows, today) {
+async function annotate(query, orgId, rows, today, viewer = null) {
   const S = await shapeMod();
   const donorIds = [...new Set(rows.map(r => r.donorId).filter(Boolean))];
   const taskIds = [];
@@ -48,7 +49,7 @@ async function annotate(query, orgId, rows, today) {
     if (r.kind === "task") taskIds.push(r.id);
     for (const m of r.moreSteps || []) if (m.kind === "task") taskIds.push(m.id);
   }
-  const { ranks, touches } = await facts(query, orgId, donorIds, taskIds);
+  const { ranks, touches } = await facts(query, orgId, donorIds, taskIds, viewer);
   if (!ranks.size) return rows;
   return rows.map(r => {
     const rank = ranks.get(r.donorId);

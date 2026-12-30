@@ -357,7 +357,7 @@ async function yearWindow(orgId) {
 }
 
 // One condition to { sql, args } | { rules } | { error }.
-async function compileOne(orgId, c, fields) {
+async function compileOne(orgId, c, fields, visible = null) {
   const f = fields.get(c.field);
   if (!f || !f.filter) return bad(`Steward can't filter by "${c.field}".`);
   if (!f.filter.some(o => o.op === c.op)) return bad(`${f.label} can't be matched by "${c.op}".`);
@@ -391,7 +391,10 @@ async function compileOne(orgId, c, fields) {
       return { rules: { zip: c.op === "starts" ? `${s}*` : s } };
     }
     case "kind": return sel() ? { rules: { kind: sel() } } : needSel();
-    case "household": return bool(c.op, "household_id IS NOT NULL");
+    case "household": {   // FIX-232: for a portfolio user, only a household that is theirs (server/auth/portfolio.js)
+      const hh = visible && visible.household ? visible.household("donors.household_id") : null, r = bool(c.op, hh ? hh.sql : "household_id IS NOT NULL");
+      return r && hh ? { ...r, args: hh.args } : r;
+    }
     case "stage": return sel() ? { rules: { stage: sel() } } : needSel();
     case "owner":
       if (!sel()) return needSel();
@@ -439,7 +442,7 @@ async function compileOne(orgId, c, fields) {
     case "rung": case "ladder_status": case "planned": {
       // computed, not stored: the engine's answer for today, as a set of ids
       if (c.field !== "planned" && !sel()) return needSel();
-      const m = await require("../insights/insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId));
+      const m = await require("../insights/insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId), null, visible && visible.user);
       const keep = [...m.entries()].filter(([, u]) => c.field === "rung" ? u.rung === sel() : c.field === "ladder_status" ? u.status === sel() : !!u.planned === (c.op === "yes")).map(([id]) => id);
       return { sql: "donors.id = ANY(?::text[])", args: [keep] };
     }
@@ -517,13 +520,13 @@ async function compileWhere(orgId, raw, opts = {}) {
   const fields = new Map((await fieldsFor(orgId)).map(f => [f.key, f]));
   const GR = require("../groups/groups");
   const viaRules = async rules => {
-    const r = await GR.buildDonorFilter(orgId, rules, { depth: opts.depth || 0 });
+    const r = await GR.buildDonorFilter(orgId, rules, { depth: opts.depth || 0, visible: opts.visible });
     if (r.badStatus || r.badRole) return bad(r.badFilter || "One of those choices isn't one Steward knows.");
     return { sql: `(${r.whereSql})`, args: r.params };
   };
   const parts = [], args = [];
   for (const c of p.where.conditions) {
-    let r = await compileOne(orgId, c, fields);
+    let r = await compileOne(orgId, c, fields, opts.visible);
     if (!r) return bad(`${(fields.get(c.field) || {}).label || c.field} can't be matched that way.`);
     if (r.error) return r;
     if (r.rules) r = await viaRules(r.rules);
@@ -557,7 +560,7 @@ function whereSentence(raw) {
 // ── THE CELLS ──────────────────────────────────────────────────────────────
 // The values for the columns asked for, for one page of rows (set-wise: one
 // statement per computed column, never one per row).
-async function cellsFor(orgId, rows, columns) {
+async function cellsFor(orgId, rows, columns, user = null) {
   const ids = rows.map(r => r.id);
   const want = new Set(columns);
   const out = new Map(rows.map(r => [r.id, {}]));
@@ -589,12 +592,12 @@ async function cellsFor(orgId, rows, columns) {
     .then(r => put(r, "membership", x => [x.level, x.status === "grace" ? "in grace" : x.status].filter(Boolean).join(", "))).catch(() => {}));
   if (want.has("household")) reads.push(query(
     `SELECT d.id, h.name AS v FROM donors d JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
-      WHERE d.org_id = ? AND d.id = ANY(?)`, [orgId, ids]).then(r => put(r, "household")).catch(() => {}));
+      WHERE d.org_id = ? AND d.id = ANY(?)`, [orgId, rows.filter(d => d.household_id).map(d => d.id)]).then(r => put(r, "household")).catch(() => {}));
   if (want.has("last_contact")) reads.push(query(
     `SELECT ix.donor_id AS id, MAX(LEFT(ix.date,10)) AS v FROM interactions ix
       WHERE ix.org_id = ? AND ix.donor_id = ANY(?) AND ${require("../../shared/numbers/contacted").IS_CONTACT("ix")} GROUP BY ix.donor_id`, [orgId, ids])
     .then(r => put(r, "last_contact")));
-  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t, ids)).then(m => {
+  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t, ids, user)).then(m => {
     for (const id of ids) { const u = m.get(id); if (u) out.get(id).rung = `${u.rungLabel} · ${u.statusLabel}${u.planned ? " · Planned" : ""}`; }
   }).catch(() => {}));
   await Promise.all(reads);

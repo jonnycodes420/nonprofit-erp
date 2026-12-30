@@ -91,9 +91,14 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   Steward's own forms write it (the three-step form's email step, by a page token, and every Checkout
   session for a gift); `checkout.session.expired` marks it. It is open while no gift from that email,
   dated from the day before it started, has landed, an hour has passed or the session closed, and nobody
-  set it aside (`giftStartOpenSql` in figureSources.js, the one definition). A note is a draft a person
+  set it aside (`giftStartOpenSql` in server/figures/engine.js, the one definition). A note is a draft a person
   edits and an admin sends, kind `gift_unfinished` (marketing): once per person per form, never after
   they gave. Connected platforms are not seen and the list says so.
+  FIX-289: the note's link is worked out when the note is read (`server/give/finishLink.js`: the page, or a friend's page on
+  it, at today's address while it can take a gift, else `/give/<org>`, never the bare site or an event's page, which has no gift form), so never read `form_path` as a
+  link. Every payment page for a gift carries `gift_start_id` in Stripe's metadata, and `server/give/startOf.js` is the one answer
+  to "which record is this message about" (a proposed gift by its `proposal_id`). A mark whose record is gone writes nothing.
+  "The same form" is `server/give/startForm.js`, everywhere it is asked.
   JOURNEYS-5: a start open for a day whose email is a person on file becomes one task on their Thread
   (`tasks.gift_start_id`, the hourly `giftStartSteps` job, `server/give/giftStartSteps.js`): "Started a $100 gift on
   the Year-End page and didn't finish", owned by their relationship owner, its step the drafted note (Send or
@@ -417,6 +422,12 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   `shared/pageLayers.js`; order and hidden parts live on `design.layers`, a hidden block is `widget.hidden`. Before you
   publish is `shared/pagePrePublish.js` `prePublish(kind, x)`: lines block, warnings never do, and the server refuses a false
   line (409 `not_true`) for any design with `layers`. A new printed claim adds its line there, not a check of its own.
+- **A look draws the page's own blocks, under the giving form (FIX-299).** Every look, in the page's own order, through the one
+  `PageRenderer`; `blockDraws` (`PortalWidgets.jsx`) is the one answer to "does a donor see anything here", so nothing
+  prints an empty card or band, and the editor says why instead (`blockNote`). A paragraph that repeats the story is drawn
+  once; the saved words are never changed. A match or a countdown shows only while its campaign runs, by `endsOn`: open,
+  met, or (before its first day and after its last) no sentence at all. Nothing said to a donor or to staff works a match out a second way. Volunteer and membership
+  looks still leave their blocks out (part 2).
 - **Every product's page wears the same looks** (`shared/looks.js` is Core). Server-drawn looks read the brand through
   `resolveOrgBrandTheme` and never name another product's table; the editor reaches Programs' page parts only through
   `client/src/lib/pageEditorParts.js`.

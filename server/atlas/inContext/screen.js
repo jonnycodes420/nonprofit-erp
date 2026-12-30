@@ -92,6 +92,7 @@ async function figureAnswer({ req, get }, text, screen) {
     const r = await get(`/figures/${encodeURIComponent(f.key)}/rows?${new URLSearchParams({ ...f.params, pageSize: "3" })}`);
     if (r.status === 403) { held++; continue; }
     if (r.status !== 200 || !r.body) continue;
+    if (MAJOR_ONLY(f.key)) require("../../auth/roleRules").took(req, "majorGifts");
     const b = r.body;
     const cents = b.cents != null ? Number(b.cents) : null;
     const shownMoney = cents != null && (b.amountKind || "money") === "money";

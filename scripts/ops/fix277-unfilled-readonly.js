@@ -1,0 +1,33 @@
+// Counts, changing nothing: what is already saved with a field nobody filled, by organization. Ids and numbers only, never the words.
+// scripts/ops/fix277-unfilled-readonly.js · FIX-277. Reads only: DATABASE_URL=... node scripts/ops/fix277-unfilled-readonly.js
+const { Client } = require("pg");
+const U = require("../../shared/numbers/unfilled");
+const READS = [   // name, sql giving org_id, a (words), layout; square brackets count only for letters
+  ["letters", `SELECT org_id, body AS a, layout FROM ack_letter_templates`, true],
+  ["brand kit templates", `SELECT org_id, concat_ws(E'\\n', subject, body) AS a FROM message_templates`],
+  ["receipt messages", `SELECT id AS org_id, receipt_custom_message AS a FROM orgs WHERE receipt_custom_message IS NOT NULL`],
+  ["tax sentences", `SELECT id AS org_id, tax_language AS a FROM orgs WHERE tax_language IS NOT NULL`],
+  ["scheduled campaigns", `SELECT org_id, concat_ws(E'\\n', subject, preheader, CASE WHEN email_blocks IS NULL THEN body END, email_blocks::text) AS a FROM campaigns WHERE status='scheduled'`],
+  ["draft campaigns", `SELECT org_id, concat_ws(E'\\n', subject, preheader, CASE WHEN email_blocks IS NULL THEN body END, email_blocks::text) AS a FROM campaigns WHERE status='draft'`],
+  ["campaigns sent in 90 days", `SELECT org_id, concat_ws(E'\\n', subject, preheader, CASE WHEN email_blocks IS NULL THEN body END, email_blocks::text) AS a FROM campaigns WHERE status='sent' AND updated_at > NOW() - INTERVAL '90 days'`],
+  ["sequence steps", `SELECT s.org_id, concat_ws(E'\\n', st.subject, st.body) AS a FROM sequence_steps st JOIN sequences s ON s.id = st.sequence_id`],
+  ["drafts waiting for a person", `SELECT org_id, concat_ws(E'\\n', subject, body) AS a FROM milestone_drafts WHERE status='pending_review'`],
+];
+(async () => {
+  const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: /@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL || "") ? false : { rejectUnauthorized: false } });
+  await c.connect(); await c.query("BEGIN READ ONLY"); await c.query("SET LOCAL statement_timeout='30s'");
+  const out = [];
+  for (const [name, sql, square] of READS) {
+    await c.query("SAVEPOINT s"); let rows;
+    try { rows = (await c.query(sql)).rows; } catch (e) { await c.query("ROLLBACK TO s"); out.push({ what: name, organization: "could not be read", unfilled: e.message.slice(0, 60) }); continue; }
+    const by = {};
+    for (const r of rows) {
+      let lay = r.layout; if (typeof lay === "string") { try { lay = JSON.parse(lay); } catch { lay = null; } }
+      const wrong = name === "receipt messages" && /\{\{\s*\w+\s*\}\}/.test(String(r.a).replace(/\{\{(donor_name|org_name)\}\}/g, ""));   // a receipt fills only these two
+      if (wrong || U.unfilledIn(U.wordsOfHtml(r.a), { square: !!square }).some(x => !((lay && lay.asWritten) || []).includes(x))) by[r.org_id] = (by[r.org_id] || 0) + 1;
+    }
+    for (const [organization, unfilled] of Object.entries(by)) out.push({ what: name, organization, unfilled });
+    if (!Object.keys(by).length) out.push({ what: name, organization: "none", unfilled: 0 });
+  }
+  await c.query("ROLLBACK"); await c.end(); console.table(out);
+})().catch(e => { console.error(e.message); process.exit(1); });

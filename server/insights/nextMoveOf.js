@@ -15,10 +15,11 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   if (!d || d.erased_at != null) return { missing: true };
   const got = opts.result ? { result: require("./peopleParts").fromWhole(opts.result, [d.id]) } : await D.insightsForPeople(orgId, asOf, [d.id], opts);   // LOAD-2: this person's part, not the org's answer
   // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.
-  if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id) } : {}) };
-  const r = got.result;
+  if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id, opts.viewer) } : {}) };
+  const r = got.result, apart = await require("../auth/portfolio").apart(opts.viewer, orgId, [d.id]), alone = !!apart && (await apart.andCounted(new Map([[d.id, require("./personAsk").countedFor(r, d.id)]]))).has(d.id);   // FIX-232: read on their own
+  const own = m => (alone && m && ((m.item && m.item.ids) || []).some(id => id !== d.id) ? null : m);
   const quiet = d.deceased !== true && d.do_not_contact === true;   // FIX-73 item 2: nobody is told to write to, thank or ask them
-  let move = d.deceased === true || quiet ? null : r.moveOf(d.id);
+  let move = d.deceased === true || quiet ? null : own(r.moveOf(d.id));
   if (move && move.item && move.item.pledgeId) {
     // ONE-MOVE-1: a pledge whose person is in the trash drives nobody's move (until the stored answer rebuilds)
     const [live] = await query("SELECT p.status FROM pledges p JOIN donors pd ON pd.id = p.donor_id AND pd.org_id = p.org_id WHERE p.id=? AND p.org_id=? AND pd.deleted_at IS NULL AND pd.erased_at IS NULL", [move.item.pledgeId, orgId]);
@@ -34,7 +35,7 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   // HONEST-15 item 1: a gift of theirs waits for a thank-you, so that is the move: the profile's thank-you line says it
   // (afterMove), read from the rows now. Inside the ninety days after a thanked first gift, only a move that asks nothing stands.
   // HONEST-16: an amount nobody has confirmed is the step, whatever else there is to say.
-  const hold = (await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, [d.id], asOf)).get(d.id) || null;
+  const hold = (await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, [d.id], asOf, apart)).get(d.id) || null;
   if (move) {
     if (hold === "check" || hold === "thank" || move.kind === "thank" || !require("./thankFirst").allowed(move.kind, hold)) move = null;
   }
@@ -43,10 +44,10 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   // as insights.js pickMove says: Home named the drift while the profile named only the link.
   if ((!move || !require("./insights").onDeck(move.kind)) && d.deceased !== true && !quiet && hold !== "check" && hold !== "thank") {
     const late = (await require("./requestMoves").requestMoves(query, orgId, [d.id], asOf, opts).catch(e => { console.error("[next move] today's moves:", e.message); return new Map(); })).get(d.id);
-    if (late && require("./thankFirst").allowed(late.kind, hold)) move = late;
+    if (own(late) && require("./thankFirst").allowed(late.kind, hold)) move = late;
   }
   // THANKS-1 item 4: with no move, the step the rules still give (thank the newest gift), or why none.
-  const unit = r.unitOf(d.id);
+  const unit = alone ? null : r.unitOf(d.id);
   // MONEY-3 item 6 (W151): for someone marked deceased the line says why nothing is suggested, never "thank them".
   const after = d.deceased === true ? { deceased: true, why: "Marked deceased: Steward suggests no thank-you, ask or touch for them. Their giving history stays." }
     : quiet ? { doNotContact: true, why: "Marked do not contact: Steward drafts nothing to send them and suggests no thank-you, ask or touch. Keep a note, or give yourself a task." }
@@ -61,13 +62,13 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
     note: `The gift is ${after.giver || "another household member"}'s. It shows here because you are in one household.` };
   // ATLAS-13 item 3: the profile rail's Next step (GET /threads?donorId, the one composer), so Atlas's brief,
   // the rail and the main column's Next move are read from one place and can't disagree.
-  const step = opts.withStep ? await railStep(orgId, d.id) : undefined;
+  const step = opts.withStep ? await railStep(orgId, d.id, opts.viewer) : undefined;
   return { got, result: r, move, after, unit, deceased: d.deceased === true, ...(opts.withStep ? { step } : {}) };
 }
 
 // The first open item the profile rail shows as its Next step: { label, due, kind, overdue } or null.
-async function railStep(orgId, donorId) {
-  const out = await require("../tasks/routes").composeThreads(orgId, { donorId, scope: "all" }).catch(e => { console.error("[next move] rail step:", e.message); return null; });
+async function railStep(orgId, donorId, viewer = null) {
+  const out = await require("../tasks/routes").composeThreads(orgId, { donorId, scope: "all", viewer }).catch(e => { console.error("[next move] rail step:", e.message); return null; });
   const it = out && Array.isArray(out.list) ? out.list[0] : null;
   return it && it.nextStep && it.nextStep.label ? { label: String(it.nextStep.label), due: it.nextStep.due || null, kind: it.kind || null, overdue: !!it.overdue } : null;
 }

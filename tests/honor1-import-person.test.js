@@ -232,6 +232,13 @@ Nell Quayle,nell@honor1.test,90,2026-04-02,Orrin Tamsworth`);
   const gone76 = await one(`SELECT COUNT(*)::int AS n FROM gift_soft_credits s JOIN donors d ON d.id=s.donor_id WHERE s.org_id=$1 AND d.name IN ('Ivy Brannock','Moss Calder')`, [ORG]);
   ok("§2 FIX-76 Undo takes both credits off and leaves the gifts", gone76.n === 0 && (await one(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1`, [ORG])).n === before76.n, gone76);
   await agree(ORG, tok, "§2 FIX-76 after the undo");
+  // FIX-257: a credit's row has no anonymous mark of its own. What it says goes on the note of the gift it credits, once, and off again
+  const noteOf = async () => (await one(`SELECT notes, anonymous FROM gifts WHERE org_id=$1 AND external_id='WH-1'`, [ORG])), was = await noteOf(), WORDS = "A soft credit on this gift says Is Anonymous?: Yes";
+  const quiet = n => sheet(`quiet ${n}.csv`, `Name,Email,Date,Amount,Gift Type,Gift ID,Parent Gift ID,Is Anonymous?\nIvy Brannock,ivy.b@honor1.test,2026-06-0${n},25,Soft Credit,Q-${n},WH-1,Yes`);
+  const q1 = await commit(tok, quiet(1), "imp_honor1_quiet_1"), on1 = await noteOf(), q2 = await commit(tok, quiet(2), "imp_honor1_quiet_2"), on2 = await noteOf();
+  ok("§2 FIX-257 a soft credit that says anonymous puts the words on the gift already in Steward, once, and doesn't mark it", on1.notes === [was.notes, WORDS].filter(Boolean).join(". ") && on2.notes === on1.notes && !on2.anonymous, { was, on1, on2 });
+  await undo(tok, q2.importId || "imp_honor1_quiet_2"); await undo(tok, q1.importId || "imp_honor1_quiet_1");
+  ok("§2 FIX-257 and Undo leaves the gift's note as it was", (await noteOf()).notes === was.notes, [was, await noteOf()]);
 }
 
 // ── §3 a gift ID after an undo ──────────────────────────────────────────────

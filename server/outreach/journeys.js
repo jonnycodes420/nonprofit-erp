@@ -10,6 +10,8 @@
 const express = require("express");
 const { orgTzSql, orgTodaySql, orgDateOfSql } = require("../../shared/numbers/orgTime");   // CLOCK-1: the org's day, not the database's
 const DTAGS = require("../donors/donorTags");   // FIX-33: internal flags never reach a screen as tags
+const { withAmbientTransaction } = require("../db/query");
+const { withPersonLock } = require("../shared/personLock");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
@@ -568,17 +570,22 @@ app.patch("/journeys/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(asy
 // leave them where they are). The apply route uses the same split, so the
 // button's number and the result cannot disagree.
 async function applySplit(orgId, t, days, audience, joinOthers = true) {
-  const ids = (await qualifyingDonors(orgId, t, days, audience)).map(r => r.id);
-  const out = { qualify: ids.length, willJoin: [], alreadyIn: [], blocked: [], inOthers: [], noContact: [], noAsk: [] };
+  const found = await qualifyingDonors(orgId, t, days, audience), ids = (found || []).map(r => r.id);
+  const out = { qualify: ids.length, willJoin: [], alreadyIn: [], beenThrough: [], blocked: [], inOthers: [], noContact: [], noAsk: [], noLookBack: !found };
   if (!ids.length) return out;
   const J = await journeyMod();
   const asks = J.journeyAsks(t.steps);
-  const [people, plans] = await Promise.all([
+  const [people, held] = await Promise.all([
     query(`SELECT id, name, deceased, do_not_contact, do_not_solicit FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, ids]),
-    query(`SELECT p.donor_id, p.template_id, p.template_name, p.priority, COALESCE(ct.exclusive, false) AS exclusive
+    // FIX-265: a group has no window, so its journey also reads who has been in it before (never by an add that was undone).
+    // Without that, a later press would put everybody who finished through it again.
+    query(`SELECT p.donor_id, p.template_id, p.template_name, p.priority, p.status, COALESCE(ct.exclusive, false) AS exclusive
              FROM cultivation_plans p LEFT JOIN cultivation_templates ct ON ct.id = p.template_id AND ct.org_id = p.org_id
-            WHERE p.org_id=? AND p.status='active' AND p.donor_id = ANY(?::text[])`, [orgId, ids]),
+            WHERE p.org_id=? AND p.donor_id = ANY(?::text[]) AND (p.status='active' OR (p.status <> 'active' AND p.template_id=? AND NOT EXISTS (
+                    SELECT 1 FROM journey_batches jb WHERE jb.id = p.batch_id AND jb.org_id = p.org_id AND (jb.undo_started_at IS NOT NULL OR jb.undone_at IS NOT NULL))))`,
+      [orgId, ids, t.trigger_key === "joined_group" ? t.id : null]),
   ]);
+  const plans = held.filter(p => p.status === "active"), been = new Set(held.filter(p => p.status !== "active").map(p => p.donor_id));
   const nameOf = new Map(people.map(d => [d.id, d.name]));
   const flagsOf = new Map(people.map(d => [d.id, d]));
   const byDonor = new Map();
@@ -593,6 +600,7 @@ async function applySplit(orgId, t, days, audience, joinOthers = true) {
     if (f.deceased === true || f.do_not_contact === true) { out.noContact.push(row); continue; }
     if (asks && f.do_not_solicit === true) { out.noAsk.push(row); continue; }
     if (mine.some(p => p.template_id === t.id)) { out.alreadyIn.push(row); continue; }
+    if (been.has(id)) { out.beenThrough.push(row); continue; }
     const higher = t.exclusive && mine.find(p => p.exclusive && Number(p.priority) >= Number(t.priority));
     if (higher) { out.blocked.push({ ...row, journeys: [higher.template_name] }); continue; }
     if (mine.length) { out.inOthers.push(row); if (joinOthers) out.willJoin.push(row); continue; }
@@ -600,12 +608,18 @@ async function applySplit(orgId, t, days, audience, joinOthers = true) {
   }
   return out;
 }
+// A start that is a moment, not something still on file ("Their stage changes"): there is nobody to count, and "0 qualify" would read as a finding.
+function noLookBackSentence(J, t) {
+  if (t.trigger_key === "by_hand") return "You choose who goes in this journey, so there is nobody for Steward to find. Pick people on the Donors list and add them there.";
+  return `Steward can't look back for the start "${(J.triggerByKey(t.trigger_key) || {}).label || "this one"}", so it can't say who already qualifies. The journey starts for people from now on. To put somebody in today, pick them on the Donors list and add them there.`;
+}
 function applySentence(split, joinOthers) {
   const n = k => `${k} ${k === 1 ? "person" : "people"}`;
   const parts = [`${split.qualify} qualify.`, `${split.willJoin.length} will join.`];
   if (split.noContact && split.noContact.length) parts.push(`${n(split.noContact.length)} ${split.noContact.length === 1 ? "is" : "are"} deceased or asked not to be contacted, and will not join.`);
   if (split.noAsk && split.noAsk.length) parts.push(`${n(split.noAsk.length)} ${split.noAsk.length === 1 ? "is" : "are"} marked do not solicit, and this journey asks for money, so they will not join.`);
   if (split.alreadyIn.length) parts.push(`${n(split.alreadyIn.length)} ${split.alreadyIn.length === 1 ? "is" : "are"} already in it.`);
+  if (split.beenThrough.length) parts.push(`${n(split.beenThrough.length)} ${split.beenThrough.length === 1 ? "has" : "have"} been in it before, and will not join again.`);
   if (split.blocked.length) parts.push(`${split.blocked.length} ${split.blocked.length === 1 ? "is" : "are"} already in a journey that ranks higher.`);
   if (split.inOthers.length) parts.push(joinOthers
     ? `${split.inOthers.length} ${split.inOthers.length === 1 ? "is" : "are"} in another journey and will join too, with touches spaced out.`
@@ -633,8 +647,9 @@ app.get("/journeys/:id/qualifying", requireAuth, wrap(async (req, res) => {
     alreadyIn: split.alreadyIn.slice(0, 200), blocked: split.blocked.slice(0, 200), inOthers: split.inOthers.slice(0, 200),
     audienceSentence: J.audienceSentence(audience),
     filters: J.AUDIENCE_FILTERS,
-    sentence: applySentence(split, joinOthers),
-    window: t.trigger_key === "field_date" ? "Their date is inside its window today." : `Their trigger happened in the last ${days} days.` });
+    noLookBack: split.noLookBack,
+    sentence: split.noLookBack ? noLookBackSentence(J, t) : applySentence(split, joinOthers),
+    window: split.noLookBack ? "" : t.trigger_key === "joined_group" ? "They are in the group today." : t.trigger_key === "field_date" ? "Their date is inside its window today." : `Their trigger happened in the last ${days} days.` });
 }));
 
 // ── THREAD-2b 1 · THE LIVE PREVIEW, ON A REAL DONOR ─────────────────────
@@ -1008,14 +1023,18 @@ async function yearlySkipFigure(orgId, t) {
 // people in it now.
 async function qualifyingDonors(orgId, t, days, audience = {}) {
   const rows = await qualifyingDonorsByTrigger(orgId, t, days, audience);
-  if (!audience.groupId || !rows.length) return rows;
+  if (!rows || !audience.groupId || !rows.length) return rows;   // null: this start can't be looked back at
   const g = await GR.groupById(orgId, audience.groupId);
   const inGroup = new Set(g ? await GR.memberIds(orgId, g) : []);
   return rows.filter(r => inGroup.has(r.id));
 }
 async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
   const trigger = t.trigger_key;
-  if (trigger === "by_hand") return [];
+  if (trigger === "by_hand") return null;
+  if (trigger === "joined_group") {   // FIX-265: who is in the group now, however long ago they joined
+    const g = await GR.groupById(orgId, (t.trigger_filters || {}).groupId || ""), au = audienceClauses(audience, "d");
+    return g ? await GR.membersWhere(orgId, g, au.sql, au.params) : [];
+  }
   if (trigger === "field_date") return (await fieldDates.people(orgId, { ...t, audience }, orgToday(await orgTz(orgId)))).coming.filter(r => r.state === "due");   // FIX-116   // ORG_TZ_SEAM_OK
   const cut = `(${orgTodaySql(orgTzSql("d.org_id"))} - ${Number(days)})`;
   const a = audienceClauses(audience, "d");
@@ -1081,9 +1100,9 @@ async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
     return ids.map(id => ({ id }));
   }
   // stage_change and lapsed_return are events rather than states: there is no
-  // honest way to look backwards for them, so the offer says none rather than
+  // honest way to look backwards for them, so the offer says so rather than
   // guessing. They still fire forwards, which is what they are for.
-  return [];
+  return null;
 }
 
 // Put somebody in a journey by hand. This is the `by_hand` trigger and the
@@ -1103,7 +1122,9 @@ app.post("/journeys/:id/apply", requireAuth, checkWriteAccess, wrap(async (req, 
     // THE SAME AUDIENCE AND THE SAME SPLIT THE COUNT WAS TAKEN WITH. The
     // confirm said a number; this puts in exactly the people behind it.
     const audience = J.validateAudience(req.body.audience || {});
-    ids = (await applySplit(req.user.orgId, t, days, audience, joinOthers)).willJoin.map(r => r.id);
+    const split = await applySplit(req.user.orgId, t, days, audience, joinOthers);
+    if (split.noLookBack) return res.status(400).json({ error: "no_look_back", message: noLookBackSentence(J, t) });
+    ids = split.willJoin.map(r => r.id);
   }
   if (!ids || !ids.length) return res.status(400).json({ error: "no_donors", message: "Name who should go in, or ask for everyone who qualifies." });
   if (ids.length > 2000) return res.status(400).json({ error: "too_many", message: "That is more than 2,000 people at once. Narrow it first." });
@@ -1135,8 +1156,10 @@ app.post("/journeys/:id/apply", requireAuth, checkWriteAccess, wrap(async (req, 
 //             (a step opened by somebody's own press carries their name). A call somebody planned meanwhile is theirs, and stays.
 async function takeOutPlans(orgId, plans, { keepDone = null, between = null } = {}) {
   const planIds = plans.map(p => p.id), me = JOURNEY_ACTOR.id, donorOf = new Map(plans.map(p => [p.id, p.donor_id]));
-  const steps = await query(`SELECT id, plan_id, thread_id, status, label, due_date FROM cultivation_plan_steps WHERE org_id=? AND plan_id = ANY(?::text[])`, [orgId, planIds]);
-  const isDone = s => !!keepDone && (s.status === "done" || s.status === "skipped");
+  const steps = await query(`SELECT id, plan_id, thread_id, status, label, due_date, closed_by, skip_reason FROM cultivation_plan_steps WHERE org_id=? AND plan_id = ANY(?::text[])`, [orgId, planIds]);
+  // FIX-240: one that another journey replaced. The step it was on was closed by that, not by anybody, so it goes like an open one.
+  const replacedBy = new Map(plans.filter(p => p.replaced).map(p => [p.id, p.replaced_reason])), putAway = s => replacedBy.has(s.plan_id) && s.status === "skipped" && s.closed_by === me && s.skip_reason === replacedBy.get(s.plan_id);
+  const isDone = s => !!keepDone && !putAway(s) && (s.status === "done" || s.status === "skipped");
   const going = steps.filter(s => !isDone(s)), goingIds = going.map(s => s.id);
   const movedIds = (await query(`SELECT id FROM cultivation_plan_steps WHERE org_id=? AND moved_by_plan_id = ANY(?::text[])`, [orgId, planIds])).map(r => r.id);
   if (movedIds.length) await run(`DELETE FROM interactions WHERE org_id=? AND created_by=? AND metadata->>'via'='journey_spacing'
@@ -1145,6 +1168,13 @@ async function takeOutPlans(orgId, plans, { keepDone = null, between = null } = 
               WHERE org_id=? AND moved_by_plan_id = ANY(?::text[]) AND status='pending' AND moved_from IS NOT NULL`, [orgId, planIds]);
   const threadIds = going.filter(s => s.status === "open" && s.thread_id).map(s => s.thread_id);
   if (threadIds.length) await run(`DELETE FROM threads WHERE org_id=? AND id = ANY(?::text[]) AND closed_at IS NULL`, [orgId, threadIds]);
+  const awayIds = going.filter(s => putAway(s) && s.thread_id).map(s => s.thread_id);
+  if (awayIds.length) await run(`DELETE FROM threads WHERE org_id=? AND id = ANY(?::text[]) AND close_kind='dismissed' AND close_reason='handled_outside'`, [orgId, awayIds]);
+  // And it never runs again: undoing the one that replaced it wakes the one before it instead.
+  for (const p of plans) if (p.replaced) {
+    await require("../core/takeBack").part("replacedInstead")(run, orgId, p.id, p.replaced_plan_id);
+    for (const x of plans) if (x.replaced_plan_id === p.id) x.replaced_plan_id = p.replaced_plan_id;
+  }
   if (goingIds.length) {
     await run(`DELETE FROM milestone_drafts WHERE org_id=? AND milestone_key = ANY(?::text[]) AND status='pending_review'`, [orgId, goingIds.map(id => `journey-step:${id}`)]);
     await run(`DELETE FROM interactions WHERE org_id=? AND created_by=? AND metadata->>'step_id' = ANY(?::text[])`, [orgId, me, goingIds]);
@@ -1154,17 +1184,20 @@ async function takeOutPlans(orgId, plans, { keepDone = null, between = null } = 
   const lineIds = out.map(p => p.start_interaction_id).filter(Boolean);
   if (lineIds.length) await run(`DELETE FROM interactions WHERE org_id=? AND id = ANY(?::text[]) AND created_by=?`, [orgId, lineIds, me]);
   if (out.length) await run(`DELETE FROM cultivation_plans WHERE org_id=? AND id = ANY(?::text[])`, [orgId, out.map(p => p.id)]);
-  if (worked.size) await run(`UPDATE cultivation_plans SET status='abandoned', closed_at=NOW(), replaced_reason=?
-                               WHERE org_id=? AND id = ANY(?::text[]) AND status='active'`, [keepDone, orgId, [...worked]]);
+  if (worked.size) await run(`UPDATE cultivation_plans SET status='abandoned', closed_at=COALESCE(closed_at, NOW()), replaced_reason=?
+                               WHERE org_id=? AND id = ANY(?::text[]) AND (status='active' OR id = ANY(?::text[]))`, [keepDone, orgId, [...worked], [...replacedBy.keys()]]);
   // An exclusive journey these replaced runs again, unless they have started that same one afresh since. One whose own add was
   // undone meanwhile stays out, and the one it had replaced in turn is asked the same.
-  for (const p of plans) for (let id = p.replaced_plan_id, seen = new Set(); id && !seen.has(id);) {
+  for (const p of plans.filter(x => !x.replaced)) for (let id = p.replaced_plan_id, seen = new Set(); id && !seen.has(id);) {
     seen.add(id);
     const { changes } = await run(`UPDATE cultivation_plans r SET status='active', closed_at=NULL, replaced_reason=NULL
                 WHERE r.id=? AND r.org_id=? AND r.status='abandoned' AND ${ADD_SQL.notUndone}
                   AND NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id=r.org_id AND x.donor_id=r.donor_id
                                     AND COALESCE(x.template_id,'')=COALESCE(r.template_id,'') AND x.status='active')`, [id, orgId]);
     if (changes) {
+      // Its task closed when it was replaced goes: the step opens a fresh one, and the old would stay behind, finished by nobody.
+      await run(`DELETE FROM threads WHERE org_id=? AND close_kind='dismissed' AND close_reason='handled_outside'
+                   AND id IN (SELECT s.thread_id FROM cultivation_plan_steps s WHERE s.plan_id=? AND s.org_id=? AND s.status='skipped' AND s.closed_by=?)`, [orgId, id, orgId, me]);
       await run(`UPDATE cultivation_plan_steps SET status='pending', closed_at=NULL, closed_by=NULL, closed_by_name=NULL, skip_reason=NULL, thread_id=NULL
                 WHERE plan_id=? AND org_id=? AND status='skipped' AND closed_by=?`, [id, orgId, me]);
       break;
@@ -1193,14 +1226,17 @@ app.post("/journeys/:id/apply/undo", requireAuth, checkWriteAccess, wrap(async (
   const [t] = await query("SELECT id, name FROM cultivation_templates WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!t) return res.status(404).json({ error: "Not found" });
   const want = Array.isArray(req.body && req.body.planIds) ? req.body.planIds.map(String).slice(0, 2000) : [];
-  const plans = want.length ? await query(
-    `SELECT * FROM cultivation_plans WHERE org_id=? AND template_id=? AND status='active' AND id = ANY(?::text[])`,
-    [orgId, t.id, want]) : [];
+  const inIt = p => p.template_id === t.id && (p.status === "active" || p.replaced), byId = require("../core/takeBack").part("plansById");
+  const plans = (await byId(orgId, want)).filter(inIt);
   if (!plans.length) return res.status(404).json({ error: "nothing_to_undo", sentence: "Those people are no longer in it, so there is nothing to undo." });
-  await takeOutPlans(orgId, plans);
-  for (const donorId of [...new Set(plans.map(p => p.donor_id))]) {
+  // FIX-240: a person at a time, each whole, so one cut off partway is finished by the next press. A step somebody did stays done.
+  for (const donorId of [...new Set(plans.map(p => p.donor_id))]) await withAmbientTransaction(() => withPersonLock("journey", orgId, donorId, async () => {
+    const theirs = plans.filter(p => p.donor_id === donorId).map(p => p.id), live = (await byId(orgId, theirs)).filter(inIt);
+    if (!live.length) return;
+    await takeOutPlans(orgId, live, { keepDone: `Stopped by Undo by ${actor(req).name || "a person"}. Steps already done stay done.` });
+    await run("UPDATE journey_sends SET status='skipped', reason='batch_undone', updated_at=NOW() WHERE org_id=? AND plan_id = ANY(?::text[]) AND status IN ('scheduled','failed')", [orgId, theirs]);
     await advanceCultivationPlan(orgId, donorId, { actorId: actor(req).id, actorName: actor(req).name });
-  }
+  }));
   await adds.closeIfEmptied(req, [...new Set(plans.map(p => p.batch_id).filter(Boolean))]);   // FIX-206
   if (req.audit) req.audit.entity("journey", t.id, t.name);
   res.json({ journeyId: t.id, undone: plans.length,

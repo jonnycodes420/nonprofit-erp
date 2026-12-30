@@ -327,8 +327,8 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
   {
     await addGivers(HELD, "p2h_", 700, todayIn("America/New_York"));       // 700 people now cost $249 to somebody new
     await addGivers(HELD_TOP, "p2ht_", 501, todayIn("America/New_York"));  // one past the band it bought
-    // A notice raised before this shipped must not be shown, and must not move anybody.
-    await q(`UPDATE orgs SET tier_notice_band='r2500', tier_notice_at=NOW(), tier_notice_effective_at=NOW(), stripe_subscription_id='sub_p2_heldtop' WHERE id=$1`, [HELD_TOP]);
+    // A notice raised before this shipped must not be shown, and must not move anybody, a yes on file or not (FIX-293 asks for one).
+    await q(`UPDATE orgs SET tier_notice_band='r2500', tier_notice_at=NOW(), tier_notice_effective_at=NOW(), tier_notice_agreed_at=NOW(), stripe_subscription_id='sub_p2_heldtop' WHERE id=$1`, [HELD_TOP]);
     const a = await status(HELD), b = await status(HELD_TOP);
     ok("§8 700 records on the old 501 to 2,500 band: still $399 a month, no next band, no rung of today's ladder",
       a.priceUsd === 399 && a.annualPriceUsd === 3990 && a.planLine.name === "501 to 2,500 records" && a.nextBand === null && a.bandLine === null && a.notice === null, a);
@@ -388,13 +388,13 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
         wrong.status === 400 && wrong.body.error === "plan_price_mismatch" && /\$500\.00/.test(wrong.body.message) && /\$250/.test(wrong.body.message), wrong.body);
 
       // 3 · a notice written before the change never moves anybody onto a held band
-      await q(`UPDATE orgs SET subscription_status='active', stripe_subscription_id='sub_p2_big', tier_notice_band='r2500', tier_notice_at=NOW(), tier_notice_effective_at=NOW() WHERE id=$1`, [BIG]);
+      await q(`UPDATE orgs SET subscription_status='active', stripe_subscription_id='sub_p2_big', tier_notice_band='r2500', tier_notice_at=NOW(), tier_notice_effective_at=NOW(), tier_notice_agreed_at=NOW() WHERE id=$1`, [BIG]);
       await q(`DELETE FROM org_price_terms WHERE org_id=$1`, [BIG]);
       const mv = await call(srv.base, "POST", "/billing/band/apply-now", tok[BIG], {}), [row] = await q(`SELECT plan FROM orgs WHERE id=$1`, [BIG]);
-      ok("§9 an old notice naming a held band moves nobody onto it, and Stripe is not told to", mv.status === 200 && mv.body.moved.length === 0 && m.moves.length === 0 && row.plan === "r10000_monthly", { mv: mv.body, moves: m.moves, row });
+      ok("§9 an old notice naming a held band moves nobody onto it, even with a yes on file, and Stripe is not told to", mv.status === 200 && mv.body.moved.length === 0 && m.moves.length === 0 && row.plan === "r10000_monthly", { mv: mv.body, moves: m.moves, row });
       await q(`UPDATE orgs SET tier_notice_band='b2500' WHERE id=$1`, [BIG]);
       const mv2 = await call(srv.base, "POST", "/billing/band/apply-now", tok[BIG], {});
-      ok("§9 …while one naming a band on sale still does, at the renewal", mv2.body.moved.length === 1 && mv2.body.moved[0].to === "b2500_monthly" && m.moves.length === 1 && m.moves[0] === "price_test_b2500m", { mv2: mv2.body, moves: m.moves });
+      ok("§9 …while one with a yes naming a band on sale still does, at the renewal", mv2.body.moved.length === 1 && mv2.body.moved[0].to === "b2500_monthly" && m.moves.length === 1 && m.moves[0] === "price_test_b2500m", { mv2: mv2.body, moves: m.moves });
     } finally { await srv.stop(); m.srv.close(); }
 
     // 5 · plans saved in Sales settings at an old list price follow to the new one

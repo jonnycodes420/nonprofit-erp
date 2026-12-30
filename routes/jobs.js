@@ -13,7 +13,7 @@ function mount(ctx) {
 const {
   RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate,
   campaignAudience, campaignPeople, deliverWebhooks, syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth, mailboxAccessToken,
-  checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, orgTime,
+  checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, openAdminTask, orgTime,
   processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones, sweepQuietConnections,
   processMembershipRenewals, processNetworkGate, processPhotoQueue, processAuctionUnpaid, processUnansweredMail,
   processPledgeInstallmentReminders, processPledgeReminders, processSequences,
@@ -159,7 +159,7 @@ async function processScheduledCampaigns() {
       // FIX-135: only which ones. Each is read again at its own turn: a long send ahead of it is time for somebody to change it.
       `SELECT c.id, c.org_id FROM campaigns c JOIN orgs o ON o.id = c.org_id
         WHERE c.status='scheduled' AND c.scheduled_at IS NOT NULL AND c.scheduled_at <= NOW() AND c.retired_at IS NULL
-          AND ${require("../server/mail/mailPolicy").orgSendsSql("o")}`, []
+          AND NOT ${require("../server/orgs/orgKind").demoOrgSql("o")}`, []
     );
     const DUE = "status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= NOW() AND retired_at IS NULL";
     for (const { id, org_id } of due) {
@@ -169,6 +169,11 @@ async function processScheduledCampaigns() {
         const orgs = await query("SELECT * FROM orgs WHERE id = ?", [org_id]);
         if (!orgs.length) continue;
         const org = orgs[0];
+        if (org.archived_at) {   // FIX-190: a draft, so bringing the organization back months later never sends an old campaign
+          await toDraft();
+          console.log(`[campaign-scheduler] org ${org.id} is archived — campaign ${id} moved back to draft`);
+          continue;
+        }
         if (getOrgAccessState(org) === "read_only") {
           await toDraft();
           console.log(`[campaign-scheduler] org ${org.id} is read_only — campaign ${id} moved back to draft`);
@@ -213,6 +218,11 @@ async function processScheduledCampaigns() {
         if (!pre.ok) {
           await letGo("draft");
           console.error(`[campaign-scheduler] campaign ${id} back to draft: ${pre.message}`);
+          // FIX-277: nobody is looking at this hour, so an admin has a task that says why.
+          const a = require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns");
+          await openAdminTask(org_id, { title: `Fix "${campaign.name || "your email"}": it didn't go out at its time`, priority: "high", actorId: a.id, actorName: a.name,
+            notes: `Nobody was sent it, and it is a draft again. ${pre.problems[0]} Then send it or pick a new time, in Communications.` })
+            .catch(e => console.error("[campaign-scheduler] task:", id, e.message));
           continue;
         }
         console.log(`[campaign-scheduler] sending scheduled campaign ${id} (was due ${campaign.scheduled_at})`);
@@ -431,10 +441,10 @@ if (!backgroundTicksDisabled()) {
 if (!backgroundTicksDisabled()) {
   every("processTrialReminders", 6 * 60 * 60 * 1000, () => processTrialReminders(), 45000);
 }
-// PRICING-1: once a day, measure each banded org's records and apply only the
-// band moves an owner agreed to. Never a price change on its own.
+// Once a day, count each banded org's records. Never a price change (FIX-293). On each start too (perBoot), so the notes the
+// old rule raised come down with the build that stops it: a queued job keeps its next time across a restart. Twice is harmless.
 if (!backgroundTicksDisabled()) {
-  every("processRecordBands", 24 * 60 * 60 * 1000, () => recordTick("processRecordBands", processRecordBands), 60000);
+  every("processRecordBands", 24 * 60 * 60 * 1000, () => recordTick("processRecordBands", processRecordBands), 60000, { perBoot: true });
 }
 
 // TIDY-1: once a day, the lists Atlas made that nobody kept go after 30 days

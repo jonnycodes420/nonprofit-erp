@@ -13,7 +13,8 @@
 const { query } = require("../../db");
 const insights = require("./insights");
 
-async function rowsFor(orgId) {
+// `only`: some people's rows and no household (FIX-232: somebody read on their own).
+async function rowsFor(orgId, only = null) {
   // HONEST-15: the gifts waiting to be thanked (what each is worth after refunds), and who somebody here has talked with
   const [{ cents: waitingCents, since: thanksSince }, talked] = await Promise.all([require("../../shared/numbers/mayAsk").waitingGifts(query, orgId), require("../donors/meetings").talkedWith(query, orgId)]);
   const [people, households, gifts, pledges, installments, programs, funds, org, reviews, links, outcomes, imports] = await Promise.all([
@@ -27,8 +28,8 @@ async function rowsFor(orgId) {
                   CASE WHEN imported_import_id IS NOT NULL THEN ROUND(COALESCE(imported_last_gift_amount, 0) * 100)::bigint ELSE 0 END AS stated_last_cents,
                   CASE WHEN imported_import_id IS NOT NULL THEN LEFT(imported_first_gift_date::text, 10) END AS stated_first,
                   CASE WHEN imported_import_id IS NOT NULL THEN LEFT(imported_last_gift_date::text, 10) END AS stated_last
-             FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample,false)=false
-            ORDER BY total_giving DESC NULLS LAST, id`, [orgId]),   // one order; the household's main person is put first below
+             FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample,false)=false AND (?::text[] IS NULL OR id = ANY(?::text[]))
+            ORDER BY total_giving DESC NULLS LAST, id`, [orgId, only, only]),   // one order; the household's main person is put first below
     query(`SELECT id, name, primary_donor_id FROM households WHERE org_id=?`, [orgId]),
     // FIX-81 item 3: a gift is worth what is left of it after a refund (shared/numbers/refunds.js), in every ask and sum here
     query(`SELECT g.id, g.donor_id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date::text AS date, g.memo, g.notes, g.campaign, g.payment_method, g.gift_type, g.type,
@@ -41,16 +42,16 @@ async function rowsFor(orgId) {
              FROM gifts g LEFT JOIN events e ON e.id = g.event_id AND e.org_id = g.org_id
              LEFT JOIN fin_funds rf ON rf.id = g.fund_id AND rf.org_id = g.org_id AND rf.restricted = true
              LEFT JOIN fin_funds af ON af.id = g.fund_id AND af.org_id = g.org_id
-            WHERE g.org_id=? AND COALESCE(g.is_sample,false)=false
+            WHERE g.org_id=? AND COALESCE(g.is_sample,false)=false AND (?::text[] IS NULL OR g.donor_id = ANY(?::text[]))
               AND ${require("../../shared/numbers/money").NOT_REFUNDED("g")}   -- FLOWS-11 (W-1113-Finance-27X): a gift refunded in full is no one's first gift, last gift or ask
-            `, [orgId]),
+            `, [orgId, only, only]),
     // FIX-60: made_on is the day the pledge was made, as the lapse rule reads it
     // (lapseRule.js), so a pledge made in the last 12 months is giving activity.
     query(`SELECT p.id, p.donor_id, p.amount, p.due_date::text AS due_date, p.status, p.frequency, p.installment_count, p.notes, p.gift_type,
                   LEAST(${require("../../shared/numbers/orgTime").orgDayTextSql("p.created_at", "p.org_id")}, NULLIF(LEFT(p.due_date::text, 10), ''),
                         (SELECT MIN(NULLIF(LEFT(pi.due_date::text, 10), '')) FROM pledge_installments pi WHERE pi.pledge_id = p.id AND pi.org_id = p.org_id)) AS made_on,
                   COALESCE(${require("../../shared/numbers/pledges").PAID_OF("p")}, 0) AS paid
-             FROM pledges p WHERE p.org_id=? AND COALESCE(p.is_shell,false)=false`, [orgId]),
+             FROM pledges p WHERE p.org_id=? AND COALESCE(p.is_shell,false)=false AND (?::text[] IS NULL OR p.donor_id = ANY(?::text[]))`, [orgId, only, only]),
     query(`SELECT pledge_id, seq, due_date::text AS due_date, amount, paid_gift_id FROM pledge_installments WHERE org_id=? ORDER BY pledge_id, seq`, [orgId]),
     query(`SELECT name FROM programs WHERE org_id=?`, [orgId]).catch(() => []),
     query(`SELECT name FROM fin_funds WHERE org_id=?`, [orgId]).catch(() => []),
@@ -69,7 +70,7 @@ async function rowsFor(orgId) {
   return {
     // NUMBERS-4: the ladder's major line is the org's Giving levels cut (shared/numbers/tags.js).
     org: { name: org[0] && org[0].name, cuts: require("../../shared/numbers/tags").cutsOf(org[0]), fiscalStartMonth: org[0] ? require("../../shared/numbers/orgTime").orgFiscalStartMonth(org[0]) : 7 },
-    people, households, talked,
+    people: only ? people.map(p => ({ ...p, household_id: null })) : people, households: only ? [] : households, talked,
     gifts: gifts.map(g => (waitingCents.has(g.id) ? { ...g, waiting: true, waiting_cents: waitingCents.get(g.id), waiting_since: thanksSince } : g)),
     pledges: pledges.map(p => ({ ...p, installments: inst.get(p.id) || [] })),
     // PLEDGES-2: a fund is named from the fund a gift is booked to, never from its memo
@@ -104,7 +105,7 @@ async function roomKnownFor(orgId, rows) {
 // day's answer built on the old code stayed "fresh" until a gift moved
 // ("Create tasks for Nov 1" and a $75,000 ask after the fix was live).
 // Bump it whenever computeInsights' output changes for the same rows.
-const ENGINE = "household-order1-2026-12-29";   // HOUSEHOLD-ORDER-1: a household starts with its main person, then who gave most. FIX-159: nobody in a household marked do not ask for money is a move that asks. FIX-92: nobody is asked while a gift of theirs is on its way. FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
+const ENGINE = "fix300-2026-12-29";   // FIX-300: a new year calls nobody late, and the year-end card counts one December. HOUSEHOLD-ORDER-1: a household starts with its main person, then who gave most. FIX-159: nobody in a household marked do not ask for money is a move that asks. FIX-92: nobody is asked while a gift of theirs is on its way. FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
 async function fingerprint(orgId) {
   // FIX-96: read when one of the tables it names changes, not on every open; its answer is the same words either way.
   const [f] = await require("../orgs/orgFacts").rows(orgId, ["gifts", "pledges", "donors", "insight_outcomes", "insight_reviews", "insight_links", "orgs"], `SELECT
@@ -128,8 +129,8 @@ async function fingerprint(orgId) {
 
 // INSIGHTS-2: the whole-org computation, run by the worker's build
 // (server/insights/store.js), never by a request.
-async function computeFor(orgId, asOf, extra = {}) {
-  const rows = await rowsFor(orgId);
+async function computeFor(orgId, asOf, extra = {}, only = null) {
+  const rows = await rowsFor(orgId, only);
   // FIX-85: each person's newest ask on record (mayAsk.js), and who has a monthly gift that still goes through: a running
   // monthly plan (recurringPlans.js) whose card isn't failing.
   const [lastAsks, coming, plans] = await Promise.all([require("../../shared/numbers/mayAsk").lastAsks(query, orgId, asOf), require("../../shared/numbers/mayAsk").comingGifts(query, orgId),   // FIX-92
@@ -158,8 +159,19 @@ async function insightsDeck(orgId, asOf, { explicitDay = false } = {}) {
   return STORE.readHead(orgId, asOf, { waitMs: waitOf(STORE), explicitDay });
 }
 // donorId -> { rung, status, planned, signals } for the list and the profile
-// (empty while the org's first Insights are being prepared)
-async function ladderMap(orgId, asOf, ids = null) {
+// (empty while the org's first Insights are being prepared). FIX-232: `user` limited to their own people gets those people
+// only, and somebody whose household isn't theirs sits where their own giving puts them, as somebody in no household does.
+async function ladderMap(orgId, asOf, ids = null, user = null) {
+  const PF = require("../auth/portfolio");
+  if (PF.isScoped(user)) {
+    const list = ids || await PF.everybodyOf(user, orgId);
+    const p = list.length ? (await insightsForPeople(orgId, asOf, list)).result : null;
+    if (!p) return new Map();
+    const out = new Map(list.filter(id => p.unitOf(id)).map(id => [id, p.unitOf(id)]));
+    const far = [...await (await PF.apart(user, orgId, list)).andCounted(new Map([...out].map(([id, u]) => [id, u.ids])))].filter(id => out.has(id));
+    if (far.length) for (const u of (await computeFor(orgId, asOf, { lastDated: p.coverage.lastDated }, far)).units) out.set(u.lead, u);
+    return out;
+  }
   if (ids) {   // LOAD-2: a page's people, from their parts
     const p = (await insightsForPeople(orgId, asOf, ids)).result;
     return new Map(p ? ids.filter(id => p.unitOf(id)).map(id => [id, p.unitOf(id)]) : []);

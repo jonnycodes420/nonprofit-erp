@@ -212,12 +212,12 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
       cents: f.totalRows ? f.cents : null, date: f.rows[0] ? f.rows[0].date : null, count: f.totalRows };
   }));
   const [status, g3, [lifetime, latest], vhRows, me, tagRows, meetingMap, canSee] = await Promise.all([
-    DS.statusFor(orgId, d.id, { today }), pGlance, pPair, pVh, pMe, pTags, pMeeting, pCanSee]);
+    DS.statusFor(orgId, d.id, { today, viewer: req.user }), pGlance, pPair, pVh, pMe, pTags, pMeeting, pCanSee]);
   const glance = { lifetime, first: g3.first, latest, largest: g3.largest, average: g3.average };
   const [hl, close, next, updating] = await Promise.all([
     highlights(orgId, d, today, w),
     closeness(orgId, d, today, w),
-    require("../server/insights/statusStep").nextAction(query, orgId, d, today, status, latest.value, { viewerMaySee: canSee }),
+    require("../server/insights/statusStep").nextAction(query, orgId, d, today, status, latest.value, { viewer: req.user, viewerMaySee: canSee }),
     // JOBS-1: the closeness word reads the stored scores; while a change of
     // theirs (or the org's scores) is still being recomputed it says so.
     require("../server/shared/outbox").pending(orgId, [d.id]).catch(() => false),

@@ -86,6 +86,7 @@ async function retireReopened(db, orgId, results) {
     const d = await db.run(`UPDATE milestone_drafts SET status='archived', archived_at=NOW(), archived_by='system:undo', archived_by_name='Steward (the step was undone)'
                              WHERE org_id=? AND milestone_key=? AND status='pending_review'`, [orgId, key]);
     drafts += (d && d.changes) || 0;
+    await require("../shared/outbox").dep("journeyThanks")(orgId, id, { open: false });   // FIX-285: its gift's thank-you doesn't wait with it
   }
   return { lines, drafts };
 }
