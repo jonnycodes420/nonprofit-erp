@@ -117,6 +117,13 @@ function earlierToday(h, ms = testNow(), tz = ZONE) {
   return Math.max(ms - h * 3600e3, sod + Math.floor((ms - sod) / 2));
 }
 
+// Today, for a part of a suite that takes up to `room` ms: a part that would cross midnight waits for it first, so
+// what it dates today is still today on the screens it reads (stale2 §O and §P went red from 11:57 PM to 12:02 AM).
+async function freshDay(room, tz = ZONE) {
+  while (civilDay(testNow() + room, tz) !== civilDay(testNow(), tz)) await new Promise(r => setTimeout(r, 1000));
+  return civilDay(testNow(), tz);
+}
+
 // The org's civil day n days from the run's today ("2026-11-04" for n = 2 on
 // the 2nd). Counted on the calendar, not in 24-hour steps, so it never slips a
 // day across a DST change or near midnight.
@@ -127,4 +134,4 @@ function dayOffset(n, ms = testNow(), tz = ZONE) {
 // The org's calendar year today, as a number.
 const civilYear = (ms = testNow(), tz = ZONE) => Number(civilDay(ms, tz).slice(0, 4));
 
-module.exports = { testNow, civilDay, dayOffset, civilYear, startOfDay, earlierToday, nyNoon, pinned: offset != null, RealDate };
+module.exports = { testNow, civilDay, dayOffset, freshDay, civilYear, startOfDay, earlierToday, nyNoon, pinned: offset != null, RealDate };

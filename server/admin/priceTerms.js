@@ -79,6 +79,11 @@ function termSentence(t) {
   return "No setup fee.";
 }
 
+// AN ORG'S SIGNED ORDERS, one rule for the price below and for what may move one (FIX-293): an order (order_json) that is
+// signed or completed, by card or by check. ON_ORDER is a condition on a statement whose FROM is orgs.
+const SIGNED_ORDERS = org => `FROM start_links l WHERE l.org_id = ${org} AND l.order_json IS NOT NULL AND l.status IN ('signed', 'completed')`;
+const ON_ORDER = `EXISTS (SELECT 1 ${SIGNED_ORDERS("orgs.id")})`;
+
 // THE ONE PRICE, for many orgs in three statements: each org's row, its
 // record count (shared/numbers/records.js) and its open terms, through
 // shared/pricing.js priceFor. Billing, the band check and /ops read this.
@@ -94,8 +99,7 @@ async function priceOfOrgs(query, orgIds, { at = new Date() } = {}) {
                   ord.price_cents AS order_price_cents, ord.order_json->>'interval' AS order_interval, ord.order_json->>'setupFeeCents' AS order_setup_cents, ord.order_number,
                   ord.order_json->>'planName' AS order_plan_name
              FROM orgs o
-             LEFT JOIN LATERAL (SELECT l.price_cents, l.order_json, l.order_number FROM start_links l
-                                 WHERE l.org_id = o.id AND l.order_json IS NOT NULL AND l.status IN ('signed', 'completed')
+             LEFT JOIN LATERAL (SELECT l.price_cents, l.order_json, l.order_number ${SIGNED_ORDERS("o.id")}
                                    AND COALESCE(l.order_json->>'subscribed', 'false') <> 'true'
                                  ORDER BY l.signed_at DESC NULLS LAST LIMIT 1) ord ON true
             WHERE o.id = ANY(?)`, [ids]),
@@ -121,4 +125,4 @@ function orderOf(o) {
 }
 const priceOfOrg = async (query, orgId, opts) => (await priceOfOrgs(query, [orgId], opts))[orgId] || null;
 
-module.exports = { priceOfOrgs, priceOfOrg, KINDS, KIND_WORDS, openTermsFor, openTermsByOrg, readTerm, setTerm, endTerm, termSentence };
+module.exports = { ON_ORDER, priceOfOrgs, priceOfOrg, KINDS, KIND_WORDS, openTermsFor, openTermsByOrg, readTerm, setTerm, endTerm, termSentence };

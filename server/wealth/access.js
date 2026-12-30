@@ -36,7 +36,7 @@ async function maySee(userId, orgId) {
   return u.role !== "volunteer_coordinator";
 }
 
-require("../auth/roleRules").registerWealth(maySee);
+require("../auth/roleRules").registerWealth(maySee, REFUSAL.sentence);
 
 // Does this text (a where= filter, a cols= list, a sort key, a saved
 // definition) name the Wealth Score? A plain substring of the field key: the

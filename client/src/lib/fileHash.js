@@ -12,3 +12,11 @@ export async function fileHashes(file) {
     return out;
   } catch { return null; }
 }
+
+// FIX-237: what is in a workbook, whatever it is called, so the same one opened again is known. Null where the browser can't.
+export async function cellsKey(cells) {
+  try {
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(cells))));
+    return [...d].map(b => b.toString(16).padStart(2, "0")).join("");
+  } catch { return null; }
+}

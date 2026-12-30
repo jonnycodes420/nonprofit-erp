@@ -12,6 +12,7 @@ const express = require("express");
 const { storedGiftType } = require("../money/giftTypeStored");   // FIX-130: a check in a file is not typed cash
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const RS = require("./runSaved"), SEM = require("./semantics");   // FIX-237: the run is saved with its file
 
 const routers = {
   r1: express.Router(),
@@ -110,10 +111,10 @@ function existingFor(E, d, { identityResolved, donorIdKey }) {
 function mount(ctx) {
 const {
   IMPORT_DONOR_BATCH, IMPORT_GIFT_BATCH, IMPORT_RUN_ID_RE, IT, MB_READY, PT_READY, actor, birthdayMod,
-  buildAssigneeResolver, campaignIdResolver, cfEvent, cfShape, checkPlanLimit, checkRecordBand,
+  buildAssigneeResolver, campaignIdResolver, cfShape, checkPlanLimit, checkRecordBand,
   checkWriteAccess, duplicateGroupsFrom, ensureOrgLedger, importGiftExtras, importId, importLedger,
   importValueMapper, keepImportedTotals, kickRecentWork, loadCfDefs, markDonorsForGeocoding,
-  markImportInFlight, membershipSettings, normalizeGiftDate, normalizeName, orgFiscalYearStart, orgPlanTier,
+  membershipSettings, normalizeGiftDate, normalizeName, orgFiscalYearStart, orgPlanTier,
   orgToday, orgTz, parseMoneyOrThrow, query, queryTx, queueRecentWork, rateLimitDisabled,
   recalcDonorSummaryBatch, requireAuth, round2, run, runTx, toCents, toDollars, uuid, validateCustomFields,
   withAdvisoryLock, withSavepoint, withTransaction, wrapImport,
@@ -126,10 +127,12 @@ PT_READY.then(m => { PT = m; });
 // NUMBERS-4: from this many new people, a combined import refreshes the
 // planner's statistics once it commits (see after its transaction below).
 const IMPORT_ANALYZE_AT = 1000;
+// FIX-237: the workbook's preview asks before the same file comes in again, as the spreadsheet door does.
+const askedBefore = async req => (req.body.file ? require("./importedBefore").sameFileAgain({ query, orgId: req.user.orgId, shapes: ["workbook", "gifts", "gift_file_with_donors"],
+  fileKey: RS.keyOr(req.body.file.key), fileName: req.body.file.name, timeZone: (await orgTz(req.user.orgId)).timezone }) : null);
 let app = routers.r1;
 
-app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(async (req, res) => {
-  markImportInFlight(req.user.orgId, res);   // FIX-37: the background job waits for this request
+app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS.door(async (req, res) => {   // FIX-37: the background job waits for this request
   const { donors, gifts } = req.body;
   // BUILD-82 Part 2.5 — a gift sheet imported ALONE links to the donors the
   // org already has (Donor ID first, then email, then name); donors may be
@@ -185,7 +188,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
       if (sample.length < 20) sample.push({ line: d._line || null, name: d.name, how: hit.how });
     }
     const named = donors.filter(d => d && String(d.name || "").trim()).length;
-    return res.json({ dryRun: true, matchPeople: true, rows: named, matched, people: ids.size, new: named - matched, byKey, sample });
+    return res.json({ dryRun: true, importedBefore: await askedBefore(req), matchPeople: true, rows: named, matched, people: ids.size, new: named - matched, byKey, sample });
   }
   // TRUTH-3 item 5 · A FUND NAME CLOSE TO ONE SHE HAS IS ASKED, NOT CREATED
   // SILENTLY. A dry run with `fundCheck` lists every fund the file names that
@@ -214,7 +217,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
       if (!id) { refused.push({ line: g.line || null, id: g.donorExternalId || "", reason: "no_donor_match" }); continue; }
       if (donorIdKey(g.donorExternalId)) byKey.donorId++; else if (g.email) byKey.email++; else byKey.name++;
     }
-    return res.json({ dryRun: true, linkable: gifts.length - refused.length, byKey, refused: refused.slice(0, 2000), refusedCount: refused.length });
+    return res.json({ dryRun: true, importedBefore: await askedBefore(req), linkable: gifts.length - refused.length, byKey, refused: refused.slice(0, 2000), refusedCount: refused.length });
   }
 
   const orgId = req.user.orgId;
@@ -394,8 +397,18 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
       system: await IT.recognizeSystem(req.body.headers), count: recentN });
     thanksAnswer = { mode: d.mode };
   }
+  const part = RS.partKey([donors, gifts]);   // FIX-237: this part of the file, known if it is sent again
+  // FIX-237: what follows the commit, saved with the file, so a stop loses none of it (runFinish.js).
+  const steps = [], affectedAtSave = () => [...new Set([...affectedDonorIds, ...recentGiftsToRecord.map(g => g.donorId)])];
+  const datedPeople = () => [...new Set([...[...donorCfById.keys()].map(i => indexToId[i]), ...matchedCfMerges.map(m => m.donorId)].filter(Boolean))];
+  const fieldEvents = () => [["donor", donorCfById], ["gift", giftCfByIdx]].filter(([, m]) => m.size).map(([entity, m]) => JSON.stringify({ entity,
+    detail: { via: "import", source: `import of ${req.body.sourceFileName || "a file"}`, rows: m.size, keys: [...new Set([...m.values()].flatMap(v => Object.keys(v)))] } }));
+  const leftOver = async q => ({ affected: affectedAtSave(), explicit: explicitStageIds, stages: "except", big: created >= IMPORT_ANALYZE_AT, dated: datedPeople(), fields: fieldEvents(),
+    semantics: req.body.semantics && typeof req.body.semantics === "object" ? { ...req.body.semantics, fileStats: undefined } : null,
+    settled: req.body.semantics && typeof req.body.semantics === "object" ? await SEM.settle(q, orgId, req.body.semantics) : null });
   await withAdvisoryLock(`import:${orgId}`, async () => {
-  await withTransaction(async (txc) => {
+  const prior = await RS.before(orgId, runId, { whole: !!req.body.run, part });
+  await RS.sure(req, withTransaction, async (txc) => {
   const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
   await PEOPLE.mark(onTx, jobRunId);   // FIX-95: what this file changes on people already here is kept for its Undo
   // Email dedup. BUILD-72 Part 1: the dedup now keeps the EXISTING donor's ID
@@ -1072,8 +1085,13 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // A throw here rolls the whole import back (db.js withTransaction) and the
   // route answers 409 with the discrepancy named in dollars.
   ledger.assertBalanced();
+  // FIX-237: the run, and what is left to do once this commits, saved with the file.
+  await RS.saveRun(onTx, { orgId, importId: runId, prior, part, who: actor(req), run: req.body.run, sourceName: req.body.sourceName || req.body.sourceFileName, thanks: thanksAnswer,
+    shape: identityResolved ? "workbook" : linkToExisting ? "gifts" : gifts.length ? "gift_file_with_donors" : "donors", people: !linkToExisting,
+    ledger: ledger.report(), created, matched: matchedIds.size, duplicates, externalIdDupes, left: await leftOver(onTx) });
+  await SEM.saveFileStats(onTx, orgId, (req.body.semantics || {}).fileStats);
   await require("../db/query").lockKept();   // FIX-197: without its lock a second import may have read the org meanwhile, so nothing is kept
-  }); // end withTransaction — nothing above has committed until here
+  }); // end the transaction — nothing above has committed until here
   }); // end withAdvisoryLock(import:orgId)
 
   // NUMBERS-4: a big file is most of an org the planner has never seen. Until
@@ -1089,8 +1107,9 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // FIX-37: the recent gifts go through the one gift path BEHIND THE SCREEN
   // (runRecentWork). Totals for the file's older gifts are brought up to date
   // here, in the request, so every screen reads them right away.
+  if (!affectedDonorIds.size) steps.push("totals");
   if (affectedDonorIds.size) {
-    try { await recalcDonorSummaryBatch([...affectedDonorIds], orgId); }
+    try { await recalcDonorSummaryBatch([...affectedDonorIds], orgId); steps.push("totals"); }
     catch (e) { console.error(`[combined-import] batch recalc failed:`, e.message); }
   }
   giftsInserted += recentQueued;
@@ -1145,8 +1164,9 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // still staged correctly. An EXPLICIT stage column in the file always wins:
   // donors flagged `_stageExplicit` are excluded so their mapped stage survives.
   // BUILD-83 Part 3.5: a SUGGESTED stage, never a stage (suggestStage.js). A donor the file placed explicitly keeps theirs.
+  if (!affectedDonorIds.size) steps.push("stages");
   if (affectedDonorIds.size > 0) {
-    try { await require("../core/suggestStage").suggestStages(run, orgId, [...affectedDonorIds], orgToday(await orgTz(orgId)), { except: explicitStageIds }); }   // ORG_TZ_SEAM_OK
+    try { await require("../core/suggestStage").suggestStages(run, orgId, [...affectedDonorIds], orgToday(await orgTz(orgId)), { except: explicitStageIds }); steps.push("stages"); }   // ORG_TZ_SEAM_OK
     catch (e) { console.error(`[combined-import] stage inference failed:`, e.message); }
   }
 
@@ -1176,18 +1196,14 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // reviewer of custom_field_events can distinguish import writes from manual
   // ones and attribute them to the importer.
   try {
-    const cfDonorWrites = donorCfById.size;
-    const cfGiftWrites = giftCfByIdx.size;
-    const cfSource = `import of ${req.body.sourceFileName || "a file"}`;
-    if (cfDonorWrites) await cfEvent(req, orgId, "donor", "values_written",
-      { detail: { via: "import", source: cfSource, rows: cfDonorWrites, keys: [...new Set([...donorCfById.values()].flatMap(v => Object.keys(v)))] } });
-    if (cfGiftWrites) await cfEvent(req, orgId, "gift", "values_written",
-      { detail: { via: "import", source: cfSource, rows: cfGiftWrites, keys: [...new Set([...giftCfByIdx.values()].flatMap(v => Object.keys(v)))] } });
+    const F = require("./runFinish"), fields = fieldEvents(), write = () => F.writeFieldEvents(orgId, actor(req), fields);
+    if (fields.length) await (runId ? require("./sheetFinish").once(runId, "fields", write) : write());
+    steps.push("fields");
   } catch (e) { console.error("[combined-import] custom-field audit event failed:", e.message); }
 
   // BUILD-84 P0-4 — geocoding is queued by the WRITE that changed addresses.
   let geocodeQueued = null;
-  try { geocodeQueued = await markDonorsForGeocoding(orgId); }
+  try { geocodeQueued = await markDonorsForGeocoding(orgId); steps.push("geocode"); }
   catch (e) { console.error("[combined-import] geocode mark failed:", e.message); }
 
   // BUILD-98 Part 1 — soft credits, tributes and expected matches, written
@@ -1224,8 +1240,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   }
 
   // FIX-116: the people whose own dates start a reminder today, for this import's own summary.
-  const cfPeople = [...new Set([...[...donorCfById.keys()].map(i => indexToId[i]), ...matchedCfMerges.map(m => m.donorId)].filter(Boolean))];
-  const remindersToday = await require("../donors/customFieldUse").imported(orgId, cfPeople);
+  const remindersToday = await require("../donors/customFieldUse").imported(orgId, datedPeople());
+  await RS.did(runId, [...steps, "tables", "recent", ...(datedPeople().length ? [] : ["reminders"])]);   // FIX-237: the finisher needn't
 
   res.json({ created, giftsInserted, importNotesCreated, remindersToday, duplicates, donorsUpdated: affectedDonorIds.size, financeSynced, batchErrors, geocodeQueued,
              // LIVE-1 — the recent gifts recordGift wrote, the thank-yous it
@@ -1267,7 +1283,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // failure here must never turn a successful import into an error. It never
   // touches the subscription — it records one notice and tells the admin.
   checkRecordBand(req.user.orgId).catch(e => console.error("[tier] band check after import:", e.message));
-}));
+})));
 
 
 // BUILD-98 Part 1 — an imported gift's soft credit, tribute and matching

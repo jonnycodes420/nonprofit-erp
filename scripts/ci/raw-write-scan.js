@@ -8,6 +8,10 @@
 // anywhere in client/src but api.js, unless the file is on ALLOWED below with the reason no screen
 // of the app could show what it wrote. A write whose answer is a file uses apiWriteFile.
 //
+// FIX-286: and WHO SHE IS AND WHERE IS ASKED OF THE TAB. npe_user and npe_org are one copy for every tab of a browser,
+// and say what the last sign-in or switch said. A tab that stayed in its organization is not described by them, so a screen
+// asks lib/tabSelf.js. This fails on a file that names either one, unless it is on SHARED_COPY below with its reason.
+//
 //   node scripts/ci/raw-write-scan.js              # exit 1 on a raw write outside the list
 //   node scripts/ci/raw-write-scan.js --self-test  # plants one, and one allowed file going stale
 "use strict";
@@ -46,6 +50,24 @@ const ALLOWED = {
   "lib/briefStream.js": "the meeting brief streams its text (apiFetch reads JSON); it stores only the brief, which only its own card shows",
   "components/VolunteerBlocks.jsx": "a public volunteer page's sign-up block: the visitor's browser",
 };
+
+// FIX-286: file -> why it reads or writes the browser's shared copy itself.
+const SHARED_COPY = {
+  "lib/tabSelf.js": "the one answer: starts from the shared copy, and writes to it only for the same person and organization",
+  "main.jsx": "opening the app and signing in: where a tab learns who it is for; and signing out",
+  "lib/orgBinding.js": "hears another tab sign in or switch: the shared copy is the news",
+  "lib/supportSession.js": "a Steward support sign-in put on and taken off, for the whole browser",
+  "lib/signOutClear.js": "signing out clears it",
+  "theme/sheet.js": "her own look, drawn before the app loads; the same in every organization",
+  "components/OrgSwitcher.jsx": "switching organization: what the switch answered, then a reload",
+  "components/SupportBanner.jsx": "ending a support sign-in clears it",
+  "pages/AdminDashboard.jsx": "signing out of Steward's own console clears it",
+  "pages/LoginPage.jsx": "signing in, then a reload",
+  "pages/InvitePage.jsx": "accepting an invitation: which person this browser is signed in as, and the new sign-in",
+  "pages/SignedUpPage.jsx": "the first sign-in after checkout, then a reload",
+  "pages/JoinNetwork.jsx": "the donor network's sign-up: the first sign-in",
+};
+const SHARED_KEY = /["'`]npe_(?:user|org)["'`]/;
 
 const CALL = /(?<![\w$.])(?:window\.)?fetch\(/g;
 const WRITE = /method\s*:\s*(?:["'`](?:POST|PUT|PATCH|DELETE)["'`]|(?!["'`]GET)[A-Za-z_$])|\.\.\.\s*(?:opts|options|init|o)\b/i;
@@ -94,7 +116,20 @@ function problems(src = {}) {
   return bad;
 }
 
-module.exports = { rawWrites, problems, ALLOWED };
+// FIX-286: every file that names the shared copy itself; `src` as above.
+function sharedReads(src = {}) {
+  const files = new Set([...walk(SRC).map(f => path.relative(SRC, f).split(path.sep).join("/")), ...Object.keys(src)]);
+  return [...files].filter(rel => SHARED_KEY.test(rel in src ? src[rel] : fs.readFileSync(path.join(SRC, rel), "utf8")));
+}
+function sharedProblems(src = {}) {
+  const found = sharedReads(src);
+  return [
+    ...found.filter(f => !SHARED_COPY[f]).map(f => `${f} reads the browser's shared copy of who is signed in (npe_user, npe_org), which another tab may have changed: ask lib/tabSelf.js (tabUser, tabOrg, learnUser, learnOrg)`),
+    ...Object.keys(SHARED_COPY).filter(f => !found.includes(f)).map(f => `${f} is allowed the shared copy but no longer names it: take it off SHARED_COPY (the list only shrinks)`),
+  ];
+}
+
+module.exports = { rawWrites, problems, ALLOWED, sharedProblems, SHARED_COPY };
 
 if (require.main === module) {
   if (process.argv.includes("--self-test")) {
@@ -103,10 +138,14 @@ if (require.main === module) {
     const getOk = problems({ "components/PlantedRawRead.jsx": 'export const read = () => fetch(API + "/x", { method: "GET" });' });
     const okSelf = planted.some(p => /PlantedRawWrite/.test(p)) && viaVar.some(p => /PlantedRawWrite/.test(p)) && !getOk.some(p => /PlantedRawRead/.test(p));
     console.log(okSelf ? "raw-write-scan self-test: a planted PUT and a method from a variable are caught; a GET is not" : "raw-write-scan self-test FAILED");
-    process.exit(okSelf ? 0 : 1);
+    const who = sharedProblems({ "components/PlantedRole.jsx": 'const role = JSON.parse(localStorage.getItem("npe_user") || "{}").role;', "components/PlantedTab.jsx": 'import { tabUser } from "../lib/tabSelf"; const role = tabUser().role;' });
+    const okWho = who.length === 1 && /PlantedRole/.test(who[0]);
+    console.log(okWho ? "raw-write-scan self-test: a planted read of the shared copy is caught; asking the tab is not" : "raw-write-scan self-test FAILED (the shared copy)");
+    process.exit(okSelf && okWho ? 0 : 1);
   }
-  const bad = problems();
+  const bad = [...problems(), ...sharedProblems()];
   if (process.argv.includes("--list")) for (const f of rawWrites()) console.log(`${ALLOWED[f.file] ? "allowed" : "RAW    "} ${f.file}:${f.line} ${f.text}`);
   if (bad.length) { console.error(bad.join("\n")); process.exit(1); }
   console.log(`raw-write-scan: every write in client/src goes through api.js (${Object.keys(ALLOWED).length} files allowed, each with its reason)`);
+  console.log(`raw-write-scan: every screen asks lib/tabSelf.js who she is and where (${Object.keys(SHARED_COPY).length} files read or write the shared copy, each with its reason)`);
 }

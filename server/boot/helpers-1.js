@@ -929,7 +929,7 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
         return [already.id];
       } }, { afterChange: false }));
     if (w.created) {
-      require("../effects/afterChange").afterChangeSoon(orgId, [m.employerId], { door: "pledge", recalc: false });
+      require("../effects/afterChange").afterChangeSoon(orgId, [m.employerId], { door: "pledge", recalc: false, starts: gift.import_id ? false : null });   // FIX-265: a match in a file was already so
       const pid = w.id;
       await run("UPDATE gifts SET match_employer_id=?, match_pledge_id=? WHERE id=? AND org_id=?", [m.employerId, pid, gift.id, orgId]);
       result.matchPledgeId = pid;

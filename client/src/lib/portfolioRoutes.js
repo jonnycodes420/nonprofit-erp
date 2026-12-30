@@ -12,16 +12,12 @@
 //
 // The flag: the sign-in answer's user.portfolio, kept in step by the
 // X-Steward-Portfolio header on every answer.
+import { tabUser, learnUser } from "./tabSelf.js";   // FIX-286: this tab's own flag; another tab's organization keeps its own
+
 const FLAG_HEADER = "x-steward-portfolio";
 const BUNDLES = /^\/(home\/bundle|donors\/[^/?]+\/bundle)\?/;
 
-function storedUser() {
-  try { return JSON.parse(localStorage.getItem("npe_user") || "null"); } catch { return null; }
-}
-export function isPortfolioUser() {
-  const u = storedUser();
-  return !!(u && u.portfolio === true);
-}
+export const isPortfolioUser = () => tabUser().portfolio === true;
 
 let list = null, listFor = null;
 function openList(api, token) {
@@ -67,8 +63,7 @@ export async function portfolioBefore(method, path, api, token) {
 export function portfolioAfter(res) {
   const h = res && res.headers && res.headers.get(FLAG_HEADER);
   if (h !== "1" && h !== "0") return;
-  const u = storedUser();
-  if (!u || (u.portfolio === true) === (h === "1")) return;
-  try { localStorage.setItem("npe_user", JSON.stringify({ ...u, portfolio: h === "1" })); } catch { /* private mode */ }
+  if (isPortfolioUser() === (h === "1")) return;
+  learnUser({ portfolio: h === "1" });
   list = null;
 }

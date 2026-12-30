@@ -357,7 +357,7 @@ export function moneyWindow(filter) {
 export function compile(def, opts = {}) {
   const { customDefs = [], paramStart = 1 } = opts;
   const errors = [];
-  const E = ENTITIES[def?.entity];
+  const E = typeof def?.entity === "string" && Object.hasOwn(ENTITIES, def.entity) ? ENTITIES[def.entity] : null;
   if (!E) return { ok: false, errors: ["What is this report about? Choose people, gifts, pledges, recurring gifts or conversations."] };
   const params = [];
   const ph = v => { params.push(v); return `$${paramStart + params.length - 1}`; };
@@ -625,4 +625,7 @@ export function validateDefinition(def, opts) {
 export const SCHEDULES = [null, "weekly"];
 
 // WEALTH-1: does a definition (or a standard report) read the Wealth Score?
+// FIX-253: a report about proposals lists everybody's asks, which are the Major Gifts page's.
+// What a report is about is one word: anything else is closed, and compile refuses it.
+export const usesAsks = def => !!def && (typeof def.entity === "string" ? def.entity === "proposals" : def.entity != null);
 export const usesWealth = def => JSON.stringify(def || {}).includes("wealth_score");

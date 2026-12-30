@@ -386,6 +386,10 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   A refund with no gift to stand against is still set aside. A soft credit, from a column (Soft Credit Name(s)) or a row
   of its own (DonorPerfect S, LGL "Soft Credit"), is a `gift_soft_credits` row and never money. A tribute, the anonymous
   mark and a pledge link (PLINK, Pledge ID) are written onto the gift (`server/imports/giftExtrasWrite.js`).
+- **Anonymous has one list of headings and one list of yes words (FIX-257).** `shared/anonymousWords.js` holds both; a heading is matched whole,
+  with a closing "?" or "(Y/N)" taken off; never match the word anywhere, or "Not Anonymous" marks a gift. A cell that isn't a clear yes or no stays in
+  the note. Notes from older imports are read only through `shared/numbers/anonymousGifts.js`, and not once somebody has settled that gift's mark.
+  A soft credit's row puts its words on the note of the gift it credits.
 - **A system's people file is a known shape of its own, paired with its gifts file (IMPORT-12).** Bloomerang
   Constituents, DonorPerfect Donors and Neon Accounts join their gift files on the system's own ID, as Salesforce's pair
   does. A system's codes are read as its manual gives them: DonorPerfect's record type M is a split's main row (set
@@ -632,6 +636,13 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **After a COMMIT that lost its answer, ask Postgres how the transaction ended** (`howItEnded`), never whether the row is there yet: it can
   land seconds later. What a newer file or a person can change since (her column answers) is saved in the file's own transaction,
   never by the last steps. (FIX-237)
+- **Every import writes its `imports` row in the file's own transaction** (the workbook, notes and `/gifts/import-history` doors through
+  `server/imports/runSaved.js`: `door`, `before`, `sure`, `saveRun`). A new way in does the same, and never leaves it to the browser. What the
+  browser would still have asked for goes in `import_finish`, and `runFinish.js` does what it didn't. (FIX-237)
+- **A step taken after the file is saved never looks a person up by name or email again.** Their id is settled in the file's transaction
+  (`server/core/rowPeople.js` `settle`), and `now` follows a merge. What can't be placed is said on the Imports list (`semantics.js` `notPlaced`). (FIX-237)
+- **An import's id is made once for each preview and sent with every press.** The same id again is answered from what is saved. After a
+  lost connection the screen asks `/imports/:id/standing`; it never guesses. (FIX-237)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 
