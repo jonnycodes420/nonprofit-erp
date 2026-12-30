@@ -44,6 +44,7 @@ require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and th
 require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
 require("../volunteers/stillOne");
 require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)
+require("../majorGifts/fundAsks");   // FIX-264: who has an open ask for two funds (server/core/fundClash.js)
 require("../majorGifts/draftedSteps");   // FIX-167: the sequence steps that became a draft (server/core/enrolledPerson.js)
 require("../volunteers/since");   // FIX-128: when somebody first signed up to volunteer (server/core/volunteerSince.js)
 require("../majorGifts/stageMoves");   // FIX-109: the moves, for the list of stage changes another tool reads (server/core/stageChanges.js)
@@ -51,4 +52,9 @@ require("../outreach/campaignName");   // FIX-109: what a gift's campaign is cal
 require("../events/eventName");   // FIX-236: what a gift's event is called now (server/core/eventName.js)
 require("../outreach/draftFund");   // FIX-236: a draft's words as a donor may read them (server/core/draftWords.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
+require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it takes a row back (server/core/takeBack.js)
+require("../outreach/takeBack");
+require("../events/takeBack");
+require("../volunteers/takeBack");
+require("../groups/takeBack");
 require("../mail/sendPlan");   // FIX-161: whether an email about a canceled plan would go (server/core/planTold.js)
