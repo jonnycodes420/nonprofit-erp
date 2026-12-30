@@ -11,6 +11,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/finance.js") (scripts/lib/readSource.js).
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { budgetYearName } = require("./budgetYear");
 const NUM = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 
 const routers = {
@@ -383,11 +384,6 @@ const BUDGET_BASIS_SQL = "COALESCE(b.basis, 'calendar')";
 function budgetBasis(asked, org) {
   if (asked !== "fiscal") return "calendar";
   return orgTime.orgFiscalStartMonth(org || {}) === 1 ? "calendar" : "fiscal";
-}
-async function budgetYearName(year, basis, org) {
-  if (basis !== "fiscal") return String(year);
-  const FPm = await import("../../shared/fiscalPeriod.js");
-  return FPm.fyLabelFromEnd(year, orgTime.orgFiscalStartMonth(org || {}));
 }
 
 app.get("/finance/budgets", requireAuth, wrap(async (req, res) => {

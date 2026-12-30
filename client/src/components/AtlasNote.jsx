@@ -89,7 +89,7 @@ export function AtlasNote({ place, id = null, onNavigate, style }) {
     setBusy(true); setStay(null);
     try {
       const r = await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
-      if (undoing && r.stayed) setStay({ n: undoing, sentence: r.sentence });
+      if (undoing && r.sentence) setStay({ n: r.stayed ? undoing : { ...undoing, undoable: false, undoAll: false }, sentence: r.sentence });   // FIX-240: undone, and what had already gone
       told(); await load();
     } catch (e) { if (undoing) setStay({ n: undoing, sentence: errorMessage(e, "That didn't go through. Try it again.") }); /* the line stays as it was */ }
     setBusy(false);
