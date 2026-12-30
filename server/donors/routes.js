@@ -499,6 +499,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
     req.user.orgId, d.id, orgToday(await orgTz(req.user.orgId)));   // ORG_TZ_SEAM_OK
   // SECURE-2 item 3: an imported address that is not one is kept, and flagged.
   d.contact_flags = await require("../shared/contactInputs").contactFlags(d);
+  d.in_file = require("../dataHealth/inYourFile").inFile(d);   // FIX-294: "In your file: Mrs. Sam Reed"
   res.json(d);
 }));
 

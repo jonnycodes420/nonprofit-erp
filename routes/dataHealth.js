@@ -194,7 +194,8 @@ const PERSON_COLS = `id, org_id, name, kind, person_types, email, email2, phone,
   address_unmailable, address_unmailable_reason, total_giving, gift_count, first_gift_date, last_gift_date, created_at, updated_at,
   created_import_id, deleted_at, erased_at, salutation, middle_name, suffix, file_name_as_written`;   // the last four: how the name was written (FIX-294)
 // One person in a pair, as a pair's row shows them (declared above every reader: the TDZ rule).
-const brief = d => d && ({ id: d.id, name: d.name, email: d.email, phone: d.phone || d.mobile || null,
+const { shownName } = require("../server/dataHealth/inYourFile");   // FIX-294: "Mrs. Ned Ash and Ned Ash"
+const brief = d => d && ({ id: d.id, name: d.name, shown: shownName(d), email: d.email, phone: d.phone || d.mobile || null,
   place: [d.city, d.state].filter(Boolean).join(", ") || null, householdId: d.household_id || null,
   lifetimeCents: cents(d.total_giving), giftCount: Number(d.gift_count || 0), lastGiftDate: d.last_gift_date || null });
 const livePeople = orgId => query(`SELECT ${PERSON_COLS} FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId]);
@@ -337,7 +338,7 @@ async function eventPairRows(orgId, people) {
         seen.add(key);
         const [x, y] = [A, B].sort((p, q) => String(p.name).length - String(q.name).length || p.id.localeCompare(q.id));
         out.push({ key, eventId: ev.id, eventName: ev.name, eventDate: ev.date, a: x.id, b: y.id, why: nd.why, sentence: nd.sentence,
-          question: `Is ${x.name} the same as ${y.name}?`, left: brief(x), right: brief(y) });
+          question: `Is ${shownName(x)} the same as ${shownName(y)}?`, left: brief(x), right: brief(y) });
       }
     }
   }
@@ -639,7 +640,7 @@ async function pairBody(req) {
   for (const d of [A, B]) Object.assign(d, { total_giving: now.get(d.id).cents / 100, gift_count: now.get(d.id).n });   // FIX-236: worked out now, so this screen promises what the merge will do
   return {
     keptId: kept.id, otherId: other.id,
-    records: { [A.id]: A, [B.id]: B },
+    records: { [A.id]: { ...A, shown: shownName(A) }, [B.id]: { ...B, shown: shownName(B) } },
     fields: DH.MERGE_FIELDS.map(([key, label]) => ({ key, label })),
     // ADDRESS-1: every field starts on the kept record's value, and on the
     // other record's if she keeps that one instead (choicesFor, by kept id).
