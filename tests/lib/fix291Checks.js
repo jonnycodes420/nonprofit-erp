@@ -161,15 +161,15 @@ async function reminders({ ORG, tok, person, mine, press, dates }) {
   await mailTypesOn(ORG, "everyone", ["pledge_reminder"]);
   await new Promise(r => setTimeout(r, 5200));   // the organization's email setting is kept five seconds
   const never = await mail("Nell Never"), once = await mail("Otis Once"), quiet = await mail("Una Quiet", { do_not_email: true }), hush = await mail("Hal Hush", { auto_email_never: true });
-  const DUE = [await pledge(never), await pledge(once, told(1, -19, -10))];
-  const PASSED = [await pledge(await mail("Fay File"), { import_id: "imp_test" }), await pledge(await mail("Stan Stopped"), told(4, -19, null)), await pledge(await mail("Lee Later"), told(1, -2, 1)),
+  const DUE = [await pledge(never), await pledge(once, told(1, -19, -10)), await pledge(await mail("Lee Later"), told(1, -2, 1))];
+  const PASSED = [await pledge(await mail("Fay File"), { import_id: "imp_test" }), await pledge(await mail("Stan Stopped"), told(4, -19, null)),
     await pledge(quiet), await pledge(hush), await pledge(await person("Noah Noemail")), await pledge(never, {}, day(30)), await pledge(once, { status: "written_off" })];
   const list = [...DUE, ...PASSED], changed = await pledge(await mail("Cy Changed"));
   const r = await moved([...list, changed]);
   await q("UPDATE pledges SET due_date=$2 WHERE id=$1", [changed.id, day(90)]);
 
   const asked = await press(r);
-  ok("§11 an Undo that would send reminders asks first, with how many donors", asked.status === 409 && asked.body.code === "confirm_reminders" && asked.body.sentence === "2 donors will get a pledge reminder within the hour, because these dates have passed. Undo anyway?", [asked.status, asked.body]);
+  ok("§11 an Undo that would send reminders asks first, with how many donors", asked.status === 409 && asked.body.code === "confirm_reminders" && asked.body.sentence === "3 donors will get a pledge reminder in the next few days, because these dates have passed. Undo anyway?", [asked.status, asked.body]);
   ok("§11 and changes nothing before the yes: every date, and the row with its Undo", j(await stand(list)) === j(all(list, "after")) && (await mine()).some(x => x.id === "dhfix:" + r.batch), await stand(list));
   const got = [], sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", x => b += x); rq.on("end", () => { try { for (const m of [].concat(JSON.parse(b))) got.push(...[].concat(m.to)); } catch { /* not a mail */ } rs.setHeader("content-type", "application/json"); rs.end(`{"id":"m${got.length}"}`); }); });
   await new Promise((done, no) => { sink.once("error", no); sink.listen(SINK_PORT, done); });
@@ -177,11 +177,13 @@ async function reminders({ ORG, tok, person, mine, press, dates }) {
     const pass = async () => { await api("POST", "/pledges/process-reminders", tok, {}); return got.splice(0).map(e => e.split(".").slice(0, 2).join(" ")).sort(); };
     const before = await pass(), sure = await press(yes(r)), after = await pass();
     ok("§11 after the yes the dates are back, all but the one changed since", sure.status === 200 && sure.body.undone === list.length && sure.body.left === 1 && j(await stand(list)) === j(all(list, "before")), [sure.body, await stand(list)]);
-    ok("§11 the number she was told is who the reminder pass then emails", !before.length && j(after) === j(["nell never", "otis once"]), [before, after]);
+    await q("UPDATE pledges SET next_reminder_at=NOW() WHERE id=$1", [DUE[2].id]);   // the day of the third one's next step
+    const later = await pass();
+    ok("§11 the number she was told is who the reminder pass then emails, now and on the day of the next step", !before.length && j(after) === j(["nell never", "otis once"]) && j(later) === j(["lee later"]), [before, after, later]);
 
     const two = await moved([await pledge(await mail("Tess Two")), await pledge((await q("SELECT id FROM donors WHERE org_id=$1 AND name='Tess Two'", [ORG]))[0].id)]);
     const t2 = await press(two);
-    ok("§11 one donor with two pledges is told as two reminders", t2.body.sentence === "1 donor will get 2 pledge reminders within the hour, because these dates have passed. Undo anyway?", t2.body);
+    ok("§11 one donor with two pledges is told as two reminders", t2.body.sentence === "1 donor will get 2 pledge reminders in the next few days, because these dates have passed. Undo anyway?", t2.body);
     const late = [await pledge(await mail("Olive Overdue"), {}, day(-400), day(-30))];
     const lateUndo = await press(await moved(late));
     ok("§11 a pledge that is overdue either way isn't asked about: the Undo changes nothing for that donor", lateUndo.status === 200 && lateUndo.body.undone === 1, lateUndo.body);

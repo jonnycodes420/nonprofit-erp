@@ -10,7 +10,7 @@
 //   whole or not at all          a pledge and its installments go back together, so it never has dates from two different times
 //   asked once                   undone_at is set on every row of the press. On one left alone it is the row's own created_at, so a
 //                                date nobody put back can be told apart. Offered again, the old date could go over a later choice
-//   asks before it emails        a date that is past again makes the pledge late, and the hourly reminder pass emails that donor. So it
+//   asks before it emails        a date that is past again makes the pledge late, and the reminder pass emails that donor, now or on the next step's day. So it
 //                                counts them first, changes nothing, and waits for her yes
 "use strict";
 const { queryTx, withTransaction } = require("../db/query");
@@ -29,17 +29,17 @@ function words(back, left) {
     + (left ? ` ${num(left)} ${left === 1 ? "was changed since, so it stays as it is" : "were changed since, so they stay as they are"}.` : "");
 }
 
-const askWords = (donors, emails) => `${num(donors)} ${donors === 1 ? "donor" : "donors"} will get ${donors === emails ? "a pledge reminder" : `${num(emails)} pledge reminders`} within the hour, because these dates have passed. Undo anyway?`;
+const askWords = (donors, emails) => `${num(donors)} ${donors === 1 ? "donor" : "donors"} will get ${donors === emails ? "a pledge reminder" : `${num(emails)} pledge reminders`} in the next few days, because these dates have passed. Undo anyway?`;
 
 // Which of these pledges the next reminder passes email, by the rule of the pass itself (processPledgeReminders,
-// server/boot/helpers-7.js): open, promised by the donor, not from a file, somebody on file, late today, and never reminded or due
-// again within the hour. fix291Checks.js holds the count to what the pass really sends. Read inside the save.
+// server/boot/helpers-7.js): open, promised by the donor, not from a file, somebody on file, late today, and never reminded or with a
+// step left, whichever day it falls on (days 0, 3, 7 and 14). fix291Checks.js holds the count to what the pass really sends. Read inside the save.
 async function remindable(q, orgId, ids) {
   const { org, today } = await orgRow(q, orgId);
   if (!ids.length || org.pledge_reminder_enabled === false) return [];
   const open = await q(`SELECT p.id, p.amount, p.due_date, p.donor_id FROM pledges p
      WHERE p.org_id = ? AND p.id = ANY(?) AND p.status = 'open' AND COALESCE(p.is_match, false) = false AND p.import_id IS NULL
-       AND (p.first_overdue_at IS NULL OR p.next_reminder_at <= NOW() + INTERVAL '1 hour')`, [orgId, ids]);
+       AND (p.first_overdue_at IS NULL OR p.next_reminder_at IS NOT NULL)`, [orgId, ids]);
   const who = new Map((await peopleById(q, orgId, "d.id, d.email, d.is_sample, d.deleted_at", [...new Set(open.map(p => p.donor_id))])).map(d => [d.id, d]));
   const late = await overdueByPledge(q, orgId, open, today);
   return open.map(p => ({ ...p, donor: who.get(p.donor_id) }))
