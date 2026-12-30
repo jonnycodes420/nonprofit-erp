@@ -26,7 +26,7 @@
 //
 // Runs against the scratch server + scratch Postgres, never production.
 const bcrypt = require("bcryptjs");
-const { BASE, ok, summary, api, q, closeDb } = require("./helpers");
+const { BASE, ok, summary, api, q, closeDb, civilPlusDays } = require("./helpers");
 const { DONOR_SUMMARY_UPDATE } = require("../server/donors/donorSummary");
 const { civilDay, dayOffset } = require("./clock");
 
@@ -235,6 +235,41 @@ async function publicPage(pageSlug) {
     const now = (p.body.givingPage.page || []).find(w => w.type === "matchchallenge");
     ok("a gift on the day the match began is claimed against it",
       now && now.match && now.match.claimedCents === cents(200), now && now.match);
+
+    // FIX-299: the sentence is true today, or there isn't one. Open, met, over: over by the org's own day, on the campaign's
+    // end date (still open all of the last day). Staff saving a match read what donors read. Red on main: "worth twice as
+    // much" the day after the campaign closed, and "is doubling every gift" once the match was gone.
+    const matchNow = async () => ((await publicPage(pageSlug)).body.givingPage.page || []).find(w => w.type === "matchchallenge").match;
+    const save = b => api("PUT", `/campaigns/${campaignId}/match`, tok, b);
+    const [had] = await q("SELECT end_date::text AS e FROM campaigns WHERE id=$1", [campaignId]);
+    const endOn = d => q("UPDATE campaigns SET end_date=$2::date WHERE id=$1", [campaignId, d]);
+    await endOn(civilPlusDays(5));
+    const OPEN = "Meridian Bank is doubling every gift up to $5,000. $4,800 of the match is left.";
+    let m = await matchNow();
+    ok("FIX-299: open, it says who is doubling what and how much is left", m.state === "open" && m.sentence === OPEN, m);
+    ok("FIX-299: staff saving it read the same sentence", (await save({ matchCents: 500000, sponsor: "Meridian Bank" })).body.sentence === OPEN, null);
+    await endOn(today); m = await matchNow();
+    ok("FIX-299: on the last day it still stands", m.state === "open" && m.sentence === OPEN, m);
+    const met = await save({ matchCents: 20000, sponsor: "Meridian Bank" }); m = await matchNow();
+    ok("FIX-299: met, it says so and promises nothing more", m.state === "met" && m.sentence === "Gifts to this campaign have reached the $200 Meridian Bank promised to match. Your gift still counts." && met.body.sentence === m.sentence, { m, staff: met.body });
+    await save({ matchCents: 20000 }); m = await matchNow();
+    ok("FIX-299: met, with nobody named", m.sentence === "Gifts to this campaign have reached the $200 that was promised as a match. Your gift still counts.", m);
+    await save({ matchCents: 500000 }); m = await matchNow();
+    ok("FIX-299: open, with nobody named", m.sentence === "Every gift is doubled up to $5,000. $4,800 of the match is left.", m);
+    await endOn(civilPlusDays(-1)); m = await matchNow();
+    ok("FIX-299: the day after the campaign ends there is no sentence at all", m.state === "ended" && m.sentence === null, m);
+    const late = await save({ matchCents: 500000 });
+    ok("FIX-299: and staff are told donors don't see it", /^The match is saved\. This campaign ended .+, so donors don't see it\.$/.test(late.body.sentence || ""), late.body);
+    // Before its first day a gift counts toward nothing (CAMPAIGN_GIFT_MATCH), so no gift is doubled and none may be promised.
+    const [from] = await q("SELECT start_date::text AS s FROM campaigns WHERE id=$1", [campaignId]);
+    await endOn(civilPlusDays(30)); await q("UPDATE campaigns SET start_date=$2::date WHERE id=$1", [campaignId, civilPlusDays(3)]); m = await matchNow();
+    ok("FIX-299: before the campaign starts there is no sentence at all", m.state === "early" && m.sentence === null && m.startDate === civilPlusDays(3), m);
+    const early = await save({ matchCents: 500000 });
+    ok("FIX-299: and staff are told the day donors see it from", /^The match is saved\. This campaign starts .+, so donors see the match from that day\.$/.test(early.body.sentence || ""), early.body);
+    await q("UPDATE campaigns SET start_date=$2::date WHERE id=$1", [campaignId, today]); m = await matchNow();
+    ok("FIX-299: on the first day it stands", m.state === "open" && /doubled/.test(m.sentence), m);
+    await q("UPDATE campaigns SET start_date=$2::date WHERE id=$1", [campaignId, from.s]);
+    await endOn(had.e);
 
     const off = await api("PUT", `/campaigns/${campaignId}/match`, tok, { matchCents: null });
     ok("turning it off takes it off the page", off.status === 200 && off.body.match === null, off.body);

@@ -112,7 +112,7 @@ async function putBack(client, orgId, f, a) {
 
 // The line Data health shows. `left` is the names as they were before the fix, or null for one that names somebody erased.
 function words(undone, left) {
-  const back = `${undone.toLocaleString("en-US")} ${undone === 1 ? "name is" : "names are"} back as they were.`;
+  const back = `${undone.toLocaleString("en-US")} ${undone === 1 ? "name is back as it was" : "names are back as they were"}.`;
   if (!left.length) return `Undone. ${back}`;
   const more = left.length - 3, who = left.slice(0, 3).map(n => n || "an erased record").join("; ") + (more > 0 ? `; and ${more.toLocaleString("en-US")} more` : "");
   const why = `because something was added or changed since: ${who}.`;

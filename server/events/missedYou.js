@@ -86,8 +86,8 @@ async function refresh(orgId, eventId, who, { make = true } = {}) {
         [orgId, m.donor_id, KEY(event.id)]);
       if (back.length) continue;
       const values = { first_name: GR.firstNames(m), greeting: GR.greetingName(m), event_name: event.name, signature };
-      await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-                 VALUES (?,?,?,?,?,?,'pending_review','template',?,?)`,
+      await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
+                 VALUES (?,?,?,?,?,?,'pending_review',1,'template',?,?)`,
         [newId("md"), orgId, m.donor_id, KEY(event.id),
          BKit.renderTemplate(EV.MISSED_YOU.subject, values).text, BKit.renderTemplate(EV.MISSED_YOU.body, values).text,
          who.id, who.name]);

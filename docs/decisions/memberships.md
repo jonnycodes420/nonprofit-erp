@@ -106,7 +106,8 @@ Read this when you touch memberships, levels, renewals or member benefits.
   segment, not only by the signature. (MEMBERS-2)
 - **The member card is rendered by `memberCard.js`, required by both the staff route and the
   member's own download.** Two renderers is how the staff copy and the member's copy end up
-  disagreeing about one membership. (MEMBERS-2)
+  disagreeing about one membership. (MEMBERS-2) `buildMemberCard` there also puts the door's code on it, for a membership
+  that is active or in its grace period, so nobody draws a card without it. (FIX-217)
 - **The installed app is the ORG's, not Steward's:** one manifest per org
   (`/you/:slug/manifest.webmanifest`), `display: standalone`, and ONE icon —
   `/you/:slug/icon.svg`, a tile in the org's band with its logo or its initial, declared

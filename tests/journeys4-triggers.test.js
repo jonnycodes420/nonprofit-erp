@@ -24,6 +24,8 @@
 //      unfinished as a Thread step. Nothing reaches the send path without a click.
 //   §6 FIX-166: HOWEVER MANY ORGANIZATIONS SAVE AT ONCE, every journey starts, once, and pages open. On a
 //      server of its own with the default pool. What goes red with each part out: docs/history/FIX-166.md.
+//   §7 FIX-265: A "JOINS A GROUP" JOURNEY STARTS WHATEVER PUT SOMEBODY THERE, and what was already so (a file, the Trash, an
+//      Undo, a merge) starts nobody (tests/lib/fix265Checks.js). FIX265=1 runs only this part.
 //
 // HOW IT WOULD GO RED: a trigger missing or firing on the wrong person (§1);
 // the sweep's event key dropped so a second run enrols again (§1 "once"); the
@@ -34,7 +36,7 @@
 // Its own fixture org (org_j4trig), never the demo org.
 
 const bcrypt = require("bcryptjs");
-const { ok, summary, q, closeDb, login, api, civilToday, civilPlusDays } = require("./helpers");
+const { ok, summary, q, closeDb, login, api, civilToday, civilPlusDays, drainQueue, waitFor } = require("./helpers");
 
 const ORG = "org_j4trig";
 const ADMIN = "admin@j4trig.local";
@@ -186,7 +188,9 @@ async function turns() {
   ok("§6 a check that throws gives its place back", threw.length === J.PLACES + 2 && after === "ran", { threw: threw.length, after });
 }
 
+const joining = () => require("./lib/fix265Checks").fix265Checks({ ok, q, api, login, civilPlusDays, drainQueue, waitFor, bcrypt });   // §7
 (async () => {
+  if (process.env.FIX265) { await joining(); await closeDb(); return summary("journeys4-triggers (§7 only)"); }
   const orgTables = (await q(`SELECT table_name FROM information_schema.columns
                                 WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);
   for (let pass = 0; pass < 6; pass++) {
@@ -473,6 +477,7 @@ async function turns() {
 
   await turns();
   await manyAtOnce(orgTables);
+  await joining();
 
   await closeDb();
   summary("journeys4-triggers");

@@ -55,9 +55,10 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const file = (path, name, giftIds, words) => downloadFile(null, name, { request: () => apiWriteFile(path, { body: body(giftIds) })   // FRESH-5: through api.js, so the write announces
     .catch(e => { throw letters.gone(e) ? { sentence: LETTER_GONE } : e; }), words, say: r => setMsg(r.sentence) });
   const skips = r => Number(r.headers.get("X-Letters-Skipped") || 0);
+  const leftOff = r => { const s = decodeURIComponent(r.headers.get("X-Labels-Left-Out") || ""); return s && ` ${s}`; };   // FIX-312: labels have no list below, so the names are said here
   const labels = async () => {
     setBusy(true); setMsg("");
-    await file("/acknowledgments/labels/pdf", "mailing-labels.pdf", ids, (n, r) => `Downloaded ${n}, ready to print.${skips(r) ? ` ${skips(r)} could not be printed. Check the list below for why.` : ""}`);
+    await file("/acknowledgments/labels/pdf", "mailing-labels.pdf", ids, (n, r) => `Downloaded ${n}, ready to print.${leftOff(r)}`);
     setBusy(false);
   };
   // Which letters can be printed is asked first, and only those are: what stays ticked is what is in the file.

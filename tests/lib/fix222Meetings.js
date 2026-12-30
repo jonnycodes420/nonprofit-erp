@@ -114,9 +114,9 @@ async function meetingsOnTheOrgClock({ ORG, APP, ok, q, api, signedIn, leg }) {
       // Save pressed before the answer: it waits, and stops rather than save a time she read on the old clock.
       let let_go; const held = new Promise(y => { let_go = y; });
       const isOrg = u => /\/org$/.test(u.pathname);
-      const out = new Set(), done = r => out.delete(r);   // the zone reads still waiting for their answer
-      p.on("request", r => { if (isOrg(new URL(r.url()))) out.add(r); }); p.on("requestfinished", done); p.on("requestfailed", done);
       await p.route(isOrg, async r => { await held; await r.continue(); });
+      let asking = 0; const count = d => r => { if (isOrg(new URL(r.url()))) asking += d; };
+      p.on("request", count(1)); p.on("requestfinished", count(-1)); p.on("requestfailed", count(-1));
       const had = (await meetings(who)).length;
       await again(3); await T(p, "cal-quick-save").click(); let_go();
       const why = await T(p, "cal-quick-why").innerText({ timeout: 15000 });
@@ -125,10 +125,10 @@ async function meetingsOnTheOrgClock({ ORG, APP, ok, q, api, signedIn, leg }) {
       await T(p, "cal-quick-save").click();
       await T(p, "cal-quick-form").waitFor({ state: "detached", timeout: 15000 });
       ok("§2c ...and pressed again, 9 AM is the new zone's", wall((await last(who)).starts_at, "America/Chicago").slice(11) === "09:00", (await last(who)).starts_at);
-      // One changed while she writes: the meeting is at the time she read.
-      // The form asks for the zone as it opens. On a slow machine that answer can come after the change below, and Save rightly stops.
+      // One changed while she writes: the meeting is at the time she read. The form asks for the zone as it opens, with its note
+      // already up, and an answer that comes after the change rightly stops the Save: so the change waits for that answer.
       await again(4); await T(p, "meeting-time-note").waitFor({ timeout: 15000 });
-      for (let i = 0; out.size && i < 300; i++) await p.waitForTimeout(50);
+      while (asking > 0) await p.waitForTimeout(50);
       await zone(NY); await T(p, "cal-quick-save").click();
       await T(p, "cal-quick-form").waitFor({ state: "detached", timeout: 15000 });
       ok("§2c one changed while the form is open: it is booked at the time she read", wall((await last(who)).starts_at, "America/Chicago").slice(11) === "09:00", (await last(who)).starts_at);

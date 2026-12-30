@@ -72,7 +72,7 @@ export const TRIGGERS = [
   { key: "became_prospect", label: "They become a prospect",
     sentence: "Starts when somebody is moved into the Prospect stage." },
   { key: "joined_group",   label: "They join a group", needsGroup: true,
-    sentence: "Starts when somebody joins the group you pick. Added by hand, it starts at once; for a group by rule, it starts when a gift moves them in, or at the next morning's check." },
+    sentence: "Starts when somebody joins the group you pick. Added by hand, it starts at once; for a group by rule, it starts when something you do moves them in, or at the next hourly check. People already in the group, or brought in by a file, are not started." },
   { key: "giving_anniversary", label: "The anniversary of their first gift",
     sentence: "Starts each year on the day of somebody's first gift, checked every morning." },
   // PARITY-3 6a — the one PARITY-1 had to skip: there was no birth date.

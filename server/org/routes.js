@@ -292,7 +292,8 @@ app.get("/org", requireAuth, wrap(async (req, res) => {
   // key). A screen whose feature needs a service that is not set up hides it.
   // MOPUP-3: how many moves Home's deck holds, so a phone sizes its stand-in before the deck lands.
   const deckMoves = await require("../insights/deckMoves").forOrg(org.id);
-  res.json({ ...require("./orgForBrowser").orgForBrowser(org, req.user.role), deckMoves, demo: require("../orgs/orgKind").isDemoOrg(org), accessState: getOrgAccessState(org),
+  const row = require("./orgForBrowser").orgForBrowser(org, req.user.role);   // the notes are read from it, so nobody is told of a field they don't get
+  res.json({ ...row, paperNotes: require("../shared/orgPapers").paperNotes(row), deckMoves, demo: require("../orgs/orgKind").isDemoOrg(org), accessState: getOrgAccessState(org),
     capabilities: {
       geocoding: geocode.geocodingConfigured(),
       // aiClient.aiGate's rule without the budget: a key, and the org's switch.
@@ -793,7 +794,7 @@ app.patch("/orgs/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   }
 
   const orgs = await query("SELECT * FROM orgs WHERE id = ?", [req.params.id]);
-  res.json(require("./orgForBrowser").orgForBrowser(orgs[0], req.user.role));
+  res.json({ ...require("./orgForBrowser").orgForBrowser(orgs[0], req.user.role), paperNotes: touchesReceiptFields ? require("../shared/orgPapers").paperNotes(orgs[0]) : undefined });
 }));
 
 // ── Org branding (BUILD-13 Part 2 — tasteful white-label) ───────────────────

@@ -48,7 +48,7 @@ const BP_READY = import("../../shared/boardPack.js").then(m => { BP = m; return 
 // every number back OUT of the PDF rather than trust the composer that made
 // it. A board pack is a handful of pages; the bytes do not matter.
 async function renderBoardPackPdf(pack) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const DD = await import("../../shared/displayDate.js");
   const doc = new PDFDocument({ size: "LETTER", margin: 50, bufferPages: true, compress: false });
   const chunks = []; doc.on("data", c => chunks.push(c));
@@ -423,7 +423,7 @@ app.post("/reports/board", requireAuth, wrap(async (req, res) => {
 
   let PDFDocument;
   try {
-    PDFDocument = require("pdfkit");
+    PDFDocument = require("../shared/pdfDoc");
     console.log("[board-report] step 1: pdfkit loaded OK");
   } catch(e) {
     console.error("[board-report] FAIL step 1: pdfkit not found —", e.message);

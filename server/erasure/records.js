@@ -199,7 +199,7 @@ function certificate(rec, org) {
 
 // One page, in the org's band colour and logo (as its receipts are), with no personal details. Returns a Buffer.
 async function certificatePdf(rec, org, { band = null, bandFg = null, logo = null } = {}) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const words = certificate(rec, org);
   const doc = new PDFDocument({ size: "LETTER", margin: 54, info: { Title: `${words.title} ${rec.number}` } });
   const out = []; doc.on("data", b => out.push(b));

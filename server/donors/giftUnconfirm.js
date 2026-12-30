@@ -41,7 +41,7 @@ function mount(ctx) {
       if (now) await require("./giftSignals").changed(orgId, "unconfirmed", null, now, who);
     });
     // The person's stored totals drop now: the one after-change step, with its recalc.
-    await require("../effects/afterChange").afterChange(orgId, [g.donor_id], { door: "gift_form" })
+    await require("../effects/afterChange").afterChange(orgId, [g.donor_id], { door: "gift_form", starts: false })
       .catch(e => console.error("[gift-unconfirm] after-change:", e.message));
     req.audit && req.audit.action && req.audit.action(`marked gift ${g.id} not confirmed`);
     res.json({ id: g.id, unconfirmed: true, words: ROW_WORDS,
