@@ -9,6 +9,7 @@ import { Modal, SC, STAGES, Spin, T, alpha, TpField, TpYesNo, activeMark } from 
 import { apiFetch } from "../../api";
 import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
 import { errorMessage } from "../../lib/domainError";
+import { announce } from "../../lib/announce";   // FIX-298
 import { AttachFileField, uploadAttachment } from "../ProfileTimelineParts";
 import { MONTHS as BIRTH_MONTHS } from "../../../../shared/birthday.js";
 import { stageTone } from "./stageTone";   // SPLIT-6: not profileShared, which pulls the profile rail
@@ -41,7 +42,7 @@ function FollowUpTaskModal({donor,onSave,onClose}){
     if(!title.trim()||loading)return;setLoading(true);
     try{
       const raw=await apiFetch("/tasks",{method:"POST",body:JSON.stringify({title,due,priority,type:"donor",donorId:donor.id,recur,requestKey:reqKey.current})});
-      reqKey.current=newRequestKey();releaseTask();
+      reqKey.current=newRequestKey();releaseTask();announce("Task saved.");
       onSave({id:raw.id,title:raw.title,due:raw.due||"",priority:raw.priority,type:raw.type,done:!!raw.done,donorId:donor.id});
     }catch(e){console.error(e);}
     setLoading(false);

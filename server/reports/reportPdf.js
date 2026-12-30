@@ -47,7 +47,7 @@ function useStewardType(doc) {
 const EMERALD = "#0d5c3a", BRASS = "#c9a84c";
 
 async function renderReportPdf(report, formatCell) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", layout: "landscape", margin: 36, bufferPages: true, compress: false });
   const chunks = []; doc.on("data", c => chunks.push(c));
   const done = new Promise(r => doc.on("end", r));

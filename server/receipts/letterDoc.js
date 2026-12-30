@@ -233,6 +233,7 @@ function makeReader({ zip, rels, styles, notes, candidates, fonts }) {
           for (const c of kids(n)) {
             const cl = c.localName;
             if (cl === "t") pushText(c.textContent, rPr);
+            else if (cl === "noBreakHyphen") pushText("\u2011", rPr);
             else if (cl === "tab" || cl === "ptab") pushText("\t", rPr);
             else if (cl === "br" || cl === "cr") {
               if ((attr(c, "type") || "") === "page") notes.add(`A page break in the ${where} was left out: each letter prints on one page.`);
