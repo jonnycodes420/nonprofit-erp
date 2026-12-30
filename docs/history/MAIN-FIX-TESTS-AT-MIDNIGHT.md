@@ -9,3 +9,7 @@ pass when they would cross it. Nothing they check has changed.
 
 `thread3-human` was red for everybody from midnight to 2 AM: its email came "two hours ago", which was
 yesterday, before the step it should not close. It uses `earlierToday` now.
+
+`truth3-money-truth` section 5 went red once for another reason about time: a request's audit row is
+saved just after its answer, and the test counted before it landed. It waits for the row it is owed now,
+and still fails on one row too many.
