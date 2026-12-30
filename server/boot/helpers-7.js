@@ -777,6 +777,10 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
 
   let logged = 0;
   const dropped = {};
+  // FIX-265: everybody this sync logged mail for, and each message's day. Old mail marks its person at once; for the rest, the step
+  // waits for the end of the sync, when it is known that nothing older came in with it (startsFromMail).
+  const mailDays = new Map();
+  try {
   for (const m of messages) {
     const decision = ML.classifyMailboxMessage(m, {
       paused: false, neverLog, excludedIds, mailboxAddress: conn.address,
@@ -824,7 +828,8 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
       // could: the only write is to `interactions` and to an open thread step.
       await closeThreadStepForContact(orgId, donorId, decision.date, intId).catch(() => {});
       // LIVE-1 — the after-change step, once per sync for everyone it logged.
-      AFTER.afterChangeSoon(orgId, [donorId], { door: "mail_calendar_sync", recalc: false });
+      mailDays.set(donorId, [...(mailDays.get(donorId) || []), decision.date]);
+      if (!ML.startsFromMail(mailDays.get(donorId), today)) AFTER.afterChangeSoon(orgId, [donorId], { door: "mail_calendar_sync", recalc: false });
     }
 
     // GRANTS-1 · A MESSAGE TO OR FROM A FUNDER CONTACT ALSO LANDS ON THE
@@ -847,6 +852,9 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
       provider: providerKey, messageId: String(m.id), receivedAt: m.receivedAt, actorId, actorName: staffName,
       loadAttachments: async () => { await still(true); return fetchMailboxAttachments(providerKey, token, m); },
     }).catch(e => console.error("[mailbox] capture:", e.message));
+  }
+  } finally {   // a sync that stops partway has still logged what it logged
+    AFTER.afterChangeSoon(orgId, [...mailDays].filter(([, days]) => ML.startsFromMail(days, today)).map(([id]) => id), { door: "mail_calendar_sync", recalc: false, starts: true });
   }
 
   await run(
@@ -950,6 +958,9 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
   const actorId = `system:calendar/${providerKey}/${userId}`;
   const ctx = { paused: false, neverLog, excludedIds, mailboxAddress: conn.address, staffEmails, donorsByEmail, ownerUserId: userId,
                 people: people.map(p => ({ id: p.id, name: p.name })), staffNames };
+  // FIX-265: a meeting new to a calendar read within the last two days was booked since. A first read, or the first after a longer
+  // gap, finds meetings made any time, so it starts no "joins a group" journey.
+  const bookedLately = !!conn.calendar_synced_at && Date.now() - new Date(conn.calendar_synced_at).getTime() <= 2 * 864e5;
   const seen = new Set();
   let kept = 0;
   for (const ev of events) {
@@ -980,7 +991,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
     kept++;
     // FIX-33 Part 3: a meeting with somebody on file changes their record,
     // and a moved one moves what it changed.
-    if (row) await ME.applyMeeting(row.id, { actorId, actorName: "Calendar sync" })
+    if (row) await ME.applyMeeting(row.id, { actorId, actorName: "Calendar sync", starts: bookedLately })
       .catch(e => console.error("[calendar] meeting effects:", e.message));
   }
   // A meeting that left her calendar (cancelled, moved out of the window, the

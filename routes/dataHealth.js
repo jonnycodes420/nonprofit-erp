@@ -829,6 +829,12 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
 async function afterMerge(orgId, keptId) {
   try { await markDonorsForGeocoding(orgId, { donorIds: [keptId] }); } catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
+  await settleGroups(orgId, [keptId]);
+}
+// FIX-265: one record can meet a group's rule where neither did alone (two $300 lifetimes make $600). It was already so: they are
+// marked, and no "joins a group" journey starts at the next hourly look.
+async function settleGroups(orgId, ids) {
+  try { await require("../server/groups/groups").settle(orgId, ids); } catch (e) { console.error("[data-health] groups after a merge:", e.message); }
 }
 function sendRefusal(res, e) {
   if (e instanceof MergeRefused) return res.status(e.status || 409).json({ error: "merge_refused", sentence: e.sentence });
@@ -1024,6 +1030,7 @@ app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(asy
     // No geocode re-mark: both records came back with the coordinates and
     // geocode state they had, which belong to the addresses they came back with.
     await TRASH.afterUndo(orgId, out);
+    await settleGroups(orgId, [out.keptId, out.mergedId]);
     if (req.audit) { req.audit.entity("donor", out.keptId); req.audit.summary(TRASH.undoWords(out)); req.audit.after({ merged_id: out.mergedId, merge_id: req.params.id }); }
     recheckSoon(orgId, "merge_undo");   // FIX-59
     res.json(out);
@@ -1200,7 +1207,7 @@ app.post("/data-health/businesses/link", requireAuth, checkWriteAccess, wrap(asy
   const id = newId("drel");
   await run("INSERT INTO donor_relationships (id, org_id, donor_id_a, donor_id_b, relationship_type, notes, created_by, created_by_name) VALUES (?,?,?,?,?,?,?,?)",
     [id, orgId, p.id, o.id, "owner", "Linked from Data health: people and their businesses", me.id, me.name]);
-  await require("../server/effects/afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
+  await require("../server/effects/afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false, starts: false }).catch(e => console.error("[polish-4] link:", e.message));
   res.status(201).json({ id, sentence: `${p.name} now gives through ${o.name}. A gift from either keeps both off Lapsed.` });
 }));
 app.post("/data-health/businesses/dismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
