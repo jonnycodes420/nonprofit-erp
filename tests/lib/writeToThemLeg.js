@@ -15,6 +15,7 @@ const SAY = "Rosa, thank you for your gift in March. It did real good, and we'd 
 const OTHER = "It has been a pleasure to know you these last few years.";
 const ORG = "org_f184_write", USER = "u_f184_write", ROSA = "d_f184_rosa";
 const DOWN = "Suggestions aren't available right now.";
+const LIMIT = "Your organization has used today's AI limit.";
 
 function legs({ api, ok, APP, BASE, q }) {
   async function writeToThem(browser) {
@@ -50,7 +51,8 @@ function legs({ api, ok, APP, BASE, q }) {
       await page.route(/\/ai\/stream/, async r => {
         const asked = JSON.parse(r.request().postData() || "{}").userMessage || "", email = /^Write a personalized email/.test(asked);
         if (email) { emails.push(asked); if (state.hold) await state.hold; }
-        if (state.ai !== "on") return r.fulfill({ status: 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": APP, "Access-Control-Allow-Credentials": "true" }, body: "{}" });
+        if (state.ai !== "on") return r.fulfill({ status: state.ai === "limit" ? 429 : 503, contentType: "application/json", headers: { "Access-Control-Allow-Origin": APP, "Access-Control-Allow-Credentials": "true" },
+          body: state.ai === "limit" ? JSON.stringify({ code: "ai_off", reason: "ai_budget", message: LIMIT }) : "{}" });
         await r.fulfill({ status: 200, contentType: "text/event-stream", headers: { "Access-Control-Allow-Origin": APP, "Access-Control-Allow-Credentials": "true" },
           body: `data: ${JSON.stringify({ text: email ? OTHER : "Call to say thank you." })}\n\ndata: [DONE]\n\n` });
       });
@@ -90,12 +92,17 @@ function legs({ api, ok, APP, BASE, q }) {
       await win.getByText(DOWN).waitFor({ timeout: 10000 }).catch(() => {});
       const t3 = await text();
       ok("§fix184 when one can't be written, the draft stays and it says so, once", t3.includes(OTHER) && t3.split(DOWN).length === 2, t3);
+      // FIX-319: when the answer is `ai_off` with a sentence, that sentence is the one shown.
+      state.ai = "limit";
+      await button(win, "Write a different one").click({ timeout: 3000 }).catch(() => {});
+      await win.getByText(LIMIT).waitFor({ timeout: 10000 }).catch(() => {});
+      ok("§fix319 when AI is at its limit, it says why, not that suggestions aren't available", (await text()).includes(LIMIT) && !(await text()).includes(DOWN), await text());
       await page.keyboard.press("Escape");
       await win.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.locator('[data-testid="dp-more"], [data-testid="profile-more"]').first().waitFor({ timeout: 15000 }).catch(() => {});
       await page.waitForTimeout(600);
-      ok("§fix184 reloading opens the person, no window, and asks for no email", await page.getByRole("dialog").count() === 0 && emails.length === 2, { n: emails.length });
+      ok("§fix184 reloading opens the person, no window, and asks for no email", await page.getByRole("dialog").count() === 0 && emails.length === 3, { n: emails.length });
     });
     await Promise.all([
       visit({ width: 390, copies: false }, async ({ win, text, emails, clip }) => {
