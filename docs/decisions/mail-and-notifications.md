@@ -230,7 +230,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **No placeholder reaches a donor (FIX-57).** The send gate holds, before anything else and even after a staff
   click, a receipt or year-end statement when the org has no `receipt_address` (`no_org_address`), and any donor
   email whose words still carry a merge placeholder (`brandKit.placeholdersIn`: "[org address]", a `{{field}}`,
-  "Dear ,"), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
+  "Dear ,", "Hi," alone on its line, never "Hello, Gus.", FIX-217), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
   address out rather than print "[org address]", and reports it missing.
 - **What counts as an unfilled field is decided in `shared/numbers/unfilled.js` and nowhere else (FIX-277).** A campaign with
   one can't be sent, scheduled or approved, and a sequence with one can't be saved or turned on; nobody is mailed first.
