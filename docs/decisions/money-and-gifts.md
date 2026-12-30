@@ -242,6 +242,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   General; a blank memo takes `orgs.default_fund_id` only if someone chose one. (BUILD-88b)
 - **The deposit gate is on the server.** `/deposits/plan` writes nothing; `/deposits/commit` re-plans
   and writes from `plan.lines`, never the client's copy; key attachments by line number. (BUILD-88b, BUILD-95)
+- **A deposit is saved in one transaction, under the id its sheet made; the same id again writes nothing** (FIX-255).
 - **The deposit sheet uses the importer's person match and duplicate rule** (`server/imports/depositKnown.js`). A name
   that matches someone on file is never a new person; the same person, cents and date as a gift on file is `on_file`
   ("Already on file: …"), counts toward the slip, and is written only on "Record it anyway". (SAFE-4)
