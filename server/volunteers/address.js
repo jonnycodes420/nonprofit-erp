@@ -46,24 +46,24 @@ async function ofShift(query, slotId) {
   return o ? { slug: o.slug, org_slug: await orgSlugOf(query, o.org_id) } : null;
 }
 
-// Who an address of one word belongs to: every public opportunity with that word, and the organization whose own
-// short address it is. `cards` are the ones to offer, each with where it leads; `hidden` is true when that
-// organization has no public page: it is not named, and the page asks rather than opening another.
+// Who an address of one word belongs to: every opportunity with that word, and the organization whose own short
+// address it is. `cards` are the ones to offer, each with where it leads. `hidden` is true when another organization
+// holds the word with nothing public at it now: it is not named, and the page asks rather than opening another.
 async function holdersOf(query, word) {
   const w = String(word || "");
-  const opps = await query(
-    "SELECT org_id, slug, name FROM volunteer_opportunities WHERE slug=? AND archived_at IS NULL AND is_public = TRUE", [w]);
+  const opps = await query("SELECT org_id, slug, name, (archived_at IS NULL AND is_public IS TRUE) AS open FROM volunteer_opportunities WHERE slug=?", [w]);
   const orgs = await orgsAt(query, { slug: w, ids: opps.map(o => o.org_id) });
-  const cards = opps.map(o => { const org = orgs.find(x => x.id === o.org_id); return { orgId: org.id, orgName: org.name, what: o.name, to: volPath({ org_slug: org.org_slug, slug: o.slug }) }; });
-  const own = orgs.find(o => o.org_slug === w && !o.archived_at);
-  let hidden = false;
-  if (own && !cards.some(c => c.orgId === own.id)) {
+  const alone = orgs.length === 1;   // one organization, ever: as its own page would answer
+  const cards = [];
+  for (const org of orgs) {
+    const o = opps.find(x => x.org_id === org.id);
+    if (o && o.open && (alone || !org.archived_at)) { cards.push({ orgId: org.id, orgName: org.name, what: o.name, to: volPath({ org_slug: org.org_slug, slug: o.slug }) }); continue; }
+    if (org.org_slug !== w || org.archived_at) continue;
     const to = await SL.volunteerTarget(query, w);
-    const open = to.startsWith("/volunteer-page/") || (await query("SELECT 1 AS x FROM volunteer_recruitment WHERE org_id=? AND published", [own.id])).length > 0;
-    if (open || !cards.length) cards.push({ orgId: own.id, orgName: own.name, what: "Volunteer page", to });
-    else hidden = true;
+    if (to && (alone || to.startsWith("/volunteer-page/") || (await query("SELECT 1 AS x FROM volunteer_recruitment WHERE org_id=? AND published", [org.id])).length))
+      cards.push({ orgId: org.id, orgName: org.name, what: "Volunteer page", to });
   }
-  return { cards, hidden };
+  return { cards, hidden: cards.length < orgs.length };
 }
 
 // ── THE ADDRESSES SHARED BEFORE ──────────────────────────────────────────

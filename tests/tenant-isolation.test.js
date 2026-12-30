@@ -101,6 +101,20 @@ async function volunteerAddresses(tokenA, tokenB) {
   ok("a form already open is saved where its shift is", r4.status === 200 && await at("Cal Isoreed") === B && await onShift("Cal Isoreed", b.slot) === 1, [r4.status, await at("Cal Isoreed")]);
   const r5 = await send("/volunteer/iso-front-desk/signup", "vsl_none", "Eve Isonone");
   ok("…and with no such shift, says so and saves nobody", r5.status === 404 && /That shift is not here any more/.test(r5.text) && await at("Eve Isonone") === "", r5.status);
+  // What isn't public now is never named, and never answered by opening another.
+  const asksFor = async (what, offered, other) => {
+    const v = await visit("/volunteer/iso-front-desk");
+    ok(`a shared address still asks when one is ${what}, and offers only the other`, v.status === 200 && /Which organization are you helping\?/.test(v.text)
+      && v.text.includes(`href="${offered.path}"`) && !v.text.includes(other.path) && !v.text.includes(`Iso ${other === a ? "a" : "b"}<`), [v.status, v.to]);
+  };
+  for (const [what, set, back] of [["archived", "archived_at=NOW()", "archived_at=NULL"], ["not public", "is_public=FALSE", "is_public=TRUE"]]) {
+    await q(`UPDATE volunteer_opportunities SET ${set} WHERE id=$1`, [a.id]);
+    await asksFor(what, b, a);
+    await q(`UPDATE volunteer_opportunities SET ${back} WHERE id=$1`, [a.id]);
+  }
+  await q(`UPDATE orgs SET archived_at=NOW() WHERE id=$1`, [B]);
+  await asksFor("an archived organization's", a, b);
+  await q(`UPDATE orgs SET archived_at=NULL WHERE id=$1`, [B]);
   const only = await make(tokenA, "Iso only one");
   const one = await visit("/volunteer/iso-only-one");
   ok("a shared address with one organization opens in one step", one.status === 302 && one.to === only.path, [one.status, one.to]);
@@ -116,6 +130,10 @@ async function volunteerAddresses(tokenA, tokenB) {
   const short2 = await visit("/volunteer/iso-a");
   ok("…never naming an organization whose page isn't public, and never opening another's unasked", short2.status === 200 && !short2.text.includes("Iso a<") && short2.text.includes(`href="${named.path}"`), short2.status);
   await q(`UPDATE volunteer_recruitment SET published=TRUE WHERE org_id=$1`, [A]);
+  await q(`UPDATE orgs SET archived_at=NOW() WHERE id=$1`, [A]);
+  const short3 = await visit("/volunteer/iso-a");
+  ok("…nor when that organization is archived", short3.status === 200 && !short3.text.includes("Iso a<") && short3.text.includes(`href="${named.path}"`), [short3.status, short3.to]);
+  await q(`UPDATE orgs SET archived_at=NULL WHERE id=$1`, [A]);
   ok("the organization's own list links to its own addresses", (await visit("/volunteer-with/iso-a")).text.includes(`href="${a.path}"`));
   const LIB = await import("../shared/emailTemplateLibrary.js");
   const key = LIB.EMAIL_STARTERS.find(x => x.blocks.some(k => k.type === "button" && k.action === "volunteer")).key;

@@ -705,8 +705,8 @@ const notHere = () => publicPage({ title: "Not found", brand: { band: "#0d5c3a",
 // The addresses shared before (/volunteer/<name>) are answered there too.
 ADDR.mount(app, { ready: READY, query, wrap, donateLimiter, urlencoded: express.urlencoded({ extended: false }), publicPage, brandOf, takeSignup, escapeHtml });
 
-app.get("/volunteer-with/:orgSlug/:slug", donateLimiter, wrap(async (req, res, next) => {
-  if (ADDR.isForm(req.params.slug)) return next();   // the application form, below
+// The application form is a route of its own, below: it steps aside before the limiter, so a visit counts once.
+app.get("/volunteer-with/:orgSlug/:slug", (req, res, next) => next(ADDR.isForm(req.params.slug) ? "route" : undefined), donateLimiter, wrap(async (req, res) => {
   await READY;
   const o = await ADDR.opportunityAt(query, req.params.orgSlug, req.params.slug);
   if (!o) return res.status(404).send(notHere());
