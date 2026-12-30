@@ -44,15 +44,15 @@ app.get("/bookkeeping", requireAuth, wrap(async (req, res) => {
     `SELECT id, vendor, status, realm_id, mapping, donor_names, last_sent_at, last_error, last_error_at
        FROM bookkeeping_connections WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
   const funds = await query(`SELECT id, name, restricted FROM fin_funds WHERE org_id=? ORDER BY name`, [orgId]);
-  const sourceKeys = (await query(
-    `SELECT DISTINCT provider FROM giving_sources WHERE org_id=? AND status <> 'disconnected'`, [orgId]))
-    .map(r => r.provider).concat(["stripe"]);
+  const sourceRows = await query(
+    `SELECT DISTINCT provider, display_name FROM giving_sources WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
+  const sourceKeys = sourceRows.map(r => r.provider).concat(["stripe"]);
   const sources = [...new Set(sourceKeys)];
   // FIX-9 Part A.6 — A PROVIDER IS ITS LABEL. The mapping screen printed the
   // raw registry keys ("givebutter settles to", "paypal settles to"), which is
   // the database talking to the person filling in their bank accounts.
-  const { providerLabel } = await import("../../shared/givingSources.js");
-  const sourceLabels = Object.fromEntries(sources.map(k => [k, providerLabel(k) || k]));
+  const { sourceLabel } = await import("../../shared/givingSources.js");
+  const sourceLabels = Object.fromEntries(sources.map(k => [k, sourceLabel({ provider: k, display_name: (sourceRows.find(r => r.provider === k) || {}).display_name }) || k]));
   const connections = rows.map(r => {
     const mapping = (typeof r.mapping === "string" ? JSON.parse(r.mapping || "{}") : r.mapping) || {};
     const ready = BK.mappingReady({
@@ -877,9 +877,10 @@ app.get("/xero", requireAuth, wrap(async (req, res) => {
     pending: { count: pending.length, cents: pendingCents, undated,
       definition: `Every gift dated on or after ${since} that has not been sent to this Xero organization. Real money only: never a sample, a refund, stock or in-kind.`,
       rows: pending.slice(0, 50).map(r => ({ giftId: r.id, donorName: r.donor_name, date: String(r.date instanceof Date ? orgTime.civilOf(r.date) : r.date).slice(0, 10),
-        cents: Number(r.cents), fund: r.fund_name || null, problem: r.sync_status === "failed" ? (r.sync_error || "The last try did not finish.") : null })) },
+        cents: Number(r.cents), fund: r.fund_name || null, problem: r.sync_status === "failed" ? (r.sync_error || "The last try did not finish.") : r.sync_status === "sending" ? XS.plainError({ kind: "network" }) : null })) },
     sent,
-    lastSentAt: c.last_sent_at || null, lastError: c.last_error || null, lastErrorAt: c.last_error_at || null,
+    lastSentAt: c.last_sent_at || null, lastErrorAt: c.last_error_at || null,
+    lastError: [c.last_error, await XS.otherAmountsSentence(orgId)].filter(Boolean).join(" ") || null,   // FIX-317
     definition: "Each gift becomes one bank transaction in Xero (money received), on the income account its fund is mapped to, in the bank account you choose, with any processing fee as a negative line. Nothing is sent until somebody presses Sync, and a gift is never sent twice.",
   });
 }));
@@ -979,15 +980,16 @@ sharedProcessXeroAutoSync = async function processXeroAutoSync(onlyOrgId = null)
        JOIN bookkeeping_connections c ON c.org_id = o.id AND c.vendor='xero' AND c.status <> 'disconnected'
       WHERE o.xero_auto_sync = true AND NOT ${require("../orgs/orgKind").demoOrgSql("o")}
         AND (?::text IS NULL OR o.id = ?::text)`, [onlyOrgId, onlyOrgId]);
-  let sent = 0, waiting = 0;
+  let sent = 0, waiting = 0, found = 0;
   for (const { id } of orgs) {
     const r = await XS.syncGifts({ orgId: id, all: true, limit: 50, tokenFor: xeroTokenFor(id), everyFundMapped: true,
       who: { id: "system:xero/auto-sync", name: "Steward (Xero auto-sync)" } })
       .catch(e => { console.error("[xero-auto-sync]", id, e.message); return null; });
-    if (r && r.ok) { sent += r.synced; waiting += r.failed; }
+    if (r && r.ok) { sent += r.synced; waiting += r.failed; found += r.found; }
   }
-  return { detail: `${orgs.length} org(s) with Xero auto-sync on; ${sent} sent, ${waiting} left in Pending`,
-           summary: `Xero auto-sync sent ${sent} and left ${waiting} in Pending.` };
+  const there = found ? ` ${found} ${found === 1 ? "was" : "were"} already there.` : "";
+  return { detail: `${orgs.length} org(s) with Xero auto-sync on; ${sent} sent, ${waiting} left in Pending${there && "."}${there}`,
+           summary: `Xero auto-sync sent ${sent} and left ${waiting} in Pending.${there}` };
 };
 app.post("/xero/auto-sync/run", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   res.json(await sharedProcessXeroAutoSync(req.user.orgId));

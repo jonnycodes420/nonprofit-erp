@@ -219,11 +219,11 @@ function taskIdSql(user, orgId, column) {
   const r = taskSql(user, orgId);
   return r && { sql: `${column} IN (${taskRows(r.sql)})`, args: [orgId, ...r.args] };
 }
-// Of these task ids, the ones on file that are not theirs.
-async function hiddenTasks(user, orgId, ids) {
+// Of these task ids, the ones on file that are not theirs. `given`: once they own them, when a task about nobody shows.
+async function hiddenTasks(user, orgId, ids, { given = false } = {}) {
   const r = taskSql(user, orgId), list = [...new Set((ids || []).filter(Boolean).map(String))];
   if (!r || !list.length) return [];
-  return (await query(taskRows(`t.id = ANY(?::text[]) AND ${r.sql} IS NOT TRUE`), [orgId, list, ...r.args])).map(x => x.id);
+  return (await query(taskRows(`t.id = ANY(?::text[]) AND ${r.sql} IS NOT TRUE${given ? " AND (t.donor_id IS NOT NULL OR t.household_id IS NOT NULL)" : ""}`), [orgId, list, ...r.args])).map(x => x.id);
 }
 
 async function recordHidden(user, orgId, kind, id) {

@@ -37,6 +37,7 @@ import { T } from "./publicTheme";
 import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { typedCents } from "../lib/amountInput";
 import { useFeeBox } from "../lib/feeBox";
+import { useFault, isEmail } from "../lib/formFault";   // FIX-298
 
 // A refusal on this page is BRASS, never red. Nothing a donor typed is
 // dangerous — it is just not what the form offers — and the standing design rule
@@ -154,7 +155,12 @@ export default function GiveSteps({
   const [notifyEmail, setNotifyEmail] = useState("");
   const [employer, setEmployer] = useState("");
   const [answers, setAnswers] = useState({});
-  const [stepErr, setStepErr] = useState("");
+  const fault = useFault(submitErr);
+  // FIX-298: a step's own button goes away when it is pressed, so the cursor moves with it: to the first name box, or to the step's WORDS.
+  // Never to a control that acts: a second Enter on Continue answered "Yes, make it monthly" for a donor who had not seen it.
+  //
+  const bodyRef = useRef(null), moved = useRef(false), otherOpened = useRef(false);
+  const go = n => { moved.current = true; setStep(n); };
   // THE UPSELL IS ASKED ONCE. `asked` is what makes that true within a render
   // tree; the session flag is what makes it true across a reload.
   const [upsellAsked, setUpsellAsked] = useState(() => alreadyDeclined(formId));
@@ -168,6 +174,12 @@ export default function GiveSteps({
   const choseRef = useRef(false);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   const rootRef = useRef(null);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    const el = bodyRef.current && (bodyRef.current.querySelector(step === 1 ? "input" : "[data-step-words]") || bodyRef.current);
+    if (el) el.focus();
+  }, [step, upsellOpen]);
 
   useEffect(() => {
     if (!apiBase || !formId) return;
@@ -227,13 +239,13 @@ export default function GiveSteps({
   }
 
   function goFromAmount() {
-    setStepErr("");
-    if (chosenCents < 100) { setStepErr("Choose an amount of at least $1."); return; }
+    fault.say("");
+    if (chosenCents < 100) { fault.say("Choose an amount of at least $1.", "amount"); return; }
     if (!spec.amount.allowOther && !spec.amount.amountsCents.includes(chosenCents)) {
-      setStepErr("Choose one of the amounts above."); return;
+      fault.say("Choose one of the amounts above."); return;
     }
     if (spec.designation.mode === "choice" && !fundId) {
-      setStepErr("Choose where your gift should go."); return;
+      fault.say("Choose where your gift should go.", "fund"); return;
     }
     // A START is the moment the donor commits to an amount and moves on, counted
     // ONCE per form: going Back and forward again is not a second start.
@@ -244,8 +256,8 @@ export default function GiveSteps({
     }
     // ASK ONCE, HERE — between choosing an amount and typing a name, which is
     // the only moment the question is not an interruption.
-    if (upsell.offer && !upsellAsked) { setUpsellOpen(true); return; }
-    setStep(1);
+    if (upsell.offer && !upsellAsked) { moved.current = true; setUpsellOpen(true); return; }
+    go(1);
   }
 
   function acceptUpsell() {
@@ -253,20 +265,20 @@ export default function GiveSteps({
     setFrequency("monthly");
     setIsCustom(false);
     setAmountCents(upsell.monthlyCents);
-    setStep(1);
+    go(1);
   }
   function declineUpsell() {
     setUpsellAsked(true); setUpsellOpen(false);
     rememberDecline(formId);
-    setStep(1);
+    go(1);
   }
 
   function goFromDetails() {
-    setStepErr("");
-    if (!firstName.trim() || !lastName.trim()) { setStepErr("Please give your name."); return; }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setStepErr(emailNeededSentence({ receipts })); return; }
+    fault.say("");
+    if (!firstName.trim() || !lastName.trim()) { fault.say("Please give your name.", firstName.trim() ? "last" : "first"); return; }
+    if (!isEmail(email)) { fault.say(emailNeededSentence({ receipts }), "email"); return; }
     for (const q of spec.details.questions) {
-      if (q.required && !String(answers[q.key] ?? "").trim()) { setStepErr(q.label); return; }
+      if (q.required && !String(answers[q.key] ?? "").trim()) { fault.say(q.label, "q_" + q.key); return; }
     }
     // PARITY-4 Part 2: the fine print below says this email is kept from here.
     // Fire and forget: the payment step never waits on it.
@@ -275,11 +287,11 @@ export default function GiveSteps({
         body: JSON.stringify({ startToken, email: email.trim(), firstName, lastName, amount: chosenCents / 100,
           frequency: frequency === "once" ? "once" : frequency, givingPageId: formId || undefined }) }).catch(() => {});
     }
-    setStep(2);
+    go(2);
   }
 
   function submit() {
-    setStepErr("");
+    fault.say("");
     // BUILD-102 Part 5 — the UTM tags off THIS page's own URL, read through the
     // one shared cleaner so the page and the server agree on what may be kept.
     // The server re-reads and re-cleans them; this is a carrier, not a decision.
@@ -341,12 +353,13 @@ export default function GiveSteps({
         <div style={{ fontFamily: th.serif, fontSize: 22, lineHeight: 1.25, marginBottom: 14 }}>{spec.headline}</div>
       ) : null}
 
+      <div ref={bodyRef} tabIndex={-1} role="group" aria-label={stepLabel[step]}>
       {/* ── STEP 1 · THE GIFT ───────────────────────────────────────────── */}
       {step === 0 && !upsellOpen ? (
         <>
           {signIn || null}
           {spec.amount.frequencies.length > 1 ? (
-            <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+            <div role="group" aria-label="How often" style={{ display: "flex", gap: 8, marginBottom: 14 }}>
               {spec.amount.frequencies.map(f => (
                 <button key={f} type="button" className="give-freq" data-freq={f}
                   aria-pressed={frequency === f}
@@ -362,7 +375,7 @@ export default function GiveSteps({
           ) : null}
 
           {spec.amount.amountsCents.length ? (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))", gap: 8, marginBottom: 10 }}>
+            <div role="group" aria-label="Amount" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))", gap: 8, marginBottom: 10 }}>
               {spec.amount.amountsCents.map(c => (
                 <button key={c} type="button" className="give-amt" data-cents={c}
                   aria-pressed={!isCustom && amountCents === c}
@@ -395,12 +408,12 @@ export default function GiveSteps({
 
           {spec.amount.allowOther ? (
             <div style={{ marginBottom: 12 }}>
-              <button type="button" className="give-other" onClick={() => setIsCustom(true)}
+              <button type="button" className="give-other" onClick={() => { otherOpened.current = true; setIsCustom(true); }}
                 style={{ ...quiet, display: isCustom ? "none" : "inline-block" }}>Another amount</button>
               {isCustom ? (
                 <label style={{ display: "block" }}>
                   <span style={{ fontSize: 13, fontWeight: 600 }}>Your amount</span>
-                  <AmountInput className="give-custom" value={customAmt}
+                  <AmountInput className="give-custom" autoFocus={otherOpened.current} {...fault.box("amount", "inputRef")} value={customAmt}
                     onChange={e => { choseRef.current = true; setCustomAmt(e.target.value); }}
                     placeholder="0.00" style={{ ...inp, marginTop: 4 }} />
                 </label>
@@ -411,7 +424,7 @@ export default function GiveSteps({
           {spec.designation.mode === "choice" ? (
             <label style={{ display: "block", marginBottom: 12 }}>
               <span style={{ fontSize: 13, fontWeight: 600 }}>Where should it go?</span>
-              <select className="give-fund" value={fundId} onChange={e => setFundId(e.target.value)} style={{ ...inp, marginTop: 4 }}>
+              <select className="give-fund" {...fault.box("fund")} value={fundId} onChange={e => setFundId(e.target.value)} style={{ ...inp, marginTop: 4 }}>
                 <option value="">Choose…</option>
                 {spec.designation.options.map(o => <option key={o.fundId} value={o.fundId}>{o.fundName}</option>)}
               </select>
@@ -448,7 +461,7 @@ export default function GiveSteps({
                       this — it writes a draft somebody at the org reads first. */}
                   <label style={{ display: "block", marginTop: 8 }}>
                     <span style={{ fontSize: 13, fontWeight: 600 }}>Should we let someone know? (optional)</span>
-                    <input className="give-notify-name" value={notifyName} placeholder="Their name"
+                    <input className="give-notify-name" aria-label="The name of the person to tell (optional)" value={notifyName} placeholder="Their name"
                       onChange={e => setNotifyName(e.target.value)} style={{ ...inp, marginTop: 4 }} />
                   </label>
                   {notifyName ? (
@@ -464,7 +477,7 @@ export default function GiveSteps({
             </div>
           ) : null}
 
-          {stepErr ? <div className="give-err" style={{ fontSize: 13, color: ERR, marginBottom: 10 }}>{stepErr}</div> : null}
+          {fault.words ? <div className="give-err" {...fault.alert} style={{ fontSize: 13, color: ERR, marginBottom: 10 }}>{fault.words}</div> : null}
           <button type="button" className="give-next" onClick={goFromAmount} style={btn}>Continue</button>
         </>
       ) : null}
@@ -472,7 +485,7 @@ export default function GiveSteps({
       {/* ── THE UPSELL, ASKED ONCE ──────────────────────────────────────── */}
       {upsellOpen ? (
         <div className="give-upsell">
-          <div style={{ fontFamily: th.serif, fontSize: 21, lineHeight: 1.3, marginBottom: 8 }}>
+          <div data-step-words="" tabIndex={-1} style={{ fontFamily: th.serif, fontSize: 21, lineHeight: 1.3, marginBottom: 8 }}>
             Could this be {fmtCents(upsell.monthlyCents)} a month instead?
           </div>
           <div style={{ fontSize: 14, color: MUTED, marginBottom: 16 }}>
@@ -493,13 +506,13 @@ export default function GiveSteps({
         <>
           <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
             <label style={{ flex: 1 }}><span style={{ fontSize: 13, fontWeight: 600 }}>First name</span>
-              <input className="give-first" value={firstName} onChange={e => setFirstName(e.target.value)} style={{ ...inp, marginTop: 4 }} /></label>
+              <input className="give-first" autoComplete="given-name" {...fault.box("first")} value={firstName} onChange={e => setFirstName(e.target.value)} style={{ ...inp, marginTop: 4 }} /></label>
             <label style={{ flex: 1 }}><span style={{ fontSize: 13, fontWeight: 600 }}>Last name</span>
-              <input className="give-last" value={lastName} onChange={e => setLastName(e.target.value)} style={{ ...inp, marginTop: 4 }} /></label>
+              <input className="give-last" autoComplete="family-name" {...fault.box("last")} value={lastName} onChange={e => setLastName(e.target.value)} style={{ ...inp, marginTop: 4 }} /></label>
           </div>
           <label style={{ display: "block", marginBottom: 10 }}>
             <span style={{ fontSize: 13, fontWeight: 600 }}>Email</span>
-            <input className="give-email" type="email" value={email} onChange={e => setEmail(e.target.value)} style={{ ...inp, marginTop: 4 }} />
+            <input className="give-email" type="email" autoComplete="email" {...fault.box("email")} value={email} onChange={e => setEmail(e.target.value)} style={{ ...inp, marginTop: 4 }} />
             <span className="give-email-kept" style={{ fontSize: 12, color: MUTED }}>{emailStepSentence(spec.orgName, { receipts })}</span>
           </label>
 
@@ -515,31 +528,31 @@ export default function GiveSteps({
             <label key={q.key} className="give-question" data-key={q.key} style={{ display: "block", marginBottom: 10 }}>
               <span style={{ fontSize: 13, fontWeight: 600 }}>{q.label}</span>
               {q.type === "choice" ? (
-                <select value={answers[q.key] || ""} onChange={e => setAnswers(a => ({ ...a, [q.key]: e.target.value }))} style={{ ...inp, marginTop: 4 }}>
+                <select {...fault.box("q_" + q.key)} value={answers[q.key] || ""} onChange={e => setAnswers(a => ({ ...a, [q.key]: e.target.value }))} style={{ ...inp, marginTop: 4 }}>
                   <option value="">Choose…</option>
                   {q.options.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
               ) : q.type === "yesno" ? (
                 <span style={{ display: "block", marginTop: 4 }}>
-                  <input type="checkbox" checked={answers[q.key] === true}
+                  <input type="checkbox" {...fault.box("q_" + q.key)} checked={answers[q.key] === true}
                     onChange={e => setAnswers(a => ({ ...a, [q.key]: e.target.checked }))} /> Yes
                 </span>
               ) : (
-                <input value={answers[q.key] || ""} onChange={e => setAnswers(a => ({ ...a, [q.key]: e.target.value }))} style={{ ...inp, marginTop: 4 }} />
+                <input {...fault.box("q_" + q.key)} value={answers[q.key] || ""} onChange={e => setAnswers(a => ({ ...a, [q.key]: e.target.value }))} style={{ ...inp, marginTop: 4 }} />
               )}
             </label>
           ))}
 
-          {stepErr ? <div className="give-err" style={{ fontSize: 13, color: ERR, marginBottom: 10 }}>{stepErr}</div> : null}
+          {fault.words ? <div className="give-err" {...fault.alert} style={{ fontSize: 13, color: ERR, marginBottom: 10 }}>{fault.words}</div> : null}
           <button type="button" className="give-next" onClick={goFromDetails} style={btn}>Continue</button>
-          <button type="button" className="give-back" onClick={() => { setStep(0); setStepErr(""); }} style={{ ...quiet, display: "block", marginTop: 10 }}>Back</button>
+          <button type="button" className="give-back" onClick={() => { go(0); fault.say(""); }} style={{ ...quiet, display: "block", marginTop: 10 }}>Back</button>
         </>
       ) : null}
 
       {/* ── STEP 3 · PAYMENT ───────────────────────────────────────────── */}
       {step === 2 ? (
         <>
-          <div className="give-summary" style={{ fontSize: 15, marginBottom: 6 }}>
+          <div className="give-summary" data-step-words="" tabIndex={-1} style={{ fontSize: 15, marginBottom: 6 }}>
             <strong>{fmtCents(chargedCents)}</strong>{frequency === "monthly" ? " every month" : frequency === "annual" ? " every year" : ""}
             {spec.designation.mode === "fixed" && spec.designation.fundName ? ` to ${spec.designation.fundName}` : ""}
             {spec.designation.mode === "choice" && fundId
@@ -612,14 +625,15 @@ export default function GiveSteps({
           <div style={{ fontSize: 13, color: MUTED, marginBottom: 12 }}>
             You will finish on Stripe&rsquo;s secure page. Card, Apple Pay, Google Pay, a US bank account and PayPal appear there wherever this organization and your device support them.
           </div>
-          {submitErr ? <div className="give-err" style={{ fontSize: 13, color: ERR, marginBottom: 10 }}>{submitErr}</div> : null}
+          {fault.words || submitErr ? <div className="give-err" {...fault.alert} style={{ fontSize: 13, color: ERR, marginBottom: 10 }}>{fault.words || submitErr}</div> : null}
           <button type="button" className="give-pay" onClick={submit} disabled={submitting} style={{ ...btn, opacity: submitting ? 0.6 : 1 }}>
             {submitting ? "Taking you to Stripe…" : `Give ${fmtCents(chargedCents)}${frequency === "monthly" ? " a month" : frequency === "annual" ? " a year" : ""}`}
           </button>
-          <button type="button" className="give-back" onClick={() => { setStep(1); setStepErr(""); }} style={{ ...quiet, display: "block", marginTop: 10 }}>Back</button>
+          <button type="button" className="give-back" onClick={() => { go(1); fault.say(""); }} style={{ ...quiet, display: "block", marginTop: 10 }}>Back</button>
         </>
       ) : null}
 
+      </div>
       <div className="give-trust" style={{ fontSize: 12, color: MUTED, marginTop: 16, lineHeight: 1.5 }}>
         {spec.trustLine}
       </div>

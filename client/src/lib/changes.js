@@ -95,6 +95,7 @@ const RULES = [
   // STALE-2: a grant's deadlines are tasks too (trg_milestone_task_sync).
   [/^\/grants?\b|^\/funders?\b/, ["grant", "pledge", "gift", "person", "totals", "task"]],
   [/^\/events?\b/, ["event", "person"]],
+  [/^\/tasks\/owner-sees$/, []],   // FIX-253: asks who will see a task and writes nothing
   [/^\/tasks?\b|^\/next-steps?\b|^\/follow-?ups?\b/, ["task", "person"]],
   [/^\/groups?\b|^\/removals\/group\b|^\/segments?\b/, ["group", "person"]],
   [/volunteer|^\/shifts?\b|\/kiosk\b|\/check-?in\b|^\/removals\/(shift|volunteer)\b|^\/hours\b/i, ["volunteer", "person"]],
@@ -113,6 +114,9 @@ const RULES = [
   // YEAREND-1: statements made or marked as mailed show on each person's profile.
   [/^\/receipts\/year-end/, ["person"]],
   [/^\/(campaigns?|appeals?|goals?|moves?|portfolio|major-gifts|memberships?)\b/, ["person", "totals", "pledge"]],
+  // FIX-111: a company people connected. Turning it on, answering a line and resuming bring in gifts and people, and the
+  // Connections page, which hears gifts, shows the new card in another tab.
+  [/^\/giving-sources\/custom(\/|$)/, GIFT],
   // SQUARE-1: an import and a "Same gift?" answer add gifts and people; looking at what would come in changes nothing.
   [/^\/giving-sources\/[^/]+\/preview$/, []],
   // DONOR-3: three shorter headlines are suggestions; nothing is saved until she picks one.

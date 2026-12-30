@@ -25,7 +25,7 @@
 // Proven able to fail (2026-12-29): against main 4a8627b, see docs/history/FIX-206.md for the counts and the planted faults.
 "use strict";
 const { spawn } = require("child_process");
-const path = require("path"), net = require("net"), http = require("http");
+const path = require("path"), http = require("http");
 const { Client, Pool } = require("pg");
 const bcrypt = require("bcryptjs");
 
@@ -33,7 +33,6 @@ const ROOT = path.join(__dirname, "..", "..");
 const DB = `steward_f206_${Math.random().toString(36).slice(2, 8)}`;
 const ADMIN_URL = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
 const URL_ = ADMIN_URL.replace(/\/[^/?]+(\?|$)/, `/${DB}$1`);
-const freePort = () => new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const admin = async sql => { const c = new Client({ connectionString: ADMIN_URL, ssl: false }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
 const kids = [];
@@ -56,7 +55,7 @@ function startSink() {
 }
 
 async function boot(role, extra = {}) {
-  const port = await freePort(), dead = await freePort();
+  const [port, dead] = await require("../lib/freePorts")(2);
   const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env,
     DATABASE_URL: URL_, PORT: String(port), STEWARD_PROCESS: role, TEST_MODE: "1", DISABLE_RATE_LIMIT: "1", DISABLE_BACKGROUND_TICKS: "1",
     JOB_POLL_MS: "50", JOB_BACKOFF_MS: "50", JOB_STALE_MS: "1000", OUTBOX_STALE_MS: "500", OUTBOX_SWEEP_MS: "250",

@@ -100,6 +100,8 @@ async function exportPerson(orgId, donorId) {
       saidNoToEmail: await one(`SELECT kind, at, said_from, tool, day::text AS day FROM email_said_no WHERE org_id=? AND donor_id=? ORDER BY at`, [orgId, donorId]),   // FIX-123
       askedForEmailAgain: await one(`SELECT emails, how, day::text AS day, note, created_at, created_by_name FROM email_asked_again WHERE org_id=? AND donor_id=? ORDER BY created_at`, [orgId, donorId]),   // FIX-123
     },
+    ...(await require("../erasure/alsoErase").gather({ orgId, donorId, name: donor.name, emails: [donor.email, donor.email2].filter(Boolean),   // FIX-111: what other products keep
+      rows: (sql, args) => one(sql.replace(/\$(\d+)/g, "?"), [...sql.matchAll(/\$(\d+)/g)].map(m => args[m[1] - 1])) })),
   };
   return out;
 }

@@ -13,6 +13,7 @@
 "use strict";
 const { newId } = require("../shared/newId");
 const WE = require("../effects/writeEffects");
+const SEES = require("../auth/ownerSees");   // FIX-253
 const REPEAT = require("./repeat"), TPAIR = require("../thanks/thankPair");
 
 const KIND = "tasks_bulk", DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -163,8 +164,10 @@ function handler({ query, run, wrap, actor, OU, trashRow, linkedTaskChange, task
     if (saves && changed.length) await WE.say(db, orgId, KIND, batchId, line(action, changed.length, to));
     else if (saves) await WE.finish(db, orgId, KIND, batchId, actor(req), "nothing changed");
     if (req.audit) req.audit.after({ action, changed, skipped: skipped.map(x => x.id) });
+    // FIX-253: said to whoever pressed, in the answer only. The saved line in Recent changes is read by the whole team.
+    const note = owner && changed.length ? await SEES.noteForMany(req.user, orgId, owner.id, changed).catch(() => null) : null;
     res.json({ action, changed, skipped, before, undoIds, undoSeconds: UNDO_SECONDS,
-      ...(WORDS[action] ? { undo: changed.length ? undo : null, sentence: changed.length ? line(action, changed.length, to) : "Nothing to change: they were already that way." } : {}) });
+      ...(WORDS[action] ? { undo: changed.length ? undo : null, sentence: changed.length ? line(action, changed.length, to) + (note ? ` ${note}` : "") : "Nothing to change: they were already that way." } : {}) });
   });
 }
 

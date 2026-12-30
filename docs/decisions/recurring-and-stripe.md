@@ -141,6 +141,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   Never trust the link-created `stripe_connected` flag. Unreachable fails safe. (BUILD-58 W-1)
 - **On `charge.dispute.created`, flag the gift and open a loud staff task with the respond-by date.** The
   money is held, not reversed. Closed/lost reverses like a full refund. (BUILD-58)
+- **A gift Stripe takes back takes its thank-you with it, in the same transaction (FIX-309, `giftThanks.cancelThanks`, which a
+  person's delete runs too).** Tell `giftRemoved.removing` who and why; hold the person before the gift (`manyGifts.holdPeople`).
 - **Keep `reconcileStripeVsGifts` watching both directions.** It surfaces
   `/health.reconciliation`, and a charge with no gift is an alert. An unreadable account counts in `accountsErrored`,
   never as clean. (BUILD-62, BUILD-63)

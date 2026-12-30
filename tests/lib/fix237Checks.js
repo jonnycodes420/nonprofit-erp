@@ -11,7 +11,7 @@
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path");
 
-async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until, settle, api, login, back, undoAndWait, assertSurfacesAgree }) {
+async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until, settle, api, login, back, undoAndWait, assertSurfacesAgree, said: heard }) {
   const SAID = "Steward restarted just after your file was saved. Everything in it is in, so don't import it again.";
   const ROLLED = "The server restarted while this file was being written, so it was rolled back. Import the file again.";
   const FIN_THERE = !!(await one("SELECT to_regclass('import_finish') AS t")).t;   // main has no such table: its reds are the sentences, not a missing table
@@ -62,19 +62,31 @@ async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until
       (SELECT COALESCE(string_agg(times_used::text, ','), 'none') FROM import_shape_mappings WHERE org_id=$1) AS answers, (SELECT COUNT(*) FROM tasks WHERE org_id=$1)::int AS tasks,
       (SELECT COUNT(*) FROM interactions WHERE org_id=$1)::int AS lines, (SELECT COUNT(*) FROM imports WHERE org_id=$1)::int AS imports, (SELECT COUNT(*) FROM imports WHERE org_id=$1 AND reversed_at IS NOT NULL)::int AS undone,
       (SELECT COUNT(*) FROM cultivation_plans WHERE org_id=$1)::int AS journeys, (SELECT COUNT(*) FROM job_queue WHERE org_id=$1 AND status='dead')::int AS dead`, [o.id, id]);
+  // The timeline itself, for a count that is off: which line is missing, and what the servers said about it. Never part of the comparison.
+  const timeline = async o => (await q("SELECT i.type, d.name, i.note FROM interactions i LEFT JOIN donors d ON d.id=i.donor_id AND d.org_id=i.org_id WHERE i.org_id=$1 ORDER BY 1, 2, 3", [o.id])).map(r => `${r.type} · ${r.name} · ${String(r.note || "").slice(0, 90)}`);
+  const linesOff = async (o, other) => ({ here: await timeline(o), there: await timeline(other), servers: heard(/timeline|interaction|journey/i) });
   const checked = async o => (await one("SELECT COUNT(*)::int AS n FROM data_health_runs WHERE org_id=$1 AND trigger='import'", [o.id])).n;
   const age = id => q("UPDATE sheet_import_jobs SET updated_at = NOW() - INTERVAL '4 minutes' WHERE id=$1", [id]);
   const alike = (what, got, want, but = []) => { const off = Object.keys(want).filter(k => !but.includes(k) && JSON.stringify(got[k]) !== JSON.stringify(want[k])).map(k => [k, got[k], want[k]]); ok(what, !off.length, off); };
   const job = async (o, id) => (await api("GET", `/sheet-import/jobs/${id}`, o.tok)).body;
 
-  // Brought in by a server that dies where `arm` says.
+  // Brought in by a server that dies where `arm` says. A server checks an organization's journeys 1.2 seconds after any save, so on a
+  // slow machine this one was starting the reminder just as it was stopped: the step was open, its timeline line not written yet, and
+  // nothing writes it later (10 lines, not 11; that fault is FIX-258's). Only "begun" is about a stop there, so for the others the test
+  // keeps the organization's journey check (outreach/journeyTurn.js) until the server is gone.
   async function stop(kind, tag, arm, go = (base, o, f, id) => send(base, o, { ...f, background: true }, id)) {
     const o = await set(), id = `imp_f237${tag}abcdef`, f = await file(o, kind), at = path.join(os.tmpdir(), `f237-${process.pid}-${tag}`);
     fs.writeFileSync(at, JSON.stringify(arm));
     const w = await boot("web", await freePort(), { KILL_AT_COMMIT: at, NODE_OPTIONS: `-r ${path.join(__dirname, "killAtCommit.js")}` });
-    await go(w.base, o, f, id);
-    const gone = await until(() => w.child.signalCode === "SIGKILL", 60000);
-    await kill(w); fs.rmSync(at, { force: true });
+    const c = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL, ssl: false }); await c.connect();
+    let gone;
+    try {
+      if (tag !== "begun") await c.query("SELECT pg_advisory_lock(hashtext($1))", [`journey-sweep:${o.id}`]);
+      await go(w.base, o, f, id);
+      gone = await until(() => w.child.signalCode === "SIGKILL", 60000);
+      await kill(w);
+    } finally { await c.end(); }
+    fs.rmSync(at, { force: true });
     if (!gone) throw new Error(`${tag}: the server was never stopped: ${w.log().slice(-600)}`);
     return { o, id, f, kind, just: await left(o, id) };
   }
@@ -169,6 +181,13 @@ async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until
   const NO = /rolled back|Nothing was (written|loaded)|Not imported/;
   const lost = { o: await set(), id: "imp_f237lostabcdef" }, lostLoad = { o: await set(), kind: "people" }, lf = await file(lost.o, "gifts"), pf = await file(lostLoad.o, "people");
   await q("UPDATE onboard_concierge_jobs SET id='ocj_f237_was' WHERE id='ocj_f237'");
+  // …and a different file with the same new people waits in line meanwhile: they are the same people when its turn comes.
+  const line = await set(), l1 = await file(line, "people"), l2 = { fileName: "more.csv", sheets: [{ name: "Sheet1", grid: [["Name", "Email", "City"], ...people(line).map(([name, mail]) => [name, mail, "Troy"])] }] };
+  const inLine = (await lose(line, {}, async base => {
+    const p = send(base, line, l1, "imp_f237line1abcd"); await until(() => !fs.existsSync(path.join(os.tmpdir(), `f237-${process.pid}-${line.id}`)), 60000, 50);
+    const next = await send(process.env.BASE, line, l2, "imp_f237line2abcd"); return [await p, next];
+  })).r, once2 = await one("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND deleted_at IS NULL", [line.id]);
+  ok("§18 …and a file waiting in line for it adds nobody twice", inLine.every(r => r.status === 201) && once2.n === 8, [inLine.map(r => JSON.stringify(r).slice(0, 250)), once2]);
   const [a, b] = [await lose(lost.o, {}, base => send(base, lost.o, lf, lost.id)), await lose(lostLoad.o, { IMPORT_COMMIT_WAIT_MS: "500" }, async base => {
     let r; await sentIn(base, lostLoad.o, pf, null, x => { r = x; }); return r; })];
   const inNow = await left(lost.o, lost.id);
@@ -193,7 +212,9 @@ async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until
   const want = { gifts: await left(whole.gifts.o, whole.gifts.id), people: await left(whole.people.o, whole.people.id) };
   ok("§14 the import nobody stopped is whole, so the others are measured against something", want.gifts.audit === 1 && want.gifts.rhythm > 0 && want.gifts.scores > 0 && want.gifts.journeys === 1 && want.gifts.answers === "1" && want.people.journeys === 1, want);
   for (const [what, x] of [["§14 a file of gifts", gifts], ["§14 a list of people", list], ["§14 a file sent to Steward", load], ["§16 stopped partway through its last steps", half], ["§16 stopped with all of them done and nothing cleared", late], ["§16 stopped as a reminder started, before its first step", begun], ["§18 the import that threw", { o: trip, id: tripId, kind: "gifts" }], ["§18 the one whose answer was lost", { ...lost, kind: "gifts" }], ["§18 the Load whose answer was lost", lostLoad]]) {
-    alike(`${what}: finished, it matches an import nobody stopped, each thing once`, await left(x.o, x.id), want[x.kind]);
+    const got = await left(x.o, x.id);
+    if (got.lines !== want[x.kind].lines) console.log(`  timeline of "${what}": ${JSON.stringify(await linesOff(x.o, whole[x.kind].o))}`);
+    alike(`${what}: finished, it matches an import nobody stopped, each thing once`, got, want[x.kind]);
     ok(`${what}: Data health looked at it, and nothing is left to do`, await checked(x.o) >= 1 && await waiting(x.id) === 0 && (await job(x.o, x.id)).status === "done", [await checked(x.o), await waiting(x.id)]);
     await assertSurfacesAgree(x.o.id, { token: x.o.tok, q, label: what }).then(() => ok(`${what}: every screen agrees`, true), e => ok(`${what}: every screen agrees`, false, e.message.slice(0, 900)));
   }

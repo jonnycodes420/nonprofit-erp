@@ -21,6 +21,7 @@
 // reading of how their names were written (server/dataHealth/writtenApart.js). They are never one group, whatever joins them.
 "use strict";
 const { writtenApart, recordsAmong } = require("../dataHealth/writtenApart");
+const { mayBeTwo } = require("../dataHealth/mayBeTwo");
 const tidyName = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const tidyEmail = s => String(s || "").trim().toLowerCase();
 
@@ -35,10 +36,16 @@ function oneEach(rows, says) {
   }
   return groups.map(g => g.map(r => r.id));
 }
+// FIX-307: what `says` reads, and the question Data health asks before it is sure: first names or middle names that may be two people's.
+async function toldApart(query, orgId) {
+  const [says, { surelyOneFirst }] = await Promise.all([writtenApart(query, orgId), import("../../shared/nearNames.js")]);
+  const { nameRelation } = require("../dataHealth/dataHealth");
+  return (a, b) => { const said = says(a, b); return said === "two" || !nameRelation(a.name, b.name) || !mayBeTwo(a, b, surelyOneFirst, says.merged) ? said : "two"; };
+}
 // The records among `ids` with one name and one email: [[id, id, …], …], each group in `ids`' order.
 async function identical(ids, { query, orgId }) {
   if (!query || !orgId || ids.length < 2) return [];
-  return identicalOf(ids, await recordsAmong(query, orgId, ids), await writtenApart(query, orgId));
+  return identicalOf(ids, await recordsAmong(query, orgId, ids), await toldApart(query, orgId));
 }
 function identicalOf(ids, rows, says) {
   const by = new Map();
@@ -66,7 +73,7 @@ async function groupsAmong(ids, get, db = {}) {
     : r && r.status < 300 && r.body && Array.isArray(r.body.pairs) ? r.body.pairs : null;
   if (!listed) return null;
   // ATLAS-24 item 3: one name and one email are one person, listed by Data Health or not.
-  const [records, says] = db.query && db.orgId && ids.length > 1 ? await Promise.all([recordsAmong(db.query, db.orgId, ids), writtenApart(db.query, db.orgId)]).catch(() => [[], null]) : [[], null];
+  const [records, says] = db.query && db.orgId && ids.length > 1 ? await Promise.all([recordsAmong(db.query, db.orgId, ids), toldApart(db.query, db.orgId)]).catch(() => [[], null]) : [[], null];
   const same = says ? identicalOf(ids, records, says) : [];
   const want = new Set(ids), pairs = [...listed, ...same.flatMap(g => g.slice(1).map(b => ({ a: g[0], b })))].filter(p => want.has(p.a) && want.has(p.b));
   // FIX-294: a plain "Rex Vane" may be on the list with both Mr. and Mrs. Rex Vane; a chain through it never joins the two
