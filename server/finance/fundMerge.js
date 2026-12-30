@@ -8,6 +8,8 @@
 // grants and the rest), and confirms. The retired funds keep their rows in
 // fin_funds (retired_at), their names become the keeper's aliases, and every
 // moved row is remembered in fund_merges, so Undo puts each one back exactly.
+// FIX-264: a gift split between these funds is one part afterwards, and Undo splits it again (server/core/splitFunds.js). Two budgets
+// for one account and year, or two open asks to one person, stop the merge with a sentence that says which.
 // The audit row is the middleware's (middleware/auditTrail.js); this module
 // only says what it was (req.audit.*).
 //
@@ -22,6 +24,10 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../shared/newId");
+const SPLITS = require("../core/splitFunds");   // FIX-264: a gift split between the funds
+const SAYS = require("./fundMergeSplits");   // …what a merge says about it, and what stops one
+const { hasMajorGifts } = require("../auth/roleRules");
+const { budgetYearName } = require("./budgetYear");
 
 const routers = { r1: express.Router() };
 
@@ -91,7 +97,10 @@ function check(body) {
 // scripts/ops/demo-tidy.js's (DEMO-TIDY-1), so both merge funds one way.
 // L = { orgId, keeper, merged, keeperId, mergeIds }; who = { id, name }.
 async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
-  const moved = {}, split = {};
+  const moved = {}, split = {}, all = [L.keeperId, ...L.mergeIds];
+  if (!(await SPLITS.holdFunds(client, L.orgId, all, queryTx))) throw Object.assign(new Error("one of these funds was merged meanwhile"), { code: "FUNDS_CHANGED" });
+  await SPLITS.holdGifts(client, L.orgId, { funds: L.mergeIds }, queryTx);
+  const joined = await SPLITS.joinParts(client, L, { queryTx, runTx });   // before the loop reads its rows: their Undo is their own
   for (const r of REFS) {
     // Which merged fund each row named, read inside the transaction, so Undo puts each back on its own fund.
     let rows;
@@ -118,18 +127,28 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
     [who.id, who.name, L.orgId, L.mergeIds]);
   await runTx(client, `INSERT INTO fund_merges (id, org_id, keeper_id, merged_ids, funds, moved, created_by, created_by_name)
                        VALUES (?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?)`,
-    [id, L.orgId, L.keeperId, JSON.stringify(L.mergeIds), JSON.stringify({ keeper: L.keeper, merged: L.merged, split }), JSON.stringify(moved), who.id, who.name]);
+    [id, L.orgId, L.keeperId, JSON.stringify(L.mergeIds), JSON.stringify({ keeper: L.keeper, merged: L.merged, split, joined }), JSON.stringify(moved), who.id, who.name]);
   return { moved };
 }
 
-// Undo, inside the caller's transaction. m = the fund_merges row.
-async function undoInTx(client, orgId, m, who, { runTx }) {
+// Undo, inside the caller's transaction. `id`: the merge. Answers { left, own }: the gifts changed since, left as they are (split between
+// these funds, or with another one too); or
+// null when somebody else's Undo was first.
+async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
+  const m = await SPLITS.holdMerge(client, orgId, id, queryTx);
+  if (!m) return null;
   const funds = typeof m.funds === "string" ? JSON.parse(m.funds) : m.funds;
   const moved = typeof m.moved === "string" ? JSON.parse(m.moved) : m.moved;
   const split = (funds && funds.split) || {};
+  const joined = (funds && funds.joined) || [], ids = typeof m.merged_ids === "string" ? JSON.parse(m.merged_ids) : m.merged_ids;
+  await SPLITS.holdGifts(client, orgId, { gifts: [...Object.values(split.gifts || {}).flat(), ...joined.map(j => j.gift)], lines: Object.values(split.gift_fund_lines || {}).flat() }, queryTx);
+  const since = await SPLITS.joinedSince(client, orgId, m, { split, joined }, { queryTx });
+  const { left, stayed } = await SPLITS.splitAgain(client, orgId, { merged_ids: ids }, joined, since.rows, { queryTx, runTx });
+  const own = await SPLITS.ownFundStays(client, orgId, split, m.keeper_id, since.rows, { queryTx });
   for (const r of REFS) {
     const s = split[r.table] || {};
-    for (const [fundId, keys] of Object.entries(s)) {
+    for (const [fundId, all] of Object.entries(s)) {
+      const keys = all.filter(k => !since.rows.has(k) && !own.rows.has(k));
       if (keys.length) await runTx(client, `UPDATE ${r.table} SET ${r.col} = ? WHERE org_id = ? AND ${r.key} = ANY(?::text[]) AND ${r.col} = ?`, [fundId, orgId, keys, m.keeper_id]);
     }
   }
@@ -137,17 +156,33 @@ async function undoInTx(client, orgId, m, who, { runTx }) {
   const keeper = funds.keeper || {};
   await runTx(client, "UPDATE fin_funds SET aliases = ?::jsonb WHERE id = ? AND org_id = ?",
     [Array.isArray(keeper.aliases) && keeper.aliases.length ? JSON.stringify(keeper.aliases) : null, m.keeper_id, orgId]);
-  const ids = typeof m.merged_ids === "string" ? JSON.parse(m.merged_ids) : m.merged_ids;
   await runTx(client, "UPDATE fin_funds SET retired_at = NULL, retired_by = NULL, retired_by_name = NULL WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids]);
-  await runTx(client, "UPDATE fund_merges SET undone_at = NOW(), undone_by = ?, undone_by_name = ? WHERE id = ? AND org_id = ?", [who.id, who.name, m.id, orgId]);
+  // `stayed`: what this Undo couldn't split again still holds money of both, so an older merge's Undo must leave it alone as well
+  await runTx(client, "UPDATE fund_merges SET undone_at = NOW(), undone_by = ?, undone_by_name = ?, funds = funds || ?::jsonb WHERE id = ? AND org_id = ?",
+    [who.id, who.name, JSON.stringify(stayed.length ? { stayed } : {}), m.id, orgId]);
+  return { left, own: own.gifts + since.gifts };
 }
 
 function mount(ctx) {
-  const { query, requireAuth, requireAdmin, checkWriteAccess, wrap, actor } = ctx;
+  const { query, requireAuth, requireAdmin, checkWriteAccess, wrap, actor, orgTz } = ctx;
   const { withTransaction, runTx, queryTx } = require("../../db");
   const app = routers.r1;
   const admin = requireAdmin || ((req, res, next) => next());
   const gate = checkWriteAccess || ((req, res, next) => next());
+
+  // FIX-264: somebody added a split, a budget or an ask between the look and the save. Once more from the start,
+  // where load() says why it can't if there is a reason to give. Nothing is ever left half merged: the whole of it is one transaction.
+  const NOT_NOW = "Somebody is changing a gift, a budget or an ask in these funds right now, so nothing was changed. Try again in a moment.";
+  async function twice(res, step) {
+    for (let go = 1; ; go++) {
+      try { return await step(); }
+      catch (e) {
+        if (!SAYS.clashed(e)) throw e;
+        if (go === 2) { res.status(409).json({ error: "changed", sentence: NOT_NOW }); return null; }
+        await new Promise(r => setTimeout(r, 250));
+      }
+    }
+  }
 
   async function load(req, res) {
     const orgId = req.user.orgId;
@@ -160,7 +195,11 @@ function mount(ctx) {
       res.status(409).json({ error: "restriction_differs", sentence: `${keeper.name} is ${keeper.restricted ? "restricted" : "unrestricted"}, and ${merged.find(f => !!f.restricted !== !!keeper.restricted).name} is not. Restricted and unrestricted money are never merged.` });
       return null;
     }
-    return { orgId, keeper, merged, keeperId, mergeIds };
+    const L = { orgId, keeper, merged, keeperId, mergeIds };
+    const org = await orgTz(orgId);   // ORG_TZ_SEAM_OK
+    const why = await SAYS.blocked(query, L, { seesAsks: hasMajorGifts(req.user), budgetYear: (year, basis) => budgetYearName(year, basis, org) });
+    if (why) { res.status(409).json({ error: "cannot_merge_yet", sentence: why }); return null; }
+    return L;
   }
 
   // Pairs of live funds whose names are one fund in other words.
@@ -193,16 +232,22 @@ function mount(ctx) {
   app.post("/finance/funds/merge/preview", requireAuth, admin, wrap(async (req, res) => {
     const L = await load(req, res); if (!L) return;
     const p = await preview(query, L.orgId, L.mergeIds);
-    res.json({ keeper: { id: L.keeper.id, name: L.keeper.name }, merging: L.merged.map(f => ({ id: f.id, name: f.name })), ...p,
-      sentence: `${L.merged.map(f => f.name).join(" and ")} will merge into ${L.keeper.name}: ${p.words} will move. You can undo it.` });
+    const splitGifts = await SPLITS.splitCount(query, L.orgId, [L.keeperId, ...L.mergeIds]);
+    res.json({ keeper: { id: L.keeper.id, name: L.keeper.name }, merging: L.merged.map(f => ({ id: f.id, name: f.name })), ...p, splitGifts,
+      sentence: `${L.merged.map(f => f.name).join(" and ")} will merge into ${L.keeper.name}: ${p.words} will move.${SAYS.becomesOne(splitGifts)} You can undo it.` });
   }));
 
   app.post("/finance/funds/merge", requireAuth, admin, gate, wrap(async (req, res) => {
-    const L = await load(req, res); if (!L) return;
     const who = actor(req);
     const id = newId("fm");
-    const p = await preview(query, L.orgId, L.mergeIds);
-    await withTransaction(client => mergeInTx(client, L, who, id, { queryTx, runTx }));
+    const done = await twice(res, async () => {
+      const L = await load(req, res); if (!L) return null;
+      const p = await preview(query, L.orgId, L.mergeIds);
+      await withTransaction(client => mergeInTx(client, L, who, id, { queryTx, runTx }));
+      return { L, p };
+    });
+    if (!done) return;   // answered already, with why
+    const { L, p } = done;
     req.audit && req.audit.entity("fund", L.keeperId, L.keeper.name);
     req.audit && req.audit.action(`merged ${L.merged.map(f => f.name).join(", ")} into ${L.keeper.name}`);
     req.audit && req.audit.before({ funds: L.merged.map(f => ({ id: f.id, name: f.name })), counts: p.counts });
@@ -214,13 +259,16 @@ function mount(ctx) {
     const orgId = req.user.orgId;
     const [m] = await query("SELECT * FROM fund_merges WHERE id = ? AND org_id = ?", [String(req.params.id), orgId]);
     if (!m) return res.status(404).json({ error: "not_found", sentence: "That merge is not one of yours." });
-    if (m.undone_at) return res.status(409).json({ error: "already_undone", sentence: "That merge was already undone." });
+    const ALREADY = { error: "already_undone", sentence: "That merge was already undone." };
+    if (m.undone_at) return res.status(409).json(ALREADY);
     const funds = typeof m.funds === "string" ? JSON.parse(m.funds) : m.funds;
     const who = actor(req);
-    await withTransaction(client => undoInTx(client, orgId, m, who, { queryTx, runTx }));
+    const done = await twice(res, async () => (await withTransaction(client => undoInTx(client, orgId, m, who, { queryTx, runTx }))) || { gone: true });
+    if (!done) return;   // answered already, with why
+    if (done.gone) return res.status(409).json(ALREADY);
     req.audit && req.audit.entity("fund", m.keeper_id, (funds.keeper && funds.keeper.name) || "a fund");
     req.audit && req.audit.action("undid a fund merge");
-    res.json({ ok: true, sentence: `Undone: ${((funds.merged || []).map(f => f.name)).join(" and ")} ${((funds.merged || []).length === 1) ? "is" : "are"} back, with every row that moved.` });
+    res.json({ ok: true, sentence: `Undone: ${((funds.merged || []).map(f => f.name)).join(" and ")} ${((funds.merged || []).length === 1) ? "is" : "are"} back${done.left || done.own ? `. ${SAYS.stayed(done.left, done.own)}` : ", with every row that moved."}` });
   }));
 
   return { fundKey, closeFund: (orgId, name) => closeFund(query, orgId, name) };
