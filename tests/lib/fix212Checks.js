@@ -233,6 +233,19 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
       const back = await slowly(o, "gifts", "UPDATE", () => api("POST", `/campaign-tidy/merge/${(rs[0].body || {}).mergeId}/undo`, o.tok, {}), save(ids[0], { amount: 50 }), row);
       n("...and undone while it gets smaller: the pledge is open again, on its own campaign", back.every(r => r.status === 200) && (await status()) === "open" && (await on()) === C("spare"), [back.map(r => r.status), await status(), await on()]);
     },
+    // round 5: the gift's donor is merged into somebody else while it is being deleted
+    giverMeanwhile: async () => {
+      const { o, ids } = await shared100("givermean"), ann = o.did("Ann Lark"), bo = ids[1], total = async () => (await q("SELECT ROUND(total_giving)::int AS t, (SELECT ROUND(SUM(amount))::int FROM gifts WHERE org_id=$2) AS g FROM donors WHERE id=$1", [ann, o.id]))[0];
+      // the delete has read its gift and waits its turn on it (the gift's own lock, held here) until the merge is done
+      const { Client } = require("pg"), turn = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest" }), key = `gift:${bo}`; await turn.connect(); let rs, t;
+      try {
+        await turn.query("SELECT pg_advisory_lock(hashtext($1))", [key]);
+        const del = api("DELETE", `/gifts/${bo}`, o.tok); let waits = false;
+        for (let i = 0; i < 400 && !waits; i++) { waits = (await q("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND objid::bigint = (hashtext($1)::bigint & 4294967295)", [key])).length > 0; await new Promise(r => setTimeout(r, 15)); }
+        const m = await api("POST", "/donors/merge", o.tok, { primaryId: ann, secondaryId: o.did("Bo Lark") }); await turn.query("SELECT pg_advisory_unlock_all()"); rs = [m, await del, { status: waits ? 200 : "the delete never waited" }]; t = await total();
+      } finally { await turn.end(); }
+      n("two people merged while a gift of the second is deleted: the one kept has the right total", rs.every(r => r.status === 200) && t.t === 40 && t.g === 40, [rs.map(r => r.status), t]);
+    },
     nameMeanwhile: async () => {
       const o = await org("namemean"); await o.put(file(st("ch_a", NOON, 60, "jo@example.org")), ADD); const [d] = await q("SELECT id FROM donors WHERE org_id=$1", [o.id]);
       const [r, ed] = await slowly(o, "import_person_changes", "INSERT", () => o.put(file(st("ch_b", NOON, 61, "jo@example.org", "Jo Moss"))), () => api("PUT", `/donors/${d.id}`, o.tok, { name: "Jordan M" }));

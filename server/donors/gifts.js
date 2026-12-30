@@ -444,6 +444,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift out, or part of it, since it was read
       const held = (await require("./manyGifts").holdWithPeople(query, req.user.orgId, [req.params.id])).gifts[0];
       if (!held) { refused = [404, { error: "Gift not found" }]; return []; }
+      g.donor_id = held.donor_id;   // FIX-212: its giver may have been merged since it was read
       const parts = await GFL.partsOf(query, req.user.orgId, req.params.id);
       if (!GFL.stillFits({ fund_id: g.fund_id, parts: partsRead }, { fund_id: held.fund_id, parts }, { fund_id, linesOut })) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
       if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
@@ -557,7 +558,9 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   await withTransaction(async (client) => {
     const _db = require("../../db"), _fx = require("../effects/writeEffects").onClient(client, _db.queryTx, _db.runTx);
     // FIX-209: marked Not a gift since it was read, it has its own Undo; a second one here would bring the money back twice
-    if (!(await require("./manyGifts").holdWithPeople(_fx.query, req.user.orgId, [req.params.id])).gifts[0]) { gone = true; return; }
+    const held = (await require("./manyGifts").holdWithPeople(_fx.query, req.user.orgId, [req.params.id])).gifts[0];
+    if (!held) { gone = true; return; }
+    g.donor_id = held.donor_id; g.pledge_id = held.pledge_id;   // FIX-212: its giver may have been merged since it was read, and whoever has it now is recounted, as is the pledge it pays now
     const snap = await GDU.snapshot(_fx, req.user.orgId, req.params.id);   // THANKS-1: before anything is detached
     // Voided receipts keep their frozen `snapshot`/`pdf_data` record — just
     // detach the gift reference so the FK doesn't block deletion (same
