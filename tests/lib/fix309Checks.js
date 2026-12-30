@@ -213,6 +213,7 @@ async function fix309({ ok, q, api, login, base, secret }) {
         const w2 = await waitedFor(p2), free = await c2.query("SELECT 1 FROM gifts WHERE id=$1 FOR UPDATE NOWAIT", [g.id]).then(() => true, e => e.message); await c2.query("ROLLBACK");
         const a = (await del).status; ok("x a delete that finds its gift merged away holds the new person before the gift", w1 && w2 && free === true && a === 200 && await gone(g), { w1, w2, free, a });
       } finally { await c1.end(); await c2.end(); }
+      await require("../../shared/numbers/donorTotals").recomputeStoredTotals((s, p) => q(s, p), ORG, [keep, away]);   // moved by hand above: both totals put right
     },
     async v() {   // $40 goes back while the lost dispute waits: $120 in all, never $160
       const g = await gift(await person("Val Hurst"));
