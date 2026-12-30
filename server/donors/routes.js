@@ -740,7 +740,7 @@ app.patch("/donors/:id/spouse", requireAuth, checkWriteAccess, wrap(async (req, 
   if (!d) return res.status(404).json({ error: "Donor not found" });
   if (name) {
     if (d.kind === "organisation") return res.status(400).json({ error: "not_a_person", sentence: "An organization has no spouse or partner. Name its contact instead." });
-    const said = (await import("../../shared/sheetReadLines.js")).partnerIn(name, d.name);
+    const said = (await import("../../shared/partnerName.js")).partnerIn(name, d.name);
     if (!said) return res.status(400).json({ error: "not_a_spouse_name", sentence: "That isn't a name to greet. Leave it empty if there is nobody." });
     if (said.note) return res.status(400).json({ error: "spouse_has_died", sentence: "Letters would greet somebody who has died. Leave this empty, and put it in the note about them." });
   }

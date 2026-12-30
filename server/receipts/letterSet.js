@@ -87,7 +87,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
     // Never blank: an unsigned letter is not posted.
     const signer = await signerOf(org, userId);
     // FIX-316: a letter greets the couple the profile says it does
-    const spouses = addressesOnly ? new Map() : await require("../outreach/whoIsGreeted").spousesOnPaper(orgId, [...byDonor.keys()]);
+    const spouses = addressesOnly ? new Map() : await require("../core/atAddress").spousesOnPaper(orgId, [...byDonor.keys()]);
     const orgFields = { name: org.display, signer: signer.name, signerTitle: signer.title };
     let layout = null;
     if (tpl.layout) { try { layout = typeof tpl.layout === "string" ? JSON.parse(tpl.layout) : tpl.layout; } catch { layout = null; } }

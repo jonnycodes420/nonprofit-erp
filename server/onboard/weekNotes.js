@@ -70,7 +70,7 @@ async function list(query, orgId, today, visible = null) {
      ORDER BY MIN(LEFT(x.due, 10)), d.name`,
     [orgId, orgId, orgId, ...(due ? [wk.from, wk.to] : []), ...v.args]);
   const last = await lastGifts(query, orgId, rows.map(r => r.donor_id));
-  const G = await import("../../shared/greeting.js"), spouses = await require("../outreach/whoIsGreeted").spousesOnPaper(orgId, rows.map(r => r.donor_id));   // FIX-316
+  const G = await import("../../shared/greeting.js"), spouses = await require("../core/atAddress").spousesOnPaper(orgId, rows.map(r => r.donor_id));   // FIX-316
   const people = rows.map(r => {
     const about = clip(r.about_them);
     const lg = last.get(r.donor_id) || null;

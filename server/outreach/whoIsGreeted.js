@@ -24,10 +24,9 @@ const firstOf = s => String(s || "").trim().split(/\s+/)[0].toLowerCase();
 // them here: they have died, they were left out of this email themselves, or it thanks people for giving (`thanks`) and
 // they never have. With no record of their own, nothing says so and they are named, as always.
 async function typedSpouseIsOut(orgId, person, { at = [], able = [], thanks = false } = {}) {
-  const spouse = firstOf(person.spouse_name);
-  if (!spouse) return false;
+  if (!firstOf(person.spouse_name)) return false;
   const leftOut = new Set(at.filter(p => !able.some(a => a.id === p.id)).map(p => p.id));
-  const them = (await PEOPLE.closeTo(orgId, person)).filter(p => String(p.name || "").toLowerCase().split(/\s+/).slice(0, 2).includes(spouse));   // "Cal Webb", "Dr. Cal Webb"
+  const them = await PEOPLE.typedSpouse(orgId, person);
   return them.length > 0 && them.every(p => p.deceased === true || leftOut.has(p.id) || (thanks && neverGave(p)));
 }
 
@@ -86,15 +85,4 @@ async function heldNamesTheDead(orgId, row) {
   return to && await typedSpouseIsOut(orgId, to) ? `This email also greets ${S().displayNameCase(to.spouse_name)}, who is marked deceased. ${again}` : null;
 }
 
-// FIX-316 · ON PAPER: the spouse a printed letter or a note greets beside each of these people, Map id -> name. A word that is
-// no name ("None") and somebody marked deceased are left off, so nobody's envelope holds them.
-async function spousesOnPaper(orgId, ids) {
-  const { partnerIn } = await import("../../shared/sheetReadLines.js"), out = new Map();
-  for (const p of await PEOPLE.withSpouse(orgId, ids)) {
-    const said = partnerIn(p.spouse_name, p.name);
-    if (said && said.name && !await typedSpouseIsOut(orgId, p)) out.set(p.id, said.name);
-  }
-  return out;
-}
-
-module.exports = { spousesOnPaper, otherOf, greetedAs, greetedIn, thanksGivers, previewedAs, greetedThen, heldNamesTheDead };
+module.exports = { otherOf, greetedAs, greetedIn, thanksGivers, previewedAs, greetedThen, heldNamesTheDead };

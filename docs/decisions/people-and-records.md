@@ -605,7 +605,7 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   FLOWS-18: a draft email opens with its detail (`shared/draftAbout.js`); DATES-1's "for tone only, never stated" was why
   Draft an email stayed a form letter. The draft is hers to edit before anything goes.
 - **A spouse or partner's name on file is shown with how letters greet them (FIX-316).** About, `PATCH /donors/:id/spouse`.
-  `partnerIn` (`shared/sheetReadLines.js`) says what is a name, `shared/greeting.js` how it is greeted, and paper reads it through
+  `partnerIn` (`shared/partnerName.js`) says what is a name, `shared/greeting.js` how it is greeted, and paper reads it through
   `spousesOnPaper`. Cleared is `""`, never NULL: NULL is "nobody ever said".
 
 ## Gotchas

@@ -296,7 +296,7 @@ async function seed() {
   // Letters greeted a name no screen showed and nobody could correct. WHAT WOULD MAKE IT FAIL (planted): save a cleared
   // name as NULL → "kept as empty text" goes red; drop partnerIn from the route → the refusals go red.
   console.log("\n— §12 · the spouse or partner on file —");
-  const GR = await import("../shared/greeting.js"), SR = await import("../shared/sheetReadLines.js");
+  const GR = await import("../shared/greeting.js"), SR = await import("../shared/partnerName.js");
   const spouse = (v, id = "d_hf1", t = tok7) => api("PATCH", `/donors/${id}/spouse`, t, { spouseName: v });
   const onFile = async (id = "d_hf1") => (await q(`SELECT spouse_name FROM donors WHERE id=$1`, [id]))[0].spouse_name;
   const nobody = ["", " ", "None", "none.", "N/A", "n.a.", "-", "2", "Single", "Widowed", "Unknown", "Verity  Yarrowdale"].filter(v => SR.partnerIn(v, "Verity Yarrowdale") !== null);
