@@ -4,6 +4,7 @@
 // switches to the second. What tab 1 saves, reads and types must stay its own, and tab 2 must never notice.
 "use strict";
 const bcrypt = require("bcryptjs");
+const { testNow } = require("./clock");
 
 module.exports = async function tabs({ ok, api, q, browser, app, org, only = null }) {
   const two = org + "_two", PW = "loadtest1234", base = process.env.BASE || "http://localhost:5601", hash = bcrypt.hashSync(PW, 4);
@@ -170,7 +171,7 @@ module.exports = async function tabs({ ok, api, q, browser, app, org, only = nul
       ok("§11c …and now the second person's tab says so", (await comes(two2)) && isNow(await says(two2), "Tab one"), await says(two2));
       // Signed out for being idle, nobody is "here", and what was being typed is kept: for that person alone.
       await two2.close(); await three.close();   // each would sign itself out when the token goes, and clear up after itself
-      const idle = async (who, by) => { await one.evaluate(([o, by]) => { localStorage.removeItem("npe_user"); localStorage.setItem(`steward:draft:${o}:${by}:add-donor:none:x`, JSON.stringify({ at: Date.now(), values: { a: { v: "Zaxby" } } })); localStorage.setItem(`steward:draft:${o}:add-donor:none:x`, "{}"); }, [org, by]);
+      const idle = async (who, by) => { await one.evaluate(([o, by, at]) => { localStorage.removeItem("npe_user"); localStorage.setItem(`steward:draft:${o}:${by}:add-donor:none:x`, JSON.stringify({ at, values: { a: { v: "Zaxby" } } })); localStorage.setItem(`steward:draft:${o}:add-donor:none:x`, "{}"); }, [org, by, testNow()]);
         const t = await ctx.newPage(); await one.evaluate(() => localStorage.removeItem("npe_token")); await t.goto(app + "/login"); await t.locator("#login-email").waitFor(); await form(t, who); const k = await kept(t); await t.close(); return k; };
       const mine = await idle(p.email, p.id), theirs = await idle(other.email, p.id);
       ok("§11c after an idle sign-out a draft waits for the person who typed it, and for nobody else", mine.length === 1 && mine[0].includes(p.id) && theirs.length === 0, { mine, theirs });
