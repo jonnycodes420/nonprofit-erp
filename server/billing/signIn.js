@@ -544,7 +544,7 @@ app.post("/auth/invite", requireAuth, requireAdmin, wrap(async (req, res) => {
   // Return the invite id/email/derived name so the caller (e.g. the import
   // officer-mapping screen) can make the newly-invited officer immediately
   // selectable + assignable as PENDING, without re-running the import.
-  res.json({ success: true, inviteLink, emailSent, emailMessage: sent.message, id, email: normalizedEmail, name: inviteeDisplayName(normalizedEmail) });
+  res.json({ success: true, inviteLink, emailSent, emailMessage: sent.message, emailReason: sent.reason, id, email: normalizedEmail, name: inviteeDisplayName(normalizedEmail) });
 }));
 
 app.get("/auth/invite/:token", wrap(async (req, res) => {
