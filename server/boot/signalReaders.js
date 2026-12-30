@@ -51,4 +51,9 @@ require("../outreach/campaignName");   // FIX-109: what a gift's campaign is cal
 require("../events/eventName");   // FIX-236: what a gift's event is called now (server/core/eventName.js)
 require("../outreach/draftFund");   // FIX-236: a draft's words as a donor may read them (server/core/draftWords.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
+require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it takes a row back (server/core/takeBack.js)
+require("../outreach/takeBack");
+require("../events/takeBack");
+require("../volunteers/takeBack");
+require("../groups/takeBack");
 require("../mail/sendPlan");   // FIX-161: whether an email about a canceled plan would go (server/core/planTold.js)
