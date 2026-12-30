@@ -18,7 +18,7 @@ const marksOf = d => Object.fromEntries(Object.entries(MARKS).map(([k, c]) => [k
 async function look(orgId, id, org) {
   const d = await read(query, orgId, id);
   if (!d) return null;
-  const { mine, at, ...email } = await emailNo(query, orgId, id, org);
+  const { mine, ...email } = await emailNo(query, orgId, id, org);
   return { id: d.id, first: email.first, marks: { ...marksOf(d), doNotEmail: d.do_not_email === true || email.locked }, email: { ...email, bounced: email.bounced || d.email_unreachable === true } };
 }
 

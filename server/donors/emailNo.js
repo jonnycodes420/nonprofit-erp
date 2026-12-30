@@ -2,13 +2,11 @@
 //
 // The Contact tab says it, and the two saves ask it: a mark a person on staff put there is theirs to take off, and somebody who
 // unsubscribed is emailed again only once they have asked (emailAgain.js). It reads what is kept and never guesses:
-//   · the lines about their addresses (server/core/unsubscribed.js), whichever address they have or had (whoseAddress.js)
-//   · their own history (person_changes): the unsubscribe page and the FIX-146 repair write it under their own names. Somebody
-//     who was marked already when they pressed the link has only the line about the address
+//   · what they said themselves (server/core/ownNo.js): kept on them, and for what is older, the lines about their addresses, their
+//     own history and the couple's record they came from
 //   · what an import left: its line about the address, or its note on the timeline
 //   · a couple's record split in two (name_fixes): the second person's mark came with them, so the first one's history is asked
 //   · somebody added while a record at their address was in the Trash (FIX-104): that record's history is asked
-//   · another person's ask at a shared address: whoever didn't ask is still unsubscribed
 // Whatever came before their own last ask is over.
 //
 // kinds   staff         a person marked them: `Marked by Dana on Dec 12, 2026`
@@ -21,10 +19,10 @@
 "use strict";
 const { whose, everyAddress } = require("../core/whoseAddress");
 const unsubscribed = require("../core/unsubscribed");
+const { saidNo, told } = require("../core/ownNo");
 const orgTime = require("../../shared/numbers/orgTime");
 const { shortName } = require("./personLinks");
 
-const THEIRS = new Set(["system:unsubscribe", "system:fix146"]);   // markUnsubscribed.js, scripts/ops/fix146-unsubscribed-then-moved.js
 const HISTORY_BEGAN = Date.parse("2026-12-22T00:00:00Z");           // person_changes was live everywhere by then
 const MINUTE = 60000;
 const low = v => String(v == null ? "" : v).trim().toLowerCase();
@@ -46,41 +44,29 @@ async function find(q, orgId, id, { upto = null, depth = 0 } = {}) {
     const all = now.find(r => !r.ours && r.reason === "unsubscribed");
     if (all) return say("everywhere", { at: all.at });
   }
-  const own = (marked ? lines : now).filter(r => r.ours && r.reason === "unsubscribed");
+  const own = (marked ? lines : now).filter(r => r.ours && r.reason === "unsubscribed" && (r.e === main || r.source === "erasure"));   // an address they had, and what was said at it, is ownNo.js's
   if (!marked && !own.length) return say(null);
 
-  const [ask] = await q("SELECT MAX(created_at) AS at FROM email_asked_again WHERE org_id = ? AND donor_id = ?", [orgId, id]), since = ms(ask && ask.at);
+  const said = await saidNo(q, orgId, id, { upto }), since = said.asked;
   const changes = (await q(`SELECT created_at AS at, created_by, created_by_name AS name FROM person_changes
       WHERE org_id = ? AND donor_id = ? AND after ->> 'do_not_email' = 'true' ORDER BY created_at DESC, id`, [orgId, id])).filter(c => ms(c.at) > since && ms(c.at) <= by);
 
-  // ── They said it themselves ──
-  const file = r => r.source === "import" || String(r.source || "").startsWith("import:");
-  const press = own.find(r => !file(r) && r.source !== "erasure"), mark = changes.find(c => THEIRS.has(c.created_by));
-  // Marked by another person's ask at a shared address: theirs is the unsubscribe that was lifted there, not a new one.
-  const [other] = mine.length ? await q(`SELECT unsubscribed_at AS at, created_at FROM email_asked_again WHERE org_id = ? AND donor_id <> ? AND emails && ?::text[] AND unsubscribed_at IS NOT NULL
-      ORDER BY created_at DESC LIMIT 1`, [orgId, id, mine]) : [];
-  const byAsk = !press && mark && other && Math.abs(ms(mark.at) - ms(other.created_at)) < MINUTE;
-  if (press || (mark && !byAsk)) {
-    const at = press ? press.at : mark.created_by === "system:fix146" ? null : mark.at;
-    // The email tool's word has its own line on the timeline, written with it and dated the day it happened there.
-    const near = at && (await q(`SELECT date, note, created_by FROM interactions WHERE org_id = ? AND donor_id = ? AND created_by LIKE 'system:email-marketing/%' AND note LIKE 'Unsubscribed %'
-        AND created_at BETWEEN ?::timestamptz - INTERVAL '2 minutes' AND ?::timestamptz + INTERVAL '2 minutes' ORDER BY created_at DESC LIMIT 1`, [orgId, id, at, at]))[0];
-    if (near) return say("unsubscribed", { at, day: near.date, from: "tool", tool: near.created_by.endsWith("/mailchimp") ? "Mailchimp" : "Constant Contact" });
-    // No such line: it was the link when the press is what marked them, or when no email tool was ever connected.
-    const link = at && ((mark && Math.abs(ms(mark.at) - ms(at)) < MINUTE) || !(await unsubscribed.hadTool(q, orgId)));
-    return say("unsubscribed", { at, from: link ? "link" : null });
+  // ── They said it themselves ──  `seen` is the newest no of theirs: a box that shows it can't take off a newer one (emailAgain.js).
+  const seen = said.length ? said[0].at : null, press = said.find(n => n.kind === "unsubscribed" && !n.file), theirs = said.find(n => n.file);
+  if (press) {
+    const how = await told(q, orgId, press, said.ids);
+    return say("unsubscribed", { seen, at: how.from === "repair" ? null : press.at, day: how.day, tool: how.tool, from: ["link", "tool"].includes(how.from) ? how.from : null });
   }
-  if (byAsk || (other && ms(d.created_at) < ms(other.created_at) && since < ms(other.created_at) && !changes.some(c => ms(c.at) > ms(other.created_at)))) return say("unsubscribed", { at: other.at });
 
   // ── A file did, or said they had ──
   const [note] = await q(`SELECT i.created_at AS at, i.metadata ->> 'preference' AS said FROM interactions i
       WHERE i.org_id = ? AND i.donor_id = ? AND i.metadata ->> 'kind' = 'preference' AND i.metadata ->> 'preference' IN ('optOut', 'doNotEmail')
       ORDER BY (i.metadata ->> 'preference' = 'optOut') DESC, i.created_at DESC LIMIT 1`, [orgId, id]);
-  const told = note && ms(note.at) > since && ms(note.at) <= by ? note : null, theirs = own.find(file);
-  if (theirs || (told && told.said === "optOut")) return say("unsubscribed", { at: theirs ? theirs.at : told.at, from: "file" });
+  const noted = note && ms(note.at) > since && ms(note.at) <= by ? note : null;
+  if (theirs || (noted && noted.said === "optOut")) return say("unsubscribed", { seen, at: theirs ? theirs.at : noted.at, from: "file" });
 
-  const spam = changes.find(c => c.created_by === "system:resend-webhook") || lines.find(r => r.reason === "complained" && ms(r.at) > since);
-  if (spam) return say("spamBefore", { at: spam.at });
+  const spam = said.find(n => n.kind === "spam");
+  if (spam) return say("spamBefore", { seen, at: spam.at });
 
   // ── It came with them, from another record ──
   if (depth < 4) {
@@ -106,11 +92,11 @@ async function find(q, orgId, id, { upto = null, depth = 0 } = {}) {
     if (merges.some(m => Math.abs(ms(m.at) - ms(c.at)) < MINUTE)) continue;
     const [imp] = await q(`SELECT 1 AS y FROM import_person_changes WHERE org_id = ? AND donor_id = ? AND after ->> 'do_not_email' = 'true' AND before ->> 'do_not_email' IS DISTINCT FROM 'true'
         AND ?::timestamptz BETWEEN created_at - INTERVAL '1 minute' AND saved_at + INTERVAL '1 minute' LIMIT 1`, [orgId, id, c.at]);
-    if (imp || (told && Math.abs(ms(told.at) - ms(c.at)) < 15 * MINUTE)) return say("import", { at: c.at });
+    if (imp || (noted && Math.abs(ms(noted.at) - ms(c.at)) < 15 * MINUTE)) return say("import", { at: c.at });
     const known = c.name && c.name !== "Steward" && !/^(system|portal):/.test(c.created_by);
     return say("staff", { at: c.at, by: known ? c.name.replace(/^An /, "an ") : null });
   }
-  if (told) return say("import", { at: told.at });
+  if (noted) return say("import", { at: noted.at });
   if (d.created_import_id) return say("import", { at: d.created_at });
   // On file since history began, and nothing in it: they were marked as they were added.
   if (!merges.length && ms(d.created_at) > HISTORY_BEGAN && !/^system:/.test(d.created_by || "system:")) return say("staff", { at: d.created_at, by: d.created_by_name || null });
@@ -121,7 +107,7 @@ let showing = null;
 const words = () => showing || (showing = import("../../shared/displayDate.js"));
 
 /**
- * What a screen is told: { kind, pill, line, locked, canAsk, day, tool, bounced, first, mine, at }. `line` has no full stop.
+ * What a screen is told: { kind, pill, line, locked, canAsk, day, tool, bounced, first, seen, mine }. `line` has no full stop.
  * `pill` is null when nothing stops their email.
  */
 async function emailNo(q, orgId, id, org) {
@@ -143,7 +129,7 @@ async function emailNo(q, orgId, id, org) {
   }[e.kind];
   const theirs = ["unsubscribed", "spamBefore"].includes(e.kind), shut = ["spam", "everywhere"].includes(e.kind);
   return { kind: e.kind, pill: !e.kind ? null : ["unsubscribed", "everywhere"].includes(e.kind) ? "Unsubscribed" : "Do not email", line: line ? line() : null,
-    locked: theirs || shut, canAsk: theirs, day, tool: e.tool, bounced: e.bounced, first, mine: e.mine, at: e.at };
+    locked: theirs || shut, canAsk: theirs, day, tool: e.tool, bounced: e.bounced, first, mine: e.mine, seen: e.seen || e.at || null };
 }
 
 module.exports = { emailNo };

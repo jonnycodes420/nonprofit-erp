@@ -62,7 +62,7 @@ const DELETE_BY_DONOR = ["interaction_attachments", "interactions", "tasks", "th
   // SAFE-7 item 5 — what was still waiting to reach them or point at them: a video thank-you and its public link,
   // a give or change-card link not yet used, this week's five, and a journey's "skipped" line that names them.
   "video_thanks", "recurring_proposals", "home_week_five", "journey_start_skips",
-  "email_asked_again"];   // FIX-123: when and how they asked for email again
+  "email_asked_again", "email_said_no"];   // FIX-123: when and how they asked for email again, and when they said no
 
 async function exportPerson(orgId, donorId) {
   // FIX-128: a table this database doesn't have is an empty part. A column it doesn't have is a wrong question, and the copy
@@ -97,6 +97,7 @@ async function exportPerson(orgId, donorId) {
     optOuts: {
       flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email, do_not_call: donor.do_not_call },
       emailSuppressions: donor.email ? await one(`SELECT email, reason, created_at FROM email_suppressions WHERE org_id=? AND lower(email)=lower(?)`, [orgId, donor.email]) : [],
+      saidNoToEmail: await one(`SELECT kind, at, said_from, tool, day::text AS day FROM email_said_no WHERE org_id=? AND donor_id=? ORDER BY at`, [orgId, donorId]),   // FIX-123
       askedForEmailAgain: await one(`SELECT emails, how, day::text AS day, note, created_at, created_by_name FROM email_asked_again WHERE org_id=? AND donor_id=? ORDER BY created_at`, [orgId, donorId]),   // FIX-123
     },
   };
@@ -132,6 +133,7 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     if (left && !opts.planStays) return { planLeft: left };
     const before = await RECORDS.take(client, orgId, ids);   // ERASE-3: what is about to go, counted before it does
     const files = await FAMILY.filesOf(client, orgId, about);
+    await require("../core/ownNo").keepSplit((sql, args) => queryTx(client, sql, args), orgId, ids);   // FIX-123: the other half of a couple's record keeps their own no
     await FAMILY.keepNo(client, orgId, about);   // whoever said no to email isn't written to once nobody is left to carry the mark
 
     // The money record: kept, with every copy of the name taken out.

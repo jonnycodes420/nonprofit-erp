@@ -11,9 +11,12 @@
 //   §6 the email tool's older unsubscribe doesn't come back; a newer one, and one with no date, do; so does the link
 //   §7 do not mail: campaign letters leave them out and say why; a waiting thank-you carries the mark
 //   §8 erased with the person, and moved with a merge
+//   §9 what a person said stays theirs: marked already, a shared address, a new address, an Undo, a merge undone, a couple split,
+//      somebody else erased, a spam complaint; and a box opened before a newer unsubscribe is refused
 //
 // HOW IT GOES RED: main (no way to do either, and letters go). Planted: "asked again" removing every line for the address whatever
-// its organization (§4); saving the mark without asking who said it (§2); no asks read in emailToolOptOuts (§6).
+// its organization (§4); saving the mark without asking who said it (§2); no asks read in emailToolOptOuts (§6); nothing kept on
+// the person when they press, or when a housemate's ask takes the line (§9, server/core/ownNo.js write and keep); `seen` ignored (§9).
 "use strict";
 const http = require("http");
 const crypto = require("crypto");
@@ -140,7 +143,7 @@ const sink = http.createServer((req, res) => { req.resume(); req.on("end", () =>
   ok("§5 the one who asked is asked for; the other is unsubscribed still, and the address gets nothing", r5.status === 200 && (await row(eve)).do_not_email !== true && (await row(finn)).do_not_email === true && pill(cf) === "Unsubscribed" && await counted(eve) === 0, { r5: r5.body, cf });
   ok("§5 and it says why without saying who", r5.body.sentence === "Saved. Email to this address is still off, because someone else who uses it is marked.", r5.body);
   const f1 = await set(finn, { doNotEmail: false }), f2 = await again(finn, ASK), f3 = await counted(finn);
-  ok("§5 the other can't be taken off by staff either, only by asking", cf.emailLine === `Finn unsubscribed on ${displayDate(dbTen)}` && f1.status === 409 && f2.status === 200 && f3 === 1, { f1: f1.body, f2: f2.body, f3 });
+  ok("§5 the other can't be taken off by staff either, only by asking", cf.emailLine === `Finn unsubscribed on ${displayDate(dbTen)}, from a link in your email` && f1.status === 409 && f2.status === 200 && f3 === 1, { f1: f1.body, f2: f2.body, f3 });
 
   console.log("\n§6 the email tool");
   const { recordUnsubscribe: record } = require("../server/webhooks/unsubscribe"), { saveOptOuts } = require("../server/core/emailToolOptOuts");
@@ -172,6 +175,31 @@ const sink = http.createServer((req, res) => { req.resume(); req.on("end", () =>
   const m = await api("POST", "/data-health/merge", tok, { keptId: kit, mergedId: kit2 });
   const asks = await q("SELECT donor_id FROM email_asked_again WHERE donor_id = ANY($1)", [[kit, kit2]]);
   ok("§8 a merge takes the ask along", m.status < 300 && asks.length === 1 && asks[0].donor_id === kit, { m: m.body, asks });
+
+  console.log("\n§9 what a person said is kept with them");
+  const move = async (id, to) => { const r = await api("PATCH", `/donors/${id}/contact`, tok, { email: mail(to) }); if (r.status > 201) throw new Error("contact " + JSON.stringify(r.body)); };
+  // At the desk: what the tab says, whether staff can untick it, and whether a campaign then counts them.
+  const desk = async id => { const p = pill(await contact(id)), r = await set(id, { doNotEmail: false }); return `${p} ${r.status} ${await counted(id)}`; }, HOLDS = "Unsubscribed 409 0", held = {};
+  const two = async (tag, opt = {}) => [await person(tag + "1", "Lena Voss", { email: mail(tag) }), await person(tag + "2", "Marc Voss", { email: mail(tag), ...opt })];
+  { const [a, b] = await two("nmoved"); await set(b, { doNotEmail: true }); await press(mail("nmoved")); await move(b, "nmoved3"); held.markedThenMoved = await desk(b); }
+  { const o = await person("nold", "Otto Rusk"); await set(o, { doNotEmail: true }); await move(o, "nold2"); await press(mail("nold")); await person("nold3", "Pia Lund", { email: mail("nold") }); held.oldLinkThenReused = await desk(o); }
+  { const [a, b] = await two("nasked"); await set(b, { doNotEmail: true }); await line("nasked", ORG, mail("nasked"), "unsubscribed", "campaign", 10); await again(a, ASK); await move(b, "nasked3"); held.housemateAsked = await desk(b); }
+  { const [a, b] = await two("ngone"); await set(b, { doNotEmail: true }); await press(mail("ngone")); await again(a, ASK); const e = await api("POST", `/donors/${a}/erase`, tok, { confirm: "ERASE", reason: "asked" }); await move(b, "ngone3"); held.housemateErased = `${e.status} ${await desk(b)}`; }
+  { const [a, b] = await two("nmemo"), m = `vm_${run}`, card = JSON.stringify([{ id: "c1", kind: "flag", state: "saved", donorId: b, value: true, before: { do_not_email: false } }]);
+    await q("INSERT INTO voice_memos (id,org_id,created_by,created_by_name,status,text,cards,created_at) VALUES ($1,$2,$3,'Wren Halloway','done','No email for Marc',$4,NOW())", [m, ORG, `u1_${run}`, card]);
+    await set(b, { doNotEmail: true }); await press(mail("nmemo")); await again(a, ASK); const u = await api("POST", `/voice/memos/${m}/undo`, tok, {}); await move(b, "nmemo3"); held.memoUndone = `${u.status} ${await desk(b)}`; }
+  { const k = await person("nk", "Nora Kell"), o = await person("no", "Norah Kehl"); await line("no", ORG, mail("no"), "unsubscribed", "campaign", 10); await press(mail("nk"));
+    const g = await api("POST", "/data-health/merge", tok, { keptId: k, mergedId: o, choices: { email: "kept" } }), a = await again(k, ASK), u = await api("POST", `/data-health/merges/${g.body.mergeId}/undo`, tok, {});
+    held.mergeUndone = `${a.status} ${u.status} ${await desk(o)}`; held.andTheOneWhoAsked = `${pill(await contact(k))} ${await counted(k)}`; }
+  { const c = await person("ncouple", "Ada, Bert Hollins"); await press(mail("ncouple")); await api("POST", "/data-health/couples/apply", tok, { donorIds: [c], ids: [c] });
+    const [f] = await q("SELECT created_donor_id AS id FROM name_fixes WHERE donor_id=$1", [c]); await again(c, ASK); await move(f.id, "nbert"); held.coupleSplit = await desk(f.id); }
+  { const s = await person("nspam", "Sol Dane"); await set(s, { doNotEmail: true }); await line("nspam", null, mail("nspam"), "complained", "webhook", 0); await move(s, "nspam2"); await person("nspam3", "Una Dane", { email: mail("nspam") }); held.spamBefore = await desk(s); }
+  const want = { markedThenMoved: HOLDS, oldLinkThenReused: HOLDS, housemateAsked: HOLDS, housemateErased: "200 " + HOLDS, memoUndone: "200 " + HOLDS, mergeUndone: "200 200 " + HOLDS, andTheOneWhoAsked: "null 1", coupleSplit: HOLDS, spamBefore: "Do not email 409 0" };
+  ok("§9 nobody who said no is reached because something around them changed, and who asked is", JSON.stringify(held) === JSON.stringify(want), held);
+  const una = await person("nseen", "Una Pell"); await line("nseen", ORG, mail("nseen"), "unsubscribed", "campaign", 10);
+  const box = ((await api("GET", `/donors/${una}/contact-marks`, tok)).body || {}).email || {}; await press(mail("nseen"));
+  const late = await again(una, { ...ASK, seen: box.seen }), stays = await counted(una), box2 = ((await api("GET", `/donors/${una}/contact-marks`, tok)).body || {}).email || {}, fresh = await again(una, { ...ASK, seen: box2.seen });
+  ok("§9 a box opened before a newer unsubscribe can't take it off; opened again, it can", !!box.seen && late.status === 409 && late.body.error === "said_since" && stays === 0 && fresh.status === 200 && await counted(una) === 1, { box, late: late.body, stays, fresh: fresh.body });
 
   sink.close();
   await closeDb();

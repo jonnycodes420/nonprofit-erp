@@ -30,10 +30,11 @@ function Problem({ children }) {
   return children ? <p role="alert" data-testid="dp-marks-error" style={{ margin: "14px 0 0", fontSize: 13.5, color: T.ink, lineHeight: 1.5, fontWeight: 600 }}>{children}</p> : null;
 }
 
-function EmailAgain({ id, first, email, today, onBack, onClose, onAllowed }) {
+function EmailAgain({ id, first, email, today, onBack, onClose, onAllowed, reload }) {
   const [how, setHow] = useState("");
   const [day, setDay] = useState("");
   const [note, setNote] = useState("");
+  const [seen, setSeen] = useState(email.seen);   // the unsubscribe this box was opened on: a newer one is refused, and read first
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const allow = async () => {
@@ -41,8 +42,12 @@ function EmailAgain({ id, first, email, today, onBack, onClose, onAllowed }) {
     if (!how) return setErr(`Say how ${first} asked.`);
     if (!day) return setErr(`Say which day ${first} asked.`);
     setBusy(true); setErr("");
-    try { const r = await apiFetch(`/donors/${id}/email-again`, { method: "POST", body: JSON.stringify({ how, day, note }) }); onAllowed(r.sentence); }
-    catch (e) { setErr(said(e)); setBusy(false); }
+    try { const r = await apiFetch(`/donors/${id}/email-again`, { method: "POST", body: JSON.stringify({ how, day, note, seen: seen || null }) }); onAllowed(r.sentence); }
+    catch (e) {
+      const now = await reload();   // they may have unsubscribed again while this was open
+      if (now && now.email && now.email.seen !== seen) { setSeen(now.email.seen); setDay(""); }
+      setErr(said(e)); setBusy(false);
+    }
   };
   return (
     <Modal onClose={onClose} title={`Email ${first} again?`} width={500} dirty={!!(how || day || note)}
@@ -99,7 +104,7 @@ export function ContactMarksDialog({ donor, onClose, onSaved }) {
   // Boxes ticked before "asked to get email again" are still waiting for Save.
   const allowed = async sentence => { if (!n) return onSaved(sentence); setAsking(false); await load(); };
 
-  if (asking) return <EmailAgain key="again" id={donor.id} first={first} email={email} today={at.today} onBack={() => setAsking(false)} onClose={onClose} onAllowed={allowed} />;
+  if (asking) return <EmailAgain key="again" id={donor.id} first={first} email={email} today={at.today} onBack={() => setAsking(false)} onClose={onClose} onAllowed={allowed} reload={load} />;
   return (
     <Modal key="marks" onClose={onClose} title={`How ${first} wants to be contacted`} width={520} dirty={n > 0}
       footer={<><button type="button" data-testid="dp-marks-cancel" style={outlined} onClick={onClose}>Cancel</button>

@@ -67,7 +67,8 @@ async function saveOptOuts({ orgId, org, tool, rows, record }) {
     for (const [email, theirs] of about) {
       if (already.has(email) && !theirs.some(id => unmarked.has(id))) continue;
       try {
-        const out = await record(email, orgId, "campaign", { after: false, also: async (client, { newly }) => {
+        const out = await record(email, orgId, "campaign", { after: false, also: async (client, { newly, said }) => {
+          await queryTx(client, "UPDATE email_said_no SET said_from='tool', tool=?, day=? WHERE org_id=? AND id = ANY(?::text[]) RETURNING id", [tool.label, dayOf(stops.get(email).at, org), orgId, said || []]);   // FIX-123
           // A record merged into another is not a second person: the one that was kept has the line.
           const merged = new Set((await queryTx(client, "SELECT merged_id FROM donor_merges WHERE org_id=? AND merged_id = ANY(?::text[]) AND undone_at IS NULL", [orgId, newly])).map(m => m.merged_id));
           for (const id of newly) if (!merged.has(id)) await line(client, id, "Unsubscribed", stops.get(email).at);

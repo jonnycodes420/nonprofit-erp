@@ -14,13 +14,14 @@ const { newId } = require("../shared/newId");
 const orgTime = require("../../shared/numbers/orgTime");
 const { whose, everyAddress, follow } = require("../core/whoseAddress");
 const unsubscribed = require("../core/unsubscribed");
+const OWN = require("../core/ownNo");
 const { emailNo } = require("./emailNo");
 const MARKS = require("./contactMarks");
 
 const HOW = { in_person: "in person", phone: "by phone", writing: "in writing", form: "on a form" };
 const NOTE_MAX = 500;
 
-async function allow(orgId, id, { how, day, note } = {}, who, org) {
+async function allow(orgId, id, { how, day, note, seen } = {}, who, org) {
   const no = (error, sentence, status = 400) => ({ status, error, sentence });
   if (!Object.prototype.hasOwnProperty.call(HOW, String(how || ""))) return no("how_required", "Say how they asked.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day || "")) || !orgTime.parseCivil(day)) return no("day_required", "Say which day they asked.");
@@ -41,15 +42,23 @@ async function allow(orgId, id, { how, day, note } = {}, who, org) {
     await q("SELECT id FROM donors WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, await at()]);
     const was = await emailNo(q, orgId, id, org);
     if (!was || !was.canAsk) return no("not_unsubscribed", was && was.line ? `${was.line}.` : "They haven't unsubscribed, so there is nothing to change.", 409);
+    // They said it again after this box was opened: a new unsubscribe always wins, so whoever has the box open reads it first.
+    if (seen !== undefined && was.seen && new Date(was.seen).getTime() > (Date.parse(seen || "") || 0)) return no("said_since", `${was.line}. That came in after you opened this, so nothing was changed.`, 409);
     if (was.day && day < was.day) return no("day_before", `They unsubscribed on ${displayDate(was.day)}. The day they asked can't be before that.`);
 
     const together = await follow(q, orgId, await at()), others = [...together].filter(([x, way]) => x !== id && way[way.length - 1] !== id).map(([x]) => x);
-    // Somebody there who has asked since this same unsubscribe stays as they are.
-    const askedToo = new Set(others.length && was.at ? (await q("SELECT DISTINCT donor_id AS id FROM email_asked_again WHERE org_id = ? AND donor_id = ANY(?::text[]) AND created_at > ?", [orgId, others, was.at])).map(r => r.id) : []);
+    // What each of them said is kept on them first, because the line that says it is about to go. Also whoever had one of these
+    // addresses before, a record merged into theirs, and the other half of a couple's record. Somebody who has asked since stays as they are.
+    const before = was.mine.length ? (await q(`SELECT DISTINCT p.donor_id AS id FROM person_changes p WHERE p.org_id = ? AND jsonb_exists(p.before, 'email') AND LOWER(TRIM(p.before ->> 'email')) = ANY(?::text[])`, [orgId, was.mine])).map(r => r.id) : [];
+    const away = (await q(`WITH RECURSIVE t AS (SELECT UNNEST(?::text[]) AS id UNION SELECT m.merged_id FROM t JOIN donor_merges m ON m.org_id = ? AND m.kept_id = t.id AND m.undone_at IS NULL) SELECT id FROM t`, [[id, ...others, ...before], orgId])).map(r => r.id);
+    await OWN.keep(q, orgId, away);
+    await OWN.keepSplit(q, orgId, away);
+    const still = [];
+    for (const x of others) if ((await OWN.saidNo(q, orgId, x)).some(n => n.kind === "unsubscribed")) still.push(x);
     await unsubscribed.askedAgain(client, orgId, was.mine);
     await q("UPDATE donors SET do_not_email = false, updated_at = NOW() WHERE id = ? AND org_id = ? AND do_not_email IS TRUE RETURNING id", [id, orgId]);
-    const kept = others.length && was.kind === "unsubscribed" ? await q(`/*steward who=system:unsubscribe row= */ UPDATE donors SET do_not_email = true, updated_at = NOW()
-        WHERE org_id = ? AND id = ANY(?::text[]) AND COALESCE(do_not_email, false) = false AND erased_at IS NULL RETURNING id`, [orgId, others.filter(x => !askedToo.has(x))]) : [];
+    const kept = still.length ? await q(`/*steward who=system:unsubscribe row= */ UPDATE donors SET do_not_email = true, updated_at = NOW()
+        WHERE org_id = ? AND id = ANY(?::text[]) AND COALESCE(do_not_email, false) = false AND erased_at IS NULL RETURNING id`, [orgId, still]) : [];
     await runTx(client, `INSERT INTO email_asked_again (id, org_id, donor_id, emails, how, day, note, unsubscribed_at, created_by, created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?)`,
       [newId("eaa"), orgId, id, was.mine, how, day, words || null, was.at, who.id, who.name]);
     await runTx(client, "INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name) VALUES (?,?,?,?,?,?,?,?)",

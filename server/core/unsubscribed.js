@@ -29,12 +29,12 @@ async function pressedSince(q, orgId, ids, when) {
   return hit.length > 0 && [...(await whose(q, orgId, hit)).values()].some(who => who.some(id => ids.includes(id)));
 }
 
-// An Undo gives somebody back the mark they had, unless they have pressed the link since: then it stays on, and this answers false.
+// An Undo gives somebody back the mark they had, unless they have pressed the link since, or a no of theirs is kept (ownNo.js): then it stays on, and this answers false.
 // The row is held first, so a press at the same moment is either seen here or comes after.
 const giveBack = (orgId, donorId, mark, when) => withTransaction(async client => {
   const q = (s, a) => queryTx(client, s, a);
   await q("SELECT id FROM donors WHERE id=? AND org_id=? FOR UPDATE", [donorId, orgId]);
-  if (!mark && await pressedSince(q, orgId, [donorId], when)) return false;
+  if (!mark && (await pressedSince(q, orgId, [donorId], when) || await require("./ownNo").kept(q, orgId, donorId))) return false;
   await q("UPDATE donors SET do_not_email=?, updated_at=NOW() WHERE id=? AND org_id=? RETURNING id", [mark, donorId, orgId]);
   return true;
 });
