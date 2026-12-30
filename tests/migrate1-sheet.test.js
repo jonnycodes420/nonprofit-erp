@@ -191,7 +191,7 @@ async function signing({ O, mig, f }) {
 
 // A row that never matched anyone keeps the name the file had; erasing that person takes it out there too.
 async function erased({ O }) {
-  const [d] = await q(`SELECT id, name FROM donors WHERE org_id=$1 AND name LIKE '% %' AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=donors.id) ORDER BY id LIMIT 1`, [O.id]);
+  const [d] = await q(`SELECT id, name FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND name LIKE '% %' AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=donors.id) ORDER BY id LIMIT 1`, [O.id]);
   const [i] = await q(`SELECT import_id FROM import_file_rows WHERE org_id=$1 LIMIT 1`, [O.id]);
   await q(`INSERT INTO import_file_rows (org_id, import_id, n, kind, reason, words, who, cents) VALUES ($1,$2,99999,'aside','other','a row for this test',$3,0)`, [O.id, i.import_id, d.name]);
   const r = await require("./helpers").api("POST", `/donors/${d.id}/erase`, O.a, { confirm: "ERASE" });
