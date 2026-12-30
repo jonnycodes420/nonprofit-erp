@@ -12,6 +12,11 @@
 //      are refused (no OCR guessing);
 //   5. undo takes back every file and every total in one step.
 //
+// FIX-243: this organization is on the CALENDAR year, because its file has a
+// "Fiscal Year" column and the checks below read January to December. A July
+// organization, the scheduled board pack, the next pledge payment and a missed
+// grant deadline are in tests/lib/fix243Checks.js, run at the end.
+//
 // WHAT WOULD MAKE THIS FAIL (planted before it was trusted):
 //   · totalsFromTable adds the Total line in → "foots to the file" goes red;
 //   · readPdf stops calling a text-less PDF scanned → "a scan's numbers are
@@ -50,7 +55,7 @@ function pdf(draw) {
 (async () => {
   console.log("reports5-import");
   await clear(ORG);
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Old Reports Harbour','r5import',1,'active','team','America/New_York')`, [ORG]);
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,vocabulary_json) VALUES ($1,'Old Reports Harbour','r5import',1,'active','team','America/New_York','{"fiscal_year_start_month":1}')`, [ORG]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_r5_admin',$1,$2,$3,'Dana Importer','admin')`, [ORG, ADMIN, bcrypt.hashSync("loadtest1234", 10)]);
   await q(`INSERT INTO donors (id,org_id,name,kind,stage,created_by,created_by_name) VALUES ('d_r5_now',$1,'Nora Nowgiver','individual','steward','system:test','test')`, [ORG]);
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ('g_r5_1',$1,'d_r5_now',250.00,$2,'cash')`, [ORG, `${VIEW}-05-05`]);
@@ -135,6 +140,7 @@ function pdf(draw) {
   ok("an undone import takes no more files", again.status === 409, again.body);
 
   await clear(ORG);
+  await require("./lib/fix243Checks").run({ clear });
   await closeDb();
   summary("reports5-import");
 })().catch(async e => { console.error(e); ok("the suite ran to the end", false, e.message); await closeDb().catch(() => {}); summary("reports5-import"); });

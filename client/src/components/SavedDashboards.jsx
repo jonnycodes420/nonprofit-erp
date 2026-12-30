@@ -381,9 +381,10 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
   // `fields`: put the saved day, frequency and switch in the boxes. A re-read after a change elsewhere never does: she may be typing in them.
   const loadSchedule = (fields = true) => apiFetch("/board-pack/schedule").then(r => {
     setSch(r);
+    if (r.schedule && r.schedule.dashboardGone) setSchDash("gone");   // FIX-243: until she picks again
     if (fields && r.schedule) {
       setSchFreq(r.schedule.frequency); setDay(r.schedule.dayOfMonth);
-      setEnabled(!!r.schedule.enabled); setSchDash(r.schedule.dashboardId || "");
+      setEnabled(!!r.schedule.enabled); setSchDash(r.schedule.dashboardGone ? "gone" : r.schedule.dashboardId || "");
     }
   }).catch(() => {});
   useEffect(() => { loadSchedule(); }, []);
@@ -502,15 +503,22 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
         <input type="number" min="1" max="28" aria-label="Day of the month" value={day}
           onChange={e => setDay(e.target.value)} style={{ ...fieldStyle, width: 78 }} />
         <select aria-label="Which pack" value={schDash} onChange={e => setSchDash(e.target.value)} style={fieldStyle}>
+          {schDash === "gone" && <option value="gone" disabled>Pick a pack</option>}
           <option value="">The default board pack</option>
+          {sch && sch.schedule && sch.schedule.privateTo && !dashboards.some(d => d.id === sch.schedule.dashboardId)
+            && <option value={sch.schedule.dashboardId}>{`${sch.schedule.privateTo}'s private dashboard`}</option>}
           {dashboards.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
+        <span style={{ fontSize: 12, color: T.ink3 }}>Your board will see everything on it.</span>
         <button type="button" style={quiet} onClick={() => saveSchedule()}>Save</button>
         <button type="button" style={enabled ? quiet : btn(true)} onClick={() => saveSchedule(!enabled)}>
           {enabled ? "Turn the schedule off" : "Turn the schedule on"}
         </button>
         <button type="button" data-testid="board-pack-test" style={quiet} onClick={sendTest}>Send a test to me only</button>
       </div>
+      {sch && sch.schedule && sch.schedule.dashboardGone && <div data-testid="board-pack-gone" role="status" style={{ fontSize: 12.5, color: T.ink, fontWeight: 600, lineHeight: 1.6, marginBottom: 8 }}>
+        {sch.schedule.dashboardGone}
+      </div>}
       {sch && sch.testTo && <div data-testid="board-pack-test-to" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.6, marginBottom: 8 }}>
         The test goes to you, at {sch.testTo}, and to nobody on the list.
       </div>}

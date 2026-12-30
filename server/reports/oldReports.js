@@ -18,6 +18,7 @@
 //
 // Pure: no database, no network. pdfjs-dist is loaded only to read a PDF.
 "use strict";
+const FY = require("../../shared/numbers/fiscalYear");
 
 const MAX_BYTES = 25 * 1024 * 1024;          // per file, after decoding
 const MAX_FILES = 20;                        // per import
@@ -62,6 +63,43 @@ const SYSTEM_KEYS = Object.keys(SYSTEMS);
 
 const norm = s => String(s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
 
+// ── A YEAR, AS A REPORT PRINTS IT (FIX-243) ───────────────────────────────
+// Every year in an old report is read here, so the days she is shown are the
+// days saved. A year the file calls fiscal ("FY2024", "FY 24", "Fiscal 2024",
+// or any year under a heading that says fiscal) is the organization's OWN
+// fiscal year, the one that ENDS in 2024; a plain "2024" is January to
+// December. "FY2024-25" names two years and is the later one.
+const fullYear = t => (t.length === 4 ? Number(t) : Number(t) + (Number(t) >= 70 ? 1900 : 2000));
+// The second half of a range: "2024-25" and "2024-2025" are 2025; "2024-06" is no year at all.
+function laterYear(first, second) {
+  if (!second) return first;
+  if (second.length === 2) return (first + 1) % 100 === Number(second) ? first + 1 : null;
+  return Number(second) > first ? Number(second) : null;
+}
+const YR = "((?:19|20)\\d{2}|\\d{2})(?!\\d)";
+const FISCAL_CELL = new RegExp(`^(?:fye?|fiscal(?:\\s*(?:year|yr))?)[\\s.:'\u2019-]*${YR}(?:\\s*[-\u2013\u2014/]\\s*(?:fy\\s*)?'?${YR})?$`, "i");
+const PLAIN_CELL = /^((?:19|20)\d{2})(?:\s*[-\u2013\u2014/]\s*((?:19|20)\d{2}|\d{2}))?$/;
+const saysFiscal = s => /(?:^|[^a-z])(?:fye?(?![a-z])|fiscal(?![\s_-]*(?:sponsor|agent)))/i.test(String(s ?? ""));
+// One whole cell or heading → { year, fiscal }, or null when it is not a year.
+// `under` says the column it stands in is fiscal.
+function readYear(v, under = false) {
+  const t = String(v ?? "").trim();
+  const f = t.match(FISCAL_CELL);
+  if (f) { const y = laterYear(fullYear(f[1]), f[2]); return y ? { year: y, fiscal: true } : null; }
+  const p = t.match(PLAIN_CELL);
+  if (!p || (p[2] && !under)) return null;
+  const y = laterYear(Number(p[1]), p[2]);
+  return y ? { year: y, fiscal: !!under } : null;
+}
+const yearSpan = (y, fiscal, startMonth) => (fiscal ? FY.fiscalSpan(y, startMonth || 1) : { from: `${y}-01-01`, to: `${y}-12-31` });
+// The years a file's name or text calls fiscal, wherever they stand in it.
+function fiscalYearsIn(text) {
+  const re = new RegExp(`(?:(?<![A-Za-z])[Ff][Yy][Ee]?|(?<=[a-z])FY|(?<![A-Za-z])[Ff][Ii][Ss][Cc][Aa][Ll](?:[\\s_-]*(?:[Yy]ear|YEAR|[Yy]r))?)[\\s_.:'\u2019-]*${YR}(?:\\s*[-\u2013\u2014/_]\\s*(?:[Ff][Yy]\\s*)?'?${YR})?`, "g");
+  return [...String(text ?? "").matchAll(re)].map(m => { const y = fullYear(m[1]); return laterYear(y, m[2]) || y; });
+}
+// The years run across the top: a heading is a year, and none is the amount.
+const isWide = headers => (headers || []).some(h => readYear(h)) && !headers.some(h => /^(amount|total|gift total|revenue)$/i.test(String(h).trim()));
+
 // ── READING A PDF ──────────────────────────────────────────────────────────
 // The text of every page, as LINES: pieces of text on the same baseline,
 // left to right. A line's cells are the runs separated by a wide gap, which is
@@ -104,7 +142,7 @@ async function readPdf(bytes) {
 function tableFromLines(lines) {
   const isNum = t => /^[-(]?\$?\s?[\d,]+(\.\d+)?\)?%?$/.test(String(t).trim());
   // A year is a heading ("2022  2023"), not a number in the table.
-  const isYear = t => /^(fy\s*)?(19|20)\d{2}$/i.test(String(t).trim());
+  const isYear = t => !!readYear(t);
   for (let i = 0; i < lines.length; i++) {
     const h = lines[i].cells;
     if (h.length < 2 || h.some(c => isNum(c.text) && !isYear(c.text)) || !h.some(c => /[a-z]/i.test(c.text))) continue;
@@ -151,7 +189,7 @@ function guessKind({ fileName = "", headers = [], text = "" }) {
     return say("by_fund", "its rows are funds or campaigns with an amount");
   if (has(/last (gift|transaction)|lifetime/) && has(/name|constituent|donor/) && !has(/^(year|month|period)$/))
     return say("lybunt", "it lists people with their last gift and no gift this year");
-  if (has(/^(year|fiscal year|month|period|quarter)$/) && has(/amount|total|giving|revenue|raised/))
+  if (has(/^(year|fiscal year|fiscal yr|fy|month|period|quarter)$/) && has(/amount|total|giving|revenue|raised/))
     return say("giving_summary", "its rows are periods with a total");
   if (/giving summary|total raised|total giving|revenue summary|year in review/.test(words)) return say("giving_summary", "it summarizes giving");
   return say("other", "it does not match one of the report kinds Steward knows");
@@ -159,23 +197,31 @@ function guessKind({ fileName = "", headers = [], text = "" }) {
 
 // The period: a year printed in the file name, title or text (FY2024 counts),
 // or the span of a date column. Calendar years unless the file says fiscal.
-function guessPeriod({ fileName = "", headers = [], rows = [], text = "" }) {
+// `fiscalStart` is the month the organization's year starts in.
+function guessPeriod({ fileName = "", headers = [], rows = [], text = "", fiscalStart = 1 }) {
+  const year = (y, fiscal, where) => {
+    const s = yearSpan(y, fiscal, fiscalStart), label = `${fiscal ? "FY" : ""}${y}`;
+    return { ...s, label, days: FY.spanWords(s.from, s.to), why: `${fiscal ? `the fiscal year ${y}` : `the year ${y}`} ${where}` };
+  };
   // A year in the file's NAME is the period it was saved as ("lybunt-2024"),
   // and wins over the dates inside it (a LYBUNT's dates are last gifts).
-  const named = String(fileName).match(/(?:^|[^0-9])(?:fy\s*)?((?:19|20)\d{2})(?![0-9])/i);
-  if (named) { const y = Number(named[1]); return { from: `${y}-01-01`, to: `${y}-12-31`, label: String(y), why: `the year ${y} in the file name` }; }
+  const namedFiscal = fiscalYearsIn(fileName);
+  if (namedFiscal.length) return year(Math.max(...namedFiscal), true, "in the file name");
+  const named = String(fileName).match(/(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/);
+  if (named) return year(Number(named[1]), saysFiscal(fileName), "in the file name");
   const hay = `${fileName} ${String(text).slice(0, 3000)}`;
   const years = [...hay.matchAll(/(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/g)].map(m => Number(m[1])).filter(y => y >= 1990 && y <= 2100);
   const dateCol = headers.findIndex(h => /date/i.test(h));
   if (dateCol >= 0) {
     const ds = rows.map(r => String(r[dateCol] || "")).map(isoDay).filter(Boolean).sort();
-    if (ds.length) return { from: ds[0], to: ds[ds.length - 1], label: `${ds[0]} to ${ds[ds.length - 1]}`, why: "the dates in the file" };
+    if (ds.length) return { from: ds[0], to: ds[ds.length - 1], label: FY.spanWords(ds[0], ds[ds.length - 1]), days: null, why: "the dates in the file" };
   }
-  if (years.length) {
+  const printedFiscal = fiscalYearsIn(hay);
+  if (printedFiscal.length || years.length) {
     const counts = {};
-    for (const y of years) counts[y] = (counts[y] || 0) + 1;
+    for (const y of printedFiscal.length ? printedFiscal : years) counts[y] = (counts[y] || 0) + 1;
     const y = Number(Object.entries(counts).sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0]);
-    return { from: `${y}-01-01`, to: `${y}-12-31`, label: String(y), why: `the year ${y} printed in it` };
+    return year(y, printedFiscal.length > 0, "printed in it");
   }
   return null;
 }
@@ -245,11 +291,15 @@ function count(v) {
 //   amount (required), label, period (a year or a date per row), gifts, donors.
 // A row with no amount is skipped; a "Total" line is the file's own sum and is
 // set aside. Returns the rows, the sum in cents, and what was set aside.
-function totalsFromTable({ headers = [], rows = [] }, mapping, filePeriod) {
-  if (mapping && mapping.wide) return totalsFromWide({ headers, rows }, mapping);
+// A row that names a year carries it (`year`, `fiscal`) beside its days, so
+// nobody has to work the year back out of them. `fiscalStart` as above.
+function totalsFromTable({ headers = [], rows = [] }, mapping, filePeriod, fiscalStart = 1) {
+  if (mapping && mapping.wide) return totalsFromWide({ headers, rows }, mapping, fiscalStart);
   const col = k => (mapping && Number.isInteger(mapping[k]) && mapping[k] >= 0 && mapping[k] < headers.length ? mapping[k] : -1);
   const A = col("amount"), Lb = col("label"), P = col("period"), G = col("gifts"), D = col("donors");
   if (A < 0) return { ok: false, error: "Say which column holds the amount." };
+  // One line that says FY, or the heading, speaks for the whole column.
+  const fiscal = P >= 0 && (saysFiscal(headers[P]) || rows.some(r => (readYear(r[P]) || {}).fiscal));
   const out = [], setAside = [];
   for (const r of rows.slice(0, MAX_TABLE_ROWS)) {
     const label = Lb >= 0 ? String(r[Lb] ?? "").trim() : "";
@@ -257,43 +307,56 @@ function totalsFromTable({ headers = [], rows = [] }, mapping, filePeriod) {
     if (/^(grand\s+)?totals?:?$|^sub-?totals?:?$/i.test(label) || /^(grand\s+)?totals?:?$/i.test(first)) { setAside.push({ reason: "total line", row: r, cents: cents(r[A]) }); continue; }
     const c = cents(r[A]);
     if (c === null) { setAside.push({ reason: "no amount", row: r }); continue; }
-    let from = filePeriod && filePeriod.from, to = filePeriod && filePeriod.to;
+    let from = filePeriod && filePeriod.from, to = filePeriod && filePeriod.to, year = null;
     if (P >= 0) {
       const pv = String(r[P] ?? "").trim();
-      const y = pv.match(/^(?:fy\s*)?((?:19|20)\d{2})$/i);
+      const y = readYear(pv, fiscal);
       const d = isoDay(pv);
-      if (y) { from = `${y[1]}-01-01`; to = `${y[1]}-12-31`; }
+      if (y) { year = y.year; ({ from, to } = yearSpan(year, fiscal, fiscalStart)); }
       else if (d) { from = d; to = d; }
     }
     if (!from || !to) { setAside.push({ reason: "no period", row: r }); continue; }
-    out.push({ label: label || null, from, to, cents: c, gifts: G >= 0 ? count(r[G]) : null, donors: D >= 0 ? count(r[D]) : null });
+    out.push({ label: label || null, from, to, ...(year ? { year, fiscal } : {}), cents: c, gifts: G >= 0 ? count(r[G]) : null, donors: D >= 0 ? count(r[D]) : null });
   }
   const sum = out.reduce((s, x) => s + x.cents, 0);
   // The file's own Total line, when it has one, is the check: what was pulled
   // in must add up to what the old system printed, to the cent.
   const tl = setAside.find(x => x.reason === "total line" && x.cents !== null && x.cents !== undefined);
-  return { ok: true, rows: out, cents: sum, setAside, fileTotal: tl ? tl.cents : null, footsToFile: tl ? tl.cents === sum : null };
+  return { ok: true, rows: out, cents: sum, fiscal, setAside, fileTotal: tl ? tl.cents : null, footsToFile: tl ? tl.cents === sum : null };
 }
 
 // A table with the years across the top ("Measure | 2022 | 2023", the way a
 // board report prints it). The person says which row is the total raised (and,
 // if they like, which rows are gifts and donors); each year column is a period.
-function totalsFromWide({ headers = [], rows = [] }, mapping) {
+function totalsFromWide({ headers = [], rows = [] }, mapping, fiscalStart = 1) {
   const row = k => (Number.isInteger(mapping[k]) && mapping[k] >= 0 && mapping[k] < rows.length ? rows[mapping[k]] : null);
   const A = row("amountRow");
   if (!A) return { ok: false, error: "Say which row holds the total raised." };
   const G = row("giftsRow"), D = row("donorsRow");
+  const fiscal = headers.some(h => (readYear(h) || {}).fiscal) || saysFiscal(headers[0]);
   const out = [], setAside = [];
   headers.forEach((h, i) => {
-    const y = String(h).trim().match(/^(?:fy\s*)?((?:19|20)\d{2})$/i);
+    const y = readYear(h, fiscal);
     if (!y) return;
     const c = cents(A[i]);
     if (c === null) { setAside.push({ reason: "no amount", row: [h, A[i]] }); return; }
-    out.push({ label: String(A[0] || "Total raised").trim(), from: `${y[1]}-01-01`, to: `${y[1]}-12-31`, cents: c,
+    out.push({ label: String(A[0] || "Total raised").trim(), ...yearSpan(y.year, fiscal, fiscalStart), year: y.year, fiscal, cents: c,
       gifts: G ? count(G[i]) : null, donors: D ? count(D[i]) : null });
   });
   if (!out.length) return { ok: false, error: "No column is headed with a year, so there is no period to put the numbers in." };
-  return { ok: true, rows: out, cents: out.reduce((s, x) => s + x.cents, 0), setAside, fileTotal: null, footsToFile: null };
+  return { ok: true, rows: out, cents: out.reduce((s, x) => s + x.cents, 0), fiscal, setAside, fileTotal: null, footsToFile: null };
+}
+
+// FIX-243: a report kept before a fiscal year was read as one. Which fiscal
+// years does its file name, and is it saved as January to December for any of
+// them? `saved` is every span kept with it. → [2023, 2024], or [].
+function fiscalSavedAsCalendar({ fileName, headers = [], rows = [], mapping }, saved, startMonth) {
+  if (!(startMonth > 1) || !(saved || []).length) return [];
+  const t = headers.length && mapping && Object.keys(mapping).length ? totalsFromTable({ headers, rows }, mapping, { from: "1900-01-01", to: "2999-12-31" }, startMonth) : null;
+  const says = new Set(t && t.ok && t.fiscal ? t.rows.map(r => r.year).filter(Boolean) : []);
+  const file = guessPeriod({ fileName, fiscalStart: startMonth });
+  if (file && file.label.startsWith("FY")) says.add(Number(file.label.slice(2)));
+  return [...says].filter(y => saved.some(s => s.from === `${y}-01-01` && s.to === `${y}-12-31`)).sort();
 }
 
 // What a person would map, guessed from the headers.
@@ -310,7 +373,7 @@ function guessMapping(headers = []) {
                     /^(name|constituent|donor)$/, /^(gl code|gl_code|solicit code|fund code)$/]) {
     const i = find(re); if (i >= 0 && i !== m.amount) { m.label = i; break; }
   }
-  const period = find(/^(year|fiscal year|period|month|quarter)$/);
+  const period = find(/^(year|fiscal year|fiscal yr|fy|period|month|quarter)$/);
   if (period >= 0) m.period = period;
   const gifts = find(/^(gifts|# of gifts|no of gifts|number of gifts|gift count|count)$/);
   if (gifts >= 0) m.gifts = gifts;
@@ -320,4 +383,4 @@ function guessMapping(headers = []) {
 }
 
 module.exports = { MAX_BYTES, MAX_FILES, TYPES, TYPES_SENTENCE, KINDS, KIND_KEYS, SYSTEMS, SYSTEM_KEYS,
-  readPdf, tableFromLines, parseCsv, guessReport, guessKind, guessSystem, guessPeriod, totalsFromTable, guessMapping, cents };
+  readPdf, tableFromLines, parseCsv, guessReport, guessKind, guessSystem, guessPeriod, totalsFromTable, readYear, yearSpan, isWide, fiscalSavedAsCalendar, guessMapping, cents };

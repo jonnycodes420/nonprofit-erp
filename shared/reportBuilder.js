@@ -148,7 +148,7 @@ export const ENTITIES = {
   },
   pledges: {
     label: "Pledges",
-    from: "pledges p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id",
+    from: `pledges p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id ${numbersPledges.NEXT_INSTALLMENT("p")}`,   // FIX-243: nx, the first payment not in yet, as the profile reads it
     base: ["d.deleted_at IS NULL"],
     orgCol: "p.org_id",
     person: numbersGiftPerson.PERSON_ID("d"),   // SAFE-8: none for an erased person · FIX-2 B: the person a row opens (never a column, never in a file)
@@ -157,7 +157,7 @@ export const ENTITIES = {
       amount:    { label: "Pledged", sql: "p.amount", type: "money", sum: true },
       paid:      { label: "Paid", sql: numbersPledges.PAID_OF("p"), type: "money", sum: true },
       remaining: { label: "Still to come", sql: `GREATEST(p.amount - ${numbersPledges.PAID_OF("p")}, 0)`, type: "money", sum: true },
-      due_date:  { label: "Due", sql: "p.due_date", type: "date" },
+      due_date:  { label: "Next due", sql: numbersPledges.NEXT_DUE("p"), type: "date" },   // FIX-243
       status:    { label: "Status", sql: "p.status", type: "text" },
       is_match:  { label: "Expected employer match", sql: "COALESCE(p.is_match,false)", type: "bool" },
     },

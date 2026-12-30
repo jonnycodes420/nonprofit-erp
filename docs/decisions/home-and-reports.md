@@ -682,6 +682,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   figureSources, so each Steward figure it shows is a source that opens and foots.
 - A reason for a difference is said only when it is computed from rows; whatever is left over is
   "Steward can't tell why", with the rows on each side. Never a guess, never the AI.
+- A year a file calls fiscal is the organization's own (`oldReports.js` `yearSpan`); a plain year is January to December. The days shown are the days saved (FIX-243).
 - An old report stands in for a comparison (giving summary, Board, board pack, Goals) only after
   "Use as last year's total" (`old_report_baselines`). Shown beside Steward's number, it needs no click.
 - No step of the check, and no fix-it, writes a gift. Adding a missing person writes a person.
