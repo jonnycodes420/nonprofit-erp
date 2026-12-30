@@ -52,10 +52,16 @@ function makeUnsend({ query, run }) {
     for (const [gid, pg] of Object.entries(each)) if (pg.thanked === true && !pg.thanked_at) await TH.keepThanked(run, orgId, gid, pg.thanked_day || null);
     await run("UPDATE thank_you_drafts SET sent_at=NULL WHERE id=? AND org_id=?", [d.id, orgId]);
     // FIX-70 item 3: the gift's thank-you task (and a step the line above did not name) opens again with it
-    await require("../donors/giftSignals").unthanked(orgId, Object.keys(meta.previousGifts || { [d.gift_id]: 1 }), who || { id: "system:undo", name: null });
-    return { status: 200, body: { ok: true, sentence: "Back in Drafts to review. Nothing was sent by Steward." } };
+    const giftIds = Object.keys(meta.previousGifts || { [d.gift_id]: 1 });
+    await require("../donors/giftSignals").unthanked(orgId, giftIds, who || { id: "system:undo", name: null });
+    return { donorId: d.donor_id, giftIds, status: 200, body: { ok: true, sentence: "Back in Drafts to review. Nothing was sent by Steward." } };
   };
-  return (orgId, draftId, { anyAge = false, who = null } = {}) => SIG.together(() => unsend(orgId, draftId, { anyAge, who }));
+  return async (orgId, draftId, { anyAge = false, who = null } = {}) => {
+    const r = await SIG.together(() => unsend(orgId, draftId, { anyAge, who }));
+    // FIX-285: its step's place was taken since. Inside "Mark not thanked", that door does it once it is saved.
+    if (r.giftIds && !require("../db/query").inAmbientTransaction()) await require("../thanks/contactStep").waitAgain(orgId, r.donorId, r.giftIds, who || undefined);
+    return r;
+  };
 }
 
 module.exports = { makeUnsend, UNDO_WINDOW_MINUTES };

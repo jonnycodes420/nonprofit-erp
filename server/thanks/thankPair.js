@@ -60,7 +60,9 @@ async function pairOf(query, orgId, { task = null, threadId = null }) {
   if (!thank && !taskThank) return null;
   const donorId = (task && task.donor_id) || (th && th.donor_id) || null;
   if (!donorId) return null;
-  const want = (task && (task.thanks_gift_id || task.source_gift_id)) || (th && th.opening_gift_id) || null;
+  // FIX-285: a step thanks for the gift its card names (server/tasks/thankGift.js), never for the one that happened to open it.
+  const named = thank ? (await require("./stepGift").newestForStep(query, orgId, [donorId])).get(donorId) : null;
+  const want = named || (task && (task.thanks_gift_id || task.source_gift_id)) || (th && th.opening_gift_id) || null;
   const waiting = id => query(`SELECT g.id, g.amount, LEFT(g.date, 10) AS date FROM gifts g WHERE g.org_id=? AND g.id=? AND ${AWAITING("g")}`, [orgId, id]);
   let [g] = want ? await waiting(want) : [];
   // A Thank step names the person's newest gift still waiting (server/tasks/thankGift.js), so it thanks for that one.
@@ -117,16 +119,29 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
     }
   }
   for (const d of p.drafts) retired += await retireDraft(db, { orgId, d, reason: how === "elsewhere" ? "thanked_elsewhere" : "not_needed", who, parent });
+  // FIX-285: "No thank-you needed" is kept, and so is the thank-you of the other gifts the step stood for. Both go back with this Done.
+  if (how === "not_needed") await WE.recordMany(db, parent, p.gifts.map(x => ({ id: parent.id, donorId: p.donorId, kind: "thanks_declined", table: "gifts", rowId: x.id })));
+  const step = threadId || (task && task.thread_id);
+  if (step) for (const id of await require("./contactStep").rest(orgId, p.donorId, step, p.gifts.map(x => x.id), who))
+    await WE.record(db, parent, { kind: "thank_you_kept", table: "tasks", rowId: id });
   const words = giftWords(p.gifts);
   return { thanked, retired, answer: how,
     sentence: how === "elsewhere" ? `Thanked for ${words}${retired ? "; its draft left the thank-you queue" : ""}.`
       : `No thank-you for ${words}${retired ? "; its draft left the thank-you queue" : ""}.` };
 }
 
+// FIX-285: the other gift's task goes while it is still to do; "No thank-you needed" is only a note.
+WE.takeBack({
+  thank_you_kept: async (db, e) => {
+    const r = await db.run("UPDATE tasks SET voided_at=NOW(), voided_reason='undone', updated_at=NOW() WHERE id=? AND org_id=? AND voided_at IS NULL AND COALESCE(done, 0) = 0", [e.row_id, e.org_id]);
+    return r && r.changes ? { ok: true } : { ok: false, why: "it was finished since" };
+  },
+  thanks_declined: async () => ({ ok: true }),
+});
 // The Done's Undo: what afterDone wrote under that header goes back (a draft only while unsent).
 async function afterUndone(db, orgId, parent, who) {
-  const back = await WE.reverse(db, orgId, { parentKind: parent.kind, parentId: parent.id }, who, { kinds: ["gift_thanked", "draft_retired"], reason: "Undo" });
-  const gifts = back.filter(r => r.table === "gifts" && r.ok).map(r => r.rowId);
+  const back = await WE.reverse(db, orgId, { parentKind: parent.kind, parentId: parent.id }, who, { kinds: ["gift_thanked", "draft_retired", "thanks_declined", "thank_you_kept"], reason: "Undo" });
+  const gifts = back.filter(r => r.kind === "gift_thanked" && r.ok).map(r => r.rowId);
   if (gifts.length) await require("../../shared/numbers/thanks").keepWritten(db.run, orgId, gifts);   // FIX-156: a receipt or a tax letter made since keeps its mark
   await GSIG.unthanked(orgId, gifts, who);   // FIX-70: another task the same thanks closed
   return back;
