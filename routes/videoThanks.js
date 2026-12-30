@@ -134,8 +134,8 @@ app.post("/donors/:id/video-thanks", requireAuth, checkWriteAccess, wrap(async (
   const body = `${(await import("../shared/greeting.js")).greetingLine(d)}\n\nI recorded a short video to say thank you. You can watch it here:\n\n${videoUrl(token)}\n\n`
     + `With gratitude,${signer ? `\n${signer}` : ""}${orgName ? `\n${orgName}` : ""}`;
   const draftId = newId("md");
-  await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-             VALUES (?,?,?,?,?,?, 'pending_review', 'video_thanks', ?, ?)`,
+  await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
+             VALUES (?,?,?,?,?,?, 'pending_review',1, 'video_thanks', ?, ?)`,
     [draftId, orgId, d.id, `video:${id}`, subject, body, who.id, who.name]);
   await run(`UPDATE video_thanks SET draft_id=? WHERE id=? AND org_id=?`, [draftId, id, orgId]);
   req.audit.entity("video_thanks", id, `Video thank-you for ${d.name}`);

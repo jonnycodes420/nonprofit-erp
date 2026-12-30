@@ -76,14 +76,14 @@ module.exports = [
       };
     },
   },
-  milestones: {
+  milestones: {   // FIX-279: an amount in a waiting draft's subject is a key, shown here as …
     label: "Milestones crossed",
     measure: () => "count",
     params: { since: "date:required" },
     sentence: (p, dd) => `Every milestone Steward noticed on or after ${dd(p.since)}.`,
     sql: (orgId, p) => ({
       sql: `SELECT m.id, 'milestone' AS type, m.donor_id, d.name, ${orgDayOf('m.created_at', 'm')} AS date,
-                   NULL::numeric AS amount, m.subject AS detail
+                   NULL::numeric AS amount, regexp_replace(m.subject, '[{][{][^}]*[}][}]', '…', 'g') AS detail
               FROM milestone_drafts m LEFT JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
              WHERE m.org_id = ? AND ${inOrgDays('m.created_at', 'm', '?', null)}`,
       args: [orgId, p.since],

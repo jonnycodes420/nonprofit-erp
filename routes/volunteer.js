@@ -895,8 +895,8 @@ app.post("/volunteer-hub/bulk/draft", requireAuth, checkWriteAccess, wrap(async 
     if (!p.email) { noEmail++; continue; }
     const GR = await import("../shared/greeting.js");   // FIX-46: one greeting rule
     const first = GR.firstNames(p) || "there";
-    await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-               VALUES (?,?,?,?,?,?,'pending_review','volunteer_message',?,?) ON CONFLICT DO NOTHING`,
+    await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
+               VALUES (?,?,?,?,?,?,'pending_review',1,'volunteer_message',?,?) ON CONFLICT DO NOTHING`,
       [newId("md"), orgId, p.id, `vol:msg:${batch}:${p.id}`, subject, GR.greetMerge(body, GR.greetingName(p)).replace(/\{\{\s*first_name\s*\}\}/gi, first), who.id, who.name]);
     drafted++;
   }
