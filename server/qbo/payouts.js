@@ -124,6 +124,8 @@ function assemble({ ref, gifts, money, map, lines, landingFor }) {
     if (l.kind === "fee") { otherFeeCents += -l.net; continue; }
     const cents = -l.gross, g = l.pi ? byPi.get(l.pi) : null, spent = new Set(refunds.map(r => r.key));
     const own = g && (money.refundsByGift.get(g.id) || []).find(r => r.cents === cents && !spent.has(r.key));
+    const held = !own && l.pi && money.waiting.find(r => r.pi === l.pi && r.cents === cents && r.waits);
+    if (held) return no(held.waits);
     const later = !own && l.pi && money.waiting.find(r => r.pi === l.pi && r.cents === cents && !spent.has(r.key) && !r.problem);
     if (!(cents > 0) || (l.kind !== "refund" && !own && !later) || (!own && !later))
       return hold(`${formatCents(Math.abs(cents))} ${cents > 0 ? "was taken out of it as" : "was added to it as"} ${l.kind === "refund" ? "a refund Steward doesn't have on a gift it sent" : `a Stripe ${String(l.type || "entry").replace(/_/g, " ")} Steward can't match to a gift`}, a difference of ${formatCents(Math.abs(cents))}.`);
@@ -145,9 +147,9 @@ function groupsOf(pending, money) {
   const groups = new Map(), open = ref => groups.get(ref) || groups.set(ref, { gifts: [], refunds: [] }).get(ref), alone = [];
   for (const g of pending) if (g.deposit_ref) open(g.deposit_ref).gifts.push(g);
   for (const r of money.waiting) {
-    const p = r.pi && !r.problem ? [...money.payouts.values()].find(x => x.lines.some(l => l.kind !== "charge" && l.pi === r.pi && -l.gross === r.cents)) : null;
+    const p = r.pi && !r.problem && !r.waits ? [...money.payouts.values()].find(x => x.lines.some(l => l.kind !== "charge" && l.pi === r.pi && -l.gross === r.cents)) : null;
     if (p) open(p.ref).refunds.push(r);
-    else alone.push({ ...r, waits: r.pi && money.stripeOn && !r.problem ? "Waiting for the Stripe payout this refund comes out of. It goes inside that deposit." : null });
+    else alone.push({ ...r, waits: r.waits ? r.waits : r.pi && money.stripeOn && !r.problem ? "Waiting for the Stripe payout this refund comes out of. It goes inside that deposit." : null });
   }
   return { groups, alone };
 }

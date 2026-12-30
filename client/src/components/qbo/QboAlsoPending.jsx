@@ -26,7 +26,7 @@ export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, 
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         {x.link && <a href={x.link} target="_blank" rel="noopener noreferrer" style={{ color: T.ink, fontWeight: 700, fontSize: 12.5 }}>Open in QuickBooks</a>}
         {what === "voided" ? can && <button type="button" data-testid="qbo-void-done" disabled={busy} style={btn} onClick={() => onDone(x.id)}>Done in QuickBooks</button>
-          : can && <>
+          : can && !x.waits && <>
             {x.ask ? <CustomerAsk x={x} busy={busy} btn={btn} onAnswer={same => onAnswer(x, same)} /> : x.cantTell ? <button type="button" data-testid="qbo-not-there" disabled={busy} style={btn} onClick={() => onNotThere(x)}>It isn't there</button> : canSync && <button type="button" data-testid="qbo-sync-one" disabled={busy} style={btn} onClick={() => onSync(x.id)}>{x.tried ? "Retry" : "Sync"}</button>}
             <button type="button" data-testid="qbo-skip" disabled={busy} style={btn} onClick={() => onSkip(x.id)}>Skip</button></>}
       </div>

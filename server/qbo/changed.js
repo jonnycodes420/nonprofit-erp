@@ -78,7 +78,7 @@ function compare(g, linesByGift, map) {
   } else if (splitDiffers && cents === sentCents) reasons.push("How it's split between accounts changed.");
   const sentOn = g.sent_on == null ? null : String(g.sent_on).slice(0, 10);
   if (!deposit && sentOn !== null && sentOn !== g.date) reasons.push(g.date ? `The date moved from ${day(sentOn)} to ${day(g.date)}.${sentOn ? ` QuickBooks still says ${day(sentOn)}.` : ""}` : `It has no date now. QuickBooks still says ${day(sentOn)}.`);
-  const person = !!g.customer_id && String(g.today_customer || "") !== String(g.customer_id) && (g.sent_donor_id ? g.sent_donor_id !== g.donor_id : !!g.today_customer);
+  const person = !!g.customer_id && String(g.today_customer || "") !== String(g.customer_id) && (g.sent_donor_id ? g.sent_donor_id !== g.donor_id : !!g.today_customer || g.customer_is_anothers);   // kept no person: whose customer it is says
   if (person) reasons.push(`It's ${g.donor_name}'s now. QuickBooks has it under ${g.customer_name || "another customer"}.`);
   if (inKind) reasons.unshift("It's marked in-kind or stock now, so it doesn't belong in QuickBooks. Take it out there.");
   else if (off === "not_money") reasons.unshift("It doesn't count as a gift any more, and it's still in QuickBooks. Take it out there.");
@@ -118,7 +118,7 @@ function isStill(s, want) {
 
 const link = g => QS().txnLink(g.txn_type, g.qbo_id);
 const no = (g, sentence, more = {}) => ({ ok: true, can: false, sentence, link: link(g), done: true, ...more });
-const stopped = res => ({ ok: false, status: 503, sentence: (res.kind === "auth" && res.sentence) || (OUT.stopOf(res) === "slow" ? "QuickBooks asked Steward to slow down, so nothing was changed. Try again in a minute." : OUT.stopOf(res) === "signin" ? "QuickBooks needs signing in again. Connect it again from this card. Nothing was changed." : "QuickBooks isn't answering, so nothing was changed. Try again in a minute.") });
+const stopped = res => ({ ok: false, status: 503, sentence: ["gone", "lost"].includes(OUT.stopOf(res)) ? "QuickBooks was disconnected, or Steward began sending something else, so nothing was changed. Look at the list again." : (res.kind === "auth" && res.sentence) || (OUT.stopOf(res) === "slow" ? "QuickBooks asked Steward to slow down, so nothing was changed. Try again in a minute." : OUT.stopOf(res) === "signin" ? "QuickBooks needs signing in again. Connect it again from this card. Nothing was changed." : "QuickBooks isn't answering, so nothing was changed. Try again in a minute.") });
 const SOMEBODY = at => `Somebody changed this in QuickBooks${at ? ` on ${at}` : ""}. Look at it there.`;
 
 async function oneGift(ctx, giftId) {

@@ -30,6 +30,7 @@ const SENT_TODAY = ({ kind, givenBack, places }) => `SELECT g.id, g.donor_id, ${
       s.id AS sync_id, s.qbo_id, s.txn_type, s.amount_cents, s.sent_lines, s.account_id, s.class_id, s.sent_on, s.customer_id, s.sent_customer, s.sent_donor_id, s.sent_key, s.read_back_at, s.change_try, s.ask_customer, s.error, s.synced_at, s.deposit_account_id,
       COALESCE(s.sent_customer, (SELECT b.customer_name FROM bookkeeping_customers b WHERE b.org_id = s.org_id AND b.vendor = s.vendor AND b.realm_id = s.realm_id AND b.customer_id = s.customer_id LIMIT 1)) AS customer_name,
       (SELECT b.customer_id FROM bookkeeping_customers b WHERE b.org_id = s.org_id AND b.vendor = s.vendor AND b.realm_id = s.realm_id AND b.donor_id = g.donor_id LIMIT 1) AS today_customer,
+      EXISTS (SELECT 1 FROM bookkeeping_customers b ${BG.toPerson("bd", "b", "b.org_id")} WHERE bd.id IS NOT NULL AND b.org_id = s.org_id AND b.vendor = s.vendor AND b.realm_id = s.realm_id AND b.customer_id = s.customer_id AND b.donor_id <> g.donor_id) AS customer_is_anothers,
       EXISTS (SELECT 1 FROM bookkeeping_entries e WHERE e.org_id = s.org_id AND e.vendor = s.vendor AND e.realm_id = s.realm_id AND e.kind = 'refund' AND e.gift_id = g.id AND (e.status IN ('synced', 'sending') OR COALESCE(e.send_step, '') = 'posted')) AS refund_went
     FROM gift_bookkeeping_syncs s ${BG.toGift("g", "s.gift_id", "s.org_id")} ${BG.toPerson("d", "g", "g.org_id")} ${places}
    WHERE s.org_id = ? AND s.vendor = ? AND s.realm_id = ? AND s.status = 'synced' AND g.id = ANY(?) AND d.id IS NOT NULL`;

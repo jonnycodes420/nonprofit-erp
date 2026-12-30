@@ -128,6 +128,22 @@ const ORG = "org_f296match", ROOT = path.join(__dirname, "..");
     is("§2 two presses at once make one change", [two.filter(x => x.updated).length, there()[0][0], Q.books.SalesReceipt[0].SyncToken], [1, 5500, String(Number(l2.token) + 1)]);
     await set("g296m_d", { fund_id: "f296m_none" }); const need = await changed(); is("§2 moved to a fund with no account: it asks for one", [need.length, (need[0] || [])[1]], [1, "choose"]);
 
+    // The review's first: a refund recorded while an update has no answer goes to where the gift ends up, never to where it was.
+    for (const landed of [true, false]) {
+      const n = landed ? "it had landed" : "it hadn't landed";
+      await start(); await gift("g296m_ref", 100); await sync(); await set("g296m_ref", { fund_id: "f296m_camp", donor_id: "p296m_bo" });
+      const l = await look("g296m_ref"); if (landed) Q.lose.SalesReceipt = 1; else Q.answer.SalesReceipt = () => ({ status: 503 }); await press("g296m_ref", l); Q.answer = {};
+      await post("/gifts/g296m_ref/refund", { amount: 20, date: "2026-10-20", reason: "asked" }); await sync();
+      const p = await panel(), r = (p.refunds || [])[0] || {}, plan = (await post("/qbo/sync/preview", { all: true })).body || {};
+      is(`§2 an update with no answer (${n}): its refund waits and says why, on the panel and in the preview`, [Q.books.RefundReceipt.length, (p.refunds || []).length, r.waits, /can't tell whether a change to this gift.*Update QuickBooks/.test(r.problem), JSON.stringify(plan).includes(r.problem)], [0, 1, true, true, true]);
+      const again = await look("g296m_ref"); if (again.can) await press("g296m_ref", again); await sync();
+      const back = Q.books.RefundReceipt.map(t => [cents(t), t.Line.map(acct).join("+"), who(t)]);
+      is(`§2 …and once it's answered (${n}) the refund goes to the same account and person as the gift`, [there().map(t => t.slice(0, 3)), back, await changed()], [[[10000, CAMP, "Bo Quarrymoor"]], [[2000, CAMP, "Bo Quarrymoor"]], []]);
+    }
+    const PO = require("../server/qbo/payouts"), wq = { pi: "pi_w", cents: 2000, key: "k", id: "refund:k", giftId: "g", lines: [], waits: "It waits." };
+    const money = { payouts: new Map([["po_w", { ref: "po_w", bankCents: 100, day: D, lines: [{ id: "x", kind: "refund", gross: -2000, fee: 0, net: -2000, pi: "pi_w" }] }]]), refundsByGift: new Map(), waiting: [wq], stripeOn: true };
+    is("§2 …and no deposit takes that refund either, whatever payout it came out of", [PO.assemble({ ref: "po_w", gifts: [], money, map: {}, lines: new Map(), landingFor: null }).sentence, PO.groupsOf([], money).groups.size, PO.groupsOf([], money).alone[0].waits], ["It waits.", 0, "It waits."]);
+
     // ── §3 · DONE IN QUICKBOOKS, AND OLDER ROWS ────────────────────────────
     await start(mapping({ mode: "deposit" })); await gift("g296m_e", 100, { deposit_ref: "dep-2", deposited_on: "2026-10-12" }); await sync(); await set("g296m_e", { amount: 85 });
     const before = await changed(), done = await post("/qbo/changed/done", { giftId: "g296m_e" });
@@ -139,6 +155,12 @@ const ORG = "org_f296match", ROOT = path.join(__dirname, "..");
     await set("g296m_f2", { date: "2026-10-25" });
     const guess = await changed(), unread = (await panel()).unread, r3 = await post("/qbo/changed/read"), known = await changed();
     is("§3 sent before Steward kept the date: nothing is guessed, and once read from QuickBooks only the one that moved is listed", [guess, unread, r3.body.left, known.map(c => c[0]), (await panel()).unread], [[], 2, 0, ["g296m_f2"], 0]);
+
+    // The review's second: it's Bo's now, Bo was never a customer there, and that customer is known to be Ada's.
+    await start(); await gift("g296m_f3", 100); await sync();
+    await q("UPDATE gift_bookkeeping_syncs SET sent_key=NULL, sent_donor_id=NULL, sent_customer=NULL, sent_on=NULL, customer_id=NULL WHERE org_id=$1", [ORG]);
+    await set("g296m_f3", { donor_id: "p296m_bo" }); await post("/qbo/changed/read"); const moved = await changed(), lb = await look("g296m_f3"), upd = await press("g296m_f3", lb);
+    is("§3 …and one given to somebody QuickBooks never had is listed, and goes to them", [moved.map(c => c.slice(0, 2)), /Ada Quarrymoor/.test((moved[0] || [])[2]), upd.updated, there().map(t => t[2]), await changed()], [[["g296m_f3", "update"]], true, true, ["Bo Quarrymoor"], []]);
 
     // ── §4 · THE FOUR TOTALS ───────────────────────────────────────────────
     await start(); const has = { in: ["s1", 11], ref: ["s2", 100], edit: ["s3", 30], wait: ["w1", 13.07], split: ["w2", 17], nofund: ["n1", 19, { fund_id: "f296m_none" }], stock: ["x1", 23, { type: "stock" }], undated: ["x2", 29, { date: null }], skip: ["x3", 31], old: ["x4", 500, { date: "2026-08-01" }], read: ["x5", 37, { read_from_vendor: "quickbooks" }] };

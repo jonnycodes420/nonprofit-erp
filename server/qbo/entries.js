@@ -8,6 +8,8 @@
 //     off are kept on its row (netted_refunds), so they are never sent later;
 //   · a gift that went is mirrored: each line is put back on the account and class it was sent to (sent_lines), in
 //     proportion to what is still on it, so the last refund of a gift leaves every line at exactly nothing.
+// FIX-296: while nobody knows whether an update of that gift reached QuickBooks, its refund waits (UPDATE_OPEN). Sent then, it
+// could go back on the account and the person the update took it off.
 // The row in bookkeeping_entries is claimed before the call and kept whatever happened, as a gift's is.
 //
 // ── A VOID IS A PERSON'S TO DO ────────────────────────────────────────────
@@ -38,10 +40,11 @@ async function refundsOf(orgId, giftIds) {
   return out;
 }
 
+const UPDATE_OPEN = "Steward can't tell whether a change to this gift reached QuickBooks. Press Update QuickBooks on the gift. This refund goes after that.";
 // ── REFUNDS WAITING TO GO ─────────────────────────────────────────────────
 async function refundsWaiting(orgId, realmId, since) {
   const rows = await query(
-    `SELECT x.*, s.sent_lines, s.account_id, s.class_id, s.amount_cents, s.customer_id, s.txn_type AS gift_txn, s.qbo_id AS gift_qbo_id, s.deposit_account_id,
+    `SELECT x.*, s.sent_lines, s.account_id, s.class_id, s.amount_cents, s.customer_id, s.change_try IS NOT NULL AS update_open, s.txn_type AS gift_txn, s.qbo_id AS gift_qbo_id, s.deposit_account_id,
             x.stripe_payment_id AS pi, bc.customer_name AS name,
             e.status AS sync_status, e.error AS sync_error, e.ask_customer, e.trouble_since, e.updated_at AS sync_updated_at
        FROM (${REFUNDS_SQL}) x
@@ -57,6 +60,7 @@ async function refundsWaiting(orgId, realmId, since) {
   return rows.map(r => {
     const base = { id: `refund:${r.key}`, key: r.key, giftId: r.gift_id, rowId: r.row_id, cents: whole(r.cents), day: r.day, pi: r.pi || null, name: r.name || "a donor",
       customerId: r.customer_id, giftTxn: r.gift_txn, depositAccountId: r.deposit_account_id || null, syncStatus: r.sync_status, syncError: r.sync_error, ask: r.ask_customer, known: !!r.trouble_since, syncUpdatedAt: r.sync_updated_at };
+    if (r.update_open) return { ...base, lines: [], waits: UPDATE_OPEN };
     const lines = mirror(sentLinesOf(r), gone.get(r.gift_id) || [], base.cents);
     if (!lines) return { ...base, lines: [], problem: `Steward sent ${formatCents(whole(r.amount_cents))} for this gift, and this refund is more than what is left of it there. Enter it in QuickBooks by hand, then press Skip.` };
     addTo(gone, r.gift_id, lines);   // a second refund of the same gift in this list starts from what this one leaves
@@ -151,6 +155,7 @@ function buildEntry(x, { customerId, itemIds, depositAccountId }) {
 async function sendEntry(ctx, x, h) {
   const refund = kindOf(x) === "refund", txn = refund ? "RefundReceipt" : "SalesReceipt", bad = (sentence, status = "failed") => ({ giftId: x.id, status, sentence, cents: 0 });
   if (x.problem) return bad(x.problem, "needs_mapping");
+  if (x.waits) return bad(x.waits, "waiting");
   const claimed = await claimEntry(ctx, x, txn);
   if (!claimed) return bad("Already sent to QuickBooks, or being sent right now. Steward did not send it again.", "already");
   const words = { date: x.day, accountName: x.lines[0].accountName }, tryKey = `${x.key}:${claimed.attempts}`;
