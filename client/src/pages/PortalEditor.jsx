@@ -51,7 +51,7 @@ import { impactPlaceholder, repeatedImpact } from "../../../shared/impactLines.j
 import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 import PageLayersTab, { PageAddPane } from "../components/page-layers/PageLayersTab";   // DONOR-2: the page as layers
 import LayerSettingsPane, { PageWordsField } from "../components/page-layers/LayerSettingsPane";
-import { usePageLayers, layerAt, PICK_LAYER, withBlockIds, sameBlock } from "../components/page-layers/usePageLayers";
+import { usePageLayers, layerAt, PICK_LAYER, withBlockIds, sameBlock, endOf, stepBlock } from "../components/page-layers/usePageLayers";
 import { pageCheck } from "../components/page-layers/pageCheck";
 import { paneNote } from "../components/email-builder/controls";
 import { useSettingsSave } from "../components/page-layers/useSettingsSave";   // FIX-165: a save sends what she changed,
@@ -493,12 +493,8 @@ export default function PortalEditor() {
   const updateWidget = (id, patch) => update(widgets.map(w => w.id === id ? { ...w, ...patch } : w));
   const removeWidget = (id) => { update(widgets.filter(w => w.id !== id)); if (selected === id) setSelected(null); };
   const move = (id, dir) => {
-    const i = widgets.findIndex(w => w.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= widgets.length) return;
-    const next = widgets.slice();
-    [next[i], next[j]] = [next[j], next[i]];
-    update(next);
+    const next = stepBlock(surface, widgets, id, dir);
+    if (next) update(next);
   };
   // EDITOR-1: a block lands where its "+" was pressed (else at the end), and
   // a duplicate lands under the one it copies.
@@ -506,8 +502,8 @@ export default function PortalEditor() {
     const w = { ...defaultWidget(type), id: "new_" + Math.random().toString(36).slice(2, 10) };
     // Part 3: a new photo block starts with one of Steward's photos, never an empty box.
     if ((type === "hero" || type === "image") && !w.image) { const p = await stockPhotoForBlock(); if (p) { w.image = p.src; w.alt = p.alt; } }
-    const at = afterId ? widgets.findIndex(x => x.id === afterId) + 1 : widgets.length;
-    const next = widgets.slice(); next.splice(at > 0 ? at : widgets.length, 0, w);
+    const at = afterId ? widgets.findIndex(x => x.id === afterId) + 1 : endOf(widgets);
+    const next = widgets.slice(); next.splice(at > 0 || !afterId ? at : endOf(widgets), 0, w);
     update(next);
     setSelected(w.id); setAddAfter(null); if (layersOn) L.select("w:" + w.id);   // FIX-299: its settings open
     askSection("block");
@@ -862,7 +858,8 @@ ${INLINE_CSS}`;
   // DONOR-4: a page still on Classic is drawn in the one form's look, as its public page is.
   const blockLook = isBlockPage && layersOn && !!ds ? (
     <BlockLookCanvas pageId={givingPageId} kind={surface} asLook={previewOnly ? previewLook : ""} draftKey={JSON.stringify([ds.design, widgets, dsSave, saveState])} volData={volData} memData={memData}
-      orgSlug={ps.org_slug} pageSlug={meta?.pageSlug} widgets={widgets || []} />) : null;   // a click selects its layer through the canvas's own layerAt
+      orgSlug={ps.org_slug} pageSlug={meta?.pageSlug} widgets={widgets || []}
+      blocks={resolvedWidgets.filter(w => !w.hidden)} blockCtx={{ ...blockCtx, editing: !previewOnly }} decorate={previewOnly ? undefined : decorateWidget} />) : null;   // a click selects its layer through the canvas's own layerAt
   const canvasInner = useRealPage || blockLook
     ? (device === "desktop" && !narrow ? <ScaledDesktop>{realPage || blockLook}</ScaledDesktop> : (realPage || blockLook))
     : (
@@ -989,7 +986,7 @@ ${INLINE_CSS}`;
       railBy.after, isBlockPage ? railBy.cover : null, stylesOn ? null : railBy.design].filter(Boolean);
     const stylesPane = <div data-testid="page-styles" style={{ padding: "4px 2px" }}>{[railBy.look, railBy.pagetheme, railBy.design].filter(Boolean).map(cloneOpen)}</div>;
     // Add: a block of her own (FIX-299: on every look), or a look's own section she hid.
-    const addPane = <PageAddPane look={L.look} tree={L.tree} blocks={railBy.blocks ? cloneOpen(railBy.blocks) : null} onShow={id => { L.hide(id, false); setLeftTab("layers"); selectLayer(id); }} />;
+    const addPane = <PageAddPane surface={surface} look={L.look} tree={L.tree} blocks={railBy.blocks ? cloneOpen(railBy.blocks) : null} onShow={id => { L.hide(id, false); setLeftTab("layers"); selectLayer(id); }} />;
     const left = (
       <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <EditorTabs testid="page-left-tabs" on={leftTab} onPick={setLeftTab} before={isVolunteer ? [{ id: "shifts", label: "Shifts" }] : []} />

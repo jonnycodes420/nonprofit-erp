@@ -94,7 +94,7 @@ export default function WidgetOptions({ w, funds, camps, volData, leads, onChang
   ) : null;
   switch (w.type) {
     case "hero": return <>{head}
-      {leads && <div data-testid="hero-leads-note" style={{ fontSize: 12, color: E.muted, lineHeight: 1.5 }}>Donors see this block's heading at the top of the page. This look doesn't show the rest of it.</div>}
+      {leads && <div data-testid="hero-leads-note" style={{ fontSize: 12, color: E.muted, lineHeight: 1.5 }}>Donors see this block's heading at the top of the page. Its photo shows there when the page has no cover photo, and its second line when the page has no story.</div>}
       <div style={lbl}>Heading</div><input style={inp} value={w.heading || ""} onChange={e => onChange({ heading: e.target.value })} />
       <div style={lbl}>Subheading</div><textarea style={{ ...inp, resize: "vertical" }} rows={2} value={w.sub || ""} onChange={e => onChange({ sub: e.target.value })} />
       <div style={lbl}>Size</div>

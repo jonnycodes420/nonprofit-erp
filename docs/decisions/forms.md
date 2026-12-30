@@ -429,7 +429,9 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   prints an empty card or band, and the editor says why instead (`blockNote`). A paragraph that repeats the story is drawn
   once; the saved words are never changed. A match or a countdown shows only while its campaign runs, by `endsOn`: open,
   met, or (before its first day and after its last) no sentence at all. Nothing said to a donor or to staff works a match out a second way. Volunteer and membership
-  looks still leave their blocks out (part 2).
+  pages do the same (`looks/LookBlocks.jsx`), after the sign-up or after Join (`bandAfter`), leaving out what the look already
+  draws (`ownBlocks`, `shared/pageLayers.js`). What a role asks for first is said in the sign-up too, block or no block.
+  A page's first Hero block gives its photo when there is no cover, and its second line when there is no story.
 - **Every product's page wears the same looks** (`shared/looks.js` is Core). Server-drawn looks read the brand through
   `resolveOrgBrandTheme` and never name another product's table; the editor reaches Programs' page parts only through
   `client/src/lib/pageEditorParts.js`.

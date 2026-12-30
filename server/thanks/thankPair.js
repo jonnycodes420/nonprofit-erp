@@ -208,13 +208,20 @@ async function onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds = []
     if (!th) continue;
     const [other] = await db.query("SELECT id FROM threads WHERE org_id=? AND donor_id=? AND closed_at IS NULL", [orgId, d.donor_id]);
     if (other) continue;   // another step is open for them already (one open step per person)
-    if (snap) (snap.thankSteps = snap.thankSteps || []).push({ id: th.id, openingGiftId: th.opening_gift_id });
-    await db.run("UPDATE threads SET closed_at=NULL, close_kind=NULL, close_reason=NULL, opening_gift_id=? WHERE id=? AND org_id=?", [own, th.id, orgId]);
-    await db.run("UPDATE tasks SET source_gift_id=?, voided_at=NULL, voided_reason=NULL WHERE org_id=? AND thread_id=? AND COALESCE(done, 0) = 0", [own, orgId, th.id]);
+    await openForGift(db, orgId, th, own, snap);
     closed.splice(closed.indexOf(th), 1);
     reopened++;
   }
   return { changed, reopened };
+}
+
+// A thank-you step the removal closed opens again, for another gift of theirs that still waits (FIX-309: giftThanks.js too).
+// A label that names the removed gift's amount ("Call to thank for the $120 gift", routes/capture.js) lets go of it.
+async function openForGift(db, orgId, th, giftId, snap) {
+  const label = String(th.next_step_label || "").replace(/^Call to thank for the \$[\d,.]+ gift$/, "Call to thank them");
+  if (snap) (snap.thankSteps = snap.thankSteps || []).push({ id: th.id, openingGiftId: th.opening_gift_id, label: th.next_step_label });
+  await db.run("UPDATE threads SET closed_at=NULL, close_kind=NULL, close_reason=NULL, opening_gift_id=?, next_step_label=? WHERE id=? AND org_id=?", [giftId, label, th.id, orgId]);
+  await db.run("UPDATE tasks SET source_gift_id=?, voided_at=NULL, voided_reason=NULL WHERE org_id=? AND thread_id=? AND COALESCE(done, 0) = 0", [giftId, orgId, th.id]);
 }
 
 // The delete's Undo, after the gift row is back: each draft the delete changed is as it was (while unsent), and a
@@ -226,7 +233,7 @@ async function restoreAfterDelete(db, orgId, snap) {
       [b.gift_id, b.also_gift_ids, b.amount_note, b.amount_note_kind, x.id, orgId]);
   }
   for (const s of (snap && snap.thankSteps) || []) {
-    await db.run("UPDATE threads SET opening_gift_id=? WHERE id=? AND org_id=?", [s.openingGiftId, s.id, orgId]);
+    await db.run("UPDATE threads SET opening_gift_id=?, next_step_label=COALESCE(?, next_step_label) WHERE id=? AND org_id=?", [s.openingGiftId, s.label || null, s.id, orgId]);
     await db.run("UPDATE tasks SET source_gift_id=? WHERE org_id=? AND thread_id=?", [s.openingGiftId, orgId, s.id]);
   }
 }
@@ -268,5 +275,5 @@ function register(app, { query, wrap, requireAuth }) {
   }));
 }
 
-module.exports = { pairOf, question, afterDone, afterUndone, onTick, onGiftDelete, restoreAfterDelete, retireForPerson, restoreForPerson,
+module.exports = { pairOf, question, afterDone, afterUndone, onTick, onGiftDelete, openForGift, restoreAfterDelete, retireForPerson, restoreForPerson,
   retireDraft, register, isThankThread, giftWords, THANK_TASK, ANSWERS };

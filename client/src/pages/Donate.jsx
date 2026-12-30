@@ -1411,7 +1411,7 @@ export default function Donate({ preview = null }) {
     } : undefined;
     // DONOR-1 — one of the four looks; Classic (no look) falls through to the page below, byte for byte as it was.
     if (givingPage.look && givingPage.look.key !== "classic" && givingPage.look.tokens) return (<Suspense fallback={null}><LookPage givingPage={givingPage} org={org} look={givingPage.look}
-      spec={giveSpec} impacts={impacts} impactFor={c => designImpact(design, c)} headline={headline} lede={String(givingPage.story || "").trim()} submitting={submitting} submitErr={submitErr || (org?.example || "")} onSubmit={postDonation} preview={preview} InlineText={InlineText} INLINE_CSS={INLINE_CSS} pick={pick}
+      spec={giveSpec} impacts={impacts} impactFor={c => designImpact(design, c)} headline={headline} lede={String(givingPage.story || "").trim() || String((heroW && heroW.sub) || "").trim()} submitting={submitting} submitErr={submitErr || (org?.example || "")} onSubmit={postDonation} preview={preview} InlineText={InlineText} INLINE_CSS={INLINE_CSS} pick={pick}
       blocks={bodyWidgets} blockCtx={{ me: null, theme: th, giveSlug: org?.org_slug || org?.slug, orgSlug: org?.org_slug || org?.slug }} /></Suspense>);
     const ptv = th.pageTheme || null;
     const vars = {

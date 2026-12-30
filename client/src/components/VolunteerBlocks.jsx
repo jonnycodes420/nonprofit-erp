@@ -45,11 +45,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VolCtx = createContext(null);
 
 // `preview` = the editor: the form draws but never submits.
-export function VolunteerProvider({ data, orgSlug, pageSlug, preview = false, hasGroup = false, children }) {
+export function VolunteerProvider({ data, orgSlug, pageSlug, preview = false, hasGroup = false, onRole, children }) {
   const [pickOpp, setPickOpp] = useState(null);
   const [pickSlot, setPickSlot] = useState("");
   const [groupMode, setGroupMode] = useState(false);
-  const value = { data: data || {}, orgSlug, pageSlug, preview, hasGroup, pickOpp, setPickOpp, pickSlot, setPickSlot, groupMode, setGroupMode };
+  const value = { data: data || {}, orgSlug, pageSlug, preview, hasGroup, pickOpp, setPickOpp, pickSlot, setPickSlot, groupMode, setGroupMode, onRole };
   return <VolCtx.Provider value={value}>{children}</VolCtx.Provider>;
 }
 
@@ -64,6 +64,22 @@ function useVol(ctx) {
 function scrollToId(id) {
   const el = typeof document !== "undefined" ? document.getElementById(id) : null;
   if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// FIX-299: what a role asks for before the first shift, in one sentence; "" when it asks for nothing.
+export function asksFirst(o) {
+  const asks = o ? [o.requiresWaiver && "a signed waiver", o.requiresBackgroundCheck && "a background check"].filter(Boolean).join(" and ") : "";
+  return asks ? `${o.name} asks for ${asks} before the first shift.` : "";
+}
+// FIX-299: does a visitor see anything where this block is? (PortalWidgets.jsx blockDraws asks.) A quote needs its volunteer's
+// permission and name, as the public read does; the numbers need one that isn't zero.
+export function volunteerDraws(w, data) {
+  const d = data || {}, opps = Array.isArray(d.opportunities) ? d.opportunities : [];
+  if (w.type === "opportunities") return opps.some(o => inList(w.opportunityIds, o.id));
+  if (w.type === "volwaiver") return opps.some(o => o.requiresWaiver || o.requiresBackgroundCheck);
+  if (w.type === "volimpact") return !!d.impact && (Number(d.impact.hours) > 0 || Number(d.impact.roster) > 0);
+  if (w.type === "volquote") return w.permission === true && !!String(w.text || "").trim() && !!String(w.name || "").trim();
+  return true;
 }
 
 const inList = (ids, id) => !Array.isArray(ids) || !ids.length || ids.includes(id);
@@ -94,6 +110,7 @@ function Opportunities({ w, ctx }) {
   const opps = (v.data.opportunities || []).filter(o => inList(w.opportunityIds, o.id));
   if (!opps.length) return v.preview ? <div style={{ ...cardStyle, ...muted }}>Your public volunteer roles show here. Add one in Volunteers.</div> : null;
   const signUp = id => {
+    if (v.onRole) { v.onRole(id); return; }   // FIX-299: a page in a look has its own shifts and sign-up
     v.setPickOpp(id); v.setPickSlot("");
     scrollToId((v.data.shifts || []).some(s => s.opportunityId === id) ? "vp-shifts" : "vp-signup");
   };
@@ -326,22 +343,22 @@ function Waiver({ w, ctx }) {
 function Impact({ w, ctx }) {
   const v = useVol(ctx);
   const im = v.data.impact;
-  if (!im) return null;
+  if (!volunteerDraws(w, v.data)) return v.preview ? <div style={{ ...cardStyle, ...muted }}>Your hours this year and your volunteers show here once there are some.</div> : null;
   const year = im.year || new Date().getFullYear();
   return (
     <div className="vp-impact" style={cardStyle}>
       {w.heading ? <h2 style={h2}>{w.heading}</h2> : null}
       <div style={{ display: "flex", gap: 28, flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 160px" }}>
+        {Number(im.hours) > 0 && <div style={{ flex: "1 1 160px" }}>
           <div style={{ fontSize: 30, fontWeight: 700, fontFamily: "var(--pt-serif, Georgia,serif)" }}>{hoursText(im.hours)}</div>
           <div style={{ fontSize: 12, fontWeight: 700, color: PAL.muted }}>Hours served in {year}</div>
           <div style={{ ...muted, fontSize: 12, marginTop: 4 }}>Every volunteer shift logged from January 1 to today, added up.</div>
-        </div>
-        <div style={{ flex: "1 1 160px" }}>
+        </div>}
+        {Number(im.roster) > 0 && <div style={{ flex: "1 1 160px" }}>
           <div style={{ fontSize: 30, fontWeight: 700, fontFamily: "var(--pt-serif, Georgia,serif)" }}>{Number(im.roster || 0).toLocaleString("en-US")}</div>
           <div style={{ fontSize: 12, fontWeight: 700, color: PAL.muted }}>Volunteers</div>
           <div style={{ ...muted, fontSize: 12, marginTop: 4 }}>Everyone on the volunteer roster today.</div>
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -352,12 +369,12 @@ function Impact({ w, ctx }) {
 // the public page shows nothing until both the words and the permission are in.
 function VolQuote({ w, ctx }) {
   const v = useVol(ctx);
-  const ready = w.permission === true && String(w.text || "").trim();
+  const ready = volunteerDraws(w);
   if (!ready) {
     if (!v.preview) return null;
     return (
       <div style={{ ...cardStyle, ...muted, borderStyle: "dashed" }}>
-        {String(w.text || "").trim() ? "Tick the permission box and this quote shows on the page." : "Add a quote from one of your volunteers"}
+        {String(w.text || "").trim() ? "Give the volunteer's name and tick the permission box, and this quote shows on the page." : "Add a quote from one of your volunteers"}
       </div>
     );
   }
