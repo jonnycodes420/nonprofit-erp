@@ -84,7 +84,8 @@ async function kill(p, signal = "SIGKILL") { if (p && p.child.exitCode === null 
   const H = require("../helpers"), R = require("../lib/raceHold"), { waiters, until } = R;
   const holds = [];   // a section that stops early lets go of what it held
   const hold = async name => { const h = await R.hold(name); holds.push(h); return h; };
-  const { civilDay } = require("../clock");
+  // These organizations are on UTC, so their day is UTC's. New York's is a day behind it every evening from 7 PM.
+  const civilDay = () => require("../clock").civilDay(undefined, "UTC");
   H.queueAutoDrain(false);
   const db = new Pool({ connectionString: URL_, ssl: false, max: 4 });
   db.on("error", () => {});
