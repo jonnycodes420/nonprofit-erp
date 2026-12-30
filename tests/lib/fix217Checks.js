@@ -109,16 +109,13 @@ async function door({ ok, api, q, BASE }) {
   const old = await card(ben.m.id);
   ok("FIX-217 a membership that ended prints no code", old.status === 200 && old.pictures === 0, old);
   await q(`UPDATE memberships SET status='active' WHERE id=$1`, [ben.m.id]);
-  // What the picture says: the one maker both cards use, read back as the door reads it.
-  const PASS = await import("../../shared/passCode.js"), secret = process.env.JWT_SECRET || "local-test-secret";
-  const { memberPassCode } = require("../../server/memberships/memberCard");
-  const code = memberPassCode && await memberPassCode(ORG, { id: ada.m.id, expires_on: ada.m.expires_on, status: "active" }, secret);
-  const read = PASS.readPassCode(code, { secret, orgId: ORG });
-  ok("FIX-217 the code on it is that membership's", read.ok && read.kind === "membership" && read.id === ada.m.id, read);
+  // The code in the picture, from the one maker both cards use, held up to the real door.
+  const secret = process.env.JWT_SECRET || "local-test-secret", { memberPassCode } = require("../../server/memberships/memberCard");
+  const onCard = async p => memberPassCode && memberPassCode(ORG, { id: p.m.id, expires_on: p.m.expires_on, status: "active" }, secret);
 
   const ev = (await api("POST", "/events", tok, { name: "Harbor Gala", date: dayOffset(0), eventType: "gala" })).body.id;
   for (const [p, name] of [[ada, "Ada Lane"], [ben, "Ben Moss"]]) await api("POST", `/events/${ev}/attendees`, tok, { donorId: p.d, name });
-  const scan = async p => (await api("POST", `/events/${ev}/scan`, tok, { code: PASS.makePassCode({ kind: "membership", orgId: ORG, id: p.m.id, expiresOn: p.m.expires_on, secret }) })).body;
+  const scan = async p => (await api("POST", `/events/${ev}/scan`, tok, { code: await onCard(p) })).body;
   const row = async p => (await q(`SELECT id, status, checked_in_at FROM event_attendees WHERE org_id=$1 AND donor_id=$2`, [ORG, p.d]))[0];
   const came = async p => (await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note='Came to Harbor Gala.'`, [ORG, p.d])).length;
   const one = await scan(ada), first = await row(ada);
