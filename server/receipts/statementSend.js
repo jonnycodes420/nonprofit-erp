@@ -121,7 +121,9 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     const went = r.sent_at ? `It was emailed to ${r.sent_to || "them"} on ${day(on(r.sent_at))}.` : r.mailed_at ? `It was marked as mailed on ${day(on(r.mailed_at))}.` : null;
     if (j.nothingLeft && went) return [...j.why, went, "Tell them not to use it."].join(" ");
     if (j.nothingLeft && earlier) return [...j.why, stillHave(earlier, on)].join(" ");
-    const why = j.why || [j.hand ? "They're marked deceased now, so a run leaves them out. If the family asks for one, make it from their profile." : "Their gifts are on another statement now: their household's, or their own."];
+    const why = j.why || [j.unspelled ? (r.type === "household_year_end" ? "Somebody on it has a name or address with letters Steward can't print yet, so a run leaves it as it is. If it spells one wrong, make the household's again from a member's profile, then send that one."
+      : "Their name or address has letters Steward can't print yet, so a run leaves them out. Make theirs again from their profile, then send that one: it prints their email address in place of a name it can't print, and leaves off such an address.")
+      : j.hand ? "They're marked deceased now, so a run leaves them out. If the family asks for one, make it from their profile." : "Their gifts are on another statement now: their household's, or their own."];
     return [...why, went, j.whole || (j.right && j.hand) ? null : went ? "Make the statements again to get a corrected one." : "Make the statements again, then send."].filter(Boolean).join(" ");
   }
 

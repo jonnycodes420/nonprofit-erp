@@ -6,13 +6,11 @@
 // clear. Kept for this tab only (sessionStorage), keyed by org, so it never
 // follows her into tomorrow or into another organisation's books. Nothing here
 // is sent anywhere: the gift form sends what the form shows.
+import { tabOrg } from "./tabSelf.js";   // FIX-286
+
 export const STICKY_FIELDS = ["date", "method", "fund", "campaign", "appeal", "page"];
 
-function key() {
-  let org = "";
-  try { org = (JSON.parse(localStorage.getItem("npe_org") || "{}") || {}).id || ""; } catch { org = ""; }
-  return "steward.lastGift.v1:" + org;
-}
+const key = () => "steward.lastGift.v1:" + (tabOrg().id || "");
 
 // { date, method, fund, campaign, appeal, page }, only the ones that were set.
 export function lastGift() {

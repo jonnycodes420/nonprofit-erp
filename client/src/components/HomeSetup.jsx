@@ -8,6 +8,7 @@
 //     right rail, "Set up Steward · 4 of 8 · Next: …" with a bar
 //   · done or dismissed: nothing on Home (Settings keeps every step)
 import { useState } from "react";
+import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { apiFetch } from "../api";
 import { T, interactive } from "./shared";
 import { askPhotoStep } from "../lib/photoStep";
@@ -153,11 +154,7 @@ const bar = (done, total) => (
 
 // HOME-6: whether her steps are open, remembered per person in her browser;
 // the rail's card and this one share it.
-const railOpenKey = () => {
-  let id = "";
-  try { id = (JSON.parse(window.localStorage.getItem("npe_user") || "{}") || {}).id || ""; } catch { /* no user yet */ }
-  return "steward.setupRail.open." + id;
-};
+const railOpenKey = () => "steward.setupRail.open." + (tabUser().id || "");
 const readOpen = (fallback = false) => { try { const v = window.localStorage.getItem(railOpenKey()); return v == null ? fallback : v === "1"; } catch { return fallback; } };
 const useStepsOpen = fallback => {
   const [open, setOpenRaw] = useState(() => readOpen(fallback));

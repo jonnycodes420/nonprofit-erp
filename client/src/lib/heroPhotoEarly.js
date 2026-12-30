@@ -13,6 +13,8 @@
 
 // The org's own photo is a path on the API (lib/assetUrl.js says where that is off the live site), said here in one
 // line because that file would be one more download on Home. Steward's own cuts (/photos/home/) are the app's own files.
+import { tabOrg } from "./tabSelf.js";   // FIX-286
+
 const HERE = import.meta.env.VITE_ASSET_ORIGIN || (import.meta.env.PROD ? "" : import.meta.env.VITE_API_URL || "http://localhost:5601");
 const KEY = "steward:hero", W = [800, 1600, 2400, 2880, 3840];
 const addr = p => (p[0] === "/" && !p.startsWith("/photos/home/") ? HERE : "") + p;
@@ -34,7 +36,7 @@ export function heroSrc(ph) {
   return addr(c[ws.find(w => w >= need) || ws[ws.length - 1]]);
 }
 
-const orgId = () => { try { return (JSON.parse(localStorage.getItem("npe_org")) || {}).id || ""; } catch { return ""; } };
+const orgId = () => tabOrg().id || "";
 let early = null;
 const warming = new Set();
 function warm(src) {

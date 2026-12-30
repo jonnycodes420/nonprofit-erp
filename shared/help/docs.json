@@ -189,7 +189,7 @@
      "On \"Possible duplicates\", click \"Review duplicates\". Records with one name are one group, however many there are. Each group carries a High, Medium or Low confidence.",
      "Click \"Compare\" to see the two records side by side, then \"Compare and merge\" to choose which record to keep. \"Keep the other record instead\" swaps them.",
      "If they are not the same person, click \"Not a duplicate\".",
-     "\"Merge all high-confidence pairs\" merges every high-confidence pair at once. People written as Mr. and Mrs., or Sr. and Jr., are never merged this way. Pairs from two different households are left for you to merge one at a time.",
+     "\"Merge all high-confidence pairs\" merges every high-confidence pair at once. People written as Mr. and Mrs., or Sr. and Jr., are never merged this way. Two first names that may be two people, like Paul and Paula, are left for you to look at. Pairs from two different households are left for you to merge one at a time.",
      "Under \"Recent merges\", \"Undo\" brings back both records and every gift, note and row that moved, for 30 days."
     ]
    },
@@ -359,7 +359,7 @@
    {
     "h": "What this screen is for",
     "p": [
-     "Major Gifts is one page with six tabs: Top 100, Portfolios, Pipeline, Plans, At a glance and Proposals. When your organization has the Top 100 on, it is the first tab and the page opens on it; otherwise the page opens on Pipeline. When Major Gifts is on the sidebar (under Raise, after Fundraising), Fundraising has no Major gifts tab. When it is not, Fundraising's Major gifts tab is this same page. Admins see it, and so does anyone with the major gifts permission. An admin chooses which tabs show in Settings, Major gifts. A proposal is one ask to one person: what it's for, how much, and when you expect an answer. Each proposal moves through six stages: Identified, Cultivating, Asked, Committed, Declined and Stewarding."
+     "Major Gifts is one page with six tabs: Top 100, Portfolios, Pipeline, Plans, At a glance and Proposals. When your organization has the Top 100 on, it is the first tab and the page opens on it; otherwise the page opens on Pipeline. When Major Gifts is on the sidebar (under Raise, after Fundraising), Fundraising has no Major gifts tab. When it is not, Fundraising's Major gifts tab is this same page. Admins see it, and so does anyone with the major gifts permission. The Solicitations report opens for the same people. An admin chooses which tabs show in Settings, Major gifts. A proposal is one ask to one person: what it's for, how much, and when you expect an answer. Each proposal moves through six stages: Identified, Cultivating, Asked, Committed, Declined and Stewarding."
     ]
    },
    {

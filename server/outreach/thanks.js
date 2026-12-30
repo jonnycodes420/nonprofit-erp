@@ -309,7 +309,7 @@ const { ackOrg, ackTemplate, letterChoices, ackLetterSet } = require("../receipt
 const { renderLettersPdf } = require("../receipts/letterPdf");
 
 function renderLabelsPdf(addresses) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", margin: 0, autoFirstPage: false });
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -456,20 +456,24 @@ app.post("/acknowledgments/letters/pdf", requireAuth, wrap(async (req, res) => {
   res.end(pdf);
 }));
 
+// Who has no label and why, said beside the file: the first few by name, so the sentence stays a sentence.
+const leftOffLabels = skipped => (!skipped.length ? "" : `Left out: ${skipped.slice(0, 5).map(s => `${s.name} (${s.why})`).join("; ")}${skipped.length > 5 ? `; and ${skipped.length - 5} more` : ""}.`);
 // Mailing labels, Avery 5160: one per donor, never one per gift.
 app.post("/acknowledgments/labels/pdf", requireAuth, wrap(async (req, res) => {
   await ACK_READY;
   const set = await ackLetterSet(req.user.orgId, req.body?.giftIds, null, { addressesOnly: true });
   if (set.error) return res.status(400).json({ error: set.error });
   const addresses = set.letters.map(l => l.address);
-  if (!addresses.length) return res.status(409).json({ error: "no_addresses", skipped: set.skipped });
+  if (!addresses.length) return res.status(409).json({ error: "no_addresses", skipped: set.skipped,
+    message: `No labels were made. ${leftOffLabels(set.skipped)}` });
   if (await require("../auth/exportGuard").largeExportRefused(req, res, addresses.length)) return;   // SECURE-2 item 8
   const pdf = await renderLabelsPdf(addresses);
   res.setHeader("Content-Type", "application/pdf");
   if (req.audit) req.audit.rows(addresses.length);   // SECURE-2 item 8
   res.setHeader("Content-Disposition", `attachment; filename="mailing-labels.pdf"`);
   res.setHeader("X-Labels", String(addresses.length));
-  res.setHeader("Access-Control-Expose-Headers", "X-Labels");
+  res.setHeader("X-Labels-Left-Out", encodeURIComponent(leftOffLabels(set.skipped)));   // FIX-312: who has no label, and why
+  res.setHeader("Access-Control-Expose-Headers", "X-Labels, X-Labels-Left-Out");
   res.end(pdf);
 }));
 

@@ -28,7 +28,7 @@ async function trashMeeting(orgId, eventId, who) {
 // After Undo put the row back: the booking takes effect again, as it did when it was made.
 async function restored(row, who) {
   if (!row || !row.id) return;
-  await require("../donors/meetingEffects").applyMeeting(row.id, { actorId: (who && who.id) || "system:calendar", actorName: (who && who.name) || "Steward" });
+  await require("../donors/meetingEffects").applyMeeting(row.id, { actorId: (who && who.id) || "system:calendar", actorName: (who && who.name) || "Steward", starts: false });   // FIX-265: an Undo, so no journey starts
 }
 
 module.exports = { trashMeeting, restored };

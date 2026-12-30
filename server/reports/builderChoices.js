@@ -94,7 +94,9 @@ function mount(ctx) {
   const { query, rbCompiler, requireAuth, wrap } = ctx;
   const app = routers.r1;
 
-  app.get("/report-builder/choices", LANE.middleware, requireAuth, OS.cached("report-choices", { perUser: false }), wrap(async (req, res) => {
+  // FIX-253: a report about everybody's asks is asked for before the store, which keeps one answer for the organization.
+  const asksOnly = (req, res, next) => { if (String(req.query.entity || "") === "proposals" && require("../auth/roleRules").needsMajorGifts(req, res)) return; next(); };
+  app.get("/report-builder/choices", LANE.middleware, requireAuth, asksOnly, OS.cached("report-choices", { perUser: false }), wrap(async (req, res) => {
     await ready();
     const orgId = req.user.orgId, entity = String(req.query.entity || "");
     if (!RB.ENTITY_KEYS.includes(entity)) return res.status(400).json({ error: "Steward has no report about that." });

@@ -330,7 +330,7 @@ function BulkTag({ids,disabled,onDone}){
       const changed=(r&&r.changedIds)||[];
       onDone&&onDone(r&&r.sentence);
       if(changed.length)offerUndo({message:r.sentence,undoSeconds:30,undoAction:async()=>{
-        const u=await apiFetch("/donors/bulk-tag",{method:"POST",body:JSON.stringify({ids:changed,tag:t,remove:!remove})});
+        const u=await apiFetch("/donors/bulk-tag",{method:"POST",body:JSON.stringify({ids:changed,tag:t,remove:!remove,undo:true})});
         onDone&&onDone(remove?`Put "${t}" back on ${changed.length.toLocaleString("en-US")} ${changed.length===1?"person":"people"}.`:`Took "${t}" off ${changed.length.toLocaleString("en-US")} ${changed.length===1?"person":"people"} again.`);
         return u;
       }},"tag");

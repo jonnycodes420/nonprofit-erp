@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { apiFetch } from "../api";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-66 item 6: the tabs hear a person deleted, a gift or an ask anywhere
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
@@ -494,16 +495,12 @@ export function ProposalsPanel({ donorId, donorName, isReadOnly, canWrite, onOpe
 // which relationship is going quiet). The target and the cap are the two numbers
 // she typed; when she has not typed one, the tile says so rather than showing a
 // percentage of nothing.
-// The signed-in user comes from the ONE place the app already keeps it
-// (`npe_user` in localStorage, written by the login path) rather than from a
-// prop, because `data` on this tab is the shared donor/org payload and does not
-// carry the caller. A read that throws here must not take the screen with it.
-function signedInUser() {
-  try { return JSON.parse(localStorage.getItem("npe_user") || "{}") || {}; } catch { return {}; }
-}
+// The signed-in user comes from the ONE place the app keeps it (lib/tabSelf.js)
+// rather than from a prop, because `data` on this tab is the shared donor/org
+// payload and does not carry the caller.
 
 export function PortfolioView({ isReadOnly, onNavigate }) {
-  const me = signedInUser();
+  const me = tabUser();
   const isAdmin = String(me.role || "") === "admin";
   const [officers, setOfficers] = useState([]);
   const [who, setWho] = useState(me.id || "me");

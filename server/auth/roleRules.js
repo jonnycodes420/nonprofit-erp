@@ -109,14 +109,23 @@ function doorTook(req) {
 }
 // The permissions a kept answer can need that this person doesn't have now. A Wealth Score's is its own module's to say
 // (server/wealth/access.js registers it); until it has, nobody but its own rule opens it.
-let maySeeWealth = async () => false;
-const registerWealth = fn => { maySeeWealth = fn; };
+let maySeeWealth = async () => false, wealthSays = "Wealth Scores are not open to you.";
+const registerWealth = (fn, sentence) => { maySeeWealth = fn; wealthSays = sentence; };
+// FIX-253: the sentence that closes something naming the Wealth Score to this person, or null when it is open to them.
+const wealthClosed = async (userId, orgId, what) => (!JSON.stringify(what || {}).includes("wealth_score") || (await maySeeWealth(userId, orgId)) ? null : wealthSays);
 async function lacks(user) {
   const out = [], mg = hasMajorGifts(user), wealth = !(user.portfolio && user.portfolio.canWealth === false);
   if (!mg) out.push("majorGifts");
   if (!isAdmin(user)) out.push("billing");
   if (!(mg && wealth) && !(await maySeeWealth(user.userId, user.orgId))) out.push("wealth");
   return out;
+}
+// FIX-253: for a route whose permission is what it is asked for (a figure, a report), not its address. True when it has
+// refused, with the sentence the pages use; otherwise it says on the answer what was read.
+function needsMajorGifts(req, res) {
+  if (hasMajorGifts(req.user)) { took(req, "majorGifts"); return false; }
+  res.status(403).json(MAJOR_GIFTS_ONLY);
+  return true;
 }
 // What a read of one of Steward's own routes took, kept for the request that made it.
 function alsoTook(req, headers) {
@@ -173,4 +182,4 @@ function atlasRefusal(text, user) {
 }
 
 module.exports = { ADMIN_ONLY, MAJOR_GIFTS_ONLY, CHROME, CHROME_KEEPS, STRENGTH_KEYS, patternOf, ruleFor, refusalFor, shapeAnswers, strip,
-  hasMajorGifts, isAdmin, atlasRefusal, MAJOR_GIFTS_LINE, took, doorTook, alsoTook, lacks, registerWealth };
+  hasMajorGifts, isAdmin, atlasRefusal, MAJOR_GIFTS_LINE, took, needsMajorGifts, doorTook, alsoTook, lacks, registerWealth, wealthClosed };

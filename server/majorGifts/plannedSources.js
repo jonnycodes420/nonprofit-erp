@@ -3,11 +3,15 @@
 // the profile's Giving tab, Planned giving), and the figure opens exactly those people.
 "use strict";
 
+// FIX-253 (server/figures/majorGiftsRule.js): why these two don't need the Major gifts tick.
+const OPEN = "Planned gifts are on each person's profile, and the Donors list shows and filters \"Planned gift on file\", for everybody on staff.";
+
 module.exports = function plannedSources() {
   const PO = require("./plannedOnFile");
   return {
     // MONEY-5 item 3: Home's "N on file", the people plannedOnFile.js says hold a planned gift.
     "planned-on-file": {
+      majorGifts: OPEN,
       label: "Planned gifts on file",
       measure: () => "count",
       params: {},
@@ -15,6 +19,7 @@ module.exports = function plannedSources() {
       sql: orgId => PO.onFileRowsSql(orgId),
     },
     "planned-bequests": {
+      majorGifts: OPEN,
       label: "Told you you're in their will",
       measure: () => "count",
       params: {},
