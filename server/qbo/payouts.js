@@ -152,4 +152,4 @@ function groupsOf(pending, money) {
   return { groups, alone };
 }
 
-module.exports = { useStripe, refresh, load, assemble, refundLines, groupsOf };
+module.exports = { useStripe, refresh, stored, load, assemble, refundLines, groupsOf };

@@ -93,6 +93,8 @@ function booksLines(card, q) {
   if (q.noMatch) fix("The mapping was made for another Xero organization.", at.map);
   if (q.gapFunds && q.gapFunds.length) fix(xero ? `Choose a Xero account for ${list(q.gapFunds)}.`
     : `${plural(q.gapFunds.length, "fund")} ${q.gapFunds.length === 1 ? "isn't" : "aren't"} mapped (${list(q.gapFunds)}).`, at.map);
+  if (q.askBank) fix("Choose how card money reaches your bank.", "qbo-bank-choice");   // FIX-296 item 7
+  if (q.noFees) fix("The account the processing fees go to isn't chosen.", at.map);
   if (q.noDeposit) fix(xero ? "The bank account the money lands in isn't chosen." : "The account the money lands in isn't chosen.", at.map);
   // FIX-92 item 2 (fleet: "Nothing is waiting" over 13 gifts never sent, auto-sync off): gifts from before the day sending
   // starts wait for nobody, so they are counted by name, with the control that moves that day.
@@ -100,12 +102,16 @@ function booksLines(card, q) {
   const n = q.unsent || 0, both = q.pendingCount && n, day = W.sinceWords(q.since);
   if (n) fix(`Sending starts with gifts from ${day}. Change the day to send ${both ? "the older ones" : "these"}.`, at.map);
   const waiting = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}`,
-    definition: "Every gift dated on or after the start date that has not been sent to the books or skipped. Real money only." } : null;
-  const older = n ? { value: n, kind: "count", source: { ...q.figureSource, params: { since: q.unsentSince, before: q.since, measure: "count" } }, count: n, unit: `${both ? "older " : ""}${n === 1 ? "gift" : "gifts"}`, label: `${both ? "Older gifts not" : "Not"} sent to ${card.label}`,
+    definition: q.waitingMeans || "Every gift dated on or after the start date that has not been sent to the books or skipped. Real money only." } : null;
+  const older = n ? { value: n, kind: "count", source: { ...(q.olderSource || q.figureSource), params: { since: q.unsentSince, before: q.since, measure: "count" } }, count: n, unit: `${both ? "older " : ""}${n === 1 ? "gift" : "gifts"}`, label: `${both ? "Older gifts not" : "Not"} sent to ${card.label}`,
     definition: `Every gift dated before ${day}, the day sending starts, that has not been sent to the books or skipped. Real money only.` } : null;
   const parts = !waiting && !older ? [{ text: "Nothing is waiting." }] : [
     ...(waiting ? [{ text: `${plural(q.pendingCount, "gift")} (` }, { text: money(q.pendingCents), figure: waiting }, { text: `) waiting.${older ? " " : ""}` }] : []),
     ...(older ? [{ text: `${n.toLocaleString("en-US")} ${older.unit}`, figure: older }, { text: ` ${n === 1 ? "hasn't" : "haven't"} been sent.` }] : [])];
+  // FIX-296 item 6: what a person has to do something about, beside what goes by itself (server/qbo/standing.js).
+  const need = q.needs && q.needs.count ? q.needs : null;
+  if (need) parts.push({ text: ` ${plural(need.count, "gift")} (` }, { text: money(need.cents), figure: { value: need.cents / 100, kind: "money", source: need.source, count: need.count, label: "Needs you", definition: need.definition } }, { text: `) ${need.count === 1 ? "needs" : "need"} you.` });
+  if (q.needs && q.needs.othersWords) parts.push({ text: ` ${q.needs.othersWords}` });
   const head = parts.map(p => p.text).join("");
   return { head, parts, fixes, figure: waiting || older, sentence: [head, ...fixes.map(f => f.words)].join(" ") };
 }
@@ -170,7 +176,9 @@ function flowOfReal(card, facts = {}) {
     }
     return out("not_connected", card.sentence || STATES.not_connected.definition);
   }
-  if (card.status === "broken")
+  // FIX-296 item 6: a count an older build left on the QuickBooks row isn't a failed check. standing.js counts those now.
+  const oldCount = facts.books && facts.books.needs && /waiting in Pending with a problem to fix\.$/.test(String(card.sentence || ""));
+  if (card.status === "broken" && !oldCount)
     return out("needs_you", String(card.sentence || "The last check failed."), { step: check("Fix it") });
 
   // SQUARE-1: a source's history comes in when somebody has seen it and pressed Import, and a payment that
@@ -210,8 +218,9 @@ function flowOfReal(card, facts = {}) {
     // FIX-296 item 3: a day without QuickBooks. Before that the panel says it, and nothing is anybody's to fix.
     if (q.stopped && q.stopped.long) return out("needs_you", q.stopped.sentence, { figure, head: q.stopped.sentence, parts: q.stopped.parts, step: step("Try now", { section: "connections", focus }) });
     if (q.paused) return out("needs_you", sentence, { ...extra, step: step("Try again", { section: "connections", focus }) });
-    const blocked = (q.gapFunds && q.gapFunds.length) || q.noDeposit || q.noMatch;
-    if (blocked) return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step(xero ? "Choose the accounts" : "Map them", { section: "connections", focus }) });
+    const blocked = (q.gapFunds && q.gapFunds.length) || q.noDeposit || q.noMatch || q.askBank || q.noFees;
+    if (blocked) return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step(xero ? "Choose the accounts" : q.askBank && !(q.gapFunds && q.gapFunds.length) && !q.noDeposit ? "Choose" : "Map them", { section: "connections", focus }) });
+    if (q.needs && (q.needs.count || q.needs.others)) return out("needs_you", sentence, { ...extra, step: step("See what needs you", { section: "connections", focus }) });
     if (q.unsent && !q.pendingCount)
       return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step("Choose the day", { section: "connections", focus }) });
     if (!q.sentEver)

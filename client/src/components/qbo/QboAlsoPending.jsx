@@ -13,7 +13,7 @@ const row = { display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wra
 const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
 const note = { fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 2 };
 
-export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, onDone, onAnswer }) {
+export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, onDone, onAnswer, onNotThere }) {
   const refunds = p.refunds || [], sales = p.sales || { rows: [] }, voided = p.voided || [], open = p.open || [];
   const line = (x, what, definition) => (
     <div key={x.id} data-testid="qbo-also-row" data-id={x.id} data-cents={Math.round(x.amount * 100)} style={row}>
@@ -27,7 +27,7 @@ export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, 
         {x.link && <a href={x.link} target="_blank" rel="noopener noreferrer" style={{ color: T.ink, fontWeight: 700, fontSize: 12.5 }}>Open in QuickBooks</a>}
         {what === "voided" ? can && <button type="button" data-testid="qbo-void-done" disabled={busy} style={btn} onClick={() => onDone(x.id)}>Done in QuickBooks</button>
           : can && <>
-            {x.ask ? <CustomerAsk x={x} busy={busy} btn={btn} onAnswer={same => onAnswer(x, same)} /> : canSync && <button type="button" data-testid="qbo-sync-one" disabled={busy} style={btn} onClick={() => onSync(x.id)}>{x.tried ? "Retry" : "Sync"}</button>}
+            {x.ask ? <CustomerAsk x={x} busy={busy} btn={btn} onAnswer={same => onAnswer(x, same)} /> : x.cantTell ? <button type="button" data-testid="qbo-not-there" disabled={busy} style={btn} onClick={() => onNotThere(x)}>It isn't there</button> : canSync && <button type="button" data-testid="qbo-sync-one" disabled={busy} style={btn} onClick={() => onSync(x.id)}>{x.tried ? "Retry" : "Sync"}</button>}
             <button type="button" data-testid="qbo-skip" disabled={busy} style={btn} onClick={() => onSkip(x.id)}>Skip</button></>}
       </div>
     </div>);
@@ -39,7 +39,7 @@ export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, 
     {(sales.rows.length > 0 || sales.sentence) && <div data-testid="qbo-sales"><div style={h}>Sales at the register</div>
       {sales.sentence && <div style={{ ...note, marginTop: 4 }}>{sales.sentence}</div>}
       {sales.rows.map(x => line(x, "sale", "What was sold at the register in this sale, without any donation in it."))}
-      {sales.rows.length > 0 && sales.count > sales.rows.length && <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>Showing the first {sales.rows.length} of {sales.count}. Sync all sends every one.</div>}</div>}
+      {sales.rows.length > 0 && sales.count > sales.rows.length && <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>Showing {sales.rows.length} of {sales.count}. Sync all sends every one.</div>}</div>}
     {voided.length > 0 && <div data-testid="qbo-voided"><div style={h}>To void in QuickBooks</div>
       {voided.map(x => line(x, "voided", "What Steward sent for this before it was voided here."))}</div>}
   </>);

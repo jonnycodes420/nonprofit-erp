@@ -110,7 +110,7 @@ async function voids(orgId, realmId) {
        FROM bookkeeping_entries s
       WHERE s.org_id = ? AND s.vendor = '${VENDOR}' AND s.realm_id = ? AND s.kind = 'refund' AND s.status = 'synced' AND s.void_done_at IS NULL
         AND ${RF.TAKEN_BACK_SQL("s")}
-     ORDER BY 6 DESC LIMIT 100`, [orgId, realmId, orgId, realmId]);
+     ORDER BY 6 DESC`, [orgId, realmId, orgId, realmId]);
   return rows.map(r => ({ id: r.id, what: r.what, source: r.what === "gift" ? FIG.of("gift", r.id) : FIG.ofRefund(r.id.slice(7), true), name: r.name || "A donor", cents: whole(r.cents), amount: whole(r.cents) / 100, link: QS().txnLink(r.txn_type, r.qbo_id),
     sentence: r.txn_type === "Deposit" ? `${r.what === "gift" ? "Voided" : "This refund was taken back"} in Steward after it was sent. It went inside a deposit, so take its line off that deposit in QuickBooks too.`
       : r.what === "gift" ? "Voided in Steward after it was sent. Void it in QuickBooks too." : "This refund was taken back in Steward after it was sent. Void it in QuickBooks too." }));
