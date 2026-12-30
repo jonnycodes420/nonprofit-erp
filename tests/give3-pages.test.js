@@ -456,6 +456,7 @@ async function reset() {
         const r = await read(), name = look || "never chose a look";
         ok(`§13 ${name}: the video, the words, the question, the match and the days left are under the form`, r.look === (look || "evening") && r.video === 1 && r.under
           && ["The boathouse, end to end", "Forty oars arrived in May.", "Can I visit?", "Gifts are being doubled", "Fenn Family Fund is doubling every gift up to $5,000.", "of the match is left.", "weeks left."].every(w => r.text.includes(w)), r);
+        ok(`§13 ${name}: a screen reader hears the match as a heading, and which fund each Give is for`, await live.getByRole("heading", { name: "Gifts are being doubled" }).count() === 1 && await live.getByRole("link", { name: "Give to Lending boats" }).count() === 1);   // FIX-298
         ok(`§13 ${name}: the story is there once`, r.story === 1, r.story);
         ok(`§13 ${name}: a fund with no public name is nowhere, and the other's Give link names it`, !/Zzprivate|GL 4410/.test(r.whole) && r.text.includes("Lending boats") && r.give.join() === `/give/${SLUG}?fund=fund_give3_lend`, r.give);
       }
