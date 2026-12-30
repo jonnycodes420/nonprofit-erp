@@ -21,6 +21,7 @@ import { useState, Fragment } from "react";
 import LookForm from "./LookForm";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
 import { resolveAssetUrl } from "../../lib/assetUrl";
+import { PageRenderer, blockDraws } from "../../components/PortalWidgets";   // FIX-299
 import { readPicture, pictureSrc, focusOf } from "../../components/Picture";
 import { splitHeadline } from "../../../../shared/looks.js";
 import { contrastRatio } from "../../../../shared/pageTheme.js";
@@ -63,7 +64,22 @@ function Headline({ text, as = "h1", preview, onText, InlineText, field, testid 
   return <Tag data-layer="hero.headline">{a}{b ? <> <em>{b}</em></> : null}</Tag>;
 }
 
-export default function LookPage({ givingPage, org, look, spec, impacts, impactFor, headline, lede, submitting, submitErr, onSubmit, preview, InlineText, INLINE_CSS, pick }) {
+// FIX-299: the look draws the page's story under its headline, so a text block's paragraph that says the same words is not
+// drawn a second time (a campaign plan saves its story in both places). A block left with nothing but headings goes too;
+// `storyTwice` lets the editor say why. The stored words are never changed.
+const sameWords = s => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+function withoutStoryTwice(blocks, story) {
+  const said = new Set(String(story || "").split(/\n\s*\n/).map(sameWords).filter(Boolean));
+  if (!said.size) return blocks;
+  return blocks.map(w => {
+    if (w.type !== "richtext" || !Array.isArray(w.blocks)) return w;
+    const left = w.blocks.filter(b => !(b && b.type === "p" && said.has(sameWords(b.text))));
+    if (left.length === w.blocks.length) return w;
+    return left.some(b => b && b.type !== "h2") ? { ...w, blocks: left } : { ...w, blocks: [], storyTwice: true };
+  });
+}
+
+export default function LookPage({ givingPage, org, look, spec, impacts, impactFor, headline, lede, submitting, submitErr, onSubmit, preview, InlineText, INLINE_CSS, pick, blocks = [], blockCtx }) {
   const t = look.tokens;
   const words = look.words || {};
   const onText = preview && preview.onText;
@@ -261,7 +277,16 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   }
   const storyBand = !storyPaired && portrait ? <section className="lk-band"><div className="lk-in">{giveGrid(portrait, null)}</div></section> : null;
   const SECTION = { hero, ask, story: storyBand, tiles, quote, footer };
-  const body = order.map(id => <Fragment key={id}>{SECTION[id] || null}</Fragment>);
+  // FIX-299: the page's own blocks, right after the ask (and the photo beside it), on the look's cream.
+  const own = withoutStoryTwice(blocks, shows("hero.lede") ? lede : "");
+  const drawn = preview && preview.decorate ? own : own.filter(w => blockDraws(w, blockCtx));
+  const blockBand = drawn.length ? (
+    <section className="lk-blocks" data-testid="look-blocks" data-edit="blocks">
+      <div className="lk-in"><PageRenderer page={{ widgets: drawn }} ctx={blockCtx} decorate={preview ? preview.decorate : undefined} /></div>
+    </section>
+  ) : null;
+  const afterId = storyPaired ? "story" : "ask";
+  const body = order.map(id => <Fragment key={id}>{SECTION[id] || null}{id === afterId ? blockBand : null}</Fragment>);
 
   return (
     <div className={"lk lk-" + look.key} data-testid="giving-page" data-look={look.key} style={vars} onClickCapture={pick}>

@@ -652,12 +652,15 @@ async function openGiftThread(orgId, donorId, { giftId, giftDate, actorId, actor
     const [gd] = giftId ? await query("SELECT LEFT(date::text, 10) AS day FROM gifts WHERE id = ? AND org_id = ?", [giftId, orgId]) : [];
     const giftDay = (gd && gd.day) || (giftDate ? String(giftDate).slice(0, 10) : null);
     const step = nextStepSuggestion("gift", require("../../shared/numbers/thankDue").thankFrom(giftDay, today));
-    return await withTransaction(client => openThreadTx(client, {
+    const opened = await withTransaction(client => openThreadTx(client, {
       orgId, donorId, step: { type: step.type, label: step.label, due: step.due },
       openedOn: today, openingGiftId: giftId || null,
       ownerId: d.assigned_to || null, ownerName: d.assigned_to_name || null,
       actorId, actorName,
     }));
+    // FIX-285: a journey's step, or one she typed, holds the person's one open place: the gift's thank-you is its one task.
+    if (!opened && giftId) await require("../shared/outbox").dep("keepThankYou")(orgId, donorId, giftId, { id: actorId, name: actorName });
+    return opened;
   } catch (e) { console.error("[thread] gift thread:", e.message); return null; }
 }
 // SPLIT-2 end

@@ -53,6 +53,7 @@ const sys = "'system:test','test'";
 const PW = "loadtest1234";
 
 const MAIL = [];
+let said279 = "";
 const sink = http.createServer((req, res) => {
   let b = ""; req.on("data", d => { b += d; });
   req.on("end", () => { let j = {}; try { j = JSON.parse(b); } catch { /* not json */ } MAIL.push([].concat(j.to || []).join(",").toLowerCase());
@@ -541,7 +542,8 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
         ? { sentence: "Here are the people you asked about.", person_ids: lookFor, figure_refs: [], next_step: { kind: "draft", person_ids: lookFor, about: "a year-end gift" }, question: { ask: "", choices: [] } }
         : { filters: [{ field: "added", op: "after", value: "2000-01-01" }], purpose: "look", only_last_list: false, sort: "lifetime", direction: "desc", limit: 50 })
       : name === "atlas_read" ? { steps: [{ kind: "draft_email", who: said[1], target: "", amount_words: "", when_words: "", how: "", words: said[0] }] }
-      : name === "atlas_draft" ? { subject: "A note from the garden", body: `Dear ${said[1].split(" ")[0] || (user.match(/\b(Vera|Jude|Omar)\b/) || [])[0] || "friend"},\n\n${words11.replace(/^Dear friend, /, "")}\n\nWith gratitude,` } : {};
+      : name === "atlas_draft" && said279 ? { subject: "Thank you", body: said279 } : name === "atlas_draft" ? { subject: "A note from the garden", body: `Dear ${said[1].split(" ")[0] || (user.match(/\b(Vera|Jude|Omar)\b/) || [])[0] || "friend"},\n\n${words11.replace(/^Dear friend, /, "")}\n\nWith gratitude,` } : {};
+    if (!name && said279) { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: j.model, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ subject: "Thank you", body: said279 }) }] })); }
     const use = { type: "tool_use", id: "t", name: j.tools && j.tools.some(t => t.name === "reply") ? (!lookFor.length ? "hand_back" : input.sentence ? "reply" : "find_people") : name || "x", input };
     if (!j.stream) { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: j.model, stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 }, content: [use] })); }
     res.writeHead(200, { "Content-Type": "text/event-stream" }); const ev = (type, d) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
@@ -582,6 +584,10 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     && lookSaid.includes("Left off the drafts: Vera Stone (marked do not ask for money), Jude Birch (someone at their email address is marked do not ask for money)."), { lookTo, bodies: ((rq.proposal || {}).items || []).map(i => i.body), said: (lookSaid.match(/Left o[^"\\]*/g) || lookSaid.slice(-600)) });
   await q(`UPDATE orgs SET atlas_agent=NULL WHERE id=$1`, [ORG]); lookFor = [];
   await q(`UPDATE donors SET email=$2 WHERE id=$1`, [D("jude"), mail("jude")]);
+  // FIX-279: what each writer saves of the AI's words, through the real routes and jobs.
+  await require("./lib/fix279Checks").writers({ tok, ORG, run, today: ago(0), aiSays: w => { said279 = w; }, C: require("../server/boot/share").ctx,
+    atlas: async name => { const r = await atlas(`Draft a thank-you to ${name}`); return api("POST", `/atlas/${r.id}/save`, tok, { proposalId: r.pid }); } });
+  said279 = "";
   model.close();
 
   console.log("\n§12 the note about a gift they didn't finish");

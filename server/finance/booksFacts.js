@@ -41,11 +41,12 @@ async function qboFacts(query, orgId, org) {
   const unsent = await unsentOf(query, QS, orgId, { connected: !!c, map, since, autoSync: org.qbo_auto_sync === true, sentEver: ever.gifts > 0 });
   return {
     paused: require("./qboPause").pausedOf(c, org.timezone || undefined),   // HONEST-4 item 2
+    stopped: await require("../qbo/outage").stateOf(orgId, c, org),   // FIX-296 item 3
     autoSync: org.qbo_auto_sync === true, ...waiting(rows), unsent, unsentSince: ALL, since,
     gapFunds: gaps.ok ? [] : gaps.funds, noDeposit: !gaps.ok && gaps.depositAccount === false,
     sentEver: ever.gifts > 0, lastSentAt: ever.lastAt,
-    figureSource: { key: "qbo-pending", params: { since } }, connected: !!c,
-    signIn: await require("../qbo/morningCheck").needsSignIn(query, orgId, c),   // FIX-93 item 6
+    figureSource: require("../../shared/numbers/attach").qboPending(since), connected: !!c,
+    signIn: await require("../qbo/morningCheck").needsSignIn(query, orgId, c) || ((require("../qbo/outage").keptOf(c) || {}).why === "signin"),   // FIX-93 item 6; FIX-296: or the last send was turned away
   };
 }
 

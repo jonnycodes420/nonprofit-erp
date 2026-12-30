@@ -161,9 +161,10 @@ module.exports = async function once({ ok, api, q, tok, tokB, ORG, RUN, state, t
     const a = await press(); state.how.delete(p.e); const [m] = await q(`SELECT status FROM milestone_drafts WHERE id=$1`, [d]), l = (await lines(p)).length, b = await press();
     ok("§7 no answer: \"may have gone\", still waiting, no line; the next press is her choice and goes", a.status === 502 && /may have gone/.test(a.body.error) && !/^Send failed/.test(a.body.error) && m.status === "pending_review" && l === 0 && b.status === 200, [a.body, m, b.body]); }
   { const p = await person(), d = await draft(p, { minutes: 10 }); await yes(`draft:${d}`, p, { ago: 300, outcome: "sent" });
-    const r = await post(`/milestone-drafts/${d}/send`)(), [m] = await q(`SELECT status, EXTRACT(EPOCH FROM NOW()-sent_at)::int AS ago FROM milestone_drafts WHERE id=$1`, [d]), l = await lines(p);
+    await q(`UPDATE milestone_drafts SET body='You have given {{total_giving}} in all.' WHERE id=$1`, [d]);
+    const r = await post(`/milestone-drafts/${d}/send`)(), [m] = await q(`SELECT status, body, EXTRACT(EPOCH FROM NOW()-sent_at)::int AS ago FROM milestone_drafts WHERE id=$1`, [d]), l = await lines(p);
     ok("§7 it went, and Steward stopped before marking it: not sent again, marked sent, with one line in the sender's name", r.status === 409 && r.body.error === ALREADY && mail(p.e).length === 0
-      && m.status === "sent" && m.ago > 200 && l.length === 1 && l[0].logged_by_name === "Teodor Vane", [r.body, m, l]); }
+      && m.status === "sent" && m.ago > 200 && m.body === "You have given … in all." && l.length === 1 && l[0].logged_by_name === "Teodor Vane", [r.body, m, l]); }
   // A task's Send writes its words down as a draft, so the one it leaves behind is how the task knows that email went.
   for (const [what, key, press] of [["thank-you", "thanks", t => post(`/tasks/${t}/thank`, { mode: "send", subject: "Thank you", body: "Thank you so much." })],
     ["email", "email", t => post(`/tasks/${t}/email`, { subject: "Hello again", body: "I hope you are well." })]]) {

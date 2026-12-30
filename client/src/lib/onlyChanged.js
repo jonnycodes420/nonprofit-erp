@@ -22,22 +22,24 @@ export const goalChanged = (was, now) => { const c = onlyChanged(was, now); if (
 
 const part = v => !!v && typeof v === "object" && !Array.isArray(v);
 // The page editor's settings, `was` being the server's last answer. The form and the design are sent choice by choice (the
-// server merges both); a photo goes with its own words; a form she set is marked as set.
+// server merges both); a photo goes with its own words; a form she set is marked as set, and no longer once that is undone.
 export function settingsToSend(was, now) {
   const out = onlyChanged(was, now);
   for (const k of ["form", "design"]) if (k in out && part((was || {})[k]) && part(now[k])) out[k] = onlyChanged(was[k], now[k]);
+  // What the server has and her screen no longer does, Undo took away: null is Steward's own choice, and a form nobody set.
+  if (out.design && part((was || {}).design)) for (const k of Object.keys(was.design)) if (was.design[k] != null && now.design[k] === undefined) out.design[k] = null;
   if ("imageUrl" in out && now.imageMeta) out.imageMeta = now.imageMeta;
-  if (out.form && now.formSet === true) out.formSet = true;
+  if (now.formSet === true ? out.form : (was || {}).formSet === true) out.formSet = now.formSet === true;
   return out;
 }
 
-// The server's answer to a save, laid into the settings on her screen whatever she left as the
-// server last had it (`was`) becomes what the server has now, and whatever she has changed since stays hers.
-export function catchUp(mine, was, answer) {
+// The server's answer to a save, laid into the settings on her screen. What she left as that save had it (`sent`)
+// becomes what the server has now, and whatever she has changed since stays hers: also a change back to how it was.
+export function catchUp(mine, sent, answer) {
   if (!mine || !answer) return mine;
   const out = { ...mine };
   for (const k of Object.keys(answer)) {
-    const w = (was || {})[k];
+    const w = (sent || {})[k];
     if ((k === "form" || k === "design") && part(answer[k]) && part(w) && part(mine[k])) out[k] = catchUp(mine[k], w, answer[k]);
     else if (same(mine[k], w)) out[k] = answer[k];
   }

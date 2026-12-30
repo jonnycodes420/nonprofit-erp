@@ -1283,10 +1283,10 @@ ${person ? L.refButtonHtml(person, base) : ""}`;
       if (!tpl) return null;
       const draftId = newId("md");
       await run(
-        `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,workflow_run_id,created_by,created_by_name)
-         VALUES (?,?,?,?,?,?,'pending_review',?,?,?,?)`,
+        `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,workflow_run_id,words_rule,created_by,created_by_name)
+         VALUES (?,?,?,?,?,?,'pending_review',?,?,?,?,?)`,
         [draftId, org.id, donor.id, `workflow:${recipeKey}:${action.template}`, tpl[0], tpl[1],
-         `workflow:${recipeKey}`, ctx.runId || null, wfActor.id, wfActor.name]);
+         `workflow:${recipeKey}`, ctx.runId || null, require("../../shared/numbers/draftRender").WORDS_RULE, wfActor.id, wfActor.name]);
       return { type: "draft_email", template: action.template, draftId, sent: false };
     }
     default:

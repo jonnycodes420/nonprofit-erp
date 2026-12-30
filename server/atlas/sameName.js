@@ -16,24 +16,41 @@
 // the same name and the same email are one person to every answer, whatever was dismissed: a dismissal takes a pair
 // out of the queue, it does not make one record two people. `identical` reads them from the rows (query, orgId).
 // Each group is said as "possible duplicate, merge?", pointing at Data Health, where a person decides.
+//
+// FIX-294: Mr. and Mrs. Sam Reed at one email, or a Sr. and a Jr., are two people here as they are in Data health, by the same
+// reading of how their names were written (server/dataHealth/writtenApart.js). They are never one group, whatever joins them.
 "use strict";
+const { writtenApart, recordsAmong } = require("../dataHealth/writtenApart");
 const tidyName = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 const tidyEmail = s => String(s || "").trim().toLowerCase();
 
+// FIX-294: records of one name and one email, as the people they are. Usually one group. A record is with another only when nothing
+// in how the two were written is in doubt, and, where two of them are two people, only when both are surely the same one of the two.
+function oneEach(rows, says) {
+  const against = r => rows.filter(x => x !== r && says(r, x) === "two").map(x => x.id).join(), two = rows.some(against);
+  const groups = [];
+  for (const r of rows) {
+    const g = groups.find(x => x.every(y => says(y, r) === null && (!two || (against(r) && against(y) === against(r)))));
+    if (g) g.push(r); else groups.push([r]);
+  }
+  return groups.map(g => g.map(r => r.id));
+}
 // The records among `ids` with one name and one email: [[id, id, …], …], each group in `ids`' order.
 async function identical(ids, { query, orgId }) {
   if (!query || !orgId || ids.length < 2) return [];
-  const rows = await query(`SELECT id, name, email FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND deleted_at IS NULL`, [orgId, ids]);
+  return identicalOf(ids, await recordsAmong(query, orgId, ids), await writtenApart(query, orgId));
+}
+function identicalOf(ids, rows, says) {
   const by = new Map();
   for (const r of rows) {
     const e = tidyEmail(r.email), n = tidyName(r.name);
     if (!e || !n) continue;
     const k = `${n}|${e}`;
     if (!by.has(k)) by.set(k, []);
-    by.get(k).push(r.id);
+    by.get(k).push(r);
   }
-  const at = new Map(ids.map((id, i) => [id, i]));
-  return [...by.values()].filter(g => g.length > 1).map(g => g.sort((a, b) => at.get(a) - at.get(b)));
+  const at = new Map(ids.map((id, i) => [id, i])), many = [...by.values()].filter(g => g.length > 1);
+  return many.flatMap(g => oneEach(g, says)).filter(g => g.length > 1).map(g => g.sort((a, b) => at.get(a) - at.get(b)));
 }
 
 // ATLAS-26: Data Health's own pairs, read in-process. routes/dataHealth.js hands its reader over when it mounts, so a list
@@ -49,16 +66,19 @@ async function groupsAmong(ids, get, db = {}) {
     : r && r.status < 300 && r.body && Array.isArray(r.body.pairs) ? r.body.pairs : null;
   if (!listed) return null;
   // ATLAS-24 item 3: one name and one email are one person, listed by Data Health or not.
-  const same = await identical(ids, db).catch(() => []);
-  const pairs = [...listed, ...same.flatMap(g => g.slice(1).map(b => ({ a: g[0], b })))];
-  const want = new Set(ids), up = new Map(ids.map(id => [id, id]));
+  const [records, says] = db.query && db.orgId && ids.length > 1 ? await Promise.all([recordsAmong(db.query, db.orgId, ids), writtenApart(db.query, db.orgId)]).catch(() => [[], null]) : [[], null];
+  const same = says ? identicalOf(ids, records, says) : [];
+  const want = new Set(ids), pairs = [...listed, ...same.flatMap(g => g.slice(1).map(b => ({ a: g[0], b })))].filter(p => want.has(p.a) && want.has(p.b));
+  // FIX-294: a plain "Rex Vane" may be on the list with both Mr. and Mrs. Rex Vane; a chain through it never joins the two
+  const byId = new Map(records.map(r => [r.id, r])), has = new Map(ids.map(id => [id, [id]]));
+  const two = (a, b) => byId.has(a) && byId.has(b) && says(byId.get(a), byId.get(b)) === "two";
+  const up = new Map(ids.map(id => [id, id]));
   const root = x => { while (up.get(x) !== x) { up.set(x, up.get(up.get(x))); x = up.get(x); } return x; };
   for (const p of pairs) {
-    if (!want.has(p.a) || !want.has(p.b)) continue;
     const a = root(p.a), b = root(p.b);
-    if (a === b) continue;
+    if (a === b || has.get(a).some(x => has.get(b).some(y => two(x, y)))) continue;
     const [keep, drop] = ids.indexOf(a) < ids.indexOf(b) ? [a, b] : [b, a];   // the group is named by its first row
-    up.set(drop, keep);
+    up.set(drop, keep); has.get(keep).push(...has.get(drop));
   }
   const out = new Map();
   for (const id of ids) {

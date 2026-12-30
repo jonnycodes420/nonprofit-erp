@@ -210,7 +210,7 @@ const resend = new Proxy(_rawResend, {
           const orgId = opts && opts._stewardOrgId;
           const category = mailPolicy.categoryOf(opts && opts._stewardKind);
           if (orgId || category === mailPolicy.CATEGORY.ONBOARDING) {
-            const gate = await orgMaySendEmail(orgId, category, opts && opts._stewardKind);
+            const gate = await orgMaySendEmail(orgId, category, opts && opts._stewardKind, mailPolicy.recipientsOf(opts));
             if (!gate.send) {
               const why = "org_mail_off: " + gate.reason;
               console.warn(`[mail-gate] REFUSED at the client: org ${orgId} (${gate.reason}), kind=${opts._stewardKind || "?"}`);

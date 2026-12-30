@@ -305,7 +305,7 @@ const ORG_MAIL_GATE_TTL_MS = 5000;
 // MAIL-1: the answer is now mailPolicy.js's, per family of mail. Every caller
 // that passes no category is asking about staff or donor mail, which is what
 // each of them sends; the client proxy passes the family of the kind it holds.
-async function orgMaySendEmail(orgId, category = mailPolicy.CATEGORY.DONOR, kind = null) {
+async function orgMaySendEmail(orgId, category = mailPolicy.CATEGORY.DONOR, kind = null, to = undefined) {
   if (category === mailPolicy.CATEGORY.ONBOARDING || category === mailPolicy.CATEGORY.JONATHAN) {
     return mailPolicy.orgMailDecision(null, category);
   }
@@ -327,7 +327,7 @@ async function orgMaySendEmail(orgId, category = mailPolicy.CATEGORY.DONOR, kind
       return { send: false, reason: "org_gate_unreadable" };
     }
   }
-  return mailPolicy.orgMailDecision(org, category, kind);
+  return mailPolicy.orgMailDecision(org, category, kind, to);
 }
 
 // ── FIX-7 Part 6.2 · WHAT WOULD HAVE BEEN SENT, AND TO WHOM ───────────────
