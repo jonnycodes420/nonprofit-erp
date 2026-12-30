@@ -48,12 +48,10 @@ const TXN_TYPE = "BankTransaction";
 const GENERIC_CONTACT = "Donations via Steward";
 const LIVE_TENANT_SQL = `(SELECT COALESCE(bc.realm_id, '') FROM bookkeeping_connections bc
      WHERE bc.org_id = g.org_id AND bc.vendor = '${VENDOR}' AND bc.status <> 'disconnected' LIMIT 1)`;
-// FIX-317: row `s` may be in Xero and nobody knows: its answer was lost, or its server stopped before writing it down. The last
-// two are rows an older build left: the reason a gift couldn't go was written over a lost answer (it kept the key of the try),
-// or a changed gift went with the old key, and Xero refused the key and not the gift.
-const OPEN_SQL = s => `(${s}.status = 'sending' OR (${s}.status = 'failed' AND (COALESCE(${s}.error_code, '') = 'outcome_unknown'
-     OR (${s}.request_id IS NOT NULL AND ${s}.error_code IN ('unmapped', 'no_bank_account', 'no_fee_account', 'other_tenant'))
-     OR ${s}.error ILIKE '%idempotency%')))`;
+// FIX-317: row `s` may be in Xero and nobody knows: its answer was lost, or its server stopped before writing it down. A failed
+// row that still has its key is one an older build left: that build wrote a later refusal, or a code of its own, over a lost
+// answer and kept the key either way. This one clears the key on every plain refusal, so only a lost answer keeps it.
+const OPEN_SQL = s => `(${s}.status = 'sending' OR (${s}.status = 'failed' AND (COALESCE(${s}.error_code, '') = 'outcome_unknown' OR ${s}.request_id IS NOT NULL)))`;
 const OTHER_AMOUNT = "amount_differs";   // a sent row whose entry in Xero holds another amount than the gift had when it was found
 const NON_CASH_SQL = [...NON_CASH_TYPES].map(t => `'${String(t).replace(/'/g, "''")}'`).join(",");
 
@@ -277,6 +275,16 @@ async function lookFor(ctx, giftId) {
   if (!hits.length) return { state: list.some(t => String(t.Reference || "").trim().toLowerCase() !== ref.toLowerCase()) ? "cant" : "none", res };
   return hits[0].BankTransactionID ? { state: "one", txn: hits[0] } : { state: "cant", res };
 }
+// The same look, for a run. No answer, too many calls or a refused sign-in is the same for every gift, so the run stops looking.
+// Any other failure may be this gift's alone: it is set aside, and the run stops looking only if the next gift's look fails too.
+async function look(ctx, giftId) {
+  if (ctx.cantLook) return ctx.cantLook;
+  const seen = await lookFor(ctx, giftId), res = seen.res;
+  const failed = seen.state === "cant" && res && !res.ok;
+  if (failed && (ctx.lastLookFailed || ["network", "auth"].includes(res.kind) || [401, 403, 429].includes(res.status))) ctx.cantLook = seen;
+  ctx.lastLookFailed = failed;
+  return seen;
+}
 // What an entry holds, before the fee, as Steward counts a gift: the lines above zero. With no lines, its total and the fee.
 function heldCents(txn, feeCents) {
   const lines = Array.isArray(txn.LineItems) ? txn.LineItems : [];
@@ -378,7 +386,7 @@ async function syncOne(ctx, g) {
   const txn = buildBankTransaction(g, landing, ctx.map, { donorNames: ctx.donorNames });
   const key = idempotencyKey(ctx.orgId, ctx.tenantId, g.id, txn);
   if (claimed.open) {
-    const seen = ctx.cantLook || await lookFor(ctx, g.id);
+    const seen = await look(ctx, g.id);
     if (seen.state === "one") {
       const cents = heldCents(seen.txn, g.fee_cents), now = whole(g.cents), differs = cents !== now, id = seen.txn.BankTransactionID;
       await markSent(ctx, g.id, id, { cents, at: claimed.triedAt, differs });
@@ -386,8 +394,6 @@ async function syncOne(ctx, g) {
                sentence: differs ? holdsOther(cents, now) : "It had reached Xero already, so it was not sent again." };
     }
     if (seen.state !== "none") {
-      // Busy, down or signed out is the same for every gift, so the rest of this run doesn't ask again.
-      if (seen.state === "cant" && !(seen.res && seen.res.ok)) ctx.cantLook = seen;
       const signIn = seen.state === "cant" && seen.res && (seen.res.kind === "auth" || seen.res.status === 401 || seen.res.status === 403);
       const sentence = seen.state === "many" ? TOO_MANY
         : signIn ? `Steward cannot tell whether this gift reached Xero, and nothing was sent. ${plainError(seen.res)}` : CANT_LOOK;
@@ -430,8 +436,8 @@ async function otherAmountsSentence(orgId) {
 async function recheckAmounts(ctx) {
   for (const r of (await otherAmounts(ctx.orgId)).slice(0, RECHECK_LIMIT)) {
     if (ctx.cantLook) return;
-    const seen = await lookFor(ctx, r.id);
-    if (seen.state === "cant" && !(seen.res && seen.res.ok)) { ctx.cantLook = seen; return; }
+    const seen = await look(ctx, r.id);
+    if (seen.state === "cant") continue;   // not read, so nothing about it changes
     // Gone from Xero: whoever deleted it there has dealt with it, as with any gift already sent. What went stays as it was counted.
     const held = seen.state === "one" ? heldCents(seen.txn, r.fee_cents) : r.held;
     await run(`UPDATE gift_bookkeeping_syncs SET amount_cents=?, error_code=?, updated_at=NOW()

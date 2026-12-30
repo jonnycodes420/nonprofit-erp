@@ -24,8 +24,8 @@
 // Proven able to fail (2026-10-11): with the mapping-gap refusal removed, the
 // claim bypassed and Pending's sent-gift filter removed, §X1, §X3 and §X4 went
 // red (three BankTransactions PUT for one gift); restored, 22 of 22.
-// §X6 (2026-12-30): on main ef4f8ffe 23 of its 28 checks go red. Planted in the fix:
-// the look skipped (`claimed.open` never true) 19 of the 28 go red.
+// §X6 (2026-12-30): on main ef4f8ffe 34 of its 40 checks go red. Planted in the fix:
+// the look skipped (`claimed.open` never true) 30 of the 40 go red.
 
 const http = require("http");
 const bcrypt = require("bcryptjs");
@@ -39,7 +39,8 @@ const PORT = Number(process.env.XERO_MOCK_PORT || 5633);
 const store = { requests: [], txns: [] };
 // How the stand-in behaves next. `lose`: "502" saves the entry and answers 502, "cut" saves it and the answer is cut off, "never"
 // saves nothing and answers 502. `deaf`: a search gets this status. `later`: its own clock, moved on. `blind`: it ignores the search.
-const mood = { lose: null, deaf: 0, later: 0, blind: false };
+// `bad`: searches for these gifts always get a 500.
+const mood = { lose: null, deaf: 0, later: 0, blind: false, bad: [] };
 const keys = new Map(), KEY_MS = 6 * 60000;
 function put(raw, key, res) {
   const at = testNow() + mood.later, old = keys.get(key);
@@ -60,6 +61,7 @@ function put(raw, key, res) {
 function search(url, res) {
   if (mood.deaf) { res.statusCode = mood.deaf; return res.end("{}"); }
   const m = /Reference=="([^"]*)"/.exec(url.searchParams.get("where") || "");
+  if (m && mood.bad.includes(m[1])) { res.statusCode = 500; return res.end("{}"); }
   res.end(JSON.stringify({ BankTransactions: store.txns.filter(t => mood.blind || !m || t.Reference === m[1]) }));
 }
 function startStub() {
@@ -105,9 +107,11 @@ async function lostAnswers(tok) {
   const MANY = "Xero has more than one entry for this gift. Open them there, delete the extra, then press Sync. Nothing was sent.";
   let n = 0;
   // Each case has its own $100 gift with a $3.20 fee, and is over before the next: the last one is taken off the list.
-  const gift = async () => {
-    await q(`DELETE FROM gift_bookkeeping_syncs WHERE org_id=$1`, [ORG]); await q(`DELETE FROM gifts WHERE org_id=$1`, [ORG]);
-    Object.assign(mood, { lose: null, deaf: 0, later: 0, blind: false }); keys.clear();
+  const gift = async ({ beside = false } = {}) => {
+    if (!beside) {
+      await q(`DELETE FROM gift_bookkeeping_syncs WHERE org_id=$1`, [ORG]); await q(`DELETE FROM gifts WHERE org_id=$1`, [ORG]);
+      Object.assign(mood, { lose: null, deaf: 0, later: 0, blind: false, bad: [] }); keys.clear();
+    }
     const id = `g_c2x_lost_${++n}`;
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,payment_method,processor_fee_amount) VALUES ($1,$2,'d_c2x_ruth',100,'2026-10-07','online','fnd_c2x_gen','card',3.20)`, [id, ORG]);
     return id;
@@ -188,7 +192,35 @@ async function lostAnswers(tok) {
   await api("PUT", "/xero/mapping", tok, map); r = await sync();
   ok("§X6 a fund unmapped in between doesn't hide the lost answer: one entry", inXero(id).length === 1 && r.found === 1, { r, $: dollarsIn(id) });
 
+  // Rows as main left them. It took a 200 cut off (200), a 200 with no entry (400) and a 408 for refusals, and after a lost answer
+  // the next try's 429, 401, 403, 400 or refused sign-in was written over it. It kept the key of the try each time.
+  for (const code of ["200", "400", "408", "429", "401", "403", "auth"]) {
+    id = await gift(); mood.lose = "502"; await sync();
+    await q(`UPDATE gift_bookkeeping_syncs SET error_code=$2, error='Xero would not take it.' WHERE org_id=$1 AND request_id IS NOT NULL`, [ORG, code]);
+    await later(7); before = puts(); r = await sync();
+    ok(`§X6 a lost answer an older build filed as ${code}: one entry, found`, (await row(id)).error_code == null && inXero(id).length === 1 && r.found === 1 && puts() === before, { r, $: dollarsIn(id) });
+  }
+
+  // One gift whose search always fails is set aside; the others are still found. Two in a row, and the run stops asking.
+  const looks = () => store.requests.filter(x => x.method === "GET").length;
+  const ids = [await gift(), await gift({ beside: true }), await gift({ beside: true })]; mood.bad = [ids[0]];
+  for (const x of ids) { mood.lose = "502"; await api("POST", "/xero/sync", tok, { giftIds: [x] }); }
+  await later(7); before = puts(); r = await sync();
+  ok("§X6 a gift Xero can't search for doesn't hold the others: they are found, it waits", r.found === 2 && said(r, ids[0]) === CANT && ids.every(x => inXero(x).length === 1) && puts() === before, r);
+  mood.bad = ids; await q(`UPDATE gift_bookkeeping_syncs SET status='failed', error_code='outcome_unknown', qbo_id=NULL WHERE org_id=$1`, [ORG]); await later(7);
+  let asked = looks(); r = await sync();
+  ok("§X6 …two of them in a row, and the run stops asking", looks() === asked + 2 && ids.every(x => said(r, x) === CANT) && puts() === before, { r, asked: looks() - asked });
+  mood.bad = []; mood.deaf = 429; asked = looks(); r = await sync();
+  ok("§X6 …and too many calls stops it at once", looks() === asked + 1 && r.found === 0 && puts() === before, { r, asked: looks() - asked });
+  mood.deaf = 0; await sync(); await q(`UPDATE gifts SET amount=150 WHERE org_id=$1`, [ORG]);
+  await q(`UPDATE gift_bookkeeping_syncs SET error_code='amount_differs' WHERE org_id=$1`, [ORG]);
+  for (const x of ids) inXero(x)[0].LineItems[0].UnitAmount = 150;
+  mood.bad = [ids[0]]; await sync(); p = await panel();
+  ok("§X6 …nor does it hold the amounts of the others", p.sent?.cents === 40000 && /^Ruth Okafor's gift/.test(p.lastError || "") && !/more gift/.test(p.lastError), { e: p.lastError, sent: p.sent });
+
   // Controls: what isn't in Xero still goes, once.
+  id = await gift(); mood.lose = "never"; await sync(); await q(`UPDATE gift_bookkeeping_syncs SET error_code='400' WHERE org_id=$1`, [ORG]); await later(7); r = await sync();
+  ok("§X6 an older build's plain refusal: sent once", inXero(id).length === 1 && r.synced === 1, r);
   id = await gift(); mood.lose = "never"; await sync(); await later(7); r = await sync(); await sync();
   ok("§X6 it never arrived: sent once, and said as sent", inXero(id).length === 1 && r.synced === 1 && /^1 sent to Xero/.test(r.sentence || ""), r);
   id = await gift(); mood.lose = "502"; await sync(); inXero(id)[0].Status = "DELETED"; await later(7); r = await sync();
