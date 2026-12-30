@@ -20,6 +20,8 @@
 //
 // Pure: no DB, no network, no clock (every "now" is a parameter).
 
+import UNFILLED from "./numbers/unfilled.js";   // FIX-277: the one reader of a field nobody filled
+
 // ── TRIGGERS: A CLOSED SET ─────────────────────────────────────────────────
 // No "anyone in a segment" trigger. That is a campaign, and Communications
 // already does it — a second way to mail a whole segment is a second place for
@@ -183,6 +185,7 @@ export function validateSequence(seq) {
     if (!String(s.body || "").trim()) problems.push("Every step needs words. Steward will not write them.");
     const unknown = tokensIn(s.subject + " " + s.body)
       .filter(t => !MERGE_FIELDS.some(f => f.key === t) && !(seq.customFieldKeys || []).includes(t));
+    for (const raw of new Set([s.subject, s.body].flatMap(w => UNFILLED.unfilledAfter(w)))) problems.push(`“${raw}” would reach people as it is written. Choose the field from the list instead.`);
     for (const u of unknown) problems.push(`“{{${u}}}” is not a field. It would reach somebody blank.`);
   }
   // Every track needs at least one step, or a person lands on a track that

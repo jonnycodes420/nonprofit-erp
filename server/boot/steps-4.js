@@ -1128,7 +1128,7 @@ require("../../routes/jobs").mount({
   syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth,
   // PUSH-1: the tick keeps each connection's instant-update channels alive.
   mailboxAccessToken,
-  RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate, campaignAudience, campaignPeople,
+  RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate, campaignAudience, campaignPeople, openAdminTask,
   checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, orgTime,
   processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones,
   // HONEST-1: the quiet-feed sweep's six-hour tick (it read "is not a function" without this).
