@@ -7,7 +7,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { tabUser } from "../../lib/tabSelf";   // FIX-286
 import { createPortal } from "react-dom";
-import { Gift, CreditCard, FileDown, Undo2, Mic, CircleAlert } from "lucide-react";
+import { Gift, CreditCard, FileDown, Undo2, Mic, CircleAlert, Mail } from "lucide-react";
 import { T } from "../shared";
 import { TAP, letGoPath, DISMISS_SAYS } from "../AtlasNote";
 import { openTellSteward } from "../TellStewardOpen";
@@ -16,7 +16,7 @@ import { retryImport } from "../../lib/lazyRetry";
 
 const RowsPanel = lazy(() => retryImport(() => import("../MetricBreakdownPanel")));   // the gifts past the 40 it lists
 const ICON = { gift: Gift, refund: Undo2, card_failed: CreditCard, import: FileDown, import_undone: Undo2 };
-const glyphOf = it => ICON[it.kind === "more" || it.kind === "job" ? it.of : /^bell:/.test(it.id) ? it.kind : ""] || Mic;
+const glyphOf = it => it.kind === "campaign" ? Mail : ICON[it.kind === "more" || it.kind === "job" ? it.of : /^bell:/.test(it.id) ? it.kind : ""] || Mic;
 const PAD = 18;
 const isPhone = () => window.innerWidth < 1100;   // the width where the bottom tab bar takes over the rail
 
@@ -28,7 +28,8 @@ const btn = (primary, tall) => ({ background: primary ? T.greenDk : T.white, col
 
 function Line({ it, lit, busy, act, open, onGift, tall, stayed }) {
   const go = open(it), letGo = letGoPath(it), record = it.waits && TAP[it.kind];
-  const buttons = (it.waits && it.opens) || record || letGo || it.undoable || (it.undoAll && it.requestId);
+  const review = it.waits && it.kind === "campaign" && go;   // FIX-134
+  const buttons = review || (it.waits && it.opens) || record || letGo || it.undoable || (it.undoAll && it.requestId);
   const words = <>
     <Glyph of={glyphOf(it)} lit={lit} />
     <span style={{ flex: 1, minWidth: 0 }}>
@@ -44,6 +45,7 @@ function Line({ it, lit, busy, act, open, onGift, tall, stayed }) {
     <div data-testid="atlas-bell-item" data-kind={it.kind} data-waits={it.waits ? "1" : "0"} data-new={lit ? "1" : "0"} style={{ background: lit ? T.wash : T.white, borderTop: "1px solid " + T.hair }}>
       {go ? <button type="button" className="bell-line" data-testid="atlas-bell-open" onClick={go} style={{ ...row, background: "none", border: "none", cursor: "pointer" }}>{words}</button> : <div style={row}>{words}</div>}
       {buttons && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: `0 ${PAD}px 12px ${PAD + 44}px` }}>
+        {review && <button type="button" data-testid="atlas-bell-review" disabled={busy} onClick={go} style={btn(true, tall)}>Review</button>}
         {it.waits && it.opens && <button type="button" data-testid="atlas-note-answer" disabled={busy} onClick={go} style={btn(true, tall)}>Answer</button>}
         {record && <button type="button" data-testid="atlas-note-tap" disabled={busy} onClick={() => (it.kind === "gift" || it.kind === "pledge" ? onGift(it) : act(`/atlas/actions/${it.id}/yes`, { cardToken: it.token }))} style={btn(true, tall)}>{record}</button>}
         {it.undoable && <button type="button" data-testid="atlas-note-undo" disabled={busy} onClick={() => act(`/atlas/actions/${it.id}/undo`, null, it.id)} style={btn(false, tall)}>Undo</button>}
