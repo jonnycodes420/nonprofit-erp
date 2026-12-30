@@ -6,7 +6,7 @@
 const W = require("./words");
 
 function render({ sheet, sig, tz }) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 48, size: "LETTER", compress: false, info: { Title: `Verification sheet, ${sheet.orgName}`, Author: "Steward", CreationDate: new Date(sig.signed_at) } });
   return new Promise((resolve, reject) => {
     const chunks = []; doc.on("data", c => chunks.push(c)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject);

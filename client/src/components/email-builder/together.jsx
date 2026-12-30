@@ -10,6 +10,7 @@
 //   StylesTab      the org's house style for every email (an admin changes it).
 // The server side is server/mail/emailTogether.js; nothing here sends.
 import { useState, useEffect, useRef, useCallback } from "react";
+import { tabUser } from "../../lib/tabSelf";   // FIX-286
 import { apiFetch } from "../../api";
 import { saveFile } from "../../lib/saveFile";   // HOUSE-2: it always says what happened
 import { T } from "../shared";
@@ -18,7 +19,6 @@ import { stripKeys } from "./useEmailBuilder";
 import { paneBtn, paneInput, paneNote } from "./controls";
 
 const BEAT_MS = 3000;
-const stored = k => { try { return JSON.parse(localStorage.getItem(k) || "null") || {}; } catch { return {}; } };
 const say0 = e => (e && (e.sentence || e.message)) || "That didn't work. Try again.";
 // Brass is light: its face reads in ink; the emeralds in white.
 const faceInk = c => (/^#(C9A84C|A88A3A|6FB592)$/i.test(c) ? T.onBrass : T.onFill);
@@ -105,7 +105,7 @@ export function CommentsPanel({ templateId, blocks, selectedId, onSelect, labelO
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => apiFetch(`/email-templates/${templateId}/comments`).then(setData).catch(() => setData({ comments: [], people: [] })), [templateId]);
   useEffect(() => { load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [load, refreshKey]);
-  const meId = stored("npe_user").id;
+  const meId = tabUser().id;
   const comments = (data && data.comments) || [];
   const people = ((data && data.people) || []).filter(p => p.id !== meId);
   const roots = comments.filter(c => !c.parentId && (showResolved || !c.resolved));
@@ -282,7 +282,7 @@ export function StylesTab({ onChanged, say }) {
   const [d, setD] = useState(null);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
-  const admin = stored("npe_user").role === "admin";
+  const admin = tabUser().role === "admin";
   useEffect(() => { apiFetch("/email-style").then(r => { setD(r); setDraft(r.style); }).catch(() => setD({ error: true })); }, []);
   if (!d) return <div style={{ padding: 14, ...paneNote }}>Loading…</div>;
   if (d.error) return <div style={{ padding: 14, ...paneNote }}>The house style could not be read.</div>;

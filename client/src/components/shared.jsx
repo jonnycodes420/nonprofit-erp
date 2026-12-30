@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, Component, createContext, useContext } from "react";
+import { tabOrg } from "../lib/tabSelf";   // FIX-286
 import { daysToDue } from "../lib/taskDue";
 import { createPortal } from "react-dom";
 import { T, alpha } from "../theme/tokens";
@@ -1115,7 +1116,7 @@ export function DriftBadge({drift,style}) {
 // prefers-reduced-motion). Fires ONCE per org per `moment` key: the
 // localStorage flag is set the first time it renders, so it never re-greets.
 export function GoldMoment({moment,title,line,onDismiss}) {
-  const orgId = (()=>{try{return JSON.parse(localStorage.getItem("npe_org")||"{}").id||"org";}catch{return "org";}})();
+  const orgId = tabOrg().id||"org";
   const key = `steward_gold_${moment}_${orgId}`;
   const [show,setShow] = useState(()=>{ try{return !localStorage.getItem(key);}catch{return false;} });
   useEffect(()=>{ if(show){ try{localStorage.setItem(key,new Date().toISOString());}catch{} } },[]);
@@ -1139,7 +1140,7 @@ export function GoldMoment({moment,title,line,onDismiss}) {
 // not a tour; one card that stops rendering once there's data (callers gate
 // it) or once dismissed when a `dismissKey` is given.
 export function StartHere({line,actionLabel,onAction,dismissKey}) {
-  const orgId = (()=>{try{return JSON.parse(localStorage.getItem("npe_org")||"{}").id||"org";}catch{return "org";}})();
+  const orgId = tabOrg().id||"org";
   const key = dismissKey ? `steward_seen_${dismissKey}_${orgId}` : null;
   const [show,setShow] = useState(()=>{ if(!key) return true; try{return !localStorage.getItem(key);}catch{return true;} });
   if(!show) return null;

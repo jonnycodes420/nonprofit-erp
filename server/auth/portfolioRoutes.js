@@ -69,6 +69,7 @@ const DECLARATIONS = [
   // Creating a person makes them the creator's own (server/donors/routes.js).
   D("POST", /^\/donors$|^\/gifts\/new-person$/, "scoped"),
   D("POST", "/tasks", "scoped"),
+  D("POST", "/tasks/owner-sees", "scoped"),   // FIX-253: answers nothing to somebody limited themselves
   // EDIT-2: one touch to many people. The handler narrows the ids to visibleSql; an Undo by a
   // portfolio user is of a batch they logged (server/donors/touchBatch.js), else 404.
   D("POST", /^\/touch-batches(\/preview|\/:id\/undo)?$/, "scoped", { params: { id: null } }),

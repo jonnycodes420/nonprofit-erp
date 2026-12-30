@@ -809,7 +809,8 @@ require("../../routes/prospect").mount({ checkWriteAccess, query, requireAdmin, 
 // SPLIT-2 server.js piece 758
 // GRANTS-1: one shared context for the four grant modules.
 const GRANTS1_CTX = { actor, checkWriteAccess, query, run, requireAdmin, requireAuth, requireCrm, uuid, wrap, orgTz, orgToday, orgTime,
-  grantMoneyRows, grantBalanceFrom, agentGate, withTransaction, testMode, putThemeAsset, recordAssetPointerHistory };
+  grantMoneyRows, grantBalanceFrom, agentGate, withTransaction, testMode, putThemeAsset, recordAssetPointerHistory,
+  grantMsMod, orgLeadDays, raiseGrantMilestone, finishReportStep: require("../tasks/threadDone").finishReportStep };   // FIX-217: a report that went closes its deadline
 // SPLIT-2 end
 __share({ GRANTS1_CTX });
 // SPLIT-2 server.js piece 759
@@ -883,7 +884,7 @@ require("../../routes/mailTypes").mount({ query, run, uuid, requireAuth, require
 require("../../routes/search").mount({ query, requireAuth, wrap, VOLUNTEER_COORDINATOR: require("../auth/auth").VOLUNTEER_COORDINATOR });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 777
-require("../../routes/historyImport").mount({ query, run, runTx, withTransaction, requireAuth, checkWriteAccess, wrap, uuid,
+require("../../routes/historyImport").mount({ query, runTx, queryTx, withAdvisoryLock, withTransaction, requireAuth, checkWriteAccess, wrap, uuid,
   recomputeScoresForOrg, orgToday, orgTz });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 778

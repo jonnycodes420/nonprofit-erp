@@ -16,6 +16,7 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const RS = require("../server/imports/runSaved"), RF = require("../server/imports/runFinish");   // FIX-237: its run is saved with it
 const { newPeople } = require("../server/core/newPerson");   // FIX-98: the one place that adds a person
 
 const routers = { r0: express.Router() };
@@ -24,7 +25,7 @@ const RUN_ID_RE = /^imp_[A-Za-z0-9_-]{4,40}$/;
 const CHUNK = 400;
 
 function mount(ctx) {
-const { query, run, runTx, withTransaction, requireAuth, checkWriteAccess, wrap, uuid, recomputeScoresForOrg, orgToday, orgTz } = ctx;
+const { query, runTx, queryTx, withAdvisoryLock, withTransaction, requireAuth, checkWriteAccess, wrap, uuid, recomputeScoresForOrg, orgToday, orgTz } = ctx;
 const app = routers.r0;
 const H = () => import("../shared/historyImport.js");
 
@@ -102,7 +103,10 @@ app.post("/history-import/preview", requireAuth, checkWriteAccess, wrap(async (r
     if (!groups.has(key)) groups.set(key, { key, who: identityLabel(it.identity), canCreate: !!(it.identity.name || it.identity.email), lines: [], indexes: [] });
     groups.get(key).lines.push(it.line); groups.get(key).indexes.push(it.index);
   }
+  // FIX-237: the same notes brought in again would all come in a second time, so she is asked first
+  const importedBefore = await require("../server/imports/importedBefore").sameFileAgain({ query, orgId, shapes: ["history"], fileKey: RS.partKey([headers, rows]), fileName, timeZone: tz.timezone });
   res.json({
+    importedBefore,
     fileName, preset, mapping, unmappedHeaders, fields: Object.keys(Hm.FIELDS),
     counts, sample,
     ambiguous, unmatched: [...groups.values()],
@@ -114,7 +118,8 @@ app.post("/history-import/preview", requireAuth, checkWriteAccess, wrap(async (r
   });
 }));
 
-app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+// FIX-237: under the organization's import lock, as the other file doors are, so one id sent twice is written once.
+app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(RS.door(async (req, res) => { const after = await withAdvisoryLock(`import:${req.user.orgId}`, async () => {
   const Hm = await H();
   const orgId = req.user.orgId;
   const actorId = req.user.userId;
@@ -122,8 +127,7 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
   const actorName = me?.name || req.user.name || "Import";
   const runId = String(req.body?.importId || "");
   if (!RUN_ID_RE.test(runId)) return res.status(400).json({ error: "bad_import_id" });
-  const [dupe] = await query("SELECT id FROM imports WHERE id=?", [runId]);
-  if (dupe) return res.status(409).json({ error: "import_id_used", sentence: "That import has already been recorded." });
+  await RS.before(orgId, runId, { whole: true });   // in already: answered from what is saved
   const { rows, headers, mapping: given, fileName, picks } = readBody(req.body);
   if (!rows.length) return res.status(400).json({ error: "empty", sentence: "That file has no rows to read." });
   const mapping = given || Hm.guessMapping(headers);
@@ -174,22 +178,15 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
   const touched = [...new Set(write.map(it => it.match.donorId))];
 
   // Engagement before, for the before-and-after spread the report gives.
-  const spread = async () => {
-    if (!touched.length) return {};
-    const r = await query(
-      `SELECT COALESCE(s.band, 'none') AS band,
-              EXISTS (SELECT 1 FROM interactions i WHERE i.org_id=? AND i.donor_id=d.id AND i.type NOT IN ('gift','payment','email_open')) AS has_history
-         FROM donors d LEFT JOIN donor_scores s ON s.donor_id=d.id AND s.org_id=d.org_id
-        WHERE d.org_id=? AND d.id = ANY(?)`, [orgId, orgId, touched]);
-    const out = {};
-    for (const x of r) { const k = x.has_history ? x.band : "no_history"; out[k] = (out[k] || 0) + 1; }
-    return out;
-  };
-  const before = await spread();
+  const before = await RF.spread(orgId, touched);
 
   const attachments = [];
   let linesWritten = 0, tasksCreated = 0, completedAsHistory = 0, relationships = 0;
-  await withTransaction(async txc => {
+  const counts = Hm.countPlan(items);
+  counts.openTasksOverdue = items.filter(it => !it.refused && it.kind === "task" && it.taskOpen && it.due && it.due < today).length;
+  const asideRows = items.length - write.length;   // each row once: one that can't be read and matches nobody is one row
+  let summary = null, sentence = "";
+  await RS.sure(req, withTransaction, async txc => {
     await require("../server/core/importPeople").mark((s, p) => runTx(txc, s, p), runId);   // FIX-95: what it changes on people already here is kept for its Undo
     for (const c of created.values()) {
       await newPeople((s, p) => runTx(txc, s, p), { orgId, who: { id: actorId, name: actorName }, door: "history_import", people: [{
@@ -254,33 +251,47 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
     for (const f of flagsSet)
       await runTx(txc, `UPDATE donors SET ${f.flag}=true WHERE org_id=? AND id=?`, [orgId, f.donorId]);
     await require("../server/core/importPeople").said((s, p) => runTx(txc, s, p), orgId, runId, alreadySaid);   // FIX-95: one more reason those marks stay
+    // FIX-237: the run, saved with its notes. Engagement after is filled in once the scores are done. `letters` are the attached files this
+    // browser said it has, by the line each belongs to: it sends them last, so the list can say when some never came.
+    sentence = `Brought in ${linesWritten.toLocaleString()} history ${linesWritten === 1 ? "line" : "lines"} and ${tasksCreated} open ${tasksCreated === 1 ? "task" : "tasks"} for ${touched.length.toLocaleString()} ${touched.length === 1 ? "person" : "people"}.`
+      + (flagsSet.length ? ` ${flagsSet.length} ${flagsSet.length === 1 ? "preference" : "preferences"} set, as you confirmed.` : "")
+      + " Undo takes all of it back in one step.";
+    const inZip = new Set((Array.isArray(req.body?.letters) ? req.body.letters : []).slice(0, ROW_CAP).map(x => String(x).toLowerCase()));
+    summary = { asideRows, preset: Hm.detectPreset(headers).key, counts, written: { interactions: linesWritten, tasks: tasksCreated,
+      completedAsHistory, relationships, peopleCreated: created.size, flagsSet: flagsSet.length },
+      flagsSet, engagement: { before, after: null }, sentence, unfinished: true, fileKey: RS.partKey([headers, rows]),
+      letters: attachments.filter(a => inZip.has(String(a.fileName).toLowerCase())).map(a => a.interactionId) };
+    const q = (sql, p) => queryTx(txc, sql, p);
+    await q(
+      `INSERT INTO imports (id,org_id,name,source_filename,shape,started_at,committed_at,rows_in,donors_created,rows_set_aside,
+                            actor_user_id,actor_user_name,summary_json)
+       VALUES (?,?,?,?,'history',NOW(),clock_timestamp(),?,?,?,?,?,?::jsonb)`,
+      [runId, orgId, "Notes and history", RS.clean(fileName), rows.length, created.size, asideRows, actorId, actorName, RS.json(summary)]);
+    await RS.saveLeft(q, orgId, runId, "history", { touched, before });
+    await require("../server/db/query").lockKept();
   });
 
   // LIVE-1 — the one after-change step for everybody the file touched. The
   // org's scores are still recomputed right here (not scheduled) because the
-  // receipt below shows engagement before and after.
-  await require("../server/effects/afterChange").afterChange(orgId,
-    [...new Set(write.map(it => it.match.donorId).filter(Boolean))], { door: "history_import", history: true, recalc: false });
-  await recomputeScoresForOrg(orgId).catch(e => console.error("[history-import] scores", e.message));
-  const after = await spread();
-  const counts = Hm.countPlan(items);
-  counts.openTasksOverdue = items.filter(it => !it.refused && it.kind === "task" && it.taskOpen && it.due && it.due < today).length;
-  const asideRows = items.length - write.length;   // each row once: one that can't be read and matches nobody is one row
-  const summary = { asideRows, preset: Hm.detectPreset(headers).key, counts, written: { interactions: linesWritten, tasks: tasksCreated,
-    completedAsHistory, relationships, peopleCreated: created.size, flagsSet: flagsSet.length },
-    flagsSet, engagement: { before, after } };
-  await run(
-    `INSERT INTO imports (id,org_id,name,source_filename,shape,started_at,committed_at,rows_in,donors_created,rows_set_aside,
-                          actor_user_id,actor_user_name,summary_json)
-     VALUES (?,?,?,?,'history',NOW(),NOW(),?,?,?,?,?,?::jsonb)`,
-    [runId, orgId, "Notes and history", fileName, rows.length, created.size, asideRows,
-     actorId, actorName, JSON.stringify(summary)]);
+  // receipt below shows engagement before and after. FIX-237: what a stop leaves of this, the finisher does (server/imports/runFinish.js).
+  // Not under the import lock: scoring a big organization takes a while, and the next file needn't wait for it.
+  return async () => {
+  const steps = [];
+  try {
+    await require("../server/effects/afterChange").afterChange(orgId, touched, { door: "history_import", history: true, recalc: false }); steps.push("people");
+    await recomputeScoresForOrg(orgId); steps.push("scores");
+  } catch (e) { console.error("[history-import] after it was saved:", e.message); }
+  summary.engagement.after = await RF.spread(orgId, touched);
+  await RF.saveEngagement(orgId, runId, summary.engagement);
+  await RS.completeRun(orgId, runId, { id: actorId, name: actorName });
+  await RS.did(runId, steps);
   await require("../server/imports/importAudit").importCommitted(req, orgId, runId);   // FIX-77 item 6
-  res.json({ ok: true, importId: runId, ...summary.written, attachments, engagement: summary.engagement, counts,
-    sentence: `Brought in ${linesWritten.toLocaleString()} history ${linesWritten === 1 ? "line" : "lines"} and ${tasksCreated} open ${tasksCreated === 1 ? "task" : "tasks"} for ${touched.length.toLocaleString()} ${touched.length === 1 ? "person" : "people"}.`
-      + (flagsSet.length ? ` ${flagsSet.length} ${flagsSet.length === 1 ? "preference" : "preferences"} set, as you confirmed.` : "")
-      + " Undo takes all of it back in one step." });
-}));
+  res.json({ ok: true, importId: runId, ...summary.written, attachments, engagement: summary.engagement, counts, sentence });
+  RF.behind(orgId, runId, "history");
+  };
+});
+if (typeof after === "function") await after();
+})));
 }
 
 module.exports = { routers, mount };

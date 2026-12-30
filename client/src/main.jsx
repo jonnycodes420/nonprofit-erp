@@ -18,7 +18,8 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { apiFetch, API, handleAuthFailure, forgetReads, headStart } from "./api";
 import { installSignedOutTab } from "./lib/signedOutTab";   // SAFE-3 item 4
 import { clearSignedIn, markSignedIn, installBackAfterSignOut } from "./lib/signOutClear";   // SAFE-8 item 5
-import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere } from "./lib/orgBinding";
+import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere, pageOrgId, reportOrgChanged } from "./lib/orgBinding";
+import { learnOrg, tabUser } from "./lib/tabSelf";   // FIX-286
 import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
 import { installNumberWheel } from "./lib/numberWheel";   // FIX-63: scrolling never changes a typed number
@@ -198,11 +199,12 @@ function AuthProvider({ children }) {
   const refreshOrg = async () => {
     try {
       const { org } = await apiFetch("/me");
-      const next = { ...auth, org };
-      localStorage.setItem("npe_org", JSON.stringify(org));
+      // FIX-286: she isn't in this tab's organization any more. The tab says so; it never quietly becomes the other one.
+      if (pageOrgId() && String(org.id) !== pageOrgId()) { reportOrgChanged(); return null; }
+      learnOrg(org);   // kept for the browser's other tabs only when they are in it too
       setPageOrg(org);
-      identifyFrom(next.user, org);
-      setAuth(next);
+      identifyFrom(auth.user, org);
+      setAuth({ ...auth, org });
       return org;
     } catch { return null; }
   };
@@ -266,13 +268,7 @@ function OldSettings() {
 }
 
 function RequireSuperAdmin({ children }) {
-  const raw = localStorage.getItem("npe_user");
-  try {
-    const user = JSON.parse(raw);
-    if (!user?.isSuperAdmin) { sentHome(window.location.pathname, "super-admins only"); return <Navigate to="/dashboard" replace />; }
-  } catch {
-    return <Navigate to="/login" replace />;
-  }
+  if (!tabUser().isSuperAdmin) { sentHome(window.location.pathname, "super-admins only"); return <Navigate to="/dashboard" replace />; }
   return children;
 }
 

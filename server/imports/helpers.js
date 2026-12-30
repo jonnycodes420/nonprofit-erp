@@ -92,14 +92,7 @@ const recentJobs = new Map();   // import id → { promise, cancelled }
 const IT = require("./importThanks");
 // SCALE-1: "an import request is running for this org" is a row, not a Map,
 // because the job may run in the worker while the request runs in a web
-// replica. A row older than ten minutes is a request whose process died.
-function markImportInFlight(orgId, res) {
-  const id = importId("iif_");
-  const ready = run(`INSERT INTO import_in_flight (id, org_id) VALUES (?,?)`, [id, orgId]).catch(() => {});
-  let done = false;
-  const end = () => { if (done) return; done = true; ready.then(() => run(`DELETE FROM import_in_flight WHERE id=?`, [id])).catch(() => {}); };
-  res.on("finish", end); res.on("close", end);
-}
+// replica (server/imports/runSaved.js door()).
 
 async function queueRecentWork(txq, orgId, runId, gifts, { actorId, actorName, thanks, touched = [], askedAt = null }) {
   const up = await txq(
@@ -135,23 +128,27 @@ function kickRecentWork(orgId, runId) {
 // The readout for an import run, written once, by whichever of the job's end
 // and POST /imports comes second. A run with no job (a donors-only file) has
 // nothing to wait for.
+// FIX-237: and never before the run is complete: its row is there from the moment the file is saved. Claimed and written together, so a stop
+// between the two can't lose it.
 async function writeImportReadoutOnce(orgId, runId) {
-  const [imp] = await query(`SELECT id, name FROM imports WHERE id=? AND org_id=?`, [runId, orgId]);
-  if (!imp) return null;
-  const [job] = await query(`SELECT status FROM import_recent_jobs WHERE import_id=? AND org_id=?`, [runId, orgId]);
-  if (job) {
-    if (job.status !== "done") return null;
-    const claimed = await query(`UPDATE import_recent_jobs SET readout_claimed=true WHERE import_id=? AND readout_claimed=false RETURNING import_id`, [runId]);
-    if (!claimed.length) return null;
-  }
-  const giftIds = await query(`SELECT id, donor_id FROM gifts WHERE org_id=? AND import_id=?`, [orgId, runId]);
-  const made = (await query(`SELECT id FROM donors WHERE org_id=? AND created_import_id=?`, [orgId, runId])).map(r => r.id);
-  if (!giftIds.length) return null;
-  return require("../insights/readout").writeReadout(orgId, {
-    sourceKind: "import", sourceId: runId, sourceName: imp.name,
-    giftIds: giftIds.map(g => g.id), donorIds: [...new Set([...giftIds.map(g => g.donor_id), ...made])],
-    stamp: `csv_import:${runId}`, today: orgToday(await orgTz(orgId)),   // ORG_TZ_SEAM_OK
-    firstImport: await IT.isFirstImport(query, orgId, runId),
+  return require("../../db").withAmbientTransaction(async () => {
+    const [imp] = await query(`SELECT id, name, summary_json->>'unfinished' AS unfinished FROM imports WHERE id=? AND org_id=?`, [runId, orgId]);
+    if (!imp || imp.unfinished) return null;
+    const [job] = await query(`SELECT status FROM import_recent_jobs WHERE import_id=? AND org_id=?`, [runId, orgId]);
+    if (job) {
+      if (job.status !== "done") return null;
+      const claimed = await query(`UPDATE import_recent_jobs SET readout_claimed=true WHERE import_id=? AND readout_claimed=false RETURNING import_id`, [runId]);
+      if (!claimed.length) return null;
+    }
+    const giftIds = await query(`SELECT id, donor_id FROM gifts WHERE org_id=? AND import_id=?`, [orgId, runId]);
+    const made = (await query(`SELECT id FROM donors WHERE org_id=? AND created_import_id=?`, [orgId, runId])).map(r => r.id);
+    if (!giftIds.length) return null;
+    return require("../insights/readout").writeReadout(orgId, {
+      sourceKind: "import", sourceId: runId, sourceName: imp.name,
+      giftIds: giftIds.map(g => g.id), donorIds: [...new Set([...giftIds.map(g => g.donor_id), ...made])],
+      stamp: `csv_import:${runId}`, today: orgToday(await orgTz(orgId)),   // ORG_TZ_SEAM_OK
+      firstImport: await IT.isFirstImport(query, orgId, runId),
+    });
   });
 }
 
@@ -506,7 +503,7 @@ require("../connections/sameGiftAnswers").registerDoor("file", { stands: require
   said: (x, o) => require("./rowFacts").onQuestion({ query, run, recalcPledgePayment: ctx.recalcPledgePayment, importGiftExtras }, o),
   finish: (orgId, ev, how) => require("../money/finishGift").finish({ query, run, recalcPledgePayment: ctx.recalcPledgePayment, onPledgeSettled: ctx.onPledgeSettled,
     applyGiftAsMembershipRenewal: ctx.applyGiftAsMembershipRenewal, giftFactsNow: ctx.giftFactsNow }, orgId, ev, how) });
-return { DEPOSIT_REVERSE_HOURS, IMPORT_RUN_ID_RE, IT, JQ, RECENT_WORK_ACTOR, UNDO_NOT_YOURS, buildAssigneeResolver, campaignIdResolver, duplicateGroupsFrom, importGiftExtras, importId, importLedger, importValueMapper, kickRecentWork, markImportInFlight, mayUndoImport, moveMod, normalizeName, queueRecentWork, recalcDonorSummaryBatch, recentJobs, uniqueImportName, withSavepoint, wrapImport, writeImportReadoutOnce };
+return { DEPOSIT_REVERSE_HOURS, IMPORT_RUN_ID_RE, IT, JQ, RECENT_WORK_ACTOR, UNDO_NOT_YOURS, buildAssigneeResolver, campaignIdResolver, duplicateGroupsFrom, importGiftExtras, importId, importLedger, importValueMapper, kickRecentWork, mayUndoImport, moveMod, normalizeName, queueRecentWork, recalcDonorSummaryBatch, recentJobs, uniqueImportName, withSavepoint, wrapImport, writeImportReadoutOnce };
 }
 
 module.exports = { mount };

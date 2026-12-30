@@ -36,7 +36,7 @@ function register(app, ctx) {
       const [donor] = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [gift.donor_id, orgId]);
       if (!donor) return refuse("The person this gift is from is no longer on file.");
       const nc = RP.nonCash(gift);
-      if (nc && !nc.description) return refuse(RP.NO_DESCRIPTION_MESSAGE);
+      if (nc && !nc.description) return refuse(RP.noDescription(gift));
       // The old one steps aside first (one active receipt per gift), and comes back if nothing was made.
       await run("UPDATE receipts SET voided_at = NOW(), void_reason = ? WHERE id = ? AND org_id = ? AND voided_at IS NULL", [note, old.id, orgId]);
       const out = await issueGiftReceipt(gift, org, donor, { send: false, by, manual: true, receiptNumber: number });
