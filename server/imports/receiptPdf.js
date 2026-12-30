@@ -66,7 +66,7 @@ function receiptFacts(imp, verify, tz) {
 }
 
 async function renderReceiptPdf(f, org) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 50, size: "LETTER" });
   return new Promise((resolve, reject) => {
     const chunks = [];

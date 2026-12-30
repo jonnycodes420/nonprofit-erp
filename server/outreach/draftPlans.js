@@ -19,11 +19,9 @@ const { IN_TRASH } = require("../core/whyNotSent");   // FIX-169
 function mount(ctx) {
   const { query, sendMilestoneDraft } = ctx;
 
-  // FIX-279: each row carries the organization's name, so refusalOf judges a total beside it as the screen does.
-  const read = async (orgId, ids) => {
-    const [rows, { org }] = await Promise.all([rowsOf(orgId, ids), require("../core/orgRow").orgRow(query, orgId)]);
-    return rows.map(r => ({ ...r, org_name: org.name }));
-  };
+  // FIX-279: a plan reads the words as the screen does and as they go out, so what it holds back, and "changed after you
+  // looked", are about those.
+  const read = async (orgId, ids) => require("../core/draftText").readDrafts(orgId, await rowsOf(orgId, ids));
   const rowsOf = (orgId, ids) => ids.length ? query(
     `SELECT md.*, d.name AS donor_name, d.email AS donor_email, d.deleted_at AS donor_deleted_at, ${ONE.LISTED("md", "milestone_drafts")} AS listed
        FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
@@ -34,13 +32,13 @@ function mount(ctx) {
   // recorded, is never "ready". Map(id → sentence).
   async function linkHeld(orgId, drafts) {
     if (!drafts.length) return new Map();
-    const checked = await require("../drafts/linkCheck").checkDrafts(orgId, await require("../drafts/render").renderDrafts(orgId, drafts));
+    const checked = await require("../drafts/linkCheck").checkDrafts(orgId, drafts);
     return new Map(checked.filter(c => c.linkCheck && !c.linkCheck.ok)
       .map(c => [c.id, "Check this draft before sending: a link in it does not open, or it speaks of a video that is not there."]));
   }
 
   // FIX-159: Steward's own draft that asks, for somebody marked do not ask for money. Map(id → { why }).
-  const noAsk = (orgId, drafts) => require("../shared/draftAsks").queueRefusals(query, orgId, drafts, ds => require("../drafts/render").renderDrafts(orgId, ds));
+  const noAsk = (orgId, drafts) => require("../shared/draftAsks").queueRefusals(query, orgId, drafts);
 
   // FIX-231: a winner's email that asks for a payment that already came. Map(id → sentence).
   const alreadyPaid = (orgId, drafts) => require("../core/itemPaid").notSent(orgId, drafts);

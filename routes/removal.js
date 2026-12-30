@@ -352,6 +352,7 @@ function mount(ctx) {
     rows.push(...await require("../server/finance/postingState").recentChangeRows(query, orgId, userId, LIST_DAYS));
     // POLISH-11: a volunteer marked former (or paused, or active again), undone for a day.
     rows.push(...await require("../server/volunteers/statusChanges").recentRows(query, orgId, userId));
+    rows.push(...await require("../server/dataHealth/recentFixes").recentRows(query, orgId, userId));   // FIX-291: Data health's own fixes
     for (const d of added) {
       rows.push({ id: "add:" + d.id, kind: "person_added", sentence: `Added ${d.name || "a person"}.`, at: d.created_at,
         until: plus(d.created_at, 1), undoLabel: "Take back out",

@@ -829,6 +829,12 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
 async function afterMerge(orgId, keptId) {
   try { await markDonorsForGeocoding(orgId, { donorIds: [keptId] }); } catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
+  await settleGroups(orgId, [keptId]);
+}
+// FIX-265: one record can meet a group's rule where neither did alone (two $300 lifetimes make $600). It was already so: they are
+// marked, and no "joins a group" journey starts at the next hourly look.
+async function settleGroups(orgId, ids) {
+  try { await require("../server/groups/groups").settle(orgId, ids); } catch (e) { console.error("[data-health] groups after a merge:", e.message); }
 }
 function sendRefusal(res, e) {
   if (e instanceof MergeRefused) return res.status(e.status || 409).json({ error: "merge_refused", sentence: e.sentence });
@@ -1024,6 +1030,7 @@ app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(asy
     // No geocode re-mark: both records came back with the coordinates and
     // geocode state they had, which belong to the addresses they came back with.
     await TRASH.afterUndo(orgId, out);
+    await settleGroups(orgId, [out.keptId, out.mergedId]);
     if (req.audit) { req.audit.entity("donor", out.keptId); req.audit.summary(TRASH.undoWords(out)); req.audit.after({ merged_id: out.mergedId, merge_id: req.params.id }); }
     recheckSoon(orgId, "merge_undo");   // FIX-59
     res.json(out);
@@ -1200,7 +1207,7 @@ app.post("/data-health/businesses/link", requireAuth, checkWriteAccess, wrap(asy
   const id = newId("drel");
   await run("INSERT INTO donor_relationships (id, org_id, donor_id_a, donor_id_b, relationship_type, notes, created_by, created_by_name) VALUES (?,?,?,?,?,?,?,?)",
     [id, orgId, p.id, o.id, "owner", "Linked from Data health: people and their businesses", me.id, me.name]);
-  await require("../server/effects/afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
+  await require("../server/effects/afterChange").afterChange(orgId, [p.id, o.id], { door: "relationship", recalc: false, starts: false }).catch(e => console.error("[polish-4] link:", e.message));
   res.status(201).json({ id, sentence: `${p.name} now gives through ${o.name}. A gift from either keeps both off Lapsed.` });
 }));
 app.post("/data-health/businesses/dismiss", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -1279,32 +1286,24 @@ app.post("/data-health/pledge-dates/apply", requireAuth, checkWriteAccess, wrap(
         await runTx(client, `INSERT INTO pledge_date_fixes (id, org_id, batch_id, pledge_id, installment_id, before_due, after_due, created_by, created_by_name)
                              VALUES (?,?,?,?,?,?,?,?,?)`, [newId("pdx"), orgId, batchId, p.pledgeId, i.id, i.before, i.after, me.id, me.name]);
       }
-      if (p.pledgeDueAfter !== p.pledgeDueBefore) {
-        await runTx(client, "UPDATE pledges SET due_date=?, updated_at=NOW() WHERE id=? AND org_id=?", [p.pledgeDueAfter, p.pledgeId, orgId]);
-        await runTx(client, `INSERT INTO pledge_date_fixes (id, org_id, batch_id, pledge_id, installment_id, before_due, after_due, created_by, created_by_name)
-                             VALUES (?,?,?,?,NULL,?,?,?,?)`, [newId("pdx"), orgId, batchId, p.pledgeId, p.pledgeDueBefore, p.pledgeDueAfter, me.id, me.name]);
-      }
+      if (p.pledgeDueAfter !== p.pledgeDueBefore) await runTx(client, "UPDATE pledges SET due_date=?, updated_at=NOW() WHERE id=? AND org_id=?", [p.pledgeDueAfter, p.pledgeId, orgId]);
+      // FIX-291: kept when it stays too, so Undo sees a later change to it and leaves the pledge whole.
+      await runTx(client, `INSERT INTO pledge_date_fixes (id, org_id, batch_id, pledge_id, installment_id, before_due, after_due, created_by, created_by_name)
+                           VALUES (?,?,?,?,NULL,?,?,?,?)`, [newId("pdx"), orgId, batchId, p.pledgeId, p.pledgeDueBefore, p.pledgeDueAfter, me.id, me.name]);
       touched.add(p.donorId); n++;
     }
   }));
   if (touched.size) await require("../server/effects/afterChange").afterChange(orgId, [...touched], { door: "data_health_pledge_dates" }).catch(e => console.error("[data-health] pledge dates after change:", e.message));
   res.status(201).json({ applied: n, batchId: n ? batchId : null, sentence: `${pledgeWord(n)} ${n === 1 ? "its" : "their"} first installment on Dec 31 of the event's year now.` });
 }));
+// FIX-291: a date somebody changed since stays, and one that would bring on reminder emails asks first (server/pledges/healthDates.js).
 app.post("/data-health/pledge-dates/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, batchId = String(req.body?.batchId || "");
-  const rows = await query("SELECT * FROM pledge_date_fixes WHERE org_id=? AND batch_id=? AND undone_at IS NULL", [orgId, batchId]);
-  if (!rows.length) return res.status(404).json({ error: "Nothing to undo." });
-  const pledgeIds = [...new Set(rows.map(r => r.pledge_id))];
-  await withTransaction(async (client) => {
-    for (const r of rows) {
-      if (r.installment_id) await runTx(client, "UPDATE pledge_installments SET due_date=? WHERE id=? AND org_id=?", [r.before_due, r.installment_id, orgId]);
-      else await runTx(client, "UPDATE pledges SET due_date=?, updated_at=NOW() WHERE id=? AND org_id=?", [r.before_due, r.pledge_id, orgId]);
-    }
-    await runTx(client, "UPDATE pledge_date_fixes SET undone_at=NOW() WHERE org_id=? AND batch_id=?", [orgId, batchId]);
-  });
-  const donors = (await query("SELECT DISTINCT donor_id FROM pledges WHERE org_id=? AND id = ANY(?)", [orgId, pledgeIds])).map(r => r.donor_id);
-  await require("../server/effects/afterChange").afterChange(orgId, donors, { door: "data_health_pledge_dates_undo" }).catch(() => {});
-  res.json({ undone: pledgeIds.length, sentence: `Undone. ${pledgeIds.length.toLocaleString("en-US")} ${pledgeIds.length === 1 ? "pledge is" : "pledges are"} back as ${pledgeIds.length === 1 ? "it was" : "they were"}.` });
+  const out = await withAdvisoryLock(`pledge-dates:${orgId}`, () => require("../server/core/pledgeDateFixes").undo(orgId, batchId, req.body?.confirm === true));
+  if (!out) return res.status(404).json({ error: "Nothing to undo." });
+  if (out.ask) return res.status(409).json({ error: "confirm_reminders", code: "confirm_reminders", sentence: out.ask, donors: out.donors, reminders: out.reminders });
+  if (out.undone) await require("../server/effects/afterChange").afterChange(orgId, out.donorIds, { door: "data_health_pledge_dates_undo" }).catch(e => console.error("[data-health] pledge dates undo after change:", e.message));
+  res.json({ undone: out.undone, left: out.left, sentence: out.sentence });
 }));
 
 // ── Emails ─────────────────────────────────────────────────────────────────

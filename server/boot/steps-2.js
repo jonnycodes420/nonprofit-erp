@@ -378,8 +378,8 @@ require("../jobs/jobQueue").define("atlasQuestionsExpire", { everyMs: 24 * 60 * 
 // FIX-33, and LIVE-1: a meeting synced from the calendar is a change to the
 // people in it, so it runs the after-change step (which schedules the scores).
 // SCORES-1: a change that names nobody waits for the six-hour pass.
-require("../donors/meetingEffects").onChange = (orgId, ids) => {
-  if (ids && ids.length) AFTER.afterChangeSoon(orgId, ids, { door: "mail_calendar_sync", recalc: false });
+require("../donors/meetingEffects").onChange = (orgId, ids, { starts = false } = {}) => {
+  if (ids && ids.length) AFTER.afterChangeSoon(orgId, ids, { door: "mail_calendar_sync", recalc: false, starts });
 };
 // SPLIT-2 end
 // SPLIT-2 server.js piece 208
@@ -782,7 +782,7 @@ app.get("/legal/dpa.pdf", wrap(async (req, res) => {
   const preview = !dpaPublished() && (await dpaViewer(req));
   if (!dpaPublished() && !preview) return res.status(404).json({ error: "The data processing agreement is not published yet." });
   const D = await import("../../shared/dpa.js");
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 56, size: "LETTER" });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="steward-data-processing-agreement.pdf"`);

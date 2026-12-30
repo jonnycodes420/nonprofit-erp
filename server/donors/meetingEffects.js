@@ -39,7 +39,8 @@ const { randomHex } = require("../shared/newId");   // IDS-1: every new row id i
 
 // server.js points this at scheduleScores, so a booking moves the stored
 // engagement score on the next debounce rather than at the six-hour tick.
-function changed(orgId, ids) { try { if (module.exports.onChange) module.exports.onChange(orgId, ids); } catch { /* scores are best effort */ } }
+// FIX-265: `starts`, whether a "joins a group" journey may start from it: a meeting somebody booked today, never one taken off or put back.
+function changed(orgId, ids, starts) { try { if (module.exports.onChange) module.exports.onChange(orgId, ids, { starts }); } catch { /* scores are best effort */ } }
 const id = p => p + randomHex(20);   // IDS-1: p carries its own "_"
 const NEAR_DAYS = 3;
 
@@ -131,7 +132,7 @@ async function loadEvent(eventId) {
   return ev || null;
 }
 
-async function applyMeeting(eventId, { actorId = "system:meetings", actorName = "Meetings", actionKey = null } = {}) {
+async function applyMeeting(eventId, { actorId = "system:meetings", actorName = "Meetings", actionKey = null, starts = true } = {}) {
   const ev = await loadEvent(eventId);
   if (!ev || ev.logged_at || ev.dismissed_at) return { applied: 0 };
   const orgId = ev.org_id;
@@ -226,7 +227,7 @@ async function applyMeeting(eventId, { actorId = "system:meetings", actorName = 
        JSON.stringify(moved), bookedId, actorId, actorName]);
     applied++;
   }
-  if (applied) changed(orgId, people);
+  if (applied) changed(orgId, people, starts);
   return { applied };
 }
 
@@ -269,7 +270,7 @@ async function revertOne(e, why, actorId, actorName) {
 async function revertMeeting(eventId, { actorId = "system:meetings", actorName = "Meetings", why = "cancelled" } = {}) {
   const rows = await query(`SELECT * FROM meeting_effects WHERE calendar_event_id=?`, [eventId]);
   for (const e of rows) await revertOne(e, why, actorId, actorName);
-  if (rows.length) changed(rows[0].org_id, rows.map(e => e.donor_id));   // SCORES-1: the people it touched
+  if (rows.length) changed(rows[0].org_id, rows.map(e => e.donor_id), false);   // SCORES-1: the people it touched
   return { reverted: rows.length };
 }
 
