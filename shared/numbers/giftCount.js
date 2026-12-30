@@ -81,19 +81,24 @@ const TURN = g => `COALESCE(${LET_GO(g)}, ${g}.created_at)`;
 // waited is judged at its own turn and sees `t` then, so of two that waited one is the first, never both and never neither.
 const CAME_BEFORE = (o, t) => `((${TURN(o)}, ${o}.id) < (${TURN(t)}, ${t}.id) OR ${o}.date IS NULL
   OR (LEFT(${o}.date, 10) < LEFT(${t}.date, 10) AND ${LET_GO(o)} IS NULL))`;
-//   { place, lastDate }  place 1 is their first; 0 when it doesn't count (given back in full) and nothing came before. lastDate is the
-// latest day among those before it. A total brought from an old system came before. Null for a gift with no date.
+//   { place, lastDate, day, noted, monthly }  place 1 is their first; 0 when it doesn't count (given back in full) and nothing came before. lastDate is the
+// latest day among those before it, day its own, noted and monthly how many before it were recurring (journeys go by a payment that
+// counts, sequences by any gift that says so). A total brought from an old system came before. Null for a gift with no date.
 async function giftPlace(query, orgId, giftId) {
   const [r] = await query(
     `SELECT COUNT(o.id)::int AS before, (${COUNTED("t")}) AS counted,
             GREATEST(MAX(LEFT(o.date, 10)), NULLIF(LEFT(d.imported_last_gift_date, 10), '')) AS last_date,
-            (COALESCE(d.imported_total, 0) > 0 OR COALESCE(d.imported_gift_count, 0) > 0) AS old_system
+            (COALESCE(d.imported_total, 0) > 0 OR COALESCE(d.imported_gift_count, 0) > 0) AS old_system, LEFT(t.date, 10) AS day,
+            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = t.org_id AND x.donor_id = t.donor_id AND x.id <> t.id
+                AND ${CAME_BEFORE("x", "t")} AND (x.notes ILIKE '%recurring%' OR x.type = 'recurring')) AS noted,
+            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = t.org_id AND x.donor_id = t.donor_id AND x.id <> t.id AND ${KEPT("x")}
+                AND ${CAME_BEFORE("x", "t")} AND (x.recurring_subscription_id IS NOT NULL OR x.type = 'recurring')) AS monthly
        FROM gifts t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
        LEFT JOIN gifts o ON o.org_id = t.org_id AND o.donor_id = t.donor_id AND o.id <> t.id AND ${COUNTED("o")} AND ${CAME_BEFORE("o", "t")}
       WHERE t.id = ? AND t.org_id = ? AND t.date IS NOT NULL GROUP BY t.id, d.id`, [giftId, orgId]);
   if (!r) return null;
   const before = r.before || (r.old_system ? 1 : 0);
-  return { place: before || r.counted ? before + 1 : 0, lastDate: r.last_date || null };
+  return { place: before || r.counted ? before + 1 : 0, lastDate: r.last_date || null, day: r.day, noted: r.noted, monthly: r.monthly };
 }
 
 // FIX-73 item 1 · giftsUpTo's `before` for many gifts at once: Map gift id -> n. A thank-you that says "your first gift"
@@ -137,4 +142,4 @@ function zeroOnFileSql(where, args, byFund) {
 
 const SENTENCE = "A gift is a hard-credit gift above $0. A $0 or soft-credit record shows in history, labeled, but is never counted, averaged or receipted.";
 
-module.exports = { giftCountAt, giftsUpTo, giftPlace, CAME_BEFORE, giftsBefore, KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };
+module.exports = { giftCountAt, giftsUpTo, giftPlace, giftsBefore, KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };

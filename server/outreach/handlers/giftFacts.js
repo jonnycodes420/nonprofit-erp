@@ -16,7 +16,9 @@
 "use strict";
 const { PAID_AN_INSTALLMENT } = require("../../core/incomeKinds");
 const { wasPutBack } = require("../../core/planBack");
-const { giftPlace, CAME_BEFORE } = require("../../../shared/numbers/giftCount");
+const { giftPlace } = require("../../../shared/numbers/giftCount");
+const { giftPerson } = require("../../core/whoNow");
+const { dep } = require("../../shared/outbox");
 const { LAPSED_DAYS } = require("../../../shared/numbers/lapseRule");
 const { addDays } = require("../../../shared/numbers/orgTime");
 
@@ -42,33 +44,21 @@ async function giftFacts(p, { query }) {
 }
 
 async function judged(p, query) {
-  // Every merge onto this person since the gift was saved, or undone since: the gift may be the kept record's own, and its facts
+  // Somebody merged into this person since the gift was saved, or taken out again: the gift may be the kept record's own, and its facts
   // from before somebody who had already given was merged in.
-  const merges = await query(
-    `SELECT m.kept_before->>'stage' AS k_stage, m.kept_before->>'status' AS k_status, m.merged_before->>'stage' AS m_stage, m.merged_before->>'status' AS m_status
-       FROM gifts g JOIN donor_merges m ON m.org_id = g.org_id AND m.kept_id = g.donor_id AND (m.created_at >= g.created_at OR m.undone_at >= g.created_at)
-      WHERE g.id = ? AND g.org_id = ?`, [p.giftId, p.orgId]);
-  if (!p.movedFrom && p.dayCame !== true && !merges.length) return p;
+  const d = await giftPerson(query, p.orgId, p.giftId);
+  if (!d || (!p.movedFrom && p.dayCame !== true && !d.marks.length)) return p;
   const at = await giftPlace(query, p.orgId, p.giftId);
   if (!at) return p;   // no date: nobody can say what came before it
-  const [d] = await query(
-    `SELECT LEFT(g.date, 10) AS day, d.stage, d.status, d.stripe_subscription_status AS sub,
-            (SELECT array_agg(DISTINCT c.trigger_key) FROM cultivation_plans c WHERE c.org_id = g.org_id AND c.donor_id = g.donor_id AND c.source_gift_id = g.id) AS started,
-            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = g.org_id AND x.donor_id = g.donor_id AND x.id <> g.id
-                AND ${CAME_BEFORE("x", "g")} AND (x.notes ILIKE '%recurring%' OR x.type = 'recurring')) AS noted,
-            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = g.org_id AND x.donor_id = g.donor_id AND x.id <> g.id AND x.amount > 0
-                AND ${CAME_BEFORE("x", "g")} AND (x.recurring_subscription_id IS NOT NULL OR x.type = 'recurring')) AS monthly
-       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE g.id = ? AND g.org_id = ?`, [p.giftId, p.orgId]);
-  if (!d) return p;
   // What this gift has already started stands: a second run after a merge must not add a next-gift journey to its welcome.
-  const started = d.started || [];
+  const started = await dep("journeysStartedBy")(p.orgId, d.id, p.giftId);
   const giftCount = started.includes("first_gift") ? 1 : started.includes("next_gift") || started.includes("lapsed_return") ? Math.max(2, at.place) : at.place;
-  const counts = { ...p, giftCount, subscriptionStatus: p.subscriptionStatus || d.sub || null, priorRecurringNoted: d.noted, priorRecurring: d.monthly };
+  const counts = { ...p, giftCount, subscriptionStatus: p.subscriptionStatus || d.sub || null, priorRecurringNoted: at.noted, priorRecurring: at.monthly };
   // It only waited: its person was marked Lapsed or not when it was saved, which is what any other gift goes by.
-  if (!p.movedFrom && !merges.length) return counts;
+  if (!p.movedFrom && !d.marks.length) return counts;
   // Back after lapsing, once somebody was merged: one of the records was marked Lapsed, and neither had given in the year before this gift.
-  const marked = [p, d, ...merges.flatMap(m => [{ stage: m.k_stage, status: m.k_status }, { stage: m.m_stage, status: m.m_status }])].some(x => x.stage === "lapsed" || x.status === "lapsed");
-  const cameBack = marked && !!at.lastDate && at.lastDate <= addDays(d.day, -LAPSED_DAYS);
+  const marked = [p, d, ...d.marks].some(x => x.stage === "lapsed" || x.status === "lapsed");
+  const cameBack = marked && !!at.lastDate && at.lastDate <= addDays(at.day, -LAPSED_DAYS);
   const not = v => (v === "lapsed" ? null : v || null);
   return { ...counts, status: cameBack ? "lapsed" : not(p.status), stage: cameBack ? "lapsed" : not(p.stage) };
 }
