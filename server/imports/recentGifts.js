@@ -78,9 +78,12 @@ const RECENT_BATCH = 50;
 // small transactions, a pause between them, one import's work per org at a time,
 // which the import lock below already makes so).
 const BATCH_PAUSE_MS = () => Math.max(0, Number(process.env.IMPORT_BATCH_PAUSE_MS ?? 100));
+// FIX-237: a request touches its mark while its server lives (runSaved.js), so one that stopped holds this up for a minute, not ten. Going on
+// is safe: the import lock is taken for every batch, and each gift has its work row's own key (keyOf).
 async function importsIdle(orgId) {
   for (;;) {
-    const busy = await query(`SELECT 1 FROM import_in_flight WHERE org_id=? AND started_at > NOW() - INTERVAL '10 minutes' LIMIT 1`, [orgId]);
+    const busy = await query(`SELECT 1 FROM import_in_flight WHERE org_id=? AND started_at > NOW() - INTERVAL '10 minutes'
+      AND (beat_at IS NULL OR beat_at > NOW() - INTERVAL '1 minute') LIMIT 1`, [orgId]);
     if (!busy.length) return;
     await new Promise(r => setTimeout(r, 250));
   }
