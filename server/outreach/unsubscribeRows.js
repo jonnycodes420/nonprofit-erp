@@ -14,6 +14,10 @@ require("../core/unsubscribed").wire({
     [newId("sup"), orgId, email, "unsubscribed", from, orgId, email, changed]);
     if (donorIds.length) await runTx(client, "UPDATE sequence_enrollments SET status='unsubscribed', completed_at=NOW() WHERE org_id=? AND status='active' AND donor_id = ANY(?)", [orgId, donorIds]);
   },
+  // FIX-241: an erased person who was marked do not email. A file's own line goes when that file is undone, so it doesn't count as one that is there.
+  keep: (client, orgId, emails, from) => runTx(client, `INSERT INTO email_suppressions (id, org_id, email, reason, source)
+      SELECT 'sup_' || LEFT(REPLACE(gen_random_uuid()::text, '-', ''), 20), ?, a.e, 'unsubscribed', ? FROM UNNEST(?::text[]) AS a(e)
+       WHERE NOT EXISTS (SELECT 1 FROM email_suppressions s WHERE s.org_id = ? AND LOWER(s.email) = a.e AND s.source NOT LIKE 'import:%')`, [orgId, from, emails, orgId]),
   saveEverywhere: (email, from, donorIds) => withTransaction(async client => {
     await runTx(client, "INSERT INTO email_suppressions (id, org_id, email, reason, source) VALUES (?,?,?,?,?)", [newId("sup"), null, email, "unsubscribed", from]);
     await runTx(client, "UPDATE sequence_enrollments SET status='unsubscribed', completed_at=NOW() WHERE status='active' AND donor_id = ANY(?)", [donorIds]);

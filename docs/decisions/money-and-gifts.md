@@ -8,6 +8,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   ten minutes, orgs of 5,000 people or more), never by a request (SPEED-7, `server/wealth/roomCache.js`).** A process with
   nothing kept starts from it and works out again only the people changed since its xmin; a row for another day is never
   read; the truth check (`surfacesAgree` roomStore) holds it to a fresh whole-org count.
+- **A thank-you page finds its gift by its own checkout's payment, never by the address (FIX-271, `server/core/checkoutGift.js`).** One
+  rule for a gift and a membership. Not here yet is "on its way"; it never shows somebody's other gift. With Stripe unreachable only a one-time, plain gift is ever matched.
 - **A gift counts in a total only when it is confirmed, received and not undone (FIX-66, `shared/numbers/countsInTotals.js`).**
   Four parts, one function (`countsInTotals(gift, asOf)`, SQL `COUNTS_ROW` / `PERSON_COUNTS`), and money.js `MONEY`, `GIFT`,
   `LIVE` and `LEDGER_LIVE` are built from it, so every total that reads them reads it: confirmed (a gift saved through
@@ -121,6 +123,11 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   `server/donors/giftFundLines.js`, and they add up to the gift to the cent (`shared/numbers/fundLines.js`
   `linesRefusal`). One gift, one receipt, one ledger row; `gifts.fund_id` is the largest line. Anything that
   sums by fund reads `GIFT_FUND_ROWS` (gifts) or `LEDGER_FUND_ROWS` (the ledger), never `g.fund_id` alone.
+- **A split gift has two lines or none (FIX-264).** Merging funds joins the parts that meet (`server/core/splitFunds.js`): one left
+  is an ordinary gift. Undo splits it again only if its amount, fund and lines haven't changed. A gift an Undo puts back goes through
+  `throughMerges`, never straight onto a fund that was merged away. Two budgets or two open asks stop a merge with a sentence; they are never added up.
+  An edit checks the gift's fund and parts again once it holds the gift (`giftFundLines.stillFits`). Locks go funds, the merge, gifts.
+  A merge and its Undo hold all their gifts before writing one. An Undo leaves a gift that a later standing merge joined, and says so.
 - **Every pledge has its installments (SWEEP-4, FIX-60).** A pledge is written only by `writePledges` /
   `writePledge` (`pledgeWrite.js`), with its installments, from every door: the profile (and API), file import,
   history import (`import-semantics`), To confirm, proposals, grants, event sponsorships and recordGift's

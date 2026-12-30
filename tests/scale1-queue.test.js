@@ -193,14 +193,18 @@ const settled = (keys) => waitFor(async () => {
   // §7 The per-account sign-in limit (6 per 15 minutes) counts across both
   // web processes: alternate wrong passwords between them, and the eleventh is
   // refused although neither process has seen more than three.
-  const bad = (base) => fetch(`${base}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+  // The limit counts one account from one address. "localhost" can be two addresses, and a slow moment as a
+  // connection opens lets the second one win (PR 1110: six counted in all, the seventh
+  // let in). So every try comes from the same address, and a red says what was counted for each.
+  const bad = (base) => fetch(`${base.replace("localhost", "127.0.0.1")}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ email: "nobody-scale1q@scale1q.local", password: "wrong" }) }).then(r => r.status);
   const statuses = [];
   for (let i = 0; i < 6; i++) statuses.push(await bad(i % 2 ? web2.base : web1.base));
   ok("§7 six attempts across two processes are all answered", statuses.every(s => s !== 429), statuses.join(","));
   const [{ n: hits }] = await q(`SELECT COALESCE(SUM(hits),0)::int AS n FROM rate_limit_hits WHERE key LIKE 'rl:loginAccountLimiter:%nobody-scale1q%'`);
   ok("§7 one shared count of six", hits === 6, `hits=${hits}`);
-  ok("§7 the seventh is refused", (await bad(web1.base)) === 429);
+  const seventh = await bad(web1.base);
+  ok("§7 the seventh is refused", seventh === 429, seventh === 429 ? undefined : JSON.stringify({ seventh, counted: await q(`SELECT key, hits FROM rate_limit_hits WHERE key LIKE 'rl:loginAccountLimiter:%nobody-scale1q%'`) }));
 
   // §8 FIX-47 · A job that answers /health from memory runs after each boot.
   // prod read reconciliation.notRun for up to an interval after every deploy:

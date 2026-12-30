@@ -51,6 +51,7 @@ const optional = f => { try { return require(f); } catch { return null; } };
 // every write re-reads every live surface on screen, so a gift on Home adds exactly one read: GET /home/five.
 const MAX_EXTRA = Number(process.env.STALE1_MAX_EXTRA || 17);
 const WAIT = 12000;
+const tick = () => Math.round(performance.timeOrigin + performance.now());   // §8 counts milliseconds beside the page's own; no day is read from it
 
 async function freshOrg() {
   const all = (await q(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.t);
@@ -403,10 +404,11 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   await page.evaluate(() => localStorage.setItem("steward_test_hooks", "1"));
   await open(`/dashboard`);
   await page.waitForTimeout(2500);
-  const asked = [];
+  const asked = [], askedAt = [];
   const API_HOST = new URL(process.env.BASE || "http://localhost:5601").host;
-  const onReq = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") asked.push(r.method() + " " + u.pathname + u.search); };
+  const onReq = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") { asked.push(r.method() + " " + u.pathname + u.search); askedAt.push(tick()); } };
   page.on("request", onReq);
+  const giftAt = tick();
   const hooked = await page.evaluate(async ([api, donor, day]) => {
     if (!window.__stewardWrote) return false;
     const body = JSON.stringify({ amount: "25", date: day, type: "cash" });
@@ -418,10 +420,75 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   page.off("request", onReq);
   const extra = asked.filter(a => !/^POST \/donors\/[^/]+\/gifts$/.test(a));
   ok("§8 the gift went in through the page", hooked, { hooked });
-  ok(`§8 one gift on Home makes at most ${MAX_EXTRA} more requests (it made ${extra.length})`, hooked && extra.length <= MAX_EXTRA, extra);
+  // Over the cap once on GitHub (20, PR 1097) with nothing saying why. A red leads with what set each round of reads off:
+  // every announcement in those five seconds (ms after the gift, from where, which kinds), then what was read twice, then all.
+  const told = await page.evaluate(from => (window.__stewardChanges || []).filter(c => c.at >= from).map(c => `${c.at - from}ms ${c.source}${c.path ? " " + c.path : ""}: ${c.kinds.join(",")}`), giftAt);
+  const reads = asked.map((a, i) => ({ a, ms: askedAt[i] - giftAt })).filter(r => extra.includes(r.a));
+  const twice = reads.filter((r, i) => reads.findIndex(x => x.a === r.a) < i).map(r => `${r.ms}ms ${r.a}`);
+  if (process.env.STALE1_SAY) console.log(JSON.stringify({ told, twice, reads: reads.map(r => `${r.ms}ms ${r.a}`) }, null, 1));
+  ok(`§8 one gift on Home makes at most ${MAX_EXTRA} more requests (it made ${extra.length})`, hooked && extra.length <= MAX_EXTRA, { told, twice, extra });
   // FRESH-4: the gift's own announcement (the bell's read in the same round may announce the worker's after it)
   const counted = await page.evaluate(() => (window.__stewardChanges || []).filter(c => c.source === "write").slice(-1)[0]);
   ok("§8 …announced as a gift, a person and the totals", !!counted && ["gift", "person", "totals"].every(k => counted.kinds.includes(k)), counted);
+
+  // ── §8 · A GIFT'S BACKGROUND WORK, LATE, MISSING, AND TWICE OVER ────────────
+  // Each round is a gift through the page, as above. `reads` keeps when each request left, by the page's own announcements.
+  const NOTE = /^GET \/thank-yous$/, FIGURE = /^GET \/dashboard\/my-stats/;
+  let dollars = 30;   // a new amount each time: the same person's same gift twice in a day is refused as a double
+  const round = async (people, { gapMs = 0, watchMs = 2500, route } = {}) => {
+    await page.waitForTimeout(1500);   // the round before is over
+    if (route) await page.route(route[0], route[1]);
+    const reads = [], from = tick(), bodies = [];
+    const on = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() === "GET") reads.push({ a: "GET " + u.pathname + u.search, at: tick() }); };
+    const onBody = async r => { if (new URL(r.url()).pathname === "/thank-yous") bodies.push(await r.text().catch(() => "")); };
+    page.on("request", on); page.on("response", onBody);
+    for (const who of people) {
+      await page.evaluate(async ([api, donor, day, amount]) => {
+        const body = JSON.stringify({ amount, date: day, type: "cash" });
+        const r = await fetch(`${api}/donors/${donor}/gifts`, { method: "POST", body, headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("npe_token") } });
+        if (r.ok) window.__stewardWrote(`/donors/${donor}/gifts`, "POST", body);
+      }, [process.env.BASE || "http://localhost:5601", who, today, String(dollars++)]);
+      if (gapMs) await page.waitForTimeout(gapMs);
+    }
+    await page.waitForTimeout(watchMs);
+    page.off("request", on); page.off("response", onBody);
+    if (route) await page.unroute(route[0]);
+    const all = await page.evaluate(t => (window.__stewardChanges || []).filter(c => c.at >= t), from);
+    const said = all.map(c => `${c.at - from}ms ${c.source}: ${c.kinds.join(",")}`), wrote = all.filter(c => c.source === "write").map(c => c.at);
+    return { reads, wrote, said, from, last: bodies[bodies.length - 1] || "", of: re => reads.filter(r => re.test(r.a)).map(r => r.at), list: reads.map(r => `${r.at - from}ms ${r.a}`) };
+  };
+  // Late: a draft and a timeline line that land after the bell's first answer, so its second one announces them on their own.
+  // The rows are the change marks the worker's own inserts leave. Before GIFT_WAIT_MS (lib/changes.js) this was two rounds.
+  // Only a round where both were heard inside that wait says anything; a slow machine may need another go.
+  const heard = r => r.said.filter(x => / worker: /.test(x)).map(x => parseInt(x, 10) - (r.wrote[0] - r.from));
+  const lateOk = r => heard(r).length >= 2 && Math.max(...heard(r)) < 600 && /draft/.test(r.said.filter(x => / worker: /.test(x)).pop());
+  let late = null;
+  for (let i = 0; i < 6 && !(late && lateOk(late)); i++) {
+    let bells = 0;
+    late = await round([P("pia")], { route: [u => u.pathname === "/atlas/activity", async r => {
+      const res = await r.fetch().catch(() => null);
+      if (!res) return;
+      if (++bells === 1) for (const t of ["interactions", "thank_you_drafts"]) await q(`INSERT INTO org_changes (org_key, tbl) VALUES ($1, $2)`, [ORG, t]);
+      await r.fulfill({ response: res }).catch(() => {});
+    }] });
+  }
+  ok("§8 a thank-you draft that lands a moment late is heard on its own (so the next line tests something)", lateOk(late), late.said);
+  ok("§8 …and Home still reads the thank-yous and the Thread once each", late.of(NOTE).length === 1 && late.of(/^GET \/threads/).length === 1, { said: late.said, reads: late.list });
+  ok("§8 …after the gift's own figures, which don't wait for it", late.of(FIGURE).length === 1 && late.of(FIGURE)[0] < late.of(NOTE)[0], late.list);
+  // Missing: the background step fails, or never reports back: nothing on the page can say what it did.
+  const lost = await round([P("pia")], { route: [u => /^\/(atlas\/activity|changes\/marks)$/.test(u.pathname), async r => {
+    const res = await r.fetch().catch(() => null);
+    if (res) await r.fulfill({ response: res, json: { items: [], waiting: 0 } }).catch(() => {});   // an answer that says nothing of the work
+  }] });
+  ok("§8 when the background work never reports back, the gift's figures are read, and the thank-yous after them all the same",
+    lost.of(FIGURE).length === 1 && lost.of(NOTE).length === 1 && lost.of(FIGURE)[0] < lost.of(NOTE)[0] && !lost.said.some(x => /worker/.test(x)), { said: lost.said, reads: lost.list });
+  // Under a second by the clock in lib/changes.js; 2 s here because a busy machine runs its timers late. The bell's next read is a minute away.
+  ok(`§8 …within the second (${lost.of(NOTE)[0] - lost.wrote[0]} ms)`, lost.of(NOTE)[0] - lost.wrote[0] < 2000, lost.list);
+  // Twice over: two gifts 0.3 s apart. The first one's wait is not started again by the second, and the last read holds both drafts.
+  const two = await round([P("pia"), P("ines")], { gapMs: 300 });
+  const drafts = await q(`SELECT id, donor_id FROM thank_you_drafts WHERE org_id=$1 AND donor_id = ANY($2) AND sent_at IS NULL AND skipped_at IS NULL`, [ORG, [P("pia"), P("ines")]]);
+  ok("§8 two gifts in quick succession: each one's thank-yous are read within the second", two.wrote.length === 2 && two.wrote.every(w => two.of(NOTE).some(t => t >= w && t - w < 2000)), { said: two.said, reads: two.list });
+  ok("§8 …and the last read has both people's drafts", new Set(drafts.map(d => d.donor_id)).size === 2 && drafts.every(d => two.last.includes(d.id)), { drafts, last: two.last.slice(0, 400) });
 
   await stale2();   // §P1–§P4
 
