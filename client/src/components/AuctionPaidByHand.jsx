@@ -29,6 +29,9 @@ export default function AuctionPaidByHand({ it, isReadOnly, btn, money, notThese
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // Somebody else is the winner now: what was typed was about the one before. The reason under it stays.
+  const [bid, setBid] = useState(it.winner.bidId);
+  if (bid !== it.winner.bidId) { setBid(it.winner.bidId); setOpen(false); setF(null); setLater(false); }
   const amount = money(it.winner.amount), name = it.winner.name;
   const maybe = (it.maybePaid || []).filter(g => !notThese.includes(g.id));
   const why = isReadOnly ? "Reactivate your subscription to make changes." : undefined;
@@ -39,14 +42,16 @@ export default function AuctionPaidByHand({ it, isReadOnly, btn, money, notThese
     if (busy) return;
     setBusy(true); setErr("");
     try {
-      const r = await apiFetch(`/auction-items/${encodeURIComponent(it.id)}/paid`, { method: "POST", body: JSON.stringify(body) });
+      const r = await apiFetch(`/auction-items/${encodeURIComponent(it.id)}/paid`, { method: "POST", body: JSON.stringify({ ...body, bidId: it.winner.bidId }) });
       close();
       if (r.undo) offerUndo({ message: r.sentence, undoSeconds: 60, undoAction: async () => {
         const x = await apiFetch(r.undo.path, { method: r.undo.method, ...(r.undo.body ? { body: JSON.stringify(r.undo.body) } : {}) }); await onSaved(); return x; } }, "auction_paid");
       await onSaved(r.undo ? "" : r.sentence);
     } catch (e) {
-      setErr(errorMessage(e, "That did not save."));
-      await onSaved();   // a gift that came in meanwhile is asked about, and a card that just paid shows
+      const why = errorMessage(e, "That did not save.");
+      setErr(why);
+      // With no winner left the row is gone, so the page says it.
+      await onSaved(e && e.error === "no_winner" ? why : "");   // a gift that came in meanwhile is asked about, and a card that just paid shows
     }
     setBusy(false);
   };

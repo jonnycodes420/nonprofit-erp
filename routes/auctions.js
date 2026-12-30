@@ -324,7 +324,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
   const receipts = await require("../server/core/itemPaid").overstated(orgId, itemRows.map(st => st.paid_gift_id).filter(Boolean));
   const items = itemRows.map(st => {
     const winner = st.closed && st.bid_id ? {
-      bidderId: st.bidder_id, name: st.bidder_name, email: st.bidder_email, bidderNumber: st.bidder_number,
+      bidderId: st.bidder_id, bidId: st.bid_id, name: st.bidder_name, email: st.bidder_email, bidderNumber: st.bidder_number,
       donorId: st.bidder_donor_id, amount: Number(st.high_amount),
       payUrl: st.card_closed ? null : `${publicAppUrl()}/auction/pay/${AC.payToken(st.id, st.bid_id)}`,
     } : null;
@@ -496,7 +496,7 @@ app.post("/auction-items/:id/winner", requireAuth, checkWriteAccess, wrap(async 
 // FIX-231 · A CHECK OR CASH, FOR THE WINNING BID. Everything it does and refuses is auctionPaid.js; the amount is never typed.
 app.post("/auction-items/:id/paid", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const b = req.body || {};
-  const r = await AP.record({ recordGift, stripe }, { orgId: req.user.orgId, itemId: req.params.id, who: actor(req), method: String(b.method || ""), checkNumber: cleanText(b.checkNumber, 24) || null,
+  const r = await AP.record({ recordGift, stripe }, { orgId: req.user.orgId, itemId: req.params.id, who: actor(req), bidId: b.bidId ? String(b.bidId) : null, method: String(b.method || ""), checkNumber: cleanText(b.checkNumber, 24) || null,
     date: String(b.date || ""), giftId: b.giftId ? String(b.giftId) : null, notThese: Array.isArray(b.notThese) ? b.notThese.map(String) : [] });
   if (r.refused) return res.status(r.refused.status).json(r.refused.body);
   if (req.audit) { req.audit.entity("auction item", req.params.id); req.audit.summary(r.sentence); }

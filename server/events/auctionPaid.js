@@ -155,9 +155,10 @@ async function cardInTheWay(st, sessionId, { stripe, account }) {
   }
 }
 
-// { orgId, itemId, who, method, checkNumber, date } records a gift. giftId: "Yes, that's this payment". notThese: the gifts
+// { orgId, itemId, who, bidId, method, checkNumber, date } records a gift. `bidId`: the winning bid the person was looking at.
+// giftId: "Yes, that's this payment". notThese: the gifts
 // already answered "No" about. Answers { sentence, giftId, undo } or { refused: { status, body } }.
-async function record({ recordGift, stripe }, { orgId, itemId, who, method, checkNumber = null, date, giftId = null, notThese = [] }) {
+async function record({ recordGift, stripe }, { orgId, itemId, who, bidId, method, checkNumber = null, date, giftId = null, notThese = [] }) {
   const { GIFT_METHODS } = await methodsReady;
   const AC = core(), { tz, account } = await orgOf(orgId), today = orgTime.orgToday({ timezone: tz });   // ORG_TZ_SEAM_OK
   if (!giftId) {
@@ -170,6 +171,7 @@ async function record({ recordGift, stripe }, { orgId, itemId, who, method, chec
     const [row] = await query("SELECT auction_id, paid_gift_id, paid_payment_id, checkout_session_id FROM auction_items WHERE id = ? AND org_id = ?", [itemId, orgId]);
     if (!row) return no(404, "not_found", "Not found");
     const st = await stateOf(orgId, row.auction_id, itemId), auction = await eventOf(orgId, row.auction_id);
+    if (st.bid_id && bidId !== st.bid_id) return no(409, "winner_changed", `The winner of ${st.title} is ${st.bidder_name} now, at ${AC.fmtMoney(AC.cents(st.high_amount))}. Nothing was recorded. Check who paid, then record it again.`);
     if (st.paid_gift_id) return { already: true, giftId: st.paid_gift_id, sentence: `${st.title} is already marked paid.` };
     if (!st.closed || !st.bid_id) return no(409, "no_winner", "This item has no winner yet. Record the winner first.");
     if (st.card_arriving) return no(409, "card_paid", `${st.bidder_name} just paid for this by card. Nothing was recorded here, so it isn't counted twice.`);

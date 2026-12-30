@@ -31,19 +31,20 @@ module.exports = async function fix231Checks({ ok, api, q, sessions, calls, stri
 
   const ev = (await api("POST", "/events", tok, { name: "Harbor Gala", date: today, eventType: "gala" })).body;
   const auc = (await api("POST", "/auctions", tok, { title: "Gala auction", opensLocal: `${plus(-1)}T09:00`, closesLocal: `${plus(1)}T09:00`, eventId: ev.id })).body;
-  let n = 0; const links = new Map();
+  let n = 0; const links = new Map(), bids = new Map();   // the bid a person's page shows, as it was when they opened it
+  const seen = async it => { const w = (await api("GET", `/auctions/${auc.id}`, tok)).body.items.find(i => i.id === it).winner; bids.set(it, w.bidId); return w; };
   const item = async (title, donorId, amount = "200", fmv = "40") => {
     const it = (await api("POST", `/auctions/${auc.id}/items`, tok, { title, startingBid: "50", bidIncrement: "10", fmv })).body.id;
     const w = await api("POST", `/auction-items/${it}/winner`, tok, { donorId, amount });
     if (w.status !== 200) throw new Error("no winner: " + JSON.stringify(w.body));
-    links.set(it, new URL((await api("GET", `/auctions/${auc.id}`, tok)).body.items.find(i => i.id === it).winner.payUrl).pathname);
+    links.set(it, new URL((await seen(it)).payUrl).pathname);
     return it;
   };
   const won = async (title, name, amount, fmv) => { const d = await O.person(tok, name, { email: `w${++n}@fix231.invalid` }); return { d, it: await item(title, d, amount, fmv) }; };
   const view = async it => { const v = (await api("GET", `/auctions/${auc.id}`, tok)).body; return { ...v.items.find(i => i.id === it), raised: cents(v.figures["auction-raised"].value), flags: (v.refundFlags || []).filter(f => f.item_id === it), drafts: v.drafts }; };
   const payPage = async it => text(await (await fetch(BASE + path(it))).text());
   const path = it => links.get(it);   // the pay link staff copy, as it was when the winner was recorded
-  const paid = (it, b = {}) => api("POST", `/auction-items/${it}/paid`, tok, { method: "Check", checkNumber: "1041", date: today, ...b });
+  const paid = (it, b = {}) => api("POST", `/auction-items/${it}/paid`, tok, { bidId: bids.get(it), method: "Check", checkNumber: "1041", date: today, ...b });
   const gifts = d => q("SELECT id, amount::text AS amount, quid_pro_quo_value::text AS v, deductible_amount::text AS ded, quid_pro_quo_desc AS words, event_id, campaign, payment_method AS method, check_number, stripe_payment_id, created_by FROM gifts WHERE org_id=$1 AND donor_id=$2 ORDER BY created_at", [ORG, d]);
   const total = async d => cents((await q("SELECT total_giving FROM donors WHERE id=$1", [d]))[0].total_giving);
   const type = (d, amount = 200, date = today) => O.give(tok, d, { amount, date, type: "check", paymentMethod: "Check" });
@@ -261,7 +262,7 @@ module.exports = async function fix231Checks({ ok, api, q, sessions, calls, stri
 
   // ── §7 THE WINNER WAS REPLACED, AND A BANK SAID NO ────────────────────────
   const next = async (it, name) => { const d = await O.person(tok, name, { email: `${name.split(" ")[0].toLowerCase()}@fix231.invalid` }); await settle(20);
-    const w = await api("POST", `/auction-items/${it}/winner`, tok, { donorId: d, amount: "210" }); if (w.status !== 200) throw new Error("no next winner: " + JSON.stringify(w.body)); return d; };
+    const w = await api("POST", `/auction-items/${it}/winner`, tok, { donorId: d, amount: "210" }); if (w.status !== 200) throw new Error("no next winner: " + JSON.stringify(w.body)); await seen(it); return d; };
   const remove = it => api("POST", `/removals/auction_winner/${it}`, tok, {});
   const wait = async f => { for (let i = 0; i < 40; i++) { if (await f()) return true; await settle(100); } return false; };
   const bo = await won("Skiff", "Bo Ash"), boPage = await openPage(bo.it), [boBid] = await q("SELECT id FROM auction_bids WHERE item_id=$1", [bo.it]);
@@ -276,6 +277,17 @@ module.exports = async function fix231Checks({ ok, api, q, sessions, calls, stri
   ok("§7 …the earlier winner's finished page doesn't stand in the way of the new one's check", r.status === 200 && (await gifts(cy)).length === 1 && (await view(bo.it)).paidGiftId === r.body.giftId, r.body);
   const undone = await api("POST", "/removals/undo", tok, { undoIds: took.body.undoIds });
   ok("§7 …and once it's paid, the earlier winner can't be put back on it", undone.status === 403 && /has paid for this item/.test(undone.body.sentence) && (await view(bo.it)).winner.name === "Cy Dale", undone.body);
+
+  // One person's page still shows the earlier winner when they press Record.
+  const pia = await won("Tender", "Pia Holt"), old1 = bids.get(pia.it), off = await remove(pia.it), kit = await next(pia.it, "Kit Rowe"), kitPage = await (links.set(pia.it, new URL((await seen(pia.it)).payUrl).pathname), openPage(pia.it));
+  const stale = [await paid(pia.it, { bidId: old1 }), await paid(pia.it, { bidId: undefined }), await paid(pia.it, { bidId: old1, giftId: "g_none" })];
+  ok("§7 Record pressed on a page that shows the earlier winner, or doesn't say whom: nothing is recorded, and it names the winner now", stale.every(x => x.status === 409 && x.body.error === "winner_changed" && /The winner of Tender is Kit Rowe now, at \$210\. Nothing was recorded/.test(x.body.message))
+    && !(await gifts(pia.d)).length && !(await gifts(kit)).length && !(await view(pia.it)).paidGiftId, stale.map(x => x.body));
+  await q("UPDATE auction_bids SET amount = 220 WHERE id=$1", [old1]);   // the earlier bid is the higher one, so putting it back takes the item
+  const putBack = await api("POST", "/removals/undo", tok, { undoIds: off.body.undoIds });
+  ok("§7 the earlier winner put back: the card page of the one recorded since is closed", putBack.status === 200 && (await view(pia.it)).winner.name === "Pia Holt" && !!kitPage.id && await wait(() => sessions.get(kitPage.id).status === "expired"), [putBack.body, kitPage]);
+  r = await paid(pia.it);
+  ok("§7 …and Record pressed for them is refused the same way", r.status === 409 && r.body.error === "winner_changed" && !(await gifts(kit)).length, r.body);
 
   const una = await won("Dinghy", "Una Slow"); await openPage(una.it); stripe.slow = 900;
   const pressing = paid(una.it); await settle(300); await remove(una.it); const vi = await next(una.it, "Vi Next"); r = await pressing; stripe.slow = 0;

@@ -42,15 +42,21 @@ function rules(stripe) {
       if (mode !== "unassign") return null;
       const [it] = await q("SELECT checkout_session_id FROM auction_items WHERE id = ? AND org_id = ? FOR UPDATE", [row.id, orgId]);
       if (await ITEM.itemPaid(q, orgId, row.id)) return { refuse: "This item was just paid for, so its winner stays. Reload the page to see the payment." };
-      if (it && it.checkout_session_id && stripe) closeOpen(stripe, orgId, it.checkout_session_id).catch(e => console.error(`[auction] could not close the removed winner's card page for ${row.id}:`, e.message));
+      closeSoon(stripe, orgId, { id: row.id, ...it });
       return null;
     },
-    // Only the Undo of "Remove winner": the bids before it win again, and the item is somebody else's.
+    // Only the Undo of "Remove winner": the bids before it win again, so whoever was recorded since may not be the winner any
+    // more, and a card page they have open is closed too.
     async mayMove(row, admin, { back = false } = {}) {
-      return back && row && row.unassigned_at && !row.retired_at && await ITEM.itemPaid(query, row.org_id, row.id)
-        ? "The winner recorded since has paid for this item, so the earlier one can't be put back." : null;
+      if (!back || !row || !row.unassigned_at || row.retired_at) return null;
+      if (await ITEM.itemPaid(query, row.org_id, row.id)) return "The winner recorded since has paid for this item, so the earlier one can't be put back.";
+      closeSoon(stripe, row.org_id, row);
+      return null;
     },
   });
+}
+function closeSoon(stripe, orgId, item) {
+  if (stripe && item.checkout_session_id) closeOpen(stripe, orgId, item.checkout_session_id).catch(e => console.error(`[auction] could not close the card page of a winner taken off ${item.id}:`, e.message));
 }
 async function closeOpen(stripe, orgId, sessionId) {
   const { org } = await require("../core/orgRow").orgRow(query, orgId), acct = { stripeAccount: org.stripe_account_id };
