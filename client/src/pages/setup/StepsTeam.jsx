@@ -7,6 +7,7 @@ import { C, Card, Choices, Message, side, input, why, btn, link, count } from ".
 import { Figure } from "../../components/Figure";
 import { ROLE_LABEL, roleWord } from "../../../../shared/viewOnly.js";
 import { plural } from "../../../../shared/countWords.js";
+import { invitesSentence } from "../../../../shared/inviteWords.js";
 
 const errText = (e, fallback) => (e && e.body && (e.body.message || e.body.error)) || (e && e.message) || fallback;
 // HONEST-16 item 5: a role is named by shared/viewOnly.js, here as in Settings, Team. This screen had its own words ("Reports only").
@@ -35,7 +36,7 @@ export function InviteTeam({ reload }) {
       try {
         const inv = await apiFetch("/auth/invite", { method: "POST", body: JSON.stringify({ email: r.email.trim(), role: custom ? "staff" : r.role.key,
           ...(custom ? { sees: r.sees, canExport: r.canExport } : {}) }) });
-        done.push(r.email.trim());
+        done.push({ email: r.email.trim(), emailSent: inv.emailSent, emailReason: inv.emailReason });   // FIX-252: "Sent" counts only what was emailed
         if (r.owns && inv.id) await apiFetch("/onboarding/setup/owners", { method: "POST", body: JSON.stringify({ to: `invite:${inv.id}`, which: r.owns }) }).catch(() => null);
       } catch (e) { failed.push(`${r.email.trim()}: ${errText(e, "not sent")}`); }
     }
@@ -45,7 +46,7 @@ export function InviteTeam({ reload }) {
       mineN = o ? o.updated : 0;
     }
     setRows(failed.length ? ready.filter(r => failed.some(f => f.startsWith(r.email.trim()))) : [blank()]);
-    setMsg({ text: [done.length ? `Sent ${count(done.length, "invitation")}.` : "", mineN ? `${count(mineN, "donor")} without an owner are yours now.` : "", failed.length ? `Not sent: ${failed.join("; ")}.` : ""].filter(Boolean).join(" "),
+    setMsg({ text: [invitesSentence(done), mineN ? `${count(mineN, "donor")} without an owner are yours now.` : "", failed.length ? `Not sent: ${failed.join("; ")}.` : ""].filter(Boolean).join(" "),
       tone: failed.length ? "bad" : undefined });
     setBusy(false); await load(); reload();
   };
