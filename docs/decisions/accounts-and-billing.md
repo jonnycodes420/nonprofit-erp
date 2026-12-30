@@ -87,6 +87,8 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **A sign-in is moved or ended only through `server/auth/twoFactor.js` (FIX-286)**: `moveSession`, `endSessions`,
   `whileSignedIn`, and `whileUnchanged` for one made from a password or a one-time key. What goes with it (a password, two-factor, an invitation) is written inside the same turn. And a screen asks the tab (`client/src/lib/tabSelf.js`), never the browser's shared copy, who she is and
   where: `scripts/ci/raw-write-scan.js` fails on a file that reads `npe_user` or `npe_org` itself.
+- **A tab belongs to a person and an organization, and the server checks both (FIX-288)**, in `middleware/orgBound.js`. A page signs
+  somebody in only through `client/src/lib/signInHere.js`, and what a person leaves in the browser says whose it is.
 - **A rule that decides by address asks `server/auth/routedPath.js` (FIX-172).** One reading, the router's own, for every
   gate; nothing in `server/auth` reads `req.originalUrl`. A list that allows is exact; a list that refuses ignores capitals.
 - **A staff notice follows the role held now (FIX-172).** `access.js` `mayHearGiving` is asked in `notifyUserOnce`, before

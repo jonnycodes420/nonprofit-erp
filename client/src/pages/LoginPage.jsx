@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { API } from "../api";
 import { safeNext } from "../lib/appUrls";
+import { signInHere } from "../lib/signInHere";   // FIX-288
 import LoginLook from "../marketing/front/LoginLook";
 
 // SECURE-2 item 7: a long random id this browser keeps for itself. Without
@@ -96,9 +97,7 @@ export default function LoginPage() {
         setNotice(data.message); setLoading(false); return;
       }
       if (data.trustToken) { try { localStorage.setItem(trustKey(), data.trustToken); } catch { /* private window */ } }
-      localStorage.setItem("npe_token", data.token);
-      localStorage.setItem("npe_user", JSON.stringify(data.user));
-      localStorage.setItem("npe_org",  JSON.stringify(data.org));
+      signInHere(data);
       window.location.href = landingFor(data.user);
     } catch (err) {
       setError(err.message);
@@ -117,9 +116,7 @@ export default function LoginPage() {
       if (!r.ok) throw new Error(d.message || d.error || "That code did not match.");
       // The recovery codes are shown ONCE, here, before anything else.
       if (d.recoveryCodes?.length && !recovery) { setRecovery({ codes: d.recoveryCodes, sentence: d.recoverySentence, data: d }); setLoading(false); return; }
-      localStorage.setItem("npe_token", d.token);
-      localStorage.setItem("npe_user", JSON.stringify(d.user));
-      localStorage.setItem("npe_org",  JSON.stringify(d.org));
+      signInHere(d);
       window.location.href = landingFor(d.user);
     } catch (err) { setError(err.message); }
     setLoading(false);
@@ -134,9 +131,7 @@ export default function LoginPage() {
   };
   const continueAfterCodes = () => {
     const d = recovery.data;
-    localStorage.setItem("npe_token", d.token);
-    localStorage.setItem("npe_user", JSON.stringify(d.user));
-    localStorage.setItem("npe_org",  JSON.stringify(d.org));
+    signInHere(d);
     window.location.href = landingFor(d.user);
   };
 

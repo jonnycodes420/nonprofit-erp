@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useParams, Link } from "react-router-dom";
+import { signInHere } from "../lib/signInHere";   // FIX-288
 import { roleWord } from "../../../shared/viewOnly.js";   // ACCESS-1
 const signedInAsInvitee = email => { try { return String((JSON.parse(localStorage.getItem("npe_user") || "null") || {}).email || "").toLowerCase() === String(email || "").toLowerCase(); } catch { return false; } };
 
@@ -99,9 +100,7 @@ export default function InvitePage() {
       if (r.ok && data.twoFactorRequired) { setTwoFactor({ message: data.message }); setStatus("accepted"); return; }   // the account is made; no session until it is set up
       if (!r.ok) { setFormErr(data.message || data.error || "Something went wrong."); setSubmitting(false); return; }
 
-      localStorage.setItem("npe_token", data.token);
-      localStorage.setItem("npe_user", JSON.stringify(data.user));
-      localStorage.setItem("npe_org",  JSON.stringify(data.org));
+      signInHere(data);
       setStatus("accepted");
       setTimeout(() => { window.location.href = "/dashboard"; }, 1500);
     } catch {

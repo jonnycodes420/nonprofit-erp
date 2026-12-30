@@ -17,6 +17,7 @@ import { atlasName } from "../lib/atlas";   // AGENT-5
 import { createPortal } from "react-dom";
 import { T } from "./shared";
 import { retryImport } from "../lib/lazyRetry";
+import { anotherHere } from "../lib/tabSelf";   // FIX-288
 // FIX-61: the panel itself (AskRailPanel.jsx) is fetched when someone reaches for the box or a button, not with Home. Opened
 // before it has landed, it is the same frame, saying so, with its own Close.
 const panel = () => retryImport(() => import("./AskRailPanel"));
@@ -60,6 +61,7 @@ const HERO_CSS = `
 `;
 
 function readKept() {
+  if (anotherHere()) return null;   // FIX-288
   try { const k = JSON.parse(localStorage.getItem(KEEP_KEY) || "null"); return k && Array.isArray(k.turns) && k.turns.length ? k : null; } catch { return null; }
 }
 // ── THE TWO BUTTONS ────────────────────────────────────────────────────────
