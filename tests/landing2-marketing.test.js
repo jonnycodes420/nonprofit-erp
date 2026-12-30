@@ -706,7 +706,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const dis = seo.ROBOTS.split("\n").filter(l => l.startsWith("Disallow: ")).map(l => l.slice(10));
     const { FILE_LINK_TARGETS } = await import(path.join(MK, "routes.js"));
     ok("every file a page links to exists (the feed is written by the prerender)", FILE_LINK_TARGETS.every(p => p === "/rss.xml" ? /prerender[^]*rss\.xml/.test(fs.readFileSync(path.join(CLIENT, "scripts", "prerender.mjs"), "utf8")) : fs.existsSync(path.join(CLIENT, "public", p))), FILE_LINK_TARGETS);
-    // DOMAIN-1, part 1: Steward works fully at both addresses.
+    // DOMAIN-1, part 1: Steward opens at both addresses.
     {
       // HOW IT GOES RED: name only the old address in the door (usage goes unmeasured) or in the draft check (a video link written
       // before the move is no longer checked against the person it was recorded for).

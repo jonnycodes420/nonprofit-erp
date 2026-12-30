@@ -1,6 +1,6 @@
 # DOMAIN-1 · The move to stewardgives.com
 
-**Part 1 (Steward works at both addresses): nothing to set before the Ship.** No production setting changes, no return address changes, and nobody is signed out. Keep stewardapp.dev and www.stewardapp.dev on Vercel, in DNS and at Resend.
+**Part 1 (Steward opens at both addresses): nothing to set before the Ship.** No production setting changes, no return address changes, and nobody is signed out. Keep stewardapp.dev and www.stewardapp.dev on Vercel, in DNS and at Resend.
 
 - [ ] After that Ship: sign in once at https://www.stewardgives.com and open a giving page there.
 - [ ] Only then ship part 2 (links in email, and sending the old address on). Part 2 must never ship first: rolled back alone, it needs a server that already accepts both addresses.

@@ -1,8 +1,9 @@
 # DOMAIN-1 · Steward moves to stewardgives.com
 
-**Two parts, on the separate review's word.** Part 1 makes Steward work fully at the new address: the API accepts it, usage is
+**Two parts, on the separate review's word.** Part 1 lets Steward open at the new address too: the API accepts it, usage is
 counted there, own-address lists and the draft video check know both, and the site map, page tags and Ship checks name it.
-Part 2 changes the links in email and hands the old address's site and app pages on.
+Until part 2, a connection's way back, Billing's and every emailed link still name the old address,
+so somebody signed in only at the new one is asked to sign in there. Part 2 changes the links in email and hands the old address's site and app pages on.
 
 - **Why two.** The first version did both. The review ran its website against main's server: a giving link at the new address
   said "Page not found", because the older server refuses that origin. So a roll back would have killed every new link already
