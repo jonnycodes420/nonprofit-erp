@@ -235,24 +235,33 @@ function PortalFooter({ theme }) {
   );
 }
 
+// FIX-252: only a 200 says a link is on its way. Every other answer comes before the address is looked up, so these words are the
+// same for an address on file and one that isn't. A link email that itself fails is never said here: that would tell who is on file.
+const ASK_FAILED = { 429: "Too many tries from here. Wait 15 minutes, then ask again.", 404: "This organization's donor page is switched off. Please contact them directly." };
+const ASK_LOST = "That did not go through. Please try again in a minute.";
+
 function RequestLink({ slug, theme }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [demoSays, setDemoSays] = useState("");   // FIX-252: a demonstration organization sends no link, and the server's words say so
+  const [failed, setFailed] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     if (!email.trim() || busy) return;
-    setBusy(true);
-    await pfetch(`/${slug}/request-link`, { method: "POST", body: { email: email.trim() } });
-    setBusy(false); setSent(true);
+    setBusy(true); setFailed("");
+    const { status, body } = await pfetch(`/${slug}/request-link`, { method: "POST", body: { email: email.trim() } }).catch(() => ({ status: 0, body: null }));
+    setBusy(false);
+    if (status !== 200) { setFailed(ASK_FAILED[status] || ASK_LOST); return; }
+    setDemoSays(body && body.demo ? body.message : "");
+    setSent(true);
   };
   return (
     <div style={S.card}>
       <h2 style={S.h2}>Your giving with {theme.displayName}</h2>
       {sent ? (
         <p style={{ fontSize: 15, lineHeight: 1.7 }}>
-          If we have this address on file, a sign-in link is on its way. It works once and expires in
-          15 minutes, check your inbox.
+          {demoSays || "If we have this address on file, a sign-in link is on its way. It works once and expires in 15 minutes, check your inbox."}
         </p>
       ) : (
         <form onSubmit={submit}>
@@ -265,6 +274,7 @@ function RequestLink({ slug, theme }) {
           <button type="submit" style={{ ...S.btn, marginTop: 14 }} disabled={busy}>
             {busy ? "Sending…" : "Email me a sign-in link"}
           </button>
+          {failed && <p role="alert" style={{ fontSize: 15, lineHeight: 1.6, color: PAL.body, margin: "14px 0 0" }}>{failed}</p>}
         </form>
       )}
     </div>
