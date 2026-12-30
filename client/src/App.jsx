@@ -7,6 +7,7 @@ import { apiFetch, adaptData, getToken, billingErrorMessage, leavingForLogin } f
 import { downloadFile } from "./lib/downloadLater";   // HOUSE-2: it always says what happened
 import { MicGlyph, openTellSteward } from "./components/TellStewardOpen";   // VOICE-1; the window loads on first open (SWEEP-6)
 import { CheckSnapHost, openCheckSnap } from "./components/CheckSnap";   // CHECK-2
+import { ScreenName } from "./lib/pageTitle"; import { InMain } from "./lib/stayIn";   // FIX-298
 import IdleGuard from "./components/IdleGuard";   // SECURE-2 item 7
 import { Camera } from "lucide-react";
 import { useAuth } from "./main";
@@ -904,6 +905,9 @@ function AppShell() {
       "--sidebar-w":(sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W)+"px"}}>
     <GlobalStyles/>
     <AppFonts/>
+    <ScreenName name={navLabelOf(navCurrent)}/>
+    {/* FIX-298: the first stop on every page goes past the bar and the menu, to the page. */}
+    <a href="#page-main" className="skip-link" onClick={e=>{e.preventDefault();document.getElementById("page-main")?.focus();}}>Skip to the page</a>
 
     {/* Global top bar — full-width, fixed, spans the whole viewport ABOVE the
         sidebar (BUILD-10). Carries the wordmark, search, help menu, user chip
@@ -915,7 +919,7 @@ function AppShell() {
     {/* Sidebar — desktop only (hidden ≤768px; mobile keeps bottom bar + More
         drawer). Starts BENEATH the 52px bar (top:52); pure nav now — wordmark
         moved into the bar's left edge, user chip/sign-out live in the bar. */}
-    <div className="app-sidebar" data-collapsed={sidebarCollapsed?"1":"0"}
+    <nav aria-label="Main menu" className="app-sidebar" data-collapsed={sidebarCollapsed?"1":"0"}
       style={{position:"fixed",left:0,top:"calc(52px + var(--steward-strip-h, 0px))",bottom:0,width:sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W,background:T.shell,borderRight:"1px solid "+T.bgElevated,display:"flex",flexDirection:"column",zIndex:120,boxSizing:"border-box",transition:"width 0.16s ease"}}>
       <div id="app-sidebar-nav" style={{flex:1,overflowY:"auto",padding:"12px 10px 14px 0",display:"flex",flexDirection:"column",gap:2}}>
         {(()=>{
@@ -970,7 +974,7 @@ function AppShell() {
           {!sidebarCollapsed&&<>Collapse<span style={{marginLeft:"auto",fontSize:11,color:T.sage600,letterSpacing:"0.02em"}}>{isApplePlatform()?"⌘\\":"Ctrl \\"}</span></>}
         </button>
       </div>
-    </div>
+    </nav>
 
     {navCustomizeOpen&&<Suspense fallback={null}><CustomizeNav {...navMenu} onClose={()=>setNavCustomizeOpen(false)}/></Suspense>}
     {settingsMenu&&<Suspense fallback={null}><SettingsMenu anchor={settingsMenu} auth={auth} logout={logout} billing={billing} onNavigate={navigateTo}
@@ -1159,7 +1163,7 @@ function AppShell() {
         legacy tabs) go fluid full-width with 32px side padding so 1920px+
         displays get working room instead of dead gutters. Mobile is
         untouched — GlobalStyles' 768px rules override this with !important. */}
-    <div className="app-content" style={{flex:1,padding:tab==="dashboard"?"20px var(--page-r,24px) 28px 24px":"20px var(--page-r,32px) 28px 32px",maxWidth:"none",width:"100%",margin:"0 auto",boxSizing:"border-box"}}>
+    <InMain.Provider value={true}><main id="page-main" tabIndex={-1} className="app-content" style={{flex:1,padding:tab==="dashboard"?"20px var(--page-r,24px) 28px 24px":"20px var(--page-r,32px) 28px 32px",maxWidth:"none",width:"100%",margin:"0 auto",boxSizing:"border-box"}}>
       {/* Per-surface crash insurance (BUILD-21 Part 2): a render error in one tab
           shows a graceful fallback in the content area — the sidebar/top bar stay
           usable and switching tabs (resetKey=tab) recovers — instead of a black
@@ -1231,7 +1235,7 @@ function AppShell() {
     </Fragment>
     </BusyNotice>
     </ErrorBoundary>
-    </div>
+    </main></InMain.Provider>
     </div>{/* /app-main */}
     {showPlanPicker&&<Suspense fallback={null}><PlanPicker open={showPlanPicker} onClose={()=>setShowPlanPicker(false)} onReopened={refreshBilling}/></Suspense>}
     {/* SHELVED — voice capture works but unproven adoption assumption, revisit later.
@@ -1332,7 +1336,7 @@ function AppShell() {
     </div>}
 
     {/* Bottom nav bar — mobile only, always in DOM */}
-    <div className="mobile-bottom-bar">
+    <nav aria-label="Main menu" className="mobile-bottom-bar">
       {bottomTabs.map(t=>(
         <RecordLink key={t.id} to={tabHref(t.id)} data-nav-id={t.id} onOpen={()=>{navigateTo(t.id);setMoreOpen(false);}} className={`mobile-bottom-tab${navCurrent===t.id?" active":""}`}>
           <span className="mob-icon" style={{display:"inline-flex",alignItems:"center",justifyContent:"center"}}><NavIcon id={t.id} size={19}/></span>
@@ -1346,7 +1350,7 @@ function AppShell() {
         <span className="mob-icon">⋯</span>
         More
       </button>
-    </div>
+    </nav>
   </div></PhotoContext.Provider>;
 }
 

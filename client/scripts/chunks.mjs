@@ -11,7 +11,7 @@ const GROUPS = {
     // What shared.jsx itself imports and Rollup kept beside it before there were groups.
     "client/src/lib/taskDue.js", "shared/driftWords.js", "shared/phone.js", "client/src/lib/pickerFocus.js", "client/src/lib/useModalGuard.js",
     "client/src/lib/rowOpen.js", "client/src/lib/ago.js", "client/src/lib/pages.js", "client/src/lib/latestSearch.js", "client/src/lib/liveRead.js",
-    "client/src/lib/people.js"],
+    "client/src/lib/people.js", "client/src/lib/stayIn.jsx"],   // FIX-298: shared.jsx's windows keep the cursor with it
   amountBox: ["client/src/components/inputs/AmountInput.jsx", "client/src/lib/amountInput.js"],
   figure: ["client/src/components/Figure.jsx", "client/src/components/HelpLine.jsx",   // FIX-102: Home's five and Donors' Team, which both draw figures
     "client/src/components/RecordLink.jsx"],   // every staff page loads it with them

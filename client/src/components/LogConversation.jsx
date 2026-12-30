@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
 import { T, activeMark, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
+import { announce } from "../lib/announce";   // FIX-298
 import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: a gift typed here asks like the gift form
 import { askConfirm } from "./ConfirmDialog";
 import {
@@ -154,7 +155,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
         const row = await apiFetch(`/interactions/${editing.id}`, { method: "PUT", body: JSON.stringify({
           type, note: line.trim() || `${kindLabel}.`, date,
           ...(noteMode || !label ? {} : { metadata: { touch_kind: kind, touch_label: label, ...(isMeet ? { location: place.trim() } : {}), ...(kind === "call" ? { call_result: callResult } : {}) } }) }) });
-        onSaved && onSaved(row); onClose && onClose();
+        onSaved && onSaved(row); onClose && onClose(); announce(noteMode ? "Note saved." : "Conversation saved.");
         return;
       }
       const step = closesStep && keepOpen ? "" : sanitizeStepLabel(nsLabel);
@@ -185,7 +186,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
         catch (x) { window.alert("The touch is saved. The file did not attach: " + errorMessage(x, "try Attach a file on the entry.")); }
       }
       onSaved && onSaved({ ...r, touch: kind || "note_only", line: line.trim(), date, place: place.trim() || null });
-      onClose && onClose();
+      onClose && onClose(); announce(!kind || kind === "note_only" ? "Note saved." : "Conversation saved.");
     } catch (e) { setErr((e && e.sentence) || errorMessage(e, "That didn't save. Try again.")); setBusy(false); }
   };
 
