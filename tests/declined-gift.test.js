@@ -80,7 +80,8 @@ async function totals() {
   // A rerun clears the last run's fixture: every table that references orgs, in passes (they reference each other).
   const refs = (await q(`SELECT DISTINCT conrelid::regclass::text AS t FROM pg_constraint WHERE contype='f' AND confrelid='orgs'::regclass`)).map(r => r.t);
   for (let pass = 0; pass < 4; pass++) {
-    for (const t of ["recurring_subscriptions", "gift_starts", "erasure_records", ...refs])   // erasure_records (ERASE-3) has no key to orgs; d_m3_otto is erased each run await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+    for (const t of ["recurring_subscriptions", "gift_starts", "erasure_records", ...refs])   // erasure_records (ERASE-3) has no key to orgs; d_m3_otto is erased each run
+      await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
     if (await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).then(() => true, () => false)) break;
   }
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,stripe_account_id,emails_enabled)
@@ -184,7 +185,12 @@ async function totals() {
   const after = await line();
   ok("erased: the audit list still says a card was declined, and neither line names them", named && er.status === 200 && after.includes(oldId) && after.includes("was declined (") && !after.includes(giver.name), [named, er.status, after.includes(oldId)]);
 
-  if (mock) mock.close(); if (mailSink) mailSink.close();
+  // FIX-289: two payment pages of one try, a page Stripe can't name, a one-tap gift, and somebody erased meanwhile.
+  if (mock) { mock.closeAllConnections(); await new Promise(r => mock.close(r)); }
+  await require("./lib/fix289Checks").declinedPages({ org: ORG, slug: "m3dec", acct: ACCT, tok: admin });
+  ok("FIX-289: nobody was emailed about any of it", !mail.some(m => [].concat(m.to || []).some(t => /f289d\.test$/.test(String(t)))), mail.map(m => m.to));
+
+  if (mailSink) mailSink.close();
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); ok("suite ran", false, e.message); await closeDb().catch(() => {}); summary(); });
