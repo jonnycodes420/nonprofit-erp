@@ -99,15 +99,7 @@ const first = name => String(name || "").split(/\s+/)[0];
 // ATLAS-5: the org's civil today, from its own timezone (shared/atlasDates.js todayIn).
 const atlasToday = async (orgId, tz = null) => (await ADm()).todayIn((tz || await orgTz(orgId)).timezone);
 
-// Her own click on one of Steward's routes, in-process, with her session.
-async function asHer(req, method, path, body, { signal } = {}) {
-  const port = process.env.PORT || 3001;
-  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, signal,
-    headers: { "content-type": "application/json", authorization: req.headers.authorization || "" },
-    body: body === undefined ? undefined : JSON.stringify(body) });
-  let out = null; try { out = await r.json(); } catch { out = null; }
-  return { status: r.status, body: out, needs: RR.alsoTook(req, r.headers) };   // FIX-232: what the page behind it is for
-}
+const { asHer } = require("../server/ai/agentCall");   // her own click on one of Steward's routes, in-process, with her session
 
 // ── WHO SHE MEANT ───────────────────────────────────────────────────────────
 // { state: "matched", id } | { state: "choices", options } | { state: "none" }.
@@ -1401,7 +1393,7 @@ app.post("/atlas/actions/:id/dismiss", requireAuth, checkWriteAccess, wrap(async
 
 // ── UNDO: ONE LINE, OR THE WHOLE REQUEST ────────────────────────────────────
 // FIX-198: server/atlas/undo.js takes it back and says what stayed.
-const UN = require("../server/atlas/undo"), UNDO = UN.make({ query, run, parse: j, actor, asHer, engine, syncFromCards });
+const UN = require("../server/atlas/undo"), UNDO = UN.make({ query, run, parse: j, actor, asHer, syncFromCards });
 app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const A = await AS();
@@ -1411,9 +1403,9 @@ app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (r
   if (Date.now() - new Date(a.created_at).getTime() > A.UNDO_DAYS * 86400000) return res.status(409).json({ error: "outside_undo_window", sentence: `It has been more than ${A.UNDO_DAYS} days, so this can't be undone here.` });
   const u = await UNDO.oneAtATime(orgId, a.request_id, async () => { const now = await actionRow(orgId, a.id); return now.state === "done" ? UNDO.undoAction(req, now) : {}; });
   if (u.busy) return res.status(409).json(UN.BUSY);
-  if (u.value.stayed) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(u.value.stayed.reason) });   // ATLAS-21: never "Undone" over a write that stayed
-  const waits = (u.value.waits || []).join(" ");   // FIX-181
-  res.json({ ok: true, ...(waits ? { sentence: waits, waits } : {}), request: await requestOut(orgId, a.request_id, req), action: actionOut(await actionRow(orgId, a.id)) });
+  if (u.value.stayed) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(u.value.stayed) });   // ATLAS-21: never "Undone" over a write that stayed
+  const sentence = UN.doneSentence(u.value);   // FIX-240: an email that had already gone
+  res.json({ ok: true, ...(sentence ? { sentence } : {}), request: await requestOut(orgId, a.request_id, req), action: actionOut(await actionRow(orgId, a.id)) });
 }));
 app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -1424,7 +1416,7 @@ app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res)
   const request = await requestOut(orgId, m.id, req);
   if (u.busy) return res.status(409).json({ ...UN.BUSY, request });
   if (!u.value) return res.status(409).json({ error: "already_undone", sentence: "This was already undone.", request });
-  res.json({ ok: true, undone: u.value.undone, stayed: u.value.stayed, ...(u.value.sentence ? { sentence: u.value.sentence } : {}), ...(u.value.waits.length ? { waits: u.value.waits.join(" ") } : {}), request });
+  res.json({ ok: true, undone: u.value.undone, stayed: u.value.stayed, ...(u.value.sentence ? { sentence: u.value.sentence } : {}), request });
 }));
 
 // ── THE BELL AND THE NOTES ──────────────────────────────────────────────────

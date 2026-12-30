@@ -337,7 +337,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   const GS = require("./giftShape");
   const G = await GS.readGiftBody(req.body);
   const { amount, date, type, notes } = G;
-  const fund_id = G.fundId, payment_method = G.paymentMethod, thanked = G.thanked === undefined ? null : G.thanked;   // THANKS-1
+  let fund_id = G.fundId;
+  const payment_method = G.paymentMethod, thanked = G.thanked === undefined ? null : G.thanked;   // THANKS-1
   const campaign = undefined;   // a campaign is chosen by id; one named in words is resolved (giftShape)
   const existing = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!existing.length) return res.status(404).json({ error: "Gift not found" });
@@ -403,6 +404,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // must add up to the gift's (new) amount. Sent empty or null: the split is
   // cleared and the gift is on its one fund again. Not sent: kept, and they
   // must still add up, so an amount edit on a split gift carries its lines.
+  const partsRead = await GFL.partsOf(query, req.user.orgId, req.params.id);   // FIX-264: held against what they are once it is this save's turn
   const linesIn = req.body.fundLines;
   let linesOut;   // undefined = leave alone, [] = clear, [...] = replace
   if (Array.isArray(linesIn) && linesIn.length) {
@@ -414,7 +416,10 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     linesOut = [];
   } else {
     const held = (await MOVE.linesOf(req.user.orgId, [req.params.id])).get(req.params.id) || [];
-    if (held.length) {
+    if (held.length === 1) {   // FIX-264: one line alone is no split
+      if (fund_id === undefined) fund_id = held[0].fund_id;
+      linesOut = [];
+    } else if (held.length) {
       const refusal = MOVE.splitRefusal(Math.round(newAmt * 100), held);
       if (refusal) return res.status(400).json({ error: refusal, code: "fund_lines" });
       if (fund_id !== undefined && fund_id !== g.fund_id) linesOut = [];   // a single fund chosen ends the split
@@ -439,6 +444,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift out, or part of it, since it was read
       const held = (await require("./manyGifts").holdWithPeople(query, req.user.orgId, [req.params.id])).gifts[0];
       if (!held) { refused = [404, { error: "Gift not found" }]; return []; }
+      const parts = await GFL.partsOf(query, req.user.orgId, req.params.id);
+      if (!GFL.stillFits({ fund_id: g.fund_id, parts: partsRead }, { fund_id: held.fund_id, parts }, { fund_id, linesOut })) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
       if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
       // FIX-212: an import, or another tab, moved its amount or day since: this save would put the old one back unseen. A Save pressed twice says what is there already.
       const now0 = [Math.round(held.amount * 100), String(held.date || "").slice(0, 10)].join(), was0 = [Math.round(g.amount * 100), String(g.date || "").slice(0, 10)].join(), to0 = [Math.round(newAmt * 100), String(newDate || "").slice(0, 10)].join();

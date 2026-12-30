@@ -95,7 +95,8 @@ async function moveGift(c) {
   const yr = gift.date ? fy.yearStarting(fy.startYearOf(gift.date, sm), sm) : null;
   const toDay = yr ? (yr.end < c.today ? yr.end : c.today) : null;
   if (to.fund) {
-    const lines = await c.query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id=? AND gift_id=?", [c.orgId, gift.id]);
+    let lines = await c.query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id=? AND gift_id=?", [c.orgId, gift.id]);
+    if (lines.length === 1) { gift = { ...gift, fund_id: lines[0].fund_id }; lines = []; }   // FIX-264: one line alone is an ordinary gift on that fund
     rows.push({ label: "Fund", before: lines.length ? `split across ${lines.length} funds` : fundName(gift.fund_id), after: to.fund.name });
     body.fundId = to.fund.id;
     undoBody.fundId = gift.fund_id || null;

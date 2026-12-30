@@ -14,7 +14,6 @@
 // thank-you draft). goesWith() reads them first and putBackWith() writes them again: a fixed number of statements.
 "use strict";
 const { giftRefs } = require("./giftDeleteUndo");
-const { storedCents } = require("../money/cents");
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 const uniq = ids => [...new Set((ids || []).filter(Boolean))].sort();
 
@@ -97,21 +96,17 @@ async function keptPeople(query, orgId, ids) {
 // Whoever else the kept rows name: the people a soft credit went to, the one a gift honours, the employer that matched it.
 const namedIn = row => [row.tribute_donor_id, row.match_employer_id, ...((row._with || {}).gift_soft_credits || []).map(c => c.donor_id)].filter(Boolean);
 
-// Those rows again, about the people and funds as they are now (`people`, `funds`: Map id -> the one kept). `list`: [{ giftId, donorId, with }]. A row about the giver follows the giver (a merge since moves
-// them); a credit goes to whoever that person is now, unless that is the giver; two fund lines on one kept fund are one.
-async function putBackWith(query, orgId, list, { people = new Map(), funds = new Map() } = {}) {
+// Those rows again, about the people as they are now (`people`: Map id -> the one kept). `list`: [{ giftId, donorId, with }]. A row about the giver follows the giver (a merge since moves
+// them); a credit goes to whoever that person is now, unless that is the giver. Fund lines go back as they were: the caller
+// takes them through the merges since (server/core/splitFunds.js throughMerges).
+async function putBackWith(query, orgId, list, { people = new Map() } = {}) {
   for (const ref of await cascades(query)) {
     const rows = [];
     for (const g of list) {
-      const byFund = new Map();
       for (const row of (g.with && g.with[ref.table]) || []) {
         if (ref.table === "gift_soft_credits") {
           const to = people.get(row.donor_id) || row.donor_id;
           if (to !== g.donorId) rows.push({ ...row, donor_id: to });
-        } else if (ref.table === "gift_fund_lines") {
-          const fund = funds.get(row.fund_id) || row.fund_id, had = byFund.get(fund);
-          if (had) had.amount = (storedCents(had.amount) + storedCents(row.amount)) / 100;
-          else { byFund.set(fund, { ...row, fund_id: fund }); rows.push(byFund.get(fund)); }
         } else rows.push({ ...row, ..."donor_id" in row ? { donor_id: g.donorId } : {} });
       }
     }
