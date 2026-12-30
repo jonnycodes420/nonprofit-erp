@@ -101,6 +101,8 @@ async function takeAway({ orgId, k, ch, today }) {
   const g = k.row;
   const done = await onHeldRow(orgId, k, async client => {
     await noteRefund(client, orgId, g, ch, today);
+    // FIX-61, FIX-309: its thank-you goes with it, first: whether it was thanked is read with its receipt still on it.
+    await require("../../donors/giftRemoved").removing(client, orgId, g.id, { who: SYS_STRIPE, why: "the gift was given back" });
     await runTx(client,
       `UPDATE receipts SET voided_at=NOW(), void_reason='Gift refunded via Stripe', gift_id=NULL
        WHERE gift_id=$1 AND org_id=$2 AND type='gift' AND voided_at IS NULL`,
@@ -111,7 +113,6 @@ async function takeAway({ orgId, k, ch, today }) {
        WHERE fulfilled_gift_id=$1 AND org_id=$2`,
       [g.id, orgId]);
     await runTx(client, "DELETE FROM fin_transactions WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
-    await require("../../donors/giftRemoved").removing(client, orgId, g.id);   // FIX-61: the day's shared thank-you draft lets go of it
     await runTx(client, "DELETE FROM gifts WHERE id=$1 AND org_id=$2", [g.id, orgId]);
   });
   if (done) await told(orgId, g, today, `Refund: ${usd(whole(ch.amount_refunded))} online gift fully refunded via Stripe, gift reversed`);
