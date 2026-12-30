@@ -83,4 +83,4 @@ function publicApiUrl(env = process.env) {
   return `http://localhost:${env.PORT || 3001}`;
 }
 
-module.exports = { CANONICAL_APP_URL, resolvePublicAppUrl, publicAppUrl, publicApiUrl, oauthLandingUrl };
+module.exports = { CANONICAL_APP_URL, FORMER_HOSTS, resolvePublicAppUrl, publicAppUrl, publicApiUrl, oauthLandingUrl };

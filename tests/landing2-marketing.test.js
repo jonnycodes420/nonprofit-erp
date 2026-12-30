@@ -718,6 +718,16 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       const { resolvePublicAppUrl } = require(path.join(ROOT, "server", "shared", "publicUrl.js"));
       ok("a setting that still names the old address gives links the new one", ["https://www.stewardapp.dev", "stewardapp.dev"].every(v => resolvePublicAppUrl({ FRONTEND_URL: v }).url === "https://www.stewardgives.com")
         && resolvePublicAppUrl({ FRONTEND_URL: "https://staging.stewardapp.dev" }).url === "https://staging.stewardapp.dev");
+      // HOW IT GOES RED: name only the old address in the door (usage goes unmeasured) or in the draft check (a video link written
+      // before the move is no longer checked against the person it was recorded for).
+      const { ON_HOSTS } = await import(path.join(CLIENT, "src", "lib", "analytics.js"));
+      const doorRe = new RegExp((fs.readFileSync(path.join(CLIENT, "src", "lib", "analyticsDoor.js"), "utf8").match(/!\/(\^.*?\$)\/\.test\(location\.hostname\)/) || [, "$^"])[1]);
+      ok("usage is measured at both addresses, by the door as by the module", ON_HOSTS.every(h => doorRe.test(h)) && !doorRe.test("staging.stewardapp.dev"), ON_HOSTS.filter(h => !doorRe.test(h)));
+      const { ownHosts } = require(path.join(ROOT, "server", "drafts", "linkCheck.js"));
+      const was = process.env.FRONTEND_URL; process.env.FRONTEND_URL = "https://www.stewardapp.dev";
+      const mine = ownHosts(); process.env.FRONTEND_URL = "https://staging.stewardapp.dev"; const stg = ownHosts();
+      if (was === undefined) delete process.env.FRONTEND_URL; else process.env.FRONTEND_URL = was;
+      ok("a video link at either address is checked against its donor, and staging owns neither", ["www.stewardgives.com", "www.stewardapp.dev"].every(h => mine.has(h) && !stg.has(h)), [...mine]);
     }
     ok("robots.txt points at the sitemap and keeps the app out", /Sitemap: https:\/\/www\.stewardgives\.com\/sitemap\.xml/.test(seo.ROBOTS)
       && ["/dashboard", "/donors", "/app/", "/login", "/signup", "/admin"].every(p => dis.includes(p))
