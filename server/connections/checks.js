@@ -107,6 +107,7 @@ function reasonsOf(card, facts = {}) {
     if (facts.autoSync === false) r.push("auto-sync off");
     if (q && !q.sentEver) r.push("nothing sent yet");
     if (q && q.signIn) r.unshift("needs signing in again");   // FIX-93 item 6
+    if (q && q.stopped && q.stopped.long) r.unshift("no answer from QuickBooks for a day");   // FIX-296 item 3
     if (q && q.paused) r.unshift(q.paused.words);   // HONEST-4 item 2: the pause leads
   }
   if (card.kind === "bookkeeping" && card.sends === false) r.push("sending not available yet");

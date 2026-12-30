@@ -210,6 +210,8 @@ function flowOfReal(card, facts = {}) {
     const extra = { figure, head, parts, fixes };
     // FIX-93 item 6: a sign-in QuickBooks refused stops everything after it, so it is said first, with the one step that fixes it.
     if (q.signIn) return out("needs_you", `${SIGN_IN_AGAIN} ${head}`, { figure, head: `${SIGN_IN_AGAIN} ${head}`, parts: lead(parts, SIGN_IN_AGAIN), step: { ...step("Reconnect", { section: "connections", focus }), reconnect: true } });
+    // FIX-296 item 3: a day without QuickBooks. Before that the panel says it, and nothing is anybody's to fix.
+    if (q.stopped && q.stopped.long) return out("needs_you", q.stopped.sentence, { figure, head: q.stopped.sentence, parts: q.stopped.parts, step: step("Try now", { section: "connections", focus }) });
     if (q.paused) return out("needs_you", sentence, { ...extra, step: step("Try again", { section: "connections", focus }) });
     const blocked = (q.gapFunds && q.gapFunds.length) || q.noDeposit || q.noMatch;
     if (blocked) return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step(xero ? "Choose the accounts" : "Map them", { section: "connections", focus }) });

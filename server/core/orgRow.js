@@ -15,4 +15,6 @@ const orgsOfSize = async (query, min) => (await query(`SELECT org_id FROM donors
                                                          GROUP BY org_id HAVING COUNT(*) >= ? ORDER BY org_id`, [min])).map(r => r.org_id);
 // FIX-235: whose public page this is, and the Stripe account its donors pay on.
 const stripeAt = async (query, slug) => (await query("SELECT id, stripe_account_id FROM orgs WHERE org_slug = ?", [slug]))[0] || null;
-module.exports = { orgRow, stripeAt, namesOf, notesOnFile, linkOnFile, orgsOfSize };
+// FIX-306: whose public address this is, by the organization's own word in it or by id: { id, name, org_slug, archived_at }.
+const orgsAt = (query, { slug = null, ids = [] }) => query("SELECT id, name, org_slug, archived_at FROM orgs WHERE org_slug = ? OR id = ANY(?::text[]) ORDER BY created_at, id", [slug, ids]);
+module.exports = { orgRow, orgsAt, stripeAt, namesOf, notesOnFile, linkOnFile, orgsOfSize };
