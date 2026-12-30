@@ -20,12 +20,14 @@
 const crypto = require("crypto");
 const { query, queryTx, withAmbientTransaction } = require("../../db");
 const { isAdminHere } = require("../auth/access");
+const { sql } = require("../db/sql");
 const YES = require("./campaignYes");
 const READS = require("../groups/groupReads");
 
 const { audienceOf, plain, YES_GONE } = YES;
 const json = v => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch { return undefined; } };
 const text = v => JSON.stringify(plain(v));
+const presser = req => ({ id: req.user.userId, name: req.user.support ? req.user.support.name : req.user.name || req.user.email || null });   // as actor(req) names them
 const isGroup = who => (who.mode === "audience" || who.mode === "group") && who.audienceId;
 
 // ── WHAT AN AUDIENCE SAYS ──────────────────────────────────────────────────
@@ -118,7 +120,9 @@ async function keepYes(q, orgId, row, said = null) {
   if (row && holdsAYes(row)) await keep(q, orgId, row.id, said ? { ...said, who: audienceOf(row.segment) } : await says(q, orgId, row.segment, { hold: true }));
 }
 
-const waitAgain = (q, orgId, id, from) => q(`UPDATE campaigns SET status='awaiting_approval', updated_at=NOW()${YES_GONE} WHERE id=? AND org_id=? AND status=? RETURNING id, name`, [id, orgId, from]);
+// `by`: whose change it was, when that is known (FIX-134: the admins are told).
+const waitAgain = (q, orgId, id, from, by = null) => { const ask = YES.asked({ was: { status: from }, status: "awaiting_approval", by, people: true });
+  return q(sql`UPDATE campaigns SET status='awaiting_approval', updated_at=NOW()${YES_GONE}${ask} WHERE id=${id} AND org_id=${orgId} AND status=${from} RETURNING id, name`); };
 
 // ── SOMEBODY CHANGES A GROUP, A SAVED AUDIENCE OR A SAVED REPORT ───────────
 // Only an email that goes to a group can change this way, so an organization with none pays one small read.
@@ -155,7 +159,7 @@ const changing = (table, held) => async (q, req, id) => {
       if (admin && a.now.gone.length) continue;   // nothing left to say yes to: what was approved stays kept, for an Undo, and the send stops it
       // An admin's change says yes to what they changed, never to a change somebody else made before it.
       if (admin && moved && was && !was.off) { await keep(q, orgId, cid, a.now); continue; }
-      const [c] = await waitAgain(q, orgId, cid, a.c.status);
+      const [c] = await waitAgain(q, orgId, cid, a.c.status, moved && !admin ? presser(req) : null);
       if (c && moved) told.push(c);
     }
     return admin ? null : waitsWords(told);

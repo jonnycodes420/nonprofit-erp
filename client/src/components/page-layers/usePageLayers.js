@@ -39,12 +39,14 @@ export function usePageLayers({ surface, design, widgets, labels, setWidgets, se
       const [moved] = list.splice(from, 1);
       // Before another block; before a fixed region that follows the blocks (the
       // trust panel), or nothing, means the end of the blocks.
-      const to = beforeId && beforeId.startsWith("w:") ? list.findIndex(w => "w:" + w.id === beforeId) : -1;
+      // FIX-299: before a section that sits above the blocks (a look's ask or story photo) means the first of them.
+      const ids = tree.map(s => s.id), above = beforeId && !beforeId.startsWith("w:") && ids.indexOf(beforeId) < ids.findIndex(x => x.startsWith("w:"));
+      const to = above ? 0 : beforeId && beforeId.startsWith("w:") ? list.findIndex(w => "w:" + w.id === beforeId) : -1;
       list.splice(to < 0 ? list.length : to, 0, moved);
       setWidgets(list);
       return;
     }
-    const order = moveId(tree.map(s => s.id), id, beforeId);
+    const order = moveId(tree.map(s => s.id), id, beforeId).filter(x => !x.startsWith("w:"));   // FIX-299: a block's place is the block list's
     setDesign({ ...(design || {}), layers: { ...normalizeLayers(layers), order } });
   }, [widgets, tree, design, layers, setWidgets, setDesign]);
 
@@ -66,11 +68,18 @@ export function usePageLayers({ surface, design, widgets, labels, setWidgets, se
     if (!id) { setSel(null); return; }
     const has = x => tree.some(s => s.id === x || s.parts.some(p => p.id === x));
     const sec = String(id).split(".")[0];
-    setSel(has(id) ? id : has(sec) ? sec : null);
+    setSel(has(id) || sec.startsWith("w:new_") ? id : has(sec) ? sec : null);   // FIX-299: a block just added is in the tree a moment later
   }, [tree]);
 
-  return { tree, look, layers: normalizeLayers(layers), sel, select, node, move, hide };
+  return { tree, look, layers: normalizeLayers(layers), sel, select, setSel, node, move, hide };
 }
+
+// FIX-299: the first save gives a new block its lasting id; what was selected by the old one stays selected, so its settings
+// don't close under her. `mine` is the list as sent, `saved` the server's copy of it.
+export const sameBlock = (mine, saved) => id => {
+  const i = mine.findIndex(w => id === w.id || id === "w:" + w.id), now = i >= 0 && mine.length === saved.length && saved[i].id;
+  return !now ? id : id === mine[i].id ? now : "w:" + now;
+};
 
 // What a click on the page selects: the innermost marked layer, or the inline
 // field being typed in (the headline and the story are typed in the page).
