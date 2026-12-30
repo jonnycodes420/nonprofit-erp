@@ -8,9 +8,9 @@
 //
 // A thank step now names the newest gift of that person owed a thank-you (shared/numbers/mayAsk.js OWED, the rule the
 // profile's line and the hold on an ask read; HONEST-15: never a gift dated ahead, which has not come in)
-// (the profile's banner, afterMove.js, counts the older ones). With none waiting it names the gift that opened it.
+// (the profile's banner, afterMove.js, counts the older ones; FIX-285: a gift with a thank-you task of its own is that task's). With none waiting it names the gift that opened it.
 "use strict";
-const { newestOwed } = require("../../shared/numbers/mayAsk");
+const { newestForStep } = require("../thanks/stepGift");
 const { NET_AMOUNT } = require("../../shared/numbers/refunds");
 const { giftSourceWord } = require("../../shared/numbers/giftSource");
 const { storedCents, toDollars } = require("../money/cents");
@@ -24,7 +24,7 @@ async function waitingGifts(query, orgId, threads) {
   const ids = threads.filter(t => t.opening_gift_id && THANK_TYPES.includes(String(t.next_step_type || ""))).map(t => t.id);
   if (!ids.length) return {};
   const failed = e => { console.error("[thank step] which gift waits:", e.message); return null; };
-  const newest = await newestOwed(query, orgId, threads.filter(t => ids.includes(t.id)).map(t => t.donor_id)).catch(failed);
+  const newest = await newestForStep(query, orgId, threads.filter(t => ids.includes(t.id)).map(t => t.donor_id)).catch(failed);
   if (!newest) return {};
   const rows = await query(
     `SELECT t.id AS thread_id, w.id, w.amount, w.date, w.giving_page_id, w.stripe_payment_id, w.payment_method,
