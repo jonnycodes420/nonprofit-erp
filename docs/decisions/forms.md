@@ -422,6 +422,12 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   `shared/pageLayers.js`; order and hidden parts live on `design.layers`, a hidden block is `widget.hidden`. Before you
   publish is `shared/pagePrePublish.js` `prePublish(kind, x)`: lines block, warnings never do, and the server refuses a false
   line (409 `not_true`) for any design with `layers`. A new printed claim adds its line there, not a check of its own.
+- **A look draws the page's own blocks, under the giving form (FIX-299).** Every look, in the page's own order, through the one
+  `PageRenderer`; `blockDraws` (`PortalWidgets.jsx`) is the one answer to "does a donor see anything here", so nothing
+  prints an empty card or band, and the editor says why instead (`blockNote`). A paragraph that repeats the story is drawn
+  once; the saved words are never changed. A match or a countdown shows only while its campaign runs, by `endsOn`: open,
+  met, or (before its first day and after its last) no sentence at all. Nothing said to a donor or to staff works a match out a second way. Volunteer and membership
+  looks still leave their blocks out (part 2).
 - **Every product's page wears the same looks** (`shared/looks.js` is Core). Server-drawn looks read the brand through
   `resolveOrgBrandTheme` and never name another product's table; the editor reaches Programs' page parts only through
   `client/src/lib/pageEditorParts.js`.

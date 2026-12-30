@@ -19,6 +19,7 @@ import { Figure } from "./Figure";
 import { DonorLink, RecordLink } from "./RecordLink";
 import { tabHref } from "../lib/appUrls";
 import { LogConversationModal } from "./LogConversation";
+import { StayIn, useStayIn } from "../lib/stayIn";
 import { errorMessage } from "../lib/domainError";
 
 const LABEL = { fontSize: 11, fontWeight: 700, color: T.ink3 };
@@ -314,11 +315,13 @@ export function WhyPanel({ payload, onClose, isReadOnly, onStepTaken }) {
     const k = e => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
   }, [onClose]);
+  const box = useStayIn();   // FIX-298
   const title = (a && a.question && a.question.text) || payload.text || (payload.mode === "show" ? "Show me" : "Ask why");
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} data-testid="why-panel"
-      style={{ position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(var(--t-shade,15,26,18),0.35)" }}
+    <div role="dialog" aria-modal="true" aria-label={title} data-testid="why-panel" ref={box} tabIndex={-1}
+      style={{ outline: "none", position: "fixed", inset: 0, zIndex: 1200, display: "flex", justifyContent: "flex-end", background: "rgba(var(--t-shade,15,26,18),0.35)" }}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <StayIn box={box}>
       <div style={{ width: "min(560px, 100vw)", height: "100%", overflowY: "auto", background: T.white, boxSizing: "border-box", padding: "20px 20px 32px", boxShadow: "-8px 0 30px rgba(var(--t-shade,15,26,18),0.15)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: T.ink3 }}>{title}</div>
@@ -328,6 +331,7 @@ export function WhyPanel({ payload, onClose, isReadOnly, onStepTaken }) {
         {!a && !err && <div style={{ fontSize: 14, color: T.ink3 }}>Working it out from your own records…</div>}
         {a && <WhyAnswerBody answer={a} isReadOnly={isReadOnly} onStepTaken={onStepTaken} />}
       </div>
+      </StayIn>
     </div>
   );
 }

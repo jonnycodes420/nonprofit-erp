@@ -75,4 +75,11 @@ async function reopenStep({ query, run, withTransaction, runTx }, orgId, th, who
   });
 }
 
-module.exports = { register, reopenStep };
+// FIX-217: a grant report that went is what its step, "Write the report for …", asked for, so the step closes as Home's own Done
+// closes one. A step somebody retyped is theirs. The grant report's save calls it, so the two commit together.
+async function finishReportStep({ run }, orgId, threadId) {
+  if (threadId) await run(`UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='done'
+                            WHERE id=? AND org_id=? AND closed_at IS NULL AND next_step_label LIKE 'Write the report%'`, [threadId, orgId]);
+}
+
+module.exports = { register, reopenStep, finishReportStep };

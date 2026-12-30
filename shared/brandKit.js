@@ -171,15 +171,20 @@ export const SIGN_COLUMNS = "id, name, sign_name, sign_title, sign_phone, sign_p
 // (sendGate.js), and the draft routes refuse to make one. Returns what it
 // found, as written. HTML comments (Outlook's "[if mso]") are not words.
 const PLACEHOLDER_WORDS = new Set([...MERGE_KEYS.map(k => k.replace(/_/g, " ")), "your name"]);
+// FIX-217: a greeting is a blank when nothing stands where the name goes: a space before the comma ("Dear ,"), or a comma that
+// ends its line ("Hi,"). "Hello, Gus." and "Hi, Mrs. Lane," have a name and go. "Dear," is a blank wherever it stands, because
+// nobody writes a name after it. In an email a tag that starts or ends a line does what a line break does.
+const NEW_LINE_TAG = /<\/?(?:p|div|br|hr|h[1-6]|li|ul|ol|dl|dt|dd|table|thead|tbody|tfoot|tr|td|th|blockquote|pre|center|section|article|header|footer|main|address|body|html)\b[^>]*>/gi;
+const NO_NAME = /\b(?:Dear\s*,|(?:Hi|Hello)(?:\s+,|,(?=[^\S\n]*(?:\n|$))))/g;
 export function placeholdersIn(...texts) {
   const found = new Set();
   for (const t of texts) {
-    const s = String(t || "").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ");
+    const s = String(t || "").replace(/<!--[\s\S]*?-->/g, " ").replace(NEW_LINE_TAG, "\n").replace(/<[^>]+>/g, " ").replace(/&(?:nbsp|#160|#xa0);/gi, " ");
     for (const m of s.matchAll(/\[([a-z][a-z ]{1,30})\]/gi)) if (PLACEHOLDER_WORDS.has(m[1].toLowerCase())) found.add(m[0]);
     for (const m of s.matchAll(/\{\{\s*[a-z_]+\s*\}\}/gi)) found.add(m[0]);
     // ATLAS-10 item 5: a blank she fills ("[add your video link]", "[add the date of your visit]") is never sent unfilled.
     for (const m of s.matchAll(/\[(add [a-z0-9 ,'’-]{2,60})\]/gi)) found.add(m[0]);
-    for (const m of s.matchAll(/\b(?:Dear|Hi|Hello)(?:\s|&nbsp;)*,/g)) found.add(m[0].replace(/(?:\s|&nbsp;)+/g, " "));
+    for (const m of s.matchAll(NO_NAME)) found.add(m[0].replace(/\s+/g, " "));
   }
   return [...found];
 }

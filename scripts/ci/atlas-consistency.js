@@ -205,7 +205,10 @@ async function untilJudged({ ask, served, sha = null, onWait = () => {}, sleep =
 }
 // What the commit status says. Only answers that were judged, and all right, are green.
 const stateOf = v => (v.judged !== true ? "error" : v.ok === true ? "success" : "failure");
-async function askOnce(ask, door, text) {
+// An answer is kept for its figures, without its links.
+const noLinks = s => String(s || "").replace(/\bhttps?:\/\/\S+/gi, "(link)").replace(/[\w-]{40,}/g, "(link)");
+async function askOnce(ask, door, text) { const a = await askDoor(ask, door, text); return { ...a, text: noLinks(a.text) }; }
+async function askDoor(ask, door, text) {
   const call = async (...a) => inHand(await ask(...a));
   if (door === "help") { const r = await call("POST", "/support/site/chat", { messages: [{ role: "user", text }] }); return { door, text: r.status < 300 ? String(r.body.text || "") : "", status: r.status }; }
   const r = door === "atlas" ? await call("POST", "/atlas", { text, source: "typed" }) : await call("POST", "/ask", { text });

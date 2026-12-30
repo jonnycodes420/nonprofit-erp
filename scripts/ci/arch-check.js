@@ -192,6 +192,7 @@ function unsharedWrites(f) {
 // figure of any band's monthly, annual or setup price (read from shared/pricing.js, so this check
 // holds no copy) on a line that talks about a plan. Also any "$NNN/mo" or "$NNN a month" on a line
 // naming a plan, tier, band or an old tier name, which is how "Team $499" was written.
+const PDFKIT = /(?:require|import)\s*\(\s*["'`]pdfkit|\bfrom\s+["']pdfkit/;   // FIX-312
 const PRICE_HOME = new Set(["shared/pricing.js"]);
 const PRICE_KEY = /\b(monthlyUsd|yearlyUsd|annualUsd|setupUsd|amountUsd|priceUsd)\s*:\s*\d/;
 const PLAN_WORDS = /\b(plan|band|Team|Core|Founding|Seed|Sapling|Orchard|Forest|setup fee|subscription)\b/;
@@ -517,6 +518,13 @@ const CHECKS = {
     what: "an INSERT INTO donors outside server/core/newPerson.js, the one place that adds a person",
     measure: files => Object.fromEntries(files.filter(isPersonDoor).map(f => [f, personInserts(read(f)).length]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} place(s) that add a person (baseline ${base || 0}), at line ${personInserts(read(key)).join(", ")}; call newPeople in server/core/newPerson.js instead` : null,
+  },
+  // FIX-312: zero in the build that made it, so a hard rule.
+  "one-pdf-maker": {
+    what: "pdfkit used outside server/shared/pdfDoc.js, which prints a name in letters pdfkit alone gets wrong (a hard rule)",
+    hard: true,
+    measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && f !== "server/shared/pdfDoc.js").map(f => [f, countLines(f, PDFKIT)]).filter(([, n]) => n > 0)),
+    worse: key => `${key}: asks for pdfkit itself; use require(".../server/shared/pdfDoc"), or a name like Łukasz comes out as other letters`,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

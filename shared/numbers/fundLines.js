@@ -60,18 +60,24 @@ function normalLines(lines) {
 // A derived table with one row per (gift, fund): `gift_id`, `fund_id`,
 // `amount`. A gift with lines gives one row per line; any other gift gives
 // itself. Use as `FROM gifts g JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id`.
-// LATERAL, so it reads only the gifts the outer query already chose.
+// FIX-228: the gift is read again by its own id beside ONE LEFT JOIN on its lines. Written this way Postgres folds it
+// into the caller's query and reads the lines once, all together, however many there are and however old its count of them.
+// The form before it looked twice for each gift (the lines, then NOT EXISTS), and one fund's Giving summary at 110,000
+// gifts was refused after 10 s. Keep the caller's alias out of the LEFT JOIN's ON: with it there the lines are looked
+// up gift by gift again, and right after a few thousand gifts are split that is refused too.
+// A line is told by its gift_id, never by its fund: a line with no fund stays with no fund.
 const GIFT_FUND_ROWS = (g) => `LATERAL (
-    SELECT ${g}.id AS gift_id, l.fund_id, l.amount FROM gift_fund_lines l
-     WHERE l.gift_id = ${g}.id AND l.org_id = ${g}.org_id
-    UNION ALL
-    SELECT ${g}.id, ${g}.fund_id, ${g}.amount
-     WHERE NOT EXISTS (SELECT 1 FROM gift_fund_lines l2 WHERE l2.gift_id = ${g}.id AND l2.org_id = ${g}.org_id)
+    SELECT own_gift.id AS gift_id,
+           CASE WHEN own_line.gift_id IS NULL THEN own_gift.fund_id ELSE own_line.fund_id END AS fund_id,
+           CASE WHEN own_line.gift_id IS NULL THEN own_gift.amount ELSE own_line.amount END AS amount
+      FROM gifts own_gift
+      LEFT JOIN gift_fund_lines own_line ON own_line.gift_id = own_gift.id AND own_line.org_id = own_gift.org_id
+     WHERE own_gift.id = ${g}.id
   )`;
 
-// SPEED-6: the same rows as GIFT_FUND_ROWS, as a plain LEFT JOIN, for a query that reads every gift in a period (Gifts
-// by fund): a gift with lines is one row per line, any other gift is itself. LATERAL made Postgres visit the lines twice
-// for each gift; joined, it reads them once (30,000 gifts: 290 ms -> 100 ms). Use the alias `fl` and read FUND_OF and
+// SPEED-6: the same rows as GIFT_FUND_ROWS, as a plain LEFT JOIN, for the one query that reads every gift in a period to
+// sum it (Gifts by fund). Kept beside the shared form on purpose (FIX-228): timed on 35,000 gifts in a year, this is
+// 125 ms and the shared form 189, because this one doesn't read the gift again. Use the alias `fl` and read FUND_OF and
 // AMOUNT_OF in place of gf.fund_id and gf.amount.
 const FUND_LINE_JOIN = (g) => `LEFT JOIN gift_fund_lines fl ON fl.gift_id = ${g}.id AND fl.org_id = ${g}.org_id`;
 const FUND_OF = (g) => `(CASE WHEN fl.gift_id IS NULL THEN ${g}.fund_id ELSE fl.fund_id END)`;

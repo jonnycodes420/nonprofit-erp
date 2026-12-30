@@ -229,7 +229,7 @@ async function undos(k) {
   ok("§3 more than three are three names and a count", said5.startsWith(`Nothing was undone,${LEFT}`) && (said5.match(/ and Mary Manyfold/g) || []).length === 3 && said5.endsWith("; and 2 more."), said5);
   const two = [await couple("Pairley", {}, "Alec"), await couple("Pairley", {}, "Brad"), await couple("Pairley", {}, "Josh")], b2 = await fix(...two); await typed("UPDATE donors SET name='Someone Else' WHERE id = ANY($1)", [two.slice(0, 2)]);
   const u2 = await undo(b2.batchId);
-  ok("§3 \"Left as they are now\" for more than one", /^Undone\. 1 name is back as they were\. Left as they are now, because .*: (Alec and Mary Pairley; Brad|Brad and Mary Pairley; Alec) and Mary Pairley\.$/.test(u2.body.sentence), u2.body.sentence);
+  ok("§3 \"Left as they are now\" for more than one", /^Undone\. 1 name is back as it was\. Left as they are now, because .*: (Alec and Mary Pairley; Brad|Brad and Mary Pairley; Alec) and Mary Pairley\.$/.test(u2.body.sentence), u2.body.sentence);
 
   // a no taken off the first since is still the second's own
   const off = [await couple("Offley", { do_not_mail: true }, "Alec"), await couple("Offley", { auto_email_never: true, auto_email_by: by, auto_email_at: "2026-03-04T15:00:00Z" }, "Brad")], bO = await fix(...off);
