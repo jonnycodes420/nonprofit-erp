@@ -19,10 +19,12 @@ const noClash = (a, b, col) => `(COALESCE(TRIM(${a}.${col}), '') = '' OR COALESC
 const PAIR_KEY = (a, b) => `LEAST(${a}.id COLLATE "C", ${b}.id COLLATE "C") || '|' || GREATEST(${a}.id COLLATE "C", ${b}.id COLLATE "C")`;
 // FIX-307: an answer goes with a person who is merged, so it is looked for among everybody merged into each of the two
 // (server/dataHealth/answered.js is the same rule for Data health's lists).
+// OFFSET 0 keeps each answer looked up from the pair in hand: with old statistics Postgres made a join of it and worked out who was
+// merged again for every answer (1,000 pairs and 1,000 merges ran past 20 s, and take 0.14 s this way).
 const MERGED_IN = d => `(WITH RECURSIVE w(id) AS (SELECT ${d}.id UNION SELECT m.merged_id FROM donor_merges m JOIN w ON m.kept_id = w.id
     WHERE m.org_id = ${d}.org_id AND m.undone_at IS NULL) SELECT id FROM w)`;
 const ANSWERED = (a, b, kind) => `EXISTS (SELECT 1 FROM data_health_dismissals nd WHERE nd.org_id = ${a}.org_id AND nd.kind = '${kind}'
-    AND nd.key = ANY(ARRAY(SELECT ${PAIR_KEY("ia", "ib")} FROM ${MERGED_IN(a)} ia, ${MERGED_IN(b)} ib)))`;
+    AND nd.key = ANY(ARRAY(SELECT ${PAIR_KEY("ia", "ib")} FROM ${MERGED_IN(a)} ia, ${MERGED_IN(b)} ib)) OFFSET 0)`;
 const SAME_GIFT_ON_BOTH = (a, b) => `EXISTS (SELECT 1 FROM gifts sga JOIN gifts sgb ON sgb.org_id = sga.org_id AND sgb.donor_id = ${b}.id AND sgb.amount = sga.amount
     AND LEFT(sgb.date, 10) = LEFT(sga.date, 10) AND COALESCE(sgb.payment_method, '') = COALESCE(sga.payment_method, '') AND sgb.refund_of IS NULL
    WHERE sga.org_id = ${a}.org_id AND sga.donor_id = ${a}.id AND sga.refund_of IS NULL AND ${require("./money").KEPT("sga")})`;
