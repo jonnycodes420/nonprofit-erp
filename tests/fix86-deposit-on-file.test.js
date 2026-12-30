@@ -5,6 +5,7 @@
 // way to choose it, the slip reader recognised it, wrote 0 gifts and recorded a $0.00 deposit with the check still off it.
 //
 // Every total is added up from the gift rows here, never read from the route that wrote it.
+// FIX-255 adds the slip saved whole or not at all, and pressed again (lib/fix255Checks.js, which says how it was seen red).
 // Red on main: there is no list to tick, the slip leaves the check off its deposit, and a $0.00 deposit is recorded.
 "use strict";
 const { api, q, ok } = require("./helpers");
@@ -79,4 +80,7 @@ run(async () => {
   ok("the files and QuickBooks read both as the same one deposit, by its own name", names.length === 1 && /^Deposit run: /.test(names[0].label), names);
   const u6 = r6.undo ? await api("POST", r6.undo.path, tok, r6.undo.body || {}) : {};
   ok("Undo removes the gift the slip wrote and puts the one on file back", u6.status === 200 && await count() === n0 && JSON.stringify(await Promise.all(["a", "b", "c", "card"].map(k => gift(ids[k])))) === before, u6.body);
+
+  // 7 · FIX-255: a deposit is saved whole or not at all, and pressing Record again never saves it twice
+  await require("./lib/fix255Checks").fix255Checks();
 });
