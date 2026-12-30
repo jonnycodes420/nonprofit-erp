@@ -13,4 +13,10 @@ const openSince = (orgId, donorId, at) => query(
 // Its turn comes after the step a person put in its place, as when it finds the person's one open step taken.
 const waitItsTurn = (orgId, stepId) => run(`UPDATE cultivation_plan_steps SET status='pending', thread_id=NULL WHERE id=? AND org_id=? AND status='open'`, [stepId, orgId]);
 
-module.exports = { journeyStepsSince: openSince, journeyStepWaits: waitItsTurn };
+// FIX-285: the journey step behind a Thread step (or a step by its id): { step_type, label, donorId, giftId: the gift that started the journey, or null }. Null: none.
+const giftOf = async (orgId, { threadId = null, stepId = null }) => (await query(
+  `SELECT s.step_type, s.label, p.donor_id AS "donorId", COALESCE(p.source_gift_id, SUBSTRING(p.trigger_event FROM '^gift:(.+)$')) AS "giftId"
+     FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id = s.plan_id AND p.org_id = s.org_id
+    WHERE s.org_id=? AND (s.thread_id=? OR s.id=?) LIMIT 1`, [orgId, threadId, stepId]))[0] || null;
+
+module.exports = { journeyStepsSince: openSince, journeyStepWaits: waitItsTurn, giftOfJourneyStep: giftOf };

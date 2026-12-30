@@ -197,7 +197,7 @@ async function xeroCall(ctx, method, path, { body = null, idempotencyKey = null 
   try {
     r = await send(tok ? tok.accessToken : null);
     if (r.status === 401 && tok) {
-      tok = await ctx.token(true);
+      tok = await ctx.token(tok.accessToken);
       if (!tok.ok) return { ok: false, kind: "auth", sentence: tok.body && tok.body.sentence };
       r = await send(tok.accessToken);
     }

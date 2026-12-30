@@ -665,7 +665,8 @@ app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(asy
       return res.status(400).json({ error: "bad_resume_date", message: "Resume date must be in the future." });
     }
   }
-  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId)) : null;   // ORG_TZ_SEAM_OK
+  // FIX-184: said to people (the email, the timeline), so in words from here on.
+  const resumeOn = resumeAt ? (await import("../../shared/displayDate.js")).displayDate(orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId))) : null;   // ORG_TZ_SEAM_OK
   await staffChange(req, res, sub, { action: "pause", resumeAt, from: PLANS.RUNNING, cannot: { error: "not_pausable", message: "Only an active subscription can be paused." },
     data: { resumeOn }, note: r => `Paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` });
 }));
