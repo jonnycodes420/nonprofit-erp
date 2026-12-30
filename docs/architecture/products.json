@@ -483,6 +483,7 @@
       "shared/oauth.js",
       "shared/ownAccount.cjs",
       "shared/package.json",
+      "shared/pageBlockKinds.js",
       "shared/pageLayers.js",
       "shared/paidFactRows.js",
       "shared/pagePrePublish.js",
