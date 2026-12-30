@@ -20,7 +20,7 @@ const { tokenEndpoint, oauthEnv } = require("./oauthFlow");
 const ASK_MS = 15000;                 // how long the provider gets
 const CLAIM_SECONDS = 60;             // longer than the ask and its save, so nobody takes over a renewal that is still going
 const WAIT_MS = 25000, LOOK_MS = 150;  // how long somebody waits for another's renewal, and how often they look
-const TABLES = { bookkeeping: "bookkeeping_connections", email: "email_marketing_connections", mailbox: "mailbox_connections", giving: "giving_sources" };
+const TABLES = { bookkeeping: "bookkeeping_connections", email: "email_marketing_connections", mailbox: "mailbox_connections", giving: "giving_sources", sales: "sales_mailboxes" };
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
 // The provider says a person has to sign in again. RFC 6749 calls it invalid_grant; Microsoft and OpenID add names of their
@@ -64,16 +64,19 @@ async function askProvider(O, providerKey, refreshToken) {
  * `force`: the access key the provider just refused, or true when the caller only has the copy it read (`seen`). A sign-in
  * somebody else renewed since is used as it is.
  */
+// The sales desk's own mailbox (kind "sales", FIX-317) belongs to no organization: its row is found by id alone, and its keys are
+// sealed with the word "sales".
 async function signInNow({ query }, { kind, id, orgId, providerKey, force = false, seen = null, realmId = null }) {
   const table = TABLES[kind], O = await import("../../shared/oauth.js"), { openBag, sealBag } = await import("../../shared/secretBox.js");
   if (!table) throw new Error(`no table for a ${kind} sign-in`);
+  const own = kind === "sales", thisRow = own ? "id=?" : "id=? AND org_id=?", me = own ? [id] : [id, orgId], aad = own ? "sales" : orgId;
   const giveUp = Date.now() + WAIT_MS;
   for (;;) {
-    const [row] = await query(`SELECT credentials_sealed, token_expires_at${kind === "bookkeeping" ? ", realm_id" : ""} FROM ${table} WHERE id=? AND org_id=? AND status <> 'disconnected'`, [id, orgId]);
+    const [row] = await query(`SELECT credentials_sealed, token_expires_at${kind === "bookkeeping" ? ", realm_id" : ""} FROM ${table} WHERE ${thisRow} AND status <> 'disconnected'`, me);
     if (!row || !row.credentials_sealed) return { ok: false, why: "gone" };
     if (realmId && row.realm_id && String(row.realm_id) !== String(realmId)) return { ok: false, why: "gone" };
     let bag;
-    try { bag = openBag(row.credentials_sealed, { aad: orgId }); } catch { return { ok: false, why: "unreadable" }; }
+    try { bag = openBag(row.credentials_sealed, { aad }); } catch { return { ok: false, why: "unreadable" }; }
     const stale = O.needsRefresh(row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null, new Date().toISOString());
     const refusedOne = typeof force === "string" ? bag.accessToken === force : force === true && (!seen || row.credentials_sealed === seen);
     if (!stale && !refusedOne) return { ok: true, accessToken: bag.accessToken, refreshed: false };
@@ -81,7 +84,7 @@ async function signInNow({ query }, { kind, id, orgId, providerKey, force = fals
 
     const claim = randomHex(20);
     const mine = await query(`UPDATE ${table} SET renew_claim=?, renew_claim_until=NOW() + INTERVAL '${CLAIM_SECONDS} seconds'
-      WHERE id=? AND org_id=? AND status <> 'disconnected' AND credentials_sealed=? AND (renew_claim_until IS NULL OR renew_claim_until < NOW()) RETURNING id`, [claim, id, orgId, row.credentials_sealed]);
+      WHERE ${thisRow} AND status <> 'disconnected' AND credentials_sealed=? AND (renew_claim_until IS NULL OR renew_claim_until < NOW()) RETURNING id`, [claim, ...me, row.credentials_sealed]);
     if (!mine.length) {
       if (Date.now() > giveUp) return { ok: false, why: "outage", status: null };
       await pause(LOOK_MS);
@@ -92,18 +95,18 @@ async function signInNow({ query }, { kind, id, orgId, providerKey, force = fals
     if (!got.ok) {
       await letGo();
       // Connected again, or renewed by a server that doesn't know this rule yet, while the old key was being refused.
-      const [now] = await query(`SELECT credentials_sealed FROM ${table} WHERE id=? AND org_id=? AND status <> 'disconnected'`, [id, orgId]);
+      const [now] = await query(`SELECT credentials_sealed FROM ${table} WHERE ${thisRow} AND status <> 'disconnected'`, me);
       if (got.why !== "outage" && now && now.credentials_sealed && now.credentials_sealed !== row.credentials_sealed && Date.now() < giveUp) continue;
       return got;
     }
     // The provider may have retired the old key already, so the new one is saved whatever it takes, before anybody uses it.
-    const fresh = got.fresh, sealed = sealBag({ accessToken: fresh.accessToken, refreshToken: fresh.refreshToken || bag.refreshToken, scope: fresh.scope || bag.scope || null }, { aad: orgId });
+    const fresh = got.fresh, sealed = sealBag({ accessToken: fresh.accessToken, refreshToken: fresh.refreshToken || bag.refreshToken, scope: fresh.scope || bag.scope || null }, { aad });
     const expiresAt = fresh.expiresInSeconds ? new Date(Date.now() + fresh.expiresInSeconds * 1000).toISOString() : null;
     let kept = null;
     for (let i = 0; kept === null; i++) {
       try {
         kept = await query(`UPDATE ${table} SET credentials_sealed=?, token_expires_at=?, renew_claim=NULL, renew_claim_until=NULL, updated_at=NOW()
-          WHERE id=? AND org_id=? AND status <> 'disconnected' AND credentials_sealed=? RETURNING id`, [sealed, expiresAt, id, orgId, row.credentials_sealed]);
+          WHERE ${thisRow} AND status <> 'disconnected' AND credentials_sealed=? RETURNING id`, [sealed, expiresAt, ...me, row.credentials_sealed]);
       } catch (e) {
         if (i >= 5) { console.error(`[sign-in] a renewed ${providerKey} sign-in couldn't be saved:`, e.message); throw e; }
         await pause(200 * 2 ** i);

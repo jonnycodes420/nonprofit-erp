@@ -30,6 +30,7 @@ const FOUNDER_EMAILS = ["jonathan@stewardapp.dev", "jonathan.atkinson@asbury.edu
 const REAL_EMAIL_PATTERNS = [
   [/^xjca2006(\+[^@]*)?@/i, "the founder's own mailbox (xjca2006@)"],
   [/@stewardapp\.dev$/i, "a Steward staff address (@stewardapp.dev)"],
+  [/@stewardgives\.com$/i, "a Steward staff address (@stewardgives.com)"],
 ];
 // The seed's own Stripe ids. Anything else in the demo is a real charge.
 const SEED_STRIPE_PREFIX = "pi_demo_";

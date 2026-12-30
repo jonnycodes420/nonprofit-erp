@@ -107,7 +107,7 @@ app.get("/admin/observability", requireAuth, requireSuperAdmin, wrap(async (req,
     query(`SELECT DISTINCT ON (name) name, started_at, finished_at, ok, detail, error
              FROM tick_log ORDER BY name, started_at DESC`),
     // Every giving-source sync with rows read and errors.
-    query(`SELECT gs.id, gs.org_id, o.name AS org_name, gs.provider, gs.status,
+    query(`SELECT gs.id, gs.org_id, o.name AS org_name, CASE WHEN gs.provider LIKE 'custom-%' THEN gs.display_name ELSE gs.provider END AS provider, gs.status,
                   gs.last_synced_at, gs.last_error
              FROM giving_sources gs LEFT JOIN orgs o ON o.id = gs.org_id
             ORDER BY gs.last_synced_at DESC NULLS LAST LIMIT 200`).catch(() => []),

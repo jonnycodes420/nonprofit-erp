@@ -24,10 +24,8 @@
 // Not now" and §3's race; the pledge branch taken out of undoAction (routes/atlas.js) is §5. Sends nothing.
 "use strict";
 const http = require("http");
-const net = require("net");
 const bcrypt = require("bcryptjs");
 
-const freePort = () => new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 const ORG = "org_atlas21neg", ADMIN = "atlas21neg-admin@fixture.test", USER = "u_atlas21neg", OFFICER = "atlas21neg-officer@fixture.test";
 const sys = "'system:test','test'";
 
@@ -43,7 +41,7 @@ const READS = [
 ];
 
 (async () => {
-  const PORT = await freePort(), MOCK = await freePort(), SINK = await freePort();
+  const [PORT, MOCK, SINK] = await require("./lib/freePorts")(3);
   process.env.PORT = String(PORT);
   process.env.BASE = `http://localhost:${PORT}`;
   process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";

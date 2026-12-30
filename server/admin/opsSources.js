@@ -15,7 +15,7 @@ const STATUS = require("../../scripts/ci/status");   // the same checks as npm r
 
 const REPO = () => process.env.OPS_GITHUB_REPO || "jonnycodes420/nonprofit-erp";
 const GH_API = () => (process.env.OPS_GITHUB_API || "https://api.github.com").replace(/\/+$/, "");
-const FRONTEND = () => (process.env.STATUS_FRONTEND_URL || "https://www.stewardapp.dev").replace(/\/+$/, "");
+const FRONTEND = () => (process.env.STATUS_FRONTEND_URL || "https://www.stewardgives.com").replace(/\/+$/, "");
 const TOKEN = () => process.env.OPS_GITHUB_TOKEN || "";
 const QUIET_MS = 45 * 60 * 1000;
 const PARKED_MS = 7 * 24 * 3600e3;   // no push or CI for a week: parked, not a tab gone quiet

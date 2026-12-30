@@ -21,6 +21,10 @@ const GROUPS = {
   pictures: ["client/src/components/Uploader.jsx", "client/src/components/PhotoField.jsx", "client/src/components/MediaPicker.jsx",
     "client/src/lib/imageResize.js"],   // only the first two read it
   publicLook: ["client/src/pages/publicTheme.js", "client/src/lib/publicFonts.js", "client/src/lib/givePrefetch.js"],   // every page a donor sees, and the page editor that previews it
+  pageBlocks: ["client/src/components/PortalWidgets.jsx", "client/src/pages/looks/LookBlocks.jsx", "shared/pageBlockKinds.js",
+    "client/src/components/PortalBanner.jsx"],   // FIX-299: the renderer and the pictures it always reads, and the band every look draws with it
+  looksDraw: ["client/src/pages/looks/looksCss.js", "client/src/pages/looks/lookBits.jsx"],   // FIX-299: every page in a look loads both
+  pageTheme: ["shared/pageTheme.js", "client/src/lib/pageVars.js"],   // FIX-299: the second is the first as CSS (0.4 KB)
   givingPages: ["client/src/lib/pagePublish.js", "client/src/lib/storyBlocks.js", "client/src/lib/onlyChanged.js"],   // FIX-165: the page editor loads all three; Fundraising the first two, Settings the last (0.5 KB more for each)
 };
 const ROOT = new URL("../../", import.meta.url).pathname;

@@ -114,6 +114,9 @@ const RULES = [
   // YEAREND-1: statements made or marked as mailed show on each person's profile.
   [/^\/receipts\/year-end/, ["person"]],
   [/^\/(campaigns?|appeals?|goals?|moves?|portfolio|major-gifts|memberships?)\b/, ["person", "totals", "pledge"]],
+  // FIX-111: a company people connected. Turning it on, answering a line and resuming bring in gifts and people, and the
+  // Connections page, which hears gifts, shows the new card in another tab.
+  [/^\/giving-sources\/custom(\/|$)/, GIFT],
   // SQUARE-1: an import and a "Same gift?" answer add gifts and people; looking at what would come in changes nothing.
   [/^\/giving-sources\/[^/]+\/preview$/, []],
   // DONOR-3: three shorter headlines are suggestions; nothing is saved until she picks one.

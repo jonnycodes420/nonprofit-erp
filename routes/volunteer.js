@@ -95,7 +95,7 @@ app.delete("/volunteer-shifts/:id", requireAuth, require("../server/volunteers/e
 // The volunteer's page. A GET renders and CHANGES NOTHING (mail clients and
 // link scanners fetch links); the form POSTs.
 function volunteerPage(title, inner) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;background:#f0ede6;font-family:Arial,sans-serif;color:#0f1a12"><div style="max-width:440px;margin:40px auto;background:#fff;border:1px solid #e8e4db;border-radius:14px;padding:28px">${inner}</div></body></html>`;
 }
 // DONOR-2: the page is server/volunteers/hoursPage.js, in the org's look and

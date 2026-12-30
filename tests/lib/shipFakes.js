@@ -20,7 +20,7 @@ const change = fn => {
 const unknown = what => { change(s => { s.unknown.push(what); }); console.error(`fake: I don't know "${what}"`); process.exit(97); };
 const health = s => JSON.stringify({ status: "ok", env: s.env, buildSha: s.web, worker: { role: "worker", buildSha: s.worker } });
 const page = s => `<html><head><meta name="build-sha" content="${s.site}"></head></html>`;
-const answer = url => { const s = read(); return /\/health$/.test(url) ? health(s.env !== "staging" && /web-staging/.test(url) ? { ...s, env: "staging", web: s.stagingAt } : s) : /^https:\/\/(www|staging)\.stewardapp\.dev\/?$/.test(url) ? page(s) : null; };
+const answer = url => { const s = read(); return /\/health$/.test(url) ? health(s.env !== "staging" && /web-staging/.test(url) ? { ...s, env: "staging", web: s.stagingAt } : s) : /^https:\/\/(www\.stewardgives\.com|staging\.stewardapp\.dev)\/?$/.test(url) ? page(s) : null; };
 
 if (require.main !== module) {
   // Preloaded into a real script: its fetch and its clock.
@@ -28,7 +28,7 @@ if (require.main !== module) {
   const now = Date.now.bind(Date), later = global.setTimeout;
   Date.now = () => now() + ahead;
   global.setTimeout = (fn, ms, ...a) => later(() => { ahead += ms || 0; fn(...a); }, 0);
-  global.fetch = async url => { const s = read(); if (s.mode.siteGoesDark && s.vercel.length && /stewardapp\.dev/.test(url)) throw new Error("fetch failed"); const body = answer(String(url)); if (body == null) unknown(`fetch ${url}`); return new Response(body, { status: 200 }); };
+  global.fetch = async url => { const s = read(); if (s.mode.siteGoesDark && s.vercel.length && /stewardapp\.dev|stewardgives\.com/.test(url)) throw new Error("fetch failed"); const body = answer(String(url)); if (body == null) unknown(`fetch ${url}`); return new Response(body, { status: 200 }); };
 } else {
   const [, , tool, ...a] = process.argv;
   const opt = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };
@@ -110,6 +110,14 @@ if (require.main !== module) {
     gh() {
       const url = a.find(x => /^repos\//.test(x)) || "", jq = opt("--jq");
       if (/\/statuses\/[0-9a-f]{40}$/.test(url)) { const f = Object.fromEntries(all("-f").map(x => x.split(/=(.*)/s).slice(0, 2))); return change(s => { s.statuses.push({ state: f.state, says: f.description }); }); }
+      // FIX-263: the pressed Ship (mode.pressed: { title, minutesAgo: before this job began, checkedAt: the look that finds its check done }).
+      // movedFirst: something had already moved, or been marked, when staging asked.
+      if (/\/workflows\/ship\.yml\/runs\?/.test(url)) {
+        const s = change(x => { x.shipAsked++; if (x.vercel.length || x.ups.length || x.statuses.length) x.movedFirst = true; return { ...x }; }), p = s.mode.pressed;
+        if (s.mode.githubSilent) { console.error("gh: HTTP 502"); process.exit(1); }
+        return say({ workflow_runs: p ? [{ id: 8, status: "queued", display_title: p.title, run_started_at: new Date(process.env.JOB_BEGAN * 1000 - p.minutesAgo * 60000).toISOString() }] : [] });
+      }
+      if (/\/actions\/runs\/8\/jobs/.test(url)) { const s = read(); return say({ jobs: [{ name: "ship", status: "in_progress", steps: s.shipAsked >= s.mode.pressed.checkedAt ? [{ name: "Check the commit may go out", status: "completed" }] : [] }] }); }
       const body = /\/commits\/[0-9a-f]{40}\/status$/.test(url) ? { statuses: [{ context: "staging/walk", state: "success" }] }
         : /\/actions\/workflows\/ci\.yml\/runs\?/.test(url) ? { workflow_runs: change(s => {
             // GitHub calls a run "queued" whenever one of its jobs waits for a machine, even while another deploys.

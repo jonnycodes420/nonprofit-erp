@@ -86,9 +86,9 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
             </button>
           ) : <span style={{ width: 12, flexShrink: 0 }} />}
           <span style={{ color: on ? T.greenText : T.ink3, lineHeight: 0 }}><LayerIcon name={iconOf(n)} /></span>
-          <span style={{ fontWeight: isPart ? 500 : 600, flexShrink: 0 }}>{n.name}</span>
+          <span title={n.name} style={{ fontWeight: isPart ? 500 : 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{n.name}</span>
           {dim && n.hidden && <span style={{ color: T.ink3 }}>hidden</span>}
-          {!dim && n.note && <span style={{ color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flex: "0 1 auto" }}>{n.note}</span>}
+          {!dim && n.note && <span style={{ color: T.ink3, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0, flex: "0 99 auto" }}>{n.note}</span>}
           <span style={{ flex: 1 }} />
           {(n.brand || (n.locked && !(n.parts || []).length)) && <BrandTag />}
           {canDrag && <span aria-hidden="true" style={{ color: T.ink3, lineHeight: 0, opacity: 0.6 }}><LayerIcon name="grip" size={12} /></span>}
@@ -125,12 +125,13 @@ export default function PageLayersTab({ tree, selected, onSelect, onMove, onHide
 // The Add tab: the editor's own list of blocks (`blocks`), and on a look, a section she hid comes back
 // from here too (FIX-299: a look draws her blocks below its form).
 // (Moved out of PortalEditor.jsx by FIX-69, for its size.)
-export function PageAddPane({ look, tree, blocks, onShow }) {
+const BLOCKS_GO = { volunteer: "the shifts and the sign-up", membership: "the levels and Join" };   // FIX-299
+export function PageAddPane({ look, tree, blocks, onShow, surface }) {
   if (!look) return <div data-testid="page-add" style={{ padding: "4px 2px" }}>{blocks}</div>;
   const hidden = (tree || []).filter(x => x.hidden);
   return (
     <div data-testid="page-add" style={{ padding: "12px 14px" }}>
-      <div style={paneNote}>A section you hid comes back from here. Blocks you add show below the giving form.</div>
+      <div style={paneNote}>A section you hid comes back from here. Blocks you add show below {BLOCKS_GO[surface] || "the giving form"}.</div>
       {hidden.map(x => (
         <button key={x.id} type="button" data-testid={"page-add-" + x.id} onClick={() => onShow(x.id)}
           style={{ display: "block", width: "100%", textAlign: "left", background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "8px 12px", marginTop: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: T.ink }}>

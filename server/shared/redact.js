@@ -51,6 +51,7 @@ const normKey = k => String(k).toLowerCase().replace(/[^a-z0-9]/g, "");
 // Order matters: a JWT and a bearer token are taken before the long-secret
 // rule, an email before anything that might eat its domain.
 const SHAPES = [
+  [/\/in\/[A-Za-z0-9_-]{16,}/g, `/in/${MASK.token}`],   // FIX-111: a connection's private address
   // Bearer / Basic credentials in a header echoed into a line.
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]{8,}/g, (_m, kind) => `${kind} ${MASK.token}`],
   // A JWT: three base64url parts, the first starting eyJ.

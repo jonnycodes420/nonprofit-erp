@@ -1,6 +1,7 @@
 // server/core/whoNow.js · FIX-163. WHO SOMEBODY IS NOW: the record they were merged into, or nobody if that one is in the Trash.
 //
 //   whoNow(query, orgId, ids)              id → the id they are now, or null for one in the Trash
+//   placeNow(query, orgId, ids)            id → { id, trashed }: the same, and where they are; { gone: true } for one deleted for good or erased
 //   keptNow(query, orgId, ids)             these ids with each merged-away one swapped for the record that was kept (FIX-282), a merge of
 //                                          a merge too, once each. Trash is not asked about: work about somebody in the Trash is still theirs.
 //   giftPerson(query, orgId, giftId)       the person a gift is on now, and `marks`: how they and everybody merged into them since the gift was
@@ -9,18 +10,19 @@
 //                                          the name in small letters → the id they are now, or null for one in the Trash
 "use strict";
 
+const TRAIL = `WITH RECURSIVE t(first, id, n) AS (SELECT x, x, 0 FROM unnest(?::text[]) x
+      UNION ALL SELECT t.first, m.kept_id, t.n + 1 FROM t JOIN donor_merges m ON m.org_id = ? AND m.merged_id = t.id AND m.undone_at IS NULL WHERE t.n < 50)`;
+
 async function whoNow(query, orgId, ids) {
   if (!ids.length) return new Map();
-  const rows = await query(`WITH RECURSIVE t(first, id, n) AS (SELECT x, x, 0 FROM unnest(?::text[]) x
-      UNION ALL SELECT t.first, m.kept_id, t.n + 1 FROM t JOIN donor_merges m ON m.org_id = ? AND m.merged_id = t.id AND m.undone_at IS NULL WHERE t.n < 50)
+  const rows = await query(`${TRAIL}
     SELECT DISTINCT ON (t.first) t.first, CASE WHEN d.deleted_at IS NULL THEN d.id END AS id FROM t JOIN donors d ON d.id = t.id AND d.org_id = ? ORDER BY t.first, t.n DESC`, [ids, orgId, orgId]);
   return new Map(rows.map(r => [r.first, r.id]));
 }
 
 async function keptNow(query, orgId, ids) {
   if (!ids.length) return ids;
-  const rows = await query(`WITH RECURSIVE t(first, id, n) AS (SELECT x, x, 0 FROM unnest(?::text[]) x
-      UNION ALL SELECT t.first, m.kept_id, t.n + 1 FROM t JOIN donor_merges m ON m.org_id = ? AND m.merged_id = t.id AND m.undone_at IS NULL WHERE t.n < 50)
+  const rows = await query(`${TRAIL}
     SELECT DISTINCT ON (first) first, id FROM t WHERE n > 0 ORDER BY first, n DESC`, [ids, orgId]);
   if (!rows.length) return ids;
   const now = new Map(rows.map(r => [r.first, r.id]));
@@ -37,6 +39,13 @@ async function giftPerson(query, orgId, giftId) {
   return { ...d, marks: rows.flatMap(m => [{ stage: m.k_stage, status: m.k_status }, { stage: m.m_stage, status: m.m_status }]) };
 }
 
+async function placeNow(query, orgId, ids) {
+  if (!ids.length) return new Map();
+  const rows = await query(`${TRAIL}
+    SELECT DISTINCT ON (t.first) t.first, d.id, d.deleted_at IS NOT NULL AS trashed, d.erased_at IS NOT NULL AS erased FROM t LEFT JOIN donors d ON d.id = t.id AND d.org_id = ? ORDER BY t.first, t.n DESC`, [ids, orgId, orgId]);
+  return new Map(rows.map(r => [r.first, !r.id || r.erased ? { gone: true } : { id: r.id, trashed: r.trashed }]));
+}
+
 async function wentSince(query, orgId, names, since) {
   const want = [...new Set(names.map(n => String(n || "").trim().toLowerCase()).filter(Boolean))];
   if (!want.length) return new Map();
@@ -46,4 +55,4 @@ async function wentSince(query, orgId, names, since) {
   return new Map(gone.map(r => [r.name, now.get(r.id) || null]));
 }
 
-module.exports = { whoNow, keptNow, giftPerson, wentSince };
+module.exports = { whoNow, keptNow, placeNow, giftPerson, wentSince };

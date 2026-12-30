@@ -70,7 +70,7 @@ jobs:
       SHIP_SHA: ${{ inputs.sha }}
       MODE: ${{ inputs.mode }}
       PROD_API: https://nonprofit-erp-production.up.railway.app
-      PROD_APP: https://www.stewardapp.dev
+      PROD_APP: https://www.stewardgives.com
     steps:
       - uses: actions/checkout@v4
         with:
