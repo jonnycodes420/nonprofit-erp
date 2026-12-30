@@ -55,7 +55,7 @@ export function AtlasBell({ onNavigate }) {
     showing.current = true; setOpen(true); load();
   }, []);
   useStewardTold(() => load());
-  useChanged(["draft"], c => { if (c.source !== "worker") load(); });   // COMMS-1: the count drops at once
+  useChanged(["draft"], c => { if (c.source !== "worker") load(); }, null, undefined, { early: true });   // COMMS-1: the count drops at once
   useChanged(["gift", "import"], () => load());   // FIX-77 item 4: a gift, a refund or an import rings it without waiting a minute
   // ATLAS-5 (W-1108-Atlas-08): the panel closes with Escape, its ×, and a click
   // anywhere outside it (the header included), and focus goes back to the bell.
@@ -73,7 +73,7 @@ export function AtlasBell({ onNavigate }) {
     setBusy(true); setStay(null);
     try {
       const r = await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
-      if (undoing && r.stayed) setStay({ id: undoing, sentence: r.sentence });
+      if (undoing && r.sentence) setStay({ id: undoing, sentence: r.sentence });
       told(); await load();
     } catch (e) { if (undoing) setStay({ id: undoing, sentence: errorMessage(e, "That didn't go through. Try it again.") }); await load(); /* unchanged */ }
     setBusy(false);

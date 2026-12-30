@@ -9,6 +9,13 @@ import { linkedPeople } from "../../lib/linkedPeople";
 
 // FIX-161: before somebody is erased, a card that can still be charged. `onSay` hears { ok, stays }: whether Erase may be pressed,
 // and whether she ticked the box. Until the answer is in, and when it can't be had, it may not.
+// FIX-241: the same answer names the records merged into theirs, which are erased with them.
+function AlsoErased({merged}){
+  const n=merged.length;
+  if(!n) return null;
+  return (<p data-testid="dp-erase-merged" style={{margin:"12px 0"}}>This also erases {n===1?"the record":`the ${n} records`} merged into theirs: {merged.map((m,i)=>
+    <span key={i}>{i===0?"":i===n-1?" and ":", "}<strong>{m.name}</strong>, merged {m.on}</span>)}. After that the {n===1?"merge":"merges"} can't be undone.{merged.some(m=>m.canUndo)?" If they are two different people, undo the merge first, in Data health.":""}</p>);
+}
 function ErasePlan({donor,onSay}){
   const [any,setAny]=useState(false),[busy,setBusy]=useState(false),[said,setSaid]=useState("");
   const {data,error,reload}=useLiveRead("profile.erase-plan",["person","gift"],()=>apiFetch(`/donors/${donor.id}/erase-check`,{cache:"no-store"}),[donor.id]);
@@ -18,15 +25,16 @@ function ErasePlan({donor,onSay}){
   const cancel=async()=>{ setBusy(true); setSaid("");
     try{ setSaid(await cancelHeld(donor,c)||""); }catch(e){ setSaid(errorMessage(e,"The plan was not canceled.")); }
     setBusy(false); reload(); };
-  if(!bad&&!has) return said?<div role="status" style={{margin:"12px 0"}}>{said}</div>:null;
-  return (<div data-testid="dp-erase-plan" style={{borderLeft:"3px solid "+T.gold500,padding:"2px 0 2px 12px",margin:"12px 0"}}>
-    {bad?<div role="alert">Steward couldn't check for a plan. <button type="button" onClick={reload} style={{background:"none",border:"none",padding:0,font:"inherit",color:T.ink,textDecoration:"underline",cursor:"pointer"}}>Try again.</button></div>
+  const also=<AlsoErased merged={(c&&c.merged)||[]}/>;
+  if(!bad&&!has) return <>{also}{said&&<div role="status" style={{margin:"12px 0"}}>{said}</div>}</>;
+  return (<>{also}<div data-testid="dp-erase-plan" style={{borderLeft:"3px solid "+T.gold500,padding:"2px 0 2px 12px",margin:"12px 0"}}>
+    {bad?<div role="alert">Steward couldn't check this record. <button type="button" onClick={reload} style={{background:"none",border:"none",padding:0,font:"inherit",color:T.ink,textDecoration:"underline",cursor:"pointer"}}>Try again.</button></div>
       :<><div>{c.sentence}</div>
         <div style={{display:"flex",gap:14,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
           <button type="button" data-testid="dp-erase-cancel-plan" disabled={busy} onClick={cancel} style={{background:T.white,color:T.ink,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Cancel the plan</button>
           <label style={{display:"flex",gap:7,alignItems:"center",fontSize:13}}><input type="checkbox" checked={any} onChange={e=>setAny(e.target.checked)}/>Erase anyway and leave the plan running</label>
         </div>{said&&<div role="status" style={{marginTop:8}}>{said}</div>}</>}
-  </div>);
+  </div></>);
 }
 
 function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEraseAsked,eraseChoices,eraseBusy,eraseMsg,eraseOpen,erasePerson,eraseWord,hhModalOpen,hhPeople,hhPick,hhSearch,isAdmin,setEraseOpen,setEraseWord,setHhModalOpen,setHhPick,setHhSearch}){
@@ -82,7 +90,7 @@ function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEr
               )}
             {isAdmin&&eraseOpen&&(<Modal onClose={()=>setEraseOpen(false)} width={520} title="Erase this person">
               <div data-testid="dp-erase-confirm" style={{fontSize:13.5,color:T.ink,lineHeight:1.55}}>
-                <strong>Erase {donor.name}?</strong> Their name, contact details, notes, tags, photo and every logged email, meeting and conversation are removed for good. Their gifts stay as anonymous gifts, so your books, the receipts already issued and every total still match to the cent. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. This cannot be undone.
+                <strong>Erase {donor.name}?</strong> Their name, contact details, notes, survey answers, files, tags, photo and every logged email, meeting and conversation are removed for good. Their gifts stay as anonymous gifts, so your books, the receipts already issued and every total still match to the cent. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. This cannot be undone.
                 <ErasePlan donor={donor} onSay={setPlan}/>
                 {/* ERASE-3: who asked goes on the erasure's permanent record, which never holds their name. */}
                 <label style={{display:"flex",flexDirection:"column",gap:4,marginTop:10,fontWeight:700,fontSize:12.5}}>Who asked for this?

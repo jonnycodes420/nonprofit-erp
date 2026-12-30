@@ -30,7 +30,10 @@ import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
 import { meetingKey, findSaved, noAnswer, heldAs, alreadySaved, savedWords, stoppedWords } from "../lib/meetingSave";   // FIX-242
 import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: the meeting's gift asks like the gift form
-import { civilDayOf, daysAgo, orgTodayPlus, orgTodayCivil } from "../lib/orgToday";
+import { civilDayOf, daysAgo, orgTodayPlus, orgTodayCivil, orgTimeOf, orgTimezone } from "../lib/orgToday";
+import { orgClock, orgZone, otherClock } from "../lib/orgClock";   // FIX-222
+import { meetingNote, useMeetingZone } from "../lib/meetingTime";
+import { clockTime, zoneWords } from "../../../shared/orgClock.js";
 import { TaskTick } from "./profile/TaskTick";   // FLOWS-17: the box beside a task ticks it
 import { TaskTitleButton, useProfileTaskSheet } from "./profile/ProfileTaskSheet";   // EDIT-1: a task's title opens it
 import { orgDayOf } from "../lib/orgDay";
@@ -63,12 +66,11 @@ const CHIP_EDGE = T.bg3;           // the artboards draw a hairline one shade of
 const PROVIDER_CAL = { google: "Google Calendar", microsoft: "Outlook calendar" };
 
 export function whenLabel(iso) {
-  const d = new Date(iso);
-  const days = -daysAgo(d);
-  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  // FIX-222: the organization's day and time, as the Calendar shows them, with the zone when this computer reads something else.
+  const zone = orgZone(), local = orgClock(iso, zone), days = -daysAgo(iso);
   const day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday"
-    : d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
-  return `${day} · ${time}`;
+    : new Date(local.slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+  return `${day} · ${clockTime(local)}${otherClock(iso, zone) || zone !== orgTimezone() ? ` ${zoneWords(zone)}` : ""}`;
 }
 const durationOf = (a, b) => {
   const m = Math.round((new Date(b) - new Date(a)) / 60000);
@@ -100,28 +102,46 @@ function BriefLines({ brief, first, columns = 2, onInk = false }) {
   );
 }
 
-// ── MOVE IT ─────────────────────────────────────────────────────────────────
-function TimeForm({ initialStart, initialMinutes = 60, onSubmit, submitLabel, busy, extra }) {
-  const s = new Date(initialStart || Date.now() + 864e5);
-  const pad = n => String(n).padStart(2, "0");
-  const [date, setDate] = useState(`${s.getFullYear()}-${pad(s.getMonth() + 1)}-${pad(s.getDate())}`);
-  const [time, setTime] = useState(`${pad(s.getHours())}:${pad(s.getMinutes())}`);
-  const [mins, setMins] = useState(initialMinutes);
-  const go = e => {
+// ── BOOK A VISIT, AND MOVE IT ───────────────────────────────────────────────
+// FIX-222: the boxes are the organization's clock. What she doesn't touch stays the meeting's own, to the second: an untouched
+// start goes back as the moment it was, so changing only the length never moves it.
+function TimeForm({ startsAt = null, endsAt = null, onSubmit, submitLabel, busy, extra }) {
+  const { zone, sure } = useMeetingZone();
+  const [nextWeek] = useState(() => Date.now() + 7 * 864e5);
+  // What she hasn't changed follows the meeting: moved somewhere else while this is open, the boxes show it, so what is saved is what is shown.
+  const held = (new Date(endsAt) - new Date(startsAt)) / 60000, given = { at: startsAt || nextWeek, long: startsAt && held > 0 ? held : 60 };
+  const [typed, setTyped] = useState({});   // only what she changed
+  const [err, setErr] = useState("");
+  const going = useRef(false), [pressed, setPressed] = useState(false), saving = busy || pressed;   // it says Saving… from the press: the zone is waited for first
+  const was = orgClock(given.at, zone), shownLong = Math.max(1, Math.round(given.long));
+  const { date = was.slice(0, 10), time = was.slice(11), mins = shownLong } = typed;
+  const sameStart = startsAt && `${date}T${time}` === was, sameLong = Number(mins) === shownLong;
+  const type = x => { setErr(""); setTyped(t => ({ ...t, ...x })); };
+  const go = async e => {
     e.preventDefault();
-    const start = new Date(`${date}T${time}`);
-    onSubmit({ startsAt: start.toISOString(), endsAt: new Date(start.getTime() + Number(mins) * 60000).toISOString() });
+    if (going.current) return;
+    const why = !date ? "Choose the day first." : !time ? "Choose the time first." : !(Number(mins) > 0) ? "Say how many minutes it is." : "";
+    if (why) { setErr(why); return; }
+    going.current = true; setPressed(true); setErr("");
+    try {
+      await sure();
+      await onSubmit({ ...(sameStart ? { startsAt } : { date, time, zone }), ...(sameStart && sameLong ? { endsAt } : { minutes: sameLong ? given.long : Number(mins) }) });
+    } catch (x) { setErr(x?.sentence || errorMessage(x, "Nothing was saved.")); }
+    going.current = false; setPressed(false);
   };
+  const note = meetingNote(`${date}T${time}`, zone, sameStart ? Date.parse(startsAt) : undefined);
   return (
-    <form onSubmit={go} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
+    <form onSubmit={go} noValidate style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "inherit" }}>Day
-        <DateInput value={date} onChange={e => setDate(e.target.value)} required style={{ ...input, width: 160, padding: 8 }}/></label>
+        <DateInput value={date} onChange={e => type({ date: e.target.value })} required style={{ ...input, width: 160, padding: 8 }}/></label>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "inherit" }}>Time
-        <TimeInput hours aria-label="Time" value={time} onChange={e => setTime(e.target.value)} required style={{ ...input, width: 150, padding: 8 }}/></label>
+        <TimeInput hours aria-label="Time" value={time} onChange={e => type({ time: e.target.value })} required style={{ ...input, width: 150, padding: 8 }}/></label>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "inherit" }}>Minutes
-        <input type="number" min={15} step={15} value={mins} onChange={e => setMins(e.target.value)} style={{ ...input, width: 90, padding: 8 }}/></label>
+        <input type="number" min={15} step={15} value={mins} onChange={e => type({ mins: e.target.value })} style={{ ...input, width: 90, padding: 8 }}/></label>
+      {note && <div data-testid="meeting-time-note" style={{ width: "100%", fontSize: 13, lineHeight: 1.45 }}>{note}</div>}
       {extra}
-      <button type="submit" disabled={busy} style={{ ...btnPrimary, opacity: busy ? 0.6 : 1 }}>{busy ? "Saving…" : submitLabel}</button>
+      {err && <div role="alert" data-testid="meeting-time-why" style={{ width: "100%", fontSize: 13, lineHeight: 1.45 }}>{err}</div>}
+      <button type="submit" disabled={saving} style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }}>{saving ? "Saving…" : submitLabel}</button>
     </form>
   );
 }
@@ -176,8 +196,7 @@ function MeetingCard({ meeting, donor, onReload, before = null, ask = null, take
           <button type="button" onClick={() => setMoving(m => !m)} style={btnOutline}>{moving ? "Keep it" : "Move it"}</button>
           <button type="button" data-testid="dp-meeting-cancel" onClick={cancel} disabled={busy} style={{ ...btnOutline, border: "1px solid " + T.hair }}>Cancel it</button>
         </div>
-        {moving && <div style={{ marginTop: 8 }}><TimeForm initialStart={meeting.startsAt}
-          initialMinutes={Math.max(15, Math.round((new Date(meeting.endsAt) - new Date(meeting.startsAt)) / 60000))}
+        {moving && <div style={{ marginTop: 8 }}><TimeForm startsAt={meeting.startsAt} endsAt={meeting.endsAt}
           onSubmit={move} submitLabel="Move it" busy={busy}/></div>}
         {msg && <div style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
       </div>
@@ -839,11 +858,11 @@ export function RelationshipRail({ rel, donor, onReload, nextSlot = null, rhythm
       {!booking && <button type="button" data-testid="dp-book-visit" onClick={() => setBooking(true)}
         style={yearOnly ? { padding: "0 14px", minHeight: 40, border: "1px solid " + T.bg3, borderRadius: 9, background: T.white, color: T.ink, font: "700 13px var(--font-sans)", cursor: "pointer" } : { padding: "14px 18px", minHeight: 48, border: "1.5px solid " + T.inkInverse, borderRadius: 10, background: "transparent", color: T.inkInverse, font: "600 15px var(--font-sans)", cursor: "pointer" }}>Book a visit on your calendar</button>}
       {booking && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, color: INK_ON }}>
-          <H>Book a visit</H>
+        <div data-testid="dp-book-form" style={{ display: "flex", flexDirection: "column", gap: 10, color: T.inkInverse }}>{/* FIX-222: it sits on the dark rail itself, not on a white card: its words were ink on dark green */}
+          <div style={{ fontSize: 12, color: T.sage400 }}>Book a visit</div>
           <input value={title} onChange={e => setTitle(e.target.value)} placeholder={`Visit with ${donor.name}`} aria-label="Title" style={{ ...input, padding: 8 }}/>
           <input value={place} onChange={e => setPlace(e.target.value)} placeholder="Where (optional)" aria-label="Where" style={{ ...input, padding: 8 }}/>
-          <TimeForm initialStart={Date.now() + 7 * 864e5} onSubmit={book} submitLabel="Add to my calendar" busy={busy}
+          <TimeForm onSubmit={book} submitLabel="Add to my calendar" busy={busy}
             extra={<>
               {cals.length > 1 && <label data-testid="dp-book-calendar" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, width: "100%" }}>
                 Add to:
@@ -859,7 +878,7 @@ export function RelationshipRail({ rel, donor, onReload, nextSlot = null, rhythm
           <button type="button" onClick={() => setBooking(false)} style={{ background: "none", border: "none", color: T.sage400, cursor: "pointer", fontSize: 14, alignSelf: "flex-start" }}>Cancel</button>
         </div>
       )}
-      {msg && <div style={{ fontSize: 14, color: INK_ON, lineHeight: 1.5 }}>{msg}</div>}
+      {msg && <div role="status" style={{ fontSize: 14, color: T.inkInverse, lineHeight: 1.5 }}>{msg}</div>}
     </div>
   );
 }
@@ -983,7 +1002,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
   };
   const saveLabel = pledge ? "Save and record the pledge" : gift ? "Save and record the gift" : "Save";
   const end = new Date(meeting.endsAt);
-  const hhmm = d => new Date(d).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ [AP]M$/, "");
+  const hhmm = d => orgTimeOf(d).replace(/ [AP]M$/, "");
   return (
     <div data-testid="after-meeting" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
