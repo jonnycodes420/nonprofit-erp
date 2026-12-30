@@ -125,7 +125,7 @@ async function wipe() {
   const ids = Object.values(U).map(u => u[0]);
   await require("./lib/keptAnswers").wipe(q, ORG);
   await q(`DELETE FROM user_sessions WHERE user_id = ANY($1)`, [ids]).catch(() => {});
-  for (const t of ["care_plans", "interactions", "portfolio_members", "portfolio_lists", "atlas_actions", "voice_memos", "opportunities", "tasks", "donor_scores", "gifts", "recurring_subscriptions"])
+  for (const t of ["saved_reports", "care_plans", "interactions", "portfolio_members", "portfolio_lists", "atlas_actions", "voice_memos", "opportunities", "tasks", "donor_scores", "gifts", "recurring_subscriptions"])
     await q(`DELETE FROM ${t} WHERE org_id = $1`, [ORG]).catch(() => {});
   await q(`DELETE FROM donors WHERE org_id = $1`, [ORG]).catch(() => {});
   await q(`DELETE FROM users WHERE id = ANY($1)`, [ids]).catch(() => {});
@@ -306,6 +306,18 @@ const text = b => (typeof b === "string" ? b : JSON.stringify(b || ""));
     const H = {}; for (const who of ["admin", "staffMG", "staff", "viewer"]) H[who] = await home(who);
     ok("§8 the asks' total is in the answer for the admin and the ticked, and in nobody else's", ["admin", "staffMG"].every(w => H[w].body && H[w].body.pipeline && H[w].body.pipeline.forecastOpen === 10000)
       && ["staff", "viewer"].every(w => H[w].status === 200 && !H[w].body.pipeline && !/forecastOpen|10000/.test(H[w].text)), Object.fromEntries(Object.entries(H).map(([k, v]) => [k, [v.status, !!(v.body && v.body.pipeline)]])));
+    // A shared report built from everybody's asks, and its answer beside its name: read by the admin first, so it is kept.
+    await q(`INSERT INTO saved_reports (id, org_id, name, definition, shared, owner_id, created_by, created_by_name) VALUES ('rpt_acc4_asks', $1, 'Asks', $2, true, $3, $3, 'Acc4 staff')`,
+      [ORG, JSON.stringify({ entity: "proposals", columns: ["donor", "ask"], filter: { op: "and", rules: [] } }), U.staff[0]]);
+    const SAVED = [], ID = "rpt_acc4_asks";
+    for (const who of ["admin", "staffMG", "staff", "viewer"]) {
+      const run = await raw(`/saved-reports/${ID}/run`, who), one = await raw(`/reports/answer?id=${ID}`, who);
+      let all = null;   // an answer is kept a moment after it is given
+      for (let k = 0; k < 20; k++) { all = await raw("/reports/answers", who); if (who !== "admin" || !all.body || (all.body.answers || {})[ID]) break; await new Promise(r => setTimeout(r, 250)); }
+      const got = [run.status, one.status, all.status, !!(all.body && all.body.answers && all.body.answers[ID])].join(" ");
+      if (got !== (mayOpen(who, "majorGifts") ? "200 200 200 true" : "403 403 200 false")) SAVED.push(`${who}: ${got}`);
+    }
+    ok("§8 a saved report about asks, and its answer beside its name, open for the admin and the ticked alone, and everybody's Reports page still answers", !SAVED.length, SAVED);
     // Ticked in the morning, not in the afternoon, and no kept answer in between.
     await set("staffMG", false);
     const later = [];

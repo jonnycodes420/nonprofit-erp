@@ -25,6 +25,7 @@ const express = require("express");
 const inProcess = require("../shared/inProcess");
 const OS = require("../orgs/orgSummary");
 const JQ = require("../jobs/jobQueue");
+const RR = require("../auth/roleRules");   // FIX-253
 
 const routers = { r1: express.Router() };
 const NAME = "report-answer";
@@ -124,7 +125,8 @@ function mount(ctx) {
   // THE WORK (the worker's): every answer of the org not current, each through its route, as its owner.
   async function fill(orgId) {
     const { fixed, saved } = await idsFor(orgId, null, { everyone: true });
-    const owner = new Map(saved.map(s => [s.id, s.owner_id]));
+    // FIX-253: a report about asks is worked out as the first admin (computeFresh, nobody named), since its owner may no longer open it.
+    const owner = new Map(saved.map(s => [s.id, usesAsks(s) ? null : s.owner_id]));
     const ids = [...fixed, ...saved.map(s => s.id)];
     const stored = await OS.storedMany(orgId, ids.map(keyOf));
     let n = 0;
