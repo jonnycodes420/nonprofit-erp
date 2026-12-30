@@ -29,6 +29,7 @@ const PDFDocument = require("pdfkit");
 const { ok, summary, q, closeDb, login, api } = require("./helpers");
 const FS = require("../server/figures");
 const { civilYear } = require("./clock");
+const { settled } = require("./lib/settledAnswer");   // a stored report is read once it says it is current
 
 const ORG = "org_r5import";
 const ADMIN = "director@r5import.local";
@@ -97,7 +98,7 @@ function pdf(draw) {
   ok("the imported rows open and foot to their figure", f.foots && f.value === 350255 && f.rowsCount === 2, f);
 
   // ── 2. on the three-year comparison, labelled ──────────────────────────
-  const ty = await api("GET", `/reports/three-year?year=${VIEW}&yearMode=calendar`, tok);
+  const ty = await settled(() => api("GET", `/reports/three-year?year=${VIEW}&yearMode=calendar`, tok));
   const oldYear = (ty.body.years || []).find(y => y.year === OLD);
   ok("the three-year comparison has the old year", !!oldYear, ty.body.years);
   ok("Steward has no gifts for it", oldYear && oldYear.total === 0, oldYear);
@@ -134,7 +135,7 @@ function pdf(draw) {
   const [left] = await q(`SELECT (SELECT COUNT(*) FROM historical_totals WHERE org_id=$1)::int AS t,
                                  (SELECT COUNT(*) FROM stored_sheets WHERE org_id=$1 AND removed_at IS NULL)::int AS s`, [ORG]);
   ok("undo takes the totals and the files", left.t === 0 && left.s === 0, left);
-  const ty2 = await api("GET", `/reports/three-year?year=${VIEW}&yearMode=calendar`, tok);
+  const ty2 = await settled(() => api("GET", `/reports/three-year?year=${VIEW}&yearMode=calendar`, tok));
   ok("the old year no longer shows an imported total", !(ty2.body.years || []).some(y => y.imported), ty2.body.years);
   const again = await api("POST", `/old-reports/batches/${batch.body.id}/files`, tok, { ...csvFile, kind: "giving_summary", system: "donorperfect" });
   ok("an undone import takes no more files", again.status === 409, again.body);

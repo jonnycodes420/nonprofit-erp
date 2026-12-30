@@ -11,6 +11,7 @@
 // WHAT WOULD MAKE IT FAIL (each planted): fiscalSpan ignoring the start month; the run asking for the dashboard as nobody;
 // the empty link read as the default pack; due_date read off the pledge; grantWin starting today.
 "use strict";
+const { settled } = require("./settledAnswer");   // a stored report is read once it says it is current
 const http = require("http");
 const bcrypt = require("bcryptjs");
 const { ok, q, login, api } = require("../helpers");
@@ -53,7 +54,7 @@ async function run({ clear }) {
   ok("§fy lines FY2023 and FY2024 are July to June", eq(spans(s.saved), [FY23, FY24]), s.saved);
   ok("§fy the days the preview shows are the days saved", eq(spans(s.prev.rows), spans(s.saved)) && eq((s.prev.rows || []).map(r => r.days), ["Jul 1, 2022 to Jun 30, 2023", "Jul 1, 2023 to Jun 30, 2024"]), s.prev.rows);
   ok("§fy the totals still foot to the file", s.put.totals && s.put.totals.cents === 11300000 && s.put.totals.footsToFile === true, s.put.totals);
-  const g = (await api("GET", "/reports/giving-summary?year=2024&yearMode=fiscal", o.dana)).body;
+  const g = (await settled(() => api("GET", "/reports/giving-summary?year=2024&yearMode=fiscal", o.dana))).body;
   const had = g.importedThisPeriod || {};
   ok("§fy the giving summary for that fiscal year shows it, labelled as from the old system", had.value === 61000 && had.label === "From your old system", had);
   ok("§fy ...and its figure opens rows that foot", had.source && (await FS.footCheck(o.id, had.source)).foots, had.source);
@@ -131,7 +132,7 @@ async function run({ clear }) {
     await api("POST", `/old-reports/batches/${r.batch}/undo`, o.dana, {});
   }
   ok("§old an organization on the calendar year has no line", !(await line(j.sheet, jan)).savedAsCalendar);
-  const cal = async () => ((await api("GET", "/reports/giving-summary?year=2024&yearMode=calendar", o.dana)).body.importedThisPeriod || {}).value || 0;
+  const cal = async () => ((await settled(() => api("GET", "/reports/giving-summary?year=2024&yearMode=calendar", o.dana))).body.importedThisPeriod || {}).value || 0;
   ok("§old it stands under the calendar year until it is taken out", (await cal()) === 61000, await cal());
   await api("POST", `/sheets/${s.sheet}/remove`, o.dana, {});
   ok("§old taking it out takes its totals with it", (await cal()) === 0, await cal());
@@ -139,7 +140,7 @@ async function run({ clear }) {
   ok("§old Undo brings them back", (await cal()) === 61000, await cal());
   await api("POST", `/sheets/${s.sheet}/remove`, o.dana, {});
   const re = await bringIn(o, "Giving summary.csv", csv);
-  const fy = ((await api("GET", "/reports/giving-summary?year=2024&yearMode=fiscal", o.dana)).body.importedThisPeriod || {}).value;
+  const fy = ((await settled(() => api("GET", "/reports/giving-summary?year=2024&yearMode=fiscal", o.dana))).body.importedThisPeriod || {}).value;
   ok("§old brought in again it is in the fiscal year, once", eq(spans(re.saved), [FY23, FY24]) && fy === 61000 && (await cal()) === 0, { fy, cal: await cal() });
   const all = await FS.figureValue(o.id, { key: "historical-totals", params: { from: "2022-01-01", to: "2025-12-31", giving: true } });
   ok("§old no double: the old totals add up to the file's", all.value === 113000, all);
