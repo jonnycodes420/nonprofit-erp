@@ -217,15 +217,22 @@ async function handedBack(token, donorId) {
   await q(`UPDATE users SET deactivated_at=NOW() WHERE id=$1`, [id("old")]);
   await step("f318_old_open", A, "d_f318_old", id("old")); await step("f318_old_closed", A, "d_f318_old", id("old"), id("old"), { closed: true });
   await task("f318_old_task", A, id("old")); await task("f318_old_done", A, id("old"), 1); await task("f318_old_sam", A, id("sam"));
-  const script = (...a) => { const r = spawnSync(process.execPath, [require("path").join(__dirname, "../scripts/ops/fix318-hand-back.js"), `--org=${A}`, ...a], { env: process.env, encoding: "utf8" }); return r.stdout + r.stderr; };
-  const dry = script();
+  const script = (...a) => { const r = spawnSync(process.execPath, [require("path").join(__dirname, "../scripts/ops/fix318-hand-back.js"), ...a], { env: process.env, encoding: "utf8" }); return { text: r.stdout + r.stderr, code: r.status }; };
+  for (const wrong of [["--org", A, "--apply"], ["--org=", "--apply"], [`--org=${A}`, "--aply"]]) {
+    const r = script(...wrong);
+    ok(`§2b the repair refuses "${wrong.join(" ")}" before it opens the database, and changes nothing`, r.code > 0 && /REFUSED/.test(r.text) && !/Target DB/.test(r.text) && (await steps("f318_old_open")).f318_old_open.owner_id === id("old"), r);
+  }
+  const ours = `--org=${A}`, dry = script(ours).text;
   ok("§2b the count finds what was left from before and changes nothing", dry.includes(`${A}  1  2\n`) && /Nothing was changed/.test(dry) && (await steps("f318_old_open")).f318_old_open.owner_id === id("old"), dry);
-  const did = script("--apply"); S = await steps("f318_%"); T = await tasks("f318_%");
-  ok("§2b the repair frees it", /Applied/.test(did) && free(S.f318_old_open) && free(T.f318_old_open) && free(T.f318_old_task) && free(T.f318_old_sam), did);
+  const did = script(ours, "--apply").text; S = await steps("f318_%"); T = await tasks("f318_%");
+  ok("§2b the repair frees it", /Applied/.test(did) && did.includes("Changed: next steps 1, tasks 2.") && free(S.f318_old_open) && free(T.f318_old_open) && free(T.f318_old_task) && free(T.f318_old_sam), did);
   ok("§2b …and nothing else: closed work, Pat, Lee and the other organization keep theirs", S.f318_old_closed.owner_id === id("old") && T.f318_old_done.assigned_to === id("old") && S.f318_pat_open.owner_id === id("pat")
     && T.f318_lee_task.assigned_to === id("lee") && S.f318_samb_open.owner_id === id("sam") && T.f318_samb_task.assigned_to === id("sam"));
   ok("§2b …the history says how many, by the repair", (await q(`SELECT summary FROM fin_audit_log WHERE org_id=$1 AND user_id='system:fix318'`, [A])).map(r => r.summary).join() === "Open work of people who left the team is in nobody's name now. Next steps: 1. Tasks: 2.");
-  ok("§2b …and a second run finds nothing", /\n {2}none\n/.test(script("--apply")));
+  const { held } = ((await q(`SELECT before_fields FROM fin_audit_log WHERE org_id=$1 AND user_id='system:fix318'`, [A]))[0] || {}).before_fields || {}, want = { [id("old")]: ["f318_old_open", "f318_old_task"], [id("sam")]: ["", "f318_old_sam"] };
+  ok("§2b …and keeps the ids of what each person held, exactly what was freed", !!held && Object.keys(held).sort().join() === Object.keys(want).sort().join()
+    && Object.entries(want).every(([who, [s, t]]) => held[who].steps.join() === s && held[who].tasks.join() === t), held);
+  ok("§2b …and a second run finds nothing", /\n {2}none\n/.test(script(ours, "--apply").text));
   await q(`UPDATE workflows SET enabled=false WHERE org_id=$1`, [A]);
 }
 

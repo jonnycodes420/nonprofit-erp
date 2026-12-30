@@ -3,7 +3,8 @@
 //
 // By organization: how many open next steps and open tasks. Read only by default. --apply puts them in nobody's name, so every
 // admin sees them; nothing is deleted, and a closed step or a done task keeps its name. A second run finds nothing.
-// Organization ids and counts only. org_creo and the demo are left out.
+// It prints organization ids and counts only. The ids of what each person held are kept in the organization's history
+// (before_fields), so it can be put back. org_creo and the demo are left out.
 //
 //   DATABASE_URL=… node scripts/ops/fix318-hand-back.js [--org=<org id>]
 //   DATABASE_URL=… node scripts/ops/fix318-hand-back.js --apply [--org=<org id>] [--i-know-this-is-prod]
@@ -24,7 +25,12 @@ const LEFT = `SELECT x.org_id, u.id AS user_id, SUM(x.step)::int AS steps, SUM(x
  GROUP BY 1, 2 ORDER BY 1, 2`;
 
 async function main() {
-  const apply = process.argv.includes("--apply"), org = (process.argv.find(a => a.startsWith("--org=")) || "").slice(6) || null;
+  const args = process.argv.slice(2), odd = args.filter(a => !/^--org=\S+$/.test(a) && a !== "--apply" && a !== "--i-know-this-is-prod");
+  if (odd.length || args.filter(a => a.startsWith("--org=")).length > 1) {
+    console.error(`REFUSED: ${odd.length ? `"${odd.join(" ")}" isn't something this script knows` : "one --org at a time"}. Use --org=<org id>, with the "=", and --apply. Nothing was read or changed.`);
+    process.exit(2);
+  }
+  const apply = args.includes("--apply"), org = (args.find(a => a.startsWith("--org=")) || "").slice(6) || null;
   const url = apply ? require("../lib/prodGuard").writerDbUrl() : process.env.DATABASE_URL;
   if (!url) { console.error("Set DATABASE_URL."); process.exit(1); }
   const pool = new Pool({ connectionString: url, ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false }, max: 1 });
@@ -42,13 +48,27 @@ async function main() {
     if (!by.size) console.log("  none");
     console.log(`\n${sum(all, "steps")} next steps and ${sum(all, "tasks")} tasks. A next step's own line in Tasks goes with it and isn't counted again.`);
     if (apply) {
-      const run = async (sql, params) => { let n = 0; return { changes: (await c.query(sql.replace(/\?/g, () => `$${++n}`), params)).rowCount }; };
+      // What each person really held is kept, by id, in the history line's before_fields, so a person can put it back.
+      let freed = null;
+      const run = async (sql, params) => { let n = 0; const { rows } = await c.query(sql.replace(/\?/g, () => `$${++n}`) + " RETURNING id", params); freed.push(rows.map(r => r.id)); return { changes: rows.length }; };
+      console.log("\nPut in nobody's name (organization, next steps, tasks):");
+      const total = { steps: 0, tasks: 0 };
       for (const [id, rows] of by) {
-        for (const r of rows) await free(run, { orgId: id, userId: r.user_id });
-        const line = `Open work of people who left the team is in nobody's name now. Next steps: ${sum(rows, "steps")}. Tasks: ${sum(rows, "tasks")}.`;
-        await c.query(`INSERT INTO fin_audit_log (id, org_id, user_id, user_name, actor_kind, action, entity_type, summary)
-          VALUES ('aud_' || LEFT(REPLACE(gen_random_uuid()::text, '-', ''), 20), $1, $2, $3, 'system', 'handed back open work', 'task', $4)`, [id, WHO, WHO_NAME, line]);
+        const held = {}, n = { steps: 0, tasks: 0 };
+        for (const r of rows) {
+          freed = [];
+          const done = await free(run, { orgId: id, userId: r.user_id });
+          held[r.user_id] = { steps: freed[0], tasks: freed[1] };
+          for (const k of ["steps", "tasks"]) { n[k] += done[k]; total[k] += done[k]; }
+        }
+        console.log(`  ${id}  ${n.steps}  ${n.tasks}`);
+        if (!n.steps && !n.tasks) continue;
+        const line = `Open work of people who left the team is in nobody's name now. Next steps: ${n.steps}. Tasks: ${n.tasks}.`;
+        await c.query(`INSERT INTO fin_audit_log (id, org_id, user_id, user_name, actor_kind, action, entity_type, before_fields, summary)
+          VALUES ('aud_' || LEFT(REPLACE(gen_random_uuid()::text, '-', ''), 20), $1, $2, $3, 'system', 'handed back open work', 'task', $4::jsonb, $5)`, [id, WHO, WHO_NAME, JSON.stringify({ held }), line]);
       }
+      if (!by.size) console.log("  none");
+      console.log(`\nChanged: next steps ${total.steps}, tasks ${total.tasks}.`);
     }
     await c.query("COMMIT");
     console.log(apply ? "\nApplied." : "\nNothing was changed.");
