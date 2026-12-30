@@ -42,6 +42,7 @@ require("../thanks/welcomeClose");
 require("../thanks/contactStep");   // FIX-285: a contact, or a journey, never loses a gift's thank-you
 require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of the moves and the unsubscribes (server/core/importPeople.js)
 require("../outreach/askedToStop");
+require("../outreach/bellWaiting");   // FIX-134: the emails that wait for an admin's yes (server/core/bellWaiting.js)
 require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)
 require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
 require("../volunteers/stillOne");

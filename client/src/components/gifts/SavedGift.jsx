@@ -15,6 +15,7 @@ import { createRoot } from "react-dom/client";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { fmtFull } from "../../lib/money";
+import { announce } from "../../lib/announce";   // FIX-298
 import { daysAgo } from "../../lib/orgToday";
 import { useLiveRead } from "../../lib/liveRead";
 import { displayName } from "../../../../shared/displayName.js";
@@ -34,6 +35,7 @@ export function savedFrom(r, person) {
 
 // The message itself: its words, one button when there is something to open, and Dismiss.
 function Bar({ left, setHeld, text, label, press, onClose }) {
+  useEffect(() => { announce(text); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- a change to it is read by the role below
   return (
     <div role="status" data-testid="gift-saved" data-left={left}
       onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}

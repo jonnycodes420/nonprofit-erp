@@ -93,6 +93,9 @@ const GUARDED_WRITERS = [
   // name). Dry run by default (READ ONLY); --apply writes them through writerDbUrl, by system:erase-3. Skips org_creo and
   // the demo. Jonathan runs it on staging then prod; never at deploy.
   "erase3-backfill",
+  // FIX-257: imported gifts whose note keeps the file's own "anonymous: yes" (org ids and counts only). Dry run by default
+  // (READ ONLY); --apply marks them through writerDbUrl, by system:fix257. Skips org_creo and the demo. Jonathan runs it; never at deploy.
+  "fix257-mark-anonymous",
   // SQUARE-1: Square sources whose history was marked as read by a check that could read nothing (counts only). Dry run
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",
@@ -392,6 +395,7 @@ const GUARDED_WRITERS = [
   // TRASH-1 — staging's walkers' trash, purged through purgePeople. Dry run by default, --apply to act;
   // --staging, STEWARD_ENV=staging, writerBase and /health's database must all agree it is staging.
   "staging-trash-tidy",
+  "staging-donor-links",
 ];
 
 // Writes data but HARD-REFUSES any non-loopback target outright (stricter
@@ -526,6 +530,8 @@ const PROD_READONLY = [
   "fix208-emailed-after-stopping-readonly",
   // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
   "fix209-half-saved-groups-readonly",
+  // FIX-299: published pages holding blocks donors haven't seen, by org and page id. One READ ONLY transaction, no write path.
+  "fix299-blocks-count-readonly",
   // FIX-264: counts, by org, gifts left with one fund line; ids and counts, READ ONLY session, no --apply.
   "fix264-one-line-splits-readonly",
   // FIX-156: counts, by org, gifts a tax letter's mark made read as thanked; ids, counts and dollars, only SELECTs, no --apply.
@@ -731,6 +737,7 @@ const EXEMPT = {
   "delete-scan": "TRASH-1 — a pure SOURCE scan (server, routes, the DDL) for an app.delete( that hard-deletes a money or person table without removal.js. Its text names DELETE FROM only as the pattern it looks for and in its self-test fixture; it opens no database, no server and no network",
   "stagingFounder": "ORDER-5 — a module, not a command: exports ensureFounder(q, email) and issueLink(q, url), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "stagingWalkOrg": "FIX-68 — a module, not a command: exports dressWalkOrg(q, org) and tidyWalkTitles(q, org), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging).",
+  "stagingLatePlan": "FIX-274 — a module, not a command: exports run({ q, base, org, env }), called only by staging-donor-links.js after every one of its refusals (writerBase --staging, the server says staging, the same database, a Stripe test key, a fixture organization). No require.main entry; reads no BASE or DATABASE_URL, and its network is the server it is handed and Stripe's test mode",
   "stagingStoppedAdd": "FIX-206 — a module, not a command: exports stoppedAdd({ q, api, token, org }), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "stagingWalkerSeat": "FIX-92 — a module, not a command: exports seatWalker(q), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "sales-staging-seed": "SALES-1 — a module, not a command: exports seedSales(q) and is called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). It has no require.main entry and reads no BASE, DATABASE_URL or network",

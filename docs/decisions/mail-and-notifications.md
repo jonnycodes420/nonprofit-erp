@@ -230,7 +230,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **No placeholder reaches a donor (FIX-57).** The send gate holds, before anything else and even after a staff
   click, a receipt or year-end statement when the org has no `receipt_address` (`no_org_address`), and any donor
   email whose words still carry a merge placeholder (`brandKit.placeholdersIn`: "[org address]", a `{{field}}`,
-  "Dear ,"), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
+  "Dear ,", "Hi," alone on its line, never "Hello, Gus.", FIX-217), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
   address out rather than print "[org address]", and reports it missing.
 - **What counts as an unfilled field is decided in `shared/numbers/unfilled.js` and nowhere else (FIX-277).** A campaign with
   one can't be sent, scheduled or approved, and a sequence with one can't be saved or turned on; nobody is mailed first.
@@ -247,6 +247,16 @@ the morning email unless the person turned on its own reminder, so no step goes 
   from the trash after its send time is a draft. The scheduled send claims each campaign at its own turn, only while
   still scheduled and due, and sends the row the claim gives back. While one is scheduled,
   waiting or going, taking it out and putting it back are an admin's. Core asks through `server/core/ownRules.js`.
+- **Every admin is told that one waits, in the bell (FIX-134).** One line each under Waiting for you, soonest send time first, read
+  off the campaign as it stands (`server/outreach/bellWaiting.js`, handed to Core through `server/core/bellWaiting.js`). Who is an admin is
+  `isAdminHere`, and for anybody else no campaign is read. It has no Dismiss and no switch: it goes when the campaign stops waiting. It is
+  not in `bellNotices`, so it never reaches a phone. Who made it wait, when and why (`asked`, `changed`, or `people` when a group's people
+  changed) is written by `asked` in `campaignYes.js`; every write that can leave one waiting adds what it answers. Approving leaves it, for an Undo.
+- **A yes covers the email that was on her screen (FIX-134).** Both Approve buttons send the `version` she read (FIX-164) and the `mark` of who
+  the box named (FIX-181); `POST /campaigns/:id/approve` compares both under the row's lock and approves nothing when either is different.
+  A call that names neither works as before, for a tab opened earlier.
+  In the list that is the version from when she opened the row, not from the list's latest read of itself. A box left open past the send
+  time asks again.
 - **For a group, or people picked one by one, that yes covers the people it reached then (FIX-181).** `server/outreach/campaignPeople.js` keeps
   it in `campaign_yes_people` and is the one place that compares. Anything that writes a group, its people, a saved
   audience or a saved report goes through `ownRules.around(table, req, id, work)`, which sends the emails it
@@ -680,7 +690,8 @@ place on the Thread, but while the gift waits for thanks its thank-you goes on a
   in `client/src/components/communications/whoGetsIt.js`. If the number can't be read, nothing goes and she is told.
 - **Send carries what the box said** (`expect: { who, count }`). The route compares it with the list it is about to mail, and answers
   409 `audience_changed` with the new one, before anything is claimed. A call without `expect` works as before.
-- **Schedule asks before it saves,** so Cancel changes nothing. Approve has no such box yet (FIX-134).
+- **Schedule asks before it saves,** so Cancel changes nothing. Approve asks the same way, in the editor and in the list (FIX-134, `useApprove.js`); one
+  with no send time isn't asked about, because that yes sends nothing.
 
 ## Which version of an email a save started from (FIX-164)
 - **A save names the version it started from, and a newer one is never written over.** `PUT /campaigns/:id` and the editor's Send carry
@@ -689,7 +700,7 @@ place on the Thread, but while the gift waits for thanks its thank-you goes on a
 - **A version is `versionOf` in `server/outreach/campaignVersion.js` and nothing else.** Never `updated_at`: a goal or a date moves it.
   Approve (FIX-134) and anything else that must know an email changed uses this one.
 - **A new way to save or open a campaign carries the version.** Every answer that can open the editor has it (read one, create, save,
-  from-template, take-template). One without it leaves the first save unprotected. A list never makes one for each row.
+  from-template, take-template). One without it leaves the first save unprotected. A list never makes one for each row, except one that waits for approval, because Approve is pressed there.
 - **In the editor every save goes through `useCampaignSave`.** Null means she was told, so nothing after it happens: no test, no
   schedule, no approval, no send. An email opens by reading it again, never from the row a list is holding.
 - **Who saved it comes from the audit trail,** the name from `users`. When the trail can't account for the last change, it is Somebody.
