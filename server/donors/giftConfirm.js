@@ -62,7 +62,7 @@ function mount(ctx) {
   routers.r1.post("/gifts/:id/confirm-amount", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const orgId = req.user.orgId;
     const [g] = await query(
-      `SELECT g.id, g.donor_id, g.amount, g.amount_asked_at, g.amount_confirmed_at, d.name FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      `SELECT g.id, g.donor_id, g.import_id, g.amount, g.amount_asked_at, g.amount_confirmed_at, d.name FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
         WHERE g.id = ? AND g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [req.params.id, orgId]);
     if (!g) return res.status(404).json({ error: "Gift not found" });
     const amount = usd(centsOf(g));
@@ -74,7 +74,7 @@ function mount(ctx) {
         if (now) await require("./giftSignals").changed(orgId, "confirmed", null, now, who);
       });
       // FIX-66: a confirmed gift starts counting in every total (countsInTotals.js), so the stored totals recompute.
-      await require("../effects/afterChange").afterChange(orgId, [g.donor_id], { door: "gift_form" })
+      await require("../effects/afterChange").afterChange(orgId, [g.donor_id], { door: "gift_form", starts: !g.import_id })
         .catch(e => console.error("[gift-confirm] after-change:", e.message));
       // FIX-70 item 5: and what waited for the yes (its thank-you draft, its step, its journeys) runs now.
       for (const [name, fn] of listeners) await Promise.resolve(fn({ query, orgToday: ctx.orgToday, orgTz: ctx.orgTz }, { orgId, giftId: g.id }))

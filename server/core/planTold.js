@@ -9,15 +9,16 @@ const mayTell = r => !!r.donor_email && !r.erased && !r.is_sample && !r.deceased
 // The send's own gate is Outreach's: server/mail/sendPlan.js registers it here.
 let SEND = null;
 const onSend = s => { SEND = s; };
+// Would the send gate let this one go now? { orgId, kind, to }
+const wouldGo = async o => { if (!SEND) require("../boot/signalReaders"); return SEND.wouldGo(o); };
 
 // `rows`: plans or people, each with an id, donor_id, donor_email and the person's marks. The ids of those who would be emailed.
 async function whoIsTold(orgId, rows, mailDecision) {
-  if (!SEND) require("../boot/signalReaders");
   const told = new Set();
   await Promise.all(rows.filter(mayTell).map(async r => {
-    if ((await mailDecision("recurring_change", r.donor_email, orgId, { donorId: r.donor_id })).send && await SEND.wouldGo({ orgId, kind: "recurring_change", to: r.donor_email })) told.add(r.id);
+    if ((await mailDecision("recurring_change", r.donor_email, orgId, { donorId: r.donor_id })).send && await wouldGo({ orgId, kind: "recurring_change", to: r.donor_email })) told.add(r.id);
   }));
   return told;
 }
 
-module.exports = { offFile, mayTell, onSend, whoIsTold };
+module.exports = { offFile, mayTell, onSend, wouldGo, whoIsTold };

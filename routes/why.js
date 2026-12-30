@@ -568,6 +568,11 @@ async function runQueryPlan(req, plan, typed, source) {
     return { answered: false, refused: true, kind: "answer", sentence: require("../server/wealth/access").REFUSAL.sentence, question: { text: typed }, followUps: [] };
   }
   if (AQ.usesWealth(plan)) RR.took(req, "wealth");
+  // FIX-253: and one that reads everybody's asks, only for somebody the Major Gifts page opens for.
+  if (AQ.readsAsks(plan)) {
+    if (!RR.hasMajorGifts(req.user)) return { answered: false, refused: true, kind: "answer", sentence: RR.MAJOR_GIFTS_LINE, question: { text: typed }, followUps: [] };
+    RR.took(req, "majorGifts");
+  }
   const today = orgToday(await orgTz(req.user.orgId));
   // ATLAS-24 item 2: a count in a screen family is the screen's (server/atlas/askBridge.js), in the box as in Atlas.
   const br = await require("../server/atlas/askBridge").answer(req, plan, typed, { query, today }).catch(e => { console.error("[ask] bridge:", e.message); return null; });

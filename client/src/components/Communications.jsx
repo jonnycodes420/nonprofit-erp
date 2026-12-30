@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { tabOrg } from "../lib/tabSelf";   // FIX-286
 import { population } from "../../../shared/populationWords.js";   // DEFINE-1
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import CampaignTurnOn from "./CampaignTurnOn";   // COMMS-1
@@ -199,7 +200,7 @@ function TimezoneGateBanner({ onChosen }) {
   const zone = browserZone();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const orgId = (() => { try { return JSON.parse(localStorage.getItem("npe_org") || "{}").id || ""; } catch { return ""; } })();
+  const orgId = tabOrg().id || "";
   const choose = async () => {
     setBusy(true); setErr("");
     try { await apiFetch(`/orgs/${orgId}`, { method: "PATCH", body: JSON.stringify({ timezone: zone }) }); _seqGate = null; onChosen && onChosen(); }
@@ -754,14 +755,15 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [highlightDraftId, loading]);
 
-  const startEdit = (d) => { setEditingId(d.id); setEditForm({ subject: d.subject, body: d.body }); };
+  const startEdit = (d) => { setEditingId(d.id); setEditForm({ subject: d.subject, body: d.body, opened: { subject: d.subject, body: d.body } }); };   // FIX-279: a gift can land while she edits, so Save says what she was shown
   const cancelEdit = () => { setEditingId(null); };
 
   const saveEdit = async (id) => {
     setBusyId(id);
     try {
-      await apiFetch(`/milestone-drafts/${id}`, { method: "PUT", body: JSON.stringify(editForm) });
-      setDrafts(prev => prev.map(d => d.id === id ? { ...d, ...editForm, reviewed_at: new Date().toISOString() } : d));
+      // FIX-279: what is on the screen is what was saved, never this page's own copy of what she typed.
+      const saved = await apiFetch(`/milestone-drafts/${id}`, { method: "PUT", body: JSON.stringify(editForm) });
+      setDrafts(prev => prev.map(d => d.id === id ? { ...d, ...saved } : d));
       setEditingId(null);
     } catch (e) { alert(errorMessage(e)); }
     setBusyId(null);

@@ -7,22 +7,23 @@
 // not refunded in full, not scheduled), dated, and
 //   first    the earliest, in firstGift.js's order (FIRST_GIFT_ORDER)
 //   last     the latest, in lastGift.js's order (LAST_GIFT_ORDER)
-//   largest  the largest; on a tie, the earlier
+//   largest  the largest, less its refunds; on a tie, the earlier
 // Each is { id, cents, date, tributeType, tributeName } or null. FIX-236: the fund is asked for by the gift, because an email names it
 // only by the name donors know (server/shared/publicFacts.js giftFundName).
 "use strict";
 const { COUNTED } = require("./giftCount");
+const { NET_AMOUNT } = require("./refunds");   // FIX-279: a gift partly given back is what is left of it, as the thank-you list says
 const { FIRST_GIFT_ORDER } = require("./firstGift");
 const { LAST_GIFT_ORDER } = require("./lastGift");
 
-const LARGEST_GIFT_ORDER = "g.amount DESC, g.date ASC, g.created_at ASC, g.id ASC";
+const LARGEST_GIFT_ORDER = `${NET_AMOUNT("g")} DESC, g.date ASC, g.created_at ASC, g.id ASC`;
 const ORDERS = { first: FIRST_GIFT_ORDER, last: LAST_GIFT_ORDER, largest: LARGEST_GIFT_ORDER };
 
 async function giftFacts(query, orgId, donorId) {
   const out = {};
   for (const [k, order] of Object.entries(ORDERS)) {
     const [r] = await query(
-      `SELECT ROUND(g.amount * 100)::bigint AS cents, LEFT(g.date, 10) AS date, g.tribute_type, g.tribute_name, g.id
+      `SELECT ROUND(${NET_AMOUNT("g")} * 100)::bigint AS cents, LEFT(g.date, 10) AS date, g.tribute_type, g.tribute_name, g.id
          FROM gifts g
         WHERE g.org_id = ? AND g.donor_id = ? AND g.date IS NOT NULL AND ${COUNTED("g")}
         ORDER BY ${order} LIMIT 1`, [orgId, donorId]);

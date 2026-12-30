@@ -288,7 +288,7 @@ app.post("/insights/outcome", requireAuth, checkWriteAccess, wrap(async (req, re
 // an open thank-you) is changed from the gift itself.
 async function moved(orgId, donorId) {   // the totals are saved with the decision (FIX-209)
   // a staff click on a page: the gift-form door (afterChange.js DOORS)
-  await require("../server/effects/afterChange").afterChange(orgId, [donorId], { door: "gift_form", recalc: false });
+  await require("../server/effects/afterChange").afterChange(orgId, [donorId], { door: "gift_form", recalc: false, starts: false });
 }
 // ASKS-2: the decisions themselves live in server/insights/reviewDecide.js
 // (moved whole), so a group of rows (server/insights/reviewGroup.js) does to
