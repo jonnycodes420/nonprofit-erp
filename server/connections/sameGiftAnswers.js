@@ -101,7 +101,7 @@ async function twoFromSource(ctx, { orgId, q, row, source, who }) {
     ? await ctx.resolveSourceDonor(orgId, source, row, { actorId: who.id, actorName: who.name, summary: { nameCollisions: [], donorsCreated: 0 } }) : null;
   const w = await gate(orgId, q.amount_cents, leave => ctx.recordGift({
     orgId, donorId: person ? person.id : q.donor_id, amount: centsOf({ cents: q.amount_cents }) / 100, date: q.occurred_at, type: "cash",
-    notes: row.memo || "", fundId: source.default_fund_id || null, defaultFund: false, paymentMethod: source.display_name,
+    notes: row.memo || "", fundId: row.fundId || (row.fundSaid ? null : source.default_fund_id) || null, defaultFund: false, campaign: row.campaign || "", campaignId: row.campaignId || null, paymentMethod: source.display_name,
     externalId: q.external_key, conflict: "external", givingSourceId: source.id, processorFeeAmount: (row.feeCents || 0) / 100,
     providerRecurringRef: row.recurringRef || null, post: !firstRead, history: firstRead, startsNothing: row.startsNothing === true, source: `giving-source:${source.provider}`,
     actorId: who.id, actorName: who.name, thankYou: true, onSaved: leave,

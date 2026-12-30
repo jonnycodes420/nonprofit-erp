@@ -1091,7 +1091,57 @@
    "link": "/help/settings-connections",
    "route": "/app/settings?section=connections",
    "screen": "settings:connections",
-   "text": "When Zapier or your own tool sends a gift that looks like one you already have, Steward doesn't add it. The Zapier or API keys card says \"Needs you\" and asks. \"Same gift\" keeps the one you have. \"Two gifts\" adds the one that was sent.\nDonorbox has no direct connection yet. Its card is in Giving, but it does not connect to Donorbox: its one button, \"Import a file\", brings in Donorbox's gift export as a statement. Nothing comes in from Donorbox on its own.\nQuickBooks: Intuit has approved Steward's app, and Steward turns it on one organization at a time for now. Until it is on for yours it cannot be connected, so ask us to turn it on. The bookkeeper file works without it.\nWhat does QuickBooks do? Steward sends each gift once, to the account you chose for its campaign or fund. Event tickets, memberships, and auction and store sales have accounts of their own: the part that was a purchase goes there, and the rest goes in as a gift. Anything with no account waits under Pending and says why.\nBefore anything goes to QuickBooks, Sync shows every entry with its account and amount. A refund of a gift that went is sent once, as a refund. If you void something after it was sent, Pending tells you to void it in QuickBooks too, with a link. In-kind gifts and stock aren't sent.\nQuickBooks can also get one deposit for each Stripe payout, with its fees, adding up to what reached your bank. If it doesn't add up, Steward holds it and names the difference.\nFor a bookkeeping tool, \"Manage\" opens \"Where the money posts\", where \"Save the mapping\" says which account each fund goes to. For an email tool, \"Preview\" shows what the read would bring in, then \"Save and read\" (or \"Save, read and add people\").\nYour donation form's QR code and embed code are not connections. They are in Fundraising, under Giving pages and forms. Settings used to have a separate Integrations section; it is part of this page now, and old links to it land here."
+   "text": "Not on the page? Type the company's name in \"Where else do your gifts come in?\" and Steward tells you the best way to bring its gifts in. See Bring in gifts from any company.\nWhen Zapier or your own tool sends a gift that looks like one you already have, Steward doesn't add it. The Zapier or API keys card says \"Needs you\" and asks. \"Same gift\" keeps the one you have. \"Two gifts\" adds the one that was sent.\nDonorbox has no direct connection yet. Its card is in Giving, but it does not connect to Donorbox: its one button, \"Import a file\", brings in Donorbox's gift export as a statement. Nothing comes in from Donorbox on its own.\nQuickBooks: Intuit has approved Steward's app, and Steward turns it on one organization at a time for now. Until it is on for yours it cannot be connected, so ask us to turn it on. The bookkeeper file works without it.\nWhat does QuickBooks do? Steward sends each gift once, to the account you chose for its campaign or fund. Event tickets, memberships, and auction and store sales have accounts of their own: the part that was a purchase goes there, and the rest goes in as a gift. Anything with no account waits under Pending and says why.\nBefore anything goes to QuickBooks, Sync shows every entry with its account and amount. A refund of a gift that went is sent once, as a refund. If you void something after it was sent, Pending tells you to void it in QuickBooks too, with a link. In-kind gifts and stock aren't sent.\nQuickBooks can also get one deposit for each Stripe payout, with its fees, adding up to what reached your bank. If it doesn't add up, Steward holds it and names the difference.\nFor a bookkeeping tool, \"Manage\" opens \"Where the money posts\", where \"Save the mapping\" says which account each fund goes to. For an email tool, \"Preview\" shows what the read would bring in, then \"Save and read\" (or \"Save, read and add people\").\nYour donation form's QR code and embed code are not connections. They are in Fundraising, under Giving pages and forms. Settings used to have a separate Integrations section; it is part of this page now, and old links to it land here."
+  },
+  {
+   "id": "help:connect-any-company:0",
+   "source": "help",
+   "title": "Bring in gifts from any company",
+   "heading": "",
+   "link": "/help/connect-any-company",
+   "route": "/app/settings?section=connections",
+   "screen": "settings:connections",
+   "text": "A company Steward doesn't connect to can still send its gifts to a private address, and you choose which field is which."
+  },
+  {
+   "id": "help:connect-any-company:1",
+   "source": "help",
+   "title": "Bring in gifts from any company",
+   "heading": "Set it up",
+   "link": "/help/connect-any-company",
+   "route": "/app/settings?section=connections",
+   "screen": "settings:connections",
+   "text": "1. Go to Settings, Connections. Type the company's name in \"Where else do your gifts come in?\" and click \"Set it up\".\n2. Click \"Copy\" and paste the private address in the company's settings page for webhooks. If it has no webhooks, a Zap in Zapier can send to the same address.\n3. Send one real or test gift. The page changes by itself when it arrives. Or click \"Paste a sample instead\" and paste one message.\n4. Check which field is which: the amount, the date, the payment ID and the donor. The gift they make is beside them and changes as you choose.\n5. Click \"Turn it on\". The messages received so far come in, and each new gift arrives by itself. Nothing is sent to a donor."
+  },
+  {
+   "id": "help:connect-any-company:2",
+   "source": "help",
+   "title": "Bring in gifts from any company",
+   "heading": "When it needs you",
+   "link": "/help/connect-any-company",
+   "route": "/app/settings?section=connections",
+   "screen": "settings:connections",
+   "text": "If the company changes its message, sends a status or a fund Steward hasn't seen, or changes a payment you already have, the message waits on the card under \"Waiting for you\". Nothing that waits is counted. One answer settles every message with the same problem.\nIf a gift looks like one you already have, Steward asks \"Same gift?\" and never adds it twice."
+  },
+  {
+   "id": "help:connect-any-company:3",
+   "source": "help",
+   "title": "Bring in gifts from any company",
+   "heading": "Good to know",
+   "link": "/help/connect-any-company",
+   "route": "/app/settings?section=connections",
+   "screen": "settings:connections",
+   "text": "Keep the address private: anyone who has it can send gifts to that connection. It is shown whole only when it is made. \"Make a new address\" stops the old one at once.\nA message you paste is treated like one that was sent. If it is a real gift, it comes in as a gift.\n\"Pause\" keeps messages and brings none in until you click \"Turn it back on\". \"Disconnect\" stops the address, and every gift stays.\nWhen the company says money was given back, Steward records it on the gift with that payment ID. Card and bank numbers are taken out before a message is kept, and a message's words are cleared 90 days after it became a gift.\nIf the company only gives you a report, upload the file instead."
+  },
+  {
+   "id": "help:connect-any-company:4",
+   "source": "help",
+   "title": "Bring in gifts from any company",
+   "heading": "Where to go next",
+   "link": "/help/connect-any-company",
+   "route": "/app/settings?section=connections",
+   "screen": "settings:connections",
+   "text": "See Connections, and Import donors for files."
   },
   {
    "id": "help:settings-giving-pages:0",
@@ -2577,7 +2627,7 @@
    "link": "/help/major-gifts",
    "route": "/app/majorgifts",
    "screen": "majorgifts",
-   "text": "Major Gifts is one page with six tabs: Top 100, Portfolios, Pipeline, Plans, At a glance and Proposals. When your organization has the Top 100 on, it is the first tab and the page opens on it; otherwise the page opens on Pipeline. When Major Gifts is on the sidebar (under Raise, after Fundraising), Fundraising has no Major gifts tab. When it is not, Fundraising's Major gifts tab is this same page. Admins see it, and so does anyone with the major gifts permission. An admin chooses which tabs show in Settings, Major gifts. A proposal is one ask to one person: what it's for, how much, and when you expect an answer. Each proposal moves through six stages: Identified, Cultivating, Asked, Committed, Declined and Stewarding."
+   "text": "Major Gifts is one page with six tabs: Top 100, Portfolios, Pipeline, Plans, At a glance and Proposals. When your organization has the Top 100 on, it is the first tab and the page opens on it; otherwise the page opens on Pipeline. When Major Gifts is on the sidebar (under Raise, after Fundraising), Fundraising has no Major gifts tab. When it is not, Fundraising's Major gifts tab is this same page. Admins see it, and so does anyone with the major gifts permission. The Solicitations report opens for the same people. An admin chooses which tabs show in Settings, Major gifts. A proposal is one ask to one person: what it's for, how much, and when you expect an answer. Each proposal moves through six stages: Identified, Cultivating, Asked, Committed, Declined and Stewarding."
   },
   {
    "id": "helpdoc:major-gifts:2",

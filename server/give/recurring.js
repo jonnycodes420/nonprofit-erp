@@ -843,7 +843,7 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
 
 // ── The donor-facing completion pages (public, tokenized, org-branded) ─────
 function proposalPageHtml({ orgName, title, bodyHtml, button = null, formAction = null, token = null }) {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escHtmlWf(title)}, ${escHtmlWf(orgName)}</title></head>
 <body style="margin:0;background:#f0ede6;font-family:Georgia,'Times New Roman',serif;color:#0f1a12;">
   <div style="max-width:520px;margin:48px auto;padding:0 20px;">

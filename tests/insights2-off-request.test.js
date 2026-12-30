@@ -25,7 +25,6 @@
 // turns §2 red; starterList back on memberCounts turns §5's timing red (locally on a machine not busier than its cores).
 const { spawn } = require("child_process");
 const path = require("path");
-const net = require("net");
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb } = require("./helpers");
 
@@ -40,7 +39,6 @@ const ON_CI = !!process.env.CI;
 // the brief's own: under the default 10 s statement guard (the branch measured ~6 s on CI's runner).
 const STARTERS_MS = ON_CI ? 10000 : 1000;
 const ME_MS = ON_CI ? 1000 : 500;   // CI's runner is shared; main blocks for the whole rebuild (seconds) either way
-const freePort = () => new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const kids = [];
 
@@ -66,7 +64,7 @@ async function untilUp(base, what, log) {
   const url = baseUrl.replace(/\/[^/?]+(\?|$)/, `/${db}$1`);
   await q(`CREATE DATABASE ${db}`);
   try {
-    const [webPort, workerPort, dead] = [await freePort(), await freePort(), await freePort()];
+    const [webPort, workerPort, dead] = await require("./lib/freePorts")(3);
     const BASE = `http://localhost:${webPort}`;
     const env = { DATABASE_URL: url, DB_SSL: process.env.DB_SSL || "disable", TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1",
       // A production read never waits for the worker's build; this suite reads as production does.

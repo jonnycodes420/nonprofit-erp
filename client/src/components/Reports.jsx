@@ -38,6 +38,7 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 import { optionLabel } from "../../../shared/dupeNames.js";   // POLISH-8: two campaigns of one name are told apart
 import { SaveAsGroup } from "./groups/GroupPickers";   // FLOWS-5: list reports save their people
 import { listReportOf, listGroupName, listReportRules } from "../lib/listReports";
+import { useMajorGiftsAccess } from "../lib/majorGiftsAccess";   // FIX-253
 import { nextAskMs, staleSentence, markStopped } from "../lib/storedAsk";
 
 // ── Reports (BUILD-02 → FIX-2 B) ────────────────────────────────────────────
@@ -71,7 +72,7 @@ const REPORT_DEFS = [
   { key: "year-over-year", label: "Year over year" },   // HISTORY-1
   { key: "annual", label: "Annual report" },
   { key: "annual-names", label: "Names for the annual report" },   // FIX-200: a page of its own (reports/PrintNames.jsx)
-  { key: "solicitations", label: "Solicitations", team: true },
+  { key: "solicitations", label: "Solicitations", team: true, majorGifts: true },   // FIX-253: listed only for whoever may open Major Gifts
   // BUILD-87 Part 4 — the file the person who reconciles the bank actually
   // needs. Fixed columns, one row per gift, and a totals-by-fund section.
   { key: "bookkeeper", label: "Gifts for the bookkeeper" },
@@ -161,6 +162,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const [start] = useState(() => resolveReportId(initialSavedReport || initialReport));
   const [active, setActive] = useState(start.id);
   useEffect(() => { if (active) track("report_opened", { report: String(active).slice(0, 64) }); }, [active]);   // ANALYTICS-1: which report, by its id
+  const canMG = useMajorGiftsAccess();   // FIX-253: null until GET /me has said; the server is what refuses
   const [list, setList] = useState(null);   // /saved-reports: { standard, saved }
   // NAV-1 §2 — the server's own list of dashboards, so the rail's first group
   // cannot drift from what exists. A failure is silent and the group simply
@@ -337,9 +339,11 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   }
 
   const paramsStr = presetPending ? "" : buildParams().toString();
+  // FIX-253: a link to a report this person may not open: its name and the server's own sentence, and nothing to set or download.
+  const notTheirs = canMG === false && REPORT_DEFS.some(r => r.key === active && r.majorGifts);
   const customIncomplete = isPeriodReport && effPreset === "custom" && (!customFrom || !customTo);
   // REPORTS-8 item 1: the answer this report opens on (its sentence, chart and next step), from the server.
-  const opened = useReportOpen(active, paramsStr, !isTab || customIncomplete || presetPending || DIGEST_REPORTS.includes(active));
+  const opened = useReportOpen(active, paramsStr, !isTab || customIncomplete || presetPending || DIGEST_REPORTS.includes(active) || notTheirs);
   // LYBUNT keeps its own sentence: it counts in the unit the table is in (households folded or people, RULES-1),
   // and it carries the LYBUNT definition, the unit picker and Save as a group (FLOWS-5). Its next step still shows.
   const ownSentence = active === "lybunt";
@@ -746,7 +750,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   }
 
   const standard = list?.standard || [], saved = list?.saved || NO_SAVED;
-  const tabs = reportTabs(REPORT_DEFS, standard, dashboards, savedDashboards);
+  const tabs = reportTabs(REPORT_DEFS.filter(r => !r.majorGifts || canMG === true), standard, dashboards, savedDashboards);
   const label = reportLabel(active, REPORT_DEFS, standard, saved, dashboards, savedDashboards);
   const stdMeta = [...standard, ...saved].find(r => r.id === active) || null;
   const onHome = active === HOME_ID;
@@ -809,11 +813,11 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson}
                onListChanged={back => { loadList(); if (back === null) pick(""); else if (back) pick(back); }} />}
 
-        {isTab && <ReportHead title={label} open={opened} id={active} qs={paramsStr} noFiles={DIGEST_REPORTS.includes(active) || customIncomplete || orgHasGifts === false /* nothing to hand anyone yet */}
-          onCsv={!DIGEST_REPORTS.includes(active) ? downloadCsv : null} csvBusy={downloading || loading || customIncomplete} />}
+        {isTab && <ReportHead title={label} open={opened} id={active} qs={paramsStr} noFiles={DIGEST_REPORTS.includes(active) || notTheirs || customIncomplete || orgHasGifts === false /* nothing to hand anyone yet */}
+          onCsv={!DIGEST_REPORTS.includes(active) && !notTheirs ? downloadCsv : null} csvBusy={downloading || loading || customIncomplete} />}
         {isTab && <Card style={{ padding: "18px 22px" }}>
           {/* Param bar */}
-          <div className="reports-parambar" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 16 }}>
+          <div className="reports-parambar" style={{ display: notTheirs ? "none" : "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 16 }}>
             {isPeriodReport && PRESETS.map(p => <button key={p.id} onClick={() => setPreset(p.id)} aria-pressed={effPreset === p.id} style={chipStyle(effPreset === p.id)}>{p.label}</button>)}
             {isPeriodReport && effPreset === "custom" && <>
               <DateInput aria-label="Start of the range" data-testid="report-range-from" value={customFrom} onChange={e => setCustomFrom(e.target.value)} style={selStyle} />
@@ -862,7 +866,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           </div>}
 
           {(() => {
-            const errBlock = err && <div style={{ fontSize: 13, color: T.terraText, padding: "24px 0", textAlign: "center" }}>{err}</div>;
+            const errBlock = err && <div data-testid="report-error" style={{ fontSize: 13, color: notTheirs ? T.ink : T.terraText, padding: "24px 0", textAlign: "center" }}>{err}</div>;
             // SWEEP-5: an org with no gifts at all is told how to bring them
             // in, never "that's good news" about a list it cannot have.
             const body = !err && d && (empty

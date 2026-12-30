@@ -57,9 +57,10 @@ const TRASH_WITH = {
   }),
   // FIX-87: its "Planned gift indicated" line goes with it (server/donors/ownLine.js).
   planned_gifts: (client, id, orgId) => require("../donors/ownLine").takeWith(client, "planned_gifts", id, orgId),
-  households: async (client, id, orgId) => ({
-    member_ids: (await queryTx(client, "SELECT id FROM donors WHERE household_id = ? AND org_id = ?", [id, orgId])).map(d => d.id),
-  }),
+  households: async (client, id, orgId) => {
+    const member_ids = (await queryTx(client, "SELECT id FROM donors WHERE household_id = ? AND org_id = ? ORDER BY id FOR NO KEY UPDATE", [id, orgId])).map(d => d.id);
+    return { member_ids };
+  },
   // A campaign's recipient rows cascade with it; a board-pack schedule loses
   // its dashboard (SET NULL). Both come back with Undo.
   campaigns: async (client, id, orgId) => ({

@@ -323,6 +323,21 @@ const workbook = async (tok, id, donors, gifts = [], shape = "workbook") => {
   const agree = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "after the undos" });
   ok("§7 every screen says the same numbers after them all", agree.ok !== false && !(agree.diffs || []).length, agree.diffs);
 
+  // ── §9 FIX-319: WHO THE FILE MADE AND UNDO KEEPS, AND A DECEASED MARK THAT STAYS ──
+  const fK = await sheet(tok, "new people.csv", [["Name", "Email", "Deceased"], ["Kit Kept", "kit@new.test", "Yes"], ["Lou Living", "lou@new.test", ""]]);
+  const made = async email => (await q(`SELECT id, deceased, deleted_at FROM donors WHERE org_id=$1 AND email=$2`, [ORG, email]))[0];
+  const kit = await made("kit@new.test"), lou = await made("lou@new.test");
+  for (const d of [kit, lou]) await api("POST", `/donors/${d.id}/interactions`, tok, { type: "note", note: "Sent the family a card." });
+  await api("POST", `/donors/${lou.id}/deceased`, tok, {});   // her own mark, after the import
+  await api("PUT", `/donors/${lou.id}`, tok, { name: "Lou Living", deceased: false });
+  const ifMoved = (await api("GET", `/imports/${fK}/undo-preview`, tok)).body.sentenceIfMoved || "";
+  ok("§9 moving them too, the confirm counts both and says nobody is kept or stays marked", /^Undo removes 2 people/.test(ifMoved) && !/keeps|stays/.test(ifMoved), ifMoved);
+  const sayK = await preview(tok, fK), endK = await undo(tok, fK);
+  const stays = "Kit Kept stays marked deceased, as the file said. If that's wrong, open Kit Kept's page and choose Undo: they're not deceased.";
+  ok("§9 the confirm removes nobody it keeps, and names them and why", !/removes \d+ (person|people)/.test(sayK) && /Undo keeps 2 people with activity since the import: Kit Kept \(a note was added [A-Z][a-z]{2} \d+\); Lou Living \(/.test(sayK), sayK);
+  ok("§9 the confirm and the result both say the file's mark stays, and only that one", sayK.includes(stays) && endK.includes(stays) && !/Lou Living[^.]*stays? marked/.test(sayK + endK), [sayK, endK]);
+  ok("§9 the result does not say nothing was left, and the mark is still on", !/Nothing it wrote was left/.test(endK) && /^Undone, except 2 people you kept/.test(endK) && (await made("kit@new.test")).deceased === true && !(await made("kit@new.test")).deleted_at, endK);
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); try { await closeDb(); } catch { /* closing */ } process.exit(1); });

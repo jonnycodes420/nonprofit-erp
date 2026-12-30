@@ -11,6 +11,7 @@
 // screen (SpreadsheetImport) with that very file, for its questions, receipt
 // and Undo. Start imports nothing and does only the steps left ticked.
 import { useState, useEffect, useRef, useCallback } from "react";
+import { learnOrg } from "../lib/tabSelf";   // FIX-286
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useNavigate } from "react-router-dom";
 import { useFirstPassword, Welcome, PasswordLine } from "./setup/FirstPassword";   // ORDER-5 item 1
@@ -327,7 +328,7 @@ function Ready({ run, onReload, onUndone }) {
   };
   const home = async () => {
     await apiFetch("/onboarding/complete", { method: "POST", body: "{}" }).catch(() => {});
-    try { const o = JSON.parse(localStorage.getItem("npe_org") || "{}"); localStorage.setItem("npe_org", JSON.stringify({ ...o, onboarding_complete: 1 })); } catch { /* the next sign-in reads it fresh */ }
+    learnOrg({ onboarding_complete: 1 });
     window.location.href = "/dashboard";
   };
   const invites = (run.invites || []);

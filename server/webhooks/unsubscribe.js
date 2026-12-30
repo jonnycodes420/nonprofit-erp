@@ -103,12 +103,16 @@ function unsubscribeHtml({ ok, email, orgName, token, done, staff, report }) {
          <form method="POST" action="/unsubscribe?token=${encodeURIComponent(token || "")}">
            <button type="submit" class="go">Unsubscribe me</button>
          </form>`;
+  // FIX-298: the tab says what this page is about. It used to say "Unsubscribed" before anybody had.
+  const title = !ok ? "Link expired" : staff === "report" ? (done ? `${report} is stopped` : `Stop getting ${report}`)
+    : staff ? (done ? `The ${which} is off` : `Stop the ${which}`)
+    : done ? "You're unsubscribed" : `Unsubscribe from ${orgName || "these emails"}`;
   return `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Unsubscribed: Steward</title>
+<title>${esc(title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -117,7 +121,7 @@ function unsubscribeHtml({ ok, email, orgName, token, done, staff, report }) {
   .wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
   .card { background:#ffffff; border-radius:16px; padding:40px; max-width:440px; width:100%; box-shadow:0 2px 20px rgba(15,26,18,0.08); text-align:center; }
   h1 { font-family:'DM Serif Display',Georgia,serif; font-size:26px; font-weight:400; margin:0 0 12px; letter-spacing:-0.02em; }
-  p { font-size:15px; color:#6b7c72; line-height:1.6; margin:0; }
+  p { font-size:15px; color:#5a554f; line-height:1.6; margin:0; }
   .logo { margin:0 0 20px; line-height:0; }
   form { margin:22px 0 0; }
   .go { font-family:'DM Sans',Helvetica,Arial,sans-serif; font-size:15px; font-weight:700; color:#ffffff;

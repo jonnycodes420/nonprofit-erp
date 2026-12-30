@@ -19,6 +19,12 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   stage change stay with staff. **Tasks' Everyone stays for staff** (this file was silent; the Team table now says
   "everyone's tasks"). Atlas refuses, in one sentence, a question about a page the asker can't open.
   `tests/access4-roles.test.js` walks the live router against the suite's own copy of these rules.
+  **FIX-253.** The tick covers the same work wherever it is shown. A figure that reads `opportunities`, `portfolio_members`
+  or `planned_gifts` declares `majorGifts` (`server/figures/majorGiftsRule.js`): true, a function of what was asked, or the
+  reason it is open. A Top 100 place is said only to them. The Solicitations report, and any built report about proposals,
+  is theirs on the page, in a file, on a dashboard and on a schedule (`server/reports/asksReport.js`). A kept answer that
+  turns on a permission is kept under it (`vary`, `server/orgs/orgSummary.js`). A way to give a task to a colleague says
+  when they won't see it (`server/auth/ownerSees.js`): it warns, and never stops the save.
 - **ACCESS-2 (2026-11-10). A portfolio user sees their people and nobody else, decided in one door.** "Sees: Everyone /
   Only people assigned to them" is `users.sees` (home org) or `org_memberships.sees` (a further org); admins always see
   everyone. `requireAuth` runs `server/auth/portfolio.js` `gate` for a portfolio user after the route matched: every
@@ -78,6 +84,9 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   organization never asks, and somebody already working there stays until their next sign-in or switch.
   Setting two-factor up ends every sign-in made without it. `isSharedLogin` says whether an account is the shared demo
   login, by its home organization, never by the one they are in.
+- **A sign-in is moved or ended only through `server/auth/twoFactor.js` (FIX-286)**: `moveSession`, `endSessions`,
+  `whileSignedIn`, and `whileUnchanged` for one made from a password or a one-time key. What goes with it (a password, two-factor, an invitation) is written inside the same turn. And a screen asks the tab (`client/src/lib/tabSelf.js`), never the browser's shared copy, who she is and
+  where: `scripts/ci/raw-write-scan.js` fails on a file that reads `npe_user` or `npe_org` itself.
 - **A rule that decides by address asks `server/auth/routedPath.js` (FIX-172).** One reading, the router's own, for every
   gate; nothing in `server/auth` reads `req.originalUrl`. A list that allows is exact; a list that refuses ignores capitals.
 - **A staff notice follows the role held now (FIX-172).** `access.js` `mayHearGiving` is asked in `notifyUserOnce`, before
@@ -256,6 +265,8 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **Enforce cross-officer visibility (all portfolios, the officer filter, bulk assign) as admin-only on the
   server.** Do not merely hide it. (BUILD-31, BUILD-36)
 - **Revoke sessions by bumping `users.sessions_valid_after`** on password reset, role change or removal.
+- **Whatever Steward mails to staff asks who is on the team at the moment it sends (FIX-318).** `server/auth/access.js` answers:
+  `liveRoleIn` for a person, `leftTheTeam` for typed addresses, `firstAdmin` for who hears instead.
   `requireAuth` checks it through a 30s cache. `requireAdmin`/`requireSuperAdmin` read live. (BUILD-38)
 - **Verify two-step codes with `totp.js`; accept a code at most once (`users.mfa_last_counter` advances
   atomically).** The secret is sealed with `secretBox`. An unset `STEWARD_CREDENTIAL_KEY` gets 503.

@@ -50,7 +50,10 @@ async function lookPayload(org, page, design, facts) {
   // page's photos, else nothing (the look draws its gradient).
   // DONOR-4: with neither, the org's own header image from Design, before any photo of Steward's.
   const headerImg = typeof org.give_header_image === "string" && /^(\/portal-assets\/|https:\/\/|data:image\/)/.test(org.give_header_image) ? { url: org.give_header_image, alt: "", fx: 0.5, fy: 0.5 } : null;
-  const hero = page.cover ? { url: page.cover.url, alt: page.cover.alt || "", fx: page.cover.fx ?? 0.5, fy: page.cover.fy ?? 0.5 }
+  // FIX-299: a page with no cover of its own opens on its first Hero block's photo, as its editor says.
+  const heroW = (Array.isArray(page.page) ? page.page : []).find(w => w && w.type === "hero" && w.hidden !== true);
+  const cover = page.cover || (heroW && typeof heroW.image === "string" && heroW.image ? { ...heroW, url: heroW.image } : null);
+  const hero = cover ? { url: cover.url, alt: cover.alt || "", fx: cover.fx ?? 0.5, fy: cover.fy ?? 0.5 }
     : (photos[0] || headerImg || null);
   const rest = hero && photos[0] && hero.url === photos[0].url ? photos.slice(1) : photos;
   return {

@@ -580,7 +580,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // `openItems` is what the profile already loaded: the open threads, tasks
   // and proposals for this person, most urgent first. It is passed in so the
   // next move can NAME the open step instead of answering with nothing.
-  const getAI=async(donor,type,openItems=[])=>{
+  const getAI=async(donor,type,openItems=[],onFail)=>{
     const key=`${donor.id}_${type}`;setLoadingKey(key);setAiMap(p=>({...p,[key]:""}));
     const stage=STAGES.find(s=>s.id===(donor.stage||"cultivate"))||STAGES[2];
     // GTM-1a 0 — ONE reading of "when did anyone last speak to them?".
@@ -670,7 +670,9 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       // The status code and the real cause are already in the console
       // (api.js). What she reads is one sentence and a button.
       console.warn("[suggest] %s failed: %s",String(key),errorMessage(e,"no reason given"));
-      setAiErr(p=>({...p,[key]:"Suggestions aren't available right now."}));
+      const why=e?.aiOff?e.message:"Suggestions aren't available right now.";   // FIX-319
+      setAiErr(p=>({...p,[key]:why}));
+      onFail?.(why);
     }
     finally{setLoadingKey(null);}
   };
@@ -948,7 +950,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       {selected&&addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenText,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
       {recordGiftOpen&&<RecordGiftDialog testid="record-gift" carry onClose={()=>setRecordGiftOpen(false)}/>}
       {homeDraft&&selected&&selected.id===homeDraft.id&&selected.name&&<WriteToThem name={selected.name} draft={homeDraft} onClose={closeHomeDraft}
-        onAnother={data.org?.capabilities?.ai&&!isReadOnly?async()=>(await getAI(selected,"email"))||"":null}/>}
+        onAnother={data.org?.capabilities?.ai&&!isReadOnly?async onFail=>(await getAI(selected,"email",[],onFail))||"":null}/>}
       {selected?.noAccess ? (
         <div data-testid="no-access" style={{padding:"40px 24px",textAlign:"center",color:T.ink,fontSize:15}}>
           <div style={{fontWeight:700,marginBottom:6}}>You don't have access to this.</div>

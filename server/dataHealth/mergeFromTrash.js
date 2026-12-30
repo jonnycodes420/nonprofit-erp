@@ -53,7 +53,7 @@ async function compared(query, orgId, ids, isAdmin) {
 // Both records of a merge, locked and as they are: { kept, merged, back }. Somebody deleted is nobody here (the merge refuses,
 // as it always did), but for the live one's own match when the Merge screen's admin asked: they are brought back first.
 async function lockPair(db, client, { orgId, keptId, mergedId, fromTrash }) {
-  const read = () => db.queryTx(client, "SELECT id, to_jsonb(d.*) AS j FROM donors d WHERE org_id=? AND id = ANY(?) FOR UPDATE", [orgId, [keptId, mergedId]]);
+  const read = () => db.queryTx(client, "SELECT id, to_jsonb(d.*) AS j FROM donors d WHERE org_id=? AND id = ANY(?) ORDER BY id FOR UPDATE", [orgId, [keptId, mergedId]]);
   let snap = await read();
   const back = fromTrash && snap.some(r => r.j.deleted_at) ? await bringBack(db, client, orgId, snap) : null;
   if (back) snap = await read();
