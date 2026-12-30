@@ -5,7 +5,7 @@
 //
 // A version is one short mark for each thing a person can change in an email, joined by dots, so two of them also say
 // WHICH things differ. Not `updated_at`: a campaign's goal and dates move that, and nothing in the email.
-// Never made for the rows of a list: read one, save one. To use this for another record, give marksOf-like parts to
+// Never made for the rows of a list (read one, save one), but for the ones that wait: Approve is in the list (FIX-134). To use this for another record, give marksOf-like parts to
 // `join` and `differing`. Reading only.
 "use strict";
 const crypto = require("crypto");
