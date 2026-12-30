@@ -255,6 +255,20 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
       const rs = await slowly(o, "gifts", "UPDATE", () => api("POST", "/deposits/commit", o.tok, slip), () => api("PUT", `/gifts/${dee}`, o.tok, { amount: 55 }), { row: `NEW.id = '${ids[1]}'` });
       n("a deposit recorded while another gift on its pledge is corrected: both are saved, and the pledge is paid", rs[0].status === 201 && rs[0].body.gifts === 1 && rs[1].status === 200 && (await status()) === "fulfilled" && (await q("SELECT 1 FROM gifts WHERE id=$1 AND deposited_on IS NOT NULL", [ids[1]])).length === 1, [rs.map(r => [r.status, r.body.error || r.body.gifts]), await status()]);
     },
+    // with FIX-285: Thanked un-ticked while a meeting with the same person is logged, either one first
+    untickMeanwhile: async () => {
+      for (const first of ["the box", "the meeting"]) {
+        const o = await org(first === "the box" ? "untick" : "untickm", [["Ann Lark", A]]), d = o.did("Ann Lark"), ev = `cal_${o.id}`;
+        const g = (await api("POST", `/donors/${d}/gifts`, o.tok, { amount: 40, date: new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), type: "cash", saveAnyway: true })).body.gift.id;
+        const r0 = await api("PUT", `/gifts/${g}`, o.tok, { amount: 40, thanked: true });
+        await q("INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,person_ids,created_by,created_by_name) VALUES ($1,$2,(SELECT id FROM users WHERE org_id=$2 LIMIT 1),'google',$1,'Coffee',NOW()-INTERVAL '10 minutes',NOW()-INTERVAL '5 minutes',$3,'system:test','test')", [ev, o.id, [d]]);
+        const box = () => api("PUT", `/gifts/${g}`, o.tok, { amount: 45, thanked: false }), met = () => api("POST", `/calendar/events/${ev}/log`, o.tok, { note: "Good talk." });
+        const rs = first === "the box" ? await slowly(o, "gifts", "UPDATE", box, met) : await slowly(o, "interactions", "INSERT", met, box);
+        const waits = async () => (await q(`SELECT (SELECT COUNT(*) FROM threads WHERE org_id=$1 AND closed_at IS NULL AND opening_gift_id=$2)::int AS steps, (SELECT COUNT(*) FROM tasks WHERE org_id=$1 AND COALESCE(done,0)=0 AND voided_at IS NULL AND thread_id IS NULL AND COALESCE(thanks_gift_id, source_gift_id)=$2)::int AS tasks, (SELECT amount::float FROM gifts WHERE id=$2) AS amount`, [o.id, g]))[0];
+        await new Promise(r => setTimeout(r, 1500)); const w = await waits();
+        n(`Thanked un-ticked while a meeting is logged, ${first} first: both are saved and the gift keeps one open thank-you`, r0.status === 200 && rs.every(r => r.status < 300) && w.amount === 45 && w.steps + w.tasks === 1, [r0.status, rs.map(r => [r.status, r.body && r.body.error]), w]);
+      }
+    },
     nameMeanwhile: async () => {
       const o = await org("namemean"); await o.put(file(st("ch_a", NOON, 60, "jo@example.org")), ADD); const [d] = await q("SELECT id FROM donors WHERE org_id=$1", [o.id]);
       const [r, ed] = await slowly(o, "import_person_changes", "INSERT", () => o.put(file(st("ch_b", NOON, 61, "jo@example.org", "Jo Moss"))), () => api("PUT", `/donors/${d.id}`, o.tok, { name: "Jordan M" }));
