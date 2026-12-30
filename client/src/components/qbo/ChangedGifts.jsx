@@ -17,7 +17,7 @@ const said = e => (e && e.body && e.body.sentence) || (e && e.sentence) || error
 const OpenIn = ({ href }) => <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: T.ink, fontWeight: 700, fontSize: 12.5 }}>Open in QuickBooks</a>;
 const post = (path, body) => apiFetch("/qbo/changed/" + path, { method: "POST", body: JSON.stringify(body) });
 
-function UpdateGift({ gift, btn, onClose, onDone }) {
+export function UpdateGift({ gift, btn, onClose, onDone }) {
   const [l, setL] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);

@@ -123,7 +123,11 @@ const SOMEBODY = at => `Somebody changed this in QuickBooks${at ? ` on ${at}` : 
 
 async function oneGift(ctx, giftId) {
   const { gifts, lines } = await load(ctx.orgId, ctx.realmId, [giftId]);
-  return gifts[0] ? { g: gifts[0], lines, c: compare(gifts[0], lines, ctx.map) } : null;
+  if (gifts[0]) return { g: gifts[0], lines, c: compare(gifts[0], lines, ctx.map) };
+  // Deleted here while an update of it has no answer (Stripe gave all of it back): what was kept is enough to finish that one.
+  const [g] = await query(`SELECT s.id AS sync_id, s.gift_id AS id, s.qbo_id, s.txn_type, s.amount_cents, s.sent_lines, s.account_id, s.class_id, s.customer_id, s.change_try, s.synced_at, COALESCE(s.sent_customer, 'A donor') AS donor_name
+      FROM gift_bookkeeping_syncs s WHERE s.org_id=? AND s.vendor=? AND s.realm_id=? AND s.gift_id=? AND s.status='synced' AND s.change_try IS NOT NULL`, [ctx.orgId, VENDOR, String(ctx.realmId), giftId]);
+  return g ? { g, lines, c: { same: true }, gone: true } : null;
 }
 // Is this receipt on a bank deposit there? { yes } | { no } | { res }
 async function onDeposit(ctx, g, entry) {
@@ -248,6 +252,7 @@ async function done(ctx, giftId) {
   const one = await oneGift(ctx, giftId);
   if (!one || (one.c.same && !json(one.g.change_try))) return { ok: false, status: 409, sentence: "That one isn't on the list any more." };
   const { g, c } = one;
+  if (one.gone) { await settle(ctx, g, json(g.change_try).keep, ctx.who); return { ok: true, sentence: "Marked as done in QuickBooks." }; }
   if (c.off !== "in_kind" && c.off !== "not_money" && c.bad) return { ok: false, status: 409, sentence: `${says(c.bad)} Choose one first, so Steward knows where it is in QuickBooks.` };
   let customerId = null, customerName = null;
   if (c.person) {

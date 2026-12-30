@@ -406,7 +406,7 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
       definition: `Every gift dated on or after ${since} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
       source: require("../../shared/numbers/attach").qboPending(since) },
     rows: shown,
-    refunds: refunds.slice(0, show).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: -x.cents / 100, date: x.day, waits: !!x.waits, problem: x.waits || x.problem || (x.syncStatus === "failed" ? x.syncError : null), tried: x.syncStatus === "failed" && !!x.syncError,
+    refunds: refunds.slice(0, show).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: -x.cents / 100, date: x.day, waits: !!x.waits, update: x.update, giftId: x.giftId, problem: x.waits || x.problem || (x.syncStatus === "failed" ? x.syncError : null), tried: x.syncStatus === "failed" && !!x.syncError,
       source: FIG.ofRefund(x.key) })),
     sales: { count: sales.count, cents: sales.cents, sentence: sales.sentence, rows: sales.rows.slice(0, show).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: x.cents / 100, date: x.day, source: FIG.of("sale", x.key),
       problem: x.syncStatus === "failed" ? x.syncError : null, tried: x.syncStatus === "failed" && !!x.syncError, ask: askOf(x.ask) })) },

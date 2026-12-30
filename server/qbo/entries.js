@@ -14,7 +14,7 @@
 //
 // ── A VOID IS A PERSON'S TO DO ────────────────────────────────────────────
 // A gift deleted in Steward after it was sent sends nothing. Steward doesn't delete entries from anybody's books. It says
-// so in Pending, with the link, until somebody says it is done. The same when a refund that was sent is taken back.
+// so in Pending, with the link, until somebody says it is done. One whose refund waits for an update's answer says that first. The same when a refund that was sent is taken back.
 "use strict";
 const { query, run } = require("../../db");
 const { newId } = require("../shared/newId");
@@ -40,7 +40,7 @@ async function refundsOf(orgId, giftIds) {
   return out;
 }
 
-const UPDATE_OPEN = "Steward can't tell whether a change to this gift reached QuickBooks. Press Update QuickBooks on the gift. This refund goes after that.";
+const UPDATE_OPEN = "Steward can't tell whether a change to this gift reached QuickBooks. Press Update QuickBooks first. This refund goes after that.";
 // ── REFUNDS WAITING TO GO ─────────────────────────────────────────────────
 async function refundsWaiting(orgId, realmId, since) {
   const rows = await query(
@@ -60,7 +60,7 @@ async function refundsWaiting(orgId, realmId, since) {
   return rows.map(r => {
     const base = { id: `refund:${r.key}`, key: r.key, giftId: r.gift_id, rowId: r.row_id, cents: whole(r.cents), day: r.day, pi: r.pi || null, name: r.name || "a donor",
       customerId: r.customer_id, giftTxn: r.gift_txn, depositAccountId: r.deposit_account_id || null, syncStatus: r.sync_status, syncError: r.sync_error, ask: r.ask_customer, known: !!r.trouble_since, syncUpdatedAt: r.sync_updated_at };
-    if (r.update_open) return { ...base, lines: [], waits: UPDATE_OPEN };
+    if (r.update_open) return { ...base, lines: [], waits: UPDATE_OPEN, updateOpen: true };
     const lines = mirror(sentLinesOf(r), gone.get(r.gift_id) || [], base.cents);
     if (!lines) return { ...base, lines: [], problem: `Steward sent ${formatCents(whole(r.amount_cents))} for this gift, and this refund is more than what is left of it there. Enter it in QuickBooks by hand, then press Skip.` };
     addTo(gone, r.gift_id, lines);   // a second refund of the same gift in this list starts from what this one leaves
@@ -108,7 +108,7 @@ async function voids(orgId, realmId) {
     `SELECT 'gift' AS what, s.gift_id AS id, s.amount_cents AS cents, s.txn_type, s.qbo_id, s.synced_at, ${name}
        FROM gift_bookkeeping_syncs s
       WHERE s.org_id = ? AND s.vendor = '${VENDOR}' AND s.realm_id = ? AND s.status = 'synced' AND s.void_done_at IS NULL
-        AND ${RF.VOIDED_SQL("s")}
+        AND ${RF.VOIDED_SQL("s")} AND NOT (s.change_try IS NOT NULL AND ${RF.BACK_SINCE_SQL("s")} > 0)
      UNION ALL
      SELECT 'refund', 'refund:' || s.source_key, s.amount_cents, s.txn_type, s.qbo_id, s.synced_at, ${name}
        FROM bookkeeping_entries s

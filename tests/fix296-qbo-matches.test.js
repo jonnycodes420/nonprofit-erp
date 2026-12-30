@@ -140,6 +140,24 @@ const ORG = "org_f296match", ROOT = path.join(__dirname, "..");
       const back = Q.books.RefundReceipt.map(t => [cents(t), t.Line.map(acct).join("+"), who(t)]);
       is(`§2 …and once it's answered (${n}) the refund goes to the same account and person as the gift`, [there().map(t => t.slice(0, 3)), back, await changed()], [[[10000, CAMP, "Bo Quarrymoor"]], [[2000, CAMP, "Bo Quarrymoor"]], []]);
     }
+    // Round 2: the gift itself is on no list any more, so the refund's own row has the button and counts as needing somebody.
+    const GONE = {
+      "refunded whole": () => post("/gifts/g296m_end/refund", { amount: 100, date: "2026-10-20", reason: "asked" }),
+      "its person in the Trash": async () => { await post("/gifts/g296m_end/refund", { amount: 20, date: "2026-10-20", reason: "asked" }); await q("UPDATE donors SET deleted_at=NOW() WHERE id='p296m_ada'"); },
+      "deleted, Stripe gave it all back": async () => { await q("INSERT INTO gift_refund_facts (id,org_id,gift_id,cents,refunded_on,source,created_by) VALUES ('grf_f296m',$1,'g296m_end',9000,'2026-10-20','stripe_refund','system:test')", [ORG]); await q("DELETE FROM gifts WHERE id='g296m_end'"); },
+    };
+    for (const [n, leave] of Object.entries(GONE)) for (const how of ["landed", "not landed", "done by hand"]) {
+      await start(); await gift("g296m_end", 100); await sync(); await set("g296m_end", { fund_id: "f296m_camp", amount: n.startsWith("deleted") ? 90 : 100 });
+      const l = await look("g296m_end"); if (how === "landed") Q.lose.SalesReceipt = 1; else Q.answer.SalesReceipt = () => ({ status: 503 }); await press("g296m_end", l); Q.answer = {};
+      await leave(); await sync();
+      const p = await panel(), r = p.refunds[0] || {}, card = JSON.stringify((((await api("GET", "/connections", tok)).body || {}).cards || []).filter(c => c.provider === "quickbooks"));
+      is(`§2 no answer, then ${n} (${how}): the refund's row has the button, the connection's card counts it, and nothing says to void it`, [card.includes("1 refund needs you"), p.changed.length, p.refunds.length, r.update, r.giftId, p.voided.length, Q.books.RefundReceipt.length], [true, 0, 1, true, "g296m_end", 0, 0]);
+      if (how === "done by hand") { Q.touch("SalesReceipt", Q.books.SalesReceipt[0].Id, { CustomerMemo: { value: "x" } }); const no = await look("g296m_end"); ok(`§2 …somebody was there (${n}): it offers Done`, no.can === false && no.done === true, no); await post("/qbo/changed/done", { giftId: "g296m_end" }); }
+      else { const again = await look("g296m_end"); if (again.can) await press("g296m_end", again); }
+      await sync(); const after = await panel(), whole = n === "its person in the Trash" ? 2000 : n.startsWith("deleted") ? 9000 : 10000;
+      is(`§2 …and answered (${n}, ${how}), the refund goes once, to the gift's account, and nothing is left to do`, [Q.books.RefundReceipt.map(t => [cents(t), t.Line.map(acct).join("+")]), after.refunds.length, after.changed.length, after.voided.length], [[[whole, CAMP]], 0, 0, 0]);
+      await q("UPDATE donors SET deleted_at=NULL WHERE org_id=$1", [ORG]);
+    }
     const PO = require("../server/qbo/payouts"), wq = { pi: "pi_w", cents: 2000, key: "k", id: "refund:k", giftId: "g", lines: [], waits: "It waits." };
     const money = { payouts: new Map([["po_w", { ref: "po_w", bankCents: 100, day: D, lines: [{ id: "x", kind: "refund", gross: -2000, fee: 0, net: -2000, pi: "pi_w" }] }]]), refundsByGift: new Map(), waiting: [wq], stripeOn: true };
     is("§2 …and no deposit takes that refund either, whatever payout it came out of", [PO.assemble({ ref: "po_w", gifts: [], money, map: {}, lines: new Map(), landingFor: null }).sentence, PO.groupsOf([], money).groups.size, PO.groupsOf([], money).alone[0].waits], ["It waits.", 0, "It waits."]);

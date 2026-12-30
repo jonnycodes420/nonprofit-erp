@@ -89,8 +89,10 @@ async function standing(orgId, conn = undefined) {
 async function othersOf(orgId, s) {
   if (!s.conn) return { voided: [], refunds: [], sales: { rows: [] }, open: [], count: 0, words: null };
   const voided = await EN.voids(orgId, s.realm), refunds = await EN.refundsWaiting(orgId, s.realm, s.since), sales = await EN.salesWaiting(orgId, s.realm, s.since, s.map);
+  // Its gift is on no list any more (refunded whole, its person in the Trash, deleted): the refund's own row has the button.
+  for (const r of refunds) r.update = !!r.updateOpen && !s.stands.has(r.giftId);
   const open = await TRY.unlisted(orgId, s.realm, new Set([...s.pending, ...refunds, ...sales.rows].map(x => x.id)));
-  const stuck = x => !x.waits && (!!x.problem || !!x.ask || (x.syncStatus === "failed" && !!x.syncError && (x.known ? old(x.syncUpdatedAt) : !/did not answer|slow down/.test(x.syncError))));   // a refund that waits for its gift's update is that gift's row
+  const stuck = x => !!x.update || !x.waits && (!!x.problem || !!x.ask || (x.syncStatus === "failed" && !!x.syncError && (x.known ? old(x.syncUpdatedAt) : !/did not answer|slow down/.test(x.syncError))));   // a refund that waits for its gift's update is that gift's row
   const n = { void: voided.length, refund: refunds.filter(stuck).length, sale: sales.rows.filter(stuck).length, tried: open.filter(x => !s.stands.has(x.id)).length };
   const say = (k, one, many) => (k ? `${k.toLocaleString("en-US")} ${k === 1 ? one : many}` : null);
   const list = [say(n.void, "voided gift or refund", "voided gifts and refunds"), say(n.refund, "refund", "refunds"), say(n.sale, "sale at the register", "sales at the register"), say(n.tried, "entry with no answer", "entries with no answer")].filter(Boolean);

@@ -384,7 +384,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
           style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>Sync waits for the mapping. {d.mappingGaps.sentence}</div>}
         {!going.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>No gift is waiting to send.</div>}
         {going.map(r => pendingRow(r))}
-        <QboAlsoPending p={p} can={can} canSync={d.canSync !== false && !d.demo} busy={!!busy} onSync={id => sync({ giftIds: [id] })} onSkip={id => skip(id)} onDone={voidDone} onAnswer={(x, same) => answer(x.id, x.ask.customerId, same)} onNotThere={x => notThere(x.id)} />
+        <QboAlsoPending p={p} can={can} canSync={d.canSync !== false && !d.demo} busy={!!busy} onSync={id => sync({ giftIds: [id] })} onSkip={id => skip(id)} onDone={voidDone} onAnswer={(x, same) => answer(x.id, x.ask.customerId, same)} onNotThere={x => notThere(x.id)} updateBtn={btn} onUpdated={s => { setMsg(s); load(); }} />
         {p.more && <button type="button" data-testid="qbo-show-more" disabled={!!busy} title={busy ? "Waiting for what you just pressed" : undefined} style={{ ...btn(false), marginTop: 10 }} onClick={() => more(p.more)}>Show more</button>}
       </div>}
 
