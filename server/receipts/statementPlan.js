@@ -69,8 +69,10 @@ const REASONS = {
   credits_only: "Only soft or matching credits. Those are recognition, not money they gave.",
   sample: "Only sample gifts, which are not real.",
   no_description: "Gave property with no description, and a statement says what it was, never its value. Add a Description of property to the gift, then make the statements again.",
-  no_letters: "Steward can't print the letters in this name yet. Put the spelling you use on mail in the name on their record, or write to them by hand.",
-  no_letters_address: "Steward can't print the letters in this address yet. Put the address on their record the way you write it on mail, or write to them by hand.",
+  no_letters: "Steward can't print the letters in this name yet, so a run leaves them out. Make theirs from their profile: it prints their email address where the name goes, or says you have the name on file. Or put the spelling you use on mail in the name on their record.",
+  no_letters_address: "Steward can't print the letters in this address yet, so a run leaves them out. Make theirs from their profile: it prints their name and leaves the address off. Or put the address on their record the way you write it on mail.",
+  no_letters_property: "Gave property described in letters Steward can't print yet, and a statement says what it was. Change the Description of property on the gift to letters it can print, then make the statements again.",
+  on_household: "Already on their household's statement, with somebody whose name or address Steward can't print yet. A run leaves that statement as it is. If their gifts change, make the household's again from a member's profile.",
   zero: "Only $0 gifts, so there is nothing to state.",
 };
 
@@ -91,10 +93,11 @@ const emailOf = m => (String(m.email || "").trim() || null);
 // `combine` false keeps everyone on their own (a statement asked for from one person's profile).
 // `hand` is a statement somebody asked for by name: a run leaves out a name the paper can't spell (FIX-312), and one made by
 // hand still gets made, with their email address where the name goes (receiptDraw.js).
-function assemble({ people, gifts, refunded, households, today, combine = true, hand = false }) {
+// `held` (heldBy) is who a run leaves on the household's statement they are on already, and their households.
+function assemble({ people, gifts, refunded, households, today, combine = true, hand = false, held = null }) {
   const byPerson = new Map();
   for (const g of gifts) { if (!byPerson.has(g.donor_id)) byPerson.set(g.donor_id, []); byPerson.get(g.donor_id).push(g); }
-  const leftOut = [], able = [];
+  const leftOut = [], able = [], stays = held || { people: new Map(), houses: new Set() };
   for (const d of people) {
     const mine = byPerson.get(d.id) || [];
     if (!mine.length) continue;
@@ -103,14 +106,15 @@ function assemble({ people, gifts, refunded, households, today, combine = true, 
     const property = new Set(ST.propertyIds);   // what is left out is money in the books, property at the value on file
     const out = r => leftOut.push({ donorId: d.id, name: r === "erased" ? null : d.name, reason: r, trashed: !!d.deleted_at, cents: ST.totalCents + add(mine, g => (property.has(g.id) ? cents(g.amount) : 0)), gifts: ST.lines.filter(isGift).length });
     if (why) { out(why); continue; }
-    if (ST.lines.some(l => l.kind === "property" && !l.description)) { out("no_description"); continue; }
+    if (ST.lines.some(l => l.kind === "property" && !l.description)) { out(ST.lines.some(l => l.kind === "property" && !l.description && !l.unprinted) ? "no_description" : "no_letters_property"); continue; }
     if (!(ST.totalCents > 0) && !ST.lines.some(l => l.kind === "property")) { out(emptyReason(mine, refunded)); continue; }
+    if (stays.people.has(d.id)) { out("on_household"); continue; }
     const letters = hand ? null : unprinted(d);
     if (letters) { out(letters); continue; }
     able.push({ d, ST, gifts: mine });
   }
   const groups = new Map();
-  if (combine) for (const p of able) if (p.d.household_id && households.has(p.d.household_id)) {
+  if (combine) for (const p of able) if (p.d.household_id && households.has(p.d.household_id) && !stays.houses.has(p.d.household_id)) {
     if (!groups.has(p.d.household_id)) groups.set(p.d.household_id, []);
     groups.get(p.d.household_id).push(p);
   }
@@ -161,6 +165,27 @@ async function householdsOf(query, orgId, people) {
   return new Map((await query(`SELECT id, name, primary_donor_id FROM households WHERE org_id = ? AND id = ANY(?::text[])`, [orgId, ids])).map(h => [h.id, h]));
 }
 
+// FIX-312: a household's standing statement (made by hand, or before a name changed) with somebody on it a run can't print.
+// A statement of their own for the others would take its place and leave that person on none, so everyone on it stays on it.
+// { people: Map id -> the household it is for, houses } or null.
+async function heldBy(query, orgId, year, ids) {
+  if (!ids.length) return null;
+  const F = require("./statementFacts").FACTS("r");
+  const rows = await query(`SELECT r.household_id, ${F} -> 'memberIds' AS ids FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.type = 'household_year_end' AND r.voided_at IS NULL
+      AND jsonb_exists_any(${F} -> 'memberIds', ?::text[])`, [orgId, year, ids]);
+  return rows.length ? { people: new Map(rows.flatMap(r => r.ids.map(id => [id, r.household_id]))), houses: new Set(rows.map(r => r.household_id)) } : null;
+}
+// Would this run's statement for `on` (ids) take the place of a household's that somebody else still needs? `papers` is who is on each.
+async function stillNeeded(query, orgId, year, papers, on, today) {
+  const rest = [...new Set(papers.flatMap(ids => ids || []))].filter(id => !on.includes(id));
+  if (!rest.length) return false;
+  for (const id of rest) {
+    const p = await planPerson(query, orgId, id, year, { today });
+    if (p.entry && !personReason(p.person) && unprinted(p.person)) return true;
+  }
+  return false;
+}
+
 // The filters choose WHO; a statement always covers the person's whole year. { campaign, group, overCents }
 async function filterIds(query, orgId, filter) {
   if (filter && filter.campaign) {
@@ -187,7 +212,10 @@ async function planYear(query, orgId, year, { today, filter = null } = {}) {
   const people = ids.length ? await query(`SELECT ${PERSON_COLS} FROM donors d WHERE d.org_id = ? AND d.id = ANY(?::text[])`, [orgId, ids]) : [];
   const refunded = await refundParents(query, orgId, year, gifts);
   const households = await householdsOf(query, orgId, people);
-  const { entries: all, leftOut } = assemble({ people, gifts, refunded, households, today });
+  let { entries: all, leftOut } = assemble({ people, gifts, refunded, households, today });
+  const held = await heldBy(query, orgId, year, leftOut.filter(x => x.reason === "no_letters" || x.reason === "no_letters_address").map(x => x.donorId));
+  if (held) ({ entries: all, leftOut } = assemble({ people, gifts, refunded, households, today, held }));
+  for (const x of leftOut) if (x.reason === "on_household") x.householdId = held.people.get(x.donorId);
   const entries = chosen(all, filter, await filterIds(query, orgId, filter));
   // YEAREND-2: someone erased who is in Trash too is in no list and no total, as everyone in Trash is. `leftOutAll` still
   // has them, so a run knows why a paper of theirs stands.
@@ -235,8 +263,8 @@ const notOnIt = (hh, leftOut) => leftOut.filter(x => x.name && !x.trashed && x.r
 function householdEntry(hh, { found, gifts, refunded, today, asked = false, year }) {
   const people = asked ? found.map(byHand) : found;
   const r = assemble({ people, gifts, refunded, households: new Map([[hh.id, hh]]), today, hand: asked });
-  const bare = asked && r.leftOut.find(x => x.reason === "no_description");   // asked for by hand: nobody is dropped from it in silence
-  if (bare) return { reason: bare.reason, sentence: `${bare.name}: ${REASONS.no_description}`, household: hh };
+  const bare = asked && r.leftOut.find(x => x.reason === "no_description" || x.reason === "no_letters_property");   // asked for by hand: nobody is dropped from it in silence
+  if (bare) return { reason: bare.reason, sentence: `${bare.name}: ${REASONS[bare.reason]}`, household: hh };
   const notOn = notOnIt(hh, r.leftOut);
   const whole = r.entries.find(e => e.household);
   if (whole) return { entry: { ...whole, notOn }, household: hh };
@@ -256,4 +284,4 @@ const defaultYear = today => { const y = Number(String(today).slice(0, 4)), m = 
 // The readiness card's season: December 1 to January 31.
 const inSeason = today => ["12", "01"].includes(String(today).slice(5, 7));
 
-module.exports = { PERSON_COLS, planYear, planPerson, planHousehold, personEntry, householdEntry, assemble, yearGifts, refundParents, REASONS, defaultYear, inSeason, emailOf };
+module.exports = { PERSON_COLS, planYear, planPerson, planHousehold, personEntry, householdEntry, assemble, stillNeeded, yearGifts, refundParents, REASONS, defaultYear, inSeason, emailOf };

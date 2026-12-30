@@ -71,17 +71,21 @@ function stockLine(g) {
 // gift cannot be receipted yet (issueGiftReceipt skips it with "no_property_description").
 function nonCash(g) {
   if (!isNonCashGift(g)) return null;
-  const description = propertyDescription(g);
+  // FIX-312: words the paper can't print describe nothing, so it waits as an undescribed one does. Never swapped for the
+  // gift's notes or its ticker: she chose what it says.
+  const words = propertyDescription(g), unprinted = !!words && !require("../shared/pdfDoc").canPrint(words), description = unprinted ? null : words;
   return {
     kind: isStockGift(g) ? "stock" : "in_kind",
     description: description || null,
     stock: isStockGift(g) ? (stockLine(g) || null) : null,
-    noValueSentence: NO_VALUE_SENTENCE,
+    noValueSentence: NO_VALUE_SENTENCE, ...(unprinted ? { unprinted } : {}),
   };
 }
 
 // The refusal a person reads when an in-kind gift has no description yet.
 const NO_DESCRIPTION_MESSAGE = "An in-kind receipt describes the property given, and this gift has no description. Add a Description of property to the gift, then make the receipt.";
+const UNPRINTED_DESCRIPTION_MESSAGE = "An in-kind receipt describes the property given, and Steward can't print the letters in this gift's description yet. Change the Description of property on the gift to letters it can print, then make the receipt.";
+const noDescription = g => ((nonCash(g) || {}).unprinted ? UNPRINTED_DESCRIPTION_MESSAGE : NO_DESCRIPTION_MESSAGE);
 
 // The gift form's three property fields, from a request body (either spelling). `undefined` for a
 // field the body does not name, so an edit leaves it as it was.
@@ -125,6 +129,6 @@ function orgAddressInDonorBlock(snapshot) {
 const ORG_ADDRESS_IN_DONOR_BLOCK_SQL = r => `((${r}.snapshot::jsonb -> '${DONOR_BLOCK_KEY}') IS NULL AND COALESCE(BTRIM(${r}.snapshot::jsonb->>'orgAddress'), '') <> '')`;
 
 module.exports = {
-  NON_CASH, isNonCashGift, isStockGift, NO_VALUE_SENTENCE, NO_DESCRIPTION_MESSAGE, DONOR_BLOCK_KEY,
+  NON_CASH, isNonCashGift, isStockGift, NO_VALUE_SENTENCE, NO_DESCRIPTION_MESSAGE, noDescription, DONOR_BLOCK_KEY,
   donorBlock, nonCash, propertyDescription, propertyFields, propertyValues, inKindMissingDescription, IN_KIND_NEEDS_DESCRIPTION, stockLine, reissueNumber, orgAddressInDonorBlock, ORG_ADDRESS_IN_DONOR_BLOCK_SQL,
 };

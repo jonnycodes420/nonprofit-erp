@@ -145,7 +145,8 @@ async function contextFor(query, orgId, year, papers, { plan = null, today, line
 // A run for everyone voids a standing paper when nobody on it has anything left to state. One it leaves out for another
 // reason keeps theirs. THE ONE ANSWER: the page's count, the words under both buttons, the year's list (statementLedger.js)
 // and the run itself (statementRuns.js withdraw()) all ask nobodyLeft(), with what asOf() gives it, so none can say another thing.
-const KEEP = new Set(["deceased", "erased", "no_name", "no_description", "no_letters", "no_letters_address"]);
+const KEEP = new Set(["deceased", "erased", "no_name", "no_description", "no_letters", "no_letters_address", "no_letters_property", "on_household"]);
+const UNSPELLED = new Set(["no_letters", "no_letters_address", "on_household"]);   // FIX-312: a run leaves them out for their letters
 // `people` is Map id -> { erased_at, deleted_at }, everyone on the papers and everyone they are filed under.
 const asOf = (plan, people) => ({ people, want: new Map(plan.all.map(e => [e.key, e])), on: new Map(plan.all.flatMap(e => e.people.map(p => [p.id, e]))), reason: new Map(plan.leftOutAll.map(x => [x.donorId, x.reason])) });
 // FIX-262: a paper whose people are all in the Trash is left alone. Their gifts count for nothing while they are there, which
@@ -192,8 +193,9 @@ function judge(r, ctx) {
   const today1 = ctx.want.get(house ? `h:${r.household_id}` : `d:${r.donor_id}`);
   const check = now => { const w = house ? withGivers(now.lines, r, ctx) : { file: now.lines, paper: r.lines }; return whyNot({ ...now, lines: w.file }, { ...r, lines: w.paper }, year); };
   const dead = ppl.some(d => d.deceased === true), hand = !!ctx.plan && !runDoes(r, ctx);
+  const unspelled = hand && !dead && ids.some(id => UNSPELLED.has(ctx.reason.get(id)));
   // Right when it says what either way of making it would: by a run, or by hand for the person or the whole household.
-  if (today1 && !check(today1).length) return { right: true, entry: today1, now: today1, hand };
+  if (today1 && !check(today1).length) return { right: true, entry: today1, now: today1, hand, unspelled };
   let own;
   if (!house) own = [PLAN.personEntry(ppl[0], { gifts: giftsOf(ppl), refunded, today })];
   else {
@@ -203,7 +205,7 @@ function judge(r, ctx) {
   // FIX-262: whether a run withdraws it is asked of the run's own rule first, so the page's count and the run can't differ.
   const empty = !!ctx.plan && nobodyLeft(r, ctx);
   const could = empty ? [] : [today1, ...own.map(o => o.entry)].filter(Boolean), right = could.find(e => e !== today1 && !check(e).length);
-  if (right) return { right: true, entry: right, now: today1 || null, hand };
+  if (right) return { right: true, entry: right, now: today1 || null, hand, unspelled };
   // Nobody in the household has one to make, and somebody on the paper is on another statement now: what changed is asked of
   // the paper's own people's gifts, never of whoever else is on that other one.
   const moved = house && !could.length && !empty && (ownNow(r, ctx) || ids.some(id => ctx.on.has(id)));
@@ -215,9 +217,9 @@ function judge(r, ctx) {
     const at = ppl.filter(d => ctx.on.has(d.id)).map(d => { const to = ctx.on.get(d.id); return to.household ? `${d.name} is on the statement for ${to.name} now.` : `${d.name} gets a statement of their own now.`; });
     why = [...check(now), ...(at.length ? at : ["Somebody on it is on another statement now."])];
   } else if (!e) {
-    const no = (own.find(o => o.reason === "no_description" || o.reason === "no_name") || {});
+    const no = (own.find(o => /^no_(description|letters_property)$/.test(o.reason) || o.reason === "no_name") || {});
     if (no.reason && !empty) return { why: [no.sentence], entry: null, hand: true, whole: true };
-    return { why: [`Nothing is left to state for ${year}.`, hand ? "A run leaves it on file, since it is for someone who has died." : "Making the statements again withdraws this one, and no new one is made."], entry: null, nothingLeft: true, hand, whole: true };
+    return { why: [`Nothing is left to state for ${year}.`, hand ? `A run leaves it on file${dead ? ", since it is for someone who has died" : ""}.` : "Making the statements again withdraws this one, and no new one is made."], entry: null, nothingLeft: true, hand, whole: true };
   }
   else why = check(e);
   if (house && !moved) {
@@ -232,7 +234,6 @@ function judge(r, ctx) {
     }
   }
   if (why.length > SAID) why = [...why.slice(0, SAID - 1), `And ${(why.length - SAID + 1).toLocaleString("en-US")} more changes.`];
-  const unspelled = hand && !dead && ids.some(id => /^no_letters/.test(ctx.reason.get(id) || ""));   // FIX-312: a run leaves them out, so by hand
   if (hand && (dead || unspelled)) why.push(house ? "Make the household's statement again from a member's profile." : "Make it again from their profile.");
   return { why, entry: now, hand, whole: hand && (dead || unspelled) };
 }
@@ -282,4 +283,4 @@ async function outOfDate(query, orgId, year, plan, { today, day, lines }) {
   return out.sort((a, b) => !!b.had - !!a.had || a.name.localeCompare(b.name) || a.receiptId.localeCompare(b.receiptId));
 }
 
-module.exports = { idsOn, asOf, aside, whyNot, contextFor, judge, nobodyLeft, outOfDate, yearLines, saysNow, earlierGone, stillHave };
+module.exports = { UNSPELLED, idsOn, asOf, aside, whyNot, contextFor, judge, nobodyLeft, outOfDate, yearLines, saysNow, earlierGone, stillHave };

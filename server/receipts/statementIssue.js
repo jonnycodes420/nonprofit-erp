@@ -170,6 +170,8 @@ function make(ctx) {
         const look = !OUT.gone(own[0]);
         if (fingerprint(would, { look }) === fingerprint(own[0].snapshot, { look })) return { receipt: own[0], created: false, change: "same", entry };
       }
+      // FIX-312: the plan leaves such a household alone; this is for one whose statement was made since the plan was read.
+      if (swap && await PLAN.stillNeeded(query, org.id, year, before.filter(b => b.type === "household_year_end").map(b => snapOf(b).memberIds), entry.people.map(p => p.id), await today(org.id))) return { skipped: "on_household", sentence: PLAN.REASONS.on_household };
       const { replaces, replacesSent } = await replacing(org.id, before, year);
       const receiptNumber = number || await allocateReceiptNumber(org.id);   // RECEIPTS-1: a reissue keeps its number, with a suffix
       const snapshot = await snapshotOf(org, entry, year, { number: receiptNumber, includeHours, replaces, replacesSent, shared });

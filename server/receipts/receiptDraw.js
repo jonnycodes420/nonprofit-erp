@@ -12,6 +12,7 @@
 "use strict";
 
 const { canPrint } = require("../shared/pdfDoc");
+const GOODS = "goods or services";   // what a paper says when nobody wrote what was given in return
 
 // FIX-312: a receipt is always made, because the donor needs it for tax. A name whose letters the PDF can't print yet
 // (Arabic, Hebrew, Thai, Hindi) gives way to the email address on file, and with none to a line that says where the name
@@ -24,15 +25,18 @@ function printAs(people) {
 }
 function asPrinted(snapshot) {
   const name = n => (canPrint(n) ? n : (snapshot.printAs || {})[n] || `Name on file with ${snapshot.orgLegalName}`);
-  const donor = snapshot.donorName, own = !canPrint(donor);
-  if (!own && canPrint(snapshot.donorAddress) && (snapshot.members || []).every(m => canPrint(m.name)) && (snapshot.lineItems || []).every(l => canPrint(l.giver))) return snapshot;
+  const donor = snapshot.donorName, out = { ...snapshot, donorName: donor && name(donor) };
   // The organization's own message can greet them: their whole name first, then a part of it standing alone.
-  const parts = own ? [donor, ...String(donor).split(/\s+/)].filter(p => p && !canPrint(p)) : [];
-  return { ...snapshot, donorName: donor && name(donor),
-    ...(canPrint(snapshot.donorAddress) ? {} : { donorAddress: "" }),
-    ...(snapshot.customMessage ? { customMessage: parts.reduce((s, p) => s.split(p).join(name(donor)), snapshot.customMessage) } : {}),
-    ...(snapshot.members ? { members: snapshot.members.map(m => ({ ...m, name: name(m.name) })) } : {}),
-    ...(snapshot.lineItems ? { lineItems: snapshot.lineItems.map(l => (l.giver ? { ...l, giver: name(l.giver) } : l)) } : {}) };
+  const parts = canPrint(donor) ? [] : [donor, ...String(donor).split(/\s+/)].filter(p => p && !canPrint(p));
+  if (snapshot.customMessage) out.customMessage = parts.reduce((s, p) => s.split(p).join(name(donor)), snapshot.customMessage);
+  // What the organization typed and the paper can't print is left off, never drawn with a gap in it. Settings says so
+  // (server/shared/orgPapers.js). Without tax words of its own, the footer has Steward's.
+  for (const k of ["donorAddress", "customMessage", "signatureName", "signatureTitle", "taxLanguage"]) if (!canPrint(out[k])) out[k] = "";
+  const got = snapshot.quidProQuoDesc;
+  if (!canPrint(got)) { out.quidProQuoDesc = GOODS; if (out.goodsServicesSentence) out.goodsServicesSentence = out.goodsServicesSentence.split(got).join(GOODS); }
+  if (snapshot.members) out.members = snapshot.members.map(m => ({ ...m, name: name(m.name) }));
+  if (snapshot.lineItems) out.lineItems = snapshot.lineItems.map(l => ({ ...l, ...(l.giver ? { giver: name(l.giver) } : {}), ...(canPrint(l.goods) ? {} : { goods: GOODS }) }));
+  return out;
 }
 
 const oneLine = s => String(s || "").split(/\n+/).map(x => x.trim()).filter(Boolean).join(", ");
