@@ -96,6 +96,8 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
     }
     // Never blank: an unsigned letter is not posted.
     const signer = await signerOf(org, userId);
+    // FIX-316: a letter greets the couple the profile says it does
+    const spouses = addressesOnly ? new Map() : await require("../core/atAddress").spousesOnPaper(orgId, [...byDonor.keys()]);
     const orgFields = { name: org.display, signer: signer.name, signerTitle: signer.title };
     let layout = null;
     if (tpl.layout) { try { layout = typeof tpl.layout === "string" ? JSON.parse(tpl.layout) : tpl.layout; } catch { layout = null; } }
@@ -113,7 +115,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       // Labels need an address and nothing else; a template the gift cannot fill
       // must not cost somebody their envelope.
       if (addressesOnly) { letters.push({ donorId: donor.donor_id, name: donor.name, address, text: "", giftIds: giftIdsHere, totalCents: 0 }); continue; }
-      const fields = ACK.letterFields({ donor, gifts, org: orgFields, today });
+      const fields = ACK.letterFields({ donor: { ...donor, spouse_name: spouses.get(donor.donor_id) }, gifts, org: orgFields, today });
       const r = ACK.renderLetter(tpl.body, fields);
       if (r.missing.length) {
         const why = r.missing.includes("gift_date") && fields._undated

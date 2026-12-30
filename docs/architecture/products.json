@@ -489,6 +489,7 @@
       "shared/pagePrePublish.js",
       "shared/pageTheme.js",
       "shared/pageWidgets.js",
+      "shared/partnerName.js",
       "shared/passCode.js",
       "shared/pastGiving.js",
       "shared/periodWords.js",

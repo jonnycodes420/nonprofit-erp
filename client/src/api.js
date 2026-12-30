@@ -577,6 +577,8 @@ export function adaptDonor(d) {
     employer:      d.employer ?? null,
     // PARITY-3 6a — month and day, year optional (shared/birthday.js).
     birthday:      d.birth_month && d.birth_day ? { month: Number(d.birth_month), day: Number(d.birth_day), year: d.birth_year == null ? null : Number(d.birth_year) } : null,
+    spouseName:    d.spouse_name ?? "",   // FIX-316: the name letters greet beside theirs, and the saved greeting that wins over both
+    salutation:    d.salutation ?? "",
     aboutThem:     d.about_them ?? "",   // DATES-1 · the note read first
     matchingGift:  d.matching_gift ?? null,
     householdId:   d.household_id ?? null,
