@@ -5,9 +5,10 @@
 // before has starter words. The layer markers that show which parts still have starter words are not this note:
 // they stay. `id` is the template's or campaign's id; without one (a new, unsaved email) there is no X.
 import { useState } from "react";
+import { tabUser } from "../../lib/tabSelf";   // FIX-286
 import { T } from "../shared";
 
-const me = () => { try { return (JSON.parse(localStorage.getItem("npe_user") || "null") || {}).id || "anon"; } catch { return "anon"; } };
+const me = () => tabUser().id || "anon";
 const keyOf = id => `npe_starter_note_${me()}_${id}`;
 const seenOf = id => { try { return JSON.parse(localStorage.getItem(keyOf(id)) || "[]"); } catch { return []; } };
 

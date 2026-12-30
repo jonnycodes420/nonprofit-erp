@@ -12,6 +12,7 @@
 // The profile's Note button (initialTouch "note_only") opens it as a plain note,
 // which is not a touch and never moves Last contact (COUNTS-1).
 import { GIFT_METHODS, NOT_SET } from "../../../shared/giftMethods.js";   // GIFTS-3: one list of methods
+import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
 import { T, activeMark, Modal } from "./shared";
@@ -41,7 +42,6 @@ export { ThreadDismissMenu, PutItOnMyCalendar } from "./ThreadMenus";
 // FIX-14 Part 1 — the ORG's today, never the UTC day.
 const todayLocal = () => orgTodayCivil();
 const metaOf = m => { try { return (typeof m === "string" ? JSON.parse(m || "{}") : m) || {}; } catch { return {}; } };
-const me = () => { try { return JSON.parse(localStorage.getItem("npe_user") || "null") || {}; } catch { return {}; } };
 // An older entry's kind, from its type (a visit is a meeting with touch "visit").
 const LEGACY_KIND = { call: "call", letter: "letter", email: "email", text: "text", gift_sent: "gift_sent", event_invite: "event_invite", other: "other" };
 function kindOfEntry(e) {
@@ -70,7 +70,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
   const [date, setDate] = useState(editing ? String(editing.date || "").slice(0, 10) : todayLocal());
   const [callResult, setCallResult] = useState(editing ? (metaOf(editing.metadata).call_result || "") : (initialTouch === "call_no_answer" ? "no_answer" : ""));
   const [team, setTeam] = useState([]);
-  const [byId, setById] = useState(me().id || "");
+  const [byId, setById] = useState(tabUser().id || "");
   const [planned, setPlanned] = useState([]);
   const [completes, setCompletes] = useState(completesTaskId || "");
   const [nsLabel, setNsLabel] = useState("");
@@ -162,7 +162,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
       const body = noteMode
         ? { touch: "note_only", line: line.trim(), date, ...(wasTalk ? { conversation: true } : {}) }
         : { touchKind: kind, line: line.trim(), date, ...(kind === "call" && callResult ? { callResult } : {}),
-            ...(byId && byId !== me().id ? { byUserId: byId } : {}),
+            ...(byId && byId !== tabUser().id ? { byUserId: byId } : {}),
             ...(isMeet && place.trim() ? { place: place.trim() } : {}),
             ...(outcome && ((kind === "call" && callResult !== "voicemail" && callResult !== "no_answer") || isMeet) ? { outcome } : {}),
             ...(planPick ? { completesTaskId: planPick.taskId } : {}) };
@@ -264,7 +264,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
           {!noteMode && !editing && team.length > 1 && <div style={{ flex: "1 1 160px" }}>
             <span style={lbl}>Who did it</span>
             <select value={byId} onChange={e => setById(e.target.value)} aria-label="Who did it" data-testid="touch-by" style={inp}>
-              {team.map(u => <option key={u.id} value={u.id}>{u.id === me().id ? `${u.name || "Me"} (me)` : u.name || u.email}</option>)}
+              {team.map(u => <option key={u.id} value={u.id}>{u.id === tabUser().id ? `${u.name || "Me"} (me)` : u.name || u.email}</option>)}
             </select>
           </div>}
           {!editing && <div style={{ flex: "0 1 130px" }}>

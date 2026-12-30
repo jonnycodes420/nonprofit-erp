@@ -130,7 +130,7 @@ async function mkOrg(id, plan, status) {
     { name: "export CSV zip (admin)", m: "GET", p: () => "/org/export/csv", b: () => undefined,
       exp: { teamStaff: 403, teamAdmin: "open", coreAdmin: "open", roAdmin: "open" } },
     { name: "solicitations CSV (Team artifact)", m: "GET", p: () => "/reports/solicitations?format=csv", b: () => undefined,
-      exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: "open" } }, // FIX-32: no Team artifact any more; every org pulls it
+      exp: { teamStaff: 403, teamAdmin: "open", coreAdmin: "open", roAdmin: "open" } }, // FIX-32: every org pulls it. FIX-253: for an admin, or staff with the Major gifts tick
   ];
 
   // workflow ids per org (provision lazily via GET)

@@ -10,6 +10,7 @@
 //             each figure equal to shared/numbers read over exactly their
 //             people (count, given this fiscal year, overdue, top 5, the
 //             next touches on their Top 100 rows); nobody outside is named
+//   §giving   their own person's Giving tab, whole (FIX-253)
 //   §empty    someone with no one assigned gets the sentence, no figures
 //   §admin    an admin gets no portfolio card ({ scoped: false })
 //   §export   the cabinet member's export is a 403; the admin's a 200
@@ -86,6 +87,7 @@ async function seed() {
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,$6)`, [id, ORG, email, hash, name, role]);
     await q(`UPDATE users SET sees=$2, can_export=$3, can_wealth=$3 WHERE id=$1`, [id, sees, canExport]);
   }
+  await q(`UPDATE users SET can_major_gifts=true WHERE id=$1`, [U.cab[0]]);   // FIX-253: what the card says of the Top 100 needs it
   const cab = U.cab[0], admin = U.admin[0];
   // [id, name, owner, gifts [days ago, amount]]: one this year and one long before for Amara.
   const people = [
@@ -202,6 +204,13 @@ function adminShape() {
     next);
   ok("§card nobody outside their portfolio is named anywhere in it", !leaked(text).length, leaked(text));
 
+  // FIX-253: a place on the Top 100 is said only to somebody with the Major gifts tick; the rest of the card stays.
+  await q(`UPDATE users SET can_major_gifts=false WHERE id=$1`, [U.cab[0]]);
+  const plain = await get(cab.token, "/home/portfolio").then(x => x.json());
+  await q(`UPDATE users SET can_major_gifts=true WHERE id=$1`, [U.cab[0]]);
+  ok("§card without the tick the card is the same, less the Top 100", plain.top100 === false && !plain.next.length && !plain.onTop100 && card.top100 === true && card.onTop100 === 2
+    && plain.people === card.people && plain.givenCents === card.givenCents && plain.overdue === card.overdue, plain);
+
   // §empty / §admin
   const e = await get(empty.token, "/home/portfolio").then(x => x.json());
   ok("§empty no one assigned: the sentence, and no figures", e.scoped === true && e.empty === true && e.sentence === "No one is assigned to you yet. Ask your admin to assign donors." && e.givenCents === undefined && e.people === undefined, e);
@@ -298,6 +307,21 @@ function adminShape() {
     const opened = await options.locator('[data-testid="dir-edit-columns"]').count();
     const listed = await page.locator("text=Amara Zzokafor").count();
     ok("§button their Donors list has no Export CSV button", listed > 0 && opened === 1 && exportBtn === 0, { exportBtn, listed, opened });
+    await ctx.close();
+  }
+
+  // §giving (FIX-253): one of their people's Giving tab holds what they may see, whole. Nothing on it asks for, or
+  // apologises for, a part of Steward that is closed to them; an admin's holds it all.
+  for (const [who, name, all] of [[cab, "their own person's Giving tab has no cell for what is closed to them, and nothing that didn't load", false], [admin, "an admin's has every cell", true]]) {
+    const { ctx, page, errors } = await open(who, "/donors/d3h_amara");
+    const asked = []; page.on("request", r => { if (/\/sequences(\?|$)/.test(r.url())) asked.push(r.url()); });
+    await page.locator('[role="tab"][data-tab="giving"]').click({ timeout: 20000 }).catch(() => {});
+    await page.waitForSelector('[data-testid="dp-membership-cell"]', { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const g = await page.evaluate(() => { const w = t => { const e = document.querySelector(`[data-testid="${t}"]`); return e ? Math.round(e.getBoundingClientRect().width) : 0; };
+      return { about: w("dp-about"), member: w("dp-membership-cell"), seq: w("dp-sequences"), text: document.body.innerText }; });
+    ok(`§giving ${name}`, g.about > 0 && !/didn't load|did not load|didn\u2019t load/i.test(g.text) && !errors.length && (all ? g.seq > 0 && asked.length > 0 : g.seq === 0 && !asked.length && g.member >= g.about - 4),
+      { ...g, text: (g.text.match(/[^\n]*(didn't|did not) load[^\n]*/g) || []), asked: asked.length, errors });
     await ctx.close();
   }
 

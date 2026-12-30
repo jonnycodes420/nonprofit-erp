@@ -302,6 +302,11 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   side has "Mrs." or a suffix, or a plain name sits beside both, the pair is at most medium and says why, so no single press merges it. One reading
   (`shared/importShape/twoPeople.js`), asked through `server/dataHealth/writtenApart.js` by every list, bulk press and assistant answer. Work out who is apart
   before looking at "Not a duplicate". A new way to merge without a person looking at both records must ask it too.
+- **A sure pair is one person's records; anything less is shown, never pressed through (FIX-307).** Two first names count as one only when they are the same or a
+  sure nickname (`shared/nearNames.js` `surelyOneFirst`; a short name that fits a man and a woman isn't). Two different middle names, a couple's own record beside one of them, or a short name between two
+  people, are never sure. The pair is still offered, at most medium, and says why (`server/dataHealth/mayBeTwo.js`). Names a merge set aside still count.
+- **"Not a duplicate" goes with a person through a merge (FIX-307).** The row in `data_health_dismissals` is never rewritten: readers follow `donor_merges` in
+  force (`server/dataHealth/answered.js`; in SQL, `ANSWERED` in `shared/numbers/sameThanks.js`), so an Undo in any order puts the answer back. A new reader uses one of the two.
 - **A name or an email already on file is shown before a second record is made (HONEST-16).** `server/donors/personOnFile.js`
   asks (409 `person_on_file`) for + Add, Record a gift's + New person, To confirm's new person, Add a volunteer and a voice
   memo: Open them, or Add anyway (`confirmNew`). A form sends `askFirst`; an import keeps its own matching.
@@ -333,6 +338,7 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   with the first person. The records are read and held inside the save, so a second click makes nobody. Any later path that adds the
   second person keeps this. **Undo of a name fix leaves alone a record where anything was added or changed since** (`nameFixUndo.js`,
   which reads `MERGE_REFS`); a table Steward fills by itself about everybody goes in its `BY_ITSELF`, with the reason. Couples split before it: `scripts/ops/fix179-split-couples.js`.
+- **A Data health fix is a row in Recent changes for 30 days, and its Undo never writes over a later change** (FIX-291, `server/dataHealth/recentFixes.js`, `server/pledges/healthDates.js`): a new kind of fix gets its words there; a pledge and its installments go back together or not at all; an Undo that would bring on reminder emails says how many donors and waits for a yes.
 - **A merge keeps every "do not" either record had, and Undo and Cancel never lose one** (FIX-137, `server/dataHealth/mergeMarks.js`).
   Never wins over Always, with who set it and when. A wrong-number mark stays with its number and a returned letter with its
   address; the other record's bounce comes across only with its email, and the kept record's own bounce stays (FIX-136). A new true-or-false column on `donors` is named there or `clean1-merge` fails. Undo puts both records

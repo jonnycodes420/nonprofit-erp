@@ -45,6 +45,12 @@ for (const g of NICK_GROUPS) {
 }
 export const isNickname = (a, b) => a !== b && !!(NICK.get(a) && NICK.get(a).has(b));
 
+// FIX-307: short names that a man's and a woman's long name are both cut to (Chris: Christopher, Christine). Beside a long one they
+// say too little to be sure of.
+const EITHER = new Set("alex al chris pat sam sandy jamie charlie nicky ronnie gerry jerry frankie theo kit".split(" "));
+// Two first names that are surely one person's: the same, or a nickname only that long name has.
+export const surelyOneFirst = (a, b) => a === b || (isNickname(a, b) && !EITHER.has(a) && !EITHER.has(b));
+
 export function editDistance(a, b) {
   const m = a.length, n = b.length;
   if (Math.abs(m - n) > 2) return 3;

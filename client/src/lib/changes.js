@@ -95,6 +95,7 @@ const RULES = [
   // STALE-2: a grant's deadlines are tasks too (trg_milestone_task_sync).
   [/^\/grants?\b|^\/funders?\b/, ["grant", "pledge", "gift", "person", "totals", "task"]],
   [/^\/events?\b/, ["event", "person"]],
+  [/^\/tasks\/owner-sees$/, []],   // FIX-253: asks who will see a task and writes nothing
   [/^\/tasks?\b|^\/next-steps?\b|^\/follow-?ups?\b/, ["task", "person"]],
   [/^\/groups?\b|^\/removals\/group\b|^\/segments?\b/, ["group", "person"]],
   [/volunteer|^\/shifts?\b|\/kiosk\b|\/check-?in\b|^\/removals\/(shift|volunteer)\b|^\/hours\b/i, ["volunteer", "person"]],

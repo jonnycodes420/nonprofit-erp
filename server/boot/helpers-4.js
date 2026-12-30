@@ -734,6 +734,8 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
     if (!owner?.email) { skipped++; continue; }
     // WEALTH-1: a report that reads the Wealth Score goes only to an owner who may still see it.
     if (RB.usesWealth(asJson(r.definition, {})) && !(await require("../wealth/access").maySee(r.owner_id, org.id))) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
+    // FIX-253: and one that lists everybody's asks, only to an owner with the Major gifts permission.
+    if (await require("../reports/asksReport").closedTo(r.owner_id, org.id, asJson(r.definition, {}))) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     const out = await runBuilderDef(org.id, asJson(r.definition, {}));
     if (out.errors) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     const link = `${publicAppUrl()}/dashboard?report=${encodeURIComponent(r.id)}`;

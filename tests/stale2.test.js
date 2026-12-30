@@ -61,6 +61,8 @@
 //
 //   §P FIX-90 item 1, the screens: a change, an addition or a removal, then the page against its own reload, in front
 //      and behind another window, and a row the server writes late (tests/stale2-screens.part.js)
+//   §11c FIX-286: a tab that stayed in its organization while another switched keeps its name, her role there and her
+//      drafts, and changes nothing in the other tab; the message goes when she is back (tests/stale2-tabs.part.js)
 //   §O FRESH-6 item 5: switching reports (three, twice round), the Donors list's pinned views and sort,
 //      and two profiles, frame by frame with the switch's read held back: no frame shows the last key's
 //      rows; a task and a note show within 1.5 s of the click; the Tasks badge and Room to give follow
@@ -221,6 +223,8 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
   ok("§E2 no write in client/src is a bare fetch() outside api.js, the allowed files aside (scripts/ci/raw-write-scan.js)", rawNow.length === 0, rawNow);
   const rawPlant = RW.problems({ "components/profile/PlantedNote.jsx": 'export const saveNote = (id, line) => fetch(API + `/donors/${id}/conversations`, { method: "POST", body: JSON.stringify({ line }) });' });
   ok("§E2 …a planted raw POST (a note saved with fetch) fails it", rawPlant.some(x => /PlantedNote\.jsx/.test(x)), rawPlant);
+  const sharedNow = RW.sharedProblems();
+  ok("§E2 no screen reads the browser's shared copy of who is signed in: it asks lib/tabSelf.js (FIX-286)", sharedNow.length === 0, sharedNow);
   const readsNow = SC.readsProblems();
   ok("§E2 no component reads the server into a copy loaded once, beyond the allowed and the baseline (tests/lib/readsOutsideLive.json)", readsNow.length === 0, readsNow);
   const listPlant = SC.readsProblems({ "components/profile/PlantedTasks.jsx": 'export default function T({ id }) { const [rows, setRows] = useState([]); useEffect(() => { apiFetch(`/donors/${id}/tasks`).then(setRows); }, [id]); return rows.length; }' });
@@ -936,6 +940,9 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
       refused.length > 0 && toLogin.length === 0 && /Stale Two Plover Trust in another tab/.test(said), { refused: refused.slice(0, 5), toLogin, said });
     await ctxG.close();
   }
+
+  // ── §11c · FIX-286: EACH BROWSER TAB KEEPS TO ITS OWN ORGANIZATION (tests/stale2-tabs.part.js) ─────
+  await require("./stale2-tabs.part")({ ok, api, q, browser, app: APP, org: ORG });
 
   // ── §12 · FIX-66 item 6: A DELETE IN ONE TAB EMPTIES EVERY LIST IN THE OTHER, NO RELOAD ─────────
   // Jarvis (17-18 Dec): "a deleted donor still appeared in tabs and portfolios until reload", "a saved report stayed in

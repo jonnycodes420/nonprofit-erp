@@ -111,7 +111,7 @@ function statementLines(gifts, { year = false, refunded = null } = {}) {
     const back = add(owned, r => (r.refund_of === g.id ? -cents(r.amount) : 0));
     if (cents(g.amount) <= back) continue;   // a return, or property that all went back
     const told = cents(g.quid_pro_quo_value), p = nonCash(g);
-    lines.push({ id: g.id, date: g.date, kind: "property", amountCents: 0, deductibleCents: 0, description: p.description, stock: p.stock && p.stock !== p.description ? p.stock : null,
+    lines.push({ id: g.id, date: g.date, kind: "property", amountCents: 0, deductibleCents: 0, description: p.description, ...(p.unprinted ? { unprinted: true } : {}), stock: p.stock && p.stock !== p.description ? p.stock : null,
       partReturned: back > 0, goodsCents: told > 0 ? told : 0, goods: told > 0 ? String(g.quid_pro_quo_desc || "").trim() || "goods or services" : null });
   }
   lines.sort((a, b) => headDay(a).localeCompare(headDay(b)));

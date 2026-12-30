@@ -329,6 +329,8 @@ const held = id => q(`SELECT kind, what, sent_at FROM mail_blocked WHERE org_id=
   ok("§8 a draft with a blank in it is held, even when a person pressed Send", captured.length === before8b && blank.status !== 200 && !!heldBlank,
      { status: blank.status, body: blank.body, heldBlank });
 
+  await require("./lib/fix217Checks").greetings({ ok });
+
   // ── §9 FIX-277: a field nobody filled, however it is spelled (tests/lib/fix277Checks.js) ──
   const F277 = require("./lib/fix277Checks");
   console.log("\n§9 what an unfilled field looks like");

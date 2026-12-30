@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
+import { tabOrg } from "../lib/tabSelf";   // FIX-286
 import { HomeMailLine } from "./home/HomeMailLine";   // SEND-GATE-2
 import { apiFetch, adaptDonor, prefetch, takeParked } from "../api";
 import { usePeopleById, peopleCounts } from "../lib/people";
@@ -349,7 +350,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   useStewardTold(()=>{loadThreads();});   // VOICE-4: the Thread re-reads when Tell Steward acts
 
   // ── BUILD-35: activation checklist state ──────────────────────────────────
-  const setupOrgId=(()=>{try{return JSON.parse(localStorage.getItem("npe_org")||"{}").id||"org";}catch{return "org";}})();
+  const setupOrgId=tabOrg().id||"org";
   // SHIFT-2: on Home the rail's bundle has usually parked the checklist by the
   // time Home draws; taken here, a new org's setup card (above Your moves) is
   // in the first frame. When it was not in, see setupWhere below.

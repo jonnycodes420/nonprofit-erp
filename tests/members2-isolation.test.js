@@ -302,6 +302,9 @@ async function whatTheyGave(slug, tokC, day) {
   await whatTheyGave(slugC, await loginAs(`admin.c.${suffix}@example.test`), dayOffset);   // days in the organization's own calendar
   await clearC();
 
+  // ── 8. THE CARD AT THE DOOR (FIX-217) ───────────────────────────────────
+  await require("./lib/fix217Checks").door({ ok, api, q, BASE });
+
   // Tidy up after ourselves, so a re-run starts where this one did.
   for (const orgId of [ORG_A, ORG_B, ORG_C]) {
     await q(`DELETE FROM supporter_sessions WHERE org_id=$1`, [orgId]);
