@@ -216,6 +216,11 @@ const SECTIONS = {
     ok("§1 …the page editor shows Garden beds, and the donor's list shows it once", k.nm(saw.fundId) === G && k.nm(saw.form.designation.fundId) === G && await offered(both) === G, [saw.fundId, saw.form && saw.form.designation, await offered(both)]);
     const agree = await assertSurfacesAgree(O, "after the merge", { ok, api, q, tok: t }).then(() => null, x => x.message);
     if (agree) ok("§1 the truth check ran", false, agree);
+    // Later she makes a new fund with the merged one's name. A file that says it means the fund she has now.
+    const y = await org(), old1 = y.id[C]; await y.merge(G, C); const now1 = await y.fund(C);
+    await y.call("POST", "/donors/import-combined", { donors: [], linkToExisting: true, gifts: [{ ...row, amount: 64, date: OLD + 4, fund: C }], proposals: [{ donorName: "Dana Whitlow", purpose: "Robes", askAmount: "500", fund: C }] });
+    const named = tb => q(`SELECT fund_id FROM ${tb} WHERE org_id=$1`, [y.O]).then(r => r.map(x => x.fund_id === now1 ? "new" : x.fund_id === old1 ? "put away" : y.nm(x.fund_id)).join()), took = [await named("gifts"), await named("opportunities")];
+    ok("§1 a new fund that takes the merged fund's old name gets the gifts and the asks of a file that names it", took.join() === "new,new", took);
   },
 
   // ── §2 ─────────────────────────────────────────────────────────────────

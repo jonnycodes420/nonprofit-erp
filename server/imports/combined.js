@@ -858,8 +858,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
     const wanted = new Map();   // key → the file's own spelling (first wins)
     for (const g of [...giftsToInsert, ...asked.map(x => x.row)]) { const k = fundKey(g.fund); if (k && !wanted.has(k)) wanted.set(k, String(g.fund).trim()); }
     if (wanted.size) {
-      // FIX-45: oldest first, so a name two funds share resolves the same way every time.
-      const existing = (await queryTx(txc, "SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY created_at, id", [orgId])).map(f => ({ ...f, id: away.get(f.id) || f.id }));
+      // FIX-45: oldest first, so a name two funds share resolves the same way every time. FIX-170: a live fund's own name before a put-away one's.
+      const existing = (await queryTx(txc, "SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY (retired_at IS NOT NULL), created_at, id", [orgId])).map(f => ({ ...f, id: away.get(f.id) || f.id }));
       for (const f of existing) { const k = fundKey(f.name); if (k && !fundIdByKey.has(k)) fundIdByKey.set(k, f.id); }
       // TRUTH-3: her answer to "is it the same fund?" (the fundCheck dry run) is used, never guessed.
       const answers = req.body.fundMatches && typeof req.body.fundMatches === "object" ? req.body.fundMatches : {};
@@ -1307,7 +1307,7 @@ async function importProposals(orgId, rows, who, donorIdByIndex) {
     if (!nm) return null;
     const key = nm.toLowerCase();
     if (fundCache.has(key)) return fundCache.get(key);
-    const [hit] = await query("SELECT id FROM fin_funds WHERE org_id=? AND LOWER(name)=LOWER(?) LIMIT 1", [orgId, nm]);
+    const [hit] = await query("SELECT id FROM fin_funds WHERE org_id=? AND LOWER(name)=LOWER(?) ORDER BY (retired_at IS NOT NULL), created_at, id LIMIT 1", [orgId, nm]);
     let id = hit ? await require("../core/keptFund").keptFund(query, orgId, hit.id) : null;   // FIX-170
     if (!id) {
       // A fund named in a file IS a fund (BUILD-88a A.7), created UNRESTRICTED —
