@@ -18,6 +18,7 @@ const { AWAITING } = require("../../shared/numbers/thanks");
 const { OWED } = require("../../shared/numbers/mayAsk");   // HONEST-15: the gifts that hold an ask, so this line and an ask never stand together
 const { ORG_TODAY } = require("../../shared/numbers/scheduled");
 const TW = require("../../shared/numbers/thankWindow");   // FIX-64 item 5
+const { orMarked, markOfGiver } = require("../../shared/numbers/holdWords");
 // POLISH-15 item 6: the gift has an open thank-you task (thankYouOnce.js stamps it with thanks_gift_id).
 const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = ${g}.org_id AND tt.thanks_gift_id = ${g}.id AND tt.done = 0 AND tt.voided_at IS NULL)`;
 
@@ -27,11 +28,12 @@ const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = $
 
 // `selfId`: whose profile asks. In a household each member's rail shows their own thank-you step, so a gift of
 // theirs with an open step comes before another member's (NUMBERS-11: household1 §7 named the other member's).
-async function afterMove(query, orgId, ids, selfId = null) {
+// `mark`: marked do not ask for money, theirs or at home (shared/numbers/holdWords.js markOf): the thank-you is still the step (FIX-290).
+async function afterMove(query, orgId, ids, selfId = null, mark = null) {
   if (!ids || !ids.length) return null;
   const since = await require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId);
   const rows = await query(
-    `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(${NET_AMOUNT("g")}*100)::bigint AS cents, ${AWAITING("g")} AS awaiting, (gd.deceased IS NOT TRUE AND ${OWED("g", "gd")}) AS owed, ${ORG_TODAY("g")} AS today, (g.is_sample IS TRUE OR gd.is_sample IS TRUE) AS sample,
+    `SELECT g.id, g.donor_id, gd.name AS giver, gd.do_not_solicit AS marked, LEFT(g.date,10) AS date, ROUND(${NET_AMOUNT("g")}*100)::bigint AS cents, ${AWAITING("g")} AS awaiting, (gd.deceased IS NOT TRUE AND ${OWED("g", "gd")}) AS owed, ${ORG_TODAY("g")} AS today, (g.is_sample IS TRUE OR gd.is_sample IS TRUE) AS sample,
             ${OPEN_THANK_TASK("g")} AS open_task
        FROM gifts g JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id AND gd.deleted_at IS NULL AND gd.erased_at IS NULL   -- SAFE-7: nor an erased one's; ONE-MOVE-1: a trashed person's gifts drive no step
       WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${COUNTED("g")} AND g.date IS NOT NULL
@@ -62,14 +64,14 @@ async function afterMove(query, orgId, ids, selfId = null) {
   return words({ giftId: pick.id, giverId: pick.donor_id, giver: pick.giver || null, date: pick.date, cents: Number(pick.cents),
     nth: pick === last ? rows.length : 0, awaiting: pick.owed === true,
     unlogged: pick.owed !== true && pick.awaiting === true ? (String(pick.date) > pick.today ? "ahead" : pick.sample === true ? "sample" : "before") : null,
-    waitingGifts: waiting.map(r => ({ giftId: r.id, cents: Number(r.cents), date: r.date })), olderWaiting: allWaiting.length - waiting.length, since, counted: !!inside });
+    waitingGifts: waiting.map(r => ({ giftId: r.id, cents: Number(r.cents), date: r.date })), olderWaiting: allWaiting.length - waiting.length, since, counted: !!inside }, markOfGiver(mark, pick.donor_id === selfId, pick.marked === true));
 }
 
 // The words, server-side so Home's first look carries no extra JavaScript (perf-app's budget).
 // The client puts the person's first name into `Next: thank <name> for the <amount> gift on <day>.`
 const money = c => { const v = Math.abs(Number(c) || 0) / 100; return "$" + v.toLocaleString("en-US", v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
 const dayWords = d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "";
-function words(a) {
+function words(a, mark = null) {
   const amount = money(a.cents), day = dayWords(a.date), on = `${amount} on ${day}`, second = a.nth === 2;
   // HONEST-15: a last gift nobody waits to thank, and not thanked either, says which it is, never "is thanked".
   const NOT_OWED = { ahead: `Their last gift (${on}) hasn't come in yet, so there is nothing to thank them for until it does.`,
@@ -77,15 +79,15 @@ function words(a) {
     sample: `Their last gift (${on}) is sample data, so it waits for no thank-you.` };
   const why = a.unlogged ? NOT_OWED[a.unlogged]
     : a.awaiting
-    ? (second ? "It is their second gift, so the first-gift move is finished, and it isn't thanked yet. A thank-you comes before any new ask."
-              : "It isn't thanked yet. A thank-you comes before any new ask.")
+    ? (second ? orMarked(mark, "It is their second gift, so the first-gift move is finished, and it isn't thanked yet. A thank-you comes before any new ask.", "It is their second gift, so the first-gift move is finished, and it isn't thanked.")
+              : orMarked(mark, "It isn't thanked yet. A thank-you comes before any new ask.", "It isn't thanked."))
     : `${second ? `Their second gift (${on}) finished the first-gift move, and it is thanked.` : `Their last gift (${on}) is thanked.`} Steward suggests the next step when their usual time to give passes or their giving grows.`;
   const each = (a.waitingGifts || []).map(g => `the ${money(g.cents)} gift on ${dayWords(g.date)}`);
   // "the $50 gift on Nov 1, 2026 and the $25 gift on Nov 20, 2026": the one the banner and the thank-you name
   const thankWords = each.length > 4 ? `their ${TW.countWords(a.waitingGifts, a.since)}` : each.length > 1 ? `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]}` : `the ${amount} gift on ${day}`;
   const older = Number(a.olderWaiting) || 0;
   const olderWords = older && a.counted ? ` ${older.toLocaleString("en-US")} older ${older === 1 ? "gift" : "gifts"} ${TW.BEFORE_WORDS} ${older === 1 ? "is" : "are"} not thanked either.` : older ? ` ${older} older ${older === 1 ? "gift, more than a year before it, is" : "gifts, more than a year before it, are"} not thanked either.` : "";
-  const whyMany = (each.length > 1 ? `None of these ${each.length} gifts is thanked yet. A thank-you comes before any new ask.` : null);
+  const whyMany = (each.length > 1 ? orMarked(mark, `None of these ${each.length} gifts is thanked yet. A thank-you comes before any new ask.`, `None of these ${each.length} gifts is thanked.`) : null);
   if (olderWords && a.awaiting) return { ...a, thank: a.awaiting, amount, day, thankWords, why: (whyMany || why) + olderWords };
   return { ...a, thank: a.awaiting, amount, day, thankWords, why: whyMany || why };
 }

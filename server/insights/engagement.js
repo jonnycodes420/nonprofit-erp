@@ -573,8 +573,8 @@ async function suggestedAsk(q, orgId, donorId, opts = {}) {
   const [dead] = await q(`SELECT 1 FROM donors WHERE id = ? AND org_id = ? AND deceased IS TRUE`, [donorId, orgId]);
   if (dead) return null;
   // HONEST-15: nobody is asked while a gift of theirs waits for a thank-you, or inside the ninety days after a first one.
-  const hold = (await require("../../shared/numbers/mayAsk").holdsFor(q, orgId, [donorId], null, opts.apart)).get(donorId);
-  if (hold) return require("../../shared/numbers/mayAsk").noAskYet(hold);
+  const holds = await require("../../shared/numbers/mayAsk").holdsFor(q, orgId, [donorId], null, opts.apart), hold = holds.get(donorId);
+  if (hold) return require("../../shared/numbers/mayAsk").noAskYet(hold, require("../../shared/numbers/holdWords").markOf(holds, donorId));
   const rows = await q(ASK.GIFTS_SQL, [orgId, donorId]);
   if (!rows.length) return null;
   const { largestCents, lastThreeCents } = ASK.inputsOf(rows);

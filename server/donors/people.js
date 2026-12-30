@@ -134,9 +134,9 @@ app.get("/donors/:id/fund-affinity", requireAuth, wrap(async (req, res) => {
   const MA = require("../../shared/numbers/mayAsk");
   const [who] = await query("SELECT deceased, do_not_contact, do_not_solicit FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
   const quiet = !!who && (who.deceased === true || who.do_not_contact === true);   // FIX-159: do not ask for money is a hold now, with its own words
-  const hold = (await MA.holdsFor(query, orgId, [req.params.id], null, await require("../auth/portfolio").apart(req.user, orgId, [req.params.id]))).get(req.params.id) || null;
+  const W = require("../../shared/numbers/holdWords"), holds = await MA.holdsFor(query, orgId, [req.params.id], null, await require("../auth/portfolio").apart(req.user, orgId, [req.params.id])), hold = holds.get(req.params.id) || null;
   res.json({
-    ask: { may: !quiet && !hold, sentence: quiet || !hold ? null : MA.HOLD_WORDS[hold] },
+    ask: { may: !quiet && !hold, sentence: quiet || !hold ? null : W.holdWords(hold, W.markOf(holds, req.params.id)) },
     affinity: s.funds.map(f => ({ fundId: f.fundId, fundName: f.fundName, restricted: f.restricted, imported: !!f.imported,
                                   total: $(f.cents), giftCount: f.giftCount, lastDate: f.lastDate, pct: f.pct })),
     unrestrictedTotal: $(s.unrestrictedCents),

@@ -177,7 +177,7 @@ async function facetRead(key, { get, query, orgId, role, viewer = null }) {
       return { label: lab, line: `${lab}: ${usd(part.cents)} (${o.answer.period.words.replace(/^.*?\(([^)]*)\)\s*$/, "$1")}).`, link: o.link, answer: o.answer };
     }
     if (key === "risk") {
-      const o = await require("./riskAsk").run({ kind: "risk" }, { get, query, orgId });
+      const o = await require("./riskAsk").run({ kind: "risk" }, { get, query, orgId, viewer });
       return o.short ? { label, line: `${label}: ${o.short.replace(/\.$/, "")}.`, link: o.link, answer: o.answer } : cant;
     }
     if (key === "lifetime") {

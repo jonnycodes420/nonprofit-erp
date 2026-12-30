@@ -38,6 +38,9 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   conversation (`server/insights/legacy.js`). A new move, card, script or draft that asks reads this first; a stored
   answer is checked as it is read (`askHolds.js heldDeck`). FIX-159: marked do not ask for money, theirs or a household
   member's, is a hold too (`marked`, `marked_home`): no ask and no amount, and the step is news or a thank-you. A pledge is still collected.
+  FIX-290: checking, thanking and a gift on its way still come before the mark, so the mark travels beside the reason (`heldFor`'s
+  `marks`, read with `markOf`), never as another reason, and every sentence about a held person is made in
+  `shared/numbers/holdWords.js`. Somebody marked is never told "yet", "before any new ask" or "until".
 - **A person's next move is one rule (FIX-66 item 4): `shared/numbers/nextMove.js`.** It reads `mayAsk.js`: a gift waiting
   to confirm, then a gift owed thanks, is the move, and every ask is held until it is done (a proposal keeps its amount and
   says "Thank them first"). A suggested ask is never below the person's last twelve months of giving; a typed one below it
