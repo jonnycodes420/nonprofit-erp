@@ -305,7 +305,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **One mail policy: `mailPolicy.js`, asked by `orgMaySendEmail` and the client proxy (MAIL-1).** Every send
   is staff, donor, account, billing, Jonathan or onboarding by its `_stewardKind`; an unknown kind on an
   org's send is donor mail. Onboarding never sends. Staff and donor mail wait for `orgs.onboarded_at` (first
-  real donor-file import, or a super-admin's mark) and the org switch. Account and Jonathan mail always go;
+  real donor-file import, or a super-admin's mark) and the org switch. Account and Jonathan mail always go,
+  except that a demonstration organization sends nothing outside itself (`server/core/demoMail.js`, a closed list: a new account kind
+  starts refused there, and the screen that asked says nothing was sent) (FIX-252);
   billing goes before onboarding unless `MAIL_BILLING_BEFORE_ONBOARDING=0`. Tag every new org send with
   `_stewardOrgId` and a kind, or route it through `donorSendOpts`, `notifyUserOnce` or `sendDigestEmail`.
 - **Three mail switches per org, in super-admin (FIX-48).** `POST /admin/orgs/:id/mail-switches` sets Staff
