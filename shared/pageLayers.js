@@ -218,6 +218,12 @@ export function layerTree(kind, page = {}) {
   const first = sections.filter(s => s.pin === "first").map(s => s.id);
   const last = sections.filter(s => s.pin === "last").map(s => s.id);
   order = [...first, ...order.filter(id => !last.includes(id) && !first.includes(id)), ...last];
+  // FIX-299: a giving page in a look draws its own blocks right after the ask (and the story photo beside it), in the block list's order.
+  if (kind === "give" && look) {
+    const blocks = blockSections("blocks", page.widgets, page.labels);
+    const at = order.indexOf("ask") + 1 + (look !== "editorial" && order[order.indexOf("ask") + 1] === "story" ? 1 : 0);
+    sections = [...sections, ...blocks]; order.splice(at, 0, ...blocks.map(b => b.id));
+  }
   const byId = new Map(sections.map(s => [s.id, s]));
   return order.map(id => {
     const s = byId.get(id);

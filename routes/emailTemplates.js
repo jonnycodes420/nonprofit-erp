@@ -102,6 +102,7 @@ async function buildEmailContext(orgId) {
   const evMap = new Map(events.map(e => [e.id, e]));
   const gpMap = new Map(pages.map(p => [p.id, p]));
   const slug = org && org.org_slug;
+  const volunteerTo = slug ? await require("../server/public/shortLinks").volunteerTarget(query, slug) : null;
   const links = {
     assetBase: app,
     videoPage: (provider, videoId) => videoPageUrl(slug, provider, videoId),
@@ -121,7 +122,7 @@ async function buildEmailContext(orgId) {
   return {
     brand, links,
     giveLink: slug ? `${app}/give/${encodeURIComponent(slug)}` : "",
-    volunteerLink: slug ? `${app}/volunteer/${encodeURIComponent(slug)}` : "",
+    volunteerLink: volunteerTo ? app + volunteerTo : "",   // FIX-306: her volunteer page itself
     website: org && /^https?:\/\//i.test(String(org.website || "")) ? org.website : "",
     orgName: brand.displayName,
     events, pages,

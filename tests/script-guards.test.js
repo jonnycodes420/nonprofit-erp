@@ -526,6 +526,8 @@ const PROD_READONLY = [
   "fix208-emailed-after-stopping-readonly",
   // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
   "fix209-half-saved-groups-readonly",
+  // FIX-299: published pages holding blocks donors haven't seen, by org and page id. One READ ONLY transaction, no write path.
+  "fix299-blocks-count-readonly",
   // FIX-264: counts, by org, gifts left with one fund line; ids and counts, READ ONLY session, no --apply.
   "fix264-one-line-splits-readonly",
   // FIX-156: counts, by org, gifts a tax letter's mark made read as thanked; ids, counts and dollars, only SELECTs, no --apply.
@@ -579,6 +581,8 @@ const PROD_READONLY = [
   "atlas21-negative-writes-readonly",
   // FIX-152: lists, by record id, people an import joined because they shared an email; no names, READ ONLY session, no --apply.
   "fix152-joined-readonly",
+  // FIX-294: lists, by org and record id, merges whose two names carried different titles or suffixes; no names, READ ONLY session, no --apply.
+  "fix294-joined-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.

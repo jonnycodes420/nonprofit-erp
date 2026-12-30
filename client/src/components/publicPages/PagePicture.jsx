@@ -77,7 +77,7 @@ export function EmailPicture({ starterKey, path = null, ratio = "4 / 3", label, 
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!seen) return undefined;
-    let on = true;
+    let on = true; setHtml(""); setFailed(false);   // another path is another email, or its newer version: never the old picture under it
     apiFetch(from)
       .then(r => { if (on) setHtml((r && r.html) || ""); }).catch(() => { if (on) setFailed(true); });
     return () => { on = false; };

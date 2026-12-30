@@ -966,7 +966,8 @@ app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requi
     }
     resumeAt = d;
   }
-  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, org) : null;
+  // FIX-184: said to people (the email, the timeline, the alert to staff), so in words from here on.
+  const resumeOn = resumeAt ? (await import("../../shared/displayDate.js")).displayDate(orgTime.orgDayOf(resumeAt, org)) : null;
   await portalChange(req, res, found, { action: "pause", resumeAt, from: [...PLANS.RUNNING, ...PLANS.LATE], cannot: { error: "not_pausable", message: "This gift can't be paused in its current state." },
     data: { resumeOn }, note: r => `Portal: paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` }, "recurring_pause", { resumeAt }, () => ({ status: "paused", resumeAt }));
 }));

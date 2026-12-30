@@ -59,6 +59,15 @@ export function elsewhereQuestion(e, name = null) {
   };
 }
 
+// FIX-134: Approve pressed in the list, on an email somebody has saved again since the list was read.
+export function notApproved(e) {
+  if (e.error === "campaign_deleted") return "This email was deleted, so there is nothing to approve.";
+  if (e.error === "campaign_gone") return "This email has already gone out.";
+  const by = e.by || {}, who = by.me ? "You" : by.name || "Somebody";
+  return e.campaign.status === "awaiting_approval" ? `${who} changed this while you had it open, so it isn't approved yet. Open it again to read the new version.`
+    : `${who} changed this while you had it open. It isn't waiting for approval any more.`;
+}
+
 // "copy", "newer", or null: she keeps editing.
 export async function askElsewhere(e, name) {
   const a = await askConfirm(elsewhereQuestion(e, name));

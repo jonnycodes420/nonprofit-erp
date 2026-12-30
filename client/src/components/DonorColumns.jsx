@@ -8,6 +8,8 @@
 // always takes her back to it.
 import { useState, useMemo } from "react";
 import { T, Modal, fmtFull } from "./shared";
+import { announce } from "../lib/announce";   // FIX-298
+import { useIsPhone } from "../lib/stickyRail";
 import { displayDate } from "../../../shared/displayDate.js";
 import { phoneDisplay } from "../../../shared/phone.js";
 
@@ -146,12 +148,21 @@ export function ColumnEditor({ setup, layout, onSave, onReset, onSaveOrg, onClos
   const [drag, setDrag] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const phone = useIsPhone();   // half as wide, and touch can't drag: no handle, and a long name wraps
   const needle = q.trim().toLowerCase();
   const shown = needle ? fields.filter(f => f.label.toLowerCase().includes(needle) || (f.group || "").toLowerCase().includes(needle)) : fields;
   const groups = [...(setup.groups || []), ...[...new Set(fields.map(f => f.group))].filter(g => !(setup.groups || []).includes(g))];
   const toggle = key => {
     if (key === NAME_KEY) return;
     setChosen(c => (c.includes(key) ? c.filter(k => k !== key) : [...c, key]));
+  };
+  // FIX-298: a column moves without a drag. The button that was pressed keeps the cursor, and where the column went is said.
+  const step = (k, by, e) => {
+    const at = chosen.indexOf(k), to = at + by, button = e.currentTarget;
+    if (to < 1 || to >= chosen.length) return;
+    setChosen(moveKey(chosen, k, chosen[to]));
+    requestAnimationFrame(() => button.focus());
+    announce(`${byKey[k] ? byKey[k].label : k} is now ${to + 1} of ${chosen.length}`);
   };
   const act = async (fn, after) => {
     setBusy(true); setMsg("");
@@ -190,7 +201,7 @@ export function ColumnEditor({ setup, layout, onSave, onReset, onSaveOrg, onClos
         <div style={{ minWidth: 0 }}>
           <div style={{ ...groupHead, marginTop: 0 }}>Your columns, in order</div>
           <div data-testid="col-editor-chosen" style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 400, overflowY: "auto" }}>
-            {chosen.map(k => {
+            {chosen.map((k, at) => {
               const f = byKey[k];
               const fixed = k === NAME_KEY;
               return (
@@ -199,13 +210,20 @@ export function ColumnEditor({ setup, layout, onSave, onReset, onSaveOrg, onClos
                   onDragOver={e => { if (drag && !fixed) e.preventDefault(); }}
                   onDrop={e => { e.preventDefault(); if (drag) setChosen(c => moveKey(c, drag, k)); setDrag(null); }}
                   onDragEnd={() => setDrag(null)}
-                  style={{ display: "flex", alignItems: "center", gap: 8, background: drag === k ? T.bg2 : T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, cursor: fixed ? "default" : "grab" }}>
-                  <span aria-hidden="true" style={{ color: T.ink3, fontSize: 12, letterSpacing: "-2px" }}>{fixed ? "" : "⋮⋮"}</span>
-                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f ? f.label : k}</span>
+                  style={{ display: "flex", alignItems: "center", gap: phone ? 4 : 8, background: drag === k ? T.bg2 : T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "7px 10px", fontSize: 13, color: T.ink, cursor: fixed ? "default" : "grab" }}>
+                  <span aria-hidden="true" style={{ color: T.ink3, fontSize: 12, letterSpacing: "-2px", display: phone ? "none" : undefined }}>{fixed ? "" : "⋮⋮"}</span>
+                  <span style={{ flex: 1, minWidth: 0, ...(phone ? { overflowWrap: "anywhere" } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) }}>{f ? f.label : k}</span>
                   {fixed
                     ? <span style={{ fontSize: 11, color: T.ink3 }}>always first</span>
-                    : <button type="button" aria-label={`Remove ${f ? f.label : k}`} data-testid={`col-editor-remove-${k}`} onClick={() => toggle(k)}
-                        style={{ background: "none", border: "none", color: T.ink3, fontSize: 15, cursor: "pointer", padding: "0 2px", lineHeight: 1 }}>×</button>}
+                    : <>
+                      {[[-1, "left", at > 1, "M10 3L5 8l5 5"], [1, "right", at < chosen.length - 1, "M6 3l5 5-5 5"]].map(([by, way, can, d]) => (
+                        <button key={way} type="button" aria-label={`Move ${f ? f.label : k} ${way}`} title={`Move ${way}`} aria-disabled={!can} data-testid={`col-editor-${way}-${k}`} onClick={e => step(k, by, e)}
+                          style={{ background: "none", border: "none", color: T.ink3, cursor: can ? "pointer" : "default", opacity: can ? 1 : 0.35, padding: "2px 3px", lineHeight: 0 }}>
+                          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d={d} /></svg>
+                        </button>))}
+                      <button type="button" aria-label={`Remove ${f ? f.label : k}`} data-testid={`col-editor-remove-${k}`} onClick={() => toggle(k)}
+                        style={{ background: "none", border: "none", color: T.ink3, fontSize: 15, cursor: "pointer", padding: "0 2px", lineHeight: 1 }}>×</button>
+                      </>}
                 </div>
               );
             })}
