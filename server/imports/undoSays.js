@@ -20,17 +20,8 @@ function keeps(kept) {
     + (here.length ? ` Undo keeps ${n(here.length)} ${here.length === 1 ? "record that was" : "records that were"} here before the import: ${list(here, say)}.` : "");
 }
 
-// Of `ids` (people about to stay, or staying), those THIS import made and marked deceased, with nobody having said so
-// since. An import writes its marks as it adds the person, so History (person_changes) has no row for those and one for
-// every mark turned on after: by hand, by a later file or by a merge (FIX-104's rule).
-async function markedByTheFile(query, orgId, importId, ids) {
-  if (!ids.length) return [];
-  return query(
-    `SELECT d.id, d.name FROM donors d
-      WHERE d.org_id = ? AND d.created_import_id = ? AND d.id = ANY(?::text[]) AND d.deleted_at IS NULL AND d.deceased IS TRUE AND d.deceased_marked_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM person_changes p WHERE p.org_id = d.org_id AND p.donor_id = d.id AND p.after ->> 'deceased' = 'true')
-      ORDER BY d.name, d.id`, [orgId, importId, ids]);
-}
+// Of `ids` (people about to stay, or staying), those this import made and marked deceased, with nobody having said so since.
+const markedByTheFile = (query, orgId, importId, ids) => require("../donors/personChanges").fileMarkedDeceased(query, orgId, importId, ids);
 
 function staysMarked(marked) {
   if (!marked.length) return "";
