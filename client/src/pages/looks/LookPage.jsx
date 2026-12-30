@@ -17,43 +17,13 @@
 //     of hers is not filled in: its photo stands alone (FIX-68: the live page draws
 //     every photo the canvas draws), and with no photo either it is left out.
 import { FontSheet } from "../../lib/publicFonts";   // FIX-74 item 4
-import { useState, Fragment } from "react";
+import { Fragment } from "react";
 import LookForm from "./LookForm";
 import { LOOK_CSS, LOOK_FONTS_HREF } from "./looksCss";
-import { resolveAssetUrl } from "../../lib/assetUrl";
-import { PageRenderer, blockDraws } from "../../components/PortalWidgets";   // FIX-299
-import { readPicture, pictureSrc, focusOf } from "../../components/Picture";
+import { Photo, Mark, lookVars } from "./lookBits";   // FIX-299: one copy of each, as the other pages in a look
+import { LookBlocks } from "./LookBlocks";   // FIX-299
 import { splitHeadline } from "../../../../shared/looks.js";
-import { contrastRatio } from "../../../../shared/pageTheme.js";
-import { layerTree } from "../../../../shared/pageLayers.js";   // DONOR-2: the page's order and what is hidden
-
-const SERIF = { evening: "'Lora',Georgia,serif", morning: "'Lora',Georgia,serif", bold: "'Lora',Georgia,serif", editorial: "'Crimson Text',Georgia,serif" };
-
-// A photograph, or the look's calm gradient when there is none or it fails.
-function Photo({ value, className = "", children, width = 1600, testid, style, layer }) {
-  const p = readPicture(value);
-  const top = /hero/.test(testid || "");   // FIX-74 item 4: the first screen's photo is asked for at once, first
-  const [broken, setBroken] = useState(false);
-  const has = !!p && !broken;
-  return (
-    <div className={"lk-ph " + className + (has ? "" : " lk-nophoto")} data-testid={testid} data-layer={layer} data-photo={has ? "yes" : "gradient"} style={style}>
-      {has && <img src={pictureSrc(p, width)} alt={p.alt || ""} loading={top ? "eager" : "lazy"} fetchpriority={top ? "high" : undefined} style={{ objectPosition: focusOf(p) }} onError={() => setBroken(true)} />}
-      {children}
-    </div>
-  );
-}
-
-function Mark({ mark, dark, onPhoto }) {
-  const [broken, setBroken] = useState(false);
-  const logo = (dark || onPhoto) && mark.logoLight ? mark.logoLight : mark.logo;
-  return (
-    <span className={"lk-mark" + (onPhoto ? " lk-onphoto" : "")} data-testid="look-mark">
-      {logo && !broken
-        ? <img src={resolveAssetUrl(logo)} alt={mark.name || ""} onError={() => setBroken(true)} />
-        : <span className="lk-word" data-testid="look-wordmark">{mark.name}{mark.town ? <small>{mark.town}</small> : null}</span>}
-    </span>
-  );
-}
+import { layerTree, bandAfter } from "../../../../shared/pageLayers.js";   // DONOR-2: the page's order and what is hidden
 
 function Headline({ text, as = "h1", preview, onText, InlineText, field, testid }) {
   if (preview && onText && InlineText) {
@@ -62,21 +32,6 @@ function Headline({ text, as = "h1", preview, onText, InlineText, field, testid 
   const [a, b] = splitHeadline(text);
   const Tag = as;
   return <Tag data-layer="hero.headline">{a}{b ? <> <em>{b}</em></> : null}</Tag>;
-}
-
-// FIX-299: the look draws the page's story under its headline, so a text block's paragraph that says the same words is not
-// drawn a second time (a campaign plan saves its story in both places). A block left with nothing but headings goes too;
-// `storyTwice` lets the editor say why. The stored words are never changed.
-const sameWords = s => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
-function withoutStoryTwice(blocks, story) {
-  const said = new Set(String(story || "").split(/\n\s*\n/).map(sameWords).filter(Boolean));
-  if (!said.size) return blocks;
-  return blocks.map(w => {
-    if (w.type !== "richtext" || !Array.isArray(w.blocks)) return w;
-    const left = w.blocks.filter(b => !(b && b.type === "p" && said.has(sameWords(b.text))));
-    if (left.length === w.blocks.length) return w;
-    return left.some(b => b && b.type !== "h2") ? { ...w, blocks: left } : { ...w, blocks: [], storyTwice: true };
-  });
 }
 
 export default function LookPage({ givingPage, org, look, spec, impacts, impactFor, headline, lede, submitting, submitErr, onSubmit, preview, InlineText, INLINE_CSS, pick, blocks = [], blockCtx }) {
@@ -94,14 +49,6 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   const off = new Set(tree.flatMap(sec => [...(sec.hidden ? [sec.id] : []), ...sec.parts.filter(p => p.hidden).map(p => p.id)]));
   const order = tree.filter(sec => !sec.hidden).map(sec => sec.id);
   const shows = id => !off.has(id);
-  // The tiles' heading sits on cream: the button colour when it reads there,
-  // else the heading ink, so the org's colour is never swapped for one of ours.
-  const tileEm = contrastRatio(t.act, t.cream) >= 4.5 ? t.act : contrastRatio(t.acc, t.cream) >= 4.5 ? t.acc : "rgba(21,17,13,1)";
-  const vars = {
-    "--lk-bg": t.bg, "--lk-surf": t.surf, "--lk-text": t.text, "--lk-body": t.body, "--lk-muted": t.muted,
-    "--lk-acc": t.acc, "--lk-line": t.line, "--lk-edge": t.edge || t.muted, "--lk-cream": t.cream, "--lk-act": t.act, "--lk-act-text": t.actText,
-    "--lk-serif": SERIF[look.key] || SERIF.evening, "--lk-tile-em": tileEm,
-  };
   const photos = Array.isArray(look.photos) ? look.photos : [];
   const portraitPhoto = photos[0] || null;
   // Three tiles want three photos. With fewer chosen, the story photo and then the top photo fill in,
@@ -278,18 +225,12 @@ export default function LookPage({ givingPage, org, look, spec, impacts, impactF
   const storyBand = !storyPaired && portrait ? <section className="lk-band"><div className="lk-in">{giveGrid(portrait, null)}</div></section> : null;
   const SECTION = { hero, ask, story: storyBand, tiles, quote, footer };
   // FIX-299: the page's own blocks, right after the ask (and the photo beside it), on the look's cream.
-  const own = withoutStoryTwice(blocks, shows("hero.lede") ? lede : "");
-  const drawn = preview && preview.decorate ? own : own.filter(w => blockDraws(w, blockCtx));
-  const blockBand = drawn.length ? (
-    <section className="lk-blocks" data-testid="look-blocks" data-edit="blocks">
-      <div className="lk-in"><PageRenderer page={{ widgets: drawn }} ctx={blockCtx} decorate={preview ? preview.decorate : undefined} /></div>
-    </section>
-  ) : null;
-  const afterId = storyPaired ? "story" : "ask";
+  const blockBand = <LookBlocks blocks={blocks} ctx={blockCtx} said={shows("hero.lede") ? lede : ""} decorate={preview ? preview.decorate : undefined} />;
+  const afterId = bandAfter("give", order, look.key);
   const body = order.map(id => <Fragment key={id}>{SECTION[id] || null}{id === afterId ? blockBand : null}</Fragment>);
 
   return (
-    <div className={"lk lk-" + look.key} data-testid="giving-page" data-look={look.key} style={vars} onClickCapture={pick}>
+    <div className={"lk lk-" + look.key} data-testid="giving-page" data-look={look.key} style={lookVars(look)} onClickCapture={pick}>
       <FontSheet href={LOOK_FONTS_HREF} />
       <style>{LOOK_CSS}</style>
       {edit && INLINE_CSS ? <style>{INLINE_CSS}</style> : null}

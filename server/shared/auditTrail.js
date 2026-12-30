@@ -129,6 +129,7 @@ const METHOD_ACTION = { POST: "created", PUT: "updated", PATCH: "updated", DELET
 // purpose: every entry here is a line somebody has to maintain, so it only
 // holds cases where the pattern genuinely does not say what happened.
 const ROUTE_OVERRIDES = [
+  [/^\/in\/:address$/, { entity: "gift message", action: "received", system: "Connection" }],   // FIX-111
   [/^\/onboarding\/guided\/at$/,             { entity: "guided setup", action: "moved to a step" }],   // MONEY-2 item 2: not "at"
   // AUDIT-3: a person pressing "run it now" on a background job (/gift-starts/sweep, /pipeline/run-auto-lapse,
   // /journeys/run-sweep …). The route's last word read as the thing ("sweep", "run auto lapse"), so the audit's
@@ -183,6 +184,7 @@ const ROUTE_OVERRIDES = [
 // list: adding to it is a visible decision, and the default for everything
 // else, including every route written after today, is that it is logged.
 const READ_ONLY_POSTS = [
+  /^\/giving-sources\/custom\/[^/]+\/preview$/,   // FIX-111: the gift the chosen fields would make; nothing is saved
   /^\/donors\/import\/(preview|detect|analyse|analyze)$/,
   /^\/gifts\/import\/(preview|detect)$/,
   /^\/import\/(preview|detect|shape|map-preview)$/,

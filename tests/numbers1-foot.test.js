@@ -155,12 +155,17 @@ async function windowOk(o, cid, date) {
 // 445873520, sequence 60). The question has to be true, and "Save as a second gift" has to save it.
 async function typeGift(o, donor, body) {
   const path = `/donors/${donor}/gifts`, res = await api("POST", path, o.tok, body);
-  if (res.status !== 409 || !res.body || res.body.same !== "exact") return res;
+  if (!(await askedTruly(o, donor, body, res))) return res;
+  return api("POST", path, o.tok, { ...body, secondGift: true });
+}
+// True when the answer is that question, and the copy it names is really there. A question about nothing throws.
+async function askedTruly(o, donor, body, res) {
+  if (res.status !== 409 || !res.body || res.body.same !== "exact") return false;
   const [on] = await q(`SELECT g.id FROM gifts g JOIN donors d ON d.id=g.donor_id JOIN donors p ON p.id=$3 AND p.org_id=g.org_id
     WHERE g.id=$1 AND g.org_id=$2 AND (d.id=p.id OR LOWER(TRIM(d.name))=LOWER(TRIM(p.name))) AND g.refund_of IS NULL AND ROUND(g.amount*100)=$4 AND LEFT(g.date,10)=$5`,
     [res.body.giftId, o.org, donor, Math.round(body.amount * 100), body.date]);
   if (!on) throw new Error(`asked about a copy that isn't there: ${JSON.stringify(res.body).slice(0, 200)}`);
-  return api("POST", path, o.tok, { ...body, secondGift: true });
+  return true;
 }
 
 async function step(o, s) {
@@ -306,7 +311,12 @@ async function step(o, s) {
       const m = expect(await api("POST", `/voice/memos`, o.tok, { text, donorId: donor }), [201], "voice memo");
       const card = ((m.body.memo || {}).waiting || []).find(c => c.kind === "money");
       if (!card) throw new Error(`the memo made no gift card: ${JSON.stringify(m.body.memo && m.body.memo.waiting)}`);
-      expect(await api("POST", `/voice/memos/${m.body.memo.id}/cards/${card.id}/yes`, o.tok, {}), [200], "voice yes");
+      // The same person can already have a gift of that amount today (seed 749899612, sequence 220: $68 twice). The card asks
+      // the same question, and "Record it anyway" (confirmOnFile) has to save it.
+      const yes = body => api("POST", `/voice/memos/${m.body.memo.id}/cards/${card.id}/yes`, o.tok, body);
+      let said = await yes({});
+      if (await askedTruly(o, donor, { amount: dollars, date: civilPlusDays(0) }, said)) said = await yes({ confirmOnFile: true });
+      expect(said, [200], "voice yes");
       return `voice card Yes: $${dollars} from ${donor.slice(-1)}`;
     }
   }

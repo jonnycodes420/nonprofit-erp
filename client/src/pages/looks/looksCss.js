@@ -12,6 +12,9 @@
 // phone; `@container (min-width: 880px)` is the desktop. Sizes are in rem so a
 // browser's text zoom grows them, and no block that holds words has a fixed
 // height: a photo band has a minimum, never a maximum.
+import { contrastRatio } from "../../../../shared/pageTheme.js";
+// The colour a heading takes on cream: the button colour when it reads there, else the accent, else ink.
+export const tileEm = t => (contrastRatio(t.act, t.cream) >= 4.5 ? t.act : contrastRatio(t.acc, t.cream) >= 4.5 ? t.acc : "rgba(21,17,13,1)");
 export const LOOK_FONTS_HREF = "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap";
 
 export const LOOK_CSS = `

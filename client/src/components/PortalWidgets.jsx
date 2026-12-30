@@ -6,12 +6,12 @@
 // (allowlisted, parsed server-side — never a caller-supplied URL).
 import { Component } from "react";
 import { fmtFull } from "../lib/money";
-import { WIDGETS } from "../../../shared/pageWidgets.js";
+import { PAGE_BLOCKS } from "../../../shared/pageBlockKinds.js";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import { bannerImgStyle, bannerSrcSet, PORTAL_CAMPAIGN_HERO_RATIO, PORTAL_IMPACT_PHOTO_RATIO, PORTAL_WIDGET_IMAGE_RATIO } from "./PortalBanner";
 import { displayDate } from "../../../shared/displayDate";
-import { VolunteerBlock } from "./VolunteerBlocks";
-import { PageBlock } from "./PageBlocks";
+import { VolunteerBlock, volunteerDraws } from "./VolunteerBlocks";
+import { PageBlock, goalFor } from "./PageBlocks";
 
 // PAGES-1 · NEVER AN EMPTY BLOCK ON A PUBLIC PAGE. A block with nothing true
 // to show renders nothing (the editor draws its own dashed "Empty block" box
@@ -46,7 +46,10 @@ export function blockDraws(w, ctx) {
     case "campaign": return !!w.campaign;
     case "funds": return Array.isArray(w.funds) && w.funds.length > 0;
     case "impact": return !!(ctx && ctx.me && ctx.me.impact && ctx.me.impact.length) || (Array.isArray(w.updates) && w.updates.length > 0);
-    default: return WIDGETS.some(k => k.key === w.type && k.surfaces.some(s => s !== "email"));   // an email's own block, or a kind nobody knows, draws nothing
+    // FIX-299: a volunteer or membership page's own; in the editor they say themselves what is missing.
+    case "opportunities": case "volwaiver": case "volimpact": case "volquote": return !!(ctx && ctx.editing) || volunteerDraws(w, ctx && ctx.volData);
+    case "goalbar": return !!(ctx && (ctx.editing || goalFor(w, ctx)));
+    default: return Object.hasOwn(PAGE_BLOCKS, w.type);   // an email's own block, or a kind nobody knows, draws nothing
   }
 }
 
@@ -350,7 +353,6 @@ export function WidgetView({ w, ctx }) {
 // BUILD-95 §5B — from the ONE registry (`shared/pageWidgets.js`), not a second
 // literal. A widget whose layout is declared in two places eventually has two
 // different layouts.
-const FULL_WIDTH_WIDGETS = new Set(WIDGETS.filter(w => w.full).map(w => w.key));
 
 // `decorate(w, node)` (optional) lets a host wrap each widget's rendered node
 // with chrome INSIDE its grid cell — the editor's selection/reorder controls
@@ -369,7 +371,7 @@ export function PageRenderer({ page, ctx, decorate }) {
   return (
     <div className="pt-widgets">
       {page.widgets.map(w => (
-        <div key={w.id} style={FULL_WIDTH_WIDGETS.has(w.type) ? { gridColumn: "1 / -1", minWidth: 0 } : { minWidth: 0 }}>
+        <div key={w.id} style={PAGE_BLOCKS[w.type] === true ? { gridColumn: "1 / -1", minWidth: 0 } : { minWidth: 0 }}>
           {decorate ? decorate(w, <OneBlock w={w} ctx={ctx} />) : <OneBlock w={w} ctx={ctx} />}
         </div>
       ))}

@@ -6,6 +6,7 @@
 //   levels    data.levels from the public read (publicLevelPayload)
 //   data      the rest of the read's data: mostChosenId, memberCount, memberSentence
 //   preview   true in the editor: Join draws but never leaves the page
+//   blocks    the page's block list; the ones this look doesn't draw itself show after Join, by band(blocks, lede) (LookBlocks.jsx, FIX-299)
 //
 // VolunteerPage.jsx draws this instead of the Classic page only when the page's
 // design.look is one of the four. The sections and their order are the page's
@@ -23,7 +24,8 @@ import { useState } from "react";
 import { useFault, isEmail } from "../../lib/formFault";   // FIX-298
 import { LookShell, LookHero, LookFooter, Photo } from "./lookParts";
 import { joinMembership, deductibleSentence, RENEW_WORD, fmtPrice as usd } from "../MembershipsPage";
-import { visibleSectionIds, isHidden } from "../../../../shared/pageLayers.js";
+import { Fragment } from "react";   // FIX-299
+import { visibleSectionIds, isHidden, ownBlocks, bandAfter } from "../../../../shared/pageLayers.js";
 
 const TERM_WORDS = {
   "12_months": "Twelve months from the day you join",
@@ -101,7 +103,7 @@ function JoinPanel({ level, orgSlug, preview, join }) {
   );
 }
 
-export default function MembershipLook({ look, levels = [], data = {}, orgSlug, preview = false, onSelectLayer }) {
+export default function MembershipLook({ look, levels = [], data = {}, orgSlug, preview = false, onSelectLayer, blocks, band }) {
   const layers = look.layers || null;
   const visible = levels.filter(Boolean);
   const first = visible.find(l => l.id === data.mostChosenId) || visible.find(l => l.highlighted) || visible[0] || null;
@@ -166,7 +168,8 @@ export default function MembershipLook({ look, levels = [], data = {}, orgSlug, 
   } : undefined;
   return (
     <LookShell look={look} kind="membership" onClickCapture={onClickCapture}>
-      {order.map(id => sections[id] ? sections[id]() : null)}
+      {order.map(id => <Fragment key={id}>{sections[id] ? sections[id]() : null}{band && id === bandAfter("membership", order)
+        ? band(ownBlocks("membership", blocks), isHidden(layers, "hero.lede") ? "" : look.lede) : null}</Fragment>)}
     </LookShell>
   );
 }

@@ -579,6 +579,8 @@ const PROD_READONLY = [
   "fix238-standard-letters-readonly",
   // FIX-262: counts year-end statements a run withdrew while the person was in the Trash; counts only, READ ONLY transaction, no --apply.
   "fix262-withdrawn-in-trash-readonly",
+  // FIX-309: counts, by org, open thank-you steps and tasks whose gift is gone; ids and counts, READ ONLY transaction, no --apply.
+  "fix309-steps-without-gifts-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
@@ -789,6 +791,7 @@ const EXEMPT = {
   "deploy-turnstile": "FLAKE-1 — before a deploy job deploys, waits for older push-to-main runs' deploy job of the same name (GitHub Actions API, read-only) and compares this commit with the live one (git, and the live site's public build stamp). No BASE, no DB, no app call, no secret; writes only $GITHUB_OUTPUT and the step summary",
   "atlas-consistency": "ATLAS-28 — asks STAGING's walk org the same seven questions (POST /atlas and /ask keep the question, nothing else) and reads figures; refuses any server whose /health env is not staging and any org but org_stagewalk",
   "staging-walk": "STAGE-1 — the CI walk of STAGING: signs in, records one gift and one import (then undoes it) in the walk org; ORDER-3: takes one yearly order through Send to sign and Stripe TEST-mode Checkout on the walk org, then cancels it, deletes its test customer and restores the org's billing columns. Refuses to write anything unless the target's /health says env \"staging\"; prod's says \"production\"",
+  "ship-goes-first": "FIX-263 — deploy-staging asks it, before the overnight hold, whether a pressed Ship is still waiting for its first check, and waits for that (25 minutes from the press at most). Reads ship.yml's runs and jobs through `gh` with the job's GH_TOKEN; writes nothing. No BASE, no DB, no app call",
   "staging-hold": "STAGE-3 — deploy-staging asks it, right before it deploys, whether the overnight walk window holds the deploy (scripts/lib/stagingWindow.js). Reads and writes only this commit's GitHub statuses; writes $GITHUB_OUTPUT and the step summary. No BASE, no DB, no app call, no secret beyond the job's GH_TOKEN",
   "runner-canary": "PIPE-1 — watches the weekly runner canary job from the pinned image. Reads the run's jobs; on a failed canary opens or comments on one GitHub issue (scheduled runs, or by hand when asked). No DB, no app call, no deploy secret",
   "staging-release": "STAGE-3 — after the walk window, marks the latest held merge released and re-runs its ci.yml deploy-staging job. Reads GitHub and staging's public /health (refuses unless it says env staging); writes only commit statuses and the job re-run. No DB, no app call, no deploy secret",

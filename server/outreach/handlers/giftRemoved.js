@@ -1,7 +1,7 @@
-// server/outreach/handlers/giftRemoved.js · FIX-61. A gift Stripe took back (a full refund, a lost dispute) leaves the day's
-// shared thank-you draft as it does on a delete, so no draft names, or thanks for, a gift that is gone, and the day's other
-// gifts keep their thank-you. Before this the draft kept the id, and deleting its first gift answered 500.
+// server/outreach/handlers/giftRemoved.js · FIX-61, FIX-309. A gift Stripe took back (a full refund, a lost dispute) takes its
+// thank-you with it, as a delete does: its step, its tasks, the journeys it started and its place in the day's shared draft,
+// while the day's other gifts keep theirs. Before FIX-61 the draft kept the id, and deleting its first gift answered 500;
+// before FIX-309 the step stayed, and asked somebody to thank for money that had gone back. In the removal's own transaction:
+// if this fails, the gift stays and Stripe is asked to tell it again.
 "use strict";
-const { queryTx, runTx } = require("../../../db");
-require("../../donors/giftRemoved").on("thankYouDrafts", (client, { orgId, giftId }) =>
-  require("../../thanks/thankPair").onGiftDelete({ query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) }, { orgId, giftId, who: null, snap: null }));
+require("../../donors/giftRemoved").on("thankYous", (client, gone) => require("../../donors/giftThanks").takenBack(client, gone));
