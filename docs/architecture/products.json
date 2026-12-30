@@ -332,6 +332,7 @@
       "client/src/lib/surfaces.js",
       "client/src/lib/tabCount.js",
       "client/src/lib/tabRegistry.js",
+      "client/src/lib/tabSelf.js",
       "client/src/lib/useModalGuard.js",
       "client/src/lib/vercelBeacons.jsx",
       "client/src/lib/viewEdited.js",

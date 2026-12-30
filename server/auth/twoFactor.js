@@ -20,6 +20,7 @@
 "use strict";
 const crypto = require("crypto");
 const { query, run } = require("../../db");
+const { inOneStep, afterCommit } = require("../db/query");
 const { isBlockedAddress } = require("../mail/mailBlock");
 
 const LOCK_AFTER = 5;
@@ -144,9 +145,64 @@ async function sessionState(sid, userId) {
 async function revokeSessions(where, args, by) {
   const rows = await query(
     `UPDATE user_sessions SET revoked_at=NOW(), revoked_by=? WHERE revoked_at IS NULL AND ${where} RETURNING id`, [by || null, ...args]);
-  for (const r of rows) alive.delete(r.id);
+  // Forgotten once it is saved, never before.
+  for (const r of rows) await afterCommit("sign-in ended:" + r.id, () => { alive.delete(r.id); });
   return rows.length;
 }
+
+// ── A SIGN-IN IS MOVED OR ENDED HERE, AND NOWHERE ELSE (FIX-286) ───────────
+// Whatever ends all of a person's sign-ins, or makes a new one out of one they have, takes turns by person, as one step.
+// A new door asks one of these. revokeSessions above is for one browser's own sign-in, by its id.
+const MOVED = "system:switch-org";
+const SIGNED_OUT = { error: "session_revoked", message: "This session was signed out. Please sign in again." };
+const inTurn = (userId, fn) => inOneStep(async () => {
+  await query("SELECT pg_advisory_xact_lock(hashtext(?))", ["sign-ins:" + userId]);
+  return fn();
+});
+// Where the sign-in a request came with (req.user) stands NOW, never from the 30 seconds kept above: "on", "moved" (another
+// tab of its browser switched organization with it, and the one it moved to is on) or "ended". The cut-off counts for every
+// sign-in, with auth.js's second to spare. One with no row only opens two-factor's set-up, so it ends once two-factor is on.
+// Asked inside a turn, the row is held until the turn is over.
+async function signInState(from) {
+  const [u] = await query("SELECT sessions_valid_after, mfa_enabled_at FROM users WHERE id=? AND deactivated_at IS NULL", [from.userId]);
+  if (!u || (typeof from.iat === "number" && from.iat < Math.floor(new Date(u.sessions_valid_after).getTime() / 1000) - 1)) return "ended";
+  if (!from.sid) return u.mfa_enabled_at && !from.supportSid ? "ended" : "on";
+  for (let sid = from.sid; ;) {
+    const [s] = await query("SELECT user_id, revoked_at, revoked_by FROM user_sessions WHERE id=? FOR UPDATE", [sid]);
+    if (!s || s.user_id !== from.userId) return "ended";
+    if (!s.revoked_at) return sid === from.sid ? "on" : "moved";
+    if (!String(s.revoked_by).startsWith(MOVED + ":")) return "ended";
+    sid = s.revoked_by.slice(MOVED.length + 1);   // the one it moved to
+  }
+}
+// Whatever a sign-in changes about its person's sign-ins (a password, two-factor, a support session, a further organization) is
+// written in here: only while that sign-in stands. Null when it doesn't, and nothing is written.
+const whileSignedIn = (from, fn) => inTurn(from.userId, async () => ((await signInState(from)) === "on" ? fn() : null));
+// A sign-in made from outside (a password, a one-time key): `user` is the row it was checked against, and it is made only while
+// what ends sign-ins has not touched that row since. Null when it has, and nothing is made.
+const whileUnchanged = (user, fn) => inTurn(user.id, async () => {
+  const [now] = await query("SELECT sessions_valid_after, password_hash, mfa_enabled_at FROM users WHERE id=? AND deactivated_at IS NULL", [user.id]);
+  const at = t => (t ? new Date(t).getTime() : 0);
+  return now && now.password_hash === user.password_hash && at(now.mfa_enabled_at) === at(user.mfa_enabled_at) && at(now.sessions_valid_after) === at(user.sessions_valid_after) ? fn() : null;
+});
+const SIGN_IN_AGAIN = { error: "sign_in_again", message: "Something about this sign-in changed a moment ago. Please sign in again." };
+// The old sign-in ends and the new one is made, as one step. Null when the old one had already ended: nothing is made.
+const moveSession = (from, user, req, signToken) => whileSignedIn(from, async () => {
+  if (from.sid && !(await revokeSessions("id=?", [from.sid], MOVED))) return null;
+  const made = await issueSession(user, req, signToken);
+  if (from.sid) await run("UPDATE user_sessions SET revoked_by=? WHERE id=?", [MOVED + ":" + made.sid, from.sid]);
+  return made;
+});
+// Every sign-in of a person's ends, Steward's support sessions they opened with them; `keep` is the browser that goes on.
+// With `orgId`, only the ones in that organization: they left it, and are still signed in elsewhere. `cutOff` moves the time
+// before which nothing counts, for sign-ins with no row. clock_timestamp, because a turn may have waited.
+const endSessions = (userId, { keep = "", orgId = null, by, cutOff = false } = {}) => inTurn(userId, async () => {
+  if (cutOff) await run("UPDATE users SET sessions_valid_after=clock_timestamp() WHERE id=?", [userId]);
+  if (orgId) return revokeSessions("user_id=? AND org_id=?", [userId, orgId], by);
+  const n = await revokeSessions("user_id=? AND id <> ?", [userId, keep || ""], by);
+  await run("UPDATE support_sessions SET ended_at=NOW() WHERE user_id=? AND ended_at IS NULL", [userId]);
+  return n;
+});
 
 // ── RECOVERY CODES ─────────────────────────────────────────────────────────
 // Ten codes like "k7m2-9qx4". Shown once; only the hash is kept.
@@ -295,7 +351,7 @@ async function rememberDevice(user, req, deviceId) {
 module.exports = {
   LOCK_AFTER, LOCK_MINUTES, TRUST_DAYS, EMAIL_CODE_MINUTES, RECOVERY_COUNT, DEMO_SENTENCE,
   isDemoOrg, orgRequires, needsTwoFactor, needsTwoFactorIn, isSharedLogin, twoFactorRefusal, ipPrefix, describeAgent,
-  createSession, issueSession, sessionState, revokeSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
+  createSession, issueSession, sessionState, revokeSessions, SIGNED_OUT, SIGN_IN_AGAIN, inTurn, signInState, whileSignedIn, whileUnchanged, moveSession, endSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
   rememberDevice, deviceLabel,
   makeRecoveryCodes, useRecoveryCode, recoveryLeft, looksLikeRecovery,
   sendEmailCode, useEmailCode, trustBrowser, isTrusted,

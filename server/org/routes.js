@@ -249,11 +249,13 @@ app.post("/org/users/:id/mfa/reset", requireAuth, requireAdmin, wrap(async (req,
   const [t] = await query(`SELECT * FROM users WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!t) return res.status(404).json({ error: "That person is not on your team." });
   const [me] = await query(`SELECT name, email FROM users WHERE id=?`, [req.user.userId]);
-  await run(`UPDATE users SET mfa_secret_sealed=NULL, mfa_pending_sealed=NULL, mfa_enabled_at=NULL, mfa_last_counter=NULL, mfa_method=NULL,
-                              mfa_must_setup=true, mfa_failed_count=0, mfa_locked_until=NULL, sessions_valid_after=NOW() WHERE id=?`, [t.id]);
-  await run(`DELETE FROM mfa_recovery_codes WHERE user_id=?`, [t.id]);
-  await run(`DELETE FROM mfa_trusted_browsers WHERE user_id=?`, [t.id]);
-  await TF.revokeSessions("user_id=?", [t.id], req.user.userId);
+  await TF.inTurn(t.id, async () => {   // FIX-286: one step
+    await run(`UPDATE users SET mfa_secret_sealed=NULL, mfa_pending_sealed=NULL, mfa_enabled_at=NULL, mfa_last_counter=NULL, mfa_method=NULL,
+                                mfa_must_setup=true, mfa_failed_count=0, mfa_locked_until=NULL WHERE id=?`, [t.id]);
+    await run(`DELETE FROM mfa_recovery_codes WHERE user_id=?`, [t.id]);
+    await run(`DELETE FROM mfa_trusted_browsers WHERE user_id=?`, [t.id]);
+    await TF.endSessions(t.id, { by: req.user.userId, cutOff: true });
+  });
   require("../auth/sessionCache").sessionCache.evict(t.id);
   const when = new Date().toUTCString();
   const mailed = await TF.mailUser(t, resend, "Your Steward two-factor was reset",
@@ -268,9 +270,8 @@ app.post("/org/users/:id/sign-out-everywhere", requireAuth, requireAdmin, wrap(a
   if (TF.isDemoOrg(await orgOf(req.user.orgId))) return res.status(409).json({ error: "demo_org", message: "The shared demo login is used by many people at once, so it cannot sign others out or change its password. In your own account this works as described." });
   const [t] = await query(`SELECT id, name, email FROM users WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!t) return res.status(404).json({ error: "That person is not on your team." });
-  await run(`UPDATE users SET sessions_valid_after=NOW() WHERE id=?`, [t.id]);
+  const n = await TF.endSessions(t.id, { by: req.user.userId, cutOff: true });
   require("../auth/sessionCache").sessionCache.evict(t.id);
-  const n = await TF.revokeSessions("user_id=?", [t.id], req.user.userId);
   req.audit.action("signed a teammate out everywhere"); req.audit.entity("user", t.id, t.email);
   res.json({ ok: true, ended: n, sentence: `${t.name || t.email} is signed out of every browser.` });
 }));
@@ -984,7 +985,7 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   // revocation clock requireAuth checks; worst-case lag is the session-cache
   // TTL, same as a password reset).
   await run("UPDATE users SET deactivated_at=NOW(), sessions_valid_after=NOW() WHERE id=? AND org_id=?", [target.id, orgId]);
-  await require("../auth/twoFactor").revokeSessions("user_id=?", [target.id], req.user.userId).catch(() => {});   // SEC-1
+  await require("../auth/twoFactor").endSessions(target.id, { by: req.user.userId }).catch(e => console.error("[sign-ins] ending a removed person's failed; their account is off all the same:", e.message));   // SEC-1
   const mailboxLine = await require("../core/mailboxDoors").closeRemoved({ query }, { userId: target.id, orgId });   // FIX-186
   req.audit.action("removed from the team"); req.audit.after({ removed: true });
   if (mailboxLine) req.audit.summary(mailboxLine);
