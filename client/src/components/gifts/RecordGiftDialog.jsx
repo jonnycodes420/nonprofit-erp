@@ -28,7 +28,7 @@ import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
 import { T, Modal, fmtFull } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { orgTodayCivil } from "../../lib/orgToday";
-import { personNamed } from "../../lib/people";
+import { peopleNamed } from "../../lib/people";
 import { lastGift, rememberGift } from "../../lib/stickyGift";
 import FromPerson from "./FromPerson";   // FLOWS-7: the Donors list's person search, on the page
 import EventField from "./EventField";
@@ -67,6 +67,7 @@ function startForm(eventId, carry) {
 export default function RecordGiftDialog({ person = null, eventId = "", pledgeId = null, title = "Record a gift", fixedPerson = false, onClose, onSaved, testid = "record-gift", carry = false }) {
   const [who, setWho] = useState(person ? person.name : "");
   const [picked, setPicked] = useState(person);   // FLOWS-7: the person chosen from the matches
+  const marked = useRef(null);   // FIX-192: somebody marked in the matches and not chosen
   const [{ f, same }, setForm] = useState(() => startForm(eventId, carry));
   // FIX-92: what the last Save said goes as soon as the form is changed (the amount fixed, the person picked).
   const setF = patch => { setErr(""); setForm(s => ({ f: { ...s.f, ...patch }, same: Object.fromEntries(Object.entries(s.same).filter(([k]) => !(k in patch))) })); };
@@ -127,7 +128,12 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
     if (np && !personName(np)) { setErr("Type the new person's first or last name."); return; }
     let p = null;
     if (!np) {
-      p = picked && who === picked.name ? picked : await personNamed(who.trim()).catch(() => null);
+      // FIX-192: never a guess. The marked person when that is the name typed, or the only person of that name; else she chooses.
+      const m = marked.current, name = who.trim(), chosen = picked && who === picked.name;
+      if (!chosen && m && m.name.trim().toLowerCase() !== name.toLowerCase()) { setErr(`${m.name} is marked, not chosen. Choose who this gift is from in the list${newPersonOk ? ", or add a new person" : ""}.`); return; }
+      const named = chosen ? [picked] : m ? [m] : await peopleNamed(name, 2).catch(() => []);
+      if (named.length > 1) { setErr(`There is more than one ${named[0].name} on file. Choose which one in the list under From.`); return; }
+      p = named[0] || null;
       if (!p) { setErr(`${who.trim() || "That name"} is not on file. Choose someone from your records${newPersonOk ? ", or add them as a new person" : ""}.`); return; }
     }
     setBusy(true);
@@ -163,7 +169,7 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
         {np ? <NewPersonFields value={np} onChange={v => { setNp(v); setDup(null); setErr(""); }} testid={testid + "-np"} onCancel={() => { setNp(null); setDup(null); }} />
           : <div><span style={lbl}>From</span>
             {fixedPerson ? <div data-testid={testid + "-who"} style={{ fontSize: 14, color: T.ink, fontWeight: 700 }}>{who}</div>
-              : <FromPerson value={who} chosen={picked} onType={t => { setWho(t); setErr(""); }} onChoose={x => { setPicked(x); setWho(x.name); setErr(""); cursorTo(part("amount")); }} boxRef={fromBox}
+              : <FromPerson value={who} chosen={picked} onType={t => { setWho(t); setPicked(null); setErr(""); }} onMark={x => { marked.current = x; }} onChoose={x => { setPicked(x); setWho(x.name); setErr(""); cursorTo(part("amount")); }} boxRef={fromBox}
                   onNew={t => { setNp(splitName(t)); setErr(""); cursorTo(part("np-first")); }} newPersonOk={newPersonOk} inputStyle={inp} testid={testid} />}
           </div>}
         {dup && (

@@ -7,6 +7,7 @@ require("../imports/bigJobs");   // FIX-71: the jobs running now (server/core/bi
 require("../donors/trashTwin");   // FIX-93: a new online person whose email is on somebody in the Trash
 require("../atlas/homeFacts");   // FIX-71: how many answers she pinned (server/core/homeFacts.js)
 require("../atlas/personRows");   // FIX-96: whether Atlas has a line about this person (server/core/personHas.js)
+require("../atlas/startedFromTemplate");   // FIX-279: which of its drafts began as a template (server/core/startedFromTemplate.js)
 require("../events/signals");
 require("../volunteers/signals");
 require("../grants/signals");
@@ -21,6 +22,7 @@ require("../receipts/featureState");   // ATLAS-28: what each feature is doing n
 require("../mail/featureState");
 require("../mail/mailboxAccess");   // FIX-186: closing a mailbox whose owner has left (server/core/mailboxDoors.js)
 require("../imports/depositSlips");   // FIX-86: the bank slips still standing (server/core/deposits.js)
+require("../give/finishLink").wire({ ...require("../events/startedOn"), giveKind: require("../volunteers/volunteerPage").GIVE_KIND_SQL });   // FIX-289: where "finish your gift" goes
 require("../give/planFailure");   // FIX-86: a failed card's plan, and its task (server/core/cardFailed.js)
 require("../give/planMove");   // FIX-93: a plan's own rows, when it moves to a live person (server/core/onlinePerson.js)
 require("../give/planBackRows");   // FIX-161: a lost plan's row, put back (server/core/planBack.js)
@@ -39,6 +41,7 @@ require("../thanks/welcomeClose");
 require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of the moves and the unsubscribes (server/core/importPeople.js)
 require("../outreach/askedToStop");
 require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)
+require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
 require("../volunteers/stillOne");
 require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)
 require("../majorGifts/draftedSteps");   // FIX-167: the sequence steps that became a draft (server/core/enrolledPerson.js)
