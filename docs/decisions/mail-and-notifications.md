@@ -305,7 +305,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **One mail policy: `mailPolicy.js`, asked by `orgMaySendEmail` and the client proxy (MAIL-1).** Every send
   is staff, donor, account, billing, Jonathan or onboarding by its `_stewardKind`; an unknown kind on an
   org's send is donor mail. Onboarding never sends. Staff and donor mail wait for `orgs.onboarded_at` (first
-  real donor-file import, or a super-admin's mark) and the org switch. Account and Jonathan mail always go;
+  real donor-file import, or a super-admin's mark) and the org switch. Account and Jonathan mail always go,
+  except that a demonstration organization sends nothing outside itself (`server/core/demoMail.js`, a closed list: a new account kind
+  starts refused there, and the screen that asked says nothing was sent) (FIX-252);
   billing goes before onboarding unless `MAIL_BILLING_BEFORE_ONBOARDING=0`. Tag every new org send with
   `_stewardOrgId` and a kind, or route it through `donorSendOpts`, `notifyUserOnce` or `sendDigestEmail`.
 - **Three mail switches per org, in super-admin (FIX-48).** `POST /admin/orgs/:id/mail-switches` sets Staff
@@ -554,6 +556,9 @@ scope, the `POST /gmail/send` route and the "Send Email" button that called it a
 plain-text table into `mailbox_connections`, sealed. Why, and the rules that replaced it: `docs/history/INT-4.md`. The
 privacy policy says so in section 6 (FIX-177), so bringing sending back changes that page and Google's review. Write
 "does not send", never "can't": an account connected before that day may still hold the old permission at Google.
+
+INT-4 let a synced email finish an open "Send thank-you note". FIX-285 changed that, because the email may be about anything, or be theirs: it still gives up the
+place on the Thread, but while the gift waits for thanks its thank-you goes on as the gift's own task (`server/thanks/contactStep.js`).
 
 ### Tables
 - `mailbox_connections` — one row per person and provider (Google, Microsoft), tokens in `credentials_sealed`. The old `gmail_connections` table keeps its rows with the token columns emptied (`server/db/ddl/part1.js`)

@@ -468,6 +468,7 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     await fetch(BASE + "/auth/forgot-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: demoAdmin }) });
     await settle();
     ok("§9c …but its login still gets a password reset", sentTo(demoAdmin) === 1, { n: sentTo(demoAdmin) });
+    await require("./lib/demoOrgMail").demoOrgMail({ ok, api, q, BASE, uniq, settle, state, sentTo, dmTok, dmOrg });
   }
 
   // ── §10 FIX-48 · A REFUSED PLEDGE REMINDER IS FAILED ONCE, NEVER RETRIED ──

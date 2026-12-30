@@ -16,6 +16,7 @@
 "use strict";
 const express = require("express");
 const S = require("../server/onboard/setup");
+const { demoHolds } = require("../server/core/demoMail");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };
@@ -35,9 +36,18 @@ async function whoOf(req) {
 }
 const callOf = async req => { const w = await whoOf(req); return { auth: req.headers.authorization, userId: w.id, userName: w.name }; };
 
+// FIX-252: what became of an invitation she pressed Send on. Emailed when Send emailed it, or Resend did since.
+async function inviteSentence(orgId, i) {
+  const emailed = !!i.sent_at || (await query(`SELECT 1 FROM invite_sends WHERE org_id=? AND invite_id=? LIMIT 1`, [orgId, i.invite_id])).length > 0;
+  const [org] = emailed ? [] : await query(`SELECT org_kind FROM orgs WHERE id=?`, [orgId]);
+  return (await import("../shared/inviteWords.js")).setupInviteSentence({ name: i.name, email: i.email, emailed,
+    demo: demoHolds(org, "team_invite", i.email) });
+}
+
 async function runOut(orgId, r) {
   if (!r) return null;
-  const invites = await query(`SELECT id, name, title, email, role, status, sent_at FROM setup_invites WHERE org_id=? AND run_id=? ORDER BY created_at`, [orgId, r.id]);
+  const invites = await query(`SELECT id, name, title, email, role, status, sent_at, invite_id FROM setup_invites WHERE org_id=? AND run_id=? ORDER BY created_at`, [orgId, r.id]);
+  for (const i of invites) { if (i.status === "sent") i.sentence = await inviteSentence(orgId, i); delete i.invite_id; }
   const steps = S.STEP_KEYS.map(k => ({ key: k, ...(r.steps[k] || { status: "waiting" }) }));
   return { id: r.id, status: r.status, siteUrl: r.site_url, tools: r.tools || [], plan: r.plan, answers: r.answers || {},
     steps, readout: r.readout, error: r.error, stalled: S.isOrphaned(r), startedAt: r.started_at, completedAt: r.completed_at, undoneAt: r.undone_at,
@@ -205,9 +215,11 @@ app.post("/setup/invites/:id/send", requireAuth, requireAdmin, checkWriteAccess,
     return res.status(r.status).json(r.body || { error: "invite_failed" });
   }
   const who = await whoOf(req);
-  await run(`UPDATE setup_invites SET status='sent', invite_id=?, sent_at=NOW(), sent_by=?, sent_by_name=? WHERE id=? AND org_id=?`,
-    [(r.body && r.body.id) || null, who.id, who.name, i.id, orgId]);
-  res.json({ ok: true, emailSent: !!(r.body && r.body.emailSent) });
+  // FIX-252: a sent time only when the email went.
+  const emailSent = !!(r.body && r.body.emailSent), inviteId = (r.body && r.body.id) || null;
+  await run(`UPDATE setup_invites SET status='sent', invite_id=?, sent_at=CASE WHEN ?::boolean THEN NOW() END, sent_by=?, sent_by_name=? WHERE id=? AND org_id=?`,
+    [inviteId, emailSent, who.id, who.name, i.id, orgId]);
+  res.json({ ok: true, emailSent, sentence: await inviteSentence(orgId, { ...i, sent_at: emailSent, invite_id: inviteId }) });
 }));
 
 // ── SUPER-ADMIN ────────────────────────────────────────────────────────────
