@@ -44,6 +44,7 @@ require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and th
 require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
 require("../volunteers/stillOne");
 require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)
+require("../majorGifts/fundAsks");   // FIX-264: who has an open ask for two funds (server/core/fundClash.js)
 require("../majorGifts/draftedSteps");   // FIX-167: the sequence steps that became a draft (server/core/enrolledPerson.js)
 require("../volunteers/since");   // FIX-128: when somebody first signed up to volunteer (server/core/volunteerSince.js)
 require("../majorGifts/stageMoves");   // FIX-109: the moves, for the list of stage changes another tool reads (server/core/stageChanges.js)

@@ -5,6 +5,7 @@
 // a second apply changes nothing. Every name it writes is made up.
 "use strict";
 const { fundKey, liveFunds, mergeInTx } = require("../../../server/finance/fundMerge");
+const { blocked } = require("../../../server/finance/fundMergeSplits");
 const { addMonths, nthDate } = require("../../../server/donors/offlinePlans");
 
 // A walk's own records: a name that starts with the word QA ("QA", "QA Nov5",
@@ -122,8 +123,10 @@ async function funds(c, J, ctx) {
     const q = async (s, a) => (await c.query(pg(s), a)).rows;
     const [K] = await liveFunds(q, ctx.orgId, [keeper.id]);
     const M = await liveFunds(q, ctx.orgId, merging.map(f => f.id));
-    const id = J.rid("fm_");
-    const { moved } = await mergeInTx(c, { orgId: ctx.orgId, keeper: K, merged: M, keeperId: K.id, mergeIds: M.map(f => f.id) }, ctx.actor, id, tx(c));
+    const id = J.rid("fm_"), L = { orgId: ctx.orgId, keeper: K, merged: M, keeperId: K.id, mergeIds: M.map(f => f.id) };
+    const why = await blocked(q, L, { seesAsks: true, budgetYear: async y => `FY ${y}` });   // FIX-264
+    if (why) { out.push(`${g.map(f => f.name).join(" / ")}: ${why} Left for a person.`); continue; }
+    const { moved } = await mergeInTx(c, L, ctx.actor, id, tx(c));
     J.note({ op: "fund_merge", mergeId: id, label: `${M.map(f => f.name).join(", ")} into ${K.name}` });
     const n = Object.entries(moved).filter(([k]) => k !== "orgs").reduce((s, [, v]) => s + v, 0);
     out.push(`${M.map(f => `"${f.name}"`).join(" and ")} merged into "${K.name}" (${n} rows moved)`);

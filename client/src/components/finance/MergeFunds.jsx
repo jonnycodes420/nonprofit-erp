@@ -23,11 +23,12 @@ export default function MergeFunds({ funds, onChanged, isReadOnly }) {
   useEffect(() => { apiFetch("/finance/funds/near-duplicates").then(r => setNear(r.groups || [])).catch(() => setNear([])); }, [funds, liveRev]);
   if (isReadOnly || live.length < 2) return null;
   const body = () => JSON.stringify({ keeperId: keeper, mergeIds: merge });
-  const look = (k = keeper, m = merge) => { setErr(""); setDone(null); apiFetch("/finance/funds/merge/preview", { method: "POST", body: JSON.stringify({ keeperId: k, mergeIds: m }) }).then(setPreview).catch(e => setErr(errorMessage(e))); };
+  const look = (k = keeper, m = merge) => { setErr(""); setDone(null); setPreview(null); apiFetch("/finance/funds/merge/preview", { method: "POST", body: JSON.stringify({ keeperId: k, mergeIds: m }) }).then(setPreview).catch(e => setErr(errorMessage(e))); };
   // NUMBERS-11 item 3: a look-alike pair is offered once, as a merge she previews and confirms; nothing merges by itself.
   const offer = g => { setKeeper(g.keeperId); setMerge(g.mergeIds); look(g.keeperId, g.mergeIds); };
   const go = () => apiFetch("/finance/funds/merge", { method: "POST", body: body() })
-    .then(r => { setDone(r); setPreview(null); setMerge([]); onChanged && onChanged(); }).catch(e => setErr(errorMessage(e)));
+    .then(r => { setDone(r); setPreview(null); setMerge([]); onChanged && onChanged(); })
+    .catch(e => { if (e && e.status === 409) setPreview(null); setErr(errorMessage(e)); });   // FIX-264: refused with why, so what she looked at no longer holds
   const undo = () => apiFetch(`/finance/funds/merge/${done.mergeId}/undo`, { method: "POST", body: "{}" })
     .then(r => { setDone({ ...done, undone: r.sentence }); onChanged && onChanged(); }).catch(e => setErr(errorMessage(e)));
   return (
@@ -61,7 +62,7 @@ export default function MergeFunds({ funds, onChanged, isReadOnly }) {
         <span data-testid="merge-done">{done.undone || done.sentence}</span>
         {!done.undone && <button type="button" style={{ ...btn(false), marginLeft: 8 }} onClick={undo} data-testid="merge-undo">Undo</button>}
       </div>}
-      {err && <div style={{ marginTop: 8, fontSize: 12.5, color: T.ink }}>{err}</div>}
+      {err && <div style={{ marginTop: 8, fontSize: 12.5, color: T.ink }} data-testid="merge-error">{err}</div>}
     </Card>
   );
 }
