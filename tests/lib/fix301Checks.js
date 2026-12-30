@@ -131,6 +131,53 @@ async function check({ tok, ORG, run, today, api, q, ok, person, give, pdfText, 
   await add(spon, -3, { ...STOCK, eventId: ev }); await waitFor(spon); await q(`DELETE FROM thank_you_drafts WHERE donor_id=$1`, [spon]);
   const st = await api("POST", `/events/${ev}/sponsor-thanks`, tok, {}), sb = await stored(spon);
   ok("§7 an event's sponsor who paid in stock: the shares, no figure", st.body.drafted === 1 && /your gift of 40 shares of ACME on /.test(sb) && !/\$/.test(sb), { st: st.body, sb });
+  // THE WORDS TO SAY, THE WEEK'S NOTES, AND THE TOTALS (money review, round 1). Red on 43bbce8d: "your gift of $5,000 on ...",
+  // "Your gift of $5,000 for", "$5,000 in all", "you have now given $5,000", "finishing your pledge of $6,000".
+  const year = String(today).slice(0, 4), D = require("../../server/insights/insightsData"), pia = await who("Pia Quillfeather");
+  await add(pia, -3, { amount: 20 }); await add(pia, -3, STOCK);
+  const una = await who("Una Rushbrook");
+  for (const [n, b] of [[-500, { amount: 200 }], [-450, { amount: 200 }], [-300, { amount: 300 }], [-60, STOCK]]) await q(`UPDATE gifts SET thanked_at=NOW() WHERE id=$1`, [await add(una, n, b)]);
+  const cards = (await D.computeFor(ORG, today)).cards, sayOf = (kind, id) => (((cards.find(c => c.kind === kind) || { items: [] }).items.find(i => i.ids.includes(id)) || {}).how || {}).say || "";
+  ok("§7 Insights' thank-you, said to the donor: the shares alone, and $20 beside them", /thank you for your gift of 40 shares of ACME on /.test(sayOf("thank", ben)) && !/\$/.test(sayOf("thank", ben))
+    && /your gifts of (?:\$20 and 40 shares of ACME|40 shares of ACME and \$20) on /.test(sayOf("thank", pia)) && !/5,0/.test(sayOf("thank", pia)), [sayOf("thank", ben), sayOf("thank", pia)]);
+  ok("§7 Insights' thank-you for goods nobody described, and for money as before", /thank you for your gift on /.test(sayOf("thank", dot)) && !/\$|property/.test(sayOf("thank", dot)) && /your gift of \$150 on /.test(sayOf("thank", gil)), [sayOf("thank", dot), sayOf("thank", gil)]);
+  ok("§7 a donor who gives more now, whose newest gift is stock: the shares", /^[^.]*thank you\. Your gift of 40 shares of ACME /.test(sayOf("upgraded", una)) && !/\$/.test(sayOf("upgraded", una)), sayOf("upgraded", una));
+  const { owedFor } = require("../../shared/numbers/mayAsk"), { query } = require("../../db"), owed = await owedFor(query, ORG, [ben]);
+  const now = require("../../server/insights/thankFirst").thankWords({ gifts: owed.get(ben).gifts, greet: "Hi Ben" });
+  ok("§7 Home's own thank-you, made from the gifts that wait now: the shares; what staff read keeps the amount", /your gift of 40 shares of ACME on /.test(now.say) && !/\$/.test(now.say) && /\$5,000/.test(now.what), now);
+
+  for (const [id, title] of [[ben, "Send thank-you note"], [una, "Write a card"], [gil, "Send thank-you note"]]) await api("POST", "/tasks", tok, { title, due: today, donorId: id });
+  const notes = ((await api("GET", "/notes/this-week", tok)).body.people || []), line = id => (notes.find(p => p.id === id) || {}).firstLine || "";
+  ok("§7 this week's notes: both first lines name the shares, and money reads as before", /thank you for your gift of 40 shares of ACME on /.test(line(ben)) && /your gift of 40 shares of ACME on .* is still making a difference here/.test(line(una))
+    && !/\$/.test(line(ben) + line(una)) && /thank you for your gift of \$150 on /.test(line(gil)), [ben, una, gil].map(line));
+
+  const totals = async (kind, id) => { const b = (await api("POST", `/templates/${kind}/preview`, tok, { donorId: id, subject: "T", body: "{{lifetime_total}} | {{year_total}}" })).body; return b.body; };
+  await q(`UPDATE gifts SET date=$2 WHERE donor_id = ANY($1)`, [[pia, ben, gil, hal, fay], `${year}-01-01`]);   // all in this year, whatever today is
+  is("totals for $20 and stock", await totals("thanks_renewal", pia), "$20 in money and 1 gift of property | $20 in money and 1 gift of property");
+  is("totals for stock alone", await totals("year_end", ben), "1 gift of property | 1 gift of property");
+  is("totals for money alone, as before", await totals("lapsed", gil), "$850 | $850");
+  is("totals after part of the stock went back", await totals("lapsed", hal), "1 gift of property | 1 gift of property");
+  is("totals after all of the stock went back: the money's", await totals("lapsed", fay), "$25 | $25");
+  // A total from the old system that may count the shares: which part was money can't be told, so no letter says one.
+  await q(`UPDATE donors SET imported_total=9000, imported_through=$2, imported_import_id='imp_f301' WHERE id=$1`, [pia, today]);
+  const old9 = (await api("POST", "/templates/lapsed/preview", tok, { donorId: pia, subject: "T", body: "{{lifetime_total}}" })).body;
+  ok("§7 a total from before Steward that may count the shares is not said", (old9.missing || []).includes("lifetime_total") && !/\d/.test(old9.body), old9);
+  const T = (await api("GET", "/templates", tok)).body.templates.filter(t => ["year_end", "lapsed"].includes(t.kind));
+  for (const t of T) await api("PUT", `/templates/${t.kind}`, tok, { subject: t.subject, body: t.body });
+  const no = await api("POST", "/templates/lapsed/letter.pdf", tok, { donorId: pia });
+  ok("§7 …and the letter's refusal says why", no.status === 409 && /may count a gift of property/.test((no.body || {}).sentence || ""), { s: no.status, b: no.body });
+  await q(`UPDATE orgs SET receipt_address='12 Quay Street, Bath, ME 04530' WHERE id=$1`, [ORG]);
+  const made = await api("POST", "/templates/year_end/draft", tok, { donorId: ben }), ml = (await api("GET", "/milestone-drafts", tok)).body, mail = ((Array.isArray(ml) ? ml : ml.drafts || []).find(x => x.id === made.body.draftId) || {}).body || "";
+  ok("§7 the year-end email waiting for her: 1 gift of property in all, and no figure", made.status === 201 && /is attached: 1 gift of property in all\./.test(mail) && !/\$/.test(mail), { made, mail });
+
+  // A waiting draft from an older version, for a pledge finished in stock, and for one finished in money after stock.
+  for (const name of ["Lou Mapleton", "Moe Nettlefold"]) {
+    const [t] = await q(`SELECT t.id, t.gift_id FROM thank_you_drafts t JOIN donors d ON d.id=t.donor_id WHERE d.org_id=$1 AND d.name=$2 AND t.body LIKE '%finishing%'`, [ORG, name]);
+    await q(`UPDATE thank_you_drafts SET body=$2 WHERE id=$1`, [t.id, `Dear friend,\n\nThank you for finishing your pledge of $6,000 on ${on(-3)}. It is a real help, and we are grateful you thought of us.`]);
+    const shown = ((await drafts()).find(x => x.id === t.id) || {}).body || "", waiting = ((await api("GET", "/agent/waiting", tok)).body.items || []).filter(i => i.kind === "thank_you").map(i => i.body).find(b => /finishing/.test(b || "") && (b.includes("ACME") === (name === "Lou Mapleton"))) || "";
+    const want = `finishing your pledge with your gift of ${name === "Lou Mapleton" ? "40 shares of ACME" : "$1,000"} on ${on(-3)}`;
+    ok(`§7 an older draft for a finished pledge paid partly in stock (${name}): its last payment, in both lists`, shown.includes(want) && waiting.includes(want) && !/6,000/.test(shown + waiting), { shown, waiting });
+  }
 }
 const CONTROL = on => `Dear Gil,\n\nThank you for your gifts of $850.00.\n\nThis letter covers your 3 gifts:\n${on(-4)}: your gift of $200.00, all of it deductible: $200.00.\n${on(-3)}: your gift of $500.00, which came straight from an IRA, so we haven't counted it as tax-deductible.\n${on(-2)}: your gift of $150.00. You received goods or services valued at $40.00; the deductible amount is $110.00.\nIn all you gave $850.00, and the deductible amount of these 3 gifts is $310.00.`;
 module.exports = { check };

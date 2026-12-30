@@ -297,6 +297,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/donorLabel.js": "whether a person is labelled a donor",
   "shared/numbers/donorTotals.js": "one person's figures on the portal, their account page and a merge field; writes the stored totals",
   "shared/numbers/donorType.js": "who has given, and so is a donor and not a contact",
+  "shared/numbers/totalsSaid.js": "a total as a donor reads it: the money, and how many gifts of property, never their value (FIX-301)",
   "shared/numbers/draftFigures.js": "the figures a draft to a donor states",
   "shared/numbers/draftRender.js": "a stored draft's figures, read again when shown",
   "shared/numbers/unfilled.js": "which words in a letter or an email are a field nobody filled, like {first name} (FIX-277)",

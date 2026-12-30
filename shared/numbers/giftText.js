@@ -9,7 +9,7 @@
 // "your gifts of $A and $B", "making it $X") from the gift rows as they are now.
 //
 // Pure. `g` is { cents: [each gift's cents, in order], date: "YYYY-MM-DD" | null, fund: name | null,
-// given: [what each gift of property is called, or null for money] (FIX-301), general: true when the gift went to the org's general fund, known: [its campaign's and event's names] (FIX-236) }.
+// given: [what each gift of property is called, or null for money] (FIX-301), pledgeProperty: true when a payment on its pledge was property, general: true when the gift went to the org's general fund, known: [its campaign's and event's names] (FIX-236) }.
 "use strict";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -40,6 +40,7 @@ const clauseOf = list => new RegExp(`(\\bgifts? of )(${list})((?:${DAY})?)((?: t
 const CLAUSE = clauseOf(LIST), CLAUSE_ANY = clauseOf(ITEMS);
 const FIRST_ANY = new RegExp(`\\byour first gift, (${ITEM})(?=${DAY}| to |, which|\\.)`, "g"), SHARES = /^(?:\d|shares )/;
 const MADE_IT = new RegExp(`\\b(gift)((?: to |, which will go)[^\\n]{1,300}?)?, and for making it ${AMT}`, "g");   // an old draft's words
+const PLEDGE_OF = /\b(finishing your pledge )of (?=\$)/g;
 const MAKING = new RegExp(`(\\bmaking it )(${AMT})`, "g");
 
 // FIX-70: "gifts of $25 and $0" restated to the one gift left reads "gift of $25", and back; the sentence after it agrees.
@@ -99,6 +100,7 @@ function restateFund(text, g) {
 
 function restateGift(text, g) {
   if (text == null || !g || !Array.isArray(g.cents) || !g.cents.length) return text;
+  if (g.pledgeProperty) text = String(text).replace(PLEDGE_OF, "$1with your gift of ");   // the pledge's figure would say what its property counted for
   text = restateFund(text, g);
   const own = Array.isArray(g.given) ? g.given : [], amount = listWords(g.cents.map((c, i) => own[i] || usd(c)));
   // FIX-301: goods nobody has described are "your gift", with nothing after it; "your first gift, $5,000" of stock names it too

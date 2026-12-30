@@ -174,7 +174,7 @@ async function holdsFor(query, orgId, donorIds, today = null, apart = null) {
   return heldFor(query, orgId, ids, day, since, apart);
 }
 
-// donorId -> { hold, since, gifts: [{ id, donorId, giver, greet, cents, date }] }: the same people, with the gifts that wait
+// donorId -> { hold, since, gifts: [{ id, donorId, giver, greet, cents, given, date }] }: the same people, with the gifts that wait
 // (the household's, newest first) for the words of the thank-you.
 async function owedFor(query, orgId, donorIds, today = null, apart = null) {
   const held = await holdsFor(query, orgId, donorIds, today, apart);
@@ -182,16 +182,16 @@ async function owedFor(query, orgId, donorIds, today = null, apart = null) {
   const out = new Map([...held].map(([id, hold]) => [id, { hold, since, gifts: [] }]));   // gifts: only for "thank"
   const ids = [...held].filter(([, h]) => h === "thank").map(([id]) => id);
   if (!ids.length) return out;
-  const { AMOUNT } = require("./thankBacklog");
+  const { AMOUNT } = require("./thankBacklog"), PW = require("../../server/core/propertyWords");   // FIX-301: `given`, what stock or goods are called
   const G = await import("../greeting.js");
   const rows = await query(
-    `SELECT a.id AS asked_id, g.id, g.donor_id, d.name, d.kind, d.salutation, d.contact_name, d.spouse_name, d.email, LEFT(g.date::text, 10) AS date, ROUND(${AMOUNT("g")} * 100)::float8 AS cents
+    `SELECT a.id AS asked_id, g.id, g.donor_id, d.name, d.kind, d.salutation, d.contact_name, d.spouse_name, d.email, LEFT(g.date::text, 10) AS date, ROUND(${AMOUNT("g")} * 100)::float8 AS cents, ${PW.PROPERTY("g")} AS property
        FROM donors a
        JOIN donors d ON d.org_id = a.org_id AND d.deceased IS NOT TRUE AND (d.id = a.id OR (NULLIF(a.household_id, '') IS NOT NULL AND d.household_id = a.household_id))
        JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
       WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND d.erased_at IS NULL AND ${OWED("g", "d")}
       ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, since, orgId]);
-  for (const r of rows) if (r.donor_id === r.asked_id || !(apart && apart.has(r.asked_id))) out.get(r.asked_id).gifts.push({ id: r.id, donorId: r.donor_id, giver: r.name, cents: r.cents, date: r.date,
+  for (const r of rows) if (r.donor_id === r.asked_id || !(apart && apart.has(r.asked_id))) out.get(r.asked_id).gifts.push({ id: r.id, donorId: r.donor_id, giver: r.name, cents: r.cents, given: PW.named(r.property), date: r.date,
     greet: G.greetingLine({ name: r.name, kind: r.kind, salutation: r.salutation, contactName: r.contact_name, spouseName: r.spouse_name }, { word: "Hi", punct: "" }) });
   for (const [id, o] of out) if (o.hold === "thank" && !o.gifts.length) out.delete(id);
   return out;

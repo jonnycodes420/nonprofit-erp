@@ -10,18 +10,18 @@ const { restateFund, restateGift } = require("../../shared/numbers/giftText");
 const PW = require("../core/propertyWords");
 
 // SQL columns for the gift `g`.
-const COLUMNS = (g = "g") => `${GIFT_FUND_NAME(g)} AS fund_public, ${GIFT_SPLIT(g)} AS fund_split,
+const COLUMNS = (g = "g") => `${GIFT_FUND_NAME(g)} AS fund_public, ${GIFT_SPLIT(g)} AS fund_split, ${PW.PAID_IN_IT(g)} AS pledge_property,
             ARRAY(SELECT n FROM (SELECT ${g}.campaign AS n UNION SELECT ${require("../core/campaignName").nameSql(g)} UNION SELECT ${require("../core/eventName").nameSql(g)}) k WHERE n <> '') AS known_names`;
 
 // `oneFund`: every gift the draft thanks for went to the one fund. `generalId`: the organization's general fund. `names`: everyFundName.
 const said = (r, oneFund, generalId, names) => ({
   fund: oneFund ? r.fund_public || null : null,
   general: oneFund && !r.fund_split && !r.fund_public && !!generalId && r.fund_id === generalId,
-  known: r.known_names || [], names,
+  known: r.known_names || [], names, pledgeProperty: r.pledge_property === true,
 });
 
 // FIX-301: when one of a draft's gifts is property, what the words need to name it and state no value, as the thank-you list does.
-const ofProperty = gifts => (!gifts.some(a => a.property) ? {} : { cents: gifts.map(a => a.cents), given: gifts.map(a => PW.named(a.property)),
+const ofProperty = (gifts, pledge) => (!gifts.length || !(pledge || gifts.some(a => a.property)) ? {} : { cents: gifts.map(a => a.cents), given: gifts.map(a => PW.named(a.property)),
   date: gifts.every(a => a.date === gifts[0].date) ? gifts[0].date : null });
 
 // The drafts' bodies ([{ id, body }]) as a donor may read them: Map id → body.
@@ -38,7 +38,7 @@ async function bodiesForDonors(query, orgId, drafts) {
          FROM thank_you_drafts t ${TB.OF_DRAFT("t", "g", "d")}
         WHERE t.org_id = ? AND t.id = ANY(?::text[])`, [orgId, drafts.map(d => d.id)]),
   ]);
-  const by = new Map(rows.map(r => [r.id, { ...said(r, r.one_fund, generalId, names), ...ofProperty(r.gifts || []) }]));
+  const by = new Map(rows.map(r => [r.id, { ...said(r, r.one_fund, generalId, names), ...ofProperty(r.gifts || [], r.pledge_property) }]));
   return new Map(drafts.map(d => { const g = by.get(d.id) || { known: [], names }; return [d.id, g.given ? restateGift(d.body, g) : restateFund(d.body, g)]; }));
 }
 

@@ -11,7 +11,7 @@
 // ladderMap read the stored answer and never compute.
 "use strict";
 const { query } = require("../../db");
-const insights = require("./insights");
+const insights = require("./insights"), PW = require("../core/propertyWords");
 
 // `only`: some people's rows and no household (FIX-232: somebody read on their own).
 async function rowsFor(orgId, only = null) {
@@ -34,7 +34,7 @@ async function rowsFor(orgId, only = null) {
     // FIX-81 item 3: a gift is worth what is left of it after a refund (shared/numbers/refunds.js), in every ask and sum here
     query(`SELECT g.id, g.donor_id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date::text AS date, g.memo, g.notes, g.campaign, g.payment_method, g.gift_type, g.type,
                   ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- FIX-85: "thanked" is said only where it is on record
-                  g.tribute_type, g.tribute_name, g.import_id, g.pledge_id, e.name AS event_name, g.giving_source_id, g.stripe_payment_id, g.amount_asked_at, g.amount_confirmed_at,
+                  g.tribute_type, g.tribute_name, g.import_id, g.pledge_id, e.name AS event_name, g.giving_source_id, g.stripe_payment_id, g.amount_asked_at, g.amount_confirmed_at, ${PW.PROPERTY("g")} AS property,
                   -- PLEDGES-2: the fund the gift is booked to (fundSplit's rule: restricted is a designation)
                   NULLIF(g.fund_id, '') AS fund_id, rf.name AS restricted_fund,
                   -- FLOWS-3: the gift's own fund, restricted or not, for the words that name it
@@ -71,7 +71,7 @@ async function rowsFor(orgId, only = null) {
     // NUMBERS-4: the ladder's major line is the org's Giving levels cut (shared/numbers/tags.js).
     org: { name: org[0] && org[0].name, cuts: require("../../shared/numbers/tags").cutsOf(org[0]), fiscalStartMonth: org[0] ? require("../../shared/numbers/orgTime").orgFiscalStartMonth(org[0]) : 7 },
     people: only ? people.map(p => ({ ...p, household_id: null })) : people, households: only ? [] : households, talked,
-    gifts: gifts.map(g => (waitingCents.has(g.id) ? { ...g, waiting: true, waiting_cents: waitingCents.get(g.id), waiting_since: thanksSince } : g)),
+    gifts: gifts.map(({ property, ...g }) => (property ? { ...g, given: PW.named(property) } : g)).map(g => (waitingCents.has(g.id) ? { ...g, waiting: true, waiting_cents: waitingCents.get(g.id), waiting_since: thanksSince } : g)),
     pledges: pledges.map(p => ({ ...p, installments: inst.get(p.id) || [] })),
     // PLEDGES-2: a fund is named from the fund a gift is booked to, never from its memo
     // (W-1107-Finance-20X: the move credited a fund the money was not in).
@@ -105,13 +105,14 @@ async function roomKnownFor(orgId, rows) {
 // day's answer built on the old code stayed "fresh" until a gift moved
 // ("Create tasks for Nov 1" and a $75,000 ask after the fix was live).
 // Bump it whenever computeInsights' output changes for the same rows.
-const ENGINE = "household-order1-2026-12-29";   // HOUSEHOLD-ORDER-1: a household starts with its main person, then who gave most. FIX-159: nobody in a household marked do not ask for money is a move that asks. FIX-92: nobody is asked while a gift of theirs is on its way. FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
+const ENGINE = "fix301-2026-12-29";   // FIX-301: the words for a donor name stock and goods. HOUSEHOLD-ORDER-1: a household starts with its main person, then who gave most. FIX-159: nobody in a household marked do not ask for money is a move that asks. FIX-92: nobody is asked while a gift of theirs is on its way. FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
 async function fingerprint(orgId) {
   // FIX-96: read when one of the tables it names changes, not on every open; its answer is the same words either way.
   const [f] = await require("../orgs/orgFacts").rows(orgId, ["gifts", "pledges", "donors", "insight_outcomes", "insight_reviews", "insight_links", "orgs"], `SELECT
       (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'')
               -- HONEST-15: a thank-you marked (or taken back) changes who may be asked
               || ':' || COUNT(amount_asked_at)::text || ':' || COUNT(amount_confirmed_at)::text   -- HONEST-16
+              || ':' || COALESCE(md5(STRING_AGG(${PW.PROPERTY("gifts")}::text, '' ORDER BY id)), '')   -- FIX-301: what stock and goods are called
               || ':' || COUNT(thanked_at)::text || ':' || COALESCE(MAX(thanked_at)::text,'') FROM gifts WHERE org_id=?) AS g,
       (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') FROM pledges WHERE org_id=?) AS p,
       -- ONE-MOVE-1: a person moved to the trash (or back) changes the answer, whatever updated_at says; ERASE-2: so does an erasure

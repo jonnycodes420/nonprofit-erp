@@ -130,6 +130,8 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   // which is what the year-end statement it fills says ("in {{year}}"). One
   // core, many faces: shared/numbers/donorTotals.js.
   const T = await NUMBERS.donorTotals.donorTotals(query, org, [d.id], { byYear: true });
+  // FIX-301: and neither total gives the value of property away: "$20 in money and 1 gift of property".
+  const S = kind ? await require("../shared/numbers/totalsSaid").totalsSaid(query, org.id, d.id) : null;
   const tot = { life: String(T.lifetime), yr: String((T.byYear.find(y => y.year === year) || { total: 0 }).total) };
   const [sub] = await query(`SELECT amount::text AS amount FROM recurring_subscriptions WHERE org_id=? AND donor_id=? AND status='active' LIMIT 1`, [org.id, d.id]).catch(() => []);
   const [ev] = await query(
@@ -139,7 +141,7 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const c = v => money.toCents(String(v ?? "0")) ?? 0;
   const k = kitOf(org);
   return {
-    donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
+    unsure: !!(S && S.unsure), donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
     values: {
       first_name: (await import("../shared/greeting.js")).firstNames(d) || "", full_name: d.name || "",
       greeting: (await import("../shared/greeting.js")).greetingName(d) || "",
@@ -148,7 +150,7 @@ async function factsFor(org, donorId, signer = null, kind = null) {
       last_gift_amount: gf("last"), last_gift_date: gf("last", "date"),
       largest_gift_amount: gf("largest"), largest_gift_date: gf("largest", "date"),
       tribute: last && last.tribute_name ? `${/memor/i.test(last.tribute_type || "") ? "in memory of" : "in honor of"} ${last.tribute_name}` : "",
-      year, year_total: c(tot.yr) > 0 ? fmt$(c(tot.yr)) : "", lifetime_total: c(tot.life) > 0 ? fmt$(c(tot.life)) : "",
+      year, year_total: S ? S.year(year, c(tot.yr), fmt$) : c(tot.yr) > 0 ? fmt$(c(tot.yr)) : "", lifetime_total: S ? S.life(c(tot.life), fmt$) : c(tot.life) > 0 ? fmt$(c(tot.life)) : "",
       monthly_amount: sub ? fmt$(c(sub.amount)) : "", event_name: ev ? ev.name : "",
       volunteer_hours: vh && vh.hh ? String(vh.hh / 100) : "",
       org_name: org.name, signature: B.senderSignature(org, signer).text, org_address: k.address, tax_language: k.taxLanguage || k.taxLanguageDefault,
@@ -219,6 +221,7 @@ async function usable(req, res) {
   const missing = [...new Set([...s.missing, ...b.missing])];
   // FIX-57: the org's address is the org's to add, not a fact about the donor.
   if (missing.includes("org_address")) { res.status(409).json({ error: "missing_fields", missing, sentence: "Add your mailing address in Settings (Brand kit, Address) first. A receipt never goes out without it." }); return null; }
+  if (f.unsure && missing.includes("lifetime_total")) { res.status(409).json({ error: "missing_fields", missing, sentence: `${f.donor.name}'s total from before Steward may count a gift of property, so this letter can't say what they gave in money. Choose another template, or take the total out of this one.` }); return null; }
   if (missing.length) { res.status(409).json({ error: "missing_fields", missing, sentence: `${f.donor.name} has nothing on file for: ${missing.map(m => m.replace(/_/g, " ")).join(", ")}. Choose another template or fill those in first.` }); return null; }
   return { t, org, f, subject: s.text, body: b.text };
 }
