@@ -643,6 +643,7 @@
       "shared/employerMatch.js",
       "shared/formConfig.js",
       "shared/cardChangeWords.js",
+      "shared/giftPicks.js",
       "shared/giftStartWords.js",
       "shared/lookTruth.js",
       "shared/givingPageDesign.js",

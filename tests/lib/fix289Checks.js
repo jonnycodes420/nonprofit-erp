@@ -66,12 +66,13 @@ function kit({ org, slug, acct, tok, stripe }) {
   const rows = email => q("SELECT * FROM gift_starts WHERE org_id=$1 AND LOWER(email)=LOWER($2) ORDER BY started_at, id", [org, email]);
   const draft = async id => (await api("GET", `/gift-starts/${id}/draft`, tok)).body;
   const pathOf = async id => { const l = (await draft(id)).link; return l ? new URL(l).pathname : l; };
+  const askOf = async id => { const l = (await draft(id)).link; return l ? new URL(l).search : l; };   // part 2: what the link opens the form at
   const listed = async email => ((await api("GET", "/gift-starts", tok)).body.rows || []).filter(r => r.email === email && r.status === "open");
   const page = (id, x = {}) => q(`INSERT INTO giving_pages (id, org_id, title, slug, status, page_kind) VALUES ($1,$2,$3,$4,$5,$6)`,
     [id, x.org || org, x.title || "Spring page", x.slug || "spring", x.status || "active", x.kind || "give"]);
   const start = (id, email, x = {}) => q(`INSERT INTO gift_starts (id, org_id, giving_page_id, form_name, form_path, amount, frequency, email, started_at, expired_at, created_by, created_by_name)
     VALUES ($1,$2,$3,$4,$5,40,'once',$6,NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 day','system:test','test')`, [id, org, x.page || null, x.name || null, x.path || null, email]);
-  return { tell, give, closes, declines, pays, rows, draft, pathOf, listed, page, start };
+  return { slug, tell, give, closes, declines, pays, rows, draft, pathOf, askOf, listed, page, start };
 }
 // A payment page as Stripe describes it when Steward kept no record of its own.
 const loosePage = (org, id, email, x = {}) => ({ id, object: "checkout.session", mode: "payment", created: nowSec(), amount_total: 4000, customer_email: email, payment_intent: "pi_" + id,
@@ -111,6 +112,8 @@ async function closedPages({ org, slug, acct, tok }) {
   // A page opened before this shipped carries no mark: the old way stays.
   await K.closes({ ...p1, id: "cs_f289_before", metadata: { ...p1.metadata, gift_start_id: undefined } });
   ok("§9 a payment page opened before this shipped is still written down when it closes", (await K.rows(at("two"))).length === 2);
+
+  await picksInLink({ org, K, at });
 
   // The page changes after the start.
   const s4 = await K.give(at("moved"), 40, { startToken: "tok_f289_moved", givingPageId: "gp_f289" });
@@ -199,6 +202,34 @@ async function closedPages({ org, slug, acct, tok }) {
   await q("DELETE FROM giving_pages WHERE org_id='org_f289_other'"); await q("DELETE FROM orgs WHERE id='org_f289_other'");
 }
 
+// Part 2: the link carries the gift they were making: the amount before the card fee, how often, and the fund. Nothing else.
+async function picksInLink({ org, K, at }) {
+  await q("INSERT INTO fin_funds (id, org_id, name, public_name) VALUES ('ff_f289',$1,'Pond','Pond'),('ff_f289_b',$1,'Reeds','Reeds') ON CONFLICT DO NOTHING", [org]);
+  const last = async email => (await K.rows(email)).pop();
+  const p = await K.give(at("pick"), 40, { startToken: "tok_f289_pick", coverFees: true, fundId: "ff_f289" });
+  let r = await last(at("pick"));
+  const l = await K.askOf(r.id);
+  ok("§9b $40 once to a fund, with the card fee added: the link says $40, once and the fund, though Stripe was asked for more", p.amount_total > 4000 && Number(r.amount) === p.amount_total / 100 && l === "?amount=40&frequency=once&fund=ff_f289", [p.amount_total, l]);
+  const d = await K.draft(r.id);
+  ok("§9b ...and no name, email or record's number is in it, and the note holds it whole", !!d.link && ![at("pick"), "pick", "Wren", "Alder", r.id].some(x => d.link.includes(x)) && d.body.includes(d.link + "\n"), d);
+  await K.give(at("pick"), 75.5, { startToken: "tok_f289_pick", frequency: "monthly" });
+  r = await last(at("pick"));
+  ok("§9b they change their mind on the same open page: $75.50 a month and no fund, never half of each try", await K.askOf(r.id) === "?amount=75.50&frequency=monthly", await K.askOf(r.id));
+  await K.give(at("pick2"), 40, { startToken: "tok_f289_pick2", fundId: "ff_f289_b" });
+  r = await last(at("pick2"));
+  await q("UPDATE fin_funds SET retired_at=NOW() WHERE id='ff_f289_b'");
+  ok("§9b a fund that was closed since is left out", await K.askOf(r.id) === "?amount=40&frequency=once", await K.askOf(r.id));
+  await K.start("gs_f289_before", at("before"));
+  ok("§9b a record from before this may hold the fee in its amount: how often only", await K.askOf("gs_f289_before") === "?frequency=once", await K.askOf("gs_f289_before"));
+  await K.closes({ ...loosePage(org, "cs_f289_fee", at("fee"), { cover_fees: "true", base_amount_cents: "4000", fund_id: "ff_f289", frequency: "annual" }), amount_total: 4151 });
+  await K.closes(loosePage(org, "cs_f289_nofee", at("nofee")));
+  const w = [await K.askOf((await last(at("fee"))).id), await K.askOf((await last(at("nofee"))).id)];
+  ok("§9b a record Steward writes from Stripe's message carries the same, before the fee", w[0] === "?amount=40&frequency=annual&fund=ff_f289" && w[1] === "?amount=40&frequency=once", w);
+  const step = await fetch(`${BASE}/give/${K.slug}/started`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ startToken: "tok_f289_step", email: at("step"), firstName: "Wren", lastName: "Alder", amount: 60, frequency: "once", fundId: "ff_f289" }) });
+  r = await last(at("step"));
+  ok("§9b somebody who stopped at the email step: what they had picked", step.status === 201 && await K.askOf(r.id) === "?amount=60&frequency=once&fund=ff_f289", [step.status, r && await K.askOf(r.id)]);
+}
+
 async function declinedPages({ org, slug, acct, tok }) {
   const S = await standIn("m3f289");
   ok("FIX-289: the stand-in Stripe is up", !!S, STRIPE_MOCK_PORT);
@@ -231,6 +262,7 @@ async function declinedPages({ org, slug, acct, tok }) {
     metadata: { donor_email: at("tap"), donor_name: "Ola Finch", fund_id: "", frequency: "once", giving_page_id: "", peer_fundraiser_id: "", org_id: org, utm_medium: "express" }, last_payment_error: { code: "card_declined" } });
   const [t] = await K.rows(at("tap"));
   ok("FIX-289: a one-tap gift declined: the note links to the organization's own form", !!t && await K.pathOf(t.id) === `/give/${slug}`, t && await K.draft(t.id));
+  ok("FIX-289: ...at the amount they were giving", !!t && await K.askOf(t.id) === "?amount=50&frequency=once", t && await K.askOf(t.id));
 
   // Monthly, declined on both pages: one record, one step, one plan that never started.
   const m = { ...tab("m"), frequency: "monthly" }, m1 = await K.give(at("month"), 15, m), m2 = await K.give(at("month"), 20, m);
