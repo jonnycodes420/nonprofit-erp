@@ -20,7 +20,7 @@ import { namedOnRow, keepDeath } from "./deaths.js";   // FIX-144
 import { emailsOfFile, sameEmailQuestion } from "./oneEmail.js";   // FIX-152
 import { nobodyAt, joinNobody, customerWords } from "./onlyEmail.js";   // FIX-212
 import { hasReadableColumn, NOT_PEOPLE_OR_GIFTS, EMAIL_CELL_RE, personFlagQuestions } from "../importUnreadable.js";
-import { SOFT_CREDIT_STATUS, softCreditRow, creditsOnlyItself, moneyBack, takeGiftExtras, settleGiftExtras, writtenDay } from "../giftExtras.js";
+import { SOFT_CREDIT_STATUS, softCreditRow, creditsOnlyItself, moneyBack, takeGiftExtras, settleGiftExtras, writtenDay, anonymousCells } from "../giftExtras.js";
 // FIX-76 item 4: the file says a row is a soft credit in its headers: a "Credit Type" of Soft, or the amount column is the
 // soft credit's own ("Soft Credit Amount"). Read before any money is counted, so such a row is never a gift.
 const SOFT_TYPE_HDR_RE = /^(credit type|credit|credit kind|hard\/soft|hard or soft|soft\/hard)$/i;
@@ -251,6 +251,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     if (c.role === "ignore") { c.disposition = "skipped"; c.skipReason = c.reason || "you left it out"; continue; }
     if (c.role === "keep") { c.disposition = "kept"; continue; }
     if (c.role === "totalOf") { c.disposition = "skipped"; c.skipReason = "a total of the gifts in this file"; continue; }
+    // FIX-257: anonymous is about a gift. A list of people has none to mark, so the column stays under its own name, never let go
+    if (c.role === "anonymous" && t.kind === "people") { c.role = "keep"; c.disposition = "kept"; c.reason = "it is about a gift, and this is a list of people, so it is kept under its own name"; continue; }
     if (c.role) { c.disposition = "mapped"; continue; }
     const p = c.profile;
     // a list of people with a date and a column of numbers may be a list of gifts
@@ -725,10 +727,11 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       let status = statusCol && statusCol.values && statusCol.values[statusWord] ? statusCol.values[statusWord] : statusWord;
       const type = s(get(b, "type"));
       if (!isRefund && type && TYPE_ASIDE.test(type) && !TYPE_GIFT.test(type)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `a ${type.toLowerCase()}, not a gift`, cents: cents(amt) }); continue; }
+      const anon = anonymousCells(t.cols.filter(x => x.role === "anonymous").map(c => ({ header: c.header, value: cellOf(t, b, c) })));   // FIX-257
       // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
       // FIX-76 item 4: and a row the file itself calls a credit: "Credit Type: Soft", or an amount headed "Soft Credit Amount"
       if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method")) || softByHeader(role, type)
-        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { if (lone && answers.emailOnly !== "name") { aside.push({ sheet: t.sheet, line: b.line, who: email, cents: cents(amt), reason: GR.EMAIL_ONLY_REASON(email), emailOnly: email }); continue; } ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate: dayIn(b, dateCol) })); continue; }
+        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { if (lone && answers.emailOnly !== "name") { aside.push({ sheet: t.sheet, line: b.line, who: email, cents: cents(amt), reason: GR.EMAIL_ONLY_REASON(email), emailOnly: email }); continue; } ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate: dayIn(b, dateCol), says: [...anon.said, ...anon.unclear] })); continue; }
       // FIX-112: part of it given back is the gift with a refund on it, when the file says how much
       const mb = isRefund ? {} : moneyBack({ get: r => get(b, r), has: r => !!role(r), status, cents: cents(amt), centsOf: v => { const m = moneyOf(v); return m == null ? null : cents(m); } });
       if (mb.partly) status = "paid";
@@ -823,6 +826,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (fromTotal) noteParts.push(`Amount in your file: ${isBlank(amtRaw) ? "blank" : s(amtRaw)}. The pledge total, ${fmt$(cents(totalOnRow))}, is the pledge`);   // MONEY-2 item 5
       if (s(get(b, "note"))) noteParts.push(s(get(b, "note")));
       for (const c of t.cols.filter(x => x.role === "giftNote")) { const v = s(cellOf(t, b, c)); if (v) noteParts.push(`${c.header || `Column ${c.index + 1}`}: ${v}`); }
+      noteParts.push(...anon.unclear);
       const catCell = s(get(b, "category"));
       const catCampaign = catCell && EVENT_APPEAL_WORDS.test(catCell) ? catCell : null;
       if (catCell && !catCampaign) noteParts.push(`${role("category").header || "Category"}: ${catCell}`);
@@ -855,7 +859,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                      // ASKS-1: an auction purchase: the item and what it was worth
                      auction: role("item") ? auctionFactsOf({ itemRaw: get(b, "item"), fmvRaw: get(b, "fmv"), hasFmvColumn: !!role("fmv"), answers, moneyOf }) : null };
       // IMPORT-12: what the old system knew about this gift; a refund row waits for its gift
-      if (takeGiftExtras({ base, isRefund, back: mb.back || 0, creditRole: t.shape && t.shape.creditRole, credit: b.credit, get: r => get(b, r), has: r => !!role(r), refundCands, columnCredits, normalizeDate: dayIn(b, role("refundDate")), headOf: r => (role(r) || {}).header })) continue;
+      if (takeGiftExtras({ base, isRefund, back: mb.back || 0, creditRole: t.shape && t.shape.creditRole, credit: b.credit, get: r => (r === "anonymous" ? (anon.yes ? "yes" : "") : get(b, r)), has: r => !!role(r), refundCands, columnCredits, normalizeDate: dayIn(b, role("refundDate")), headOf: r => (role(r) || {}).header })) continue;
       const person = ensure();
       if (freq.kind === "monthly") flags.push({ personKey: pkey, who: who.name, flag: "monthly", cents: cents(amt), line: b.line, sheet: t.sheet });
       // IMPORT-5: a pledge's due dates come from the file, or from her answer
@@ -872,6 +876,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const fromEvent = !ownDate && !promisedOnly && answers.pledgeDue === "event" && !!pledgeDueBase;
       const dueBase = ownDate || (promisedOnly ? null : fromEvent ? yearEnd(pledgeDueBase) : pledgeDueBase);
       if (!ownDate) noteParts.push(dueBase ? `Your file gave no ${dueCol ? "due date" : "date"}. Due dates count from ${dueBase}, ${answers.pledgeDue === "choose" ? "the date you chose" : `the end of the event's year (the event was ${pledgeDueBase})`}` : "No set due date");
+      noteParts.push(...anon.said);   // FIX-257: a promise has no mark of its own, so its note says it (the gift's note is already made)
       if (freq.kind === "multiYear" && freq.years > 1) {
         const total0 = multiTotal != null && cents(multiTotal) > 0 ? cents(multiTotal) : null;
         // MONEY-2 item 5: when the total stood in for a $0 Amount, a year is the total over the years

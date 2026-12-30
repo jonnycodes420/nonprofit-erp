@@ -11,6 +11,7 @@ import {
   STATUS_ASIDE, METHOD_MAP, RECURRING_RE, ONCE_RE, MULTIYEAR_RE, ANNUAL_RE, QUARTERLY_RE, DATE_HDR_WORD, SAID_TWICE_ROLES,
 } from "./words.js";
 import { doNotHeader } from "../doNotWords.js";
+import { anonymousHeading } from "../anonymousWords.js";
 import { s, hnorm, isBlank, looksDate, yesNo, EMAIL_RE, PHONE_RE, ZIP_RE, STATE_RE } from "./cells.js";
 import { isOrgName } from "./names.js";
 import { dataRows } from "./tables.js";
@@ -93,7 +94,7 @@ export function mapColumns(table, opts = {}) {
     if (!h && labelsOnly(table, c)) { col.role = "ignore"; col.reason = "section labels and totals, not a column"; col.by = "rule"; cols.push(col); continue; }
     // FIX-116: a date the organization keeps itself ("Pledge visit") goes to that field, never to the gifts' date.
     if (!HEADER_INDEX.has(h) && (opts.ownDates || []).some(l => hnorm(l) === h) && contentFits("date", p)) { col.role = "keep"; col.by = "header"; col.reason = `your own date, "${header[c]}"`; cols.push(col); continue; }
-    let role = HEADER_INDEX.get(h) || doNotHeader(header[c]) || null;
+    let role = HEADER_INDEX.get(h) || doNotHeader(header[c]) || (anonymousHeading(header[c]) ? "anonymous" : null);   // FIX-257
     // "Donor #", "Member ID": a person's number. "Locker #" is not (IMPORT-4).
     if (!role && /^((donor|constituent|member|account|contact|supporter|person|record|customer|household|guest|attendee|gift|transaction|receipt)\s*)?(id|number|no|#)$/.test(h) && p.money < 1.01)
       role = /^(gift|transaction|receipt)/.test(h) || taken.has("externalId") ? "giftId" : "externalId";

@@ -1109,7 +1109,7 @@ app.get("/imports/:id/move-report", requireAuth, wrap(async (req, res) => {
 // packet already follows. Every number keeps its defining sentence as a
 // footnote, because a treasurer reading this has no hover.
 async function renderMoveReportPdf({ report, org, imp, vendor }) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 50, size: "LETTER", bufferPages: true });
   return new Promise((resolve, reject) => {
     const chunks = [];

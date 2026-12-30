@@ -1311,7 +1311,7 @@ async function noteMilestone(orgId, personId, previousHundredths) {
     // reads — not a second drafts table nobody opens. `milestone_key` makes
     // it idempotent by name as well as by the column above.
     const draftId = newId("md"), wrote = await run(
-      `INSERT INTO milestone_drafts (id, org_id, donor_id, milestone_key, subject, body, status) VALUES (?,?,?,?,?,?, 'pending_review')`,
+      `INSERT INTO milestone_drafts (id, org_id, donor_id, milestone_key, subject, body, status, words_rule) VALUES (?,?,?,?,?,?, 'pending_review',1)`,
       [draftId, orgId, personId, `volunteer_hours_${crossed}`, `Thank you for ${crossed} hours`, body]).catch(e => { console.error("[volunteer] milestone draft:", e.message); return null; });
     console.log(`[volunteer] ${personId} crossed ${crossed} hours on ${today} — draft written for the coordinator`);
     return { hours: crossed, draftId: wrote ? draftId : null };
@@ -1826,8 +1826,8 @@ app.post("/volunteer-hub/slots/bulk", requireAuth, checkWriteAccess, wrap(async 
       if (!r.email) { noEmail++; continue; }
       const GR = await import("../shared/greeting.js");   // FIX-46: one greeting rule
       const first = GR.firstNames(r) || "there";
-      await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,slot_id,created_by,created_by_name)
-                 VALUES (?,?,?,?,?,?,'pending_review','volunteer_message',?,?,?) ON CONFLICT DO NOTHING`,
+      await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,slot_id,created_by,created_by_name)
+                 VALUES (?,?,?,?,?,?,'pending_review',1,'volunteer_message',?,?,?) ON CONFLICT DO NOTHING`,
         [newId("md"), orgId, r.person_id, `vol:msg:${batch}:${r.person_id}`, subject,
          GR.greetMerge(body, GR.greetingName(r)).replace(/\{\{\s*first_name\s*\}\}/gi, first), r.slot_id, who.id, who.name]);
       drafted++;
@@ -1897,15 +1897,15 @@ app.get("/volunteer-hub/drafts", requireAuth, wrap(async (req, res) => {
   // time), whether or not the sweep has set it aside yet. Item 4: any other
   // draft older than 14 days is marked `older`, for the Older drafts fold.
   const { tomorrow } = await TO_SEND.tomorrowFor({ orgToday, orgTz }, orgId);
-  const rows = await query(
-    `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.slot_id, md.created_at, d.name, d.email,
+  const rows = await require("../server/core/draftText").readDrafts(orgId, await query(   // FIX-279: as they go out
+    `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.slot_id, md.created_at, md.template_id, md.reviewed_at, md.words_rule, d.name, d.email,
             (md.created_at < NOW() - make_interval(days => ?)) AS older
        FROM milestone_drafts md JOIN donors d ON d.id=md.donor_id AND d.org_id=md.org_id
       WHERE md.org_id=? AND d.deleted_at IS NULL AND md.status='pending_review' AND md.source = ANY(?)
         AND (md.source <> 'volunteer_reminder' OR ${TO_SEND.SHIFT_DATE_SQL} = ?) AND ${ONE.LISTED("md", "milestone_drafts")}
         ${kind ? "AND md.source = ?" : ""} ${req.query.slotId ? "AND md.slot_id = ?" : ""}
       ORDER BY md.source, md.created_at, md.id LIMIT 500`,
-    [TO_SEND.OLDER_DAYS, orgId, VOL_SOURCES, tomorrow, ...(kind ? [kind] : []), ...(req.query.slotId ? [String(req.query.slotId)] : [])]);
+    [TO_SEND.OLDER_DAYS, orgId, VOL_SOURCES, tomorrow, ...(kind ? [kind] : []), ...(req.query.slotId ? [String(req.query.slotId)] : [])]));
   const label = { volunteer_reminder: "Reminder for tomorrow", volunteer_thanks: "Thank-you after a shift", volunteer_message: "Message about a shift",
     volunteer_confirm: "Shift confirmation", volunteer_miss_you: "We miss you", volunteer_group_leader: "Group leader confirmation" };
   res.json({ drafts: rows.map(r => ({ id: r.id, personId: r.donor_id, name: r.name, email: r.email || null, subject: r.subject, body: r.body,
@@ -2020,8 +2020,8 @@ async function draftThanksFor(orgId, signupId) {
       WHERE o.id=? AND s.status='open'`, [orgId]).catch(() => []);
   if (vs) body += `\n\nIf you have two minutes, tell us how it went: ${vs.mode === "named" ? SL.personalUrl(vs.org_slug, vs.slug, vs.id, r.person_id) : SL.publicUrl(vs.org_slug, vs.slug)}`;
   const ins = await query(
-    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,slot_id,created_by,created_by_name)
-     VALUES (?,?,?,?,?,?,'pending_review','volunteer_thanks',?,?,?)
+    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,slot_id,created_by,created_by_name)
+     VALUES (?,?,?,?,?,?,'pending_review',1,'volunteer_thanks',?,?,?)
      ON CONFLICT (org_id, milestone_key) WHERE milestone_key LIKE 'vol:%' DO NOTHING RETURNING id`,
     [newId("md"), orgId, r.person_id, `vol:thanks:${r.id}`, subject, body, r.slot_id,
      "system:volunteer-checkin", "Steward, after check-in"]);
@@ -2405,8 +2405,8 @@ async function draftVolunteerEmail(orgId, kind, { personId, name, slotId = null,
   if (!values.shift_where) body = body.replace(/\n\nWhere: \[shift where\]\.?/g, "");
   if (append) body += `\n\n${append}`;
   const ins = await query(
-    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,slot_id,created_by,created_by_name)
-     VALUES (?,?,?,?,?,?,'pending_review',?,?,?,?)
+    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,slot_id,created_by,created_by_name)
+     VALUES (?,?,?,?,?,?,'pending_review',1,?,?,?,?)
      ON CONFLICT (org_id, milestone_key) WHERE milestone_key LIKE 'vol:%' DO NOTHING RETURNING id`,
     [newId("md"), orgId, personId, key, subject, body, kind, slotId, by.id, by.name]);
   return ins.length ? ins[0].id : null;

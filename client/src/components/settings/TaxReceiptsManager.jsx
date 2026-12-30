@@ -35,10 +35,12 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
 
   // YEAREND-1: the year-end statements (YearEndStatements.jsx) ask again when a field is saved, and send her to the box that is empty.
   const [savedN,setSavedN]=useState(0);
+  const [paperNotes,setPaperNotes]=useState([]);   // FIX-312: what they typed that a receipt can't print
   const goTo=key=>{ const el=document.getElementById(`receipt-${key}`); if(el){ el.scrollIntoView({block:"center",behavior:"smooth"}); if(el.focus) el.focus({preventScroll:true}); } };
 
   useEffect(()=>{
     apiFetch("/org").then(o=>{
+      setPaperNotes(o.paperNotes||[]);
       setOnFile({legalName:o.legal_name,ein:o.ein,receiptAddress:o.receipt_address});
       setForm({
         legalName:o.legal_name||"", ein:o.ein||"", receiptAddress:o.receipt_address||"",
@@ -69,6 +71,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
         receiptSignatureName:updated.receipt_signature_name||"", receiptSignatureTitle:updated.receipt_signature_title||"",
         receiptCustomMessage:updated.receipt_custom_message||"", receiptsEnabled:!!updated.receipts_enabled,
       });
+      setPaperNotes(updated.paperNotes||[]);
       setOnFile({legalName:updated.legal_name,ein:updated.ein,receiptAddress:updated.receipt_address});
       setSaveMsg("Saved."); setSavedN(n=>n+1);
       setTimeout(()=>setSaveMsg(""),3000);
@@ -130,6 +133,8 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
 
         <div style={lbl}>Custom message (optional)</div>
         <textarea value={form.receiptCustomMessage} onChange={e=>setForm(f=>({...f,receiptCustomMessage:e.target.value}))} placeholder="A warm line or two for {{donor_name}}, added to every receipt." rows={3} style={{...inp,resize:"vertical",marginBottom:6}} disabled={!isAdmin||isReadOnly}/>
+
+        {paperNotes.length>0&&<div role="status" style={{fontSize:12,color:T.brassText,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12,lineHeight:1.5}} data-testid="receipts-unprinted">{paperNotes.join(" ")}</div>}
 
         {!canEnable&&<div style={{fontSize:12,color:T.brassText,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12}} data-testid="receipts-missing">{`Legal name, EIN, and receipt address are all required before receipts can be enabled. ${receiptsStepSentence({ missing: receiptsMissing })}`}</div>}
 

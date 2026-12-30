@@ -11,6 +11,8 @@ const __boot = require("./share");
 const __share = __boot.share;
 const SENDS_OFF = require("../outreach/sendsOff");   // SENDS-1: Off means nothing goes out
 const DRAFT_KEYS = require("../../shared/numbers/draftRender");   // TRUTH-3: a draft stores figure keys, never numbers
+// FIX-279: what the AI wrote, with its total as a key (server/core/draftText.js).
+const wordsToSave = (orgId, donorId, { subject, body }) => require("../core/draftText").wordsToSave(orgId, donorId, { subject: String(subject), body: String(body) });
 let BRIEF_CATCH_UP_HOURS, DRAFT_CHECK, DRIFT_STORE_OFF, GREET, GREET_READY, ItemRefs, MEANINGFUL_CONTACT_TYPES, MILESTONE_THRESHOLDS, NOTE_MILESTONE_KEYS, SEQ_PLACES, SYS_AUTO, WEEKLY_CATCH_UP_HOURS, WEEKLY_HOUR, WEEKLY_LIST_CAP, WEEKLY_TASK_KINDS, anthropicFor, briefSettings, closeEnrollment, composeDailyTaskReminder, composeThreadNudgeQueue, digestEsc, digestMoney, displayNameCase, donorFromAddress, donorMailDecision, donorOnly, donorSendOpts, driftEngine, escHtmlWf, escapeHtml, figureSources, greetFor, lapseRule, mailPolicy, morningBriefSubject, newId, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, recordAiFallback, resend, reserveDigest, run, sendDigestEmail, solicitableSql, staffLinks, staffUnsubscribeUrl, threadShapeMod, unsubscribeEmailFooterHtml, userWantsEmail, weeklyIsEmpty;
 __boot.register(c => {
   if ("BRIEF_CATCH_UP_HOURS" in c) BRIEF_CATCH_UP_HOURS = c.BRIEF_CATCH_UP_HOURS;
@@ -672,9 +674,9 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
               const points = await computeNoteTalkingPoints(enr.donor_id, enr.org_id, meta0);
               if (points) {
                 await run(
-                  `INSERT INTO note_reminders (id, org_id, donor_id, sequence_enrollment_id, milestone_key, talking_points, status)
-                   VALUES (?,?,?,?,?,?,'pending')`,
-                  [newId("note"), enr.org_id, enr.donor_id, enr.id, meta0.milestone_key || null, JSON.stringify(points.map(DRAFT_KEYS.templatize))]
+                  `INSERT INTO note_reminders (id, org_id, donor_id, sequence_enrollment_id, milestone_key, talking_points, words_rule, status)
+                   VALUES (?,?,?,?,?,?,?,'pending')`,
+                  [newId("note"), enr.org_id, enr.donor_id, enr.id, meta0.milestone_key || null, JSON.stringify(points), DRAFT_KEYS.WORDS_RULE]
                 );
                 console.log(`[note-reminder] queued for donor ${enr.donor_id} (${meta0.milestone_key})`);
               }
@@ -745,12 +747,12 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
           try {
             const metaRaw = enr.metadata;
             const meta = metaRaw ? (typeof metaRaw === "string" ? JSON.parse(metaRaw) : metaRaw) : {};
-            const draft = await generateMilestoneDraft(recipient, enr.org_id, meta);
+            const draft = await generateMilestoneDraft(recipient, enr.org_id, meta);   // its total is a key already
             if (draft) {
               await run(
-                `INSERT INTO milestone_drafts (id, org_id, donor_id, sequence_enrollment_id, milestone_key, subject, body, status)
-                 VALUES (?,?,?,?,?,?,?,'pending_review')`,
-                [newId("mdraft"), enr.org_id, enr.donor_id, enr.id, meta.milestone_key || null, DRAFT_KEYS.templatize(draft.subject), DRAFT_KEYS.templatize(draft.body)]   // TRUTH-3: keys, not numbers
+                `INSERT INTO milestone_drafts (id, org_id, donor_id, sequence_enrollment_id, milestone_key, subject, body, words_rule, status)
+                 VALUES (?,?,?,?,?,?,?,?,'pending_review')`,
+                [newId("mdraft"), enr.org_id, enr.donor_id, enr.id, meta.milestone_key || null, draft.subject, draft.body, DRAFT_KEYS.WORDS_RULE]
               );
               console.log(`[milestone] queued draft for donor ${enr.donor_id} (${meta.milestone_key}) — pending review`);
             } else {
@@ -769,9 +771,9 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
             const draft = await generateAtRiskDraft(recipient, enr.org_id);
             if (draft) {
               await run(
-                `INSERT INTO milestone_drafts (id, org_id, donor_id, sequence_enrollment_id, milestone_key, subject, body, status)
-                 VALUES (?,?,?,?,?,?,?,'pending_review')`,
-                [newId("mdraft"), enr.org_id, enr.donor_id, enr.id, "at_risk", DRAFT_KEYS.templatize(draft.subject), DRAFT_KEYS.templatize(draft.body)]   // TRUTH-3
+                `INSERT INTO milestone_drafts (id, org_id, donor_id, sequence_enrollment_id, milestone_key, subject, body, words_rule, status)
+                 VALUES (?,?,?,?,?,?,?,?,'pending_review')`,
+                [newId("mdraft"), enr.org_id, enr.donor_id, enr.id, "at_risk", draft.subject, draft.body, DRAFT_KEYS.WORDS_RULE]
               );
               console.log(`[at-risk] queued re-engagement draft for donor ${enr.donor_id} — pending review`);
             } else {
@@ -1172,7 +1174,7 @@ async function computeNoteTalkingPoints(donorId, orgId, meta) {
   if (meta.milestone_type === "anniversary") {
     points.push(`This marks their ${meta.label || "giving"} anniversary with your organization.`);
   } else {
-    points.push(`Just crossed $${(meta.threshold || 0).toLocaleString()} in total lifetime giving ($${totalGiving.toLocaleString()} total).`);
+    points.push(`Just crossed $${(meta.threshold || 0).toLocaleString()} in total lifetime giving ({{total_giving}} total).`);   // FIX-279: this code knows the figure is the total, so it says so
   }
 
   // 2. A personal detail — donor.notes first, else the most recent
@@ -1220,7 +1222,7 @@ function milestoneTemplate(firstName, orgName, meta, opening = `Dear ${firstName
   const line = meta.milestone_type === "anniversary"
     ? `It has been ${meta.label || "another year"} since your first gift to ${orgName || "us"}, and we are grateful for every year of it.`
     : figures && figures.lifetimeCents > 0
-      ? `Your giving to ${orgName || "us"} has now reached ${D.dollars(figures.lifetime)}, and we wanted to thank you for every gift that got it there.`
+      ? `Your giving to ${orgName || "us"} has now reached {{total_giving}}, and we wanted to thank you for every gift that got it there.`
       : `Your giving to ${orgName || "us"} has now passed $${(meta.threshold || 0).toLocaleString("en-US")}, and we wanted to thank you for every gift that got it there.`;
   return { subject: firstName && firstName !== "there" ? `Thank you, ${firstName}` : "Thank you", body: `${opening}\n\n${line}\n\nWith gratitude,` };
 }
@@ -1299,7 +1301,7 @@ Write the email now.`,
       recordAiFallback(orgId, "milestone_draft", `total not theirs: ${wrong.join(", ")}`);
       return milestoneTemplate(firstName, orgName, meta, await openingLine(donor), F);
     }
-    return { subject: String(parsed.subject), body: String(parsed.body) };
+    return await wordsToSave(orgId, donor.id, parsed);
   } catch (e) {
     recordAiFallback(orgId, "milestone_draft", e);
     // WHY-1: with AI off, the same answer in a template sentence.
@@ -1359,7 +1361,7 @@ Write the email now.`,
       return { subject: firstName === "there" ? "Thinking of you" : `Thinking of you, ${firstName}`,
         body: `${await openingLine(donor)}\n\nWe were thinking of you and wanted to say hello from ${orgName || "all of us"}. Thank you for everything you have given; it has mattered.\n\nWarmly,` };
     }
-    return { subject: String(parsed.subject), body: String(parsed.body) };
+    return await wordsToSave(orgId, donor.id, parsed);
   } catch (e) {
     recordAiFallback(orgId, "at_risk_draft", e);
     return null;
