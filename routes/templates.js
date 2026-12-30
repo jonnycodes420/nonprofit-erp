@@ -257,7 +257,7 @@ app.post("/templates/:kind/letter.pdf", requireAuth, wrap(async (req, res) => {
   await READY;
   const u = await usable(req, res); if (!u) return;
   const k = kitOf(u.org);
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../server/shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", margin: 64 });
   const chunks = []; doc.on("data", c => chunks.push(c));
   const done = new Promise(r => doc.on("end", r));

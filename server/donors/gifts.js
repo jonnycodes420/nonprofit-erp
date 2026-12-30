@@ -646,7 +646,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   if (gone) return res.status(404).json({ error: "Gift not found" });
   // LEDGER-1: the one after-change step, as every gift door runs it (the
   // totals were just written above, so recalc is off).
-  if (g.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false })
+  if (g.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false, starts: false })
     .catch(e => console.error("[gift-delete] after-change:", e.message));
   // THANKS-1 item 3 (Jonathan's call): a removed gift is a change to the record, not something
   // that happened with the donor, so nothing goes on the timeline. FIX-10's sentence (which
@@ -1145,7 +1145,7 @@ app.post("/gifts/:id/receipt", requireAuth, checkWriteAccess, wrap(async (req, r
   const result = await issueGiftReceipt(gift, org, donor, { send: !(req.body && req.body.send === false), by: actor(req), manual: true });
   // RACE-1: a second click at the same moment gets the answer a later click gets.
   if (result.skipped === "already_issued") return res.status(409).json({ error: "This gift already has an active receipt.", receipt: result.receipt });
-  if (result.skipped === "no_property_description") return res.status(409).json({ error: "no_property_description", message: RP1.NO_DESCRIPTION_MESSAGE });
+  if (result.skipped === "no_property_description") return res.status(409).json({ error: "no_property_description", message: RP1.noDescription(gift) });
   if (result.skipped === "gift_removed") return res.status(404).json({ error: "gift_removed", message: "This gift is no longer on file: it was removed or marked not a gift just now. No receipt was made." });
   if (result.skipped === "gift_changed") return res.status(409).json({ error: "gift_changed", message: "This gift changed just now, so no receipt was made. Look at it again, then send the receipt." });
   if (result.skipped === "undated_gift") return res.status(409).json({ error: "undated_gift",

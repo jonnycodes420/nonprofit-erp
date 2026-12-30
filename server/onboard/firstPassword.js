@@ -24,6 +24,7 @@ const bcrypt = require("bcryptjs");
 
 const routers = { r1: express.Router() };
 const MIN = 8;
+const NOT_DUE = { error: "not_due", message: "Your password is already set. Change it in Settings, Your preferences, Sign-in." };
 const PLANT = process.env.TEST_MODE === "1" ? process.env.ORDER5_PLANT || "" : "";
 
 function mount(ctx) {
@@ -47,11 +48,14 @@ function mount(ctx) {
 
   app.post("/onboard/first-password", requireAuth, wrap(async (req, res) => {
     const u = await me(req);
-    if (!u || !u.first_password_due) return res.status(409).json({ error: "not_due", message: "Your password is already set. Change it in Settings, Your preferences, Sign-in." });
+    if (!u || !u.first_password_due) return res.status(409).json(NOT_DUE);
     const password = String((req.body || {}).password || "");
     if (password.length < MIN) return res.status(400).json({ error: "password_too_short", field: "password", message: `Your password needs at least ${MIN} characters.` });
-    if (PLANT === "randomhash") await run(`UPDATE users SET first_password_due = false WHERE id = ?`, [u.id]);
-    else await run(`UPDATE users SET password_hash = ?, first_password_due = false WHERE id = ?`, [bcrypt.hashSync(password, 12), u.id]);
+    // FIX-286: only from a sign-in that stands, and only once.
+    const TF = require("../auth/twoFactor"), hash = PLANT === "randomhash" ? null : bcrypt.hashSync(password, 12);
+    const set = await TF.whileSignedIn(req.user, () => query(`UPDATE users SET password_hash = COALESCE(?, password_hash), first_password_due = false WHERE id = ? AND first_password_due RETURNING id`, [hash, u.id]));
+    if (!set) { if (req.audit) req.audit.skip("session_revoked"); return res.status(401).json(TF.SIGNED_OUT); }
+    if (!set.length) return res.status(409).json(NOT_DUE);
     if (req.audit) { req.audit.entity("user", u.id, u.email); req.audit.action("chose her first password"); }
     res.json({ ok: true, message: "Saved. Sign in next time with your email and this password." });
   }));

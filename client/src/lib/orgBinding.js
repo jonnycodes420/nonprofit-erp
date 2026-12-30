@@ -21,11 +21,14 @@
 //      the server runs its requests in this tab's org while she is a member
 //      there (server/auth/tabOrg.js), so nobody is signed out and nothing moves.
 
+import { bindTab, takeShared } from "./tabSelf.js";   // FIX-286
+
 const CHANNEL = "steward-org";
 const SEEN_KEY = "steward_orgs_seen";
 const ORG_HEADER = "X-Steward-Org";
 const USER_HEADER = "X-Steward-User";   // FRESH-3 item 4
 const PASS_PATHS = ["/auth/logout", "/auth/login"];
+const SWITCH_PATH = "/auth/switch-org";   // FIX-286: choosing an organization answers the message, so the message never stops it
 const READ_PASS = /^\/(me|me\/orgs|health|auth\/.*|support-session\/.*)$/;   // FLOWS-20: how a tab learns its org
 
 let pageOrg = null;      // { id, name } — the org this tab's page is for
@@ -80,6 +83,7 @@ export function setPageOrg(org, { announce = false, user = undefined } = {}) {
   const moved = (next && next.id) !== (pageOrg && pageOrg.id);
   pageOrg = next;
   if (user !== undefined) pageUser = user && user.id ? String(user.id) : null;
+  bindTab(next ? org : null, user);
   if (moved) stayed = new Set();
   if (next) rememberSeen(next.id);
   if (moved && changed) { changed = null; notify(); }
@@ -89,8 +93,14 @@ export function setPageOrg(org, { announce = false, user = undefined } = {}) {
 // FRESH-3 item 4: the same person moved org in another tab: she may follow it or
 // stay. Someone else signed in there: this tab's page is not theirs, so Reload.
 function heard(orgId, orgName, userId) {
-  if (!pageOrg || !orgId || String(orgId) === pageOrg.id) return;
+  if (!pageOrg || !orgId) return;
   const same = !!pageUser && String(userId) === pageUser;
+  if (String(orgId) === pageOrg.id) {
+    // FIX-286: she is back in this tab's organization, so the message is no longer true. Somebody else signing in to it
+    // is not her: the message stays.
+    if (same) { takeShared(); if (changed) { changed = null; notify(); } }
+    return;
+  }
   if (same && stayed.has(String(orgId))) return;
   markChanged(`You switched to ${orgName || "another organization"} in another tab. Reload to ${same ? "follow, or stay here" : "see it"}.`, same);
   if (same) changed.orgId = String(orgId);
@@ -136,7 +146,7 @@ export function installOrgBinding(apiBase) {
     // its own org back, never the org another tab moved to. The server never refuses these.
     if (!write && READ_PASS.test(path)) return realFetch(input, { ...init, headers: tabHeaders(headers) });
     // This tab already knows the org moved: the write never leaves the browser.
-    if (changed && write) {
+    if (changed && write && !(changed.canStay && path === SWITCH_PATH)) {
       return new Response(JSON.stringify({ error: "org_changed", code: "org_changed", message: changed.message }),
         { status: 409, headers: { "Content-Type": "application/json" } });
     }

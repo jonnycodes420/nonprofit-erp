@@ -16,7 +16,7 @@ export function TagChip({ tag, donor, isReadOnly }) {
   const [err, setErr] = useState("");
   if (gone) return null;
   if (isReadOnly || !donor || !donor.id) return <Pill label={tag} />;
-  const put = remove => apiFetch("/donors/bulk-tag", { method: "POST", body: JSON.stringify({ ids: [donor.id], tag, remove }) });
+  const put = remove => apiFetch("/donors/bulk-tag", { method: "POST", body: JSON.stringify({ ids: [donor.id], tag, remove, undo: !remove }) });
   const take = async e => {
     e.stopPropagation();
     if (busy) return;

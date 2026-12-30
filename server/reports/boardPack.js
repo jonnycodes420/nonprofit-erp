@@ -48,7 +48,7 @@ const BP_READY = import("../../shared/boardPack.js").then(m => { BP = m; return 
 // every number back OUT of the PDF rather than trust the composer that made
 // it. A board pack is a handful of pages; the bytes do not matter.
 async function renderBoardPackPdf(pack) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const DD = await import("../../shared/displayDate.js");
   const doc = new PDFDocument({ size: "LETTER", margin: 50, bufferPages: true, compress: false });
   const chunks = []; doc.on("data", c => chunks.push(c));
@@ -239,7 +239,9 @@ function boardPackFilename(pack) {
 async function boardPackRecipients(orgId) {
   const [o] = await query("SELECT board_pack_emails FROM orgs WHERE id=?", [orgId]);
   const list = asJson(o && o.board_pack_emails, []);
-  return (Array.isArray(list) ? list : []).map(String).filter(Boolean);
+  const all = (Array.isArray(list) ? list : []).map(String).filter(Boolean);
+  const left = await require("../auth/access").leftTheTeam(orgId, all);   // FIX-318: the pack goes to nobody who was removed
+  return all.filter(e => !left.has(e.trim().toLowerCase()));
 }
 
 // FIX-90 item 2: can a pack leave at all? The gate the send itself asks, read here so the page and the refusal agree.
@@ -423,7 +425,7 @@ app.post("/reports/board", requireAuth, wrap(async (req, res) => {
 
   let PDFDocument;
   try {
-    PDFDocument = require("pdfkit");
+    PDFDocument = require("../shared/pdfDoc");
     console.log("[board-report] step 1: pdfkit loaded OK");
   } catch(e) {
     console.error("[board-report] FAIL step 1: pdfkit not found —", e.message);

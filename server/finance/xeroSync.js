@@ -14,11 +14,14 @@
 //    BEFORE the call and kept whatever happened. A synced gift cannot be
 //    claimed again, so pressing Sync twice sends nothing new. The Xero
 //    organisation (the tenant id) is part of the key, as Intuit's company is.
-// 2. Xero's `Idempotency-Key` header. A retry after an unknown outcome (a
-//    timeout, a 5xx) carries the SAME key and Xero answers with the
-//    transaction it already made. A retry after a definite refusal carries a
-//    new key once the mapping changed, because the key is derived from the
-//    payload.
+// 2. Xero itself says whether the gift is there (FIX-317). Every entry carries
+//    the gift's id as its Reference. After a try whose outcome nobody knows (a
+//    timeout, a 5xx, a server that stopped), Steward looks for that Reference
+//    before anything goes again: one there is this one, none means send, and
+//    more than one, or no answer, means nothing goes.
+// Xero's `Idempotency-Key` only covers a repeat within 6 minutes of the first
+// call; after that Xero takes it as new. It is still sent, derived from the
+// payload, for a first send that lands late.
 //
 // ── WHAT IS NEVER DONE ────────────────────────────────────────────────────
 // Nothing here moves money. Nothing is sent from the demonstration org.
@@ -32,16 +35,24 @@ const crypto = require("crypto");
 const { query, run, uuid } = require("../../db");
 const { NON_CASH_TYPES } = require("./depositsFile");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { storedCents, storedCentsOr0 } = require("../money/cents"), { whole } = require("../../shared/numbers/booksGifts");
 const { LIVE } = require("../../shared/numbers/money");   // FIX-81 item 6: a gift of a person in the trash or erased waits for nobody, one rule
 
 const VENDOR = "xero";
 const NO_FUND = "__none";
 const STALE_SENDING_MINUTES = 10;
+const LOOK_AFTER_SECONDS = 60;   // FIX-317: a slow first send has this long to land before Steward looks for it
+const RECHECK_LIMIT = 10;        // FIX-317: how many entries with another amount one run looks at again
 const RUN_LIMIT = 100;
 const TXN_TYPE = "BankTransaction";
 const GENERIC_CONTACT = "Donations via Steward";
 const LIVE_TENANT_SQL = `(SELECT COALESCE(bc.realm_id, '') FROM bookkeeping_connections bc
      WHERE bc.org_id = g.org_id AND bc.vendor = '${VENDOR}' AND bc.status <> 'disconnected' LIMIT 1)`;
+// FIX-317: row `s` may be in Xero and nobody knows: its answer was lost, or its server stopped before writing it down. A failed
+// row that still has its key is one an older build left: that build wrote a later refusal, or a code of its own, over a lost
+// answer and kept the key either way. This one clears the key on every plain refusal, so only a lost answer keeps it.
+const OPEN_SQL = s => `(${s}.status = 'sending' OR (${s}.status = 'failed' AND (COALESCE(${s}.error_code, '') = 'outcome_unknown' OR ${s}.request_id IS NOT NULL)))`;
+const OTHER_AMOUNT = "amount_differs";   // a sent row whose entry in Xero holds another amount than the gift had when it was found
 const NON_CASH_SQL = [...NON_CASH_TYPES].map(t => `'${String(t).replace(/'/g, "''")}'`).join(",");
 
 // XERO_API_BASE is the stand-in seam (tests/connect2/xero.js). Unset in
@@ -134,14 +145,14 @@ async function mappingGaps(orgId, map) {
 // Real money only (not a sample, a refund, stock or in-kind), dated on or
 // after the start date, with no sync row for this Xero organisation, a
 // failed one, or one stuck mid-send.
-function pendingRowsSql(orgId, since, { giftIds = null, before = null } = {}) {
+function pendingRowsSql(orgId, since, { giftIds = null, before = null, otherAmount = false } = {}) {
   const args = [orgId, since];
   let where = `g.org_id = ? AND ${LIVE("d")} AND g.amount > 0
      AND COALESCE(g.is_sample, false) = false AND g.date >= ?
      AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN (${NON_CASH_SQL})
      AND ${require("../../shared/numbers/money").MONEY("g")}   -- FIX-70: a gift nobody has confirmed is not sent to the books, as QuickBooks (qboSync.js)
-     AND (s.id IS NULL OR s.status = 'failed'
-          OR (s.status = 'sending' AND s.updated_at < NOW() - INTERVAL '${STALE_SENDING_MINUTES} minutes'))`;
+     AND ${otherAmount ? `s.status = 'synced' AND s.error_code = '${OTHER_AMOUNT}'` : `(s.id IS NULL OR s.status = 'failed'
+          OR (s.status = 'sending' AND s.updated_at < NOW() - INTERVAL '${STALE_SENDING_MINUTES} minutes'))`}`;
   if (giftIds) { where += ` AND g.id = ANY(?)`; args.push(giftIds); }
   if (before) { where += ` AND ${require("../../shared/numbers/money").DATED_BEFORE("g")}`; args.push(before); }   // FIX-151, as QuickBooks (qboSync.js)
   return {
@@ -150,7 +161,7 @@ function pendingRowsSql(orgId, since, { giftIds = null, before = null } = {}) {
                  ROUND(COALESCE(g.processor_fee_amount, 0)::numeric * 100)::bigint AS fee_cents,
                  g.fund_id, f.name AS fund_name,
                  s.status AS sync_status, s.error AS sync_error, s.error_code AS sync_error_code,
-                 s.request_id AS sync_request_id
+                 s.request_id AS sync_request_id, s.amount_cents AS sync_cents
             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
             LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
             LEFT JOIN gift_bookkeeping_syncs s ON s.org_id = g.org_id AND s.gift_id = g.id AND s.vendor = '${VENDOR}'
@@ -206,8 +217,10 @@ async function xeroCall(ctx, method, path, { body = null, idempotencyKey = null 
   }
   const json = await r.json().catch(() => null);
   if (r.ok && json) return { ok: true, status: r.status, body: json };
-  if (r.status >= 500) console.error(`[xero] ${method} ${path} answered ${r.status}`);
-  return { ok: false, status: r.status, kind: r.status >= 500 ? "server" : "fault", unknown: r.status >= 500, body: json };
+  // A 2xx nobody can read (cut off on the way) is a lost answer too, not a refusal (FIX-317).
+  const lost = r.ok || r.status >= 500 || r.status === 408;
+  if (lost) console.error(`[xero] ${method} ${path.split("?")[0]} answered ${r.status}`);
+  return { ok: false, status: r.status, kind: lost ? "server" : "fault", unknown: lost, body: json };
 }
 
 // Xero's refusal, in words a person can act on beside a Sync button.
@@ -216,7 +229,7 @@ function plainError(res) {
   if (res.kind === "auth")
     return res.sentence || "Xero needs signing in again. Connect it again from this card, then press Sync. Nothing already sent is affected.";
   if (res.kind === "network" || res.kind === "server")
-    return "Xero did not answer cleanly, so Steward cannot tell whether it arrived. Sync sends the very same request again, and Xero will not record it twice.";
+    return "Xero did not answer cleanly, so Steward cannot tell whether it arrived. Sync looks for it in Xero first, and sends it only if it is not there.";
   if (res.status === 401 || res.status === 403)
     return "Xero refused Steward's sign-in. Connect Xero again from this card, then press Sync.";
   if (res.status === 429) return "Xero asked Steward to slow down. Wait a minute, then press Sync.";
@@ -239,6 +252,47 @@ function idempotencyKey(orgId, tenantId, giftId, payload) {
   return `stw-xero-${h.slice(0, 48)}`;
 }
 
+// ── LOOKING FOR IT IN XERO (FIX-317) ──────────────────────────────────────
+const CANT_LOOK = "Steward cannot tell whether this gift reached Xero, and could not look just now. Nothing was sent. Press Sync again later.";
+const TOO_MANY = "Xero has more than one entry for this gift. Open them there, delete the extra, then press Sync. Nothing was sent.";
+const TOO_SOON = "Steward tried this gift less than a minute ago and Xero did not answer cleanly. Nothing was sent. Press Sync again in a minute.";
+const money = cents => require("../money/cents").formatCents(cents);
+const holdsOther = (xeroCents, giftCents) =>
+  `It had reached Xero already as ${money(xeroCents)}, and the gift is ${money(giftCents)} now. Change the entry in Xero; Steward did not send a second one.`;
+const referenceOf = giftId => String(giftId).slice(0, 255);
+
+// { state: "none" | "one" | "many" | "cant", txn, res }. Reads only.
+async function lookFor(ctx, giftId) {
+  const ref = referenceOf(giftId);
+  const where = encodeURIComponent(`Reference=="${ref.replace(/["\\]/g, "")}"`);
+  const res = await xeroCall(ctx, "GET", `/BankTransactions?where=${where}&page=1`);
+  if (!res.ok || !Array.isArray(res.body.BankTransactions)) return { state: "cant", res };
+  const list = res.body.BankTransactions;
+  const hits = list.filter(t => String(t.Reference || "").trim() === ref && String(t.Type || "RECEIVE").toUpperCase().startsWith("RECEIVE")
+    && !["DELETED", "VOIDED"].includes(String(t.Status || "").toUpperCase()));
+  if (hits.length > 1) return { state: "many" };
+  // Entries of other gifts in the answer mean Xero did not search for this one, so not finding it proves nothing.
+  if (!hits.length) return { state: list.some(t => String(t.Reference || "").trim().toLowerCase() !== ref.toLowerCase()) ? "cant" : "none", res };
+  return hits[0].BankTransactionID ? { state: "one", txn: hits[0] } : { state: "cant", res };
+}
+// The same look, for a run. No answer, too many calls or a refused sign-in is the same for every gift, so the run stops looking.
+// Any other failure may be this gift's alone: it is set aside, and the run stops looking only if the next gift's look fails too.
+async function look(ctx, giftId) {
+  if (ctx.cantLook) return ctx.cantLook;
+  const seen = await lookFor(ctx, giftId), res = seen.res;
+  const failed = seen.state === "cant" && res && !res.ok;
+  if (failed && (ctx.lastLookFailed || ["network", "auth"].includes(res.kind) || [401, 403, 429].includes(res.status))) ctx.cantLook = seen;
+  ctx.lastLookFailed = failed;
+  return seen;
+}
+// What an entry holds, before the fee, as Steward counts a gift: the lines above zero. With no lines, its total and the fee.
+function heldCents(txn, feeCents) {
+  const lines = Array.isArray(txn.LineItems) ? txn.LineItems : [];
+  if (!lines.length) return storedCentsOr0(txn.Total) + whole(feeCents);
+  const lineCents = l => storedCents(l.LineAmount) ?? storedCentsOr0((l.UnitAmount || 0) * (l.Quantity ?? 1));
+  return lines.reduce((n, l) => n + Math.max(0, lineCents(l)), 0);
+}
+
 const dollars = cents => Math.round(Number(cents) || 0) / 100;
 function buildBankTransaction(g, landing, map, { donorNames = false } = {}) {
   const donor = donorNames && g.donor_name ? String(g.donor_name).replace(/\s+/g, " ").trim().slice(0, 200) : null;
@@ -254,17 +308,23 @@ function buildBankTransaction(g, landing, map, { donorNames = false } = {}) {
     Contact: { Name: donor || GENERIC_CONTACT },
     BankAccount: map.bankAccount.id ? { AccountID: map.bankAccount.id } : { Code: map.bankAccount.code },
     Date: String(g.date instanceof Date ? require("../../shared/numbers/orgTime").civilOf(g.date) : g.date).slice(0, 10),
-    Reference: String(g.id).slice(0, 255),
+    Reference: referenceOf(g.id),   // what lookFor searches for
     LineAmountTypes: "NoTax",
     LineItems: lines,
   };
 }
 
 // ── THE CLAIM ─────────────────────────────────────────────────────────────
+// null: somebody else has it. { tooSoon } : its last try has no answer and is under a minute old. Otherwise the row is ours, and
+// `open` says nobody knows whether an earlier try arrived, with the time of that try. The claim only takes the row it read:
+// `attempts` moves with every claim, so a try made by somebody else in between is never taken for no try at all.
 async function claim(ctx, g, landing) {
   const [prior] = await query(
-    `SELECT status, request_id, error_code FROM gift_bookkeeping_syncs WHERE org_id=? AND gift_id=? AND vendor=? AND realm_id=?`,
+    `SELECT s.attempts, s.updated_at, ${OPEN_SQL("s")} AS open,
+            (s.error_code = 'outcome_unknown' AND s.updated_at > NOW() - INTERVAL '${LOOK_AFTER_SECONDS} seconds') AS too_soon
+       FROM gift_bookkeeping_syncs s WHERE s.org_id=? AND s.gift_id=? AND s.vendor=? AND s.realm_id=?`,
     [ctx.orgId, g.id, VENDOR, ctx.tenantId]);
+  if (prior && prior.too_soon) return { tooSoon: true };
   const rows = await query(
     `INSERT INTO gift_bookkeeping_syncs (id,org_id,gift_id,vendor,connection_id,realm_id,status,txn_type,
                                         account_id,amount_cents,created_by,created_by_name)
@@ -273,22 +333,31 @@ async function claim(ctx, g, landing) {
         SET status='sending', attempts=gift_bookkeeping_syncs.attempts + 1, updated_at=NOW(),
             connection_id=EXCLUDED.connection_id, txn_type=EXCLUDED.txn_type,
             account_id=EXCLUDED.account_id, amount_cents=EXCLUDED.amount_cents
-      WHERE gift_bookkeeping_syncs.status = 'failed'
+      WHERE gift_bookkeeping_syncs.attempts = ?
+        AND (gift_bookkeeping_syncs.status = 'failed'
          OR (gift_bookkeeping_syncs.status = 'sending'
-             AND gift_bookkeeping_syncs.updated_at < NOW() - INTERVAL '${STALE_SENDING_MINUTES} minutes')
+             AND gift_bookkeeping_syncs.updated_at < NOW() - INTERVAL '${STALE_SENDING_MINUTES} minutes'))
      RETURNING id`,
     [newId("gbs"), ctx.orgId, g.id, VENDOR, ctx.connId, ctx.tenantId, TXN_TYPE,
-     landing.accountCode, Number(g.cents), ctx.who.id, ctx.who.name]);
+     landing.accountCode, Number(g.cents), ctx.who.id, ctx.who.name, prior ? Number(prior.attempts) : -1]);
   if (!rows.length) return null;
-  const keepKey = prior && prior.error_code === "outcome_unknown" && prior.request_id ? prior.request_id : null;
-  return { keepKey };
+  return { open: !!(prior && prior.open), triedAt: prior ? prior.updated_at : null };
 }
-async function markFailed(ctx, giftId, sentence, { code = null, key = null, reached = false } = {}) {
+// The answer is known: this gift is that entry. `at` is when it went, when that was an earlier try.
+async function markSent(ctx, giftId, txnId, { cents = null, key = null, at = null, differs = false } = {}) {
   await run(
-    `UPDATE gift_bookkeeping_syncs SET status='failed', error=?, error_code=?, request_id=COALESCE(?, request_id),
-            reached_vendor = reached_vendor OR ?, updated_at=NOW()
+    `UPDATE gift_bookkeeping_syncs SET status='synced', txn_type=?, qbo_id=?, request_id=COALESCE(?, request_id), amount_cents=COALESCE(?, amount_cents),
+            error=NULL, error_code=?, reached_vendor=true, synced_at=COALESCE(?::timestamptz, NOW()), updated_at=NOW()
       WHERE org_id=? AND vendor=? AND realm_id=? AND gift_id=?`,
-    [String(sentence).slice(0, 400), code, key, reached, ctx.orgId, VENDOR, ctx.tenantId, giftId]);
+    [TXN_TYPE, String(txnId), key, cents, differs ? OTHER_AMOUNT : null, at ? new Date(at).toISOString() : null, ctx.orgId, VENDOR, ctx.tenantId, giftId]);
+}
+// `key` is kept only while nobody knows whether the try arrived. `at` keeps the time of that try when this was only a look.
+async function markFailed(ctx, giftId, sentence, { code = null, key = null, reached = false, at = null } = {}) {
+  await run(
+    `UPDATE gift_bookkeeping_syncs SET status='failed', error=?, error_code=?, request_id=${code === "outcome_unknown" ? "COALESCE(?, request_id)" : "?"},
+            reached_vendor = reached_vendor OR ?, updated_at=COALESCE(?::timestamptz, NOW())
+      WHERE org_id=? AND vendor=? AND realm_id=? AND gift_id=?`,
+    [String(sentence).slice(0, 400), code, code === "outcome_unknown" ? key : null, reached, at ? new Date(at).toISOString() : null, ctx.orgId, VENDOR, ctx.tenantId, giftId]);
 }
 async function noteUnsendable(ctx, g, sentence, code) {
   await run(
@@ -296,8 +365,10 @@ async function noteUnsendable(ctx, g, sentence, code) {
                                         amount_cents,created_by,created_by_name)
      VALUES (?,?,?,?,?,?,'failed',?,?,?,?,?)
      ON CONFLICT (org_id, gift_id, vendor, realm_id) DO UPDATE
-        SET error=EXCLUDED.error, error_code=EXCLUDED.error_code, updated_at=NOW(),
-            attempts=gift_bookkeeping_syncs.attempts + 1
+        SET error=EXCLUDED.error, attempts=gift_bookkeeping_syncs.attempts + 1,
+            -- FIX-317: a lost answer stays one, and keeps the time of its try
+            error_code=CASE WHEN ${OPEN_SQL("gift_bookkeeping_syncs")} THEN 'outcome_unknown' ELSE EXCLUDED.error_code END,
+            updated_at=CASE WHEN ${OPEN_SQL("gift_bookkeeping_syncs")} THEN gift_bookkeeping_syncs.updated_at ELSE NOW() END
       WHERE gift_bookkeeping_syncs.status = 'failed'`,
     [newId("gbs"), ctx.orgId, g.id, VENDOR, ctx.connId, ctx.tenantId, sentence, code,
      Number(g.cents), ctx.who.id, ctx.who.name]);
@@ -310,9 +381,26 @@ async function syncOne(ctx, g) {
     return { giftId: g.id, status: "needs_mapping", sentence: landing.sentence };
   }
   const claimed = await claim(ctx, g, landing);
+  if (claimed && claimed.tooSoon) return { giftId: g.id, status: "wait", sentence: TOO_SOON };
   if (!claimed) return { giftId: g.id, status: "already", sentence: "Already sent to Xero, or being sent right now. Steward did not send it again." };
   const txn = buildBankTransaction(g, landing, ctx.map, { donorNames: ctx.donorNames });
-  const key = claimed.keepKey || idempotencyKey(ctx.orgId, ctx.tenantId, g.id, txn);
+  const key = idempotencyKey(ctx.orgId, ctx.tenantId, g.id, txn);
+  if (claimed.open) {
+    const seen = await look(ctx, g.id);
+    if (seen.state === "one") {
+      const cents = heldCents(seen.txn, g.fee_cents), now = whole(g.cents), differs = cents !== now, id = seen.txn.BankTransactionID;
+      await markSent(ctx, g.id, id, { cents, at: claimed.triedAt, differs });
+      return { giftId: g.id, status: "found", xeroId: id, link: txnLink(id),
+               sentence: differs ? holdsOther(cents, now) : "It had reached Xero already, so it was not sent again." };
+    }
+    if (seen.state !== "none") {
+      const signIn = seen.state === "cant" && seen.res && (seen.res.kind === "auth" || seen.res.status === 401 || seen.res.status === 403);
+      const sentence = seen.state === "many" ? TOO_MANY
+        : signIn ? `Steward cannot tell whether this gift reached Xero, and nothing was sent. ${plainError(seen.res)}` : CANT_LOOK;
+      await markFailed(ctx, g.id, sentence, { code: "outcome_unknown", at: claimed.triedAt });
+      return { giftId: g.id, status: "failed", sentence };
+    }
+  }
   const res = await xeroCall(ctx, "PUT", "/BankTransactions", { body: { BankTransactions: [txn] }, idempotencyKey: key });
   const made = res.ok && res.body && Array.isArray(res.body.BankTransactions) ? res.body.BankTransactions[0] : null;
   // Xero can answer 200 with the transaction carrying ValidationErrors: that is
@@ -320,20 +408,42 @@ async function syncOne(ctx, g) {
   const refused = made && (made.HasValidationErrors === true
     || (Array.isArray(made.ValidationErrors) && made.ValidationErrors.length > 0));
   if (!made || !made.BankTransactionID || refused) {
-    const failure = res.ok ? { kind: "fault", status: 400, body: { Elements: [made || {}] } } : res;
+    // An answer with no entry and no reason in it says nothing either way, so it is looked for like a lost one (FIX-317).
+    const failure = !res.ok ? res : refused ? { kind: "fault", status: 400, body: { Elements: [made] } } : { kind: "server", status: res.status };
     const code = failure.kind === "network" || failure.kind === "server" ? "outcome_unknown"
       : failure.kind === "auth" ? "auth" : String(failure.status || "fault");
     const sentence = plainError(failure);
     await markFailed(ctx, g.id, sentence, { code, key, reached: failure.kind !== "network" && failure.kind !== "auth" });
     return { giftId: g.id, status: "failed", sentence };
   }
-  await run(
-    `UPDATE gift_bookkeeping_syncs SET status='synced', txn_type=?, qbo_id=?, request_id=?,
-            error=NULL, error_code=NULL, reached_vendor=true, synced_at=NOW(), updated_at=NOW()
-      WHERE org_id=? AND vendor=? AND realm_id=? AND gift_id=?`,
-    [TXN_TYPE, String(made.BankTransactionID), key, ctx.orgId, VENDOR, ctx.tenantId, g.id]);
+  await markSent(ctx, g.id, made.BankTransactionID, { key });
   return { giftId: g.id, status: "synced", xeroId: made.BankTransactionID, link: txnLink(made.BankTransactionID),
            sentence: `Sent to Xero on ${landing.sentence}.` };
+}
+
+// FIX-317 item 2: SENT, AND XERO HOLDS ANOTHER AMOUNT. Said until the two agree; a Sync reads what Xero holds by then.
+async function otherAmounts(orgId) {
+  const q = pendingRowsSql(orgId, "1900-01-01", { otherAmount: true });   // the same gifts by the same rules, sent instead of waiting
+  return (await query(q.sql, q.args)).map(r => ({ ...r, now: whole(r.cents), held: whole(r.sync_cents) })).filter(r => r.now !== r.held);
+}
+async function otherAmountsSentence(orgId) {
+  const rows = await otherAmounts(orgId);
+  if (!rows.length) return null;
+  const said = rows.slice(0, 3).map(r => `${r.donor_name || "A donor"}'s gift of ${require("../../shared/numbers/orgTime").civilLocale(r.date, { month: "short", day: "numeric", year: "numeric" })}: ${holdsOther(r.held, r.now)}`);
+  if (rows.length > 3) said.push(`${rows.length - 3} more ${rows.length === 4 ? "gift has" : "gifts have"} another amount in Xero.`);
+  return said.join(" ");
+}
+async function recheckAmounts(ctx) {
+  for (const r of (await otherAmounts(ctx.orgId)).slice(0, RECHECK_LIMIT)) {
+    if (ctx.cantLook) return;
+    const seen = await look(ctx, r.id);
+    if (seen.state === "cant") continue;   // not read, so nothing about it changes
+    // Gone from Xero: whoever deleted it there has dealt with it, as with any gift already sent. What went stays as it was counted.
+    const held = seen.state === "one" ? heldCents(seen.txn, r.fee_cents) : r.held;
+    await run(`UPDATE gift_bookkeeping_syncs SET amount_cents=?, error_code=?, updated_at=NOW()
+                WHERE org_id=? AND vendor=? AND realm_id=? AND gift_id=? AND status='synced'`,
+      [held, seen.state === "none" || held === r.now ? null : OTHER_AMOUNT, ctx.orgId, VENDOR, ctx.tenantId, r.id]);
+  }
 }
 
 // ── THE RUN ───────────────────────────────────────────────────────────────
@@ -389,6 +499,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
           : { giftId: id, status: "not_pending", sentence: "This gift is not one Xero sync sends (it is before the start date, a refund, a sample, or not cash)." });
       }
     }
+    if (all) await recheckAmounts(ctx);   // before the sends, so what this run finds is not read twice
     for (const g of pending) results.push(await syncOne(ctx, g));
   } finally {
     const sentNow = results.some(r => r.status === "synced");
@@ -405,12 +516,14 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
        nFailed > 0, conn.id, orgId]);
   }
   const count = s => results.filter(r => r.status === s).length;
-  const synced = count("synced"), failed = count("failed") + count("needs_mapping"), already = count("already");
+  const synced = count("synced"), failed = count("failed") + count("needs_mapping"), already = count("already"), found = count("found"), wait = count("wait");
   return {
-    ok: true, synced, failed, already, results, remaining,
+    ok: true, synced, failed: failed + wait, already, found, results, remaining,
     sentence: !results.length ? "Nothing was waiting. Every gift in Pending is already in Xero."
       : [synced ? `${synced} sent to Xero` : null,
          failed ? `${failed} could not go yet and ${failed === 1 ? "stays" : "stay"} in Pending with the reason` : null,
+         found ? `${found} ${found === 1 ? "was" : "were"} already there, so ${found === 1 ? "it was" : "they were"} not sent again` : null,
+         wait ? `${wait} ${wait === 1 ? "was" : "were"} tried less than a minute ago without a clean answer, so press Sync again in a minute` : null,
          already ? `${already} already there, not sent again` : null].filter(Boolean).join("; ") + ".",
   };
 }
@@ -444,5 +557,5 @@ async function fetchPreview(ctx) {
 module.exports = {
   VENDOR, NO_FUND, RUN_LIMIT, GENERIC_CONTACT,
   apiBase, txnLink, readMapping, startDateOf, landingFor, mappingGaps, pendingRowsSql,
-  buildBankTransaction, idempotencyKey, plainError, connection, syncGifts, lastDaySent: require("./booksFacts").lastDaySent, sentSummary, fetchPreview, undatedWaiting, UNDATED_REASON,
+  buildBankTransaction, idempotencyKey, plainError, connection, syncGifts, otherAmountsSentence, lastDaySent: require("./booksFacts").lastDaySent, sentSummary, fetchPreview, undatedWaiting, UNDATED_REASON,
 };

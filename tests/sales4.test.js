@@ -147,6 +147,28 @@ async function prospect(name, { stage = "Lead", mrr = 299, ageDays = 1, email = 
   const un = mv ? await S(sup, "POST", `/auto-moves/${mv.id}/undo`, {}) : { status: 0 };
   ok("§2 Undo puts the deal back in Contacted", un.status === 200 && (await stageOf(due.dealId)) === "Contacted", await stageOf(due.dealId));
 
+  // FIX-317 item 4: a renewal that gets no answer isn't a permission withdrawn. HOW IT GOES RED: on main all three trouble cases
+  // mark the mailbox "error", and the half-hourly job (which reads only active ones) never reads it, or its calendar, again.
+  const RE = "The mailbox needs connecting again: its permission was withdrawn or expired.", asked = [], netFetch = global.fetch;
+  const expire = bag => q(`UPDATE sales_mailboxes SET status='active', last_error=NULL, credentials_sealed=$1, token_expires_at=NOW() - INTERVAL '1 hour' WHERE id='smb_s4'`, [sealBag(bag, { aad: "sales" })]);
+  const box = async () => (await q(`SELECT * FROM sales_mailboxes WHERE id='smb_s4'`))[0];
+  const answers = f => { global.fetch = async (url, o = {}) => { asked.push(String(o.body || "")); return f(); }; };
+  try {
+    for (const [what, f] of [["no answer", () => { throw new TypeError("fetch failed"); }], ["a 503", () => new Response("{}", { status: 503 })], ["slow down", () => new Response("{}", { status: 429 })]]) {
+      await expire({ accessToken: "old", refreshToken: "r" }); answers(f);
+      const r = await MAIL.readNow(ctx, await box(), { fetcher: outlook }), b = await box();
+      ok(`§2 ${what} to a renewal leaves the mailbox on, to try again`, b.status === "active" && r.error === "read_failed" && b.last_error === "The mailbox could not be read just now. It tries again on its own.", JSON.stringify([b.status, b.last_error, r]));
+    }
+    answers(() => new Response(JSON.stringify({ access_token: "tok-fixture", refresh_token: "r2", expires_in: 3600 }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    asked.length = 0;
+    const stale = await box(), got = await MAIL.readNow(ctx, stale, { fetcher: outlook }), cal2 = await CAL.readNow(ctx, stale, { fetcher: calFetch, now }), b = await box();
+    ok("§2 …and the next read renews once, for the mail and the calendar after it", got.ok && cal2.ok && cal2.updated === 1 && asked.length === 1 && b.status === "active" && b.last_error === null, JSON.stringify({ got, cal2, asked: asked.length, e: b.last_error }));
+    await expire({ accessToken: "old", refreshToken: "r" }); answers(() => new Response(JSON.stringify({ error: "invalid_grant" }), { status: 400 }));
+    const no = await MAIL.readNow(ctx, await box(), { fetcher: outlook }), gone = await box();
+    ok("§2 a permission really withdrawn asks for connecting again", no.error === "reconnect" && gone.status === "error" && gone.last_error === RE, JSON.stringify([no, gone.status]));
+  } finally { global.fetch = netFetch; }
+  await expire({ accessToken: "tok-fixture", refreshToken: "r" });
+
   // ── §3 A drag between stages answers with its Undo ──
   const drag = await S(sup, "POST", `/deals/${cold.dealId}/stage`, { stage_id: await stageId("Demo done") });
   // HOW IT GOES RED (SALES4_PLANT=noundo): no undo in the answer.

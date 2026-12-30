@@ -46,7 +46,8 @@ function HistoryDialog({ donorId, field, onClose }) {
 }
 
 // Wraps a field's value. `text` is what Copy copies.
-export function FieldTools({ donorId, field, text, children }) {
+// `under` puts the buttons below the value instead of over its end, for a value with something else on its right.
+export function FieldTools({ donorId, field, text, children, under = false }) {
   const [on, setOn] = useState(false);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -58,9 +59,9 @@ export function FieldTools({ donorId, field, text, children }) {
       onMouseEnter={() => setOn(true)} onMouseLeave={() => setOn(false)} onFocus={() => setOn(true)} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOn(false); }}>
       {children}
       {/* drawn only while hovered or focused, so the field's own text reads as before */}
-      {donorId && on && <span data-testid={`dp-field-tools-${field}`} style={{ position: "absolute", top: -2, right: 0, display: "flex", gap: 4, background: T.white, borderRadius: 6 }}>
-        {text ? <button type="button" data-testid={`dp-field-copy-${field}`} onClick={copy} style={TOOL} aria-label={`Copy ${field}`}>{copied === "fail" ? "Couldn't copy" : copied ? "Copied" : "Copy"}</button> : null}
-        <button type="button" data-testid={`dp-field-history-${field}`} onClick={() => setOpen(true)} style={TOOL} aria-label={`History of ${field}`}>History</button>
+      {donorId && on && <span data-testid={`dp-field-tools-${field}`} style={{ position: "absolute", top: under ? "100%" : -2, right: 0, zIndex: under ? 1 : undefined, display: "flex", gap: 4, background: T.white, borderRadius: 6 }}>
+        {text ? <button type="button" data-testid={`dp-field-copy-${field}`} onClick={copy} style={TOOL} aria-label={`Copy ${field.replace(/_/g, " ")}`}>{copied === "fail" ? "Couldn't copy" : copied ? "Copied" : "Copy"}</button> : null}
+        <button type="button" data-testid={`dp-field-history-${field}`} onClick={() => setOpen(true)} style={TOOL} aria-label={`History of ${field.replace(/_/g, " ")}`}>History</button>
       </span>}
       {open && <HistoryDialog donorId={donorId} field={field} onClose={() => setOpen(false)} />}
     </span>

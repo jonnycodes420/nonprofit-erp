@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { tabOrg } from "../lib/tabSelf";   // FIX-286
 import { population } from "../../../shared/populationWords.js";   // DEFINE-1
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import CampaignTurnOn from "./CampaignTurnOn";   // COMMS-1
@@ -199,7 +200,7 @@ function TimezoneGateBanner({ onChosen }) {
   const zone = browserZone();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const orgId = (() => { try { return JSON.parse(localStorage.getItem("npe_org") || "{}").id || ""; } catch { return ""; } })();
+  const orgId = tabOrg().id || "";
   const choose = async () => {
     setBusy(true); setErr("");
     try { await apiFetch(`/orgs/${orgId}`, { method: "PATCH", body: JSON.stringify({ timezone: zone }) }); _seqGate = null; onChosen && onChosen(); }

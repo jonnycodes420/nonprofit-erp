@@ -42,6 +42,7 @@ export function RecentChangesPanel({ onClose }) {
   const [done, setDone] = useState({});
   const [asking, setAsking] = useState(null);   // UNDO-1: an Undo that needs her reason (Undo refund)
   const [why, setWhy] = useState("");
+  const [sure, setSure] = useState(null);   // FIX-291: { id, sentence }, an Undo that would send donors a reminder waits for her yes
   const pressed = useRef(new Map());   // FIX-209: rows she pressed Undo on here; the re-read an Undo sets off no longer lists them, and what it said must stay
 
   const [showChanged, setShowChanged] = useState(false);
@@ -61,16 +62,16 @@ export function RecentChangesPanel({ onClose }) {
   useEffect(() => { load(); }, []);
   useLive("recent-changes.list", ["person", "gift", "pledge", "task", "note", "group", "event", "volunteer"], load);
 
-  const undo = async row => {
+  const undo = async (row, confirm = false) => {
     if (busy) return;
     if (row.ask === "reason" && asking !== row.id) { setAsking(row.id); setWhy(""); return; }
     if (row.ask === "reason" && !why.trim()) { setErr("Say why it is being undone."); return; }
-    setBusy(row.id); setErr(""); pressed.current.set(row.id, row);
+    setBusy(row.id); setErr(""); setSure(null); pressed.current.set(row.id, row);
     try {
       let said = null;
       if (row.from === "tab") await row.entry.action();
       else {
-        const body = { ...(row.undo.body || {}), ...(row.ask === "reason" ? { reason: why.trim() } : {}) };
+        const body = { ...(row.undo.body || {}), ...(row.ask === "reason" ? { reason: why.trim() } : {}), ...(confirm ? { confirm } : {}) };
         const r = await apiFetch(row.undo.path, { method: row.undo.method, body: JSON.stringify(body) });
         said = r && typeof r.sentence === "string" ? r.sentence : null;
       }
@@ -78,7 +79,7 @@ export function RecentChangesPanel({ onClose }) {
       setAsking(null);
       setDone(d => ({ ...d, [row.id]: said || true }));
       announceUndone({ id: row.id });
-    } catch (e) { pressed.current.delete(row.id); setErr(errorMessage(e, "That could not be put back. It may have changed since.")); }
+    } catch (e) { pressed.current.delete(row.id); if (e.code === "confirm_reminders") setSure({ id: row.id, sentence: e.sentence }); else setErr(errorMessage(e, "That could not be put back. It may have changed since.")); }
     setBusy(null);
   };
 
@@ -102,6 +103,14 @@ export function RecentChangesPanel({ onClose }) {
               ? <span data-testid="recent-change-undone" style={{ fontSize: 12.5, color: T.ink3 }}>{r.undoneWords}</span>
               : done[r.id]
               ? <span data-testid="recent-change-done" style={{ fontSize: 12.5, color: T.ink3, flex: typeof done[r.id] === "string" ? "1 1 100%" : undefined }}>{typeof done[r.id] === "string" ? done[r.id] : "Put back."}</span>
+              : sure && sure.id === r.id
+              ? <div role="alert" data-testid="recent-change-ask" style={{ flex: "1 1 100%", borderLeft: "3px solid " + T.gold, paddingLeft: 10 }}>
+                  <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.5 }}>{sure.sentence}</div>
+                  <div style={{ display: "flex", gap: 16, marginTop: 8, alignItems: "center" }}>
+                    <button type="button" data-testid="recent-change-yes" onClick={() => undo(r, true)} style={{ ...linkBtn, color: T.greenText, fontWeight: 800, fontSize: 13 }}>Undo anyway</button>
+                    <button type="button" data-testid="recent-change-no" onClick={() => setSure(null)} style={{ ...linkBtn, color: T.ink3, fontSize: 12.5 }}>Cancel</button>
+                  </div>
+                </div>
               : asking === r.id
               ? <div style={{ display: "flex", gap: 8, flex: "1 1 100%", alignItems: "center" }}>
                   <input autoFocus value={why} onChange={e => setWhy(e.target.value)} maxLength={300} aria-label="Why are you undoing it?" data-testid="recent-change-reason"

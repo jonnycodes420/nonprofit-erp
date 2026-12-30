@@ -729,6 +729,27 @@ app.patch("/donors/:id/about-them", requireAuth, checkWriteAccess, wrap(async (r
   res.json({ id: d.id, aboutThem: text, sentence: text ? `The note about ${d.name} is saved.` : `The note about ${d.name} is cleared.` });
 }));
 
+// FIX-316 · THE SPOUSE OR PARTNER ON FILE: letters greet them, so the profile shows the name and it is put right there.
+// Only this field changes. Cleared is saved as "", never NULL: NULL is "nobody ever said", which a file may fill.
+app.patch("/donors/:id/spouse", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const orgId = req.user.orgId, raw = req.body && req.body.spouseName;
+  if (raw !== null && raw !== undefined && typeof raw !== "string") return res.status(400).json({ error: "bad_spouse", sentence: "A spouse or partner's name is text." });
+  const name = String(raw || "").replace(/\s+/g, " ").trim();
+  if (name.length > 200) return res.status(400).json({ error: "spouse_too_long", sentence: "Keep the name to 200 characters or fewer." });
+  const [d] = await query("SELECT id, name, kind, spouse_name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
+  if (!d) return res.status(404).json({ error: "Donor not found" });
+  if (name) {
+    if (d.kind === "organisation") return res.status(400).json({ error: "not_a_person", sentence: "An organization has no spouse or partner. Name its contact instead." });
+    const said = (await import("../../shared/partnerName.js")).partnerIn(name, d.name);
+    if (!said) return res.status(400).json({ error: "not_a_spouse_name", sentence: "That isn't a name to greet. Leave it empty if there is nobody." });
+    if (said.note) return res.status(400).json({ error: "spouse_has_died", sentence: "Letters would greet somebody who has died. Leave this empty, and put it in the note about them." });
+  }
+  if ((d.spouse_name || "") === name) return res.json({ id: d.id, spouseName: name, unchanged: true });
+  await run("UPDATE donors SET spouse_name=?, updated_at=NOW() WHERE id=? AND org_id=?", [name, d.id, orgId]);
+  await require("../effects/afterChange").afterChange(orgId, [d.id], { door: "person_flag", recalc: false }).catch(e => console.error("[spouse] after change:", e.message));   // drafts and moves greet by it
+  res.json({ id: d.id, spouseName: name });
+}));
+
 // AGENT-2: CHANGE HOW TO REACH SOMEBODY, AND ONLY THAT. PUT /donors/:id
 // replaces the whole record (a missing stage there becomes "cultivate"), so a
 // new email, phone or address arrives here instead: only the fields given
