@@ -164,7 +164,7 @@ async function kill(p, signal = "SIGKILL") { if (p && p.child.exitCode === null 
     await call(web, "POST", `/journeys/${j}/apply`, o.tok, { donorIds: [hand] });
     const u = await undo(web, o, b.id);
     ok("FIX-206 §1 Undo says 60 and leaves only the person added by hand", u.body.sentence === "60 people were taken out of Spring note." && (await inIt(o, j)) === 1, { u: u.body, left: await inIt(o, j) });
-    let day = addDays(civilDay(undefined, "UTC"), 1); while ([0, 6].includes(new Date(day + "T12:00:00Z").getUTCDay())) day = addDays(day, 1);
+    let day = addDays(civilDay(), 1); while ([0, 6].includes(new Date(day + "T12:00:00Z").getUTCDay())) day = addDays(day, 1);
     const before = mailed.length;
     await call(web, "POST", "/journey-sends/run", o.tok, { now: `${day}T09:30:00Z`, cap: 500 });
     const got = mailed.slice(before);
@@ -392,7 +392,7 @@ async function kill(p, signal = "SIGKILL") { if (p && p.child.exitCode === null 
       && !(await q("SELECT 1 FROM milestone_drafts WHERE org_id=$1 AND milestone_key=$2", [o.id, `journey-step:${opened.id}`])).length);
     // And one an older server scheduled in the same moment: the sender itself refuses it.
     await q("UPDATE journey_sends SET status='scheduled', reason=NULL WHERE org_id=$1 AND donor_id=$2", [o.id, ids[58]]);
-    let day = addDays(civilDay(undefined, "UTC"), 1); while ([0, 6].includes(new Date(day + "T12:00:00Z").getUTCDay())) day = addDays(day, 1);
+    let day = addDays(civilDay(), 1); while ([0, 6].includes(new Date(day + "T12:00:00Z").getUTCDay())) day = addDays(day, 1);
     const before = mailed.length;
     await call(web, "POST", "/journey-sends/run", o.tok, { now: `${day}T09:30:00Z`, cap: 500 });
     const got = mailed.slice(before);
@@ -463,7 +463,7 @@ async function kill(p, signal = "SIGKILL") { if (p && p.child.exitCode === null 
 
   // ── §16 ───────────────────────────────────────────────────────────────────
   await section("§16", async () => {
-    const o = await org(), ids = await people(o, 3), j = await journey(o, "Every year"), [, m, d] = civilDay(undefined, "UTC").split("-").map(Number);
+    const o = await org(), ids = await people(o, 3), j = await journey(o, "Every year"), [, m, d] = civilDay().split("-").map(Number);
     await q("UPDATE cultivation_templates SET trigger_key='yearly_date', trigger_filters=$2::jsonb WHERE id=$1", [j, JSON.stringify({ month: m, day: d })]);
     await q("UPDATE orgs SET run_background_work=TRUE WHERE id=$1", [o.id]);
     const w = await boot("worker", { DISABLE_BACKGROUND_TICKS: "" });
