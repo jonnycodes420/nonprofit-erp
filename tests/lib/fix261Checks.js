@@ -145,6 +145,9 @@ async function refundsAreNotGifts({ ok, q, api, tok, ORG, P, today }) {
   const shown = await names();
   ok("§6 the list Drift kept before the update is not shown after it", kept.length === 1 && kept[0].key.startsWith(`drift-${drift.ANSWER_V}|`) && shown.length > 1 && !shown.includes("Kept from before"), [kept[0].key, shown]);
 
+  const w = await justImported();
+  ok("§6 straight after a first file, before Postgres has counted the rows: Drift's read goes through each gift and person about once, not once for every gift", w.people === 1000 && w.read > 0 && w.read <= 3 * w.rows, w);
+
   // ── §7 staff get one task for one quiet spell ─────────────────────────────
   console.log("\n§7 FIX-261: the \"goes quiet\" task");
   // Their last gift was 130 days ago and $20 of it went back 100 days ago. The code before this one read the refund's day as
@@ -286,6 +289,29 @@ async function refundsAreNotGifts({ ok, q, api, tok, ORG, P, today }) {
   const un = (await api("GET", "/recurring/unlinked", tok)).body, z = (un.unlinked || un.list || un.donors || []).find(r => r.donorId === D.monthly.id) || {};
   ok("§9 a monthly giver from a file: the months run from their first gift", new RegExp(`for ${mo(ago(300), ago(240))} months`).test(z.reason), [z, Object.keys(un)]);
   return { close: () => new Promise(r => stripe.close(r)) };
+}
+
+// 1,000 people with five gifts each and some small refunds, in a transaction that is never committed: nothing is left behind, and
+// autovacuum can't count rows it can't see. What is measured is work, not time: the gift and person rows the read went through.
+async function justImported() {
+  const { GIFTS_READ, GIFTS_ARGS } = require("../../shared/numbers/driftKeptSql");
+  const { Client } = require("pg"), c = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+  await c.connect(); const O = "org_f261_new", by = "'system:test/fix261','FIX-261 test'";
+  let n = 0; const sql = GIFTS_READ.replace(/\?/g, () => `$${++n}`);
+  try {
+    await c.query("BEGIN"); await c.query("SET LOCAL statement_timeout = '30s'");
+    await c.query(`INSERT INTO orgs (id,name,org_slug) VALUES ($1,$1,$1)`, [O]);
+    await c.query(`INSERT INTO donors (id,org_id,name,stage,person_types,created_by,created_by_name) SELECT $1||'_'||x, $1, 'P', 'active', '["donor"]'::jsonb, ${by} FROM generate_series(1,1000) x`, [O]);
+    await c.query(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) SELECT $1||'_'||x||'g'||k, $1, $1||'_'||x, 100, '2026-0'||k||'-01', 'cash', ${by} FROM generate_series(1,1000) x, generate_series(1,5) k`, [O]);
+    await c.query(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) SELECT $1||'_'||x||'r', $1, $1||'_'||x, -10, '2026-06-01', 'refund', $1||'_'||x||'g1', ${by} FROM generate_series(1,1000,20) x`, [O]);
+    const ids = Array.from({ length: 1000 }, (_, i) => `${O}_${i + 1}`);
+    const plan = (await c.query(`EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) ${sql}`, GIFTS_ARGS("2026-12-29", O, ids))).rows[0]["QUERY PLAN"][0].Plan;
+    let read = 0;
+    const walk = p => { if (/^(gifts|donors)$/.test(p["Relation Name"] || "")) read += p["Actual Loops"] * (p["Actual Rows"] + (p["Rows Removed by Filter"] || 0)); (p.Plans || []).forEach(walk); };
+    walk(plan);
+    return { people: plan["Actual Rows"], rows: 6050, read };
+  } catch (e) { return { error: e.message };   // stopped at 30 seconds is the fault itself
+  } finally { await c.query("ROLLBACK").catch(() => {}); await c.end(); }
 }
 
 module.exports = { refundsAreNotGifts };

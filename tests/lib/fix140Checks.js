@@ -213,13 +213,13 @@ async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw })
   try {
     const { GIFTS_READ, NOT_OLDER } = require("../../shared/numbers/driftKeptSql");
     const T = require("../../server/db/ddl/builds/2026-12-20-speed6");
-    // FIX-261: the gift's own columns, and those of the refunds read beside it (rf) and of the look for whose they are (g2).
-    // Two are on no list, and nothing else may be: `id`, which never changes, and a refund's `refund_of` (row 10 above).
+    // FIX-261: the gifts are read once, as g. Two columns are on no list, and nothing else may be: `id`, which never changes,
+    // and a refund's `refund_of` (row 10 above).
     const cols = a => [...GIFTS_READ.matchAll(new RegExp(`\\b${a}\\.(\\w+)`, "g"))].map(m => m[1]);
     const aliases = [...GIFTS_READ.matchAll(/\b(?:FROM|JOIN) gifts (\w+)/g)].map(m => m[1]);
     read = [...new Set(aliases.flatMap(a => cols(a).map(c => (a === "g" ? c : `${a}.${c}`))))];
-    unlisted = read.filter(c => c !== "id" && c !== "g2.id" && c !== "rf.refund_of" && ![...T.WATCHED, ...T.ROOM_ONLY, ...T.DRIFT_ONLY].includes(c.split(".").pop()));
-    if (aliases.join() !== "g,rf,g2") unlisted.push(`gifts read as ${aliases.join()}`);
+    unlisted = read.filter(c => c !== "id" && c !== "refund_of" && ![...T.WATCHED, ...T.ROOM_ONLY, ...T.DRIFT_ONLY].includes(c.split(".").pop()));
+    if (aliases.join() !== "g") unlisted.push(`gifts read as ${aliases.join()}`);
     newerOf = async (a, b) => (await q(`SELECT ${NOT_OLDER("$1::text::pg_snapshot", "$2::text::pg_snapshot")} AS y`, [a, b]))[0].y;
   } catch { /* red below */ }
   ok("§6 every gift column Drift reads is one that moves the mark", read.length >= 6 && unlisted.length === 0, { read, unlisted });
