@@ -1547,6 +1547,7 @@
     "client/src/lib/publicPageParts.js": "hands Money's drawing of a public page to every card that shows one"
   },
   "movesTo": {
+    "server/mail/oneSend.js": "core",
     "server/mail/sendGate.js": "core",
     "server/mail/sendPlan.js": "core",
     "server/mail/mailPolicy.js": "core",

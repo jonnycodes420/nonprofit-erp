@@ -817,13 +817,15 @@ app.post("/gift-starts/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
     const html = `<p>${escapeHtml(body).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}">${u}</a>`).replace(/\n\n+/g, "</p><p>").replace(/\n/g, "<br>")}</p>`
       + await require("../../routes/email").unsubscribeEmailFooterHtml(r.email, orgId, "campaign");
     try {
+      const from = await donorSendOpts(orgId, r.email, "campaign");
       // SEND-GATE-1: she wrote it and pressed Send; that press is the confirm for this one note.
-      const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: r.email, what: subject, by: me });
-      const { error } = await resend.emails.send({ ...(await donorSendOpts(orgId, r.email, "campaign")), to: r.email, subject, html, _stewardConfirm: confirm,
+      const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: r.email, what: subject, by: me, about: `gift-start:${r.id}` });
+      const { error } = await resend.emails.send({ ...from, to: r.email, subject, html, _stewardConfirm: confirm,
         _stewardKind: "gift_unfinished", _stewardDonorId: r.donor_id || null });   // SEND-GATE-2: named for what it is
       if (error) throw Object.assign(new Error(error.message), error);   // FIX-190: whole, so a refusal is told from no answer
     } catch (e) {
       await run("UPDATE gift_starts SET note_sent_at=NULL, note_sent_by=NULL, note_sent_by_name=NULL WHERE id=? AND org_id=?", [r.id, orgId]);
+      if (require("../core/oneSend").isOnce(e)) throw e;   // FIX-308: its own sentence
       return res.status(502).json({ error: "send_failed", sentence: require("../core/whyNotSent").notSentSentence("The note", { error: e }) });
     }
   }

@@ -510,6 +510,8 @@ const PROD_READONLY = [
   "fix97-unfinished-gifts-readonly",
   // FIX-167: counts, by org, people sent a sequence email twice or from another track; READ ONLY session, no --apply.
   "fix167-sequence-doubles-readonly",
+  // FIX-308: counts, by org, emails that went to one person twice within ten seconds; ids, counts and days, READ ONLY session, no --apply.
+  "fix308-doubles-readonly",
   // FIX-163: lists, by org, imports that hold more gifts than their file brought in, and counts "Two gifts" answers from before the fix; ids and counts, READ ONLY session, no --apply.
   "fix163-doubled-import-gifts-readonly",
   // FIX-237: lists, by org, spreadsheets called "Not imported" though they are in; ids, dates and counts, READ ONLY session, no --apply.

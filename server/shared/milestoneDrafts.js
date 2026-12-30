@@ -14,7 +14,14 @@ const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 const DRAFT_RENDERER = require("../drafts/render");   // TRUTH-3: every send re-renders
 const HELD = require("./heldGiftAsk");   // FIX-169: who this is written to, now
 const DRAFT_ASKS = require("./draftAsks");   // FIX-159: Steward's own draft that asks, for somebody marked do not ask
+const ONCE = require("../core/oneSend");   // FIX-308: one press, one email
 const WNS = require("../core/whyNotSent");   // FIX-190: "it may have gone" in the words every send uses
+
+// FIX-308: which email a draft is. A task's Send writes its words down as a new draft each time, so it is named by the task.
+function aboutOf(draft) {
+  const m = /^task-(thanks|email):(.+):\d+$/.exec(String(draft.milestone_key || ""));
+  return m ? `task:${m[2]}:${m[1]}` : `draft:${draft.id}`;
+}
 
 function mount(ctx) {
 const {
@@ -67,6 +74,22 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   const asks = (await DRAFT_ASKS.queueRefusals(query, req.user.orgId, [{ ...draft, donor_name: donor.name }])).get(draft.id);
   if (asks) return { status: 409, error: asks.sentence, code: "do_not_ask" };
 
+  // Marked sent once, with one line on the timeline, whoever finds that it went.
+  async function wentOut(by, at = null) {
+    const { changes } = await run(
+      "UPDATE milestone_drafts SET status='sent', sent_at=COALESCE(?::timestamptz, NOW()), reviewed_by=?, reviewed_by_name=COALESCE(reviewed_by_name, ?) WHERE id=? AND status <> 'sent'",
+      [at, by.id, by.name, draft.id]
+    );
+    if (!changes) return null;
+    const intId = newId("i");
+    await run(
+      "INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata) VALUES (?, ?, ?, 'email', ?, ?, ?, ?, ?)",
+      [intId, req.user.orgId, donor.id, `${draft.source ? "Email" : "Milestone email"}: ${draft.subject}`, orgToday(await orgTz(req.user.orgId), at || undefined), by.id, by.name,   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
+       opts.taskId ? JSON.stringify({ via: "task_email", taskId: opts.taskId, touch: "email" }) : null]
+    ).catch(() => {});
+    return intId;
+  }
+
   if (process.env.RESEND_API_KEY) {
     // PARITY-2 Part 4: a link in a draft (a winner's pay link, an auction
     // page, a video thank-you) is a link in the email, not text to retype.
@@ -74,34 +97,30 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
     const bodyHtml = `<p>${escapeHtml(draft.body).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}">${u}</a>`)
       .replace(/\n\n+/g, "</p><p>").replace(/\n/g, "<br>")}</p>`
       + await unsubscribeEmailFooterHtml(donor.email, req.user.orgId, "sequence");
+    let confirm;
     try {
       // SEND-GATE-1: a person pressed Send on this draft. That press is the
       // confirm for this one message, so it goes whatever the person's
       // automatic-email switch says (Donor mail must still be on).
-      const confirm = await SEND_GATE.recordStaffConfirm({ orgId: req.user.orgId, to: donor.email, what: draft.subject, by: actor(req) });
+      confirm = await SEND_GATE.recordStaffConfirm({ orgId: req.user.orgId, to: donor.email, what: draft.subject, by: actor(req), about: aboutOf(draft), since: stored.created_at });
+    } catch (e) {
+      if (!ONCE.isOnce(e)) return { status: 502, error: `Send failed: ${e.message}` };
+      // It went, and Steward stopped before it was marked. Marked now, as the person who sent it, so it leaves the list.
+      if (e.code === "already_sent") await wentOut({ id: e.last.created_by, name: e.last.created_by_name }, e.last.outcome_at);
+      return { status: e.status, error: e.sentence, code: e.code };
+    }
+    try {
       const { error: sendErr } = await resend.emails.send({
         ...(await donorSendOpts(req.user.orgId, donor.email, "sequence")),
         to: donor.email, subject: draft.subject, html: bodyHtml, _stewardConfirm: confirm, _stewardDonorId: donor.id,
       });
       if (sendErr) return { status: 502, error: WNS.mayHaveGone(sendErr) ? WNS.notSentSentence("The email", { error: sendErr }) : `Send failed: ${sendErr.message}` };   // FIX-190
     } catch (e) {
-      return { status: 502, error: `Send failed: ${e.message}` };
-    }
+      return { status: 502, error: WNS.mayHaveGone(e) ? WNS.notSentSentence("The email", { error: e }) : `Send failed: ${e.message}` };
+    } finally { await SEND_GATE.letGo(confirm); }
   }
 
-  const by = actor(req);
-  await run(
-    "UPDATE milestone_drafts SET status='sent', sent_at=NOW(), reviewed_by=?, reviewed_by_name=COALESCE(reviewed_by_name, ?) WHERE id=?",
-    [req.user.userId, by.name, draft.id]
-  );
-  const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
-  const intId = newId("i");
-  await run(
-    "INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata) VALUES (?, ?, ?, 'email', ?, ?, ?, ?, ?)",
-    [intId, req.user.orgId, donor.id, `${draft.source ? "Email" : "Milestone email"}: ${draft.subject}`, today, by.id, by.name,
-     opts.taskId ? JSON.stringify({ via: "task_email", taskId: opts.taskId, touch: "email" }) : null]
-  ).catch(() => {});
-  return { status: 200, interactionId: intId };
+  return { status: 200, interactionId: await wentOut(actor(req)) };
 }
 
 // PARITY-3 — the volunteer routes send their drafts through this one function.
@@ -109,4 +128,4 @@ if (typeof ctx.registerDraftSender === "function") ctx.registerDraftSender(sendM
 return { sendMilestoneDraft };
 }
 
-module.exports = { mount };
+module.exports = { mount, aboutOf };

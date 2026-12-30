@@ -46,7 +46,7 @@ const bcrypt = require("bcryptjs");
 const MODEL = SINK + 1;   // §11: a stand-in for the AI, so nothing leaves and the words are known
 process.env.ANTHROPIC_API_KEY = "sk-ant-standin"; process.env.ANTHROPIC_BASE_URL = `http://localhost:${MODEL}`;
 process.env.STRIPE_API_BASE = `http://localhost:${process.env.STRIPE_MOCK_PORT || 5603}`;   // §9 pauses a plan
-const { ok, summary, login, api, q, closeDb, mailTypesOn, STRIPE_MOCK_PORT } = require("./helpers");
+const { ok, summary, aMinuteLater, login, api, q, closeDb, mailTypesOn, STRIPE_MOCK_PORT } = require("./helpers");
 const ROOT = path.join(__dirname, "..");
 const run = require("crypto").randomBytes(4).toString("hex");
 const sys = "'system:test','test'";
@@ -367,7 +367,7 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   const says409 = (r, k) => r.status === 409 && String((r.body || {}).message || "").startsWith(FOUR[k][0]) && String(r.body.message).includes(FOUR[k][2]);
 
   for (const on of [true, false]) {
-    await q(`UPDATE org_mail_types SET is_on=$2 WHERE org_id=$1`, [ORG, on]);
+    await q(`UPDATE org_mail_types SET is_on=$2 WHERE org_id=$1`, [ORG, on]); await aMinuteLater(ORG);
     const w = `with the Automatic email switches ${on ? "on" : "off"}`;
     let f = MAIL.length; const rec = {}; for (const k of keys) rec[k] = await reconnect(k); await settleMail();
     ok(`§9 a reconnect note goes to one of the four, ${w}`, got("otis", f) === 1 && MAIL.length - f === 1 && rec.otis.body.sent === 1, { emails: MAIL.length - f, rec });

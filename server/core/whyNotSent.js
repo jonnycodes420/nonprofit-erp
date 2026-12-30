@@ -25,7 +25,7 @@ const OUR_CONFIG = new Set(["missing_api_key", "invalid_api_key", "restricted_ap
 
 // `err` is the `error` a Resend send returned (or the proxy's own refusal).
 // FIX-190: refused by Steward itself, before the mail service was asked (steps-1.js, sendGate.js).
-const OURS = new Set(["blocked_address", "org_mail_off", "auto_email_off", "send_gate_unreadable", "no_provider"]);
+const OURS = new Set(["blocked_address", "org_mail_off", "auto_email_off", "send_gate_unreadable", "send_given_up", "no_provider"]);
 // ASKED, AND NOT TOLD WHAT HAPPENED: no answer, or a yes with no confirmation number. It may have gone, so it is never counted as
 // sent and never sent again by itself. An answer with a status is an answer: 4xx and 5xx both mean it did not go.
 // The one door (steps-1.js) marks what it knows: `notAsked`, it broke before the mail service had it; `answered`, a no with no status.

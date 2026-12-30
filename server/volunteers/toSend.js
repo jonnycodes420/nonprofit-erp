@@ -122,9 +122,9 @@ function registerPlanKind(ctx, sendOne) {
     },
     async send(req, item) {
       const [d] = await ctx.query(`SELECT * FROM milestone_drafts WHERE org_id = ? AND id = ? AND status = 'pending_review'`, [req.user.orgId, item.ref]);
-      if (!d) return { ok: false, error: "Already sent." };
+      if (!d) return { ok: false, error: "Already sent.", code: "already_sent" };   // FIX-308: since the list was checked
       const r = await sendOne(req, d);
-      return r.status === 200 ? { ok: true } : { ok: false, error: r.error };
+      return r.status === 200 ? { ok: true } : { ok: false, error: r.error, code: r.code };
     },
   });
 }

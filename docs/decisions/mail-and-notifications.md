@@ -59,6 +59,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   every plan in one dialog (`askSendPlan`, `client/src/components/SendPlanDialog.jsx`) and preselects nothing. CI runs
   `scripts/ci/send-plan-scan.js`, which fails on any loop (server, or a browser loop of single sends) that mints
   confirms outside a plan. One click on one draft is unchanged. `tests/sends2.test.js`.
+- **A person's Send asks for one yes, by name, before it goes (FIX-308).** `recordStaffConfirm({ …, about })`, or `recordPress` when the
+  person's own switches still decide: `about` names the email (`draft:<id>`), and `server/mail/oneSend.js` gives one yes at a time for
+  it. A 409 carries its own sentence. A new Send button needs an `about` (`send-plan-scan.js`) and a row in `tests/lib/fix308Once.js`.
 - **A volunteer reminder is only a reminder while its shift is tomorrow (SENDS-2).** The list hides one whose shift
   (its slot, or its sign-up's) is not tomorrow in org time, a send refuses it by id ("Ana's shift was Nov 14, so this
   reminder is out of date."), and the hourly volunteer sweep sets it `expired`. Any other volunteer draft older than
