@@ -10,6 +10,7 @@
 //             each figure equal to shared/numbers read over exactly their
 //             people (count, given this fiscal year, overdue, top 5, the
 //             next touches on their Top 100 rows); nobody outside is named
+//   §giving   their own person's Giving tab, whole (FIX-253)
 //   §empty    someone with no one assigned gets the sentence, no figures
 //   §admin    an admin gets no portfolio card ({ scoped: false })
 //   §export   the cabinet member's export is a 403; the admin's a 200
@@ -298,6 +299,21 @@ function adminShape() {
     const opened = await options.locator('[data-testid="dir-edit-columns"]').count();
     const listed = await page.locator("text=Amara Zzokafor").count();
     ok("§button their Donors list has no Export CSV button", listed > 0 && opened === 1 && exportBtn === 0, { exportBtn, listed, opened });
+    await ctx.close();
+  }
+
+  // §giving (FIX-253): one of their people's Giving tab holds what they may see, whole. Nothing on it asks for, or
+  // apologises for, a part of Steward that is closed to them; an admin's holds it all.
+  for (const [who, name, all] of [[cab, "their own person's Giving tab has no cell for what is closed to them, and nothing that didn't load", false], [admin, "an admin's has every cell", true]]) {
+    const { ctx, page, errors } = await open(who, "/donors/d3h_amara");
+    const asked = []; page.on("request", r => { if (/\/sequences(\?|$)/.test(r.url())) asked.push(r.url()); });
+    await page.locator('[role="tab"][data-tab="giving"]').click({ timeout: 20000 }).catch(() => {});
+    await page.waitForSelector('[data-testid="dp-membership-cell"]', { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(1500);
+    const g = await page.evaluate(() => { const w = t => { const e = document.querySelector(`[data-testid="${t}"]`); return e ? Math.round(e.getBoundingClientRect().width) : 0; };
+      return { about: w("dp-about"), member: w("dp-membership-cell"), seq: w("dp-sequences"), text: document.body.innerText }; });
+    ok(`§giving ${name}`, g.about > 0 && !/didn't load|did not load|didn\u2019t load/i.test(g.text) && !errors.length && (all ? g.seq > 0 && asked.length > 0 : g.seq === 0 && !asked.length && g.member >= g.about - 4),
+      { ...g, text: (g.text.match(/[^\n]*(didn't|did not) load[^\n]*/g) || []), asked: asked.length, errors });
     await ctx.close();
   }
 

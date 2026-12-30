@@ -36,11 +36,13 @@ export function askWhy(payload) {
 // keeps it and is reported, never overwritten.
 async function takePlan(step) {
   let planned = 0, already = 0;
+  const notes = new Set();   // FIX-253: a step given to somebody who can't see that person
   for (const it of step.items || []) {
     try {
-      await apiFetch(`/donors/${it.donorId}/threads`, { method: "POST",
+      const r = await apiFetch(`/donors/${it.donorId}/threads`, { method: "POST",
         body: JSON.stringify({ label: it.label, due: step.due || addDays(step.dueIn || 1), ...(it.ownerId ? { ownerId: it.ownerId } : {}) }) });
       planned++;
+      if (r && r.ownerNote) notes.add(r.ownerNote);
     } catch (e) {
       if (e && (e.status === 409 || /thread_open|already has an open/i.test(String(e.message || "")))) already++;
       else throw e;
@@ -49,6 +51,7 @@ async function takePlan(step) {
   const when = step.dueIn === 1 ? "tomorrow's Thread" : "the Thread";
   return `${planned === 1 ? "One step" : `${spell(planned).replace(/^./, c => c.toUpperCase())} steps`} added to ${when}.`
     + (already ? ` ${already === 1 ? "One person already had" : `${spell(already).replace(/^./, c => c.toUpperCase())} people already had`} a step, so ${already === 1 ? "theirs was" : "theirs were"} kept.` : "")
+    + (notes.size ? ` ${[...notes].join(" ")}` : "")
     + " Nothing was sent.";
 }
 async function takeJourney(step) {

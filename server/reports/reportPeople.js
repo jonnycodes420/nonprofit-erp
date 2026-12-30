@@ -22,6 +22,8 @@ const express = require("express");
 const { newId } = require("../shared/newId");
 const { withAmbientTransaction } = require("../../db");
 const WE = require("../effects/writeEffects");
+const { closedTo, mayAsks } = require("./asksReport");   // FIX-253
+const { MAJOR_GIFTS_ONLY } = require("../auth/roleRules");
 const { groupName, ownName, savedOnce } = require("./groupName");   // FIX-192
 const inWords = async day => (await import("../../shared/displayDate.js")).displayDate(day);
 const labelOf = (label, none) => String(label || "").trim().slice(0, 80) || none;
@@ -78,6 +80,7 @@ function mount(ctx) {
   async function peopleOf(orgId, spec, userId) {
     if (spec.kind === "tab") {
       if (!(reportHooks.handlerKeys || []).includes(spec.key)) return { ids: [], cannot: "That report is not one Steward knows." };
+      if (spec.key === "solicitations" && !(await mayAsks(userId, orgId))) return { ids: [], cannot: MAJOR_GIFTS_ONLY.message };   // FIX-253
       const d = await reportHooks.run(orgId, spec.key, spec.query);
       if (PEOPLE_TABS.has(spec.key)) {
         const ids = [...new Set((d.rows || []).map(r => r.id || r._pid || r.donorId).filter(Boolean))];
@@ -98,6 +101,7 @@ function mount(ctx) {
     if (!rep) return { ids: [], cannot: "That report is not one you can open." };
     const RB0 = await import("../../shared/reportBuilder.js");
     if (rep.def && RB0.usesWealth(rep.def) && !(await require("../wealth/access").maySee(userId, orgId))) return { ids: [], cannot: "This report reads Wealth Scores, which you cannot see." };
+    if (await closedTo(userId, orgId, rep.def)) return { ids: [], cannot: MAJOR_GIFTS_ONLY.message };   // FIX-253
     let out = await runSaved(orgId, rep, { all: true });
     if (out.errors) return { ids: [], cannot: out.errors.join(" ") };
     let rowsArePeople = true;

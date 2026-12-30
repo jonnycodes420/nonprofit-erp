@@ -66,11 +66,20 @@ function mount(ctx) {
     const [o] = await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]);
     return orgTime.orgReportYear({ ...(await orgTz(orgId)), vocabulary_json: o ? o.vocabulary_json : null }, "fiscal");
   };
+  const usesAsks = s => require("./asksReport").usesAsks(typeof s.definition === "string" ? JSON.parse(s.definition) : s.definition);
   const isSavedId = id => /^rpt_[\w-]+$/.test(id);   // the saved report route says whether this person may run it
 
   // ONE answer, through its report's own route, as the person asking (the job asks as the report's owner).
   // Stored by the org's store, so the bulk read below finds it. A GET that writes nothing but the store.
-  app.get("/reports/answer", requireAuth, OS.cached(NAME, { perUser: false }), wrap(async (req, res) => {
+  // FIX-253: asked before the store, which keeps one answer for the whole organization.
+  const mayRead = wrap(async (req, res, next) => {
+    const id = String(req.query.id || "");
+    if (!isSavedId(id)) return next();
+    const [r] = await query("SELECT definition FROM saved_reports WHERE id=? AND org_id=?", [id, req.user.orgId]);
+    if (r && usesAsks(r) && RR.needsMajorGifts(req, res)) return;
+    next();
+  });
+  app.get("/reports/answer", requireAuth, mayRead, OS.cached(NAME, { perUser: false }), wrap(async (req, res) => {
     const id = String(req.query.id || "");
     const spec = ANSWERS[id] || (isSavedId(id) ? { saved: true, builder: true } : null);
     if (!spec) return res.status(404).json({ error: "That report has no answer of its own." });
@@ -98,7 +107,7 @@ function mount(ctx) {
     const mayWealth = await require("./routes").mayWealth(req);   // the report route's own Wealth Score rule
     const { fixed, saved } = await idsFor(orgId, req.user.userId);
     const ids = [...fixed.filter(id => mayWealth || !WEALTH_IDS.has(id)),
-      ...saved.filter(s => mayWealth || !R.usesWealth(typeof s.definition === "string" ? JSON.parse(s.definition) : s.definition)).map(s => s.id)];
+      ...saved.filter(s => RR.hasMajorGifts(req.user) || !usesAsks(s)).filter(s => mayWealth || !R.usesWealth(typeof s.definition === "string" ? JSON.parse(s.definition) : s.definition)).map(s => s.id)];
     const stored = await OS.storedMany(orgId, ids.map(keyOf));
     const answers = {};
     let pending = 0;

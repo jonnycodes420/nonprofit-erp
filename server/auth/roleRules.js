@@ -118,6 +118,13 @@ async function lacks(user) {
   if (!(mg && wealth) && !(await maySeeWealth(user.userId, user.orgId))) out.push("wealth");
   return out;
 }
+// FIX-253: for a route whose permission is what it is asked for (a figure, a report), not its address. True when it has
+// refused, with the sentence the pages use; otherwise it says on the answer what was read.
+function needsMajorGifts(req, res) {
+  if (hasMajorGifts(req.user)) { took(req, "majorGifts"); return false; }
+  res.status(403).json(MAJOR_GIFTS_ONLY);
+  return true;
+}
 // What a read of one of Steward's own routes took, kept for the request that made it.
 function alsoTook(req, headers) {
   const what = String(headers.get(TOOK) || "").split(" ").filter(Boolean);
@@ -173,4 +180,4 @@ function atlasRefusal(text, user) {
 }
 
 module.exports = { ADMIN_ONLY, MAJOR_GIFTS_ONLY, CHROME, CHROME_KEEPS, STRENGTH_KEYS, patternOf, ruleFor, refusalFor, shapeAnswers, strip,
-  hasMajorGifts, isAdmin, atlasRefusal, MAJOR_GIFTS_LINE, took, doorTook, alsoTook, lacks, registerWealth };
+  hasMajorGifts, isAdmin, atlasRefusal, MAJOR_GIFTS_LINE, took, needsMajorGifts, doorTook, alsoTook, lacks, registerWealth };

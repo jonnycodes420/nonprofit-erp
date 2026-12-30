@@ -74,6 +74,9 @@ function mount(ctx) {
     if (RB.usesWealth(rep.def) && !(await require("../wealth/access").maySee(userId, orgId))) {
       return { error: "This report reads Wealth Scores, and the person who scheduled it can no longer see them." };
     }
+    if (await require("./asksReport").closedTo(userId, orgId, rep.def)) {   // FIX-253
+      return { error: "This report lists everybody's asks, and the person who scheduled it no longer has the Major gifts permission." };
+    }
     const out = await runSaved(orgId, rep, { all: true });
     if (out.errors) return { error: out.errors.join(" ") };
     const producedOnLabel = DD.displayDate(today);

@@ -33,6 +33,11 @@
 //   §6  THE TEAM TABLE'S WORDS: staff's View says billing, everyone's tasks and
 //       the Major gifts tick, and staff's Tasks "Everyone" read serves.
 //
+//   §8  THE SAME WORK, WHEREVER IT IS SHOWN (FIX-253): what an admin keeps for the
+//       ticked is theirs on every other surface that shows it, file and kept copy
+//       included, and the day the tick goes it goes; and a figure that reads one of
+//       those tables says in its declaration who may open it.
+//
 // HOW IT GOES RED (planted on this branch, see docs/history/ACCESS-4.md):
 //   - the Billing leak: "/billing" taken out of roleRules.ruleFor → §1 red
 //     (GET /billing/records-gap and every billing write served to staff), §2
@@ -56,6 +61,11 @@ process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "sk_test_dummy"
 process.env.STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 process.env.STEWARD_CREDENTIAL_KEY = process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789";
 delete process.env.ANTHROPIC_API_KEY;   // Atlas reads without a model; nothing leaves the machine
+
+// §8 hears every statement a figure sends, so it is put in before the server takes its pool.
+let heard = null;
+{ const { Client } = require("pg"), send = Client.prototype.query;
+  Client.prototype.query = function (c, ...rest) { if (heard) heard.push(typeof c === "string" ? c : (c && c.text) || ""); return send.call(this, c, ...rest); }; }
 
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
@@ -115,7 +125,7 @@ async function wipe() {
   const ids = Object.values(U).map(u => u[0]);
   await require("./lib/keptAnswers").wipe(q, ORG);
   await q(`DELETE FROM user_sessions WHERE user_id = ANY($1)`, [ids]).catch(() => {});
-  for (const t of ["atlas_actions", "voice_memos", "opportunities", "tasks", "donor_scores", "gifts", "recurring_subscriptions"])
+  for (const t of ["care_plans", "interactions", "portfolio_members", "portfolio_lists", "atlas_actions", "voice_memos", "opportunities", "tasks", "donor_scores", "gifts", "recurring_subscriptions"])
     await q(`DELETE FROM ${t} WHERE org_id = $1`, [ORG]).catch(() => {});
   await q(`DELETE FROM donors WHERE org_id = $1`, [ORG]).catch(() => {});
   await q(`DELETE FROM users WHERE id = ANY($1)`, [ids]).catch(() => {});
@@ -274,6 +284,76 @@ const text = b => (typeof b === "string" ? b : JSON.stringify(b || ""));
 
   // ── §7 AN ANSWER, THEN AND LATER (FIX-232) ──────────────────────────────
   await require("./lib/keptAnswers").run({ ok, q, api, ORG, U, tok, PERSON, isMajor: p => ["GET", "POST"].some(m => ruleOf(m, p.split("?")[0]) === "majorGifts") });
+
+  // ── §8 THE SAME WORK, WHEREVER IT IS SHOWN (FIX-253) ────────────────────
+  {
+    const day = civilDay(), sentence = refusal.body.message, set = (k, on) => q("UPDATE users SET can_major_gifts=$2 WHERE id=$1", [U[k][0], on]);
+    const raw = async (path, who) => { const r = await fetch(process.env.BASE + path, { headers: { authorization: `Bearer ${tok[who]}` } }); const t = await r.text(); let b = null; try { b = JSON.parse(t); } catch { /* a file */ } return { status: r.status, text: t, body: b }; };
+    await q("UPDATE donors SET assigned_to=$2, assigned_to_name='Acc4 staff' WHERE id=$1", [PERSON, U.staff[0]]);
+    const F = "/figures/pipeline-stage", S = "stage=solicit";
+    const asks = encodeURIComponent(JSON.stringify({ entity: "proposals", measure: "count" }));
+    const DOORS = [`${F}/rows?${S}`, `${F}/people?${S}`, `${F}/export.csv?${S}`, "/reports/solicitations?yearMode=calendar", "/reports/solicitations?yearMode=calendar&format=csv",
+      "/reports/open?id=solicitations&yearMode=calendar", "/reports/file.xlsx?id=solicitations&yearMode=calendar", "/reports/file.pdf?id=solicitations&yearMode=calendar"];
+    // The admin and the ticked read first, so a kept copy exists when the others ask.
+    const wrong = [];
+    for (const who of ["admin", "staffMG", "staff", "viewer"]) for (const p of DOORS) {
+      const r = await raw(p, who), may = mayOpen(who, "majorGifts");
+      // A report with no table to put in a file says so with a 409 to whoever may open it.
+      if (may ? !(r.status === 200 || (r.status === 409 && /\/file\./.test(p))) : !(r.status === 403 && r.body && (r.body.message === sentence || r.body.error === "view_only") && !ASK_NAMES.some(n => r.text.includes(n)))) wrong.push(`${who} door ${DOORS.indexOf(p) + 1} → ${r.status} ${r.text.slice(0, 80)}`);
+    }
+    ok(`§8 ${DOORS.length} doors, four people: each opens or refuses as the Team table says, in the same sentence`, !wrong.length, wrong);
+    const home = async who => (await raw("/dashboard/home?scope=all", who));
+    const H = {}; for (const who of ["admin", "staffMG", "staff", "viewer"]) H[who] = await home(who);
+    ok("§8 the asks' total is in the answer for the admin and the ticked, and in nobody else's", ["admin", "staffMG"].every(w => H[w].body && H[w].body.pipeline && H[w].body.pipeline.forecastOpen === 10000)
+      && ["staff", "viewer"].every(w => H[w].status === 200 && !H[w].body.pipeline && !/forecastOpen|10000/.test(H[w].text)), Object.fromEntries(Object.entries(H).map(([k, v]) => [k, [v.status, !!(v.body && v.body.pipeline)]])));
+    // Ticked in the morning, not in the afternoon, and no kept answer in between.
+    await set("staffMG", false);
+    const later = [];
+    for (const p of DOORS) { const r = await raw(p, "staffMG"); if (r.status !== 403) later.push([DOORS.indexOf(p) + 1, r.status]); }
+    const h2 = await home("staffMG");
+    ok("§8 the tick taken away takes all of it away at once", !later.length && h2.status === 200 && !h2.body.pipeline, { later, home: h2.body && h2.body.pipeline });
+    await set("staffMG", true);
+    const back = await raw(DOORS[0], "staffMG"), h3 = await home("staffMG");
+    ok("§8 and given back, it is back", back.status === 200 && !!h3.body.pipeline, [back.status, !!h3.body.pipeline]);
+    // One named person's own asks stay with their profile.
+    const one = await raw(`/figures/donor-open-ask/rows?donor=${PERSON}`, "staff");
+    ok("§8 one named person's own asks stay on their profile for staff", one.status === 200 && /10,?000/.test(one.text), [one.status, one.text.slice(0, 120)]);
+
+    // A place on the admin's list, and a visit due today, given to each in turn: the visit is theirs; the place is for the ticked.
+    await q("UPDATE orgs SET top100_enabled=true, email_enabled=true WHERE id=$1", [ORG]).catch(() => q("UPDATE orgs SET top100_enabled=true WHERE id=$1", [ORG]));
+    const on = await api("POST", "/top100/members", tok.admin, { donorIds: [PERSON] });
+    const touch = await api("POST", `/donors/${PERSON}/care-plan/touches`, tok.admin, { type: "visit", due: day, ownerId: U.staff[0] });
+    ok("§8 the fixture has a place on the list and a visit due today", on.status < 300 && touch.status === 201, [on.status, touch.status]);
+    const MB = require("../server/mail/morningBrief");
+    const [org] = await q(`SELECT ${MB.ORG_COLS} FROM orgs WHERE id=$1`, [ORG]);
+    const LIST_WORDS = /top100(Rank|Touch)|Top 100|#1 Hyla/;
+    for (const who of ["admin", "staffMG", "staff"]) {
+      await q("UPDATE tasks SET assigned_to=$2 WHERE id=$1", [touch.body.taskId, U[who][0]]);
+      const r = await raw("/threads", who), rows = r.body ? Object.values(r.body).filter(Array.isArray).flat() : [];
+      const [u] = await q(`SELECT ${MB.USER_COLS} FROM users WHERE id=$1`, [U[who][0]]);
+      const parts = await MB.composeFor(org, u, day, null), mail = String(MB.renderFor(org, u, day, parts).body), may = mayOpen(who, "majorGifts");
+      ok(`§8 ${who}'s visit is on their day and in their morning email, ${may ? "with" : "without"} the place on the list`, r.text.includes("Hyla Zzlarkmoor") && rows.length > 0 && LIST_WORDS.test(r.text) === may
+        && mail.includes("Hyla Zzlarkmoor") && LIST_WORDS.test(mail) === may, { status: r.status, day: (r.text.match(LIST_WORDS) || [])[0], mail: (mail.match(LIST_WORDS) || [])[0], named: [r.text.includes("Hyla Zzlarkmoor"), mail.includes("Hyla Zzlarkmoor")] });
+    }
+
+    // Every figure that reads those tables says who may open it. What it reads is heard from the figure itself, asked as the
+    // admin, and read from its declaration, so one that needs an answer this can't guess is judged too.
+    const READS = /\b(opportunities|portfolio_members|planned_gifts)\b/, { SOURCES } = require("../server/figures/registry");
+    const GUESS = { id: PERSON, ids: PERSON, word: "solicit", date: day, bool: "1", int: "1", measure: "count" };
+    const silent = [], found = []; let ran = 0;
+    const said = d => ["boolean", "function", "string"].includes(typeof d.majorGifts) && d.majorGifts !== "";
+    for (const [key, d] of Object.entries(SOURCES)) {
+      const qs = new URLSearchParams(Object.entries(d.params || {}).filter(([, s]) => /:required/.test(s)).map(([k, s]) => [k, GUESS[s.split(":")[0]] || "x"]));
+      heard = [];
+      const r = await raw(`/figures/${encodeURIComponent(key)}/rows?${qs}`, "admin");
+      const sent = heard.join("\n"); heard = null;
+      if (r.status === 200) ran++;
+      const written = Object.values(d).filter(f => typeof f === "function").map(String).join("\n");
+      if (!READS.test(sent) && !READS.test(written)) continue;
+      found.push(key); if (!said(d)) silent.push(key);
+    }
+    ok(`§8 every figure that reads that work says who may open it (${found.length} do; ${ran} of ${Object.keys(SOURCES).length} asked and answered)`, !silent.length && found.length >= 4 && ran > 100, { silent, found, ran });
+  }
 
   await wipe();
   await closeDb();

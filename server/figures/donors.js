@@ -7,6 +7,7 @@
 // outside the pieces only wire the files together.
 "use strict";
 const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
+const ASKED = () => require("../ai/askQuery");   // asked at call time: it reads this registry
 const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, LAST_GIFT_ORDER, LG9, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, NMONEY, FigureParamError, proposalShapeMod, BOOKKEEPER_EXCLUDED_TYPES, LAPSED_MEMBER_SQL, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, ROUND2, DONOR_GIFT_SELECT, topGiversSql, figure } = require("./engine");
 // Each piece is [its place in the original order, its sources].
 module.exports = [
@@ -224,6 +225,7 @@ module.exports = [
   },
   "donor-open-ask": {
     label: "Open ask",
+    majorGifts: "One named person's own asks, which are on their profile for everybody who can open it.",
     measure: () => "sum",
     params: { donor: "id:required" },
     has: p => ["programs.proposals", p.donor],
@@ -368,6 +370,7 @@ module.exports = [
   // these rows are one computation (a part is a reason's key).
   why: {
     label: "Why",
+    majorGifts: p => p.q === "more",   // PROSPECT-1: "Who could give more?"; a line on the call list is one person's own ask
     measure: p => (["retention", "volunteers", "stopped", "more"].includes(p.q)
       || (p.q === "person" && ["thanks", "card", "events", "hours", "room"].includes(p.part)) ? "count" : "sum"),
     params: { q: "word:required", part: "word:required", campaign: "id", donor: "id", user: "id", intent: "word" },
@@ -393,6 +396,7 @@ module.exports = [
   // solicitation logged, and no proposal opened or moved since then.
   "warm-not-asked": {
     label: "Warm but not asked this year",
+    majorGifts: "It reads asks only to leave people out. No ask, amount or stage is in its rows.",
     measure: () => "count",
     params: { since: "date:required", owner: "id" },
     sentence: (p, dd) => `Everyone whose engagement is Warm or Close (34 or more) and who has not been asked since ${dd(p.since)}: no ask logged and no proposal opened or moved since then. Closest first.`,
@@ -770,12 +774,13 @@ module.exports = [
   // person; a largest or smallest is the one record it is.
   query: {
     label: "The records behind this answer",
+    majorGifts: p => ASKED().readsAsks(p.plan),   // FIX-253
     measure: p => ({ count: "count", count_people: "count", sum: "sum", avg: "mean", min: "sum", max: "sum" }[p.plan.measure.fn] || "count"),
     params: { plan: "qplan:required", cell: "word:required" },
     sentence: p => (p.plan.measure.fn === "count_people" ? "Each person behind this answer, once, with their total."
       : ["min", "max"].includes(p.plan.measure.fn) ? "The one record this answer names."
       : "Each record behind this answer, under the same conditions Steward counted."),
-    js: async (orgId, p) => require("../ai/askQuery").figureRows(orgId, p.plan, p.cell),
+    js: async (orgId, p) => ASKED().figureRows(orgId, p.plan, p.cell),
   },
   // ── ASK-2 · EVERY NUMBER IN AN ANSWER OPENS ITS ROWS ──────────────────────
   // An answer's figure is one cell of a plan (askEngine.js): "cur" the period,

@@ -625,4 +625,6 @@ export function validateDefinition(def, opts) {
 export const SCHEDULES = [null, "weekly"];
 
 // WEALTH-1: does a definition (or a standard report) read the Wealth Score?
+// FIX-253: a report about proposals lists everybody's asks, which are the Major Gifts page's.
+export const usesAsks = def => !!def && def.entity === "proposals";
 export const usesWealth = def => JSON.stringify(def || {}).includes("wealth_score");

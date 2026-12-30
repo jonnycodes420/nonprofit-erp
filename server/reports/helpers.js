@@ -645,6 +645,9 @@ async function packReportList(orgId, reportId, limit, userId) {
   const rep = await savedReportFor(orgId, userId || null, reportId);
   if (!rep) return { name: "A report Steward no longer has", columns: [], rows: [], totalRows: 0,
                      question: `This tile asks for a report ("${reportId}") that is not there any more. Edit the dashboard to replace it.` };
+  // FIX-253: a list of everybody's asks, for the person looking (or the person whose schedule it is).
+  if (await require("./asksReport").closedTo(userId, orgId, rep.def)) return { name: rep.name, columns: [], rows: [], totalRows: 0,
+                     question: require("../auth/roleRules").MAJOR_GIFTS_ONLY.message };
   const out = await runSaved(orgId, rep);
   if (out.errors) return { name: rep.name, columns: [], rows: [], totalRows: 0, question: out.errors.join(" ") };
   return { name: rep.name, question: rep.question || null, columns: out.columns,

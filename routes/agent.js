@@ -253,7 +253,7 @@ function agentPlanFailed(where, e) {
   console.error(`[agent] ${where} failed`, e && e.status ? e.status : "", (e && e.message) || e);
   return Object.assign(new Error("plan failed"), { refuse: { error: "plan_failed", sentence: AGENT_PLAN_FAILED } });
 }
-async function agentFindPeople(orgId, text, today, { client = null } = {}) {
+async function agentFindPeople(orgId, text, today, { client = null, userId = null } = {}) {
   const SM = await import("../shared/showMe.js");
   const GR = require("../server/groups/groups");
   // AI-FIX: "Steward, find donors…" is addressed to Steward; the name is not the ask.
@@ -299,7 +299,8 @@ async function agentFindPeople(orgId, text, today, { client = null } = {}) {
   if (!chk.ok) {
     // ASK-4: words the donor list's filters cannot express ("came to the gala
     // and volunteered over ten hours") go to the query layer, people only.
-    try { const q = await require("../server/ai/askQuery").peopleForWords(orgId, who, client, AGENT_MODEL); if (q) return q; }
+    try { const q = await require("../server/ai/askQuery").peopleForWords(orgId, who, client, AGENT_MODEL,
+      { mayAsks: await require("../server/reports/asksReport").mayAsks(userId, orgId) }); if (q) return q; }
     catch (e) { if (!(e && e.code === "ai_off")) throw agentPlanFailed("query layer", e); }
     return null;
   }
@@ -1310,7 +1311,7 @@ async function agentBuildPlan(orgId, instructionText, { authorization, scope = n
   const _t0 = Date.now();
   const client = anthropicFor(orgId);
   const today = orgToday(await orgTz(orgId));
-  const found = scope ? null : await agentFindPeople(orgId, instructionText, today, { client });
+  const found = scope ? null : await agentFindPeople(orgId, instructionText, today, { client, userId });
   if (found && found.ids.length > A.MAX_PLAN_STEPS) {
     throw Object.assign(new Error("too many found"), { refuse: { error: "too_many",
       sentence: `${found.ids.length > 1000 ? "More than 1,000" : found.ids.length} people match (${found.words.join(" · ")}). That is more than one plan can show you before you say yes (${A.MAX_PLAN_STEPS}). Narrow it and try again.` } });
@@ -2096,7 +2097,7 @@ app.post("/agent/instructions", requireAuth, checkWriteAccess, wrap(async (req, 
         const g = await agentGate(req.user.orgId);
         const today = orgToday(await orgTz(req.user.orgId));
         let found;
-        try { found = await agentFindPeople(req.user.orgId, text, today, { client: g.ok ? anthropicFor(req.user.orgId) : null }); }
+        try { found = await agentFindPeople(req.user.orgId, text, today, { client: g.ok ? anthropicFor(req.user.orgId) : null, userId: req.user.userId }); }
         catch (e) { if (e && e.refuse) return res.status(503).json(e.refuse); throw e; }
         if (found) {
           const n = found.ids.length > 1000 ? 1000 : found.ids.length;

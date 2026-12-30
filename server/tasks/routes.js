@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const REPEAT = require("./repeat"); const TPAIR = require("../thanks/thankPair"); const DONE_UNDO = require("../thanks/doneUndo");   // HONEST-12 item 4   // MONEY-3 item 6: a thank-you's task and draft move together
+const SEES = require("../auth/ownerSees");   // FIX-253
 const TDONE = require("./threadDone");   // FLOWS-1: every way a repeating task is finished makes its next one
 const ItemRefs = require("../donors/itemRefs");   // THREAD-2: the things a sentence names
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -228,6 +229,15 @@ async function taskCounts(orgId, scope) {
   out.open = out.today + out.upcoming + out.overdue + out.later + out.nodate;
   return { ...out, asOf: days.today };
 }
+// FIX-253: will the person a task is given to see it? (../auth/ownerSees.js)
+// Body: { ownerId, taskIds } or { ownerId, donorId, householdId }. Reads, writes nothing.
+app.post("/tasks/owner-sees", requireAuth, wrap(async (req, res) => {
+  if (req.audit) req.audit.skip("asks who will see a task and writes nothing");
+  const b = req.body || {}, orgId = req.user.orgId, ids = Array.isArray(b.taskIds) ? b.taskIds : null;
+  if (ids && ids.length !== 1) return res.json({ sentence: await SEES.noteForMany(req.user, orgId, b.ownerId, ids) });
+  const [t] = ids ? await query("SELECT donor_id, household_id FROM tasks WHERE id = ? AND org_id = ?", [String(ids[0]), orgId]) : [{ donor_id: b.donorId, household_id: b.householdId }];
+  res.json({ sentence: t ? await SEES.noteFor(req.user, orgId, b.ownerId, { donorId: t.donor_id, householdId: t.household_id }) : null });
+}));
 app.get("/tasks/counts", requireAuth, wrap(async (req, res) => {
   const scope = await taskScope({ ...req, query: { ...req.query, view: req.query.view || "count" } });
   if (scope.refused) return OU.refuse(res, "staff");
@@ -345,7 +355,7 @@ app.post("/tasks", requireAuth, checkWriteAccess, require("../forms/refuse").tas
   if (rows[0]?.assigned_to && rows[0].assigned_to !== req.user.userId) {
     queueTaskAssignmentEmail(rows[0], req.user.userId).catch(e => console.error("[task] assign email:", e.message));
   }
-  res.status(201).json(rows[0]);
+  res.status(201).json(await SEES.withNote(req, rows[0]));
 }));
 
 // TASKS-2 — the optional fields of a task, validated once for create, edit
@@ -430,7 +440,7 @@ app.patch("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse"
   }
   const row = await readTask(orgId, t.id);
   if (reassigned && reassigned !== req.user.userId) queueTaskAssignmentEmail(row, req.user.userId).catch(e => console.error("[task] reassign email:", e.message));
-  res.json(row);
+  res.json(b.assignedTo || b.donorId ? await SEES.withNote(req, row) : row);
 }));
 
 // TASKS-2 — Snooze: the task moves to a later day and remembers why and from
@@ -498,7 +508,7 @@ app.put("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse").
   if (assignedTo !== undefined && newAssignee && newAssignee !== priorAssignee && newAssignee !== req.user.userId) {
     queueTaskAssignmentEmail(rows[0], req.user.userId).catch(e => console.error("[task] reassign email:", e.message));
   }
-  res.json(rows[0]);
+  res.json(newAssignee || donorId ? await SEES.withNote(req, rows[0]) : rows[0]);
 }));
 
 // One-click complete/reopen — the primary Tasks action (write-gated).
@@ -1219,7 +1229,8 @@ app.post("/donors/:id/threads", requireAuth, checkWriteAccess, wrap(async (req, 
   }));
   // RACE-1: a press beside another loses at the index; it answers 409, as a later press does.
   if (!thread) return res.status(409).json({ error: "thread_open", message: `${donor.name} already has an open next step.` });
-  res.status(201).json({ thread });
+  const ownerNote = named.user ? await SEES.noteFor(req.user, orgId, named.user.id, { donorId: donor.id }).catch(() => null) : null;   // FIX-253
+  res.status(201).json({ thread, ...(ownerNote ? { ownerNote } : {}) });
 }));
 
 // POST /threads/plan — the same act, for a selection: every step and its Undo, or nothing (FIX-209, ./planMany.js).
