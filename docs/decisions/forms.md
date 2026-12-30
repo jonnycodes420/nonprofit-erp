@@ -91,9 +91,14 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   Steward's own forms write it (the three-step form's email step, by a page token, and every Checkout
   session for a gift); `checkout.session.expired` marks it. It is open while no gift from that email,
   dated from the day before it started, has landed, an hour has passed or the session closed, and nobody
-  set it aside (`giftStartOpenSql` in figureSources.js, the one definition). A note is a draft a person
+  set it aside (`giftStartOpenSql` in server/figures/engine.js, the one definition). A note is a draft a person
   edits and an admin sends, kind `gift_unfinished` (marketing): once per person per form, never after
   they gave. Connected platforms are not seen and the list says so.
+  FIX-289: the note's link is worked out when the note is read (`server/give/finishLink.js`: the page, or a friend's page on
+  it, at today's address while it can take a gift, else `/give/<org>`, never the bare site or an event's page, which has no gift form), so never read `form_path` as a
+  link. Every payment page for a gift carries `gift_start_id` in Stripe's metadata, and `server/give/startOf.js` is the one answer
+  to "which record is this message about" (a proposed gift by its `proposal_id`). A mark whose record is gone writes nothing.
+  "The same form" is `server/give/startForm.js`, everywhere it is asked.
   JOURNEYS-5: a start open for a day whose email is a person on file becomes one task on their Thread
   (`tasks.gift_start_id`, the hourly `giftStartSteps` job, `server/give/giftStartSteps.js`): "Started a $100 gift on
   the Year-End page and didn't finish", owned by their relationship owner, its step the drafted note (Send or
