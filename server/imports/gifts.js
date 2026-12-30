@@ -25,7 +25,8 @@ function mount(ctx) {
 const {
   CF_ENTITIES, DEPOSIT_REVERSE_HOURS, IMPORT_GIFT_BATCH, IMPORT_RUN_ID_RE, IT, UNDO_NOT_YOURS, actor, aiGate,
   campaignIdResolver, checkWriteAccess, duplicateGroupsFrom, ensureOrgLedger, imageBytesMatchMime, importId,
-  importLedger, importValueMapper, kickRecentWork, mayUndoImport, money, moveMod,
+  importLedger, importValueMapper, kickRecentWork, mayUndoImport, membersAmong, money, moveMod,
+  noteServerError,
   normalizeGiftDate, orgFiscalYearStart, orgToday, orgTz, query, queryTx, queueRecentWork,
   recalcDonorSummaryBatch, recalcPledgePayment, recordGift, requireAdmin, requireAuth, round2, run, runTx,
   storeChequeImage, toCents, toDollars, uniqueImportName, uuid, withSavepoint, withTransaction, wrap,
@@ -271,24 +272,30 @@ app.post("/move/undo", requireAuth, requireAdmin, checkWriteAccess, wrap(async (
 //
 // NOTHING IS SENT. A deposit records money; the thank-yous it earns are drafts
 // in B.3's queue, which she opens.
+const DB = require("../db/query"), ONCE = require("./depositOnce"), SLIP = require("../money/slip");
 const depositMod = () => import("../../shared/depositSheet.js");
 
 // The org's own data the plan is matched against, in ONE batch of reads.
 async function depositContext(orgId) {
-  const [donors, funds, installments, org] = await Promise.all([
+  const reads = [
     // Every person on file, once. A deposit is an explicit act on a small
     // slip, so one indexed read of (id, name, email) is the right cost — and it
     // means the name rule lives in shared/depositSheet.js rather than in SQL.
-    query("SELECT id, name, email FROM donors WHERE org_id=? AND deleted_at IS NULL", [orgId]),
-    query("SELECT id, name, restricted, aliases FROM fin_funds WHERE org_id=? ORDER BY restricted ASC, name ASC", [orgId]),
-    query(`SELECT i.id, i.pledge_id, i.due_date, i.amount, p.donor_id
+    () => query("SELECT id, name, email FROM donors WHERE org_id=? AND deleted_at IS NULL", [orgId]),
+    () => query("SELECT id, name, restricted, aliases FROM fin_funds WHERE org_id=? ORDER BY restricted ASC, name ASC", [orgId]),
+    () => query(`SELECT i.id, i.pledge_id, i.due_date, i.amount, p.donor_id
              FROM pledge_installments i
              JOIN pledges p ON p.id = i.pledge_id AND p.org_id = i.org_id
             WHERE i.org_id=? AND i.paid_gift_id IS NULL AND p.status='open'
             ORDER BY i.due_date ASC`, [orgId]),
     // LEDGER-3: only a default a PERSON chose; the one Steward stamped is not a choice (defaultFund.js).
-    query(`SELECT ${require("../../shared/numbers/defaultFund").CHOSEN_SQL("o")} AS default_fund_id FROM orgs o WHERE o.id=?`, [orgId]),
-  ]);
+    () => query(`SELECT ${require("../../shared/numbers/defaultFund").CHOSEN_SQL("o")} AS default_fund_id FROM orgs o WHERE o.id=?`, [orgId]),
+  ];
+  // Together for the screen; one after another inside the save, which has one connection (FIX-255).
+  const got = [];
+  if (DB.inAmbientTransaction()) for (const read of reads) got.push(await read());
+  else got.push(...await Promise.all(reads.map(read => read())));
+  const [donors, funds, installments, org] = got;
   return {
     donors: donors.map(d => ({ id: d.id, name: d.name, email: d.email })),
     funds: funds.map(f => ({ id: f.id, name: f.name, restricted: f.restricted,
@@ -300,13 +307,15 @@ async function depositContext(orgId) {
 }
 
 const EMPTY_DEPOSIT = "Every gift on this slip is already on a deposit, so there is nothing to record.";   // FIX-86 item 5
-async function planDeposit(orgId, body) {
-  const dep = await depositMod();
-  const parsed = Array.isArray(body.rows) && body.rows.length
+// What she typed, as lines. The plan reads it, and so does the mark a slip is known by when Record is pressed again (FIX-255).
+const slipRows = (dep, body) => Array.isArray(body.rows) && body.rows.length
     ? { rows: body.rows.map((r, i) => ({ line: Number(r.line) || i + 1, raw: r.raw || "",
                                           name: String(r.name || ""), amount: r.amount,
                                           memo: String(r.memo || ""), check: String(r.check || "") })), refused: [] }
     : dep.parseDepositPaste(body.paste || "");
+async function planDeposit(orgId, body) {
+  const dep = await depositMod();
+  const parsed = slipRows(dep, body);
   const ctx = await depositContext(orgId);
   const resolutions = body.resolutions && typeof body.resolutions === "object" ? body.resolutions : {};
   // SAFE-4 item 4: the importer's person match and duplicate rule (./depositKnown.js)
@@ -439,8 +448,26 @@ app.post("/deposits/plan", requireAuth, wrap(async (req, res) => {
   res.json({ ...plan, today });
 }));
 
-// POST /deposits/commit — one transaction, every gift through recordGift.
+// POST /deposits/commit — every gift through recordGift, and all of the slip or none of it (FIX-255).
+//   before   the photographs, the checks that only read, and the chart of accounts
+//   the save one transaction: the plan, the gifts on file going on, the people, the gifts with their books lines, the payments, the
+//            pledges, and last the `imports` row, which the list of deposits and Undo read. One deposit of an organization at a
+//            time, so a second press reads the first. If anything fails, or Steward stops, nothing is saved.
+//   after    the thank-yous and journeys start, Data health, the audit entry. The deposit is in: a fault here is logged, never
+//            told to her as a deposit that failed.
+// The sheet's own id (body.depositId) is the row's id, so the same press again writes nothing (./depositOnce.js).
+const NOT_SAVED = "Steward couldn't record this deposit, so nothing from it was saved. Press Record again.";
+const NO_WORD = "Steward lost the connection before it heard back. Press Record again. If this deposit is already in, it won't be recorded twice.";
 app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const at = { sure: false };   // sure: it is known that no deposit is in under this sheet's id
+  try { return await recordSlip(req, res, at); } catch (e) {
+    if (res.headersSent || (Number(e.status) >= 400 && Number(e.status) < 500)) throw e;
+    noteServerError();   // this answer never reaches wrap, which counts the others
+    console.error("[deposit] a step outside the save failed org=%s rid=%s", req.user.orgId, req.id || "-", e);
+    return res.status(503).json({ error: "deposit_not_saved", message: at.sure ? NOT_SAVED : NO_WORD });
+  }
+}));
+async function recordSlip(req, res, at) {
   const orgId = req.user.orgId;
   const org = await orgTz(orgId);
   const today = orgToday(org);                                     // ORG_TZ_SEAM_OK
@@ -448,6 +475,16 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
   const depositDate = /^\d{4}-\d{2}-\d{2}$/.test(String(body.depositDate || "")) ? String(body.depositDate) : null;
   if (!depositDate) return res.status(400).json({ error: "A deposit needs the date it was deposited." });
   if (depositDate > today) return res.status(400).json({ error: "A deposit is a thing that happened, its date cannot be in the future." });
+  if (body.depositId != null && !IMPORT_RUN_ID_RE.test(String(body.depositId))) return res.status(400).json({ error: "bad_deposit_id", message: "Close this window and open Record a deposit again." });
+  const givenId = body.depositId ? String(body.depositId) : newId("imp");
+  const slipMark = ONCE.mark(body, depositDate, slipRows(await depositMod(), body).rows, money.toCents(body.slipTotal));
+  // The same press again: what is in, said again. Looked for here, before a photograph is stored a second time, and once more in the line below.
+  const again = async was => {
+    const a = await ONCE.answer(orgId, was, slipMark);
+    if (a.status === 200 && req.audit) req.audit.skip("the same press of Record again: nothing was written");
+    return res.status(a.status).json(a.body);
+  };
+  { const { was } = await ONCE.find(orgId, givenId); if (was) return again(was); at.sure = true; }
 
   // BUILD-95 — the cheque photographs, stored BEFORE any gift is written, so
   // a gift is never written pointing at bytes that failed to save. A photo
@@ -478,162 +515,208 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
   if (attr.error) return res.status(attr.status).json({ error: attr.error, line: attr.line, ...(attr.code ? { code: attr.code } : {}) });
   const attrOf = line => attr.byLine.get(Number(line)) || {};
 
-  // THE GATE, RE-EVALUATED HERE. The screen disables the button; the server
-  // refuses the write. A client that has drifted from the plan (a stale tab, a
-  // replayed request) cannot commit a slip that does not foot.
-  const plan = await planDeposit(orgId, { ...body, depositDate });
-  if (!plan.canCommit) {
-    return res.status(409).json({
-      error: "deposit_not_ready",
-      message: plan.counts.needsYou > 0
-        ? `${plan.counts.needsYou} line${plan.counts.needsYou === 1 ? "" : "s"} still need${plan.counts.needsYou === 1 ? "s" : ""} you.`
-        : plan.empty ? EMPTY_DEPOSIT
-        : plan.totals.slipCents == null
-          ? "Type the slip total so Steward can check its own arithmetic."
-          : `The lines come to ${money.formatCents(plan.totals.accountedCents)} and the slip says ${money.formatCents(plan.totals.slipCents)}.`,
-      counts: plan.counts, totals: plan.totals,
-    });
-  }
-
-  // SAFE-5 item 1: a line far outside the pattern asks first, like the gift form (server/imports/depositFar.js)
-  { const far = await require("./depositFar").depositFarAsk(query, orgId, plan.lines, body.confirmFarOutsideLines); if (far) return res.status(409).json(far); }
-
   const actorInfo = actor(req);
-  const importId2 = newId("imp");
-  // FIX-86 item 5: the gifts on file this slip names go on its deposit, first and all together. One that another deposit
-  // took since she read the slip stops everything here, before a gift is written.
-  const onIds = plan.lines.filter(l => l.state === "on_file" && l.goesOn).map(l => l.onFileGiftId);
-  const MARKS = require("../core/deposits");
-  if (onIds.length) {
-    const put = await require("../../db").withTransaction(client => MARKS.putOn(client, orgId, onIds,
-      { batchId: importId2, importId: importId2, day: depositDate, ref: MARKS.runRef(importId2), who: actorInfo }));
-    if (put.missing) return res.status(409).json({ error: "deposit_not_ready", message: "A gift on this slip went on another deposit since you read it, so nothing was recorded. Read the slip again.", counts: plan.counts, totals: plan.totals });
-  }
-  const created = { gifts: 0, donors: 0, payments: 0, giftCents: 0, installments: 0 };
-  const written = [];
+  const MARKS = require("../core/deposits"), PEOPLE = require("../core/importPeople");
+  const refuse = (status, answer) => { throw Object.assign(new Error("deposit refused"), { depositAnswer: { status, body: answer } }); };
+  // Everything the slip writes. Inside the transaction; what it gives back is what was written.
+  const save = async slip => {
+    await query("SELECT pg_advisory_xact_lock(hashtext(?))", [`deposit:${orgId}`]);
+    const { id: importId2, was } = await ONCE.find(orgId, givenId);
+    if (was) return { was };
+    // THE GATE, RE-EVALUATED HERE. The screen disables the button; the server
+    // refuses the write. A client that has drifted from the plan (a stale tab, a
+    // replayed request) cannot commit a slip that does not foot.
+    const plan = await planDeposit(orgId, { ...body, depositDate });
+    if (!plan.canCommit) {
+      return refuse(409, {
+        error: "deposit_not_ready",
+        message: plan.counts.needsYou > 0
+          ? `${plan.counts.needsYou} line${plan.counts.needsYou === 1 ? "" : "s"} still need${plan.counts.needsYou === 1 ? "s" : ""} you.`
+          : plan.empty ? EMPTY_DEPOSIT
+          : plan.totals.slipCents == null
+            ? "Type the slip total so Steward can check its own arithmetic."
+            : `The lines come to ${money.formatCents(plan.totals.accountedCents)} and the slip says ${money.formatCents(plan.totals.slipCents)}.`,
+        counts: plan.counts, totals: plan.totals,
+      });
+    }
 
-  // Donors first, OUTSIDE the gift loop, so a name that appears twice on one
-  // slip becomes one person with two gifts (a treasurer writes the same name
-  // twice when two cheques arrive together).
-  const newDonorIds = new Map();
-  for (const l of plan.lines) {
-    if (l.state !== "placed_new_donor") continue;
-    const key = String(l.donorName || "").toLowerCase().trim();
-    if (newDonorIds.has(key)) continue;
-    const did = newId("d");
-    const np = attrOf(l.line).person || {};   // QUICKADD-1: what she typed on the line, if anything
-    await run(
-      `INSERT INTO donors (id,org_id,name,stage,status,tags,notes,created_by,created_by_name,created_import_id,email,phone,address,city,state,zip)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [did, orgId, l.donorName, "steward", "new", JSON.stringify([]),
-       `Added from the deposit of ${depositDate}.`, actorInfo.id, actorInfo.name, importId2,
-       np.email ? np.email.toLowerCase() : "", np.phone || "", np.address || null, np.city || null, np.state || null, np.zip || null]);
-    newDonorIds.set(key, did);
-    created.donors++;
-  }
+    // FIX-255 item 3: a deposit of this day and total stands already. Asked once, before the question about a line.
+    if (body.confirmSecondDeposit !== true) { const twin = await ONCE.second(orgId, depositDate, plan.totals.slipCents); if (twin) refuse(twin.status, twin.body); }
 
-  const PEOPLE = require("../core/importPeople");
-  await PEOPLE.snapshot(query, orgId, importId2, plan.lines.filter(l => l.state === "placed").map(l => l.donorId));   // FIX-95: the stage and roles a gift below may change
-  const saidYes = new Set((Array.isArray(body.confirmFarOutsideLines) ? body.confirmFarOutsideLines : []).map(Number));   // HONEST-16
-  for (const l of plan.lines) {
-    if (l.state === "not_a_gift") {
-      // MONEY ON THE SLIP THAT IS NOT A CONTRIBUTION. On a known person it is a
-      // PAYMENT on their record — visible on the timeline, out of every giving
-      // total, because a bookstore purchase is not a gift and counting it as
-      // one overstates what the organisation raised.
-      if (l.donorId) {
-        await run(
-          `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,import_id,metadata)
-           VALUES (?,?,?,?,?,?,?,?,?,?)`,
-          [newId("int"), orgId, l.donorId, "payment",
-           `Payment, not a gift: ${money.formatCents(l.cents)}${l.memo ? ` ${l.memo}` : ""} (${l.reason.replace(/_/g, " ")})`,
-           depositDate, actorInfo.id, actorInfo.name, importId2,
-           JSON.stringify({ via: "deposit", kind: l.reason, cents: l.cents, check: l.check || null })]);
-        created.payments++;
+    // SAFE-5 item 1: a line far outside the pattern asks first, like the gift form (server/imports/depositFar.js)
+    { const far = await require("./depositFar").depositFarAsk(query, orgId, plan.lines, body.confirmFarOutsideLines); if (far) refuse(409, far); }
+
+    // THE PEOPLE FIRST, THEN THEIR GIFTS: the order every other door takes them in (server/donors/manyGifts.js), or a colleague merging
+    // one of them meanwhile and this slip would each hold what the other waits for. Held until the slip is saved, so nobody on it can
+    // be merged or put in the Trash under it. One who was, since the plan was read, stops it here.
+    const onIds = plan.lines.filter(l => l.state === "on_file" && l.goesOn).map(l => l.onFileGiftId);
+    const onSlip = plan.lines.filter(l => l.donorId && (l.state !== "on_file" || l.goesOn)).map(l => l.donorId);
+    if (!await SLIP.people({ query, membersAmong }, slip, orgId, onSlip))
+      refuse(409, { error: "deposit_not_ready", message: "Somebody on this slip was merged or moved to the Trash since you read it, so nothing was recorded. Read the slip again.", counts: plan.counts, totals: plan.totals });
+
+    // FIX-86 item 5: the gifts on file this slip names go on its deposit, before any new one and all together. One that another deposit
+    // took since she read the slip stops everything here, before a gift is written.
+    if (onIds.length) {
+      const put = await MARKS.putOn(DB.countedClient(DB.ambientClient()), orgId, onIds,
+        { batchId: importId2, importId: importId2, day: depositDate, ref: MARKS.runRef(importId2), who: actorInfo });
+      if (put.missing) refuse(409, { error: "deposit_not_ready", message: "A gift on this slip went on another deposit since you read it, so nothing was recorded. Read the slip again.", counts: plan.counts, totals: plan.totals });
+    }
+    const created = { gifts: 0, donors: 0, payments: 0, giftCents: 0, installments: 0 };
+    const written = [];
+
+    // Donors first, OUTSIDE the gift loop, so a name that appears twice on one
+    // slip becomes one person with two gifts (a treasurer writes the same name
+    // twice when two cheques arrive together).
+    const newDonorIds = new Map();
+    for (const l of plan.lines) {
+      if (l.state !== "placed_new_donor") continue;
+      const key = String(l.donorName || "").toLowerCase().trim();
+      if (newDonorIds.has(key)) continue;
+      const did = newId("d");
+      const np = attrOf(l.line).person || {};   // QUICKADD-1: what she typed on the line, if anything
+      await run(
+        `INSERT INTO donors (id,org_id,name,stage,status,tags,notes,created_by,created_by_name,created_import_id,email,phone,address,city,state,zip)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [did, orgId, l.donorName, "steward", "new", JSON.stringify([]),
+         `Added from the deposit of ${depositDate}.`, actorInfo.id, actorInfo.name, importId2,
+         np.email ? np.email.toLowerCase() : "", np.phone || "", np.address || null, np.city || null, np.state || null, np.zip || null]);
+      newDonorIds.set(key, did);
+      SLIP.added(slip, did, l.donorName);
+      created.donors++;
+    }
+
+    await PEOPLE.snapshot(query, orgId, importId2, plan.lines.filter(l => l.state === "placed").map(l => l.donorId));   // FIX-95: the stage and roles a gift below may change
+    const pledges = new Set();
+    let orgLine = null;   // what is far outside for this organization, read once for the slip
+    const saidYes = new Set((Array.isArray(body.confirmFarOutsideLines) ? body.confirmFarOutsideLines : []).map(Number));   // HONEST-16
+    for (const l of plan.lines) {
+      if (l.state === "not_a_gift") {
+        // MONEY ON THE SLIP THAT IS NOT A CONTRIBUTION. On a known person it is a
+        // PAYMENT on their record — visible on the timeline, out of every giving
+        // total, because a bookstore purchase is not a gift and counting it as
+        // one overstates what the organisation raised.
+        if (l.donorId) {
+          await run(
+            `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,import_id,metadata)
+             VALUES (?,?,?,?,?,?,?,?,?,?)`,
+            [newId("int"), orgId, l.donorId, "payment",
+             `Payment, not a gift: ${money.formatCents(l.cents)}${l.memo ? ` ${l.memo}` : ""} (${l.reason.replace(/_/g, " ")})`,
+             depositDate, actorInfo.id, actorInfo.name, importId2,
+             JSON.stringify({ via: "deposit", kind: l.reason, cents: l.cents, check: l.check || null })]);
+          created.payments++;
+        }
+        continue;
       }
-      continue;
+      if (l.state !== "placed" && l.state !== "placed_new_donor") continue;
+      const donorId = l.donorId || newDonorIds.get(String(l.donorName || "").toLowerCase().trim());
+      if (!donorId) continue;
+      const w = await recordGift({
+        orgId, donorId, amount: money.toDollars(l.cents), date: depositDate,
+        type: l.installmentId ? "pledge payment" : "cash",
+        fundId: l.fundId || null,
+        paymentMethod: l.check ? "Check" : (body.paymentMethod || "Check"),
+        notes: [l.memo, l.check ? `Check ${l.check}` : ""].filter(Boolean).join(" · "),
+        pledgeId: l.pledgeId || null,
+        // B.2's auto-apply is for gifts that arrive with nobody to ask. The
+        // deposit sheet ASKED (or matched exactly and said so on the line), so it
+        // names the instalment — `installmentId` present, even as null, is what
+        // tells recordGift this decision is already made.
+        installmentId: l.installmentId || null,
+        idempotencyKey: `deposit:${importId2}:${l.line}`, conflict: "idempotency",
+        // BUILD-95 — the photograph of THIS cheque, taken as she entered the
+        // line. Stored before the gift so the gift is never written referring
+        // to bytes that failed to save.
+        chequeAssetId: chequeByLine.get(Number(l.line)) || null,
+        eventId: eventByLine.get(Number(l.line)) || null,
+        campaignId: attrOf(l.line).campaignId || null, campaign: attrOf(l.line).campaignName || "",
+        appealId: attrOf(l.line).appealId || null, givingPageId: attrOf(l.line).givingPageId || null,
+        peerFundraiserId: attrOf(l.line).peerFundraiserId || null,
+        actorId: actorInfo.id, actorName: actorInfo.name,
+        timelineNote: l.memo || `Deposited ${depositDate}`,
+        source: "deposit", slip, today,
+        amountAsked: saidYes.has(Number(l.line)) && await require("../donors/giftAsks").savedAnyway(query, { orgId, donorId, cents: l.cents, org: (orgLine = orgLine || await require("../../shared/numbers/giftOutlier").orgPattern(query, orgId)), answers: { confirmFarOutside: saidYes.has(Number(l.line)) } }),
+      });
+      if (w.duplicate || !w.gift) throw new Error(`line ${l.line} of ${importId2} is a gift already`);   // never left out quietly
+      created.gifts++; created.giftCents += l.cents;
+      written.push({ line: l.line, giftId: w.gift.id, donorId, cents: l.cents });
+      if (l.installmentId) {
+        const upd = await query(
+          `UPDATE pledge_installments SET paid_gift_id=?, paid_at=NOW()
+            WHERE id=? AND org_id=? AND paid_gift_id IS NULL RETURNING id`,
+          [w.gift.id, l.installmentId, orgId]);
+        if (upd.length) created.installments++;
+        if (l.pledgeId) pledges.add(l.pledgeId);
+      }
     }
-    if (l.state !== "placed" && l.state !== "placed_new_donor") continue;
-    const donorId = l.donorId || newDonorIds.get(String(l.donorName || "").toLowerCase().trim());
-    if (!donorId) continue;
-    const w = await recordGift({
-      orgId, donorId, amount: money.toDollars(l.cents), date: depositDate,
-      type: l.installmentId ? "pledge payment" : "cash",
-      fundId: l.fundId || null,
-      paymentMethod: l.check ? "Check" : (body.paymentMethod || "Check"),
-      notes: [l.memo, l.check ? `Check ${l.check}` : ""].filter(Boolean).join(" · "),
-      pledgeId: l.pledgeId || null,
-      // B.2's auto-apply is for gifts that arrive with nobody to ask. The
-      // deposit sheet ASKED (or matched exactly and said so on the line), so it
-      // names the instalment — `installmentId` present, even as null, is what
-      // tells recordGift this decision is already made.
-      installmentId: l.installmentId || null,
-      idempotencyKey: `deposit:${importId2}:${l.line}`, conflict: "idempotency",
-      // BUILD-95 — the photograph of THIS cheque, taken as she entered the
-      // line. Stored before the gift so the gift is never written referring
-      // to bytes that failed to save.
-      chequeAssetId: chequeByLine.get(Number(l.line)) || null,
-      eventId: eventByLine.get(Number(l.line)) || null,
-      campaignId: attrOf(l.line).campaignId || null, campaign: attrOf(l.line).campaignName || "",
-      appealId: attrOf(l.line).appealId || null, givingPageId: attrOf(l.line).givingPageId || null,
-      peerFundraiserId: attrOf(l.line).peerFundraiserId || null,
-      actorId: actorInfo.id, actorName: actorInfo.name,
-      timelineNote: l.memo || `Deposited ${depositDate}`,
-      source: "deposit",
-      amountAsked: await require("../donors/giftAsks").savedAnyway(query, { orgId, donorId, cents: l.cents, answers: { confirmFarOutside: saidYes.has(Number(l.line)) } }),
-    });
-    if (w.duplicate || !w.gift) continue;
-    await run("UPDATE gifts SET import_id=? WHERE id=?", [importId2, w.gift.id]);
-    await run("UPDATE interactions SET import_id=? WHERE gift_id=?", [importId2, w.gift.id]);
-    created.gifts++; created.giftCents += l.cents;
-    written.push({ line: l.line, giftId: w.gift.id, donorId, cents: l.cents });
-    if (l.installmentId) {
-      const upd = await query(
-        `UPDATE pledge_installments SET paid_gift_id=?, paid_at=NOW()
-          WHERE id=? AND org_id=? AND paid_gift_id IS NULL RETURNING id`,
-        [w.gift.id, l.installmentId, orgId]);
-      if (upd.length) created.installments++;
-      if (l.pledgeId) await recalcPledgePayment(l.pledgeId, orgId).catch(e => console.error("[deposit] pledge recalc:", e.message));
+    const giftIds = written.map(w => w.giftId);
+    // One transaction is one NOW(), so each gift is stamped a thousandth after the one above it: a thank-you lists them as the slip does.
+    await run("UPDATE gifts SET import_id=?, created_at = created_at + (array_position(?::text[], id) - 1) * INTERVAL '1 millisecond' WHERE org_id=? AND id = ANY(?::text[])", [importId2, giftIds, orgId, giftIds]);
+    await run("UPDATE interactions SET import_id=? WHERE org_id=? AND gift_id = ANY(?::text[])", [importId2, orgId, giftIds]);
+    for (const id of pledges) await recalcPledgePayment(id, orgId);
+    const events = await SLIP.close(query, run, slip, orgId);
+    await PEOPLE.gaveDonorRole(run, orgId, importId2);
+
+    // THE DEPOSIT IS AN `imports` ROW. One act, one record, one thing to undo.
+    const takenNames = (await query("SELECT name FROM imports WHERE org_id=?", [orgId])).map(r => r.name);
+    const name = uniqueImportName(String(body.name || "").trim() || `Deposit ${depositDate}`, takenNames);
+    const summary = {
+      slipMark,   // FIX-255: what the slip said, so the same press again is told from a changed one
+      depositDate, slipCents: plan.totals.slipCents, giftCents: created.giftCents,
+      notGiftCents: plan.totals.notGiftCents, onFileCents: plan.totals.onFileCents || 0, putOnGifts: onIds.length, putOnCents: plan.totals.putOnCents || 0, counts: plan.counts,
+      lines: plan.lines.map(l => ({ line: l.line, state: l.state, name: l.donorName || l.name, cents: l.cents,
+                                    fund: l.fundName || null, reason: l.reason || null })),
+      rowsIn: plan.counts.total, giftsCreated: created.gifts, donorsCreated: created.donors,
+      rowsSetAside: plan.counts.notAGift, rowsErrored: 0,
+      dollarsIn: money.toDollars(plan.totals.slipCents || 0), dollarsCreated: money.toDollars(created.giftCents),
+    };
+    await require("../core/signals").together(async () => { await run(   // SIGNALS-1
+      `INSERT INTO imports (id,org_id,name,source_filename,shape,started_at,rows_in,gifts_created,donors_created,
+                            donors_merged,rows_set_aside,rows_errored,dollars_in,dollars_created,
+                            actor_user_id,actor_user_name,summary_json)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [importId2, orgId, name, body.sourceFilename || null, "deposit", null,
+       plan.counts.total, created.gifts, created.donors, 0, plan.counts.notAGift, 0,
+       money.toDollars(plan.totals.slipCents || 0), money.toDollars(created.giftCents),
+       actorInfo.id, actorInfo.name, JSON.stringify(summary)]);
+      await require("../core/importSignals").landed(orgId, importId2, actorInfo); });
+
+    // THE ARITHMETIC, READ BACK FROM THE DATABASE. The plan is a promise; this is
+    // what landed. A disagreement is reported, never repaired.
+    const [rb] = await query(
+      "SELECT COUNT(*)::int AS n, COALESCE(SUM(amount),0) AS cash, txid_current()::text AS xid FROM gifts WHERE org_id=? AND import_id=?",
+      [orgId, importId2]);
+    const writtenCents = money.toCents(rb?.cash) ?? 0;
+    const footed = writtenCents === created.giftCents && Number(rb?.n || 0) === created.gifts;
+    if (!footed) console.error(`[deposit] READ-BACK DISAGREES for ${importId2}: planned ${created.giftCents}c/${created.gifts} rows, database holds ${writtenCents}c/${rb?.n} rows`);
+    return { importId2, plan, created, written, onIds, name, events, footed, xid: rb.xid };
+  };
+  let saved = null;
+  try {
+    const slip = await SLIP.open({ query, ensureOrgLedger }, orgId, { today });
+    // In line in this process first, so a waiting press keeps no connection; the lock is for a second process.
+    const turn = await require("../shared/inLine").inLine(`deposit:${orgId}`, () => DB.withAmbientTransaction(async () => { saved = await save(slip); return true; }), { waitMs: 60000 });
+    if (!turn.ran) return res.status(503).json({ error: "deposit_waiting", message: "Steward is still saving another deposit. Press Record again in a moment. If this one is already in, it won't be recorded twice." });
+  } catch (e) {
+    if (e.depositAnswer) return res.status(e.depositAnswer.status).json(e.depositAnswer.body);
+    // The commit was sent and its answer was lost: only the database knows how it ended, so it is asked.
+    const ended = saved && saved.was ? "committed" : saved && saved.xid ? await require("./sheetFinish").howItEnded(saved.xid, 20000) : "aborted";
+    if (ended !== "committed") {
+      noteServerError();
+      console.error("[deposit] %s org=%s rid=%s", ended === "aborted" ? "not saved" : "no word on whether it was saved", orgId, req.id || "-", e);
+      return res.headersSent ? undefined : res.status(503).json({ error: "deposit_not_saved", message: ended === "aborted" ? NOT_SAVED : NO_WORD });
     }
   }
+  at.sure = false;
+  if (saved.was) return again(saved.was);
 
-  await PEOPLE.gaveDonorRole(run, orgId, importId2);
-
-  // THE DEPOSIT IS AN `imports` ROW. One act, one record, one thing to undo.
-  const takenNames = (await query("SELECT name FROM imports WHERE org_id=?", [orgId])).map(r => r.name);
-  const name = uniqueImportName(String(body.name || "").trim() || `Deposit ${depositDate}`, takenNames);
-  const summary = {
-    depositDate, slipCents: plan.totals.slipCents, giftCents: created.giftCents,
-    notGiftCents: plan.totals.notGiftCents, onFileCents: plan.totals.onFileCents || 0, putOnGifts: onIds.length, putOnCents: plan.totals.putOnCents || 0, counts: plan.counts,
-    lines: plan.lines.map(l => ({ line: l.line, state: l.state, name: l.donorName || l.name, cents: l.cents,
-                                  fund: l.fundName || null, reason: l.reason || null })),
-    rowsIn: plan.counts.total, giftsCreated: created.gifts, donorsCreated: created.donors,
-    rowsSetAside: plan.counts.notAGift, rowsErrored: 0,
-    dollarsIn: money.toDollars(plan.totals.slipCents || 0), dollarsCreated: money.toDollars(created.giftCents),
-  };
-  await require("../core/signals").together(async () => { await run(   // SIGNALS-1
-    `INSERT INTO imports (id,org_id,name,source_filename,shape,started_at,rows_in,gifts_created,donors_created,
-                          donors_merged,rows_set_aside,rows_errored,dollars_in,dollars_created,
-                          actor_user_id,actor_user_name,summary_json)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [importId2, orgId, name, body.sourceFilename || null, "deposit", null,
-     plan.counts.total, created.gifts, created.donors, 0, plan.counts.notAGift, 0,
-     money.toDollars(plan.totals.slipCents || 0), money.toDollars(created.giftCents),
-     actorInfo.id, actorInfo.name, JSON.stringify(summary)]);
-    await require("../core/importSignals").landed(orgId, importId2, actorInfo); });
-  require("../../routes/dataHealth").afterImport(orgId, importId2);   // CLEAN-1
-  await require("./importAudit").importCommitted(req, orgId, importId2);   // FIX-77 item 6
+  // IT IS IN. Nothing from here on may tell her that it isn't.
+  const { importId2, plan, created, written, onIds, name, events, footed } = saved;
+  const after = async (what, fn) => { try { return await fn(); } catch (e) { console.error(`[deposit] ${importId2} is in; ${what}:`, e.message); } };
+  await after("starting what follows its gifts (the sweep will)", () => require("../shared/outbox").relay(events));
+  await after("Data health", () => require("../../routes/dataHealth").afterImport(orgId, importId2));   // CLEAN-1
+  await after("the audit entry", () => require("./importAudit").importCommitted(req, orgId, importId2));   // FIX-77 item 6
   const depositCents = created.giftCents + (plan.totals.putOnCents || 0), depositGifts = created.gifts + onIds.length;
   if (onIds.length && req.audit) req.audit.summary(`Recorded a deposit of ${money.formatCents(depositCents)}: ${depositGifts} ${depositGifts === 1 ? "gift" : "gifts"}, ${onIds.length} already on file`, { count: depositGifts });
-
-  // THE ARITHMETIC, READ BACK FROM THE DATABASE. The plan is a promise; this is
-  // what landed. A disagreement is reported, never repaired.
-  const [rb] = await query(
-    "SELECT COUNT(*)::int AS n, COALESCE(SUM(amount),0) AS cash FROM gifts WHERE org_id=? AND import_id=?",
-    [orgId, importId2]);
-  const writtenCents = money.toCents(rb?.cash) ?? 0;
-  const footed = writtenCents === created.giftCents && Number(rb?.n || 0) === created.gifts;
-  if (!footed) console.error(`[deposit] READ-BACK DISAGREES for ${importId2}: planned ${created.giftCents}c/${created.gifts} rows, database holds ${writtenCents}c/${rb?.n} rows`);
 
   res.status(201).json({
     id: importId2, name, depositDate,
@@ -651,7 +734,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     chequeFailures,
     reversibleUntil: new Date(Date.now() + DEPOSIT_REVERSE_HOURS * 3600e3).toISOString(),
   });
-}));
+}
 
 // The merge review list — every fold the importer made, newest import first.
 app.get("/import-merges", requireAuth, wrap(async (req, res) => {

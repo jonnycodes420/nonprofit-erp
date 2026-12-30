@@ -218,19 +218,20 @@ module.exports = async function fix209Checks({ ok, api, q, login, bcrypt, PW, ru
     const f1 = await gift(2, { fund_id: id("ff2"), campaign_id: id("ca1"), campaign: "Fall Appeal" });
     for (const [l, f, a] of [["fl5", "ff2", 60], ["fl6", "ff3", 40]]) await q(`INSERT INTO gift_fund_lines (id,org_id,gift_id,fund_id,amount,created_by) VALUES ($1,$2,$3,$4,$5,'system:test')`, [id(l), ORG, f1, id(f), a]);
     await q(`INSERT INTO fin_transactions (id,org_id,date,description,amount,type,fund_id,donor_id,source,gift_id,created_by,created_by_name) SELECT $1,org_id,date,'Gift',amount,'income',fund_id,donor_id,'gift',id,${who} FROM gifts WHERE id=$2`, [id("ft9"), f1]);
-    const on = async () => ({ ...await first(`SELECT g.fund_id, g.campaign_id, g.campaign, f.fund_id AS books FROM gifts g LEFT JOIN fin_transactions f ON f.gift_id=g.id WHERE g.id=$1`, [f1]),
+    const on = async () => ({ ...await first(`SELECT g.fund_id, g.amount::float AS amount, g.campaign_id, g.campaign, f.fund_id AS books FROM gifts g LEFT JOIN fin_transactions f ON f.gift_id=g.id WHERE g.id=$1`, [f1]),
       lines: await q(`SELECT fund_id, amount::float AS amount FROM gift_fund_lines WHERE gift_id=$1 ORDER BY fund_id`, [f1]) });
     const fp = await group("not_gift", [f1]), fm = [];
     for (const [keep, from] of [["ff3", "ff2"], ["ff4", "ff3"]]) fm.push(await api("POST", "/finance/funds/merge", tok, { keeperId: id(keep), mergeIds: [id(from)] }));
     for (const [keep, from] of [["ca2", "ca1"], ["ca3", "ca2"]]) fm.push(await api("POST", "/campaign-tidy/merge", tok, { keepId: id(keep), mergeIds: [id(from)] }));
     const fu = await undoOf(fp), w1 = await on();
-    ok("§5 its fund and campaign were merged since: Undo puts the gift, its split and its Finance line on the ones kept",
-      fp.body.done === 1 && fm.every(m => m.status === 200) && fu.status === 200 && w1.fund_id === id("ff4") && w1.books === id("ff4") && w1.lines.length === 1 && w1.lines[0].fund_id === id("ff4") && w1.lines[0].amount === 100
+    ok("§5 its fund and campaign were merged since: Undo puts all $100 of the gift and its Finance line on the ones kept, with no split left",
+      fp.body.done === 1 && fm.every(m => m.status === 200) && fu.status === 200 && w1.fund_id === id("ff4") && w1.books === id("ff4") && !w1.lines.length && w1.amount === 100
         && w1.campaign_id === id("ca3") && w1.campaign === "Year Appeal", { fp: fp.body, fm: fm.map(m => [m.status, m.body]), fu: fu.body, w1 });
     const mu = [];
     for (const n of [1, 0, 3, 2]) mu.push((await api("POST", n < 2 ? `/finance/funds/merge/${fm[n].body.mergeId}/undo` : (fm[n].body.undo || {}).path || "/none", tok, {})).status);
     const w2 = await on();
-    ok("§5 …and undoing those merges takes it back with its Finance line", mu.every(s => s === 200) && w2.fund_id === id("ff2") && w2.books === id("ff2") && w2.campaign_id === id("ca1") && w2.campaign === "Fall Appeal", { mu, w2 });
+    ok("§5 …and undoing those merges takes it back, split $60 and $40 as it was, with its Finance line", mu.every(s => s === 200) && w2.fund_id === id("ff2") && w2.books === id("ff2") && w2.campaign_id === id("ca1") && w2.campaign === "Fall Appeal"
+      && w2.amount === 100 && w2.lines.length === 2 && w2.lines.every((l, i) => l.fund_id === id(["ff2", "ff3"][i]) && l.amount === [60, 40][i]), { mu, w2 });
     ok("§5 after all of that, every person's total is the sum of their gifts", !(await wrongTotals()).length, await wrongTotals());
   } finally {
     for (const [p, t] of TRIG) await q(`DROP TRIGGER IF EXISTS ${STOP}_${p} ON ${t}`);
