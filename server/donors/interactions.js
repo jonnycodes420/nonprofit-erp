@@ -601,8 +601,13 @@ app.post("/interactions/:id/attachments", requireAuth, checkWriteAccess, wrap(as
      VALUES (?,?,?,?,?,?,?,?,?,?)`,
     [id, orgId, ix.id, ix.donor_id, asset.id, IXF.sanitizeFilename(req.body.fileName, mime), mime, buffer.length,
      who.id, (u && u.name) || who.name]);
-  await recordAssetPointerHistory(orgId, "interaction.attachment", id, null, asset.id, req.user);
   const [row] = await query("SELECT * FROM interaction_attachments WHERE id=?", [id]);
+  if (!row) {   // FIX-283: the person was erased as this was saved, so the file goes too
+    const REFUSED = require("../erasure/refused");
+    await REFUSED.dropFile(orgId, asset.id);
+    return REFUSED.gone(req, res, orgId, ix.donor_id);
+  }
+  await recordAssetPointerHistory(orgId, "interaction.attachment", id, null, asset.id, req.user);
   if (req.audit) { req.audit.entity("interaction_attachment", id, row.filename); req.audit.after({ ...row, asset_id: undefined }); }
   res.status(201).json(ixAttachmentRow(row, orgId));
 }));

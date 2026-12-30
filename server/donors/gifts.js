@@ -1405,7 +1405,12 @@ app.post("/gifts/:id/cheque", requireAuth, checkWriteAccess, wrap(async (req, re
   if (!g) return res.status(404).json({ error: "Not found" });
   const r = await storeChequeImage({ orgId: req.user.orgId, dataUri: req.body && req.body.image });
   if (r.error) return res.status(400).json({ error: "invalid_photo", message: r.error });
-  await run(`UPDATE gifts SET cheque_asset_id = ? WHERE id = ? AND org_id = ?`, [r.assetId, g.id, req.user.orgId]);
+  const [now] = await query(`UPDATE gifts SET cheque_asset_id = ? WHERE id = ? AND org_id = ? RETURNING donor_id, cheque_asset_id`, [r.assetId, g.id, req.user.orgId]);
+  if (now && !now.cheque_asset_id) {   // FIX-283: a gift of somebody erased keeps no photo
+    const REFUSED = require("../erasure/refused");
+    await REFUSED.dropFile(req.user.orgId, r.assetId);
+    return REFUSED.gone(req, res, req.user.orgId, now.donor_id);
+  }
   await recordAssetPointerHistory(req.user.orgId, "gift.cheque", g.id, g.cheque_asset_id || null, r.assetId, req.user);
   res.json({ ok: true, chequeUrl: donorPhotoUrl(req.user.orgId, r.assetId) });
 }));

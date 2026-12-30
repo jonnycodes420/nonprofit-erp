@@ -123,9 +123,9 @@ app.post("/donors/bulk-wealth-score", requireAuth, mayOr403, checkWriteAccess, w
   const who = actor(req);
   const had = rows.length - changing.length;
   if (changing.length) {
-    const saved = (await query(`UPDATE donors SET wealth_rating = ?, wealth_rating_set_at = ?, wealth_rating_set_by = ?, wealth_rating_set_by_name = ?, updated_at = NOW()
-                WHERE org_id = ? AND id = ANY(?) AND erased_at IS NULL RETURNING id`,
-      [p.score, p.score == null ? null : new Date(), p.score == null ? null : who.id, p.score == null ? null : who.name, orgId, changing.map(r => r.id)])).map(r => r.id);
+    const saved = (await require("../server/erasure/refused").inTurn(orgId, changing.map(r => r.id), held => query(`UPDATE donors SET wealth_rating = ?, wealth_rating_set_at = ?, wealth_rating_set_by = ?, wealth_rating_set_by_name = ?, updated_at = NOW()
+                WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+      [p.score, p.score == null ? null : new Date(), p.score == null ? null : who.id, p.score == null ? null : who.name, held, orgId]))).map(r => r.id);
     changing = changing.filter(r => saved.includes(r.id));   // FIX-283: counted as they are saved
     require("../server/erasure/refused").saved(req, saved);
     if (req.audit) {

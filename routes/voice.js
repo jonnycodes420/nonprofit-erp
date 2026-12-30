@@ -389,6 +389,8 @@ async function fileMemo(req, res, { text, source, donorId = null, picks = null }
     ids = [d.id, ...ids.filter(x => x !== d.id)];
   }
 
+  req.alsoNamed = ids;   // FIX-283: asked about again as this is answered (middleware/erasedGuard.js)
+
   // CLIENT-SAFE-1: a memo about a person marked as a client is not logged,
   // not read by the model and not kept.
   const refusedFor = await clientRefusal(orgId, ids);
@@ -473,6 +475,7 @@ app.post("/voice/memos/:id/people", requireAuth, checkWriteAccess, wrap(async (r
     ids.push(r.body.id);
   }
   if (!ids.length) return res.status(400).json({ error: "memo_needs_person", sentence: "Pick who the memo is about." });
+  req.alsoNamed = ids;   // FIX-283
   const refusedFor = await clientRefusal(orgId, ids);
   if (refusedFor) {
     await run("DELETE FROM voice_memos WHERE id=? AND org_id=? AND status='needs_people'", [m.id, orgId]);

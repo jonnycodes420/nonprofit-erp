@@ -535,7 +535,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
   await PEOPLE.snapshot(query, orgId, importId2, plan.lines.filter(l => l.state === "placed").map(l => l.donorId));   // FIX-95: the stage and roles a gift below may change
   // FIX-283: a line for somebody erased since she read the slip isn't saved, and is named by its place and amount, never by whose it was.
   const REFUSED = require("../erasure/refused"), refused = [];
-  const notSaved = async (l, donorId) => { refused.push({ line: Number(l.line), cents: l.cents,
+  const notSaved = async (l, donorId) => { await REFUSED.dropFile(orgId, chequeByLine.get(Number(l.line))); refused.push({ line: Number(l.line), cents: l.cents,
     sentence: `Line ${l.line}, ${money.formatCents(l.cents)}, was not saved. ${require("../erasure/erased").ONLY(await REFUSED.dayOf(orgId, { code: REFUSED.CODE, detail: donorId }))}` }); };
   const saidYes = new Set((Array.isArray(body.confirmFarOutsideLines) ? body.confirmFarOutsideLines : []).map(Number));   // HONEST-16
   for (const l of plan.lines) {
@@ -613,7 +613,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
   const summary = {
     depositDate, slipCents: plan.totals.slipCents, giftCents: created.giftCents,
     notGiftCents: plan.totals.notGiftCents, onFileCents: plan.totals.onFileCents || 0, putOnGifts: onIds.length, putOnCents: plan.totals.putOnCents || 0, counts: plan.counts,
-    lines: plan.lines.map(l => ({ line: l.line, state: l.state, name: l.donorName || l.name, cents: l.cents,
+    lines: plan.lines.map(l => ({ line: l.line, state: l.state, name: refused.some(r => r.line === Number(l.line)) ? null : l.donorName || l.name, cents: l.cents,
                                   fund: l.fundName || null, reason: l.reason || null })),
     rowsIn: plan.counts.total, giftsCreated: created.gifts, donorsCreated: created.donors,
     rowsSetAside: plan.counts.notAGift, rowsErrored: 0,

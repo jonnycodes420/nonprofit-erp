@@ -111,7 +111,7 @@ async function answer({ orgId, q, row }, same) {
     if (!same && allBack(later)) return { giftId: null };   // all of it went back while it waited: there is no second gift
     const [typed] = same ? await ctx.query("SELECT g.donor_id FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL WHERE g.id=? AND g.org_id=?", [q.existing_gift_id, orgId])   /* FIX-93: a live person's gift */ : [null];
     if (same && !typed) return gone;
-    await handlers.giftEvents({ ...row.event, answered: { date: q.occurred_at, receipt: !allBack(later), ...(same ? { giftId: q.existing_gift_id, donorId: typed.donor_id } : {}) } }, quiet);
+    await handlers.giftEvents({ ...row.event, answered: { date: q.occurred_at, receipt: !allBack(later), ...(same ? { giftId: q.existing_gift_id, donorId: typed.donor_id } : q.erased ? { erasedId: q.donor_id } : {}) } }, quiet);
   }
   const [g] = await held();
   if (!g) { if (same) return gone; throw new Error(`the payment ${pi} did not become a gift`); }

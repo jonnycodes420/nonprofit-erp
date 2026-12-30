@@ -949,7 +949,7 @@ app.post("/events", requireAuth, checkWriteAccess, async (req, res) => {
       [pic.url, JSON.stringify({ alt: pic.alt, fx: pic.fx, fy: pic.fy, ...(pic.stock ? { stock: true } : {}) }), id, orgId]);
     const [row] = await query("SELECT * FROM events WHERE id=$1", [id]);
     res.json({ ...row, attendee_count: 0, confirmed_count: 0, no_show_count: 0, invited_count: 0, total_revenue: 0 });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 app.put("/events/:id", requireAuth, checkWriteAccess, async (req, res) => {
@@ -960,7 +960,7 @@ app.put("/events/:id", requireAuth, checkWriteAccess, async (req, res) => {
     if (no) return res.status(no.status).json(no.body);
     const rows = await query(`SELECT e.* FROM events e WHERE e.id=$1 AND e.org_id=$2`, [req.params.id, orgId]);
     res.json(rows[0] ? { ...rows[0], ...(await eventCounts(orgId, rows[0].id)) } : {});
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 // ── PARITY-2 Part 3 · THE PUBLIC PAGE, FROM THE STAFF SIDE ─────────────────
@@ -1197,7 +1197,7 @@ app.post("/events/:id/attendees", requireAuth, checkWriteAccess, require("./capa
       }
     }
     res.json({ added: added.length, names: added, ids });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, async (req, res) => {
@@ -1237,16 +1237,8 @@ app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, as
       }
       newGuestOf = want;
     }
-    await GUESTS(orgId, newStatus === "attended" ? "event.attended" : "event.registered", await staffWho(req), () => query(
-      "UPDATE event_attendees SET status=$1, gift_amount=$2, notes=$3, guest_of=$4 WHERE id=$5 AND org_id=$6 RETURNING id",
-      [newStatus, newGift, newNotes, newGuestOf, req.params.attendeeId, orgId]
-    ));
-    // PARITY-4: a VIP mark is a mark for the room (who to greet, who sits
-    // near the stage), never a giving level printed on a badge.
-    if (req.body.vip !== undefined) {
-      await run("UPDATE event_attendees SET vip=$1 WHERE id=$2 AND org_id=$3", [req.body.vip === true, req.params.attendeeId, orgId]);
-    }
-    // If attended + gift > 0 + has a donor, log the gift
+    // If attended + gift > 0 + has a donor, log the gift. FIX-283: BEFORE the guest's row is saved, so a gift that is refused leaves
+    // no amount on the list with nothing behind it. Pressed again, it is the same gift (its key is the guest).
     if (newStatus === 'attended' && newGift > 0 && att.donor_id) {
       const evtRows = await query("SELECT * FROM events WHERE id=$1", [att.event_id]);
       const evt = evtRows[0];
@@ -1267,6 +1259,15 @@ app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, as
       });
       const giftId = written.gift ? written.gift.id : null;
       void giftId;
+    }
+    await GUESTS(orgId, newStatus === "attended" ? "event.attended" : "event.registered", await staffWho(req), () => query(
+      "UPDATE event_attendees SET status=$1, gift_amount=$2, notes=$3, guest_of=$4 WHERE id=$5 AND org_id=$6 RETURNING id",
+      [newStatus, newGift, newNotes, newGuestOf, req.params.attendeeId, orgId]
+    ));
+    // PARITY-4: a VIP mark is a mark for the room (who to greet, who sits
+    // near the stage), never a giving level printed on a badge.
+    if (req.body.vip !== undefined) {
+      await run("UPDATE event_attendees SET vip=$1 WHERE id=$2 AND org_id=$3", [req.body.vip === true, req.params.attendeeId, orgId]);
     }
     // On attendance: +5 wealth score, log interaction, advance prospect/qualify stage
     if (newStatus === 'attended' && att.donor_id) {
@@ -1296,7 +1297,7 @@ app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, as
     const updated = await query(`SELECT ea.*, d.stage, d.total_giving, ${DL.HAS_GIVEN("d")} AS has_given FROM event_attendees ea LEFT JOIN donors d ON d.id=ea.donor_id WHERE ea.id=$1`, [req.params.attendeeId]);
     for (const a of updated) a.donor_label = DL.donorLabel({ hasGiven: !!a.has_given, stage: a.stage });   // WALKB-2
     res.json(updated[0]);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 app.delete("/events/:id/attendees/:attendeeId", requireAuth, async (req, res) => {
@@ -1306,7 +1307,7 @@ app.delete("/events/:id/attendees/:attendeeId", requireAuth, async (req, res) =>
     const undoId = await trashRow("event_attendees", att.id, req);
     if (!undoId) return res.status(404).json({ error: "Not found" });
     res.json({ ok: true, deleted: 1, undoId, undoSeconds: UNDO_SECONDS });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { if (!(await require("../erasure/refused").failed(e, req, res))) res.status(500).json({ error: e.message }); }
 });
 
 // ── SWEEP-4 · FOLLOW-UP TASKS FOR WHO CAME ─────────────────────────────────

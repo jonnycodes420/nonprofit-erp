@@ -19,16 +19,25 @@
 //   steward_erased_among(rule, column, alone, any)   a row that names several people: they are taken out and it stays
 //       (out), or they stay in it (keep) or it isn't saved (skip). `alone` when nobody else is in it, `any` when somebody is
 exports.run = async db => {
+  // Which names hold words: the ones listed below, and any that says so in itself (receipt_email, honoree_phone, touch_title). A name that
+  // ends as an id, a time or a colleague does is not one, and neither is a number or a yes or no. An email address goes under any name.
+  await db.query(`CREATE OR REPLACE FUNCTION steward_holds_words(k text, v jsonb) RETURNS boolean AS $fn$
+    SELECT CASE jsonb_typeof(v) WHEN 'number' THEN k ~* '(phone|mobile|zip|postal)' WHEN 'boolean' THEN FALSE WHEN 'null' THEN FALSE
+      ELSE (jsonb_typeof(v) = 'string' AND v #>> '{}' ~ '[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+')
+        OR (k !~ '(_id|Id|_ids|Ids|_at|At|_on|_by|By|_type|Type|_kind|Kind|_hash)$'
+            AND k ~* '(e_?mail|phone|mobile|address|street|postal|zip|birth|spouse|hono?u?ree|notif|tribute|salut|nick_?name|maiden|contact|file_?name|person_?name|donor_?name|customer_?name|payer|buyer|respondent|reason|note|memo|word|text|comment|message|story|descri|quote|transcript|about|skill|availab|goal|location|geocode|question|sentence|headline|title|label|funder|officer$|employer|occupation|reply|outcome|next_?step|billing_details|customer_details|shipping|photo|signature|recognition|dietary)') END
+    $fn$ LANGUAGE sql IMMUTABLE`);
+
   await db.query(`CREATE OR REPLACE FUNCTION steward_without_words(j jsonb) RETURNS jsonb AS $fn$
     SELECT CASE jsonb_typeof(j)
       WHEN 'object' THEN COALESCE((SELECT jsonb_object_agg(e.key, CASE WHEN e.key = 'key' THEN e.value ELSE steward_without_words(e.value) END) FROM jsonb_each(j) e
-        WHERE NOT (e.key = ANY (ARRAY['notes','note','tribute','tribute_name','tributeName','honouree','honouree_name','quid_pro_quo_desc','body','about_them','story','message','dietary','recognition',
+        WHERE NOT steward_holds_words(e.key, e.value) AND NOT (e.key = ANY (ARRAY['notes','note','tribute','tribute_name','tributeName','honouree','honouree_name','quid_pro_quo_desc','body','about_them','story','message','dietary','recognition',
           'description','subject','draft_note','outcome','memo','name','first_name','last_name','firstName','lastName','fullName','full_name','middle_name','suffix','salutation','spouse_name','contact_name',
           'donorName','donor_name','personName','person_name','email','email2','donorEmail','donor_email','phone','mobile','address','address2','street','city','state','zip','employer',
           'payerName','payer_name','payerEmail','payer_email','buyer_name','buyer_email','buyer_phone','customer_name','vendor_donor','respondent_name','respondent_email',
           'title','line','sentence','headline','next_step_label','followon_label','close_reason','closed_reason','snooze_reason','reassign_note','refund_reason','property_description',
           'custom_fields','customFields','tags','cheque_asset_id','entity_label']))), '{}'::jsonb)
-      WHEN 'array' THEN COALESCE((SELECT jsonb_agg(steward_without_words(x.v) ORDER BY x.n) FROM jsonb_array_elements(j) WITH ORDINALITY AS x(v, n)), '[]'::jsonb)
+      WHEN 'array' THEN COALESCE((SELECT jsonb_agg(steward_without_words(x.v) ORDER BY x.n) FROM jsonb_array_elements(j) WITH ORDINALITY AS x(v, n) WHERE NOT steward_holds_words('', x.v)), '[]'::jsonb)
       ELSE j END
     $fn$ LANGUAGE sql IMMUTABLE`);
 
@@ -74,7 +83,9 @@ exports.run = async db => {
       IF TG_OP = 'UPDATE' AND to_jsonb(OLD) -> TG_ARGV[1] = n -> TG_ARGV[1] THEN
         gone := ARRAY(SELECT d.id FROM donors d WHERE d.id = ANY (everyone) AND d.erased_at IS NOT NULL);
       ELSE
-        gone := ARRAY(SELECT p.id FROM (SELECT d.id, d.erased_at FROM donors d WHERE d.id = ANY (everyone) ORDER BY d.id FOR KEY SHARE) p WHERE p.erased_at IS NOT NULL);
+        -- Every one of them is locked, and only then asked: a WHERE on erased_at would be read first, and would wait for nobody.
+        SELECT COALESCE(array_agg(p.id) FILTER (WHERE p.erased_at IS NOT NULL), '{}') INTO gone
+          FROM (SELECT d.id, d.erased_at FROM donors d WHERE d.id = ANY (everyone) ORDER BY d.id FOR KEY SHARE) p;
       END IF;
       IF cardinality(gone) = 0 THEN RETURN NEW; END IF;
       IF TG_ARGV[0] = 'skip' THEN RETURN NULL; END IF;

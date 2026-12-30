@@ -240,7 +240,7 @@ async function validateHouseholdMembers(memberIds, primaryDonorId, orgId, allowH
   if (members.length !== ids.length) return { status: 404, error: "One or more donors not found in this organization." };
   // FLOWS-12 item 5: an erased person joins no household (shared/numbers/pickable.js).
   const erased = members.find(m => !require("../../shared/numbers/pickable").pickable(m));
-  if (erased) return no(erased, "An erased person can't be part of a household. Their record keeps only their gifts.");
+  if (erased) return no(erased, ERASED_MEMBER);
   const foreign = members.find(m => m.household_id && m.household_id !== allowHouseholdId);
   if (foreign) return no(foreign, "A donor is already in another household.");
   // BUILD-97 Part 2 — a household is people. Checked on the MEMBER LIST rather
@@ -249,6 +249,15 @@ async function validateHouseholdMembers(memberIds, primaryDonorId, orgId, allowH
   if (orgMember) return no(orgMember, PERSON_ONLY_SENTENCE("be part of a household", orgMember.name));
   const primary = primaryDonorId && ids.includes(primaryDonorId) ? primaryDonorId : ids[0];
   return { ids, primary };
+}
+
+// FIX-283: the members are held while the household is saved, so one who is erased meanwhile is in no household and in no line about it.
+const { stillHere } = require("../erasure/refused");
+const ERASED_MEMBER = "An erased person can't be part of a household. Their record keeps only their gifts.";
+async function erasedMember(req, res, ids) {
+  const [id] = [...(await require("../erasure/erased").erasedAmong(ids, req.user.orgId)).keys()];
+  if (!id) return res.status(404).json({ error: "One or more donors not found in this organization." });
+  return require("../erasure/refused").gone(req, res, req.user.orgId, id, ERASED_MEMBER);
 }
 
 app.post("/households", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -263,11 +272,14 @@ app.post("/households", requireAuth, checkWriteAccess, wrap(async (req, res) => 
     hhName = ln ? `The ${ln} Household` : "Household";
   }
   const id = newId("hh");
-  await withTransaction(async (client) => {
+  const made = await withTransaction(async (client) => {
+    if ((await stillHere(client, req.user.orgId, v.ids)).size < v.ids.length) return false;
     await runTx(client, "INSERT INTO households (id,org_id,name,primary_donor_id,joint_acknowledgment,created_by,created_by_name) VALUES (?,?,?,?,?,?,?)",
       [id, req.user.orgId, hhName, v.primary, jointAcknowledgment !== false, actor(req).id, actor(req).name]);
     await runTx(client, "UPDATE donors SET household_id=? WHERE id = ANY(?) AND org_id=?", [id, v.ids, req.user.orgId]);
+    return true;
   });
+  if (!made) return erasedMember(req, res, v.ids);
   await householdLines(req, hhName, id, v.ids, []);   // WIRE-1
   res.status(201).json(await householdView(id, req.user.orgId));
 }));
@@ -294,6 +306,7 @@ app.put("/households/:id", requireAuth, checkWriteAccess, wrap(async (req, res) 
   const membersBefore = (await query("SELECT id FROM donors WHERE household_id=? AND org_id=?", [req.params.id, req.user.orgId])).map(r => r.id);
   const KM = require("./keepMine"), owner = await KM.ownerOfNew(query, req);   // FIX-230
   const kept = await withTransaction(async (client) => {
+    if (ids && (await stillHere(client, req.user.orgId, ids)).size < ids.length) return "erased";
     if (ids) {
       // drop members no longer in the set, then (re)attach the set
       await runTx(client, "UPDATE donors SET household_id=NULL WHERE household_id=? AND org_id=? AND NOT (id = ANY(?))", [req.params.id, req.user.orgId, ids]);
@@ -305,6 +318,7 @@ app.put("/households/:id", requireAuth, checkWriteAccess, wrap(async (req, res) 
        jointAcknowledgment === undefined ? null : (jointAcknowledgment !== false), req.params.id, req.user.orgId]);
     return KM.keepMine(client, req, owner, [...membersBefore, ...(ids || [])], primary);
   });
+  if (kept === "erased") return erasedMember(req, res, ids);
   await KM.keptLines(req, owner, kept);
   const [hhRow] = await query("SELECT * FROM households WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (ids) await householdLines(req, hhRow?.name || "the household", req.params.id,

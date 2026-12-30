@@ -3,10 +3,13 @@
 //
 //   list       every table that names a person is on the list with its rule, and one that isn't turns this red
 //   saves      every kind of save about one person: 410 with the one sentence, no table and no audit line holds the words
+//   shared     a row that names several people, saved by the database's own rule; a household; another program's; an event's gift
 //   other way  the save first, then the erasure: it clears it
 //   several    a press on three people: the two are saved, and the answer says one was left out
 //   money      typed: refused. Online, monthly, another program's, a file's: kept without a word, and every total agrees
 //   file       a file that names them, among others: it comes in whole, and keeps no word about them
+//   question   an online payment that waits for "Same gift?" keeps no address, and "Two gifts" puts it on the erased record
+//   files      a file or a check's photo for a save that was refused goes with it
 //   blank      an erased record stays blank whichever way it is written, and can be blanked again
 //
 // The erasure is held at its last step by a trigger and a lock this file owns, never by luck. PLANTED: docs/history/FIX-283.md.
@@ -16,7 +19,7 @@ const H = require("../helpers");
 const { hold } = require("./raceHold");
 const EVERY = require("../../server/erasure/everyTable");
 const { assertSurfacesAgree } = require("./surfacesAgree");
-const { dayOffset } = require("../clock");
+const { dayOffset, testNow } = require("../clock");
 const REFUSAL = /^This person was erased on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Nothing can be added to or sent from their record\.$/;
 const LEFT_OUT = /\b1 person was erased and was left out\.$/;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -63,6 +66,11 @@ async function checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals }) {
     const p = await mk("Philippa Renwick-Oake"), other = await mk("Lionel Farthing"), w = Object.create(null);
     await q(`INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,person_ids,created_by)
              VALUES ('cal_fx283',$1,'u_trust2','google','g_fx283','Budget review',NOW(),NOW(),ARRAY[$2],'system:test')`, [ORG, other]);
+    await q("INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES ('int_fx283',$1,$2,'note','Before',$3,'u_trust2','Dana')", [ORG, p, today]);
+    await q("INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,created_by,created_by_name) VALUES ('vs_fx283',$1,$2,$3,2,'system:test','test')", [ORG, p, dayOffset(-5)]);
+    await q("INSERT INTO membership_levels (id,org_id,name,price,term,created_by,created_by_name) VALUES ('lv_fx283',$1,'Neighbor',50,'12_months','system:test','test')", [ORG]);
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const filesNow = async () => (await q("SELECT COUNT(*)::int AS n FROM portal_assets WHERE org_id=$1 AND kind='ixfile' AND deleted_at IS NULL", [ORG]))[0].n, files0 = await filesNow();
     const SAVES = {
       "contact details": m => ["PUT", `/donors/${p}`, { name: `${m} Renwick`, email: `${m}@fx283.invalid`, phone: "555-0142", address: `${m} Lane` }],
       "a tag": m => ["POST", "/donors/bulk-tag", { ids: [p], tag: m }],
@@ -78,21 +86,57 @@ async function checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals }) {
       "a planned gift": m => ["POST", `/donors/${p}/planned-gifts`, { type: "bequest", notes: `Will ${m}`, estimated_value: 500 }],
       "a conversation": m => ["POST", `/donors/${p}/conversations`, { touchKind: "call", line: `Said ${m}`, note: `Said ${m}`, date: today, nextStep: { skipped: true } }],
       "a plan paid by check": m => ["POST", `/donors/${p}/offline-plans`, { amount: 25, frequency: "monthly", startDate: today, start_date: today, note: `Plan ${m}`, notes: `Plan ${m}`, method: "check" }],
+      "a visit": m => ["POST", `/donors/${p}/book-visit`, { title: `Visit ${m}`, startsAt: `${dayOffset(3)}T15:00:00Z`, endsAt: `${dayOffset(3)}T16:00:00Z`, location: `At ${m}` }],
+      "a shift, by its own id": m => ["PATCH", "/volunteer-shifts/vs_fx283", { note: `Shift ${m}`, hours: 3 }],
+      "a note, by its own id": m => ["PUT", "/interactions/int_fx283", { note: `Edited ${m}` }],
+      "a file on a note": m => ["POST", "/interactions/int_fx283/attachments", { fileName: `${m}.png`, file: PNG }],
+      "a memo told to Steward": m => ["POST", "/voice/memos", { donorId: p, text: `I called about the roof and ${m} said she would come on Friday to see it` }],
+      "an unpaid membership": () => ["POST", `/donors/${p}/memberships`, { levelId: "lv_fx283", paid: false }],
       "a meeting": m => ["PUT", "/calendar/events/cal_fx283", { personIds: [p], note: `Met ${m}` }],
     };
     const names = Object.keys(SAVES);
     const said = await during(p, () => names.map(n => { w[n] = word(); const [m, path, body] = SAVES[n](w[n]); return api(m, path, tok, body); }));
     await wait(700);   // an audit line is written after its answer
     for (const [i, n] of names.entries()) {
-      ok(`FIX-283 saves: ${n} is answered with the one sentence`, said[i].status === 410 && REFUSAL.test(said[i].body.sentence || ""), { status: said[i].status, body: JSON.stringify(said[i].body).slice(0, 220) });
+      ok(`FIX-283 saves: ${n} is answered with the one sentence`, said[i].status === 410 && (REFUSAL.test(said[i].body.sentence || "") || /^These hours are kept from a volunteer who was erased\./.test(said[i].body.sentence || "")), { status: said[i].status, body: JSON.stringify(said[i].body).slice(0, 220) });
       const hits = [...await findAnywhere(w[n]), ...(await inAudit(w[n])).map(x => `audit log: ${x}`)];
       ok(`FIX-283 saves: ${n} is nowhere`, hits.length === 0, hits);
     }
     ok("FIX-283 saves: the record is as the erasure left it", blankNow(await person(p)), await person(p).then(d => [d.name, d.email, d.phone, d.tags]));
-    const rows = (await q("SELECT (SELECT COUNT(*)::int FROM gifts WHERE donor_id=$1) AS gifts, (SELECT COUNT(*)::int FROM pledges WHERE donor_id=$1) AS pledges, (SELECT COUNT(*)::int FROM interactions WHERE donor_id=$1) AS lines, (SELECT COUNT(*)::int FROM tasks WHERE donor_id=$1 AND done=0) AS tasks", [p]))[0];
-    ok("FIX-283 saves: no gift, pledge, line or open task is theirs", !rows.gifts && !rows.pledges && !rows.lines && !rows.tasks, rows);
+    const rows = (await q("SELECT (SELECT COUNT(*)::int FROM gifts WHERE donor_id=$1) AS gifts, (SELECT COUNT(*)::int FROM pledges WHERE donor_id=$1) AS pledges, (SELECT COUNT(*)::int FROM interactions WHERE donor_id=$1) AS lines, (SELECT COUNT(*)::int FROM tasks WHERE donor_id=$1 AND done=0) AS tasks, (SELECT COUNT(*)::int FROM memberships WHERE donor_id=$1) AS memberships", [p]))[0];
+    ok("FIX-283 saves: no gift, pledge, line, open task or membership is theirs", !rows.gifts && !rows.pledges && !rows.lines && !rows.tasks && !rows.memberships, rows);
     const [c] = await q("SELECT person_ids, title, starts_at IS NOT NULL AS timed FROM calendar_events WHERE id='cal_fx283'");
     ok("FIX-283 saves: the meeting is still on the calendar, and says only that somebody was erased", !!c && c.timed && c.title === "Meeting with somebody since erased", c);
+
+    ok("FIX-283 files: the file for that note is gone too", await filesNow() === files0, [files0, await filesNow()]);
+
+    // ── what names several people, or names them another way ──────────────────
+    const s1 = await mk("Rosalind Thackeray"), s2 = await mk("Barnaby Eastlake"), at = (await q("SELECT email FROM donors WHERE id=$1", [s1]))[0].email, sw = {};
+    const say = n => (sw[n] = word());
+    await q("INSERT INTO events (id,org_id,name,event_type,date,created_by,created_by_name) VALUES ('ev_fx283',$1,'Harvest walk','other',$2,'system:test','test')", [ORG, today]);
+    await q("INSERT INTO event_attendees (id,event_id,org_id,donor_id,name,status) VALUES ('at_fx283','ev_fx283',$1,$2,'Rosalind Thackeray','registered')", [ORG, s1]);
+    const put = (n, table, cols) => { const k = Object.keys(cols); return q(`INSERT INTO ${table} (${k}) VALUES (${k.map((_, i) => `$${i + 1}`)})`, Object.values(cols)).then(() => n, e => `${n}: ${e.message}`); };
+    const key1 = (await api("POST", "/api-keys", tok, { name: "People program", scopes: ["read:people", "write:people"] })).body.key;
+    const by = { created_by: "u_trust2" }, two = [s1, s2];
+    const got1 = await during(s1, () => [
+      put("a meeting", "calendar_events", { id: "cal_fx283b", org_id: ORG, owner_user_id: "u_trust2", provider: "google", provider_event_id: "g_fx283b", title: `Visit ${say("a meeting")}`, starts_at: new Date(testNow()), ends_at: new Date(testNow()), person_ids: two, ...by }),
+      put("an answered suggestion", "insight_outcomes", { id: "io_fx283", org_id: ORG, kind: "test", item_key: "fx283", donor_ids: two, state: "dismissed", reason: `Not now ${say("an answered suggestion")}`, ...by }),
+      put("a sent email", "email_log", { id: "el_fx283", org_id: ORG, donor_ids: two, subject: `Hello ${say("a sent email")}` }),
+      put("work that follows", "events_outbox", { id: "ob_fx283", org_id: ORG, type: "fx283", payload: JSON.stringify({ note: say("work that follows") }), donor_ids: two, ...by }),
+      put("a printed name", "print_names", { id: "pn_fx283", org_id: ORG, person_ids: two, print_as: `The ${say("a printed name")}`, ...by }),
+      put("a line of the log", "fin_audit_log", { id: `al_${word()}`, org_id: ORG, action: "updated", entity_type: "shift", entity_id: "x_1", request_path: "/x", changes: JSON.stringify({ after: { peopleIds: [s1], note: `Said ${say("a line of the log")}` } }) }),
+      api("POST", "/households", tok, { name: `The ${say("a household")} Household`, memberIds: [s2, s1], primaryDonorId: s2 }),
+      api("PATCH", "/events/ev_fx283/attendees/at_fx283", tok, { status: "attended", giftAmount: 77, notes: `Gave ${say("an event's gift")}`, paymentMethod: "cash" }),
+      fetch(`${BASE}/api/v1/people`, { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key1 }, body: JSON.stringify({ name: "Rosalind Thackeray", email: at, city: say("another program's person") }) }).then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) })),
+    ]);
+    await wait(700);
+    ok("FIX-283 shared: each of those rows could be written", got1.slice(0, 6).every(x => !/:/.test(x)), got1.slice(0, 6));
+    for (const [n, x] of Object.entries(sw)) { const hits = [...await findAnywhere(x), ...(await inAudit(x)).map(y => `audit log: ${y}`)]; ok(`FIX-283 shared: ${n} keeps no word`, hits.length === 0, hits); }
+    const [hh, ev, pr] = got1.slice(6);
+    ok("FIX-283 shared: the household isn't made, and it says why", hh.status === 410 && /^An erased person can't be part of a household\./.test(hh.body.sentence) && !(await person(s2)).household_id, [hh.status, hh.body]);
+    const [seat] = await q("SELECT status, COALESCE(gift_amount,0)::float AS amount FROM event_attendees WHERE id='at_fx283'"), theirs1 = await q("SELECT 1 FROM gifts WHERE donor_id=$1", [s1]);
+    ok("FIX-283 shared: a gift at an event is refused whole, with no amount left on the guest", ev.status === 410 && REFUSAL.test(ev.body.sentence || "") && (!seat || (seat.status === "registered" && !seat.amount)) && !theirs1.length, [ev.status, ev.body, seat]);
+    ok("FIX-283 shared: another program is told, not answered as if it was saved", pr.status === 410 && REFUSAL.test(pr.body.sentence || ""), [pr.status, pr.body]);
 
     // ── the other way round ───────────────────────────────────────────────────
     const o = await mk("Leopold Strangways"), m2 = word();
@@ -128,12 +172,25 @@ async function checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals }) {
     ok("FIX-283 several: the two have the tag, the third is blank", pa.tags.includes(tag) && pb.tags.includes(tag) && blankNow(pg), [pa.tags, pb.tags, pg.tags]);
     const whole = await api("POST", "/donors/bulk-tag", tok, { ids: three, tag: word() });
     ok("FIX-283 several: a press on somebody erased before it is still refused whole", whole.status === 410 && REFUSAL.test(whole.body.sentence), whole.body);
+    // Many presses on the same people while others read them: each waits its turn, and none is stopped.
+    const crowd = [], same = [pa.id, pb.id, await mk("Leopold Winterbourne")].sort(), stopped = [], pool = new (require("pg").Pool)({ connectionString: process.env.DATABASE_URL, max: 12, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
+    const read = async n => { const c = await pool.connect(); try { for (let k = 0; k < n; k++) { await c.query("BEGIN"); for (const x of same) await c.query("SELECT 1 FROM donors WHERE id=$1 FOR KEY SHARE", [x]); await wait(Math.random() * 15); await c.query("COMMIT"); } } finally { c.release(); } };
+    const first = await pool.connect();
+    await first.query("BEGIN"); await first.query("SELECT 1 FROM donors WHERE id=$1 FOR UPDATE", [same[1]]); await first.query("UPDATE donors SET updated_at=NOW() WHERE id=$1", [same[1]]);
+    for (let k = 0; k < 11; k++) crowd.push(read(12));
+    for (let k = 0; k < 10; k++) crowd.push(api("PATCH", k % 2 ? "/donors/bulk-stage" : "/donors/bulk-assign", tok, k % 2 ? { ids: same, stage: "cultivate" } : { ids: same, assignedTo: "u_trust2" }).then(r => { if (r.status !== 200) stopped.push(r.status); }));
+    await wait(400); await first.query("COMMIT"); first.release();
+    await Promise.all(crowd); await pool.end();
+    ok("FIX-283 several: ten presses on the same people at once are all saved", !stopped.length, stopped);
 
     // ── a bank slip ───────────────────────────────────────────────────────────
-    const stays = await mk("Thaddeus Corwin"), goes = await mk("Ursula Finchley"), slip = { paste: "Thaddeus Corwin\t61.00\tGeneral\nUrsula Finchley\t62.00\tGeneral", depositDate: today, slipTotal: "123" };
+    const stays = await mk("Thaddeus Corwin"), goes = await mk("Ursula Finchley"), slip = { paste: "Thaddeus Corwin\t61.00\tGeneral\nUrsula Finchley\t62.00\tGeneral", depositDate: today, slipTotal: "123", lines: [{ line: 2, chequeImage: PNG }] };
     const [dep] = await during(goes, () => [api("POST", "/deposits/commit", tok, slip)]), no = ((dep.body || {}).refused || [])[0] || {};
     const held = await q("SELECT donor_id, ROUND(amount*100)::int AS c FROM gifts WHERE org_id=$1 AND donor_id = ANY($2)", [ORG, [stays, goes]]);
     ok("FIX-283 slip: the line for somebody erased isn't saved, and is named by its place and amount", /^Line 2, \$62\.00, was not saved\. This person was erased on /.test(no.sentence || "") && held.length === 1 && held[0].donor_id === stays && held[0].c === 6100, { status: dep.status, body: JSON.stringify(dep.body).slice(0, 300), held });
+
+    const [photo] = await q("SELECT COUNT(*)::int AS n FROM portal_assets WHERE org_id=$1 AND deleted_at IS NULL AND kind='person'", [ORG]), [rec] = await q("SELECT summary_json::text AS s FROM imports WHERE id=$1", [(dep.body || {}).id]);
+    ok("FIX-283 slip: the photo of that check goes, and the deposit's record doesn't name them", dep.body.chequePhotos === 1 && photo.n === 0 && !!rec && !/Ursula/.test(rec.s), [dep.body.chequePhotos, dep.body.chequeFailures, photo, rec]);
 
     // ── money ─────────────────────────────────────────────────────────────────
     const ACCT = `acct_fx283_${word()}`, giver = `${word()}@fx283.invalid`, words = [word(), word(), word(), word()];
@@ -166,6 +223,20 @@ async function checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals }) {
     ok("FIX-283 money: the organization's total rose by exactly those four", sum(await totals()) - sum(before) === 5400, [sum(before), sum(await totals())]);
     for (const x of words) { const hits = await findAnywhere(x); ok("FIX-283 money: without a word of theirs", hits.length === 0 && !(await inAudit(x)).length, [hits, await inAudit(x)]); }
     ok("FIX-283 money: and the record is still blank", blankNow(await person(pays)), await person(pays).then(d => [d.name, d.email]));
+    // a payment like a gift typed a moment before: a question, for somebody erased as it is asked
+    const [askedFor, mail2, pi2] = [word(), `${word()}@fx283.invalid`, `pi_${word()}`], q2 = (await api("POST", "/donors", tok, { name: "Clementine Yardley", email: mail2 })).body.id;
+    await api("POST", `/donors/${q2}/gifts`, tok, { amount: 21, date: today });
+    const people = async () => (await q("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1", [ORG]))[0].n, had = await people();
+    await during(q2, () => [fetch(`${BASE}/stripe/webhook`, (() => {
+      const payload = JSON.stringify({ id: `evt_${word()}`, type: "payment_intent.succeeded", account: ACCT, created: Math.floor(testNow() / 1000), data: { object: { id: pi2, amount_received: 2100, receipt_email: mail2, metadata: { donor_name: "Clementine Yardley", honoree_line: `For ${askedFor}`, donor_email: mail2 } } } });
+      return { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": require("stripe")("sk_test_dummy").webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest" }) }, body: payload };
+    })())]);
+    const [ques] = await q("SELECT id, candidate::text AS c FROM gift_duplicate_questions WHERE org_id=$1 AND external_key=$2", [ORG, `stripe:${pi2}`]);
+    ok("FIX-283 question: the payment waits for an answer, with no address or word", !!ques && !ques.c.includes(mail2) && !ques.c.includes(askedFor) && !/Clementine/.test(ques.c), ques);
+    const both = await api("POST", `/giving-sources/duplicates/${ques && ques.id}/keep-both`, tok, {}), theirs = await q("SELECT ROUND(amount*100)::int AS c FROM gifts WHERE donor_id=$1 AND org_id=$2", [q2, ORG]);
+    ok("FIX-283 question: \"Two gifts\" saves it once, on the erased record, and makes nobody new", both.status === 200 && theirs.map(r => r.c).join() === "2100,2100" && await people() === had, [both.status, both.body, theirs, had, await people()]);
+    H.queueAutoDrain(true);
+    await require("./drainQueue").drainQueue(q, { background: false }).catch(() => null);
     const agree = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "after gifts that landed with an erasure" });
     ok("FIX-283 money: every screen agrees", agree.ok !== false, (agree.diffs || agree.fresh || []).slice(0, 6));
 

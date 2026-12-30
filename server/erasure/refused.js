@@ -7,7 +7,7 @@
 // says so itself, wherever it came from: failed() below, called by the server's one error handler.
 "use strict";
 const ER = require("./erased");
-const { query } = require("../../db");
+const { query, withAmbientTransaction } = require("../../db");
 
 const CODE = "ST410";   // steward_erased_gift, steward_erased_pledge: the detail is the person's id
 const isErased = e => !!e && e.code === CODE;
@@ -34,9 +34,40 @@ async function failed(err, req, res) {
   return true;
 }
 
+// A route's own: the person it saved for was erased meanwhile, and its row was not saved.
+async function gone(req, res, orgId, id, said = null) {
+  if (req.audit) req.audit.skip("erased");
+  return res.status(410).json(answer(await ER.erasedAt(orgId, id).catch(() => null), said));
+}
+
+// Held until an erasure under way is over, and refused if it was theirs: for a save the database keeps, which somebody typed.
+async function mustBeHere(orgId, id) {
+  const [d] = await query("SELECT erased_at FROM donors WHERE id = ? AND org_id = ? FOR KEY SHARE", [id, orgId]);
+  if (d && d.erased_at) throw Object.assign(new Error("nothing can be added to an erased person's record"), { code: CODE, detail: id });
+}
+
+// A file this request stored, for a row that was then refused, goes, as the erasure's own do (family.js dropFiles), unless something else
+// has it: the same picture is one file, and it may be on somebody else's gift or on a check waiting in To confirm.
+async function dropFile(orgId, assetId) {
+  if (!assetId) return;
+  const { ASSET_RETENTION_DAYS, collectLiveAssetRefs } = require("../shared/assetStore");
+  if ((await collectLiveAssetRefs(orgId)).has(assetId)) return;
+  await query(`UPDATE portal_assets a SET deleted_at = NOW() - INTERVAL '${Number(ASSET_RETENTION_DAYS) + 1} days' WHERE a.org_id = ? AND a.id = ?
+      AND NOT EXISTS (SELECT 1 FROM interaction_attachments i WHERE i.asset_id = a.id)`, [orgId, assetId]);
+}
+
 // A route that saved for some of the people picked says who, from the rows the database gave back. Then only the others are "left out":
 // somebody saved first and erased a moment later was not.
 const saved = (req, ids) => { req.savedForPeople = new Set(ids); };
+
+// A press on many people: those still here, held in id order, and only then the UPDATE, which reads them as they are now. Two statements
+// on purpose: one UPDATE that held them itself could still be stopped by another press on the same people while others read them.
+// takeTurn is for a caller already in withAmbientTransaction; inTurn opens it and hands the ids over.
+async function takeTurn(orgId, ids) {
+  return (await query(`SELECT id FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL
+                        ORDER BY id FOR NO KEY UPDATE`, [orgId, [...new Set(ids)]])).map(r => r.id);
+}
+const inTurn = (orgId, ids, save) => withAmbientTransaction(async () => save(await takeTurn(orgId, ids)));
 
 // Inside a save for several people: those still here, held until it commits, so an erasure waits for it or it leaves them out.
 // In id order, so two saves over the same people wait for each other.
@@ -49,17 +80,15 @@ async function stillHere(client, orgId, ids) {
 
 // A gift or pledge saved a moment BEFORE the erasure stays on the books (without words), so its answer stands: "nothing was saved"
 // would have it typed again. Only one this request made, for these people.
-async function moneyStands(body, ids, since) {
+async function moneyStands(body, ids, since, pledgeJustMade) {
   if (!body || typeof body !== "object") return false;
   const made = [body, body.gift, body.pledge, body.extraGift, body.data]   // data: the public API's answer
    .filter(x => x && typeof x === "object").map(x => x.id)
     .concat(body.giftId, body.pledgeId, Array.isArray(body.gifts) ? body.gifts.map(g => g && g.id) : []).filter(x => typeof x === "string");
   if (!made.length) return false;
   const from = new Date(since.getTime() - 5000);   // two machines' clocks
-  const rows = await query(`SELECT 1 FROM gifts WHERE id = ANY(?::text[]) AND donor_id = ANY(?::text[]) AND created_at >= ?
-                            UNION ALL SELECT 1 FROM pledges WHERE id = ANY(?::text[]) AND donor_id = ANY(?::text[]) AND created_at >= ? LIMIT 1`,
-    [made, ids, from, made, ids, from]);
-  return rows.length > 0;
+  const gifts = await query("SELECT 1 FROM gifts WHERE id = ANY(?::text[]) AND donor_id = ANY(?::text[]) AND created_at >= ? LIMIT 1", [made, ids, from]);
+  return gifts.length > 0 || pledgeJustMade(made, ids, from);
 }
 
-module.exports = { CODE, isErased, answer, leftOutSentence, dayOf, failed, saved, stillHere, moneyStands };
+module.exports = { CODE, takeTurn, inTurn, isErased, gone, mustBeHere, dropFile, answer, leftOutSentence, dayOf, failed, saved, stillHere, moneyStands };

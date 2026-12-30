@@ -112,6 +112,7 @@ const RULES = {
   email_log: ["out", "donor_ids", "that an email left, and when"],
   events_outbox: ["keep", "donor_ids", "the work that follows a gift finds them by it, and closes itself"],
   print_names: ["skip", "person_ids", "how a name is printed"],
+  voice_memos: ["keep", "donor_ids", "what somebody told Steward about them; the ids stay, for its Undo"],
 };
 
 // A table with no rule: what it holds of a person is an id beside a count, an amount, a date or a word from Steward's own list.
@@ -142,7 +143,6 @@ const NO_RULE = {
   journey_batches: "ids and counts of one press, for its Undo; the template's name is the organization's",
   volunteer_groups: "the group's own name; the contact is an id",
   import_file_rows: "the lines of a file as counted; a line matched to a person has no name in it, and the person's row is read for it",
-  voice_memos: "a conversation in a staff member's own words, with ids beside it",
 };
 
 // The columns that name a person: by name, or by a foreign key to donors.

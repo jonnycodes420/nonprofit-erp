@@ -203,7 +203,8 @@ async function giftEvents(event, res, atGate) {
         if (unanswered && !email && !subResolvedDonorId) throw unanswered;
       }
 
-      if ((email || subResolvedDonorId || resolvedPlan) && accountId) {
+      const erasedId = (event.answered && event.answered.erasedId) || null;   // FIX-283: "Two gifts", for somebody erased while it waited
+      if ((email || subResolvedDonorId || resolvedPlan || erasedId) && accountId) {
         const orgRow = await query("SELECT id FROM orgs WHERE stripe_account_id=$1", [accountId]);
         if (orgRow.length) {
           const orgId = orgRow[0].id;
@@ -239,7 +240,7 @@ async function giftEvents(event, res, atGate) {
           // would split the gift/total across two rows). The lock serializes only
           // same-email concurrent creates; everything else stays parallel.
           // FIX-93: the lock, and the one answer to whose money this is, are server/core/onlinePerson.js. Live people only.
-          const donorRow = matched ? await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2", [matched.donorId, orgId])
+          const donorRow = matched || erasedId ? await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2", [erasedId || matched.donorId, orgId])
             : [resolvedPlan ? await OP.planPerson(orgId, resolvedPlan, { email, name: donorName, who: SYS_STRIPE })
               : known && known.live ? known.live : await OP.personFor(orgId, { email, name: donorName, ownId: known && known.trashed ? known.id : null, who: SYS_STRIPE })];
           if (donorRow.length) {

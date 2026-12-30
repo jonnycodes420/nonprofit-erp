@@ -204,9 +204,9 @@ app.post("/donors/bulk-tag", requireAuth, requireCrm, checkWriteAccess, wrap(asy
   const had = rows.length - changed.length;
   if (changed.length) {
     // Counted as they are saved: somebody erased since they were read is not one of them (FIX-283).
-    const saved = new Set((await query(`UPDATE donors SET tags = v.tags FROM (SELECT * FROM UNNEST(?::text[], ?::text[]) AS t(id, tags)) v
-                WHERE donors.id = v.id AND donors.org_id = ? AND donors.erased_at IS NULL RETURNING donors.id`,
-      [changed.map(c => c[0]), changed.map(c => c[1]), orgId])).map(r => r.id));
+    const saved = new Set((await require("../server/erasure/refused").inTurn(orgId, changed.map(c => c[0]), held => query(`UPDATE donors SET tags = v.tags FROM (SELECT * FROM UNNEST(?::text[], ?::text[]) AS t(id, tags)) v
+                WHERE donors.id = v.id AND donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING donors.id`,
+      [changed.map(c => c[0]), changed.map(c => c[1]), held, orgId]))).map(r => r.id));
     changed.splice(0, changed.length, ...changed.filter(c => saved.has(c[0])));
     require("../server/erasure/refused").saved(req, saved);
     req.audit && req.audit.action && req.audit.action(`${remove ? "removed" : "added"} the tag "${tag}" ${remove ? "from" : "to"} ${changed.length} ${changed.length === 1 ? "person" : "people"}`);

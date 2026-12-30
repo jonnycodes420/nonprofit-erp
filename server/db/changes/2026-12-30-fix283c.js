@@ -111,6 +111,8 @@ const MANY = [
   ["email_log", "out", "donor_ids", { donor_ids: [], subject: null }, { subject: null }],
   ["events_outbox", "keep", "donor_ids", { payload: "$strip" }, { payload: "$strip" }],
   ["print_names", "skip", "person_ids", { print_as: null }, { print_as: null }],
+  // what somebody told Steward, in their own words, about everybody it names (server/erasure/requestWords.js has its other copies)
+  ["voice_memos", "keep", "donor_ids", { text: "", read: {}, cards: [] }, { text: "", read: {}, cards: [] }],
 ];
 
 const quoted = v => `'${(typeof v === "string" ? v : JSON.stringify(v)).replace(/'/g, "''")}'`;
@@ -145,11 +147,13 @@ exports.run = async db => {
 
   // The log of changes is only ever added to, so a line written by a request that was on its way when somebody was erased says what was
   // done and to which record, and none of the words. Such a request can't be older than a quarter of an hour. The erasure's own line stays.
+  // A line can name somebody under any key, in a list, or in its path, so everything in it that has the look of an id is asked about.
   await db.query(`CREATE OR REPLACE FUNCTION steward_erased_audit_line() RETURNS TRIGGER AS $fn$
     DECLARE gone timestamptz;
     BEGIN
-      SELECT MAX(p.erased_at) INTO gone FROM (SELECT d.erased_at FROM donors d WHERE d.id IN
-        (NEW.entity_id, NEW.after_fields ->> 'donor_id', NEW.before_fields ->> 'donor_id', NEW.changes -> 'record' ->> 'donor_id', NEW.changes ->> 'donor_id') ORDER BY d.id FOR KEY SHARE) p;
+      SELECT MAX(p.erased_at) INTO gone FROM (SELECT d.erased_at FROM donors d WHERE d.id = ANY (ARRAY(
+          SELECT DISTINCT x FROM regexp_split_to_table(concat_ws(' ', NEW.entity_id, NEW.request_path, NEW.changes, NEW.before_fields, NEW.after_fields), '[^A-Za-z0-9_-]+') x
+           WHERE length(x) BETWEEN 3 AND 79 AND x ~ '[0-9_-]')) ORDER BY d.id FOR KEY SHARE) p;
       IF gone IS NULL OR gone < NOW() - INTERVAL '15 minutes' OR NEW.request_path LIKE '%/erase' THEN RETURN NEW; END IF;
       NEW.entity_label := NULL; NEW.summary := NULL;
       NEW.changes := steward_without_words(NEW.changes); NEW.before_fields := steward_without_words(NEW.before_fields); NEW.after_fields := steward_without_words(NEW.after_fields);

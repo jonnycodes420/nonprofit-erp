@@ -2188,6 +2188,7 @@ app.post("/agent/instructions", requireAuth, checkWriteAccess, wrap(async (req, 
     [id, req.user.orgId, text, kind, trigger, auth, persona, JSON.stringify(plan),
      plan.expectedCount || 0, actor(req).id, actor(req).name]);
 
+  if (plan.readIds && plan.readIds.length === 1) req.alsoNamed = plan.readIds;   // FIX-283: a request about one person is theirs
   res.status(201).json({ id, kind, trigger, authorization: auth, plan,
     persona, personaName: PS.getPersona(persona).name,
     // FIX-8 Part D.1 — the split, on the response, so the number can be read
@@ -2227,6 +2228,8 @@ app.post("/agent/instructions/:id/confirm", requireAuth, checkWriteAccess, wrap(
     sentence: "This plan has already been run or set aside." });
 
   const plan = typeof ins.plan === "string" ? JSON.parse(ins.plan || "null") : ins.plan;
+
+  if (plan && plan.readIds && plan.readIds.length === 1) req.alsoNamed = plan.readIds;   // FIX-283
 
   // THE MONEY IS HERS. A step the agent may not do alone was PREPARED; pressing
   // confirm is her recording it, through the one gift path, in her name.
