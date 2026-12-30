@@ -511,6 +511,8 @@ const PROD_READONLY = [
   "fix180-count-readonly",
   // FIX-255: lists, by org, bank deposits half saved or recorded twice; ids, dates and counts, READ ONLY, no --apply.
   "fix255-half-deposits-readonly",
+  // FIX-282: lists, by org, gifts that waited and never got a thank-you draft; ids and dates, one READ ONLY transaction, no --apply.
+  "fix282-missed-thanks-readonly",
   // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
   // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
   "fix97-unfinished-gifts-readonly",
