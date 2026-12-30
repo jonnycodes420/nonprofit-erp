@@ -20,6 +20,7 @@
 //   §16 FIX-134: an admin's Schedule on one that waits schedules it, staff's doesn't, and a test of it leaves it waiting
 //   §17 FIX-222: a time is read on the clock the screen was showing, one that doesn't exist is refused, and an untouched one stays
 //   §18 to §24 FIX-181: a yes covers the people its group had then (tests/lib/fix181Checks.js)
+//   §26 to §29 FIX-134: every admin's bell has one that waits, and a yes covers what was on screen (tests/lib/fix134Checks.js)
 //   §10 one place says "scheduled", and the read-only list finds the ones from before
 //
 // HOW IT GOES RED: on main §1, §2, §6 and §9 mail people nobody said yes to. Planted: statusFor's "create"
@@ -457,6 +458,10 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   await require("./lib/fix181Checks").server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approved, due, waits, goes, jobs, ORG, D, T, run,
     tokens: { admin, staff, staffHere, adminHere, homeAdmin: await user("ines", "admin", HOME) } });
 
+  // §26 to §29, FIX-134: every admin sees one that waits, and a yes covers what was on screen.
+  await require("./lib/fix134Checks").server({ ok, api, q, MAIL, mk, post, put, act, row, approved, due, wait, jobs, ORG, HOME, D, T, tpl, run,
+    tokens: { admin, staff, member, staffHere, adminHere, homeAdmin: await login(mail("ines"), PW) } });
+
   // ── §10 ────────────────────────────────────────────────────────────────────
   console.log("\n§10 one place says scheduled");
   const files = require("child_process").execFileSync("git", ["ls-files", "server", "routes", "shared", "server.js", "worker.js"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(f => f.endsWith(".js"));
@@ -467,7 +472,7 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
     for (const m of src.matchAll(/UPDATE campaigns SET[^`]*?(?=WHERE|`|")|INSERT INTO campaigns[^`]*/g)) {
       if (!/\bstatus\b/.test(m[0])) continue;
       if (/['"]scheduled['"]/.test(m[0])) says.push(f);
-      if (/\bstatus\s*=\s*\?/.test(m[0]) || /^INSERT/.test(m[0])) asks.push(f);
+      if (/\bstatus\s*=\s*(\?|\$\{)/.test(m[0]) || /^INSERT/.test(m[0])) asks.push(f);
     }
   }
   ok("§10 no statement writes 'scheduled' itself", !says.length, says);

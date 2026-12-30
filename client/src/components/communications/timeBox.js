@@ -26,6 +26,8 @@ export function badTime(form) {
   if (!(at > new Date())) return isNaN(at) ? "Steward can't read that time. Pick it again." : PAST;   // a year half typed is long gone
   return orgClock(at, boxZone(form)) === form.scheduledAt ? "" : noSuchTime(form.scheduledAt);
 }
+// FIX-134: what holds Approve. The time staff asked for may have passed (it goes out within five minutes); one she types may not.
+export const approveTime = form => { const bad = badTime(form); return bad === PAST && given(form) ? { passed: true, bad: "" } : { passed: false, bad }; };
 export const earliest = form => orgClock(Date.now() + 60000, boxZone(form));
 
 // The line under the box.
@@ -34,6 +36,7 @@ export function boxNote(form, isAdmin) {
   const yours = zone === orgTimezone() ? ", your organization's time zone" : "";   // not when it was changed since she opened this
   if (!form.scheduledAt) return `Not scheduled. Leave it empty and send it yourself.${otherClock(Date.now(), zone) || !yours ? ` Times here are ${words}${yours}.` : ""}`;
   const bad = badTime(form);
+  if (bad && isAdmin && form.status === "awaiting_approval" && approveTime(form).passed) return "That time has passed. Once you approve it, it goes out within five minutes.";
   if (bad) return bad;
   const here = otherClock(moment(form), zone), after = isAdmin ? "" : ", once an admin approves it";
   if (!here) return `Goes out at ${clockTime(form.scheduledAt)} ${words}${after}.`;

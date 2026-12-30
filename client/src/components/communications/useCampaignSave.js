@@ -67,7 +67,7 @@ export function useCampaignSave({ inEditor, onNewer, onCopied, say }) {
 // An email opens as it is saved now: a list can be a minute behind what somebody else saved. `read(signal)` is the screen's
 // own read, and with a signal api.js asks the server and never hands over an answer it already had. Resolves the campaign,
 // or null when it couldn't be read, and then nothing opens. FIX-222: and on the organization's time zone as it is now.
-export async function readToOpen(read, say) {
+export async function readToOpen(read, say, gone = "This email was deleted, so there is nothing to open.") {
   try { return (await Promise.all([read(AbortSignal.timeout(30000)), readZone()]))[0]; }
-  catch (e) { say(e && e.status === 404 ? "This email was deleted, so there is nothing to open." : "Steward couldn't read this email, so it didn't open it. Try again in a moment."); return null; }
+  catch (e) { say(e && e.status === 404 ? gone : "Steward couldn't read this email, so it didn't open it. Try again in a moment."); return null; }
 }
