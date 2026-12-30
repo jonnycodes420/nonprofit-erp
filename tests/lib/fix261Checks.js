@@ -288,6 +288,8 @@ async function refundsAreNotGifts({ ok, q, api, tok, ORG, P, today }) {
   const mo = (a, b) => (b.slice(0, 4) - a.slice(0, 4)) * 12 + (b.slice(5, 7) - a.slice(5, 7));
   const un = (await api("GET", "/recurring/unlinked", tok)).body, z = (un.unlinked || un.list || un.donors || []).find(r => r.donorId === D.monthly.id) || {};
   ok("§9 a monthly giver from a file: the months run from their first gift", new RegExp(`for ${mo(ago(300), ago(240))} months`).test(z.reason), [z, Object.keys(un)]);
+  // The blank date goes with the test: seed-demo.js reads every organization's gift dates as dates, and stops on one.
+  await q(`UPDATE gifts SET date=NULL WHERE org_id=$1 AND date=''`, [ORG]);
   return { close: () => new Promise(r => stripe.close(r)) };
 }
 
