@@ -44,15 +44,15 @@ app.get("/bookkeeping", requireAuth, wrap(async (req, res) => {
     `SELECT id, vendor, status, realm_id, mapping, donor_names, last_sent_at, last_error, last_error_at
        FROM bookkeeping_connections WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
   const funds = await query(`SELECT id, name, restricted FROM fin_funds WHERE org_id=? ORDER BY name`, [orgId]);
-  const sourceKeys = (await query(
-    `SELECT DISTINCT provider FROM giving_sources WHERE org_id=? AND status <> 'disconnected'`, [orgId]))
-    .map(r => r.provider).concat(["stripe"]);
+  const sourceRows = await query(
+    `SELECT DISTINCT provider, display_name FROM giving_sources WHERE org_id=? AND status <> 'disconnected'`, [orgId]);
+  const sourceKeys = sourceRows.map(r => r.provider).concat(["stripe"]);
   const sources = [...new Set(sourceKeys)];
   // FIX-9 Part A.6 — A PROVIDER IS ITS LABEL. The mapping screen printed the
   // raw registry keys ("givebutter settles to", "paypal settles to"), which is
   // the database talking to the person filling in their bank accounts.
-  const { providerLabel } = await import("../../shared/givingSources.js");
-  const sourceLabels = Object.fromEntries(sources.map(k => [k, providerLabel(k) || k]));
+  const { sourceLabel } = await import("../../shared/givingSources.js");
+  const sourceLabels = Object.fromEntries(sources.map(k => [k, sourceLabel({ provider: k, display_name: (sourceRows.find(r => r.provider === k) || {}).display_name }) || k]));
   const connections = rows.map(r => {
     const mapping = (typeof r.mapping === "string" ? JSON.parse(r.mapping || "{}") : r.mapping) || {};
     const ready = BK.mappingReady({
