@@ -284,13 +284,13 @@ app.post("/top100/members", requireAuth, mg, checkWriteAccess, wrap(async (req, 
   const a = actor(req);
   const out = await withTransaction(async client => {
     const order = await lockedOrder(client, orgId, list.id);
-    const on = new Set(order);
-    const added = ordered.filter(id => !on.has(id) && !viaHousehold.includes(id));
+    const on = new Set(order), here = await require("../erasure/refused").stillHere(client, orgId, ordered);   // FIX-283
+    const added = ordered.filter(id => here.has(id) && !on.has(id) && !viaHousehold.includes(id));
     let rank = order.length;
     for (const id of added)
       await runTx(client, `INSERT INTO portfolio_members (id, org_id, list_id, donor_id, rank, created_by, created_by_name) VALUES (?,?,?,?,?,?,?)`,
         [newId("pfm"), orgId, list.id, id, ++rank, a.id, a.name]);
-    return { added: added.length, already: ordered.length - added.length, count: rank, addedIds: added };
+    return { added: added.length, already: ordered.filter(id => here.has(id)).length - added.length, count: rank, addedIds: added };
   });
   // One person added who lives in a household not yet on the list: offer the household instead.
   const offer = out.addedIds.length === 1 && hhOf.get(out.addedIds[0]) && !hhOf.get(out.addedIds[0]).placed

@@ -364,6 +364,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
           deferTriggers: true, onSaved: atGate.leave,
         });
         atGate.leave();
+        req.savedMoney = true;   // FIX-283: the database looked at this person as it saved the gift, so the answer needn't
         later = w.later || null; startLater = w.start || null; eventId = w.eventId || null;
         // JOBS-1: she is waiting on the draft (the card shows it), so it is written now.
         if (!w.duplicate) await require("../server/shared/outbox").runNow(eventId, "thankYouDraft");

@@ -297,7 +297,9 @@ app.post("/groups/:id/members", requireAuth, checkWriteAccess, wrap(async (req, 
   // Joining a group can start a journey. Only a real join fires it, once it is saved.
   for (const id of joined) await maybeStartJourneyFromServer(orgId, id, "joined_group", { groupId: g.id, today });
   const added = joined.length;
-  res.json({ added, already: ids.length - added, ...(said ? { waits: said } : {}),
+  // FIX-283: a line that wasn't added is somebody already in it, or somebody erased since.
+  const gone = added === ids.length ? 0 : (await require("../server/erasure/erased").erasedAmong(ids, orgId)).size;
+  res.json({ added, already: Math.max(0, ids.length - added - gone), ...(said ? { waits: said } : {}),
     sentence: told(`${added} ${added === 1 ? "person" : "people"} added to ${g.name}.`, said) });
 }));
 

@@ -895,10 +895,10 @@ app.post("/volunteer-hub/bulk/draft", requireAuth, checkWriteAccess, wrap(async 
     if (!p.email) { noEmail++; continue; }
     const GR = await import("../shared/greeting.js");   // FIX-46: one greeting rule
     const first = GR.firstNames(p) || "there";
-    await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-               VALUES (?,?,?,?,?,?,'pending_review','volunteer_message',?,?) ON CONFLICT DO NOTHING`,
+    const [m] = await query(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
+               VALUES (?,?,?,?,?,?,'pending_review','volunteer_message',?,?) ON CONFLICT DO NOTHING RETURNING status`,
       [newId("md"), orgId, p.id, `vol:msg:${batch}:${p.id}`, subject, GR.greetMerge(body, GR.greetingName(p)).replace(/\{\{\s*first_name\s*\}\}/gi, first), who.id, who.name]);
-    drafted++;
+    if (!m || m.status === "pending_review") drafted++;   // FIX-283: one for somebody erased since is stored closed and empty
   }
   res.json({ drafted, message: `${drafted} ${drafted === 1 ? "draft" : "drafts"} written${noEmail ? `; ${noEmail} with no email were left out` : ""}. Nothing is sent until you press Send in Schedule, To send.` });
 }));

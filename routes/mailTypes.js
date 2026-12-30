@@ -379,16 +379,18 @@ app.post("/donors/auto-email/bulk", requireAuth, checkWriteAccess, wrap(async (r
       sentence: `That is now ${people(n_)}, not ${Number(req.body.count) || 0}. Nothing was changed; confirm again.` });
   }
   const who = actor(req);
+  let done = [];
   if (n_) {
-    await run(
+    done = (await query(
       `UPDATE donors SET auto_email = ?, auto_email_never = ?, auto_email_by = ?, auto_email_by_name = ?, auto_email_at = NOW()
-        WHERE org_id = ? AND id = ANY(?::text[]) AND deleted_at IS NULL`,
-      [a, n, who.id, who.name, orgId, rows.map(r => r.id)]);
+        WHERE org_id = ? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL RETURNING id`,
+      [a, n, who.id, who.name, orgId, rows.map(r => r.id)])).map(r => r.id);
+    require("../server/erasure/refused").saved(req, done);   // FIX-283: counted as they are saved
     req.audit.action(`set automatic emails to ${MODE_WORDS[mode].toLowerCase()}`);
-    req.audit.summary(`Set automatic emails to ${MODE_WORDS[mode].toLowerCase()} for ${people(n_)} from the Donors list`, { count: n_, entityType: "donor" });
-    req.audit.perRecord(rows.map(r => auditRow(r, mode, who)));
+    req.audit.summary(`Set automatic emails to ${MODE_WORDS[mode].toLowerCase()} for ${people(done.length)} from the Donors list`, { count: done.length, entityType: "donor" });
+    req.audit.perRecord(rows.filter(r => done.includes(r.id)).map(r => auditRow(r, mode, who)));
   } else req.audit.skip("nothing to change");
-  res.json({ changed: n_, already: ids.length - n_, mode });
+  res.json({ changed: done.length, already: ids.length - n_, mode });
 }));
 
 app.post("/donors/:id/auto-email", requireAuth, checkWriteAccess, wrap(async (req, res) => {

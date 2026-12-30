@@ -201,15 +201,20 @@ app.post("/donors/bulk-tag", requireAuth, requireCrm, checkWriteAccess, wrap(asy
     if (tags.some(same)) continue;
     changed.push([r.id, JSON.stringify([...tags, tag])]);
   }
+  const had = rows.length - changed.length;
   if (changed.length) {
-    await run(`UPDATE donors SET tags = v.tags FROM (SELECT * FROM UNNEST(?::text[], ?::text[]) AS t(id, tags)) v
-                WHERE donors.id = v.id AND donors.org_id = ?`, [changed.map(c => c[0]), changed.map(c => c[1]), orgId]);
+    // Counted as they are saved: somebody erased since they were read is not one of them (FIX-283).
+    const saved = new Set((await query(`UPDATE donors SET tags = v.tags FROM (SELECT * FROM UNNEST(?::text[], ?::text[]) AS t(id, tags)) v
+                WHERE donors.id = v.id AND donors.org_id = ? AND donors.erased_at IS NULL RETURNING donors.id`,
+      [changed.map(c => c[0]), changed.map(c => c[1]), orgId])).map(r => r.id));
+    changed.splice(0, changed.length, ...changed.filter(c => saved.has(c[0])));
+    require("../server/erasure/refused").saved(req, saved);
     req.audit && req.audit.action && req.audit.action(`${remove ? "removed" : "added"} the tag "${tag}" ${remove ? "from" : "to"} ${changed.length} ${changed.length === 1 ? "person" : "people"}`);
     // A tag can move someone into (or out of) a group by rule.
     await require("../server/effects/afterChange").afterChange(orgId, changed.map(c => c[0]), { door: "list_tag", recalc: false }).catch(() => {});
   }
   const n = changed.length, who = k => `${k.toLocaleString("en-US")} ${k === 1 ? "person" : "people"}`;
-  res.json({ ...(remove ? { removed: n } : { tagged: n }), already: rows.length - n, tag, changedIds: changed.map(c => c[0]),
+  res.json({ ...(remove ? { removed: n } : { tagged: n }), already: had, tag, changedIds: changed.map(c => c[0]),
     sentence: remove ? (n ? `Removed "${tag}" from ${who(n)}.` : `Nobody picked had "${tag}".`)
       : (n ? `Tagged ${who(n)} "${tag}".` : `Everyone picked already has "${tag}".`) });
 }));

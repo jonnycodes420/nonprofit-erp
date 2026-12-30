@@ -251,6 +251,11 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
             {done.chequePhotos > 0 && (
               <> {countLabel(done.chequePhotos, "check")} photographed.</>
             )}
+            {Array.isArray(done.refused) && done.refused.length > 0 && (
+              <div data-testid="deposit-refused" style={{ marginTop: 8, color: T.brassText, fontWeight: 600 }}>
+                {done.refused.map(r => <div key={r.line}>{r.sentence}</div>)}
+              </div>
+            )}
             {Array.isArray(done.chequeFailures) && done.chequeFailures.length > 0 && (
               <div data-testid="deposit-cheque-failures" style={{ marginTop: 8, color: T.brassText, fontWeight: 600 }}>
                 {countLabel(done.chequeFailures.length, "photo")} could not be saved

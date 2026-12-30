@@ -123,7 +123,7 @@ async function applyMark(req, ids, source) {
   // FIX-209: the marks and the list its Undo reads are saved together, and the list is exactly the people this press marked.
   const fresh = await withAmbientTransaction(async () => {
     const marked = (await query(
-      "UPDATE donors SET is_client=true WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND is_client IS NOT TRUE RETURNING id", [orgId, ids])).map(r => r.id);
+      "UPDATE donors SET is_client=true WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL AND is_client IS NOT TRUE RETURNING id", [orgId, ids])).map(r => r.id);
     await run("INSERT INTO client_marks (id,org_id,source,donor_ids,created_by,created_by_name) VALUES (?,?,?,?,?,?)",
       [markId, orgId, source, JSON.stringify(marked), actor(req).id, actor(req).name]);
     return marked;

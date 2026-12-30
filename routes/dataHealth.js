@@ -1042,7 +1042,8 @@ app.post("/data-health/addresses/apply", requireAuth, checkWriteAccess, wrap(asy
   const rows = await query(`SELECT ${PERSON_COLS} FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, ids]);
   const applied = [], skipped = [];
   await withTransaction(async (client) => {
-    for (const d of rows) {
+    const here = await require("../server/erasure/refused").stillHere(client, orgId, rows.map(r => r.id));   // FIX-283
+    for (const d of rows.filter(r => here.has(r.id))) {
       const t = DH.tidyAddress(d);
       if (t.status !== "tidy") { skipped.push({ donorId: d.id, why: t.status === "unreadable" ? t.why : "already tidy" }); continue; }
       await runTx(client, `INSERT INTO donor_address_history (id, org_id, donor_id, source, before, after, created_by, created_by_name) VALUES (?,?,?,?,?::jsonb,?::jsonb,?,?)`,
@@ -1121,7 +1122,8 @@ app.post("/data-health/names/apply", requireAuth, checkWriteAccess, wrap(async (
   const batchId = newId("nfb");
   const touched = [];
   await withTransaction(async (client) => {
-    for (const d of people) {
+    const here = await require("../server/erasure/refused").stillHere(client, orgId, people.map(d => d.id));   // FIX-283
+    for (const d of people.filter(x => here.has(x.id))) {
       const p = props.get(d.id);
       if (!p) continue;
       const add = p.notes.length ? `From the name "${d.name}": ${p.notes.join("; ")}` : null;

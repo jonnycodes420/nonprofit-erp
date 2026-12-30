@@ -282,7 +282,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
         AND ${require("../core/ownDates").STILL_HERE}
         AND ${NOT_UNDONE}
      ON CONFLICT DO NOTHING
-     RETURNING id`,
+     RETURNING id, status`,
     [planId, orgId, donor.id, winner.id, v.name, today,
      donor.assigned_to || null, donor.assigned_to_name || null,
      JOURNEY_ACTOR.id, JOURNEY_ACTOR.name,
@@ -312,6 +312,9 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
       [orgId, winner.id, donor.id, eventKey]) : [];
     return won ? { started: false, reason: "already_enrolled_for_event", eventKey } : { started: false, reason: "race_lost" };
   }
+
+  // FIX-283: erased since this began. The database stored the journey ended, and nothing else is started for them.
+  if (ins[0].status !== "active") return { started: false, reason: "donor_not_found" };
 
   let replacedStep = null;
   if (replacedId) {

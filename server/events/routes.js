@@ -1180,6 +1180,7 @@ app.post("/events/:id/attendees", requireAuth, checkWriteAccess, require("./capa
             await logEventRegistered(orgId, { id: ins[0].id, donor_id: donorId }, evts[0], who);   // WIRE-1
           } else {
             const [had] = await query("SELECT id FROM event_attendees WHERE event_id=$1 AND donor_id=$2 AND org_id=$3", [eventId, donorId, orgId]);
+            if (!had) continue;   // FIX-283: erased since they were read
             if (had && !(req.body.donorIds && Array.isArray(req.body.donorIds))) ids.push(had.id);
           }
           added.push(d.name);

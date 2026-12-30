@@ -533,6 +533,10 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
 
   const PEOPLE = require("../core/importPeople");
   await PEOPLE.snapshot(query, orgId, importId2, plan.lines.filter(l => l.state === "placed").map(l => l.donorId));   // FIX-95: the stage and roles a gift below may change
+  // FIX-283: a line for somebody erased since she read the slip isn't saved, and is named by its place and amount, never by whose it was.
+  const REFUSED = require("../erasure/refused"), refused = [];
+  const notSaved = async (l, donorId) => { refused.push({ line: Number(l.line), cents: l.cents,
+    sentence: `Line ${l.line}, ${money.formatCents(l.cents)}, was not saved. ${require("../erasure/erased").ONLY(await REFUSED.dayOf(orgId, { code: REFUSED.CODE, detail: donorId }))}` }); };
   const saidYes = new Set((Array.isArray(body.confirmFarOutsideLines) ? body.confirmFarOutsideLines : []).map(Number));   // HONEST-16
   for (const l of plan.lines) {
     if (l.state === "not_a_gift") {
@@ -541,21 +545,22 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
       // total, because a bookstore purchase is not a gift and counting it as
       // one overstates what the organisation raised.
       if (l.donorId) {
-        await run(
+        const put = await run(
           `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,import_id,metadata)
            VALUES (?,?,?,?,?,?,?,?,?,?)`,
           [newId("int"), orgId, l.donorId, "payment",
            `Payment, not a gift: ${money.formatCents(l.cents)}${l.memo ? ` ${l.memo}` : ""} (${l.reason.replace(/_/g, " ")})`,
            depositDate, actorInfo.id, actorInfo.name, importId2,
            JSON.stringify({ via: "deposit", kind: l.reason, cents: l.cents, check: l.check || null })]);
-        created.payments++;
+        if (put.changes) created.payments++; else await notSaved(l, l.donorId);
       }
       continue;
     }
     if (l.state !== "placed" && l.state !== "placed_new_donor") continue;
     const donorId = l.donorId || newDonorIds.get(String(l.donorName || "").toLowerCase().trim());
     if (!donorId) continue;
-    const w = await recordGift({
+    let w;
+    try { w = await recordGift({
       orgId, donorId, amount: money.toDollars(l.cents), date: depositDate,
       type: l.installmentId ? "pledge payment" : "cash",
       fundId: l.fundId || null,
@@ -580,7 +585,11 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
       timelineNote: l.memo || `Deposited ${depositDate}`,
       source: "deposit",
       amountAsked: await require("../donors/giftAsks").savedAnyway(query, { orgId, donorId, cents: l.cents, answers: { confirmFarOutside: saidYes.has(Number(l.line)) } }),
-    });
+    }); } catch (e) {
+      if (!REFUSED.isErased(e)) throw e;
+      await notSaved(l, donorId);
+      continue;
+    }
     if (w.duplicate || !w.gift) continue;
     await run("UPDATE gifts SET import_id=? WHERE id=?", [importId2, w.gift.id]);
     await run("UPDATE interactions SET import_id=? WHERE gift_id=?", [importId2, w.gift.id]);
@@ -648,6 +657,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     // right now — which is the only moment re-taking it is free.
     chequePhotos: chequeByLine.size,
     chequeFailures,
+    ...(refused.length ? { refused } : {}),
     reversibleUntil: new Date(Date.now() + DEPOSIT_REVERSE_HOURS * 3600e3).toISOString(),
   });
 }));
@@ -864,6 +874,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req
   // the reconciliation invariant asserted before it commits.
   await withTransaction(async (txc) => {
   const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
+  await require("../erasure/lookedOnce").fromFile(txc);   // FIX-283
   await PEOPLE.mark(onTx, jobRunId);   // FIX-95
   for (const g of recentToRecord) ledger.created(g.amount);
   await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => g.fund_id });   // CONNECT-5

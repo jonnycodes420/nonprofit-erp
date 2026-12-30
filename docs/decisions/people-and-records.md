@@ -860,6 +860,8 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   `/report-builder/run`, which answer for themselves. A route that sends to a person by name and email only must also
   send the person's id (the payment link does since SAFE-7).
   A bulk change's `ids` count too (FIX-241): name a new list of people in a body with a key the guard reads (`BODY_MANY`).
+- **A new table that names a person goes on the erase list with its rule (FIX-283):** `server/erasure/everyTable.js`, and its trigger in
+  `server/db/changes/`. A check is red until it does. A press on several people counts the rows the database gave back, never the ids sent.
 - **Describing an erased person** (Atlas, Reports Ask, Brief me, Next move) says `ONLY`: "This person was erased on
   <date>." and no fact. No name lookup finds them (`shared/numbers/pickable.js` `NOT_ERASED`).
 - **No suggestion points at them:** insights moves (`insights.js` strips erased ids from every card but the gift

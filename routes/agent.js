@@ -2262,12 +2262,19 @@ app.post("/agent/instructions/:id/confirm", requireAuth, checkWriteAccess, wrap(
     if (s.state !== A.STEP_CONFIRM || s.tool !== "record_gift") continue;
     const [donor] = await query("SELECT id, stage FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [s.donorId, orgId]);
     if (!donor || !(Number(s.amountCents) > 0)) { confirmed[i] = { reason: "the record is no longer there" }; continue; }
-    const written = await recordGift({
+    let written;
+    try { written = await recordGift({
       orgId, donorId: donor.id, amount: Number(s.amountCents) / 100, date: s.date || today,
       type: "cash", paymentMethod: s.method || undefined, notes: "",
       idempotencyKey: `agent:${ins.id}:${i}`, conflict: "idempotency",
       actorId: actor(req).id, actorName: actor(req).name, source: "agent_confirm",
-    });
+    }); }
+    catch (e) {   // FIX-283: this gift is refused, and the other steps go on
+      const REFUSED = require("../server/erasure/refused");
+      if (!REFUSED.isErased(e)) throw e;
+      confirmed[i] = { reason: require("../server/erasure/erased").ONLY(await REFUSED.dayOf(orgId, e)) + " Nothing was recorded" };
+      continue;
+    }
     if (!written || written.duplicate || !written.gift) { confirmed[i] = { reason: "it was already recorded" }; continue; }
     confirmed[i] = { giftId: written.gift.id, by: actor(req).name };
     // What the gift form does after a person records a gift (routes/crm.js

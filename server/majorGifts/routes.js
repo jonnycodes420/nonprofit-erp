@@ -309,14 +309,15 @@ app.post("/pipeline/add", requireAuth, requireCrm, checkWriteAccess, wrap(async 
   if (owned.length !== ids.length) return res.status(404).json({ error: "One or more donors not found in your org" });
   const userRow = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
   const myName = userRow[0]?.name || "";
-  const result = await run(
+  const result = await query(
     `UPDATE donors
         SET assigned_to      = COALESCE(assigned_to, ?),
             assigned_to_name = COALESCE(assigned_to_name, ?),
             updated_at = NOW()
-      WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
+      WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL RETURNING id`,
     [req.user.userId, myName, ids, req.user.orgId]);
-  res.json({ added: result.changes });
+  require("../erasure/refused").saved(req, result.map(r => r.id));   // FIX-283: counted as they are saved
+  res.json({ added: result.length });
 }));
 
 // COMMS-3: "Set stages for your top 40", from an Audience card at 0 (server/majorGifts/stageTop.js).
@@ -332,11 +333,12 @@ app.post("/pipeline/remove", requireAuth, requireCrm, checkWriteAccess, wrap(asy
   const owned = await query(
     "SELECT id FROM donors WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL", [ids, req.user.orgId]);
   if (owned.length !== ids.length) return res.status(404).json({ error: "One or more donors not found in your org" });
-  const result = await run(
+  const result = await query(
     `UPDATE donors SET assigned_to = NULL, assigned_to_name = NULL, updated_at = NOW()
-      WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
+      WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL RETURNING id`,
     [ids, req.user.orgId]);
-  res.json({ removed: result.changes });
+  require("../erasure/refused").saved(req, result.map(r => r.id));
+  res.json({ removed: result.length });
 }));
 
 // POST /pipeline/:donorId/move — the managed stage change. Description REQUIRED.

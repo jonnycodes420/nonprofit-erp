@@ -554,6 +554,8 @@ app.use((req, res) => {
 // SPLIT-2 server.js piece 734
 
 // ── Global error handler ───────────────────────────────────────────────────
+// FIX-283: a gift or pledge for somebody erased, refused by the database, is an answer and not a fault. First, so nothing reports it as one.
+app.use((err, req, res, next) => require("../erasure/refused").failed(err, req, res).then(done => { if (!done) next(err); }).catch(() => next(err)));
 if (process.env.SENTRY_DSN) Sentry.setupExpressErrorHandler(app);
 // SPLIT-2 end
 // SPLIT-2 server.js piece 735

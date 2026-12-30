@@ -115,9 +115,13 @@ function register(app, ctx) {
     const words = note ? `${title}\n\n${note}` : title;
     const meta = JSON.stringify({ via: "touch_batch", touch: K.legacyKeyFor ? (K.legacyKeyFor(kind.key, null) || kind.key) : kind.key,
       touch_kind: kind.key, touch_label: kind.label, touch_title: title, next_step: "skipped", batch: batchId });
-    const intIds = ids.map(() => newId("int"));
-    const taskIds = fu ? ids.map(() => newId("t")) : [];
+    let intIds = [], taskIds = [];
     await withTransaction(async client => {
+      // FIX-283: a person erased since they were picked is left out, and an erasure that starts now waits for this.
+      const here = await require("../erasure/refused").stillHere(client, orgId, ids);
+      ids.splice(0, ids.length, ...ids.filter(id => here.has(id)));
+      if (!ids.length) return;
+      intIds = ids.map(() => newId("int")); taskIds = fu ? ids.map(() => newId("t")) : [];
       await runTx(client,
         `INSERT INTO touch_batches (id, org_id, touch_kind, title, note, date, people, skipped, follow_up_due, created_by, created_by_name)
          VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
@@ -140,6 +144,8 @@ function register(app, ctx) {
         FROM interactions WHERE org_id = ? AND touch_batch_id = ?`, [ids, orgId, batchId]);
       if (c.n !== ids.length || c.stray) throw new Error("touch batch did not write one touch per person");
     });
+    if (!ids.length) return res.status(400).json({ error: "nobody_left", sentence: "None of those people can be found. Nothing was logged." });
+    require("../erasure/refused").saved(req, ids);
     await require("../effects/afterChange").afterChange(orgId, ids, { door: "logged_touch", recalc: false });
     const sentence = `Logged "${title}" to ${peopleWords(ids.length)}.${had.size ? ` Skipped ${had.size.toLocaleString("en-US")} who already had it.` : ""}`;
     if (req.audit) {

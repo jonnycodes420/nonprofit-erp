@@ -428,7 +428,7 @@ function AddressesPanel({ onDone, onOpenDonor, isReadOnly }) {
       // FIX-25: the approved rows leave the list now; the re-read confirms it.
       const gone = new Set(ids);
       setData(d => (d && Array.isArray(d.tidy) ? { ...d, tidy: d.tidy.filter(x => !gone.has(x.donorId)) } : d));
-      load(); onDone(`${plural(r.applied, "address", "addresses")} tidied. The old ones are kept in each person's address history.`);
+      load(); onDone(`${plural(r.applied, "address", "addresses")} tidied. The old ones are kept in each person's address history.${r.erasedSentence ? ` ${r.erasedSentence}` : ""}`);
     } catch (e) { setErr(e.sentence || e.message); }
     finally { setBusy(false); }
   };

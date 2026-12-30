@@ -25,9 +25,17 @@
 //   · Atlas and Reports Ask (POST /atlas, POST /ask): they read; each answers an erased person with the erasure
 //     itself (routes/atlas.js, routes/why.js personAnswer), so the person never reaches a fact.
 //   · the report builder's run (a read by POST): erased people are not in it (shared/reportBuilder.js).
+//
+// AND AGAIN BEFORE THE ANSWER (FIX-283). The same people are looked up once more as the route answers: res.json waits for that one
+// read. What the database keeps is not decided here (server/erasure/everyTable.js); this is so the answer matches it. One person: the
+// same 410. Several, and one is gone: the route's own answer, which counts what was saved, and one line on who was left out.
+// Answers this can't change, each looked at on 2026-12-29: a file, a page or a stream (res.send, res.end, pipe) from a route that names
+// a person by POST only ever reads (letters, labels, a PDF, an export); a redirect saves nothing. The books' own paths and Atlas aren't
+// asked twice, as they aren't asked once: a gift or pledge refused there says so itself (server/erasure/refused.js failed()).
 "use strict";
 
 const ER = require("../server/erasure/erased");
+const REFUSED = require("../server/erasure/refused");
 const { routedPath } = require("../server/auth/routedPath");   // FIX-172: the router's own reading, so every list below ignores capitals
 
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -65,15 +73,66 @@ const BODY_ONE = ["donor_id", "donorId", "person_id", "personId", "relatedDonorI
 const BODY_MANY = ["ids", "donor_ids", "donorIds", "person_ids", "personIds", "people", "donors"];   // `ids` of anything else is nobody's id
 const idOf = v => (typeof v === "string" ? v : v && typeof v === "object" && typeof v.id === "string" ? v.id : v && typeof v === "object" && typeof v.donorId === "string" ? v.donorId : null);
 
-// Every person id a request names. Exported for the suite and for the route inventory's reading.
-function personIdsOf(method, path, body) {
-  const ids = [];
+// Every person id a request names: `one`, the people it is about, and `many`, people picked together.
+function namedIn(method, path, body) {
+  const ids = [], many = [];
   for (const re of PATH_PERSON) { const m = path.match(re); if (m) { ids.push(decodeURIComponent(m[1])); break; } }
-  if (BOOKS.test(path) || !body || typeof body !== "object" || Array.isArray(body)) return ids;
+  if (BOOKS.test(path) || !body || typeof body !== "object" || Array.isArray(body)) return { one: ids, many };
   for (const k of BODY_ONE) { const v = idOf(body[k]); if (v) ids.push(v); }
-  for (const k of BODY_MANY) if (Array.isArray(body[k])) for (const x of body[k]) { const v = idOf(x); if (v) ids.push(v); }
+  for (const k of BODY_MANY) if (Array.isArray(body[k])) for (const x of body[k]) { const v = idOf(x); if (v) many.push(v); }
   if (body.person && typeof body.person === "object") { const v = idOf(body.person.donor) || idOf(body.person.donorId); if (v) ids.push(v); }
-  return ids;
+  return { one: ids, many };
+}
+// Exported for the suite and for the route inventory's reading.
+function personIdsOf(method, path, body) {
+  const n = namedIn(method, path, body);
+  return [...n.one, ...n.many];
+}
+
+// One read, by id. Only when it finds an erased person is the session's org asked, so another org's id is
+// never told apart from a missing one (a request with no session is answered for the id alone).
+async function erasedHere(req, ids) {
+  const found = await ER.erasedAmong(ids);
+  if (!found.size) return { found, ours: [] };
+  const orgId = await require("../server/auth/auth").sessionOrgOf(req).catch(() => null);
+  return { found, ours: orgId ? [...found.keys()].filter(id => found.orgs.get(id) === orgId) : [...found.keys()] };
+}
+
+// The answer to give instead of `body`, or null to give it as it is.
+async function askedAgain(req, res, path, named, body, since) {
+  if (res.statusCode === 410 && body && body.erased) return null;   // the route has said it
+  if (req.savedMoney) return null;   // the gift is on the books: the database asked as it saved it
+  const { found, ours } = await erasedHere(req, [...named.one, ...named.many]);
+  if (!ours.length) return null;
+  const one = new Set(named.one), many = [...new Set(named.many)];
+  const about = ours.find(id => one.has(id));
+  if (about || ours.length === many.length) {
+    if (res.statusCode < 300 && await REFUSED.moneyStands(body, ours, since)) return null;
+    const at = found.get(about || ours[0]);
+    return { status: 410, body: REFUSED.answer(at, DESCRIBE.test(path) ? ER.ONLY(at) : ER.REFUSAL(at)) };
+  }
+  const out = ours.filter(id => !(req.savedForPeople && req.savedForPeople.has(id))).length;
+  if (!out || res.statusCode >= 300 || !body || typeof body !== "object" || Array.isArray(body)) return null;
+  const line = REFUSED.leftOutSentence(out), said = { ...body, erasedLeftOut: out, erasedSentence: line };
+  for (const k of ["sentence", "message"]) if (typeof body[k] === "string" && body[k]) said[k] = `${body[k]} ${line}`;
+  return { status: res.statusCode, body: said };
+}
+
+function askAgain(req, res, path, named) {
+  const json = res.json.bind(res), since = new Date();
+  let asked = false;
+  res.json = body => {
+    if (asked) return json(body);
+    asked = true;
+    askedAgain(req, res, path, named, body, since).catch(() => null).then(other => {
+      if (res.headersSent) return;   // the request was given up on meanwhile (server/shared/requestLimits.js)
+      if (!other) return json(body);
+      if (other.status === 410 && req.audit) req.audit.skip("erased");   // nothing about them was kept
+      res.status(other.status);
+      json(other.body);
+    }).catch(e => console.error("[erased] answer:", e.message));
+    return res;
+  };
 }
 
 function isOpen(method, path) {
@@ -86,19 +145,13 @@ function erasedGuard() {
       if (!WRITE.has(req.method)) return next();
       const path = routedPath(req);
       if (isOpen(req.method, path)) return next();
-      const ids = personIdsOf(req.method, path, req.body);
+      const named = namedIn(req.method, path, req.body), ids = [...named.one, ...named.many];
       if (!ids.length) return next();
-      // One read, by id. Only when it finds an erased person is the session's org asked, so another org's id is
-      // never told apart from a missing one (a request with no session is answered for the id alone).
-      const found = await ER.erasedAmong(ids);
-      if (!found.size) return next();
-      const orgId = await require("../server/auth/auth").sessionOrgOf(req).catch(() => null);
-      const ours = orgId ? [...found.keys()].filter(id => found.orgs.get(id) === orgId) : [...found.keys()];
-      if (!ours.length) return next();
+      const { found, ours } = await erasedHere(req, ids);
+      if (!ours.length) { askAgain(req, res, path, named); return next(); }
       const at = found.get(ours[0]);
       if (req.audit) req.audit.skip("erased");   // nothing was written
-      const sentence = DESCRIBE.test(path) ? ER.ONLY(at) : ER.REFUSAL(at);
-      return res.status(410).json({ error: "erased", code: "erased", erased: true, erasedOn: at, message: sentence, sentence });
+      return res.status(410).json(REFUSED.answer(at, DESCRIBE.test(path) ? ER.ONLY(at) : ER.REFUSAL(at)));
     } catch (e) { next(e); }
   };
 }
