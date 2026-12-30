@@ -17,6 +17,7 @@
 import { createContext, useContext, useState } from "react";
 import { API } from "../lib/apiBase";   // SPLIT-6
 import Picture from "./Picture";
+import { useFault, focusHere } from "../lib/formFault";   // FIX-298
 
 const PAL = {
   hair: "#e8e4db",
@@ -44,11 +45,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const VolCtx = createContext(null);
 
 // `preview` = the editor: the form draws but never submits.
-export function VolunteerProvider({ data, orgSlug, pageSlug, preview = false, hasGroup = false, children }) {
+export function VolunteerProvider({ data, orgSlug, pageSlug, preview = false, hasGroup = false, onRole, children }) {
   const [pickOpp, setPickOpp] = useState(null);
   const [pickSlot, setPickSlot] = useState("");
   const [groupMode, setGroupMode] = useState(false);
-  const value = { data: data || {}, orgSlug, pageSlug, preview, hasGroup, pickOpp, setPickOpp, pickSlot, setPickSlot, groupMode, setGroupMode };
+  const value = { data: data || {}, orgSlug, pageSlug, preview, hasGroup, pickOpp, setPickOpp, pickSlot, setPickSlot, groupMode, setGroupMode, onRole };
   return <VolCtx.Provider value={value}>{children}</VolCtx.Provider>;
 }
 
@@ -63,6 +64,22 @@ function useVol(ctx) {
 function scrollToId(id) {
   const el = typeof document !== "undefined" ? document.getElementById(id) : null;
   if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// FIX-299: what a role asks for before the first shift, in one sentence; "" when it asks for nothing.
+export function asksFirst(o) {
+  const asks = o ? [o.requiresWaiver && "a signed waiver", o.requiresBackgroundCheck && "a background check"].filter(Boolean).join(" and ") : "";
+  return asks ? `${o.name} asks for ${asks} before the first shift.` : "";
+}
+// FIX-299: does a visitor see anything where this block is? (PortalWidgets.jsx blockDraws asks.) A quote needs its volunteer's
+// permission and name, as the public read does; the numbers need one that isn't zero.
+export function volunteerDraws(w, data) {
+  const d = data || {}, opps = Array.isArray(d.opportunities) ? d.opportunities : [];
+  if (w.type === "opportunities") return opps.some(o => inList(w.opportunityIds, o.id));
+  if (w.type === "volwaiver") return opps.some(o => o.requiresWaiver || o.requiresBackgroundCheck);
+  if (w.type === "volimpact") return !!d.impact && (Number(d.impact.hours) > 0 || Number(d.impact.roster) > 0);
+  if (w.type === "volquote") return w.permission === true && !!String(w.text || "").trim() && !!String(w.name || "").trim();
+  return true;
 }
 
 const inList = (ids, id) => !Array.isArray(ids) || !ids.length || ids.includes(id);
@@ -93,6 +110,7 @@ function Opportunities({ w, ctx }) {
   const opps = (v.data.opportunities || []).filter(o => inList(w.opportunityIds, o.id));
   if (!opps.length) return v.preview ? <div style={{ ...cardStyle, ...muted }}>Your public volunteer roles show here. Add one in Volunteers.</div> : null;
   const signUp = id => {
+    if (v.onRole) { v.onRole(id); return; }   // FIX-299: a page in a look has its own shifts and sign-up
     v.setPickOpp(id); v.setPickSlot("");
     scrollToId((v.data.shifts || []).some(s => s.opportunityId === id) ? "vp-shifts" : "vp-signup");
   };
@@ -178,7 +196,7 @@ function SignupForm({ w, ctx }) {
   const [f, setF] = useState({ name: "", email: "", phone: "", availability: [], interests: [], answers: {}, website: "", roleId: "",
                                group: { name: "", kind: "church", size: "", leaderPhone: "" } });
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const fault = useFault();
   const [done, setDone] = useState(null);
   const set = (k, val) => setF(x => ({ ...x, [k]: val }));
   const toggle = (k, val) => setF(x => ({ ...x, [k]: x[k].includes(val) ? x[k].filter(y => y !== val) : [...x[k], val] }));
@@ -193,9 +211,9 @@ function SignupForm({ w, ctx }) {
   const submit = async e => {
     e.preventDefault();
     if (v.preview || busy) return;
-    setErr("");
-    if (!f.name.trim() || !EMAIL_RE.test(f.email.trim())) { setErr("Please give your name and an email address."); return; }
-    if (group && !f.group.name.trim()) { setErr("Please give your group's name."); return; }
+    fault.say("");
+    if (!f.name.trim() || !EMAIL_RE.test(f.email.trim())) { fault.say("Please give your name and an email address.", f.name.trim() ? "email" : "name"); return; }
+    if (group && !f.group.name.trim()) { fault.say("Please give your group's name.", "group"); return; }
     setBusy(true);
     try {
       const body = {
@@ -206,17 +224,17 @@ function SignupForm({ w, ctx }) {
         ...(group ? { group: { name: f.group.name.trim(), kind: f.group.kind, size: Math.max(1, parseInt(f.group.size, 10) || 1), leaderPhone: f.group.leaderPhone.trim() || undefined } } : {}),
       };
       const { ok, j } = await postVolunteerSignup(v.orgSlug, v.pageSlug, body);
-      if (!ok) { setErr(j.message); setBusy(false); return; }
+      if (!ok) { fault.say(j.message); setBusy(false); return; }
       setDone(j);
     } catch {
-      setErr("We could not reach the sign-up. Please check your connection and try again.");
+      fault.say("We could not reach the sign-up. Please check your connection and try again.");
     }
     setBusy(false);
   };
 
   if (done) {
     return (
-      <div id="vp-signup" className="vp-signup-done" style={cardStyle}>
+      <div id="vp-signup" className="vp-signup-done" role="status" tabIndex={-1} ref={focusHere} style={cardStyle}>
         <h2 style={h2}>Thank you.</h2>
         <p style={{ fontSize: 15, lineHeight: 1.6, margin: "0 0 10px" }}>{done.message || "You are signed up."}</p>
         {done.link && <p style={{ ...muted, margin: 0 }}>Your shifts, in one place: <a href={done.link} style={{ color: "var(--pt-button, var(--pt-primary))", fontWeight: 700 }}>open your volunteer page</a>. Keep the link; it works for thirty days.</p>}
@@ -235,7 +253,7 @@ function SignupForm({ w, ctx }) {
       {group && (
         <div style={{ background: PAL.wash, borderRadius: 10, padding: "12px 12px 2px", marginBottom: 12 }}>
           <label style={lbl} htmlFor="vp-gname">Group name</label>
-          <input id="vp-gname" style={inp} value={f.group.name} onChange={e => set("group", { ...f.group, name: e.target.value })} placeholder="Grace Church youth group" />
+          <input id="vp-gname" {...fault.box("group")} style={inp} value={f.group.name} onChange={e => set("group", { ...f.group, name: e.target.value })} placeholder="Grace Church youth group" />
           <label style={lbl} htmlFor="vp-gkind">What kind of group</label>
           <select id="vp-gkind" style={inp} value={f.group.kind} onChange={e => set("group", { ...f.group, kind: e.target.value })}>
             {GROUP_KINDS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
@@ -247,9 +265,9 @@ function SignupForm({ w, ctx }) {
         </div>
       )}
       <label style={lbl} htmlFor="vp-name">{group ? "Your name (the group leader)" : "Your name"}</label>
-      <input id="vp-name" style={inp} autoComplete="name" value={f.name} onChange={e => set("name", e.target.value)} />
+      <input id="vp-name" {...fault.box("name")} style={inp} autoComplete="name" value={f.name} onChange={e => set("name", e.target.value)} />
       <label style={lbl} htmlFor="vp-email">Email</label>
-      <input id="vp-email" style={inp} type="email" autoComplete="email" value={f.email} onChange={e => set("email", e.target.value)} />
+      <input id="vp-email" {...fault.box("email")} style={inp} type="email" autoComplete="email" value={f.email} onChange={e => set("email", e.target.value)} />
       {w.askPhone !== false && <>
         <label style={lbl} htmlFor="vp-phone">Phone <span style={{ fontWeight: 400, color: PAL.muted }}>(optional)</span></label>
         <input id="vp-phone" style={inp} type="tel" autoComplete="tel" value={f.phone} onChange={e => set("phone", e.target.value)} />
@@ -295,7 +313,7 @@ function SignupForm({ w, ctx }) {
       {/* The honeypot: hidden from people, filled by bots, thanked and dropped. */}
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.website}
         onChange={e => set("website", e.target.value)} style={{ position: "absolute", left: -9999, width: 1, height: 1, opacity: 0 }} />
-      {err && <div role="alert" style={{ background: PAL.errBg, color: PAL.errInk, borderRadius: 10, padding: "10px 12px", fontSize: 14, marginBottom: 10 }}>{err}</div>}
+      {fault.words && <div {...fault.alert} style={{ background: PAL.errBg, color: PAL.errInk, borderRadius: 10, padding: "10px 12px", fontSize: 14, marginBottom: 10 }}>{fault.words}</div>}
       <button type="submit" disabled={busy || v.preview} style={{ ...btn, width: "100%", padding: "13px", fontSize: 16, opacity: v.preview ? 0.7 : 1, cursor: v.preview ? "default" : busy ? "wait" : "pointer" }}>
         {busy ? "Signing you up…" : slot && slot.full ? "Join the waiting list" : group ? "Sign up our group" : "Sign me up"}
       </button>
@@ -325,22 +343,22 @@ function Waiver({ w, ctx }) {
 function Impact({ w, ctx }) {
   const v = useVol(ctx);
   const im = v.data.impact;
-  if (!im) return null;
+  if (!volunteerDraws(w, v.data)) return v.preview ? <div style={{ ...cardStyle, ...muted }}>Your hours this year and your volunteers show here once there are some.</div> : null;
   const year = im.year || new Date().getFullYear();
   return (
     <div className="vp-impact" style={cardStyle}>
       {w.heading ? <h2 style={h2}>{w.heading}</h2> : null}
       <div style={{ display: "flex", gap: 28, flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 160px" }}>
+        {Number(im.hours) > 0 && <div style={{ flex: "1 1 160px" }}>
           <div style={{ fontSize: 30, fontWeight: 700, fontFamily: "var(--pt-serif, Georgia,serif)" }}>{hoursText(im.hours)}</div>
           <div style={{ fontSize: 12, fontWeight: 700, color: PAL.muted }}>Hours served in {year}</div>
           <div style={{ ...muted, fontSize: 12, marginTop: 4 }}>Every volunteer shift logged from January 1 to today, added up.</div>
-        </div>
-        <div style={{ flex: "1 1 160px" }}>
+        </div>}
+        {Number(im.roster) > 0 && <div style={{ flex: "1 1 160px" }}>
           <div style={{ fontSize: 30, fontWeight: 700, fontFamily: "var(--pt-serif, Georgia,serif)" }}>{Number(im.roster || 0).toLocaleString("en-US")}</div>
           <div style={{ fontSize: 12, fontWeight: 700, color: PAL.muted }}>Volunteers</div>
           <div style={{ ...muted, fontSize: 12, marginTop: 4 }}>Everyone on the volunteer roster today.</div>
-        </div>
+        </div>}
       </div>
     </div>
   );
@@ -351,12 +369,12 @@ function Impact({ w, ctx }) {
 // the public page shows nothing until both the words and the permission are in.
 function VolQuote({ w, ctx }) {
   const v = useVol(ctx);
-  const ready = w.permission === true && String(w.text || "").trim();
+  const ready = volunteerDraws(w);
   if (!ready) {
     if (!v.preview) return null;
     return (
       <div style={{ ...cardStyle, ...muted, borderStyle: "dashed" }}>
-        {String(w.text || "").trim() ? "Tick the permission box and this quote shows on the page." : "Add a quote from one of your volunteers"}
+        {String(w.text || "").trim() ? "Give the volunteer's name and tick the permission box, and this quote shows on the page." : "Add a quote from one of your volunteers"}
       </div>
     );
   }

@@ -11,7 +11,7 @@ const { spawn } = require("child_process");
 const ROOT = path.join(__dirname, "..", "..");
 const yaml = (() => { try { return require("js-yaml"); } catch { return require(path.join(ROOT, "client", "node_modules", "js-yaml")); } })();
 const FAKES = path.join(__dirname, "shipFakes.js");
-const OURS = ["site-release.js", "wait-live.js", "vercel-staging-config.js"];
+const OURS = ["site-release.js", "wait-live.js", "vercel-staging-config.js", "ship-goes-first.js"];
 
 // GitHub's expression language, as far as these files use it. A name with no value reads as ''.
 function value(expr, ctx) {
@@ -39,7 +39,7 @@ function world({ sha, start, order, env = "production", mode = {}, tagged = [], 
   for (const f of OURS) for (const at of ["scripts", ".ship-tools/scripts"]) if (fs.existsSync(path.join(ROOT, "scripts/ci", f))) fs.copyFileSync(path.join(ROOT, "scripts/ci", f), path.join(tree, at, "ci", f));
   fs.copyFileSync(path.join(ROOT, "vercel.json"), path.join(tree, "vercel.json"));
   const first = { web: start, worker: start, site: start, ...(typeof start === "object" ? start : {}) };
-  fs.writeFileSync(state, JSON.stringify({ ...first, stagingAt: stagingMoved ? "c".repeat(40) : stagingAt, env, mode, order, backend, ciJobs, asked: 0, trace: [first], ups: [], vercel: [], statuses: [], unknown: [],
+  fs.writeFileSync(state, JSON.stringify({ ...first, stagingAt: stagingMoved ? "c".repeat(40) : stagingAt, env, mode, order, backend, ciJobs, asked: 0, shipAsked: 0, movedFirst: false, trace: [first], ups: [], vercel: [], statuses: [], unknown: [],
     deployments: tagged.map((s, i) => ({ id: `dpl_${i + 1}`, sha: s, tag: s, env: {} })), made: 0, promotes: 0, autoDomains: !autoOff, smoked: false }));
   const N = process.execPath, shim = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
   for (const t of ["railway", "npx", "npm", "gh", "git", "curl", "sleep"]) shim(t, `exec ${N} ${FAKES} ${t} "$@"`);

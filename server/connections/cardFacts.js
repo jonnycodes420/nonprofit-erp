@@ -27,6 +27,7 @@ const keeps = card => {
   if (card.kind === "own_stripe" && !card.takesGifts) return `Steward stops reading your Stripe history. ${gifts}`;
   if (card.kind === "own_stripe") return "Your giving pages stop taking gifts until you connect it again. Every gift already taken stays in Steward, "
     + "and monthly gifts already running in Stripe keep running and still arrive here.";
+  if (card.custom) return `Its private address stops working, so ${card.label} can't send anything more. ${gifts}`;   // FIX-111
   if (card.kind === "pos") return `Steward stops reading ${card.label}. Every sale and gift it brought in stays in Steward.`;
   return `Steward stops reading ${card.label}. ${gifts}`;
 };
@@ -59,7 +60,8 @@ function cardShape(card, { act = null, stamp, waiting = 0 }) {
   const stopped = !!held || why.length > 0;
   const found = STEP.find(([re]) => why.some(r => re.test(r)));
   const step = flow.step && flow.step.to ? flow.step : found ? { label: found[1], to: { section: "connections", focus: card.kind === "own_stripe" ? "stripe" : card.provider } } : null;
-  return shapeOf({ connected: !!card.connected, last, before: !!card.movedBefore, stopped, step, signIn: !!(flow.step && flow.step.reconnect), unreadable: !!flow.unreadable, sentence: flow.sentence || card.sentence || "", questions: card.questions, disconnect: disconnectOf(card) });
+  const shape = shapeOf({ connected: !!card.connected, last, before: !!card.movedBefore, stopped, step, signIn: !!(flow.step && flow.step.reconnect), unreadable: !!flow.unreadable, sentence: flow.sentence || card.sentence || "", questions: card.questions, disconnect: disconnectOf(card) });
+  return flow.paused ? { ...shape, ...require("./custom/card").PAUSED } : shape;   // FIX-111
 }
 
 module.exports = { cardShape, disconnectOf };

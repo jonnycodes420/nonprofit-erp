@@ -179,7 +179,7 @@ async function build() {
     ok(m1.asked === 0 && m3.asked === 1 && m3.minutes < 15 && [m1, m2, m3].every(m => m.state === "error" && m.v.moved && /staging had moved on to bbb/.test(m.v.line)), "once staging serves another commit, nothing is judged as this one's, and it stops waiting", [m1, m2, m3]);
     ok(HC.stateOf(HC.judge({ runs: {}, before: {}, after: {} })) === "error" && HC.stateOf({ ok: true }) === "error" && HC.stateOf(good) === "success" && HC.stateOf(bad) === "failure", "no question asked is not judged, never green");
     const jobs = require("fs").readFileSync(`${__dirname}/../.github/workflows/ci.yml`, "utf8").split(/\n(?=  [\w-]+:\n)/), runsIt = jobs.filter(j => /run: node scripts\/ci\/atlas-consistency\.js/.test(j)).map(j => j.split(":")[0].trim());
-    ok(runsIt.join() === "staging-atlas", "it waits in a job of its own: Ship is off while staging-walk runs", runsIt);
+    ok(runsIt.join() === "staging-atlas", "it waits in a job of its own: Ship is off while staging-walk runs on the version staging serves", runsIt);
     ok(!J(["It is $31,200.50."]).ok && !J(["It is $1,200.505."]).ok, "and is not fooled by the figure inside a longer one");
   }
 

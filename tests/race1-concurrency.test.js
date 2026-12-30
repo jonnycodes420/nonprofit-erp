@@ -247,6 +247,57 @@ async function locksLetGo(tok) {
 
 // Work set going inside the lock and run after it was let go (the journey nudge's timer) takes its turn like anyone:
 // it kept "I hold this" from the request that started it, and moved a journey between an Undo's two halves.
+// §3c A HOUSEHOLD MADE WHILE ITS PEOPLE'S GIVING IS ADDED UP. The add-up after an import takes people in id order;
+//    the household took them in file order, the two deadlocked, and the person making it got a 500 (surfaces-agree E).
+//    Held by hand: another writer has the first person, waits until the household is waiting too, then takes the rest.
+//    RED WITHOUT: lockPeople in POST and PUT /households (server/donors/relationships.js).
+async function householdsTakeTurns(tok) {
+  const { Client } = require("pg");
+  const other = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+  await other.connect();
+  const ids = [1, 2, 3, 4].map(i => `d_race1_hh${i}`);
+  for (const id of [...ids].reverse()) await person(id, "House Race" + id.slice(-1));   // file order is the reverse of id order
+  const lock = list => other.query("SELECT id FROM donors WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE", [list]);
+  const waiting = async () => (await q(`SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query ILIKE '%donors%'`))[0].n;
+  const held = async send => {
+    await other.query("BEGIN");
+    await lock(ids.slice(0, 1));
+    const p = send();
+    let met = false;
+    for (let i = 0; i < 200 && !(met = (await waiting()) > 0); i++) await new Promise(r => setTimeout(r, 25));
+    const rest = await lock(ids).then(() => "took them", e => e.message);
+    await other.query(rest === "took them" ? "COMMIT" : "ROLLBACK");
+    return { met, rest, r: await p };
+  };
+  try {
+    const made = await held(() => api("POST", "/households", tok, { memberIds: ids, primaryDonorId: ids[0] }));
+    ok("§3c a household made while its people's giving is added up: both finish", made.met && made.rest === "took them" && made.r.status === 201, { ...made, r: made.r.status });
+    const hh = (made.r.body && made.r.body.id) || (await q(`SELECT household_id AS id FROM donors WHERE id=$1`, [ids[0]]))[0].id;
+    const cut = await held(() => api("PUT", `/households/${hh}`, tok, { memberIds: ids.slice(0, 3), primaryDonorId: ids[0] }));
+    const left = (await q(`SELECT id FROM donors WHERE household_id=$1 ORDER BY id`, [hh])).map(r => r.id);
+    ok("§3c and one person taken out of it at such a moment: both finish, three stay", cut.met && cut.rest === "took them" && cut.r.status === 200 && left.join() === ids.slice(0, 3).join(), { ...cut, r: cut.r.status, left });
+    const gone = await held(() => api("DELETE", `/households/${hh}`, tok));
+    ok("§3c and the household deleted at such a moment: both finish", gone.met && gone.rest === "took them" && gone.r.status === 200, { ...gone, r: gone.r.status });
+    // Merging two of them, and the Undo of it, take the pair in id order too: kept is the higher id, so kept first is the wrong order.
+    const two = [ids[0], ids[1]], pair = { keptId: ids[1], mergedId: ids[0] };
+    const db = require("../db");
+    const order = async (name, take) => {
+      const c = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+      await c.connect();
+      try {
+        const r = await held(async () => { await c.query("BEGIN"); try { await take(c); await c.query("ROLLBACK"); return { status: 200 }; } catch (e) { await c.query("ROLLBACK"); return { status: 500, why: e.message }; } });
+        ok(name, r.met && r.rest === "took them" && r.r.status === 200, { ...r, r: r.r });
+      } finally { await c.end(); }
+    };
+    await order("§3c two of them merged at such a moment: both finish", c => require("../server/dataHealth/mergeFromTrash").lockPair(db, c, { orgId: ORG, ...pair }));
+    const merge = await api("POST", "/data-health/merge", tok, pair);
+    const mergeId = merge.body && (merge.body.mergeId || merge.body.id);
+    ok("§3c the two are merged", merge.status < 300 && !!mergeId, { s: merge.status, b: merge.body, two });
+    const undo = await held(() => api("POST", `/data-health/merges/${mergeId}/undo`, tok, {}));
+    ok("§3c and the merge undone at such a moment: both finish", undo.met && undo.rest === "took them" && undo.r.status === 200, { ...undo, r: undo.r.status, b: undo.r.body });
+  } finally { await other.end(); }
+}
+
 async function laterWorkWaits() {
   const { withPersonLock } = require("../server/shared/personLock");
   const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -282,7 +333,8 @@ async function laterWorkWaits() {
   await twoDoors();
   await firstGifts();
   await fileHeld();
-  await locksLetGo(tok);   // last: it closes the pool
+  await locksLetGo(tok);
+  await householdsTakeTurns(tok);   // last: it closes the pool
   console.log(`race1: ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   await closeDb();
   summary();

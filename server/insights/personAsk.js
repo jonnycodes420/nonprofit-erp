@@ -11,7 +11,7 @@
 // which also keeps the monthly ask ("ask about monthly giving") it alone sizes.
 "use strict";
 const D = require("./insightsData");
-const { noAskYet, isMarked } = require("../../shared/numbers/mayAsk");
+const { noAskYet, isMarked } = require("../../shared/numbers/mayAsk"), { markOf } = require("../../shared/numbers/holdWords");
 const TF = require("./thankFirst");
 
 // The move's ask in engagement.suggestedAsk's shape, so every screen can show either.
@@ -46,7 +46,7 @@ async function asksFor(query, orgId, donorIds, asOf, { result = null, apart = nu
   const out = new Map();
   const got = result ? { result: require("./peopleParts").fromWhole(result, donorIds) } : await D.insightsForPeople(orgId, asOf, donorIds).catch(() => ({ preparing: true }));
   const holds = require("../../shared/numbers/mayAsk").holdsFor(query, orgId, donorIds, asOf, apart);
-  if (got.preparing || !got.result) { for (const [id, hold] of await holds) out.set(id, { move: null, ask: noAskYet(hold), hold }); return { preparing: true, asks: out }; }
+  if (got.preparing || !got.result) { const h = await holds; for (const [id, hold] of h) out.set(id, { move: null, ask: noAskYet(hold, markOf(h, id)), hold, mark: markOf(h, id) }); return { preparing: true, asks: out }; }
   const moved = got.stale ? await changedSince(query, orgId, donorIds, got.builtFrom || got.builtAt).catch(() => new Set(donorIds)) : new Set();
   // HONEST-15: somebody who may not be asked today has no ask here, whatever the stored answer says; the screen says why.
   const held = await holds;
@@ -63,7 +63,7 @@ async function asksFor(query, orgId, donorIds, asOf, { result = null, apart = nu
     if (hold) { 
       const hm = moved.has(id) ? null : stored(id, hold), stands = hm && (hold === "wait" || hold === "asked" || hold === "coming" || isMarked(hold)) && TF.allowed(hm.kind, hold) ? hm : hold === "check" || hold === "thank" ? null : today(id, hold);   // a pledge still collects, the impact note still stands
       const a = askOfMove(stands);
-      out.set(id, { move: stands, ask: a ? (isMarked(hold) && !a.noAsk ? { ...a, collect: true } : a) : noAskYet(hold), hold });   // FIX-159: `collect`: a pledge already made, never called an ask
+      out.set(id, { move: TF.markedMove(stands, markOf(held, id)), ask: a ? (isMarked(hold) && !a.noAsk ? { ...a, collect: true } : a) : noAskYet(hold, markOf(held, id)), hold, mark: markOf(held, id) });   // FIX-159: `collect`: a pledge already made, never called an ask
       continue;
     }
     if (moved.has(id)) continue;

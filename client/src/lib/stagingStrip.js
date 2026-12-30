@@ -20,7 +20,7 @@
 export const STRIP_ID = "steward-staging-strip";
 export const STRIP_TEXT = "Staging · not what customers see";
 const TITLE_PREFIX = "[Staging] ";
-const PROD_HOSTS = ["stewardapp.dev", "www.stewardapp.dev"];
+const PROD_HOSTS = ["stewardapp.dev", "www.stewardapp.dev", "stewardgives.com", "www.stewardgives.com"];
 
 // main-fix: Vercel's page-view and speed beacons only where Vercel serves them. The staging project has no Web
 // Analytics, so /_vercel/insights/script.js answers with the app's HTML, the browser refuses it, and the staging walk's

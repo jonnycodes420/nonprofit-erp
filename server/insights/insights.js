@@ -1396,7 +1396,6 @@ function withDrift(deck, rows, { asOf, gone = new Set(), cap = DECK_CAP } = {}) 
 // Grow move: a thank-you for coming, with no ask on the first touch. One
 // person, one move: someone who already leads a move gets an "also" line.
 // `gone` is the item keys done, set aside or snoozed past today.
-const CAME_WHY = "A guest who came and didn't give already said yes to your cause once by showing up. Thank them for coming first; the ask can wait.";
 const CAME_DAYS = 120;
 function withEventGuests(deck, events, { asOf, gone = new Set(), cap = DECK_CAP } = {}) {
   if (!deck || !Array.isArray(events) || !events.length) return deck;
@@ -1431,7 +1430,7 @@ function withEventGuests(deck, events, { asOf, gone = new Set(), cap = DECK_CAP 
       added.push({
         id: `came_no_gift:${key}`, kind: "came_no_gift", itemKey: key, tab: "grow", label: "Grow · Came, didn't give",
         name: p.name, lead: people[0].id, ids: people.map(x => x.id), cents: 0, eventId: ev.id,
-        what, why: CAME_WHY, who: null, channel: "Note", when: when.words, whenFrom: when.from,
+        what, why: THANK.CAME_WHY, who: null, channel: "Note", when: when.words, whenFrom: when.from,
         say: `${hello({ name: p.name })}, thank you for coming to the ${ev.name}. It meant a great deal to have you in the room.`,
         ask: null,
         action: { key: "draft", label: "Draft a thank-you for coming", taskKind: "write", why: `Drafting a thank-you because they came to the ${ev.name} and haven't given: a thank-you comes before any ask.` },
