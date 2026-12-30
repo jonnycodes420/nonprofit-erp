@@ -335,7 +335,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   const GS = require("./giftShape");
   const G = await GS.readGiftBody(req.body);
   const { amount, date, type, notes } = G;
-  const fund_id = G.fundId, payment_method = G.paymentMethod, thanked = G.thanked === undefined ? null : G.thanked;   // THANKS-1
+  let fund_id = G.fundId;
+  const payment_method = G.paymentMethod, thanked = G.thanked === undefined ? null : G.thanked;   // THANKS-1
   const campaign = undefined;   // a campaign is chosen by id; one named in words is resolved (giftShape)
   const existing = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!existing.length) return res.status(404).json({ error: "Gift not found" });
@@ -401,6 +402,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // must add up to the gift's (new) amount. Sent empty or null: the split is
   // cleared and the gift is on its one fund again. Not sent: kept, and they
   // must still add up, so an amount edit on a split gift carries its lines.
+  const partsRead = await GFL.partsOf(query, req.user.orgId, req.params.id);   // FIX-264: held against what they are once it is this save's turn
   const linesIn = req.body.fundLines;
   let linesOut;   // undefined = leave alone, [] = clear, [...] = replace
   if (Array.isArray(linesIn) && linesIn.length) {
@@ -412,7 +414,10 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     linesOut = [];
   } else {
     const held = await query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id=? AND gift_id=?", [req.user.orgId, req.params.id]);
-    if (held.length) {
+    if (held.length === 1) {   // FIX-264: one line alone is no split. It is an ordinary gift on that fund, and this save clears the line
+      if (fund_id === undefined) fund_id = held[0].fund_id;
+      linesOut = [];
+    } else if (held.length) {
       const refusal = require("../../shared/numbers/fundLines").linesRefusal(newAmt, held.map(h => ({ fundId: h.fund_id, amount: h.amount })));
       if (refusal) return res.status(400).json({ error: refusal + " Change the fund lines with the amount.", code: "fund_lines" });
       if (fund_id !== undefined && fund_id !== g.fund_id) linesOut = [];   // a single fund chosen ends the split
@@ -436,6 +441,9 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift out, or part of it, since it was read
       const held = await require("./manyGifts").giftNow(query, req.user.orgId, req.params.id);
       if (!held) { refused = [404, { error: "Gift not found" }]; return; }
+      // FIX-264: its funds may have been merged, or un-merged, since it was read
+      const parts = await GFL.partsOf(query, req.user.orgId, req.params.id);
+      if (!GFL.stillFits({ fund_id: g.fund_id, parts: partsRead }, { fund_id: held.fund_id, parts }, { fund_id, linesOut })) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return; }
       if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return; }
       unticked = thanked === false && await require("../core/meetingRecord").isThanked(g.id);   // FIX-285: the form always sends its box
       if (thanked !== undefined && thanked !== null) await require("../../shared/numbers/thanks").moveOldLetter(run, req.user.orgId, req.params.id);   // FIX-156: the form always sends its box, and an edit is not an answer about the letter

@@ -57,4 +57,14 @@ async function call(ctx, method, path, body) {
   return { status: r.status, body: out };
 }
 
-module.exports = { sign, verify, call, MAX_AGE_MS };
+// The same, as her own click and not marked as the Agent's: a yes on a card, or an Undo, is hers.
+async function asHer(req, method, path, body, { signal } = {}) {
+  const port = process.env.PORT || 3001;
+  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, signal,
+    headers: { "content-type": "application/json", authorization: req.headers.authorization || "" },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  let out = null; try { out = await r.json(); } catch { out = null; }
+  return { status: r.status, body: out, needs: require("../auth/roleRules").alsoTook(req, r.headers) };   // FIX-232: what the page behind it is for
+}
+
+module.exports = { sign, verify, call, asHer, MAX_AGE_MS };
