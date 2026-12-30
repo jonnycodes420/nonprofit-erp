@@ -37,6 +37,17 @@ const count = async (q, sql, args) => Number((await q1(q, sql, args))?.n || 0);
 // What a removal does, in the words the confirm uses for its button.
 const YES = { delete: "Delete", remove: "Remove", retire: "Retire", archive: "Archive", unassign: "Remove winner" };
 
+// FIX-170: a fund with a page or a plan that still names it. Retiring doesn't stop the money, so the box says where it still comes from.
+function fundWords(r, { gifts, used: { pages, plans, monthly, also, alsoOne } }) {
+  const named = pages.length > 3 ? `${pages.slice(0, 2).join(", ")} and ${pages.length - 2} more` : listNames(pages, 3);
+  const plan = plans ? `${n(plans, monthly ? "monthly gift" : "recurring gift")} still ${plans === 1 ? "goes" : "go"} to it` : "", other = also ? `${also} ${alsoOne ? "names" : "name"} it` : "";
+  const pick = pages.length ? ` Pick another fund on ${pages.length === 1 ? "that page" : "each one"}, or gifts there keep going to ${r.name}.` : "";
+  if (gifts) return `${n(gifts, "gift is", "gifts are")} designated to it; ${gifts === 1 ? "it stays" : "they stay"} designated. It is retired, not deleted: it is not offered for new gifts, and every past gift and report keeps it.`
+    + (pages.length ? ` ${n(pages.length, "giving page")} still ${pages.length === 1 ? "sends" : "send"} gifts to it: ${named}.${pick}` : "") + (plan ? ` ${plan}.` : "");
+  const why = pages.length ? `${n(pages.length, "giving page")} ${pages.length === 1 ? "sends" : "send"} gifts to it: ${named}` : plan || other;
+  return `No gift is designated to it yet, but ${why}. So it is retired, not deleted, and it is not offered for new gifts.${pick}${pages.length && plan ? ` ${plan}.` : ""}`;
+}
+
 // ── THE REGISTRY ──────────────────────────────────────────────────────────
 // Each kind names its table, how a row is found (always inside the org), what
 // is attached to it, and what removing it does. `retire` kinds write
@@ -234,12 +245,11 @@ const KINDS = {
   fund: {
     noun: "fund", table: "fin_funds", retires: true, admin: true,
     attached: async (q, orgId, r) => ({
-      gifts: await count(q, `SELECT COUNT(*)::int n FROM gifts WHERE org_id=? AND fund_id=?`, [orgId, r.id]),
+      gifts: await count(q, `SELECT COUNT(*)::int n FROM gifts g WHERE org_id=? AND (fund_id=? OR EXISTS (SELECT 1 FROM gift_fund_lines l WHERE l.gift_id = g.id AND l.org_id = g.org_id AND l.fund_id = ?))`, [orgId, r.id, r.id]),
+      used: await require("../core/fundPlaces").usedBy(q, orgId, r.id),
     }),
-    decide: a => a.gifts > 0 ? "retire" : "delete",
-    words: (r, a, mode) => mode === "retire"
-      ? `${n(a.gifts, "gift is", "gifts are")} designated to it; they stay designated. It is retired, not deleted: it is not offered for new gifts, and every past gift and report keeps it.`
-      : "No gift is designated to it, so it is deleted.",
+    decide: a => a.gifts > 0 || a.used.any ? "retire" : "delete",
+    words: (r, a, mode) => (mode === "retire" ? fundWords(r, a) : "No gift is designated to it, so it is deleted."),
   },
   campaign: {
     noun: "campaign", table: "campaigns", retires: true,

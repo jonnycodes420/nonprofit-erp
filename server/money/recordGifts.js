@@ -29,6 +29,7 @@
 // through recordGift, and asking for it here throws.
 "use strict";
 const HISTORY = require("./historyGifts");
+const KEPT = require("../core/keptFund");
 const OUTBOX = require("../shared/outbox");
 const { newId } = require("../shared/newId");
 const SIG = require("../core/signals");   // SIGNALS-1
@@ -64,6 +65,10 @@ async function recordGifts(list, deps) {
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
 
   // Rule 1 — a fund and a method, always (recordGift's two cases, read once)
+  // FIX-170: a fund that was merged away is the one it was merged into, and none is merged until this batch is saved
+  if (require("../db/query").inAmbientTransaction()) await KEPT.holdFor(query, orgId);
+  const away = list.some(o => o.fundId) ? await KEPT.awayMap(query, orgId) : new Map();
+  if (away.size) list = list.map(o => (away.has(o.fundId) ? { ...o, fundId: away.get(o.fundId) } : o));
   const asked = [...new Set(list.map(o => o.fundId).filter(Boolean))];
   const okFunds = new Set(asked.length ? (await query("SELECT id FROM fin_funds WHERE org_id=? AND id = ANY(?)", [orgId, asked])).map(r => r.id) : []);
   for (const f of asked) if (!okFunds.has(f)) console.error(`[gift] refused a fund id that is not this org's: ${f}`);

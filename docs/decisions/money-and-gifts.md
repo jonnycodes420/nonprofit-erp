@@ -128,6 +128,14 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   `throughMerges`, never straight onto a fund that was merged away. Two budgets or two open asks stop a merge with a sentence; they are never added up.
   An edit checks the gift's fund and parts again once it holds the gift (`giftFundLines.stillFits`). Locks go funds, the merge, gifts.
   A merge and its Undo hold all their gifts before writing one. An Undo leaves a gift that a later standing merge joined, and says so.
+- **A fund that was merged away is read as the fund kept (FIX-170).** `server/core/keptFund.js`: every door that saves a fund, or offers one to
+  a donor, asks it before its own checks (checkout swaps the fund before it reads the form's list). `recordGift` asks `giftOnKept` first and `settle` last, for a merge
+  at that same moment; inside a transaction `holdFor` comes first. A fund retired and never merged is left alone, since there is no other to guess.
+- **Every place a fund is named is one list (FIX-170),** `server/core/fundPlaces.js`, columns and JSON both. The merge, its count, its Undo and
+  removing a fund read it. A new column or document that keeps a fund goes there: `tests/fix170-merged-funds.test.js` searches the whole database.
+  Locks go funds, the merge, gifts, pages. Undo puts back what still says what the merge wrote, and counts what doesn't. While the kept fund is itself merged away, the older merge can't be undone.
+- **A fund something still names is retired, never deleted (FIX-170),** and the box says which pages and plans still send gifts to it. Pickers for new gifts use `fundsToOffer`
+  (`client/src/lib/fundChoice.js`): no retired fund, except the one already chosen on that record. Filters and reports keep them all.
 - **Every pledge has its installments (SWEEP-4, FIX-60).** A pledge is written only by `writePledges` /
   `writePledge` (`pledgeWrite.js`), with its installments, from every door: the profile (and API), file import,
   history import (`import-semantics`), To confirm, proposals, grants, event sponsorships and recordGift's
@@ -181,7 +189,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   import, dated before this fiscal year: those books are closed elsewhere and it never posts) or Waiting to post.
   The three foot to every gift (`shared/numbers/ledgerStatus.js`). There is no "not in the ledger" alarm.
 - **Funds are a managed list (TRUTH-3).** Near-duplicates are merged by an admin (`server/finance/fundMerge.js`):
-  preview, move every reference, retire the others (names kept as aliases), Undo exact. An import asks before
+  preview, move every reference (`server/core/fundPlaces.js`), retire the others (names kept as aliases), Undo exact. An import asks before
   making a fund that is an existing one in other words (`fundKey`).
 - **A check's memo is read, never lost (CHECK-2).** `gifts.memo` holds the memo as written (less the
   bank-number scrub). "in memory of", "in honor of", "IMO", "IHO" become the gift's tribute through

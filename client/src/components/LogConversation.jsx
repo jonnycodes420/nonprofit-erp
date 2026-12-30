@@ -13,6 +13,7 @@
 // which is not a touch and never moves Last contact (COUNTS-1).
 import { GIFT_METHODS, NOT_SET } from "../../../shared/giftMethods.js";   // GIFTS-3: one list of methods
 import { useEffect, useRef, useState } from "react";
+import { fundsToOffer } from "../lib/fundChoice";   // FIX-170: funds put away are not offered
 import { apiFetch } from "../api";
 import { T, activeMark, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
@@ -126,7 +127,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
 
   const kinds = [...TOUCH_KINDS.map(k => ({ key: k.key, label: k.label })), ...custom.map(c => ({ key: c.key, label: c.label }))];
   const kindLabel = (kinds.find(k => k.key === kind) || {}).label || "touch";
-  const defaultFund = funds.find(f => f.isOrgDefault) || funds.find(f => !f.restricted) || null;
+  const defaultFund = funds.find(f => f.isOrgDefault) || fundsToOffer(funds).find(f => !f.restricted) || null;
   const amountTyped = String(amount).trim() !== "";
   const tzKnown = !!(org && (org.timezone_confirmed_at || org.timezoneConfirmedAt));
   const needsWords = noteMode || wordsRequired(kind);
@@ -277,7 +278,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
               <span style={lbl}>Fund</span>
               <select value={fundId} onChange={e => setFundId(e.target.value)} aria-label="Fund" style={inp}>
                 <option value="">{defaultFund ? defaultFund.name : NO_FUND_LABEL}</option>
-                {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+                {fundsToOffer(funds, fundId).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
               </select>
             </div>
             <div style={{ flex: "1 1 150px" }}>

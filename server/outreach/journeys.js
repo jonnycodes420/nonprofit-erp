@@ -69,6 +69,7 @@ async function journeyRefsRefused(orgId, v, cur = null) {
   for (const gid of [tf.groupId, (v.audience || {}).groupId].filter(Boolean)) {
     if (!(await GR.groupById(orgId, gid))) return { error: "group_not_found", message: "That group is not one of yours." };
   }
+  if (tf.fundId) tf.fundId = await require("../core/keptFund").keptFund(query, orgId, tf.fundId);   // FIX-170
   if (tf.fundId && !(await orgOwns("fin_funds", tf.fundId, orgId))) return { error: "fund_not_found", message: "That fund is not one of yours." };
   if (tf.campaignId && !(await orgOwns("campaigns", tf.campaignId, orgId)))
     return { error: "campaign_not_found", message: "That campaign is not one of yours." };

@@ -22,6 +22,7 @@
 "use strict";
 
 const WE = require("../effects/writeEffects");
+const FUNDS = require("../core/splitFunds");
 const { STARTED_BY, SKIPPED } = require("./giftThanks");
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -126,6 +127,7 @@ async function reopenWhatItStopped(db, orgId, s) {
 // server/dataHealth/mergeGifts.js). Answers how many next steps stayed closed because a newer one is open.
 async function putBack(db, orgId, s, who, client) {
   const giftId = s.gift.id;
+  await FUNDS.noMergeNow(db.query, orgId);   // FIX-170: before the gift, as a merge does
   await db.run("INSERT INTO gifts SELECT * FROM jsonb_populate_record(NULL::gifts, ?::jsonb)", [JSON.stringify(s.gift)]);
   await require("./giftSignals").changed(orgId, "restored", null, s.gift, who, { on: client });   // SIGNALS-1
   for (const row of s.ledger || []) await db.run("INSERT INTO fin_transactions SELECT * FROM jsonb_populate_record(NULL::fin_transactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
@@ -133,6 +135,7 @@ async function putBack(db, orgId, s, who, client) {
     if (!IDENT.test(c.table)) continue;
     for (const row of c.rows) await db.run(`INSERT INTO ${c.table} SELECT * FROM jsonb_populate_record(NULL::${c.table}, ?::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(row)]);
   }
+  await FUNDS.throughMerges(db.query, db.run, orgId, [{ gift: giftId, book: null }]);   // FIX-170: its fund was merged while it was away
   for (const r of s.repoint || []) {
     if (!IDENT.test(r.table) || !IDENT.test(r.col)) continue;
     await db.run(`UPDATE ${r.table} SET ${r.col} = ? WHERE org_id = ? AND id = ANY(?::text[]) AND ${r.col} IS NULL`, [giftId, orgId, r.ids]);

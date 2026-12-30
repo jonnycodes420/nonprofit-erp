@@ -14,6 +14,7 @@ const GPE = require("./givingPageEdit");  // GIVE-EDIT-1: a page's own fields, d
 const PD = require("./pageDraft");   // FIX-165: a change made in Settings is in the waiting draft too
 const PV = require("./pageVersion");   // FIX-165: which version of a page a save started from, and the refusal
 const { withAmbientTransaction } = require("../../db");
+const KEPT = require("../core/keptFund");   // FIX-170: a page, and what a page saves, on the fund a merged one is now
 const SPH = require("../shared/startPhotos");   // FIX-68: the photos a new page starts with
 const PL = require("./pageLive");   // SAFE-2 item 1: born a Draft; Publish refuses while Stripe can't take a gift
 const PROG = require("../../shared/numbers/pageProgress");   // FIX-70 item 6: a page's goal, raised and givers, once
@@ -31,6 +32,7 @@ const {
   recordAssetPointerHistory, requireAdmin, requireAuth, run, slugifyGivingPage, stripeChargesEnabled,
   toDollars, uuid, validateWidget, validateWidgets, widgetMod, widgetPathsOrNull, withSmartAmounts, wrap,
 } = ctx;
+const onKept = async (orgId, sent) => KEPT.remap(await KEPT.awayMap(query, orgId), sent).doc;   // FIX-170: saved from a screen opened before a merge
 async function uniqueGivingPageSlug(orgId, base, excludeId) {
   let slug = base, n = 1;
   while (true) {
@@ -134,7 +136,8 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
   // FIX-7 Part 4 — `p2pEnabled` on the way IN. Creating a campaign with
   // "let supporters fundraise for this" ticked comes through HERE, the one
   // page-creation path, rather than through a second one written beside it.
-  const { goalAmount, story, imageUrl, fundId, slug, campaignId, p2pEnabled } = req.body;
+  const { goalAmount, story, imageUrl, slug, campaignId, p2pEnabled } = req.body;
+  const fundId = await onKept(req.user.orgId, req.body.fundId);
   let { title } = req.body;
   // GIVE-EDIT-1: "New giving page" starts from a template, in its own words,
   // and opens in the editor. A title she typed wins over the template's.
@@ -234,7 +237,8 @@ app.get("/giving-page-templates", requireAuth, requireAdmin, wrap(async (req, re
 app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const seen = await givingPageOr404(req.params.id, req.user.orgId);
   if (!seen) return res.status(404).json({ error: "Not found" });
-  const { title, goalAmount, story, imageUrl, fundId, slug, status, campaignId } = req.body;
+  const { title, goalAmount, story, imageUrl, slug, status, campaignId } = req.body;
+  const fundId = await onKept(req.user.orgId, req.body.fundId);
   const validationErr = validateGivingPageFields(title, story, imageUrl, goalAmount);
   if (validationErr) return res.status(400).json({ error: validationErr });
   if (fundId) {
@@ -349,7 +353,7 @@ const withStockPhotos = (w, orgId, pageId) => require("../../routes/stockPhotos"
 
 const givingPageOr404 = async (id, orgId) => {
   const [p] = await query(`SELECT * FROM giving_pages WHERE id = ? AND org_id = ?`, [id, orgId]);
-  return p || null;
+  return KEPT.rowOnKept(query, orgId, p || null);
 };
 
 // POST /forms/:id/event — the public counter. A view and a start are the only two
@@ -642,7 +646,7 @@ app.put("/giving-pages/:id/ab-test", requireAuth, requireAdmin, checkWriteAccess
 // is the truth and costs them nothing.
 app.get("/forms/:id/public", wrap(async (req, res) => {
   const F = await formConfigMod();
-  const [page] = await query(
+  let [page] = await query(
     `SELECT gp.*, o.id AS org_id, o.name AS org_name, o.org_slug, o.cover_fees_enabled, o.cover_fees_start_checked, o.receipts_enabled,
             o.form_upsell_threshold_cents, o.form_upsell_monthly_cents,
             o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
@@ -654,6 +658,7 @@ app.get("/forms/:id/public", wrap(async (req, res) => {
       WHERE gp.id = ?`, [req.params.id]);
   // An id that never existed is a 404 — there is nothing honest to render for it.
   if (!page) return res.status(404).json({ error: "form_not_found" });
+  page = await KEPT.rowOnKept(query, page.org_id, page);
   const orgName = await donorFacingOrgName(page.org_id, page.org_name || "").catch(() => page.org_name || "");
   if (page.status !== "active") {
     return res.json({
@@ -785,8 +790,9 @@ app.put("/giving-pages/:id/form", requireAuth, requireAdmin, checkWriteAccess, w
   const v = await withAmbientTransaction(async () => {
     const was = await PD.lockedPage(query, pg.id, req.user.orgId);
     if (!was) return null;
-    const had = F.normalizeFormConfig(was.form_config, { orgFundIds }), change = req.body && req.body.change;
-    const checked = F.validateFormConfig(change && typeof change === "object" && !Array.isArray(change) ? { ...had, ...change } : req.body && req.body.config, { orgFundIds });
+    const sent = await onKept(req.user.orgId, { change: req.body && req.body.change, config: req.body && req.body.config });
+    const had = F.normalizeFormConfig(was.form_config, { orgFundIds }), change = sent.change;
+    const checked = F.validateFormConfig(change && typeof change === "object" && !Array.isArray(change) ? { ...had, ...change } : sent.config, { orgFundIds });
     if (!checked.ok) return checked;
     await run("UPDATE giving_pages SET form_config=?, updated_at=NOW() WHERE id=? AND org_id=?", [JSON.stringify(checked.config), pg.id, req.user.orgId]);
     await PD.carryFormChange(run, was, had, checked.config);
@@ -876,7 +882,7 @@ app.get("/giving-pages/:id/page", requireAuth, requireAdmin, wrap(async (req, re
 // ── GIVE-EDIT-1 · THE PAGE'S OWN FIELDS, DRAFTED ─────────────────────────
 async function orgIdsFor(orgId) {
   const [funds, camps] = await Promise.all([
-    query("SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY name", [orgId]),
+    query("SELECT id, name, retired_at FROM fin_funds WHERE org_id=? ORDER BY name", [orgId]),
     query("SELECT id, name FROM campaigns WHERE org_id=? ORDER BY name", [orgId]),
   ]);
   const D = await import("../../shared/givingPageDesign.js");   // GIVE-3: the page's design rules
@@ -942,7 +948,7 @@ app.put("/giving-pages/:id/page/settings", requireAuth, requireAdmin, checkWrite
   if (surfaceOf(pg) !== "give" && !volunteerCover) return res.status(400).json({ error: "not_a_giving_page" });
   const F = await formConfigMod();
   const ids = await orgIdsFor(req.user.orgId);
-  const sent = (req.body && req.body.settings) || {};
+  const sent = await onKept(req.user.orgId, (req.body && req.body.settings) || {});
   const patch = volunteerCover
     ? Object.fromEntries(["imageUrl", "imageData", "imageMeta", "design"].filter(k => sent[k] !== undefined).map(k => [k, sent[k]]))
     : { ...sent };
@@ -1040,7 +1046,7 @@ app.post("/giving-pages/:id/page/history/:vid/restore", requireAuth, requireAdmi
   if (!pg) return res.status(404).json({ error: "not_found" });
   const [ver] = await query("SELECT * FROM giving_page_versions WHERE id=? AND org_id=? AND page_id=?", [req.params.vid, req.user.orgId, pg.id]);
   if (!ver) return res.status(404).json({ error: "not_found" });
-  const snap = typeof ver.snapshot === "string" ? JSON.parse(ver.snapshot) : ver.snapshot;
+  const snap = await onKept(req.user.orgId, typeof ver.snapshot === "string" ? JSON.parse(ver.snapshot) : ver.snapshot);
   const st = snap.settings || {};
   const widgets = Array.isArray(snap.widgets) ? snap.widgets : null;
   req.audit.entity("giving page", pg.id, pg.title);   // the page, not the version's own id
@@ -1173,6 +1179,7 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
   // FIX-165: what goes live is the draft as it is now, read and written with the row locked, so a fund saved in Settings
   // while this was asking Stripe is published with it, not undone by it.
   const v = await withAmbientTransaction(async () => {
+    const PLACES = require("../core/fundPlaces"), merged = await PLACES.draftsOf(query, req.user.orgId, "giving_pages", pg.id);   // FIX-170: held before the page
     const now = await PD.lockedPage(query, pg.id, req.user.orgId);
     if (!now) return null;
     const ids = await orgIdsFor(req.user.orgId), newer = await newerThan(from, now, ids);
@@ -1180,8 +1187,8 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
     await ensureBaselineVersion(req.user.orgId, now, GPE.snapshotOf(now));
     if (goesLive) await run(`UPDATE giving_pages SET status = 'active', updated_at = NOW() WHERE id = ? AND org_id = ? AND status = 'draft'`, [pg.id, req.user.orgId]);
     if (Array.isArray(now.draft) && now.draft.length > 0) {
-      await run(`UPDATE giving_pages SET published = draft, published_at = NOW(), updated_at = NOW()
-                 WHERE id = ? AND org_id = ?`, [pg.id, req.user.orgId]);
+      await run(`UPDATE giving_pages SET published = ?::jsonb, published_at = NOW(), updated_at = NOW()
+                 WHERE id = ? AND org_id = ?`, [JSON.stringify(now.draft), pg.id, req.user.orgId]);
       await recordAssetPointerHistory(req.user.orgId, "giving_page.published", pg.id,
         widgetPathsOrNull(now.published), widgetPathsOrNull(now.draft), req.user);
     }
@@ -1190,6 +1197,7 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
       const F = await formConfigMod();
       const live = GPE.settingsOf(now, F, ids.orgFundIds);
       const next = GPE.currentSettings(now, F, ids.orgFundIds);
+      if (next.fundId && !ids.orgFundIds.includes(String(next.fundId))) next.fundId = null;   // FIX-170: deleted since. Left off, as Restore does, or nothing she has waiting could be published
       // The form is written only when it changed, so a page that never had its
       // form set up keeps the form it always had after a headline edit.
       const formChanged = !GPE.sameJson(live.form, next.form) || waiting.formSet === true;   // GIFTS-3: a form she set is written
@@ -1201,6 +1209,7 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
          formChanged, JSON.stringify(next.form), JSON.stringify(ids.L.withLook(ids.D.normalizeDesign(next.design), next.design)), pg.id, req.user.orgId]);
       if (live.imageUrl !== next.imageUrl) await recordAssetPointerHistory(req.user.orgId, "giving_page.image", pg.id, live.imageUrl || null, next.imageUrl || null, req.user);
     }
+    await PLACES.wentLive(run, merged, { settings: waiting, blocks: Array.isArray(now.draft) && now.draft.length ? now.draft : null });
     const [after] = await query("SELECT * FROM giving_pages WHERE id = ? AND org_id = ?", [pg.id, req.user.orgId]);
     return addPageVersion(req.user.orgId, pg.id, GPE.snapshotOf(after), actor(req));
   });
@@ -1214,12 +1223,14 @@ app.post("/giving-pages/:id/page/revert", requireAuth, requireAdmin, checkWriteA
   const pg = await givingPageOr404(req.params.id, req.user.orgId);
   if (!pg) return res.status(404).json({ error: "not_found" });
   const out = await withAmbientTransaction(async () => {   // FIX-165: with the row locked, and never a newer draft she hasn't seen
+    const PLACES = require("../core/fundPlaces"), merged = await PLACES.draftsOf(query, req.user.orgId, "giving_pages", pg.id);   // FIX-170
     const now = await PD.lockedPage(query, pg.id, req.user.orgId);
     if (!now) return null;
     const newer = await newerThan(fromOf(req), now, await orgIdsFor(req.user.orgId));
     if (newer) return { newer };
     await run(`UPDATE giving_pages SET draft = published, draft_settings = NULL, draft_updated_at = NOW(), updated_at = NOW()
                WHERE id = ? AND org_id = ?`, [pg.id, req.user.orgId]);
+    await PLACES.thrownAway(run, merged);
     await recordAssetPointerHistory(req.user.orgId, "giving_page.draft", pg.id,
       widgetPathsOrNull(now.draft), widgetPathsOrNull(now.published), req.user);
     return {};

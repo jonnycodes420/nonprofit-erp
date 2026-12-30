@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const TL = require("../donors/timelineLine");
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
+const KEPT = require("../core/keptFund");   // FIX-170
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
 // RACE-1 — one journey writer per person at a time, and a TEST_MODE hold.
@@ -133,6 +134,8 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
   // fund or a campaign; "joins a group" names its group. A journey whose
   // narrowing this event does not meet is simply not a candidate.
   const amountCents = Number(opts.amountCents);
+  // FIX-170: a gift told of just before a merge, or a journey put back after one, may name the fund that was merged away
+  const away = rows.some(t => (t.trigger_filters || {}).fundId) ? await KEPT.awayMap(query, orgId) : new Map(), kept = f => String(away.get(f) || f || "");
   const filtered = rows.filter(t => {
     if (opts.forceJourneyId) return true;      // named by a person, not matched by a rule
     const tf = t.trigger_filters || {};
@@ -140,7 +143,7 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
     if (triggerKey === "gift_over" && !(Number.isFinite(need) && need > 0)) return false;
     if (J.isGiftTrigger(triggerKey) && Number.isFinite(need) && need > 0
         && !(Number.isFinite(amountCents) && amountCents >= need)) return false;
-    if (tf.fundId && String(tf.fundId) !== String(opts.fundId || "")) return false;
+    if (tf.fundId && kept(tf.fundId) !== kept(opts.fundId)) return false;
     if (tf.campaignId && String(tf.campaignId) !== String(opts.campaignId || "")) return false;
     if (triggerKey === "joined_group" && String(tf.groupId || "") !== String(opts.groupId || "")) return false;
     // JOURNEYS-3 — an hours journey that watches one milestone fires on that one.

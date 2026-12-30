@@ -686,7 +686,7 @@ app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async
   if (!sub) return;
   if (sub.status === "canceled") return res.status(409).json({ error: "canceled" });
   const orgId = req.user.orgId;
-  let fundId = req.body?.fundId || null;
+  let fundId = await require("../core/keptFund").keptFund(query, orgId, req.body?.fundId || null);   // FIX-170
   let fundName = null, fundPublic = null;
   if (fundId) {
     const f = await query("SELECT id, name, public_name FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
@@ -746,9 +746,10 @@ app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req,
     if (!["month", "year"].includes(proposedInterval)) return res.status(400).json({ error: "bad_interval" });
   }
   if (kind === "create" && req.body?.fundId) {
-    const f = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [req.body.fundId, orgId]);
+    const asked = await require("../core/keptFund").keptFund(query, orgId, req.body.fundId);   // FIX-170
+    const f = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [asked, orgId]);
     if (!f.length) return res.status(404).json({ error: "fund_not_found" });
-    proposedFundId = req.body.fundId;
+    proposedFundId = asked;
   }
 
   // FIX-159: a new gift, or one that takes more in a year, is an ask. Refused before anything is saved.

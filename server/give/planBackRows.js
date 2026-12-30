@@ -29,7 +29,7 @@ async function make(org, { donorId, subscriptionId, sub, md, inv, interval, cust
         campaign_id, giving_page_id, fund_id, membership_level_id, cover_fee_amount, created_at)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(to_timestamp(?), NOW())) ON CONFLICT (stripe_subscription_id) DO NOTHING RETURNING *`,
     [newId("rsub"), orgId, donorId, subscriptionId, customerId, paid == null ? null : paid / 100, interval || (md.frequency === "annual" ? "year" : "month"), status,
-      await mine("campaigns", md.campaign_id), await mine("giving_pages", md.giving_page_id), await mine("fin_funds", md.fund_id), await mine("membership_levels", md.membership_level_id),
+      await mine("campaigns", md.campaign_id), await mine("giving_pages", md.giving_page_id), await mine("fin_funds", await require("../core/keptFund").keptFund(query, orgId, md.fund_id)), await mine("membership_levels", md.membership_level_id),
       await covered(org, md, paid), sub.start_date || sub.created || null]);
   const plan = row || await bySubscription(orgId, subscriptionId);
   return { made: !!row, plan: plan && { ...plan, dollars: plan.amount == null ? null : storedCentsOr0(plan.amount) / 100 } };

@@ -252,7 +252,7 @@ app.post("/grants/:id/funder-link", requireAuth, requireCrm, checkWriteAccess, w
 
 async function checkGrantFund(orgId, fundId) {
   if (!fundId) return { ok: true, fundId: null };
-  const [f] = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
+  const [f] = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [await require("../core/keptFund").keptFund(query, orgId, fundId), orgId]);   // FIX-170
   return f ? { ok: true, fundId: f.id } : { ok: false };
 }
 async function checkGrantOfficer(orgId, officerId) {

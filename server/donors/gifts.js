@@ -24,6 +24,7 @@ const EG = require("../events/eventGifts");   // GIFTS-1: the event a gift was g
 const GFL = require("./giftFundLines");   // GIFTS-2: a gift split across funds
 const GE = require("./giftEdit");   // SAFE-2 item 2: "Gift edited", no audit row for a save that changed nothing, the tribute's removal
 const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
+const KEPT = require("../core/keptFund");   // FIX-170
 const { atTheGate } = require("../connections/giftGate");   // FIX-139
 
 const routers = {
@@ -89,7 +90,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // to the campaign it names or refused, never stored as loose text.
   const GS = require("./giftShape");
   const G = await GS.readGiftBody(req.body);
-  const fundId = G.fundId || null;
+  let fundId = G.fundId || null;
   const cc = await GS.chosenCampaign(query, req.user.orgId, G);
   if (cc.error) return res.status(cc.status).json({ error: cc.error, code: cc.code });
   const campaignId = cc.campaignId || null;
@@ -134,6 +135,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // BUILD-21 Part 3: the gift carries its own fund and stamps the ledger ONCE
   // with it — replacing the old client behavior that logged the gift AND made a
   // second manual /finance/transactions call (the double-stamp bug).
+  fundId = await KEPT.keptFund(query, req.user.orgId, fundId);   // FIX-170: a form opened before a merge
   if (fundId && !(await orgOwns("fin_funds", fundId, req.user.orgId))) {
     return res.status(404).json({ error: "Fund not found" });
   }
@@ -230,6 +232,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     if (ck.notFound) return res.status(404).json({ error: ck.error });
     if (ck.error) return res.status(400).json({ error: ck.error, code: "fund_lines" });
     fundLines = ck.lines;
+    if (ck.fundId) fundId = ck.fundId;   // FIX-170: its parts are one fund now
   }
 
   // §1.1 F-3 — client-generated idempotency key, enforced by uq_gifts_idem at
@@ -350,6 +353,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   if (attr && attr.error) return res.status(attr.status).json({ error: attr.error });
   // §1 tenant isolation: a foreign fund id must not be pinned onto this gift
   // (it would surface another org's fund name in fund-affinity/reports JOINs).
+  fund_id = await KEPT.keptFund(query, req.user.orgId, fund_id);   // FIX-170
   if (!(await orgOwns("fin_funds", fund_id, req.user.orgId))) return res.status(404).json({ error: "Fund not found" });
   const g = existing[0];
   // BUILD-32 — campaign attribution editable. A non-null campaignId is validated
@@ -409,7 +413,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     const ck = await GFL.checkLines(query, req.user.orgId, newAmt, linesIn);
     if (ck.notFound) return res.status(404).json({ error: ck.error });
     if (ck.error) return res.status(400).json({ error: ck.error, code: "fund_lines" });
-    linesOut = ck.lines;
+    linesOut = ck.lines || [];
+    if (ck.fundId) fund_id = ck.fundId;   // FIX-170: its parts are one fund now
   } else if (linesIn === null || (Array.isArray(linesIn) && !linesIn.length)) {
     linesOut = [];
   } else {
@@ -496,6 +501,9 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     return query("SELECT * FROM gifts WHERE id=?", [req.params.id]);
   });
   if (refused) return res.status(refused[0]).json(refused[1]);
+  // FIX-170: the fund it was just put on was merged at that same moment
+  const followed = rows[0] && await KEPT.settle(req.user.orgId, req.params.id, [rows[0].fund_id, ...(linesOut || []).map(l => l.fundId)]);
+  if (followed) rows[0] = followed;
   // LEDGER-1 · AN EDIT MOVES EVERY FIGURE. The thank-you waiting on this gift
   // was written about the old amount, fund and date: an unsent, unskipped
   // draft is written again from the gift as it now stands (a sent letter is

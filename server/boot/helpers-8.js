@@ -9,6 +9,7 @@
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
 const __share = __boot.share;
+const KEPT = require("../core/keptFund");   // FIX-170
 const REG_FX = require("../events/registrationEffects");   // UNDO-1 item 5: a registration converts an invite
 let CAMPAIGN_GIFT_MATCH, EV, EV_READY, GIVE_MONTHLY_DEFAULT, GIVE_ONETIME_DEFAULT, GMAIL_BASE, GRAPH_BASE, IMAGE_MAGIC, MAIL_KIND_HEADERS, MAX_UPLOAD_STR, MB, MB_READY, MEANINGFUL_CONTACT_TYPES, PORTAL_CARD_STYLES, PORTAL_DEFAULT_THEME, PORTAL_IMG_MIMES, PORTAL_TYPE_PAIRINGS, PUBLIC_BAR_GRANTS, PW, STORY_BLOCK_TYPES, SYS_AUTO, TL, UPLOAD_LONG_EDGE, addrOf, brandEmailHeaderHtml, campaignPageMod, consumerEmailHtml, crypto, displayNameCase, donorFacingOrgName, escHtmlWf, escapeHtml, fromWithDisplayName, imageSize, maybeStartJourneyFromServer, mbCents, newId, normalizeAccent, normalizeTint, openAdminTask, openCareThread, openThreadTx, orgTime, orgToday, orgTz, orgTzName, publicAppUrl, query, rbCentsEv, recordGift, run, safeFetch, sendDonorLifecycleEmail, stripe, syncMailbox, withAdvisoryLock, withTransaction;
 __boot.register(c => {
@@ -1024,13 +1025,14 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
   const out = await Promise.all(widgets.map(async (w) => {
     const r = { ...w };
     if (w.type === "funds" && w.fundIds?.length) {
+      const fundIds = KEPT.keptIds(await KEPT.awayMap(query, org.id), w.fundIds);   // FIX-170
       // BUILD-55 — cards render in the WIDGET's fundIds order (the org's manual
       // sort; the first fund leads), not whatever order the DB returns.
       const rows = await query(
         `SELECT id, ${require("../shared/publicFacts").DONOR_FUND_NAME()} AS name, restricted, description FROM fin_funds WHERE org_id = ? AND id = ANY(?)`,   // FIX-82 item 3
-        [org.id, w.fundIds]);
+        [org.id, fundIds]);
       const byId = new Map(rows.map(f => [f.id, f]));
-      r.funds = w.fundIds.map(id => byId.get(id)).filter(f => f && f.name)   // FIX-82: a fund with no public name isn't offered
+      r.funds = fundIds.map(id => byId.get(id)).filter(f => f && f.name)   // FIX-82: a fund with no public name isn't offered
         .map(f => ({ id: f.id, name: f.name, description: f.description || null }));
     }
     if (w.type === "campaign") {

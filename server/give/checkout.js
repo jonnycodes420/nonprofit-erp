@@ -8,6 +8,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
+const KEPT = require("../core/keptFund");   // FIX-170
 const AC = require("../events/auctionCore");   // PARITY-2 Part 4: the one definition of a winner
 const VP = require("../volunteers/volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
 const SR = require("./stripeRefusal");   // SAFE-3 item 1: Stripe refusing is a sentence, never a 500
@@ -310,9 +311,12 @@ const donateHandler = async (req, res) => {
   // donation: a ticket and a membership are already priced from their own level
   // above, and running this over them would be a second opinion about a price
   // the server itself just set.
+  // FIX-170: a donor whose page was open when its fund was merged asks for the fund it is now, before the form's own list is read
+  const away = await KEPT.awayMap(query, org.id);
+  fundId = away.get(fundId) || fundId;
   if (givingPageId && !eventLevelId && !membershipLevelId) {
     const F = await formConfigMod();
-    const [pageCfgRow] = await query("SELECT form_config, fund_id FROM giving_pages WHERE id=? AND org_id=?", [givingPageId, org.id]);
+    const pageCfgRow = await KEPT.rowOnKept(query, org.id, (await query("SELECT form_config, fund_id FROM giving_pages WHERE id=? AND org_id=?", [givingPageId, org.id]))[0], away);
     const cfg = pageCfgRow ? pageCfgRow.form_config : null;
     // DONOR-4 item 2: a page made before the form designation existed names its fund on the row
     // only. Its gifts keep going there: the page's fund is the form's fixed answer.

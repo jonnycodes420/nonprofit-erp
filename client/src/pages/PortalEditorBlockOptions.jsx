@@ -4,6 +4,7 @@
 // editor surface as PortalEditor.jsx, so tests/brand-allowlist.test.js scopes
 // it out for the same reason.
 import { useState } from "react";
+import { fundsToOffer } from "../lib/fundChoice";   // FIX-170: funds put away are not offered
 import { WIDGETS } from "../../../shared/pageWidgets";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../components/Uploader";
@@ -130,7 +131,7 @@ export default function WidgetOptions({ w, funds, camps, volData, onChange, onCl
       // list with ↑ ↓ reorder (the first leads the section); the rest are
       // one-tap adds below.
       const chosen = (w.fundIds || []).map(id => funds.find(f => f.id === id)).filter(Boolean);
-      const unchosen = funds.filter(f => !(w.fundIds || []).includes(f.id));
+      const unchosen = fundsToOffer(funds).filter(f => !(w.fundIds || []).includes(f.id));
       const moveFund = (i, dir) => {
         const next = (w.fundIds || []).slice();
         const j = i + dir;

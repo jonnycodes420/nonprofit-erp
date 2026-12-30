@@ -62,7 +62,7 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   the live page made anywhere else is written into the draft in the same transaction (`server/give/pageDraft.js`
   `carryLiveChange`, `carryFormChange`): what that save changed, and nothing else. A page's fund is kept twice, `fund_id` (what it shows) and
   the form's `fixed` designation (what its gifts follow), so a fund changed in Settings moves both, live and waiting;
-  a test of a page's fund follows a gift, not only `fund_id`. Every route that reads the draft and
+  a test of a page's fund follows a gift, not only `fund_id`. A merged fund in either, in a draft or in an older version is read as the one kept (FIX-170, `rowOnKept`). Every route that reads the draft and
   writes it back, or publishes it, locks the page's row first (`lockedPage`), and asks Stripe or stores a photo before
   the lock. A screen sends only what she changed (`client/src/lib/onlyChanged.js`), never its whole copy; one form
   choice goes as `PUT /giving-pages/:id/form` `{ change: { … } }`. A new door that sets a page's fund, goal, campaign,

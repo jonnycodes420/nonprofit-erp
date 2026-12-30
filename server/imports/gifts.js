@@ -279,7 +279,7 @@ async function depositContext(orgId) {
     // slip, so one indexed read of (id, name, email) is the right cost — and it
     // means the name rule lives in shared/depositSheet.js rather than in SQL.
     query("SELECT id, name, email FROM donors WHERE org_id=? AND deleted_at IS NULL", [orgId]),
-    query("SELECT id, name, restricted, aliases FROM fin_funds WHERE org_id=? ORDER BY restricted ASC, name ASC", [orgId]),
+    query("SELECT id, name, restricted, aliases FROM fin_funds WHERE org_id=? AND retired_at IS NULL ORDER BY restricted ASC, name ASC", [orgId]),
     query(`SELECT i.id, i.pledge_id, i.due_date, i.amount, p.donor_id
              FROM pledge_installments i
              JOIN pledges p ON p.id = i.pledge_id AND p.org_id = i.org_id

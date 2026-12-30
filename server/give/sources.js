@@ -450,9 +450,10 @@ app.get("/giving-sources", requireAuth, wrap(async (req, res) => {
     // FIX-34 Y · THE FUNDS THE "GIFTS GO TO" PICKER OFFERS, from the same
     // answer as the sources. The picker read `r.funds` off /finance/funds,
     // which answers with a bare array, so it offered no fund at all.
-    funds: (await query(`SELECT id, name, restricted FROM fin_funds WHERE org_id=? AND COALESCE(is_sample,false)=false AND retired_at IS NULL
+    funds: (await query(`SELECT id, name, restricted, retired_at FROM fin_funds f WHERE org_id=? AND COALESCE(is_sample,false)=false
+                            AND (retired_at IS NULL OR EXISTS (SELECT 1 FROM giving_sources s WHERE s.org_id = f.org_id AND s.default_fund_id = f.id))
                           ORDER BY restricted ASC, name ASC`, [req.user.orgId]))
-      .map(f => ({ id: f.id, name: f.name, restricted: f.restricted === true })),
+      .map(f => ({ id: f.id, name: f.name, restricted: f.restricted === true, retired_at: f.retired_at })),   // FIX-170: a source's own fund stays on its list
     obviousFundId: await soleGeneralFundId(req.user.orgId),
   });
 }));
@@ -650,7 +651,7 @@ app.post("/giving-sources", requireAuth, requireAdmin, checkWriteAccess, wrap(as
 
   // A fund is honoured only if it is this org's. A refused fund never
   // silently becomes a different fund (recordGift's rule, applied at the door).
-  let fundId = req.body?.defaultFundId || null;
+  let fundId = await require("../core/keptFund").keptFund(query, orgId, req.body?.defaultFundId || null);   // FIX-170
   if (fundId) {
     const [f] = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
     if (!f) return res.status(400).json({ error: "unknown_fund" });
@@ -734,7 +735,7 @@ app.patch("/giving-sources/:id", requireAuth, requireAdmin, checkWriteAccess, wr
   if (!s) return res.status(404).json({ error: "source not found" });
   let fundId = s.default_fund_id;
   if (req.body?.defaultFundId !== undefined) {
-    fundId = req.body.defaultFundId || null;
+    fundId = await require("../core/keptFund").keptFund(query, orgId, req.body.defaultFundId || null);   // FIX-170
     if (fundId) {
       const [f] = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
       if (!f) return res.status(400).json({ error: "unknown_fund" });
@@ -778,7 +779,7 @@ app.post("/giving-sources/:id/fund", requireAuth, requireAdmin, checkWriteAccess
   const orgId = req.user.orgId;
   const [s] = await query("SELECT id FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!s) return res.status(404).json({ error: "source not found" });
-  const giftId = String(req.body?.giftId || ""), fundId = String(req.body?.fundId || "");
+  const giftId = String(req.body?.giftId || ""), fundId = await require("../core/keptFund").keptFund(query, orgId, String(req.body?.fundId || ""));   // FIX-170
   const [f] = await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
   if (!f) return res.status(400).json({ error: "unknown_fund", sentence: "Choose one of your funds." });
   const changed = await query(

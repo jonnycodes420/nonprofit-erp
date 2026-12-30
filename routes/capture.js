@@ -260,7 +260,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
     if (!Number.isFinite(cents) || cents <= 0) { await release(); return res.status(400).json({ error: "amount", sentence: "Type the amount from the image before you confirm." }); }
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) ? b.date : orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
     let donorId = b.donorId ? String(b.donorId) : null;
-    const fundId = b.fundId ? String(b.fundId) : null;
+    const fundId = await require("../server/core/keptFund").keptFund(query, orgId, b.fundId ? String(b.fundId) : null);   // FIX-170
     // FIX-45: the two checks do not depend on each other, so they are one
     // round trip, not two.
     const [dRows, fRows] = await Promise.all([

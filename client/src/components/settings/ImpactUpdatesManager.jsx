@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { fundsToOffer } from "../../lib/fundChoice";   // FIX-170: funds put away are not offered
 import { apiFetch } from "../../api";
 import { T, SectionLabel } from "../shared";
 import { errorMessage } from "../../lib/domainError";
@@ -103,7 +104,7 @@ export function ImpactUpdatesManager({isAdmin,isReadOnly}){
           )}
           <div style={{...lbl,marginTop:12}}>Shows to donors who gave to</div>
           <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-            {funds.map(f=>(
+            {fundsToOffer(funds,(form.targets||[]).map(t=>t.id)).map(f=>(
               <button key={f.id} onClick={()=>toggleTarget("fund",f.id)}
                 style={{border:"1px solid "+((form.targets||[]).some(t=>t.id===f.id)?T.greenLine:T.bg3),background:(form.targets||[]).some(t=>t.id===f.id)?T.wash:T.bg,borderRadius:20,padding:"5px 12px",fontSize:12,cursor:"pointer"}}>{f.name}</button>
             ))}

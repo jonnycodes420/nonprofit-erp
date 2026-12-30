@@ -16,6 +16,13 @@ export const fundFromGift = g => (Array.isArray(g.fund_lines) && g.fund_lines.le
   ? { fund_id: g.fund_id || "", split: true, lines: g.fund_lines.map(l => ({ fundId: l.fundId, amount: String(Number(l.amount)) })) }
   : { fund_id: ((g.fund_lines || [])[0] || {}).fundId || g.fund_id || "", split: false, lines: [] });
 
+// FIX-170: the funds a list offers for new gifts. One that was put away (merged or retired) is left out, unless it is the
+// one already chosen on this record, so an open form never loses it. Filters and reports keep every fund: old gifts are there.
+export const fundsToOffer = (funds, ...chosen) => {
+  const keep = new Set(chosen.flat().filter(Boolean).map(String));
+  return (funds || []).filter(f => !f.retired_at || keep.has(String(f.id)));
+};
+
 // The words on the box's empty choice. `def` is the org's default fund, when it has one.
 export function emptyFundLabel(def, { editing = false } = {}) {
   if (editing) return NO_FUND_LABEL;

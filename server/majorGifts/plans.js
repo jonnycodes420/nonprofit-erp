@@ -144,7 +144,7 @@ function proposalRow(r, funds) {
 // written — never trusted off a payload (the recordGift rule, same reason).
 async function checkProposalFund(orgId, fundId) {
   if (!fundId) return { ok: true, fundId: null };
-  const rows = await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
+  const rows = await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [await require("../core/keptFund").keptFund(query, orgId, fundId), orgId]);   // FIX-170
   if (!rows.length) return { ok: false };
   return { ok: true, fundId: rows[0].id, fundName: rows[0].name };
 }
@@ -168,7 +168,7 @@ app.get("/donors/:id/proposals", requireAuth, wrap(async (req, res) => {
     stages: P.PROPOSAL_STAGES, probabilities: P.PROBABILITIES, declineReasons: P.DECLINE_REASONS,
     // The profile's own form needs the pickers too, or it can only ever offer
     // "no fund" and "the relationship owner" — found by the walk.
-    funds: [...funds.entries()].map(([id, name]) => ({ id, name })),
+    funds: [...funds.entries()].map(([id, name]) => ({ id, name, retired_at: funds.putAway.get(id) || null })),
     officers: (await query("SELECT id, name FROM users WHERE org_id=? ORDER BY name", [req.user.orgId]).catch(() => []))
       .map(o => ({ id: o.id, name: o.name })),
   });
@@ -469,7 +469,7 @@ app.get("/proposals", requireAuth, wrap(async (req, res) => {
                sentence: w.openCount === 0 ? "No open proposals yet."
                  : `${money.formatCentsPlain(w.askCents)} asked for across ${w.openCount} open ${w.openCount === 1 ? "proposal" : "proposals"}, the ask amounts, not what anybody expects to land.` },
     stages: P.PROPOSAL_STAGES, probabilities: P.PROBABILITIES, declineReasons: P.DECLINE_REASONS,
-    funds: [...funds.entries()].map(([id, name]) => ({ id, name })),
+    funds: [...funds.entries()].map(([id, name]) => ({ id, name, retired_at: funds.putAway.get(id) || null })),
     officers: officers.map(o => ({ id: o.id, name: o.name })),
   });
 }));
