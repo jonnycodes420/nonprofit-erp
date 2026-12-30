@@ -220,7 +220,9 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
     },
     async H() {
       const c = await start("h242", "Harriet Vale", GAVE, "Gift $500");
-      await api("POST", `/donors/${c.donor}/gifts`, tok, { amount: 500, date: day() });
+      // The meeting's own day, which is yesterday for the first ten minutes after midnight: a gift from a meeting is dated the day of the meeting.
+      const [{ on }] = await q("SELECT (starts_at AT TIME ZONE 'America/New_York')::date::text AS \"on\" FROM calendar_events WHERE id=$1", [c.ev]);
+      await api("POST", `/donors/${c.donor}/gifts`, tok, { amount: 500, date: on });
       await form(c.p).locator("button[type=submit]").click();
       await c.p.getByRole("button", { name: /^It's the same/ }).click({ timeout: 15000 });
       const line = await c.p.locator('[data-testid="dp-meeting-saved"] span').innerText({ timeout: 15000 }).catch(() => "(nothing)");
