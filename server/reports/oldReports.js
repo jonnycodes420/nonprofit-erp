@@ -77,25 +77,50 @@ function laterYear(first, second) {
   return Number(second) > first ? Number(second) : null;
 }
 const YR = "((?:19|20)\\d{2}|\\d{2})(?!\\d)";
-const FISCAL_CELL = new RegExp(`^(?:fye?|fiscal(?:\\s*(?:year|yr))?)[\\s.:'\u2019-]*${YR}(?:\\s*[-\u2013\u2014/]\\s*(?:fy\\s*)?'?${YR})?$`, "i");
+const TO = "\\s*(?:[-\u2013\u2014/_]|\\b(?:to|thru|through)\\b)\\s*(?:fy\\s*)?'?";
+const FISCAL_WORD = "(?:fye?|fiscal(?:[\\s_-]*(?:year|yr))?)";
+const MONTHS = "(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*";
+// A date names the year written in it, and its month and day are never a year: "06-30-2024", "6.30.24", "2024-06-30" and
+// "June 30, 2024" all read as 2024.
+const dateYears = t => String(t ?? "")
+  .replace(/(?<!\d)((?:19|20)\d{2})[-./_](?:0?[1-9]|1[0-2])[-./_](?:0?[1-9]|[12]\d|3[01])(?!\d)/g, "$1")
+  .replace(/(?<!\d)(?:0?[1-9]|1[0-2])([-./_ ])(?:0?[1-9]|[12]\d|3[01])\1((?:19|20)\d{2})(?!\d)/g, "$2")
+  .replace(/(?<!\d)(?:0?[1-9]|1[0-2])([-./_])(?:0?[1-9]|[12]\d|3[01])\1(\d{2})(?!\d)/g, (m, sep, y) => String(fullYear(y)))
+  .replace(new RegExp(`(?<![a-z])${MONTHS}[\\s._-]*(?:\\d{1,2}(?!\\d)[\\s,._-]+)?(?=(?:19|20)\\d{2}(?!\\d))`, "gi"), "");
+const FISCAL_REST = new RegExp(`^${YR}(?:${TO}${YR})?$`, "i");
 const PLAIN_CELL = /^((?:19|20)\d{2})(?:\s*[-\u2013\u2014/]\s*((?:19|20)\d{2}|\d{2}))?$/;
 const saysFiscal = s => /(?:^|[^a-z])(?:fye?(?![a-z])|fiscal(?![\s_-]*(?:sponsor|agent)))/i.test(String(s ?? ""));
 // One whole cell or heading → { year, fiscal }, or null when it is not a year.
 // `under` says the column it stands in is fiscal.
 function readYear(v, under = false) {
   const t = String(v ?? "").trim();
-  const f = t.match(FISCAL_CELL);
-  if (f) { const y = laterYear(fullYear(f[1]), f[2]); return y ? { year: y, fiscal: true } : null; }
+  if (saysFiscal(t)) {   // the words for "fiscal year ended" taken off, a year or a pair of them is all that is left
+    const f = dateYears(t).replace(new RegExp(`(?<![a-z])${FISCAL_WORD}(?![a-z])|\\bend(?:ing|ed)?\\b`, "gi"), " ").replace(/^[\s.:'\u2019()-]+|[\s.:()-]+$/g, "").match(FISCAL_REST);
+    const y = f && laterYear(fullYear(f[1]), f[2]);
+    return y ? { year: y, fiscal: true } : null;
+  }
   const p = t.match(PLAIN_CELL);
   if (!p || (p[2] && !under)) return null;
   const y = laterYear(Number(p[1]), p[2]);
   return y ? { year: y, fiscal: !!under } : null;
 }
 const yearSpan = (y, fiscal, startMonth) => (fiscal ? FY.fiscalSpan(y, startMonth || 1) : { from: `${y}-01-01`, to: `${y}-12-31` });
-// The years a file's name or text calls fiscal, wherever they stand in it.
+// The years a file's name or text calls fiscal, wherever they stand in it: the one after the word ("FY2024", "fiscal year
+// 2023-24"), or, when none is, the one before it ("2023-2024 fiscal year"). A pair of years is the later one.
 function fiscalYearsIn(text) {
-  const re = new RegExp(`(?:(?<![A-Za-z])[Ff][Yy][Ee]?|(?<=[a-z])FY|(?<![A-Za-z])[Ff][Ii][Ss][Cc][Aa][Ll](?:[\\s_-]*(?:[Yy]ear|YEAR|[Yy]r))?)[\\s_.:'\u2019-]*${YR}(?:\\s*[-\u2013\u2014/_]\\s*(?:[Ff][Yy]\\s*)?'?${YR})?`, "g");
-  return [...String(text ?? "").matchAll(re)].map(m => { const y = fullYear(m[1]); return laterYear(y, m[2]) || y; });
+  const t = dateYears(text), word = "(?:(?<![A-Za-z])[Ff][Yy][Ee]?|(?<=[a-z])FY|(?<![A-Za-z])[Ff][Ii][Ss][Cc][Aa][Ll](?:[\\s_-]*(?:[Yy]ear|YEAR|[Yy]r))?)";
+  const to = TO.replace("fy", "[Ff][Yy]"), late = (a, b) => { const y = fullYear(a); return laterYear(y, b) || y; };
+  const after = [...t.matchAll(new RegExp(`${word}[\\s_.:'\u2019-]*${YR}(?:(${to}|\\s+)${YR})?`, "g"))]
+    // "FY 23 24" is a pair; "FY2024 12 donors" is not.
+    .map(m => late(m[1], m[2] && !m[2].trim() && (m[1].length !== m[3].length || laterYear(fullYear(m[1]), m[3]) !== fullYear(m[1]) + 1) ? null : m[3]));
+  if (after.length) return after;
+  return [...t.matchAll(new RegExp(`(?<!\\d)((?:19|20)\\d{2})(?:${to}${YR})?[\\s_.-]*${word}(?![A-Za-z])`, "g"))].map(m => late(m[1], m[2]));
+}
+// A file's name says fiscal somewhere, not beside its year ("Fiscal Year Report 2023-2024"): the later of a pair, else the first year.
+function yearsNamed(name) {
+  const t = dateYears(name), pair = t.match(new RegExp(`(?<!\\d)((?:19|20)\\d{2})${TO}${YR}`, "i"));
+  const later = pair && laterYear(Number(pair[1]), pair[2]);
+  return later || Number((t.match(/(?<!\d)((?:19|20)\d{2})(?!\d)/) || [])[1]) || null;
 }
 // The years run across the top: a heading is a year, and none is the amount.
 const isWide = headers => (headers || []).some(h => readYear(h)) && !headers.some(h => /^(amount|total|gift total|revenue)$/i.test(String(h).trim()));
@@ -208,7 +233,9 @@ function guessPeriod({ fileName = "", headers = [], rows = [], text = "", fiscal
   const namedFiscal = fiscalYearsIn(fileName);
   if (namedFiscal.length) return year(Math.max(...namedFiscal), true, "in the file name");
   const named = String(fileName).match(/(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/);
-  if (named) return year(Number(named[1]), saysFiscal(fileName), "in the file name");
+  const inWords = saysFiscal(fileName) ? yearsNamed(fileName) : null;
+  if (inWords) return year(inWords, true, "in the file name");
+  if (named) return year(Number(named[1]), false, "in the file name");
   const hay = `${fileName} ${String(text).slice(0, 3000)}`;
   const years = [...hay.matchAll(/(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/g)].map(m => Number(m[1])).filter(y => y >= 1990 && y <= 2100);
   const dateCol = headers.findIndex(h => /date/i.test(h));
@@ -347,16 +374,19 @@ function totalsFromWide({ headers = [], rows = [] }, mapping, fiscalStart = 1) {
   return { ok: true, rows: out, cents: out.reduce((s, x) => s + x.cents, 0), fiscal, setAside, fileTotal: null, footsToFile: null };
 }
 
-// FIX-243: a report kept before a fiscal year was read as one. Which fiscal
-// years does its file name, and is it saved as January to December for any of
-// them? `saved` is every span kept with it. → [2023, 2024], or [].
-function fiscalSavedAsCalendar({ fileName, headers = [], rows = [], mapping }, saved, startMonth) {
-  if (!(startMonth > 1) || !(saved || []).length) return [];
-  const t = headers.length && mapping && Object.keys(mapping).length ? totalsFromTable({ headers, rows }, mapping, { from: "1900-01-01", to: "2999-12-31" }, startMonth) : null;
-  const says = new Set(t && t.ok && t.fiscal ? t.rows.map(r => r.year).filter(Boolean) : []);
-  const file = guessPeriod({ fileName, fiscalStart: startMonth });
-  if (file && file.label.startsWith("FY")) says.add(Number(file.label.slice(2)));
-  return [...says].filter(y => saved.some(s => s.from === `${y}-01-01` && s.to === `${y}-12-31`)).sort();
+// FIX-243: a report kept before a fiscal year was read as one. Which fiscal years would bringing the same file in again, as
+// Steward reads it by itself, save on other days than the January to December it is on now? → [2023, 2024], or [].
+// `totals` are the days its pulled-in totals are on; with none pulled in, `period` is the days the file is kept under.
+function fiscalSavedAsCalendar({ fileName, headers = [], rows = [], mapping, totals, period }, startMonth) {
+  if (!(startMonth > 1)) return [];
+  const file = guessPeriod({ fileName, fiscalStart: startMonth }), named = file && file.label.startsWith("FY") ? Number(file.label.slice(2)) : null;
+  const saved = (totals || []).length ? totals : [period || {}];
+  let says = named ? [named] : [];
+  if ((totals || []).length) {
+    const t = totalsFromTable({ headers, rows }, mapping || {}, file || period, startMonth);
+    says = t.ok ? t.rows.map(r => (r.year ? (r.fiscal ? r.year : null) : named && r.from === file.from && r.to === file.to ? named : null)) : [];
+  }
+  return [...new Set(says)].filter(y => y && saved.some(s => s.from === `${y}-01-01` && s.to === `${y}-12-31`)).sort();
 }
 
 // What a person would map, guessed from the headers.

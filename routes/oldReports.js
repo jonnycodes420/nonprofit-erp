@@ -167,7 +167,8 @@ app.post("/old-reports/batches/:id/files", requireAuth, checkWriteAccess, wrap(a
     [sheetId, orgId, title, periodLabel, file.fileName, file.contentType, file.buffer.length, asset.id, b.sheetName ? String(b.sheetName).slice(0, 120) : null,
      JSON.stringify(r.table ? r.table.headers : []), JSON.stringify(r.table ? r.table.rows : []),
      batch.id, kind, system, from, to, b.why ? String(b.why).slice(0, 600) : null, !!r.scanned, r.pages, who.id, who.name,
-     b.mapping && typeof b.mapping === "object" ? JSON.stringify(b.mapping) : null]);
+     // FIX-243: `daysRead`: kept since a fiscal year is read as one, so these days are Steward's reading or her own.
+     JSON.stringify({ ...(b.mapping && typeof b.mapping === "object" ? b.mapping : O.guessMapping(r.table ? r.table.headers : [])), daysRead: "own" })]);
 
   if (totals) {
     // A board report's total-raised row, a giving summary and a by-fund table
@@ -233,12 +234,12 @@ app.get("/old-reports", requireAuth, wrap(async (req, res) => {
       `SELECT s.id, s.file_name, s.headers, s.rows, s.mapping, s.period_from, s.period_to,
               (SELECT json_agg(DISTINCT jsonb_build_object('from', h.period_from, 'to', h.period_to)) FROM historical_totals h WHERE h.org_id = s.org_id AND h.sheet_id = s.id) AS spans
          FROM stored_sheets s
-        WHERE s.org_id = ? AND s.kind = 'old_report' AND s.removed_at IS NULL
+        WHERE s.org_id = ? AND s.kind = 'old_report' AND s.removed_at IS NULL AND s.mapping->>'daysRead' IS NULL
           AND (RIGHT(COALESCE(s.period_from, ''), 5) = '01-01' OR EXISTS (SELECT 1 FROM historical_totals h WHERE h.org_id = s.org_id AND h.sheet_id = s.id AND RIGHT(h.period_from, 5) = '01-01'))
           AND (s.file_name ~* 'fy|fiscal' OR s.headers::text ~* 'fy|fiscal' OR s.rows::text ~* '"\\s*(fy|fiscal)')`, [req.user.orgId]);
     for (const s of kept) {
-      const saved = [...(s.spans || []), ...(s.period_from && s.period_to ? [{ from: s.period_from, to: s.period_to }] : [])];
-      const ys = O.fiscalSavedAsCalendar({ fileName: s.file_name, headers: s.headers || [], rows: s.rows || [], mapping: s.mapping }, saved, start).map(y => `FY${y}`);
+      const ys = O.fiscalSavedAsCalendar({ fileName: s.file_name, headers: s.headers || [], rows: s.rows || [], mapping: s.mapping,
+        totals: s.spans, period: s.period_from && s.period_to ? { from: s.period_from, to: s.period_to } : null }, start).map(y => `FY${y}`);
       if (ys.length) wrongYear[s.id] = `This says ${ys.length > 1 ? `${ys.slice(0, -1).join(", ")} and ${ys[ys.length - 1]}` : ys[0]} and was saved as January to December. Take it out and bring it in again to put it in your fiscal year.`;
     }
   }

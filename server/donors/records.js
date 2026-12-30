@@ -588,10 +588,11 @@ const RESTORE_WITH = {
         [JSON.stringify(x.recipients)]);
     }
   },
-  saved_dashboards: async (client, x, recordId, orgId) => {
+  // FIX-243: back on its schedule only when nobody has saved another pack there since the delete (turning it off isn't a pick).
+  saved_dashboards: async (client, x, recordId, orgId, trashId) => {
     if (x && Array.isArray(x.schedule_ids) && x.schedule_ids.length) {
-      await runTx(client, "UPDATE board_pack_schedules SET dashboard_id = ? WHERE id = ANY(?) AND org_id = ? AND dashboard_id IS NULL",
-        [recordId, x.schedule_ids, orgId]);
+      await runTx(client, "UPDATE board_pack_schedules SET dashboard_id = ? WHERE id = ANY(?) AND org_id = ? AND dashboard_id IS NULL AND COALESCE(updated_at, created_at) <= (SELECT created_at FROM deleted_records WHERE id = ?)",
+        [recordId, x.schedule_ids, orgId, trashId]);
     }
   },
   // A member who joined another household since is left where they are.
@@ -658,7 +659,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
       const tbl = sql.id(t.table_name, RESTORABLE);   // REDTEAM-2: a name from the RESTORABLE list, or it throws
       await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(t.row_data)}::jsonb)`);
       const data = typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data;
-      if (RESTORE_WITH[t.table_name]) await RESTORE_WITH[t.table_name](client, data && data.__with, t.record_id, req.user.orgId);
+      if (RESTORE_WITH[t.table_name]) await RESTORE_WITH[t.table_name](client, data && data.__with, t.record_id, req.user.orgId, t.id);
       said = await require("../core/ownRules").ask(t.table_name, "back", runTx, client, t.record_id, req.user.orgId);
       // FIX-45: any picture the row names comes back out of the retention window with it.
       const assetIds = [...new Set(JSON.stringify(data || {}).match(/pa_[a-f0-9]{24}/g) || [])];

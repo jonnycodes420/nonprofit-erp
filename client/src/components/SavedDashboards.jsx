@@ -376,16 +376,18 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
   const [err, setErr] = useState("");
   const [testOff, setTestOff] = useState(false);   // the test did not go because email is off: the refusal carries the link
 
+  const savedDash = useRef("");
   const loadDashboards = () => apiFetch("/saved-dashboards").then(r => setDashboards(r.dashboards || [])).catch(() => {});
   useEffect(() => { loadDashboards(); }, []);
   // `fields`: put the saved day, frequency and switch in the boxes. A re-read after a change elsewhere never does: she may be typing in them.
   const loadSchedule = (fields = true) => apiFetch("/board-pack/schedule").then(r => {
     setSch(r);
-    if (r.schedule && r.schedule.dashboardGone) setSchDash("gone");   // FIX-243: until she picks again
-    if (fields && r.schedule) {
-      setSchFreq(r.schedule.frequency); setDay(r.schedule.dayOfMonth);
-      setEnabled(!!r.schedule.enabled); setSchDash(r.schedule.dashboardGone ? "gone" : r.schedule.dashboardId || "");
-    }
+    if (!r.schedule) return;
+    // FIX-243: a pack she picked and hasn't saved stays in the box; one she hasn't touched follows the schedule.
+    const was = savedDash.current, now = r.schedule.dashboardGone ? "gone" : r.schedule.dashboardId || "";
+    savedDash.current = now;
+    setSchDash(cur => (fields || cur === was ? now : cur));
+    if (fields) { setSchFreq(r.schedule.frequency); setDay(r.schedule.dayOfMonth); setEnabled(!!r.schedule.enabled); }
   }).catch(() => {});
   useEffect(() => { loadSchedule(); }, []);
   useEffect(() => {

@@ -73,6 +73,10 @@ async function run({ clear }) {
   const covers = async (org, name) => { const p = (await api("POST", "/old-reports/read", org.dana, { fileName: name, file: url("Name,Email,Last Year Giving\nAda Lane,ada@fleet.invalid,500\n") })).body.period; return p && [p.label, p.days]; };
   for (const [name, want] of [["LYBUNT FY2024.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]], ["Giving summary fy24 final.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]],
     ["Giving FY2024-25.csv", ["FY2025", "Jul 1, 2024 to Jun 30, 2025"]], ["Board report, fiscal 2023.csv", ["FY2023", "Jul 1, 2022 to Jun 30, 2023"]],
+    ["Giving 2023-2024 fiscal year.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]], ["2023-24 fiscal giving.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]],
+    ["Fiscal Year Report 2023-2024.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]], ["FY 2023 to 2024.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]],
+    ["FYE 06-30-2024 giving.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]], ["FYE 6.30.24.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]],
+    ["Giving FY2024 exported 2025-01-03.csv", ["FY2024", "Jul 1, 2023 to Jun 30, 2024"]],
     ["lybunt-2024.csv", ["2024", "Jan 1, 2024 to Dec 31, 2024"]], ["notify24.csv", null]]) {
     const got = await covers(o, name);
     ok(`§fy "${name}" covers ${want ? want.join(", ") : "no year it can name"}`, eq(got, want), got);
@@ -99,9 +103,19 @@ async function run({ clear }) {
   const line = async (id, org = o) => ((await api("GET", "/old-reports", org.dana)).body.reports || []).find(r => r.id === id) || {};
   ok("§old a report saved in its own fiscal year has no line", !(await line(s.sheet)).savedAsCalendar, await line(s.sheet));
   await q(`UPDATE historical_totals SET period_from = LEFT(period_to, 4) || '-01-01', period_to = LEFT(period_to, 4) || '-12-31' WHERE sheet_id=$1`, [s.sheet]);   // as it was saved before
+  const asBefore = id => q(`UPDATE stored_sheets SET mapping = mapping - 'daysRead' WHERE id=$1`, [id]);
+  await asBefore(s.sheet);
   const before = await q(`SELECT id, period_from, period_to, amount FROM historical_totals WHERE sheet_id=$1 ORDER BY id`, [s.sheet]);
   ok("§old one saved as January to December says so", (await line(s.sheet)).savedAsCalendar === "This says FY2023 and FY2024 and was saved as January to December. Take it out and bring it in again to put it in your fiscal year.", (await line(s.sheet)).savedAsCalendar);
   ok("§old ...and looking moves nothing", eq(before, await q(`SELECT id, period_from, period_to, amount FROM historical_totals WHERE sheet_id=$1 ORDER BY id`, [s.sheet])));
+  // The line goes away: a file whose own lines are plain years, and days she typed herself, would be saved the same again.
+  const plainIn = await bringIn(o, "Giving FY2024.csv", "Year,Total Giving\n2023,1\n2024,2\n");
+  const typed = await bringIn(o, "Fund giving FY2024.csv", "Fund,Amount\nBoats,900\n", { kind: "by_fund", periodFrom: "2024-01-01", periodTo: "2024-12-31" });
+  ok("§old a file named FY2024 whose lines are plain years, or whose days she typed, isn't told to come in again",
+    eq(spans(plainIn.saved), ["2023-01-01..2023-12-31", "2024-01-01..2024-12-31"]) && !(await line(plainIn.sheet)).savedAsCalendar && eq(spans(typed.saved), ["2024-01-01..2024-12-31"]) && !(await line(typed.sheet)).savedAsCalendar, [await line(plainIn.sheet), await line(typed.sheet)]);
+  await asBefore(plainIn.sheet); await asBefore(typed.sheet);
+  ok("§old ...kept before this build, only the one that would change is", !(await line(plainIn.sheet)).savedAsCalendar && /^This says FY2024 and was saved/.test((await line(typed.sheet)).savedAsCalendar || ""), [await line(plainIn.sheet), await line(typed.sheet)]);
+  for (const b of [plainIn, typed]) await api("POST", `/old-reports/batches/${b.batch}/undo`, o.dana, {});
   ok("§old an organization on the calendar year has no line", !(await line(j.sheet, jan)).savedAsCalendar);
   const cal = async () => ((await api("GET", "/reports/giving-summary?year=2024&yearMode=calendar", o.dana)).body.importedThisPeriod || {}).value || 0;
   ok("§old it stands under the calendar year until it is taken out", (await cal()) === 61000, await cal());
@@ -150,6 +164,11 @@ async function run({ clear }) {
     await put(o.dana, "gone", { enabled: false });
     await api("POST", `/deleted-records/${del.undoId}/restore`, o.dana, {});
     ok("§pack Undo of the delete puts the schedule back on it", (await sch()).dashboardId === mine && !(await sch()).dashboardGone, await sch());
+    await put(o.dana, mine);
+    const again = (await api("DELETE", `/saved-dashboards/${mine}`, o.dana)).body;
+    await put(o.omar, null);
+    await api("POST", `/deleted-records/${again.undoId}/restore`, o.dana, {});
+    ok("§pack ...but not over the pack another admin picked since: the board never gets a page nobody chose", (await sch()).dashboardId === null && !(await sch()).dashboardGone, await sch());
     await put(o.dana, mine);
     await api("DELETE", `/saved-dashboards/${mine}`, o.dana);
     ok("§pack picking the default pack is a pick: it goes", (await put(o.dana, null)).status === 200 && !(await sch()).dashboardGone && (await go(`${Y}-03-05`)).sent === 1 && mails.length === 2, await sch());
