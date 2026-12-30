@@ -1214,7 +1214,7 @@ async function runWorkflowAction(action, { org, donor, ctx, config, recipeKey })
         if (or.length) { owner = or[0]; push(or[0]); }
       }
       if (wantEd) {
-        const admins = await query("SELECT id, name, email FROM users WHERE org_id=? AND role='admin' ORDER BY created_at ASC", [org.id]);
+        const admins = await query("SELECT id, name, email FROM users WHERE org_id=? AND role='admin' AND deactivated_at IS NULL ORDER BY created_at ASC", [org.id]);
         admins.forEach(push);
       } else if (!owner) push(await require("../auth/access").firstAdmin(org.id));   // FIX-172: "the owner" and there is none who may hear it
       // The task lands with whoever should own the thank-you: the assigned
