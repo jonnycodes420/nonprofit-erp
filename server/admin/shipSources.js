@@ -103,19 +103,28 @@ async function pendingBuilds(prodSha, stagingSha) {
   }
   return { ahead: c.ahead_by, rows };
 }
-// The latest push runs on main: is one still deploying to or walking staging, and (FIX-158) is a
-// hotfix still deploying to prod? deploy-vercel isn't listed until deploy-railway is done.
-async function deploysInFlight() {
-  const runs = await gh(`/repos/${REPO()}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=3`);
-  const out = { staging: null, hotfix: false };
-  for (const r of runs.workflow_runs || []) {
-    if (r.status === "completed") continue;
+// FIX-263 · every unfinished push run on main (the 50 newest), read for what matters to Ship:
+//   staging  a version is moving onto staging now. Only once deploy-staging has marked its commit: before that it waits for a
+//            machine, for the merges before it or for the overnight walk, and staging hasn't changed.
+//   again    the walk of the version staging serves is running or waiting again. Any other version's walk isn't Ship's business.
+//   later    a newer version is still being tested or waiting, so this ship doesn't carry it.
+//   hotfix   (FIX-158) one is still deploying to prod. deploy-vercel isn't listed until deploy-railway is done.
+const MOVING_STEP = "The walk on this commit is pending";   // ci.yml, deploy-staging: the last step before anything moves
+const DEPLOY_MS = 80 * 60000;   // deploy-staging's own time limit. GitHub can leave a dead job "in progress" for a day.
+async function deploysInFlight(serving, now = Date.now()) {
+  const runs = (await gh(`/repos/${REPO()}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=50`)).workflow_runs || [];
+  const out = { staging: null, again: false, later: false, hotfix: false };
+  const served = runs.find(r => r.head_sha === serving);
+  await Promise.all(runs.filter(r => r.status !== "completed").map(async r => {
     const jobs = (await gh(`/repos/${REPO()}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`)).jobs || [];
-    const j = jobs.find(x => (x.name === "deploy-staging" || x.name === "staging-walk") && x.status !== "completed");
-    if (!out.staging && (j || !jobs.some(x => x.name === "deploy-staging"))) out.staging = { sha: r.head_sha, url: r.html_url };
+    const d = jobs.find(x => x.name === "deploy-staging"), w = jobs.find(x => x.name === "staging-walk");
+    const marked = d && (d.steps || []).some(x => x.name === MOVING_STEP && x.conclusion === "success");
+    if (marked && d.status !== "completed" && !(now - Date.parse(d.started_at) >= DEPLOY_MS)) out.staging = { sha: r.head_sha, url: r.html_url };
+    if (r.head_sha === serving && w && w.status !== "completed") out.again = true;
+    if (served && r.run_number > served.run_number && (!d || d.status !== "completed")) out.later = true;
     const web = jobs.find(x => x.name === "deploy-railway"), site = jobs.find(x => x.name === "deploy-vercel");
     if ((web && web.conclusion !== "skipped" && (web.status !== "completed" || !site)) || (site && site.status !== "completed")) out.hotfix = true;
-  }
+  }));
   return out;
 }
 async function shipRuns() {
@@ -197,22 +206,23 @@ function splitNote({ prodSha, prod, behind, ship, previous, finish, canRollback 
 // The first reason that applies is the one shown on the disabled button.
 // FIX-158: `prod` ({ worker, site }) lets Ship finish a ship that stopped partway; `hotfix` says one is
 // deploying to prod, when the parts differ on purpose. Without `prod` the rule is the old one.
-function decide({ prodSha, staging, pending, walk, inFlight, ship, previous, prod = null, hotfix = false }) {
+function decide({ prodSha, staging, pending, walk, inFlight, ship, previous, prod = null, hotfix = false, again = false }) {
   const running = ship && ship.status !== "completed";
   const behind = running || hotfix ? [] : behindOf(prodSha, prod);
   const finishing = behind.length > 0 && !!staging && staging.web === prodSha;
   let canShip = false, shipReason = null;
   if (!staging || !staging.configured) shipReason = "Staging is not set up yet (docs/needs-jonathan/STAGE-1.md).";
-  else if (staging.error) shipReason = staging.error;
+  else if (staging.error) shipReason = `${staging.error} Ship turns on when it does.`;
   else if (staging.env !== "staging") shipReason = "Staging's API does not say it is staging, so nothing ships from it.";
-  else if (running) shipReason = `A ${isRollback(ship) ? "roll back" : "ship"} is running now.`;
-  else if (inFlight) shipReason = `Staging is mid-deploy (${short(inFlight.sha)}). Ship when its walk is green.`;
+  else if (running) shipReason = `A ${isRollback(ship) ? "roll back" : "ship"} is running now. Ship turns on again when it finishes.`;
+  else if (inFlight) shipReason = `Staging is moving to ${short(inFlight.sha)} now. Ship turns on when that version's walk passes.`;
   else if (!staging.web || staging.web !== staging.worker || staging.web !== staging.frontend)
-    shipReason = `Staging is mid-deploy: web ${short(staging.web)}, worker ${short(staging.worker)}, frontend ${short(staging.frontend)}.`;
-  else if (!finishing && (staging.web === prodSha || (pending && pending.ahead === 0))) shipReason = `Nothing to ship: customers already have ${short(prodSha)}.`;
-  else if (!walk || !walk.state || walk.state === "pending") shipReason = `Staging's walk on ${short(staging.web)} has not finished.`;
-  else if (walk.state === "error") shipReason = `Staging's walk on ${short(staging.web)} doesn't count${walk.says ? `: ${walk.says}` : ""}. Run its walk again.`;
-  else if (walk.state !== "success") shipReason = `Staging's walk on ${short(staging.web)} failed${walk.says ? `: ${walk.says}` : ""}. Fix it on main first.`;
+    shipReason = `Staging's parts are on different versions: web ${short(staging.web)}, worker ${short(staging.worker)}, frontend ${short(staging.frontend)}. Ship turns on when they match and the walk passes.`;
+  else if (!finishing && (staging.web === prodSha || (pending && pending.ahead === 0))) shipReason = `Nothing to ship: customers already have ${short(prodSha)}. Ship turns on when a newer version is on staging and its walk passes.`;
+  else if (!walk || !walk.state || walk.state === "pending") shipReason = `Staging's walk on ${short(staging.web)} has not finished. Ship turns on when it passes.`;
+  else if (again) shipReason = `Staging's walk on ${short(staging.web)} is being run again. Ship turns on when it passes.`;
+  else if (walk.state === "error") shipReason = `Staging's walk on ${short(staging.web)} doesn't count${walk.says ? `: ${walk.says}` : ""}. Run its walk again. Ship turns on when it passes.`;
+  else if (walk.state !== "success") shipReason = `Staging's walk on ${short(staging.web)} failed${walk.says ? `: ${walk.says}` : ""}. Ship turns on when a version with the fix is on staging and its walk passes.`;
   else canShip = true;
   let canRollback = false, rollbackReason = null;
   if (running) rollbackReason = "A ship or roll back is running now.";
@@ -242,13 +252,13 @@ async function readCard({ run, query, prodSha }) {
   const held = staging.web && SHA.test(staging.web) ? await settle("the held staging deploys", () => heldBuilds(staging.web), null) : null;
   // STAGE-4 · what reached staging between 11:30 PM and 7:30 AM, for the fleet to re-check.
   const landed = staging.configured ? await settle("what landed during the walk", () => LANDED.landedDuringWalk({ gh, repo: REPO(), live: `${staging.web}|${staging.frontend}` }), null) : null;
-  const deploys = staging.configured ? await settle("staging's deploys", deploysInFlight, null) : null;
+  const deploys = staging.configured ? await settle("staging's deploys", () => deploysInFlight(staging.web), null) : null;
   const inFlight = deploys && deploys.staging;
   const shipsRead = await settle("the ships", shipRuns, null), ships = shipsRead || [];
   const prod = await readProd({ prodSha, staging, sure: !!deploys && !!shipsRead });
   const previous = await settle("the previous prod commit", () => previousSha({ run, query, current: prodSha }), null);
-  const verdict = decide({ prodSha, staging, pending, walk, inFlight, ship: ships[0] || null, previous, prod, hotfix: !!(deploys && deploys.hotfix) });
-  return { prodSha, prod, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, atlas, inFlight, held: held && held.rows.length ? held : null, landed: landed && landed.rows.length ? landed : null, lastShip: ships[0] || null, errors, ...verdict };
+  const verdict = decide({ prodSha, staging, pending, walk, inFlight, ship: ships[0] || null, previous, prod, hotfix: !!(deploys && deploys.hotfix), again: !!(deploys && deploys.again) });
+  return { prodSha, prod, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, atlas, inFlight, later: !!(deploys && deploys.later), held: held && held.rows.length ? held : null, landed: landed && landed.rows.length ? landed : null, lastShip: ships[0] || null, errors, ...verdict };
 }
 
-module.exports = { readProd, deploysInFlight, readCard, readStaging, decide, heldBuilds, HELD_CONTEXT, dispatchShip, noteBoot, previousSha, ensureTables, buildOf, SourceError, WALK_CONTEXT, SHA, gh, REPO };
+module.exports = { MOVING_STEP, readProd, deploysInFlight, readCard, readStaging, decide, heldBuilds, HELD_CONTEXT, dispatchShip, noteBoot, previousSha, ensureTables, buildOf, SourceError, WALK_CONTEXT, SHA, gh, REPO };

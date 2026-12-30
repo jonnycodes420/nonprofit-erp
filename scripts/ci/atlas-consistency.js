@@ -6,7 +6,7 @@
 // and fails when an answer's figure is not the screen's, when two runs differ, or when one refuses. The result is the commit
 // status `staging/atlas`, which /ops shows: success (every answer judged and right), failure (an answer judged wrong), pending
 // (not judged yet) or error (not judged). Out of questions for the hour, it waits for the hour to turn and asks them all again;
-// its own job in ci.yml (staging-atlas), because Ship is off while staging-walk runs. The questions are asked of whatever staging
+// its own job in ci.yml (staging-atlas), because Ship is off while the served version's staging-walk runs. The questions are asked of whatever staging
 // serves, so with --sha it judges only while staging serves that commit.
 //
 //   STAGING_API_URL=… STAGING_WALK_EMAIL=… STAGING_WALK_PASSWORD=… node scripts/ci/atlas-consistency.js [--out atlas.json] [--sha <commit>]

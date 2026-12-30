@@ -30,10 +30,15 @@ run on staging.
   website, deploys web and worker, shows the website, and runs the prod checks and the AI smoke (FIX-158). "Roll back" dispatches
   it for the commit prod served before (`deploy_history`, noted at each web boot). Each press
   is a `prod_ships` row and an audit row naming the commit.
-- **Ship is off, with the reason shown,** while staging is not set up, unreachable, not
-  saying staging, mid-deploy (a CI run deploying or walking it, or web, worker and frontend
-  on different commits), already what all of prod has, unwalked, red, or while a ship runs.
+- **Ship is off, with the reason and what turns it on shown,** while staging is not set up, unreachable, not
+  saying staging, moving (a run's `deploy-staging` has marked its commit and not finished, or web, worker and
+  frontend are on different commits), already what all of prod has, its served version's walk unfinished, being
+  run again, not counted or red, or while a ship runs. A merge that is waiting or still in its tests doesn't turn it
+  off; the card says this ship doesn't carry it (FIX-263). `MOVING_STEP` in `shipSources.js` is a step's name in ci.yml.
   `shipSources.decide` is the one rule; the card and the press both read it.
+- **A pressed Ship goes before the next staging deploy** (FIX-263, `scripts/ci/ship-goes-first.js`). `deploy-staging`, after
+  its turn and before the overnight hold, waits until that ship's first check is done, 25 minutes from the press at most.
+  Merges and tests never wait, a roll back is never waited for, and no answer from GitHub means staging goes on.
 - **A hotfix** skips staging only with the `hotfix` label AND a `Hotfix reason: …` line (10+
   characters) in the PR description (`scripts/ci/deploy-lane.js`). A label with no reason
   goes through staging, with a warning on the run.
@@ -121,7 +126,7 @@ run on staging.
 - **Staging takes every green merge until 1:00 AM ET and holds only from 1:00 to 3:15 AM.** Until
   13 Dec the hold began at 11:30 PM, and a build merged at 12:27 AM got one hour of fleet time.
 - **Atlas is asked after the walk** (ATLAS-28): `staging/atlas`, shown on the Ship card. It does not turn Ship off; the walk does.
-  Its own job (`staging-atlas`), because Ship is off while `staging-walk` runs. Out of questions for the hour, it waits for the hour
+  Its own job (`staging-atlas`), because Ship is off while `staging-walk` runs on the version staging serves. Out of questions for the hour, it waits for the hour
   to turn and asks again. `success` and `failure` mean the answers were judged; `pending` is not judged yet and `error` is not
   judged (it couldn't ask, or staging had moved on to another commit). Never green unjudged, and the question limit isn't raised for it.
 - **A walk counts only for the version it walked.** Since main's line got shorter (29 Dec) staging can move on before a walk gets its

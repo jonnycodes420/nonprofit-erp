@@ -1483,6 +1483,7 @@ jobs:
         with:
           node-version: "22"
       - name: Staging is configured
+        id: began
         env:
           HAS_TOKEN: ${{ secrets.RAILWAY_STAGING_TOKEN != '' }}
           VERCEL_STAGING_PROJECT_ID: ${{ vars.VERCEL_STAGING_PROJECT_ID }}
@@ -1490,11 +1491,21 @@ jobs:
           [ -n "$STAGING_API_URL" ] || { echo "::error::STAGING_ENABLED is true but the repo variable STAGING_API_URL is not set (docs/needs-jonathan/STAGE-1.md)."; exit 1; }
           [ "$HAS_TOKEN" = "true" ] || { echo "::error::the RAILWAY_STAGING_TOKEN secret is not set."; exit 1; }
           [ -n "$VERCEL_STAGING_PROJECT_ID" ] || { echo "::error::the repo variable VERCEL_STAGING_PROJECT_ID is not set."; exit 1; }
+          echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
       - name: Wait for the merges before this one to reach staging (FLAKE-1)
         id: turn
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/deploy-turnstile.js --job deploy-staging --live-health "$STAGING_API_URL/health"
+      # FIX-263 · a Ship that was pressed goes before the next staging deploy: ship.yml sends only what staging
+      # serves when a machine takes it. Staging stays where it is until that check is done, for 25 minutes after
+      # the press at most. Before the overnight hold, so a wait that crosses 1:00 AM doesn't deploy mid-walk.
+      - name: A Ship that was pressed goes first (FIX-263)
+        if: steps.turn.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_BEGAN: ${{ steps.began.outputs.at }}
+        run: node scripts/ci/ship-goes-first.js
       # FASTLANE-1 · what changed between the commit staging's web serves and this one.
       # Only the marketing site or docs (frontend_only=true) is what lets the hold below
       # deploy the static frontend inside the walk window instead of holding it.
@@ -1518,6 +1529,8 @@ jobs:
           STAGING_WALK_WINDOW: ${{ vars.STAGING_WALK_WINDOW }}
           FRONTEND_ONLY: ${{ steps.since.outputs.frontend_only }}
         run: node scripts/ci/staging-hold.js
+      # FIX-263: /ops reads this step's name (MOVING_STEP in server/admin/shipSources.js). Once it is done staging is moving
+      # and Ship is off. Keep the name, and keep it before anything is built or moved.
       - name: The walk on this commit is pending
         if: steps.hold.outputs.deploy == 'true'
         env:
@@ -1684,7 +1697,7 @@ jobs:
 
   # ATLAS-28 item 4: the seven questions directors ask most, five times each, against the screens' own figures. Code answers
   # all seven, so it spends nothing on AI (scripts/ci/atlas-consistency.js). A job of its own: when builds land close together
-  # the hour's questions run out and it waits for the hour to turn, and Ship is off for as long as staging-walk runs.
+  # the hour's questions run out and it waits for the hour to turn, and Ship is off while staging-walk runs on the version staging serves.
   # success: judged and right. failure: judged and wrong. pending: not judged yet. error: not judged.
   staging-atlas:
     runs-on: ubuntu-24.04
