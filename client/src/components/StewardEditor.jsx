@@ -134,7 +134,7 @@ function useFoldingBar(actions, narrow) {
 // The bars under the top bar: why the one action waits, then what the editor has to say. They keep
 // their height, up to a third of the window, so the columns always have the rest.
 function NoticeBars({ primary, notice }) {
-  const why = primary && primary.disabled && primary.reason;
+  const why = primary && primary.disabled && primary.reason && !primary.said;
   if (!why && !notice) return null;
   return (
     <div data-testid="editor-notices" style={{ flexShrink: 0, maxHeight: "34vh", overflowY: "auto", overscrollBehavior: "contain" }}>
@@ -248,7 +248,7 @@ function Sheet({ title, onClose, side = "left", children, testid }) {
 // back:      { href } or { onClick }, and `label` ("Back")
 // toggles:   [{ id, label, on, onClick }] beside Phone / Desktop (Dark mode)
 // actions:   [{ id, label, onClick, active, disabled, testid }] the quiet ones
-// primary:   { label, onClick, disabled, reason, testid } the one action
+// primary:   { label, onClick, disabled, reason, testid, said } (`said`: `notice` gives the reason already) the one action
 // left:      the rail's sections (RailSection elements)
 // right:     the right rail's contents, or null
 export default function StewardEditor(props) {

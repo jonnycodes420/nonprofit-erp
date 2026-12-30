@@ -16,6 +16,7 @@ const BG = require("../../shared/numbers/booksGifts");
 const { formatCents } = require("../money/cents");
 const EN = require("./entries");
 const PO = require("./payouts");
+const TRY = require("./tries");
 const QS = () => require("./qboSync");
 
 const sigOf = (g, items, map, deposit = null) => crypto.createHash("sha256").update(JSON.stringify([
@@ -41,8 +42,8 @@ async function pendingFor({ orgId, realmId, since, map, giftIds = null }) {
 // `already` (gift id → sentence): gifts the morning check found in QuickBooks, so sending them would enter them twice.
 // QBO-2: `refunds` (of gifts already sent) and `sales` (at the register) are rows here too, a refund as minus. In deposit mode
 // `money` (payouts.js load) carries the refunds, since most of them go inside the deposit of the payout they came out of.
-function planOf({ map, pending, lines, already = new Map(), money = null, refunds = null, sales = [] }) {
-  const rows = [], held = [], sigs = new Map();
+function planOf({ map, pending, lines, already = new Map(), money = null, refunds = null, sales = [], open = [] }) {
+  const { rows, sigs } = TRY.planRows(open), held = [];   // FIX-296: a try with no answer goes first, exactly as it was
   const hold = (g, sentence) => held.push({ giftId: g.id, name: g.donor_name, cents: BG.whole(g.cents), sentence });
   const placedOf = g => GP.landingsOf(GP.partsOf(g, lines), map, QS().landingFor);
   const row = (g, x, deposit) => ({ giftId: g.id, name: g.donor_name, date: String(g.date || "").slice(0, 10), kind: x.g.revenue ? "sale" : "gift", cents: BG.whole(x.g.cents),
@@ -109,8 +110,12 @@ async function previewSync({ orgId, all = false, giftIds = null }) {
   const asked = list => list.filter(x => !want || want.includes(x.id) || (x.giftId && want.includes(x.giftId)));
   const refunds = money ? null : asked(await EN.refundsWaiting(orgId, realmId, since)), sales = asked((await EN.salesWaiting(orgId, realmId, since, map)).rows);
   if (money && want) money.waiting = asked(money.waiting).concat(money.waiting.filter(r => !asked([r]).length && pending.some(g => (money.payouts.get(g.deposit_ref) || { lines: [] }).lines.some(l => l.kind !== "charge" && l.pi === r.pi))));
+  // FIX-296: a gift in a try nobody knows the outcome of is on the list as that try, and in no other way.
+  const tries = await TRY.openTries({ orgId, realmId }), inOpen = new Set(tries.flatMap(t => t.rows.map(r => r.ref))), free = list => list && list.filter(x => !inOpen.has(x.id));
+  const open = tries.filter(t => !want || t.rows.some(r => want.includes(r.ref)));
+  if (money) money.waiting = free(money.waiting);
   const already = all || (giftIds || []).length !== 1 ? await foundInBooks(orgId, realmId, [...pending.map(g => g.id), ...(refunds || (money ? money.waiting : [])).map(r => r.rowId).filter(Boolean)]) : new Map();
-  const p = planOf({ map, pending, lines: await GP.loadLines(query, orgId, pending), already, money, refunds, sales });
+  const p = planOf({ map, pending: free(pending), lines: await GP.loadLines(query, orgId, pending), already, money, refunds: free(refunds), sales: free(sales), open });
   const ids = [...p.sigs.keys()], nRefunds = ids.filter(id => id.startsWith("refund:")).length, nSales = ids.filter(id => id.startsWith("sale:")).length;
   const n = (k, one, many = one + "s") => `${k} ${k === 1 ? one : many}`;
   const gifts = p.sigs.size - nRefunds - nSales, deposits = new Set(p.rows.map(r => r.deposit).filter(Boolean)).size;

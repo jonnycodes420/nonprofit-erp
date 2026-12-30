@@ -14,7 +14,7 @@ const CONTRIB = "81", FEES = "82", BANK = "35", CLASS = "5000000000000079001";
 const names = { 1: "Ada Okafor", 2: "Ben Hollis", 3: "Cara Lin", 4: "Dee Moss", 5: "Ed Park", 6: "Faye Dunn", 7: "Gil Reyes" };
 const item = id => ({ ItemRef: { value: id === FEES ? "12" : "11" } });
 
-const state = { deny: false, writes: [], queries: [], next: 5000, companies: {} };
+const state = { deny: false, writes: [], queries: [], next: 5000, companies: {}, numbers: require("../lib/pretendQuickBooks").requests() };
 function company() {
   return { Customer: Object.entries(names).map(([Id, n]) => ({ Id, DisplayName: n, GivenName: n.split(" ")[0], FamilyName: n.split(" ")[1] })),
     Item: [{ Id: "11", Name: "Donation", IncomeAccountRef: { value: CONTRIB } }, { Id: "12", Name: "Camp fee", IncomeAccountRef: { value: FEES } }],
@@ -59,7 +59,10 @@ const server = http.createServer((req, res) => {
     if (m[2] === "query") { const s = u.searchParams.get("query") || ""; state.queries.push({ realm: m[1], s }); return send(200, { QueryResponse: runQuery(books, s) }); }
     if (m[2] === "companyinfo") return send(200, { CompanyInfo: { CompanyName: "Stand-in books" } });
     const kind = { salesreceipt: "SalesReceipt", deposit: "Deposit", customer: "Customer", item: "Item", refundreceipt: "RefundReceipt" }[m[2]];
-    if (req.method === "POST" && kind) { const b = { ...JSON.parse(raw || "{}"), Id: String(state.next++), MetaData: stamp() }; if (/Receipt$/.test(kind)) b.TotalAmt = b.Line.reduce((n, l) => n + l.Amount, 0); books[kind].push(b); return send(200, { [kind]: b }); }
+    // A repeated request number gets its first answer, in its own company, as Intuit's does (FIX-296).
+    const rid = u.searchParams.get("requestid"), key = rid && `${m[1]}:${rid}`, first = req.method === "POST" && kind ? state.numbers.again(key) : null;
+    if (first) return send(200, first);
+    if (req.method === "POST" && kind) { const b = { ...JSON.parse(raw || "{}"), Id: String(state.next++), MetaData: stamp() }; if (/Receipt$/.test(kind)) b.TotalAmt = b.Line.reduce((n, l) => n + l.Amount, 0); books[kind].push(b); return send(200, state.numbers.keep(key, { [kind]: b })); }
     send(400, { Fault: { Error: [{ code: "2020", Message: "unsupported" }] } });
   });
 });
