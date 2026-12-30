@@ -438,6 +438,7 @@
       "shared/dateEntry.js",
       "shared/demoEin.js",
       "shared/displayDate.js",
+      "shared/inviteWords.js",
       "shared/orgClock.js",
       "shared/displayName.js",
       "shared/printNames.js",
