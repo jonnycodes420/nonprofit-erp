@@ -1030,6 +1030,7 @@ app.post("/interactions/:id/chips", requireAuth, checkWriteAccess, wrap(async (r
         await runTx(client, "INSERT INTO households (id,org_id,name,primary_donor_id,joint_acknowledgment,created_by,created_by_name) VALUES (?,?,?,?,?,?,?)",
           [hh, orgId, ln ? `The ${ln} Household` : "Household", i.donor_id, true, who.id, who.name]);
       }
+      await require("./donorSummary").lockPeople(client, orgId, [i.donor_id, spouseId]);
       await runTx(client, "UPDATE donors SET household_id = ? WHERE org_id = ? AND id = ANY(?)", [hh, orgId, [i.donor_id, spouseId]]);
     });
     sentence = `${name} is linked to ${i.donor_name}'s household.`;
