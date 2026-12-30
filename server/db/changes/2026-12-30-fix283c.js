@@ -111,7 +111,7 @@ const MANY = [
   ["email_log", "out", "donor_ids", { donor_ids: [], subject: null }, { subject: null }],
   ["events_outbox", "keep", "donor_ids", { payload: "$strip" }, { payload: "$strip" }],
   ["print_names", "skip", "person_ids", { print_as: null }, { print_as: null }],
-  // what somebody told Steward, in their own words, about everybody it names (server/erasure/requestWords.js has its other copies)
+  // what somebody told Steward, in their own words, about everybody it names (server/atlas/toldWords.js has its other copies)
   ["voice_memos", "keep", "donor_ids", { text: "", read: {}, cards: [] }, { text: "", read: {}, cards: [] }],
 ];
 

@@ -1,11 +1,12 @@
-// server/erasure/requestWords.js · FIX-283. WHAT SOMEBODY TOLD STEWARD ABOUT A PERSON WHO WAS ERASED BEFORE STEWARD ANSWERED.
+// server/atlas/toldWords.js · FIX-283. WHAT SOMEBODY TOLD STEWARD ABOUT A PERSON WHO WAS ERASED BEFORE STEWARD ANSWERED.
 //
 // One memo or request to Atlas is written down in up to four places: the memo, the instruction made of it, its run, and the log of what
 // was asked. Only the memo says who it is about, so the database can clear only that one (voice_memos in everyTable.js). When a request
 // under /voice or /agent turns out to name somebody erased, middleware/erasedGuard.js calls this before it answers, for the copies that
 // request made and no others. What it did for somebody else stays, and so does its Undo (agent_writes).
 "use strict";
-const { query, run } = require("../../db");
+const { query } = require("../../db");
+const { clearAsked } = require("../erasure/refused");
 
 const TOLD = /^\/(voice|agent)(\/|$)/i;
 
@@ -25,8 +26,7 @@ async function forget({ orgId, userId, since, ids, path, text }) {
                               RETURNING id`, [orgId, ofMemos, named, userId, from, words])).map(r => r.id);
   const ran = (await query(`UPDATE agent_runs SET plan = '{"steps":[]}'::jsonb, read_summary = NULL, actions = '[]'::jsonb, withheld_reason = NULL, error = NULL
                              WHERE org_id = $1 AND (id = ANY($2::text[]) OR instruction_id = ANY($3::text[])) RETURNING id`, [orgId, runs, made])).map(r => r.id);
-  await run(`UPDATE ai_log SET prompt_summary = NULL, prompt_full = NULL, response_full = NULL
-              WHERE org_id = $1 AND (run_id = ANY($2::text[]) OR (user_id = $3 AND created_at >= $4 AND ${inside("prompt_full", 5)}))`, [orgId, ran, userId, from, words]);
+  await clearAsked({ orgId, userId, from, runs: ran, words });
 }
 
 module.exports = { TOLD, forget };

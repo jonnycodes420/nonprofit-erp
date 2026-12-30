@@ -33,7 +33,7 @@
 // or whoever its answer names, when they were erased as it was saved. A row that was theirs long before is saved without words
 // (everyTable.js), and its answer stands.
 // A route that learns who a request is about from its words says so in req.alsoNamed (routes/voice.js, routes/agent.js), and those two
-// wait for an erasure under way, as Steward's own copies of the words are cleared before the answer (server/erasure/requestWords.js).
+// wait for an erasure under way, as Steward's own copies of the words are cleared before the answer (server/atlas/toldWords.js).
 // Answers this can't change, each looked at on 2026-12-29: a file, a page or a stream (res.send, res.end, pipe) from a route that names
 // a person by POST only ever reads (letters, labels, a PDF, an export); a redirect saves nothing. The books' own paths and Atlas aren't
 // asked twice, as they aren't asked once: a gift or pledge refused there says so itself (server/erasure/refused.js failed()).
@@ -41,7 +41,6 @@
 
 const ER = require("../server/erasure/erased");
 const REFUSED = require("../server/erasure/refused");
-const WORDS = require("../server/erasure/requestWords");
 const { query } = require("../db");
 const { routedPath } = require("../server/auth/routedPath");   // FIX-172: the router's own reading, so every list below ignores capitals
 
@@ -140,14 +139,14 @@ const inAnswer = (req, res, path, body) => {
 // The answer to give instead of `body`, or null to give it as it is.
 async function askedAgain(req, res, path, asked, body, since) {
   if (req.savedMoney) return null;   // the gift is on the books: the database asked as it saved it
-  const named = { one: [...asked.one], many: [...asked.many, ...(req.alsoNamed || [])] }, told = WORDS.TOLD.test(path);
+  const named = { one: [...asked.one], many: [...asked.many, ...(req.alsoNamed || [])] }, told = req.told && req.told.TOLD.test(path);
   if (!named.one.length && !named.many.length) named.one = await erasedMeanwhile(req, [...new Set([...asked.rows, ...inAnswer(req, res, path, body)])], since);
   if (!named.one.length && !named.many.length) return null;
   // An erasure under way is waited for here, so the words it can't know about are cleared after it.
   if (told) await query("SELECT id FROM donors WHERE id = ANY(?::text[]) ORDER BY id FOR KEY SHARE", [[...named.one, ...named.many]]);
   const about = await erasedHere(req, [...named.one, ...named.many]);
   if (told && about.ours.length && req.user) {
-    await WORDS.forget({ orgId: req.user.orgId, userId: req.user.userId, since, ids: about.ours, path, text: String((req.body && req.body.text) || "").trim() });
+    await req.told.forget({ orgId: req.user.orgId, userId: req.user.userId, since, ids: about.ours, path, text: String((req.body && req.body.text) || "").trim() });
   }
   return otherAnswer(req, res, path, named, body, since, about);
 }
@@ -192,11 +191,11 @@ function isOpen(method, path) {
   return OPEN.some(([m, re]) => (m === "*" || m === method) && re.test(path));
 }
 
-// `pledgeJustMade` is Money's (server/pledges/justMade.js), handed over where this is mounted.
-function erasedGuard({ pledgeJustMade }) {
+// Money's and Atlas's, handed over where this is mounted: server/pledges/justMade.js and server/atlas/toldWords.js.
+function erasedGuard({ pledgeJustMade, told }) {
   return async (req, res, next) => {
     try {
-      req.pledgeJustMade = pledgeJustMade;
+      Object.assign(req, { pledgeJustMade, told });
       if (!WRITE.has(req.method)) return next();
       const path = routedPath(req);
       if (isOpen(req.method, path)) return next();

@@ -7,7 +7,7 @@
 // says so itself, wherever it came from: failed() below, called by the server's one error handler.
 "use strict";
 const ER = require("./erased");
-const { query, withAmbientTransaction } = require("../../db");
+const { query, run, withAmbientTransaction } = require("../../db");
 
 const CODE = "ST410";   // steward_erased_gift, steward_erased_pledge: the detail is the person's id
 const isErased = e => !!e && e.code === CODE;
@@ -91,4 +91,9 @@ async function moneyStands(body, ids, since, pledgeJustMade) {
   return gifts.length > 0 || pledgeJustMade(made, ids, from);
 }
 
-module.exports = { CODE, takeTurn, inTurn, isErased, gone, mustBeHere, dropFile, answer, leftOutSentence, dayOf, failed, saved, stillHere, moneyStands };
+// The log of what was asked of the model: these runs' lines, and this person's since `from` that hold one of `words`, keep no words.
+const clearAsked = ({ orgId, userId, from, runs, words }) => run(`UPDATE ai_log SET prompt_summary = NULL, prompt_full = NULL, response_full = NULL
+    WHERE org_id = ? AND (run_id = ANY(?::text[]) OR (user_id = ? AND created_at >= ? AND EXISTS (SELECT 1 FROM unnest(?::text[]) w WHERE strpos(prompt_full, w) > 0)))`,
+  [orgId, runs, userId, from, words]);
+
+module.exports = { clearAsked, CODE, takeTurn, inTurn, isErased, gone, mustBeHere, dropFile, answer, leftOutSentence, dayOf, failed, saved, stillHere, moneyStands };
