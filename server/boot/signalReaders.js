@@ -38,6 +38,7 @@ require("../give/giftDoors");   // FIX-118: the page, fundraiser or connection a
 require("../give/proposalAsk");   // FIX-159: whether a proposal that waited asks for more (server/shared/heldGiftAsk.js)
 require("../give/planStart");   // FIX-87: a canceled plan closes its welcome (server/donors/planHistory.js)
 require("../thanks/welcomeClose");
+require("../thanks/contactStep");   // FIX-285: a contact, or a journey, never loses a gift's thank-you
 require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of the moves and the unsubscribes (server/core/importPeople.js)
 require("../outreach/askedToStop");
 require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)

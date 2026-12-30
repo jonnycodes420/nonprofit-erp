@@ -24,14 +24,22 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
   // one)"): the banner's own words for the gifts waiting for thanks (server/insights/afterMove.js), handed up by it, so
   // the rail's thank-you step names the same gifts.
   const [afterMove,setAfterMove]=useState(null);
-  const thankStep=it=>!!(afterMove&&afterMove.thank&&afterMove.thankWords&&it.lastTouch&&it.lastTouch.kind==="gift"&&/thank/i.test((it.nextStep&&it.nextStep.label)||""));
+  const thankStep=it=>!!(afterMove&&afterMove.thank&&afterMove.thankWords&&it.lastTouch&&it.lastTouch.kind==="gift"&&/thank/i.test((it.nextStep&&it.nextStep.label)||"")&&!dpItems.some(x=>x.kind==="task"&&x.thankYou));
+  // FIX-285: a gift whose thank-you is a task has a line of its own, so the step names its own gift only (above), and the card says what is on it.
+  const nextLabel=!(afterMove&&afterMove.thank)||!dpItems.length?"Next step":dpItems.every(it=>it.thankYou)?"The thank-you":dpItems.some(it=>it.thankYou)?"Next step":"After you thank them";
+
+  // One Mark done for a step and for a gift's own thank-you. HONEST-12 item 4: both ask "Was X thanked?" first, with Undo (lib/completeTask.js, loaded on press).
+  const markDone=it=>{const task=it.kind==="task";
+    const press=async()=>{try{const L=await import("../../lib/completeTask");await (task?L.completeTask({id:it.id,title:it.nextStep.label},{after:loadDpThread}):L.doneStep({threadId:it.id,label:it.nextStep.label}));}catch(e){window.alert(errorMessage(e,"That step could not be marked done."));}loadDpThread();};
+    return <button onClick={press} disabled={isReadOnly} data-testid={task?"dp-thanks-done":"dp-mark-done"} aria-label={task?`Mark done: ${it.nextStep.label}`:undefined}
+      style={{background:T.white,border:"1.5px solid "+T.ink,borderRadius:9,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1,alignSelf:"flex-start"}}>Mark done</button>;};
 
   // ── PROFILE-2 Part 3 · three nodes that move on a phone: the next move and
   // the rail's Next step and Open pledge sit above the tabs at 390.
   const railNextNode=<div data-testid="dp-next" style={{display:"flex",flexDirection:"column",gap:10}}>
               {/* FIX-66 item 4: ONE Next line on the profile. While a gift waits for thanks the main column's line is the
-                  Next (thank first, shared/numbers/nextMove.js); the rail's open step comes after it and says so. */}
-              <h4 style={RAIL_LABEL} data-testid="dp-next-label">{afterMove&&afterMove.thank&&dpItems.length>0?(dpItems.every(thankStep)?"The thank-you":"After you thank them"):"Next step"}</h4>
+                  Next (thank first, shared/numbers/nextMove.js); the rail's open step comes after it and says so, unless it is itself a thank-you (FIX-285). */}
+              <h4 style={RAIL_LABEL} data-testid="dp-next-label">{nextLabel}</h4>
               {dpItems.length>0?(
                 <div data-testid="dp-open-items" style={{background:T.white,border:"1px solid "+T.bg3,borderLeft:"4px solid "+(dpItems.some(x=>x.overdue)?T.gold500:T.greenDk),borderRadius:10,padding:"16px 18px",display:"flex",flexDirection:"column",gap:14}}>
                   {dpThread?.snoozedUntil&&<div style={{fontSize:11,color:T.ink3}}>Set aside until {displayDateShort(dpThread.snoozedUntil,new Date())}</div>}
@@ -83,6 +91,8 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                           </div>
                         )}
                       </div>
+                      {/* FIX-285: a gift's thank-you is finished on its own line; the step's Mark done finishes only the step. */}
+                      {it.kind==="task"&&it.thankYou&&markDone(it)}
                       {it.kind!=="task"&&(
                         <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap",minWidth:0}}>
                           {/* PROFILE-1 follow-up — an INK OUTLINE, not a second
@@ -97,8 +107,7 @@ export function useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit
                           {/* FLOWS-6 (W-1110-Donors-35X): Mark done marks it done, in one click (Home's
                               rule since FLOWS-1, server/tasks/threadDone.js). It opened Log a touch, whose
                               proposed "Follow up" closed this step and opened its twin. */}
-                          <button onClick={async()=>{/* HONEST-12 item 4: asks "Was X thanked?" first, with Undo (lib/completeTask.js, loaded on press) */try{await (await import("../../lib/completeTask")).doneStep({threadId:it.id,label:it.nextStep.label});}catch(e){window.alert(errorMessage(e,"That step could not be marked done."));}loadDpThread();}} disabled={isReadOnly} data-testid="dp-mark-done"
-                            style={{background:T.white,border:"1.5px solid "+T.ink,borderRadius:9,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1}}>Mark done</button>
+                          {markDone(it)}
                           {!isReadOnly&&<button type="button" data-testid="dp-log-too" onClick={()=>setConvoOpen(true)} style={{background:"none",border:"none",padding:"4px 2px",color:T.ink3,fontSize:11.5,textDecoration:"underline",textUnderlineOffset:2,cursor:"pointer",whiteSpace:"nowrap",fontFamily:"inherit"}}>Log a touch too</button>}
                           <button onClick={()=>snoozeThread(it)} disabled={isReadOnly||snoozing===it.id} data-testid="dp-snooze"
                             style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:9,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.5:1}}>{snoozing===it.id?"Snoozing…":"Snooze"}</button>

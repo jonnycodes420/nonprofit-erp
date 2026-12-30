@@ -6,7 +6,8 @@
 // an open, not-voided task with no Thread of its own that is a gift's thank-you (thanks_gift_id,
 // or written by the "Gift received → notify the team" workflow, which stamped only
 // source_gift_id) and either
-//   · the person has an open thank-you step on their Thread (its own task is the one kept), or
+//   · the person has an open thank-you step on their Thread for that gift, or for no gift in particular (its own task is
+//     the one kept; FIX-285: a step for ANOTHER gift doesn't stand for this one), or
 //   · an earlier open thank-you task for the same gift is already kept.
 // (The db layer reads every question mark as a parameter, so the regex writes {0,1}.)
 // scripts/ops/flows17-dup-thanks.js lists them, and with --apply voids them (voided, never deleted).
@@ -28,6 +29,7 @@ const DUP_THANKS_SQL = `
       SELECT x.id, x.next_step_label AS label, (SELECT k.id FROM tasks k WHERE k.thread_id = x.id AND k.org_id = x.org_id LIMIT 1) AS task_id
         FROM threads x
        WHERE x.org_id = t.org_id AND x.donor_id = t.donor_id AND x.closed_at IS NULL
+         AND (x.opening_gift_id IS NULL OR x.opening_gift_id = COALESCE(t.thanks_gift_id, t.source_gift_id))
          AND (x.next_step_type = ANY($1::text[]) OR x.next_step_label ~* '^(call to ){0,1}(say |send ){0,1}(a ){0,1}(personal ){0,1}thank')
        LIMIT 1) th ON t.donor_id IS NOT NULL
     LEFT JOIN LATERAL (

@@ -437,7 +437,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // the torn state needs two DIFFERENT target amounts, i.e. two concurrent
   // editors — a P1 coherence race, not P0 single-user corruption.
   const fundMoved = fund_id !== undefined && (fund_id || null) !== (g.fund_id || null);   // MONEY-5 item 5
-  let refused = null;
+  let refused = null, unticked = false;
   // FIX-212: the gift and everything that repeats it are one transaction, so a stop halfway leaves none of it.
   const generalFund = fundMoved && !fund_id ? (await ensureOrgLedger(req.user.orgId, { heal: true })).genFundId : null;
   const rows = await withAdvisoryLock(`gift:${req.params.id}`, () => SIG.together(async () => {
@@ -451,6 +451,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       // FIX-212: an import, or another tab, moved its amount or day since: this save would put the old one back unseen. A Save pressed twice says what is there already.
       const now0 = [Math.round(held.amount * 100), String(held.date || "").slice(0, 10)].join(), was0 = [Math.round(g.amount * 100), String(g.date || "").slice(0, 10)].join(), to0 = [Math.round(newAmt * 100), String(newDate || "").slice(0, 10)].join();
       if (now0 !== was0 && now0 !== to0) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
+      unticked = thanked === false && await require("../core/meetingRecord").isThanked(g.id);   // FIX-285: the form always sends its box
       if (thanked !== undefined && thanked !== null) await require("../../shared/numbers/thanks").moveOldLetter(run, req.user.orgId, req.params.id);   // FIX-156: the form always sends its box, and an edit is not an answer about the letter
       // FIX-212: what she didn't send stays as it stands now, not as it was read: two campaigns merged meanwhile moved this gift
       if (newCampaignId === g.campaign_id && newCampaign === g.campaign) { newCampaignId = held.campaign_id; newCampaign = held.campaign; }
@@ -492,6 +493,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     return query("SELECT * FROM gifts WHERE id=?", [req.params.id]);
   }));
   if (refused) return res.status(refused[0]).json(refused[1]);
+  // FIX-285: thanked no longer, so it waits again. Once the save is in, never inside it: a meeting's note holds the same step and gift (contactStep.js).
+  if (unticked) await require("../shared/outbox").dep("giftWaitsAgain")(req.user.orgId, g.donor_id, g.id, actor(req)).catch(e => console.error("[gift-edit] waits again:", e.message));
   // LEDGER-1 · AN EDIT MOVES EVERY FIGURE. The thank-you waiting on this gift
   // was written about the old amount, fund and date: an unsent, unskipped
   // draft is written again from the gift as it now stands (a sent letter is
