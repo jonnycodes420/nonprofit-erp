@@ -2,7 +2,7 @@
 // FIX-307 · MERGES THAT MAY HAVE JOINED TWO PEOPLE. READ ONLY, there is no --apply.
 //
 // Reads each merge not undone the way Data health judges a pair now, and lists the ones where the two first names or the two middle
-// names may be two people's (server/dataHealth/mayBeTwo.js), or where two records now in one had been marked "Not a duplicate".
+// names may be two people's, or one name is a couple's (server/dataHealth/mayBeTwo.js), or where two records now in one had been marked "Not a duplicate".
 // Some on the list will be one person written two ways. It prints record ids and dates, NEVER A NAME.
 // Mr. and Mrs., Sr. and Jr. are in fix294-joined-readonly.js. People an import joined are in neither.
 //
@@ -11,7 +11,7 @@
 "use strict";
 const { Pool } = require("pg");
 const { dbHost } = require("../lib/dbHost");
-const { mayBeTwo, MIDDLES } = require("../../server/dataHealth/mayBeTwo");
+const { mayBeTwo, MIDDLES, COUPLE } = require("../../server/dataHealth/mayBeTwo");
 const DB_URL = process.env.DATABASE_URL, UNDO_DAYS = 30;
 if (!DB_URL) { console.error("Set DATABASE_URL."); process.exit(1); }
 const n = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
@@ -38,7 +38,7 @@ async function main() {
     for (const m of rows) {
       const earlier = d => rows.filter(x => x.merged_before && x.kept_id === d.id && new Date(x.created_at) < new Date(m.created_at)).map(x => x.merged_before);
       const why = m.kept_before && m.merged_before && mayBeTwo({ ...m.kept_before, id: m.kept_id }, { ...m.merged_before, id: m.merged_id }, surelyOneFirst, earlier);
-      const said = [why && (why === MIDDLES ? "two middle names" : "two first names"), against.has(m.id) && "marked Not a duplicate before"].filter(Boolean).join(", ");
+      const said = [why && (why === MIDDLES ? "two middle names" : why === COUPLE ? "a couple's record with one person's" : "two first names"), against.has(m.id) && "marked Not a duplicate before"].filter(Boolean).join(", ");
       if (said) found.push({ ...m, said });
     }
     console.log(`${n(rows.length, "merge", "merges")} read. ${found.length.toLocaleString("en-US")} may have joined two people, ${found.filter(m => m.bulk).length.toLocaleString("en-US")} of them with others in one press.`);

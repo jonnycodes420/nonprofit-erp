@@ -123,7 +123,8 @@ const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 //           file (Mr. and Mrs. Rex Vane, and a plain Rex Vane)
 //   never   Mr. and Mrs., Sr. and Jr., whatever else they share
 //   (FIX-307, when the caller hands in `oneFirst`, nearNames.js surelyOneFirst:)
-//   medium at most   two first names that may be two people (Paul and Paula) · two different middle names · a short name between
+//   medium at most   two first names that may be two people (Paul and Paula) · two different middle names · a couple's
+//           own record beside one of them · a short name between
 //           two people (Ted, beside an Edward and a Theodore)
 //   never   two different full first names on one surname ("Jay Acorn" and
 //           "Jami Acorn" at one address): a possible family, returned as
@@ -323,7 +324,9 @@ function findPairs(rows, { orgId, dismissed = new Set(), near = null, oneFirst =
   const between = new Set(), withs = new Map();
   if (oneFirst) {
     for (const [x, y] of sures) for (const [p, o] of [[x, y], [y, x]]) withs.set(p, [...(withs.get(p) || []), byId.get(o)]);
-    for (const [x, l] of withs) if (l.some((p, i) => l.slice(i + 1).some(o => mayBeTwo(p, o, oneFirst, says ? says.merged : undefined)))) between.add(x);
+    // fifty copies of one name are one question, not a thousand
+    const asWas = d => JSON.stringify([d.kind, d.person_types, ...[d, ...(says ? says.merged(d) : [])].map(m => [m.name, m.middle_name, m.file_name_as_written])]);
+    for (const [x, all] of withs) { const l = [...new Map(all.map(d => [asWas(d), d])).values()]; if (l.some((p, i) => l.slice(i + 1).some(o => mayBeTwo(p, o, oneFirst, says ? says.merged : undefined)))) between.add(x); }
   }
 
   const pairs = [], families = [];

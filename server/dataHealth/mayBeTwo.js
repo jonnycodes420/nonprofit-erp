@@ -10,7 +10,7 @@
 // Pure: nothing here touches the database.
 "use strict";
 const W = require("../core/asWritten");
-const MIDDLES = "the middle names are different";
+const MIDDLES = "the middle names are different", COUPLE = "one record names two people";
 // "Pat Orr, MD": what stands after the comma isn't a first name
 const DEGREES = new Set("md phd esq cpa rn dds dvm mba jd do edd psyd lcsw pe ret".split(" "));
 
@@ -28,17 +28,23 @@ function read(name) {
 // the middle name from its own column, else from the name, else from what the file gave while the record is still called that
 function middleOf(d) {
   const { normName, nameRelation } = require("./dataHealth"), own = normName(d.middle_name) || read(d.name).middle;
-  if (own) return own;
+  if (own) return own.replace(/^and /, "");
   const f = W.filed(d);
   return f && nameRelation(d.name, f.saved) ? normName(f.middleName) || read(f.name).middle : "";
 }
-const apart = (x, y) => !!x && !!y && !x.startsWith(y) && !y.startsWith(x);   // "A." and "Alan" agree
+// "A." and "Alan" agree. "Paul" and "Paula" don't: the first word may be "Pastor" or "J."
+const agree = (p, q, oneFirst) => p === q || ((p.length === 1 || q.length === 1) && p[0] === q[0]) || oneFirst(p, q);
+const apart = (x, y, oneFirst) => { const p = x.split(" "), q = y.split(" "); return !!x && !!y && p.slice(0, q.length).some((w, i) => !agree(w, q[i], oneFirst)); };
+// "Paul and Mary Reed" is two people's record. Beside "Paul Reed" it isn't surely his.
+const COUPLE_RE = /[\p{L}.)]\s*(?:&|\+|\/)\s*\p{L}|\s(?:and)\s+\p{L}/iu;
+const couple = d => COUPLE_RE.test(String(d.name || ""));
 
 function mayBeTwo(a, b, oneFirst, merged = () => []) {
   const { isOrgPerson } = require("./dataHealth");
   if (isOrgPerson(a) && isOrgPerson(b)) return null;   // an organization has no first name
   const x = read(a.name), y = read(b.name);
   if (!x.first || !y.first || (x.words === 1) !== (y.words === 1)) return null;
+  if (couple(a) !== couple(b)) return COUPLE;
   if (!oneFirst(x.first, y.first)) return `${x.firstWritten} and ${y.firstWritten} may be two people`;
   // "Ted" that Edward was merged into isn't surely Theodore. Only a merged name that is surely this one's counts: a slip she
   // merged by hand is settled.
@@ -47,6 +53,6 @@ function mayBeTwo(a, b, oneFirst, merged = () => []) {
     const f = read(p.name), g = read(q.name);
     if (!oneFirst(f.first, g.first)) return `${f.firstWritten} and ${g.firstWritten} may be two people`;
   }
-  return as.some(p => bs.some(q => apart(middleOf(p), middleOf(q)))) ? MIDDLES : null;
+  return as.some(p => bs.some(q => apart(middleOf(p), middleOf(q), oneFirst))) ? MIDDLES : null;
 }
-module.exports = { mayBeTwo, MIDDLES };
+module.exports = { mayBeTwo, MIDDLES, COUPLE };

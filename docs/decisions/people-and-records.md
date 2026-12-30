@@ -303,7 +303,7 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   (`shared/importShape/twoPeople.js`), asked through `server/dataHealth/writtenApart.js` by every list, bulk press and assistant answer. Work out who is apart
   before looking at "Not a duplicate". A new way to merge without a person looking at both records must ask it too.
 - **A sure pair is one person's records; anything less is shown, never pressed through (FIX-307).** Two first names count as one only when they are the same or a
-  sure nickname (`shared/nearNames.js` `surelyOneFirst`; a short name that fits a man and a woman isn't). Two different middle names, or a short name between two
+  sure nickname (`shared/nearNames.js` `surelyOneFirst`; a short name that fits a man and a woman isn't). Two different middle names, a couple's own record beside one of them, or a short name between two
   people, are never sure. The pair is still offered, at most medium, and says why (`server/dataHealth/mayBeTwo.js`). Names a merge set aside still count.
 - **"Not a duplicate" goes with a person through a merge (FIX-307).** The row in `data_health_dismissals` is never rewritten: readers follow `donor_merges` in
   force (`server/dataHealth/answered.js`; in SQL, `ANSWERED` in `shared/numbers/sameThanks.js`), so an Undo in any order puts the answer back. A new reader uses one of the two.

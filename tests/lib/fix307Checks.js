@@ -11,7 +11,7 @@
 const bcrypt = require("bcryptjs");
 const { q, ok } = require("../helpers");
 const DH = require("../../server/dataHealth/dataHealth");
-const MID = "the middle names are different", two = (a, b) => `${a} and ${b} may be two people`;
+const MID = "the middle names are different", COUPLE = "one record names two people", two = (a, b) => `${a} and ${b} may be two people`;
 // [one, the other, what the pair says when it isn't sure (null: it is sure, as before)]
 const KINDS = [
   ["Daniel Reed", "Danielle Reed", two("Daniel", "Danielle")], ["Paul Ash", "Paula Ash", two("Paul", "Paula")], ["Eric Orr", "Erica Orr", two("Eric", "Erica")],
@@ -19,6 +19,8 @@ const KINDS = [
   ["Chris Roe", "Christine Roe", two("Chris", "Christine")], ["Dan Birch", "Dana Birch", two("Dan", "Dana")], ["Theresa Okafor", "Teresa Okafor", two("Theresa", "Teresa")],
   ["Hale, Paul", "Hale, Paula", two("Paul", "Paula")],
   ["Sam A. Hill", "Sam B. Hill", MID], ["Mary Ann Bell", "Mary Beth Bell", MID], ["Lund, Sam A.", "Lund, Sam B.", MID], [{ name: "Sam Vale", middle_name: "Ann" }, { name: "Sam Vale", middle_name: "Beth" }, MID],
+  ["Pastor Paul Gray", "Pastor Paula Gray", MID], ["J. Paul Stone", "J. Paula Stone", MID], ["Fr. Dan Webb", "Fr. Dana Webb", MID],
+  ["Paul and Mary Holt", "Paul Holt", COUPLE], ["Bob & Mary Lane", "Robert Lane", COUPLE], ["Paul and Mary Ford", "Paul & Mary Ford", null], ["Pastor Dan Snow", "Pastor Daniel Snow", null],
   ["Ivy Cole", "Ivy Cole", null], ["Bob Kerr", "Robert Kerr", null], ["Dan Marsh", "Daniel Marsh", null], ["Steven Finch", "Stephen Finch", null],
   ["Sam Knox", "Sam A. Knox", null], ["Sam A. Lark", "Sam Alan Lark", null], ["Ona Hollanby", "Ona Holanby", null],
 ];
@@ -49,7 +51,7 @@ module.exports = async function fix307({ call, token }) {
     const before = await listed(tok);
     for (const [i, [a, b, why]] of KINDS.entries()) {
       const p = before.find(x => x.key === key(i));
-      ok(`${press} · ${nameOf(a)} and ${nameOf(b)}: ${why ? "a pair to look at, and it says why" : "as sure as before"}`, !!p && p.confidence === (why ? "medium" : "high") && (why ? words(p).endsWith(why) : !/may be two|middle names are/.test(words(p))), JSON.stringify(p && [p.confidence, p.reasons]));
+      ok(`${press} · ${nameOf(a)} and ${nameOf(b)}: ${why ? "a pair to look at, and it says why" : "as sure as before"}`, !!p && p.confidence === (why ? "medium" : "high") && (why ? words(p).endsWith(why) : !/may be two|middle names are|names two people/.test(words(p))), JSON.stringify(p && [p.confidence, p.reasons]));
     }
     ok(`${press} · Ted beside Edward and Theodore, and a plain Sam beside Sam A. and Sam B., are pairs to look at`, [["ted_0", "ted_1"], ["ted_1", "ted_2"], ["sam_0", "sam_1"], ["sam_1", "sam_2"]].every(([a, b]) => before.find(p => p.key === DH.pairKey(`${o}_${a}`, `${o}_${b}`))?.confidence === "medium"));
     const sure = KINDS.filter(k => !k[2]).length;
@@ -119,6 +121,11 @@ module.exports = async function fix307({ call, token }) {
   const judge = (a, b, more = {}) => DH.judgePair({ id: "a", name: a, email: "reed@example.org", ...more }, { id: "b", name: b, email: "reed@example.org", ...more }, { near: nearDuplicate, oneFirst: surelyOneFirst });
   for (const [a, b] of [["Alexander Sanders-Johnson", "Alexander J. Sanders"], ["Pat Orr, MD", "Pat Orr, MBA"], ["Mary Smith", "Mary Smyth"]]) ok(`"${a}" and "${b}" are as sure as before`, judge(a, b)?.confidence === "high", JSON.stringify(judge(a, b)));
   ok("two organizations a letter apart are never told they may be two people", judge("Harbor Bakery Inc", "Harbour Bakery Inc", { kind: "organization" })?.confidence === "high");
+  // fifty copies of one name, each with its file's own row, and one the file calls Sam B.: compared by what they say, not one by one
+  const many = Array.from({ length: 50 }, (_, i) => ({ id: `m${i}`, org_id: "o", name: "Sam Reed", email: i > 47 ? null : "sam@example.org", phone: i > 46 ? "859-234-7788" : null, file_name_as_written: { saved: "Sam Reed", name: i === 0 ? "Sam A. Reed" : i === 49 ? "Sam B. Reed" : "Sam Reed" } }));
+  let compared = 0;
+  const sureOfMany = DH.findDuplicatePairs(many, { orgId: "o", near: nearDuplicate, oneFirst: (x, y) => { compared++; return surelyOneFirst(x, y); } }).filter(p => p.confidence === "high" && /\bm47\b/.test(p.key));
+  ok("a plain Sam between a Sam A. and a Sam B. only their files name is sure of neither, and fifty copies aren't compared one by one", sureOfMany.length === 0 && compared < 20000, `${sureOfMany.length} sure, compared ${compared} times`);
   const rows = [["a", "Sam A. Reed", "sam@example.org", null], ["b", "Sam Reed", "sam@example.org", "859-234-7788"], ["c", "Sam B. Reed", null, "859-234-7788"], ["d", "Ivy Cole", "ivy@example.org", null], ["e", "Ivy Cole", "ivy@example.org", null], ["f", "Ivy B. Cole", "other@example.org", null], ["g", "Ivy C. Cole", null, null]]
     .map(([k, name, email, phone]) => ({ id: k, org_id: "o", name, email, phone }));
   const highs = sure => DH.findDuplicatePairs(rows, { orgId: "o", near: nearDuplicate, oneFirst: surelyOneFirst, sure }).filter(p => p.confidence === "high").map(p => p.key).join();
