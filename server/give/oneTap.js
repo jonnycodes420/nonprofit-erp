@@ -10,8 +10,9 @@ const { contactLine, orgToAsk } = require("./stripeRefusal");
 const keyOf = session => "one-tap:" + crypto.createHash("sha256").update(String(session).split(".")[0]).digest("hex");
 
 // Asked once and once more by Stripe's client, under the same key. Its limit covers the wait for an answer to start, so a second
-// clock covers one that starts and stops half way. Past either, the payment may still have been made.
-const LIMITS = { askMs: 10000, allMs: 22000 };
+// clock covers one that starts and stops half way. Past either, the payment may still have been made. The first try has nearly
+// all of it: a second one is turned away while the first is still being paid, so a short first try gives up on a slow payment.
+const LIMITS = { askMs: 20000, allMs: 22000 };
 function ask(create, session) {
   let timer;
   const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error("Stripe's answer to a one-tap gift never finished"), { type: "StripeConnectionError" })), LIMITS.allMs); });
@@ -28,8 +29,9 @@ function refused(e, { again = false } = {}) {
 }
 
 // What she reads when nobody knows: her receipt, when this organization's receipts really go out, else who to ask.
-async function noAnswer({ query, coverFeePayload }, orgId) {
-  const { noAnswerSentence } = await import("../../shared/giftStartWords.js");
+// `used`: she opened a link that was opened before, on a page that can't tell whether she gave then.
+async function noAnswer({ query, coverFeePayload }, orgId, { used = false } = {}) {
+  const words = await import("../../shared/giftStartWords.js"), noAnswerSentence = used ? words.usedLinkSentence : words.noAnswerSentence;
   try {
     const o = await orgToAsk(query, orgId);
     const { receiptsEmailed } = await coverFeePayload(o);

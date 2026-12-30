@@ -6,6 +6,7 @@ import * as RATES from "../../../shared/processingRates.js";
 import { emailStepSentence, firstFacts, noAnswerSentence, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
 import { useParams } from "react-router-dom";
 import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
+import { dropOneTap, keepOneTap, keptOneTap } from "../lib/oneTapKept";   // FIX-247
 import { API } from "../lib/apiBase";   // SPLIT-6
 import { T, baseInp, fmtMoney } from "./publicTheme";
 import { fmtFull } from "../lib/money";
@@ -607,7 +608,10 @@ export default function Donate({ preview = null }) {
     // GIVE-2 §4 — the one-tap link. The token leaves the URL immediately: it is
     // single-use and already spent by the time this resolves, and a spent token
     // sitting in somebody's history or in a referrer header is nobody's friend.
-    const ex = params.get("express");
+    // FIX-247: a gift this tab is still unsure of comes back as it was left, before any form.
+    const ex = params.get("express"), kept = keptOneTap(basePath, params);
+    const takeUp = () => { setExpress({ ...kept.ex, openedAt: kept.openedAt }); setExpressAmt(kept.amount); setExpressCover(kept.cover); setExpressErr(kept.ex.noAnswer || noAnswerSentence()); setExpressEnd(kept.over ? "waiting" : "asking"); };
+    if (kept && !ex) takeUp();
     if (ex) {
       window.history.replaceState({}, "", basePath);
       fetch(`${API}/express/${orgSlug}/open`, {
@@ -616,12 +620,13 @@ export default function Donate({ preview = null }) {
       })
         .then(r => r.json().then(d => ({ ok: r.ok, d })))
         .then(({ ok, d }) => {
+          if (!ok && kept) { takeUp(); return; }
           if (!ok) { setExpressErr(d.message || "That link has expired. Ask for a fresh one."); setExpress(false); return; }
-          setExpress(d);
+          setExpress({ ...d, openedAt: Date.now() });
           const i = Number.isInteger(d.defaultIndex) ? d.defaultIndex : 0;
           setExpressAmt((d.amountsCents || [])[i] ?? (d.amountsCents || [])[0] ?? null);
         })
-        .catch(() => { setExpressErr("Steward could not reach the server. Please try the link again."); setExpress(false); });
+        .catch(() => { if (kept) { takeUp(); return; } setExpressErr("Steward could not reach the server. Please try the link again."); setExpress(false); });
     }
     if (params.get("fundraiser_created") === "true") {
       setJustCreatedEmailSent(params.get("email_sent") === "true"); setJustCreatedWhy(params.get("email_why") || "");
@@ -832,22 +837,26 @@ export default function Donate({ preview = null }) {
     // to press is Check again, which finds the first payment. Only the server's own word for a refusal is one. A server from
     // before this change sends no `noAnswer` and can't check, so then nothing is offered.
     const again = expressEnd === "asking";
-    const unheard = mayCheck => { setExpressErr(ex.noAnswer || noAnswerSentence({ receipts: receiptComing })); setExpressEnd(mayCheck && ex.noAnswer ? "asking" : "waiting"); };
+    // The tab keeps it from before the ask until a thank you or a refusal (lib/oneTapKept.js), and the ask is given up on after
+    // 35 seconds, well past the server's own limit, so a dead line can't leave her at "One moment".
+    const keep = over => keepOneTap(basePath, { ex, amount: exBase, cover: !!expressCover, openedAt: ex.openedAt, askedAt: Date.now(), over });
+    const unheard = mayCheck => { if (!mayCheck) keep(true); setExpressErr(ex.noAnswer || noAnswerSentence({ receipts: receiptComing })); setExpressEnd(mayCheck && ex.noAnswer ? "asking" : "waiting"); };
     const give = async () => {
-      if (!again) setExpressErr("");
+      if (!again) { setExpressErr(""); keep(false); }
       setExpressBusy(true);
+      const giveUp = new AbortController(), clock = setTimeout(() => giveUp.abort(), 35000);
       try {
         const r = await fetch(`${API}/express/${orgSlug}/charge`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
+          method: "POST", signal: giveUp.signal, headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ session: ex.session, amount: exBase / 100, coverFees: !!(ex.coverFeesEnabled && expressCover), again }),
         });
         const d = await r.json();
-        if (r.ok) { setExpressDone(d.message || "Thank you."); return; }
-        if (d.error === "charge_failed" || d.error === "needs_card") { setExpressErr(d.message); setExpressEnd("refused"); return; }
+        if (r.ok) { dropOneTap(basePath); setExpressDone(d.message || "Thank you."); return; }
+        if (d.error === "charge_failed" || d.error === "needs_card") { dropOneTap(basePath); setExpressErr(d.message); setExpressEnd("refused"); return; }
         if (again || r.status >= 500) { unheard(d.error !== "expired"); return; }
-        setExpressErr(d.message || "That did not go through.");
+        dropOneTap(basePath); setExpressErr(d.message || "That did not go through.");   // turned away before anything was asked of Stripe
       } catch { unheard(true); }
-      finally { setExpressBusy(false); }
+      finally { clearTimeout(clock); setExpressBusy(false); }
     };
     return (
       <div style={{ ...BASE, justifyContent: "center", textAlign: "center" }}>

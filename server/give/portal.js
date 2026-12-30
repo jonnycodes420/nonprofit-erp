@@ -446,7 +446,7 @@ async function sendExpressLinkEmail(org, donor, token) {
   } catch (e) { console.error("[give] express link email failed:", e.message); return false; }
 }
 
-const noAnswerFor = orgId => TAP.noAnswer({ query, coverFeePayload }, orgId);
+const noAnswerFor = (orgId, how) => TAP.noAnswer({ query, coverFeePayload }, orgId, how);
 
 // A POST, because it CONSUMES the single-use link. The answer carries what the
 // one-tap screen needs and nothing else: a first name, the card the donor will
@@ -463,8 +463,10 @@ app.post("/express/:orgSlug/open", portalLinkIpLimiter, wrap(async (req, res) =>
       RETURNING email`,
     [sha256hex(token), org.id]);
   if (!rows.length) {
+    // One that was opened before may have been given from, and this page can't tell (FIX-247).
+    const [used] = await query("SELECT 1 FROM portal_magic_links WHERE token_hash = ? AND org_id = ? AND used_at IS NOT NULL AND purpose = 'express'", [sha256hex(token), org.id]);
     return res.status(400).json({ error: "invalid_link",
-      message: "That link has expired or was already used. Ask for a fresh one." });
+      message: used ? await noAnswerFor(org.id, { used: true }) : "That link has expired or was already used. Ask for a fresh one." });
   }
   const donor = await expressDonorByEmail(org.id, rows[0].email);
   if (!donor) return res.status(400).json({ error: "no_saved_card", message: "There is no saved card for this address any more." });
