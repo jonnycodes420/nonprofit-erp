@@ -945,7 +945,7 @@ app.put("/fundraising/campaigns/:id", requireAuth, checkWriteAccess, wrap(async 
   const admin = name ? await isAdminHere(req) : false;
   await withTransaction(async client => {
   // FIX-135: where the campaign's email says its name, a new one is new words, and an admin's yes covers the words.
-  if (name) await require("../core/ownRules").ask("campaigns", "renaming", queryTx, runTx, client, req.params.id, req.user.orgId, name, admin);
+  if (name) await require("../core/ownRules").ask("campaigns", "renaming", queryTx, runTx, client, req.params.id, req.user.orgId, name, admin, actor(req));
   await runTx(client,
     `UPDATE campaigns SET name=COALESCE(?,name), goal_amount=COALESCE(?,goal_amount),
        start_date=?, end_date=?, goal_category=COALESCE(?,goal_category),

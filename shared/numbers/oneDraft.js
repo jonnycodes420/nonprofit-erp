@@ -8,7 +8,7 @@
 // send of a WAITING draft asks, so a draft stored before that is held to it too:
 //   LISTED(md)    SQL: milestone_drafts row `md` may be shown. It names something, and it is the newest of its kind for
 //                 that person. A person's hours letters are one kind whatever wrote them; a milestone is its own key.
-//   emptyWords    the same test on the words as they will be read (after the figure keys are filled, drafts/render.js)
+//   emptyWords    the same test on the words as they will be read (after the figure keys are filled, core/draftText.js)
 //   refusalOf     why a draft asked for by id does not go, in one sentence, or null (`listed` is LISTED, read with the row)
 // Zero and "newer" are asked only of Steward's own drafts: words a person typed (a task's email, a message) are theirs. The table is milestone_drafts,
 // which the reader names (`table`): this file is the rule alone.

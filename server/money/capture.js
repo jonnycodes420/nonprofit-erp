@@ -644,7 +644,7 @@ async function undoLow(orgId, cardId, who) {
   }
   await D.run("UPDATE capture_items SET status='undone', decided_at=NOW(), decided_by=?, decided_by_name=? WHERE id=? AND org_id=?",
     [who.id, who.name || null, cardId, orgId]);
-  if (c.donor_id) await D.afterChange(orgId, [c.donor_id], { door: "capture" }).catch(() => {});
+  if (c.donor_id) await D.afterChange(orgId, [c.donor_id], { door: "capture", starts: false }).catch(() => {});
   return { ok: true };
 }
 

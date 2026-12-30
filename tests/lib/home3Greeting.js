@@ -71,10 +71,13 @@ async function greetingFirst(browser, demoAuth, { ok, api, APP }) {
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 20000 }).catch(() => {});
     }
+    // The rail and the moves are two reads. On a slow runner the rail was whole while the moves still said "Reading your donors…", and
+    // the empty org's card was looked for before it was drawn. One that never comes is still red below, and says so (`deck`).
+    await page.waitForSelector(".moves-deck", { timeout: 20000 }).catch(() => {});
     const h = await page.evaluate(() => {
       const t = s => { const e = document.querySelector(s); return e ? e.innerText.replace(/\s+/g, " ").trim() : null; };
       const n = s => document.querySelectorAll(s).length;
-      return { rail: n('[data-testid="home-rail"][data-ready="1"]'), today: t('[data-testid="home-today"]'), calls: n('[data-testid="home-call-row"]'),
+      return { rail: n('[data-testid="home-rail"][data-ready="1"]'), deck: n(".moves-deck"), today: t('[data-testid="home-today"]'), calls: n('[data-testid="home-call-row"]'),
         callsAll: t('[data-testid="calls-see-all"]'), confirm: t('[data-testid="home-to-confirm"]'), oldTiles: n('[data-testid^="rail-tile-"]'),
         chips: [...document.querySelectorAll('[data-testid^="moves-chip-"]')].map(e => e.innerText.trim()), oldLinks: n('[data-testid="moves-quiet"]'),
         drift: n("#dash-drifting"), thread: n("#dash-thread"), threadEmpty: n('[data-testid="thread-empty-state"]'),

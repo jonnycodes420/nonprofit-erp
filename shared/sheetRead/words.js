@@ -114,7 +114,7 @@ const PERSON_ROLES = new Set(["name", "first", "last", "lastFirst", "org", "emai
 export const ENGAGE_ROLES = new Set(["invited", "rsvp", "attended", "table", "partySize", "logistics"]);
 export const COMMS_ROLES = new Set(["mailingList", "optOut", "doNotEmail", "doNotMail", "doNotCall", "doNotContact", "doNotSolicit", "deceased", "commRestrictions"]);
 // FIX-153: two columns can say the same no ("DNC" and "Do Not Contact"). Both are read; neither is let go for the other.
-export const SAID_TWICE_ROLES = new Set([...Object.keys(DO_NOT_HEADERS), "optOut", "commRestrictions"]);
+export const SAID_TWICE_ROLES = new Set([...Object.keys(DO_NOT_HEADERS), "optOut", "commRestrictions", "anonymous"]);   // FIX-257: "Anonymous" and "Hide Name"
 export const ROLE_FLAG_ROLES = new Set(["volunteer", "board", "staff"]);
 const HEADER_INDEX = new Map();
 for (const [role, list] of HEADER_ROLES) for (const h of list) if (!HEADER_INDEX.has(h)) HEADER_INDEX.set(h, role);
