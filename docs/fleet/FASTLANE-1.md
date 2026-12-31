@@ -10,7 +10,7 @@ This build changed CI and the staging deploy, not a screen. Nothing in the app r
   marketing-only merge now reaches staging minutes after merge, including between 11:30 PM and 3:15 AM ET.
 - **/ops → Ship to customers**: after a marketing-only merge inside the overnight window, staging's
   frontend is on the new commit and web and worker are not, until the 3:15 AM release. The card says
-  "Staging is mid-deploy" and lists the commit under held builds ("Frontend deployed; web and worker
+  "Staging's parts are on different versions" and lists the commit under held builds ("Frontend deployed; web and worker
   held until 3:15 AM ET").
 
 ## Clicks to try for the next three nights
@@ -20,7 +20,7 @@ This build changed CI and the staging deploy, not a screen. Nothing in the app r
 2. **Book without the organization** (off the happy path). On `/book` pick a time and leave
    Organization empty: the card does not submit and says what's missing. Fill it: it goes on.
 3. **Ship after a night marketing merge** (read-only). Before 3:15 AM ET, if a marketing merge
-   landed, /ops → Ship says staging is mid-deploy and names the held commit. After the release, web,
+   landed, /ops → Ship says staging's parts are on different versions and names the held commit. After the release, web,
    worker and frontend are on one commit and Ship offers it once the walk is green.
 4. **Sign in still works** (org_stagewalk, needs a write only to the session). `/login` with the walk
    account lands on Home. `/login` is not in the marketing lane, so a change to it runs the battery.

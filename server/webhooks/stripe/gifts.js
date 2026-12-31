@@ -8,6 +8,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const AC = require("../../events/auctionCore");   // PARITY-2 Part 4: who won, and the split
+const AP = require("../../core/itemPaid");   // FIX-231: whether it is paid
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
 const PB = require("../../core/planBack");   // FIX-161
@@ -215,6 +216,7 @@ async function giftEvents(event, res, atGate) {
           const [had] = !matched && pi.id ? await query("SELECT id, donor_id, recurring_subscription_id AS plan FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2 LIMIT 1", [orgId, pi.id]) : [];
           if (had) {
             if (!had.plan) await lateToItsPlan({ orgId, giftId: had.id, donorId: had.donor_id, invoiceSub, pi });
+            await paidItsItem(orgId, pi);
             return res.json({ received: true, duplicate: true });
           }
           const { feeAmount, feeSource, methodLabel } = await chargeFacts(pi, accountId);
@@ -381,11 +383,13 @@ async function giftEvents(event, res, atGate) {
             if (!evLevel && !memLevel && pi.metadata?.auction_item_id) {
               const [ai] = await query(`SELECT org_id, auction_id FROM auction_items WHERE id=? AND org_id=?`, [pi.metadata.auction_item_id, orgId]);
               if (ai) {
+                // FIX-231: taken first, and only for the bid it was opened for; from here on the winner can't be replaced.
+                const claim = await AP.claim(orgId, pi.metadata.auction_item_id, pi.id, pi.metadata.auction_bid_id);
                 const st = (await AC.itemStates(query, orgId, ai.auction_id)).find(x => x.id === pi.metadata.auction_item_id);
                 const [au] = await query(`SELECT a.title, e.name AS event_name, a.event_id FROM auctions a
                                             LEFT JOIN events e ON e.id=a.event_id AND e.org_id=a.org_id WHERE a.id=? AND a.org_id=?`, [ai.auction_id, orgId]);
                 if (st && au && st.bid_id === pi.metadata.auction_bid_id) auWin = { item: st, auction: au };
-                else console.error(`[auction] ${pi.id} names item ${pi.metadata.auction_item_id} whose winning bid is not ${pi.metadata.auction_bid_id}; recording the payment without the split`);
+                else console.error(`[auction] ${pi.id} names item ${pi.metadata.auction_item_id} whose winning bid is not ${pi.metadata.auction_bid_id}`);
                 // FIX-20 Part 1: ONE ITEM, ONE PAID WINNER. Two checkouts opened
                 // at the same moment can both be paid, and each arrives here
                 // with its own payment intent, so the gift's Stripe key cannot
@@ -396,19 +400,16 @@ async function giftEvents(event, res, atGate) {
                 // it a no-op. The losing payment records NO gift: it is flagged
                 // for a refund that a person makes in Stripe. Steward never
                 // refunds on its own.
-                const [claim] = await query(
-                  `UPDATE auction_items
-                      SET paid_payment_id = CASE WHEN paid_payment_id IS NULL AND paid_gift_id IS NULL THEN ? ELSE paid_payment_id END
-                    WHERE id=? AND org_id=? RETURNING paid_payment_id`,
-                  [pi.id, pi.metadata.auction_item_id, orgId]);
-                if (claim && claim.paid_payment_id !== pi.id) {
+                // FIX-231: the claim is auctionPaid.js's, because a check or a file can have paid for it too, or the winner be somebody else now.
+                if (claim.written && !matched) return res.json({ received: true, duplicate: true });   // recorded once already, and that gift was taken away since
+                if (!claim.mine) {
                   await run(
                     `INSERT INTO auction_refund_flags (id,org_id,auction_id,item_id,stripe_payment_id,amount,payer_name,payer_email,donor_id,
                                                        kept_payment_id,created_by,created_by_name)
                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (org_id, stripe_payment_id) DO NOTHING`,
                     [newId("arf"), orgId, ai.auction_id, pi.metadata.auction_item_id, pi.id, amount,
-                     donorName || null, email || null, donorId, claim.paid_payment_id || null, SYS_STRIPE.id, SYS_STRIPE.name]);
-                  console.error(`[auction] ${pi.id} paid for item ${pi.metadata.auction_item_id}, which another payment already paid; no gift recorded, flagged for a refund in Stripe`);
+                     donorName || null, email || null, donorId, claim.kept, SYS_STRIPE.id, SYS_STRIPE.name]);
+                  console.error(`[auction] ${pi.id} paid for item ${pi.metadata.auction_item_id}, which another payment already paid or whose winner has changed; no gift recorded, flagged for a refund in Stripe`);
                   return res.json({ received: true, auctionAlreadyPaid: true });
                 }
               }
@@ -464,6 +465,7 @@ async function giftEvents(event, res, atGate) {
             });
             atGate.leave();
             if (written.duplicate) {
+              if (auWin) await paidItsItem(orgId, pi);   // FIX-231
               console.log(`[stripe] payment_intent.succeeded ${pi.id} already recorded — skipping duplicate (race-safe)`);
               return res.json({ received: true, duplicate: true });
             }
@@ -529,11 +531,10 @@ async function giftEvents(event, res, atGate) {
               }
             }
             if (auWin) {
-              await run(`UPDATE auction_items SET paid_gift_id=?, paid_at=NOW() WHERE id=? AND org_id=? AND paid_gift_id IS NULL`,
-                [giftId, auWin.item.id, orgId]).catch(e => console.error("[auction] marking paid:", e.message));
-              if (auWin.auction.event_id) {
-                await run(`UPDATE gifts SET event_id=? WHERE id=? AND org_id=? AND event_id IS NULL`, [auWin.auction.event_id, giftId, orgId]).catch(() => {});
-              }
+              // FIX-231: the item, its event on the gift, and what still asked for the money, together. An error is thrown at the end,
+              // so Stripe tells the payment again and `had`, above, marks it.
+              if (matched) await AP.saysWhatItBought(orgId, giftId, { value: AP.valueOf(auWin.item) / 100, desc: AC.quidProQuoDesc(auWin.item) }).catch(e => { untied = e; });
+              await AP.mark(orgId, auWin.item.id, giftId, SYS_STRIPE).catch(e => { console.error("[auction] marking paid:", e.message); untied = e; });
             }
             if (memLevel) {
               await attachOnlineMembership({ orgId, donorId, levelId: memLevel.id, giftId, welcome: !(await PB.wasPutBack(orgId, recurringSubDbId)) })
@@ -597,6 +598,15 @@ async function giftEvents(event, res, atGate) {
         }
       }
     }
+}
+
+// FIX-231: a payment told again whose gift is here: the item it won is marked paid by it, if that was cut off the first time.
+async function paidItsItem(orgId, pi) {
+  const itemId = pi.metadata && pi.metadata.auction_item_id;
+  if (!itemId || await AP.winningBid(orgId, itemId) !== pi.metadata.auction_bid_id) return;   // somebody else's item now
+  const [g] = await query(`SELECT g.id FROM gifts g JOIN auction_items i ON i.org_id = g.org_id AND i.id = ? AND i.paid_payment_id = g.stripe_payment_id AND i.paid_gift_id IS NULL
+                            WHERE g.org_id = ? AND g.stripe_payment_id = ?`, [itemId, orgId, pi.id]);
+  if (g) await AP.mark(orgId, itemId, g.id, SYS_STRIPE);
 }
 
 // FIX-161: a gift saved with no plan, whose plan was put back meanwhile. It is tied to it, and pays for the membership that

@@ -43,16 +43,16 @@ const KINDS = [
 const CANT_SEE = "Steward can't see a grant that may not be renewed, a cost coming, or what a donor plans to do.";
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
-async function firstStep(kind, person, { query, orgId }) {
+async function firstStep(kind, person, { query, orgId, viewer }) {
   if (!query || !orgId || !person.donorId) return kind.step;
-  const NM = require("../../shared/numbers/nextMove");
-  const hold = (await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, [person.donorId])).get(person.donorId) || null;
+  const NM = require("../../shared/numbers/nextMove"), W = require("../../shared/numbers/holdWords"), id = person.donorId;
+  const holds = await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, [id], null, await require("../auth/portfolio").apart(viewer, orgId, [id])), hold = holds.get(id) || null;
   if (NM.stepLeads(hold, kind.step)) return kind.step;
-  return hold === "check" ? NM.CHECK_LINE : NM.THANK_LINE;
+  return W.lineOf(hold === "check" ? "check" : "thank", W.markOf(holds, id));
 }
 
 // { line, short, link, answer }: `short` is a briefing's line.
-async function run(st, { get, query = null, orgId = null }) {
+async function run(st, { get, query = null, orgId = null, viewer = null }) {
   const got = await Promise.all(KINDS.map(async k => {
     const r = await get(k.path).catch(() => null);
     const rows = r && r.status < 300 && r.body ? k.rows(r.body) : null;
@@ -68,7 +68,7 @@ async function run(st, { get, query = null, orgId = null }) {
     const none = clear.map(k => k.none).join(", and ");
     return { line: `Nothing you're expecting is late: ${none}.${watch}${missed} ${CANT_SEE}`, short: `nothing you're expecting is late: ${none}`, link: { tab: "dashboard" } };
   }
-  const top = late[0], first = top.rows[0], step = await firstStep(top, first, { query, orgId });
+  const top = late[0], first = top.rows[0], step = await firstStep(top, first, { query, orgId, viewer });
   const start = `Start with ${first.name} (${top.usual(first.cents)}). ${step.replace(/\.$/, "")}.`;
   const rest = late.slice(1).map(k => k.says(k.rows.length, k.cents));
   return {

@@ -510,7 +510,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
                   JOIN auction_bidders bw ON bw.id = tb.bidder_id AND bw.org_id = ai.org_id
                  WHERE ai.org_id = donors.org_id AND bw.donor_id = donors.id
                    AND LEAST(au.closes_at, COALESCE(ai.closed_at, au.closes_at)) <= NOW()
-                   ${q.auctionWinner === "unpaid" ? "AND ai.paid_at IS NULL" : ""})`);
+                   ${q.auctionWinner === "unpaid" ? `AND NOT ${require("../core/itemPaid").PAID_SQL("ai")}` : ""})`);
   }
   if (q.funder === "1") where.push(`EXISTS (SELECT 1 FROM grants gf WHERE gf.org_id = donors.org_id AND gf.funder_donor_id = donors.id)`);
   if (q.openTask === "1") {
@@ -1018,8 +1018,11 @@ async function settle(orgId, donorIds) {
 // given up on, its people are marked and nothing starts.
 async function dynamicJoins(orgId, { today = "", fire } = {}) {
   let fired = 0;
+  // FIX-261: a rhythm the old rule stored is put right first, as history, so nobody it moves is taken for somebody who just joined.
+  const watched = await watchedDynamicGroups(orgId);
+  if (watched.length) await require("../effects/returnedGifts").putRight(orgId);
   const waiting = () => require("../shared/outbox").stillToRun(orgId);
-  for (const g of await watchedDynamicGroups(orgId)) {
+  for (const g of watched) {
     if (!(await hasBaseline(g))) { await baselineGroup(orgId, g, today); continue; }
     const seen = new Set((await query(`SELECT donor_id FROM group_sweep_seen WHERE group_id=?`, [g.id])).map(r => r.donor_id));
     const now = await memberIds(orgId, g);

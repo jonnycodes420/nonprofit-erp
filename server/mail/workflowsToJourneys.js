@@ -165,4 +165,4 @@ async function convertWorkflows(onlyOrgId = null) {
   return Array.isArray(out) ? out : [];
 }
 
-module.exports = { convertWorkflows, JOURNEY_FOR, KEPT, CONVERTIBLE };
+module.exports = { quietSpells: require("./quietSpell").quietSpells, convertWorkflows, JOURNEY_FOR, KEPT, CONVERTIBLE };

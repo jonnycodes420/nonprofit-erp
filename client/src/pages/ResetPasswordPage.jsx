@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { Link, useNavigate } from "react-router-dom";
 import "./passwordPages.css";
+import { useFault, useTabTitle, focusHere } from "../lib/formFault";   // FIX-298
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
@@ -11,7 +12,8 @@ const PAL = {
   terracotta: "#b8593f",
   fieldEdge: "#e8e4da",
   ink: "#0f1a12",
-  sageGrey: "#6b7c72",
+  sageGrey: "#5a554f",
+  off: "#6b7c72",
   cream: "#f0ede6",
   white: "#ffffff",
   mist: "#f0ede6",
@@ -30,8 +32,9 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [errors, setErrors] = useState({});
+  const fault = useFault();
+  useTabTitle("Reset your password · Steward");
   const [loading, setLoading] = useState(false);
-  const [serverErr, setServerErr] = useState("");
   const [success, setSuccess] = useState(false);
 
   useEffect(() => {
@@ -50,8 +53,8 @@ export default function ResetPasswordPage() {
   async function submit(e) {
     e.preventDefault();
     const errs = validate();
-    if (Object.keys(errs).length) { setErrors(errs); return; }
-    setLoading(true); setServerErr("");
+    if (Object.keys(errs).length) { setErrors(errs); const k = errs.password ? "password" : "confirm"; fault.say(errs[k], k); return; }
+    setLoading(true); fault.say("");
     try {
       const res = await fetch(`${API}/auth/reset-password`, {
         method: "POST",
@@ -63,19 +66,20 @@ export default function ResetPasswordPage() {
       setSuccess(true);
       setTimeout(() => navigate("/login", { replace: true }), 2000);
     } catch (err) {
-      setServerErr(err.message);
+      fault.say(err.message);
     }
     setLoading(false);
   }
 
   const INP = (k) => ({
+    id: "reset-" + k, autoComplete: "new-password", ...fault.box(k), "aria-describedby": errors[k] ? "reset-err-" + k : undefined,
     value: k === "password" ? password : confirm,
-    onChange: e => { if (k === "password") setPassword(e.target.value); else setConfirm(e.target.value); setErrors(p => ({ ...p, [k]: "" })); },
+    onChange: e => { if (k === "password") setPassword(e.target.value); else setConfirm(e.target.value); setErrors(p => ({ ...p, [k]: "" })); fault.say(""); },
     style: {
       width: "100%", background: errors[k] ? PAL.warmField : PAL.field,
       border: `1px solid ${errors[k] ? PAL.terracotta : PAL.fieldEdge}`,
       borderRadius: 10, padding: "11px 14px", fontSize: 14, color: PAL.ink,
-      outline: "none", boxSizing: "border-box", fontFamily: "var(--font-sans)",
+      boxSizing: "border-box", fontFamily: "var(--font-sans)",
     },
   });
 
@@ -109,7 +113,7 @@ export default function ResetPasswordPage() {
       <div className="pwp-card">
         <div className="pwp-box" style={{ background: PAL.white }}>
           {success ? (
-            <div style={{ textAlign: "center", padding: "8px 0" }}>
+            <div role="status" tabIndex={-1} ref={focusHere} style={{ textAlign: "center", padding: "8px 0" }}>
               <div style={{ width: 48, height: 48, background: PAL.mist, border: "2px solid "+PAL.emerald+"33", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}>
                 <svg width="22" height="18" viewBox="0 0 22 18" fill="none">
                   <path d="M1 9l7 7L21 1" stroke={PAL.emerald} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -120,7 +124,7 @@ export default function ResetPasswordPage() {
             </div>
           ) : (
             <>
-              <div style={{ fontSize: 20, fontWeight: 700, color: PAL.ink, marginBottom: 6 }}>Create new password</div>
+              <h1 style={{ fontSize: 20, fontWeight: 700, color: PAL.ink, margin: "0 0 6px", fontFamily: "inherit", lineHeight: "inherit", letterSpacing: "inherit" }}>Create new password</h1>
               <div style={{ fontSize: 13, color: PAL.sageGrey, marginBottom: 28 }}>Must be at least 8 characters.</div>
 
               {!token && (
@@ -131,26 +135,26 @@ export default function ResetPasswordPage() {
 
               <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 18 }}>
                 <div>
-                  <label style={LBL}>New Password</label>
+                  <label htmlFor="reset-password" style={LBL}>New Password</label>
                   <input type="password" placeholder="8+ characters" {...INP("password")}/>
-                  {errors.password && <div style={ERR}>{errors.password}</div>}
+                  {errors.password && <div id="reset-err-password" role="alert" style={ERR}>{errors.password}</div>}
                 </div>
                 <div>
-                  <label style={LBL}>Confirm Password</label>
+                  <label htmlFor="reset-confirm" style={LBL}>Confirm Password</label>
                   <input type="password" placeholder="Repeat your password" {...INP("confirm")}/>
-                  {errors.confirm && <div style={ERR}>{errors.confirm}</div>}
+                  {errors.confirm && <div id="reset-err-confirm" role="alert" style={ERR}>{errors.confirm}</div>}
                 </div>
 
-                {serverErr && (
-                  <div style={{ background: PAL.terra100, border: "1px solid "+PAL.terra200, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: PAL.terra700 }}>
-                    {serverErr}
+                {fault.words && !errors.password && !errors.confirm && (
+                  <div {...fault.alert} style={{ background: PAL.terra100, border: "1px solid "+PAL.terra200, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: PAL.terra700 }}>
+                    {fault.words}
                   </div>
                 )}
 
                 <button
                   type="submit"
                   disabled={loading || !token}
-                  style={{ background: loading || !token ? PAL.sageGrey : PAL.emerald, border: "none", borderRadius: 12, padding: "13px 24px", color: PAL.white, fontSize: 15, fontWeight: 700, cursor: loading || !token ? "not-allowed" : "pointer", marginTop: 4 }}
+                  style={{ background: loading || !token ? PAL.off : PAL.emerald, border: "none", borderRadius: 12, padding: "13px 24px", color: PAL.white, fontSize: 15, fontWeight: 700, cursor: loading || !token ? "not-allowed" : "pointer", marginTop: 4 }}
                 >
                   {loading ? "Updating…" : "Set new password →"}
                 </button>

@@ -59,6 +59,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   every plan in one dialog (`askSendPlan`, `client/src/components/SendPlanDialog.jsx`) and preselects nothing. CI runs
   `scripts/ci/send-plan-scan.js`, which fails on any loop (server, or a browser loop of single sends) that mints
   confirms outside a plan. One click on one draft is unchanged. `tests/sends2.test.js`.
+- **A person's Send asks for one yes, by name, before it goes (FIX-308).** `recordStaffConfirm({ …, about })`, or `recordPress` when the
+  person's own switches still decide: `about` names the email (`draft:<id>`), and `server/mail/oneSend.js` gives one yes at a time for
+  it. A 409 carries its own sentence. A new Send button needs an `about` (`send-plan-scan.js`) and a row in `tests/lib/fix308Once.js`.
 - **A volunteer reminder is only a reminder while its shift is tomorrow (SENDS-2).** The list hides one whose shift
   (its slot, or its sign-up's) is not tomorrow in org time, a send refuses it by id ("Ana's shift was Nov 14, so this
   reminder is out of date."), and the hourly volunteer sweep sets it `expired`. Any other volunteer draft older than
@@ -363,6 +366,18 @@ the morning email unless the person turned on its own reminder, so no step goes 
   Who an address is, is asked of `server/core/whoseAddress.js` only: whoever has it, or whoever had it when nobody does now. Receipts,
   year-end statements and failed-card notices still go. No Undo (a merge, an import, a memo) takes the mark off afterwards
   (`pressedSince`, `server/core/unsubscribed.js`).
+- **Somebody who unsubscribed gets email again only when they asked** (FIX-123, `server/donors/emailAgain.js`), with how and which
+  day, in one transaction that keeps the ask (`email_asked_again`). Only this organization's unsubscribes go: never a bounce, a
+  complaint, another organization's line or one with none. The email tool's older word is skipped, a newer or undated one counts
+  (`askedSince`). Who said no is asked of `server/donors/emailNo.js` only, which never guesses. Whoever shares the address and
+  didn't ask is marked themselves. A box opened before a newer unsubscribe is refused (`seen`).
+- **What a person said about their own email is kept on that person until they ask again** (FIX-123, `email_said_no`,
+  `server/core/ownNo.js`), marked already or not: the link, the email tool and a spam complaint write it, and `keep` writes down
+  what is said only elsewhere before that goes (another's ask, a couple's split, an erase, an emptied Trash). Only their own ask
+  ends it. Two records that are one each keep their own, so undoing a merge gives each back what they said. An Undo asks `kept`.
+- **Mailchimp's date for an unsubscribe is the last time anything on that contact changed there**, a tag Steward put on included.
+  So somebody who asked for email again and is still unsubscribed there can be stopped again, dated that day. It is the safe side,
+  and why the dialog says to change it there too.
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)

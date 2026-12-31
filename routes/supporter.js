@@ -249,7 +249,7 @@ function signInBody(esc, orgSlug, brand, { sent = false, prefill = "" } = {}) {
     <h1>Your page.</h1>
     <p class="muted">Your membership, your tickets, your shifts and your giving with ${esc(brand.displayName || "us")}, in one place.</p>
     <form method="post" action="/you/${esc(orgSlug)}/link">
-      <input class="hp" name="website" tabindex="-1" autocomplete="off">
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label for="em">Your email</label>
       <input id="em" name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(prefill)}">
       <button class="btn" type="submit">Send me my link</button>
@@ -284,7 +284,7 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   await run(`UPDATE supporter_sessions SET last_seen_at=NOW() WHERE id=?`, [sess.sessionId]).catch(() => {});
 
   const have = await whatTheyHave(org.id, sess.person.id, sess.person.email);
-  const first = String(sess.person.name || "").split(/\s+/)[0];
+  const first = require("../shared/spokenName.cjs").spokenFirst(sess.person.name);
   const sections = [];
 
   // ── Your membership ───────────────────────────────────────────────────
@@ -432,7 +432,7 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   const body = `
     ${SAID[req.query.saved] ? `<div class="ok" role="status">${esc(SAID[req.query.saved])}</div>` : ""}
     <div class="card">
-      <h1>Hello, ${esc(first)}.</h1>
+      <h1>Hello${first ? `, ${esc(first)}` : ""}.</h1>
       <p class="muted">Everything you have with ${esc(brand.displayName || "us")}, in one place. Nothing here needs a password.</p>
     </div>
     ${sections.length ? sections.join("") : `<div class="card"><p class="muted">${esc(SP.nothingYetLine(brand.displayName))}</p></div>`}
@@ -471,7 +471,7 @@ app.post("/you/:orgSlug/link", donateLimiter, express.urlencoded({ extended: fal
 
 // The one place a link is minted. A fresh request supersedes any live one, so
 // the newest link in somebody's inbox is the only one that opens.
-async function issueAndSend(org, person, { who }) {
+async function issueAndSend(org, person, { who, press = null }) {
   const token = crypto.randomBytes(32).toString("base64url");
   await run(`UPDATE supporter_links SET superseded_at=NOW()
               WHERE org_id=? AND person_id=? AND used_at IS NULL AND superseded_at IS NULL`,
@@ -501,7 +501,7 @@ async function issueAndSend(org, person, { who }) {
   const told = {};   // FIX-90 item 2: why it did not go
   const sent = await sendDonorLifecycleEmail("your_page_link", person.email,
     `Your page at ${brand.displayName || org.name}`,
-    html, null, org.id, null, told, person.id);   // FIX-65: the org's sender, by sendRawEmail
+    html, null, org.id, null, told, person.id, press);   // FIX-65: the org's sender, by sendRawEmail
   if (sent) await run(`UPDATE donors SET your_page_sent_at=NOW() WHERE id=? AND org_id=?`, [person.id, org.id]).catch(() => {});
   return { link, sent, told };
 }
@@ -789,7 +789,10 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
   if (!org || !person) return res.status(404).json({ error: "Not found" });
   if (!person.email) return res.status(400).json({ error: "no_email", message: `${person.name} has no email address on file, so there is nowhere to send the link.` });
   const who = actor(req);
-  const { link, sent, told } = await issueAndSend(org, person, { who });
+  // FIX-308: asked before the new link is made, because making one ends the last one, which is in the email that just went.
+  const ONCE = require("../server/core/oneSend");
+  const press = await ONCE.recordPress({ orgId, to: person.email, what: "Your-page link", by: who, about: `your-page:${person.id}` });
+  const { link, sent, told } = await issueAndSend(org, person, { who, press }).finally(() => ONCE.letGo(press));
   if (sent) await writeAuditLog(orgId, who.id, who.name, "your_page_link_sent", "donor", person.id, {}).catch(() => {});
   // The link itself comes back ONLY under TEST_MODE. On any real deployment
   // the token reaches one place, the person's own mailbox: a staff member who
@@ -803,7 +806,7 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
       || (sent
         ? `Sent to ${person.email}. The link works once and lasts ${LINK_MINUTES} minutes; their page then stays open on that device for ${SESSION_DAYS} days.`
         : told.reason || told.error ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
-        : `The email service did not take the link for ${person.email} just now. Steward will try again in a few minutes; nothing else is needed.`) });
+        : `The link for ${person.email} was not sent. Try again in a minute.`) });
 }));
 }
 

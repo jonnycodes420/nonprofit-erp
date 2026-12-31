@@ -415,7 +415,7 @@ app.get("/acknowledgments/backlog", requireAuth, wrap(async (req, res) => {
     sentence: `${older.toLocaleString("en-US")} of the ${all.n.toLocaleString("en-US")} ${all.n === 1 ? "gift" : "gifts"} waiting to be thanked since ${sinceWords} arrived more than ${days === 1 ? "a day" : days + " days"} ago. An administrator can change the number of days here.`,
     definition: TB.SENTENCE,
     gifts: rows.map(r => ({ id: r.id, amount: Number(r.amount), date: r.date, donorId: r.donor_id, name: r.name, fund: r.fund,
-      hasAddress: !!ACK.addressLines(r), deceased: !!r.deceased, doNotContact: r.do_not_contact === true })),
+      hasAddress: !!ACK.addressLines(r), deceased: !!r.deceased, doNotContact: r.do_not_contact === true, doNotMail: r.do_not_mail === true })),
   });
 }));
 

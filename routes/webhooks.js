@@ -31,7 +31,7 @@ routers.r0.use(require("../server/webhooks/stripe").routers.r0);
 routers.r0.use(require("../server/webhooks/resend").routers.r0);
 routers.r0.use(require("../server/webhooks/mailchimp").routers.r0);
 routers.r0.use(require("../server/webhooks/paypal").routers.r0);
-routers.r0.use(require("../server/webhooks/steward").routers.r0);
+routers.r0.use(require("../server/webhooks/steward").routers.r0, require("../server/webhooks/connectionIn").routers.r0);
 routers.r1.use(require("../server/webhooks/unsubscribe").routers.r1);
 routers.r1.use(require("../server/webhooks/stripe/connect").routers.r1);
 routers.r1.use(require("../server/webhooks/inbound").routers.r1);
@@ -51,7 +51,7 @@ const MODULES = [
   "../server/webhooks/unsubscribe",
   "../server/webhooks/mailchimp",
   "../server/webhooks/stripe/connect",
-  "../server/webhooks/inbound",
+  "../server/webhooks/inbound", "../server/webhooks/connectionIn",
 ];
 function mountAll(ctx) {
   const shared = Object.assign({}, ctx);

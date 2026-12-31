@@ -13,6 +13,8 @@
 //      found by name to a fixed point, every function whose body calls one
 //      (sendMilestoneDraft, sendDraft, sendHeld, sendVolunteerDraft, …);
 //   2. recordStaffConfirm given a list for `to:` (an array, or a .join());
+//   4. FIX-308: recordStaffConfirm (or recordPress) with no `about:` in the object it is given. `about` names the email
+//      (server/mail/oneSend.js), so one press is one email.
 //   3. in the browser (client/src), a loop that presses a send endpoint once per
 //      item (apiFetch of a path with "/send" in it, inside a loop): the bulk
 //      door the server can't see, as Auctions' "Send all" was.
@@ -43,7 +45,13 @@ function jsxParser() {
 const SERVER_DIRS = ["server", "routes", "shared", "middleware"];
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".generated", "tests", "__tests__"]);
 const LOOP_METHODS = new Set(["forEach", "map", "flatMap", "reduce", "reduceRight"]);
-const SEED = "recordStaffConfirm";
+const SEED = "recordStaffConfirm", PRESS = "recordPress";
+// An `about` that is written there, and isn't null, undefined or empty.
+const namesIt = arg => {
+  const p = arg && arg.type === "ObjectExpression" && arg.properties.find(x => x.key && !x.computed && (x.key.name === "about" || x.key.value === "about"));
+  const v = p && p.value;
+  return !!v && !(v.type === "Literal" && !v.value) && !(v.type === "Identifier" && v.name === "undefined");
+};
 // The draft sender reaches the volunteer routes through a seam set at boot
 // (registerDraftSender: sendDraft → _sendDraft → sendMilestoneDraft), which no
 // name-following can see. They are minters by construction.
@@ -145,7 +153,7 @@ function scanServer(files) {
   const trees = [];
   for (const f of [...new Set([...files.map(f => path.resolve(f)), ...repoServerFiles()])]) {
     const src = fs.readFileSync(f, "utf8");
-    if (!/StaffConfirm|sendMilestoneDraft|sendDraft|sendHeld|sendVolunteerDraft|sendReconnectOne/.test(src)) continue;
+    if (!/StaffConfirm|recordPress|sendMilestoneDraft|sendDraft|sendHeld|sendVolunteerDraft|sendReconnectOne/.test(src)) continue;
     const ast = parse(f, src);
     if (ast) trees.push({ f, ast });
   }
@@ -170,6 +178,8 @@ function scanServer(files) {
     visit(ast, (node, stack) => {
       if (node.type !== "CallExpression") return;
       const name = calleeName(node.callee);
+      if ((name === SEED || name === PRESS) && !namesIt(node.arguments[0]))
+        findings.push(`${rel(f)}:${node.loc.start.line}  ${name}() with no \`about\`: say which email this is (about: "draft:…"), so one press is one email`);
       if (!minters.has(name)) return;
       const loop = unplannedLoop(node, stack);
       if (loop) findings.push(`${rel(f)}:${node.loc.start.line}  ${name}() inside a loop (line ${loop.loc.start.line}) with no send plan: a send to more than one person goes through server/mail/sendPlan.js`);

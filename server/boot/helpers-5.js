@@ -786,7 +786,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
         }
         const orgRows = await query("SELECT name FROM orgs WHERE id = ?", [enr.org_id]);
         const orgName = displayNameCase(orgRows[0]?.name) || "";
-        const firstName = recipient.name ? (await GREET_READY).firstNames(recipient) : "";
+        const firstName = recipient.name ? (await GREET_READY).firstNames(recipient) || "friend" : "";   // FIX-212
         const greeting = recipient.name ? GREET.greetingName(recipient) : "";
         // SECURE-1: escaped into the body (HTML), as typed into the subject (text).
         const applyTokens = (str, e = x => x) => GREET.greetMerge(str || "", e(greeting))
@@ -977,7 +977,7 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
   if (!need.length) return out;
   const seen = await require("../erasure/storedAnswers").mark(query);   // FIX-140: before any gift is read
   // The old computation, unchanged, for the people with no current answer.
-  const giftAgg = await query(KEPT.GIFTS_READ, [today, orgId, need]);
+  const giftAgg = await query(KEPT.GIFTS_READ, KEPT.GIFTS_ARGS(today, orgId, need));
   const giftsByDonor = new Map(giftAgg.map(r => [r.donor_id, r]));
   const keep = [];
   let since = 0;
@@ -1050,7 +1050,7 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
   const onPledge = new Set(pledgeRows.map(r => r.donor_id));
   // INSIGHTS-1: a person with an undated gift is never called gone quiet; we
   // can't see when they last gave. Their card asks for the date instead.
-  const undatedGift = new Set((await query(`SELECT DISTINCT donor_id FROM gifts WHERE org_id = ? AND amount > 0 AND (date IS NULL OR date = '')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
+  const undatedGift = new Set((await query(`SELECT DISTINCT donor_id FROM gifts WHERE org_id = ? AND ${require("../../shared/numbers/money").GAVE("gifts")} AND (date IS NULL OR date = '')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
     [orgId, ...idParams])).map(r => r.donor_id));
   const lastContact = new Map(contactRows.map(r => [r.donor_id, String(r.last_contact).slice(0, 10)]));
   const handledCutoff = orgTime.addDays(today, -driftEngine.DRIFT.HANDLED_SNOOZE_DAYS);
@@ -1225,7 +1225,7 @@ function milestoneTemplate(firstName, orgName, meta, opening = `Dear ${firstName
     : figures && figures.lifetimeCents > 0
       ? `Your giving to ${orgName || "us"} has now reached {{total_giving}}, and we wanted to thank you for every gift that got it there.`
       : `Your giving to ${orgName || "us"} has now passed $${(meta.threshold || 0).toLocaleString("en-US")}, and we wanted to thank you for every gift that got it there.`;
-  return { subject: firstName ? `Thank you, ${firstName}` : "Thank you", body: `${opening}\n\n${line}\n\nWith gratitude,` };
+  return { subject: firstName && firstName !== "there" ? `Thank you, ${firstName}` : "Thank you", body: `${opening}\n\n${line}\n\nWith gratitude,` };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 530
@@ -1271,7 +1271,7 @@ async function generateMilestoneDraft(recipient, orgId, meta) {
       system: `You write short, warm donor thank-you emails for a nonprofit development team. The donor just reached a real giving milestone. Rules: no hype, no exclamation-point overload, absolutely no gamification language, never say "tier", "level up", "unlock", "badge", "milestone reward", "leaderboard", or "you're so close to your next milestone". Write like a staff member who personally noticed and cared, not an app tracking progress. 3-5 sentences, plain language, specific, genuine. Return ONLY valid JSON: {"subject":"...","body":"..."}, no markdown, no code fences, no explanation.`,
       messages: [{
         role: "user",
-        content: `Greet the donor as (use exactly this after "Dear"): ${firstName}
+        content: `${firstName === "there" ? 'Steward has no name for the donor. Open with exactly "Hello," and use no name anywhere.' : `Greet the donor as (use exactly this after "Dear"): ${firstName}`}
 Organization: ${orgName}
 Total given to date: $${totalGiving.toLocaleString()}
 ${sinceMonth ? `Donor's first gift was in ${sinceMonth}.` : ""}
@@ -1341,7 +1341,7 @@ async function generateAtRiskDraft(recipient, orgId) {
       system: `You write short, warm "checking in" emails for a nonprofit development team to a longtime donor who has quietly gone a while without giving. Rules: no guilt trip, no hard ask, no gamification language, never say "tier", "level up", "unlock", "badge", "lapsed", "at risk", or "we noticed you stopped giving". Write like a staff member who genuinely thought of them and wanted to reconnect, not a system flagging inactivity. 3-5 sentences, plain language, specific, genuine. Return ONLY valid JSON: {"subject":"...","body":"..."}, no markdown, no code fences, no explanation.`,
       messages: [{
         role: "user",
-        content: `Greet the donor as (use exactly this after "Dear"): ${firstName}
+        content: `${firstName === "there" ? 'Steward has no name for the donor. Open with exactly "Hello," and use no name anywhere.' : `Greet the donor as (use exactly this after "Dear"): ${firstName}`}
 Organization: ${orgName}
 Total given to date: $${totalGiving.toLocaleString()}
 ${daysSinceGift ? `Days since their last gift: ${daysSinceGift}` : ""}
@@ -1359,7 +1359,7 @@ Write the email now.`,
     const chk = await DRAFT_CHECK.checkDraft(`${parsed.subject}\n${parsed.body}`, await DRAFT_CHECK.draftRecord(orgId, donor.id));
     if (!chk.ok) {
       recordAiFallback(orgId, "at_risk_draft", chk.reasons.join(" · "));
-      return { subject: `Thinking of you, ${firstName}`,
+      return { subject: firstName === "there" ? "Thinking of you" : `Thinking of you, ${firstName}`,
         body: `${await openingLine(donor)}\n\nWe were thinking of you and wanted to say hello from ${orgName || "all of us"}. Thank you for everything you have given; it has mattered.\n\nWarmly,` };
     }
     return await wordsToSave(orgId, donor.id, parsed);

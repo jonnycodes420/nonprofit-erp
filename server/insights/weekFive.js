@@ -250,7 +250,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     for (const r of live) {
       const { move: kept, c, by, drop } = rowToday(r, ev, look), now = c && c.m;
       if (drop) { if (r.replaced_by == null && r.id) unreplaced++; continue; }
-      const m = now ? { ...kept, what: now.what || "", say: now.say || null, ask: now.ask || null, when: now.when || null, whenFrom: now.whenFrom || null, why: now.why || null } : kept;
+      const m = now ? { ...kept, what: [now.what, now.noAsk].filter(Boolean).join(" "), say: now.say || null, ask: now.ask || null, when: now.when || null, whenFrom: now.whenFrom || null, why: now.why || null } : kept;
       const pk = pOf.get(r.donor_id) || r.donor_id, first = slotOf.get(pk);
       if (first) { if (m.what && m.what !== first.what && !first.also.includes(m.what)) first.also.push(m.what); continue; }
       const out = { id: r.id || null, donorId: r.donor_id, name: m.name, pill: m.pill, tab: m.tab, kind: m.kind, itemKey: m.itemKey, ids: m.ids,

@@ -82,7 +82,7 @@ function keepTouched(id) {
   return () => clearInterval(t);
 }
 
-// In the file's own transaction, last: what is left once it commits. left: { status, body, touched, filled }. Gives back the
+// In the file's own transaction, last: what is left once it commits. left: { status, body, touched, filled, moved }. Gives back the
 // transaction's id, which is how its end is asked about.
 const save = async (query, orgId, importId, left) => (await query("INSERT INTO import_finish (import_id, org_id, left_over) VALUES (?,?,?) RETURNING txid_current()::text AS xid", [importId, orgId, JSON.stringify(left)]))[0].xid;
 
@@ -116,13 +116,15 @@ const STEPS = {
   // after the commit, outside it: the one after-change step for everyone touched. FIX-62: written before it says done,
   // or a restart between the two lost the step, and the lists read Lapsing and On track from before the file (ledger2).
   people: ({ orgId, left }) => require("../effects/afterChange").afterChange(orgId, left.touched, { door: "sheet_import", history: true }),
+  // FIX-212: a thank-you still waiting about a gift this import moved is written again, for its new day or amount.
+  thanks: ({ orgId, left }) => require("../donors/moveGift").redraft(orgId, left.moved || []),
   // FIX-116: whose own date starts a reminder today, for the receipt.
   dates: async ({ orgId, left }) => { left.body.remindersToday = await require("../donors/customFieldUse").importSays(orgId, left.filled); },
   // They start behind her answer: a long list takes a while. The hourly sweep starts the same ones; each date starts one, once.
   reminders: ({ orgId, left }) => require("../donors/customFieldUse").importStarts(orgId, left.filled),
 };
 const BEFORE_UNDO_LOCK = ["tables", "health"];   // Data health takes Undo's lock itself, for its task
-const AFTER = ["totals", "people", "dates"];
+const AFTER = ["totals", "people", "thanks", "dates"];
 
 async function doSteps(names, x) {
   for (const name of names) {

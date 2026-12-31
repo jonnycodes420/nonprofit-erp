@@ -30,5 +30,5 @@ export const baseInp = {
   width: "100%", boxSizing: "border-box",
   background: T.bg, border: "1px solid " + T.bg3,
   borderRadius: 10, padding: "11px 14px",
-  color: T.ink, fontSize: 14, outline: "none", fontFamily: "inherit",
+  color: T.ink, fontSize: 14, fontFamily: "inherit",
 };

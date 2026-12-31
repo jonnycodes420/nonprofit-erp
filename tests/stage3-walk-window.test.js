@@ -245,6 +245,8 @@ process.stdout.write(JSON.stringify(hit ? hit[1] : {}));   // no process.exit: i
   const iHold = steps.findIndex(s => /node scripts\/ci\/staging-hold\.js/.test(s));
   const iTurn = steps.findIndex(s => /deploy-turnstile\.js/.test(s));
   ok("the hold step runs after the turnstile (the moment it would deploy)", iHold > iTurn && iTurn >= 0, { iHold, iTurn });
+  const iShip = steps.findIndex(s => /node scripts\/ci\/ship-goes-first\.js/.test(s));
+  ok("FIX-263: a pressed Ship is waited for between the two, so a wait that crosses 1:00 AM is still held", iShip > iTurn && iShip < iHold && /if: steps\.turn\.outputs\.deploy == 'true'/.test(steps[iShip]), { iTurn, iShip, iHold });
   const after = steps.slice(iHold + 1).filter(s => !/^A failed staging deploy/.test(s));
   ok("every step after it runs only when the hold said deploy", after.length >= 5 && after.every(s => /if: steps\.hold\.outputs\.deploy == 'true'/.test(s)), after.map(s => s.split("\n")[0]));
   ok("the window comes from the repo variable STAGING_WALK_WINDOW", /STAGING_WALK_WINDOW: \$\{\{ vars\.STAGING_WALK_WINDOW \}\}/.test(steps[iHold] || ""));
