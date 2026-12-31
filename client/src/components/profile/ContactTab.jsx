@@ -6,13 +6,15 @@
 // addressLines, with the addressee she picks), every email and phone with its
 // flags, the do-not flags and the automatic-emails setting, and the household's
 // people with their own details (HOUSEHOLD-1: each keeps their own). Edit opens
-// the same Edit record dialog. It writes nothing. The rail's Contact section
-// stays as it is. Ink, white, cream and brass only: no emerald on this tab, so
-// Log a touch stays the one green button on the screen.
+// the same Edit record dialog, and Change opens the five do-not marks (FIX-123,
+// ContactMarksDialog), with one line saying who said not to email them. The
+// rail's Contact section stays as it is. Ink, white, cream and brass only: no
+// emerald on this tab, so Log a touch stays the one green button on the screen.
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { Phone, T } from "../shared";
 import { ContactFlag } from "./profileShared";
+import { ContactMarksDialog } from "./ContactMarksDialog";   // FIX-123
 import { SecondEmail, SECOND_EMAIL } from "./SecondEmail";   // FIX-87 item 4
 import { contactLines } from "../../../../shared/contactDetails.js";
 import { addressLines } from "../../../../shared/ackLetter.js";
@@ -24,10 +26,13 @@ const BTN = { background: T.white, border: "1.5px solid " + T.ink, borderRadius:
 const SMALL = { background: T.white, border: "1px solid " + LINE, borderRadius: 7, padding: "4px 10px", font: "inherit", fontSize: 12, fontWeight: 700, color: T.ink, cursor: "pointer", minHeight: 32 };
 // A flag on the field it is about; the rest (deceased, do not contact, do not solicit) are about the person.
 const FIELD_OF = { email_unreachable: "email", do_not_email: "email", phone_unreachable: "phone", do_not_call: "phone", address_unmailable: "address", do_not_mail: "address" };
-const SHORT = { email_unreachable: "Bounced", do_not_email: "Opted out", phone_unreachable: "Marked wrong", do_not_call: "No calls", address_unmailable: "Mail came back", do_not_mail: "Do not mail" };
+const SHORT = { email_unreachable: "Bounced", phone_unreachable: "Marked wrong", do_not_call: "No calls", address_unmailable: "Mail came back", do_not_mail: "Do not mail" };
 
-function Flag({ children }) {
-  return <span data-contact-tab-flag="" style={{ display: "inline-block", marginLeft: 8, fontSize: 11.5, fontWeight: 700, color: T.onBrass, background: T.gold500, border: "1px solid " + T.gold, borderRadius: 99, padding: "1px 8px", whiteSpace: "nowrap" }}>{children}</span>;
+// The email mark's words come from the server: "Do not email", or "Unsubscribed" when they said so themselves.
+const short = f => SHORT[f.key] || f.label;
+
+function Flag({ children, first = false }) {
+  return <span data-contact-tab-flag="" style={{ display: "inline-block", marginLeft: first ? 0 : 8, fontSize: 11.5, fontWeight: 700, color: T.onBrass, background: T.gold500, border: "1px solid " + T.gold, borderRadius: 99, padding: "1px 8px", whiteSpace: "nowrap" }}>{children}</span>;
 }
 
 function Card({ title, aside, testid, children }) {
@@ -88,6 +93,12 @@ function ContactTab({ donor, contact, household, contactPerson, isReadOnly, onEd
     return () => { live = false; };
   }, [donor.id]);
 
+  // FIX-123: the do-not marks, and what the last save had to say, when that is more than Saved.
+  const doNots = [...personFlags, ...flags.filter(f => FIELD_OF[f.key])].filter(f => DO_NOT.test(f.key));
+  const [marksOpen, setMarksOpen] = useState(false);
+  const [saved, setSaved] = useState(null);
+  useEffect(() => { setMarksOpen(false); setSaved(null); }, [donor.id]);
+
   const addrFlags = on("address");
   return <div className="dp2-cream" data-testid="dp-tab-contact" data-ph-mask="" style={{ padding: "24px var(--dp-gutter,40px) 40px", display: "flex", flexDirection: "column", gap: 16 }}>
     <style>{`.ct-row{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:10px;align-items:center}@media (max-width:600px){.ct-row{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.ct-l{grid-column:1/-1}}`}</style>
@@ -121,7 +132,7 @@ function ContactTab({ donor, contact, household, contactPerson, isReadOnly, onEd
             const apart = members.filter(m => !shares.has(m.id)).map(m => m.name.split(" ")[0]);
             return [same.length ? `Shared with ${same.join(", ")}` : null, apart.length ? `${apart.join(", ")} ${apart.length === 1 ? "lives" : "live"} at a different address` : null].filter(Boolean).join(" · ");
           })()}
-          {addrFlags.length ? addrFlags.map(f => <Flag key={f.key}>{SHORT[f.key]}</Flag>) : <span>{members.length ? " · " : ""}Mail is fine</span>}
+          {addrFlags.length ? addrFlags.map(f => <Flag key={f.key}>{short(f)}</Flag>) : <span>{members.length ? " · " : ""}Mail is fine</span>}
         </div>
       </> : <div data-testid="dp-contact-tab-no-address" style={{ fontSize: 14, color: DIM }}>No address on file.{!isReadOnly && onEdit && <> <button type="button" onClick={onEdit} style={{ ...SMALL, marginLeft: 6 }}>Add one</button></>}</div>}
     </Card>
@@ -129,11 +140,11 @@ function ContactTab({ donor, contact, household, contactPerson, isReadOnly, onEd
     <Card title="Email and phone" testid="dp-contact-tab-reach">
       {contactPerson && <Row label="Contact person">{contactPerson}</Row>}
       <Row label="Email" testid="dp-contact-tab-email" action={lines.email && <CopyButton text={lines.email} what="email"/>}>
-        {lines.email ? <>{lines.email}{on("email").map(f => <Flag key={f.key}>{SHORT[f.key]}</Flag>)}<ContactFlag flags={donor.contact_flags} field="email"/></> : <None/>}
+        {lines.email ? <>{lines.email}{on("email").map(f => <Flag key={f.key}>{short(f)}</Flag>)}<ContactFlag flags={donor.contact_flags} field="email"/></> : <None/>}
       </Row>
       {lines.email2 && <Row label={lines.email ? SECOND_EMAIL : "Email"} testid="dp-contact-tab-email2" action={<CopyButton text={lines.email2} what="second email"/>}>{lines.email2}<SecondEmail donorId={donor.id} isReadOnly={isReadOnly} dim={DIM} button={SMALL}/></Row>}
       <Row label="Phone" testid="dp-contact-tab-phone" action={lines.phone && <CopyButton text={lines.phone} what="phone"/>}>
-        {lines.phone ? <><Phone value={lines.phone} bad={on("phone").some(f => f.key === "phone_unreachable")}/>{on("phone").map(f => <Flag key={f.key}>{SHORT[f.key]}</Flag>)}<ContactFlag flags={donor.contact_flags} field="phone"/></> : <None/>}
+        {lines.phone ? <><Phone value={lines.phone} bad={on("phone").some(f => f.key === "phone_unreachable")}/>{on("phone").map(f => <Flag key={f.key}>{short(f)}</Flag>)}<ContactFlag flags={donor.contact_flags} field="phone"/></> : <None/>}
       </Row>
       <Row label="Mobile" testid="dp-contact-tab-mobile" action={lines.mobile && <CopyButton text={lines.mobile} what="mobile"/>}>
         {lines.mobile ? <Phone value={lines.mobile}/> : <None/>}
@@ -142,9 +153,11 @@ function ContactTab({ donor, contact, household, contactPerson, isReadOnly, onEd
 
     <Card title="Preferences" testid="dp-contact-tab-prefs">
       {cx.preferred && <Row label="Prefers">{cx.preferred}</Row>}
-      <Row label="Do not" testid="dp-contact-tab-donot">
-        {flags.some(f => DO_NOT.test(f.key)) ? [...personFlags, ...flags.filter(f => FIELD_OF[f.key])].filter(f => DO_NOT.test(f.key)).map(f => <Flag key={f.key}>{f.label}</Flag>)
+      <Row label="Do not" testid="dp-contact-tab-donot" action={!isReadOnly && <button type="button" data-testid="dp-contact-tab-change" aria-label={`Change how ${first} wants to be contacted`} onClick={() => { setSaved(null); setMarksOpen(true); }} style={SMALL}>Change</button>}>
+        {doNots.length ? doNots.map((f, i) => <Flag key={f.key} first={!i}>{f.label}</Flag>)
           : <None>{flags.length ? "Nothing set" : "No restrictions: calls, mail and email are all fine"}</None>}
+        {cx.emailLine && <div data-testid="dp-contact-tab-who" style={{ color: DIM, fontSize: 12.5, marginTop: 4, lineHeight: 1.4 }}>{cx.emailLine}</div>}
+        {saved && <div role="status" data-testid="dp-contact-tab-saved" style={{ color: T.ink, fontSize: 12.5, marginTop: 4, lineHeight: 1.4 }}>{saved}</div>}
       </Row>
       <Row label="Automatic emails" testid="dp-contact-tab-auto">{auto || <None>Follows your settings</None>}</Row>
     </Card>
@@ -156,6 +169,7 @@ function ContactTab({ donor, contact, household, contactPerson, isReadOnly, onEd
         <div style={{ fontSize: 12.5, color: DIM, marginTop: 2 }}>{shares.has(m.id) ? "Same address" : "A different address (open their profile to see it)"}{(m.preferences || []).length ? " · " + m.preferences.join(", ") : ""}</div>
       </div>)}
     </Card>}
+    {marksOpen && <ContactMarksDialog donor={donor} onClose={() => setMarksOpen(false)} onSaved={sentence => { setMarksOpen(false); setSaved(sentence && sentence !== "Saved." ? sentence : null); }}/>}
   </div>;
 }
 

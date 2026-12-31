@@ -175,7 +175,7 @@ async function track({ query, run }, { orgId, source, day, usual, isBackfill = f
 // another door (a file, a gift typed and matched), or at a Square location taken off, waits for nothing.
 // `sources`: the giving source rows asked about (id, provider, status, config).
 async function rowsOf(query, orgId, sources) {
-  const live = new Map(sources.filter(s => s.status !== "disconnected").map(s => [s.id, s]));
+  const live = new Map(sources.filter(s => s.status !== "disconnected" && !String(s.provider).startsWith("custom-")).map(s => [s.id, s]));   // FIX-111: one people connected keeps its own (custom/waits.js)
   if (!live.size) return [];
   const rows = await query(
     `SELECT w.source_id, w.external_id, w.reason, w.state, w.newest, w.made_on::text AS on, w.look_from::text AS look_from, w.amount_cents::float8 AS cents, w.donor_name, w.method, w.location_id

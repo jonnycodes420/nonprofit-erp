@@ -54,6 +54,7 @@ export const LOOK_PAGES_CSS = `
 .lkp-tag{display:inline-block;font-size:.72rem;border:1px solid var(--lk-line);border-radius:999px;padding:2px 8px;margin-left:8px;color:var(--lk-muted);vertical-align:middle}
 .lkp-signbtn{border:none;background:var(--lk-act);color:var(--lk-act-text);border-radius:10px;padding:.7rem 1.2rem;font-weight:700;font-size:.95rem;cursor:pointer;min-height:44px}
 .lkp-signbtn.lkp-wait{background:transparent;color:var(--lk-text);border:1px solid var(--lk-line)}
+.lkp-every{background:none;border:none;padding:10px 0;font:inherit;color:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
 .lkp-full{font-size:.9rem;color:var(--lk-acc);font-weight:600}
 .lkp-panel{background:var(--lk-surf);border:1px solid var(--lk-line);border-radius:22px;padding:24px 22px;display:flex;flex-direction:column;gap:14px}
 .lkp-panel h3{font-size:1.45rem;line-height:1.2}

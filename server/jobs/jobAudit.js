@@ -24,6 +24,7 @@ const JOB_WRITES = {
   settlePlanChanges:                 "FIX-199: finishes a change to a monthly gift whose answer from Stripe never came, by reading the plan back, and marks a pause whose day has come as running; only what a person asked for, with the email that goes with it",
   processCardExpiry:                 "notes a card about to expire and drafts the note",
   processGivingSources:              "imports gifts from a connected giving source",
+  sweepSourceMessages:               "FIX-111: queues messages a connection sent that were never read, and blanks the body of one 90 days after it was dealt with; writes no gift itself",
   sweepQuietConnections:             "HONEST-1: opens one task per quiet or broken giving source for the org's admin; HONEST-3: emails that admin once per incident when their connection alerts and the org's staff email are on",
   runConnectionChecks:               "HONEST-3: records one connection_checks row per connection per org each day (what the check read); changes no donor data and sends nothing",
   processScheduledCampaigns:         "sends a campaign the org scheduled",
@@ -72,6 +73,7 @@ const JOB_WRITES = {
 // changes a donor, moves money or reaches anybody, so there is nothing for an
 // audit row to be about. Each one says why it is here.
 const JOB_READS_ONLY = {
+  rhythmsAfterRefunds:    "FIX-261: works out again, once per organization, the stored giving rhythm of people who had a gift given back in full; no gift or person changes and no journey starts",
   finishImports:          "FIX-237: finds a spreadsheet import whose server stopped and queues its last steps (the import has its own audit entry); a file that was saved is finished, and one that wasn't is marked not imported",
   processGeocodeQueue:    "turns an address already on file into coordinates; no donor field a human entered changes",
   processPhotoQueue:      "resizes a photo already uploaded",

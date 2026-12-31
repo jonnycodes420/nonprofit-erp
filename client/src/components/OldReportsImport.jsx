@@ -16,6 +16,7 @@ import { apiFetch } from "../api";
 import { T, Modal, fmtFull } from "./shared";
 import { errorMessage } from "../lib/domainError";
 import { offerUndo } from "./EditHistory";
+import { displayDate } from "../../../shared/displayDate.js";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -26,6 +27,10 @@ const btn = primary => ({ background: primary ? T.greenDk : T.white, color: prim
 const sel = { border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 8px", fontSize: 13, background: T.white, color: T.ink, fontFamily: "inherit", maxWidth: "100%" };
 const typeOf = name => (/\.([a-z]+)$/i.exec(name) || [])[1]?.toUpperCase() || "FILE";
 const sizeOf = b => b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
+
+// FIX-243: the days are said wherever the year is, so a wrong one is seen before anything is saved.
+const coversWords = p => (p.days ? `${p.label}, ${p.days}` : p.label);
+const daysWords = (from, to) => (from === to ? displayDate(from) : `${displayDate(from)} to ${displayDate(to)}`);
 
 const dataUrlOf = blob => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -173,7 +178,7 @@ export default function OldReportsImport({ onClose, onDone }) {
             <div key={i} data-testid="old-report-file" style={{ border: "1px solid " + T.bg3, borderRadius: 12, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
               <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
                 <strong style={{ fontSize: 14, color: T.ink, overflowWrap: "anywhere" }}>{it.name}</strong>
-                <span style={{ fontSize: 12, color: T.ink3 }}>{typeOf(it.name)} · {sizeOf(it.size)}{it.zip ? ` · inside ${it.zip}` : ""}{it.read.period ? ` · covers ${it.read.period.label}` : ""}{it.read.pages ? ` · ${it.read.pages} ${it.read.pages === 1 ? "page" : "pages"}` : ""}</span>
+                <span style={{ fontSize: 12, color: T.ink3 }}>{typeOf(it.name)} · {sizeOf(it.size)}{it.zip ? ` · inside ${it.zip}` : ""}{it.read.period ? ` · covers ${coversWords(it.read.period)}` : ""}{it.read.pages ? ` · ${it.read.pages} ${it.read.pages === 1 ? "page" : "pages"}` : ""}</span>
                 <button type="button" onClick={() => setItems(xs => xs.filter((_, j) => j !== i))} style={{ ...btn(false), padding: "3px 9px", fontSize: 12, marginLeft: "auto" }}>Remove</button>
               </div>
               {it.url
@@ -221,7 +226,7 @@ export default function OldReportsImport({ onClose, onDone }) {
                 <strong style={{ fontSize: 14, color: T.ink, overflowWrap: "anywhere" }}>{it.title}</strong>
                 <label style={{ fontSize: 13, color: T.ink }}><input type="checkbox" checked disabled /> Keep as a file, under Reports and in search</label>
                 {it.read.readable ? (
-                  <label style={{ fontSize: 13, color: T.ink }}><input type="checkbox" data-testid="old-report-pull" checked={it.pull} onChange={e => { set(i, { pull: e.target.checked, preview: null }); if (e.target.checked) setTimeout(() => preview(i), 0); }} /> Pull the numbers in, as historical totals for {it.from && it.to ? `${it.from} to ${it.to}` : "the periods in the file"}</label>
+                  <label style={{ fontSize: 13, color: T.ink }}><input type="checkbox" data-testid="old-report-pull" checked={it.pull} onChange={e => { set(i, { pull: e.target.checked, preview: null }); if (e.target.checked) setTimeout(() => preview(i), 0); }} /> Pull the numbers in, as historical totals for {it.read.wide || Number.isInteger(it.mapping.period) ? "the periods in the file" : it.from && it.to ? daysWords(it.from, it.to) : "the periods in the file"}</label>
                 ) : <div style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5 }}>{it.read.sentence}</div>}
                 {it.pull && it.read.readable && (<>
                   <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5 }}>{it.read.wide ? "The years run across the top. Say which row is each figure." : "Say which column is each figure, the way you would for a donor import."}</div>
@@ -239,6 +244,11 @@ export default function OldReportsImport({ onClose, onDone }) {
                       {it.preview.setAside["total line"] ? <>. Its Total line is set aside, not added in twice</> : null}
                       {it.preview.setAside["no amount"] ? <>. {it.preview.setAside["no amount"]} {it.preview.setAside["no amount"] === 1 ? "line has" : "lines have"} no amount and {it.preview.setAside["no amount"] === 1 ? "is" : "are"} left out</> : null}.
                       {" "}These never become gifts or donors.
+                      <div data-testid="old-report-preview-lines" style={{ marginTop: 6 }}>
+                        {(it.preview.rows || []).map((r, n) => <div key={n} data-testid="old-report-preview-line" style={{ fontSize: 12.5 }}>
+                          {r.year ? `${r.fiscal ? "FY" : ""}${r.year}${r.label ? ` · ${r.label}` : ""}` : r.label || "Total"}: {fmtFull(r.cents / 100)}, {r.days}</div>)}
+                        {it.preview.more && <div style={{ fontSize: 12.5, color: T.ink3 }}>And {it.preview.more.count} more, covering {it.preview.more.days}.</div>}
+                      </div>
                     </div>) : <div style={{ fontSize: 12.5, color: T.ink }}>{it.preview.sentence}</div>)}
                 </>)}
               </div>);

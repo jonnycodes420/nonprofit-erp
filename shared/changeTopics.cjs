@@ -36,6 +36,7 @@ const RULES = [
   [/^(events?|event_|auction|attendee|guest|ticket|table_)/, ["event", "person"]],
   [/^(tasks|note_reminders|call_snoozes|cultivation_|care_|journey_|sequence_enrollments|sequences|plan_steps|moves)$|^(cultivation_|care_|journey_)/, ["task", "person"]],
   [/^(group_|groups$|audiences|segments)/, ["group", "person"]],
+  [/^email_(asked_again|said_no)$/, ["person"]],   // FIX-123: they said no to email, or asked for it again, so what their Contact tab says moves
   [/^person_signals$/, ["person"]],   // SIGNALS-1: what their timeline says; the row it came from is heard through its own table
   [/^volunteer_notes$/, ["note", "volunteer", "person"]],   // LIVE-2 item 3: a note from the Volunteers hub is a note
   [/^(volunteer|shift|hours)/, ["volunteer", "person"]],
@@ -56,6 +57,9 @@ const SILENT = [
   /^erasure_records$/,
   // FIX-113: payments a giving source hasn't cleared or that can't be read; they are in no figure, and the card re-reads them.
   /^source_waiting$/,
+  // FIX-111: the messages a connected company sends, their fields and its address. In no figure, and the card re-reads them;
+  // a gift one makes is written to gifts, which announces it.
+  /^source_(addresses|mappings|messages|message_gifts)$/,
   // FIX-113: the payment ids of gifts taken out for good, written in the same transaction that takes the gifts.
   /^gifts_taken_out$/,
   // SPEED-7: Room to give's ranks as the worker last worked them out (server/wealth/roomCache.js), a cache the Donors sort

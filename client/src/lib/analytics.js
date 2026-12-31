@@ -33,7 +33,7 @@ import { quietly } from "./chunkReload.js";   // FIX-68: a background chunk neve
 export const POSTHOG_KEY = "phc_nBKCZC2jUoqx2J9ybaRgCvwBvZaQw7X7ukvFiXN3C5wh";
 export const POSTHOG_HOST = "https://us.i.posthog.com";
 export const POSTHOG_ASSETS = "https://us-assets.i.posthog.com";
-export const ON_HOSTS = ["www.stewardapp.dev", "stewardapp.dev"];
+export const ON_HOSTS = ["www.stewardapp.dev", "stewardapp.dev", "www.stewardgives.com", "stewardgives.com"];
 // A donor's pages, never measured.
 export const DONOR_PATHS = /^\/(give|giving|embed|portal|join|volunteer-page|membership-page|fundraiser|review|unsubscribe|v|watch|survey|e|auction|ticket|you|volunteer|volunteer-with|recurring|billing)(\/|$)/;
 // Where a card or a signature goes in: no replay (ORDER-1's start link, SALES-3's quote, Checkout's landing).

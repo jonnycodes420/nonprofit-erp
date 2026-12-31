@@ -181,6 +181,9 @@ function flowOfReal(card, facts = {}) {
   if (card.status === "broken" && !oldCount)
     return out("needs_you", String(card.sentence || "The last check failed."), { step: check("Fix it") });
 
+  // FIX-111: one people set up, that isn't on yet, is paused, or stopped taking messages.
+  const own = card.custom && require("./custom/card").flowOf(card, out, step);
+  if (own) return own;
   // SQUARE-1: a source's history comes in when somebody has seen it and pressed Import, and a payment that
   // looks like a gift already here waits for an answer. Each is one step only a person can take.
   const named = card.firstReadLabel || card.label;

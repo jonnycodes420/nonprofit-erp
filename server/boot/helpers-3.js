@@ -233,8 +233,9 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
     // client, which refuses it there (nothing reaches the provider) and keeps
     // it as a held line, so Going out shows it was not sent and why.
     if (decision.send || (!manual && decision.reason === "org_emails_disabled")) {
-      const extra = manual ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by }) } : {};
+      const extra = manual ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by, about: `receipt:${id}` }) } : {};
       emailSent = await sendReceiptEmail(org, donor, snapshot, pdfBuffer, `receipt-${receiptNumber}.pdf`, extra);
+      await SEND_GATE.letGo(extra._stewardConfirm);
       if (emailSent) await run("UPDATE receipts SET sent_to=?, sent_at=NOW() WHERE id=?", [donor.email, id]);
     }
   }
@@ -969,9 +970,7 @@ async function orgSendingIdentity(orgId, { replyTo = null } = {}) {
   if (!verified) {
     reply = replyTo || (org && org.sending_from_email) || null;
     if (!reply) {
-      const [admin] = await query(
-        "SELECT email FROM users WHERE org_id=? AND email IS NOT NULL AND role='admin' ORDER BY created_at ASC, id ASC LIMIT 1",
-        [orgId]).catch(() => []);
+      const admin = await require("../auth/access").firstAdmin(orgId).catch(() => null);   // FIX-318: on the team today
       reply = admin?.email || null;
     }
   }

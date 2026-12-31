@@ -94,10 +94,10 @@ export function aboutInstruction(about) {
 // record (FLOWS-10), then the About note's detail (FLOWS-18), then the meeting and the sign-off.
 export function draftTemplate({ firstName, fullName = "", opening = "", fact = null, thanks = false, meet = false, month = "", aboutThem = "", voice = {} } = {}) {
   // HONEST-2 item 6: the draft always names the person it is to.
-  firstName = String(firstName || "").trim() || String(fullName || "").trim().split(/\s+/)[0] || "";
+  firstName = String(firstName || "").trim() || (/@/.test(fullName) ? "" : String(fullName || "").trim().split(/\s+/)[0]) || "";   // FIX-212: never an email address
   const aboutLine = aboutOpening(aboutThem, { name: fullName || firstName });
-  return { subject: thanks || fact ? `Thank you, ${firstName}` : `A note for ${firstName}`,
-    body: [opening || `Dear ${firstName},`, "", fact || (thanks ? "Thank you so much for your generosity. It means a great deal to all of us." : "Thank you for being part of what we do."),
+  return { subject: thanks || fact ? `Thank you${firstName ? `, ${firstName}` : ""}` : firstName ? `A note for ${firstName}` : "A note from us",
+    body: [opening || (firstName ? `Dear ${firstName},` : "Hello,"), "", fact || (thanks ? "Thank you so much for your generosity. It means a great deal to all of us." : "Thank you for being part of what we do."),
       ...(aboutLine ? ["", aboutLine] : []),
       ...(meet ? ["", `I would love to meet${month ? ` in ${month}` : ""} to share what your support makes possible. Would that work for you?`] : []),
       "", `${(voice && voice.signoff) || "With gratitude"},`, ...(voice && voice.signature ? [voice.signature] : [])].join("\n") };

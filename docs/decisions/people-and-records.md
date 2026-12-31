@@ -96,6 +96,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   envelope's), never a second formatter, and a partial address gets no Copy. A joint addressee names only the
   people at that address (`addresseeHere` on `GET /households/:id`), never a household member who lives elsewhere.
   It uses no emerald, so Log a touch stays the one green button.
+- **The five do-not marks have one save (FIX-123).** Change on the Contact tab and Tell Steward's card both call
+  `server/donors/contactMarks.js`: only what changed is written, nothing is sent, and no journey a mark ended comes back. Do not
+  mail leaves a person out of event and campaign letters by name, and their waiting thank-you starts unticked.
 - **Contact is read from the person's own columns first (CONTACT-1).** `shared/contactDetails.js` builds the
   address line and answers "is there anything", for the rail read and the profile alike, so the section never
   waits on `GET /donors/:id/rail` and never misses `mobile` or `email2` (the workbook import fills them). Every rail section is one white card
@@ -619,6 +622,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   the person, in Brief me and Atlas's drafting context, and importable; it never appears in the Notes tab or timeline.
   FLOWS-18: a draft email opens with its detail (`shared/draftAbout.js`); DATES-1's "for tone only, never stated" was why
   Draft an email stayed a form letter. The draft is hers to edit before anything goes.
+- **A spouse or partner's name on file is shown with how letters greet them (FIX-316).** About, `PATCH /donors/:id/spouse`.
+  `partnerIn` (`shared/partnerName.js`) says what is a name, `shared/greeting.js` how it is greeted, and paper reads it through
+  `spousesOnPaper`. Cleared is `""`, never NULL: NULL is "nobody ever said".
 
 ## Gotchas
 - **An `<img>` backend path missing from vercel.json fails exactly like "no photo uploaded".** Proxy
@@ -751,6 +757,7 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   day and the same Trash row, unless it holds money it didn't have then (compared row by row, never by date), another merge into it still stands, or its 30
   days ran out: then it stays on file.
   "Leave them in Trash" is Data health's own "not the same person". An erased person is never offered.
+- **Work that waits names the gift; the person is read from the gift when it runs** (FIX-282, `peopleNow` in `server/shared/outbox.js`).
 - **A new person keeps the do-not marks of a deleted record with the same email** (FIX-104). It is a rule on the table, so no
   route shows it: `trg_new_person_keeps_marks` and `trg_kept_marks_line` on `donors` (`server/db/changes/2026-12-28-fix104.js`).
   Every way of adding a person has it. It reads the same organization's Trash and merged records, never an erased person or a

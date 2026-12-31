@@ -111,6 +111,7 @@ const MERGE_REFS = [
   ["qbo_read_lines", "donor_id"],
   // AUTO-1: an email a journey step sends on its own, waiting or sent.
   ["journey_sends", "donor_id"],
+  ["email_asked_again", "donor_id"], ["email_said_no", "donor_id"],   // FIX-123: read as its first owner's (server/core/ownNo.js)
   // FIX-200: how a name is printed goes with the person, then is asked again.
   ["print_names", "person_ids"], ["print_names", "speaks_for_person_ids"], ["print_names", "told_person_ids"],
 ];
@@ -943,8 +944,8 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
       if (!m) { const e = new MergeRefused("That merge isn't on file."); e.status = 404; throw e; }
       if (m.undone_at) throw new MergeRefused("That merge was already undone.");
       if (Date.now() - new Date(m.created_at).getTime() > UNDO_DAYS * 86400000) throw new MergeRefused(`A merge can be undone for ${UNDO_DAYS} days. This one is older.`);
-      const [kept] = await queryTx(client, "SELECT deleted_at, erased_at FROM donors WHERE id=? AND org_id=? FOR UPDATE", [m.kept_id, orgId]);
-      const [gone] = await queryTx(client, "SELECT deleted_at, erased_at FROM donors WHERE id=? AND org_id=? FOR UPDATE", [m.merged_id, orgId]);
+      const both = await queryTx(client, "SELECT id, deleted_at, erased_at FROM donors WHERE org_id=? AND id = ANY(?) ORDER BY id FOR UPDATE", [orgId, [m.kept_id, m.merged_id]]);   // in id order, as every writer (donorSummary.js LOCK_PEOPLE)
+      const kept = both.find(d => d.id === m.kept_id), gone = both.find(d => d.id === m.merged_id);
       if ((kept && kept.erased_at) || (gone && gone.erased_at)) throw new MergeRefused("This person was erased, so the merge can't be undone.");   // FIX-241
       if (!kept || kept.deleted_at) throw new MergeRefused(`${m.kept_name} has since been merged or deleted. Undo that first.`);
       if (!gone || !gone.deleted_at) throw new MergeRefused(`${m.merged_name} is already back on file.`);

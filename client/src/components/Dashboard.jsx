@@ -337,7 +337,10 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const [taskCounts,setTaskCounts]=useState(null);
   const loadTaskCounts=()=>apiFetch("/tasks/counts?scope=mine").then(setTaskCounts).catch(()=>setTaskCounts(c=>c||{failed:true})).finally(()=>railDone("tasks"));
   // HOME-4: no mount effect of its own; loadThreads (on mount) asks for the counts once.
-  const loadThreads=(sc=threadScope)=>{loadTaskCounts();return apiFetch(`/threads?scope=${sc}`).then(r=>setThreadsData(r)).catch(()=>setThreadsData(d=>d||{failed:true,bands:[],list:[]})).finally(()=>railDone("threads"));};
+  // MAIN-FIX-WHOLE-THREAD: while Show them has the whole list open, every re-read asks for the whole list, and a read of the
+  // morning's twelve still on its way is not drawn over it: the list went back to twelve under her when anything changed.
+  const wholeThread=useRef(false);
+  const loadThreads=(sc=threadScope)=>{const whole=wholeThread.current;loadTaskCounts();return apiFetch(`/threads?scope=${sc}${whole?"&cap=200":""}`).then(r=>{if(whole||!wholeThread.current)setThreadsData(r);}).catch(()=>setThreadsData(d=>d||{failed:true,bands:[],list:[]})).finally(()=>railDone("threads"));};
   // HOME-6: "40 follow-ups" opens all 40, not the Thread's first page of 12.
   const [railOpenAll,setRailOpenAll]=useState(null);
   useEffect(()=>{
@@ -973,7 +976,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // TRUST-3 item 6 (fleet: "Thread '12 are coming up, Show them' only scrolls and changes nothing"): the Thread's read
   // stops at a morning (QUEUE_CAP, 12 rows), so when overdue and today fill it the rows coming up were never in the
   // list and Show them redrew the same twelve. Show them reads the whole list, so the rows it names are on screen.
-  useEffect(()=>{ if(!threadAllOpen)return; let alive=true;
+  useEffect(()=>{ wholeThread.current=threadAllOpen; if(!threadAllOpen)return; let alive=true;
     apiFetch(`/threads?scope=${threadScope}&cap=200`).then(r=>{if(alive&&r&&Array.isArray(r.list))setThreadsData(r);}).catch(()=>{});
     return()=>{alive=false;}; },[threadAllOpen,threadScope]);   // eslint-disable-line react-hooks/exhaustive-deps
   // FIX-34 — one row per donor; "2 more for Christopher" opens the rest IN the row.

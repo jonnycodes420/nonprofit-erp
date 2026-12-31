@@ -30,7 +30,6 @@
 // §6: s.keys.add(k) out of keepLock, its first line; endSession releasing without waiting its turn, its last (10 of 10 stay).
 const { spawn, execFileSync } = require("child_process");
 const path = require("path");
-const net = require("net");
 const { Pool } = require("pg");
 const { ok, summary, q: admin, closeDb } = require("./helpers");
 const { civilDay, dayOffset } = require("./clock");
@@ -40,14 +39,13 @@ const DB = `steward_f149_${Math.random().toString(36).slice(2, 8)}`;
 const URL_ = (process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest").replace(/\/[^/?]+(\?|$)/, `/${DB}$1`);
 const STUCK_MS = 45000, RESCORED = 24, PEOPLE = 120;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const freePort = () => new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 const kids = [];
 let db;
 const q = async (sql, params) => (await db.query(sql, params)).rows;
 const one = async (sql, params) => (await q(sql, params))[0];
 
 async function boot(role, extra = {}) {
-  const port = await freePort(), dead = await freePort();
+  const [port, dead] = await require("./lib/freePorts")(2);
   const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env,
     DATABASE_URL: URL_, PORT: String(port), STEWARD_PROCESS: role, TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1", STEWARD_TEST_PROBE: "1",
     DB_POOL_MAX: "5", WORKER_CONCURRENCY: "4", JOB_ORG_CAP: "2", JOB_POLL_MS: "100", JOB_BACKOFF_MS: "50", SHUTDOWN_GRACE_MS: "2000",

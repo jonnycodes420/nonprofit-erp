@@ -1,9 +1,10 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useParams } from "react-router-dom";
 import { API } from "../api";
 import { QrCodeBlock, EmbedCodeBlock } from "../components/ShareBlocks";
 import { T, fmtMoney } from "./publicTheme";
+import { useFault, useTabTitle } from "../lib/formFault";   // FIX-298
 import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
 
@@ -11,7 +12,7 @@ const inp = {
   width: "100%", boxSizing: "border-box",
   background: T.bg, border: "1px solid " + T.bg3,
   borderRadius: 10, padding: "11px 14px",
-  color: T.ink, fontSize: 14, outline: "none", fontFamily: "inherit",
+  color: T.ink, fontSize: 14, fontFamily: "inherit",
   marginBottom: 14,
 };
 
@@ -26,6 +27,8 @@ export default function ManageFundraiser() {
   const [data, setData] = useState(null);
   const [form, setForm] = useState({ name: "", personalGoalAmount: "", story: "", imageUrl: "" });
   const [saving, setSaving] = useState(false);
+  const fault = useFault(), saveBtn = useRef(null);
+  useTabTitle(data && `Your fundraiser · ${data.orgName}`);
   const [saved, setSaved] = useState(false);
   // BUILD-103 — the thank-you checklist is the fundraiser's own note to
   // themselves. It is kept optimistically so a tick feels like a tick, and
@@ -70,11 +73,13 @@ export default function ManageFundraiser() {
       .catch(() => { setError("Could not load your fundraiser."); setLoading(false); });
   }, [token]);
 
+  useEffect(() => { if (saved && saveBtn.current) saveBtn.current.focus(); }, [saved]);   // the button is off while it saves, which drops the cursor
+
   async function save(e) {
     e.preventDefault();
     if (!amountsOk(form.personalGoalAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if (!form.name.trim()) return;
-    setSaving(true); setSaved(false);
+    setSaving(true); setSaved(false); fault.say("");
     try {
       const r = await fetch(`${API}/peer-fundraisers/manage/${token}`, {
         method: "PUT",
@@ -86,7 +91,7 @@ export default function ManageFundraiser() {
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (e) {
-      setError(e.message);
+      fault.say(e.message);
     }
     setSaving(false);
   }
@@ -229,19 +234,20 @@ export default function ManageFundraiser() {
       )}
 
       <form onSubmit={save} style={card}>
+        <span role="status" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{saved ? "Saved" : ""}</span>
         <div style={{ fontSize: 11, fontWeight: 700, color: T.ink3, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 12 }}>Your Fundraiser Page</div>
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your name</div>
-        <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} style={inp} required />
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Personal goal ($, optional)</div>
-        <AmountInput value={form.personalGoalAmount} onChange={e => setForm(f => ({ ...f, personalGoalAmount: e.target.value }))} placeholder="e.g. 1000" style={inp} />
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your story</div>
-        <textarea value={form.story} onChange={e => setForm(f => ({ ...f, story: e.target.value }))} rows={4} placeholder="Tell people why this cause matters to you." style={{ ...inp, resize: "vertical" }} />
-        <div style={{ fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Photo URL (optional)</div>
-        <input value={form.imageUrl} onChange={e => setForm(f => ({ ...f, imageUrl: e.target.value }))} placeholder="https://…" style={{ ...inp, marginBottom: 6 }} />
+        <label htmlFor="mf-name" style={{ display: "block", fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your name</label>
+        <input id="mf-name" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} style={inp} required />
+        <label htmlFor="mf-goal" style={{ display: "block", fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Personal goal ($, optional)</label>
+        <AmountInput id="mf-goal" value={form.personalGoalAmount} onChange={e => setForm(f => ({ ...f, personalGoalAmount: e.target.value }))} placeholder="e.g. 1000" style={inp} />
+        <label htmlFor="mf-story" style={{ display: "block", fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Your story</label>
+        <textarea id="mf-story" value={form.story} onChange={e => setForm(f => ({ ...f, story: e.target.value }))} rows={4} placeholder="Tell people why this cause matters to you." style={{ ...inp, resize: "vertical" }} />
+        <label htmlFor="mf-photo" style={{ display: "block", fontSize: 12, fontWeight: 600, color: T.ink3, marginBottom: 4 }}>Photo URL (optional)</label>
+        <input id="mf-photo" value={form.imageUrl} onChange={e => setForm(f => ({ ...f, imageUrl: e.target.value }))} placeholder="https://…" style={{ ...inp, marginBottom: 6 }} />
 
-        {error && <div style={{ background: T.terra100, border: "1px solid "+T.terra200, borderRadius: 10, padding: "10px 14px", fontSize: 13, color: T.terra700, marginBottom: 14 }}>{error}</div>}
+        {fault.words && <div {...fault.alert} style={{ background: T.terra100, border: "1px solid "+T.terra200, borderRadius: 10, padding: "10px 14px", fontSize: 13, color: T.terra700, marginBottom: 14 }}>{fault.words}</div>}
 
-        <button type="submit" disabled={saving || !form.name.trim()}
+        <button type="submit" ref={saveBtn} disabled={saving || !form.name.trim()}
           style={{
             width: "100%", background: saving ? T.bg3 : T.greenDk, border: "none", borderRadius: 12, padding: "13px",
             color: T.pureWhite, fontSize: 14, fontWeight: 800, cursor: saving ? "not-allowed" : "pointer",

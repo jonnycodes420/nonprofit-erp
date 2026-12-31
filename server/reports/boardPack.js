@@ -239,7 +239,9 @@ function boardPackFilename(pack) {
 async function boardPackRecipients(orgId) {
   const [o] = await query("SELECT board_pack_emails FROM orgs WHERE id=?", [orgId]);
   const list = asJson(o && o.board_pack_emails, []);
-  return (Array.isArray(list) ? list : []).map(String).filter(Boolean);
+  const all = (Array.isArray(list) ? list : []).map(String).filter(Boolean);
+  const left = await require("../auth/access").leftTheTeam(orgId, all);   // FIX-318: the pack goes to nobody who was removed
+  return all.filter(e => !left.has(e.trim().toLowerCase()));
 }
 
 // FIX-90 item 2: can a pack leave at all? The gate the send itself asks, read here so the page and the refusal agree.
@@ -250,6 +252,25 @@ async function packMail(orgId) {
   return { on: false, reason: w.reason, sentence: `${w.why} No board pack goes out until it's on.` };
 }
 
+// FIX-243: WHAT A SCHEDULE'S PACK IS MADE FROM, asked the same way by the page, the test and the run. Deleting a dashboard
+// empties the schedule's link to it, and an empty link is also how the default pack is chosen, so the two are told apart by
+// the trash: a dashboard deleted since the schedule was last saved took this schedule's link with it (server/shared/trash.js).
+// Until somebody picks again, nothing goes out: a board never gets a pack nobody chose.
+const DASHBOARD_GONE = "The dashboard this schedule used isn't there any more, so nothing will go out. Pick another.";
+const PICK_AGAIN = "gone";   // what the page's box holds until she picks, never a dashboard's id
+async function scheduleDashboard(s, userId = null) {
+  if (!s) return { gone: false, hidden: null };
+  if (s.dashboard_id) {
+    const [d] = await query("SELECT owner_id, owner_name, shared FROM saved_dashboards WHERE id=? AND org_id=?", [s.dashboard_id, s.org_id]);
+    return { gone: !d, hidden: d && !d.shared && d.owner_id !== userId ? (d.owner_name || "another admin") : null };
+  }
+  const [t] = await query(
+    `SELECT 1 FROM deleted_records WHERE org_id=? AND table_name='saved_dashboards' AND restored_at IS NULL
+        AND created_at >= COALESCE(?::timestamptz, 'epoch') AND row_data->'__with'->'schedule_ids' @> to_jsonb(?::text) LIMIT 1`,
+    [s.org_id, s.updated_at || s.created_at, s.id]);
+  return { gone: !!t, hidden: null };
+}
+
 app.get("/board-pack/schedule", requireAuth, wrap(async (req, res) => {
   const B = await BP_READY;
   const [s] = await query("SELECT * FROM board_pack_schedules WHERE org_id=?", [req.user.orgId]);
@@ -257,9 +278,11 @@ app.get("/board-pack/schedule", requireAuth, wrap(async (req, res) => {
   const sends = s ? await query(
     "SELECT period_key, period_label, recipients, created_at FROM board_pack_sends WHERE schedule_id=? ORDER BY created_at DESC LIMIT 12",
     [s.id]) : [];
+  const from = await scheduleDashboard(s, req.user.userId);
   res.json({
     schedule: s ? { id: s.id, dashboardId: s.dashboard_id, frequency: s.frequency, dayOfMonth: s.day_of_month,
-      enabled: s.enabled, lastSentAt: s.last_sent_at } : null,
+      enabled: s.enabled, lastSentAt: s.last_sent_at,
+      dashboardGone: from.gone ? DASHBOARD_GONE : null, privateTo: from.hidden } : null,
     recipients: await boardPackRecipients(req.user.orgId),
     frequencies: B.PACK_FREQUENCIES, dayMin: B.SCHEDULE_DAY_MIN, dayMax: B.SCHEDULE_DAY_MAX,
     offSentence: B.SCHEDULE_OFF_SENTENCE,
@@ -278,10 +301,16 @@ app.put("/board-pack/schedule", requireAuth, requireAdmin, checkWriteAccess, wra
   if (v.value.enabled && !(await boardPackRecipients(req.user.orgId)).length) {
     return res.status(400).json({ error: "Add the staff and board addresses in Settings before turning the schedule on." });
   }
+  const [existing] = await query("SELECT * FROM board_pack_schedules WHERE org_id=?", [req.user.orgId]);
+  // FIX-243: any admin may turn it off, whoever's dashboard it uses and whether or not that is still there.
+  if (existing && !v.value.enabled && [existing.dashboard_id, PICK_AGAIN].includes(v.value.dashboardId || "")) {
+    await run(`UPDATE board_pack_schedules SET frequency=?, day_of_month=?, enabled=false WHERE id=?`, [v.value.frequency, v.value.dayOfMonth, existing.id]);
+    return res.json({ id: existing.id });
+  }
+  if (v.value.dashboardId === PICK_AGAIN) return res.status(400).json({ error: DASHBOARD_GONE });
   if (v.value.dashboardId && !(await savedDashboardFor(req.user.orgId, req.user.userId, v.value.dashboardId))) {
     return res.status(400).json({ error: "That dashboard is not one you can open." });
   }
-  const [existing] = await query("SELECT id FROM board_pack_schedules WHERE org_id=?", [req.user.orgId]);
   if (existing) {
     await run(`UPDATE board_pack_schedules SET dashboard_id=?, frequency=?, day_of_month=?, enabled=?, updated_at=NOW() WHERE id=?`,
       [v.value.dashboardId, v.value.frequency, v.value.dayOfMonth, v.value.enabled, existing.id]);
@@ -301,11 +330,14 @@ app.post("/board-pack/schedule/test", requireAuth, wrap(async (req, res) => {
   const [me] = await query("SELECT email, name FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
   if (!me || !me.email) return res.status(400).json({ error: "Your account has no email address on it." });
   const [s] = await query("SELECT * FROM board_pack_schedules WHERE org_id=?", [req.user.orgId]);
+  const from = await scheduleDashboard(s, req.user.userId);
+  if (from.gone) return res.status(400).json({ error: DASHBOARD_GONE });
+  if (from.hidden) return res.status(400).json({ error: `This schedule uses a private dashboard that only ${from.hidden} can open, so the test can't come to you.` });
   const pack = await composeBoardPack(req.user.orgId, {
     dashboardId: (s && s.dashboard_id) || null, userId: req.user.userId,
     frequency: (s && s.frequency) || "quarterly",
   });
-  if (!pack) return res.status(400).json({ error: "The dashboard this schedule names is not there any more." });
+  if (!pack) return res.status(400).json({ error: DASHBOARD_GONE });
   const mail = await packMail(req.user.orgId);
   if (!mail.on) return res.json({ sent: false, to: me.email, period: pack.period.label, reason: mail.reason, off: true, sentence: WNS.notSentSentence("The test", { reason: mail.reason }) });
   const [org] = await query("SELECT id, name FROM orgs WHERE id=?", [req.user.orgId]);
@@ -339,8 +371,9 @@ async function runBoardPackScheduleForOrg(org, { today, force = false } = {}) {
   }
   const to = await boardPackRecipients(org.id);
   if (!to.length) return { sent: 0, skipped: 0, reason: "no recipients" };
+  if ((await scheduleDashboard(s)).gone) return { sent: 0, skipped: 0, reason: "dashboard gone" };
   const pack = await composeBoardPack(org.id, {
-    dashboardId: s.dashboard_id, userId: null, frequency: s.frequency,
+    dashboardId: s.dashboard_id, userId: null, scheduled: true, frequency: s.frequency,
   });
   if (!pack) return { sent: 0, skipped: 0, reason: "dashboard gone" };
   const periodKey = B.periodKeyFor(s.frequency, pack.period.key);

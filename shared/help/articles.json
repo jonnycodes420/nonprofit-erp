@@ -882,6 +882,7 @@
    {
     "h": "Good to know",
     "p": [
+     "Not on the page? Type the company's name in \"Where else do your gifts come in?\" and Steward tells you the best way to bring its gifts in. See Bring in gifts from any company.",
      "When Zapier or your own tool sends a gift that looks like one you already have, Steward doesn't add it. The Zapier or API keys card says \"Needs you\" and asks. \"Same gift\" keeps the one you have. \"Two gifts\" adds the one that was sent.",
      "Donorbox has no direct connection yet. Its card is in Giving, but it does not connect to Donorbox: its one button, \"Import a file\", brings in Donorbox's gift export as a statement. Nothing comes in from Donorbox on its own.",
      "QuickBooks: Intuit has approved Steward's app, and Steward turns it on one organization at a time for now. Until it is on for yours it cannot be connected, so ask us to turn it on. The bookkeeper file works without it.",
@@ -891,6 +892,49 @@
      "What if I change a gift after it went to QuickBooks? It's listed under Changed since it was sent. An admin can press Update QuickBooks, see both sides, and update that one entry. If somebody changed it in QuickBooks, or it's on a bank deposit there, Steward doesn't touch it and says why.",
      "For a bookkeeping tool, \"Manage\" opens \"Where the money posts\", where \"Save the mapping\" says which account each fund goes to. For an email tool, \"Preview\" shows what the read would bring in, then \"Save and read\" (or \"Save, read and add people\").",
      "Your donation form's QR code and embed code are not connections. They are in Fundraising, under Giving pages and forms. Settings used to have a separate Integrations section; it is part of this page now, and old links to it land here."
+    ]
+   }
+  ]
+ },
+ {
+  "slug": "connect-any-company",
+  "title": "Bring in gifts from any company",
+  "screens": [
+   "settings:connections"
+  ],
+  "summary": "A company Steward doesn't connect to can still send its gifts to a private address, and you choose which field is which.",
+  "sections": [
+   {
+    "h": "Set it up",
+    "steps": [
+     "Go to Settings, Connections. Type the company's name in \"Where else do your gifts come in?\" and click \"Set it up\".",
+     "Click \"Copy\" and paste the private address in the company's settings page for webhooks. If it has no webhooks, a Zap in Zapier can send to the same address.",
+     "Send one real or test gift. The page changes by itself when it arrives. Or click \"Paste a sample instead\" and paste one message.",
+     "Check which field is which: the amount, the date, the payment ID and the donor. The gift they make is beside them and changes as you choose.",
+     "Click \"Turn it on\". The messages received so far come in, and each new gift arrives by itself. Nothing is sent to a donor."
+    ]
+   },
+   {
+    "h": "When it needs you",
+    "p": [
+     "If the company changes its message, sends a status or a fund Steward hasn't seen, or changes a payment you already have, the message waits on the card under \"Waiting for you\". Nothing that waits is counted. One answer settles every message with the same problem.",
+     "If a gift looks like one you already have, Steward asks \"Same gift?\" and never adds it twice."
+    ]
+   },
+   {
+    "h": "Good to know",
+    "p": [
+     "Keep the address private: anyone who has it can send gifts to that connection. It is shown whole only when it is made. \"Make a new address\" stops the old one at once.",
+     "A message you paste is treated like one that was sent. If it is a real gift, it comes in as a gift.",
+     "\"Pause\" keeps messages and brings none in until you click \"Turn it back on\". \"Disconnect\" stops the address, and every gift stays.",
+     "When the company says money was given back, Steward records it on the gift with that payment ID. Card and bank numbers are taken out before a message is kept, and a message's words are cleared 90 days after it became a gift.",
+     "If the company only gives you a report, upload the file instead."
+    ]
+   },
+   {
+    "h": "Where to go next",
+    "p": [
+     "See Connections, and Import donors for files."
     ]
    }
   ]
