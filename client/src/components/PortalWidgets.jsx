@@ -382,6 +382,6 @@ export function PageRenderer({ page, ctx, decorate }) {
 // LOGO-1. The line under a donor's page when the organization turned it on: "Powered by" and Steward's logo. Here and not
 // in StewardLogo.jsx because the giving page and the portal have this file already (tests/page-budget.test.js counts each file).
 export function PoweredBySteward() {
-  return <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <img src="/brand/steward-logo.svg"
-    alt="Steward" width={72} height={18} decoding="async" /></span>;
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <img src="/brand/steward-logo.svg?v=52f"
+    alt="Steward" width={74} height={14} decoding="async" /></span>;
 }
