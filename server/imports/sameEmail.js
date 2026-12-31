@@ -150,4 +150,4 @@ async function sharedLine(u, matches) {
   return rows.length ? { count: rows.length, rows, sentence: rows.length === 1 ? rows[0].sentence : `${rows.length.toLocaleString("en-US")} emails are shared by people with different names. Each person keeps their own record and gifts.` } : null;
 }
 
-module.exports = { place, namesHere, heldElsewhere, nobodyEmpty, sharedLine, namesIn };
+module.exports = { place, namesHere, setAside, heldElsewhere, nobodyEmpty, sharedLine, namesIn };

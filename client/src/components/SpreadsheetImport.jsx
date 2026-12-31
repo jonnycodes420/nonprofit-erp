@@ -36,6 +36,7 @@ import { RowChecksPreview, RowChecksCounted } from "./import/RowChecks";   // IM
 import { EventSuggest, EventMatchQuestion, dayOf } from "./import/EventPick";   // IMPORT-10: the event you meant
 import { ImportedBefore } from "./import/ImportedBefore";   // IMPORT-10: the same file twice is asked
 import { FileChoices, UnreadMarks, DeathsHeld, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
+import { EmailGifts, EmailRows, LateDays, MovedDays } from "./import/EmailAndLate";   // FIX-212
 import { PeopleQuestions, MatchedList } from "./import/PeopleQuestions";   // IMPORT-14: who is already here, asked in groups
 import { NewFunds } from "./import/NewFunds";   // IMPORT-14: funds the org doesn't have are asked
 import { told } from "../lib/stewardTold";   // HOME-3: the pages behind the window re-read
@@ -684,6 +685,9 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               </div>
             )}
 
+            <LateDays q={u.questions.find(q => q.id === "lateDays")} unsure={u.lateUnsure} answers={answers} setAnswer={setAnswer} disabled={rereading} />
+            <EmailGifts q={u.questions.find(q => q.id === "emailGifts")} answers={answers} setAnswer={setAnswer} disabled={rereading} />
+            <EmailRows r={u.emailRows} />
             <FileChoices questions={u.questions} answers={answers} setAnswer={setAnswer} disabled={rereading} />
             <DeathsHeld list={u.deathsHeld} />
             <UnreadMarks list={u.unreadMarks} />
@@ -944,7 +948,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             <div style={h3}>{undone ? "Undone" : "Imported"}</div>
             {/* IMPORT-8: once undone, Undo's own sentence (who stayed, and Remove them too) is the receipt */}
             {!undone && result.headline && <div data-testid="sheet-result-headline" style={{ fontSize: 15, fontWeight: 700 }}>{result.headline.sentence}</div>}
-            {!undone && <div style={result.headline ? { ...small, color: T.ink } : { fontSize: 15, fontWeight: 700 }}>{result.sentence}</div>}
+            {!undone && !(result.movedDays && result.movedDays.sentence === result.sentence) && <div style={result.headline ? { ...small, color: T.ink } : { fontSize: 15, fontWeight: 700 }}>{result.sentence}</div>}
             {!undone && result.note && <div data-testid="sheet-result-note" role="status" style={{ ...small, color: T.ink, borderLeft: `2px solid ${T.gold500}`, paddingLeft: 10, margin: "6px 0" }}>{result.note}</div>}
             {!undone && <RemindersToday list={result.remindersToday} style={{ margin: "4px 0 0" }} />}
             {!undone && result.lostLines && <div data-testid="sheet-result-lost-lines" style={{ ...small, color: T.terraText }}>{`Not imported: ${result.lostLines.sentence}`}</div>}
@@ -958,6 +962,8 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                 {(result.sheetRows.mergedLines || []).map(x => <div key={x.by} data-testid="sheet-result-merged">{x.sentence}.</div>)}
               </div>
             )}
+            {!undone && <MovedDays m={result.movedDays} />}
+            {!undone && <EmailRows r={result.emailRows} bare />}
             {!undone && <RowChecksCounted rc={result.rowChecks} testid="sheet-result-row-checks" />}
             {/* IMPORT-6: the receipt opens the people it brought in, under Everyone */}
             {!undone && result.donorsCreated > 0 && result.importId && (
@@ -1011,7 +1017,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             </div>
             {/* INSIGHTS-1: what the file says, before Home */}
             {/* IMPORT-6: a file with no gifts gets one line and the next step, never a ladder of zeros */}
-            {!undone && !(result.giftsCreated || result.pledgesCreated || (result.giftLine && result.giftLine.gifts)) ? (
+            {!undone && result.movedDays && result.movedDays.count > 0 && !result.giftsCreated && !result.pledgesCreated ? null : !undone && !(result.giftsCreated || result.pledgesCreated || (result.giftLine && result.giftLine.gifts)) ? (
               <div data-testid="sheet-no-gifts" style={{ marginTop: 14, borderTop: "1px solid " + T.hair, paddingTop: 12 }}>
                 <div style={{ fontSize: 14, color: T.ink }}>No gifts in this file yet. When you bring in gifts, Steward shows who to thank, keep and grow here.</div>
                 <button type="button" data-testid="sheet-import-gifts" style={{ ...btn(false), marginTop: 8 }}

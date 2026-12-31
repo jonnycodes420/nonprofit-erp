@@ -19,7 +19,7 @@ const {
   actor, checkWriteAccess, classifySourceError, ingestPosSale, orgTime, orgToday, orgTz,
   processGivingSources, query, recordGift, requireAdmin, requireAuth, run, sourceAdapters, sourceConfig,
   sourceErrorSentence, sweepMissedRecurring, sweepQuietConnections, syncSource, testMode, wrap,
-  previewSource,
+  previewSource, publicAppUrl,
 } = ctx;
 const FIRST_READ = require("../connections/firstRead");   // SQUARE-1
 
@@ -363,7 +363,7 @@ async function soleGeneralFundId(orgId) {
 const { sourceIsConnected } = require("../connections/cards");   // HONEST-1: moved with the cards
 
 app.get("/giving-sources", requireAuth, wrap(async (req, res) => {
-  const { providerLabel } = await import("../../shared/givingSources.js");
+  const { sourceLabel } = await import("../../shared/givingSources.js");
   const C = await import("../../shared/connections.js");
   const orgRow = await query(`SELECT other_giving_sources FROM orgs WHERE id = ?`, [req.user.orgId]);
   // CONNECT-2 · WHAT THE LAST CHECK FOUND, one sentence from the same run row
@@ -399,7 +399,7 @@ app.get("/giving-sources", requireAuth, wrap(async (req, res) => {
   for (const g of askRows) {
     if (!askBySource.has(g.giving_source_id)) askBySource.set(g.giving_source_id, []);
     const list = askBySource.get(g.giving_source_id);
-    if (list.length < 25) list.push({ giftId: g.id, externalId: String(g.external_id || "").replace(/^[a-z]+:/, ""),
+    if (list.length < 25) list.push({ giftId: g.id, externalId: String(g.external_id || "").replace(/^[a-z]+(-[a-f0-9]+)?:/, ""),
       date: String(g.date).slice(0, 10), cents: Number(g.cents) || 0, donorName: g.donor_name || null });
   }
   const rows = await query(
@@ -417,7 +417,7 @@ app.get("/giving-sources", requireAuth, wrap(async (req, res) => {
   const weekWhy = await require("../connections/weekWhy").weekWhys(query, req.user.orgId, rows);   // HONEST-3 item 3
   res.json({
     sources: rows.map(r => ({
-      id: r.id, provider: r.provider, providerLabel: providerLabel(r.provider), weekWhy: weekWhy[r.id] || null,
+      id: r.id, provider: r.provider, providerLabel: sourceLabel(r), weekWhy: weekWhy[r.id] || null,
       displayName: r.display_name, status: r.status, connected: sourceIsConnected(r),
       defaultFundId: r.default_fund_id, defaultFundName: r.fund_name || null,
       sitsOnTopOf: r.sits_on_top_of || null,
@@ -545,6 +545,8 @@ const matchOf = (s, m) => {
   const keys = v => (Array.isArray(v) ? v : []).slice(0, 5000).map(k => String(k).slice(0, 300)).filter(k => k.startsWith(`${s.provider}:`));
   return m && keys(m.keys).length ? { keys: keys(m.keys), two: keys(m.two) } : null;
 };
+// FIX-111: a company people connect themselves. Here, above every "/giving-sources/:id".
+require("./customRoutes").mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAccess, actor, orgTz, orgToday, publicAppUrl, soleGeneralFundId });
 app.post("/giving-sources/:id/match-all", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [s] = await query("SELECT id, provider FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, orgId]);
@@ -835,7 +837,7 @@ app.post("/giving-sources/:id/preview", requireAuth, requireAdmin, wrap(async (r
 const IMPORT_WAIT_MS = 20000;
 app.post("/giving-sources/:id/import", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [s] = await query("SELECT * FROM giving_sources WHERE id=? AND org_id=? AND status <> 'disconnected'", [req.params.id, orgId]);
+  const [s] = await query("SELECT * FROM giving_sources WHERE id=? AND org_id=? AND status <> 'disconnected' AND provider NOT LIKE 'custom-%'", [req.params.id, orgId]);
   if (!s) return res.status(404).json({ error: "source not found" });
   const state = FIRST_READ.firstReadOf(s);
   if (!state.configured) return res.status(400).json({ error: "not_set_up", message: (require("../connections/setup").setupStep(s) || {}).sentence });
@@ -867,7 +869,7 @@ app.post("/giving-sources/:id/import", requireAuth, requireAdmin, checkWriteAcce
 
 // "Check now". Same function the schedule calls - there is no second path.
 app.post("/giving-sources/:id/sync", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
-  const [s] = await query("SELECT id FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+  const [s] = await query("SELECT id FROM giving_sources WHERE id=? AND org_id=? AND provider NOT LIKE 'custom-%'", [req.params.id, req.user.orgId]);
   if (!s) return res.status(404).json({ error: "source not found" });
   const out = await syncSource(req.user.orgId, req.params.id, {
     reason: "manual", actor: actor(req),
@@ -902,6 +904,7 @@ app.delete("/giving-sources/:id", requireAuth, requireAdmin, checkWriteAccess, w
   const [s] = await query("SELECT id FROM giving_sources WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!s) return res.status(404).json({ error: "source not found" });
   const [kept] = await query("SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=? AND giving_source_id=?", [orgId, req.params.id]);
+  await require("../connections/custom/store").closeAddress(run, orgId, req.params.id);   // FIX-111: its address stops first
   await run(`UPDATE giving_sources SET status='disconnected', credentials_sealed=NULL, config=config - 'importApproved',
                                        last_error=NULL, last_error_at=NULL, updated_at=NOW()
               WHERE id=? AND org_id=?`, [req.params.id, orgId]);
@@ -914,7 +917,7 @@ app.delete("/giving-sources/:id", requireAuth, requireAdmin, checkWriteAccess, w
 // The recurring dashboard, provider-neutral: every source, one list, with the
 // definition on the surface rather than in somebody's head.
 app.get("/giving-recurring", requireAuth, wrap(async (req, res) => {
-  const { providerLabel, recurringPhrase, RECURRING_MIN_RUN, MONTH_MIN_DAYS, MONTH_MAX_DAYS, MISSED_GRACE_DAYS } =
+  const { sourceLabel, recurringPhrase, RECURRING_MIN_RUN, MONTH_MIN_DAYS, MONTH_MAX_DAYS, MISSED_GRACE_DAYS } =
     await import("../../shared/givingSources.js");
   const rows = await query(
     `SELECT r.*, d.name AS donor_name, d.email AS donor_email, s.display_name
@@ -925,7 +928,7 @@ app.get("/giving-recurring", requireAuth, wrap(async (req, res) => {
       ORDER BY r.expected_next ASC NULLS LAST, r.amount_cents DESC`, [req.user.orgId]);
   const out = rows.map(r => ({
     id: r.id, donorId: r.donor_id, donorName: r.donor_name, donorEmail: r.donor_email,
-    sourceId: r.source_id, provider: r.provider, providerLabel: providerLabel(r.provider),
+    sourceId: r.source_id, provider: r.provider, providerLabel: sourceLabel(r),
     sourceName: r.display_name,
     amountCents: Number(r.amount_cents), interval: r.interval,
     confidence: r.confidence, confirmed: !!r.confirmed_at,
@@ -935,7 +938,7 @@ app.get("/giving-recurring", requireAuth, wrap(async (req, res) => {
     // The sentence, built in the shared module so the dashboard, the donor
     // header and the Thread label cannot drift apart.
     phrase: recurringPhrase({ amountCents: Number(r.amount_cents), interval: r.interval,
-                              confidence: r.confidence }, { provider: r.provider }),
+                              confidence: r.confidence }, { provider: r.provider, sourceName: r.display_name }),
   }));
   res.json({
     recurring: out,

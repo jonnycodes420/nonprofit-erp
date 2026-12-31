@@ -24,6 +24,7 @@ const { rowsAbout } = require("../donors/mergeMoves");
 // Steward writes these by itself about anybody on file, so they say nothing about what a person did. The first six are in
 // MERGE_REFS; they go with the second person.
 const BY_ITSELF = {
+  email_said_no: "what the couple's record had said, kept on the second person too (FIX-123). One they said since comes with an address of their own, which counts",
   donor_scores: "the after-change step scores everybody",
   donor_rhythm: "the after-change step works out everybody's giving rhythm",
   person_signals: "what Steward noticed; the thing noticed (a gift, a note) counts on its own",

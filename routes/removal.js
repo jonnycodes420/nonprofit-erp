@@ -55,7 +55,9 @@ const SOFT = {
     : K.table === "cultivation_templates"
       ? { cols: ["archived_at"], set: () => ["NOW()"], also: "journey_enabled = false, updated_at = NOW()" }
     : { cols: ["status"], set: () => ["archived"] },
-  unassign: () => ({ cols: ["unassigned_at", "updated_at"], set: () => ["clock_timestamp()", "NOW()"] }),
+  unassign: () => ({ cols: ["unassigned_at", "updated_at"], set: () => ["clock_timestamp()", "NOW()"],
+    // FIX-231: a payment that was taken away belonged to that winner, so restoring it never pays for the next one's item
+    also: `paid_gift_id = CASE WHEN EXISTS (SELECT 1 FROM gifts pg WHERE pg.id = auction_items.paid_gift_id AND pg.org_id = auction_items.org_id) THEN paid_gift_id WHEN paid_payment_id IS NOT NULL THEN 'removed' END` }),
 };
 
 // What goes with a deleted row, and how it comes back (the TRASH_WITH idea

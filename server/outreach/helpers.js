@@ -412,7 +412,9 @@ async function runLifecycleTriggers(orgId, today) {
     [orgId, J.SWEEP_TRIGGER_KEYS]);
   let fired = 0;
   for (const { trigger_key: key } of armed) {
-    for (const r of await lifecycleRows(orgId, key, today)) {
+    const rows = await lifecycleRows(orgId, key, today);
+    // FIX-261: lapsing because Steward put a stored day right is not news
+    for (const r of key === "lapsing" ? await require("./lapsingKnown").newsStarts(orgId, rows) : rows) {
       const out = await maybeStartJourney(orgId, r.donor_id, key, { today, eventKey: r.event_key, crossed: r.crossed, outcome: r.outcome })
         .catch(e => { console.error(`[journey] ${key}:`, e.message); return null; });
       if (out && out.started) fired += 1 + (out.also || []).length;
@@ -420,6 +422,7 @@ async function runLifecycleTriggers(orgId, today) {
   }
   return fired;
 }
+require("./lapsingKnown");   // FIX-261: hands its part to server/effects/lapsingKnown.js
 require("./handlers/customFieldUse").mount({ fieldDates, firstSteps, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
 return { fieldDates, firstSteps, lifecycleRows, runJourneySweep: sweepOutsideRequest, runLifecycleTriggers };
 }

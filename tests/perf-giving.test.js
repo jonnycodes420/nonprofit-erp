@@ -112,7 +112,9 @@ function giveScriptAllowed() {
 }
 
 // One page on one fresh phone: the numbers Lighthouse reports.
-async function measure(browser, p) {
+const { slow, again: visitAgain } = require("./lib/slowedNetwork");
+const measure = (browser, p) => visitAgain(() => measureOnce(browser, p), p.name);
+async function measureOnce(browser, p) {
   const ctx = await browser.newContext({ ...PHONE, serviceWorkers: "block" });
   await ctx.addInitScript(sel => {
     window.__perf = { lcp: 0, longEnd: 0, readyAt: 0 };
@@ -132,7 +134,7 @@ async function measure(browser, p) {
   // A fresh context is a first visit: nothing in its cache. FIX-74: the cache is not switched off on top of
   // that, because no first visit downloads the same photo or typeface twice within one page (a switched-off
   // cache did, and counted a photo the page had already asked for as a second, later download).
-  await cdp.send("Network.emulateNetworkConditions", NET);
+  const stop = await slow(cdp, NET);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: CPU });
   const types = new Map(), bytes = { js: 0, all: 0, requests: 0 };
   cdp.on("Network.responseReceived", e => types.set(e.requestId, e.type));
@@ -159,7 +161,7 @@ async function measure(browser, p) {
   const out = {
     name: p.name, url: p.url, lcp: Math.round(r.lcp), usable: r.readyAt ? Math.round(Math.max(r.readyAt, r.longEnd)) : 0,
     jsKB: Math.round(bytes.js / 1024), totalKB: Math.round(bytes.all / 1024), requests: bytes.requests, ready: !!(readyAt && r.ready),
-    wall: performance.now() - t0, errors, preload: r.preload, hero: r.hero,
+    wall: performance.now() - t0, errors, preload: r.preload, hero: r.hero, stood: await stop(),
   };
   await ctx.close();
   return out;

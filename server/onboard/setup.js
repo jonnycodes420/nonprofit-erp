@@ -149,11 +149,13 @@ async function filesFor(orgId, runId) {
 // the imports brought in (FIX-43 Part 3). Every other file is the reader's.
 async function sortFiles(orgId, runId) {
   const F = await filesMod();
+  const [org] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
+  const fiscalStart = require("../../shared/numbers/fiscalYear").startMonth(org);   // FIX-243
   const sheets = [], oldReports = [];
   for (const f of await filesFor(orgId, runId)) {
     const filled = f.sheets.filter(s => Array.isArray(s.grid) && s.grid.some(r => Array.isArray(r) && r.some(c => c != null && String(c).trim() !== "")));
     // Only a one-table file can be an old report; a workbook is the reader's.
-    const rep = filled.length === 1 ? oldReportIn(F, { name: f.name, text: csvFromGrid(filled[0].grid) }) : null;
+    const rep = filled.length === 1 ? oldReportIn(F, { name: f.name, text: csvFromGrid(filled[0].grid) }, fiscalStart) : null;
     if (rep) oldReports.push({ ...rep, fileId: f.id });
     else sheets.push(f);
   }
@@ -180,17 +182,16 @@ async function readerSaw(call, f) {
 // own name or columns say it is a list about people (a LYBUNT, retention, top
 // donors or board report), whose amounts are not gifts.
 const LIST_KINDS = ["lybunt", "retention", "top_donors", "board_report", "grant_report"];
-function oldReportIn(F, p) {
+function oldReportIn(F, p, fiscalStart) {
   const O = require("../reports/oldReports");
   const text = String(p.text || "");
   const t = O.parseCsv(text);
   if (!t.headers.length || !t.rows.length) return null;
-  const g = O.guessReport({ fileName: p.name, headers: t.headers, rows: t.rows });
+  const g = O.guessReport({ fileName: p.name, headers: t.headers, rows: t.rows, fiscalStart });
   if (g.kind === "other") return null;
   const role = F.fileRole(p);
   if ((role === "donors" || role === "gifts") && !LIST_KINDS.includes(g.kind)) return null;
-  const wide = t.headers.filter(h => /^(fy\s*)?(19|20)\d{2}$/i.test(String(h).trim())).length >= 1
-    && !t.headers.some(h => /^(amount|total|gift total|revenue)$/i.test(String(h).trim()));
+  const wide = O.isWide(t.headers);
   return { name: p.name, text, headers: t.headers, rows: t.rows, kind: g.kind, system: g.system, period: g.period, why: g.why,
     mapping: wide ? { wide: true, amountRow: 0 } : O.guessMapping(t.headers) };
 }
@@ -222,7 +223,7 @@ function planSentences({ siteRead, oldReports = [], tools, staff, closed = [] })
     auto.push({ step: "profile", sentence: `Fill in your profile and branding from ${plural(siteRead.pagesRead.length, "page", "pages")} of your site (${got.length} of 6 details found).` });
   } else if (siteRead) auto.push({ step: "profile", sentence: `Skip your website: ${siteRead.reason}.`, fixed: true });
   for (const rep of oldReports)
-    auto.push({ step: "old_reports", sentence: `Check ${rep.name}, your old report, against what Steward has${rep.period ? ` for ${rep.period.label}` : ""}, and say where they agree.` });
+    auto.push({ step: "old_reports", sentence: `Check ${rep.name}, your old report, against what Steward has${rep.period ? ` for ${rep.period.label}${/^FY/.test(rep.period.label) ? `, ${rep.period.days}` : ""}` : ""}, and say where they agree.` });
   auto.push({ step: "groups", sentence: "Add the starter groups: first gift this year, gave last year but not yet this year, monthly givers and the top tenth by lifetime giving." });
   auto.push({ step: "templates", sentence: "Write a thank-you email and two variations in your words, as drafts for you to read." });
   auto.push({ step: "journeys", sentence: "Build three journeys, all paused: a new-donor welcome, a gone-quiet note and a card-failed note for monthly donors." });

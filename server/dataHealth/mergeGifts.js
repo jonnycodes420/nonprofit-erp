@@ -32,6 +32,7 @@ async function takeCopies(client, { orgId, keptId, mergedId, answers, unseen, by
     if (g) throw new Refused(`Both records hold the same ${giftWords(g)}. Press Compare in Data health to say whether it is one gift or two.`);
     return out;
   }
+  await require("../donors/manyGifts").holdGifts(db(client).query, orgId, want);   // FIX-212: with the pledges they pay, those first
   const said = [];
   for (const id of want) {
     const pair = shared.find(p => p.mayGo.includes(id));

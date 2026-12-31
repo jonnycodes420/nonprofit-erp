@@ -95,7 +95,7 @@ app.delete("/volunteer-shifts/:id", requireAuth, require("../server/volunteers/e
 // The volunteer's page. A GET renders and CHANGES NOTHING (mail clients and
 // link scanners fetch links); the form POSTs.
 function volunteerPage(title, inner) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;background:#f0ede6;font-family:Arial,sans-serif;color:#0f1a12"><div style="max-width:440px;margin:40px auto;background:#fff;border:1px solid #e8e4db;border-radius:14px;padding:28px">${inner}</div></body></html>`;
 }
 // DONOR-2: the page is server/volunteers/hoursPage.js, in the org's look and
@@ -854,7 +854,7 @@ async function volunteerList(req) {
             ${VSTATUS.STATUS_SQL("donors")} AS vstatus,
             ${require("../shared/numbers/nextShift").NEXT_SHIFT_SQL("donors")} AS next_shift,   -- FLOWS-10 item 6: the waiting list counts
             (SELECT string_agg(qx.name, ', ' ORDER BY qx.kind, lower(qx.name)) FROM volunteer_qualifications qx WHERE qx.org_id=donors.org_id AND qx.person_id=donors.id) AS quals,
-            (SELECT COUNT(*) FROM gifts gx WHERE gx.org_id=donors.org_id AND gx.donor_id=donors.id AND gx.amount > 0)::int AS gift_count
+            (SELECT COUNT(*) FROM gifts gx WHERE gx.org_id=donors.org_id AND gx.donor_id=donors.id AND ${require("../shared/numbers/money").GIFT("gx")})::int AS gift_count
        FROM donors WHERE ${f.whereSql} ORDER BY lower(donors.name), donors.id LIMIT 2000`,
     [hFrom, hTo, today, ...f.params]);
   return { hFrom, hTo, today, coord, rules,

@@ -147,6 +147,7 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
   if (!first) cards = [...cards.filter(c => c.kind !== "review" && c.kind !== "family"), ...cards.filter(c => c.kind === "review"), ...cards.filter(c => c.kind === "family")];
   if (got.stale) cards = await AH.heldCards(query, req.user.orgId, cards, asOf);   // HONEST-15 item 1
   cards = cards.slice(0, first ? 7 : 20);
+  if (!deckOnly) cards = await AH.markedCards(query, req.user.orgId, cards, asOf);   // FIX-290
   // HOME-3: the first look says what each recent event raised, the way she
   // says it (received + pledged), from the one function Reports and the event page read.
   const events = first ? await require("../server/numbers/screenTotals").eventsRaised(req.user.orgId, { withMoney: true, limit: 3 }) : undefined;

@@ -19,4 +19,8 @@ const giftOf = async (orgId, { threadId = null, stepId = null }) => (await query
      FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id = s.plan_id AND p.org_id = s.org_id
     WHERE s.org_id=? AND (s.thread_id=? OR s.id=?) LIMIT 1`, [orgId, threadId, stepId]))[0] || null;
 
-module.exports = { journeyStepsSince: openSince, journeyStepWaits: waitItsTurn, giftOfJourneyStep: giftOf };
+// FIX-282: what started the journeys this gift has already set off for this person: ["first_gift"].
+const startedBy = async (orgId, donorId, giftId) => (await query(
+  `SELECT DISTINCT trigger_key AS key FROM cultivation_plans WHERE org_id=? AND donor_id=? AND source_gift_id=?`, [orgId, donorId, giftId])).map(r => r.key);
+
+module.exports = { journeysStartedBy: startedBy, journeyStepsSince: openSince, journeyStepWaits: waitItsTurn, giftOfJourneyStep: giftOf };
