@@ -185,7 +185,8 @@ function DonorSignIn({ orgSlug, enabled, signedInAs, th, returnTo = null }) {
       });
       const d = await r.json().catch(() => ({}));
       if (r.ok) fault.tell(d.message || "If we have this address on file, a sign-in link is on its way.");
-      else fault.say("That did not go through. Please try again in a minute.");
+      // FIX-252: the same words as the donor page (ASK_FAILED in Portal.jsx). The limit holds for 15 minutes, not one.
+      else fault.say(r.status === 429 ? "Too many tries from here. Wait 15 minutes, then ask again." : "That did not go through. Please try again in a minute.");
     } catch { fault.say("That did not go through. Please try again in a minute."); }
     setBusy(false);
   }
