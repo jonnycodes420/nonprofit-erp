@@ -770,6 +770,11 @@ async function alreadyScanned(req, kind, was) {
   return { ok: false, kind, reason: "already_in", already: true, attendee: was,
     sentence: `Already scanned. ${was.name} came in at ${await doorTime(req.user.orgId, was.checked_in_at)}${was.table_label ? `, ${was.table_label}` : ""}.` };
 }
+// FIX-325: a ticket whose whole price went back is not a place, on the ticket or on their member card. Staff can still
+// check them in by name. It is asked after "already scanned", so somebody already inside isn't told otherwise.
+const REFUNDED = `EXISTS (SELECT 1 FROM gifts g WHERE g.id=a.registration_gift_id AND g.org_id=a.org_id AND g.refunded_in_full IS TRUE)`;
+const refundedTicket = (kind, name) => ({ ok: false, kind, reason: "refunded",
+  sentence: `${name}'s ticket was refunded. If they are coming after all, check them in by name.` });
 app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [event] = await query("SELECT id, name, date FROM events WHERE id=? AND org_id=?", [req.params.id, orgId]);
@@ -786,11 +791,13 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
     // PARITY-4: THE SECOND SCAN. The same ticket shown twice is warned on by
     // name and time, and nothing is written: the first scan stands.
     const [was] = await query(
-      `SELECT id, name, table_label, quantity, checked_in_at FROM event_attendees
+      `SELECT id, name, table_label, quantity, checked_in_at, ${REFUNDED} AS refunded FROM event_attendees a
         WHERE id=? AND event_id=? AND org_id=? AND status <> 'cancelled'`, [read.id, event.id, orgId]);
     if (was && was.checked_in_at) {
+      delete was.refunded;
       return res.json(await alreadyScanned(req, "ticket", was));
     }
+    if (was && was.refunded) return res.json(refundedTicket("ticket", was.name));
     const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
       `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
         WHERE id=? AND event_id=? AND org_id=? AND status <> 'cancelled'
@@ -800,8 +807,10 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
       // A real, signed ticket for a DIFFERENT event: say which, rather than
       // "invalid", because the person is standing there holding it.
       const [other] = await query(
-        `SELECT a.name, e.name AS event_name FROM event_attendees a JOIN events e ON e.id=a.event_id
+        `SELECT a.name, a.event_id, e.name AS event_name FROM event_attendees a JOIN events e ON e.id=a.event_id
           WHERE a.id=? AND a.org_id=?`, [read.id, orgId]);
+      if (other && other.event_id === event.id) return res.json({ ok: false, kind: "ticket", reason: "canceled",
+        sentence: `${other.name}'s place was canceled. If they are coming after all, add them at the door.` });
       return res.json({ ok: false, reason: "wrong_event",
         sentence: other ? `That ticket is ${other.name}'s, for ${other.event_name}. Not this one.`
                         : "That ticket is not on this event's list." });
@@ -813,31 +822,38 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
       sentence: `${a.name} is in${a.table_label ? `, ${a.table_label}` : ""}${Number(a.quantity) > 1 ? ` · ${a.quantity} places` : ""}.` });
   }
   if (read.kind === "membership") {
+    // FIX-325: the card says who this is; the membership they hold today is read from the record (last year's card, renewed since).
     const [m] = await query(
       `SELECT m.id, m.status, m.expires_on, d.id AS donor_id, d.name, l.name AS level_name
-         FROM memberships m JOIN donors d ON d.erased_at IS NULL AND d.id=m.donor_id AND d.org_id=m.org_id
+         FROM memberships c JOIN memberships m ON m.org_id=c.org_id AND m.donor_id=c.donor_id
+         JOIN donors d ON d.erased_at IS NULL AND d.id=m.donor_id AND d.org_id=m.org_id
          JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
-        WHERE m.id=? AND m.org_id=?`, [read.id, orgId]);
+        WHERE c.id=? AND c.org_id=? AND (m.id=c.id OR m.status IN ('active','grace'))
+        ORDER BY (m.status IN ('active','grace')) DESC, (m.id=c.id) DESC, m.expires_on DESC NULLS FIRST LIMIT 1`, [read.id, orgId]);
+    const current = m && ["active", "grace"].includes(m.status);
     if (!m) return res.json({ ok: false, reason: "unknown", sentence: "That card is not one of ours." });
     const [att] = await query(
-      `SELECT id, name, table_label, checked_in_at FROM event_attendees
+      `SELECT id, name, table_label, checked_in_at, ${REFUNDED} AS refunded FROM event_attendees a
         WHERE org_id=? AND event_id=? AND donor_id=? AND status <> 'cancelled'
-        ORDER BY checked_in_at NULLS LAST, id LIMIT 1`, [orgId, event.id, m.donor_id]);
+        ORDER BY checked_in_at NULLS LAST, refunded, id LIMIT 1`, [orgId, event.id, m.donor_id]);
     if (!att) {
       // A member with no ticket is not turned away and is not checked in
       // either. The door says who they are and the person decides.
       return res.json({ ok: false, kind: "membership", reason: "not_registered", member: m,
-        sentence: `${m.name} is a ${m.level_name} member${m.status === "active" ? "" : ", " + m.status} but is not on the list for ${event.name}. Add them or take a payment.` });
+        sentence: current ? `${m.name} is a ${m.level_name} member${m.status === "active" ? "" : ", " + m.status} but is not on the list for ${event.name}. Add them or take a payment.`
+          : `${m.name}'s ${m.level_name} membership has ended, and they are not on the list for ${event.name}. Add them or take a payment.` });
     }
+    const refunded = att.refunded; delete att.refunded;
     // FIX-217: a card shown twice is told as a ticket is, and the first scan stands.
     if (att.checked_in_at) return res.json({ ...await alreadyScanned(req, "membership", att), member: m });
+    if (refunded) return res.json({ ...refundedTicket("membership", att.name), member: m });
     const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
       `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
         WHERE id=? AND org_id=? RETURNING id, name, table_label, donor_id`, [att.id, orgId]));
     await logEventAttendance(orgId, rows[0], event, "attended", await staffWho(req));   // FIX-217: as a ticket's scan does
     delete rows[0].donor_id;
     return res.json({ ok: true, kind: "membership", attendee: rows[0], member: m,
-      sentence: `${rows[0].name} is in${rows[0].table_label ? `, table ${rows[0].table_label}` : ""} · ${m.level_name} member.` });
+      sentence: `${rows[0].name} is in${rows[0].table_label ? `, table ${rows[0].table_label}` : ""}${current ? ` · ${m.level_name} member` : `. Their ${m.level_name} membership has ended`}.` });
   }
   res.json({ ok: false, reason: "unreadable", sentence: PASS.PASS_REASON_WORDS.unreadable });
 }));

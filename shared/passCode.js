@@ -36,10 +36,8 @@ function sign(body, secret) {
   return crypto.createHmac("sha256", String(secret || "")).update(body).digest("base64url").slice(0, SIG_LEN);
 }
 
-// `expiresOn` is a civil date (YYYY-MM-DD) or null. A card is readable through
-// the whole of its last day, so the cut-off is the END of that day, taken in
-// UTC: a door in any timezone would otherwise turn somebody away at a minute
-// past midnight in a zone they are not standing in.
+// `expiresOn` is a civil date (YYYY-MM-DD) or null, printed into the code as the END of that day in UTC.
+// It is the day on the paper, not the answer: it never refuses a code (FIX-325).
 export function expSeconds(expiresOn) {
   const d = String(expiresOn || "").slice(0, 10);
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
@@ -53,8 +51,8 @@ export function makePassCode({ kind, orgId, id, expiresOn = null, secret }) {
   return body + SEP + sign(body, secret);
 }
 
-// Returns { ok:true, kind, orgId, id, exp } or { ok:false, reason }.
-// Reasons: "unreadable" (not our format), "tampered" (signature), "expired".
+// Returns { ok:true, kind, orgId, id, exp, past } or { ok:false, reason }.
+// Reasons: "unreadable" (not our format), "tampered" (signature or another org).
 export function readPassCode(code, { secret, now = Date.now(), orgId = null } = {}) {
   const parts = String(code || "").trim().split(SEP);
   if (parts.length !== 6 || parts[0] !== PREFIX) return { ok: false, reason: "unreadable" };
@@ -64,18 +62,17 @@ export function readPassCode(code, { secret, now = Date.now(), orgId = null } = 
   const want = sign(body, secret);
   if (want.length !== String(sig).length) return { ok: false, reason: "tampered" };
   if (!crypto.timingSafeEqual(Buffer.from(want), Buffer.from(String(sig)))) return { ok: false, reason: "tampered" };
-  const exp = Number(expRaw);
-  if (exp > 0 && exp * 1000 < now) return { ok: false, reason: "expired" };
   // An org that was named by the caller must match. A code is scoped to one
   // door: the same signature on another org's screen is not a valid code,
   // it is somebody else's.
   if (orgId && org !== safe(orgId)) return { ok: false, reason: "tampered" };
   const kind = Object.keys(PASS_KINDS).find(n => PASS_KINDS[n] === k) || k;
-  return { ok: true, kind, orgId: org, id, exp };
+  // FIX-325: `past` is a fact about the paper, never the answer: the door asks the ticket's or the membership's own row.
+  const exp = Number(expRaw);
+  return { ok: true, kind, orgId: org, id, exp, past: exp > 0 && exp * 1000 < now };
 }
 
 export const PASS_REASON_WORDS = {
   unreadable: "That is not a Steward code.",
   tampered: "That code does not check out. Look the person up by name instead.",
-  expired: "That code has expired.",
 };

@@ -127,6 +127,36 @@ async function door({ ok, api, q, BASE }) {
   await api("POST", `/events/${ev}/check-in`, tok, { attendeeId: (await row(ben)).id });
   const third = await scan(ben);
   ok("FIX-217 somebody ticked in by hand first is already in, with one line", third.already === true && (await came(ben)) === 1, { third, n: await came(ben) });
+
+  // FIX-325: the card says who this is; what they hold today comes from the record, whatever day the card carries.
+  const PASS = await import("../../shared/passCode.js");
+  const past = p => PASS.makePassCode({ kind: "membership", orgId: ORG, id: p.m.id, expiresOn: dayOffset(-5), secret });
+  const later = async (name, status) => {
+    const p = await member(name);
+    await api("POST", `/events/${ev}/attendees`, tok, { donorId: p.d, name });
+    await q(`UPDATE memberships SET status=$1 WHERE id=$2`, [status, p.m.id]);
+    return p;
+  };
+  const atDoor = async p => (await api("POST", `/events/${ev}/scan`, tok, { code: past(p) })).body;
+  const fay = await later("Fay Dunn", "grace"), ivy = await later("Ivy Cole", "renewed"), jo = await later("Jo Webb", "cancelled");
+  await q(`INSERT INTO memberships (id,org_id,donor_id,level_id,status,starts_on,expires_on,joined_on,renewed_from)
+           SELECT id||'n',org_id,donor_id,level_id,'active',$2,$3,joined_on,id FROM memberships WHERE id=$1`, [ivy.m.id, dayOffset(-4), dayOffset(360)]);
+  const inGrace = await atDoor(fay), renewed = await atDoor(ivy), canceled = await atDoor(jo);
+  ok("FIX-325 a card in the grace period lets them in", inGrace.sentence === "Fay Dunn is in · Friend member.", inGrace);
+  ok("FIX-325 last year's card, renewed since, lets them in as a member", renewed.sentence === "Ivy Cole is in · Friend member.", renewed);
+  ok("FIX-325 a canceled membership is said to have ended", canceled.sentence === "Jo Webb is in. Their Friend membership has ended.", canceled);
+  const hal = await member("Hal Pike");
+  await q(`UPDATE memberships SET status='lapsed' WHERE id=$1`, [hal.m.id]);
+  const ended = await atDoor(hal);
+  ok("FIX-325 an ended membership off the list is told to add them or take a payment",
+    ended.ok === false && ended.sentence === "Hal Pike's Friend membership has ended, and they are not on the list for Harbor Gala. Add them or take a payment.", ended);
+  const kit = await later("Kit Vale", "active");
+  const gift = await O.give(tok, kit.d, { amount: 80, date: dayOffset(0), eventId: ev });
+  await q(`UPDATE event_attendees SET registration_gift_id=$1 WHERE org_id=$2 AND donor_id=$3`, [gift, ORG, kit.d]);
+  await api("POST", `/gifts/${gift}/refund`, tok, { amount: 80, reason: "Requested by donor" });
+  const refunded = await atDoor(kit);
+  ok("FIX-325 a member's card does not get a refunded ticket in",
+    refunded.ok === false && refunded.sentence === "Kit Vale's ticket was refunded. If they are coming after all, check them in by name." && !(await row(kit)).checked_in_at, refunded);
 }
 
 async function greetings({ ok }) {
