@@ -170,7 +170,7 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
   // A sold-out row's waiting list is its own small form, after the ticket form (forms never nest).
   const soldOutLevels = ticketsLevels.filter(l => leftOf(l) === 0 && (facts.get(l.id).priceCents === 0 || canTakeACard));
   const waitHtml = soldOutLevels.map(l => `<details class="ev-wait" style="margin-top:14px"><summary>Join the waiting list for ${esc(l.name)}</summary>
-    <form method="post" action="${slugPath}/waitlist"><input type="hidden" name="levelId" value="${esc(l.id)}"><input class="lk-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <form method="post" ${editable ? "" : 'target="_top"'} action="${slugPath}/waitlist"><input type="hidden" name="levelId" value="${esc(l.id)}"><input class="lk-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <p class="lk-small">Leave your name and ${esc(kit.mark.name || "the organization")} will be in touch if a place comes free. Nothing is charged.</p>
     <input name="name" required autocomplete="name" placeholder="Your name" aria-label="Your name"><input name="email" type="email" required autocomplete="email" placeholder="Email" aria-label="Email">
     <button class="lk-btn" type="submit">Put me on the waiting list</button></form></details>`).join("");
@@ -181,7 +181,7 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
   sec.tickets = door.closed
     ? (door.archived || ticketsLevels.length ? `<div class="ev-sec" data-layer="tickets" data-testid="event-closed"><p class="lk-small">${door.words}</p></div>` : "")
     : ticketsLevels.length ? `<div class="ev-sec" data-layer="tickets" data-testid="event-tickets">
-      <form id="ev-tickets" method="post" ${action === "checkout" && !editable ? 'target="_top"' : ""} action="${slugPath}/${action}">
+      <form id="ev-tickets" method="post" ${!editable ? 'target="_top"' : ""} action="${slugPath}/${action}">
         <input class="lk-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         ${rowsHtml.join("")}
         ${buyable ? `<div class="ev-who"><input name="name" required autocomplete="name" placeholder="Your name" aria-label="Your name"><input name="email" type="email" required autocomplete="email" placeholder="Email" aria-label="Email"></div>

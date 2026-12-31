@@ -27,7 +27,7 @@
 // re-checks every one of those rules (Part 2's donate-route block), so a tampered
 // request cannot buy anything this screen would not have offered.
 
-import { useHeldLink } from "../lib/leaveForPayment";   // FIX-322
+import { useOrder } from "../lib/leaveForPayment";   // FIX-322
 import { useState, useMemo, useEffect, useRef } from "react";
 import { emailStepSentence, emailNeededSentence } from "../../../shared/giftStartWords.js";
 import { upsellFor, upsellSentence, utmFrom } from "../../../shared/formConfig.js";
@@ -192,7 +192,7 @@ export default function GiveSteps({
   const showCoverFees = coverFeesEnabled && chosenCents >= 100;
   const chargedCents = showCoverFees && coverFees ? chosenCents + feeCents : chosenCents;
   // FIX-322: held in a frame, the button is a link to the checkout already made, until anything about the gift changes.
-  const payLink = useHeldLink(payHref, chargedCents, frequency, fundId, firstName, lastName, email, rememberMe, showNamePublicly, tributeType, tributeName, notifyName, notifyEmail, employer, answers);
+  const order = useOrder(chargedCents, frequency, fundId, firstName, lastName, email, rememberMe, showNamePublicly, tributeType, tributeName, notifyName, notifyEmail, employer, answers), payLink = order.same ? payHref : "";
 
   // PARITY-1 E — THE EXIT NUDGE. Off unless the organisation switched it on
   // (form_config.exitNudge). Desktop only: the pointer leaving through the top
@@ -300,6 +300,7 @@ export default function GiveSteps({
     // The server re-reads and re-cleans them; this is a carrier, not a decision.
     let utm = {};
     try { utm = utmFrom(Object.fromEntries(new URLSearchParams(window.location.search))); } catch { utm = {}; }
+    order.press();
     onSubmit({
       utm,
       variant: spec.variant === "b" ? "b" : undefined,

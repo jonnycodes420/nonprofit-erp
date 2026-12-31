@@ -5,10 +5,12 @@
 // that sends its own frame there leaves the donor with an empty box, which is what main did.
 //
 //   §6 every page that can be framed and takes money ends with the payment page in the whole window, from ONE checkout
-//   §7 a browser that holds the frame: the button becomes a link to that same checkout, until the gift is changed
+//   §7 a browser that holds the frame: the button becomes a link to that same checkout, until the gift is changed,
+//      also while the browser is still holding it (review round 1: the link opened the old amount)
 //
 // HOW IT GOES RED: on main at 142afbb every §6 row but "one line" does. Put `window.location.href = url` back as the only way
 // out in client/src/lib/leaveForPayment.js: the same rows. Take target="_top" off the event page's ticket form (server/events/lookEventPage.js): its row.
+// Stamp the order when the address arrives instead of at the press (useOrder in that file): the three "changed while it waits" rows.
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path");
 const { ok, q, BASE, browserLegOrSkip } = require("../helpers");
@@ -28,6 +30,8 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
     [org, JSON.stringify({ amountsCents: [2500, 5000], allowOther: true, offerMonthly: true, defaultFrequency: "once" }), ...by]);
   await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name) VALUES ('ev_m3',$1,'Made-up supper','gala',(CURRENT_DATE + 40),'upcoming','ev-m3',$2,$3)`, [org, ...by]);
   await q(`INSERT INTO event_levels (id,org_id,event_id,kind,name,price,fmv,position,created_by,created_by_name) VALUES ('el_m3',$1,'ev_m3','ticket','Seat',40,0,1,$2,$3)`, [org, ...by]);
+  await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name) VALUES ('ev_m3f',$1,'Open day','gala',(CURRENT_DATE + 40),'upcoming','ev-m3-free',$2,$3)`, [org, ...by]);
+  await q(`INSERT INTO event_levels (id,org_id,event_id,kind,name,price,fmv,position,created_by,created_by_name) VALUES ('el_m3f',$1,'ev_m3f','ticket','Place',0,0,1,$2,$3)`, [org, ...by]);
 
   const pay = await serve((req, res) => { res.setHeader("X-Frame-Options", "DENY"); res.setHeader("Content-Type", "text/html"); res.end("<h1>Payment page</h1>"); });
   let slot = "";
@@ -57,6 +61,7 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
     ["an event's tickets, in an iframe", iframe(`${APP}/give/${slug}?event=ev_m3`), async f => { await f.locator('input[name="level"]').first().check(); await plain(f); }],
     ["an event page's ticket", iframe(`${BASE}/e/ev-m3`), eventPage],
   ];
+  const HELD = ' sandbox="allow-scripts allow-same-origin allow-forms"';
   const browser = await require(PW).chromium.launch();
   const open = async html => { slot = html; const page = await browser.newPage({ viewport: { width: 1100, height: 1000 } }); page.setDefaultTimeout(12000); await page.goto(host.at + "/"); return { page, f: page.frameLocator("iframe") }; };
   try {
@@ -70,8 +75,15 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
       await page.close();
     }
 
+    // A free event registers instead of paying, and the page it lands on refuses frames too.
+    { const { page, f } = await open(iframe(`${BASE}/e/ev-m3-free`));
+      let err = "";
+      try { await eventPage(f); await page.waitForURL(u => String(u).startsWith(BASE), { timeout: 5000 }); } catch (e) { err = String(e.message).split("\n")[0]; }
+      ok("a free event's registration fills the window, not an empty box", page.url().startsWith(BASE + "/e/ev-m3-free"), { at: page.url(), err });
+      await page.close(); }
+
     console.log("\n§7 a browser that will not let the frame leave");
-    const before = seen.length, { page, f } = await open(iframe(`${APP}/give/${slug}`, ' sandbox="allow-scripts allow-same-origin allow-forms"'));
+    const before = seen.length, { page, f } = await open(iframe(`${APP}/give/${slug}`, HELD));
     await plain(f);
     const link = f.getByTestId("pay-continue");
     await link.waitFor();
@@ -80,6 +92,23 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
     await f.locator('button[aria-pressed="false"]').filter({ hasText: /^\$/ }).first().click();
     ok("a changed amount takes that link away and brings the button back", (await link.count()) === 0 && await f.locator('button[type="submit"]').first().isEnabled());
     await page.close();
+
+    // The amount changed while the frame is still being held (1.5 s): the checkout that comes back is for the old amount.
+    const held = [
+      ["the giving page", iframe(`${APP}/give/${slug}`, HELD), plain, f => f.locator('button[aria-pressed="false"]').filter({ hasText: /^\$/ }).first().click()],
+      ["a page with steps", iframe(`${APP}/give/${slug}/m3-steps`, HELD), steps, f => f.locator('.give-steps input[type="checkbox"]:visible').first().click()],
+      ["one membership level's page", iframe(`${APP}/give/${slug}?membership=${levelId}`, HELD), plain, f => f.locator('input[autocomplete="email"]:visible').first().fill("ada.second@m3-fixture.org")],
+    ];
+    for (const [what, html, give, change] of held) {
+      const made = seen.length, { page, f } = await open(html);
+      await give(f);
+      for (let i = 0; i < 40 && seen.length === made; i++) await page.waitForTimeout(50);
+      await change(f);
+      await page.waitForTimeout(2200);
+      ok(`${what}: changed while it waits, no link to the old checkout, and the button is back`, seen.length === made + 1 && (await f.locator('[data-testid="pay-continue"]:visible, [data-testid="membership-continue"]:visible').count()) === 0
+        && await f.locator('button[type="submit"]:visible, button.give-pay:visible').first().isEnabled(), { made: seen.length - made, buttons: await f.locator('button:visible, a:visible').allTextContents() });
+      await page.close();
+    }
   } finally {
     await browser.close(); pay.s.close(); host.s.close();
   }

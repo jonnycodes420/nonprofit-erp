@@ -738,7 +738,7 @@ export default function Donate({ preview = null }) {
   // FIX-298: the browser tab says whose page it is. The editor's preview keeps the editor's own.
   const tabOrg = !preview && org ? th.displayName || org.name || "" : "";
   useTabTitle(tabOrg && (donated ? `Thank you · ${tabOrg}` : givingPage?.title ? `${givingPage.title} · ${tabOrg}` : membershipsMode || membershipLevelId ? `Membership · ${tabOrg}` : ticketEventId ? `Tickets · ${tabOrg}` : `Give to ${tabOrg}`));
-  const pay = usePayment(setSubmitting, chargedAmount, frequency, fundId, firstName, lastName, email);   // FIX-322: held in a frame, the button becomes a link
+  const pay = usePayment(setSubmitting, chargedAmount, frequency, fundId, firstName, lastName, email, showNamePublicly, showNameToFundraiser);   // FIX-322: held in a frame, the button becomes a link
   const isRecurring = frequency !== "one-time";
   const perLabel = frequency === "monthly" ? "every month" : "every year";
   const annualTotal = frequency === "monthly" ? chargedAmount * 12 : chargedAmount;
@@ -1123,7 +1123,7 @@ export default function Donate({ preview = null }) {
             showsRecentGifts={!!peerFundraiser || (Array.isArray(givingPage?.page) && givingPage.page.some(w => w && w.type === "recentgifts"))}
             grossUpCents={grossUpCents}
             submitting={submitting}
-            submitErr={submitErr} payHref={pay.href}
+            submitErr={submitErr} payHref={pay.link}
             onSubmit={postDonation}
             apiBase={preview ? null : API}   // FLOWS-9: the editor's preview counts no view and records no gift start (a typed email stayed as an abandoned start)
             orgSlug={orgSlug}

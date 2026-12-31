@@ -62,7 +62,7 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
 
 async function reset() {
   for (const org of [A, B]) {
-    for (const t of ["memberships", "membership_levels", "recurring_subscriptions", "event_levels", "events", "giving_pages", "receipts", "fin_audit_log", "fin_transactions", "gifts", "gift_starts", "donors", "users"])
+    for (const t of ["event_seat_holds", "event_attendees", "interactions", "person_signals", "memberships", "membership_levels", "recurring_subscriptions", "event_levels", "events", "giving_pages", "receipts", "fin_audit_log", "fin_transactions", "gifts", "gift_starts", "donors", "users"])
       await q(`DELETE FROM ${t} WHERE org_id=$1`, [org]).catch(() => {});
     await q(`DELETE FROM orgs WHERE id=$1`, [org]).catch(() => {});
   }

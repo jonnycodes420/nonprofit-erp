@@ -21,7 +21,7 @@
 // chosen level and its term in words, never a date: on a public page there is
 // no member, so there is no renewal date to show.
 import { useState } from "react";
-import { useHeldLink } from "../../lib/leaveForPayment";   // FIX-322
+import { useOrder } from "../../lib/leaveForPayment";   // FIX-322
 import { useFault, isEmail } from "../../lib/formFault";   // FIX-298
 import { LookShell, LookHero, LookFooter, Photo } from "./lookParts";
 import { joinMembership, deductibleSentence, RENEW_WORD, fmtPrice as usd } from "../MembershipsPage";
@@ -60,7 +60,7 @@ function JoinPanel({ level, orgSlug, preview, join }) {
   const [busy, setBusy] = useState(false);
   const fault = useFault();
   const [manual, setManual] = useState("");
-  const held = useHeldLink(manual, level && level.id, autoRenew, firstName, lastName, email);   // FIX-322: never the old level's payment page
+  const order = useOrder(level && level.id, autoRenew, firstName, lastName, email), held = order.same ? manual : "";   // FIX-322: never the old level's payment page
   if (!level) return null;
   async function pay(e) {
     e.preventDefault();
@@ -69,10 +69,10 @@ function JoinPanel({ level, orgSlug, preview, join }) {
     if (box) {
       fault.say("Your first and last name and your email, for the receipt.", box); return;
     }
-    setBusy(true); setManual(""); fault.say("");
+    order.press(); setBusy(true); setManual(""); fault.say("");
     try {
-      const held = await joinMembership({ orgSlug, level, firstName, lastName, email, autoRenew });
-      if (held) { setManual(held); setBusy(false); }
+      const url = await joinMembership({ orgSlug, level, firstName, lastName, email, autoRenew });
+      if (url) { setManual(url); setBusy(false); }
     } catch (e2) { fault.say((e2 && e2.message) || "Something went wrong. Please try again."); setBusy(false); }
   }
   return (

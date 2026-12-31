@@ -163,7 +163,7 @@ export default function EmbeddedForm() {
         feeRateSentence={data.org.feeRateSentence}
         grossUpCents={grossUpWith(data.org.feeRate)}
         submitting={submitting}
-        submitErr={submitErr} payHref={pay.href}
+        submitErr={submitErr} payHref={pay.link}
         onSubmit={postDonation}
         apiBase={API}
         styles={{

@@ -16,7 +16,7 @@
 // The colours, type and logo are the ORG's (resolveTheme in Donate.jsx hands
 // them down as `th`); nothing here is Steward's.
 
-import { framed, leaveForPayment } from "../lib/leaveForPayment";   // MEMBERS-3, FIX-322
+import { framed, leaveForPayment, useOrder } from "../lib/leaveForPayment";   // MEMBERS-3, FIX-322
 import { useState, useEffect, lazy, Suspense } from "react";
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
@@ -84,6 +84,7 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
     setEmail(v => v || prefill.email || "");
   }, [prefill]);
 
+  const order = useOrder(autoRenew, firstName, lastName, email), held = order.same ? manual : "";   // FIX-322: only the checkout for what the form says now
   const lifetimeHeld = mine && l.term === "lifetime";
   const canRenew = mine && !lifetimeHeld && !mine.autoRenew;
   const actionLabel = mine ? "Renew" : isMember ? "Move to this level" : "Join";
@@ -94,10 +95,10 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
     if (box) {
       fault.say("Your first and last name and your email, for the receipt.", box); return;
     }
-    setBusy(true); fault.say("");
+    order.press(); setBusy(true); setManual(""); fault.say("");
     try {
-      const held = await joinMembership({ orgSlug, level: l, firstName, lastName, email, autoRenew });
-      if (held) { setManual(held); setBusy(false); }
+      const url = await joinMembership({ orgSlug, level: l, firstName, lastName, email, autoRenew });
+      if (url) { setManual(url); setBusy(false); }
     } catch (e2) { fault.say(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   }
 
@@ -132,8 +133,8 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
             <li key={i} style={{ display: "flex", gap: 8 }}><span aria-hidden="true" style={{ color: th.primary, fontWeight: 700 }}>✓</span><span>{b}</span></li>))}
         </ul>)}
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: "auto" }}>{deductibleSentence(l)}</div>
-      {(lifetimeHeld || (mine && mine.autoRenew) || closed) ? null : manual ? (
-        <a data-testid="membership-continue" href={manual} target="_top" rel="noopener" style={{ ...btn, textAlign: "center", textDecoration: "none", boxSizing: "border-box" }}>
+      {(lifetimeHeld || (mine && mine.autoRenew) || closed) ? null : held ? (
+        <a data-testid="membership-continue" href={held} target="_top" rel="noopener" style={{ ...btn, textAlign: "center", textDecoration: "none", boxSizing: "border-box" }}>
           Continue to secure payment
         </a>
       ) : !open ? (

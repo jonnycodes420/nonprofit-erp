@@ -18,20 +18,20 @@ export async function leaveForPayment(url) {
   return url;
 }
 
-// The held address, for as long as the order is the one it was made for. Change the amount or the name and it is a new order:
-// the form's own button is back, and the link to the old amount is gone. Clear `href` when a new checkout is asked for.
-export function useHeldLink(href, ...order) {
-  const now = JSON.stringify(order), kept = useRef({ href: "", order: "" });
-  if (href !== kept.current.href) kept.current = { href, order: now };
-  return href && kept.current.order === now ? href : "";
+// A checkout is for the order as it stood when she pressed, never as it stands when the address comes back: that takes seconds,
+// and she can pick another amount meanwhile. `press()` on the press; `same` while the form still shows that very order, which
+// is the only time the link to its checkout may show. Otherwise the form's own button is back.
+export function useOrder(...order) {
+  const now = JSON.stringify(order), pressed = useRef("");
+  return { press: () => { pressed.current = now; }, same: pressed.current === now };
 }
 
 // A form's way out. `start()` as it asks for the checkout, `await leave(url)` with the address. Held by the browser, the form
-// is no longer busy, and `link` is the address for as long as the order is the one it was made for.
+// is no longer busy, and `link` is the address for as long as the order is the one she pressed for.
 export function usePayment(setBusy, ...order) {
   const [href, setHref] = useState("");
-  const link = useHeldLink(href, ...order);
-  return { href, link,
-    start: () => { setBusy(true); setHref(""); },
+  const { press, same } = useOrder(...order);
+  return { link: same ? href : "",
+    start: () => { press(); setBusy(true); setHref(""); },
     leave: async url => { const held = await leaveForPayment(url); if (held) { setHref(held); setBusy(false); } } };
 }
