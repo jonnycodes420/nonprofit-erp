@@ -487,9 +487,11 @@ export async function streamAI(systemPrompt, userMessage, onChunk) {
     // still here for a developer.
     console.warn(`[ai] /ai/stream answered ${res.status}`);
     // FIX-12 Part 3: the org's own AI switch says so in its own words.
-    const off = res.status === 403 && (await res.json().catch(() => ({}))).code === "ai_off";
-    throw Object.assign(new Error(off ? "AI is turned off for your organization." : "Steward couldn't reach drafting just now."),
-      { status: res.status, aiUnavailable: true });
+    // FIX-319: every `ai_off` answer (the switch, the daily budget) carries the server's own sentence; say that one.
+    const body = await res.json().catch(() => ({}));
+    const why = body.code === "ai_off" && String(body.message || body.error || "").trim().replace(/([^.!?])$/, "$1.");
+    throw Object.assign(new Error(why || "Steward couldn't reach drafting just now."),
+      { status: res.status, aiUnavailable: true, aiOff: !!why });
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();

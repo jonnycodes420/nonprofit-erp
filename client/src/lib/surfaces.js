@@ -65,6 +65,7 @@ export const SURFACES = [
   { name: "p2p.campaign", file: "components/PeerToPeer.jsx", read: "Peer-to-peer: teams, fundraisers and what each raised", shows: ["gifts", "peer_fundraisers", "p2p_teams"] },
   { name: "donors.call-list", file: "components/CallList.jsx", read: "The Call List: who to call, why, their last gift, last contact and phone", shows: ["gifts", "donors", "interactions"] },
   { name: "recurring.unlinked", file: "components/RecurringGiving.jsx", read: "Monthly givers with no plan linked", shows: ["gifts", "donors"] },
+  { name: "recurring.propose", file: "components/RecurringGiving.jsx", read: "Proposing a recurring gift: whether the person picked can be asked", shows: ["donors"] },
   { name: "recurring.recovery", file: "components/RecurringGiving.jsx", read: "Failed cards and what was recovered", shows: ["recurring_subscriptions", "gifts"] },
   { name: "recurring.exceptions", file: "components/RecurringGiving.jsx", read: "Recurring giving on the dashboard: what needs a look", shows: ["recurring_subscriptions"] },
   { name: "reports.start-box", file: "components/reports/ReportWrite.jsx", read: "Reports: the ready-made starts and saved reports the box offers", shows: ["saved_reports"] },
@@ -220,6 +221,7 @@ export const SURFACES = [
   { name: "settings.board-pack", file: "components/settings/BoardPackRecipientsCard.jsx", read: "Settings: who the board pack goes to", shows: ["orgs"] },
   { name: "reports.board-pack", file: "components/SavedDashboards.jsx", read: "Reports → Board pack: its schedule and who it goes to", shows: ["orgs", "saved_dashboards"] },
   { name: "trash.list", file: "components/settings/TrashList.jsx", read: "Settings → Trash: the rows", shows: ["donors", "deleted_records"] },
+  { name: "profile.contact-marks", file: "components/profile/ContactMarksDialog.jsx", read: "How somebody wants to be contacted: the five do-not marks, and who said no to email", shows: ["donors"] },   // FIX-123
   { name: "profile.erase-plan", file: "components/profile/ProfileDialogs.jsx", read: "Erase, on a profile: the plan that can still charge their card", shows: ["donors", "gifts"] },   // FIX-161
   { name: "trash.count", file: "components/settings/TrashLink.jsx", read: "Settings: Trash (n)", shows: ["donors"] },
   // SALES-5: /ops → Sales. Each reads the customer's one price (server/admin/sales/customerPrice.js).

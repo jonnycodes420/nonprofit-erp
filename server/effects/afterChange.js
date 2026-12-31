@@ -39,6 +39,7 @@ const DOORS = [
   // Insights (the five, the portfolios' moves) counted them; without this step they kept counting them until the next
   // unrelated change.
   "person_trash", "person_restore", "trash_restore",
+  "returned_gifts",   // FIX-261: once per organization, as history (returnedGifts.js)
   // FIX-265: the doors that called the step and were never named here.
   "list_tag", "wealth_score", "unrecorded_charge", "sheet_import", "sheet_import_bring_back",
   "data_health_suggestions", "data_health_suggestions_undo", "data_health_couples", "data_health_couples_undo",
@@ -61,6 +62,7 @@ const STARTS_JOURNEYS = {
   unrecorded_charge: false, person_flag: false, person_trash: false, person_restore: false, trash_restore: false,
   data_health_suggestions: false, data_health_suggestions_undo: false, data_health_couples: false, data_health_couples_undo: false,
   data_health_names: false, data_health_names_undo: false, data_health_pledge_dates: false, data_health_pledge_dates_undo: false,
+  returned_gifts: false,   // FIX-261: a stored day put right months late
   repair: false, script: false,
 };
 // `starts`: what the caller says, over the list. History never starts one, whatever is said.
@@ -140,8 +142,9 @@ async function rhythmFor(orgId, ids, { door, today }) {
   const prints = await GUARD.readPrints(query, orgId, ids);
   const rows = await query(
     // STATUS-1: money only (no soft or matching credit row), as the profile's live read (engagement.givingRows)
+    // FIX-261: and not a gift given back in full
     `SELECT g.donor_id, array_agg(g.date ORDER BY g.date) AS dates, array_agg(g.amount ORDER BY g.date) AS amounts
-       FROM gifts g WHERE g.org_id=? AND g.donor_id = ANY(?) AND g.amount > 0 AND ${require("../../shared/numbers/money").MONEY("g")} GROUP BY g.donor_id`, [orgId, ids]);
+       FROM gifts g WHERE g.org_id=? AND g.donor_id = ANY(?) AND ${require("../../shared/numbers/money").GIFT("g")} GROUP BY g.donor_id`, [orgId, ids]);
   const byDonor = new Map(rows.map(r => [r.donor_id, r]));
   const { map: driftMap } = await deps.computeDriftForDonors(orgId, { donorIds: ids });
   const prior = new Map((await query(
@@ -197,6 +200,8 @@ async function afterChangeNow(orgId, donorIds, { door, history = false, fire = n
   if (!deps || !orgId || !ids.length) { logRun({ ...result, orgId, at: new Date().toISOString() }); return result; }
   const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
   try {
+    // FIX-261: what the old rule stored is put right first, as history, or this change would look like the one that moved them.
+    if (door !== "returned_gifts") await require("./returnedGifts").putRight(orgId).catch(e => console.error("[after-change]", e.message));
     if (recalc) await recalcDonorSummaryBatch(deps.query, ids, orgId);
     // FIX-60: a pledge is giving activity; an automatic Lapsed it outlived goes.
     if (deps.unlapseHeldByPledge) await deps.unlapseHeldByPledge(orgId, ids);

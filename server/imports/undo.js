@@ -239,6 +239,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     const PAIRS = require("../donors/refundPairs");
     const gone = await require("../../db").withTransaction(async (client) => {
       const x = PAIRS.onClient(client);
+      await require("../donors/manyGifts").holdGifts((sql, args) => require("../../db").queryTx(client, sql, args), orgId, chunk);   // FIX-212: with the pledges they pay, first, as every door takes them
       await x("UPDATE pledge_installments SET paid_gift_id=NULL, paid_at=NULL WHERE org_id=$1 AND paid_gift_id = ANY($2::text[])", [orgId, chunk]);
       await GONE.letGo(x, orgId, chunk);   // FIX-64 item 5: a pledge one of these gifts kept points at it, and the undo stopped half way
       const refunds = await PAIRS.removeRefundsOf(x, orgId, chunk);
@@ -289,10 +290,15 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   if (heldSc.length) removed.softCredits = (await query("DELETE FROM gift_soft_credits WHERE org_id=? AND id = ANY(?::text[]) RETURNING id", [orgId, heldSc])).length;
   await require("../core/creditWords").takeOff(run, orgId, sj.giftExtras && sj.giftExtras.heldNotes);   // FIX-257: and what those credits' rows said, off the gifts' notes
   // IMPORT-13: a gift her "Update to the file's amount" edited takes its amount and date back
+  // FIX-212: by the one step that moves a saved gift (server/donors/moveGift.js), so its books line and all that repeats it go back too
+  let giftsKept = [];
   if ((sj.giftUpdates || []).length) {
-    removed.giftsRestored = await require("./knownGifts").undoGiftUpdates({ query }, orgId, sj.giftUpdates);
-    await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [...new Set(sj.giftUpdates.map(x => x.donorId))]);
+    const MOVE = require("../donors/moveGift"), put = await MOVE.moveGifts(orgId, sj.giftUpdates, { who, importId: id, back: true });
+    removed.giftsRestored = put.done.length; giftsKept = put.kept.filter(x => x.why !== "gone");
+    alsoRecompute(put.done.map(x => x.donorId));
+    await MOVE.redraft(orgId, put.done.map(x => x.giftId));
   }
+  await require("./namelessRows").takeNamesBack(query, orgId, sj.namesFilled);
   // FIX-95: what the file changed on people who were already here goes back, whatever kind of file it was, unless somebody
   // changed it since (server/core/importPeople.js). FIX-71 item 3: a batch of people to a statement; one or two statements
   // a person was free on a laptop and 72 minutes for 100,000 rows on the hosted database.
@@ -441,7 +447,10 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const kept = await PEOPLE.look(query, orgId, changed), older = await PEOPLE.olderNote(query, orgId, imp);
   const marksOff = await PEOPLE.marksOff(query, orgId, changed);   // FIX-138: people already here whose marks it took off
   const marksSaid = marksOff ? ` The marks it put on ${marksOff === 1 ? "1 person who was" : `${marksOff.toLocaleString("en-US")} people who were`} already here are off.` : "";
-  const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("");
+  const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("") + require("./lateDays").keptSaid(giftsKept);
+  // FIX-319: somebody the file made and this undo keeps is as they were; a deceased mark it put on them is said
+  const SAYS = require("./undoSays"), stayMarked = await SAYS.markedByTheFile(query, orgId, id, stayed.map(p => p.id));
+  const markedSaid = SAYS.staysMarked(stayMarked);
   await step("finishing");
   // FLAKE-2 (import7 §4): the import is marked undone in the SAME statement
   // that writes its sentence. reversed_at used to be written here, before the
@@ -461,7 +470,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       sentence: `Undone. ${removed.interactions.toLocaleString()} history ${removed.interactions === 1 ? "line" : "lines"}, ${removed.tasks} ${removed.tasks === 1 ? "task" : "tasks"}`
         + " removed"
         + (removed.people ? `; ${removed.people} ${removed.people === 1 ? "person" : "people"} this file created ${removed.people === 1 ? "is" : "are"} in the trash, restorable for 30 days` : "")   // INTEGRITY-3
-        + "." + marksSaid + (keptSaid || " Nothing else was touched.") });
+        + "." + markedSaid + marksSaid + (keptSaid || " Nothing else was touched.") });
   }
   // LIVE-1 — the people it touched are recomputed by the one after-change step.
   await require("../effects/afterChange").afterChange(orgId, [...new Set([...recompute, ...restaged])], { door: "csv_import", history: true });
@@ -476,7 +485,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const backSaid = removed.backToTrash ? `${n(removed.backToTrash, "person", "people")} it brought back from the trash ${removed.backToTrash === 1 ? "is" : "are"} back in the trash` : "";
   const what = (money ? ` ${money} removed${ppl ? `; ${ppl}${pplTo}` : ""}` : ppl ? ` ${ppl}${pplTo}` : backSaid ? "" : " Nothing it wrote was left to remove")
     + (backSaid ? `${money || ppl ? ";" : ""} ${backSaid}` : "");   // IMPORT-9
-  const offSaid = removed.offDeposit ? `${n(removed.offDeposit, "gift", "gifts")} already on file ${removed.offDeposit === 1 ? "is" : "are"} back under Not yet on a deposit` : "";   // FIX-86
+  const already = (k, back) => (k ? `${n(k, "gift", "gifts")} already on file ${k === 1 ? "is" : "are"} back ${back}` : "");
+  const offSaid = [already(removed.giftsRestored, removed.giftsRestored === 1 ? "as it was" : "as they were"), already(removed.offDeposit, "under Not yet on a deposit")].filter(Boolean).join("; ");   // FIX-212, FIX-86
   const onlyMarks = !!marksOff && !money && !ppl && !backSaid && !offSaid && !removed.journeys && !movedSaid;   // FIX-138: a file whose marks were all it wrote
   const list = (xs, k) => xs.slice(0, k).map(x => `${x.name} (${x.why})`).join("; ") + (xs.length > k ? `; and ${(xs.length - k).toLocaleString("en-US")} more` : "");
   // IMPORT-13: a partial undo says so first, naming who she kept and why ("Undone, except 1 person you kept: Leah (a note was added Nov 27).")
@@ -488,12 +498,13 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     stayed: stayed.slice(0, 500), stayedCount: stayed.length,
     offDeposit: removed.offDeposit || 0, detailsKept: kept.kept,
     sentence: lead
-      + (onlyMarks ? "" : (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
+      // FIX-319: nothing removed beside a mark that stays is not "nothing it wrote was left"
+      + (onlyMarks || (stayMarked.length && !money && !ppl && !backSaid && !offSaid && !removed.journeys && !movedSaid) ? "" : (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
       + (removed.journeys ? `, ${n(removed.journeys, "journey", "journeys")} it started stopped` : "") + movedSaid + ".")
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
       + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
-      + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
+      + markedSaid + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
       + ` Nothing was sent.${stayed.length || keptSaid ? "" : " Nothing else was touched."}` });
 }
 }

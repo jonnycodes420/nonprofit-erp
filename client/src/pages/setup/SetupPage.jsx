@@ -147,7 +147,7 @@ function Shell({ org, children }) {
   return <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 }}>
     <style>{PAGE_CSS}</style>
     <header style={{ background: C.inkFill, color: C.onFill, padding: "16px 24px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-      <a href="/app/dashboard" style={{ display: "flex", textDecoration: "none" }}><StewardLogo on="dark" height={30} /></a>
+      <a href="/app/dashboard" style={{ display: "flex", textDecoration: "none" }}><StewardLogo on="dark" height={24} /></a>
       <span style={{ marginLeft: "auto", fontSize: 13, opacity: 0.8 }}>{org ? `Setting up ${org} · saved as you go` : "Saved as you go"}</span>
     </header>
     <main className="setup-wrap">{children}</main>

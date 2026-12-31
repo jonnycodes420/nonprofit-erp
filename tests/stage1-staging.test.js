@@ -7,6 +7,8 @@
 //   §2 a press that ships while staging is not set up or not green
 //      (the server trusting the page instead of re-reading)       → 202 instead of 409
 //   §3 the rule: a red, walking or moving staging that may ship   → canShip true
+//   §3c FIX-263: a merge still in its tests turning Ship off, a version moving onto staging missed because newer
+//      runs hide it, or a press that sends anything but the green commit staging serves (tests/lib/fix263Checks.js)
 //   §4 the lanes: a hotfix label with no written reason skipping staging
 //   §5 ci.yml: STAGING_ENABLED unset changing today's deploy, or set and a
 //      plain merge still deploying prod                          → the jobs' conditions
@@ -116,20 +118,23 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
   const base = { prodSha: SHA_A, staging: green, pending: { ahead: 2 }, walk: { state: "success" }, inFlight: null, ship: null, previous: SHA_C };
   const cases = [
     ["green, still and ahead", {}, true, null],
-    ["the walk failed", { walk: { state: "failure", says: "1 of 9 failed. First: 4 record a gift" } }, false, /walk on bbbbbbb failed: 1 of 9 failed/],
-    ["the walk is still running", { walk: { state: "pending" } }, false, /has not finished/],
-    ["no walk at all", { walk: null }, false, /has not finished/],
-    ["the walk stepped out or can't be counted", { walk: { state: "error", says: "Not judged: staging moved on to ccccccc during this walk" } }, false, /walk on bbbbbbb doesn't count: Not judged: .*Run its walk again/],
-    ["a merge is deploying to staging", { inFlight: { sha: SHA_C } }, false, /mid-deploy \(ccccccc\)/],
-    ["web and worker on different commits", { staging: { ...green, worker: SHA_C } }, false, /mid-deploy: web bbbbbbb, worker ccccccc/],
-    ["staging's API says production", { staging: { ...green, env: "production" } }, false, /does not say it is staging/],
-    ["staging is what prod has", { prodSha: SHA_B }, false, /Nothing to ship/],
-    ["a ship is already running", { ship: { status: "in_progress", title: "Ship bbbb" } }, false, /ship is running/],
-    ["staging is unreachable", { staging: { ...green, error: "Staging's API did not answer." } }, false, /did not answer/],
+    ["the walk failed", { walk: { state: "failure", says: "1 of 9 failed. First: 4 record a gift" } }, false, "Staging's walk on bbbbbbb failed: 1 of 9 failed. First: 4 record a gift. Ship turns on when a version with the fix is on staging and its walk passes."],
+    ["the walk is still running", { walk: { state: "pending" } }, false, "Staging's walk on bbbbbbb has not finished. Ship turns on when it passes."],
+    ["no walk at all", { walk: null }, false, "Staging's walk on bbbbbbb has not finished. Ship turns on when it passes."],
+    ["a green walk that is being run again", { again: true }, false, "Staging's walk on bbbbbbb is being run again. Ship turns on when it passes."],
+    ["a walk that didn't count, being run again", { again: true, walk: { state: "error", says: "Not walked" } }, false, "Staging's walk on bbbbbbb is being run again. Ship turns on when it passes."],
+    ["the walk stepped out", { walk: { state: "error", says: "Not walked: staging had moved on to ccccccc" } }, false, "Staging's walk on bbbbbbb doesn't count: Not walked: staging had moved on to ccccccc. Run its walk again. Ship turns on when it passes."],
+    ["the walk can't be counted", { walk: { state: "error", says: "Not judged: staging moved on to ccccccc during this walk" } }, false, "Staging's walk on bbbbbbb doesn't count: Not judged: staging moved on to ccccccc during this walk. Run its walk again. Ship turns on when it passes."],
+    ["a merge is moving onto staging", { inFlight: { sha: SHA_C } }, false, "Staging is moving to ccccccc now. Ship turns on when that version's walk passes."],
+    ["web and worker on different commits", { staging: { ...green, worker: SHA_C } }, false, "Staging's parts are on different versions: web bbbbbbb, worker ccccccc, frontend bbbbbbb. Ship turns on when they match and the walk passes."],
+    ["staging's API says production", { staging: { ...green, env: "production" } }, false, "Staging's API does not say it is staging, so nothing ships from it."],
+    ["staging is what prod has", { prodSha: SHA_B }, false, "Nothing to ship: customers already have bbbbbbb. Ship turns on when a newer version is on staging and its walk passes."],
+    ["a ship is already running", { ship: { status: "in_progress", title: "Ship bbbb" } }, false, "A ship is running now. Ship turns on again when it finishes."],
+    ["staging is unreachable", { staging: { ...green, error: "Staging's API did not answer." } }, false, "Staging's API did not answer. Ship turns on when it does."],
   ];
   for (const [name, change, want, says] of cases) {
     const d = decide({ ...base, ...change });
-    ok(`${name}: Ship is ${want ? "on" : "off"}${says ? ", and says why" : ""}`, d.canShip === want && (!says || says.test(d.shipReason || "")), d);
+    ok(`${name}: Ship is ${want ? "on" : "off"}${says ? ", and says why" : ""}`, d.canShip === want && d.shipReason === says, d);
   }
   ok("Roll back is on with a known previous commit, off while a ship runs", decide(base).canRollback === true && decide({ ...base, ship: { status: "queued" } }).canRollback === false);
 
@@ -161,10 +166,13 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
     note("a ship is running: they differ on purpose", { ship: { status: "in_progress", title: "Ship bbbbbbb" }, prod: { worker: SHA_A, site: SHA_A } }, false, null);
     note("a hotfix is running: the same", { hotfix: true, prod: { worker: SHA_A, site: SHA_A } }, false, null);
     ok("a red walk still holds the finish, and comes first", /walk on bbbbbbb failed/.test(decide({ ...on, walk: { state: "failure" }, prod: { worker: SHA_B, site: SHA_A } }).shipReason || ""));
-    ok("a running roll back is called a roll back", /A roll back is running/.test(decide({ ...on, ship: { status: "queued", title: "Roll back to aaaaaaa" } }).shipReason || ""));
+    ok("a running roll back is called a roll back", "A roll back is running now. Ship turns on again when it finishes." === (decide({ ...on, ship: { status: "queued", title: "Roll back to aaaaaaa" } }).shipReason || ""));
     const src = fs.readFileSync(path.join(ROOT, "server/admin/shipRoutes.js"), "utf8");
     ok("the press reads the same card, so the server applies the same rule", /const card = await SHIP\.readCard\([^\n]*\n[\s\S]{0,400}mode === "ship" \? card\.canShip/.test(src));
   }
+
+  console.log("\n§3c · FIX-263: only a version really moving onto staging, or a second walk of the served one, turns Ship off");
+  await require("./lib/fix263Checks")(ok);
 
   console.log("\n§3b · SHIP-2: shipping a commit the fleet hasn't walked, or failed, takes a typed reason");
   const FV = require("../server/admin/fleetVerdicts");

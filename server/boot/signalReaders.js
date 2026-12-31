@@ -16,6 +16,9 @@ require("../pledges/heldByKey");   // FIX-152: the pledges an earlier import wro
 require("../pledges/healthDates");   // FIX-291: the dates Data health moved, and their Undo (server/core/pledgeDateFixes.js)
 require("../imports/titlesReader");   // FIX-294: what a name was written with (server/dataHealth/writtenApart.js)
 require("../events/auctionPlaced");   // FIX-163: the item an auction gift bought (server/core/auctionPlaced.js)
+require("../events/auctionPaid");   // FIX-231: whether a won item is paid, and what stops asking when it is (server/core/itemPaid.js)
+require("../outreach/itemPaid");
+require("../receipts/itemReceipts");
 require("../events/incomeKinds");   // QBO-2: what a gift bought (server/core/incomeKinds.js)
 require("../pledges/incomeKinds");
 require("../outreach/ownSteps");   // FIX-85: the step labels that are Steward's own words (server/insights/channel.js)
@@ -56,6 +59,8 @@ require("../outreach/campaignName");   // FIX-109: what a gift's campaign is cal
 require("../events/eventName");   // FIX-236: what a gift's event is called now (server/core/eventName.js)
 require("../outreach/draftFund");   // FIX-236: a draft's words as a donor may read them (server/core/draftWords.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
+require("../receipts/giftPapers");   // FIX-212: what went out for a gift, and the day its import saved (server/core/savedGiftFacts.js)
+require("../imports/savedDays");
 require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it takes a row back (server/core/takeBack.js)
 require("../outreach/takeBack");
 require("../events/takeBack");

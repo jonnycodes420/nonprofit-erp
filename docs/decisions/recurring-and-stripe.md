@@ -72,7 +72,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
 - **A proposal for more money is an ask, and every mark stops it.** New, or takes more in a year than today
   (`proposalAsks`, `server/shared/askRule.js`): it goes as `recurring_proposal`, is refused before it is saved, and the
   reminder asks again. The reconnect note (`reconnect`) is an ask too: its list, its send and `sendOne` all ask
-  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159)
+  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159) The screen asks the same rule when somebody is picked
+  (`GET /recurring/proposals/check`, a read); Send asks again and refuses as before, so a failed check holds nobody up. (FIX-290)
 - **Write `recurring_change_log` at every mutation site and decide the churn split at write time.** A delete
   while past_due/recovering is involuntary. A delete from active/paused is voluntary. The deleted-webhook
   skips rows already canceled. (BUILD-57)
@@ -280,3 +281,9 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
   the Trash is called out.
 - **"Needs signing in again" is one answer** (`server/qbo/morningCheck.js needsSignIn`), read live by Finance, Connections
   and Home, and it wins over "nothing has moved yet".
+
+## FIX-247 · when Stripe doesn't answer (29 Dec 2026)
+
+- **A lost answer is never called a refusal.** One opening of a one-tap link is one payment (`server/give/oneTap.js`): every ask
+  carries one key, and only Stripe's own no is said as one. The tab keeps the question until it is answered
+  (`client/src/lib/oneTapKept.js`), so leaving the page never turns it into an ordinary form.

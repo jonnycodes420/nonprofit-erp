@@ -111,6 +111,26 @@ async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw })
   await quiet("k7");
   await verdict(7, "their last gift's date is corrected to yesterday", "k7", false, await whileWorkingOut(() => q(`UPDATE gifts SET date=$1 WHERE id='g_k7_0'`, [day(-1)])));
 
+  // FIX-261: a gift given back in part counts at what is left, read from its refund's row. Writing, changing or deleting that
+  // row moves the mark of the person, as does a file, which says what the row refunds just after it writes it.
+  await quiet("k10");
+  const usual = async () => (JSON.parse(await list()).list.find(r => r.donorId === "k10") || {}).usualGift;
+  const refunds = async (cents, run = q, of = true) => { for (let i = 0; i < 6; i++) await run(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,refund_of) VALUES ($1,$2,'k10',$3,$4,'cash','Check',$5)`,
+    [`r_k10_${i}`, ORG, -cents / 100, day(-190 - 90 * i), of ? `g_k10_${i}` : null]); };
+  const point = run => run(`UPDATE gifts SET refund_of=replace(id,'r_','g_') WHERE org_id=$1 AND donor_id='k10' AND id LIKE 'r_k10_%'`, [ORG]);
+  const was100 = await usual();
+  for (const [what, act, left] of [["$60 of each of their gifts is refunded", () => refunds(6000), 40],
+    ["those refunds are corrected to $30", () => q(`UPDATE gifts SET amount=-30 WHERE org_id=$1 AND id LIKE 'r_k10_%'`, [ORG]), 70],
+    ["those refunds are deleted", () => q(`DELETE FROM gifts WHERE org_id=$1 AND id LIKE 'r_k10_%'`, [ORG]), 100],
+    ["a file writes refunds of $80, and then which gifts they refund", async () => {
+      const c = await client();
+      try { await c.query("BEGIN"); await refunds(8000, c.query.bind(c), false); await point(c.query.bind(c)); await c.query("COMMIT"); } finally { await c.end(); }
+    }, 20]]) {
+    const stopped = await whileWorkingOut(act), kept10 = await usual();
+    await verdict(10, what, "k10", true, stopped);
+    ok(`§6 10 ${what}: they usually give $${left}`, was100 === 100 && kept10 === left && (await usual()) === left, { was100, kept10, left });
+  }
+
   // Row 1 through the gift form. The step that runs after a gift is kept off the queue until the old answer has been saved.
   await quiet("k8");
   let posted = null;
@@ -193,8 +213,13 @@ async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw })
   try {
     const { GIFTS_READ, NOT_OLDER } = require("../../shared/numbers/driftKeptSql");
     const T = require("../../server/db/ddl/builds/2026-12-20-speed6");
-    read = [...new Set([...GIFTS_READ.matchAll(/\bg\.(\w+)/g)].map(m => m[1]))];
-    unlisted = read.filter(c => ![...T.WATCHED, ...T.ROOM_ONLY, ...T.DRIFT_ONLY].includes(c));
+    // FIX-261: the gifts are read once, as g. Two columns are on no list, and nothing else may be: `id`, which never changes,
+    // and a refund's `refund_of` (row 10 above).
+    const cols = a => [...GIFTS_READ.matchAll(new RegExp(`\\b${a}\\.(\\w+)`, "g"))].map(m => m[1]);
+    const aliases = [...GIFTS_READ.matchAll(/\b(?:FROM|JOIN) gifts (\w+)/g)].map(m => m[1]);
+    read = [...new Set(aliases.flatMap(a => cols(a).map(c => (a === "g" ? c : `${a}.${c}`))))];
+    unlisted = read.filter(c => c !== "id" && c !== "refund_of" && ![...T.WATCHED, ...T.ROOM_ONLY, ...T.DRIFT_ONLY].includes(c.split(".").pop()));
+    if (aliases.join() !== "g") unlisted.push(`gifts read as ${aliases.join()}`);
     newerOf = async (a, b) => (await q(`SELECT ${NOT_OLDER("$1::text::pg_snapshot", "$2::text::pg_snapshot")} AS y`, [a, b]))[0].y;
   } catch { /* red below */ }
   ok("§6 every gift column Drift reads is one that moves the mark", read.length >= 6 && unlisted.length === 0, { read, unlisted });

@@ -73,7 +73,9 @@ function SpouseLine({donor,isReadOnly,linked}){
   const[draft,setDraft]=useState(null);
   const[err,setErr]=useState("");
   const[busy,setBusy]=useState(false);
-  useEffect(()=>{setName(donor.spouseName||"");setDraft(null);setErr("");},[donor.id,donor.spouseName]);
+  // The page reads her again a moment after a save. That sets the name shown, and never closes a box somebody is typing in.
+  useEffect(()=>{setName(donor.spouseName||"");},[donor.id,donor.spouseName]);
+  useEffect(()=>{setDraft(null);setErr("");},[donor.id]);
   if(donor.kind==="organisation")return null;
   const canChange=!isReadOnly&&!isViewer();
   const close=()=>{setDraft(null);setErr("");};

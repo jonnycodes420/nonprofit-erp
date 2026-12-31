@@ -97,7 +97,7 @@ const fmtAmt = n => "$" + AMT_FMT.format(Number(n || 0));
 
 // STATUS-1: the shape of an answer. server.js keeps a day's answers in
 // donor_drift; one written before the one rhythm is recomputed, not read.
-const ANSWER_V = 3;
+const ANSWER_V = 4;   // 4: FIX-261, a refund, a gift given back in full and a credit row are no longer days they gave
 
 // ── the core assessment ─────────────────────────────────────────────────────
 //

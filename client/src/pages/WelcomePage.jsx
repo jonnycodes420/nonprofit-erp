@@ -433,7 +433,7 @@ export default function WelcomePage() {
       <div style={{ width: "100%", maxWidth: 500 }}>
 
         <div style={{ textAlign: "center", marginBottom: 24 }}>
-          <StewardLogo on="theme" height={38} />
+          <StewardLogo on="theme" height={30} />
         </div>
 
         {/* Progress: Step X of 5 */}
