@@ -49,6 +49,7 @@ const { storedCentsOr0 } = require("../server/money/cents");
 const { readSearch, partOfReceipt, partOfReference } = require("../server/donors/searchTerms");
 const { meetingsSql } = require("../server/donors/meetings");
 const PM = require("../server/donors/personMatch");   // LIST-2: who a search for a person finds
+const { inFile } = require("../server/dataHealth/inYourFile");   // FIX-294: "In your file: Mrs. Sam Reed"
 const { closePeople } = require("../server/donors/closeSpelling");   // FIX-101: a name typed a letter wrong
 const { IN_TRASH } = require("../shared/numbers/trash");
 const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4: an erased person's gift is found by no search
@@ -126,7 +127,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // phone, contact person, household and linked organization, accents folded.
   const vis = require("../server/auth/portfolio").visibleSql(req);   // FIX-232: a household or an organization that isn't theirs finds nobody
   const MATCH = vis.scoped ? PM.PERSON_MATCH_THEIRS_SQL : PM.PERSON_MATCH_SQL, REASON = vis.scoped ? PM.PERSON_MATCH_REASON_THEIRS_SQL : PM.PERSON_MATCH_REASON_SQL;
-  T.people = `SELECT id, name, email, phone, kind, person_types, total_giving, gift_count, imported_total, contact_name,
+  T.people = `SELECT id, name, email, phone, kind, person_types, total_giving, gift_count, imported_total, contact_name, file_name_as_written,
               ${REASON} AS match_reason, ${PM.NAME_RANK_SQL} AS name_rank
          FROM donors
         WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL
@@ -138,7 +139,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
         ...PM.rankArgs(q)];
   // "Rafael gift": the person, opened on their gifts.
   if (read.personGifts) {
-    T.personGifts = `SELECT id, name, kind, total_giving FROM donors
+    T.personGifts = `SELECT id, name, kind, total_giving, file_name_as_written FROM donors
         WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND ${PM.NAME_HOLDS("name")}
         ORDER BY total_giving DESC NULLS LAST, id LIMIT ${L}`;
     A.personGifts = [orgId, ...nameP];
@@ -390,11 +391,11 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   const results = [];
   for (const d of r.personGifts) {
     results.push({ kind: "personGifts", id: d.id, title: d.name, organization: isOrg(d.kind), personKind: d.kind || null,
-      totalGiving: Number(d.total_giving) || 0, ...(d.match_reason === "close" ? { why: PM.matchReasonWords("close"), close: true } : {}) });
+      totalGiving: Number(d.total_giving) || 0, inFile: inFile(d), ...(d.match_reason === "close" ? { why: PM.matchReasonWords("close"), close: true } : {}) });
   }
   for (const d of r.people) {
     results.push({ kind: "person", id: d.id, title: d.name, email: d.email || "", phone: d.phone || "",
-      contactName: d.contact_name || "", organization: isOrg(d.kind), personKind: d.kind || null,
+      contactName: d.contact_name || "", organization: isOrg(d.kind), personKind: d.kind || null, inFile: inFile(d),
       // RULES-1 (Jarvis, Nov 23: a $0 person "labelled Donor"): the roles a person is SHOWN with are the
       // giving rule's (isDonor.js typesOnRead), never the stored roles; the chip reads these.
       person_types: require("../shared/numbers/isDonor").typesOnRead(d), totalGiving: Number(d.total_giving) || 0,

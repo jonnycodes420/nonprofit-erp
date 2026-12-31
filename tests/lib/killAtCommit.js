@@ -10,12 +10,14 @@
 // FIX-255: { at, n } ends the process once the n-th such statement has answered, in a transaction or out of one, and { fail, n } answers
 // the n-th with an error and ends nothing, as a statement that took too long does. `only` is a text its values must hold (an
 // organization's id), so that the server's own work beside the request is never counted. { hold, n } ends nothing: the n-th has its answer kept
-// back for `ms`, and the file is gone once it is being held, so that somebody else's work can be put in between.
+// back for `ms`, and the file is gone once it is being held, so that somebody else's work can be put in between. `until` names a file that
+// ends the wait when it appears: work that must be DONE meanwhile is waited for, however slow the machine, with `ms` as the most it waits.
 "use strict";
 let seen = 0;
 const fs = require("fs"), ARM = process.env.KILL_AT_COMMIT;
 if (ARM) {
   const proto = require("pg").Client.prototype, send = proto.query;
+  const heldFor = arm => new Promise(ok => { const look = arm.until && setInterval(() => { if (fs.existsSync(arm.until)) go(); }, 25), most = setTimeout(() => go(), arm.ms || 1000), go = () => { clearInterval(look); clearTimeout(most); ok(); }; });
   const die = () => { fs.rmSync(ARM, { force: true }); process.kill(process.pid, "SIGKILL"); return new Promise(() => {}); };
   proto.query = function (c, ...rest) {
     const text = typeof c === "string" ? c : (c && c.text) || "";
@@ -31,7 +33,7 @@ if (ARM) {
       const cb = typeof rest[rest.length - 1] === "function" ? rest.pop() : null;   // the pool asks with a callback, a transaction with a promise
       if (arm.at) { const p = send.call(this, c, ...rest).then(die); return cb ? void p.catch(cb) : p; }
       if (arm.hold) {
-        const p = send.call(this, c, ...rest).then(r => { fs.rmSync(ARM, { force: true }); return new Promise(ok => setTimeout(() => ok(r), arm.ms || 1000)); });
+        const p = send.call(this, c, ...rest).then(r => { fs.rmSync(ARM, { force: true }); return heldFor(arm).then(() => r); });
         return cb ? void p.then(r => cb(null, r), cb) : p;
       }
       fs.rmSync(ARM, { force: true });
