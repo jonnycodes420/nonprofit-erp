@@ -210,6 +210,8 @@ async function run(H, Y) {
   const [w1, w2, w3, w4] = await Promise.all(["ya1", "ya2", "ya3", "ya5"].map(list)), rl1 = await rail("ya1"), rl2 = await rail("ya2"), me = await (await fetch(`${BASE}/portal/${SLUG}/me`, { headers: { Cookie: await H.portalCookie("ya1") } })).json(), pt = me.recurring || [];
   if (!/^Skipping \w+ \d+(, \d+)?, next \w+ \d+(, \d+)?$/.test(w1.stands) || !/^Paused by the donor until \w+ \d+/.test(w2.stands) || w3.stands !== "Paused by the donor" || !/^Stopped by the donor, \w+ \d+/.test(w4.stands)) st.push([w1.stands, w2.stands, w3.stands, w4.stands]);
   if (!/gift is skipping \w+ \d+/.test(rl1) || !/gift is paused by the donor until/.test(rl2)) st.push([rl1, rl2]); if (!pt[0] || !pt[0].skips || !pt[0].skipsNext) st.push(me);
+  // Home shows a few, oldest first, and the other sections leave many in this organization: this check is of one stop.
+  await q("DELETE FROM tasks WHERE org_id=$1 AND donor_id IS DISTINCT FROM $2", [ORG, D("ya5")]); await q("DELETE FROM portal_audit_log WHERE org_id=$1 AND donor_id IS DISTINCT FROM $2", [ORG, D("ya5")]);
   const home = ((await H.api("GET", "/dashboard/today?scope=all", H.tok)).body), hs = JSON.stringify(home); if (!/stopped their \$25 a month gift, on their own page\. (They wrote a note\. )?A call to say thank you is a good next step\./.test(hs)) st.push(hs.slice(0, 600));
   ok("§12 Recurring giving, the profile, the donor portal and Home say what the donor did, in the same words", !st.length, st);
   // 13. an ask staff had waiting is closed by the donor's own change
