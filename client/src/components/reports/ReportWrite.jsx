@@ -7,6 +7,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { apiFetch, apiWriteQuiet } from "../../api";
 import { T, alpha } from "../shared";
+import { RING } from "../../theme/tokens";
 import { suggest } from "../../lib/reportSuggest";
 import { useLiveRead } from "../../lib/liveRead";
 import { Glass } from "./ReportSentence";
@@ -14,21 +15,19 @@ import { useChoices } from "./ReportPanel";
 
 const WRITE_CSS = `
   .r9-write{position:relative;display:flex;align-items:center;gap:12px;background:${T.white};border:1px solid ${T.bg3};border-radius:14px;padding:7px 7px 7px 18px;}
-  .r9-write:focus-within{border-color:${T.mark};box-shadow:0 0 0 1px ${T.mark};}
   .r9-write input{flex:1;min-width:0;border:none;outline:none;background:transparent;color:${T.ink};font-family:var(--font-sans);font-size:16px;padding:9px 0;}
-  .r9-write input:focus{box-shadow:none !important;outline:none !important;}
   .r9-write input::placeholder{color:${T.ink3};opacity:1;font-style:normal;}
   .r9-show{background:${T.greenDk};color:${T.onFill};border:none;border-radius:10px;padding:10px 18px;min-height:44px;font-family:var(--font-sans);font-size:15px;font-weight:600;cursor:pointer;white-space:nowrap;}
   .r9-offers{position:absolute;z-index:30;top:calc(100% + 6px);left:0;right:0;margin:0;padding:6px;list-style:none;background:${T.white};border:1px solid ${T.bg3};border-radius:14px;box-shadow:0 10px 28px ${alpha(T.inkFill, "33")};max-height:min(380px,60vh);overflow-y:auto;text-align:left;}
   .r9-offer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 13px;border-radius:9px;cursor:pointer;font-family:var(--font-sans);font-size:15.5px;line-height:1.35;color:${T.ink};}
   .r9-offer .t{min-width:0;overflow-wrap:anywhere;} .r9-offer .k{flex-shrink:0;font-size:13.5px;color:${T.ink3};}
   .r9-offer:hover{background:${T.wash};} .r9-offer[aria-selected="true"]{background:${T.wash};box-shadow:inset 3px 0 0 ${T.mark};}
-  .r9-start{background:${T.inkFill};border-radius:18px;padding:28px 30px 24px;margin-bottom:28px;}
+  .r9-start{--focus-out:${T.gold500};--focus-in:#0F1A12;background:${T.inkFill};border-radius:18px;padding:28px 30px 24px;margin-bottom:28px;}
   .r9-start .r9-write{padding:9px 9px 9px 22px;border:none;}
   .r9-start .r9-write input{font-size:18px;}
   .r9-pick{all:unset;box-sizing:border-box;cursor:pointer;font-family:var(--font-sans);font-size:15px;color:${T.inkInverse};border:1px solid ${alpha(T.inkInverse, "44")};border-radius:99px;padding:8px 14px;}
   .r9-pick:hover{border-color:${T.gold500};}
-  .r9-pick:focus-visible{outline:2px solid ${T.gold500};outline-offset:2px;}
+  .r9-pick:focus-visible{${RING};}
   .r9-pick-first{border-color:${T.gold500};color:${T.gold500};font-weight:600;}
   @media (max-width:600px){ .r9-start{padding:20px 16px;border-radius:16px;} .r9-start .r9-write{padding:6px 6px 6px 14px;gap:8px;} .r9-start .r9-write input{font-size:16px;} .r9-show{padding:10px 14px;} .r9-offer{min-height:44px;box-sizing:border-box;} .r9-pick{min-height:44px;display:inline-flex;align-items:center;} }
   @media print{ .r9-write{display:none !important;} }
@@ -69,7 +68,7 @@ export function WriteBox({ value, onChange, onShow, busy = false, placeholder = 
     else if (e.key === "Enter" && on >= 0) { e.preventDefault(); pick(offers[on]); }
   };
   useEffect(() => { const el = on >= 0 && document.getElementById(`${id}-${on}`); if (el) el.scrollIntoView({ block: "nearest" }); }, [on, id]);
-  return <form className="r9-write" onSubmit={e => { e.preventDefault(); setOpen(false); setAt(-1); onShow(value.trim()); }}>
+  return <form className="r9-write" data-ring="frame" onSubmit={e => { e.preventDefault(); setOpen(false); setAt(-1); onShow(value.trim()); }}>
     <style>{WRITE_CSS}</style>
     <Glass />
     <input data-testid={testid} data-no-guard="" aria-label="What do you want to see?" autoComplete="off" maxLength={300} placeholder={placeholder} value={value}

@@ -140,7 +140,7 @@ const listen = fn => new Promise(r => { const s = http.createServer((rq, rs) => 
     await refused("a live Stripe key", /holds a live Stripe key/, both, { STRIPE_SECRET_KEY: "sk_live_" + "x".repeat(12) });
     await refused("a live Stripe key for Steward's own billing", /STRIPE_BILLING_SECRET_KEY holds a live Stripe key/, both, { STRIPE_BILLING_SECRET_KEY: "rk_live_" + "x".repeat(12) });
     await refused("no Stripe key", /isn't a Stripe test key/, both, { STRIPE_SECRET_KEY: "" });
-    await refused("links that would point at the customers' address", /would point at https:\/\/www\.stewardapp\.dev/, both, { CORS_ORIGIN: "" });
+    await refused("links that would point at the customers' address", /would point at https:\/\/www\.stewardgives\.com/, both, { CORS_ORIGIN: "" });
     await refused("links that would point anywhere else", /would point at https:\/\/staging\.stewardapp\.dev\.example\.org/, both, { FRONTEND_URL: "https://staging.stewardapp.dev.example.org" });
     await stag.q("UPDATE orgs SET org_kind = NULL WHERE id = $1", [W]);
     await refused("a walk organization that isn't marked as a test one", /isn't marked as a test organization/, both);

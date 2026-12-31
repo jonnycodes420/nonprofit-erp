@@ -20,7 +20,7 @@ const { paidFacts } = require("../core/paidFacts");   // FIX-90 item 3
 const { sessionOf, giftOfSession } = require("../core/checkoutGift");   // FIX-271
 
 const { orgTakesGifts } = require("../give/takesGifts");
-const { publicAppUrl } = require("../shared/publicUrl");
+const { publicAppUrl, FORMER_HOSTS } = require("../shared/publicUrl");
 
 // The one sentence per reason Join can't work yet. The public page says the first half
 // ("Joining online opens soon") to a supporter, who can't fix it; the Members screen says
@@ -68,7 +68,7 @@ function cleanBack(raw) {
   if (u.username || u.password) return null;
   u.hash = "";
   // Steward's own pages are not "where they came from".
-  try { if (u.origin === new URL(publicAppUrl()).origin) return null; } catch { /* keep */ }
+  try { if (u.origin === new URL(publicAppUrl()).origin || FORMER_HOSTS.has(u.hostname)) return null; } catch { /* keep */ }
   return u.toString();
 }
 
