@@ -13,7 +13,7 @@ import { SCOPES, RATE_LIMIT_PER_MINUTE, CALL_LOG_DAYS } from "./apiScopes.js";
 import API_LIMITS from "./apiLimits.json" with { type: "json" };
 
 // With the www: the bare address redirects, and a redirect can turn a POST into a GET.
-export const API_ORIGIN = "https://www.stewardapp.dev";
+export const API_ORIGIN = "https://www.stewardgives.com";
 export const API_BASE = API_ORIGIN + "/api/v1";
 export const EXAMPLE_PERSON_ID = "d_484ceb0942e5604d9226";
 const EXAMPLE_GIFT_ID = "g_304072366d44b9c55d31";

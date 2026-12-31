@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { useLiveRev } from "../../lib/liveRead";
 import { T } from "../shared";
+import { RING, RING_INSIDE } from "../../theme/tokens";
 import * as P from "../../../../shared/reportPanel.js";
 import * as S from "../../lib/reportSentence";
 import AmountInput, { typedCents } from "../inputs/AmountInput";
@@ -21,19 +22,17 @@ export const PANEL_CSS = `
   .r9-seg{display:flex;border:1px solid ${T.bg3};border-radius:10px;overflow:hidden;}
   .r9-seg button{all:unset;box-sizing:border-box;flex:1;cursor:pointer;text-align:center;font-size:15px;padding:7px 10px;color:${T.ink};background:${T.white};}
   .r9-seg button[aria-selected="true"],.r9-seg button[aria-checked="true"]{background:${T.inkFill};color:${T.inkInverse};font-weight:600;}
-  .r9-seg button:focus-visible{outline:2px solid ${T.mark};outline-offset:-3px;}
+  .r9-seg button:focus-visible{${RING_INSIDE};}
   .r9-field{box-sizing:border-box;display:flex;align-items:center;gap:9px;border:1px solid ${T.bg3};border-radius:10px;padding:0 11px;min-height:36px;background:${T.white};color:${T.ink};font-size:15px;}
-  .r9-field:focus-within{border-color:${T.mark};box-shadow:0 0 0 1px ${T.mark};}
   .r9-field select,.r9-field input{flex:1;min-width:0;border:none;outline:none;background:transparent;color:${T.ink};font-family:var(--font-sans);font-size:15px;padding:7px 0;}
   .r9-field select option{background:${T.white};color:${T.ink};}
   .r9-field input::placeholder,.r9-in::placeholder{font-style:normal;}
   .r9-field input::placeholder,.r9-in::placeholder{color:${T.ink3};opacity:1;}
-  .r9-field input:focus,.r9-field select:focus{box-shadow:none !important;outline:none !important;}
   .r9-in[data-date-input]{padding:6px 7px;font-size:13px;}
   .r9-in{box-sizing:border-box;width:100%;min-width:0;border:1px solid ${T.bg3};border-radius:8px;padding:6px 10px;min-height:32px;background:${T.white};color:${T.ink};font-family:var(--font-sans);font-size:14px;}
   .r9-group{border-top:1px solid ${T.hair};}
   .r9-head{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;width:100%;padding:11px 16px;font-size:16px;font-weight:600;color:${T.ink};}
-  .r9-head:focus-visible{outline:2px solid ${T.mark};outline-offset:-3px;}
+  .r9-head:focus-visible{${RING_INSIDE};}
   .r9-head>span:first-child{white-space:nowrap;}
   .r9-hint{margin-left:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:400;color:${T.ink3};text-align:right;}
   .r9-pill{background:${T.inkFill};color:${T.inkInverse};border-radius:99px;font-size:13px;font-weight:600;line-height:18px;min-width:12px;text-align:center;padding:0 7px;}
@@ -41,14 +40,14 @@ export const PANEL_CSS = `
   .r9-sub select{field-sizing:content;border:none;background:transparent;color:${T.ink3};font-family:var(--font-sans);font-size:13px;max-width:140px;}
   .r9-row{display:flex;align-items:center;gap:10px;min-height:29px;font-size:15px;color:${T.ink};cursor:pointer;}
   .r9-row input{width:18px;height:18px;margin:0;flex-shrink:0;accent-color:${T.greenLine};cursor:pointer;}
-  .r9-row input:focus-visible{outline:2px solid ${T.mark};outline-offset:2px;}
+  .r9-row input:focus-visible{${RING};}
   .r9-row .t{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.3;}
   .r9-row .n{color:${T.ink3};font-size:13.5px;font-variant-numeric:tabular-nums;}
   .r9-link{all:unset;cursor:pointer;color:${T.brassText};font-weight:600;font-size:14px;}
-  .r9-link:focus-visible{outline:2px solid ${T.mark};outline-offset:2px;border-radius:2px;}
+  .r9-link:focus-visible{${RING};border-radius:2px;}
   .r9-win{all:unset;cursor:pointer;font-size:13px;color:${T.ink};border:1px solid ${T.bg3};border-radius:99px;padding:3px 9px;}
   .r9-win[aria-pressed="true"]{background:${T.inkFill};color:${T.inkInverse};border-color:${T.inkFill};}
-  .r9-win:focus-visible,.r9-grip:focus-visible{outline:2px solid ${T.mark};outline-offset:2px;}
+  .r9-win:focus-visible,.r9-grip:focus-visible{${RING};}
   .r9-grip{all:unset;box-sizing:border-box;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;color:${T.ink3};padding:4px 6px 4px 2px;display:inline-flex;border-radius:4px;}
   .r9-col[data-lifted]{background:${T.wash};box-shadow:inset 3px 0 0 ${T.mark};}
   .r9-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}
@@ -182,7 +181,7 @@ function Filters({ cat, E, def, choices, change, blocked, onAddGroup, onClear })
   useEffect(() => { opened.split(",").filter(Boolean).forEach(openChoices); }, [opened, openChoices]);
   return <>
     <div style={{ padding: "8px 16px 12px" }}>
-      <label className="r9-field"><Glass color={T.ink3} /><input type="search" data-no-guard="" data-testid="r9-find-filter" aria-label="Find a filter" placeholder="Find a filter" value={find} onChange={e => setFind(e.target.value)} /></label>
+      <label className="r9-field" data-ring="frame"><Glass color={T.ink3} /><input type="search" data-no-guard="" data-testid="r9-find-filter" aria-label="Find a filter" placeholder="Find a filter" value={find} onChange={e => setFind(e.target.value)} /></label>
       <div style={{ fontSize: 13, color: T.ink3, marginTop: 8, lineHeight: 1.4 }}>The number beside a choice is how many match it by itself.</div>
     </div>
     {shown.length === 0 && <div className="r9-group" style={{ padding: "14px 16px", fontSize: 14, color: T.ink3 }}>No filter has that in its name.</div>}
@@ -246,7 +245,7 @@ function ColumnsTab({ E, def, onChange }) {
   const mine = order.filter(k => !t || has(k));
   return <>
     <div style={{ padding: "8px 16px 12px" }}>
-      <label className="r9-field"><Glass color={T.ink3} /><input type="search" data-no-guard="" data-testid="r9-find-column" aria-label="Find a column" placeholder="Find a column" value={find} onChange={e => setFind(e.target.value)} /></label>
+      <label className="r9-field" data-ring="frame"><Glass color={T.ink3} /><input type="search" data-no-guard="" data-testid="r9-find-column" aria-label="Find a column" placeholder="Find a column" value={find} onChange={e => setFind(e.target.value)} /></label>
     </div>
     {full && <div role="alert" data-testid="r9-columns-full" style={{ padding: "0 16px 10px", fontSize: 14, color: T.ink, lineHeight: 1.4 }}>{P.TOO_MANY_COLUMNS}</div>}
     {def.groupBy
@@ -287,7 +286,7 @@ export function ReportPanel({ cat, def, onChange, onEntity, onAddGroup, choices,
         {tabs.map(([k, label, n]) => <button key={k} type="button" role="tab" id={`r9-tab-${k}`} aria-controls="r9-tabpanel" aria-selected={tab === k ? "true" : "false"} tabIndex={tab === k ? 0 : -1} data-testid={`r9-tab-${k}`} onClick={() => onTab(k)}
           onKeyDown={e => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { const o = k === "filters" ? "columns" : "filters"; onTab(o); const el = document.getElementById(`r9-tab-${o}`); if (el) el.focus(); } }}>{label}{n != null && <span style={{ marginLeft: 8 }}>{n}</span>}</button>)}
       </div>
-      <label className="r9-field"><span style={{ color: T.ink3 }}>Report on</span>
+      <label className="r9-field" data-ring="frame"><span style={{ color: T.ink3 }}>Report on</span>
         <select data-testid="r9-entity" value={def.entity} onChange={e => onEntity(e.target.value)} style={{ fontWeight: 600 }}>{cat.entities.map(e => <option key={e.key} value={e.key}>{S.entityTitle(e.key)}</option>)}</select></label>
     </div>
     <div role="tabpanel" id="r9-tabpanel" aria-labelledby={`r9-tab-${tab}`}>

@@ -8,7 +8,7 @@ import { useFault, useTabTitle, focusHere, isEmail } from "../lib/formFault";   
 // see tests/fix2-c-hex.test.js for why a public surface does).
 const PAL = {
   field: "#f8f6f0",
-  fieldEdge: "#e8e4da",
+  fieldEdge: "#857c6b",
   ink: "#0f1a12",
   cream: "#f0ede6",
   white: "#ffffff",
