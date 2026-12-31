@@ -2,9 +2,9 @@
 //
 // She writes "Dear {first name}," the way her last system, Word or Steward's own Layers list showed it, and the donor read
 // exactly that. What an unfilled field looks like is decided here and nowhere else.
-//   Found:  one, two or three braces round words, {!Contact.FirstName}, <<words>>, *|WORDS|*, %%words%% and %TWO_WORDS%.
+//   Found:  one, two or three braces round words ({1st Name} and {Gift Amount $} too, on one line, with no semicolon), {!Contact.FirstName}, <<words>>, *|WORDS|*, %%words%% and %TWO_WORDS%.
 //   Paper:  { paper: true }, for a letter, a receipt and a saved template: braces or << >> round anything with a letter or a
-//           number in it, {Gift Amount $} and {1st Name} too. An email's words can hold "{ color: red; }", so it doesn't ask.
+//           number in it, over a line's end too. An email's words can hold "{ color: red; }" and "{2026}", so it doesn't ask.
 //   Asked:  [words] and «words», with all of paper's, only with { square: true }: "[sic]" and « Merci » are ordinary words.
 //   Not:    {{first_name}}, spelled as Steward spells a field. Each letter and email has its own list of the real ones.
 //           { raw: true } finds it too: for words after they were filled, and for places nothing fills (a Code block).
@@ -16,7 +16,9 @@ const WORDS = "[ \\u00a0]{0,4}\\p{L}[\\p{L}\\p{M}\\p{N} \\u00a0_'’./|:,\"=&()?
 // A letter just inside both: "50%% off and 20%% more" is no field.
 const PERCENT = `%%(?=\\p{L})${WORDS}(?<![ \\u00a0])%%`;
 const WORD_WORD = "%[A-Z]+(?:_[A-Z]+)+%";
-const FORMS = [`\\{{1,3}!?${WORDS}\\}{1,3}`, PERCENT, `<<${WORDS}>>`, `\\*\\|${WORDS}\\|\\*`, WORD_WORD];
+// The same braces round words that start with a number or a sign: {1st Name}, {#name}, {Gift Amount $}.
+const SIGNS = "(?=[^{}<>\\n;]{0,80}\\p{L})[^{}<>\\n;]{1,80}";
+const FORMS = [`\\{{1,3}!?${WORDS}\\}{1,3}`, `\\{{1,3}${SIGNS}\\}{1,3}`, PERCENT, `<<${WORDS}>>`, `<<${SIGNS}>>`, `\\*\\|${WORDS}\\|\\*`, WORD_WORD];
 // On paper, what is inside stays on its line, or the next: a brace in one paragraph and a brace in another are not a pair.
 // `not` is what it may not hold; it must hold a letter or a number.
 const inside = (not, or = "") => { const c = `(?:[^${not}\\n]|\\n(?![ \\t\\r]*\\n)${or})`; return `(?=${c}*?[\\p{L}\\p{N}])${c}*`; };

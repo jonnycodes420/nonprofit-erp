@@ -12,6 +12,7 @@ const TL = require("../donors/timelineLine");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
+const UNFILLED = require("../../shared/numbers/unfilled"), LEFT = require("../shared/emailLeft");   // FIX-277
 const SENDS_OFF = require("./sendsOff");   // SENDS-1: Off means nothing goes out
 const { beingUndone } = require("./journeys").ADD_SQL;   // FIX-206: an add somebody pressed Undo on sends nothing
 const JP = require("../shared/journeyPaused");   // FLOWS-19 item 3: a paused journey never acts
@@ -43,6 +44,7 @@ const AUTO_ORG_REASONS = new Set(["not_onboarded", "org_emails_disabled", "demo_
 Object.assign(AUTO_SKIP_WORDS, { do_not_ask: "they are marked do not ask for money, and this email asks" });   // FIX-125
 Object.assign(AUTO_SKIP_WORDS, { address_touched_this_week: "someone at the same address had a journey email this week" });   // FIX-132
 Object.assign(AUTO_SKIP_WORDS, { blocked_address: "the address is on Steward's never-mail list", sample_donor: "they are sample data" });
+Object.assign(AUTO_SKIP_WORDS, { unfilled: "the email has a field nobody filled in it" });   // FIX-277
 const crypto_ = require("crypto");
 const wordsHash = t => crypto_.createHash("sha256").update(String(t.subject || "") + "\u0000" + JSON.stringify(t.blocks || [])).digest("hex").slice(0, 32);
 const inAutoWindow = c => !!c && AUTO_WINDOW.days.includes(c.weekday) && c.hour >= AUTO_WINDOW.startHour && c.hour < AUTO_WINDOW.endHour;
@@ -50,6 +52,20 @@ async function autoTimeline(orgId, donorId, send, note) {
   await TL.timelineLine({ orgId, donorId, actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name, note,
     key: `journey-auto:${send.id}:${send.status}`, metadata: { via: "journey_auto", send_id: send.id, step_id: send.step_id } }).catch(e => console.error("[auto-send] timeline:", e.message));
 }
+
+// FIX-277: what this person's copy would still show that nobody filled. A real field with nothing in it, and "Dear ,", are the
+// merge check's below. For the switch there is no person yet: both the copy somebody who gave gets and the other one are read.
+const unfilledFor = async (orgId, t, donor) => {
+  const w = await emailCompose.templateTextFor(orgId, t, donor);
+  return (await LEFT.leftInEmail(w.subject, w.body)).filter(l => !LEFT.NO_NAME.test(l) && !UNFILLED.spelledRight(l).length);
+};
+// Named as she typed them first: a heading's copy reads {FIRST NAME}.
+const unfilledForAll = async (orgId, t) => {
+  const typed = (await emailCompose.campaignPreflight({ email_blocks: t.blocks, subject: t.subject, name: t.name }, orgId)).unfilled.filter(l => l[0] !== "[" && !UNFILLED.spelledRight(l).length);
+  const all = [...typed, ...await unfilledFor(orgId, t, { id: null, name: "Margaret Chen", email: "" })];
+  return [...new Map(all.reverse().map(l => [l.toLowerCase(), l])).values()].reverse();
+};
+const unfilledSentence = (t, left) => `This email has ${UNFILLED.andList(left)} in it, which would reach people as ${left.length === 1 ? "it is" : "they are"} written. Open "${t.name}", choose the field from Personal fields, and save it.`;
 
 // The person's own reasons not to send, in the order the brief names them. `t` is the email itself:
 // one that asks for a gift is not sent to someone marked do not ask for money (FIX-125).
@@ -72,6 +88,7 @@ async function autoSkipReason(orgId, donor, priv, today, t) {
   if ((await require("../core/atAddress").whoHas(orgId, donor.email, touched)).length) return "address_touched_this_week";
   const [gift] = await query(`SELECT 1 FROM gifts WHERE org_id=? AND donor_id=? AND amount > 0 AND LEFT(date,10) >= ? LIMIT 1`, [orgId, donor.id, orgTime.addDays(today, -AUTO_GIFT_QUIET_DAYS)]);
   if (gift) return "gave_recently";
+  if (t && (await unfilledFor(orgId, t, donor)).length) return "unfilled";   // last: it leaves a draft, and nobody above gets one
   return null;
 }
 
@@ -141,6 +158,14 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
         const [donor] = await query(`SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [send.donor_id, oid]);
         const why = await autoSkipReason(oid, donor, priv, clock.date, t);
         if (why === "org_wait") { out.waited++; continue; }
+        if (why === "unfilled") {   // back to a draft a person finishes, and one task for the email, not one for each person
+          await skipAutoSend(oid, send, why); out.skipped++;
+          await journeyTemplateDraft(oid, send.donor_id, step).catch(e => console.error("[auto-send] draft:", e.message));
+          if (openAdminTask) await openAdminTask(oid, { title: `Fix the "${t.name}" email: "${step.template_name}" stopped sending it`,
+            notes: `${unfilledSentence(t, await unfilledForAll(oid, t))} Until then, each one waits as a draft for you to finish and send.`,
+            actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name }).catch(e => console.error("[auto-send] task:", e.message));
+          continue;
+        }
         if (why) { await skipAutoSend(oid, send, why); out.skipped++; continue; }
         // AN EMPTY OR BROKEN MERGE FIELD: held for this person, and a task.
         const gaps = await emailCompose.templateMergeGaps(oid, t, donor);
@@ -248,10 +273,11 @@ async function autoStepState(orgId, t, seq) {
     `SELECT COUNT(DISTINCT s.plan_id)::int AS n FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id = s.plan_id JOIN donors d ON d.id = p.donor_id
       WHERE s.org_id=? AND p.template_id=? AND s.seq=? AND p.status='active' AND s.status IN ('pending','open') AND s.due_date <= ?
         AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.email,'') <> ''`, [orgId, t.id, seq, orgTime.addDays(today, 7)]);
-  const changed = on && on.words_hash !== wordsHash(tpl);
+  const changed = on && on.words_hash !== wordsHash(tpl), left = await unfilledForAll(orgId, tpl);
   let reason = null;
   if (!org || !org.timezone_confirmed_at) reason = "Confirm your organization's time zone in Settings first: automatic emails go on weekday mornings where you are.";
   else if (!tpl.words_saved_by) reason = `Open "${tpl.name}" and save its words yourself first. Only words someone here has saved can send automatically; starting words and drafted suggestions cannot.`;
+  else if (left.length) reason = unfilledSentence(tpl, left);
   return { ...out, canTurnOn: !reason, reason, wordsChanged: !!changed,
     template: { id: tpl.id, name: tpl.name, savedByName: tpl.words_saved_by_name || null, savedAt: tpl.words_saved_at || null },
     words: { subject: words.subject, body: words.body, sampleName: "Margaret Chen" },

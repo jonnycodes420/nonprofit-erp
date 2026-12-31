@@ -338,6 +338,10 @@ const held = id => q(`SELECT kind, what, sent_at FROM mail_blocked WHERE org_id=
   await mailTypesOn(ORG, "everyone");
   await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ('d_sg_never',$1,'Nell Neverly','nell@sendgate.example','prospect','["donor"]'::jsonb,${sys})`, [ORG]);
   await F277.server({ ok, api, q, waitFor, captured, tok, org: ORG, giver: { id: PEOPLE.on[0], email: ON, first: "Owen" }, never: { id: "d_sg_never" } });
+  // ── §10 FIX-277 item 3: one email to one person (tests/lib/fix277One.js) ──
+  const F277B = require("./lib/fix277One");
+  await F277B.gate({ ok });
+  await F277B.one({ ok, api, q, captured, tok, org: ORG, giver: { id: PEOPLE.on[0], email: ON, first: "Owen" } });
 
   await reset();
   sink.close();
