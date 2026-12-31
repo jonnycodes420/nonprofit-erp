@@ -17,3 +17,8 @@ http-errors marks with `expose`. It is in the handler, not in one route, so ever
 429: six failures before, none after. A body that is not JSON is still a 400.
 
 Left for a person: staging needs a key the provider accepts, or Atlas's own check stays "not judged".
+
+**Also here, a test red by chance.** `fix135-admin-yes` §25 (and §19) "two records of one person merged" expects the mail
+at the twin's address, because a merge keeps the newer record's. The two were saved one after the other, and when both
+landed in one millisecond the kept record's own address won. Forced to one instant: both sections red, word for word. The
+twin is now an hour newer. Steward's merge was right each time, and the yes covered the person either way.
