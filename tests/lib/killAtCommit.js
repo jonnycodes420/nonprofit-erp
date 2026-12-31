@@ -17,7 +17,7 @@ let seen = 0;
 const fs = require("fs"), ARM = process.env.KILL_AT_COMMIT;
 if (ARM) {
   const proto = require("pg").Client.prototype, send = proto.query;
-  const heldFor = arm => new Promise(ok => { const end = Date.now() + (arm.ms || 1000), look = () => (Date.now() >= end || (arm.until && fs.existsSync(arm.until)) ? ok() : setTimeout(look, Math.min(25, end - Date.now()))); look(); });
+  const heldFor = arm => new Promise(ok => { const look = arm.until && setInterval(() => { if (fs.existsSync(arm.until)) go(); }, 25), most = setTimeout(() => go(), arm.ms || 1000), go = () => { clearInterval(look); clearTimeout(most); ok(); }; });
   const die = () => { fs.rmSync(ARM, { force: true }); process.kill(process.pid, "SIGKILL"); return new Promise(() => {}); };
   proto.query = function (c, ...rest) {
     const text = typeof c === "string" ? c : (c && c.text) || "";

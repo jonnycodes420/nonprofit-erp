@@ -712,9 +712,11 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       const rule = require(path.join(ROOT, "vercel.json")).redirects.find(r => (r.has || []).some(h => h.value === "www.stewardapp.dev"));
       const moves = p => new RegExp("^/" + rule.source.slice("/:path".length) + "$").test(p);
       const go = ["/", "/login", "/crm", "/dashboard", "/oauth/intuit/callback", "/reset-password", "/start/tok", "/volunteer", "/events"];
-      const stay = ["/embed.js", "/embed/f1", "/give/harbor/spring", "/api/v1/people", "/portal-api/me", "/portal/harbor", "/unsubscribe", "/recurring/update-card", "/billing/cancel/t", "/v/t", "/e/x", "/you/t", "/volunteer/harbor", "/assets/a.js", "/inbound-email", "/sitemap.xml"];
+      const stay = ["/embed.js", "/embed/f1", "/give/harbor/spring", "/api/v1/people", "/portal-api/me", "/portal/harbor", "/unsubscribe", "/recurring/update-card", "/billing/cancel/t", "/v/t", "/e/x", "/you/t", "/volunteer/harbor", "/assets/a.js", "/inbound-email", "/sitemap.xml",
+        // Every address vercel.json serves by name, so one added later is held too: a company's POST of a gift to /in/<token> may not follow a redirect.
+        ...require(path.join(ROOT, "vercel.json")).rewrites.map(r => r.source).filter(p => !p.includes("(")).map(p => p.replace(/:\w+\*?/g, "x"))];
       ok("the old address hands on the site, the app and a connection's way back", go.every(moves), go.filter(p => !moves(p)));
-      ok("…and keeps serving donors' pages, embeds, the API and files itself", !stay.some(moves), stay.filter(moves));
+      ok("…and keeps serving donors' pages, embeds, the API, files and every rewrite itself", stay.includes("/in/x") && !stay.some(moves), stay.filter(moves));
       const { resolvePublicAppUrl } = require(path.join(ROOT, "server", "shared", "publicUrl.js"));
       ok("a setting that still names the old address gives links the new one", ["https://www.stewardapp.dev", "stewardapp.dev"].every(v => resolvePublicAppUrl({ FRONTEND_URL: v }).url === "https://www.stewardgives.com")
         && resolvePublicAppUrl({ FRONTEND_URL: "https://staging.stewardapp.dev" }).url === "https://staging.stewardapp.dev");
