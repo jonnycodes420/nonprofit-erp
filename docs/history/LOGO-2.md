@@ -17,3 +17,12 @@ the favicon, phone icon and app icon; the link preview and the LinkedIn cover, w
 
 **The guard.** Two checks in `tests/brand-allowlist.test.js`: every box the logo is drawn in has the file's own shape, and the tab
 icon is deep forest. The first is red with the new files at the old shape in the code; the second is red on the code before this.
+
+**Two tests that fail only on December 31 are corrected here,** because they stopped this change's own run that day. Neither
+is about the logo, both came in after NEWYEAR-1 looked for this, and Steward was right in both.
+
+- `atlas17-boundaries` §5 waited for "in 2026 so far". Steward says "so far" while the year has days left, so on its last
+  day it says "in 2026". The test now goes by the same rule.
+- `flows11Checks` (`giftDialog`, seen in `real-shaped` §F112 FIX-212) stopped reading when the last year held no gifts, before it
+  added the rows listed as not counted. On December 31 a refund dated a year ago to the day is inside the dates and its
+  gift, a day older, is not, so the refund is the only row. It is added first now. A figure with no rows behind it still fails.
