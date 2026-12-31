@@ -53,7 +53,7 @@ export function ReportHead({ title, open, id, qs, onBack, onBuilder, onCsv, csvB
     setBusy(null);
   };
   return <div data-testid="report-head" style={{ marginBottom: 14 }}>
-    {onBack && <button type="button" data-testid="reports-back" onClick={onBack} style={{ all: "unset", cursor: "pointer", fontSize: 14, color: T.ink, marginBottom: 6 }}>‹ Reports</button>}
+    {onBack && <button type="button" data-testid="reports-back" onClick={onBack} data-ring="own" style={{ all: "unset", cursor: "pointer", fontSize: 14, color: T.ink, marginBottom: 6 }}>‹ Reports</button>}
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
       <div style={{ minWidth: 0 }}>
         <h1 data-testid={nameTestid} style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 30, margin: 0, color: T.ink }}>{title}</h1>

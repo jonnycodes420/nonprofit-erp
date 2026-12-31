@@ -21,7 +21,6 @@ import { InviteTeam, YoureSet } from "./StepsTeam";
 
 const PAGE_CSS = `.setup-wrap{max-width:820px;margin:0 auto;padding:26px 16px 64px}
 .setup-wrap button:disabled{opacity:.45;cursor:default}
-.setup-wrap button:focus-visible,.setup-wrap a:focus-visible{outline:2px solid ${"#0d5c3a"};outline-offset:2px}
 @media (max-width:640px){.setup-three,.setup-gets,.setup-overview{grid-template-columns:1fr!important}.setup-act{width:100%}.setup-act>*{width:100%;justify-content:center}.setup-h1{font-size:27px!important}}`;
 
 // What each page says (the mockup's words, with her organization's name).

@@ -165,7 +165,7 @@ export default function EmbeddedForm() {
         apiBase={API}
         styles={{
           card,
-          inp: { width: "100%", padding: "11px 12px", borderRadius: 8, border: "1px solid " + T.bg3,
+          inp: { width: "100%", padding: "11px 12px", borderRadius: 8, border: "1px solid " + T.edge,
                  fontSize: 15, fontFamily: th.sans, boxSizing: "border-box", background: T.white, color: T.ink },
           btn: { width: "100%", padding: "14px 0", borderRadius: 10, border: "none", cursor: "pointer",
                  background: th.primary, color: th.primaryFg, fontSize: 16, fontWeight: 700, fontFamily: th.sans },
