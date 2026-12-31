@@ -1191,7 +1191,7 @@ export default function Donate({ preview = null }) {
             value={customAmt}
             aria-label={frequency === "monthly" ? "Custom monthly amount in dollars" : "Custom amount in dollars"} {...fault.box("amount", "inputRef")}
             onChange={e => setCustomAmt(e.target.value)}
-            style={{ ...inp, border: `1.5px solid ${isCustom ? th.button : T.bg3}`, fontWeight: 700, fontSize: 16 }}
+            style={{ ...inp, border: `1.5px solid ${isCustom ? th.button : T.edge}`, fontWeight: 700, fontSize: 16 }}
           />
           {/* GIVE-3 — the line the picked amount carries, when the page gave it one. */}
           {designImpact(givingPage?.design, Math.round(effectiveAmount * 100)) ? (

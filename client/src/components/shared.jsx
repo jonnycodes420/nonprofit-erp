@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, Component, createContext, useContext } fro
 import { tabOrg } from "../lib/tabSelf";   // FIX-286
 import { daysToDue } from "../lib/taskDue";
 import { createPortal } from "react-dom";
-import { T, alpha } from "../theme/tokens";
+import { T, alpha, RING, RING_INSIDE } from "../theme/tokens";
 import * as Sentry from "@sentry/react";
 import { streamAI, apiFetch } from "../api";
 import { displayDate, civilYear } from "../../../shared/displayDate";
@@ -297,8 +297,10 @@ export function GlobalStyles() {
     ::selection{background:${T.gold300};color:${T.ink};}
     input,textarea,select{background:${T.gold50};border:1.5px solid ${T.bg3};border-radius:8px;color:${T.ink};transition:border-color 0.15s,box-shadow 0.15s;}
     input{accent-color:${T.greenDk};}
-    input:focus,textarea:focus,select:focus{border-color:${T.greenLine}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.28)!important;outline:none!important;}
-    input:is([type=checkbox],[type=radio]):focus-visible{outline:2px solid ${T.gold500}!important;outline-offset:2px;box-shadow:none!important;}   /* Safari draws neither of the two above on a tick box */
+    /* FIX-298: the ring is one rule in the page's head (theme/sheet.js for a text box). Dark grounds swap its two lines here;
+       a white card in the profile's rail swaps them back. */
+    .app-sidebar,.app-topbar,.dp3-rail{--focus-out:${T.gold500};--focus-in:#0F1A12;}
+    :root:not([data-theme=dark]) .dp3-rail-card{--focus-out:#0F1A12;--focus-in:${T.gold500};}
     button{transition:all 0.15s ease;touch-action:manipulation;}
     button:not(:disabled):active{transform:scale(0.97);}
     .app-header{padding-top:env(safe-area-inset-top,0px);user-select:none;}
@@ -351,7 +353,7 @@ export function GlobalStyles() {
       .dp3-main,.dp3-rail{height:100%;min-height:0!important;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
       .dp3-rail{scrollbar-width:thin;scrollbar-color:rgba(240,237,230,0.28) transparent;}
       .dp3-main{scrollbar-width:thin;}
-      .dp3-main:focus-visible,.dp3-rail:focus-visible{outline:2px solid ${T.gold500};outline-offset:-2px;}
+      .dp3-main:focus-visible,.dp3-rail:focus-visible{${RING_INSIDE};}
     }
     @media (min-width:769px){.dp4-panes{min-height:calc(var(--dp-h,calc(100vh - 52px)) - 40px);}}
     .dp4-cell:last-child{border-right:0!important;margin-right:0!important;padding-right:0!important;}
@@ -369,7 +371,6 @@ export function GlobalStyles() {
     input::placeholder,textarea::placeholder{color:${T.ink3};opacity:1;font-style:italic;}
     .donors-search::placeholder{font-style:normal;}
     .topbar-search::placeholder{color:rgba(240,237,230,0.7);}
-    .topbar-search:focus{border-color:${T.gold500}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.14)!important;}
     .side-nav-btn:not([aria-current]):hover{color:${T.inkInverse}!important;}
     .mobile-bottom-bar,.mobile-more-drawer{user-select:none;}
     @keyframes sp{to{transform:rotate(360deg)}}
@@ -450,7 +451,7 @@ export function GlobalStyles() {
        hover wash + gold accent, and a visible keyboard focus ring. */
     .click-card{cursor:pointer;transition:background 0.14s ease,box-shadow 0.15s ease,border-color 0.15s ease,transform 0.14s ease;outline:none;}
     .click-card:hover{background:${T.wash}!important;border-color:${T.gold500}!important;box-shadow:0 4px 20px rgba(10,10,10,0.10)!important;transform:translateY(-1px);}
-    .click-card:focus-visible{box-shadow:0 0 0 3px rgba(201,168,76,0.45)!important;border-color:${T.gold500}!important;}
+    .click-card:focus-visible{${RING.replace("4C)", "4C)!important")};}
     /* Dark interactive panels (goal card): NO background change, the inline
        pine gradient must survive, just a gold edge + lift on hover, same
        gold focus ring. Deliberately does not carry the .click-card class so
@@ -459,11 +460,10 @@ export function GlobalStyles() {
     .click-row{cursor:pointer;transition:background 0.12s ease;outline:none;}
     .click-row:hover{background:${T.bg}!important;}
     .click-row-focus{outline:none;}
-    .click-row-focus:focus-visible{box-shadow:inset 0 0 0 2px rgba(201,168,76,0.6)!important;}
-    .click-row:focus-visible{box-shadow:inset 0 0 0 2px rgba(201,168,76,0.6)!important;}
+    .click-row-focus:focus-visible,.click-row:focus-visible{${RING_INSIDE.replace("4C)", "4C)!important")};}
     .click-card-dark{cursor:pointer;transition:box-shadow 0.15s ease,border-color 0.15s ease,transform 0.14s ease;outline:none;}
     .click-card-dark:hover{border-color:${T.gold500}!important;box-shadow:0 6px 26px rgba(0,0,0,0.28)!important;transform:translateY(-1px);}
-    .click-card-dark:focus-visible{box-shadow:0 0 0 3px rgba(201,168,76,0.5)!important;border-color:${T.gold500}!important;}
+    .click-card-dark:focus-visible{${RING.replace("4C)", "4C)!important")};}
     /* gold wash behind an active section tab (added by SectionTabs) */
     .dash-row:hover{background:${T.bg}!important;box-shadow:inset 2px 0 0 ${T.mark};}
     /* D-1 (BUILD-45): "Needs your attention" row main is a real link. Hover
@@ -484,7 +484,7 @@ export function GlobalStyles() {
     .attn-row[data-railsel="1"]{background:${T.ground};}
     a.attn-row-main:hover .attn-donor-name{text-decoration:underline;}
     a.attn-row-main:focus-visible,
-    .fr-welcome .fr-card button:focus-visible{outline:2px solid ${T.gold500};outline-offset:-2px;border-radius:2px;}
+    .fr-welcome .fr-card button:focus-visible{${RING_INSIDE};border-radius:2px;}
     /* Touch: each of the row's two targets clears the 44px minimum, and a tap
        on one never fires the other (they're siblings, not nested). */
     .attn-row-main{min-height:44px;}
@@ -539,7 +539,7 @@ export function GlobalStyles() {
 
     /* ── Mobile bottom nav (hidden on desktop) ─────────────────────────── */
     .tell-fab{position:fixed;right:8px;bottom:24px;z-index:240;width:48px;height:48px;border-radius:14px;border:1px solid ${T.greenLine};background:${T.greenDk};color:${T.onFill};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(var(--t-shade,15,26,18),.25);}
-    .tell-fab:focus-visible{outline:3px solid ${T.gold500||"#C9A84C"};outline-offset:2px;}
+    .tell-fab:focus-visible{${RING};}
     @media(max-width:768px){.tell-fab{width:56px;height:56px;bottom:calc(76px + env(safe-area-inset-bottom,0px));right:16px;}}
     /* POLISH-4: a row whose action sits at the right edge keeps clear of the floating button on a phone */
     @media(max-width:768px){.fab-clear{padding-right:48px !important;}}
