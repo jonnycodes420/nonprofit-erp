@@ -13,6 +13,7 @@ const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // SCALE-2: org-wide figures are stored per org and served until something changes.
 const OS = require("../orgs/orgSummary");
+const RR = require("../auth/roleRules");   // FIX-253: who may see the pipeline
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
 
 const routers = {
@@ -49,7 +50,7 @@ let app = routers.r1;
 
 app.get("/dashboards/:key", requireAuth, wrap(async (req, res) => {
   const out = await computeDashboard(req.user.orgId, String(req.params.key),
-    { isTeam: orgPlanTier(await orgRow(req.user.orgId)) === "team" });
+    { isTeam: RR.hasMajorGifts(req.user) && orgPlanTier(await orgRow(req.user.orgId)) === "team" });   // FIX-253: isTeam draws the Pipeline tile alone
   if (!out) return res.status(404).json({ error: "Unknown dashboard" });
   res.json(out);
 }));
@@ -81,7 +82,7 @@ app.get("/home/annual-goal", requireAuth, wrap(async (req, res) => {
 // sentence a board member reads on hover and the one printed under the table
 // are one string, not two copies.
 async function renderDashboardPdf(board, org) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const DD = await import("../../shared/displayDate.js");
   const doc = new PDFDocument({ margin: 50, size: "LETTER", bufferPages: true });
   return new Promise((resolve, reject) => {
@@ -138,7 +139,7 @@ async function renderDashboardPdf(board, org) {
         if (!rows.length) { doc.font("Helvetica").fontSize(9).fillColor(GREY).text("Nothing here yet.", 50, y); y = doc.y + 12; continue; }
         for (const r of rows) {
           if (y > doc.page.height - 120) { doc.addPage(); y = 60; }
-          const label = `${r.group ? "" : "   "}${r.label}${r.whenLabel ? " · due " + r.whenLabel : ""}`;
+          const label = `${r.group ? "" : "   "}${r.label}${r.whenLabel ? (r.passed ? `. Passed ${r.whenLabel}.` : " · due " + r.whenLabel) : ""}`;
           doc.font(r.group ? "Helvetica-Bold" : "Helvetica").fontSize(9.5).fillColor(INK).text(label, 58, y, { width: PW - 220 });
           const kind = r.kind || (m.rowsAre === "money" || r.money ? "money" : "count");
           const goal = (r.also || []).find(a => a.key === "goal"), pct = (r.also || []).find(a => a.key === "percent");
@@ -179,7 +180,7 @@ async function renderDashboardPdf(board, org) {
 app.get("/dashboards/:key/pdf", requireAuth, wrap(async (req, res) => {
   const org = await orgRow(req.user.orgId);
   const board = await computeDashboard(req.user.orgId, String(req.params.key),
-    { isTeam: orgPlanTier(org) === "team" });
+    { isTeam: RR.hasMajorGifts(req.user) && orgPlanTier(org) === "team" });
   if (!board) return res.status(404).json({ error: "Unknown dashboard" });
   const pdf = await renderDashboardPdf(board, org);
   res.setHeader("Content-Type", "application/pdf");
@@ -373,7 +374,7 @@ app.get("/dashboard/my-stats", requireAuth, wrap(async (req, res) => {
 // graceful: a Core org gets Tasks + a giving snapshot, no broken Team headers.
 // The Need-to-do LIST itself is the existing /dashboard/today queue (the client
 // already fetches it) — this endpoint returns the four headers' summary data.
-app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home"), wrap(async (req, res) => {
+app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home", { vary: req => (RR.hasMajorGifts(req.user) ? "mg" : "") }), wrap(async (req, res) => {
   const { orgId, userId } = req.user;
   const scope = req.query.scope === "all" ? "all" : "mine";
   // THE ORG'S CIVIL DATE, NOT THE UTC DAY. These four counts are Home's Today
@@ -391,7 +392,8 @@ app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home"), wrap(async 
   // queries only join the batch on team tier (results unchanged).
   const taskScope = scope === "mine" ? "AND assigned_to=?" : "";
   const mMine = tier === "team" ? portfolioMembership({ orgId, userId, scope: "mine", alias: "" }) : null;
-  const mScope = tier === "team" ? portfolioMembership({ orgId, userId, scope, alias: "" }) : null;
+  const seesPipeline = tier === "team" && RR.hasMajorGifts(req.user);
+  const mScope = seesPipeline ? portfolioMembership({ orgId, userId, scope, alias: "" }) : null;
   const owner = scope === "mine" ? "assigned_to = ?" : "assigned_to IS NOT NULL";
   const oppParams = scope === "mine" ? [orgId, orgId, userId] : [orgId, orgId];
   const nullQ = Promise.resolve(null);
@@ -447,9 +449,10 @@ app.get("/dashboard/home", requireAuth, OS.cached("dashboard-home"), wrap(async 
   // summary. total/value are computed over the whole portfolio so they equal the
   // Portfolio card and the board exactly; the per-stage rows are the display
   // breakdown. The open-ask forecast is scoped to the SAME portfolio donors the
-  // board sums, so Home's forecast and the board's asks agree. Null on Core.
+  // board sums, so Home's forecast and the board's asks agree. Null on Core,
+  // and for somebody without the Major gifts tick, as the board itself is.
   let pipeline = null;
-  if (tier === "team") {
+  if (seesPipeline) {
     const byStage = Object.fromEntries(stageRows.map(r => [r.stage, r]));
     const stages = ALL_PIPELINE_STAGES.map(s => ({
       stage: s,
@@ -800,7 +803,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   `, [orgId, todayStr, ...scopeParams]),
     // Milestone-ready donors — pending AI-drafted stewardship emails
     query(`
-    SELECT md.id AS draft_id, md.donor_id, md.subject, md.created_at, d.name AS donor_name, d.total_giving
+    SELECT md.id AS draft_id, md.donor_id, md.subject, md.source, md.template_id, md.reviewed_at, md.milestone_key, md.words_rule, md.created_at, d.name AS donor_name, d.total_giving
     FROM milestone_drafts md
     JOIN donors d ON d.id = md.donor_id
     WHERE md.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND md.status = 'pending_review' AND ${require("../../shared/numbers/oneDraft").LISTED("md", "milestone_drafts")} ${scopeClause}
@@ -818,7 +821,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   `, [orgId, ...scopeParams]),
     // Personal-note reminders
     query(`
-    SELECT nr.id AS reminder_id, nr.donor_id, nr.talking_points, nr.created_at, d.name AS donor_name, d.total_giving
+    SELECT nr.id AS reminder_id, nr.donor_id, nr.talking_points, nr.words_rule, nr.created_at, d.name AS donor_name, d.total_giving
     FROM note_reminders nr
     JOIN donors d ON d.id = nr.donor_id
     WHERE nr.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND nr.status = 'pending' ${scopeClause}
@@ -1000,7 +1003,8 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   // staff review (see milestone_drafts / retention feature). Unified into
   // the same ranked queue as lapsed/no-contact/overdue-task reasons so this
   // one endpoint is the single source for "needs your attention".
-  for (const m of milestoneRows) {
+  const DRAFT_WORDS = require("../core/draftText"), figures = DRAFT_WORDS.figureReader(orgId);   // FIX-279: as Drafts to review says them
+  for (const m of await DRAFT_WORDS.readDrafts(orgId, milestoneRows)) {
     const milestoneItem = {
       donorId: m.donor_id, donorName: m.donor_name,
       reason: `Milestone email drafted · "${m.subject}" ready for review`,
@@ -1035,7 +1039,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   // since these represent the org's highest-value/most-personal moments by
   // design (see isNoteMoment()).
   for (const n of noteReminderRows) {
-    const points = typeof n.talking_points === "string" ? JSON.parse(n.talking_points) : n.talking_points;
+    const points = await DRAFT_WORDS.renderPoints(orgId, n.donor_id, typeof n.talking_points === "string" ? JSON.parse(n.talking_points) : n.talking_points, n.words_rule, figures);
     upsertItem({
       donorId: n.donor_id, donorName: n.donor_name,
       reason: "Worth a personal note: see talking points",

@@ -23,7 +23,7 @@ function paragraphs(doc, text, W) {
 }
 
 function render(snapshot, sig = null) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const at = sig ? new Date(sig.signed_at) : new Date();
   const doc = new PDFDocument({ margin: 56, size: "LETTER", compress: false,
     info: { Title: `Steward order ${snapshot.orderNumber}`, Author: "Steward", CreationDate: at } });

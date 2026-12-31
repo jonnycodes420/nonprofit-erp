@@ -12,7 +12,8 @@
 // TIDY-1: and the background jobs a request leaves behind it that are not
 // handlers: an import's recent gifts (importRecent) write the stored rhythm a
 // check reads right after the import answers.
-const BACKGROUND = ["importRecent"];
+// FIX-111: and the messages a company sent to a private address, read into gifts after it hears yes.
+const BACKGROUND = ["importRecent", "sourceMessages"];
 
 // `background: false` leaves them out: the wait after every write in
 // tests/helpers.js api(), where a suite may be watching an import mid-run

@@ -7,7 +7,7 @@
 // that is no longer open (PLEDGES-2).
 "use strict";
 const D = require("./insightsData");
-const MA = require("../../shared/numbers/mayAsk");
+const MA = require("../../shared/numbers/mayAsk"), W = require("../../shared/numbers/holdWords");
 
 // { preparing, result, move, after, unit } for `donorId` as of `asOf` (YYYY-MM-DD). `opts` go to insightsFor.
 async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
@@ -35,7 +35,7 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   // HONEST-15 item 1: a gift of theirs waits for a thank-you, so that is the move: the profile's thank-you line says it
   // (afterMove), read from the rows now. Inside the ninety days after a thanked first gift, only a move that asks nothing stands.
   // HONEST-16: an amount nobody has confirmed is the step, whatever else there is to say.
-  const hold = (await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, [d.id], asOf, apart)).get(d.id) || null;
+  const holds = await MA.holdsFor(query, orgId, [d.id], asOf, apart), hold = holds.get(d.id) || null, mark = W.markOf(holds, d.id);   // FIX-290: the mark beside the reason
   if (move) {
     if (hold === "check" || hold === "thank" || move.kind === "thank" || !require("./thankFirst").allowed(move.kind, hold)) move = null;
   }
@@ -46,16 +46,17 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
     const late = (await require("./requestMoves").requestMoves(query, orgId, [d.id], asOf, opts).catch(e => { console.error("[next move] today's moves:", e.message); return new Map(); })).get(d.id);
     if (own(late) && require("./thankFirst").allowed(late.kind, hold)) move = late;
   }
+  move = require("./thankFirst").markedMove(move, mark);
   // THANKS-1 item 4: with no move, the step the rules still give (thank the newest gift), or why none.
   const unit = alone ? null : r.unitOf(d.id);
   // MONEY-3 item 6 (W151): for someone marked deceased the line says why nothing is suggested, never "thank them".
   const after = d.deceased === true ? { deceased: true, why: "Marked deceased: Steward suggests no thank-you, ask or touch for them. Their giving history stays." }
     : quiet ? { doNotContact: true, why: "Marked do not contact: Steward drafts nothing to send them and suggests no thank-you, ask or touch. Keep a note, or give yourself a task." }
-    : hold === "check" ? { why: require("../donors/giftConfirm").CHECK_STEP }
-    : !move ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id) : null;
+    : hold === "check" ? { why: require("../donors/giftConfirm").checkStep(mark) }
+    : !move ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id, mark) : null;
   // FIX-85: an ask on record is why nothing new is suggested, and the day it was made
   if (after && !after.thank && hold === "asked") { after.asked = true; after.why = await require("../../shared/numbers/mayAsk").askedWhy(query, orgId, unit ? unit.ids : [d.id], asOf); }
-  if (after && !after.thank && hold === "coming") after.why = require("../../shared/numbers/mayAsk").HOLD_WORDS.coming;   // FIX-92 item 3
+  if (after && !after.thank && hold === "coming") after.why = W.holdWords("coming", mark);   // FIX-92 item 3
   if (after && !after.thank && MA.isMarked(hold)) after.why = `When you are next in touch, ${MA.MARKED_STEP}. ${MA.HOLD_WORDS[hold]}`;   // FIX-159
   // ONE-MOVE-1 item 2: another household member's gift is named as theirs, never thanked in this person's name
   if (after && after.giverId && after.giverId !== d.id) after.household = { line: `Household: thank ${after.giver || "them"} for the ${after.amount} gift on ${after.day}.`,

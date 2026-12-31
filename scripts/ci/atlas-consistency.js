@@ -6,7 +6,7 @@
 // and fails when an answer's figure is not the screen's, when two runs differ, or when one refuses. The result is the commit
 // status `staging/atlas`, which /ops shows: success (every answer judged and right), failure (an answer judged wrong), pending
 // (not judged yet) or error (not judged). Out of questions for the hour, it waits for the hour to turn and asks them all again;
-// its own job in ci.yml (staging-atlas), because Ship is off while staging-walk runs. The questions are asked of whatever staging
+// its own job in ci.yml (staging-atlas), because Ship is off while the served version's staging-walk runs. The questions are asked of whatever staging
 // serves, so with --sha it judges only while staging serves that commit.
 //
 //   STAGING_API_URL=… STAGING_WALK_EMAIL=… STAGING_WALK_PASSWORD=… node scripts/ci/atlas-consistency.js [--out atlas.json] [--sha <commit>]
@@ -205,7 +205,10 @@ async function untilJudged({ ask, served, sha = null, onWait = () => {}, sleep =
 }
 // What the commit status says. Only answers that were judged, and all right, are green.
 const stateOf = v => (v.judged !== true ? "error" : v.ok === true ? "success" : "failure");
-async function askOnce(ask, door, text) {
+// An answer is kept for its figures, without its links.
+const noLinks = s => String(s || "").replace(/\bhttps?:\/\/\S+/gi, "(link)").replace(/[\w-]{40,}/g, "(link)");
+async function askOnce(ask, door, text) { const a = await askDoor(ask, door, text); return { ...a, text: noLinks(a.text) }; }
+async function askDoor(ask, door, text) {
   const call = async (...a) => inHand(await ask(...a));
   if (door === "help") { const r = await call("POST", "/support/site/chat", { messages: [{ role: "user", text }] }); return { door, text: r.status < 300 ? String(r.body.text || "") : "", status: r.status }; }
   const r = door === "atlas" ? await call("POST", "/atlas", { text, source: "typed" }) : await call("POST", "/ask", { text });

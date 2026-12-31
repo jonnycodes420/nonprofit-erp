@@ -39,7 +39,34 @@ const DOORS = [
   // Insights (the five, the portfolios' moves) counted them; without this step they kept counting them until the next
   // unrelated change.
   "person_trash", "person_restore", "trash_restore",
+  "returned_gifts",   // FIX-261: once per organization, as history (returnedGifts.js)
+  // FIX-265: the doors that called the step and were never named here.
+  "list_tag", "wealth_score", "unrecorded_charge", "sheet_import", "sheet_import_bring_back",
+  "data_health_suggestions", "data_health_suggestions_undo", "data_health_couples", "data_health_couples_undo",
+  "data_health_names", "data_health_names_undo", "data_health_pledge_dates", "data_health_pledge_dates_undo",
+  "repair", "script",   // scripts/ops, run by hand
 ];
+
+// FIX-265 · WHICH DOORS START A "JOINS A GROUP" JOURNEY. The one list; every door above is marked, either way.
+// true: what somebody did today put them in the group. false: it was already so, and Steward (or the group) only just learned it: a
+// file, a first read, the Trash, a repair. Those people are marked seen and no journey starts, now or at the hourly look.
+// A door shared by both kinds of work is true here, and the caller whose work is an Undo, a merge or a file says `starts: false` (or
+// `history: true`). A door that isn't named starts nothing.
+// A gift has its own rule (`gift.recorded`, server/donors/handlers/afterChange.js): every gift but an import's and an old one's.
+const STARTS_JOURNEYS = {
+  gift_form: true, stripe_webhook: true, giving_page: true, event_checkin: true, volunteer_hours: true, logged_touch: true,
+  capture: true, pledge: true, relationship: true, wealth_score: true, list_tag: true, api_person: true,
+  csv_import: false, history_import: false, old_reports_import: false, sheet_import: false, sheet_import_bring_back: false,
+  giving_source_read: false, qbo_read: false,   // the read itself hands the step a `fire` for what is new (helpers-2.js)
+  mail_calendar_sync: false,   // a new mailbox reads months of old mail: the sync says `starts: true` for what is from the last two days
+  unrecorded_charge: false, person_flag: false, person_trash: false, person_restore: false, trash_restore: false,
+  data_health_suggestions: false, data_health_suggestions_undo: false, data_health_couples: false, data_health_couples_undo: false,
+  data_health_names: false, data_health_names_undo: false, data_health_pledge_dates: false, data_health_pledge_dates_undo: false,
+  returned_gifts: false,   // FIX-261: a stored day put right months late
+  repair: false, script: false,
+};
+// `starts`: what the caller says, over the list. History never starts one, whatever is said.
+const startsJourneys = ({ door, history = false, starts = null }) => !history && (starts === null ? Object.hasOwn(STARTS_JOURNEYS, door) && STARTS_JOURNEYS[door] === true : starts === true);
 
 // The doors that write gifts: after any of them, an old report's check may move.
 const GIFT_DOORS = new Set(["gift_form", "stripe_webhook", "giving_page", "csv_import", "history_import", "giving_source_read", "qbo_read", "capture"]);
@@ -69,13 +96,15 @@ async function recalcDonorSummaryBatch(query, donorIds, orgId) {
 // the ones a journey watches, so a readout can say "3 people crossed into Mid
 // donors". The seen-set is the journeys' own (group_sweep_seen), so a person
 // is "new" to a group exactly once, whichever looked first.
+// FIX-265: a journey starts before its person is marked (GR.join), so a start that fails is tried again. One person's failure
+// leaves everybody else's work done; `failed` says whose it was.
 async function groupCrossings(orgId, ids, { door, today, fire }) {
   const { query } = deps;
   const GR = deps.GR;
   const groups = (await GR.listGroups(orgId)).filter(g => g.kind === "dynamic");
-  if (!groups.length) return [];
+  if (!groups.length) return { crossings: [], failed: [] };
   const watched = new Set((await GR.watchedDynamicGroups(orgId)).map(g => g.id));
-  const out = [];
+  const out = [], failed = [];
   for (const g of groups) {
     if (!(await GR.hasBaseline(g))) { await GR.baselineGroup(orgId, g, today); continue; }
     const m = await GR.memberSql(orgId, g);
@@ -85,18 +114,16 @@ async function groupCrossings(orgId, ids, { door, today, fire }) {
       `SELECT donor_id FROM group_sweep_seen WHERE group_id=? AND donor_id = ANY(?)`, [g.id, ids])).map(r => r.donor_id));
     for (const id of now) {
       if (seen.has(id)) continue;
-      await query(`INSERT INTO group_sweep_seen (org_id, group_id, donor_id, seen_on) VALUES (?,?,?,?)
-                   ON CONFLICT (group_id, donor_id) DO NOTHING`, [orgId, g.id, id, today || ""]);
-      await query(`INSERT INTO group_crossings (id, org_id, group_id, donor_id, door, created_by, created_by_name)
-                   VALUES (?,?,?,?,?,?,?)`, [newId("gx"), orgId, g.id, id, door, ACTOR.id, ACTOR.name]);
-      out.push({ groupId: g.id, groupName: g.name, donorId: id });
-      if (watched.has(g.id) && typeof fire === "function") await fire(id, g.id);
+      try {
+        const joined = await GR.join(orgId, g.id, id, { today, fire: watched.has(g.id) ? fire : null, crossing: { door, actor: ACTOR } });
+        if (joined) out.push({ groupId: g.id, groupName: g.name, donorId: id });
+      } catch (e) { failed.push(`${id} into ${g.id}: ${e.message}`); }
     }
     // Somebody who left is forgotten, so coming back in is a crossing again.
     const left = [...seen].filter(id => !nowSet.has(id));
     if (left.length) await query(`DELETE FROM group_sweep_seen WHERE group_id=? AND donor_id = ANY(?)`, [g.id, left]);
   }
-  return out;
+  return { crossings: out, failed };
 }
 
 // The person-level figures and the rhythm, for the whole set in two reads
@@ -115,8 +142,9 @@ async function rhythmFor(orgId, ids, { door, today }) {
   const prints = await GUARD.readPrints(query, orgId, ids);
   const rows = await query(
     // STATUS-1: money only (no soft or matching credit row), as the profile's live read (engagement.givingRows)
+    // FIX-261: and not a gift given back in full
     `SELECT g.donor_id, array_agg(g.date ORDER BY g.date) AS dates, array_agg(g.amount ORDER BY g.date) AS amounts
-       FROM gifts g WHERE g.org_id=? AND g.donor_id = ANY(?) AND g.amount > 0 AND ${require("../../shared/numbers/money").MONEY("g")} GROUP BY g.donor_id`, [orgId, ids]);
+       FROM gifts g WHERE g.org_id=? AND g.donor_id = ANY(?) AND ${require("../../shared/numbers/money").GIFT("g")} GROUP BY g.donor_id`, [orgId, ids]);
   const byDonor = new Map(rows.map(r => [r.donor_id, r]));
   const { map: driftMap } = await deps.computeDriftForDonors(orgId, { donorIds: ids });
   const prior = new Map((await query(
@@ -172,13 +200,16 @@ async function afterChangeNow(orgId, donorIds, { door, history = false, fire = n
   if (!deps || !orgId || !ids.length) { logRun({ ...result, orgId, at: new Date().toISOString() }); return result; }
   const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
   try {
+    // FIX-261: what the old rule stored is put right first, as history, or this change would look like the one that moved them.
+    if (door !== "returned_gifts") await require("./returnedGifts").putRight(orgId).catch(e => console.error("[after-change]", e.message));
     if (recalc) await recalcDonorSummaryBatch(deps.query, ids, orgId);
     // FIX-60: a pledge is giving activity; an automatic Lapsed it outlived goes.
     if (deps.unlapseHeldByPledge) await deps.unlapseHeldByPledge(orgId, ids);
     const r = await rhythmFor(orgId, ids, { door: stamp, today });
     result.becameLate = r.becameLate;
     if (r.skipped.length) result.rhythmSkipped = r.skipped;   // TIDY-1: their gifts moved; the newer call writes
-    result.crossings = await groupCrossings(orgId, ids, { door: stamp, today, fire: history ? null : fire });
+    const joins = await groupCrossings(orgId, ids, { door: stamp, today, fire: history ? null : fire });
+    result.crossings = joins.crossings;
     // SCORES-1: the people it touched are rescored; history (an import, a
     // first read) asks for the one full pass, folded to the import's end.
     await deps.scheduleScores(orgId, history ? null : ids);
@@ -192,6 +223,7 @@ async function afterChangeNow(orgId, donorIds, { door, history = false, fire = n
     // POLISH-3: a gift (or receipt) Atlas was waiting to record, now written
     // through any door, stops asking for its tap.
     if (!history) await require("../../routes/atlas").settleForDonors(orgId, ids).catch(e => console.error("[after-change] atlas settle:", e.message));
+    if (joins.failed.length) throw new Error(`a journey did not start for ${joins.failed.length}: ${joins.failed[0]}`);   // FIX-265: last, so the rest is done; the queue tries again
   } catch (e) {
     console.error(`[after-change] ${door} for ${ids.length}:`, e.message);
     result.error = e.message;
@@ -208,11 +240,11 @@ async function afterChangeNow(orgId, donorIds, { door, history = false, fire = n
 // event commits, or not, with the import. The totals (`recalc`) are part of the
 // write, as recordGift's rollup is, so they are written here, before the
 // answer; what follows them (rhythm, Drift, groups, scores, the stored
-// figures) is the handler's. `fire` (a "joins a group" journey) travels as
-// `startsJourneys`. A door whose own readout needs the step's answer before it
+// figures) is the handler's. Whether a "joins a group" journey may start travels
+// as `startsJourneys`: the door's mark above, or what the caller says (`starts`). A door whose own readout needs the step's answer before it
 // is written (a giving-source read, a QuickBooks read, an import's recent
 // gifts, all background work already) calls afterChangeNow() itself.
-async function afterChange(orgId, donorIds, { door, history = false, fire = null, recalc = true, runTag = null } = {}) {
+async function afterChange(orgId, donorIds, { door, history = false, starts = null, recalc = true, runTag = null } = {}) {
   const ids = [...new Set((donorIds || []).filter(Boolean))];
   const result = { door, history, recalc, donors: ids.length, crossings: [], becameLate: [], queued: false, ms: 0 };
   if (!deps || !orgId || !ids.length) return result;
@@ -223,7 +255,7 @@ async function afterChange(orgId, donorIds, { door, history = false, fire = null
   // staging, and for an edited or restored gift it never went). The handler runs it again; it is a no-op then.
   if (!history && deps.unlapseHeldByPledge) await deps.unlapseHeldByPledge(orgId, ids).catch(e => console.error("[after-change] unlapse:", e.message));
   const OUTBOX = require("../shared/outbox");
-  const id = await OUTBOX.write(orgId, "donor.changed", { door, history, runTag, startsJourneys: typeof fire === "function" }, { donorIds: ids });
+  const id = await OUTBOX.write(orgId, "donor.changed", { door, history, runTag, startsJourneys: startsJourneys({ door, history, starts }) }, { donorIds: ids });
   await OUTBOX.relay([id]).catch(e => console.error("[after-change] relay (the sweep will):", e.message));
   return { ...result, queued: true, eventId: id, ms: Date.now() - started };
 }
@@ -236,7 +268,7 @@ const COALESCE_MS = Number(process.env.AFTER_CHANGE_COALESCE_MS || 400);
 const pending = new Map();
 function afterChangeSoon(orgId, donorIds, opts = {}) {
   if (!orgId) return;
-  const key = `${orgId}|${opts.door}|${opts.history ? 1 : 0}`;
+  const key = `${orgId}|${opts.door}|${opts.history ? 1 : 0}|${startsJourneys(opts) ? 1 : 0}`;
   let p = pending.get(key);
   if (!p) {
     p = { ids: new Set(), opts };
@@ -250,4 +282,4 @@ function afterChangeSoon(orgId, donorIds, opts = {}) {
   for (const id of donorIds || []) if (id) p.ids.add(id);
 }
 
-module.exports = { ACTOR, DOORS, configure, afterChange, afterChangeNow, rhythmFor, afterChangeSoon, recalcDonorSummaryBatch, LOG };
+module.exports = { ACTOR, DOORS, STARTS_JOURNEYS, startsJourneys, COALESCE_MS, configure, afterChange, afterChangeNow, rhythmFor, afterChangeSoon, recalcDonorSummaryBatch, LOG };

@@ -40,6 +40,10 @@
 //       a closed part 404 without running it; the Thread is hers only; her
 //       sign-in answer carries the flag the app's first reads go by.
 //
+//   §10 A TASK HANDED TO HER (FIX-253): whoever gives it is told, in the server's own
+//       sentence, when she won't see it; the task is saved either way; she is told
+//       nothing herself. The sentence is asked of the same rule that hides the task.
+//
 // Planted defects this suite was watched go red on (ACCESS-2 report):
 //   - the gifts route's scope dropped (POST /donors/:id/gifts declared with no
 //     person parameter) → §2 red, naming it.
@@ -511,6 +515,62 @@ const SKIP = new Set([
   const atAdm = await api("POST", "/atlas", tok.admin, { text: "Tell me about Zzorvalden Zzquillon" });
   const admLines = ((atAdm.body && atAdm.body.request && atAdm.body.request.lines) || []).map(x => `${x.kind}: ${x.line}`);
   ok("§6 the control: an admin's Atlas finds them", admLines.some(l => /^answer:|^found:/.test(l)), admLines);
+
+  // ── §10 A TASK HANDED TO HER (FIX-253) ────────────────────────────────────
+  {
+    const her = U.port[0], made = [];
+    const [was] = await q("SELECT sees, can_export, can_wealth FROM users WHERE id=$1", [U.staff[0]]);
+    await q("UPDATE users SET sees='everyone' WHERE id=$1", [U.staff[0]]);   // §5 left them limited
+    const isnt = (name, first) => `Acc2 sees only people assigned to them, and ${name} isn't one of them. This task won't show for Acc2 until ${first} is assigned to them.`;
+    const house = "Acc2 sees only people assigned to them, and not everybody in this household is. This task won't show for Acc2.";
+    // [what it is about, who gets it, what the giver is told, whether it shows for whoever it is given to]
+    const CASES = [
+      ["a colleague's person", { donorId: HID }, her, isnt("Zzorvalden Zzquillon", "Zzorvalden"), false],
+      ["somebody nobody owns", { donorId: LOOSE }, her, isnt("Ottoline Zzloose", "Ottoline"), false],
+      ["her own person", { donorId: MINE.a }, her, null, true],
+      ["a household partly hers", { householdId: "h_acc2_other" }, her, house, false],
+      ["nobody at all", {}, her, null, true],
+      ["a colleague's person, given to somebody who sees everyone", { donorId: HID }, U.staff[0], null, true],
+    ];
+    for (const who of ["admin", "staff"]) for (const [what, about, owner, want, shows] of CASES) {
+      const before = await api("POST", "/tasks/owner-sees", tok[who], { ownerId: owner, ...about });
+      const t = await api("POST", "/tasks", tok[who], { title: "Zzhanded over", due: civilDay(), assignedTo: owner, ...about });
+      const id = t.body && t.body.id, ownerTok = owner === her ? tok.port : tok.staff;
+      made.push(id);
+      const after = await api("POST", "/tasks/owner-sees", tok[who], { ownerId: owner, taskIds: [id] });
+      const again = await api("PATCH", `/tasks/${id}`, tok[who], { assignedTo: owner });
+      const old = await api("PUT", `/tasks/${id}`, tok[who], { title: "Zzhanded over", due: civilDay(), assignedTo: owner });
+      const [row] = await q("SELECT assigned_to FROM tasks WHERE id=$1", [id]);
+      const seen = (await api("GET", `/tasks/${id}`, ownerTok)).status;
+      ok(`§10 ${who} gives a task about ${what}: saved, and told ${want ? "it won't show" : "nothing"}`, before.status === 200 && before.body.sentence === want && t.status === 201 && (t.body.ownerNote || null) === want
+        && after.body.sentence === want && again.status === 200 && (again.body.ownerNote || null) === want && old.status === 200 && (old.body.ownerNote || null) === want && row.assigned_to === owner && (seen === 200) === shows,
+        { before: before.body, made: t.status, note: t.body && t.body.ownerNote, after: after.body, again: again.body && again.body.ownerNote, old: old.body && old.body.ownerNote, seen });
+    }
+    // Several at once: two of five aren't hers.
+    const five = [];
+    for (const donorId of [HID, AWAY, MINE.a, MINE.b, null]) five.push((await api("POST", "/tasks", tok.admin, { title: "Zzmany", due: civilDay(), donorId })).body.id);
+    made.push(...five);
+    const line = "2 of these 5 tasks won't show for Acc2: they are about people who aren't assigned to them.";
+    const ask = await api("POST", "/tasks/owner-sees", tok.admin, { ownerId: her, taskIds: five });
+    const many = await api("POST", "/tasks/bulk", tok.admin, { action: "reassign", ids: five, assignedTo: her });
+    ok("§10 five at once, two not hers: counted before and after, and all five saved", ask.body.sentence === line && many.status === 200 && many.body.changed.length === 5 && many.body.sentence === `Reassigned 5 tasks to Acc2 ort. ${line}`, { ask: ask.body, many: many.body && many.body.sentence });
+    const [saved] = await q("SELECT sentence FROM write_effects WHERE org_id=$1 AND parent_kind='tasks_bulk' ORDER BY created_at DESC LIMIT 1", [ORG]);
+    ok("§10 the line the whole team reads says only what was done", saved && saved.sentence === "Reassigned 5 tasks to Acc2 ort.", saved);
+    const all = await api("POST", "/tasks/bulk", tok.admin, { action: "reassign", ids: five, assignedTo: U.staff[0] });
+    ok("§10 five given to somebody who sees everyone: nothing to say", all.body.sentence === "Reassigned 5 tasks to Acc2 taff.", all.body && all.body.sentence);
+    // She is told nothing: not about herself, not about a colleague's person, and not that a household hides anybody.
+    const hers = [];
+    for (const [side, body] of [["person", { donorId: HID }], ["nobody's", { donorId: LOOSE }], ["household", { householdId: "h_acc2_other" }], ["task", { taskIds: [made[0]] }], ["her own", { donorId: MINE.a }]]) {
+      const r = await api("POST", "/tasks/owner-sees", tok.port, { ownerId: U.cab[0], ...body });
+      if ((r.body && r.body.sentence) || /zzquillon|zzloose|assigned to them/i.test(r.text || JSON.stringify(r.body))) hers.push({ side, r: r.body });
+    }
+    const own = await api("POST", "/tasks", tok.port, { title: "Zzfrom her", due: civilDay(), donorId: MINE.a, assignedTo: U.cab[0] });
+    made.push(own.body && own.body.id);
+    ok("§10 somebody limited themselves is told nothing, and their task is saved", !hers.length && own.status === 201 && !("ownerNote" in own.body), { hers, own: own.status });
+    await q("DELETE FROM tasks WHERE org_id=$1 AND id = ANY($2)", [ORG, made.filter(Boolean)]);
+    await q("DELETE FROM write_effects WHERE org_id=$1 AND parent_kind='tasks_bulk'", [ORG]);
+    await q("UPDATE users SET sees=$2 WHERE id=$1", [U.staff[0], was.sees]);
+  }
 
   // ── §9 HOUSEHOLDS, TASKS AND ANSWERS (FIX-232) ────────────────────────────
   await require("./lib/theirHouseholds").run({ ok, q, api, ORG, U, tok, reads, civilDay });

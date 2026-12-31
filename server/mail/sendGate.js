@@ -30,6 +30,7 @@ const crypto = require("crypto");
 const { query, run, uuid } = require("../../db");
 const TYPES = require("./mailTypes");   // SEND-GATE-2: which emails, and who turned each on
 const CONFIRM_SCOPE = require("./confirmScope");   // SENDS-2: a second confirm in one request needs a plan
+const ONCE = require("./oneSend");   // FIX-308: one yes at a time for one email
 
 const EXEMPT_KINDS = new Set(["express_link"]);
 const REFUSAL = "auto_email_off";
@@ -79,15 +80,21 @@ function storablePayload(opts) {
 // A staff click, recorded for one recipient. Returns the id the send carries.
 // SENDS-2: one per request, unless the request commits a send plan the same
 // person was shown (server/mail/confirmScope.js); one address, never a list.
-async function recordStaffConfirm({ orgId, to, what = null, by }) {
+// FIX-308: `about` says which email it is, and there is one yes at a time for it (oneSend.js). While that email is going, or just
+// went, this throws a 409 with its sentence; let it reach the person. A yes whose email never left is given back with letGo().
+async function recordStaffConfirm({ orgId, to, what = null, by, about = null, since = null }) {
   if (Array.isArray(to) || addressesOf(to).length > 1) throw new CONFIRM_SCOPE.PlanRequired();
   const planId = CONFIRM_SCOPE.noteConfirm();
-  const id = "sc_" + uuid().replace(/-/g, "").slice(0, 16);
-  await run(`INSERT INTO send_confirms (id, org_id, recipient, what, created_by, created_by_name, plan_id) VALUES (?,?,?,?,?,?,?)`,
-    [id, orgId, String(to || "").trim().toLowerCase(), what ? String(what).slice(0, 300) : null,
-     (by && by.id) || "unknown", (by && by.name) || null, planId]);
-  return id;
+  try { return await ONCE.claim({ orgId, about, to, what, by, planId, since }); }
+  catch (e) { CONFIRM_SCOPE.takeBack(); throw e; }
 }
+
+// FIX-308: a press that isn't a confirm (the person's own switches still decide whether it goes), held to the same one at a time.
+// The id rides as `_stewardPress`, so the mail door keeps the answer with it.
+const recordPress = ({ orgId, to, what = null, by, about }) => {
+  if (!about) throw new Error("recordPress needs `about`");
+  return ONCE.claim({ orgId, about, to, what, by });
+};
 
 async function useConfirm(id, orgId, recipients) {
   if (!id || recipients.length !== 1) return false;
@@ -96,6 +103,11 @@ async function useConfirm(id, orgId, recipients) {
       WHERE id = ? AND org_id = ? AND recipient = ? AND used_at IS NULL AND created_at > NOW() - INTERVAL '1 day'
       RETURNING id`, [String(id), orgId, recipients[0]]);
   return rows.length === 1;
+}
+
+async function gaveUp(id) {
+  const [r] = await query(`SELECT 1 AS n FROM send_confirms WHERE id = ? AND about IS NOT NULL AND outcome IS NOT NULL`, [String(id)]);
+  return !!r;
 }
 
 // SEND-GATE-2: the org's switch for each email type (org_mail_types), read
@@ -250,6 +262,8 @@ async function sendToDonor(opts, deliver) {
     console.error("[send-gate] could not decide, nothing sent:", e.message);
     return { data: null, error: { name: "send_gate_unreadable", message: "send_gate_unreadable: " + e.message } };
   }
+  // FIX-308: this yes was given up and another press has the email, so nothing goes and nothing is left to send later.
+  if (opts._stewardConfirm && d.why !== "staff_confirm" && await gaveUp(opts._stewardConfirm)) return { data: null, error: { ...ONCE.GIVEN_UP } };
   // HARDEN-1: the arm that let it go, and to whom (ids, never addresses), ride
   // to the email_log row (scripts/ops/auto-mail-switches-readonly.sql reads it).
   if (d.send) {
@@ -267,4 +281,5 @@ async function sendToDonor(opts, deliver) {
   return { data: null, error: { name: REFUSAL, message: why } };
 }
 
-module.exports = { sendToDonor, recordStaffConfirm, decide, recordOrgOff, dedupeKeyOf, recipientsOf, storablePayload, EXEMPT_KINDS, REFUSAL, KIND_WORDS };
+require("../core/oneSend").provide({ recordPress, letGo: ONCE.letGo });   // FIX-308: the way in for the other products
+module.exports = { sendToDonor, recordStaffConfirm, recordPress, letGo: ONCE.letGo, decide, recordOrgOff, dedupeKeyOf, recipientsOf, storablePayload, EXEMPT_KINDS, REFUSAL, KIND_WORDS };

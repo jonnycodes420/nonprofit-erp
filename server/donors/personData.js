@@ -61,7 +61,8 @@ const DELETE_BY_DONOR = ["interaction_attachments", "interactions", "tasks", "th
   "screening_results", "public_filings",
   // SAFE-7 item 5 — what was still waiting to reach them or point at them: a video thank-you and its public link,
   // a give or change-card link not yet used, this week's five, and a journey's "skipped" line that names them.
-  "video_thanks", "recurring_proposals", "home_week_five", "journey_start_skips"];
+  "video_thanks", "recurring_proposals", "home_week_five", "journey_start_skips",
+  "email_asked_again", "email_said_no"];   // FIX-123: when and how they asked for email again, and when they said no
 
 async function exportPerson(orgId, donorId) {
   // FIX-128: a table this database doesn't have is an empty part. A column it doesn't have is a wrong question, and the copy
@@ -94,9 +95,13 @@ async function exportPerson(orgId, donorId) {
     relationships: await one(`SELECT id, donor_id_a, donor_id_b, relationship_type AS relationship, notes FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?)`, [orgId, donorId, donorId]),
     printedInTheAnnualReport: await one(`SELECT print_as, off AS not_printed, created_at, created_by_name FROM print_names WHERE org_id=? AND ?=ANY(person_ids) ORDER BY created_at`, [orgId, donorId]),   // FIX-200
     optOuts: {
-      flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email },
+      flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email, do_not_call: donor.do_not_call },
       emailSuppressions: donor.email ? await one(`SELECT email, reason, created_at FROM email_suppressions WHERE org_id=? AND lower(email)=lower(?)`, [orgId, donor.email]) : [],
+      saidNoToEmail: await one(`SELECT kind, at, said_from, tool, day::text AS day FROM email_said_no WHERE org_id=? AND donor_id=? ORDER BY at`, [orgId, donorId]),   // FIX-123
+      askedForEmailAgain: await one(`SELECT emails, how, day::text AS day, note, created_at, created_by_name FROM email_asked_again WHERE org_id=? AND donor_id=? ORDER BY created_at`, [orgId, donorId]),   // FIX-123
     },
+    ...(await require("../erasure/alsoErase").gather({ orgId, donorId, name: donor.name, emails: [donor.email, donor.email2].filter(Boolean),   // FIX-111: what other products keep
+      rows: (sql, args) => one(sql.replace(/\$(\d+)/g, "?"), [...sql.matchAll(/\$(\d+)/g)].map(m => args[m[1] - 1])) })),
   };
   return out;
 }
@@ -130,6 +135,7 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     if (left && !opts.planStays) return { planLeft: left };
     const before = await RECORDS.take(client, orgId, ids);   // ERASE-3: what is about to go, counted before it does
     const files = await FAMILY.filesOf(client, orgId, about);
+    await require("../core/ownNo").keepSplit((sql, args) => queryTx(client, sql, args), orgId, ids);   // FIX-123: the other half of a couple's record keeps their own no
     await FAMILY.keepNo(client, orgId, about);   // whoever said no to email isn't written to once nobody is left to carry the mark
 
     // The money record: kept, with every copy of the name taken out.
@@ -137,7 +143,7 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     await step(`UPDATE gifts SET notes=NULL, custom_fields='{}'::jsonb WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
     await step(`UPDATE fin_transactions SET description='Gift', vendor_donor=$3, notes=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
     await step(`UPDATE receipts SET sent_to=NULL, pdf_data=NULL,
-                  snapshot = CASE WHEN snapshot IS NULL THEN NULL ELSE jsonb_set(snapshot - 'donorAddress' - 'donorEmail' - 'customMessage', '{donorName}', to_jsonb($3::text)) END
+                  snapshot = CASE WHEN snapshot IS NULL THEN NULL ELSE jsonb_set(snapshot - 'donorAddress' - 'donorEmail' - 'customMessage' - 'printAs', '{donorName}', to_jsonb($3::text)) END
                 WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
     for (const p of known) await require("../receipts/statementErase").eraseFromStatements({ client, step, orgId, donorId: p.id, name: p.name, household: p.household_id, erasedName: ERASED_NAME });   // YEAREND-1
     await step(`UPDATE pledges SET notes=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);

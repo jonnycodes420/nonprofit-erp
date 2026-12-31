@@ -34,6 +34,7 @@ async function makeOrg(orgId, slug, name) {
   await q(`DELETE FROM gifts WHERE org_id=$1`, [orgId]);
   await q(`DELETE FROM donors WHERE org_id=$1`, [orgId]);
   await q(`DELETE FROM fin_audit_log WHERE org_id=$1`, [orgId]);
+  await q(`DELETE FROM send_confirms WHERE org_id=$1`, [orgId]);
   await q(`DELETE FROM users WHERE org_id=$1`, [orgId]);
   await q(`DELETE FROM orgs WHERE id=$1`, [orgId]);
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete) VALUES ($1,$2,$3,1)`, [orgId, name, slug]);
@@ -302,12 +303,16 @@ async function whatTheyGave(slug, tokC, day) {
   await whatTheyGave(slugC, await loginAs(`admin.c.${suffix}@example.test`), dayOffset);   // days in the organization's own calendar
   await clearC();
 
+  // ── 8. THE CARD AT THE DOOR (FIX-217) ───────────────────────────────────
+  await require("./lib/fix217Checks").door({ ok, api, q, BASE });
+
   // Tidy up after ourselves, so a re-run starts where this one did.
   for (const orgId of [ORG_A, ORG_B, ORG_C]) {
     await q(`DELETE FROM supporter_sessions WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM supporter_links WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM gifts WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM fin_audit_log WHERE org_id=$1`, [orgId]);
+    await q(`DELETE FROM send_confirms WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM users WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM donors WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM orgs WHERE id=$1`, [orgId]);

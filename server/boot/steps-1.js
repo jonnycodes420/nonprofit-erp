@@ -161,6 +161,7 @@ const mailRefusal = require("../mail/mailRefusal"); // FIX-48: a refused send is
 __share({ mailRefusal });
 // SPLIT-2 server.js piece 20
 const SEND_GATE = require("../mail/sendGate");      // SEND-GATE-1: the one gate for mail to a donor
+const ONE_SEND = require("../mail/oneSend");        // FIX-308: one yes at a time for one email a person sends
 // SPLIT-2 end
 __share({ SEND_GATE });
 // SPLIT-2 server.js piece 21
@@ -209,7 +210,7 @@ const resend = new Proxy(_rawResend, {
           const orgId = opts && opts._stewardOrgId;
           const category = mailPolicy.categoryOf(opts && opts._stewardKind);
           if (orgId || category === mailPolicy.CATEGORY.ONBOARDING) {
-            const gate = await orgMaySendEmail(orgId, category, opts && opts._stewardKind);
+            const gate = await orgMaySendEmail(orgId, category, opts && opts._stewardKind, mailPolicy.recipientsOf(opts));
             if (!gate.send) {
               const why = "org_mail_off: " + gate.reason;
               console.warn(`[mail-gate] REFUSED at the client: org ${orgId} (${gate.reason}), kind=${opts._stewardKind || "?"}`);
@@ -232,6 +233,9 @@ const resend = new Proxy(_rawResend, {
             const wire = {};
             for (const k of Object.keys(opts || {})) if (!k.startsWith("_steward")) wire[k] = opts[k];
             let out, thrown = null;
+            // FIX-308: a person's yes is marked as used in the same moment, and one that was given up sends nothing.
+            const yes = opts && (opts._stewardConfirm || opts._stewardPress);
+            if (yes && !(await ONE_SEND.leaving(yes))) return { data: null, error: { ...ONE_SEND.GIVEN_UP } };
             try {
               at.asked = true;
               out = await eTarget.send(wire);
@@ -260,9 +264,11 @@ const resend = new Proxy(_rawResend, {
         };
         // FIX-190: an error from before the mail service was asked says so, so nobody is told the email may have gone.
         return async function send(opts) {
-          const at = { asked: false };
-          try { return await door(opts, at); }
-          catch (e) { if (!at.asked && e && typeof e === "object") e.notAsked = true; throw e; }
+          const at = { asked: false }, yes = opts && (opts._stewardConfirm || opts._stewardPress);
+          // FIX-308: what became of a person's press is kept with it, here for every place that sends.
+          const settled = error => yes ? ONE_SEND.settle(yes, !error ? "sent" : at.asked && require("../core/whyNotSent").mayHaveGone(error) ? "unknown" : "refused") : null;
+          try { const out = await door(opts, at); await settled(out ? out.error : { notAsked: true }); return out; }
+          catch (e) { if (!at.asked && e && typeof e === "object") e.notAsked = true; await settled(e || {}); throw e; }
         };
       },
     });
@@ -560,6 +566,7 @@ app.use((req, res, next) => {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 81
 app.use(require("../auth/routedPath").plainAddress);   // FIX-172: above everything that reads an address
+app.use(require("../webhooks/connectionIn").hide);   // FIX-111: a connection's private address, out of the path before anything writes it down
 app.use(require("../../db").requestLimits());   // LOAD-1: limits and cancel, above every route (server/shared/requestLimits.js)
 app.use(require("../perf/capacity").middleware);   // SCALE-3: request time for the capacity gauge (timing only)
 app.use(require("../perf/loopStalls").middleware);   // SPEED-7: the routes in flight when the event loop stalls (/health.loop)
@@ -612,7 +619,7 @@ app.use("/demo-site", express.static(require("path").join(__dirname, "scripts", 
 // CORS_ORIGIN can only ADD extra origins (e.g. a staging domain), never
 // remove/override the baseline ones. Whatever Railway's CORS_ORIGIN is
 // currently set to, it can no longer take production down by itself.
-const DEFAULT_CORS_ORIGINS = ["https://stewardapp.dev", "https://www.stewardapp.dev", "https://client-five-tau-13.vercel.app"];
+const DEFAULT_CORS_ORIGINS = ["https://stewardapp.dev", "https://www.stewardapp.dev", "https://stewardgives.com", "https://www.stewardgives.com", "https://client-five-tau-13.vercel.app"];
 // SPLIT-2 end
 __share({ DEFAULT_CORS_ORIGINS });
 // SPLIT-2 server.js piece 85
@@ -703,7 +710,7 @@ __share({ backgroundTicksDisabled });
 // twice). Everything without a valid token (forms, login, Lost & Found, the
 // portal) keeps the per-IP limit, and the stricter per-route limiters below
 // still apply on top.
-const generalSkip = (req) => rateLimitDisabled() || req.path === "/health" || req.path === "/stripe/webhook" || req.path === "/billing/webhook" || req.path === "/resend/webhook";
+const generalSkip = (req) => rateLimitDisabled() || req.path === "/health" || req.path === "/stripe/webhook" || req.path === "/billing/webhook" || req.path === "/resend/webhook" || req.path.startsWith("/in/");
 // SPLIT-2 end
 __share({ generalSkip });
 // SPLIT-2 server.js piece 98

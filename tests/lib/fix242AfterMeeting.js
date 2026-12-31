@@ -220,7 +220,9 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
     },
     async H() {
       const c = await start("h242", "Harriet Vale", GAVE, "Gift $500");
-      await api("POST", `/donors/${c.donor}/gifts`, tok, { amount: 500, date: day() });
+      // The day the meeting was on, which is what the form saves: for ten minutes after midnight that is yesterday.
+      const [{ at }] = await q(`SELECT starts_at AS at FROM calendar_events WHERE id=$1`, [c.ev]);
+      await api("POST", `/donors/${c.donor}/gifts`, tok, { amount: 500, date: civilDay(new Date(at).getTime()) });
       await form(c.p).locator("button[type=submit]").click();
       await c.p.getByRole("button", { name: /^It's the same/ }).click({ timeout: 15000 });
       const line = await c.p.locator('[data-testid="dp-meeting-saved"] span').innerText({ timeout: 15000 }).catch(() => "(nothing)");

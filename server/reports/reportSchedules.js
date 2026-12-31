@@ -25,6 +25,7 @@ const R = require("./scheduleRules");
 const { renderReportPdf, pdfFilename } = require("./reportPdf");
 const { newId } = require("../shared/newId");
 const { orgMailDecision } = require("../mail/mailPolicy");
+const { leftTheTeam } = require("../auth/access");
 
 const routers = { r1: express.Router() };
 const SYSTEM = { id: "system:report-schedules", name: "Scheduled reports" };
@@ -54,7 +55,8 @@ function mount(ctx) {
   const clockOf = async orgId => orgTime.orgClock(await orgTz(orgId));
 
   // ── WHAT IS ATTACHED: one builder for the preview and the send ────────────
-  async function buildAttachment(orgId, target, { userId, frequency }) {
+  // `userId` is whose schedule it is. FIX-253: `looker` is who a preview is shown to, asked as well; a send has none.
+  async function buildAttachment(orgId, target, { userId, frequency, looker = null }) {
     const DD = await import("../../shared/displayDate.js");
     const [org] = await query("SELECT id, name, logo_data FROM orgs WHERE id=?", [orgId]);
     const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
@@ -64,15 +66,21 @@ function mount(ctx) {
       return { title: pack.title, period: pack.period.label, pdf: await reportHooks.renderBoardPackPdf(pack), filename: reportHooks.boardPackFilename(pack) };
     }
     if (target === BOARD_DECK) {
-      const deck = await reportHooks.composeBoardDeck(orgId, { isTeam: await reportHooks.boardDeckIsTeam(orgId) });
+      const deck = await reportHooks.composeBoardDeck(orgId, { isTeam: await reportHooks.boardDeckIsTeam(orgId),
+        pipeline: !looker || await require("./asksReport").mayAsks(looker, orgId) });
       return { title: "Board deck", period: `as of ${deck.asOfLabel}`, pdf: await reportHooks.renderBoardDeckPdf(deck), filename: reportHooks.boardDeckFilename(deck) };
     }
     const id = String(target).slice("report:".length);
     const rep = await savedReportFor(orgId, userId, id);
     if (!rep) return { error: "That report is not one this schedule's owner can open any more." };
-    const RB = await import("../../shared/reportBuilder.js");
-    if (RB.usesWealth(rep.def) && !(await require("../wealth/access").maySee(userId, orgId))) {
+    const RB = await import("../../shared/reportBuilder.js"), WA = require("../wealth/access");
+    if (looker && RB.usesWealth(rep.def) && !(await WA.maySee(looker, orgId))) return { closed: WA.REFUSAL };
+    if (looker && await require("./asksReport").closedTo(looker, orgId, rep.def)) return { closed: require("../auth/roleRules").MAJOR_GIFTS_ONLY };
+    if (RB.usesWealth(rep.def) && !(await WA.maySee(userId, orgId))) {
       return { error: "This report reads Wealth Scores, and the person who scheduled it can no longer see them." };
+    }
+    if (await require("./asksReport").closedTo(userId, orgId, rep.def)) {   // FIX-253
+      return { error: "This report lists everybody's asks, and the person who scheduled it no longer has the Major gifts permission." };
     }
     const out = await runSaved(orgId, rep, { all: true });
     if (out.errors) return { error: out.errors.join(" ") };
@@ -112,6 +120,8 @@ function mount(ctx) {
   }
   async function refuseRecipients(orgId, emails) {
     for (const e of emails) if (isBlockedAddress(e)) return `Steward does not send to ${e}.`;
+    const [gone] = await leftTheTeam(orgId, emails);
+    if (gone) return `${gone} was removed from your team, so reports don't go there. Take that address off the list.`;
     const donors = await donorAddresses(orgId, emails);
     if (donors.size) return `${[...donors][0]} is on file as a donor. A scheduled report goes to your staff and board, never to a donor. Mark them as staff or board on their record first.`;
     return null;
@@ -163,10 +173,12 @@ function mount(ctx) {
     const recipients = asJson(s.recipients, []).map(e => String(e).toLowerCase());
     const unsubs = new Set((await query(`SELECT email FROM report_schedule_unsubs WHERE schedule_id=? AND org_id=?`, [s.id, org.id])).map(r => r.email));
     const donors = await donorAddresses(org.id, recipients);
+    const left = await leftTheTeam(org.id, recipients);   // FIX-318: asked at the moment it sends
     const held = [], go = [];
     for (const e of recipients) {
       if (unsubs.has(e)) held.push({ email: e, reason: "unsubscribed" });
       else if (isBlockedAddress(e)) held.push({ email: e, reason: "on the mail block" });
+      else if (left.has(e)) held.push({ email: e, reason: "removed from your team" });
       else if (donors.has(e)) held.push({ email: e, reason: "on file as a donor" });
       else go.push(e);
     }
@@ -291,14 +303,16 @@ function mount(ctx) {
   app.get("/report-schedules/preview.pdf", requireAuth, wrap(async (req, res) => {
     const target = String(req.query.target || "");
     if (!validTarget(target)) return res.status(400).json({ error: "Unknown report." });
-    const a = await buildAttachment(req.user.orgId, target, { userId: req.user.userId, frequency: String(req.query.frequency || "monthly") });
+    const a = await buildAttachment(req.user.orgId, target, { userId: req.user.userId, looker: req.user.userId, frequency: String(req.query.frequency || "monthly") });
+    if (a.closed) return res.status(403).json(a.closed);
     if (a.error) return res.status(400).json({ error: a.error });
     sendPdf(res, a);
   }));
   app.get("/report-schedules/:id/preview.pdf", requireAuth, wrap(async (req, res) => {
     const s = await scheduleOf(req.user.orgId, req.params.id);
     if (!s) return res.status(404).json({ error: "Not found" });
-    const a = await buildAttachment(req.user.orgId, s.target, { userId: s.created_by, frequency: s.frequency });
+    const a = await buildAttachment(req.user.orgId, s.target, { userId: s.created_by, looker: req.user.userId, frequency: s.frequency });
+    if (a.closed) return res.status(403).json(a.closed);
     if (a.error) return res.status(400).json({ error: a.error });
     sendPdf(res, a);
   }));

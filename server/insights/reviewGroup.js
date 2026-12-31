@@ -93,7 +93,7 @@ function mount(app, { wrap, requireAuth, checkWriteAccess, actor }) {
     const r = await DECIDE.decideMany(orgId, a, inGroup.map(g => g.id), { decision: b.decision, as: b.as, valueCents, batchId, still: (g, name) => reads(g, name, b.groupKey) });
     const done = r.done.length, contacts = r.contacts, elsewhere = outside.length + r.gone.length;
     if (!done && !r.left.length) return res.status(409).json(NONE_WAIT);   // decided by somebody else while this one waited
-    if (done && b.decision !== "keep") await afterChange(orgId, r.donorIds, { door: "gift_form", recalc: false }).catch(e => console.error("[review-group] after-change:", e.message));
+    if (done && b.decision !== "keep") await afterChange(orgId, r.donorIds, { door: "gift_form", recalc: false, starts: false }).catch(e => console.error("[review-group] after-change:", e.message));
     if (req.audit) { req.audit.entity("insight_review_batch", batchId); req.audit.after({ decision: b.decision, groupKey: b.groupKey, rows: done, giftIds: r.done.map(g => g.id), contacts }); }
     const what = b.decision === "keep" ? "kept as gifts" : b.decision === "partly" ? "marked partly a gift" : "marked not a gift";
     // what happened, read again now (the preview said what would)
@@ -109,7 +109,7 @@ function mount(app, { wrap, requireAuth, checkWriteAccess, actor }) {
     const orgId = req.user.orgId, batchId = String(req.params.batchId);
     const r = await DECIDE.undoMany(orgId, actor(req), { batchId });
     if (!r) return res.status(404).json({ error: "Not found" });
-    if (r.donorIds.length) await afterChange(orgId, r.donorIds, { door: "gift_form", recalc: false }).catch(e => console.error("[review-group undo] after-change:", e.message));
+    if (r.donorIds.length) await afterChange(orgId, r.donorIds, { door: "gift_form", recalc: false, starts: false }).catch(e => console.error("[review-group undo] after-change:", e.message));
     const undone = r.undone.length, why = [...new Set(r.left.map(l => l.sentence))].map(w => ({ w, n: r.left.filter(l => l.sentence === w).length }));
     if (req.audit) { req.audit.entity("insight_review_batch", batchId); req.audit.after({ undone, giftIds: r.undone.map(x => x.gift_id), left: r.left.map(l => l.giftId) }); }
     res.json({ ok: true, undone, failed: r.left.map(l => ({ giftId: l.giftId, sentence: l.sentence })),

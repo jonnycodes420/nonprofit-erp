@@ -25,6 +25,9 @@
 const TITLE = /^(mr|mrs|ms|miss|mx|dr|rev|fr|sr|br|prof|hon|pastor|rabbi)\.?$/i;
 const JOINT = /^(.+?)\s+(?:&|and|\+)\s+(.+)$/i;
 
+// FIX-212: a record made from a file with an email and no name is named by the email until somebody names it. An address is
+// nobody's name, so it greets like no name at all ("Hello,").
+export const nameIsAddress = name => /^\s*[^\s@]+@[^\s@]+\s*$/.test(String(name || ""));
 const firstWord = s => String(s || "").trim().split(/\s+/)[0] || "";
 // FIX-56: a record kept as a person whose name can only be an organisation's
 // ("... Family Foundation", "... Inc.") is greeted as one. Narrow on purpose:
@@ -72,12 +75,14 @@ export function greetingName(person = {}) {
   // FIX-56: an organisation is greeted by its named contact, else as "friends at" it.
   if (isOrg(p)) {
     const contact = String(p.contactName || p.contact_name || "").trim();
+    if (nameIsAddress(name)) return contact && !nameIsAddress(contact) ? greetingName({ name: contact }) : "";   // FIX-212
     // POLISH-7 (W-1108-Finance-21X): a draft that says where it goes (`to`,
     // the address) greets the contact only when that address is theirs; a
     // note to grants@windermere is to the foundation, not to Ruth.
     if (contact && p.to !== undefined && !contactOwnsAddress(contact, p.to)) return `friends at ${name}`;
     return contact ? greetingName({ name: contact }) : `friends at ${name}`;
   }
+  if (nameIsAddress(name)) return "";   // FIX-212
   if (/^the\s/i.test(name)) return name.replace(/^the\s+/i, "");
   // POLISH-4: "Smith, John" is John Smith, written last name first.
   const comma = /^([^,&]+),\s*([^,]+)$/.exec(name);
@@ -136,10 +141,13 @@ export function firstNames(person = {}) {
 // never the salutation; that field is firstNames() in every renderer. Every
 // renderer runs this first, with greetingName(person) as `greeting`.
 const GREETS = /\b(dear|hi|hello|hey|greetings|good (?:morning|afternoon|evening))(,?[ \t]+)\{\{\s*(?:donor_name|full_name|name)\s*\}\}/gi;
+// FIX-212: a greeting that is known and empty ("", never undefined: that is a sample with nobody chosen) is somebody with no
+// name to use, so the full-name field after "Dear" would print their email address. The line opens "Hello" instead.
 export function greetMerge(text, greeting) {
   const s = String(text == null ? "" : text);
   const g = String(greeting || "").trim();
-  return g ? s.replace(GREETS, (m, word, sep) => `${word}${sep}${g}`) : s;
+  if (!g) return greeting === "" ? s.replace(GREETS, (m, word) => (/^good/i.test(word) ? word : "Hello")) : s;
+  return s.replace(GREETS, (m, word, sep) => `${word}${sep}${g}`);
 }
 
 // POLISH-4 · THE ONE OPENING LINE. Every draft, email and letter Steward

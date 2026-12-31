@@ -255,7 +255,7 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
   await assertSurfacesAgree(ORG, { token: tok, label: "after the review's cases", skip: ["atlas"] }).then(() => ok("and every gift is still counted once", true), e => ok("and every gift is still counted once", false, e.message));
 
   // ── FIX-151 item 2: a plan that was there before the Trash refused one. Canceling it from Recurring stops the card, tells
-  // the donor once, says where they were, and brings nobody back. RED ON MAIN: the note says "at their request", and a
+  // the donor once, says where they were, and brings nobody back. RED ON MAIN: the note said "at their request", and a
   // person set to Never is written to, because the send gate reads only people on file.
   await q("UPDATE orgs SET emails_enabled = true WHERE id = $1", [ORG]); await require("./helpers").mailTypesOn(ORG, "everyone");
   await settle(5200);   // the server remembers an organization's mail switch for 5 seconds (routes/email.js ORG_MAIL_GATE_TTL_MS)
@@ -273,6 +273,18 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
       c.status === 200 && row.trashLive === true && row.canTell === !never && p.status === "canceled" && !!p.deleted_at && c.body.donorNotified === !never && sent.length === (never ? 0 : 1) && (never || /is canceled/.test(sent[0]))
         && note === "Canceled their $15/month recurring gift while they were in the Trash", { c: c.body, canTell: row.canTell, p, sent: sent.length, note });
   }
+
+  // FIX-271: staff cancel a gift of somebody on file. Nobody recorded that the donor asked, so the line doesn't say it; the "?"
+  // on Change this month says whose stops Canceled counts; and the count, the amount and the kind saved are what they were.
+  // Red on main: "Canceled their $15/month recurring gift at their request", and a "?" that doesn't say.
+  const change271 = async () => (await api("GET", "/recurring/movement", tok)).body.waterfall || {};
+  await person("d271_on", "On File", "on271@fix93.test"); await plan("rs271_on", "d271_on", "sub_271on", "cus_271on");
+  const w0 = await change271(), c271 = await api("POST", "/recurring/subs/rs271_on/cancel", tok, {}); await settle(400);
+  const w1 = await change271(), line271 = await linesOf("d271_on"), kinds271 = (await q("SELECT kind FROM recurring_change_log WHERE subscription_id = 'rs271_on'")).map(r => r.kind).join();
+  ok("FIX-271 a gift staff cancel says it was canceled, and never that the donor asked", c271.status === 200 && line271 === "Canceled their $15/month recurring gift", line271);
+  ok("FIX-271 Canceled counts it, one more and $15 more, and Net drops by the same; the kind saved is unchanged", w1.voluntaryChurn.count === w0.voluntaryChurn.count + 1
+    && Math.round(100 * (w1.voluntaryChurn.amount - w0.voluntaryChurn.amount)) === 1500 && Math.round(100 * (w0.net - w1.net)) === 1500 && w1.involuntaryChurn.count === w0.involuntaryChurn.count && kinds271 === "canceled_voluntary", { w0, w1, kinds271 });
+  ok("FIX-271 the ? says whose stops Canceled counts", /in both New and Canceled\. Canceled is every plan stopped on purpose, by the donor, by your staff or in Stripe\. Plans of people/.test(w1.definition || ""), w1.definition);
 
   // ── FIX-161: emptying the Trash, by hand or after 30 days, never loses a plan that can still charge a card
   await require("./lib/fix161Checks").stays({ ok, api, q, tok, ORG, landed, stripeWrites: () => STRIPE_WRITES, mail,

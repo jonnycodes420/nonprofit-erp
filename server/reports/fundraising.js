@@ -46,7 +46,8 @@ let app = routers.r1;
 // see-all view). Rows already handled (a meaningful contact inside the
 // snooze window) are filtered from the LIST but stay in the headline —
 // the money is still at risk until a gift lands.
-app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
+// FIX-261: kept under the rule's own version, so an answer the old rule gave is never served after an update.
+app.get("/drift", requireAuth, OS.cached(`drift-${driftEngine.ANSWER_V}`), wrap(async (req, res) => {
   const { orgId } = req.user;
   const includeMedium = req.query.includeMedium === "1" || req.query.includeMedium === "true";
   const uncapped = req.query.all === "1" || req.query.all === "true";
@@ -944,7 +945,7 @@ app.put("/fundraising/campaigns/:id", requireAuth, checkWriteAccess, wrap(async 
   const admin = name ? await isAdminHere(req) : false;
   await withTransaction(async client => {
   // FIX-135: where the campaign's email says its name, a new one is new words, and an admin's yes covers the words.
-  if (name) await require("../core/ownRules").ask("campaigns", "renaming", queryTx, runTx, client, req.params.id, req.user.orgId, name, admin);
+  if (name) await require("../core/ownRules").ask("campaigns", "renaming", queryTx, runTx, client, req.params.id, req.user.orgId, name, admin, actor(req));
   await runTx(client,
     `UPDATE campaigns SET name=COALESCE(?,name), goal_amount=COALESCE(?,goal_amount),
        start_date=?, end_date=?, goal_category=COALESCE(?,goal_category),

@@ -16,6 +16,9 @@
 //            FIX-86 item 5: and its gifts of the ON_FILE_DAYS before that are on no deposit yet: a check typed on Monday
 //            and banked on Friday is the same check, and the slip used to write it a second time. Each says whether it
 //            can go on this deposit (`open`), or where it is already (`where`).
+//            FIX-255 item 4: and a check typed on an earlier day that a slip put on a deposit of THIS date, or the same slip
+//            entered again wrote it a second time. Never one on another day's deposit: a second check for the same amount
+//            two weeks later is a new gift.
 //
 // Reads only. The plan and the commit both call it, so the screen and the write are one plan.
 "use strict";
@@ -64,9 +67,9 @@ async function depositKnown({ query }, orgId, { rows = [], donors = [], depositD
     ? (await query(`SELECT g.id, g.donor_id, g.amount::text AS amount, g.date::text AS date, ${CAN_GO_ON("g")} AS open, g.stripe_payment_id IS NOT NULL AS stripe, ${DEPOSITED("g")} AS deposited, ${DEPOSIT_LABEL("g")} AS label
                       FROM gifts g
                      WHERE g.org_id=? AND g.refund_of IS NULL
-                       AND (LEFT(g.date::text, 10)=? OR (LEFT(g.date::text, 10) BETWEEN ? AND ? AND ${BANKED("g")} AND ${CAN_GO_ON("g")}))
+                       AND (LEFT(g.date::text, 10)=? OR (LEFT(COALESCE(g.deposited_on, ''), 10)=? AND g.deposit_ref LIKE 'deposit run %') OR (LEFT(g.date::text, 10) BETWEEN ? AND ? AND ${BANKED("g")} AND ${CAN_GO_ON("g")}))
                      ORDER BY ${CAN_GO_ON("g")} DESC, LEFT(g.date::text, 10) DESC, g.created_at ASC NULLS LAST, g.id`,
-                   [orgId, depositDate, addDays(depositDate, -ON_FILE_DAYS), depositDate])).map(g => ({ giftId: g.id, donorId: g.donor_id, cents: toCents(g.amount), date: String(g.date).slice(0, 10),
+                   [orgId, depositDate, depositDate, addDays(depositDate, -ON_FILE_DAYS), depositDate])).map(g => ({ giftId: g.id, donorId: g.donor_id, cents: toCents(g.amount), date: String(g.date).slice(0, 10),
       open: g.open === true, where: g.open === true ? null : g.stripe ? "It came through Stripe, which pays it out itself." : !g.deposited ? "It isn't money that goes on a bank deposit." : `It is already on a deposit${g.label ? ` (${g.label.replace(/^Deposit run: /, "")})` : ""}.` }))
     : [];
   return { knownAs, onFile };

@@ -7,6 +7,7 @@
 // The dialog is the Fundraising list's own (StartedNotFinished.jsx), loaded
 // only when it opens, so Home's first look carries none of it.
 import { lazy, Suspense, useState } from "react";
+import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { T } from "./shared";
 import { apiFetch } from "../api";
 import { retryImport } from "../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
@@ -21,7 +22,7 @@ export function GiftStartActions({ t, isReadOnly, onChanged, compact = false }) 
   const show = async () => {
     setOpen(true);
     // The role this browser signed in with; the send route checks it again on the server.
-    try { setIsAdmin((JSON.parse(localStorage.getItem("npe_user") || "null") || {}).role === "admin"); } catch { setIsAdmin(false); }
+    setIsAdmin(tabUser().role === "admin");
   };
   const dismiss = async () => {
     try { await apiFetch(`/gift-starts/${encodeURIComponent(t.giftStartId)}/dismiss`, { method: "POST", body: "{}" }); } catch { /* the list reloads either way */ }

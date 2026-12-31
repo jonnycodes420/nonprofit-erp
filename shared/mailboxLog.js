@@ -25,6 +25,15 @@
 //
 // Pure: no DB, no network, no clock (today is always a parameter), no JSX.
 
+// ── MAY MAIL START A "JOINS A GROUP" JOURNEY? (FIX-265) ────────────────────
+// `days`: the day of every message one sync has just logged for one person. Only when all of them are from the last two days: a new
+// mailbox reads months of old mail, and somebody with older mail in it was already so.
+export const MAIL_STARTS_DAYS = 2;
+export function startsFromMail(days, today) {
+  const at = d => Date.parse(String(d).slice(0, 10) + "T00:00:00Z") / 864e5;
+  return days.length > 0 && days.every(d => at(today) - at(d) <= MAIL_STARTS_DAYS);
+}
+
 // ── WHAT IS STORED FOR A MATCHED MESSAGE, AND NOTHING MORE ─────────────────
 // Pinned as a list for the same reason INT-3 pins its push fields: the
 // temptation is always the next one. Attachments are COUNTED, never stored:
@@ -254,8 +263,11 @@ export const NEVER_TOUCHES = ["total_giving", "last_gift_date", "drift", "lybunt
 //
 //   · `follow_up`, `try_again`, `send`, `follow_up_no_reply` are all "get in
 //     touch with this person", and an email to them is that, done.
-//   · `thank` and `thank_you_note` are too: a thank-you sent from her own
-//     mailbox is a thank-you.
+//   · `thank` and `thank_you_note` give up the step, but FIX-285: an email is
+//     not known to be the thank-you (it may be about anything, or be theirs),
+//     so while the gift waits for thanks the step is set aside, never called
+//     done, and the thank-you goes on as the gift's own task
+//     (server/thanks/contactStep.js).
 //
 // NOT here, on purpose: `check_in_ask` (the ask has a state of its own and
 // writing does not resolve it), `pledge_reminder` and `membership_renewal`

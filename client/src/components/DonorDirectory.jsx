@@ -37,6 +37,7 @@ import { AddToTop100 } from "./majorGifts/AddToTop100";   // TOP100-1
 import { useTop100On } from "../lib/top100On";   // POLISH-12
 import { filteredEmptySentence } from "../../../shared/filteredEmpty.js";   // FLOWS-13 item 4: an empty filtered list names its filters
 import { HouseholdListRow, unitCountWords } from "./donors/HouseholdListRow";   // HOUSEHOLD-1 item 2
+import { announce } from "../lib/announce"; import { useIsPhone } from "../lib/stickyRail";   // FIX-298
 import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: "these 12" are the rows on screen or the ones picked
 const MergeWithModal = lazy(() => retryImport(() => import("./profile/MergeWith")).then(m => ({ default: m.MergeWithModal })));   // main-fix: loaded when she picks two to merge
 
@@ -83,6 +84,7 @@ const stageChip=s=>s&&s.id==="lapsed"?{background:T.gold100,color:T.brassText}:{
 // string literal), so the definition BUILD-100 wrote reached exactly one tile
 // — the one this build then took off the screen.
 const GIVING_STRENGTH_LABEL = "Giving strength";
+const called = d => displayName(d.name, { isOrg: d.kind === "org" || d.kind === "organization" });
 const ROOM_HEAD = "Room to give";   // PROSPECT-1
 // ENGAGE-1 — the stored engagement score and its band.
 const ENGAGEMENT_LABEL = "Engagement";
@@ -328,7 +330,7 @@ function BulkTag({ids,disabled,onDone}){
       const changed=(r&&r.changedIds)||[];
       onDone&&onDone(r&&r.sentence);
       if(changed.length)offerUndo({message:r.sentence,undoSeconds:30,undoAction:async()=>{
-        const u=await apiFetch("/donors/bulk-tag",{method:"POST",body:JSON.stringify({ids:changed,tag:t,remove:!remove})});
+        const u=await apiFetch("/donors/bulk-tag",{method:"POST",body:JSON.stringify({ids:changed,tag:t,remove:!remove,undo:true})});
         onDone&&onDone(remove?`Put "${t}" back on ${changed.length.toLocaleString("en-US")} ${changed.length===1?"person":"people"}.`:`Took "${t}" off ${changed.length.toLocaleString("en-US")} ${changed.length===1?"person":"people"} again.`);
         return u;
       }},"tag");
@@ -449,6 +451,21 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
     const d=sortDir||(k==="lifetime"?"desc":textual?"asc":"desc");
     return d==="asc"?" ↑":" ↓";
   }
+  // FIX-298: a sort takes the table away while it is read; the heading she pressed with a key has the cursor again when it is back.
+  const sortedFrom=useRef(null);
+  useEffect(()=>{
+    if(loading||!sortedFrom.current)return;
+    const b=document.querySelector(`[data-testid="dir-col-sort-${CSS.escape(sortedFrom.current)}"]`),at=document.activeElement;sortedFrom.current=null;
+    if(b&&(!at||at===document.body))b.focus({preventScroll:true});
+  },[loading]);
+  // FIX-298: a heading's button, as it is heard: "Last gift, sorted newest first", or "Sort by last gift".
+  function sortName(k,label,room){
+    const on=room?(roomSort?" ↓":""):sortMark(k),fmt=(fieldByKey[k]||{}).format;
+    if(!on)return `Sort by ${/^[A-Z][a-z]/.test(label)?label[0].toLowerCase()+label.slice(1):label}`;
+    const [up,down]=room?["","strongest first"]:fmt==="date"?["oldest first","newest first"]:["money","number"].includes(fmt)?["lowest first","highest first"]
+      :["name","owner"].includes(fmt)||(fmt==="text"&&!k.startsWith("cf:"))?["A to Z","Z to A"]:["in order","in reverse order"];
+    return `${label}, sorted ${on===" ↑"?up:down}`;
+  }
   function startResize(k){
     return e=>{
       e.preventDefault();e.stopPropagation();
@@ -504,6 +521,10 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
   const shownRows=units?(()=>{const byId=new Map(filtered.map(d=>[d.id,d]));return units.units.flatMap(u=>u.kind==="household"
     ?[{__unit:u},...(openUnits.has(u.householdId)?u.memberIds.map(id=>byId.get(id)).filter(Boolean):[])]
     :byId.get(u.donorId)?[byId.get(u.donorId)]:[]);})():filtered;
+  const pickedN=matchingIds?matchingIds.length:selFiltered.length,pickedWas=useRef(0);
+  useEffect(()=>{if(pickedN===pickedWas.current)return;pickedWas.current=pickedN;announce(pickedN?`${pickedN.toLocaleString("en-US")} selected`:"Nobody selected");},[pickedN]);
+  const phone=useIsPhone();   // a phone's rows are not a table
+  const role=r=>phone?undefined:r;
   const allChecked=filtered.length>0&&filtered.every(d=>selIds.has(d.id));
   useAtlasScreen({list:{ids:filtered.slice(0,500).map(d=>d.id),selectedIds:[...selIds].slice(0,500),total:filtered.length}},[filtered,selIds]);
   const someChecked=!allChecked&&filtered.some(d=>selIds.has(d.id));
@@ -774,14 +795,14 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
         </div>
         :filtered.length===0
         ?emptyList
-        :<div ref={tableRef} data-testid="dir-table" aria-busy={updating||undefined} style={{background:T.white,borderRadius:14,overflowX:"auto",overflowY:"hidden",border:"1px solid "+T.bg3,opacity:updating?0.5:1,transition:"opacity 0.12s"}}>
+        :<div ref={tableRef} data-testid="dir-table" role={role("table")} aria-label={role("Donors")} aria-busy={updating||undefined} style={{background:T.white,borderRadius:14,overflowX:"auto",overflowY:"hidden",border:"1px solid "+T.bg3,opacity:updating?0.5:1,transition:"opacity 0.12s"}}>
           {/* Header — light treatment (not a solid green fill) so Directory
               reads as its own surface instead of blurring into the Kanban
               stage headers and Home hero banner, which are both solid dark
               green. Green identity stays via text color + underline accent. */}
-          <div className="dir-header-row" style={{display:"grid",gridTemplateColumns:colGrid,minWidth:gridMin,gap:0,padding:"10px 0",background:T.ground,borderBottom:"2px solid "+T.bg3,alignItems:"stretch"}}>
-            <div style={{display:"flex",alignItems:"center",justifyContent:"center",...pinned(0)}}>
-              <input type="checkbox" checked={allChecked} ref={el=>{if(el)el.indeterminate=someChecked;}} onChange={toggleAll}
+          <div className="dir-header-row" role={role("row")} style={{display:"grid",gridTemplateColumns:colGrid,minWidth:gridMin,gap:0,padding:"10px 0",background:T.ground,borderBottom:"2px solid "+T.bg3,alignItems:"stretch"}}>
+            <div role={role("columnheader")} style={{display:"flex",alignItems:"center",justifyContent:"center",...pinned(0)}}>
+              <input type="checkbox" aria-label="Select everybody on this page" checked={allChecked} ref={el=>{if(el)el.indeterminate=someChecked;}} onChange={toggleAll}
                 style={{width:15,height:15,cursor:"pointer",accentColor:T.greenLine}}/>
             </div>
             {visCols.map(k=>{
@@ -790,14 +811,15 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
               const label=k===NAME_KEY?"Donor":k==="generosity"?GIVING_STRENGTH_LABEL:k==="engagement"?ENGAGEMENT_LABEL:room?ROOM_HEAD:f.label;
               const align=alignFor(f,k);
               const sortable=room||(f.sortable&&!!setSort);
+              const sortNow=()=>{if(room){setSortBy&&setSortBy(roomSort?"":"room_to_give");return;}if(sortable)headerSort(k);};
               return(
-                <div key={k} data-col={k} data-testid={`dir-col-head-${k}`} role="columnheader"
+                <div key={k} data-col={k} data-testid={`dir-col-head-${k}`} role={role("columnheader")}
                   draggable={k!==NAME_KEY} aria-sort={sortMark(k)?(sortMark(k)===" ↑"?"ascending":"descending"):undefined}
                   onDragStart={e=>{setDragCol(k);e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain",k);}catch{/* old browsers */}}}
                   onDragOver={e=>{if(dragCol&&k!==NAME_KEY)e.preventDefault();}}
                   onDrop={e=>{e.preventDefault();dropCol(k);}}
                   onDragEnd={()=>setDragCol(null)}
-                  onClick={()=>{if(room){setSortBy&&setSortBy(roomSort?"":"room_to_give");return;}if(sortable)headerSort(k);}}
+                  onClick={sortNow}
                   title={room?(roomSort?"Back to the list's own order":"Strong first, then Some, then Not yet known"):sortable?"Sort by this column. Drag to move it.":f.sortNote?`${f.sortNote} Drag to move this column.`:"Drag to move this column."}
                   className={k==="stage"?"dir-col-stage":k==="owner"?"dir-col-owner":""}
                   style={{...HEAD,...cellBox(k),position:k===NAME_KEY?"sticky":"relative",flexDirection:"row",alignItems:"center",
@@ -806,21 +828,23 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
                     background:dragCol===k?T.bg2:k===NAME_KEY?T.ground:"transparent"}}>
                   {/* TABLE-1: a heading is one line; cut short with its full name on hover, never wrapped. */}
                   <span title={!sortable&&f.sortNote?`${label}. ${f.sortNote}`:label} style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis"}}>{label}{room?(roomSort?" ↓":""):sortMark(k)}</span>
+                  {/* FIX-298: the heading's own button, for Tab, Enter and Space. A mouse goes through it (.dir-sort) to the heading, to click or drag. */}
+                  {sortable&&<button type="button" aria-label={sortName(k,label,room)} data-testid={`dir-col-sort-${k}`} className="dir-sort" onClick={e=>{e.stopPropagation();sortedFrom.current=k;sortNow();}}/>}
                   {k==="generosity"&&<ColDef text={GIVING_STRENGTH_DEF} testid="dir-def-giving-strength"/>}
                   {k==="engagement"&&<ColDef text={ENGAGEMENT_EXPLANATION.engagement} testid="dir-def-engagement"/>}
                   {k==="stage"&&<ColDef text={STAGE_DEF} testid="dir-def-stage"/>}
                   {/* The divider is the column's right edge, top to bottom of the heading. */}
-                  <span role="separator" aria-orientation="vertical" aria-label={`Resize ${label}`} data-testid={`dir-col-resize-${k}`}
+                  <span role="separator" aria-hidden="true" data-testid={`dir-col-resize-${k}`}
                     onMouseDown={startResize(k)} onClick={e=>e.stopPropagation()} draggable={false}
                     style={{position:"absolute",right:0,top:-10,bottom:-10,width:7,cursor:"col-resize",borderRight:"1px solid "+T.bg3}}/>
                 </div>
               );
             })}
-            <div/>
+            <div aria-hidden="true"/>
           </div>
           {/* Rows */}
           {shownRows.map((d,idx)=>{
-            if(d.__unit)return <HouseholdListRow key={"hh:"+d.__unit.householdId} unit={d.__unit} colGrid={colGrid} gridMin={gridMin}
+            if(d.__unit)return <HouseholdListRow key={"hh:"+d.__unit.householdId} unit={d.__unit} colGrid={colGrid} gridMin={gridMin} cols={phone?0:visCols.length}
               open={openUnits.has(d.__unit.householdId)} onOpenPerson={p=>onSelectDonor(p)}
               onToggle={()=>setOpenUnits(x=>{const y=new Set(x);if(y.has(d.__unit.householdId))y.delete(d.__unit.householdId);else y.add(d.__unit.householdId);return y;})}/>;
             const stage=STAGES.find(s=>s.id===(d.stage||"cultivate"))||STAGES[2];
@@ -829,12 +853,12 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
             const checked=selIds.has(d.id);
             const rowBg=checked?T.wash:idx%2===0?T.white:T.ground;
             return[
-              <div key={d.id} {...interactive(()=>onSelectDonor(d),{row:true,href:donorHref(d.id),role:"link"})} className="dir-donor-row click-row-focus"
+              <div key={d.id} {...interactive(()=>onSelectDonor(d),{row:true,href:donorHref(d.id),role:role("row")||"link"})} className="dir-donor-row click-row-focus"
                 style={{display:"grid",gridTemplateColumns:colGrid,minWidth:gridMin,gap:0,padding:compact?"4px 0":"11px 0",background:rowBg,borderBottom:isLast?"none":"1px solid "+T.bg3,cursor:"pointer",alignItems:"stretch",transition:"background 0.1s, padding 0.12s"}}
                 onMouseEnter={e=>e.currentTarget.style.background=checked?T.wash:T.bg}
                 onMouseLeave={e=>e.currentTarget.style.background=rowBg}>
-                <div onClick={e=>toggleOne(d.id,e)} style={{display:"flex",alignItems:"center",justifyContent:"center",padding:"4px",...pinned(0)}}>
-                  <input type="checkbox" checked={checked} onChange={e=>{e.stopPropagation();toggleOne(d.id,e);}}
+                <div role={role("cell")} onClick={e=>toggleOne(d.id,e)} style={{display:"flex",alignItems:"center",justifyContent:"center",padding:"4px",...pinned(0)}}>
+                  <input type="checkbox" aria-label={`Select ${called(d)}`} checked={checked} onChange={e=>{e.stopPropagation();toggleOne(d.id,e);}}
                     style={{width:15,height:15,cursor:"pointer",accentColor:T.greenLine}} onClick={e=>e.stopPropagation()}/>
                 </div>
                 {(()=>{
@@ -852,7 +876,7 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
                     style={{transition:"width 0.12s,height 0.12s",flexShrink:0}}/>
                   <div style={{minWidth:0}}>
                     <div style={{fontSize:compact?12:13,fontWeight:700,color:T.ink,overflow:"hidden",display:"flex",alignItems:"center",gap:6,minWidth:0}}>
-                      <DonorLink id={d.id} onOpen={()=>onSelectDonor(d)} title={displayName(d.name,{isOrg:d.kind==="org"||d.kind==="organization"})} style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0}}>{displayName(d.name,{isOrg:d.kind==="org"||d.kind==="organization"})}</DonorLink>
+                      <DonorLink id={d.id} onOpen={()=>onSelectDonor(d)} title={called(d)} style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0}}>{called(d)}</DonorLink>
                       <DriftBadge drift={d.drift}/>
                     </div>
                     {/* Two lines on every row: the email, or a quiet dash when there is none. */}
@@ -919,15 +943,17 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
                 </span>),
                   };
                   special.room=special.room_to_give;
+                  const draws=new Map(Object.entries(special));   // a Map has only its own names: a column called "constructor" finds nothing
                   return visCols.map(k=>{
-                    if(special[k])return <div key={k} data-col={k} className={k==="stage"?"dir-col-stage":k==="owner"?"dir-col-owner":undefined} style={cellBox(k)}>{special[k]()}</div>;
+                    const draw=draws.get(k);
+                    if(typeof draw==="function")return <div key={k} role={role("cell")} data-col={k} className={k==="stage"?"dir-col-stage":k==="owner"?"dir-col-owner":undefined} style={cellBox(k)}>{draw()}</div>;
                     const f=fieldByKey[k];
                     const txt0=formatCell(f,d.cells?d.cells[k]:undefined);
                     const txt=typeof txt0==="string"?txt0.replace(/\s*\n+\s*/g," · "):txt0;   // ASKS-1: a two-line address on one row
-                    return <div key={k} data-col={k} data-testid={`dir-cell-${k}`} title={txt} style={{...cellBox(k),fontSize:12.5,color:txt?T.ink:T.ink3}}><span style={oneLine}>{txt}</span></div>;
+                    return <div key={k} role={role("cell")} data-col={k} data-testid={`dir-cell-${k}`} title={txt} style={{...cellBox(k),fontSize:12.5,color:txt?T.ink:T.ink3}}><span style={oneLine}>{txt}</span></div>;
                   });
                 })()}
-                <div/>
+                <div aria-hidden="true"/>
               </div>,
               /* BUILD-41: the phone row (shown <768px; the grid row above is
                  hidden there). Full name at 17px that WRAPS — a donor list
@@ -937,7 +963,7 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
               <div key={d.id+"-m"} className="dir-row-mobile"
                 onClick={e=>selectMode?toggleOne(d.id,e):rowClick(donorHref(d.id),()=>onSelectDonor(d))(e)}
                 style={{display:"none",alignItems:"center",gap:12,padding:"13px 14px",background:checked?T.wash:idx%2===0?T.white:T.ground,borderBottom:isLast?"none":"1px solid "+T.bg3,cursor:"pointer",minHeight:64}}>
-                {selectMode&&<input type="checkbox" checked={checked} onChange={e=>{e.stopPropagation();toggleOne(d.id,e);}} onClick={e=>e.stopPropagation()}
+                {selectMode&&<input type="checkbox" aria-label={`Select ${called(d)}`} checked={checked} onChange={e=>{e.stopPropagation();toggleOne(d.id,e);}} onClick={e=>e.stopPropagation()}
                   style={{width:20,height:20,cursor:"pointer",accentColor:T.greenLine,flexShrink:0}}/>}
                 <PersonMark id={d.id} name={d.name} kind={d.kind} size={34}
                   tint={T.bg2} tintFg={T.ink}/>

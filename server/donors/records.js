@@ -456,6 +456,7 @@ async function purgePeople(orgId, asked, who = { id: "system:trash/auto-empty", 
     if (!ids.length) return { purged: 0, ids, stay, children, unlinked };
     await require("../connections/everMoved").markBeforePurge(runTx, client, orgId, ids);   // FIX-89 item 2
     await require("../connections/takenOut").keepKeys((sql, args) => runTx(client, sql, args), orgId, ids, { gifts: true, who });   // FIX-113: or a connection that reads back brings them in again
+    await require("../core/ownNo").keepSplit((sql, args) => queryTx(client, sql, args), orgId, ids);   // FIX-123
     // 1. Rows that stay, unlinked.
     for (const [t, c] of MERGE_REFS) {
       if (!PURGE_KEEP_ROW.has(`${t}.${c}`)) continue;
@@ -560,6 +561,7 @@ app.post("/donors/merge", requireAuth, checkWriteAccess, wrap(async (req, res) =
   }
   try { await markDonorsForGeocoding(orgId, { donorIds: [primaryId] }); }
   catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
+  await require("../groups/groups").settle(orgId, [primaryId]).catch(e => console.error("[merge] groups:", e.message));   // FIX-265: already so, no journey starts
   require("../dataHealth/mergeGifts").auditMerge(req.audit, out);
   const reassigned = Object.fromEntries(out.moved.map(m => [m.table, m.rows]));
   res.json({ merged: true, primaryId, secondaryId, reassigned, mergeId: out.mergeId });
@@ -588,15 +590,17 @@ const RESTORE_WITH = {
         [JSON.stringify(x.recipients)]);
     }
   },
-  saved_dashboards: async (client, x, recordId, orgId) => {
+  // FIX-243: back on its schedule only when nobody has saved another pack there since the delete (turning it off isn't a pick).
+  saved_dashboards: async (client, x, recordId, orgId, trashId) => {
     if (x && Array.isArray(x.schedule_ids) && x.schedule_ids.length) {
-      await runTx(client, "UPDATE board_pack_schedules SET dashboard_id = ? WHERE id = ANY(?) AND org_id = ? AND dashboard_id IS NULL",
-        [recordId, x.schedule_ids, orgId]);
+      await runTx(client, "UPDATE board_pack_schedules SET dashboard_id = ? WHERE id = ANY(?) AND org_id = ? AND dashboard_id IS NULL AND COALESCE(updated_at, created_at) <= (SELECT created_at FROM deleted_records WHERE id = ?)",
+        [recordId, x.schedule_ids, orgId, trashId]);
     }
   },
   // A member who joined another household since is left where they are.
   households: async (client, x, recordId, orgId) => {
     if (x && Array.isArray(x.member_ids) && x.member_ids.length) {
+      await require("./donorSummary").lockPeople(client, orgId, x.member_ids);
       await runTx(client, "UPDATE donors SET household_id = ? WHERE id = ANY(?) AND org_id = ? AND household_id IS NULL",
         [recordId, x.member_ids, orgId]);
     }
@@ -658,7 +662,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
       const tbl = sql.id(t.table_name, RESTORABLE);   // REDTEAM-2: a name from the RESTORABLE list, or it throws
       await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(t.row_data)}::jsonb)`);
       const data = typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data;
-      if (RESTORE_WITH[t.table_name]) await RESTORE_WITH[t.table_name](client, data && data.__with, t.record_id, req.user.orgId);
+      if (RESTORE_WITH[t.table_name]) await RESTORE_WITH[t.table_name](client, data && data.__with, t.record_id, req.user.orgId, t.id);
       said = await require("../core/ownRules").ask(t.table_name, "back", runTx, client, t.record_id, req.user.orgId);
       // FIX-45: any picture the row names comes back out of the retention window with it.
       const assetIds = [...new Set(JSON.stringify(data || {}).match(/pa_[a-f0-9]{24}/g) || [])];
@@ -678,7 +682,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
     await require("../tasks/meetingCancel").restored(row, who).catch(e => console.error("[restore] meeting:", e.message));
   }
   // FRESH-5: what Undo put back on a person goes through the one after-change step, as its delete did (trash.js).
-  if (row && row.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [row.donor_id], { door: t.table_name === "pledges" ? "pledge" : "logged_touch", recalc: false })
+  if (row && row.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [row.donor_id], { door: t.table_name === "pledges" ? "pledge" : "logged_touch", recalc: false, starts: false })
     .catch(e => console.error(`[restore] after-change (${t.table_name}):`, e.message));
   // The audit row is about the record that came back, not the trash row.
   if (req.audit) {

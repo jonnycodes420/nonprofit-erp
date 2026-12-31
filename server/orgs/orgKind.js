@@ -26,7 +26,7 @@ const countsAsCustomer = kind => COUNTED_KINDS.has(kind);
 // Jonathan's addresses. A "+tag" alias of one is the same person. More can be
 // added without a deploy through STEWARD_INTERNAL_EMAILS (comma separated).
 const INTERNAL_EMAILS = ["xjca2006@gmail.com"];
-const INTERNAL_DOMAINS = ["stewardapp.dev"];
+const INTERNAL_DOMAINS = ["stewardapp.dev", "stewardgives.com"];
 function internalEmails(env = process.env) {
   const extra = String(env.STEWARD_INTERNAL_EMAILS || "").split(",").map(s => s.trim()).filter(Boolean);
   return [...INTERNAL_EMAILS, ...(env.FOUNDER_EMAIL ? [env.FOUNDER_EMAIL] : []), ...extra]

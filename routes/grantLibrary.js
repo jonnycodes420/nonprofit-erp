@@ -31,6 +31,7 @@
 "use strict";
 const express = require("express");
 const money = require("../server/money/cents");
+const { withAmbientTransaction } = require("../server/db/query");
 const { aiGate, anthropicFor, recordAiFallback } = require("../server/ai/aiClient");
 
 const routers = { r0: express.Router() };
@@ -124,6 +125,19 @@ async function who(req) {
   const a = actor(req);
   const [u] = await query(`SELECT name FROM users WHERE id = ?`, [a.id]);
   return { id: a.id, name: (u && u.name) || a.name };
+}
+// FIX-217: the one way a deadline is marked done or put back, the grant page's own.
+const { markMilestoneDone, putMilestoneBack, raiseIfDue } = require("../server/shared/grantMilestones").mount(ctx);
+// FIX-217 · A REPORT AND THE DEADLINE THAT ASKED FOR IT ARE ONE THING OWED. A dated report belongs to the grant's open report
+// deadline of that day, unless it names another. There is never a choice of two: grant_ms_one_per_date allows one a day.
+async function deadlineOn(orgId, grantId, day) {
+  if (!day) return null;
+  const [m] = await query(`SELECT id FROM grant_milestones WHERE org_id = ? AND grant_id = ? AND kind = 'report_due' AND LEFT(due_date, 10) = ? AND state NOT IN ('done','skipped')`, [orgId, grantId, day]);
+  return m ? m.id : null;
+}
+async function deadlineRow(orgId, id) {
+  const [m] = id ? await query(`SELECT * FROM grant_milestones WHERE id = ? AND org_id = ? FOR UPDATE`, [id, orgId]) : [];
+  return m || null;
 }
 async function today(orgId) { return orgToday(await orgTz(orgId)); }
 async function grantRow(orgId, id) {
@@ -345,7 +359,7 @@ app.post("/grants/:id/reports", requireAuth, checkWriteAccess, wrap(async (req, 
     const [m] = await query(`SELECT id FROM grant_milestones WHERE id = ? AND org_id = ? AND grant_id = ?`, [String(b.milestoneId), orgId, g.id]);
     if (!m) return res.status(404).json({ error: "That deadline is not on this grant." });
     milestoneId = m.id;
-  }
+  } else milestoneId = await deadlineOn(orgId, g.id, dueDate);
   // Next year's report starts from last year's: the newest submitted report
   // to the same funder, on any of its grants (or this grant, with no funder).
   const [last] = await query(
@@ -478,8 +492,14 @@ app.put("/grant-reports/:id", requireAuth, checkWriteAccess, wrap(async (req, re
     }
     sections = next;
   }
-  await run(`UPDATE grant_reports SET title = ?, due_date = ?, asked_for = ?, sections = ?::jsonb, updated_at = NOW() WHERE id = ? AND org_id = ?`,
-    [title, dueDate, askedFor, JSON.stringify(sections), r.id, orgId]);
+  // FIX-217: a new due date takes the report to that day's deadline, and off the one it had by its old date.
+  let milestoneId = r.milestone_id || null;
+  if (dueDate !== (r.due_date || null)) {
+    const had = milestoneId && await deadlineRow(orgId, milestoneId);
+    milestoneId = await deadlineOn(orgId, r.grant_id, dueDate) || (had && had.due_date !== r.due_date ? had.id : null);
+  }
+  await run(`UPDATE grant_reports SET title = ?, due_date = ?, milestone_id = ?, asked_for = ?, sections = ?::jsonb, updated_at = NOW() WHERE id = ? AND org_id = ?`,
+    [title, dueDate, milestoneId, askedFor, JSON.stringify(sections), r.id, orgId]);
   res.json({ report: reportShape(await reportRow(orgId, r.id)), previous });
 }));
 
@@ -512,13 +532,18 @@ app.post("/grant-reports/:id/submit", requireAuth, checkWriteAccess, wrap(async 
   const [{ n }] = await query(`SELECT COUNT(*)::int AS n FROM grant_reports WHERE org_id = ? AND grant_id = ? AND status = 'submitted'`, [orgId, r.grant_id]);
   const sendId = newId("gsend");
   const toName = clip(b.toName, 200) || null;
-  await ctx.withTransaction(async c => {
-    await c.query(`UPDATE grant_reports SET status = 'submitted', version = $1, submitted_on = $2, submitted_to_name = $3, submitted_to_email = $4,
-                     submitted_by = $5, submitted_by_name = $6, updated_at = NOW() WHERE id = $7 AND org_id = $8`,
-      [n + 1, submittedOn, toName, toEmail || null, w.id, w.name, r.id, orgId]);
-    await c.query(`INSERT INTO grant_sends (id, org_id, grant_id, funder_donor_id, what, report_id, sent_on, sent_to_name, sent_to_email, direction, source, created_by, created_by_name)
-                   VALUES ($1,$2,$3,$4,'report',$5,$6,$7,$8,'out','manual',$9,$10)`,
+  await withAmbientTransaction(async () => {
+    // FIX-217: the report that went is what the deadline asked for, so it isn't owed any more. One started before its
+    // deadline was on the grant finds it now. One taken off the grant stays off.
+    const ms = await deadlineRow(orgId, r.milestone_id || await deadlineOn(orgId, r.grant_id, r.due_date));
+    await run(`UPDATE grant_reports SET status = 'submitted', version = ?, submitted_on = ?, submitted_to_name = ?, submitted_to_email = ?,
+                 submitted_by = ?, submitted_by_name = ?, milestone_id = ?, updated_at = NOW() WHERE id = ? AND org_id = ?`,
+      [n + 1, submittedOn, toName, toEmail || null, w.id, w.name, ms ? ms.id : r.milestone_id, r.id, orgId]);
+    await run(`INSERT INTO grant_sends (id, org_id, grant_id, funder_donor_id, what, report_id, sent_on, sent_to_name, sent_to_email, direction, source, created_by, created_by_name)
+               VALUES (?,?,?,?,'report',?,?,?,?,'out','manual',?,?)`,
       [sendId, orgId, r.grant_id, r.funder_donor_id || null, r.id, submittedOn, toName, toEmail || null, w.id, w.name]);
+    if (ms && !["done", "skipped"].includes(ms.state)) await markMilestoneDone(orgId, ms.id, w);
+    if (ms) await ctx.finishReportStep({ run }, orgId, ms.thread_id);   // its step on Home; Reopen raises it again (raiseIfDue)
   });
   if (req.audit) { req.audit.entity("grant", r.grant_id, r.program || r.funder_name || r.funder); req.audit.summary(`Submitted the report "${r.title}" to ${toName || r.funder_name || "the funder"} on ${submittedOn}`); }
   res.json({ report: reportShape(await reportRow(orgId, r.id)), sendId });
@@ -529,11 +554,17 @@ app.post("/grant-reports/:id/reopen", requireAuth, checkWriteAccess, wrap(async 
   const r = await reportRow(orgId, req.params.id);
   if (!r) return res.status(404).json({ error: "Report not found" });
   if (r.status !== "submitted") return res.status(409).json({ code: "not_submitted", error: "This report is still a draft." });
-  await ctx.withTransaction(async c => {
-    await c.query(`UPDATE grant_reports SET status = 'draft', version = 1, submitted_on = NULL, submitted_to_name = NULL, submitted_to_email = NULL,
-                     submitted_by = NULL, submitted_by_name = NULL, updated_at = NOW() WHERE id = $1 AND org_id = $2`, [r.id, orgId]);
-    await c.query(`DELETE FROM grant_sends WHERE org_id = $1 AND report_id = $2 AND what = 'report' AND source = 'manual'`, [orgId, r.id]);
+  const again = await withAmbientTransaction(async () => {
+    await run(`UPDATE grant_reports SET status = 'draft', version = 1, submitted_on = NULL, submitted_to_name = NULL, submitted_to_email = NULL,
+                 submitted_by = NULL, submitted_by_name = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?`, [r.id, orgId]);
+    await run(`DELETE FROM grant_sends WHERE org_id = ? AND report_id = ? AND what = 'report' AND source = 'manual'`, [orgId, r.id]);
+    // FIX-217: owed again, unless another report for the same deadline went.
+    const ms = await deadlineRow(orgId, r.milestone_id);
+    if (!ms || ms.state !== "done") return null;
+    const [went] = await query(`SELECT id FROM grant_reports WHERE org_id = ? AND milestone_id = ? AND status = 'submitted' LIMIT 1`, [orgId, ms.id]);
+    return went || await putMilestoneBack(orgId, ms) ? null : ms;
   });
+  if (again) await raiseIfDue(orgId, again);
   if (req.audit) { req.audit.entity("grant", r.grant_id, r.program || r.funder_name || r.funder); req.audit.summary(`Reopened the report "${r.title}" as a draft`); }
   res.json({ report: reportShape(await reportRow(orgId, r.id)) });
 }));

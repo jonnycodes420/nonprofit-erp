@@ -24,6 +24,8 @@
 //      none; no name is typed into the copy.
 //   §10 DATA-1: Data health is a queue of suggestions, one row each, with
 //      Accept (a merge with Undo), Edit, Dismiss (it sticks) and Accept all.
+//   §11 FIX-291: each fix stays in Recent changes with its Undo, and the
+//      pledge dates' Undo leaves one changed since (tests/lib/fix291Checks.js).
 //   §9 SAFE-EDIT-1 item 4: a restore from Settings, Trash re-checks (it failed
 //      the trigger constraint in the background, every time), and a guard: every
 //      word a caller passes to recheckSoon or runDataHealth is one the
@@ -492,6 +494,13 @@ async function main() {
     const nrows = (await sug("?kind=name_case")).rows || [];
     const wrongName = Object.entries(names).map(([n, want], i) => [n, want, ((nrows.find(r => r.donorId === D("nm" + i)) || {}).proposal || {}).name]).filter(([, a, b]) => a !== b);
     ok("§10 FIX-271: initials, degrees, brackets and curly apostrophes keep their capitals, and the names that were right stay right", !wrongName.length, wrongName);
+  }
+
+  // FIX-291: the fixes in Recent changes (an organization of its own, two people on its staff, and another organization)
+  {
+    const ORG_3 = "org_fix291_recent", tok3 = await freshOrg(ORG_3, "FIX-291 fixes in Recent changes (test)"), mailB = `b_${ORG_3}@test.local`;
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Ben Test','admin')`, ["u_b_" + ORG_3, ORG_3, mailB, bcrypt.hashSync(PASSWORD, 4)]);
+    await require("./lib/fix291Checks").run({ ORG: ORG_3, tok: tok3, tokB: await login(mailB, PASSWORD), tokX: tok });
   }
 
   await closeDb();

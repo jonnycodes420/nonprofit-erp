@@ -14,6 +14,7 @@ import { offerUndo } from "../EditHistory";
 import { errorMessage } from "../../lib/domainError";
 import { TASK_KINDS, recurPhrase } from "../../../../shared/taskShape.js";
 import DateInput from "../inputs/LazyDateInput";
+import { OwnerSees } from "../inputs/OwnerSees";   // FIX-253
 
 // Shared styles, above every line that reads them (the TDZ rule).
 const inp = { background: T.bg, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "9px 11px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "var(--font-sans)", width: "100%", boxSizing: "border-box" };
@@ -104,6 +105,7 @@ export function TaskSheet({ t, team = [], onClose, onChanged, onError, onFinish,
             </select>
           </label>}
         </div>
+        <OwnerSees ownerId={f.assignedTo} about={{ taskIds: [t.id] }} off={!!isReadOnly || done} />
         {(f.assignedTo || "") !== (t.assigned_to || "") && (
           <label style={lbl}>A note for them<input value={f.reassignNote} onChange={e => setF({ ...f, reassignNote: e.target.value })} placeholder="She asked for you by name." style={inp} /></label>
         )}

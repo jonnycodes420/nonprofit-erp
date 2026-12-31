@@ -147,6 +147,7 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
   if (!first) cards = [...cards.filter(c => c.kind !== "review" && c.kind !== "family"), ...cards.filter(c => c.kind === "review"), ...cards.filter(c => c.kind === "family")];
   if (got.stale) cards = await AH.heldCards(query, req.user.orgId, cards, asOf);   // HONEST-15 item 1
   cards = cards.slice(0, first ? 7 : 20);
+  if (!deckOnly) cards = await AH.markedCards(query, req.user.orgId, cards, asOf);   // FIX-290
   // HOME-3: the first look says what each recent event raised, the way she
   // says it (received + pledged), from the one function Reports and the event page read.
   const events = first ? await require("../server/numbers/screenTotals").eventsRaised(req.user.orgId, { withMoney: true, limit: 3 }) : undefined;
@@ -287,7 +288,7 @@ app.post("/insights/outcome", requireAuth, checkWriteAccess, wrap(async (req, re
 // an open thank-you) is changed from the gift itself.
 async function moved(orgId, donorId) {   // the totals are saved with the decision (FIX-209)
   // a staff click on a page: the gift-form door (afterChange.js DOORS)
-  await require("../server/effects/afterChange").afterChange(orgId, [donorId], { door: "gift_form", recalc: false });
+  await require("../server/effects/afterChange").afterChange(orgId, [donorId], { door: "gift_form", recalc: false, starts: false });
 }
 // ASKS-2: the decisions themselves live in server/insights/reviewDecide.js
 // (moved whole), so a group of rows (server/insights/reviewGroup.js) does to

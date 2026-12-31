@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, Component, createContext, useContext } from "react";
+import { tabOrg } from "../lib/tabSelf";   // FIX-286
 import { daysToDue } from "../lib/taskDue";
 import { createPortal } from "react-dom";
 import { T, alpha } from "../theme/tokens";
@@ -8,6 +9,7 @@ import { displayDate, civilYear } from "../../../shared/displayDate";
 import { driftBadgeLabel } from "../../../shared/driftWords";
 import { phoneDisplay, phoneHref } from "../../../shared/phone.js";
 import { pickerFieldFocused, escapeIsLocal } from "../lib/pickerFocus";   // POLISH-15 item 3
+import { StayIn, tabComesIn, useStayIn } from "../lib/stayIn";   // FIX-298
 import { useModalGuard } from "../lib/useModalGuard";   // SAFE-5 item 4: unsaved typing asks before any way out
 
 // The design tokens live in theme/tokens.js (APPEAR-1): one light value, one dark value, one name per ROLE.
@@ -301,6 +303,11 @@ export function GlobalStyles() {
     button:not(:disabled):active{transform:scale(0.97);}
     .app-header{padding-top:env(safe-area-inset-top,0px);user-select:none;}
     .app-sidebar{user-select:none;}
+    /* FIX-298: the first stop on a page, out of sight until it has the cursor. Over the top bar (250). */
+    .skip-link{position:fixed;top:calc(8px + var(--steward-strip-h, 0px));left:12px;z-index:260;transform:translateY(-200px);background:${T.inkFill};color:${T.inkInverse};border:1px solid ${T.gold500};border-radius:8px;padding:9px 16px;font-size:14px;font-weight:700;text-decoration:none;}
+    .skip-link:focus{transform:none;}
+    #page-main:focus{outline:none;}
+    .dir-sort{position:absolute;inset:0;background:none;border:none;padding:0;pointer-events:none;outline-offset:-2px;}
     /* FIX-6 item 6 - A TAKEOVER IS PAGE CONTENT, NOT AN OVERLAY OVER THE NAV.
        .fullscreen-takeover is position:fixed with z-index 200 and the sidebar
        is z-index 120, so left:0 put the donor profile and the grant profile on
@@ -897,7 +904,7 @@ export function Modal({
       "[autofocus],input:not([type=hidden]):not([disabled]),select,textarea,button:not([disabled]),[href],[tabindex]:not([tabindex='-1'])");
     (first || dialogRef.current)?.focus?.({ preventScroll: true });
 
-    const onKey = e => { if (e.key === "Escape" && !escapeIsLocal(e.target) && guard.current.isTop()) { e.stopPropagation(); guard.current.requestClose(); } };
+    const onKey = e => { if (e.key === "Escape" && !escapeIsLocal(e.target) && guard.current.isTop()) { e.stopPropagation(); guard.current.requestClose(); } else if (e.key === "Tab" && guard.current.isTop()) tabComesIn(e, dialogRef.current); };
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
@@ -937,6 +944,7 @@ export function Modal({
         if (f) { e.preventDefault(); f.blur(); return; }
         guard.current.requestClose();
       }}>
+      <StayIn box={dialogRef}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={ariaLabel || title || undefined} onClickCapture={e => guard.current.onClickCapture(e)}
         tabIndex={-1} className={"modal-anim modal-sheet-inner " + className} style={dialog} data-draft={draft || undefined} data-draft-person={draftPerson || undefined}>
         {/* A dialog whose header is more than a title and a line of prose
@@ -961,6 +969,7 @@ export function Modal({
           </div>
         )}
       </div>
+      </StayIn>
     </div>,
     document.body);
 }
@@ -1107,7 +1116,7 @@ export function DriftBadge({drift,style}) {
 // prefers-reduced-motion). Fires ONCE per org per `moment` key: the
 // localStorage flag is set the first time it renders, so it never re-greets.
 export function GoldMoment({moment,title,line,onDismiss}) {
-  const orgId = (()=>{try{return JSON.parse(localStorage.getItem("npe_org")||"{}").id||"org";}catch{return "org";}})();
+  const orgId = tabOrg().id||"org";
   const key = `steward_gold_${moment}_${orgId}`;
   const [show,setShow] = useState(()=>{ try{return !localStorage.getItem(key);}catch{return false;} });
   useEffect(()=>{ if(show){ try{localStorage.setItem(key,new Date().toISOString());}catch{} } },[]);
@@ -1131,7 +1140,7 @@ export function GoldMoment({moment,title,line,onDismiss}) {
 // not a tour; one card that stops rendering once there's data (callers gate
 // it) or once dismissed when a `dismissKey` is given.
 export function StartHere({line,actionLabel,onAction,dismissKey}) {
-  const orgId = (()=>{try{return JSON.parse(localStorage.getItem("npe_org")||"{}").id||"org";}catch{return "org";}})();
+  const orgId = tabOrg().id||"org";
   const key = dismissKey ? `steward_seen_${dismissKey}_${orgId}` : null;
   const [show,setShow] = useState(()=>{ if(!key) return true; try{return !localStorage.getItem(key);}catch{return true;} });
   if(!show) return null;
@@ -1650,9 +1659,10 @@ export function FirstRunWelcome({ firstName, orgName, mission, motif, words = []
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const art = WELCOME_MOTIFS[motif] || null;
+  const box = useStayIn();
 
   return (
-    <div className={`fr-welcome${leaving ? " fr-leaving" : ""}`} role="dialog" aria-modal="true"
+    <div ref={box} tabIndex={-1} className={`fr-welcome${leaving ? " fr-leaving" : ""}`} role="dialog" aria-modal="true"
       aria-label={`Welcome to Steward, ${firstName || ""}`} data-testid="first-run-welcome"
       style={{
         position: "fixed", inset: 0, zIndex: 900, background: T.inkFill,
@@ -1675,6 +1685,7 @@ export function FirstRunWelcome({ firstName, orgName, mission, motif, words = []
         </div>
       ))}
 
+      <StayIn box={box}>
       <div className="fr-card" style={{ position: "relative", maxWidth: 620, textAlign: "center", zIndex: 2 }}>
         {/* CKRH-1 — THEIR mark, on a light plaque. A logo drawn straight onto
             the ink loses every dark colour in it, and most nonprofit logos have
@@ -1775,6 +1786,7 @@ export function FirstRunWelcome({ firstName, orgName, mission, motif, words = []
           color: T.onFill, fontSize: 15, fontWeight: 800, cursor: "pointer", letterSpacing: "0.01em",
         }}>Show me</button>
       </div>
+      </StayIn>
     </div>
   );
 }

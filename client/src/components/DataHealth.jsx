@@ -531,19 +531,20 @@ function PledgeDatesPanel({ onDone, isReadOnly }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [batch, setBatch] = useState(null);
+  const [ask, setAsk] = useState(null);   // FIX-291: the Undo would send donors a reminder, so it asks first
   const load = () => apiFetch("/data-health/pledge-dates").then(setData).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
   useLive("data-health.pledge-dates", ["pledge", "health"], load);
   const apply = async ids => {
     setBusy(true); setErr(null);
-    try { const r = await apiFetch("/data-health/pledge-dates/apply", { method: "POST", body: JSON.stringify({ pledgeIds: ids }) }); setBatch(r.batchId); load(); onDone(r.sentence); }
+    try { const r = await apiFetch("/data-health/pledge-dates/apply", { method: "POST", body: JSON.stringify({ pledgeIds: ids }) }); setBatch(r.batchId); setAsk(null); load(); onDone(r.sentence); }
     catch (e) { setErr(e.sentence || e.message); }
     finally { setBusy(false); }
   };
-  const undo = async () => {
-    setBusy(true); setErr(null);
-    try { const r = await apiFetch("/data-health/pledge-dates/undo", { method: "POST", body: JSON.stringify({ batchId: batch }) }); setBatch(null); load(); onDone(r.sentence); }
-    catch (e) { setErr(e.sentence || e.message); }
+  const undo = async confirm => {
+    setBusy(true); setErr(null); setAsk(null);
+    try { const r = await apiFetch("/data-health/pledge-dates/undo", { method: "POST", body: JSON.stringify({ batchId: batch, ...(confirm ? { confirm } : {}) }) }); setBatch(null); load(); onDone(r.sentence); }
+    catch (e) { if (e.code === "confirm_reminders") setAsk(e.sentence); else setErr(e.sentence || e.message); }
     finally { setBusy(false); }
   };
   if (!data) return <Card>{err ? `Couldn't load the pledges. ${err}` : "Reading pledges…"}</Card>;
@@ -554,12 +555,21 @@ function PledgeDatesPanel({ onDone, isReadOnly }) {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <div style={{ fontSize: 15, fontWeight: 800, color: T.ink }}>{data.sentence}</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {batch && <button data-testid="dh-pledge-dates-undo" style={btn(false, busy || isReadOnly)} disabled={busy || isReadOnly} onClick={undo}>Undo</button>}
+          {batch && !ask && <button data-testid="dh-pledge-dates-undo" style={btn(false, busy || isReadOnly)} disabled={busy || isReadOnly} onClick={() => undo(false)}>Undo</button>}
           {all.length > 0 && <button data-testid="dh-pledge-dates-apply" style={btn(true, busy || isReadOnly)} disabled={busy || isReadOnly} onClick={() => apply(all)}>Move to Dec 31</button>}
         </div>
       </div>
       <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>A pledge made at an event is due by Dec 31 of the event's year, then each Dec 31 after. Amounts don't change, and a paid installment stays paid.</div>
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, marginTop: 6 }}>{err}</div>}
+      {ask && (
+        <div role="alert" data-testid="dh-pledge-dates-ask" style={{ borderLeft: "3px solid " + T.gold, paddingLeft: 10, margin: "10px 0" }}>
+          <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{ask}</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            <button data-testid="dh-pledge-dates-undo-yes" style={btn(true, busy)} disabled={busy} onClick={() => undo(true)}>Undo anyway</button>
+            <button data-testid="dh-pledge-dates-undo-no" style={btn(false, busy)} disabled={busy} onClick={() => setAsk(null)}>Keep Dec 31</button>
+          </div>
+        </div>
+      )}
       {data.rows.map(r => (
         <div key={r.pledgeId} style={{ ...rowStyle, alignItems: "flex-start" }} data-testid="dh-pledge-date">
           <div style={{ flex: "1 1 260px", minWidth: 0, fontSize: 13 }}>

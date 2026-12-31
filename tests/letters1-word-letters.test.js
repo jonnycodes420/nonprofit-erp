@@ -212,6 +212,7 @@ async function docxText(buf) {
 
   await require("./lib/fix238Checks").letterThatPrints({ tok, ORG, EV, gifts: [G.ada, G.gwen1], download, pdfPages, docxText });   // FIX-238
   await require("./lib/fix236Names").inWords({ tok, ORG, person, gift, download, pdfPages, docxText, day: IN2 });   // FIX-236: no fund's own name in anything a donor reads
+  await require("./lib/fix312Names").printed({ tok, ORG, person, gift, download, pdfPages, docxText, day: dayOffset(-3) });   // FIX-312: a name prints as it is spelled
 
   await require("./lib/fix277Letters").inPrint({ tok, ORG, EV, gifts: [G.ada], download, pdfPages, docxText });   // FIX-277: a field nobody filled never prints
 

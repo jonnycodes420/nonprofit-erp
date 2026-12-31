@@ -59,6 +59,8 @@ module.exports = async function live2WriteLeg(browser, { ok, q, api, APP, BASE }
       !/Not in a household/.test(document.querySelector('[data-testid="dp-household"]').innerText), null, { timeout: 8000 }).then(() => true, () => false);
     ok("§live2 Household → Add → Group: the profile names the household with no reload", /Not in a household/.test(before) && moved, { before, after: await hh.innerText() });
 
+    await require("./staffByEar").staffIsTold(page, { ok, APP, person: "Perrin Quistwater", personId: `d_${ORG}_b` });   // FIX-298
+
     // 3 · Move to trash: the row leaves and "Trash (n)" counts it, no reload
     await page.goto(`${APP}/donors?view=directory`, { waitUntil: "networkidle", timeout: 45000 });
     const tl = page.locator('[data-testid="trash-link"]').first();

@@ -79,9 +79,9 @@ async function askBeforeGift(query, { orgId, donorId = null, cents, date = null,
 // HONEST-16 item 1: was this gift saved THROUGH the question? Her "Save anyway" came with it, and the question would
 // still be asked of it now: a door that sends the answer unasked marks nothing. The door hands the answer to recordGift
 // (amountAsked), which stamps gifts.amount_asked_at, and the amount feeds no ask until a person confirms it.
-async function savedAnyway(query, { orgId, donorId = null, cents, answers = {}, except = null }) {
+async function savedAnyway(query, { orgId, donorId = null, cents, answers = {}, except = null, org }) {
   if (answers.confirmFarOutside !== true) return false;
-  return !!(await O.askFor(query, { orgId, donorId, cents: Math.round(Math.abs(cents || 0)), except }));
+  return !!(await O.askFor(query, { orgId, donorId, cents: Math.round(Math.abs(cents || 0)), except, org }));
 }
 
 module.exports = { askBeforeGift, answersOf, savedAnyway };

@@ -9,6 +9,7 @@
 "use strict";
 const { query } = require("../../db");
 const { IN_TRASH } = require("../../shared/numbers/trash");
+const { ANSWERED } = require("../../shared/numbers/sameThanks");
 const SENTENCE = "Someone with this email is in Trash. Bring them back and merge?";
 
 async function trashTwins(q, orgId, donorId = null) {
@@ -17,8 +18,7 @@ async function trashTwins(q, orgId, donorId = null) {
        JOIN donors d ON d.org_id = t.org_id AND LOWER(TRIM(d.email)) = LOWER(TRIM(t.email)) AND d.created_at > t.deleted_at
             AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.created_by = 'system:stripe-webhook'
       WHERE t.org_id = ? AND ${IN_TRASH("t")} AND TRIM(COALESCE(t.email, '')) <> ''${donorId ? " AND d.id = ?" : ""}
-        AND NOT EXISTS (SELECT 1 FROM data_health_dismissals x WHERE x.org_id = t.org_id AND x.kind = 'pair'
-                          AND x.key IN (t.id || '|' || d.id, d.id || '|' || t.id))
+        AND NOT ${ANSWERED("t", "d", "pair")}
       ORDER BY d.id, t.deleted_at DESC, t.id LIMIT 50`, donorId ? [orgId, donorId] : [orgId]);
   return rows.map(r => ({ donorId: r.id, name: r.name, trashedId: r.trashed_id, sentence: SENTENCE }));
 }

@@ -49,13 +49,14 @@ function reminderWhy(d, tomorrow, today) {
 // Drafts by id, with the person and (for a reminder) the shift date.
 async function readDrafts(ctx, orgId, ids) {
   if (!ids.length) return [];
-  return ctx.query(
-    `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.status, md.created_at, d.name, d.email, d.deleted_at,
+  // FIX-279: as the list shows them and as they go out.
+  return require("../core/draftText").readDrafts(orgId, await ctx.query(
+    `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.status, md.created_at, md.template_id, md.reviewed_at, md.words_rule, d.name, d.email, d.deleted_at,
             CASE WHEN md.source = 'volunteer_reminder' THEN ${SHIFT_DATE_SQL} END AS shift_date,
             ${ONE.LISTED("md", "milestone_drafts")} AS listed
        FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
       WHERE md.org_id = ? AND md.id = ANY(?) AND md.source = ANY(?)
-      ORDER BY md.created_at, md.id`, [orgId, ids, VOL_SOURCES]);
+      ORDER BY md.created_at, md.id`, [orgId, ids, VOL_SOURCES]));
 }
 
 // Refusals for a set of drafts about to go: Map(id → sentence).
@@ -122,9 +123,9 @@ function registerPlanKind(ctx, sendOne) {
     },
     async send(req, item) {
       const [d] = await ctx.query(`SELECT * FROM milestone_drafts WHERE org_id = ? AND id = ? AND status = 'pending_review'`, [req.user.orgId, item.ref]);
-      if (!d) return { ok: false, error: "Already sent." };
+      if (!d) return { ok: false, error: "Already sent.", code: "already_sent" };   // FIX-308: since the list was checked
       const r = await sendOne(req, d);
-      return r.status === 200 ? { ok: true } : { ok: false, error: r.error };
+      return r.status === 200 ? { ok: true } : { ok: false, error: r.error, code: r.code };
     },
   });
 }

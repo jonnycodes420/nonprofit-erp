@@ -244,7 +244,7 @@ export function Top100View({ isReadOnly, onNavigate }) {
                   options={[...(r.stage ? [] : [{ value: "", label: "Not placed" }]), ...STAGES.map(s => ({ value: s, label: stageName(s) }))]} onSave={saveStage(r)}
                   display={r.stage ? stageName(r.stage) : <span style={{ color: T.ink3 }}>Not placed</span>} />
                 <InlineCell kind="money" label={`${r.name}'s ask`} testid="top100-ask" disabled={isReadOnly} value={r.askCents} placeholder="50,000" onSave={saveAsk(r)}
-                  display={r.askCents != null ? <span title={r.move && r.move.line ? r.move.line : undefined}>{r.move && r.move.askHeld ? <span data-testid="top100-ask-held">{heldWord(r.move)} · <span style={{ color: T.ink3 }}>{fmtFull(r.askCents / 100)}{/^marked/.test(r.move.move) ? "" : " waits"}</span></span> : <strong>{fmtFull(r.askCents / 100)}</strong>}</span>
+                  display={r.askCents != null ? <span title={r.move && r.move.line ? r.move.line : undefined}>{r.move && r.move.askHeld ? <span data-testid="top100-ask-held">{heldWord(r.move)} · <span style={{ color: T.ink3 }}>{fmtFull(r.askCents / 100)}{r.move.mark ? /^marked/.test(r.move.move) ? "" : " · no ask" : " waits"}</span></span> : <strong>{fmtFull(r.askCents / 100)}</strong>}</span>
                     : r.move && r.move.askHeld ? <span data-testid="top100-ask-held" style={{ color: T.ink3 }}>{heldWord(r.move)}</span> : <span style={{ color: T.ink3 }}>Not set</span>} />
                 <InlineCell kind="date" label={`${r.name}'s ask-by day`} testid="top100-askby" disabled={isReadOnly} value={r.askBy} onSave={saveAskBy(r)}
                   display={r.askBy ? dayLabel(r.askBy) : <span style={{ color: T.ink3 }}>Not set</span>} />

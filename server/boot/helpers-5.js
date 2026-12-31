@@ -11,6 +11,8 @@ const __boot = require("./share");
 const __share = __boot.share;
 const SENDS_OFF = require("../outreach/sendsOff");   // SENDS-1: Off means nothing goes out
 const DRAFT_KEYS = require("../../shared/numbers/draftRender");   // TRUTH-3: a draft stores figure keys, never numbers
+// FIX-279: what the AI wrote, with its total as a key (server/core/draftText.js).
+const wordsToSave = (orgId, donorId, { subject, body }) => require("../core/draftText").wordsToSave(orgId, donorId, { subject: String(subject), body: String(body) });
 let BRIEF_CATCH_UP_HOURS, DRAFT_CHECK, DRIFT_STORE_OFF, GREET, GREET_READY, ItemRefs, MEANINGFUL_CONTACT_TYPES, MILESTONE_THRESHOLDS, NOTE_MILESTONE_KEYS, SEQ_PLACES, SYS_AUTO, WEEKLY_CATCH_UP_HOURS, WEEKLY_HOUR, WEEKLY_LIST_CAP, WEEKLY_TASK_KINDS, anthropicFor, briefSettings, closeEnrollment, composeDailyTaskReminder, composeThreadNudgeQueue, digestEsc, digestMoney, displayNameCase, donorFromAddress, donorMailDecision, donorOnly, donorSendOpts, driftEngine, escHtmlWf, escapeHtml, figureSources, greetFor, lapseRule, mailPolicy, morningBriefSubject, newId, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, recordAiFallback, resend, reserveDigest, run, sendDigestEmail, solicitableSql, staffLinks, staffUnsubscribeUrl, threadShapeMod, unsubscribeEmailFooterHtml, userWantsEmail, weeklyIsEmpty;
 __boot.register(c => {
   if ("BRIEF_CATCH_UP_HOURS" in c) BRIEF_CATCH_UP_HOURS = c.BRIEF_CATCH_UP_HOURS;
@@ -672,9 +674,9 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
               const points = await computeNoteTalkingPoints(enr.donor_id, enr.org_id, meta0);
               if (points) {
                 await run(
-                  `INSERT INTO note_reminders (id, org_id, donor_id, sequence_enrollment_id, milestone_key, talking_points, status)
-                   VALUES (?,?,?,?,?,?,'pending')`,
-                  [newId("note"), enr.org_id, enr.donor_id, enr.id, meta0.milestone_key || null, JSON.stringify(points.map(DRAFT_KEYS.templatize))]
+                  `INSERT INTO note_reminders (id, org_id, donor_id, sequence_enrollment_id, milestone_key, talking_points, words_rule, status)
+                   VALUES (?,?,?,?,?,?,?,'pending')`,
+                  [newId("note"), enr.org_id, enr.donor_id, enr.id, meta0.milestone_key || null, JSON.stringify(points), DRAFT_KEYS.WORDS_RULE]
                 );
                 console.log(`[note-reminder] queued for donor ${enr.donor_id} (${meta0.milestone_key})`);
               }
@@ -745,12 +747,12 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
           try {
             const metaRaw = enr.metadata;
             const meta = metaRaw ? (typeof metaRaw === "string" ? JSON.parse(metaRaw) : metaRaw) : {};
-            const draft = await generateMilestoneDraft(recipient, enr.org_id, meta);
+            const draft = await generateMilestoneDraft(recipient, enr.org_id, meta);   // its total is a key already
             if (draft) {
               await run(
-                `INSERT INTO milestone_drafts (id, org_id, donor_id, sequence_enrollment_id, milestone_key, subject, body, status)
-                 VALUES (?,?,?,?,?,?,?,'pending_review')`,
-                [newId("mdraft"), enr.org_id, enr.donor_id, enr.id, meta.milestone_key || null, DRAFT_KEYS.templatize(draft.subject), DRAFT_KEYS.templatize(draft.body)]   // TRUTH-3: keys, not numbers
+                `INSERT INTO milestone_drafts (id, org_id, donor_id, sequence_enrollment_id, milestone_key, subject, body, words_rule, status)
+                 VALUES (?,?,?,?,?,?,?,?,'pending_review')`,
+                [newId("mdraft"), enr.org_id, enr.donor_id, enr.id, meta.milestone_key || null, draft.subject, draft.body, DRAFT_KEYS.WORDS_RULE]
               );
               console.log(`[milestone] queued draft for donor ${enr.donor_id} (${meta.milestone_key}) — pending review`);
             } else {
@@ -769,9 +771,9 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
             const draft = await generateAtRiskDraft(recipient, enr.org_id);
             if (draft) {
               await run(
-                `INSERT INTO milestone_drafts (id, org_id, donor_id, sequence_enrollment_id, milestone_key, subject, body, status)
-                 VALUES (?,?,?,?,?,?,?,'pending_review')`,
-                [newId("mdraft"), enr.org_id, enr.donor_id, enr.id, "at_risk", DRAFT_KEYS.templatize(draft.subject), DRAFT_KEYS.templatize(draft.body)]   // TRUTH-3
+                `INSERT INTO milestone_drafts (id, org_id, donor_id, sequence_enrollment_id, milestone_key, subject, body, words_rule, status)
+                 VALUES (?,?,?,?,?,?,?,?,'pending_review')`,
+                [newId("mdraft"), enr.org_id, enr.donor_id, enr.id, "at_risk", draft.subject, draft.body, DRAFT_KEYS.WORDS_RULE]
               );
               console.log(`[at-risk] queued re-engagement draft for donor ${enr.donor_id} — pending review`);
             } else {
@@ -783,7 +785,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
         }
         const orgRows = await query("SELECT name FROM orgs WHERE id = ?", [enr.org_id]);
         const orgName = displayNameCase(orgRows[0]?.name) || "";
-        const firstName = recipient.name ? (await GREET_READY).firstNames(recipient) : "";
+        const firstName = recipient.name ? (await GREET_READY).firstNames(recipient) || "friend" : "";   // FIX-212
         const greeting = recipient.name ? GREET.greetingName(recipient) : "";
         // SECURE-1: escaped into the body (HTML), as typed into the subject (text).
         const applyTokens = (str, e = x => x) => GREET.greetMerge(str || "", e(greeting))
@@ -974,7 +976,7 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
   if (!need.length) return out;
   const seen = await require("../erasure/storedAnswers").mark(query);   // FIX-140: before any gift is read
   // The old computation, unchanged, for the people with no current answer.
-  const giftAgg = await query(KEPT.GIFTS_READ, [today, orgId, need]);
+  const giftAgg = await query(KEPT.GIFTS_READ, KEPT.GIFTS_ARGS(today, orgId, need));
   const giftsByDonor = new Map(giftAgg.map(r => [r.donor_id, r]));
   const keep = [];
   let since = 0;
@@ -1047,7 +1049,7 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
   const onPledge = new Set(pledgeRows.map(r => r.donor_id));
   // INSIGHTS-1: a person with an undated gift is never called gone quiet; we
   // can't see when they last gave. Their card asks for the date instead.
-  const undatedGift = new Set((await query(`SELECT DISTINCT donor_id FROM gifts WHERE org_id = ? AND amount > 0 AND (date IS NULL OR date = '')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
+  const undatedGift = new Set((await query(`SELECT DISTINCT donor_id FROM gifts WHERE org_id = ? AND ${require("../../shared/numbers/money").GAVE("gifts")} AND (date IS NULL OR date = '')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
     [orgId, ...idParams])).map(r => r.donor_id));
   const lastContact = new Map(contactRows.map(r => [r.donor_id, String(r.last_contact).slice(0, 10)]));
   const handledCutoff = orgTime.addDays(today, -driftEngine.DRIFT.HANDLED_SNOOZE_DAYS);
@@ -1172,7 +1174,7 @@ async function computeNoteTalkingPoints(donorId, orgId, meta) {
   if (meta.milestone_type === "anniversary") {
     points.push(`This marks their ${meta.label || "giving"} anniversary with your organization.`);
   } else {
-    points.push(`Just crossed $${(meta.threshold || 0).toLocaleString()} in total lifetime giving ($${totalGiving.toLocaleString()} total).`);
+    points.push(`Just crossed $${(meta.threshold || 0).toLocaleString()} in total lifetime giving ({{total_giving}} total).`);   // FIX-279: this code knows the figure is the total, so it says so
   }
 
   // 2. A personal detail — donor.notes first, else the most recent
@@ -1220,9 +1222,9 @@ function milestoneTemplate(firstName, orgName, meta, opening = `Dear ${firstName
   const line = meta.milestone_type === "anniversary"
     ? `It has been ${meta.label || "another year"} since your first gift to ${orgName || "us"}, and we are grateful for every year of it.`
     : figures && figures.lifetimeCents > 0
-      ? `Your giving to ${orgName || "us"} has now reached ${D.dollars(figures.lifetime)}, and we wanted to thank you for every gift that got it there.`
+      ? `Your giving to ${orgName || "us"} has now reached {{total_giving}}, and we wanted to thank you for every gift that got it there.`
       : `Your giving to ${orgName || "us"} has now passed $${(meta.threshold || 0).toLocaleString("en-US")}, and we wanted to thank you for every gift that got it there.`;
-  return { subject: firstName ? `Thank you, ${firstName}` : "Thank you", body: `${opening}\n\n${line}\n\nWith gratitude,` };
+  return { subject: firstName && firstName !== "there" ? `Thank you, ${firstName}` : "Thank you", body: `${opening}\n\n${line}\n\nWith gratitude,` };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 530
@@ -1268,7 +1270,7 @@ async function generateMilestoneDraft(recipient, orgId, meta) {
       system: `You write short, warm donor thank-you emails for a nonprofit development team. The donor just reached a real giving milestone. Rules: no hype, no exclamation-point overload, absolutely no gamification language, never say "tier", "level up", "unlock", "badge", "milestone reward", "leaderboard", or "you're so close to your next milestone". Write like a staff member who personally noticed and cared, not an app tracking progress. 3-5 sentences, plain language, specific, genuine. Return ONLY valid JSON: {"subject":"...","body":"..."}, no markdown, no code fences, no explanation.`,
       messages: [{
         role: "user",
-        content: `Greet the donor as (use exactly this after "Dear"): ${firstName}
+        content: `${firstName === "there" ? 'Steward has no name for the donor. Open with exactly "Hello," and use no name anywhere.' : `Greet the donor as (use exactly this after "Dear"): ${firstName}`}
 Organization: ${orgName}
 Total given to date: $${totalGiving.toLocaleString()}
 ${sinceMonth ? `Donor's first gift was in ${sinceMonth}.` : ""}
@@ -1299,7 +1301,7 @@ Write the email now.`,
       recordAiFallback(orgId, "milestone_draft", `total not theirs: ${wrong.join(", ")}`);
       return milestoneTemplate(firstName, orgName, meta, await openingLine(donor), F);
     }
-    return { subject: String(parsed.subject), body: String(parsed.body) };
+    return await wordsToSave(orgId, donor.id, parsed);
   } catch (e) {
     recordAiFallback(orgId, "milestone_draft", e);
     // WHY-1: with AI off, the same answer in a template sentence.
@@ -1338,7 +1340,7 @@ async function generateAtRiskDraft(recipient, orgId) {
       system: `You write short, warm "checking in" emails for a nonprofit development team to a longtime donor who has quietly gone a while without giving. Rules: no guilt trip, no hard ask, no gamification language, never say "tier", "level up", "unlock", "badge", "lapsed", "at risk", or "we noticed you stopped giving". Write like a staff member who genuinely thought of them and wanted to reconnect, not a system flagging inactivity. 3-5 sentences, plain language, specific, genuine. Return ONLY valid JSON: {"subject":"...","body":"..."}, no markdown, no code fences, no explanation.`,
       messages: [{
         role: "user",
-        content: `Greet the donor as (use exactly this after "Dear"): ${firstName}
+        content: `${firstName === "there" ? 'Steward has no name for the donor. Open with exactly "Hello," and use no name anywhere.' : `Greet the donor as (use exactly this after "Dear"): ${firstName}`}
 Organization: ${orgName}
 Total given to date: $${totalGiving.toLocaleString()}
 ${daysSinceGift ? `Days since their last gift: ${daysSinceGift}` : ""}
@@ -1356,10 +1358,10 @@ Write the email now.`,
     const chk = await DRAFT_CHECK.checkDraft(`${parsed.subject}\n${parsed.body}`, await DRAFT_CHECK.draftRecord(orgId, donor.id));
     if (!chk.ok) {
       recordAiFallback(orgId, "at_risk_draft", chk.reasons.join(" · "));
-      return { subject: `Thinking of you, ${firstName}`,
+      return { subject: firstName === "there" ? "Thinking of you" : `Thinking of you, ${firstName}`,
         body: `${await openingLine(donor)}\n\nWe were thinking of you and wanted to say hello from ${orgName || "all of us"}. Thank you for everything you have given; it has mattered.\n\nWarmly,` };
     }
-    return { subject: String(parsed.subject), body: String(parsed.body) };
+    return await wordsToSave(orgId, donor.id, parsed);
   } catch (e) {
     recordAiFallback(orgId, "at_risk_draft", e);
     return null;

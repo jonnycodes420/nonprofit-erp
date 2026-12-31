@@ -310,6 +310,7 @@ async function main() {
   if (process.env.REAL_SHAPED_ONLY === "T1") { await t1(); await closeDb(); summary(); return; }
   // FIX-112: REAL_SHAPED_ONLY=F112 runs §F112 alone (tests/lib/fix112Checks.js, reports from a giving company, a fund, Stripe and a bank); CI runs everything.
   const f112 = () => require("./lib/fix112Checks").fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, snapDiff });
+  if (process.env.REAL_SHAPED_ONLY === "F212") { await require("./lib/fix212Checks").fix212({ ok, api, q, freshOrg, importJob, surfaces, R: await import("../shared/sheetRead.js") }); await closeDb(); summary(); return; }   // FIX-212 alone
   if (process.env.REAL_SHAPED_ONLY === "F112") { await f112(); await closeDb(); summary(); return; }
   // SAFE-2 item 6: REAL_SHAPED_ONLY=S6 runs §S6 alone (tests/lib/safe2ReceiptChecks.js); CI runs everything.
   const s6 = () => require("./lib/safe2ReceiptChecks").safe2Receipt({ ok, api, q, freshOrg, importJob, surfaces, BASE });

@@ -164,10 +164,10 @@ async function givingRows(q, orgId, donorId = null) {
   const dF = ids ? " AND d.id = ANY(?)" : "";
   const dA = ids ? [ids] : [];
   const gifts = (await q(
-    `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, g.amount::text AS amount FROM gifts g
+    `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, g.amount::text AS amount, g.refunded_in_full AS back FROM gifts g
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${require("../../shared/numbers/money").MONEY("g")}${dF}`, [orgId, ...dA]))
-    .map(r => ({ id: String(r.id), donor_id: r.donor_id, date: civil(r.date), cents: cents(r.amount) }));
+    .map(r => ({ id: String(r.id), donor_id: r.donor_id, date: civil(r.date), cents: cents(r.amount), back: r.back === true }));
   const subs = (await require("../core/personHas").read("money.plans", orgId, ids, () => q(
     `SELECT s.id, s.donor_id, s.amount::text AS amount, s.interval, s.created_at FROM recurring_subscriptions s
        JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
@@ -276,7 +276,7 @@ function reasonFor(row, today, lastContact) {
 // usual year" is in that expected date. A person past it is 'late' (or
 // 'lapsed'), so the sentence can never say on track while the date has gone.
 function patternOf(gifts, today) {
-  const gs = gifts.filter(g => g.cents > 0).map(g => ({ date: g.date, amount: g.cents / 100 }));
+  const gs = gifts.filter(g => g.cents > 0 && !g.back).map(g => ({ date: g.date, amount: g.cents / 100 }));
   const r = RHYTHM.rhythmFor(gs, today);
   if (!r.hasPattern) return null;
   if (r.onTime) return "on_track";
@@ -291,7 +291,7 @@ function patternOf(gifts, today) {
 // newer of the two.
 // MONEY-3: the one stored date is rhythm.js's storedThrough, as afterChange.js stores it.
 function onTimeThrough(gifts, today) {
-  return RHYTHM.storedThrough(RHYTHM.rhythmFor(gifts.filter(g => g.cents > 0).map(g => ({ date: g.date, amount: g.cents / 100 })), today));
+  return RHYTHM.storedThrough(RHYTHM.rhythmFor(gifts.filter(g => g.cents > 0 && !g.back).map(g => ({ date: g.date, amount: g.cents / 100 })), today));
 }
 
 // FIX-34 · THE CLOSENESS WORD ON READ. The profile's closeness line and the
@@ -573,8 +573,8 @@ async function suggestedAsk(q, orgId, donorId, opts = {}) {
   const [dead] = await q(`SELECT 1 FROM donors WHERE id = ? AND org_id = ? AND deceased IS TRUE`, [donorId, orgId]);
   if (dead) return null;
   // HONEST-15: nobody is asked while a gift of theirs waits for a thank-you, or inside the ninety days after a first one.
-  const hold = (await require("../../shared/numbers/mayAsk").holdsFor(q, orgId, [donorId], null, opts.apart)).get(donorId);
-  if (hold) return require("../../shared/numbers/mayAsk").noAskYet(hold);
+  const holds = await require("../../shared/numbers/mayAsk").holdsFor(q, orgId, [donorId], null, opts.apart), hold = holds.get(donorId);
+  if (hold) return require("../../shared/numbers/mayAsk").noAskYet(hold, require("../../shared/numbers/holdWords").markOf(holds, donorId));
   const rows = await q(ASK.GIFTS_SQL, [orgId, donorId]);
   if (!rows.length) return null;
   const { largestCents, lastThreeCents } = ASK.inputsOf(rows);

@@ -41,6 +41,7 @@ async function pledgeChanged(orgId, before, after, who) {
   return SIG.signal(before.donor_id, "pledge.made", { what: "changed", cents: c, dueDate: due }, who, { orgId, sourceId: before.id, key: `${before.id}:${newId("chg")}` });
 }
 const thanked = (orgId, giftIds, who, write, opts = {}) => SIG.together(async () => {
+  await require("../core/thankable").thanking(require("../db/query").query, orgId, giftIds);   // FIX-285: held in one order before any is written
   await moveOldLetter(require("../db/query").run, orgId, giftIds);   // FIX-156: a tax letter's mark never says who thanked
   const out = await write();
   await SIG.tell(orgId, "thanks.sent", giftIds, who);

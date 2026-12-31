@@ -26,6 +26,10 @@ const T = { text: "text", money: "money", number: "number", date: "date", bool: 
 const f = (sql, type, label, extra = {}) => ({ sql, type, label, ...extra });
 // WEALTH-1: does a plan read the Wealth Score (a condition, a related condition, a measure, a sort)?
 const usesWealth = plan => JSON.stringify(plan || {}).includes("wealth_score");
+// FIX-253: does a plan read the asks of more than one person? Those are the Major Gifts page's. One named person's own
+// asks are on their profile, so a question about them stays with everybody who can open it.
+const readsAsks = plan => !!plan && ((plan.entity === "asks" && !(plan.where || []).some(w => w && w.field === "person" && w.op === "eq"))
+  || (plan.related || []).some(r => r && r.entity === "asks"));
 // MONEY-3 item 3 (fleet: "Reports Ask lifetime $180,890.70 vs every screen ... at $180,841.70"): a gift's amount is what is
 // left of it after refunds (shared/numbers/refunds.js NET_AMOUNT), as on every screen, so a partial refund comes off.
 const GIFT_NET = require("../../shared/numbers/refunds").NET_AMOUNT("g");
@@ -250,7 +254,7 @@ const ENTITIES = {
     row: { id: "ai.id", name: "ai.title", date: "LEFT(au.closes_at::text,10)", amount: "ai.fmv", detail: "au.title" },
     fields: {
       title: f("ai.title", T.text, "item"), auction: f("au.title", T.text, "auction"), value: f("ai.fmv", T.money, "fair market value"),
-      paid: f("(ai.paid_gift_id IS NOT NULL)", T.bool, "paid"), closes: f("LEFT(au.closes_at::text,10)", T.date, "auction closes"),
+      paid: f(require("../core/itemPaid").PAID_SQL("ai"), T.bool, "paid"), closes: f("LEFT(au.closes_at::text,10)", T.date, "auction closes"),
     },
   },
   journeys: {
@@ -699,9 +703,10 @@ async function peopleForWords(orgId, words, client, model, opts = {}) {
   if (!raw || raw.answerable === false) return null;
   const chk = validateQuery({ ...raw, list: true, groupBy: null });
   if (!chk.ok || chk.plan.entity !== "people") return null;
+  if (readsAsks(chk.plan) && !opts.mayAsks) return null;   // FIX-253: and the same for the asks
   if (usesWealth(chk.plan) && !opts.mayWealth) return null;   // WEALTH-1: the caller says she may see it
   const rows = await listRows(orgId, chk.plan, today, { limit: 1001 });
   return { ids: rows.map(r => r.id), words: queryWords(chk.plan).split(" · ").slice(1), plan: chk.plan };
 }
 
-module.exports = { usesWealth, orgToday, figureRows, peopleForWords, ENTITIES, ENTITY_KEYS, OPS, FNS, validateQuery, whereFor, runQuery, listRows, queryWords, catalogValues, catalogText, queryTool, queryPrompt, readQueryTool, money, dayWords };
+module.exports = { usesWealth, readsAsks, orgToday, figureRows, peopleForWords, ENTITIES, ENTITY_KEYS, OPS, FNS, validateQuery, whereFor, runQuery, listRows, queryWords, catalogValues, catalogText, queryTool, queryPrompt, readQueryTool, money, dayWords };

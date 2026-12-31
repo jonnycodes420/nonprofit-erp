@@ -171,7 +171,7 @@ function drawPlain(doc, org, L, { dateLine, logo, signature }) {
 // letters: [{ address, text, layout?, signer, goodsServices }]
 async function renderLettersPdf(org, letters, { dateLine, signature = null, faceOf = require("./letterDoc").faceOf } = {}) {
   signature = await inkSignature(signature);   // FIX-72
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", margins: { top: 50, bottom: 40, left: 72, right: 72 }, autoFirstPage: false });
   return new Promise((resolve, reject) => {
     const chunks = [];

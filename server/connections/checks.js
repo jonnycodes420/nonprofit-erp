@@ -95,7 +95,8 @@ function reasonsOf(card, facts = {}) {
   if (card.credentialHeld === false) r.push("no sign-in held");
   if (card.oauthProvider && facts.oauthReady === false) r.push("connecting turned off");
   if (card.status === "broken") r.push("last check failed");
-  if (card.waiting && card.waiting.needsYou) r.push(UNREADABLE);
+  if (card.custom) r.push(...require("./custom/card").reasonsOf(card));   // FIX-111
+  else if (card.waiting && card.waiting.needsYou) r.push(UNREADABLE);
   if (card.status === "quiet" && card.silentDays != null) r.push(W.quietReason(card.silentDays));
   if (card.kind === "own_stripe" && card.takesGifts === false) r.push("giving pages off");
   // CONNECT-5: Xero by the same rule as QuickBooks (it read "Connected" with nothing ever sent and 56 gifts waiting).
@@ -106,12 +107,13 @@ function reasonsOf(card, facts = {}) {
     if (facts.autoSync === false) r.push("auto-sync off");
     if (q && !q.sentEver) r.push("nothing sent yet");
     if (q && q.signIn) r.unshift("needs signing in again");   // FIX-93 item 6
+    if (q && q.stopped && q.stopped.long) r.unshift("no answer from QuickBooks for a day");   // FIX-296 item 3
     if (q && q.paused) r.unshift(q.paused.words);   // HONEST-4 item 2: the pause leads
   }
   if (card.kind === "bookkeeping" && card.sends === false) r.push("sending not available yet");
   if (card.kind === "email_marketing" && !card.mapped) r.push(`no ${card.audienceNoun || "audience"} chosen`);
   // A source Steward reads on a schedule: a read older than a day is a read that stopped.
-  if (card.kind === "source" || card.kind === "pos" || (card.kind === "email_marketing" && card.mapped)) {
+  if ((card.kind === "source" && !card.custom) || card.kind === "pos" || (card.kind === "email_marketing" && card.mapped)) {
     if (card.credentialHeld !== false && !facts.demo) {
       const at = card.lastSyncedAt ? new Date(card.lastSyncedAt).getTime() : null;
       if (!at) r.push("never read");
@@ -150,6 +152,7 @@ function badgeOf(card, { tz = null, reasons = [], checks = [], now = null, examp
   if (card.status === "quiet" && !reasons.some(r => /^nothing in /.test(r)))
     reasons = [...reasons, card.silentDays != null ? W.quietReason(card.silentDays) : "quiet past its rhythm"];
   if (reasons.length) return out("attention", reasons.slice(0, 2).join(", "));
+  if (card.custom) return out("connected");   // FIX-111: it sends; Steward has nothing to go and read
   const last = checks[0];
   // HONEST-9 item 3: a check that is missing or old carries its own next step, the check itself (checkNow.js).
   const N = require("./checkNow");

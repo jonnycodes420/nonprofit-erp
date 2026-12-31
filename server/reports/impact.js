@@ -102,7 +102,7 @@ app.get("/donors/:id/impact-summary", requireAuth, wrap(async (req, res) => {
 app.get("/donors/:id/impact-summary/pdf", requireAuth, wrap(async (req, res) => {
   let PDFDocument;
   try {
-    PDFDocument = require("pdfkit");
+    PDFDocument = require("../shared/pdfDoc");
   } catch (e) {
     return res.status(500).json({ error: "pdfkit module missing: " + e.message });
   }
