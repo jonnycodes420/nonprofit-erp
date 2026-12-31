@@ -113,7 +113,7 @@ export default function TotalsCheck() {
   const shell = children => (
     <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)" }}>
       <div style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px 64px" }}>
-        <div style={{ marginBottom: 20 }}><StewardLogo on="theme" height={32} /></div>
+        <div style={{ marginBottom: 20 }}><StewardLogo on="theme" height={26} /></div>
         {children}
       </div>
     </div>
