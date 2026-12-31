@@ -15,6 +15,7 @@ const MY = require("./missedYou");   // FLOWS-4: "Missed you" follows the guest 
 const DL = require("../../shared/numbers/donorLabel");   // WALKB-2: who is a donor, the profile's rule
 const PM = require("../shared/personMatch");   // WIRE-1 rule 1: one record per person   // WIRE-1 rule 2: every act lands on the timeline
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const REG_FX = require("./registrationEffects");   // FIX-325: places given back
 
 const routers = {
   r1: express.Router(),
@@ -770,9 +771,8 @@ async function alreadyScanned(req, kind, was) {
   return { ok: false, kind, reason: "already_in", already: true, attendee: was,
     sentence: `Already scanned. ${was.name} came in at ${await doorTime(req.user.orgId, was.checked_in_at)}${was.table_label ? `, ${was.table_label}` : ""}.` };
 }
-// FIX-325: a ticket whose whole price went back is not a place, on the ticket or on their member card. Staff can still
+// FIX-325: a guest whose every place was refunded has none, on the ticket or on their member card (placesGivenBack). Staff can still
 // check them in by name. It is asked after "already scanned", so somebody already inside isn't told otherwise.
-const REFUNDED = `EXISTS (SELECT 1 FROM gifts g WHERE g.id=a.registration_gift_id AND g.org_id=a.org_id AND g.refunded_in_full IS TRUE)`;
 const refundedTicket = (kind, name) => ({ ok: false, kind, reason: "refunded",
   sentence: `${name}'s ticket was refunded. If they are coming after all, check them in by name.` });
 app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -791,13 +791,14 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
     // PARITY-4: THE SECOND SCAN. The same ticket shown twice is warned on by
     // name and time, and nothing is written: the first scan stands.
     const [was] = await query(
-      `SELECT id, name, table_label, quantity, checked_in_at, ${REFUNDED} AS refunded FROM event_attendees a
+      `SELECT id, name, table_label, quantity, checked_in_at, registration_gift_id FROM event_attendees
         WHERE id=? AND event_id=? AND org_id=? AND status <> 'cancelled'`, [read.id, event.id, orgId]);
+    const refunded = was && !was.checked_in_at && await REG_FX.placesGivenBack(query, orgId, was);
+    if (was) delete was.registration_gift_id;
+    if (refunded) return res.json(refundedTicket("ticket", was.name));
     if (was && was.checked_in_at) {
-      delete was.refunded;
       return res.json(await alreadyScanned(req, "ticket", was));
     }
-    if (was && was.refunded) return res.json(refundedTicket("ticket", was.name));
     const rows = await GUESTS(orgId, "event.attended", await staffWho(req), () => query(
       `UPDATE event_attendees SET checked_in_at=COALESCE(checked_in_at, NOW()), status='attended'
         WHERE id=? AND event_id=? AND org_id=? AND status <> 'cancelled'
@@ -833,9 +834,9 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
     const current = m && ["active", "grace"].includes(m.status);
     if (!m) return res.json({ ok: false, reason: "unknown", sentence: "That card is not one of ours." });
     const [att] = await query(
-      `SELECT id, name, table_label, checked_in_at, ${REFUNDED} AS refunded FROM event_attendees a
+      `SELECT id, name, table_label, quantity, checked_in_at, registration_gift_id FROM event_attendees
         WHERE org_id=? AND event_id=? AND donor_id=? AND status <> 'cancelled'
-        ORDER BY checked_in_at NULLS LAST, refunded, id LIMIT 1`, [orgId, event.id, m.donor_id]);
+        ORDER BY checked_in_at NULLS LAST, id LIMIT 1`, [orgId, event.id, m.donor_id]);
     if (!att) {
       // A member with no ticket is not turned away and is not checked in
       // either. The door says who they are and the person decides.
@@ -843,7 +844,8 @@ app.post("/events/:id/scan", requireAuth, checkWriteAccess, wrap(async (req, res
         sentence: current ? `${m.name} is a ${m.level_name} member${m.status === "active" ? "" : ", " + m.status} but is not on the list for ${event.name}. Add them or take a payment.`
           : `${m.name}'s ${m.level_name} membership has ended, and they are not on the list for ${event.name}. Add them or take a payment.` });
     }
-    const refunded = att.refunded; delete att.refunded;
+    const refunded = !att.checked_in_at && await REG_FX.placesGivenBack(query, orgId, att);
+    delete att.registration_gift_id; delete att.quantity;
     // FIX-217: a card shown twice is told as a ticket is, and the first scan stands.
     if (att.checked_in_at) return res.json({ ...await alreadyScanned(req, "membership", att), member: m });
     if (refunded) return res.json({ ...refundedTicket("membership", att.name), member: m });

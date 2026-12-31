@@ -287,7 +287,7 @@ async function fix325GoodForTheWholeEvent(PASS, secret) {
   const picture = async c => (await fetch(BASE + "/ticket/" + encodeURIComponent(c) + ".png")).status;
   const inAt = async id => (await q(`SELECT checked_in_at FROM event_attendees WHERE id=$1`, [id]))[0].checked_in_at;
   const ada = await guest(ev, "Ada Lane"), ben = await guest(ev, "Ben Moss"), cleo = await guest(ev, "Cleo Hart"),
-    dot = await guest(other, "Dot Reed"), eli = await guest(ev, "Eli Marsh");
+    dot = await guest(other, "Dot Reed");
 
   // The hour, pinned: a code for Jan 14, read at 7:01 PM ET and 4:01 PM Pacific that day.
   const day = PASS.makePassCode({ kind: "ticket", orgId: org, id: ada.a, expiresOn: "2027-01-14", secret });
@@ -306,13 +306,6 @@ async function fix325GoodForTheWholeEvent(PASS, secret) {
   const off = await scan(code(ben.a));
   ok("FIX-325 a canceled place says canceled", off.ok === false && off.sentence === "Ben Moss's place was canceled. If they are coming after all, add them at the door.", off);
 
-  const gift = await O.give(tok, eli.d, { amount: 80, date: civilPlusDays(-1), eventId: ev });
-  await q(`UPDATE event_attendees SET registration_gift_id=$1 WHERE id=$2`, [gift, eli.a]);
-  await api("POST", `/gifts/${gift}/refund`, tok, { amount: 80, reason: "Requested by donor" });
-  const back = await scan(code(eli.a));
-  ok("FIX-325 a ticket refunded in full says so and checks nobody in",
-    back.ok === false && back.sentence === "Eli Marsh's ticket was refunded. If they are coming after all, check them in by name." && !(await inAt(eli.a)), back);
-
   // Controls: what refused a bad code still does.
   const c = code(cleo.a), swapped = c.split("."); swapped[3] = ada.a;
   const edited = c.slice(0, -1) + (c.endsWith("A") ? "B" : "A");
@@ -324,6 +317,55 @@ async function fix325GoodForTheWholeEvent(PASS, secret) {
   ok("FIX-325 another event's ticket is not this one's", wrong.ok === false && wrong.sentence === "That ticket is Dot Reed's, for Last Night Gala. Not this one.", wrong);
   ok("FIX-325 an edited code still draws no picture", (await picture(edited)) === 404);
   ok("FIX-325 no refused code checked anybody in", !(await inAt(cleo.a)) && !(await inAt(dot.a)) && !(await inAt(ben.a)));
+  await fix325MoneyBack(PASS, secret, O, org, tok);
+}
+
+// FIX-325. Money given back, bought and refunded as a person does it: POST /events/:id/register, then Steward's refund or
+// Stripe's signed charge.refunded (which deletes the gift). Places are counted: a place still paid for, or free, gets in.
+async function fix325MoneyBack(PASS, secret, O, org, tok) {
+  const acct = "acct_fix325";
+  await q(`UPDATE orgs SET stripe_account_id=$1 WHERE id=$2`, [acct, org]);
+  const ev = (await api("POST", "/events", tok, { name: "Harbor Gala", date: civilPlusDays(0), eventType: "gala" })).body.id;
+  const level = async (path, body) => { const r = await api("POST", path, tok, body); return r.body.id || r.body.level.id; };
+  const paid = await level(`/events/${ev}/levels`, { name: "Seat", kind: "ticket", price: 80, fmv: 0, capacity: 100 });
+  const free = await level(`/events/${ev}/levels`, { name: "Member seat", kind: "ticket", price: 0, fmv: 0, capacity: 100 });
+  const friend = await level("/membership-levels", { name: "Friend", price: "50", fmv: "0", term: "12_months" });
+  const member = async name => { const d = await O.person(tok, name); await api("POST", `/donors/${d}/memberships`, tok, { levelId: friend, joinedOn: civilPlusDays(0) }); return d; };
+  const reg = async (d, levelId, quantity = 1) => (await api("POST", `/events/${ev}/register`, tok, { donorId: d, levelId, quantity, paid: true })).body.giftId;
+  const back = async (gift, amount = 80) => (await api("POST", `/gifts/${gift}/refund`, tok, { amount, reason: "Requested by donor" })).status;
+  const atDoor = async (d, kind) => {
+    const [a] = await q(`SELECT a.id, m.id AS mid FROM event_attendees a JOIN memberships m ON m.org_id=a.org_id AND m.donor_id=a.donor_id WHERE a.event_id=$1 AND a.donor_id=$2`, [ev, d]);
+    const r = (await api("POST", `/events/${ev}/scan`, tok, { code: PASS.makePassCode({ kind, orgId: org, id: kind === "ticket" ? a.id : a.mid, expiresOn: civilPlusDays(-1), secret }) })).body;
+    await q(`UPDATE event_attendees SET checked_in_at=NULL, status=CASE WHEN status='attended' THEN 'registered' ELSE status END WHERE id=$1`, [a.id]);
+    return r;
+  };
+  const both = async (what, d, name, gets) => {
+    for (const kind of ["ticket", "membership"]) {
+      const r = await atDoor(d, kind);
+      ok(`FIX-325 ${what}, on the ${kind === "ticket" ? "ticket" : "member card"}: ${gets ? "in" : "refunded"}`,
+        gets ? r.ok === true : r.ok === false && r.sentence === `${name}'s ticket was refunded. If they are coming after all, check them in by name.`, r);
+    }
+  };
+  let d, g;
+  d = await member("Ann One"); await back(await reg(d, paid)); await both("one ticket refunded", d, "Ann One", false);
+  d = await member("Bea Two"); await reg(d, paid); await back(await reg(d, paid)); await both("bought twice, the second refunded", d, "Bea Two", true);
+  d = await member("Cal Three"); g = await reg(d, paid); await reg(d, paid); await back(g); await both("bought twice, the first refunded", d, "Cal Three", true);
+  d = await member("Dee Four"); await reg(d, free); await back(await reg(d, paid)); await both("a free seat, then a paid one refunded", d, "Dee Four", true);
+  d = await member("Eve Five"); await back(await reg(d, paid)); await reg(d, free); await both("refunded, then a free seat", d, "Eve Five", true);
+  d = await member("Fin Six"); await back(await reg(d, paid)); await reg(d, paid); await both("refunded, then bought again", d, "Fin Six", true);
+  d = await member("Gil Seven"); await back(await reg(d, paid, 2), 160); await both("two places on one payment, refunded", d, "Gil Seven", false);
+  // Taken off the list after a refund, then given a free seat: a fresh place.
+  d = await member("Hana Eight"); await back(await reg(d, paid));
+  await q(`UPDATE event_attendees SET status='cancelled' WHERE event_id=$1 AND donor_id=$2`, [ev, d]);
+  await reg(d, free); await both("refunded, canceled, then a free seat", d, "Hana Eight", true);
+  d = await member("Gus Nine"); g = await reg(d, paid);
+  await q(`UPDATE gifts SET stripe_payment_id='pi_fix325' WHERE id=$1`, [g]);
+  const payload = JSON.stringify({ id: "evt_fix325" + Date.now(), type: "charge.refunded", account: acct,
+    data: { object: { id: "ch_fix325", payment_intent: "pi_fix325", amount: 8000, amount_refunded: 8000 } } });
+  await fetch(BASE + "/stripe/webhook", { method: "POST", headers: { "Content-Type": "application/json",
+    "stripe-signature": stripeLib.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET }) }, body: payload });
+  await waitFor(async () => !(await q(`SELECT 1 FROM gifts WHERE id=$1`, [g])).length);
+  await both("refunded in full in Stripe", d, "Gus Nine", false);
 }
 
 // ── FIX-192 item 1 · AN ARCHIVED EVENT TAKES NOBODY ───────────────────────

@@ -182,7 +182,9 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   person and says whether they are on the list. `/ticket/:code.png` renders the image for an
   email, because no client renders a `data:` URI. (EVENTS-2, MEMBERS-2)
 - **The day printed in a code never refuses it.** The guest's own row and the membership's own row answer: canceled,
-  refunded in full (ticket or member card), ended. A card says who; the membership they hold today says what. (FIX-325)
+  every place refunded (ticket or member card), ended. A card says who; the membership they hold today says what. One
+  guest row holds every purchase, so places are counted (`placesGivenBack`); a gift Stripe took away is read from
+  `gift_refund_facts`. (FIX-325)
 - **A waiting-list place is offered by a PERSON pressing a button, never by a sweep.** Nothing
   is held and nothing is charged: the offer is the event's link, in order. (EVENTS-2)
 - **A renamed public slug keeps the old one in `events.previous_slug` and `/e/:slug` 301s.** A

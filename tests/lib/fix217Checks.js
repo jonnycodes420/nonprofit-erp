@@ -150,13 +150,6 @@ async function door({ ok, api, q, BASE }) {
   const ended = await atDoor(hal);
   ok("FIX-325 an ended membership off the list is told to add them or take a payment",
     ended.ok === false && ended.sentence === "Hal Pike's Friend membership has ended, and they are not on the list for Harbor Gala. Add them or take a payment.", ended);
-  const kit = await later("Kit Vale", "active");
-  const gift = await O.give(tok, kit.d, { amount: 80, date: dayOffset(0), eventId: ev });
-  await q(`UPDATE event_attendees SET registration_gift_id=$1 WHERE org_id=$2 AND donor_id=$3`, [gift, ORG, kit.d]);
-  await api("POST", `/gifts/${gift}/refund`, tok, { amount: 80, reason: "Requested by donor" });
-  const refunded = await atDoor(kit);
-  ok("FIX-325 a member's card does not get a refunded ticket in",
-    refunded.ok === false && refunded.sentence === "Kit Vale's ticket was refunded. If they are coming after all, check them in by name." && !(await row(kit)).checked_in_at, refunded);
 }
 
 async function greetings({ ok }) {
