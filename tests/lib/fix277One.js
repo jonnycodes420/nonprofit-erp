@@ -39,6 +39,26 @@ async function one({ ok, api, q, captured, tok, org, giver }) {
   const good = await send("md_s10_0");
   ok("§10 once the words are right it goes, once", good.r.status === 200 && good.mail.length === 1 && good.st === "sent", [good.r.status, good.r.body, good.mail.length]);
 
+  // A name on file with braces in it is a name. And a receipt, whose words Steward writes, always goes.
+  console.log("\n§10 names on file with braces in them");
+  const put = async (id, name) => { await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,auto_email,created_by,created_by_name) VALUES ($1,$2,$3,$4,'active','["donor"]'::jsonb,true,${sys})`, [id, org, name, `${id}@sendgate.example`]); return id; };
+  const blue = await put("d_s10_blue", "The {Blue} Fund"), ann = await put("d_s10_ann", "Ann Able");
+  const CAMPS = [["Spring", "Help us raise {goal} by [date]."], ["Gala [Event]", "Doors open at six."], ["Coats", "Every coat, <<new or old>>. {50 coats so far}"], ["Names", "For [Donor Name]."]];
+  for (const [i, [who, camp]] of [[blue, null], ...CAMPS.map(c => [ann, c])].entries()) {
+    if (camp) await q(`INSERT INTO campaigns (id,org_id,name,type,subject,body,status,segment,donor_description) VALUES ($1,$2,$3,'appeal','','','draft','{}',$4)`, [`cmp_s10_${i}`, org, ...camp]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,campaign_id,created_by,created_by_name) VALUES ($1,$2,$3,50,'2026-12-20','cash','check',$4,${sys})`, [`g_s10_${i}`, org, who, camp ? `cmp_s10_${i}` : null]);
+    const made = await api("POST", `/gifts/g_s10_${i}/receipt`, tok, { send: false }), from = captured.length, r = await api("POST", `/receipts/${made.body.id}/email`, tok, {});
+    await settle(300);
+    ok(`§10 the receipt goes: ${camp ? camp.join(", ") : "The {Blue} Fund"}`, r.status < 300 && captured.slice(from).filter(m => m.to.includes(who === blue ? "d_s10_blue" : "d_s10_ann")).length === 1, [r.status, r.body, captured.length - from]);
+  }
+  const named = async (id, who, body) => { await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,created_by,created_by_name) VALUES ($1,$2,$3,$1,$1,$4,'pending_review',${sys})`, [id, org, who, body]); return send(id); };
+  const toBlue = await named("md_s10_blue", blue, "Dear The {Blue} Fund,\n\nThank you for Gala [Event]."), typed = await named("md_s10_typed", blue, "Dear The {Blue} Fund,\n\nThank you, {first name}.");
+  ok("§10 a draft that names The {Blue} Fund and Gala [Event] goes", toBlue.r.status === 200 && toBlue.mail.length === 1, [toBlue.r.status, toBlue.r.body]);
+  ok("§10 …and one with {first name} beside the name names only that", typed.r.status === 409 && !typed.mail.length && typed.r.body.error === HAS("{first name}"), [typed.r.status, typed.r.body]);
+  await put("d_s10_raw", "{first name}");   // a file whose own fields were never filled
+  const rawName = await named("md_s10_raw", "d_s10_raw", "Dear {first name},\n\nThank you.");
+  ok("§10 …but a person whose whole name is {first name} isn't written to", rawName.r.status === 409 && !rawName.mail.length, [rawName.r.status, rawName.r.body]);
+
   console.log("\n§10 a plain campaign with the odder spellings");
   for (const f of ["{Gift Amount $}", "{1st Name}", "[Donor Name]", "[first_name]"]) {
     const c = await api("POST", "/campaigns", tok, { name: `s10 ${f}`, subject: "A note", segment: { mode: "manual", donorIds: [giver.id] }, body: `<p>Dear ${f},</p>` }), at = captured.length;
@@ -101,6 +121,21 @@ async function journey({ ok, api, q, captured, tok, org, sys, sendDay, at, addDa
   ok("§3b an admin has one task, naming the words and the template", tasks.length === 1 && tasks[0].title === `Fix the "${T.name}" email: "A warm welcome" stopped sending it` && !!tasks[0].assigned_to
     && tasks[0].notes === `${WHY} Until then, each one waits as a draft for you to finish and send.`, tasks);
   const notes = await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id = ANY($2) AND note LIKE 'Journey email not sent automatically:%'`, [org, who]);
+  // An organization's own name isn't a field, and a task always names something.
+  await q(`UPDATE orgs SET name='The {Blue} Fund' WHERE id=$1`, [org]);
+  await q(`UPDATE email_templates SET blocks=$2::jsonb WHERE id=$1`, [T.id, JSON.stringify(T.blocks)]);
+  const state = (await api("GET", "/journeys/ct_a1_f/auto", tok)).body.steps[0], again = await api("POST", "/journeys/ct_a1_f/steps/0/auto", tok, { on: true, confirm: true });
+  for (const [id, name] of [["d_a1_f3", "Fern Hill"], ["d_a1_f4", "{FirstName} Smith"]]) {
+    await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name,auto_email) VALUES ($1,$2,$3,$4,'active','["donor"]'::jsonb,${sys},true)`, [id, org, name, `${id}@auto1.example`]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,100,$4,'cash',${sys})`, ["g_" + id, org, id, addDays(sendDay, -365)]);
+  }
+  await api("POST", "/journeys/ct_a1_f/apply", tok, { donorIds: ["d_a1_f3", "d_a1_f4"] });
+  const was = captured.length;
+  for (let i = 0; i < 4; i++) await api("POST", "/journey-sends/run", tok, { now: at });
+  const two = (await rows()).filter(r => /f[34]$/.test(r.donor_id));
+  ok("§3b The {Blue} Fund's own name stops nothing", state.canTurnOn === true && again.status === 200 && captured.length === was + 1 && captured[was].to.includes("d_a1_f3") && two[0].status === "sent", { state, two, mail: captured.slice(was) });
+  const byHand = await q(`SELECT title FROM tasks WHERE org_id=$1 AND donor_id='d_a1_f4' AND title LIKE 'Write to %'`, [org]);
+  ok("§3b somebody whose name on file is {FirstName} is held once, with a task that names it", two[1].status === "held" && two[1].reason === "unfilled" && byHand.length === 1 && /would have said \{firstname\}$/i.test(byHand[0].title), { two, byHand });
   ok("§3b and each timeline says why", notes.length === 2 && notes.every(n => /a field nobody filled/.test(n.note)), notes);
 }
 module.exports = { gate, one, journey };

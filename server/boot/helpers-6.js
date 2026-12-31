@@ -306,18 +306,18 @@ async function sendStaffWrittenEmail(orgId, donor, subjectTpl, bodyTpl, source) 
   const html = (body.text.includes("<") ? body.text
     : `<p>${body.text.replace(/\n\n+/g, "</p><p>").replace(/\n/g, "<br>")}</p>`)
     + await unsubscribeEmailFooterHtml(donor.email, orgId, source);
-  let delivered = true, errText = null, asked = false, unsure = false, mayHaveGone = false;   // unsure (FIX-167): the mail company never answered, so it may have gone. mayHaveGone (FIX-190): the same, but a 500 is an answer
+  let delivered = true, errText = null, left = null, asked = false, unsure = false, mayHaveGone = false;   // unsure (FIX-167): the mail company never answered, so it may have gone. mayHaveGone (FIX-190): the same, but a 500 is an answer
   if (process.env.RESEND_API_KEY) {
     delivered = false;
     try {
       const opts = { ...(await donorSendOpts(orgId, donor.email, source)), to: donor.email, subject: subj.text, html, _stewardDonorId: donor.id || null };
       asked = true;
       const { error: sendErr } = await resend.emails.send(opts);
-      if (sendErr) { errText = sendErr.message || String(sendErr); unsure = SEQ_PLACES.noAnswer(sendErr); mayHaveGone = mailRefusal.mayHaveGone(sendErr); }
+      if (sendErr) { errText = sendErr.message || String(sendErr); left = sendErr.left || null; unsure = SEQ_PLACES.noAnswer(sendErr); mayHaveGone = mailRefusal.mayHaveGone(sendErr); }
       else delivered = true;
     } catch (e) { errText = e.message; unsure = asked && SEQ_PLACES.noAnswer(e); mayHaveGone = asked && mailRefusal.mayHaveGone(e); }
   }
-  return { delivered, errText, unsure, mayHaveGone, subject: subj.text, missing: [...new Set([...(subj.missing || []), ...(body.missing || [])])] };
+  return { delivered, errText, left, unsure, mayHaveGone, subject: subj.text, missing: [...new Set([...(subj.missing || []), ...(body.missing || [])])] };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 544

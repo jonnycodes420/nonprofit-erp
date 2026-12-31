@@ -7,6 +7,7 @@
 "use strict";
 const U = require("../../shared/numbers/unfilled");
 const NAMES = require("./fieldNames");
+const { namesOnFile } = require("../core/namesOnFile");
 const KIT = import("../../shared/brandKit.js");
 
 const NO_NAME = /,$/;   // "Dear ,": a greeting, not a field
@@ -22,6 +23,26 @@ async function leftInEmail(...texts) {
   return [...new Set(found)];
 }
 
+// A NAME ON FILE IS A NAME. "Dear The {Blue} Fund," and "Thank you for Gala [Event]" were filled, from the records. Asked only once
+// something was found: what is left with those names taken out. A name that is nothing but a field ("{first name}", from a file
+// nobody filled) is no name, and in a person's own name a field of Steward's never is.
+const anyIn = t => [...U.unfilledIn(t, { paper: true, raw: true }), ...U.unfilledIn(t, { square: true, raw: true })];
+async function leftBesideNames(query, orgId, donorId, texts) {
+  const found = await leftInEmail(...texts);
+  if (!found.length || !orgId) return found;
+  const names = [];
+  for (const r of await namesOnFile(query, orgId, donorId)) for (const n of [r.name, r.other]) {
+    const raws = n ? anyIn(n) : [], own = raws.reduce((s, x) => s.split(x).join(" "), n || "");
+    if (!raws.length || !/[\p{L}\p{N}]/u.test(own) || (r.kind === "person" && raws.some(x => NAMES.suggestFor(x)))) continue;
+    names.push(n, ...(r.kind === "person" ? n.split(/\s+/).filter(w => anyIn(w).length) : []));   // and the first or last name alone
+  }
+  if (!names.length) return found;
+  // The longest first, whatever its letters' case: a heading is in capitals.
+  const any = new RegExp(names.sort((a, b) => b.length - a.length).map(n => n.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")).join("|"), "gi");
+  const still = new Set(await leftInEmail(...texts.filter(Boolean).map(t => U.asHtml(U.wordsOfHtml(t).replace(any, "x")))));
+  return found.filter(f => NO_NAME.test(f) || still.has(f));
+}
+
 // "This email still has {first name} in it. Fill it in or take it out, then send it."
 function stillHas(left) {
   const fields = left.filter(l => !NO_NAME.test(l)), them = fields.length > 1 ? "them" : "it";
@@ -29,4 +50,4 @@ function stillHas(left) {
     : `This email still has “${left[0]}” with no name in it. Fill it in, then send it.`;
 }
 
-module.exports = { leftInEmail, namedIn, stillHas, NO_NAME };
+module.exports = { leftInEmail, leftBesideNames, namedIn, stillHas, NO_NAME };

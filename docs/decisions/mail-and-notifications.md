@@ -237,7 +237,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   address out rather than print "[org address]", and reports it missing.
 - **What counts as an unfilled field is decided in `shared/numbers/unfilled.js` and nowhere else (FIX-277).** A campaign with
   one can't be sent, scheduled or approved, and a sequence with one can't be saved or turned on; nobody is mailed first. Every
-  email to a donor passes `server/shared/emailLeft.js` at the send gate, which holds it and says which words; a journey email
+  email somebody here typed passes `server/shared/emailLeft.js` at the send gate, which holds it and says which words. Names on file
+  (`server/core/namesOnFile.js`) don't count, and a receipt or notice in Steward's own words keeps only the older check, so it goes; a journey email
   with one goes back to drafts, with one task for an admin.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.

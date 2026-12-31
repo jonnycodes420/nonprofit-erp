@@ -53,17 +53,15 @@ async function autoTimeline(orgId, donorId, send, note) {
     key: `journey-auto:${send.id}:${send.status}`, metadata: { via: "journey_auto", send_id: send.id, step_id: send.step_id } }).catch(e => console.error("[auto-send] timeline:", e.message));
 }
 
-// FIX-277: what this person's copy would still show that nobody filled. A real field with nothing in it, and "Dear ,", are the
-// merge check's below. For the switch there is no person yet: both the copy somebody who gave gets and the other one are read.
-const unfilledFor = async (orgId, t, donor) => {
-  const w = await emailCompose.templateTextFor(orgId, t, donor);
-  return (await LEFT.leftInEmail(w.subject, w.body)).filter(l => !LEFT.NO_NAME.test(l) && !UNFILLED.spelledRight(l).length);
-};
+// FIX-277: {first name} typed in the words is in everybody's copy, so the template is read, for somebody who gave and for somebody
+// who hasn't, never the person's own name. A real field with nothing in it, and "Dear ,", are the merge check's below.
 // Named as she typed them first: a heading's copy reads {FIRST NAME}.
-const unfilledForAll = async (orgId, t) => {
-  const typed = (await emailCompose.campaignPreflight({ email_blocks: t.blocks, subject: t.subject, name: t.name }, orgId)).unfilled.filter(l => l[0] !== "[" && !UNFILLED.spelledRight(l).length);
-  const all = [...typed, ...await unfilledFor(orgId, t, { id: null, name: "Margaret Chen", email: "" })];
-  return [...new Map(all.reverse().map(l => [l.toLowerCase(), l])).values()].reverse();
+const unfilledIn = async (orgId, t) => {
+  const w = await emailCompose.templateTextFor(orgId, t, { id: null, name: "Margaret Chen", email: "" });
+  const typed = (await emailCompose.campaignPreflight({ email_blocks: t.blocks, subject: t.subject, name: t.name }, orgId)).unfilled.filter(l => l[0] !== "[");
+  const all = await LEFT.leftBesideNames(query, orgId, null, [w.subject, w.body, ...typed.map(UNFILLED.asHtml)]);
+  const field = [...typed.filter(l => all.includes(l)), ...all].filter(l => !LEFT.NO_NAME.test(l) && !UNFILLED.spelledRight(l).length);
+  return [...new Map(field.reverse().map(l => [l.toLowerCase(), l])).values()].reverse();
 };
 const unfilledSentence = (t, left) => `This email has ${UNFILLED.andList(left)} in it, which would reach people as ${left.length === 1 ? "it is" : "they are"} written. Open "${t.name}", choose the field from Personal fields, and save it.`;
 
@@ -88,7 +86,7 @@ async function autoSkipReason(orgId, donor, priv, today, t) {
   if ((await require("../core/atAddress").whoHas(orgId, donor.email, touched)).length) return "address_touched_this_week";
   const [gift] = await query(`SELECT 1 FROM gifts WHERE org_id=? AND donor_id=? AND amount > 0 AND LEFT(date,10) >= ? LIMIT 1`, [orgId, donor.id, orgTime.addDays(today, -AUTO_GIFT_QUIET_DAYS)]);
   if (gift) return "gave_recently";
-  if (t && (await unfilledFor(orgId, t, donor)).length) return "unfilled";   // last: it leaves a draft, and nobody above gets one
+  if (t && (await unfilledIn(orgId, t)).length) return "unfilled";   // last: it leaves a draft, and nobody above gets one
   return null;
 }
 
@@ -162,7 +160,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           await skipAutoSend(oid, send, why); out.skipped++;
           await journeyTemplateDraft(oid, send.donor_id, step).catch(e => console.error("[auto-send] draft:", e.message));
           if (openAdminTask) await openAdminTask(oid, { title: `Fix the "${t.name}" email: "${step.template_name}" stopped sending it`,
-            notes: `${unfilledSentence(t, await unfilledForAll(oid, t))} Until then, each one waits as a draft for you to finish and send.`,
+            notes: `${unfilledSentence(t, await unfilledIn(oid, t))} Until then, each one waits as a draft for you to finish and send.`,
             actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name }).catch(e => console.error("[auto-send] task:", e.message));
           continue;
         }
@@ -198,6 +196,14 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
         if (r.mayHaveGone) {   // FIX-190: it may have gone: out of tries, and the step stays open for a person
           await run(`UPDATE journey_sends SET status='failed', attempts=3, error=?, updated_at=NOW() WHERE id=?`, [("unsure: " + (r.errText || "no answer")).slice(0, 300), send.id]);
           out.failed++; continue;
+        }
+        if (r.left) {   // FIX-277: the send gate found one in this person's own copy, as when their name on file is {First Name}
+          const words = UNFILLED.andList(r.left);
+          await run(`UPDATE journey_sends SET status='held', reason='unfilled', updated_at=NOW() WHERE id=?`, [send.id]);
+          await autoTimeline(oid, send.donor_id, { ...send, status: "held" }, `Journey email held, not sent: it would have said ${words}. A task asks someone to write it by hand.`);
+          if (openAdminTask) await openAdminTask(oid, { title: `Write to ${donor.name} by hand: the "${step.template_name}" email would have said ${words}`,
+            donorId: donor.id, actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name }).catch(e => console.error("[auto-send] task:", e.message));
+          out.held++; continue;
         }
         if (!r.delivered) {
           await run(`UPDATE journey_sends SET status='failed', error=?, updated_at=NOW() WHERE id=?`, [String(r.errText || "unknown").slice(0, 300), send.id]);
@@ -273,7 +279,7 @@ async function autoStepState(orgId, t, seq) {
     `SELECT COUNT(DISTINCT s.plan_id)::int AS n FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id = s.plan_id JOIN donors d ON d.id = p.donor_id
       WHERE s.org_id=? AND p.template_id=? AND s.seq=? AND p.status='active' AND s.status IN ('pending','open') AND s.due_date <= ?
         AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.email,'') <> ''`, [orgId, t.id, seq, orgTime.addDays(today, 7)]);
-  const changed = on && on.words_hash !== wordsHash(tpl), left = await unfilledForAll(orgId, tpl);
+  const changed = on && on.words_hash !== wordsHash(tpl), left = await unfilledIn(orgId, tpl);
   let reason = null;
   if (!org || !org.timezone_confirmed_at) reason = "Confirm your organization's time zone in Settings first: automatic emails go on weekday mornings where you are.";
   else if (!tpl.words_saved_by) reason = `Open "${tpl.name}" and save its words yourself first. Only words someone here has saved can send automatically; starting words and drafted suggestions cannot.`;

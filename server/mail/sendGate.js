@@ -229,6 +229,7 @@ async function recordSent(opts, d) {
 // on it did not mean the blank. Held, so it sends once the address is added
 // and it is sent again from Going out.
 const LEFT = require("../shared/emailLeft");   // FIX-277: what nobody filled, however it is spelled
+const TYPED_KINDS = new Set(["campaign", "sequence", "workflow", "milestone"]);
 const NEEDS_ADDRESS = new Set(["receipt", "year_end"]);
 async function contentHold(opts) {
   const kind = String(opts._stewardKind || "");
@@ -237,7 +238,11 @@ async function contentHold(opts) {
     const [o] = await query("SELECT receipt_address FROM orgs WHERE id = ?", [opts._stewardOrgId]);
     if (!o || !String(o.receipt_address || "").trim()) return { reason: "no_org_address" };
   }
-  const left = await LEFT.leftInEmail(opts.subject, opts.text, opts.html);
+  // FIX-277: the wide reading is for words somebody here typed. A receipt, a statement or a notice is Steward's own words round what is
+  // on file, a campaign called "Gala [Event]" too: it keeps the check for Steward's own blanks, and goes.
+  const texts = [opts.subject, opts.text, opts.html];
+  const left = TYPED_KINDS.has(kind) ? await LEFT.leftBesideNames(query, opts._stewardOrgId, opts._stewardDonorId, texts)
+    : (await import("../../shared/brandKit.js")).placeholdersIn(...texts);
   return left.length ? { reason: "placeholder", left } : null;
 }
 

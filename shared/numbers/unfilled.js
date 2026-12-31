@@ -90,6 +90,7 @@ function unfilledAfter(html, fill = s => s.replace(FIELD, "x")) {
   return [...new Set([...typed, ...after])];
 }
 
+const asHtml = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");   // words, to be read by wordsOfHtml as they are
 const andList = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 // "{first name} would reach people as it is written."
 const wouldReach = raws => `${andList(raws)} would reach people as ${raws.length === 1 ? "it is" : "they are"} written.`;
@@ -97,4 +98,4 @@ const wouldReach = raws => `${andList(raws)} would reach people as ${raws.length
 // "Your message has {first name} in it, which would print as it is written."
 const wouldPrint = raws => `${andList(raws)} in it, which would print as ${raws.length === 1 ? "it is" : "they are"} written.`;
 
-module.exports = { unfilledIn, spelledRight, unfilledAfter, wordsOfHtml, wouldReach, wouldPrint, andList, isSquare, spansIn, nameOf, putFields };
+module.exports = { unfilledIn, asHtml, spelledRight, unfilledAfter, wordsOfHtml, wouldReach, wouldPrint, andList, isSquare, spansIn, nameOf, putFields };
