@@ -557,6 +557,7 @@ async function recordSlip(req, res, at) {
     // FIX-86 item 5: the gifts on file this slip names go on its deposit, before any new one and all together. One that another deposit
     // took since she read the slip stops everything here, before a gift is written.
     if (onIds.length) {
+      await require("../donors/manyGifts").holdGifts(query, orgId, onIds);   // FIX-212: the pledges they pay before the gifts, as every other door does; a check below may pay the same one
       const put = await MARKS.putOn(DB.countedClient(DB.ambientClient()), orgId, onIds,
         { batchId: importId2, importId: importId2, day: depositDate, ref: MARKS.runRef(importId2), who: actorInfo });
       if (put.missing) refuse(409, { error: "deposit_not_ready", message: "A gift on this slip went on another deposit since you read it, so nothing was recorded. Read the slip again.", counts: plan.counts, totals: plan.totals });

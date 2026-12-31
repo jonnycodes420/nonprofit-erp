@@ -63,7 +63,7 @@ async function hoursFacts(ctx, orgId, personId) {
   // The volunteer page's look and photo, from Money through the boot wiring (server/give/volunteerPageLook.js).
   const vp = ctx.volunteerPageLook ? await ctx.volunteerPageLook(orgId) : { look: null, photo: null };
   return {
-    today, first: String(person.name || "").trim().split(/\s+/)[0] || "there", recent, next: next || null,
+    today, first: require("../../shared/spokenName.cjs").spokenFirst(person.name) || "there", recent, next: next || null,
     yearHundredths: year.hundredths, yearShifts: year.shifts,
     thanksDay: recent[0] ? recent[0].date : (last && last.d) || null,
     look: vp.look, photo: vp.photo,

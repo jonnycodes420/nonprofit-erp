@@ -70,7 +70,8 @@ async function seedOrg(q, o) {
 }
 
 // One page, cold then warm, in one fresh browser with a fresh sign-in.
-async function onePage(browser, { app, base, api, email, password, url, log: opts_log = false }) {
+const onePage = (browser, o) => require("./slowedNetwork").again(() => onePageOnce(browser, o), o.url);
+async function onePageOnce(browser, { app, base, api, email, password, url, log: opts_log = false }) {
   const login = await api("POST", "/auth/login", null, { email, password });
   if (login.status !== 200 || !login.body.token) throw new Error(`sign-in failed: ${login.status}`);
   const ctx = await browser.newContext({ ...DESKTOP.ctx, serviceWorkers: "block", timezoneId: "UTC" });
@@ -84,7 +85,7 @@ async function onePage(browser, { app, base, api, email, password, url, log: opt
   page.on("response", r => { if (r.status() >= 500 && r.url().startsWith(base) && !/\/ai\/stream/.test(r.url())) fail5xx.push(r.url()); });
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Network.enable");
-  await cdp.send("Network.emulateNetworkConditions", DESKTOP.net);
+  const stop = await require("./slowedNetwork").slow(cdp, DESKTOP.net);
   if (DESKTOP.cpu > 1) await cdp.send("Emulation.setCPUThrottlingRate", { rate: DESKTOP.cpu });
   const sent = [];
   const t0 = performance.now();
@@ -103,9 +104,9 @@ async function onePage(browser, { app, base, api, email, password, url, log: opt
   await page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
   await cdp.send("Network.setCacheDisabled", { cacheDisabled: false });
   await go("warm");
-  const warm = await read();
+  const warm = await read(), stood = await stop();
   await ctx.close();
-  return { cold: cold ? cold.ms : null, warm: warm ? warm.ms : null, page: cold && cold.page, errors, fail5xx };
+  return { cold: cold ? cold.ms : null, warm: warm ? warm.ms : null, page: cold && cold.page, errors, fail5xx, stood };
 }
 
 async function measurePages(browser, opts, { runs = 3, only = null } = {}) {

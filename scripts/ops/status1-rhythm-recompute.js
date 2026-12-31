@@ -44,7 +44,7 @@ async function main() {
       const stored = (await client.query(
         `SELECT r.donor_id, r.rhythm, r.cadence_days, r.expected_next,
                 (SELECT json_agg(json_build_object('date', LEFT(g.date, 10), 'amount', g.amount::float8) ORDER BY g.date)
-                   FROM gifts g WHERE g.org_id = r.org_id AND g.donor_id = r.donor_id AND g.amount > 0
+                   FROM gifts g WHERE g.org_id = r.org_id AND g.donor_id = r.donor_id AND ${require("../../shared/numbers/money").GIFT("g")}
                     AND g.date ~ '^\\d{4}-\\d{2}-\\d{2}') AS gifts
            FROM donor_rhythm r WHERE r.org_id = $1`, [orgId])).rows;
       const fixes = [];

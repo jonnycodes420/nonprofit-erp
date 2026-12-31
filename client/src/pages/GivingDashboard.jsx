@@ -190,7 +190,7 @@ function Header({ onSignOut, flush, wide }) {
     <div style={{ background: G.ink, padding: "18px 0 16px", borderBottom: flush ? "none" : `3px solid ${G.brass}` }}>
       <div className={wide ? "gd-landwrap" : "gd-headwrap"} style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center" }}>
-          <StewardLogo on="dark" height={34} />
+          <StewardLogo on="dark" height={27} />
           <span style={{ fontSize: 12, letterSpacing: "0.02em", color: G.sage, marginLeft: 12, fontWeight: 600 }}>Your giving</span>
         </div>
         {onSignOut && (
@@ -615,7 +615,7 @@ function TakeoverHeader({ org, onSignOut }) {
   const quietLine = (
     <div style={{ maxWidth: 1060, margin: "0 auto", padding: "10px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
       <span data-testid="steward-quiet-line" style={{ fontSize: 12, color: G.muted, fontFamily: SANS }}>
-        <StewardLogo height={20} style={{ marginRight: 8 }} /> Your giving account
+        <StewardLogo height={16} style={{ marginRight: 8 }} /> Your giving account
       </span>
       {onSignOut && (
         <button onClick={onSignOut}

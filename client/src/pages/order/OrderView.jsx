@@ -178,7 +178,7 @@ export default function OrderView({ token, data, setData, done }) {
       <style>{`.order-grid{grid-template-columns:1fr 1fr}.order-two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
         @media (max-width:600px){.order-grid,.order-two{grid-template-columns:1fr}}`}</style>
       <div style={S.bar}>
-        <StewardLogo on="dark" height={30} />
+        <StewardLogo on="dark" height={24} />
         <div style={{ marginLeft: "auto", fontSize: 13, opacity: 0.75 }}>Secure · Prepared for {s.orgName}</div>
       </div>
       <div style={S.wrap}>

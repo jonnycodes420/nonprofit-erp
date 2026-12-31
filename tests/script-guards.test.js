@@ -511,17 +511,23 @@ const PROD_READONLY = [
   "fix180-count-readonly",
   // FIX-255: lists, by org, bank deposits half saved or recorded twice; ids, dates and counts, READ ONLY, no --apply.
   "fix255-half-deposits-readonly",
+  // FIX-282: lists, by org, gifts that waited and never got a thank-you draft; ids and dates, one READ ONLY transaction, no --apply.
+  "fix282-missed-thanks-readonly",
   // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
   // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
   "fix97-unfinished-gifts-readonly",
   // FIX-167: counts, by org, people sent a sequence email twice or from another track; READ ONLY session, no --apply.
   "fix167-sequence-doubles-readonly",
+  // FIX-308: counts, by org, emails that went to one person twice within ten seconds; ids, counts and days, READ ONLY session, no --apply.
+  "fix308-doubles-readonly",
   // FIX-163: lists, by org, imports that hold more gifts than their file brought in, and counts "Two gifts" answers from before the fix; ids and counts, READ ONLY session, no --apply.
   "fix163-doubled-import-gifts-readonly",
   // FIX-237: lists, by org, spreadsheets called "Not imported" though they are in; ids, dates and counts, READ ONLY session, no --apply.
   "fix237-said-not-imported-readonly",
   // FIX-301: lists gifts of stock or goods whose thank-you draft still waits; ids and days, one READ ONLY transaction, no --apply.
   "fix301-property-drafts-readonly",
+  // FIX-247: lists, by org, one-tap gifts with another online gift from the same person within an hour; ids, amounts and times, one READ ONLY transaction, no --apply.
+  "fix247-one-tap-pairs-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
   // FIX-161: counts people in the Trash with a plan that can still charge and, with --stripe, lists plans Steward has no row of; ids,
@@ -557,6 +563,8 @@ const PROD_READONLY = [
   "fix312-misspelled-papers-readonly",
   // FIX-205: counts, by org, refunds that may be written down twice; counts and (with --ids) gift ids, one READ ONLY transaction, no --apply.
   "fix205-doubled-refunds-readonly",
+  // FIX-261: counts, by org, the people Drift stops or starts listing once a refund, a returned gift and a credit row are no gifts; counts only, READ ONLY session, no --apply.
+  "fix261-who-moves-readonly",
   // FIX-204: reads every connected giving source's payments again and counts gifts saved a day out; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix204-evening-gifts-readonly",
   // FIX-222: lists, by org, saves that moved a campaign email's time by the hours between two time zones; ids, times and a status, one READ ONLY transaction, no --apply.
@@ -565,6 +573,8 @@ const PROD_READONLY = [
   "fix277-unfilled-readonly",
   // FIX-210: counts, by org and import, file gifts that could be saved a day late; ids, counts and dollars, READ ONLY session, no --apply.
   "fix210-file-gifts-readonly",
+  // FIX-212: lists, by org, gifts whose amount or day differs from their line in the books; ids, days and dollars, READ ONLY session, no --apply.
+  "fix212-gift-and-books-readonly",
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
   "fix243-old-years-readonly",

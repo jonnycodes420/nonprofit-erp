@@ -20,7 +20,7 @@
 //
 // Pure: no DB, no network, no clock, no JSX.
 
-import { greetingName } from "./greeting.js";
+import { greetingName, nameIsAddress } from "./greeting.js";
 import { tributeKind } from "./tributeWords.js";
 
 const toCents = v => Math.round(Number(v) * 100);
@@ -122,7 +122,7 @@ export function lastNameOf(name) {
 
 export function firstNameOf(name) {
   const n = String(name || "").trim();
-  if (!n) return "";
+  if (!n || nameIsAddress(n)) return "";   // FIX-212: an email address is nobody's first name
   return n.split(/\s+/)[0];
 }
 

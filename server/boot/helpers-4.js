@@ -308,7 +308,7 @@ async function campaignAudience(campaign, orgId, opts = {}) {
 // HTML body as text; a subject is text already and passes { text: true }.
 async function legacyCampaignBody(body, donor, orgName, year, { text = false } = {}) {
   const e = text ? (x => x) : escapeHtml;
-  const firstName   = e((await GREET_READY).firstNames(donor));
+  const firstName   = e((await GREET_READY).firstNames(donor) || "friend");   // FIX-212
   const lastName    = e(donor.name.split(" ").slice(1).join(" "));
   const totalGiving = donor.total_giving ? `$${Number(donor.total_giving).toLocaleString()}` : "$0";
   // FLOWS-14 (W-1116-Fundraising-15X): the person's last GIFT (shared/numbers/lastGift.js), never the newest row ("$-25" was a refund).

@@ -34,7 +34,7 @@ const PM = require("../server/shared/personMatch");   // WIRE-1 rule 1: one reco
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const HR = require("../server/volunteers/hoursReport");   // FLOWS-4: the Hours report, one row per entry
 const TO_SEND = require("../server/volunteers/toSend");   // SENDS-2: To send's age rules and its send plan
-const SEND_PLAN = require("../server/mail/sendPlan");   // SENDS-2: more than one person needs the list she saw
+const ONCE = require("../server/core/oneSend"); const SEND_PLAN = require("../server/mail/sendPlan");   // SENDS-2: more than one person needs the list she saw
 const routers = { r0: express.Router() };
 
 // FEEL-1: the one count of a shift's people (scheduleRows' footer), for the
@@ -940,7 +940,7 @@ app.get("/volunteer/me", donateLimiter, wrap(async (req, res) => {
     brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" },
     body: `<div class="card"><h1>This link is no longer valid.</h1></div>` }));
   const { brand, person, mine, summary, mineCreds, needWaiver } = page;
-  const first = String(person.name || "").split(/\s+/)[0];
+  const first = require("../shared/spokenName.cjs").spokenFirst(person.name);   // FIX-212
   const T = escapeHtml(token);
 
   const shiftCards = mine.length ? mine.map(m => {
@@ -975,7 +975,7 @@ app.get("/volunteer/me", donateLimiter, wrap(async (req, res) => {
     ${req.query.done === "1" ? `<div class="ok">Saved. Thank you.</div>` : ""}
     ${req.query.cancelled === "1" ? `<div class="ok">Taken off that shift. Thank you for telling us.</div>` : ""}
     <div class="card">
-      <h1>Hello, ${escapeHtml(first)}.</h1>
+      <h1>Hello${first ? `, ${escapeHtml(first)}` : ""}.</h1>
       <p class="muted">${summary.totalHours ? `You have given ${summary.totalHours} hours to ${escapeHtml(brand.displayName || "us")}.` : `Thank you for volunteering with ${escapeHtml(brand.displayName || "us")}.`}</p>
       ${credLines.join("")}
     </div>
@@ -1101,6 +1101,7 @@ app.post("/volunteer-hub/magic-link", requireAuth, checkWriteAccess, wrap(async 
         message: `Here is the link. Steward did not email it: ${person.reason}.` });
     }
     const brand = await brandOf(orgId);
+    const confirm = await require("../server/mail/sendGate").recordStaffConfirm({ orgId, to: p.email, what: "Volunteer page link", by: actor(req), about: `volunteer-link:${p.id}` });   // SEND-GATE-1: a person on staff pressed Send for this one link
     // FIX-15 Part 3 — HONEST "SENT". The provider answers a refusal with
     // { error } and does not throw, so this route said "Sent to x" for mail
     // the provider had turned away. It now reports what the provider said.
@@ -1108,13 +1109,12 @@ app.post("/volunteer-hub/magic-link", requireAuth, checkWriteAccess, wrap(async 
       from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev",
       to: p.email,
       _stewardOrgId: orgId, _stewardKind: "volunteer_link", _stewardDonorId: p.id,
-      // SEND-GATE-1: a person on staff pressed Send for this one link.
-      _stewardConfirm: await require("../server/mail/sendGate").recordStaffConfirm({ orgId, to: p.email, what: "Volunteer page link", by: actor(req) }),
+      _stewardConfirm: confirm,
       subject: `Your volunteer page · ${brand.displayName}`,
       html: `<p>Here is your volunteer page. It shows the shifts you are signed up for, and you can cancel or log hours from it.</p>
              <p><a href="${url}">Open my volunteer page</a></p>
              <p style="font-size:13px;color:#5a554f">The link works for ${VOL_LINK_DAYS} days.</p>`,
-    }).catch(e => ({ error: e }));
+    }).catch(e => ({ error: e })).finally(() => ONCE.letGo(confirm));
     if (!out || out.error) {
       const why = (out && out.error && out.error.message) || "no answer";
       console.error("[volunteer] magic link mail:", why);
@@ -1918,7 +1918,7 @@ app.get("/volunteer-hub/drafts", requireAuth, wrap(async (req, res) => {
 // below and a committed send plan (kind "volunteer") both send through it.
 async function sendVolunteerDraft(req, d) {
   const r = await sendDraft(req, d);
-  if (r.status !== 200 && r.code !== "in_trash") {   // FIX-169: that one waits for Restore
+  if (r.status !== 200 && r.code !== "in_trash" && !ONCE.isCode(r.code)) {   // FIX-169: that one waits for Restore. FIX-308: another press has it
     // NOT SENT IS NOT SENT (WHY-1 Part 8): the draft keeps its reason, and a
     // second press does not retry it on its own; somebody opens it.
     await run("UPDATE milestone_drafts SET status='failed', send_error=? WHERE id=? AND status='pending_review'",
@@ -1944,7 +1944,7 @@ app.post("/volunteer-hub/drafts/send", requireAuth, checkWriteAccess, wrap(async
     await run("UPDATE milestone_drafts SET status='expired' WHERE id=? AND org_id=? AND status='pending_review'", [d.id, orgId]);
     return res.status(409).json({ error: "out_of_date", sentence: why, sent: 0, failed: [{ id: d.id, error: why }], message: `Not sent: ${why}` });
   }
-  const r = await sendVolunteerDraft(req, d);
+  const r = await sendVolunteerDraft(req, d); if (ONCE.isCode(r.code)) return res.status(409).json({ error: r.code, code: r.code, sentence: r.error, message: r.error, sent: 0, failed: [] });   // FIX-308
   const sent = r.status === 200 ? 1 : 0, failed = sent ? [] : [{ id: d.id, error: r.error }];
   if (req.audit) req.audit.action(`sent ${sent} volunteer draft${sent === 1 ? "" : "s"}`);
   res.json({ sent, failed, message: `${sent} sent.${failed.length ? ` 1 not sent: ${String(failed[0].error || "refused").replace(/\.$/, "")}.` : ""}` });

@@ -52,6 +52,7 @@
 //             Last contact, against tests/lib/countsKey.js; volunteers card =
 //             roster = list, an audience's number = the builder's, SYBUNT
 //             starter vs report, Re-engage vs Lost, tests/lib/counts1Item3.js),
+//             giftBooks (FIX-212: a gift's amount and day = its line in the books),
 //             giftSummary (SPEED-6: each person's stored gift summary = a recount of their gifts),
 //             roomStore (SPEED-7: Room to give's ranks as a started process reads them from the worker's stored row
 //             = a fresh whole-org count; only when the org has a row for today),
@@ -385,6 +386,8 @@ async function readOnce(orgId, ctx) {
     for (const [id, ds] of fix.slice(0, 5)) for (const [col, stored, fresh] of ds) diffs.push(`gift summary of ${id}: ${col} is stored as ${stored}, the gifts say ${fresh}`);
     if (fix.length > 5) diffs.push(`gift summary: ${fix.length - 5} more people's summary differs from their gifts`);
   }
+
+  if (!skip.has("giftBooks")) await require("./fix212Checks").giftBooks({ orgId, q, diffs });   // FIX-212: a gift and its line in the books say one amount and one day
 
   // ── SPEED-7: ROOM TO GIVE'S STORED RANKS ARE A FRESH COUNT ──────────────────
   // room_rank_store (server/wealth/roomCache.js) is what a web process that has just started sorts Donors by. Brought up

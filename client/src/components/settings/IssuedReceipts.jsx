@@ -1,7 +1,7 @@
 // TRUTH-3 item 8 (W-1107-Atlas-17): every receipt the org issued, with search,
 // its PDF and Void with a note (TRUTH-2's void, surfaced here). With receipts
 // off, the panel says what turning them on does. GET /receipts.
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { T, SectionLabel, fmtFull } from "../shared";
 import { apiFetch } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
@@ -10,15 +10,17 @@ import { displayDate } from "../../../../shared/displayDate";
 import ReceiptDrift from "../ReceiptDrift";   // PLEDGES-3
 import { useLive } from "../../lib/liveRead";   // FIX-71 item 2
 
-export default function IssuedReceipts({ isAdmin, isReadOnly }) {
-  const [q, setQ] = useState("");
+export default function IssuedReceipts({ isAdmin, isReadOnly, find = "" }) {   // FIX-212: `find`, the one receipt a link is about
+  const [q, setQ] = useState(find);
   const [data, setData] = useState(null);
   const [voiding, setVoiding] = useState(null);
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
   const load = (text = q) => apiFetch(`/receipts?q=${encodeURIComponent(text)}`).then(setData).catch(e => setErr(errorMessage(e)));
-  useEffect(() => { load(""); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(find); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useLive("settings.issued-receipts", ["gift"], () => load());
+  const here = useRef(null);
+  useEffect(() => { if (find && data && here.current) here.current.scrollIntoView({ block: "center" }); }, [find, !data]);   // eslint-disable-line react-hooks/exhaustive-deps
   const pdf = r => downloadFile(`/receipts/${r.id}/pdf`, r.type === "year_end" ? `${r.tax_year}-giving-statement.pdf` : `receipt-${r.receipt_number}.pdf`);
   // RECEIPTS-1: void and make again, same number with a suffix. Nothing is emailed.
   const [said, setSaid] = useState("");
@@ -28,7 +30,7 @@ export default function IssuedReceipts({ isAdmin, isReadOnly }) {
     .then(() => { setVoiding(null); setNote(""); load(); }).catch(e => setErr(errorMessage(e)));
   if (!data) return <div data-testid="issued-receipts" style={{ borderTop: "1px solid " + T.bg3, paddingTop: 20 }}><SectionLabel>Issued receipts</SectionLabel><div style={{ fontSize: 12.5, color: T.ink3 }}>{err || "Reading the receipts you have issued…"}</div></div>;
   return (
-    <div data-testid="issued-receipts" style={{ borderTop: "1px solid " + T.bg3, paddingTop: 20 }}>
+    <div ref={here} data-testid="issued-receipts" style={{ borderTop: "1px solid " + T.bg3, paddingTop: 20 }}>
       <SectionLabel>Issued receipts</SectionLabel>
       {!data.receiptsEnabled && <div data-testid="receipts-off-words" style={{ fontSize: 12.5, color: T.ink, background: T.bg, borderRadius: 8, padding: "8px 12px", marginBottom: 10, lineHeight: 1.6 }}>{`Receipts are off. ${data.whenOff}`}</div>}
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
