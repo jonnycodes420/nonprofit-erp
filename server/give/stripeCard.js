@@ -16,9 +16,10 @@
 //   · One weekly rate for the card: shared/connections.js rhythmOf over every Stripe gift either
 //     half brought in, its window named. The halves never carry a rate of their own.
 "use strict";
-const { accountTakesGifts } = require("./takesGifts");
+const { accountTakesGifts, orgLinked } = require("./takesGifts");
 
 const PAGES_ON = "On. Your giving pages take gifts through your Stripe account.";
+const PAGES_DEMO = "This is a demo, so its giving pages take no gifts. The Stripe account connected before stays on file.";   // FIX-254
 const PAGES_OFF = "Off. Your giving pages show donors \"Not open yet\" until Stripe is set up for them.";
 
 // main-fix: an instant is read as the ORG's civil date, as `today` is. Its UTC
@@ -39,7 +40,7 @@ function settleStripeCard(card, { org, C, ownDates = [], historyDates = [], hist
   const pages = (card.parts || []).find(p => p.key === "pages");
   // SAFE-3 item 1: Stripe refused a gift. Its reason, in its words, is the pages half's sentence.
   const refusal = require("./stripeRefusal").cardNotice(org);
-  if (pages) Object.assign(pages, { connected: takes, sentence: refusal || (takes ? PAGES_ON : PAGES_OFF),
+  if (pages) Object.assign(pages, { connected: takes, sentence: takes && !orgLinked(org) ? PAGES_DEMO : refusal || (takes ? PAGES_ON : PAGES_OFF),
     action: takes ? null : "connect", actionLabel: takes ? null : (refusal ? "Fix it in Stripe" : "Set up Stripe") });
   const history = (card.parts || []).find(p => p.key === "history");
   const reads = !!(history && history.connected);

@@ -75,7 +75,7 @@ const CENSUS_OK = {
 // Reads of the Stripe columns that don't choose the demo rule, because they speak of the connection itself (or of an
 // organization asking to be listed) and never decide whether a card is taken: how many each file may have.
 const LINK_ONLY = {
-  "server/billing/adminOps.js": 2, "server/boot/helpers-8.js": 1, "server/connections/cards.js": 1, "server/connections/checkNow.js": 1,
+  "server/billing/adminOps.js": 2, "server/boot/helpers-8.js": 1, "server/connections/checkNow.js": 1,
   "server/connections/firstConnection.js": 1, "server/give/accounts.js": 1, "server/give/pageLive.js": 1 /* askStripe */, "server/give/recurring.js": 1 /* which methods the account has */,
   "server/onboard/guided.js": 1, "server/onboard/setupData.js": 2, "server/webhooks/stripe/connect.js": 3, "routes/support.js": 1, "routes/supporter.js": 1,
 };
@@ -240,6 +240,8 @@ async function demoConnectsNothing({ BASE, ok, login, api, q, mockPort }) {
     }
     const page = await api("GET", `/org/${slug7("demo")}/public`, null);
     ok("§7 a demo's giving page is an example even with an account on file", page.status === 200 && page.body.example === EXP.EXAMPLE, page.body && page.body.example);
+    const half = (((await api("GET", "/connections", toks.demo)).body.cards || []).find(c => c.id === "own_stripe") || {}).parts?.find(p => p.key === "pages");
+    ok("§7 a demo's Stripe card doesn't say its pages take gifts", !!half && half.connected === true && /take no gifts/.test(half.sentence), half);
     ok("§7 nothing a demo already had was changed: its account is still on file", await account(D) === "acct_hon7_demo");
     ok("§7 every read that decides whether a card is taken reads what kind of organization it is", kindlessReads().length === 0, kindlessReads());
   } finally {
