@@ -22,7 +22,6 @@ const CSS = `
 .drift-why { font-size: 13px; color: ${T.ink3}; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drift-amt { text-align: right; font-variant-numeric: tabular-nums; }
 .drift-act { justify-self: end; width: 100%; min-height: 40px; border-radius: 10px; border: 1px solid ${T.bg3}; background: ${T.white}; color: ${T.ink}; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; }
-.drift-act:focus-visible, .drift-more:focus-visible { outline: 2px solid ${T.greenLine}; outline-offset: 2px; }
 @container (max-width: 560px) {
   .drift-row { grid-template-columns: minmax(0, 1fr) 104px; grid-template-areas: "who act" "amt act"; row-gap: 2px; }
   .drift-who { grid-area: who; } .drift-amt { grid-area: amt; text-align: left; } .drift-act { grid-area: act; }
