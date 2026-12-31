@@ -18,6 +18,8 @@ const DAYS = require("./planDays");
 const NOTE = require("./changeNote"), DRIFT = require("./driftAlert");
 const PL = require("../donors/planLines");
 const { endedThere } = require("./cardChange");
+const { orgRow } = require("../core/orgRow");
+const { scaledCents } = require("../../shared/numbers/amount");
 const { periodEndOf, idOf, cardOf } = require("../billing/stripeDates");
 const { orgDayOf, orgToday, daysBetween } = require("../../shared/numbers/orgTime");
 const { NEVER_STARTED, donorStanding } = require("../../shared/numbers/recurringPlans");
@@ -31,7 +33,7 @@ const PAUSES = [2, 3, 6];
 const ACTIONS = ["amount", "skip", "pause", "start", "card", "stop"];
 
 let T = null, SP = null, PPG = null, DD = null, READY = null;
-const load = () => (READY = READY || Promise.all([import("../../shared/supporterPage.js").then(m => { SP = m; }), import("../../shared/publicPage.js").then(m => { PPG = m; }), import("../../shared/displayDate.js").then(m => { DD = m; })]));
+const load = () => (READY = READY || Promise.all([T.words().then(m => { SP = m; }), import("../../shared/publicPage.js").then(m => { PPG = m; }), import("../../shared/displayDate.js").then(m => { DD = m; })]));
 const esc = s => PPG.escapeHtml(s);
 
 // ── What a page showed, and what a press did: written into the form or the address, and signed ──
@@ -47,10 +49,11 @@ function unseal(s) {
 
 // ── Reading ──
 async function factsOf(org) {
-  const [o] = await query(`SELECT o.id, o.name, o.org_slug, o.timezone, o.stripe_account_id, o.stripe_connected, o.archived_at, ps.contact_email, ps.min_recurring_cents
-      FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.id = ?`, [org.id]);
+  const [{ org: row }, [ps]] = await Promise.all([orgRow(query, org.id), query("SELECT contact_email, min_recurring_cents FROM portal_settings WHERE org_id = ?", [org.id])]);
+  const o = { id: row.id, name: row.name, org_slug: row.org_slug, timezone: row.timezone, stripe_account_id: row.stripe_account_id, stripe_connected: row.stripe_connected,
+    archived_at: row.archived_at, ...(ps || {}) };
   const contact = (await import("../../shared/placeholderCopy.js")).publicContactEmail(o.contact_email) || null;   // FIX-82: never a placeholder
-  return { ...o, contact, on: !!T.stripe && !!o.stripe_account_id && o.stripe_connected === true && !o.archived_at, min: Number(o.min_recurring_cents) || 500 };
+  return { ...o, contact, on: !!T.stripe && !!o.stripe_account_id && o.stripe_connected === true && !o.archived_at, min: o.min_recurring_cents || 500 };
 }
 const seconds = d => Math.floor(new Date(d).getTime() / 1000);
 // How the gift is in Stripe now. Throws when Stripe can't be asked.
@@ -257,7 +260,7 @@ function restarts(v, F, misses) {
   }));
 }
 const noteOf = (v, sess, a, more = {}) => seal({ a, p: v.row.id, x: sess.sessionId, s: v.row.status, c: v.cents, i: v.row.interval, r: PC.secondsOf(v.row.resume_at), n: v.nextAt ? seconds(v.nextAt) : null, d: v.next, ...more });
-const amountOf = s => { const m = /^\$?(\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.(\d{1,2}))?$/.exec(String(s == null ? "" : s).trim()); return m ? Number(m[1].replace(/,/g, "")) * 100 + Number((m[2] || "0").padEnd(2, "0")) : null; };
+const amountOf = s => { const m = /^\$?(\d{1,3}(?:,\d{3})+|\d{1,9})(?:\.(\d{1,2}))?$/.exec(String(s == null ? "" : s).trim()); return m ? scaledCents(m[2] ? `${m[1]}.${m[2]}` : m[1]) : null; };
 const badAmount = (cents, F) => (cents == null ? "Write an amount in dollars, such as 40 or 40.50." : cents < F.min ? `The smallest is ${SP.money(F.min)}.` : cents > MOST ? `The largest is ${SP.money(MOST)}.` : null);
 
 // ── Pressed ──

@@ -604,7 +604,7 @@ async function mintSupporterSession(orgId, personId, { proved = false } = {}) {
 ctx.registerSupporterSession({ mint: (orgId, personId) => mintSupporterSession(orgId, personId), setCookie: setYouCookie });
 
 // FIX-199: what they give each month, and changing it. Giving's own pages, on this page's session.
-yourGift.mount(app, { stripe, wrap, limiter: donateLimiter, form: express.urlencoded({ extended: false }), publicAppUrl, brandOf, orgBySlug,
+yourGift.mount(app, { words: () => import("../shared/supporterPage.js"), stripe, wrap, limiter: donateLimiter, form: express.urlencoded({ extended: false }), publicAppUrl, brandOf, orgBySlug,
   session: youSession, page: ({ head, ...opts }) => withHead(youPage(opts), head || ""), askForLink, canEmail });
 
 // ── BUILD-103 — the fundraiser's dashboard link, re-sent ─────────────────

@@ -10,17 +10,20 @@
 "use strict";
 const { query } = require("../../db");
 const DAYS = require("./planDays");
+const { zonesOf } = require("../core/orgRow");
 const { orgDayOf, orgToday } = require("../../shared/numbers/orgTime");
 
 async function stands(orgId, ids) {
   const out = new Map();
   if (!ids.length) return out;
   const { displayDateShort } = await import("../../shared/displayDate.js");
-  const rows = await query(`SELECT rs.id, rs.status, rs.interval, rs.paused_at, rs.resume_at, rs.canceled_at, rs.created_at, rs.current_period_end, o.timezone,
+  const orgs = [].concat(orgId), zones = await zonesOf(query, orgs);
+  const rows = await query(`SELECT rs.id, rs.org_id, rs.status, rs.interval, rs.paused_at, rs.resume_at, rs.canceled_at, rs.created_at, rs.current_period_end,
         (SELECT l.actor FROM recurring_change_log l WHERE l.org_id = rs.org_id AND l.subscription_id = rs.id AND l.kind IN ('paused','canceled_voluntary','canceled_involuntary')
           ORDER BY l.created_at DESC, l.id DESC LIMIT 1) AS actor
-      FROM recurring_subscriptions rs JOIN orgs o ON o.id = rs.org_id WHERE rs.org_id = ANY(?::text[]) AND rs.id = ANY(?::text[]) AND rs.status IN ('paused','canceled')`, [[].concat(orgId), ids]);
-  for (const r of rows) {
+      FROM recurring_subscriptions rs WHERE rs.org_id = ANY(?::text[]) AND rs.id = ANY(?::text[]) AND rs.status IN ('paused','canceled')`, [orgs, ids]);
+  for (const row of rows) {
+    const r = { ...row, timezone: zones.get(row.org_id) };
     const day = d => displayDateShort(d, orgToday(r)), byDonor = r.actor === "donor", by = byDonor ? " by the donor" : "";   // ORG_TZ_SEAM_OK
     if (r.status === "canceled") { if (byDonor && r.canceled_at) out.set(r.id, { words: `Stopped by the donor, ${day(orgDayOf(r.canceled_at, r))}`, byDonor }); continue; }
     const p = DAYS.pauseOf(r, DAYS.fromRow(r), r);

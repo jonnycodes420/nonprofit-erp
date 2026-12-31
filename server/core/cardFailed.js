@@ -51,4 +51,7 @@ async function paidAfterStop(orgId, { key, donorId, dollars }) {
   } catch (e) { console.error("[card failed] paid after a stop:", e.message); }
 }
 
-module.exports = { failed, paidAfterAll, letGo, paidAfterStop, onPlan, onTask };
+// FIX-199: the donor stopped or paused it themselves. A task to call them, due today. The caller says so if it can't be saved.
+async function changedIt(orgId, task) { load(); await TASK.changedIt(orgId, task); }
+
+module.exports = { changedIt, failed, paidAfterAll, letGo, paidAfterStop, onPlan, onTask };

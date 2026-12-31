@@ -3,9 +3,9 @@
 // One task due today for whoever looks after them, and one email to that person on staff. The donor portal and Your page both
 // call it. A skip of one gift doesn't. The email is once for each change (`key`), so a second pause months later is told too.
 "use strict";
-const { run, query } = require("../../db");
 const ItemRefs = require("../donors/itemRefs");   // THREAD-2: names in staff email are links
-const { newId } = require("../shared/newId");
+const CALL = require("../core/cardFailed");   // Outreach owns the task (server/tasks/cardFailedTask.js)
+const { storedCents } = require("../money/cents");
 const { orgToday } = require("../../shared/numbers/orgTime");
 
 let T = {};
@@ -19,16 +19,12 @@ const PAGE = { by: ["system:your-page", "Your page"], where: "on their own page"
 async function tell(org, donor, sub, { action, key, detail = null, amount = null, note = false }, door = PORTAL) {
   try {
     // FIX-172: an owner who may not hear about giving counts as none, so the task and the email reach an admin who can act.
-    const A = require("../auth/access");
-    const [own] = await A.mayHearGiving(donor.assigned_to, org.id)
-      ? await query("SELECT id, name, email FROM users WHERE org_id = ? AND id = ?", [org.id, donor.assigned_to]) : [];
-    const officer = own || await A.firstAdmin(org.id);
+    const officer = await require("../auth/access").hearsGiving(donor.assigned_to, org.id);
     if (!officer) return;
-    const verb = door.verbs[action], amt = amount || (sub.amount != null ? `$${Number(sub.amount).toLocaleString()}/${sub.interval || "month"}` : "a recurring gift");
+    const verb = door.verbs[action], amt = amount || (sub.amount != null ? `$${(storedCents(sub.amount) / 100).toLocaleString()}/${sub.interval || "month"}` : "a recurring gift");
     // Due today on the ORG's calendar, because /dashboard/today asks for it that way: on the server's (UTC) a stop in the
     // evening was tomorrow's, and the day view didn't show it when it mattered. Guarded in tests/date-seam.js §7.
-    await run("INSERT INTO tasks (id,org_id,title,due,priority,type,donor_id,assigned_to,assigned_to_name,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-      [newId("t"), org.id, door.title(donor.name, verb, amt, note), orgToday(org), "high", "donor", donor.id, officer.id, officer.name || "", ...door.by]);   // ORG_TZ_SEAM_OK
+    await CALL.changedIt(org.id, { title: door.title(donor.name, verb, amt, note), today: orgToday(org), donorId: donor.id, officer, by: door.by });   // ORG_TZ_SEAM_OK
     // THREAD-2: the person and the monthly gift are links, one button opens them.
     const L = await ItemRefs.links(), base = T.publicAppUrl(), person = { kind: "person", id: donor.id, name: donor.name, email: donor.email };
     const gift = L.refLinkHtml({ kind: "plan", id: sub.id, donorId: donor.id }, base, { label: amt });
