@@ -21,6 +21,7 @@ import { useFault, focusHere } from "../lib/formFault";   // FIX-298
 
 const PAL = {
   hair: "#e8e4db",
+  edge: "#857c6b",
   wash: "#f0ede6",
   bodyDark: "#2d2d2d",
   muted: "#6b6b64",
@@ -33,8 +34,10 @@ const h2 = { fontFamily: "var(--pt-serif, 'DM Serif Display',Georgia,serif)", fo
 const cardStyle = { background: PAL.white, border: "var(--pt-card-border, 1px solid "+PAL.hair+")", borderRadius: "var(--pt-card-radius, 14px)", boxShadow: "var(--pt-card-shadow, none)", padding: "20px 22px", marginBottom: 18 };
 const btn = { background: "var(--pt-button, var(--pt-primary))", color: "var(--pt-button-fg, "+PAL.white+")", border: "none", borderRadius: 10, padding: "10px 18px", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const btnQuiet = { background: "none", color: "var(--pt-button, var(--pt-primary))", border: "1px solid var(--pt-button, var(--pt-primary))", borderRadius: 10, padding: "8px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
-const inp = { width: "100%", boxSizing: "border-box", padding: "11px 12px", fontSize: 15, border: "1px solid "+PAL.hair, borderRadius: 10, fontFamily: "inherit", background: PAL.white, marginBottom: 10 };
+const inp = { width: "100%", boxSizing: "border-box", padding: "11px 12px", fontSize: 15, border: "1px solid "+PAL.edge, borderRadius: 10, fontFamily: "inherit", background: PAL.white, marginBottom: 10 };
 const lbl = { display: "block", fontSize: 13, fontWeight: 700, color: PAL.bodyDark, margin: "4px 0 5px" };
+// The tick box in a chip is out of sight, so the chip draws its ring (FIX-298).
+const CHIP_CSS = `.vb-chip:has(input:focus-visible){outline:2px solid var(--focus-out,#0F1A12);outline-offset:2px;box-shadow:0 0 0 2px var(--focus-in,#C9A84C)}`;
 const chip = on => ({ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, padding: "7px 12px", borderRadius: 20, cursor: "pointer", marginRight: 6, marginBottom: 6,
   border: "1px solid " + (on ? "var(--pt-primary)" : PAL.hair), background: on ? "var(--pt-primary)" : PAL.white, color: on ? "var(--pt-primary-fg, "+PAL.white+")" : PAL.bodyDark });
 
@@ -285,20 +288,22 @@ function SignupForm({ w, ctx }) {
         </select>
       </>}
       {w.askAvailability !== false && <>
+        <style>{CHIP_CSS}</style>
         <div style={lbl}>When can you usually help?</div>
         <div style={{ marginBottom: 8 }}>
           {AVAILABILITY.map(a => (
-            <label key={a} style={chip(f.availability.includes(a))}>
+            <label key={a} className="vb-chip" style={chip(f.availability.includes(a))}>
               <input type="checkbox" checked={f.availability.includes(a)} onChange={() => toggle("availability", a)} style={{ position: "absolute", opacity: 0, width: 1, height: 1 }} />{a}
             </label>
           ))}
         </div>
       </>}
       {w.askInterests !== false && opps.length > 0 && <>
+        <style>{CHIP_CSS}</style>
         <div style={lbl}>What would you like to help with?</div>
         <div style={{ marginBottom: 8 }}>
           {opps.map(o => (
-            <label key={o.id} style={chip(f.interests.includes(o.name))}>
+            <label key={o.id} className="vb-chip" style={chip(f.interests.includes(o.name))}>
               <input type="checkbox" checked={f.interests.includes(o.name)} onChange={() => toggle("interests", o.name)} style={{ position: "absolute", opacity: 0, width: 1, height: 1 }} />{o.name}
             </label>
           ))}
