@@ -50,7 +50,7 @@ async function majorNext(query, orgId, today, limit = 3) {
   const top = rows.slice(0, limit), NM = require("../../shared/numbers/nextMove");
   const reads = await NM.readsFor(query, orgId, top.map(r => r.donorId), today);
   return top.map(r => ({
-    ...(() => { const m = NM.nextMove({ ...(reads.get(r.donorId) || {}), proposalCents: r.ask ? r.ask.cents : null }); return { held: m.askHeld, heldMove: m.askHeld ? m.move : null, moveLine: m.proposalLine }; })(),
+    ...(() => { const m = NM.nextMove({ ...(reads.get(r.donorId) || {}), proposalCents: r.ask ? r.ask.cents : null }); return { held: m.askHeld, heldMove: m.askHeld ? m.move : null, mark: m.mark, moveLine: m.proposalLine }; })(),
     donorId: r.donorId, name: r.name, stage: r.stage,
     askCents: r.ask ? r.ask.cents : null, askStage: r.ask ? r.ask.stageLabel : null, closeOn: r.ask ? r.ask.closeOn : null,
     move: r.move ? r.move.label : null, moveDue: r.move ? r.move.due : null,

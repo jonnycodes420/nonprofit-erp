@@ -52,15 +52,15 @@ export default function JoinNetwork() {
       } else setErr(body?.error === "email_in_use" ? body.message : (body?.error || "Something went wrong."));
     } finally { setBusy(false); }
   };
-  if (!flags) return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={32} /><p style={S.muted}>Loading…</p></div></div>;
+  if (!flags) return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={26} /><p style={S.muted}>Loading…</p></div></div>;
   if (!flags.networkSignup) {
-    return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={32} />
+    return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={26} />
       <div style={S.card}><p style={S.muted}>This page isn't available.</p></div></div></div>;
   }
   return (
     <div data-type-app="" style={S.page}>
       <div style={S.wrap}>
-        <StewardLogo height={32} />
+        <StewardLogo height={26} />
         <h1 style={S.h1}>Give your donors a portal.</h1>
         <p style={S.muted}>
           A white-label donor portal: giving history, receipts, recurring

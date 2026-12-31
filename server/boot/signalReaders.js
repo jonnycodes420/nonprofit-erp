@@ -16,6 +16,9 @@ require("../pledges/heldByKey");   // FIX-152: the pledges an earlier import wro
 require("../pledges/healthDates");   // FIX-291: the dates Data health moved, and their Undo (server/core/pledgeDateFixes.js)
 require("../imports/titlesReader");   // FIX-294: what a name was written with (server/dataHealth/writtenApart.js)
 require("../events/auctionPlaced");   // FIX-163: the item an auction gift bought (server/core/auctionPlaced.js)
+require("../events/auctionPaid");   // FIX-231: whether a won item is paid, and what stops asking when it is (server/core/itemPaid.js)
+require("../outreach/itemPaid");
+require("../receipts/itemReceipts");
 require("../events/incomeKinds");   // QBO-2: what a gift bought (server/core/incomeKinds.js)
 require("../pledges/incomeKinds");
 require("../outreach/ownSteps");   // FIX-85: the step labels that are Steward's own words (server/insights/channel.js)
@@ -51,10 +54,13 @@ require("../majorGifts/fundAsks");   // FIX-264: who has an open ask for two fun
 require("../majorGifts/draftedSteps");   // FIX-167: the sequence steps that became a draft (server/core/enrolledPerson.js)
 require("../volunteers/since");   // FIX-128: when somebody first signed up to volunteer (server/core/volunteerSince.js)
 require("../majorGifts/stageMoves");   // FIX-109: the moves, for the list of stage changes another tool reads (server/core/stageChanges.js)
+require("../imports/headerWords");   // FIX-111: how a file names an amount, a day and an email (server/core/importWords.js)
 require("../outreach/campaignName");   // FIX-109: what a gift's campaign is called now (server/core/campaignName.js)
 require("../events/eventName");   // FIX-236: what a gift's event is called now (server/core/eventName.js)
 require("../outreach/draftFund");   // FIX-236: a draft's words as a donor may read them (server/core/draftWords.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
+require("../receipts/giftPapers");   // FIX-212: what went out for a gift, and the day its import saved (server/core/savedGiftFacts.js)
+require("../imports/savedDays");
 require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it takes a row back (server/core/takeBack.js)
 require("../outreach/takeBack");
 require("../events/takeBack");

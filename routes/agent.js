@@ -1076,7 +1076,7 @@ async function agentObjects(orgId, ids, today) {
                        (SELECT COALESCE(SUM(x.amount),0) FROM gifts x WHERE x.org_id = f.org_id AND x.peer_fundraiser_id = f.id AND ${require("../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) AS raised
                   FROM peer_fundraisers f JOIN giving_pages p ON p.id = f.giving_page_id AND p.org_id = f.org_id
                  WHERE f.org_id = ? AND f.person_id = ANY(?::text[]) AND COALESCE(f.status,'') NOT IN ('rejected','removed') LIMIT 2000`, [orgId, only])),
-    safe(query(`SELECT ai.id, bw.donor_id, ai.title, tb.amount, ai.paid_at, au.title AS auction
+    safe(query(`SELECT ai.id, bw.donor_id, ai.title, tb.amount, CASE WHEN ${require("../server/core/itemPaid").PAID_SQL("ai")} THEN ai.paid_at END AS paid_at, au.title AS auction
                   FROM auction_items ai JOIN auctions au ON au.id = ai.auction_id AND au.org_id = ai.org_id
                   JOIN LATERAL (SELECT b.bidder_id, b.amount FROM auction_bids b WHERE b.org_id = ai.org_id AND b.item_id = ai.id
                                  ORDER BY b.amount DESC, b.created_at ASC, b.id ASC LIMIT 1) tb ON true

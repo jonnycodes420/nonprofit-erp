@@ -266,6 +266,28 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
     return () => clearTimeout(debounceRef.current);
   }, [search, isNew, donor]);
 
+  // FIX-290: may this person be asked? The server's own refusal, asked when they are picked and when a change is typed. A slow
+  // or failed answer holds nobody up: Send asks again, and refuses there as before.
+  const [refused, setRefused] = useState(null);
+  const askOf = isNew ? donor?.id : sub.donorId, askFor = `${askOf || ""}|${kind}`;
+  const proposed = kind === "amount" ? String(amount) : "", often = kind === "frequency" ? interval : "";
+  const marksRev = useLiveRev("recurring.propose", ["person"]);   // a mark put on or taken off while the box is open
+  useEffect(() => { setRefused(null); }, [askFor]);
+  useEffect(() => {
+    if (!askOf || kind === "card_update") return;
+    let live = true;
+    const t = setTimeout(() => {
+      const q = new URLSearchParams({ donorId: askOf, kind, ...(sub ? { subId: sub.id } : {}), ...(proposed ? { amount: proposed } : {}), ...(often ? { interval: often } : {}) });
+      apiFetch(`/recurring/proposals/check?${q}`).then(r => { if (live) setRefused(r.refused || null); }).catch(() => { if (live) setRefused(null); });
+    }, isNew ? 0 : 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [askOf, kind, proposed, often, isNew, sub, marksRev]);
+  const refusedLine = refused && (
+    <p data-testid="propose-marked" role="status" style={{ margin: "10px 0 0", fontSize: 12.5, lineHeight: 1.5, color: T.ink, background: T.white, border: `1px solid ${T.gold500}`, borderRadius: 8, padding: "8px 12px" }}>
+      <b>{refused.lead}</b> {refused.rest}
+    </p>
+  );
+
   const submit = () => {
     if (!amountsOk(amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr(null);
@@ -295,11 +317,11 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
         <>
           <label style={labelStyle}>Donor</label>
           {donor ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <><div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{donor.name}</span>
               <span style={{ fontSize: 12, color: T.ink3 }}>{donor.email || "no email on file"}</span>
               <button onClick={() => { setDonor(null); setSearch(""); }} style={{ ...quietBtnStyle, padding: "2px 6px", fontSize: 12 }}>Change</button>
-            </div>
+            </div>{refusedLine}</>
           ) : (
             <>
               <input style={inputStyle} placeholder="Search donors by name or email…" value={search} onChange={e => setSearch(e.target.value)} autoFocus />
@@ -308,7 +330,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
                   {results.map(d => (
                     <button key={d.id} onClick={() => setDonor(d)}
                       style={{ display: "block", width: "100%", textAlign: "left", background: T.bgCard, border: "none", borderBottom: `1px solid ${T.hair}`, padding: "8px 12px", fontSize: 13, color: T.ink2, cursor: "pointer" }}>
-                      {d.name} <span style={{ color: T.ink3, fontSize: 12 }}>{d.email || "no email"}</span>
+                      {d.name} <span style={{ color: T.ink3, fontSize: 12 }}>{d.email || "no email"}{d.do_not_solicit ? " · do not ask for money" : ""}</span>
                     </button>
                   ))}
                 </div>
@@ -342,6 +364,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
           </select>
         </>
       )}
+      {!isNew && refusedLine}
       {kind === "create" && funds.length > 0 && (
         <>
           <label style={labelStyle}>Fund designation (optional)</label>
@@ -359,7 +382,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
       {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terraText, background: T.terra100, border: `1px solid ${T.terra200}`, borderRadius: 8, padding: "8px 12px" }}>{err}</p>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
         <button onClick={onClose} style={quietBtnStyle}>Cancel</button>
-        <button onClick={submit} disabled={busy} style={{ ...primaryBtnStyle, opacity: busy ? 0.6 : 1 }}>{busy ? "Sending…" : "Send to donor"}</button>
+        <button onClick={submit} title={refused ? refused.lead : undefined} disabled={busy || !!refused} style={{ ...primaryBtnStyle, opacity: busy || refused ? 0.6 : 1 }}>{busy ? "Sending…" : "Send to donor"}</button>
       </div>
     </Modal>
   );

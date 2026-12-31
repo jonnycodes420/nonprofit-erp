@@ -38,6 +38,9 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   conversation (`server/insights/legacy.js`). A new move, card, script or draft that asks reads this first; a stored
   answer is checked as it is read (`askHolds.js heldDeck`). FIX-159: marked do not ask for money, theirs or a household
   member's, is a hold too (`marked`, `marked_home`): no ask and no amount, and the step is news or a thank-you. A pledge is still collected.
+  FIX-290: checking, thanking and a gift on its way still come before the mark, so the mark travels beside the reason (`heldFor`'s
+  `marks`, read with `markOf`), never as another reason, and every sentence about a held person is made in
+  `shared/numbers/holdWords.js`. Somebody marked is never told "yet", "before any new ask" or "until".
 - **A person's next move is one rule (FIX-66 item 4): `shared/numbers/nextMove.js`.** It reads `mayAsk.js`: a gift waiting
   to confirm, then a gift owed thanks, is the move, and every ask is held until it is done (a proposal keeps its amount and
   says "Thank them first"). A suggested ask is never below the person's last twelve months of giving; a typed one below it
@@ -280,6 +283,7 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   weekend rule applies to the thread section only. Compose first, then apply the preference. (BUILD-85)
 - **Steward holds things and does not nag.** "keeps asking", "until you've done it" and "recovered" as an
   outcome are banned from rendered text. Nudge subjects are facts. (BUILD-81)
+- **A rhythm is read from the days somebody gave: never a refund, a gift given back in full or a credit row (FIX-261).** `money.js` `GAVE` for Drift, `GIFT` elsewhere.
 - **`drift.js` is the one definition and `computeDriftForDonors` the one integration point.** Drift is computed
   on read and never cached without write-path invalidation. Its reasons are spoken sentences about money at risk. (BUILD-76)
   SCALE-2: the gift-derived half of each person's answer (the assessment, yesterday's state, the recent-pledge
@@ -683,6 +687,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   figureSources, so each Steward figure it shows is a source that opens and foots.
 - A reason for a difference is said only when it is computed from rows; whatever is left over is
   "Steward can't tell why", with the rows on each side. Never a guess, never the AI.
+- A year a file calls fiscal is the organization's own (`oldReports.js` `yearSpan`); a plain year is January to December. The days shown are the days saved (FIX-243).
 - An old report stands in for a comparison (giving summary, Board, board pack, Goals) only after
   "Use as last year's total" (`old_report_baselines`). Shown beside Steward's number, it needs no click.
 - No step of the check, and no fix-it, writes a gift. Adding a missing person writes a person.

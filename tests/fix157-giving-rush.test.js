@@ -77,8 +77,10 @@ const mailSink = http.createServer((req, res) => {
 for (const s of [stripeStub, mailSink]) s.on("connection", c => { open.add(c); c.on("close", () => open.delete(c)); });
 
 async function boot() {
-  const [port, stripePort, mailPort] = [await freePort(), await freePort(), await freePort()];
-  await new Promise(r => stripeStub.listen(stripePort, r)); await new Promise(r => mailSink.listen(mailPort, r));
+  // The stand-ins take their ports and keep them before the server's is picked: three picked first and used later were the same
+  // twice about once in 2,000 runs, and then the mail stand-in answered /ready for a server that never started.
+  for (const s of [stripeStub, mailSink]) await new Promise(r => s.listen(0, r));
+  const [stripePort, mailPort] = [stripeStub, mailSink].map(s => s.address().port), port = await freePort();
   const env = { ...process.env, DATABASE_URL: URL_, PORT: String(port), STEWARD_PROCESS: "web", TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1",
     DISABLE_RATE_LIMIT: "1", TEST_DB_LATENCY_MS: "17", JWT_SECRET: process.env.JWT_SECRET || "local-test-secret",
     RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${mailPort}`, DEMO_SMTP_FROM: "noreply@stewardapp.dev",

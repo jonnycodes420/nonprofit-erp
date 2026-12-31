@@ -9,8 +9,8 @@
 //     amount, date or person is "changed since your last import: ST-001 was
 //     $250.00, the file now says $999.00", set aside by default; "Update to the
 //     file's amount" (answers.changedGifts = "update") edits the one gift's
-//     amount and date (summary_json.giftUpdates keeps the before, Undo puts it
-//     back). A gift is never moved to another person by a file.
+//     amount and date (server/donors/moveGift.js; summary_json.giftUpdates keeps
+//     the before, Undo puts it back). A gift is never moved to another person by a file.
 //   · Twins with no ID are counted, one rule everywhere (item 4): three
 //     identical $125 rows when the org already holds two from an earlier import
 //     is one more gift. The rows the org holds are skipped at the write.
@@ -25,11 +25,12 @@ const toCents = v => Math.round(Number(v || 0) * 100);
 const fmt$ = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = d => (d ? String(d).slice(0, 10) : null);
 // FIX-210: is this the saved day of a gift already known by its ID? Its own day, or the one the file writes, as older imports saved
-// it. Without an ID, ./savedDays.js decides which of the two.
+// it. Without an ID, server/imports/savedDays.js decides which of the two.
 const onDay = (g, saved) => day(saved) === day(g.date) || (!!g.fileDay && day(saved) === g.fileDay);
 // A row that is a gift saved on the written day says that day from here on, as Steward does: nothing saved moves, and the check
 // page adds up. The day it was paid stays on it as `paidDay` (FIX-212 offers to put it right).
 function asSaved(g, saved) { if (g.fileDay && day(saved) === g.fileDay && g.fileDay !== day(g.date)) { g.paidDay = day(g.date); g.date = g.fileDay; } }
+const late = (u, giftId, g) => { if (g.paidDay) (u.late || (u.late = [])).push({ giftId, g }); };   // FIX-212: lateDays.js offers to put it right
 const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 // A plan row moved to the set-aside list, with the counts the button and the receipt read.
@@ -75,7 +76,7 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
     const live = h.giving_source_id || String(h.external_id || "") !== String(g.externalId) && String(h.external_id || "") !== String(g.fileGiftId);   // one payment ID: the day can differ by the time zone
     const pid = idOf(g.personKey);
     const was = toCents(h.amount), samePerson = !pid || pid === h.donor_id;
-    if (samePerson && was === g.cents && (live || day(h.date) === day(g.date))) { g.alreadyHere = true; out.alreadyHere++; continue; }
+    if (samePerson && was === g.cents && (live || day(h.date) === day(g.date))) { g.alreadyHere = true; late(u, h.id, g); out.alreadyHere++; continue; }
     const diffs = [];
     if (was !== g.cents) diffs.push(`was ${fmt$(was)}, the file now says ${fmt$(g.cents)}`);
     if (day(h.date) !== day(g.date)) diffs.push(`was dated ${day(h.date) || "no date"}, the file now says ${day(g.date) || "no date"}`);
@@ -90,18 +91,19 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
     if (r && r.cents !== g.cents) changed.push({ g, h: null, was: r.cents, samePerson: false, undone: true, sentence: LEDGER.undoneSentence(g.externalId, r, g.cents) });
   }
   await refundsOfHeld(query, orgId, u, heldBy);
-  const update = answers.changedGifts === "update";
-  u.giftUpdates = update ? changed.filter(x => x.samePerson).map(x => ({ giftId: x.h.id, donorId: x.h.donor_id, externalId: x.g.externalId, sheet: x.g.sheet, line: x.g.line,
-    before: { cents: x.was, date: day(x.h.date) }, after: { cents: x.g.cents, date: day(x.g.date) } })) : [];
+  const update = answers.changedGifts === "update", split = update ? await splitThatStays(orgId, changed.filter(x => x.samePerson && x.was !== x.g.cents)) : new Map();
+  const takes = x => update && x.samePerson && !split.has(x);   // FIX-212: a gift split over funds is not given an amount its lines don't add up to
+  u.giftUpdates = update ? changed.filter(takes).map(x => ({ giftId: x.h.id, donorId: x.h.donor_id, externalId: x.g.externalId, sheet: x.g.sheet, line: x.g.line,
+    before: { cents: x.was, date: day(x.h.date) }, after: { cents: x.g.cents, date: day(x.g.date) || day(x.h.date) } })) : [];
   // an update is the one gift edited, never a new one; a gift for someone else is always set aside
-  const updated = new Set(update ? changed.filter(x => x.samePerson).map(x => x.g) : []);
+  const updated = new Set(changed.filter(takes).map(x => x.g));
   if (updated.size) { u.gifts = u.gifts.filter(g => !updated.has(g)); const c = u.counts || {}; c.gifts = Math.max(0, (c.gifts || 0) - updated.size); c.giftCents = Math.max(0, (c.giftCents || 0) - [...updated].reduce((n, g) => n + g.cents, 0)); }
   // HONOR-1: "Update to the file's amount" on a gift whose import was undone brings it in at the file's amount (there is no gift to edit)
   const asideNow = changed.filter(x => !updated.has(x.g) && !(update && x.undone));
   const waits = new Set(asideNow.map(x => x.g.rowId));   // FIX-112: what went back on a gift that waits for her waits with it
   moveAside(u, asideNow.map(x => x.g), g => {
     const x = changed.find(y => y.g === g);
-    return { reason: `changed since your last import: ${x.sentence}`, changed: { giftId: x.h ? x.h.id : null, undone: !!x.undone, externalId: g.externalId, wasCents: x.was, fileCents: g.cents, wasDate: x.h ? day(x.h.date) : null, fileDate: day(g.date), samePerson: x.samePerson } };
+    return { reason: `changed since your last import: ${x.sentence}${split.has(x) ? `. ${split.get(x)}` : ""}`, changed: { giftId: x.h ? x.h.id : null, undone: !!x.undone, externalId: g.externalId, wasCents: x.was, fileCents: g.cents, wasDate: x.h ? day(x.h.date) : null, fileDate: day(g.date), samePerson: x.samePerson } };
   });
   out.changed = changed.map(x => ({ sheet: x.g.sheet, line: x.g.line, who: x.g.who, externalId: x.g.externalId, wasCents: x.was, fileCents: x.g.cents, sentence: `${x.sentence}`,
     updated: updated.has(x.g) || !!(update && x.undone), samePerson: x.samePerson, undone: !!x.undone }));
@@ -124,17 +126,22 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
   const noId = u.gifts.filter(g => g.kind === "gift" && !g.externalId && g.date && idOf(g.personKey));
   if (noId.length) {
     const donors = [...new Set(noId.map(g => idOf(g.personKey)))];
-    const rows = await query(`SELECT donor_id, amount::text AS amount, date::text AS date, import_id, COUNT(*)::int AS n FROM gifts
-                               WHERE org_id=? AND donor_id = ANY(?::text[]) AND external_id IS NULL AND import_id IS NOT NULL AND amount > 0 AND date IS NOT NULL
-                               GROUP BY 1, 2, 3, 4`, [orgId, donors]);
-    // FIX-210: a saved gift is on the organization's day or on the one its file wrote, and its import says which (./savedDays.js)
-    const marked = await SD.orgDayImports(query, orgId, rows), hold = new Map(), byKey = new Map();
+    const rows = await query(`SELECT id, donor_id, amount::text AS amount, date::text AS date, import_id FROM gifts
+                               WHERE org_id=? AND donor_id = ANY(?::text[]) AND external_id IS NULL AND import_id IS NOT NULL AND amount > 0 AND date IS NOT NULL ORDER BY id`, [orgId, donors]);
+    // FIX-210: a saved gift is on the organization's day or on the one its file wrote, and its import says which (server/imports/savedDays.js)
+    const marked = await SD.orgDayImports(query, orgId, rows), right = await SD.putRight(query, orgId, rows), hold = new Map(), byKey = new Map(), saved = new Map();
     for (const r of rows) {
-      const k = `${r.donor_id}|${toCents(r.amount)}`, h = hold.get(k) || { org: new Map(), file: new Map() }, m = marked.has(r.import_id) ? h.org : h.file;
-      m.set(day(r.date), (m.get(day(r.date)) || 0) + r.n); hold.set(k, h);
+      const k = `${r.donor_id}|${toCents(r.amount)}`, h = hold.get(k) || { org: new Map(), file: new Map() }, own = marked.has(r.import_id) || right.has(r.id), m = own ? h.org : h.file;
+      m.set(day(r.date), (m.get(day(r.date)) || 0) + 1); hold.set(k, h);
+      if (!own) { const at = `${k}|${day(r.date)}`; saved.has(at) ? saved.get(at).push(r.id) : saved.set(at, [r.id]); }
     }
     for (const g of noId) { const k = `${idOf(g.personKey)}|${g.cents}`; if (hold.has(k)) byKey.has(k) ? byKey.get(k).push(g) : byKey.set(k, [g]); }
-    for (const [k, mine] of byKey) for (const [g, on] of SD.matchRows(mine, hold.get(k).org, hold.get(k).file)) { g.alreadyHere = true; asSaved(g, on); out.twinsHeld++; }
+    for (const [k, mine] of byKey) {
+      const wrong = new Map();   // FIX-212: the rows on each saved day it was not paid on
+      for (const [g, on] of SD.matchRows(mine, hold.get(k).org, hold.get(k).file)) { g.alreadyHere = true; asSaved(g, on); out.twinsHeld++; if (g.paidDay) wrong.has(on) ? wrong.get(on).push(g) : wrong.set(on, [g]); }
+      // as many rows as saved gifts, every one of them late: a gift each, whichever is which. Otherwise nobody can tell them apart.
+      for (const [on, gs] of wrong) { const ids = saved.get(`${k}|${on}`) || []; if (ids.length === gs.length) gs.forEach((g, i) => late(u, ids[i], g)); else (u.lateUnsure || (u.lateUnsure = [])).push(...gs.map(g => ({ g, donorId: idOf(g.personKey) }))); }
+    }
   }
   // ── 3. refunds the file could not match, against the org's own gifts
   const lone = u.aside.filter(a => a.refundUnmatched && idOf(a.personKey));
@@ -218,12 +225,15 @@ async function refundsOfHeld(query, orgId, u, heldBy) {
     const write = (r, cents) => { r.full = false; r.rowId += `:${-r.cents}:${before}`; r.cents = -cents; r.refundOfGiftId = h.id; total += cents; last = r; };   // its own key: an earlier file may have written another refund under the same line
     for (const sameDay of [true, false]) for (const r of own) {
       const i = known.has(r) ? -1 : here.findIndex(x => x.cents === -r.cents && (!sameDay || (!x.loose && daysOf(r, x).includes(x.date))));
-      if (i >= 0) { asSaved(r, here[i].date); unused -= here[i].cents; here.splice(i, 1); known.add(r); r.alreadyHere = true; }
+      if (i >= 0) { asSaved(r, here[i].date); late(u, here[i].id, r); unused -= here[i].cents; here.splice(i, 1); known.add(r); r.alreadyHere = true; }
     }
     for (const r of running) {
       const used = Math.min(unused, -r.cents), more = -r.cents - used;
       unused -= used;
-      if (more) write(r, more); else r.alreadyHere = true;
+      if (more) { write(r, more); continue; }
+      r.alreadyHere = true;
+      const same = rows.filter(x => x.refund_of === h.id && x.cents === -r.cents);   // FIX-212: the one refund it is, when it is one
+      if (same.length === 1 && !own.length && daysOf(r, same[0]).includes(same[0].date)) { asSaved(r, same[0].date); late(u, same[0].id, r); }
     }
     for (const r of own) {
       if (known.has(r)) continue;
@@ -301,26 +311,10 @@ function identicalRowsAsk(u, answers = {}) {
   return answer;
 }
 
-// After the gifts are written: her "Update to the file's amount", the one gift
-// edited, its before kept for Undo. The audit trail records the request.
-async function applyGiftUpdates({ query }, { orgId, u }) {
-  const done = [];
-  for (const x of u.giftUpdates || []) {
-    const r = await query(`UPDATE gifts SET amount=?, date=? WHERE id=? AND org_id=? AND donor_id=? RETURNING id`,
-      [x.after.cents / 100, x.after.date, x.giftId, orgId, x.donorId]);
-    if (r.length) done.push(x);
-  }
-  return done;
+// The gifts split over funds that can't take the file's amount -> Map(change -> the sentence a hand edit of it says)
+async function splitThatStays(orgId, list) {
+  const { linesOf, splitRefusal } = require("../donors/moveGift"), lines = await linesOf(orgId, list.map(x => x.h.id));
+  return new Map(list.map(x => [x, splitRefusal(x.g.cents, lines.get(x.h.id))]).filter(([, no]) => no));
 }
 
-// Undo: each gift her update edited takes its amount and date back.
-async function undoGiftUpdates({ query }, orgId, updates) {
-  let n = 0;
-  for (const x of updates || []) {
-    const r = await query(`UPDATE gifts SET amount=?, date=? WHERE id=? AND org_id=? RETURNING donor_id`, [x.before.cents / 100, x.before.date, x.giftId, orgId]);
-    n += r.length;
-  }
-  return n;
-}
-
-module.exports = { applyKnownGifts, applyGiftUpdates, undoGiftUpdates, moveAside, onDay };
+module.exports = { applyKnownGifts, moveAside, onDay };

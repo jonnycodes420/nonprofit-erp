@@ -7,11 +7,11 @@
 //   sitemapXml(routes)     every marketing URL with its lastmod
 //   rssXml(articles)       the articles feed
 //   ROBOTS                 robots.txt: the sitemap, and the app kept out
-export const SITE_ORIGIN = "https://www.stewardapp.dev";
+export const SITE_ORIGIN = "https://www.stewardgives.com";
 // The day the marketing copy last changed, for pages without a date of their
 // own. Articles carry their frontmatter date and glossary pages theirs.
 export const SITE_UPDATED = "2026-10-03";
-export const OG_IMAGE = SITE_ORIGIN + "/og-image.png?v=house";
+export const OG_IMAGE = SITE_ORIGIN + "/og-image.png?v=52f";
 const LOGO = SITE_ORIGIN + "/icon-512.png";
 
 export const urlOf = path => SITE_ORIGIN + (path === "/" ? "/" : path);
@@ -61,7 +61,7 @@ export const h1s = html => [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].ma
 export function structuredData(route, html, { article, term, terms } = {}) {
   const graph = [];
   if (route.path === "/") {
-    graph.push(ORG, { "@type": "WebSite", "@id": SITE_ORIGIN + "/#site", name: "Steward", alternateName: ["Steward CRM", "stewardapp.dev"], url: SITE_ORIGIN + "/", publisher: { "@id": ORG["@id"] } });
+    graph.push(ORG, { "@type": "WebSite", "@id": SITE_ORIGIN + "/#site", name: "Steward", alternateName: ["Steward CRM", "stewardgives.com"], url: SITE_ORIGIN + "/", publisher: { "@id": ORG["@id"] } });
   }
   // SEARCH-1: the software by its name, on its own page. No price here (the site shows none) and no rating (there is none to show).
   if (route.path === "/crm") {

@@ -50,6 +50,7 @@
 //      page; Classic left as Classic (no renderLook).
 //  12. FIX-299: LookPage handed no blocks, so what she adds never reaches a
 //      donor → §13 red on every look, and §5's band. (Red on main, Dec 29.)
+//  13. FIX-247: one opening of a one-tap link is one payment, and only a refusal is called one → §14 (tests/lib/oneTapChecks.js).
 // On main the whole suite is red: the preview route, the design field and the
 // layouts do not exist. 1, 3 and 6 were planted and watched go red.
 //
@@ -70,6 +71,7 @@ const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const stripeLib = new Stripe("sk_test_dummy");
 const PAGES = { story: "gp_give3story", simple: "gp_give3simple", campaign: "gp_give3camp" };
 const cents = v => Math.round((Number(v) || 0) * 100);
+const ONE_TAP = require("./lib/oneTapChecks");   // FIX-247
 
 // The Stripe mock: what the server ASKED Stripe for is the honest record of
 // the metadata the gift will carry back.
@@ -79,6 +81,7 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
     const srv = http.createServer((req, res) => {
       let b = ""; req.on("data", c => b += c);
       req.on("end", () => {
+        if (/\/v1\/payment_intents/.test(req.url)) return ONE_TAP.stripe(req, res, b);
         res.setHeader("Content-Type", "application/json");
         if (/\/v1\/checkout\/sessions/.test(req.url) && req.method === "POST") {
           const p = new URLSearchParams(b);
@@ -104,8 +107,8 @@ async function fire(evt) {
 }
 
 async function reset() {
-  const CHILD = ["grants", "giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages",
-    "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts", "interactions", "tasks", "threads", "portal_settings", "asset_pointer_history", "portal_assets"];
+  const CHILD = ["grants", "giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages", "events",
+    "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts", "interactions", "tasks", "threads", "portal_settings", "asset_pointer_history", "portal_assets", "portal_magic_links"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
@@ -216,6 +219,8 @@ async function reset() {
     }
     n++;
   }
+
+  await ONE_TAP.server(ORG, SLUG);   // §14 · FIX-247
 
   // ── §12 · DONOR-4 item 2: every page made before DONOR-1 is the one form ──
   // The three fixture pages never chose a look (Classic). They are drawn in the
@@ -456,6 +461,7 @@ async function reset() {
         const r = await read(), name = look || "never chose a look";
         ok(`§13 ${name}: the video, the words, the question, the match and the days left are under the form`, r.look === (look || "evening") && r.video === 1 && r.under
           && ["The boathouse, end to end", "Forty oars arrived in May.", "Can I visit?", "Gifts are being doubled", "Fenn Family Fund is doubling every gift up to $5,000.", "of the match is left.", "weeks left."].every(w => r.text.includes(w)), r);
+        ok(`§13 ${name}: a screen reader hears the match as a heading, and which fund each Give is for`, await live.getByRole("heading", { name: "Gifts are being doubled" }).count() === 1 && await live.getByRole("link", { name: "Give to Lending boats" }).count() === 1);   // FIX-298
         ok(`§13 ${name}: the story is there once`, r.story === 1, r.story);
         ok(`§13 ${name}: a fund with no public name is nowhere, and the other's Give link names it`, !/Zzprivate|GL 4410/.test(r.whole) && r.text.includes("Lending boats") && r.give.join() === `/give/${SLUG}?fund=fund_give3_lend`, r.give);
       }
@@ -557,6 +563,7 @@ async function reset() {
     ok("§8 an anonymous giving page load has no 4xx response", bad.length === 0, bad);
     ok("§8 and no console error", errs.length === 0, errs);
     await anon.close();
+    await ONE_TAP.page(browser, APP);   // §14 · FIX-247
     await browser.close();
   }
 
@@ -749,6 +756,24 @@ async function reset() {
         ok(`§10 the editor's preview: the box starts ${word}`, await eb.count() === 1 && (await eb.isChecked()) === start);
         await ed.close();
       }
+
+      // FIX-298 · an event page's Give button can be read, in every look and with the org's own button color, a hard one
+      // included. A plain link's color won over the button's, so its words were drawn in the page's ink on the button.
+      // Red on main at f6e7b04; planted: take `.lk a.lk-pill` back out of server/public/lookHtml.js.
+      await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name)
+               VALUES ('ev_give3',$1,'Lantern Night','gala',CURRENT_DATE + 30,'upcoming','give3-lantern-night','system:test','Test')`, [ORG]);
+      const PT = await import("../shared/pageTheme.js");
+      for (const own of [null, "#0D5C3A", "#FFFF00"]) {
+        await q(`UPDATE portal_settings SET button_color=$2 WHERE org_id=$1`, [ORG, own]);
+        for (const k of ["evening", "morning", "editorial", "bold"]) {
+          await q(`UPDATE events SET look=$2 WHERE id=$1`, ["ev_give3", k]);
+          const p = await ctx.newPage(); await p.goto(`${BASE}/e/give3-lantern-night`, { waitUntil: "domcontentloaded" });
+          const c = await p.evaluate(() => { const e = document.querySelector(".lk-nav a.lk-pill"); if (!e) return null; const s = getComputedStyle(e); return [s.color, s.backgroundColor].map(v => "#" + v.match(/\d+/g).slice(0, 3).map(n => (+n).toString(16).padStart(2, "0")).join("")); });
+          ok(`§10 an event page in ${k}, ${own ? "button " + own : "the look's own colors"}: Give reads at 4.5 to 1 or better`, !!c && PT.contrastRatio(c[0], c[1]) >= 4.5, c && [c, PT.contrastRatio(c[0], c[1])]);
+          await p.close();
+        }
+      }
+      await q(`UPDATE portal_settings SET button_color=NULL WHERE org_id=$1`, [ORG]);
       await browser.close();
     }
   }

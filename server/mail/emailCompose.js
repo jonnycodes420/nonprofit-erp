@@ -87,6 +87,7 @@ function formatDate(d) {
 }
 
 function splitName(name) {
+  if (require("../../shared/spokenName.cjs").nameIsAddress(name)) return { firstName: "", lastName: "" };   // FIX-212
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
   return { firstName: parts[0] || "", lastName: parts.slice(1).join(" ") };
 }
@@ -107,7 +108,7 @@ async function personFields(ctx, donor, { campaignName = "" } = {}) {
     // FIX-45: a joint record's first names, "Desmond and Ruth".
     first_name: firstName && donor ? (await import("../../shared/greeting.js")).firstNames({ ...donor, name: nameCase(donor.name) }) : firstName,
     // FIX-46: what "Dear {{donor_name}}" or "Dear {{first_name}}" says.
-    greeting: firstName && donor ? (await import("../../shared/greeting.js")).greetingName({ ...donor, name: nameCase(donor.name) }) : firstName,
+    greeting: donor && donor.name ? (await import("../../shared/greeting.js")).greetingName({ ...donor, name: nameCase(donor.name) }) : firstName,
     last_name: lastName,
     last_gift_amount: last ? formatMoney(last.amount) : "",
     last_gift_date: last ? formatDate(last.date) : "",

@@ -104,7 +104,7 @@ async function autoEnroll({ orgId = null } = {}) {
         // event, so the plain existing-enrollment-row check + ON CONFLICT DO
         // NOTHING in the generic loop further down (same as lapsed_90/180) is
         // sufficient — no per-donor key tracking needed.
-        donors = await computeAtRiskCandidates(seq.org_id);
+        donors = await require("../effects/lapsingKnown").newsPeople(seq.org_id, await computeAtRiskCandidates(seq.org_id));   // FIX-261
       } else if (seq.trigger === "milestone") {
         // Distinct handling: each donor can hit MANY different milestones over
         // time (crossing $500, then later $1000, then a 1-year anniversary...),
@@ -753,6 +753,7 @@ const GIVING_PREFS = new Set(["portfolio_gifts", "task_assignments"]), GIVING_CH
 async function notifyUserOnce({ org, userId, email, eventKey, channel, prefKind, subject, bodyHtml }) {
   if (!org || !userId || !email || !eventKey) return { sent: false, reason: "no_recipient" };
   if (prefKind && !(await userWantsEmail(userId, prefKind))) return { sent: false, reason: "opted_out" };
+  if (!(await require("../auth/access").liveRoleIn(userId, org.id))) return { sent: false, reason: "not_on_the_team" };   // FIX-318: staff mail of any kind
   // FIX-172: asked before anything is reserved, so an admin's copy of the same notice still goes.
   if (GIVING_PREFS.has(prefKind) && !(await require("../auth/access").mayHearGiving(userId, org.id))) return { sent: false, reason: "not_theirs_to_hear" };
   // MAIL-1: staff mail waits for onboarding. Asked before anything is reserved
@@ -791,20 +792,19 @@ async function notifyUserOnce({ org, userId, email, eventKey, channel, prefKind,
 // failed send lands in notification_failures (retried on the 5-min tick,
 // surfaced on /health.notifications.failedPending) — never fire-and-forget:
 // a silently-lost reset email locks a donor out.
-// MAIL-1: an org-to-supporter kind passes `orgId`; a refusal by the org's mail
-// policy is a decision, not a failure, so it is never queued for retry.
-async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverride, orgId = null, confirm = null, told = {}, donorId = null) {   // FIX-90 item 2: `told` carries why it did not go. FIX-169: `donorId`, whose it is, when it has a person
+// MAIL-1: an org-to-supporter kind passes `orgId`; a refusal by the org's mail policy is a decision, so it is never queued for retry.
+async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverride, orgId = null, confirm = null, told = {}, donorId = null, press = null) {   // FIX-90 item 2: `told` carries why it did not go. FIX-169: `donorId`, whose it is, when it has a person
   if (orgId) {
     const gate = await orgMaySendEmail(orgId, mailPolicy.CATEGORY.DONOR);
     if (!gate.send) { console.log(`[mail-policy] ${kind} not sent for org ${orgId} (${gate.reason})`); told.reason = gate.reason; return false; }
   }
-  const tag = { orgId, kind, confirm, donorId };
+  const tag = { orgId, kind, confirm, donorId, press };
   const ok = await sendRawEmail(toEmail, subject, html, fromOverride, tag);
   if (ok) return true;
   if (tag.unsure) { told.error = tag.unsure; return false; }   // FIX-190: it may have gone, so it isn't queued to go again
-  // SEND-GATE-1: a person whose automatic emails are off is an answer, not an
-  // outage. The message waits on their profile, never in this retry queue.
+  // SEND-GATE-1: a person whose automatic emails are off is an answer, not an outage. It waits on their profile, never in this queue.
   if (orgId && tag.refused) { told.error = { name: tag.refused, message: tag.refusedWhy || "" }; return false; }
+  if (confirm || press) { told.error = tag.failed || { name: "not_taken", statusCode: 503, message: "" }; return false; }   // FIX-308: they are told it didn't go, so the next try is their own press
   told.retrying = true;
   try {
     await run(
@@ -860,10 +860,10 @@ async function retryFailedNotifications({ force = false } = {}) {
     const org = orgRows[0];
     // FIX-172: it was written for the role they had then. Asked again, and if it isn't theirs to hear now it goes to the first
     // admin, once, unless that admin has it already or turned these off. Another person's task is nobody else's email.
-    if (GIVING_CHANNELS.has(f.channel) && !(await require("../auth/access").mayHearGiving(f.recipient_user_id, f.org_id))) {
+    const A = require("../auth/access"), giving = GIVING_CHANNELS.has(f.channel);   // FIX-318: any other kind is dropped once they have left
+    if (giving ? !(await A.mayHearGiving(f.recipient_user_id, f.org_id)) : (await A.leftTheTeam(f.org_id, [f.recipient_email])).size) {
       await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]);
-      const a = f.channel === "task_assignment" ? null : await require("../auth/access").firstAdmin(f.org_id);
-      const [waits] = a ? await query("SELECT id FROM notification_failures WHERE org_id=? AND event_key=? AND recipient_user_id=?", [f.org_id, f.event_key, a.id]) : [];
+      const a = !giving || f.channel === "task_assignment" ? null : await A.firstAdmin(f.org_id), [waits] = a ? await query("SELECT id FROM notification_failures WHERE org_id=? AND event_key=? AND recipient_user_id=?", [f.org_id, f.event_key, a.id]) : [];
       if (!a || waits) continue;
       const r = await notifyUserOnce({ org, userId: a.id, email: a.email, eventKey: f.event_key, channel: f.channel, prefKind: "portfolio_gifts", subject: f.subject, bodyHtml: f.body_html });
       if (r.sent) delivered++; else if (r.reason === "send_failed") stillFailing++;
@@ -1352,7 +1352,7 @@ async function fireWorkflows(orgId, trigger, ctx) {
 async function processWorkflowSweeps(onlyOrgId = null) {
   // FIX-49 · a recipe switched on since the last pass becomes its journey
   // first, so a converted recipe never fires again from here.
-  await require("../mail/workflowsToJourneys").convertWorkflows(onlyOrgId).catch(e => console.error("[workflows-to-journeys]", e.message));
+  const WORKFLOWS = require("../mail/workflowsToJourneys"); await WORKFLOWS.convertWorkflows(onlyOrgId).catch(e => console.error("[workflows-to-journeys]", e.message));
   const orgRows = onlyOrgId
     ? await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id=?", [onlyOrgId])
     : await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id = ANY(?::text[])", [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only
@@ -1403,7 +1403,7 @@ async function processWorkflowSweeps(onlyOrgId = null) {
     : await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_drifting' AND enabled=true");
   for (const { org_id: orgId } of driftOrgRows) {
     try {
-      const { map } = await computeDriftForDonors(orgId);
+      const { map } = await computeDriftForDonors(orgId), spell = await WORKFLOWS.quietSpells(orgId);   // FIX-261
       let fired = 0;
       for (const a of map.values()) {
         if (fired >= 200) break;   // same per-sweep cap as the lapse sweep
@@ -1411,7 +1411,7 @@ async function processWorkflowSweeps(onlyOrgId = null) {
         if (!a.driftStartDate || !a.donorCreatedDate) continue;
         if (orgTime.compareCivil(a.driftStartDate, a.donorCreatedDate) < 0) continue; // drifted before we ever knew them — history, not an event
         await fireWorkflows(orgId, "donor_drifting", {
-          dedupKey: `drift:${a.donorId}:${a.lastGiftDate}`,
+          dedupKey: spell(a),
           donorId: a.donorId, entityType: "donor", entityId: a.donorId,
           reason: a.reason,
         });

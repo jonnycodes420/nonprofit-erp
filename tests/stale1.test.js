@@ -500,6 +500,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   // The worker's after-change step, a webhook, a timed job: no browser request
   // names it. The bell's 60-second read carries the change marks; on its next
   // answer the Tasks page re-reads. The clock is moved on, not waited for.
+  const day9 = await require("./clock").freshDay(60000);
   const page2 = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await page2.addInitScript(([tk, u, o]) => {
     localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);
@@ -510,7 +511,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   let loads2 = 0; page2.on("load", () => { loads2++; });
   const asked2 = [];
   page2.on("request", r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") asked2.push(r.method() + " " + u.pathname); });
-  await api("POST", "/tasks", tok, { title: "Server-made task for the lantern list", due: today, priority: "medium", type: "admin", assignedTo: ME, assignedToName: "Wren Talbot" });
+  await api("POST", "/tasks", tok, { title: "Server-made task for the lantern list", due: day9, priority: "medium", type: "admin", assignedTo: ME, assignedToName: "Wren Talbot" });
   await page2.clock.fastForward("01:05");
   const seen = await page2.waitForFunction(() => /Server-made task for the lantern list/.test(document.body.textContent), null, { timeout: WAIT }).then(() => true).catch(() => false);
   ok("§9 a task the server made shows on the open Tasks page after the bell's next read", seen && loads2 === 0, { seen, loads: loads2 });

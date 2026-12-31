@@ -423,8 +423,8 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     ID, otherwise the same amount on or before its date, in the file or among the org's gifts) is that gift's refund
     (`refund_of`). An unmatched one is "a refund with no gift to match" by name, set aside.
   · **Only people become people.** A total line ("TOTAL CONTACTS: 3", no email, phone or address) is set aside on any
-    sheet. A row with an email and no name asks once, "3 people have only an email. Use the email as their name, or set
-    them aside?", set aside by default (`answers.emailOnly = "name"`). HONOR-1 replaced "Mark them as the notes say,
+    sheet. A person's row with an email and no name asks once, "3 people have only an email. Use the email as their name, or set
+    them aside?", set aside by default (`answers.emailOnly = "name"`). A GIFT with an email and no name has its own rule (FIX-212, at the end of this file). HONOR-1 replaced "Mark them as the notes say,
     never ticked" on the one reader: see "What a file says about a person" below.
   · **On gifts joined by ID, the ID names the person**, so a row equal to the rows above it is a gift, never a "total row".
   · **A workbook's Pledges sheet keyed by name writes its pledges** (the name and email ride with the ID), through the
@@ -790,7 +790,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **A file that isn't people or gifts is refused in one sentence.** No column readable as a name, email, amount or date:
   "This file doesn't have any columns Steward can read as people or gifts." No mapping question; the commit answers 422.
 - **A row with only an email is asked about**, whether the email is in the Email column, the Name column or alone on the
-  row; with no readable amount it is a person with no gift. Only a row wider than its header "reads shifted".
+  row; with no readable amount it is a person with no gift. With an amount it is a gift, and FIX-212 (at the end) says whose. Only a row wider than its header "reads shifted".
 - **The receipt foots to the file.** It starts from the file's own Amount column and names each part not counted: "File
   total $4,310 · total row $2,155 not counted · 1 email-only row with no amount" (`server/imports/fileTotal.js`).
 - **"Done" is the last thing an import writes (FIX-62).** Her column answers, and the after-change step (totals, Lapsing, On track), are written before the job says done. A restart between the two lost them.
@@ -838,3 +838,17 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 ## FIX-236 · what an old total covers (29 Dec 2026)
 
 - **One rule, `lifetime.js` `AFTER_IMPORT`** (or `IN_IMPORT`), says which gifts an old system's total already holds. Never write it out again, and ask `IS NOT TRUE`, never `NOT`: with no date it answers null. The one copy by hand is `check-numbers.js`, on purpose.
+
+## FIX-212 · gifts with an email and no name, and gifts saved a day late (29 Dec 2026)
+
+- **Whose a nameless gift is, in this order** (`shared/sheetRead/onlyEmail.js`, `server/imports/namelessRows.js`): the donor its payment is already on; the one
+  person in the file with that email or Stripe customer number; the one person in Steward with it, first or second email. Two or more, the file's and
+  Steward's counted together: set aside, both named. Nobody: she is asked (`answers.emailGifts`, "email" or "aside"), nothing is suggested, and Import waits.
+- **Never a guessed name.** Somebody added under an email is tagged `needs-name`, and a later file's name fills in and drops the tag. An email address is
+  nobody's first name: every greeting asks `shared/spokenName.cjs`, and opens "Hello".
+- **The row's key uses the email as its name and must not change,** or the same file comes in twice.
+- **A gift saved a day late** (an import from before FIX-210) is listed when its file comes in again, and moves only when she presses the button and Import
+  (`server/imports/lateDays.js`). When two saved gifts could be the row's, it is said and not moved.
+- **A saved gift's day or amount is changed by `moveGift` and nothing else (FIX-212).** `server/donors/moveGift.js` carries it to the books, pledges and drafts in
+  the same transaction, and `giftBooks` in the truth check compares each gift with its line. Correct a gift's day and `server/imports/savedDays.js` must know, or
+  the next import of its file brings it in again.

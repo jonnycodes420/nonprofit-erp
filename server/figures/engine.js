@@ -40,6 +40,8 @@
 "use strict";
 const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
+// FIX-243: a report taken off Reports takes its totals with it, and Undo of that brings both back. The rows stay, so nothing is lost.
+const OLD_REPORT_ON = h => `NOT EXISTS (SELECT 1 FROM stored_sheets off WHERE off.id = ${h}.sheet_id AND off.org_id = ${h}.org_id AND off.removed_at IS NOT NULL)`;
 const { COUNTS_ROW, PERSON_COUNTS } = require("../../shared/numbers/countsInTotals");   // FIX-66: confirmed, received, its person counts
 const { CONFIRMED } = require("../../shared/numbers/giftCheck");
 
@@ -480,7 +482,7 @@ function auctionWinsSql(orgId, p) {
     sql: `WITH top AS (${auctionCore.TOP_BIDS_SQL})
           SELECT i.id, 'auction_item' AS type, bd.donor_id, bd.name, ${require("../../shared/numbers/orgTime").orgDayTextSql("top.created_at", "i.org_id")} AS date,
                  ROUND(top.amount::numeric, 2) AS amount,
-                 i.title || CASE WHEN i.paid_gift_id IS NOT NULL THEN ' · paid' ELSE ' · not paid yet' END AS detail
+                 i.title || CASE WHEN ${require("../core/itemPaid").PAID_SQL("i")} THEN ' · paid' ELSE ' · not paid yet' END AS detail
             FROM auction_items i JOIN auctions a ON a.id = i.auction_id AND a.org_id = i.org_id
             JOIN top ON top.item_id = i.id
             JOIN auction_bidders bd ON bd.id = top.bidder_id AND bd.org_id = i.org_id
@@ -579,7 +581,7 @@ async function historicalGiving(orgId, from, to, { baseline = false } = {}) {
   const rows = await query(
     `SELECT h.sheet_id, h.report_kind, MAX(h.created_at) AS at, MAX(h.source_system) AS system, MAX(h.file_name) AS file_name
        FROM historical_totals h
-      WHERE h.org_id = ? AND h.counts_as_giving AND h.period_from >= ? AND h.period_to <= ?${only ? " AND h.sheet_id = ?" : ""}
+      WHERE h.org_id = ? AND h.counts_as_giving AND h.period_from >= ? AND h.period_to <= ? AND ${OLD_REPORT_ON("h")}${only ? " AND h.sheet_id = ?" : ""}
       GROUP BY h.sheet_id, h.report_kind`, only ? [orgId, from, to, only] : [orgId, from, to]);
   if (!rows.length) return null;
   rows.sort((a, b) => (GIVING_KIND_RANK[a.report_kind] || 9) - (GIVING_KIND_RANK[b.report_kind] || 9) || new Date(b.at) - new Date(a.at));
@@ -933,4 +935,4 @@ async function figureSentence(source) {
 }
 
 // SPLIT-2 end
-module.exports = { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, querySetwise, CAMPAIGN_GIFT_MATCH, LAST_GIFT_ORDER, LG9, CREDIT_TYPES, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, auctionCore, EVF, NMONEY, FUND_LINES, THANKED_AT_G, EVENT_GIFT_MATCH, EVENT_GUEST_GAVE, EVENT_REGISTERED, EVENT_REGISTERED_STATUSES, EVENT_GUEST_LIVE, EVENT_INVITED, EVENT_DECLINED, EVENT_CAME, EVENT_NO_REPLY, EVENT_GUEST_WORDS, eventParties, orgTodayOf, eventYearRows, DATE_RE, ID_RE, WORD_RE, PAGE_MAX, FigureParamError, _dd, displayDateMod, _ps, proposalShapeMod, _gs, _gm, _gsReady, _gmReady, grantShapeMod, grantMsMod, GRANT_DEADLINE_WINDOWS, grantStatusSql, grantBaseSql, funderTypeFilter, funderTypeWords, BOOKKEEPER_EXCLUDED_TYPES, FIRST_GIFT_IN, LAPSED_MEMBER_SQL, T, readParams, MONTHLY, giftStartFinishedSql, giftStartOpenSql, giftStartVoidedSql, STATUS_WORD, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, RETENTION_WORDS, RETENTION_SAME_POINT_WORDS, sameDatesLastYear, ROUND2, DONOR_GIFT_SELECT, ONLINE_GIFT_SQL, pledgesDueSql, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_GIVERS_SQL, EVENT_PLEDGE_OPEN, giftsWhere, topGiversSql, auctionWinsSql, retentionOf, cohortRows, firstGiftDate, addYears, retentionBlank, GIVING_KIND_RANK, historicalGiving, sourceDef, num, shapeRow, sumCents, valueOf, orderClause, plainFigure, medianOf, allRows, footCheck, figure, blankShortOf, figureValue, GROUP_KINDS, groupFigureValues, figureSentence };
+module.exports = { SCHED_DUE, COUNTS_ROW, OLD_REPORT_ON, PERSON_COUNTS, CONFIRMED, query, querySetwise, CAMPAIGN_GIFT_MATCH, LAST_GIFT_ORDER, LG9, CREDIT_TYPES, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, auctionCore, EVF, NMONEY, FUND_LINES, THANKED_AT_G, EVENT_GIFT_MATCH, EVENT_GUEST_GAVE, EVENT_REGISTERED, EVENT_REGISTERED_STATUSES, EVENT_GUEST_LIVE, EVENT_INVITED, EVENT_DECLINED, EVENT_CAME, EVENT_NO_REPLY, EVENT_GUEST_WORDS, eventParties, orgTodayOf, eventYearRows, DATE_RE, ID_RE, WORD_RE, PAGE_MAX, FigureParamError, _dd, displayDateMod, _ps, proposalShapeMod, _gs, _gm, _gsReady, _gmReady, grantShapeMod, grantMsMod, GRANT_DEADLINE_WINDOWS, grantStatusSql, grantBaseSql, funderTypeFilter, funderTypeWords, BOOKKEEPER_EXCLUDED_TYPES, FIRST_GIFT_IN, LAPSED_MEMBER_SQL, T, readParams, MONTHLY, giftStartFinishedSql, giftStartOpenSql, giftStartVoidedSql, STATUS_WORD, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, RETENTION_WORDS, RETENTION_SAME_POINT_WORDS, sameDatesLastYear, ROUND2, DONOR_GIFT_SELECT, ONLINE_GIFT_SQL, pledgesDueSql, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_GIVERS_SQL, EVENT_PLEDGE_OPEN, giftsWhere, topGiversSql, auctionWinsSql, retentionOf, cohortRows, firstGiftDate, addYears, retentionBlank, GIVING_KIND_RANK, historicalGiving, sourceDef, num, shapeRow, sumCents, valueOf, orderClause, plainFigure, medianOf, allRows, footCheck, figure, blankShortOf, figureValue, GROUP_KINDS, groupFigureValues, figureSentence };

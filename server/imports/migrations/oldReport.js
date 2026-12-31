@@ -7,18 +7,10 @@
 const O = require("../../reports/oldReports");
 const R = () => require("../../reports/reconcile");   // on first use: the figure sources load this file, and reconcile loads them
 
-const { yearStarting } = require("../../../shared/numbers/fiscalYear");
-
 const ALL = { from: "1900-01-01", to: "2999-12-31" };
 const TOTAL_RE = /^(grand\s+)?totals?:?$/i;
 const norm = s => String(s ?? "").trim().toLowerCase().replace(/[\s_]+/g, " ");
 const count = v => { const t = String(v ?? "").trim().replace(/,/g, ""); return /^\d+$/.test(t) ? Number(t) : null; };
-
-// FY2024 in an org whose year starts in July is Jul 1, 2023 to Jun 30, 2024. A calendar start reads as the calendar year.
-function fiscalSpan(y, startMonth) {
-  const f = yearStarting(startMonth > 1 ? y - 1 : y, startMonth || 1);
-  return { from: f.start, to: f.end };
-}
 
 // `sheet` is reconcile.loadSheet()'s row. → { id, title, fileName, savedOn, system, kind, span, total, gifts, donors, years, funds, people, cantSee }
 function readReport(sheet, { fiscalStart = 1 } = {}) {
@@ -39,10 +31,10 @@ function readReport(sheet, { fiscalStart = 1 } = {}) {
   base.donors = printed("donors") ?? (t.rows.length === 1 ? t.rows[0].donors : null);
 
   if (byYear) {
-    const pHead = mapping.wide ? headers.join(" ") : headers[mapping.period], fiscal = /fiscal|\bfy/i.test(pHead || "") || rows.some(r => /^fy/i.test(String(r[mapping.period] ?? "").trim()));
+    const fiscal = !!t.fiscal;   // FIX-243: whether they are fiscal, and which days that is, is the reader's answer
     const years = new Map();
-    for (const r of t.rows) { const y = Number(r.from.slice(0, 4)); years.set(y, (years.get(y) || 0) + r.cents); }
-    base.years = [...years].sort((a, b) => b[0] - a[0]).map(([y, cents]) => ({ year: y, cents, fiscal, ...(fiscal ? fiscalSpan(y, fiscalStart) : { from: `${y}-01-01`, to: `${y}-12-31` }) }));
+    for (const r of t.rows) { const y = r.year || Number(r.from.slice(0, 4)); years.set(y, (years.get(y) || 0) + r.cents); }
+    base.years = [...years].sort((a, b) => b[0] - a[0]).map(([y, cents]) => ({ year: y, cents, fiscal, ...O.yearSpan(y, fiscal, fiscalStart) }));
     if (base.years.length) base.span = { from: base.years[base.years.length - 1].from, to: base.years[0].to };
   }
   const pc = R().peopleColumns(headers), people = mapping.wide ? null : R().reportPeople({ ...sheet, headers, rows, mapping });
@@ -68,4 +60,4 @@ function readReport(sheet, { fiscalStart = 1 } = {}) {
   return base;
 }
 
-module.exports = { readReport, fiscalSpan, ALL };
+module.exports = { readReport, ALL };

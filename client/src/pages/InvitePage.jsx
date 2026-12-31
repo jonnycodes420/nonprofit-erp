@@ -35,7 +35,7 @@ function Shell({ children }) {
     <div style={{ minHeight: "100vh", background: T.cream, display: "flex", flexDirection: "column", fontFamily: "var(--font-sans)" }}>
       <nav style={{ padding: "20px 32px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center" }}>
-          <StewardLogo height={32} />
+          <StewardLogo height={26} />
         </Link>
         <Link to="/login" style={{ fontSize: 14, color: T.ink2, textDecoration: "none" }}>
           Have an account? <span style={{ color: T.forest, fontWeight: 600 }}>Sign in</span>

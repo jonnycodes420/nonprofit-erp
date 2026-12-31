@@ -947,6 +947,7 @@ require("../../routes/removal").mount({
 // SPLIT-2 end
 // SPLIT-2 server.js piece 791
 require("../../routes/auctions").mount({
+  stripe,   // FIX-231: an open card page is closed before a check is recorded
   processAuctionUnpaid, requireAdmin,   // WIRE-1: the won-but-unpaid sweep's ops door
   processUnansweredMail,   // THREAD-3: the needs-a-reply sweep's ops door
   actor, brandEmailHeaderHtml, checkWriteAccess, donateLimiter, donorMailDecision, donorSendOpts, publicAppUrl,

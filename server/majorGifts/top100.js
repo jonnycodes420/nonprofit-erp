@@ -136,7 +136,7 @@ async function listRows(orgId, listId, today, visible, viewer = null) {
       stage: p.stage || null,
       planId: p.plan_id || null, goal: p.goal || null,
       askCents: p.ask_cents == null ? null : Number(p.ask_cents), askBy: p.ask_by || null,
-      move: nm ? { move: nm.move, askHeld: nm.askHeld, line: nm.askHeld ? nm.line : nm.proposalLine } : null,
+      move: nm ? { move: nm.move, askHeld: nm.askHeld, mark: nm.mark, line: nm.askHeld ? nm.line : nm.proposalLine } : null,
       next: nextOf(next.get(p.id), S),
       lastContact: lc ? { ...lc, days } : null,
       health: { key: health.key, label: health.label, sentence: health.sentence },

@@ -92,6 +92,7 @@ import * as SheetGuesses from "../../client/src/components/import/SheetGuesses.j
 import * as AuctionValues from "../../client/src/components/import/AuctionValues.jsx";   // ASKS-1
 import * as TotalChecks from "../../client/src/components/import/TotalChecks.jsx";   // IMPORT-10
 import * as RowChecks from "../../client/src/components/import/RowChecks.jsx";   // IMPORT-11
+import * as EmailAndLate from "../../client/src/components/import/EmailAndLate.jsx";   // FIX-212
 import * as SheetKinds from "../../client/src/components/import/SheetKinds.jsx";   // IMPORT-11
 import * as EventPick from "../../client/src/components/import/EventPick.jsx";   // IMPORT-10
 import * as ImportedBefore from "../../client/src/components/import/ImportedBefore.jsx";   // IMPORT-10
@@ -226,6 +227,12 @@ export const CASES = [
   ["import/fields", () => <div>{fields.plainFieldLabel("email")}</div>, /mail/i],
   ["import/GiftHistoryImport", () => <GiftHistoryImport.GiftHistoryImport donors={[person]} onClose={noop} onImported={noop}/>, /Import Giving History/],
   ["import/ImportDetection", () => <ImportDetection.ImportDetection parsed={{ headers: ["Name", "Amount", "Date"], rows: [["Marisol Quentin", "50", "2026-10-01"]] }} effectiveShape="transaction" shapeDetail={{ shape: "transaction", confidence: "high", reasons: [] }} parseReport={null} setShapeOverride={noop}/>, /We detected: individual gifts/],
+  ["import/EmailAndLate", () => <div>
+    <EmailAndLate.EmailGifts q={{ id: "emailGifts", text: "1 gift has an email and no name.", hint: "Nobody in Steward has the email.", rows: [{ email: "marisol@example.test", cents: 25000, day: "Oct 1, 2026", line: 2 }], more: 0, options: [{ key: "email", label: "Add them under the email" }, { key: "aside", label: "Leave them out" }] }} answers={{}} setAnswer={noop}/>
+    <EmailAndLate.EmailRows r={{ sentence: "1 gift goes to the person with its email.", rows: [{ donorId: "d_fake", who: "Marisol Quentin", email: "marisol@example.test", cents: 5000, day: "Oct 2, 2026", line: 3 }], more: 2 }}/>
+    <EmailAndLate.LateDays q={{ id: "lateDays", text: "1 gift is here on the wrong day.", hint: "Nothing is sent.", sentHead: "A receipt went out", rows: [{ giftId: "g_fake", donorId: "d_fake", who: "Marisol Quentin", cents: 10000, day: "Jan 1, 2027 here, Dec 31, 2026 in the file", papers: [{ kind: "receipt", number: "R-1", text: "Receipt R-1 says Jan 1, 2027." }] }], more: 0, foot: "Undo puts them back.", giftIds: ["g_fake"], options: [{ key: "fix", label: "Use the file's days" }] }} answers={{}} setAnswer={noop}/>
+    <EmailAndLate.MovedDays m={{ sentence: "1 gift moved to the file's day.", rows: [{ giftId: "g_fake", donorId: "d_fake", who: "Marisol Quentin", cents: 10000, now: "Now on Dec 31, 2026", papers: [{ kind: "receipt", number: "R-1", text: "Receipt R-1 says Jan 1, 2027." }] }], more: 0 }}/>
+  </div>, /marisol@example\.test[\s\S]*\$250\.00 on Oct 1, 2026, row 2[\s\S]*Leave them out[\s\S]*and 2 more[\s\S]*Receipt R-1 says[\s\S]*Use the file's days[\s\S]*Open the receipt to reissue it/],
   ["import/ImportDone", () => <ImportDone.ImportDone result={{ batchErrors: [], created: 3, updated: 1, gifts: 4 }} hasBatchErrors={false} onClose={noop} onImported={noop} setResult={noop} setErr={noop} setFlaggedPage={noop} setUndoBusy={noop} flaggedPage={0} undoBusy={false}/>, /Import complete\.[\s\S]*3 donors added/],
   ["import/ImportPreview", () => <ImportPreview.StagedNotice staged={{ staged: true, sentence: "Staged: 3 people are in Steward but hidden from every count and list until the file is checked and made live.", verifyUrl: "/imports/imp_x/verify" }}/>, /Staged: 3 people[\s\S]*Check the file and make it live/],
   ["import/ImportHeader", () => <ImportHeader.ImportHeader onClose={noop}/>, /Import Donors/],

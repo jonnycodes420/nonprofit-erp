@@ -40,6 +40,9 @@ function mount(ctx) {
   // FIX-159: Steward's own draft that asks, for somebody marked do not ask for money. Map(id → { why }).
   const noAsk = (orgId, drafts) => require("../shared/draftAsks").queueRefusals(query, orgId, drafts);
 
+  // FIX-231: a winner's email that asks for a payment that already came. Map(id → sentence).
+  const alreadyPaid = (orgId, drafts) => require("../core/itemPaid").notSent(orgId, drafts);
+
   function kind(reviewedOnly) {
     return {
       admin: true,
@@ -53,7 +56,7 @@ function mount(ctx) {
           drafts = await read(orgId, pick.map(r => r.id));
         } else drafts = await read(orgId, ids);
         const held = reviewedOnly ? await linkHeld(orgId, drafts) : new Map();
-        const items = [], refused = [], asks = await noAsk(orgId, drafts);
+        const items = [], refused = [], asks = await noAsk(orgId, drafts), paid = await alreadyPaid(orgId, drafts);
         for (const d of drafts) {
           const who = { ref: d.id, name: d.donor_name, email: d.donor_email || null };
           if (d.status !== "pending_review") refused.push({ ...who, why: "Already sent or dismissed." });
@@ -63,6 +66,7 @@ function mount(ctx) {
           else if (ONE.refusalOf(d, d.listed)) refused.push({ ...who, why: ONE.refusalOf(d, d.listed) });   // FIX-70: for $0 or 0 hours, or replaced by a newer letter
           else if (held.get(d.id)) refused.push({ ...who, why: held.get(d.id) });
           else if (asks.get(d.id)) refused.push({ ...who, why: asks.get(d.id).why });
+          else if (paid.get(d.id)) refused.push({ ...who, why: paid.get(d.id) });
           else items.push({ ...who, donorId: d.donor_id, subject: d.subject, fp: fp(d) });
         }
         return { items, refused };
@@ -72,22 +76,23 @@ function mount(ctx) {
         const now = await read(orgId, items.map(i => i.ref));
         const by = new Map(now.map(d => [d.id, d]));
         const held = reviewedOnly ? await linkHeld(orgId, now.filter(d => d.status === "pending_review")) : new Map();
-        const out = new Map(), asks = await noAsk(orgId, now);
+        const out = new Map(), asks = await noAsk(orgId, now), paid = await alreadyPaid(orgId, now);
         for (const i of items) {
           const d = by.get(i.ref);
           if (!d || d.status !== "pending_review") out.set(i.ref, "it was sent or dismissed since.");
           else if (d.donor_deleted_at) out.set(i.ref, IN_TRASH);
           else if (held.get(d.id)) out.set(i.ref, held.get(d.id));
           else if (asks.get(d.id)) out.set(i.ref, asks.get(d.id).why);
+          else if (paid.get(d.id)) out.set(i.ref, paid.get(d.id));
           else if (fp(d) !== i.fp) out.set(i.ref, "its words or address changed after you looked.");
         }
         return out;
       },
       async send(req, item) {
         const [d] = await query(`SELECT * FROM milestone_drafts WHERE org_id = ? AND id = ? AND status = 'pending_review'`, [req.user.orgId, item.ref]);
-        if (!d) return { ok: false, error: "Already sent." };
+        if (!d) return { ok: false, error: "Already sent.", code: "already_sent" };   // FIX-308: since the list was checked
         const r = await sendMilestoneDraft(req, d);
-        return r.status === 200 ? { ok: true } : { ok: false, error: r.error };
+        return r.status === 200 ? { ok: true } : { ok: false, error: r.error, code: r.code };
       },
     };
   }

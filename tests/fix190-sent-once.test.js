@@ -277,6 +277,22 @@ const sentTo = (e, from = 0) => MAIL.slice(from).filter(t => t.includes(e)).leng
   const again = await list();
   ok("§4 Send all again has nobody left to send to, and nothing goes twice", again.count === 0 && whyOf(again, s1) === UNSURE && [s1, s2, s3].every(p => sentTo(p.e, from) === 1), { again, sent: [s1, s2, s3].map(p => sentTo(p.e, from)) });
 
+  // FIX-308: a list of statements meets one whose own Send was never answered (Steward was stopped), and one somebody is sending now.
+  { const o = await org(), t = await staff(o), a = await person(o, "a"), b = await person(o, "b"), c = await person(o, "c"); from = MAIL.length;
+    for (const p of [a, b, c]) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,100,$4,'cash',${sys})`, ["g_" + p.id, o, p.id, `${Y}-05-04`]);
+    const run2 = ((await api("POST", "/receipts/year-end-run", t, { year: Y })).body || {}).runId, stateOf = async () => (await q(`SELECT status, send_state FROM statement_runs WHERE id=$1`, [run2]))[0] || {};
+    await waitFor(async () => (await stateOf()).status === "done", { timeout: 30000 }).catch(() => {});
+    const of = async p => (await q(`SELECT id, sent_at, send_claim FROM receipts WHERE org_id=$1 AND donor_id=$2 AND type='year_end'`, [o, p.id]))[0] || {}, A = await of(a), B = await of(b);
+    const yes = (r, p, secs) => q(`INSERT INTO send_confirms (id,org_id,recipient,created_by,about,created_at,used_at) VALUES ($1,$2,$3,'u_x',$4,NOW()-make_interval(secs=>$5),NOW()-make_interval(secs=>$5))`, ["sc_" + r.id, o, p.e, "receipt:" + r.id, secs]);
+    await yes(A, a, 180); await yes(B, b, 5);
+    const l = (await api("POST", "/send-plans", t, { kind: "year_end", ids: [run2] })).body || {}; await api("POST", `/send-plans/${l.planId}/commit`, t, {});
+    await waitFor(async () => { const s = (await stateOf()).send_state; return s && s.planId === l.planId && s.status === "sent"; }, { timeout: 30000 }).catch(() => {});
+    const s = (await stateOf()).send_state || {}, why = r => ((s.notSent || []).find(x => x.receiptId === r.id) || {}).why, A2 = await of(a), B2 = await of(b);
+    ok("§4 a list meets a statement that may have gone: it says so and doesn't send it, nor one being sent right now; the third goes", s.sent === 1 && sentTo(a.e, from) === 0 && sentTo(b.e, from) === 0 && sentTo(c.e, from) === 1
+      && /^Steward stopped while this one was being sent, so it may have gone\./.test(why(A)) && why(B) === "This is being sent right now, so nothing was sent twice." && !!A2.send_claim && !A2.sent_at && !B2.send_claim, { s, A2, B2 });
+    const hand = await api("POST", `/receipts/${A.id}/email`, t, {});
+    ok("§4 …and her own press on that one sends it", hand.status === 200 && sentTo(a.e, from) === 1, hand.body); }
+
   for (const t of ["interactions", "payment_recovery_events"]) await q(`DROP TRIGGER IF EXISTS f190_t ON ${t}`);
   await q(`DROP FUNCTION IF EXISTS f190_no()`); await q(`DROP TABLE IF EXISTS f190_fail`); await q(`DELETE FROM notification_failures WHERE recipient_email LIKE $1`, [`%.${run}@f190-fixture.org`]); await quiet();
   sink.close(); await closeDb(); summary();
