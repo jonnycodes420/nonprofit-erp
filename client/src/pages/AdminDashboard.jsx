@@ -1921,7 +1921,7 @@ export default function AdminDashboard() {
       <div style={{ width: 220, flexShrink: 0, background: A.sidebar, borderRight: `1px solid ${A.border}`, display: "flex", flexDirection: "column" }}>
         {/* Logo area */}
         <div style={{ padding: "20px 16px 16px", borderBottom: `1px solid ${A.border}` }}>
-          <StewardLogo height={32} style={{ marginBottom: 10 }} />
+          <StewardLogo height={26} style={{ marginBottom: 10 }} />
           <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: A.muted }}>Admin Console</div>
         </div>
 

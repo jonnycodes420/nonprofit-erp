@@ -77,7 +77,7 @@ export default function StartPage() {
   const page = children => (
     <div style={{ minHeight: "100vh", background: C.cream, fontFamily: "var(--font-sans)", color: C.ink }}>
       <div style={{ maxWidth: 720, margin: "0 auto", padding: "28px 16px 64px" }}>
-        <div style={{ marginBottom: 20 }}><StewardLogo height={32} /></div>
+        <div style={{ marginBottom: 20 }}><StewardLogo height={26} /></div>
         {children}
       </div>
     </div>

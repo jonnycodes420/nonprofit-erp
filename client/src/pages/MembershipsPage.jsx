@@ -250,7 +250,7 @@ export default function MembershipsPage({ orgSlug, th, BASE, card, portalBase, s
         <div style={{ textAlign: "center", fontSize: 11, color: T.ink3, lineHeight: 1.6, marginTop: 24 }}>
           {th.footerText ? <>{th.footerText}<br /></> : null}
           Payments are processed securely by Stripe. {data.orgName} never stores your card details.
-          {th.poweredBy && <><br /><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <StewardLogo height={18} /></span></>}
+          {th.poweredBy && <><br /><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <StewardLogo height={14} /></span></>}
         </div>
       </div>
     </div>
