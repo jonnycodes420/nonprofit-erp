@@ -72,6 +72,7 @@ const stripeLib = new Stripe("sk_test_dummy");
 const PAGES = { story: "gp_give3story", simple: "gp_give3simple", campaign: "gp_give3camp" };
 const cents = v => Math.round((Number(v) || 0) * 100);
 const ONE_TAP = require("./lib/oneTapChecks");   // FIX-247
+const QUIET = require("./lib/stripeQuietChecks");   // FIX-247, part 2
 
 // The Stripe mock: what the server ASKED Stripe for is the honest record of
 // the metadata the gift will carry back.
@@ -81,6 +82,7 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
     const srv = http.createServer((req, res) => {
       let b = ""; req.on("data", c => b += c);
       req.on("end", () => {
+        if (/^acct_quiet/.test(req.headers["stripe-account"] || "")) return QUIET.stripe(req, res, b);
         if (/\/v1\/payment_intents/.test(req.url)) return ONE_TAP.stripe(req, res, b);
         res.setHeader("Content-Type", "application/json");
         if (/\/v1\/checkout\/sessions/.test(req.url) && req.method === "POST") {
@@ -221,6 +223,7 @@ async function reset() {
   }
 
   await ONE_TAP.server(ORG, SLUG);   // §14 · FIX-247
+  await QUIET.server();              // §15 · FIX-247, part 2
 
   // ── §12 · DONOR-4 item 2: every page made before DONOR-1 is the one form ──
   // The three fixture pages never chose a look (Classic). They are drawn in the
@@ -564,6 +567,7 @@ async function reset() {
     ok("§8 and no console error", errs.length === 0, errs);
     await anon.close();
     await ONE_TAP.page(browser, APP);   // §14 · FIX-247
+    await QUIET.page(browser, APP);     // §15
     await browser.close();
   }
 

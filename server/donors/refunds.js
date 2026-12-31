@@ -26,6 +26,7 @@
 const express = require("express");
 const { lockKept } = require("../db/query");
 const { onFile } = require("./refundOnce");
+const { inTime } = require("../orgs/oneTurn");
 const { writeRefund } = require("./refundCore");
 const routers = { r1: express.Router() };
 
@@ -149,8 +150,9 @@ function mount(ctx) {
         const key = `steward-refund:${g.id}:${k.rows}:${cents}${seen != null && k.facts > 0 ? `:${k.left}` : ""}`;
         // Her reason stays in Steward: Stripe refuses a key asked again with other details, and she may word it differently.
         try {
-          const r = await ctx.stripe.refunds.create({ payment_intent: now.stripe_payment_id, amount: cents, metadata: { steward_gift_id: g.id }, expand: ["charge.refunds"] },
-            { stripeAccount: org.stripe_account_id, idempotencyKey: key });
+          // FIX-247: the first try has most of the time, because a second one is turned away while the first is still being made.
+          const r = await inTime(25000, ctx.stripe.refunds.create({ payment_intent: now.stripe_payment_id, amount: cents, metadata: { steward_gift_id: g.id }, expand: ["charge.refunds"] },
+            { stripeAccount: org.stripe_account_id, idempotencyKey: key, timeout: 20000, maxNetworkRetries: 1 }), "refunds.create");
           back = require("../../shared/numbers/refunds").stripeGivenBackCents(r, cents);
         } catch (e) {
           if (saidNo(e)) return { status: 502, body: { error: "stripe_refused", sentence: `Stripe did not make the refund: ${e.message}. Nothing was recorded.` } };

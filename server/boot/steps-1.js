@@ -515,7 +515,9 @@ const stripeTestBaseOpts = (() => {
 // SPLIT-2 end
 __share({ stripeTestBaseOpts });
 // SPLIT-2 server.js piece 73
-const stripe = donationStripeKey() ? new Stripe(donationStripeKey(), stripeTestBaseOpts) : null;
+// FIX-247: ten seconds for an answer and one more try, about twenty in all. Stripe's own default is 80, three times over. Whoever
+// reads long lists asks for `timeout: 30000` by name.
+const stripe = donationStripeKey() ? require("../orgs/oneTurn").limited(new Stripe(donationStripeKey(), { timeout: 10000, maxNetworkRetries: 1, ...stripeTestBaseOpts }), { callMs: 10000 }) : null;
 // SPLIT-2 end
 __share({ stripe });
 // SPLIT-2 server.js piece 74

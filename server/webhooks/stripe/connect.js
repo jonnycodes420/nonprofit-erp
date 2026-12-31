@@ -44,7 +44,7 @@ app.post("/stripe/connect", requireAuth, requireAdmin, wrap(async (req, res) => 
         card_payments: { requested: true },
         transfers: { requested: true },
       },
-    });
+    }, { timeout: 30000 });   // FIX-247: a new account can take Stripe a while
     console.log("[stripe/connect] created account:", account.id);
   } catch (err) {
     console.error("[stripe/connect] accounts.create failed:", JSON.stringify({ message: err.message, type: err.type, code: err.code, param: err.param, raw: err.raw }));

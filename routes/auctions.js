@@ -75,6 +75,7 @@ const MESSAGES = {
   pay_clearing: ["ok", "Your bank payment for this item is on its way. It can take a few days to clear, so there is nothing more to do."],
   pay_in_progress: ["err", "A payment for this item is already going through. If it does not show as paid in a few minutes, ask the organization."],
   pay_try_again: ["err", "We could not check on an earlier payment for this item. Try again in a minute."],
+  pay_unreached: ["err", "We couldn't reach our payment company, so nothing was charged. Please try again in a minute."],   // FIX-247: stripeRefusal.js UNREACHED
   pay_open_elsewhere: ["err", "A payment page for this item was just opened somewhere else. Finish it there, or try again in a minute."],   // FIX-205
   missing: ["err", "A name, an email and a phone number, so the organization can reach you if you win."],
   no_item: ["err", "That item is not in this auction."],

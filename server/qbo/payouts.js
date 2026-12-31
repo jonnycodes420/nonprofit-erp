@@ -27,7 +27,7 @@ const useStripe = s => { stripe = s; };   // server/finance/bookkeeping.js hands
 async function refresh(orgId, since) {
   const account = stripe ? await stripeAccountOf(orgId) : null;
   if (!account) return { ok: true, read: 0 };
-  const opts = { stripeAccount: account }, PR = await import("../../shared/payoutReconcile.js");
+  const opts = { stripeAccount: account, timeout: 30000 }, PR = await import("../../shared/payoutReconcile.js");
   let read = 0;
   try {
     const from = Math.floor(new Date(`${since}T00:00:00Z`).getTime() / 1000) - 86400, list = [];

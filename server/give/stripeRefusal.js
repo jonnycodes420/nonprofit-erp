@@ -39,7 +39,12 @@ const orgToAsk = async (query, orgId) => (await query(`SELECT o.id, o.name, o.we
 
 // Whether an error came from Stripe answering (a refusal), or from not reaching it at all.
 const fromStripe = e => !!(e && (e.raw || /^Stripe/.test(String(e.type || "")) || /^Stripe/.test(String(e.name || ""))));
-const refusedByStripe = e => fromStripe(e) && !/Connection|APIConnection/i.test(String(e.type || e.name || ""));
+// FIX-247: no answer, one that broke, or "not now" (Stripe busy, or in trouble itself). None of them is a word about this account,
+// so none of them closes its pages.
+const noWord = e => fromStripe(e) && (/Connection|APIError|RateLimit/.test(String(e.type || e.name || "")) || [409, 429].includes(e.statusCode) || e.statusCode >= 500);
+const refusedByStripe = e => fromStripe(e) && !noWord(e);
+// True only of a page Stripe hosts: she wasn't sent to one, so she can't have paid on it. Never said of a saved card.
+const UNREACHED = "We couldn't reach our payment company, so nothing was charged. Please try again in a minute.";
 
 // Stripe's own words, kept for the Connections card. Never shown to a donor.
 async function recordRefusal(run, orgId, e) {
@@ -64,7 +69,8 @@ async function answerRefusal({ run, query, res, orgId, eventHoldId = null, error
   if (eventHoldId) await run("DELETE FROM event_seat_holds WHERE id=?", [eventHoldId]).catch(() => {});
   if (error) {
     if (refusedByStripe(error)) await recordRefusal(run, orgId, error).catch(x => console.error("[donate] could not keep Stripe's refusal:", x.message));
-    console.error(`[donate] Stripe refused a checkout for ${orgId}:`, error.message);
+    console.error(`[donate] Stripe ${noWord(error) ? "gave no answer about" : "refused"} a checkout for ${orgId}:`, error.message);
+    if (noWord(error)) return res.status(503).json({ error: UNREACHED, code: "stripe_unreached" });
   }
   return res.status(409).json(await donorRefusal(query, orgId));
 }
@@ -88,4 +94,4 @@ function cardNotice(org) {
   return null;
 }
 
-module.exports = { HEADING, DONOR, contactLine, orgToAsk, fromStripe, refusedByStripe, recordRefusal, clearRefusal, donorRefusal, answerRefusal, notTakingBody, cardNotice };
+module.exports = { HEADING, DONOR, UNREACHED, noWord, contactLine, orgToAsk, fromStripe, refusedByStripe, recordRefusal, clearRefusal, donorRefusal, answerRefusal, notTakingBody, cardNotice };
