@@ -217,6 +217,11 @@ async function toldTooEarly() {
 }
 
 async function toldAgain() {
+  const gone = pays(campaignLink(G, ""), { cents: 7360, email: "gone@link.test" }), late = "checkout.session.completed"; await tell(gone);
+  const [g0] = await giftsOf(gone), del = await api("DELETE", `/gifts/${g0.id}`, tok), l = await tell(gone, late), l2 = await tell(gone), left = await giftsOf(gone);
+  ok("§5 a gift somebody deleted stays deleted when Stripe tells it again, either way", del.status === 200 && l.status === 200 && l2.status === 200 && !left.length, { del, l, l2, left });
+  const un = await api("POST", `/gifts/${g0.id}/restore`, tok, {}), l3 = await tell(gone, late), l4 = await tell(gone), back2 = await giftsOf(gone);
+  ok("§5 the delete undone, then told again: the same one gift", un.status === 200 && l3.status === 200 && l4.body.duplicate === true && back2.length === 1 && back2[0].id === g0.id, { un, l3, l4, back2 });
   const back = pays(campaignLink(G, ""), { cents: 7400, email: "back@link.test" });
   at(G).down = true; await tell(back); at(G).down = false; back.payment_intent.latest_charge.amount_refunded = 7400;
   const b = await tell(back), b2 = await tell(back, "checkout.session.completed");

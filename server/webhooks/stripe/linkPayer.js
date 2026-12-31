@@ -56,7 +56,8 @@ async function payerOf({ query, stripe }, event) {
   const campaign = () => campaignNow(query, org.id, pi.metadata.campaign_id);
   // The answer to "Same gift?" runs this payment again: what Stripe said is on the question, and gone from it if they were erased since.
   if (said) return { email: said.email || undefined, name: said.name || "", person: said.forDonor ? (await OP.planOwner(org.id, said.forDonor)).live : null, campaignId: await campaign() };
-  if (await UNREC.notAGift(query, org.id, pi.id)) return null;   // a person said so in Finance while Stripe was still telling it
+  // A person said it isn't a gift, or removed the gift it became, while Stripe was still telling it. What they did stands.
+  if (await UNREC.notAGift(query, org.id, pi.id) || await UNREC.removedByHand(query, org.id, pi.id)) return null;
   let session;
   try { [session] = event.checkout ? [event.checkout] : (await stripe.checkout.sessions.list({ payment_intent: pi.id, limit: 1 }, { stripeAccount: event.account })).data; }
   catch (e) { if (!saidNobody(e)) throw e; }
