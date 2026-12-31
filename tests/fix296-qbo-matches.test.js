@@ -45,7 +45,9 @@ const ORG = "org_f296match", ROOT = path.join(__dirname, "..");
   const set = (id, x) => q(`UPDATE gifts SET ${Object.keys(x).map((k, i) => `${k}=$${i + 2}`)} WHERE id=$1`, [id, ...Object.values(x)]);
   const person = (id, name, email) => q("INSERT INTO donors (id,org_id,name,email,person_types) VALUES ($1,$2,$3,$4,'[\"donor\"]'::jsonb)", [id, ORG, name, email]);
   const map = m => q("UPDATE bookkeeping_connections SET mapping=$2::jsonb WHERE org_id=$1", [ORG, JSON.stringify({ qbo: m })]);
-  const start = async (m = mapping()) => { await clear(TABLES); Q.reset(); await q("UPDATE bookkeeping_connections SET status='active', sync_lock_until=NULL, sync_fail_streak=0, sync_paused_at=NULL, sync_stop=NULL, last_error=NULL WHERE org_id=$1", [ORG]); await map(m); };
+  const start = async (m = mapping()) => { await clear(TABLES); Q.reset(); await q("UPDATE bookkeeping_connections SET status='active', sync_lock_until=NULL, sync_stop=NULL, last_error=NULL WHERE org_id=$1", [ORG]);
+    await q("UPDATE bookkeeping_connections SET sync_fail_streak=0, sync_paused_at=NULL WHERE org_id=$1", [ORG]).catch(() => {});   // the first run ever makes these two columns (qboPause.js)
+    await map(m); };
   try {
     const one = await until(() => fetch(`http://localhost:${web}/health`).then(r => r.ok).catch(() => false), 150000);
     ok("the server is up", one); if (!one) return;

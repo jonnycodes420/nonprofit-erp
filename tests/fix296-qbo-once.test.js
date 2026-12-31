@@ -55,7 +55,8 @@ if (process.argv[2] === "run") {   // the run that gets killed: the hourly job's
   const map = (m, realm = REALM) => q("UPDATE bookkeeping_connections SET mapping=$2::jsonb, realm_id=$3 WHERE org_id=$1", [ORG, JSON.stringify({ qbo: { ...m, realmId: undefined } }), realm]);
   // Every case starts with nothing sent and an empty company.
   const start = async (m = mapping()) => { await clear(TABLES); Q.reset();
-    await q("UPDATE bookkeeping_connections SET status='active', sync_lock_until=NULL, sync_fail_streak=0, sync_paused_at=NULL, credentials_sealed=NULL, last_error=NULL WHERE org_id=$1", [ORG]);
+    await q("UPDATE bookkeeping_connections SET status='active', sync_lock_until=NULL, credentials_sealed=NULL, last_error=NULL WHERE org_id=$1", [ORG]);
+    await q("UPDATE bookkeeping_connections SET sync_fail_streak=0, sync_paused_at=NULL WHERE org_id=$1", [ORG]).catch(() => {});   // the first run ever makes these two columns (qboPause.js)
     await q("UPDATE bookkeeping_connections SET sync_stop=NULL WHERE org_id=$1", [ORG]).catch(() => {});
     await map(m); };
   const servers = [];
