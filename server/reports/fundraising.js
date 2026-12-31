@@ -46,7 +46,8 @@ let app = routers.r1;
 // see-all view). Rows already handled (a meaningful contact inside the
 // snooze window) are filtered from the LIST but stay in the headline —
 // the money is still at risk until a gift lands.
-app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
+// FIX-261: kept under the rule's own version, so an answer the old rule gave is never served after an update.
+app.get("/drift", requireAuth, OS.cached(`drift-${driftEngine.ANSWER_V}`), wrap(async (req, res) => {
   const { orgId } = req.user;
   const includeMedium = req.query.includeMedium === "1" || req.query.includeMedium === "true";
   const uncapped = req.query.all === "1" || req.query.all === "true";

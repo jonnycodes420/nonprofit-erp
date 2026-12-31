@@ -427,7 +427,7 @@ export function useHead({ title, description, path }) {
     setMeta("property", "og:url", url);
     setMeta("property", "og:type", "website");
     setMeta("property", "og:site_name", "Steward");
-    setMeta("property", "og:image", SITE_ORIGIN + "/og-image.png?v=house");
+    setMeta("property", "og:image", SITE_ORIGIN + "/og-image.png?v=52f");
     setMeta("name", "twitter:card", "summary_large_image");
     setMeta("name", "twitter:title", title);
     setMeta("name", "twitter:description", description);

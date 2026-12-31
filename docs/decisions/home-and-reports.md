@@ -283,6 +283,7 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   weekend rule applies to the thread section only. Compose first, then apply the preference. (BUILD-85)
 - **Steward holds things and does not nag.** "keeps asking", "until you've done it" and "recovered" as an
   outcome are banned from rendered text. Nudge subjects are facts. (BUILD-81)
+- **A rhythm is read from the days somebody gave: never a refund, a gift given back in full or a credit row (FIX-261).** `money.js` `GAVE` for Drift, `GIFT` elsewhere.
 - **`drift.js` is the one definition and `computeDriftForDonors` the one integration point.** Drift is computed
   on read and never cached without write-path invalidation. Its reasons are spoken sentences about money at risk. (BUILD-76)
   SCALE-2: the gift-derived half of each person's answer (the assessment, yesterday's state, the recent-pledge
@@ -686,6 +687,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   figureSources, so each Steward figure it shows is a source that opens and foots.
 - A reason for a difference is said only when it is computed from rows; whatever is left over is
   "Steward can't tell why", with the rows on each side. Never a guess, never the AI.
+- A year a file calls fiscal is the organization's own (`oldReports.js` `yearSpan`); a plain year is January to December. The days shown are the days saved (FIX-243).
 - An old report stands in for a comparison (giving summary, Board, board pack, Goals) only after
   "Use as last year's total" (`old_report_baselines`). Shown beside Steward's number, it needs no click.
 - No step of the check, and no fix-it, writes a gift. Adding a missing person writes a person.

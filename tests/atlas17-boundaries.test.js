@@ -252,7 +252,7 @@ async function seed() {
   // ── §5 FIX-211 item 5: A QUESTION ABOUT A HOUSEHOLD IS ANSWERED FOR THE HOUSEHOLD ───────────────────────────────────
   // Red on main: it answered for the household's first person alone ("Ines Larkspur gave $-40 …"), and for a family with no
   // household on file it asked which person, which it still does.
-  { const day = CLOCK.dayOffset(-1), yr = day.slice(0, 4), before = `${Number(yr) - 1}-11-12`, W = `in ${yr}${CLOCK.dayOffset(0).slice(0, 4) === yr ? " so far" : ""}`;
+  { const day = CLOCK.dayOffset(-1), yr = day.slice(0, 4), before = `${Number(yr) - 1}-11-12`, W = `in ${yr}${CLOCK.dayOffset(0) < `${yr}-12-31` ? " so far" : ""}`;   // "so far" is said while days are left (orgTotal.js), so never on December 31
     const P = {}; for (const n of ["Ines Larkspur", "Otto Larkspur", "Pia Larkspur", "Eve Mossgrove", "Abe Mossgrove", "Una Moorcroft", "Vic Moorcroft", "Lone Larkspur", "Joe Fernsby", "Ann Fernsby", "The Fernsby Family"]) P[n.split(" ")[0]] = await F.person(F.tok, n);
     await F.give(F.tok, P.Joe, 25, day); await F.give(F.tok, P.The, 500, day);
     const back = async (id, of, amount) => { const r = await api("POST", `/gifts/${of}/refund`, F.tok, { amount, date: day, reason: "asked" }); if (r.status >= 300) throw new Error("refund: " + JSON.stringify(r.body)); };

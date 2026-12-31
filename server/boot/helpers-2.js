@@ -1372,8 +1372,11 @@ function pledgeDisplayStatus(paid, amount, storedStatus) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 310
 
-async function recalcPledgePayment(pledgeId, orgId) {
-  const rows = await query("SELECT * FROM pledges WHERE id=? AND org_id=?", [pledgeId, orgId]);
+// FIX-212: the pledge is held from before its payments are added up until its status is written, so of two corrected at the same
+// moment the second counts the first. That takes a transaction, so a caller with none gets one here.
+function recalcPledgePayment(pledgeId, orgId) { return require("../db/query").inOneStep(() => recalcHeldPledge(pledgeId, orgId)); }
+async function recalcHeldPledge(pledgeId, orgId) {
+  const rows = await query("SELECT * FROM pledges WHERE id=? AND org_id=? FOR NO KEY UPDATE", [pledgeId, orgId]);
   if (!rows.length) return null;
   const p = rows[0];
   const paidRows = await query(

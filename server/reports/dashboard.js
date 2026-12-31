@@ -139,7 +139,7 @@ async function renderDashboardPdf(board, org) {
         if (!rows.length) { doc.font("Helvetica").fontSize(9).fillColor(GREY).text("Nothing here yet.", 50, y); y = doc.y + 12; continue; }
         for (const r of rows) {
           if (y > doc.page.height - 120) { doc.addPage(); y = 60; }
-          const label = `${r.group ? "" : "   "}${r.label}${r.whenLabel ? " · due " + r.whenLabel : ""}`;
+          const label = `${r.group ? "" : "   "}${r.label}${r.whenLabel ? (r.passed ? `. Passed ${r.whenLabel}.` : " · due " + r.whenLabel) : ""}`;
           doc.font(r.group ? "Helvetica-Bold" : "Helvetica").fontSize(9.5).fillColor(INK).text(label, 58, y, { width: PW - 220 });
           const kind = r.kind || (m.rowsAre === "money" || r.money ? "money" : "count");
           const goal = (r.also || []).find(a => a.key === "goal"), pct = (r.also || []).find(a => a.key === "percent");

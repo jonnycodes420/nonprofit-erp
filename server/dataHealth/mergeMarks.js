@@ -88,6 +88,12 @@ async function copiesToRestore(queryTx, client, orgId, m) {
   // Theirs on both from here, so undoing a file that had marked either one leaves it.
   if (unsub) await require("../core/importPeople").saidThemselves(q, orgId, both, "do_not_email", "system:unsubscribe");
   const since = setSince(now, m.kept_before, m.merged_before, !!(death && death.b && death.b.auto_email_never === false), shared, unsub);
+  // FIX-123: what each said themselves is theirs again, whatever the other asked for while they were one. An ask made since the
+  // merge was made on the kept record, so the mark it took off doesn't come back there with the copy.
+  const { saidNo } = require("../core/ownNo"), k = await saidNo(q, orgId, m.kept_id, { without: m.id }), o = await saidNo(q, orgId, m.merged_id), said = l => l.some(n => n.stored);
+  if (said(o)) since.other = { ...since.other, do_not_email: true };
+  if (said(k)) since.kept = { ...since.kept, do_not_email: true };
+  else if (now.do_not_email !== true && k.asked > new Date(m.created_at).getTime()) since.kept = { ...since.kept, do_not_email: false };
   return { kept: { ...m.kept_before, ...since.kept }, merged: { ...m.merged_before, ...since.other }, said: since.said, marks: since.marks };
 }
 
