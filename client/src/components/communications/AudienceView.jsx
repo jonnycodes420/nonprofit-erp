@@ -74,7 +74,6 @@ export function AudienceTab({ onEmailSegment, onNavigate, onOpenLetters }) {
       <style>{`
         .aud-reach{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px}
         .aud-segs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-        .aud-seg:focus-visible{outline:2px solid ${T.greenLine};outline-offset:2px}
         @media (max-width:820px){.aud-reach{grid-template-columns:1fr}.aud-segs{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media (max-width:480px){.aud-segs{grid-template-columns:1fr}.aud-h1{font-size:26px !important}}
       `}</style>

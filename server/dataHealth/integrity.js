@@ -16,6 +16,7 @@
 // Placeholder addresses ("n/a", "no@email.com") are not an address
 // (realValues.realEmail), so they are never "shared".
 "use strict";
+const { shownName } = require("./inYourFile");
 
 const { realEmail } = require("./realValues");
 const { EVERYONE } = require("../../shared/numbers/everyone");
@@ -39,14 +40,14 @@ async function emailWarning(query, orgId, email, exceptId = null) {
 
 async function sharedEmailRows(query, orgId) {
   const rows = await query(
-    `SELECT LOWER(TRIM(d.email)) AS email, json_agg(json_build_object('id', d.id, 'name', d.name) ORDER BY d.name, d.id) AS people
+    `SELECT LOWER(TRIM(d.email)) AS email, json_agg(json_build_object('id', d.id, 'name', d.name, 'file_name_as_written', d.file_name_as_written) ORDER BY d.name, d.id) AS people
        FROM donors d WHERE d.org_id = ? AND ${EVERYONE("d")} AND COALESCE(TRIM(d.email), '') <> ''
       GROUP BY LOWER(TRIM(d.email)) HAVING COUNT(*) > 1 ORDER BY 1`, [orgId]);
-  return rows.filter(r => realEmail(r.email)).map(r => ({ email: r.email, people: typeof r.people === "string" ? JSON.parse(r.people) : r.people }));
+  return rows.filter(r => realEmail(r.email)).map(r => ({ email: r.email, people: (typeof r.people === "string" ? JSON.parse(r.people) : r.people).map(d => ({ id: d.id, name: d.name, shown: shownName(d) })) }));   // FIX-294: Mr. and Mrs. of one name at one email
 }
 
 async function identicalGiftRows(query, orgId) {
-  return query(
+  const rows = await query(
     `WITH sig AS (
        SELECT g.donor_id, string_agg(LEFT(g.date, 10) || ':' || g.amount::text, ',' ORDER BY LEFT(g.date, 10), g.amount) AS s,
               COUNT(*)::int AS n
@@ -59,11 +60,12 @@ async function identicalGiftRows(query, orgId) {
        UNION
        SELECT LEAST(r.donor_id_a, r.donor_id_b), GREATEST(r.donor_id_a, r.donor_id_b), CASE WHEN r.relationship_type = 'owner' THEN 'gives through' ELSE 'household' END
          FROM donor_relationships r WHERE r.org_id = ? AND r.relationship_type IN ('owner','spouse','partner'))
-     SELECT p.a, da.name AS a_name, p.b, db.name AS b_name, MIN(p.how) AS how, sa.n AS gifts
+     SELECT p.a, da.name AS a_name, da.file_name_as_written AS a_file, p.b, db.name AS b_name, db.file_name_as_written AS b_file, MIN(p.how) AS how, sa.n AS gifts
        FROM pairs p JOIN sig sa ON sa.donor_id = p.a JOIN sig sb ON sb.donor_id = p.b AND sb.s = sa.s
        JOIN donors da ON da.id = p.a JOIN donors db ON db.id = p.b
-      GROUP BY p.a, da.name, p.b, db.name, sa.n
+      GROUP BY p.a, da.name, da.file_name_as_written, p.b, db.name, db.file_name_as_written, sa.n
       ORDER BY sa.n DESC, p.a`, [orgId, orgId, orgId]);
+  return rows.map(({ a_file, b_file, ...r }) => ({ ...r, a_shown: shownName({ name: r.a_name, file_name_as_written: a_file }), b_shown: shownName({ name: r.b_name, file_name_as_written: b_file }) }));
 }
 
 module.exports = { emailOwners, emailWarning, sharedEmailRows, identicalGiftRows };

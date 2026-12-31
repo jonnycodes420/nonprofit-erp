@@ -14,6 +14,8 @@ export const T = {
   // the old emerald token.
   greenDk: "#1a6b4a", gold: "#c9a84c",
 
+  edge: "#857c6b", brassText: "#6f5717",   // FIX-298: where a box begins, and a refusal that can be read
+
   // FIX-2 C — the giving pages' inline colours, named here once.
   terra100: "#f6e3dd",
   terra200: "#eac6b8",
@@ -28,7 +30,7 @@ export function fmtMoney(n) {
 // A public form's text box (Donate.jsx and GiveOther.jsx).
 export const baseInp = {
   width: "100%", boxSizing: "border-box",
-  background: T.bg, border: "1px solid " + T.bg3,
+  background: T.bg, border: "1px solid " + T.edge,
   borderRadius: 10, padding: "11px 14px",
   color: T.ink, fontSize: 14, fontFamily: "inherit",
 };

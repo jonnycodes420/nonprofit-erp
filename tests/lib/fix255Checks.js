@@ -179,16 +179,18 @@ async function fix255Checks() {
   };
 
   // A colleague merges somebody on the slip, or puts them in the Trash, while it is being saved. `hold` is where the save stands
-  // still for a second and a half meanwhile.
+  // still meanwhile: until the colleague's change is done, or for a second and a half where their change has to wait for the save (`fits`).
+  // On a slow machine a second and a half alone ran out before the colleague was done, and the slip was rightly saved first.
   const GONE = "Somebody on this slip was merged or moved to the Trash since you read it, so nothing was recorded. Read the slip again.";
   const meanwhile = async ([what, hold, who, how, fits], i) => {
     const o = await set("m" + i), w = await breakable("m" + i), body = o.slip(), kept = await person(o.tok, "Bea Hart");
-    const [{ id }] = await q("SELECT id FROM donors WHERE org_id=$1 AND name=$2", [o.id, who]), start = await left(o);
+    const [{ id }] = await q("SELECT id FROM donors WHERE org_id=$1 AND name=$2", [o.id, who]), start = await left(o), done = path.join(os.tmpdir(), `f255-${process.pid}-done${i}`);
     try {
-      w.arm({ only: o.id, hold, ms: 1500 });
+      w.arm({ only: o.id, hold, ...(fits ? { ms: 1500 } : { ms: 60000, until: done }) });
       const slip = w.press(o, body);
       for (let n = 0; !w.fired() && n < 400; n++) await sleep(25);
       const theirs = how === "merge" ? await api("POST", "/data-health/merge", o.tok, { keptId: kept, mergedId: id, choices: {} }) : await api("DELETE", `/donors/${id}`, o.tok);
+      fs.writeFileSync(done, "");
       const r = await slip;
       const [{ lost }] = await q("SELECT COUNT(*)::int AS lost FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND g.import_id IS NOT NULL AND d.deleted_at IS NOT NULL", [o.id]);
       ok(`${what}: the colleague's change goes through`, theirs.status < 300, [theirs.status, said(theirs)]);
@@ -204,7 +206,7 @@ async function fix255Checks() {
       }
       const s = await assertSurfacesAgree(o.id, { token: o.tok, q, soft: true, label: what });
       ok(`${what}: every screen agrees on the money`, s.ok, s.diffs.slice(0, 4));
-    } finally { await w.end(); }
+    } finally { await w.end(); fs.rmSync(done, { force: true }); }
   };
   const ON = "UPDATE gifts SET deposited_on", READ = "SELECT actor_user_name AS who FROM imports";   // the check has gone on; the slip has just been read again
   const RACES = [
