@@ -14,6 +14,7 @@ const OP = require("../../core/onlinePerson");   // FIX-93: the live person this
 const PB = require("../../core/planBack");   // FIX-161
 const { afterGifts } = require("../../shared/places");   // FIX-157: the receipt and the gift alert take turns
 const { saidNobody } = require("./reads");
+const { payerOf } = require("./linkPayer");   // FIX-323
 const { atTheGate } = require("../../connections/giftGate");   // FIX-139
 
 function mount(ctx) {
@@ -202,6 +203,12 @@ async function giftEvents(event, res, atGate) {
         } catch (e) { if (!saidNobody(e)) unanswered = e; console.error("[stripe] invoice→donor resolution failed:", e.message); }
         // FIX-157: nobody to put it on, only because the looking failed. Stripe is asked to tell it again (index.js).
         if (unanswered && !email && !subResolvedDonorId) throw unanswered;
+      }
+      // FIX-323: paid through a link Steward made. The payment names nobody; Stripe's Checkout Session names the payer.
+      const link = !email && !subResolvedDonorId && !resolvedPlan && !pi.invoice && accountId ? await payerOf({ query, stripe }, event) : null;
+      if (link) {
+        ({ email, name: donorName, campaignId } = link);
+        if (link.person) { known = { live: link.person }; subResolvedDonorId = link.person.id; }
       }
 
       if ((email || subResolvedDonorId || resolvedPlan) && accountId) {
@@ -460,7 +467,7 @@ async function giftEvents(event, res, atGate) {
               // would be noise, not remembering.
               thread: recurringSubDbId ? null : SYS_STRIPE,
               ledgerDescription: "Online gift via Stripe", ledgerSource: "online",
-              timelineNote: "Online donation via the giving page", onSaved: atGate.leave,
+              timelineNote: link ? "Online donation through a payment link" : "Online donation via the giving page", onSaved: atGate.leave,
               source: "stripe",
             });
             atGate.leave();
