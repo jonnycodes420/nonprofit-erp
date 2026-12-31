@@ -186,7 +186,8 @@ function DonorSignIn({ orgSlug, enabled, signedInAs, th, returnTo = null }) {
       });
       const d = await r.json().catch(() => ({}));
       if (r.ok) fault.tell(d.message || "If we have this address on file, a sign-in link is on its way.");
-      else fault.say("That did not go through. Please try again in a minute.");
+      // FIX-252: the same words as the donor page (ASK_FAILED in Portal.jsx). The limit holds for 15 minutes, not one.
+      else fault.say(r.status === 429 ? "Too many tries from here. Wait 15 minutes, then ask again." : "That did not go through. Please try again in a minute.");
     } catch { fault.say("That did not go through. Please try again in a minute."); }
     setBusy(false);
   }
@@ -1196,7 +1197,7 @@ export default function Donate({ preview = null }) {
             value={customAmt}
             aria-label={frequency === "monthly" ? "Custom monthly amount in dollars" : "Custom amount in dollars"} {...fault.box("amount", "inputRef")}
             onChange={e => setCustomAmt(e.target.value)}
-            style={{ ...inp, border: `1.5px solid ${isCustom ? th.button : T.bg3}`, fontWeight: 700, fontSize: 16 }}
+            style={{ ...inp, border: `1.5px solid ${isCustom ? th.button : T.edge}`, fontWeight: 700, fontSize: 16 }}
           />
           {/* GIVE-3 — the line the picked amount carries, when the page gave it one. */}
           {designImpact(givingPage?.design, Math.round(effectiveAmount * 100)) ? (

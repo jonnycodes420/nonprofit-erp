@@ -45,9 +45,9 @@ const CSS = `
 .ev-buy{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;justify-content:space-between;min-width:0}
 .ev-buy .lk-small{max-width:260px}
 .ev-price{font-family:var(--lk-serif);font-size:1.35rem;color:var(--lk-text);white-space:nowrap}
-.ev-step{display:flex;align-items:stretch;border:1px solid var(--lk-line);border-radius:10px;overflow:hidden}
+.ev-step{display:flex;align-items:stretch;border:1px solid var(--lk-edge);border-radius:10px;overflow:hidden}
 .ev-step button{background:transparent;border:none;color:var(--lk-text);width:40px;font-size:1.1rem;cursor:pointer;font-family:inherit}
-.lk .ev-step input{width:52px;min-height:42px;border:none;border-left:1px solid var(--lk-line);border-right:1px solid var(--lk-line);border-radius:0;text-align:center;padding:6px 2px;background:transparent;-moz-appearance:textfield}
+.lk .ev-step input{width:52px;min-height:42px;border:none;border-left:1px solid var(--lk-edge);border-right:1px solid var(--lk-edge);border-radius:0;text-align:center;padding:6px 2px;background:transparent;-moz-appearance:textfield}
 .ev-step input::-webkit-outer-spin-button,.ev-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .ev-who{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin:22px 0 0}
 .ev-total{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between;padding:22px 0 0}

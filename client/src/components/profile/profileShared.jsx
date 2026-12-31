@@ -282,6 +282,8 @@ function RoleLine({donor,isReadOnly,birthday="",noGifts=false}){
       {roleWords&&<span data-testid="role-words" style={{fontSize:12.5,color:T.ink3,lineHeight:1.4}}>{roleWords}</span>}
       {/* PROFILE-1 (header): the birthday is on the same line as "Donor since". */}
       {birthday&&<span data-testid="dp-header-birthday" style={{fontSize:12.5,color:T.ink3,lineHeight:1.4}}>{roleWords?"· ":""}Birthday {birthday}</span>}
+      {/* FIX-294: how their file wrote them, when it gave a title the name here doesn't have. */}
+      {donor.inFile&&<span data-testid="dp-in-file" style={{fontSize:12.5,color:T.ink3,lineHeight:1.4,overflowWrap:"anywhere"}}>{roleWords||birthday?"· ":""}{donor.inFile}</span>}
       {!isReadOnly&&(missing.length>0||have.length>1)&&(
         <button type="button" data-testid="role-add" aria-haspopup="menu" aria-expanded={openAdd}
           aria-label="Add a role" title="Add a role" onClick={()=>setOpenAdd(o=>!o)}

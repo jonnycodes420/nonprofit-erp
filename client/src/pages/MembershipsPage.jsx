@@ -110,7 +110,7 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
     } catch (e2) { fault.say(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   }
 
-  const inp = { width: "100%", minWidth: 0, boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 10,
+  const inp = { width: "100%", minWidth: 0, boxSizing: "border-box", border: `1px solid ${T.edge}`, borderRadius: 10,
                 padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite, fontFamily: th.sans };
   const btn = { background: th.button, color: th.buttonFg, border: "none", borderRadius: 10, padding: "12px 16px", minHeight: 44,
                 fontSize: 15, fontWeight: 700, cursor: busy ? "wait" : "pointer", fontFamily: th.sans, width: "100%" };
