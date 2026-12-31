@@ -146,6 +146,7 @@ async function receipts({ tok, ORG, download, pdfPages }) {
   const patch = b => api("PATCH", `/orgs/${ORG}`, tok, b);
   const HAS = raw => `Your message has ${raw} in it, which would print as it is written. The fields it can use are {{donor_name}} and {{org_name}}.`;
   const saved = async () => (await q(`SELECT receipt_custom_message AS m, receipt_signature_title AS t FROM orgs WHERE id=$1`, [ORG]))[0];
+  await q(`UPDATE orgs SET receipt_custom_message=NULL WHERE id=$1`, [ORG]);   // FIX-312's checks, run before, leave theirs
   for (const raw of ["{first name}", "{{first_name}}", "{{gift2}}", "[First Name]", "[Donor Name]", "[Name]", ...ODD]) {
     const r = await patch({ receiptCustomMessage: `Dear ${raw}, you make this work.` });
     ok(`FIX-277 a receipt's message can't be saved with ${raw}`, r.status === 400 && said(r) === HAS(shownAs(raw)) && (await saved()).m === null, r);
