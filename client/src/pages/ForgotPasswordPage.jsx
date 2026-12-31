@@ -65,7 +65,7 @@ export default function ForgotPasswordPage() {
       {/* Left panel */}
       <div className="pwp-side">
         <Link to="/" className="pwp-home">
-          <StewardLogo on="dark" height={34} />
+          <StewardLogo on="dark" height={27} />
         </Link>
 
         <div className="pwp-words">

@@ -11,7 +11,7 @@ export const SITE_ORIGIN = "https://www.stewardgives.com";
 // The day the marketing copy last changed, for pages without a date of their
 // own. Articles carry their frontmatter date and glossary pages theirs.
 export const SITE_UPDATED = "2026-10-03";
-export const OG_IMAGE = SITE_ORIGIN + "/og-image.png?v=house";
+export const OG_IMAGE = SITE_ORIGIN + "/og-image.png?v=52f";
 const LOGO = SITE_ORIGIN + "/icon-512.png";
 
 export const urlOf = path => SITE_ORIGIN + (path === "/" ? "/" : path);

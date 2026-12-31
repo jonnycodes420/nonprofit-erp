@@ -90,6 +90,7 @@ export default function StoredReports({ onNavigate }) {
                       Pulled in: {r.totals} {r.totals === 1 ? "total" : "totals"} adding up to <Figure variant="inline" kind="money" value={r.totalAmount} label={`From ${r.system || "your old system"}: ${r.title}`} source={r.source}
                         definition={`What ${r.fileName} said, imported from ${r.system || "your old system"}. Kept beside Steward's numbers, never added into them.`} />, from your old system.
                     </div>)}
+                  {r.savedAsCalendar && <div data-testid="stored-wrong-year" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 6 }}>{r.savedAsCalendar}</div>}
                   {/* RECONCILE-1: what Steward found when it checked this report. */}
                   {r.kind === "old_report" && checking !== r.id && <CheckStatus check={r.check} />}
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>

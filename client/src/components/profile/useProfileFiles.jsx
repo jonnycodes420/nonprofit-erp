@@ -70,7 +70,7 @@ export function useProfileFiles({ givingOpen, loadPlannedGifts, reloadOnce, load
     try{
       const r=await apiFetch(`/donors/${donor.id}/your-page-link`,{method:"POST"});
       setYourPageMsg(r.message||"Sent.");
-    }catch(e){setYourPageMsg(e?.data?.message||"That link could not be sent.");}
+    }catch(e){setYourPageMsg(errorMessage(e,"That link could not be sent."));}
     setTimeout(()=>setYourPageMsg(""),9000);
   };
 

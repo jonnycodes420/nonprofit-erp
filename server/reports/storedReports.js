@@ -74,7 +74,7 @@ const DEPS_OF = {
   "non-cash": [...BOOKKEEPER, "bookkeeping_connections"],
   // SPEED-5: Gifts by fund, campaign or giving page: the gifts and their fund lines, the people, and the names.
   "by-group": ["gifts", "orgs", "donors.people", "gift_fund_lines", "fin_funds", "campaigns", "giving_pages"],
-  "three-year": ["gifts", "orgs", "donors.people", "fin_funds", "historical_totals"],
+  "three-year": ["gifts", "orgs", "donors.people", "fin_funds", "historical_totals", "stored_sheets"],
   "year-over-year": ["gifts", "orgs", "donors.people"],
   "giving-summary": ["gifts", "orgs", "donors.people", "fin_funds", "gift_fund_lines", "historical_totals", "pledges",
     "pledge_installments", "events", "old_report_baselines", "stored_sheets"],

@@ -161,7 +161,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
       </div>
 
       {isAdmin&&<YearEndStatements isReadOnly={isReadOnly} onFill={goTo} stamp={savedN} unsaved={unsavedLegalFields(form,onFile)}/>}
-      <IssuedReceipts isAdmin={isAdmin} isReadOnly={isReadOnly}/>
+      <IssuedReceipts isAdmin={isAdmin} isReadOnly={isReadOnly} find={/^issued-/.test(focus||"")?focus.slice(7):""}/>
     </div>
   );
 }

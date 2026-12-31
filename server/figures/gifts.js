@@ -7,7 +7,7 @@
 // outside the pieces only wire the files together.
 "use strict";
 const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
-const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, NOT_CREDIT, inOrgDays, orgDayOf, money, FUND_LINES, THANKED_AT_G, FigureParamError, giftStartOpenSql, giftsWhere, topGiversSql, firstGiftDate, addYears, figure } = require("./engine");
+const { SCHED_DUE, COUNTS_ROW, OLD_REPORT_ON, PERSON_COUNTS, CONFIRMED, NOT_CREDIT, inOrgDays, orgDayOf, money, FUND_LINES, THANKED_AT_G, FigureParamError, giftStartOpenSql, giftsWhere, topGiversSql, firstGiftDate, addYears, figure } = require("./engine");
 const GIFT_RANGE = require("./giftRange");   // ATLAS-25
 const NG = require("../../shared/numbers/notGivers");   // FIX-211
 // Each piece is [its place in the original order, its sources].
@@ -261,7 +261,7 @@ module.exports = [
                      'Imported from ' || COALESCE(h.source_system, 'an old system') || ', ' || COALESCE(h.file_name, 'a file')
                        || CASE WHEN h.period_from = h.period_to THEN '' ELSE ' (' || h.period_from || ' to ' || h.period_to || ')' END AS detail
                 FROM historical_totals h
-               WHERE h.org_id = ? AND h.period_from >= ? AND h.period_to <= ?${w}`,
+               WHERE h.org_id = ? AND h.period_from >= ? AND h.period_to <= ? AND ${OLD_REPORT_ON("h")}${w}`,
         args,
         order: "amount DESC, id",
       };
