@@ -360,7 +360,7 @@ async function fix325MoneyBack(PASS, secret, O, org, tok) {
   await reg(d, free); await both("refunded, canceled, then a free seat", d, "Hana Eight", true);
   d = await member("Gus Nine"); g = await reg(d, paid);
   await q(`UPDATE gifts SET stripe_payment_id='pi_fix325' WHERE id=$1`, [g]);
-  const payload = JSON.stringify({ id: "evt_fix325" + Date.now(), type: "charge.refunded", account: acct,
+  const payload = JSON.stringify({ id: "evt_fix325" + Math.random().toString(36).slice(2), type: "charge.refunded", account: acct,
     data: { object: { id: "ch_fix325", payment_intent: "pi_fix325", amount: 8000, amount_refunded: 8000 } } });
   await fetch(BASE + "/stripe/webhook", { method: "POST", headers: { "Content-Type": "application/json",
     "stripe-signature": stripeLib.webhooks.generateTestHeaderString({ payload, secret: WEBHOOK_SECRET }) }, body: payload });

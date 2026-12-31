@@ -17,6 +17,7 @@
 "use strict";
 
 const WE = require("../effects/writeEffects");
+const { givenBackInFull } = require("../donors/refundFacts");   // FIX-325
 
 // The statuses a registration converts rather than adds to.
 const CONVERTS_SQL = `COALESCE(event_attendees.status, 'invited') IN ('invited', 'declined', 'cancelled', 'canceled')`;
@@ -43,20 +44,13 @@ const registeredBy = async (query, orgId, attendeeIds, ids = []) =>
 
 // FIX-325: has every place this guest holds had its money given back? One row holds every purchase, so places are counted:
 // each registration's record says how many it bought, and a row that was only an invite, a decline or a cancel starts over.
-// A gift given back is one marked refunded in full, or one Stripe took away (the row is gone and the refund is on file; a
-// gift that is merely missing is not). No record: the gift the row names is asked.
-const GIVEN_BACK_SQL = `SELECT x.id FROM unnest(?::text[]) AS x(id)
-  WHERE EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=? AND g.id=x.id AND g.refunded_in_full IS TRUE)
-     OR (NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=? AND g.id=x.id)
-         AND EXISTS (SELECT 1 FROM gift_refund_facts f WHERE f.org_id=? AND f.gift_id=x.id AND f.reversed_at IS NULL))`;
+// Which gifts were given back is Core's answer (refundFacts.givenBackInFull). No record: the gift the row names is asked.
 const ONLY_A_PLACE_ON_A_LIST = ["invited", "declined", "cancelled", "canceled"];   // CONVERTS_SQL, read from a record
 async function placesGivenBack(query, orgId, row) {
   if (!row.registration_gift_id) return false;
-  const recs = await query(
-    `SELECT parent_id, before, after FROM write_effects WHERE org_id=? AND parent_kind='registration' AND kind='attendee_quantity'
-      AND table_name='event_attendees' AND row_id=? AND undone_at IS NULL ORDER BY created_at, id`, [orgId, row.id]);
+  const recs = (await WE.parentsOf({ query }, orgId, "registration", "event_attendees", [row.id])).filter(r => !r.undone);
   const ids = recs.length ? recs.map(r => r.parent_id) : [row.registration_gift_id];
-  const back = new Set((await query(GIVEN_BACK_SQL, [ids, orgId, orgId, orgId])).map(r => r.id));
+  const back = new Set(await givenBackInFull(query, orgId, ids));
   if (!recs.length) return back.has(row.registration_gift_id);
   let given = 0;
   for (const r of recs) {
