@@ -192,7 +192,7 @@ export default function GiveSteps({
   const showCoverFees = coverFeesEnabled && chosenCents >= 100;
   const chargedCents = showCoverFees && coverFees ? chosenCents + feeCents : chosenCents;
   // FIX-322: held in a frame, the button is a link to the checkout already made, until anything about the gift changes.
-  const payLink = useHeldLink(payHref, chargedCents, frequency, fundId, firstName, lastName, email, rememberMe, showNamePublicly, tributeType, tributeName, notifyName, notifyEmail, employer, answers), paying = submitting && !payHref;
+  const payLink = useHeldLink(payHref, chargedCents, frequency, fundId, firstName, lastName, email, rememberMe, showNamePublicly, tributeType, tributeName, notifyName, notifyEmail, employer, answers);
 
   // PARITY-1 E — THE EXIT NUDGE. Off unless the organisation switched it on
   // (form_config.exitNudge). Desktop only: the pointer leaving through the top
@@ -630,8 +630,8 @@ export default function GiveSteps({
           </div>
           {fault.words || submitErr ? <div className="give-err" {...fault.alert} style={{ fontSize: 13, color: ERR, marginBottom: 10 }}>{fault.words || submitErr}</div> : null}
           {payLink ? <a className="give-pay" data-testid="pay-continue" href={payLink} target="_top" rel="noopener" style={{ ...btn, display: "block", boxSizing: "border-box", textAlign: "center", textDecoration: "none" }}>Continue to payment</a> :   /* FIX-322 */
-          <button type="button" className="give-pay" onClick={submit} disabled={paying} style={{ ...btn, opacity: paying ? 0.6 : 1 }}>
-            {paying ? "Taking you to Stripe…" : `Give ${fmtCents(chargedCents)}${frequency === "monthly" ? " a month" : frequency === "annual" ? " a year" : ""}`}
+          <button type="button" className="give-pay" onClick={submit} disabled={submitting} style={{ ...btn, opacity: submitting ? 0.6 : 1 }}>
+            {submitting ? "Taking you to Stripe…" : `Give ${fmtCents(chargedCents)}${frequency === "monthly" ? " a month" : frequency === "annual" ? " a year" : ""}`}
           </button>}
           <button type="button" className="give-back" onClick={() => { go(1); fault.say(""); }} style={{ ...quiet, display: "block", marginTop: 10 }}>Back</button>
         </>

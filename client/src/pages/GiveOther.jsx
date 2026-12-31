@@ -1,7 +1,7 @@
 // client/src/pages/GiveOther.jsx · FIX-70. WHAT A GIVING PAGE'S ADDRESS CAN OPEN BESIDES GIVING: the fundraiser sign-up, a team, an
 // event's tickets, one membership level. Moved out of Donate.jsx word for word and fetched only by the link that opens it, so a
 // donor who came to give downloads none of it (tests/page-budget.test.js holds the first load).
-import { leaveForPayment, useHeldLink } from "../lib/leaveForPayment";   // FIX-322
+import { usePayment } from "../lib/leaveForPayment";   // FIX-322
 import { useState, useEffect } from "react";
 import { API } from "../lib/apiBase";
 import { T, baseInp, fmtMoney } from "./publicTheme";
@@ -150,8 +150,7 @@ export function TicketsPage({ orgSlug, eventId, th, BASE, card }) {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [payHref, setPayHref] = useState("");   // FIX-322
-  const payLink = useHeldLink(payHref, levelId, qty, firstName, lastName, email);
+  const pay = usePayment(setBusy, levelId, qty, firstName, lastName, email);
   const fault = useFault();
   useEffect(() => {
     fetch(`${API}/org/${orgSlug}/event/${encodeURIComponent(eventId)}/public`)
@@ -177,13 +176,13 @@ export function TicketsPage({ orgSlug, eventId, th, BASE, card }) {
     e.preventDefault();
     if (!lvl) return;
     if (!who()) return;
-    setBusy(true); setPayHref(""); fault.say("");
+    pay.start(); fault.say("");
     try {
       const r = await fetch(`${API}/donate/${orgSlug}`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ eventLevelId: lvl.id, quantity: qty, firstName, lastName, email, frequency: "once" }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Something went wrong.");
-      setPayHref(await leaveForPayment(j.url) || "");
+      await pay.leave(j.url);
     } catch (e2) { fault.say(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   };
   const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 10, padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite };
@@ -213,9 +212,9 @@ export function TicketsPage({ orgSlug, eventId, th, BASE, card }) {
         </div>
         <input placeholder="Email" aria-label="Email" type="email" autoComplete="email" {...fault.box("email")} value={email} onChange={e => setEmail(e.target.value)} style={inp} />
         {fault.words && <div {...fault.alert} style={{ fontSize: 14, color: T.ink }}>{fault.words}</div>}
-        {payLink ? <a data-testid="pay-continue" href={payLink} target="_top" rel="noopener" style={{ background: th.primary, color: th.onPrimary || T.pureWhite, borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, textAlign: "center", textDecoration: "none" }}>Continue to payment</a> :
-        <button type="submit" disabled={(busy && !payHref) || !lvl} title={lvl ? undefined : "Choose a ticket first"} style={{ background: th.primary, color: th.onPrimary || T.pureWhite, border: "none", borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, cursor: busy && !payHref ? "wait" : "pointer" }}>
-          {busy && !payHref ? "One moment…" : lvl ? `Buy ${qty === 1 ? "ticket" : qty + " tickets"}` : "Choose a ticket"}
+        {pay.link ? <a data-testid="pay-continue" href={pay.link} target="_top" rel="noopener" style={{ background: th.primary, color: th.onPrimary || T.pureWhite, borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, textAlign: "center", textDecoration: "none" }}>Continue to payment</a> :
+        <button type="submit" disabled={busy || !lvl} title={lvl ? undefined : "Choose a ticket first"} style={{ background: th.primary, color: th.onPrimary || T.pureWhite, border: "none", borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>
+          {busy ? "One moment…" : lvl ? `Buy ${qty === 1 ? "ticket" : qty + " tickets"}` : "Choose a ticket"}
         </button>}
       </form>
     </div>
@@ -234,8 +233,7 @@ export function MembershipPage({ orgSlug, levelId, th, BASE, card }) {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
-  const [payHref, setPayHref] = useState("");   // FIX-322
-  const payLink = useHeldLink(payHref, autoRenew, firstName, lastName, email);
+  const pay = usePayment(setBusy, autoRenew, firstName, lastName, email);
   const fault = useFault();
   useEffect(() => {
     fetch(`${API}/org/${orgSlug}/membership/${encodeURIComponent(levelId)}/public`)
@@ -250,13 +248,13 @@ export function MembershipPage({ orgSlug, levelId, th, BASE, card }) {
   const join = async e => {
     e.preventDefault();
     if (!who()) return;
-    setBusy(true); setPayHref(""); fault.say("");
+    pay.start(); fault.say("");
     try {
       const r = await fetch(`${API}/donate/${orgSlug}`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ membershipLevelId: l.id, firstName, lastName, email, frequency: autoRenew ? "annual" : "once" }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Something went wrong.");
-      setPayHref(await leaveForPayment(j.url) || "");
+      await pay.leave(j.url);
     } catch (e2) { fault.say(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   };
   const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 10, padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite };
@@ -279,9 +277,9 @@ export function MembershipPage({ orgSlug, levelId, th, BASE, card }) {
         </div>
         <input placeholder="Email" aria-label="Email" type="email" autoComplete="email" {...fault.box("email")} value={email} onChange={e => setEmail(e.target.value)} style={inp} />
         {fault.words && <div {...fault.alert} style={{ fontSize: 14, color: T.ink }}>{fault.words}</div>}
-        {payLink ? <a data-testid="pay-continue" href={payLink} target="_top" rel="noopener" style={{ background: th.primary, color: th.onPrimary || T.pureWhite, borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, textAlign: "center", textDecoration: "none" }}>Continue to payment</a> :
-        <button type="submit" disabled={busy && !payHref} style={{ background: th.primary, color: th.onPrimary || T.pureWhite, border: "none", borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, cursor: busy && !payHref ? "wait" : "pointer" }}>
-          {busy && !payHref ? "One moment…" : `Join for ${fmtMoney(l.price)}`}
+        {pay.link ? <a data-testid="pay-continue" href={pay.link} target="_top" rel="noopener" style={{ background: th.primary, color: th.onPrimary || T.pureWhite, borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, textAlign: "center", textDecoration: "none" }}>Continue to payment</a> :
+        <button type="submit" disabled={busy} style={{ background: th.primary, color: th.onPrimary || T.pureWhite, border: "none", borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 700, cursor: busy ? "wait" : "pointer" }}>
+          {busy ? "One moment…" : `Join for ${fmtMoney(l.price)}`}
         </button>}
       </form>
     </div>

@@ -6,7 +6,7 @@ import * as RATES from "../../../shared/processingRates.js";
 import { emailStepSentence, emailNeededSentence, firstFacts, noAnswerSentence, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
 import { useParams } from "react-router-dom";
 import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
-import { leaveForPayment, useHeldLink } from "../lib/leaveForPayment";   // FIX-322
+import { usePayment } from "../lib/leaveForPayment";   // FIX-322
 import { useFault, useTabTitle, isEmail } from "../lib/formFault";   // FIX-298
 import { dropOneTap, keepOneTap, keptOneTap } from "../lib/oneTapKept";   // FIX-247
 import { API } from "../lib/apiBase";   // SPLIT-6
@@ -457,7 +457,6 @@ export default function Donate({ preview = null }) {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitErr, setSubmitErr] = useState("");
-  const [payHref, setPayHref] = useState("");   // FIX-322: Stripe's page, when a frame could not go there by itself
   const fault = useFault();   // FIX-298: this form's own refusals; submitErr also reaches the looks and the three-step form
   const [returning, setReturning] = useState(false); // signed-in donor prefill applied
   // PARITY-1 E — who the portal session says is here, for "Signed in as".
@@ -739,10 +738,7 @@ export default function Donate({ preview = null }) {
   // FIX-298: the browser tab says whose page it is. The editor's preview keeps the editor's own.
   const tabOrg = !preview && org ? th.displayName || org.name || "" : "";
   useTabTitle(tabOrg && (donated ? `Thank you · ${tabOrg}` : givingPage?.title ? `${givingPage.title} · ${tabOrg}` : membershipsMode || membershipLevelId ? `Membership · ${tabOrg}` : ticketEventId ? `Tickets · ${tabOrg}` : `Give to ${tabOrg}`));
-
-  const payLink = useHeldLink(payHref, chargedAmount, frequency, fundId, firstName, lastName, email);   // FIX-322
-  const paying = submitting && !payHref;
-
+  const pay = usePayment(setSubmitting, chargedAmount, frequency, fundId, firstName, lastName, email);   // FIX-322: held in a frame, the button becomes a link
   const isRecurring = frequency !== "one-time";
   const perLabel = frequency === "monthly" ? "every month" : "every year";
   const annualTotal = frequency === "monthly" ? chargedAmount * 12 : chargedAmount;
@@ -759,7 +755,7 @@ export default function Donate({ preview = null }) {
   }, []);
   const postDonation = async (payload) => {
     if (preview || org?.example) return org?.example ? setSubmitErr(org.example) : undefined;   // the editor's preview takes no gift; HONEST-3: nor the demo's example
-    setSubmitting(true); setSubmitErr(""); setPayHref("");
+    pay.start(); setSubmitErr("");
     try {
       const r = await fetch(`${API}/donate/${orgSlug}`, {
         method: "POST",
@@ -774,7 +770,7 @@ export default function Donate({ preview = null }) {
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || "Something went wrong.");
-      setPayHref(await leaveForPayment(data.url) || "");   // FIX-322: held in a frame, the button becomes the link
+      await pay.leave(data.url);
     } catch (err) {
       setSubmitErr(errorMessage(err, "That did not go through. Please try again."));
       setSubmitting(false);
@@ -790,7 +786,7 @@ export default function Donate({ preview = null }) {
     if (!isEmail(email)) { fault.say(emailNeededSentence({ receipts: receiptComing }), "email"); return; }
     if (isCustom && !amountsOk(customAmt)) return;
     if (effectiveAmount < 1) { fault.say("Please enter a valid amount.", "amount"); return; }
-    setSubmitting(true); setPayHref("");
+    pay.start();
     try {
       const r = await fetch(`${API}/donate/${orgSlug}`, {
         method: "POST",
@@ -806,7 +802,7 @@ export default function Donate({ preview = null }) {
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || "Something went wrong.");
-      setPayHref(await leaveForPayment(data.url) || "");   // FIX-322: held in a frame, the button becomes the link
+      await pay.leave(data.url);
     } catch (e) {
       fault.say(e.message);
       setSubmitting(false);
@@ -1127,7 +1123,7 @@ export default function Donate({ preview = null }) {
             showsRecentGifts={!!peerFundraiser || (Array.isArray(givingPage?.page) && givingPage.page.some(w => w && w.type === "recentgifts"))}
             grossUpCents={grossUpCents}
             submitting={submitting}
-            submitErr={submitErr} payHref={payHref}
+            submitErr={submitErr} payHref={pay.href}
             onSubmit={postDonation}
             apiBase={preview ? null : API}   // FLOWS-9: the editor's preview counts no view and records no gift start (a typed email stayed as an abandoned start)
             orgSlug={orgSlug}
@@ -1279,23 +1275,20 @@ export default function Donate({ preview = null }) {
         )}
 
         {/* Submit — the button STATES the commitment in full. */}
-        {payLink ? (
-          <a data-testid="pay-continue" href={payLink} target="_top" rel="noopener" style={{ background: th.button, color: th.buttonFg, borderRadius: 14, padding: "16px", fontSize: 16, fontWeight: 800, textAlign: "center", textDecoration: "none" }}>Continue to payment</a>
-        ) : (
-        <button type="submit" disabled={paying}
+        {pay.link ? <a data-testid="pay-continue" href={pay.link} target="_top" rel="noopener" style={{ background: th.button, color: th.buttonFg, borderRadius: 14, padding: "16px", fontSize: 16, fontWeight: 800, textAlign: "center", textDecoration: "none" }}>Continue to payment</a> : <button type="submit" disabled={submitting}
           style={{
-            background: paying ? T.bg3 : th.button,
+            background: submitting ? T.bg3 : th.button,
             border: "none", borderRadius: 14, padding: "16px",
-            color: paying ? T.ink3 : th.buttonFg, fontSize: 16, fontWeight: 800,
-            cursor: paying ? "not-allowed" : "pointer",
+            color: submitting ? T.ink3 : th.buttonFg, fontSize: 16, fontWeight: 800,
+            cursor: submitting ? "not-allowed" : "pointer",
             letterSpacing: "-0.01em", transition: "background 0.15s",
           }}>
-          {paying
+          {submitting
             ? "Redirecting to Stripe…"
             : effectiveAmount > 0
               ? (isRecurring ? `Give ${fmtAmt(chargedAmount)} ${perLabel}` : `Give ${fmtAmt(chargedAmount)}`)
               : "Enter an amount"}
-        </button>)}
+        </button>}
 
         {/* The recurring disclosure — immediately adjacent to the button, in
             body text a donor actually reads. Nothing about the recurring

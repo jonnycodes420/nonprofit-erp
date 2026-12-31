@@ -5,7 +5,7 @@
 //
 // A frame may move the top window on the donor's own click (`allow-top-navigation-by-user-activation`). If the browser refuses,
 // the form shows a link to tap, for the SAME checkout: a second press must never open a second one.
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 export const framed = () => { try { return window.top !== window.self; } catch { return true; } };
 
@@ -24,4 +24,14 @@ export function useHeldLink(href, ...order) {
   const now = JSON.stringify(order), kept = useRef({ href: "", order: "" });
   if (href !== kept.current.href) kept.current = { href, order: now };
   return href && kept.current.order === now ? href : "";
+}
+
+// A form's way out. `start()` as it asks for the checkout, `await leave(url)` with the address. Held by the browser, the form
+// is no longer busy, and `link` is the address for as long as the order is the one it was made for.
+export function usePayment(setBusy, ...order) {
+  const [href, setHref] = useState("");
+  const link = useHeldLink(href, ...order);
+  return { href, link,
+    start: () => { setBusy(true); setHref(""); },
+    leave: async url => { const held = await leaveForPayment(url); if (held) { setHref(held); setBusy(false); } } };
 }

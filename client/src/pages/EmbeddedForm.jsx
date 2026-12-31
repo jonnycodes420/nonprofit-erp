@@ -24,7 +24,7 @@ import { T } from "./publicTheme";
 import { resolvePairing, cardChrome, THEME_DEFAULTS } from "../lib/portalTheme";
 import { errorMessage } from "../lib/domainError";
 import GiveSteps from "./GiveSteps";
-import { leaveForPayment } from "../lib/leaveForPayment";   // FIX-322
+import { usePayment } from "../lib/leaveForPayment";   // FIX-322
 import { useTabTitle } from "../lib/formFault";
 import OrgBrandHeader from "./OrgBrandHeader";   // FLOWS-13 item 2: the saved logo heads the form
 import { assignVariant } from "../lib/abVariant";
@@ -57,7 +57,7 @@ export default function EmbeddedForm() {
   const [loadErr, setLoadErr] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitErr, setSubmitErr] = useState("");
-  const [payHref, setPayHref] = useState("");   // FIX-322
+  const pay = usePayment(setSubmitting);   // FIX-322: the order is GiveSteps' own to watch
   const rootRef = useRef(null);
 
   useEffect(() => {
@@ -99,7 +99,7 @@ export default function EmbeddedForm() {
   }, [formId, data, submitErr, submitting]);
 
   const postDonation = useCallback(async (payload) => {
-    setSubmitting(true); setSubmitErr(""); setPayHref("");
+    pay.start(); setSubmitErr("");
     try {
       const r = await fetch(`${API}/donate/${data.org.slug}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -111,7 +111,7 @@ export default function EmbeddedForm() {
       // `allow-top-navigation-by-user-activation` permits and why Checkout opens
       // as a real page rather than a frame inside a frame nobody can read.
       // Held by the browser, the button becomes a link to the same checkout.
-      setPayHref(await leaveForPayment(b.url) || "");
+      await pay.leave(b.url);
     } catch (e) {
       setSubmitErr(errorMessage(e, "That did not go through. Please try again."));
       setSubmitting(false);
@@ -163,7 +163,7 @@ export default function EmbeddedForm() {
         feeRateSentence={data.org.feeRateSentence}
         grossUpCents={grossUpWith(data.org.feeRate)}
         submitting={submitting}
-        submitErr={submitErr} payHref={payHref}
+        submitErr={submitErr} payHref={pay.href}
         onSubmit={postDonation}
         apiBase={API}
         styles={{
