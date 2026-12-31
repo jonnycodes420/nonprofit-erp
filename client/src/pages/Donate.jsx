@@ -5,7 +5,7 @@ import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
 import * as RATES from "../../../shared/processingRates.js";
 import { emailStepSentence, emailNeededSentence, firstFacts, noAnswerSentence, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
 import { useParams } from "react-router-dom";
-import { picksFor, readPicks } from "../../../shared/giftPicks.js";   // FIX-289
+import { ownFormPicks } from "../lib/linkPicks";   // FIX-289
 import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
 import { useFault, useTabTitle, isEmail } from "../lib/formFault";   // FIX-298
 import { dropOneTap, keepOneTap, keptOneTap } from "../lib/oneTapKept";   // FIX-247
@@ -582,17 +582,9 @@ export default function Donate({ preview = null }) {
     // the org's ladders are known.
     const ladder = (d.org?.theme?.monthlyAmounts && d.org.theme.monthlyAmounts.length) ? d.org.theme.monthlyAmounts : MONTHLY_FALLBACK;
     setPreset(ladder[defaultTierIndex(ladder)]);
-    // FIX-289: a "finish your gift" link opens the form at that gift. The two other forms read it themselves (lib/linkPicks.js).
-    const picks = readPicks(params);
-    if (picks && picks.frequency) {
-      const once = d.org?.theme?.onetimeAmounts && d.org.theme.onetimeAmounts.length ? d.org.theme.onetimeAmounts : ONETIME_FALLBACK;
-      const mine = picks.frequency === "monthly" ? ladder : once;
-      const at = picksFor(picks, { frequencies: [picks.frequency], amountsCents: mine.map(a => Math.round(a * 100)) });
-      setFrequency(picks.frequency === "once" ? "one-time" : picks.frequency);
-      setPreset(at.cents ? at.cents / 100 : mine[defaultTierIndex(mine)]);
-      if (at.typed) setCustomAmt(at.typed);
-      linkPicked.current = true;
-    }
+    // FIX-289: a "finish your gift" link opens the form at that gift.
+    const picked = ownFormPicks(params, { monthly: ladder, once: d.org?.theme?.onetimeAmounts?.length ? d.org.theme.onetimeAmounts : ONETIME_FALLBACK }, defaultTierIndex);
+    if (picked) { setFrequency(picked.frequency); setPreset(picked.preset); if (picked.typed) setCustomAmt(picked.typed); linkPicked.current = true; }
     if (d.givingPage) {
       setGivingPage(d.givingPage);
       if (d.givingPage.fundId) setFundId(d.givingPage.fundId);
