@@ -7,8 +7,9 @@ import { extractWorkbookLegend, buildWorkbookSignals } from "./workbookSheets.js
 import { buildStandardMapping } from "./workbookFields.js";
 import {
   linkWorkbookGifts, resolveDonorSheetDuplicates, buildWorkbookGiftRows, extractWorkbookPledges,
-  extractWorkbookRecurring, reconcileWorkbook, buildWorkbookDonors,
+  reconcileWorkbook, buildWorkbookDonors,
 } from "./workbookRows.js";
+import { extractWorkbookRecurring, matchWorkbookRecurring } from "./workbookRecurring.js";
 
 // FIX-138: what counts as a pledge payment, by what the file called it. The server counts the saved ones with this too: the gift
 // itself is stored as money that arrived (TYPES-1), so its own type can't say.
@@ -204,18 +205,13 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
   const giftAloneItems = giftAlone ? builds.flatMap(b => b.items) : null;
 
   // recurring → sustainer states (claims applied to the SURVIVING records)
-  let recurring = { claims: [], recovery: [], stale: [] };
+  // FIX-292: found by ID, then email, then a full name only one person has; a row that finds nobody, or isn't monthly, is listed
+  let recurring = { claims: [], recovery: [], stale: [], matched: [], listed: [] };
   if (recurringSheet) {
-    recurring = extractWorkbookRecurring(recurringSheet, opts);
-    const byExt = new Map();
-    linked.donors.forEach((d, i) => {
-      const ids = Array.isArray(d.externalDonorIds) && d.externalDonorIds.length ? d.externalDonorIds : [d.externalDonorId];
-      for (const one of ids) { const k = donorIdKey(one); if (k && !byExt.has(k)) byExt.set(k, i); }
-    });
-    for (const c of recurring.claims) {
-      const di = byExt.get(donorIdKey(c.donorExternalId));
-      if (di === undefined) continue;
-      const d = linked.donors[di];
+    recurring = matchWorkbookRecurring(extractWorkbookRecurring(recurringSheet, opts), linked.donors);
+    const said = new Map();
+    for (const { claim: c, donor: d } of recurring.matched) {
+      said.set(d, c);
       if (c.recovery) {
         // their card stopped, they didn't — the reconnect surface owns them
         d.importedSustainer = true;
@@ -224,16 +220,16 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
         d.tags = [...new Set([...(Array.isArray(d.tags) ? d.tags : []), "card-failed"])];
       } else if (c.monthly) {
         d._freqMonthlyClaim = true;   // a claim the gift PATTERN gets to overrule
-        if (c.staleClaim) d._staleChargeClaim = true;
       }
     }
     detectImportedSustainers(linked.donors, linked.gifts);
-    // "Active" with a stale last charge: whatever the pattern said, the
-    // mismatch is SHOWN (tag), and the pattern's verdict stands.
-    for (const c of recurring.stale) {
-      const di = byExt.get(donorIdKey(c.donorExternalId));
-      if (di === undefined) continue;
-      const d = linked.donors[di];
+    for (const [d, c] of said) {
+      // no gift in the file to read an amount or a last day from: the sheet's own
+      if (d.importedSustainer && d.importedSustainerAmount == null && c.amount != null) d.importedSustainerAmount = c.amount;
+      if (d.importedSustainer && !d.importedSustainerLastGift && c.lastCharge) d.importedSustainerLastGift = c.lastCharge;
+      // "Active" with a stale last charge: whatever the pattern said, the
+      // mismatch is SHOWN (tag), and the pattern's verdict stands.
+      if (!c.staleClaim) continue;
       d.tags = [...new Set([...(Array.isArray(d.tags) ? d.tags : []), "stale-frequency"])];
       d.staleFrequency = true;
     }

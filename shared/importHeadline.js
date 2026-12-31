@@ -21,10 +21,10 @@ const usd = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-U
 const n = (k, one, many) => `${Number(k).toLocaleString("en-US")} ${k === 1 ? one : many}`;
 
 export function importHeadline({ gifts = 0, giftCents = 0, scheduled = 0, scheduledCents = 0, pledges = 0, pledgeCents = 0,
-  already = 0, alreadyCents = 0, aside = 0, asideCents = 0, refunds = 0, refundCents = 0, softCredits = 0, peopleOnly = 0, two = 0, done = false } = {}) {
+  already = 0, alreadyCents = 0, aside = 0, asideCents = 0, refunds = 0, refundCents = 0, softCredits = 0, peopleOnly = 0, monthly = 0, two = 0, done = false } = {}) {
   // TYPES-1: every row of the file, from the one receipt (shared/importReceipt.js): a refund, a soft credit and a
   // person-only row are rows too, so the headline's count is the receipt's. A soft credit is never in the money.
-  const rows = gifts + already + pledges + aside + refunds + softCredits + peopleOnly - two;   // FIX-112: a line with a gift and its match is one row
+  const rows = gifts + already + pledges + aside + refunds + softCredits + peopleOnly + monthly - two;   // FIX-112: a line with a gift and its match is one row
   const cents = giftCents + alreadyCents + pledgeCents + asideCents + refundCents;
   if (!rows) return null;
   // IMPORT-13: a list of people with a total line set aside has no gift rows to foot ("1 row: 0 gifts $0 in")
@@ -36,10 +36,11 @@ export function importHeadline({ gifts = 0, giftCents = 0, scheduled = 0, schedu
   if (refunds) parts.push(`${n(refunds, "refund", "refunds")} ${usd(refundCents)} against ${refunds === 1 ? "its gift" : "their gifts"}`);
   if (pledges) parts.push(`${n(pledges, "pledge", "pledges")} ${usd(pledgeCents)} promised`);
   if (softCredits) parts.push(`${n(softCredits, "soft credit", "soft credits")} (recognition, not money)`);
+  if (monthly) parts.push(`${n(monthly, "row", "rows")} of what people give each month (not gifts)`);
   if (peopleOnly) parts.push(`${peopleOnly.toLocaleString("en-US")} ${peopleOnly === 1 ? "person" : "people"} with no gift`);
   if (already) parts.push(`${already.toLocaleString("en-US")} already here (${usd(alreadyCents)})`);
   parts.push(`${aside.toLocaleString("en-US")} set aside${asideCents ? ` (${usd(asideCents)})` : ""}`);
-  return { rows, cents, gifts, giftCents, scheduled, scheduledCents, pledges, pledgeCents, already, alreadyCents, aside, asideCents, refunds, refundCents, softCredits, peopleOnly, ...(two ? { two } : {}),
+  return { rows, cents, gifts, giftCents, scheduled, scheduledCents, pledges, pledgeCents, already, alreadyCents, aside, asideCents, refunds, refundCents, softCredits, peopleOnly, monthly, ...(two ? { two } : {}),
     sentence: `${n(rows, "row", "rows")}${two ? `, ${two.toLocaleString("en-US")} of them ${two === 1 ? "a gift and its match" : "with a gift and its match"}` : ""}: ${parts.join(", ")}.` };
 }
 
@@ -59,6 +60,6 @@ export function headlineArgs(u, { already = new Set(), scheduled = null, done = 
   const pledgeCents = (u.pledges || []).filter(p => !already.has(`${p.sheet}:${p.line}`)).reduce((a, p) => a + (p.pledgeCents || 0), 0);
   return { done, gifts: r.parts.gift + r.parts.pledge_payment, giftCents: r.cents.gift + r.cents.pledge_payment,
     scheduled: sched.n, scheduledCents: sched.cents, pledges: r.parts.pledge, pledgeCents,
-    refunds: r.parts.refund, refundCents: r.cents.refund, softCredits: r.parts.soft_credit, peopleOnly: r.parts.person,
+    refunds: r.parts.refund, refundCents: r.cents.refund, softCredits: r.parts.soft_credit, peopleOnly: r.parts.person, monthly: r.parts.monthly,
     already: r.parts.already, alreadyCents: r.cents.already, aside: r.parts.aside, asideCents: r.cents.aside, two: r.two || 0 };
 }

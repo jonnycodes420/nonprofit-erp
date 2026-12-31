@@ -998,6 +998,7 @@
       "shared/pledgeDates.js",
       "shared/sheetReadLines.js",
       "shared/sheetReadRoute.js",
+      "shared/monthlyGivers.js",
       "shared/sheetWorkbook.js",
       "shared/totalRows.js",
       "shared/volunteerImport.js",

@@ -852,3 +852,11 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **A saved gift's day or amount is changed by `moveGift` and nothing else (FIX-212).** `server/donors/moveGift.js` carries it to the books, pledges and drafts in
   the same transaction, and `giftBooks` in the truth check compares each gift with its line. Correct a gift's day and `server/imports/savedDays.js` must know, or
   the next import of its file brings it in again.
+
+## FIX-292 · what people give each month (31 Dec 2026)
+
+- **A sheet of monthly givers is a list of people, and never makes a gift** (`shared/monthlyGivers.js`). It says how often, has one row a person, has no day a
+  gift was given, and has a plan's own day or a name that says so. When neither settles it she is asked, and Import waits. Never pick gifts without saying so.
+- **`monthlyFact` is the one rule** for who gets the mark and the two tags (`card-failed`, 60 to 200 days; `stale-frequency`, 100 days). `keepMarks` is the one save.
+  A mark already there is left alone. A row that marks nobody is on the receipt with its line and what the file said.
+- **A workbook's Recurring row finds its person by ID, then email, then a full name only one person in the file has** (`shared/importShape/workbookRecurring.js`).
