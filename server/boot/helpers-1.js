@@ -986,7 +986,7 @@ async function openSourceCredentials(source) {
 // SPLIT-2 server.js piece 227
 
 function firstNameOfDonor(name) {
-  return String(name || "").trim().split(/\s+/)[0] || "";
+  return require("../../shared/spokenName.cjs").spokenFirst(name);   // FIX-212: an email address is nobody's first name
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 228

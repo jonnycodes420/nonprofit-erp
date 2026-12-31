@@ -20,7 +20,7 @@ function lend(req, { today, prior, onPage }, d) {
       const x = await require("../../donors/peopleByIds").personAbout(d.query, orgId, p.donorId);
       if (!x) return null;
       const CS = await import("../../../shared/clientSafe.js");
-      const said = about || "a short note to check in", firstName = String(x.name).split(/\s+/)[0];
+      const said = about || "a short note to check in", firstName = require("../../../shared/spokenName.cjs").spokenFirst(x.name);
       const G = require("../draftGift"), { amountFromWords } = await import("../../../shared/atlas.js");
       // FIX-84 item 1: a thank-you is about their newest gift still to thank; with none, a plain note.
       const { gift } = await G.forDraft({ query: d.query, orgId, donorId: x.id, words: said, amountFromWords, name: x.name });

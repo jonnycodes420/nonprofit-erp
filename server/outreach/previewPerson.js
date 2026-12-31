@@ -41,7 +41,7 @@ async function previewPerson(query, orgId, donor) {
   const name = String(donor.name || "").trim();
   return {
     id: donor.id, name,
-    firstName: f.first_name || name.split(/\s+/)[0] || "",
+    firstName: f.first_name || (name.includes("@") ? "friend" : name.split(/\s+/)[0]) || "",
     giftAmount: f.last_gift_amount || "",
     ...(Number(donor.total_giving) > 0 ? { totalGiving: money(donor.total_giving) } : {}),
   };

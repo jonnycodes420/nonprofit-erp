@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { T } from "../shared";
 
-export const FILE_CHOICE_IDS = ["unreadableDates", "emailOnly", "changedGifts", "noteFlags", "numberFormat", "lostLines", "identicalRows", "headerLine", "grantSponsor"];   // FIX-76 item 3: identical rows, two gifts or one   // IMPORT-14: 1.234,56 or 1,234.56; SAFE-3: lines an unclosed quote swallowed
+export const FILE_CHOICE_IDS = ["unreadableDates", "emailOnly", "changedGifts", "noteFlags", "numberFormat", "lostLines", "identicalRows", "headerLine", "grantSponsor", "emailGifts", "lateDays"];   // FIX-76 item 3: identical rows, two gifts or one   // IMPORT-14: 1.234,56 or 1,234.56; SAFE-3: lines an unclosed quote swallowed
 const usd = c => (c == null ? "" : (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const btn = (on, suggested) => ({ background: on ? T.greenDk : T.white, color: on ? T.onFill : T.ink, border: on ? "none" : suggested ? "1px dashed " + T.greenLine : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" });
@@ -68,7 +68,8 @@ export function DeathsHeld({ list }) {
 }
 
 export function FileChoices({ questions = [], answers = {}, setAnswer, disabled }) {
-  const qs = questions.filter(q => FILE_CHOICE_IDS.includes(q.id) || q.kind === "personFlag");
+  // FIX-212: the last two are drawn by EmailAndLate.jsx
+  const qs = questions.filter(q => (FILE_CHOICE_IDS.includes(q.id) && !["emailGifts", "lateDays"].includes(q.id)) || q.kind === "personFlag");
   if (!qs.length) return null;
   return qs.map(q => {
     const chosen = answers[q.id];

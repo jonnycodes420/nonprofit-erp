@@ -954,7 +954,7 @@ const JOURNEY_ROW_SQL = {
                  JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
                 WHERE p.org_id=? AND p.template_id=? AND d.deleted_at IS NULL
                   AND EXISTS (SELECT 1 FROM gifts g
-                               WHERE g.donor_id=d.id AND g.org_id=d.org_id
+                               WHERE g.donor_id=d.id AND g.org_id=d.org_id AND ${require("../../shared/numbers/money").GIFT("g")}
                                  AND g.date IS NOT NULL AND g.date <> ''
                                  AND g.date::date >  p.applied_on::date
                                  AND g.date::date <= (p.applied_on::date + INTERVAL '12 months'))

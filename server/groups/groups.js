@@ -1018,8 +1018,11 @@ async function settle(orgId, donorIds) {
 // given up on, its people are marked and nothing starts.
 async function dynamicJoins(orgId, { today = "", fire } = {}) {
   let fired = 0;
+  // FIX-261: a rhythm the old rule stored is put right first, as history, so nobody it moves is taken for somebody who just joined.
+  const watched = await watchedDynamicGroups(orgId);
+  if (watched.length) await require("../effects/returnedGifts").putRight(orgId);
   const waiting = () => require("../shared/outbox").stillToRun(orgId);
-  for (const g of await watchedDynamicGroups(orgId)) {
+  for (const g of watched) {
     if (!(await hasBaseline(g))) { await baselineGroup(orgId, g, today); continue; }
     const seen = new Set((await query(`SELECT donor_id FROM group_sweep_seen WHERE group_id=?`, [g.id])).map(r => r.donor_id));
     const now = await memberIds(orgId, g);

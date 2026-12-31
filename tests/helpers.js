@@ -266,6 +266,10 @@ async function mailTypesOn(orgId, audience = "chosen", keys = ALL_MAIL_TYPES) {
            SELECT $1, k, true, $2, NOW(), 'test fixture', 'system:test', 'test' FROM unnest($3::text[]) k
            ON CONFLICT (org_id, type_key) DO UPDATE SET is_on = true, audience = EXCLUDED.audience`, [orgId, audience, keys]);
 }
+// FIX-308: one email goes once a minute at the most, so a test that sends it again on purpose says so: a minute goes by.
+async function aMinuteLater(orgId) {
+  await q(`UPDATE send_confirms SET created_at = created_at - INTERVAL '61 seconds', outcome_at = outcome_at - INTERVAL '61 seconds' WHERE org_id = $1`, [orgId]);
+}
 async function mailTypesOnForDonor(donorId) {
   const [d] = await q(`SELECT org_id FROM donors WHERE id = $1`, [donorId]);
   if (d) await mailTypesOn(d.org_id);
@@ -303,7 +307,7 @@ async function atlasSaved(token, body, path = "/atlas", edits = null) {
   return s.body && s.body.request ? { ...r, body: { ...r.body, request: s.body.request }, saveStatus: s.status } : r;
 }
 
-module.exports = { atlasSaved, drainQueue, queueAutoDrain, untilReady, mailTypesOn, mailTypesOnForDonor, BASE, ok, summary, login, api, wireSize, q, closeDb, SINK_PORT, STRIPE_MOCK_PORT, BILLING_MOCK_PORT, civilToday, civilPlusDays, textMatch, leaks, waitFor, importWorkSettled, importAutoSettle, settleNegative, NEGATIVE_MAIL_WAIT_MS };
+module.exports = { aMinuteLater, atlasSaved, drainQueue, queueAutoDrain, untilReady, mailTypesOn, mailTypesOnForDonor, BASE, ok, summary, login, api, wireSize, q, closeDb, SINK_PORT, STRIPE_MOCK_PORT, BILLING_MOCK_PORT, civilToday, civilPlusDays, textMatch, leaks, waitFor, importWorkSettled, importAutoSettle, settleNegative, NEGATIVE_MAIL_WAIT_MS };
 
 // ── GTM-1a A · A BROWSER LEG MAY NOT SKIP WHERE IT IS REQUIRED ─────────────
 // Both browser suites SKIP cleanly when Playwright or a localhost-API dist is

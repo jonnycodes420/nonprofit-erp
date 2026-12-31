@@ -55,7 +55,7 @@ const DRAFT_MODEL = "claude-opus-5";
 const ID_RE = /^et_(?:[a-f0-9]{12}|[a-f0-9]{20})$/;   // IDS-1: old 12-hex ids and new 20-hex ids
 const VIDEO_ID = { youtube: /^[A-Za-z0-9_-]{6,20}$/, vimeo: /^\d{6,12}$/ };
 const clip = (v, n) => String(v == null ? "" : v).slice(0, n);
-const firstName = name => String(name || "").trim().split(/\s+/)[0] || "";
+const { spokenFirst: firstName } = require("../shared/spokenName.cjs");   // FIX-212: an email address is nobody's first name
 
 // JOURNEYS-3 · set when the routes mount (it needs their helpers).
 let starterTemplateImpl = null, pictureImpl = null;
