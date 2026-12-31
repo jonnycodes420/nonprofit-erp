@@ -425,7 +425,7 @@ async function recordGift(o) {
   o = await KEPT.giftOnKept(query, o);   // FIX-170: a fund that was merged away is the one it was merged into
   let fundId = o.fundId || null;
   let fundRefused = false;
-  if (fundId && !(slip && slip.funds.has(fundId))) {
+  if (fundId && !o.fundOwned && !(slip && slip.funds.has(fundId))) {
     const okFund = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
     if (!okFund.length) { fundId = null; fundRefused = true; console.error(`[gift] refused a fund id that is not this org's: ${o.fundId}`); }
   }
@@ -613,7 +613,9 @@ async function recordGift(o) {
     interactionId = await STEPS.toldOnce(run, { orgId, giftId, donorId: o.donorId, note: o.timelineNote || o.notes, date, actorId, actorName, source: o.source });
   }
 
-  const [gift] = slip ? [{ id: giftId }] : await query("SELECT * FROM gifts WHERE id=?", [giftId]);
+  // FIX-170: was its fund merged at that same moment? Asked with the gift, and before the event, or the thank-you names a fund put away.
+  let { gift, followed } = slip ? { gift: { id: giftId }, followed: null } : await KEPT.savedGift(query, orgId, giftId, [fundId, bookFund]);
+  if (followed) fundId = followed.fund_id;
 
   // ── BUILD-88b B.2 — A PAYMENT THAT MATCHES AN INSTALMENT APPLIES ──────────
   // Automatically, from EVERY door, because this is the one place every gift
@@ -715,9 +717,10 @@ async function recordGift(o) {
   }
   // FIX-45/57: a caller a person is waiting on (To confirm) passes
   // `deferTriggers`, and the relay waits for its start(), after the answer.
-  // FIX-170: was one of its funds merged at that same moment? Before the event, or the thank-you names a fund that was put away.
-  const followed = await KEPT.settle(orgId, giftId, [fundId, bookFund, ...(o.fundLines || []).map(l => l.fundId)]);
-  if (followed) gift.fund_id = fundId = followed.fund_id;
+  if (o.fundLines) {   // FIX-170: its parts were saved just now, so their funds are asked about just now too
+    const parts = await KEPT.settle(orgId, giftId, [fundId, ...o.fundLines.map(l => l.fundId)]);
+    if (parts) { followed = parts; gift.fund_id = fundId = parts.fund_id; }
+  }
   await OUTBOX.markReady(ev.id, {
     ...(await giftFactsNow(orgId, giftId, o.donorId)), ...(followed ? { fundId } : {}),
     appliedInstallment: !!appliedInstallment, appliedMembership: !!appliedMembership,

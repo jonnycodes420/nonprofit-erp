@@ -8,6 +8,7 @@
 //
 //   awayMap(query, orgId)            Map: a merged fund's id -> the id of the fund kept
 //   keptFund(query, orgId, id)       one id
+//   ownFund(query, orgId, id)        the same, or null when the id isn't this organization's: one question, for a door a person waits at
 //   keptIds(away, ids)               a list, each fund once, in its order
 //   keptLines(away, lines)           a split: [{ fundId, amount }], parts of one fund now joined
 //   remap(away, doc)                 { doc, changes }: a page's settings, a card, a saved filter. Every place in it that names a merged fund
@@ -15,6 +16,7 @@
 //   rowOnKept(query, orgId, row)     a giving page or donor portal row, with its fund, form, drafts and cards on the kept funds
 //   holdFor(query, orgId)            inside a transaction: no fund is merged until it ends
 //   giftOnKept(query, o)             what recordGift was asked to save, with its fund and its parts on the kept funds
+//   savedGift(query, orgId, giftId, funds)  { gift, followed }: recordGift's read of the gift it just saved, settle() in the same question
 //   settle(orgId, giftId, funds)     after a gift is saved by itself: if one of its funds was merged at that same moment, it follows
 //
 // JSON is walked by value: a fund's id is long and random, so a string equal to it is the fund. A block is found again by its own
@@ -40,6 +42,10 @@ async function awayMap(query, orgId) {
   return out;
 }
 const keptFund = async (query, orgId, id) => (id ? (await awayMap(query, orgId)).get(id) || id : id);
+async function ownFund(query, orgId, id) {
+  const [f] = id ? await query("SELECT id, retired_at FROM fin_funds WHERE id = ? AND org_id = ?", [id, orgId]) : [];
+  return f ? (f.retired_at ? keptFund(query, orgId, id) : f.id) : null;
+}
 const keptIds = (away, ids) => [...new Set((ids || []).map(id => away.get(id) || id))];
 
 function keptLines(away, lines) {
@@ -58,7 +64,9 @@ function keptLines(away, lines) {
 async function giftOnKept(query, o) {
   if (DB.inAmbientTransaction()) await holdFor(query, o.orgId);
   const ids = [o.fundId, ...(o.fundLines || []).map(l => l.fundId)].filter(Boolean);
-  if (!ids.length || !(await query("SELECT 1 FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[]) AND retired_at IS NOT NULL LIMIT 1", [o.orgId, ids])).length) return o;
+  if (!ids.length) return o;
+  const own = await query("SELECT id, retired_at FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[])", [o.orgId, ids]);
+  if (!own.some(f => f.retired_at)) return { ...o, fundOwned: own.some(f => f.id === o.fundId) };   // recordGift needn't ask again whose fund it is
   const away = await awayMap(query, o.orgId);
   if (!o.fundLines) return { ...o, fundId: away.get(o.fundId) || o.fundId };
   const parts = keptLines(away, o.fundLines).sort((a, b) => b.cents - a.cents || a.fundId.localeCompare(b.fundId));   // normalLines' order: the largest is the gift's own fund
@@ -127,7 +135,19 @@ async function settle(orgId, giftId, funds) {
   const ids = [...new Set((funds || []).filter(Boolean))];
   if (!ids.length || DB.inAmbientTransaction()) return null;   // in a transaction, holdFor() came first
   const put = await DB.query("SELECT id, retired_at FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR SHARE", [orgId, ids]);
-  if (!put.some(f => f.retired_at)) return null;
+  return put.some(f => f.retired_at) ? followNow(orgId, giftId) : null;
+}
+// The gift as it was saved, on the fund kept. One question where recordGift asked for the gift and settle() asked for its funds.
+async function savedGift(query, orgId, giftId, funds) {
+  const ids = [...new Set((funds || []).filter(Boolean))];
+  if (!ids.length || DB.inAmbientTransaction()) return { gift: (await query("SELECT * FROM gifts WHERE id=?", [giftId]))[0], followed: null };
+  const [row] = await DB.query(`WITH f AS MATERIALIZED (SELECT retired_at FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR SHARE)
+    SELECT g.*, EXISTS (SELECT 1 FROM f WHERE retired_at IS NOT NULL) AS funds_put_away FROM gifts g WHERE g.id = ?`, [orgId, ids, giftId]);
+  if (!row) return { gift: undefined, followed: null };
+  const { funds_put_away: away, ...gift } = row, followed = away ? await followNow(orgId, giftId) : null;
+  return { gift: followed || gift, followed };
+}
+async function followNow(orgId, giftId) {
   for (let go = 1; ; go++) {
     try { return await DB.inOneStep(() => follow(orgId, giftId)); }
     catch (e) {
@@ -151,4 +171,4 @@ async function follow(orgId, giftId) {
   return (await DB.query("SELECT * FROM gifts WHERE org_id = ? AND id = ?", [orgId, giftId]))[0] || null;
 }
 
-module.exports = { same, awayMap, keptFund, keptIds, keptLines, remap, unmap, rowOnKept, holdFor, giftOnKept, settle };
+module.exports = { same, awayMap, keptFund, ownFund, keptIds, keptLines, remap, unmap, rowOnKept, holdFor, giftOnKept, savedGift, settle };
