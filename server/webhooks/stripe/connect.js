@@ -53,12 +53,19 @@ app.post("/stripe/connect", requireAuth, requireAdmin, wrap(async (req, res) => 
   }
 
   try {
+    // FIX-247: on file the moment Stripe has made it, so a link that never comes leaves an account to go on with, not a second one.
+    // Not connected yet: that is still said below, with the link. Another press may have got here first, and then its account stands.
+    if (!(existing && existing.stripe_account_id)) {
+      await run("UPDATE orgs SET stripe_account_id=$1 WHERE id=$2 AND stripe_account_id IS NULL", [account.id, req.user.orgId]);
+      const [now] = await query("SELECT stripe_account_id FROM orgs WHERE id=$1", [req.user.orgId]);
+      if (now && now.stripe_account_id) account = { id: now.stripe_account_id };
+    }
     const accountLink = await stripe.accountLinks.create({
       account: account.id,
       refresh_url: `${frontendUrl}/dashboard`,
       return_url: `${frontendUrl}/dashboard?stripe_connected=true`,
       type: "account_onboarding",
-    });
+    }, { timeout: 30000 });
     console.log("[stripe/connect] accountLink created:", accountLink.url);
 
     await run(

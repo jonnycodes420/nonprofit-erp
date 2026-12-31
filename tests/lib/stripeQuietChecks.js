@@ -8,6 +8,8 @@
 //   · the limit left to Stripe's library alone: an answer that stops half way is never given up on;
 //   · no answer treated as a refusal (main, for "in trouble" and "busy"): the donor is told the organization can't take gifts,
 //     and its pages close for a day;
+//   · a refund's second no taken for the first's answer (main), or its asks not counted: "Stripe did not make the refund";
+//   · a new Stripe account saved only with its page (main): the next press makes a second account;
 //   · the hourly check no longer asking for 30 seconds by name: an account that answers in 13 is never written down.
 "use strict";
 const crypto = require("crypto");
@@ -24,6 +26,9 @@ function stripe(req, res, body) {
   const say = (status, o) => { if (res.destroyed) return; res.statusCode = status; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(o)); };
   const good = () => say(200, /refunds/.test(req.url) ? { id: `re_quiet${made++}`, object: "refund", status: "succeeded", amount: +new URLSearchParams(body).get("amount") }
     : /balance_transactions/.test(req.url) ? { object: "list", data: [], has_more: false } : { id, object: "checkout.session", status: "open", metadata: {}, url: `https://checkout.stripe.test/${id}` });
+  const no = /^lost(\d+)$/.exec(how || "");   // the first ask makes the refund and its answer is lost; the second is turned away
+  if (no) return O_asks(at, "/refunds") === 1 ? res.destroy() : say(+no[1], { error: { type: "invalid_request_error", message: "Turned away." } });
+  if (how === "forbids") return say(403, { error: { type: "invalid_request_error", message: "This account can't make refunds." } });
   if (how === "silent") return;
   if (how === "half") { res.writeHead(200, { "content-type": "application/json", "content-length": 900 }); return void res.write('{"id":"cs_'); }
   if (how === "trouble") return say(500, { error: { type: "api_error", message: "Something went wrong on Stripe's end." } });
@@ -32,6 +37,16 @@ function stripe(req, res, body) {
   if (how === "slow") return void setTimeout(good, 5000);
   if (how === "long") return void setTimeout(good, 13000);
   good();
+}
+
+const O_asks = (at, url) => asked.filter(a => a.at === at && a.url.includes(url)).length;
+// Opening a Stripe account carries no account of its own, so those two questions come here by their address.
+const connect = { accounts: 0, link: "fine" };
+function opening(req, res, body) {
+  if (!/^\/v1\/account/.test(req.url)) return false;
+  if (/^\/v1\/accounts/.test(req.url)) { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ id: `acct_new${process.pid}_${++connect.accounts}`, object: "account" })); return true; }
+  if (connect.link !== "silent") setTimeout(() => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ object: "account_link", url: "https://connect.stripe.test/" + new URLSearchParams(body).get("account") })); }, connect.link === "long" ? 13000 : 0);
+  return true;
 }
 
 const UNREACHED = "We couldn't reach our payment company, so nothing was charged. Please try again in a minute.";
@@ -148,6 +163,21 @@ async function server() {
     const s = await o.stands();
     ok(`§15 afterwards (${o.how}) nothing is kept as a refusal, and the giving page still shows its form`, !s.stripe_refusal && !s.stripe_refused_at && await o.formThere(), s);
   }
+  // A refund whose first answer was lost and whose second ask was turned away may have been made. A first no is still a no.
+  await Promise.all(["lost429", "lost403", "forbids"].map(async how => {
+    const o = await org(how), g = await gift(o); mood[o.acct] = how;
+    const r = await g.refund(), want = how === "forbids" ? "stripe_refused" : "stripe_unknown";
+    ok(`§15 a refund (${how}): ${how === "forbids" ? "control, a first no is said as one" : "never said not to have been made"}`, r.status === 502 && r.body.error === want && await g.rows() === 0 && o.asks().filter(a => /refunds/.test(a.url)).length === (how === "forbids" ? 1 : 2), r);
+  }));
+  // Opening a Stripe account: the page Stripe fills it in on may be slow, or never come.
+  const N = await org("opening"), press = () => timed(() => api("POST", "/stripe/connect", N.tok, {}).then(r => ({ status: r.status, body: r.body })));
+  await q("UPDATE orgs SET stripe_account_id=NULL, stripe_connected=false WHERE id=$1", [N.id]);
+  const file = async () => (await q("SELECT stripe_account_id AS id, stripe_connected AS on FROM orgs WHERE id=$1", [N.id]))[0];
+  connect.link = "silent"; const none = press();
+  await wait(3000); const early = await file();
+  ok("§15 a new Stripe account is on file before its page has come, and not called connected", /^acct_new/.test(early.id || "") && !early.on, early);
+  connect.link = "long"; const second = await press(), was = await file(); await none;
+  ok("§15 the next press goes on with that account, waits 13 seconds for its page, and makes no second one", second.status === 200 && second.body.url.endsWith(early.id) && connect.accounts === 1 && was.id === early.id && was.on, [second, was, connect]);
   mood[O.silent.acct] = "fine";
   const again = await O.silent.give();
   ok("§15 and when Stripe is back, the same press opens its page", again.status === 200 && /checkout\.stripe\.test/.test(again.body.url || ""), again);
@@ -173,4 +203,4 @@ async function page(browser, APP, shots = process.env.F247_SHOTS) {
   ok("§15 and pressing it again, with Stripe back, goes to the card page", went, p.url());
   await ctx.close();
 }
-module.exports = { server, page, stripe, UNREACHED };
+module.exports = { server, page, opening, stripe, UNREACHED };

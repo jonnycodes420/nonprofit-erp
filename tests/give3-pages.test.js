@@ -82,6 +82,7 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
     const srv = http.createServer((req, res) => {
       let b = ""; req.on("data", c => b += c);
       req.on("end", () => {
+        if (QUIET.opening(req, res, b)) return;
         if (/^acct_quiet/.test(req.headers["stripe-account"] || "")) return QUIET.stripe(req, res, b);
         if (/\/v1\/payment_intents/.test(req.url)) return ONE_TAP.stripe(req, res, b);
         res.setHeader("Content-Type", "application/json");
