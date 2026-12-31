@@ -27,13 +27,16 @@ async function leftInEmail(...texts) {
 // something was found: what is left with those names taken out. A name that is nothing but a field ("{first name}", from a file
 // nobody filled) is no name, and in a person's own name a field of Steward's never is.
 const anyIn = t => [...U.unfilledIn(t, { paper: true, raw: true }), ...U.unfilledIn(t, { square: true, raw: true })];
+// People name a campaign after its subject, "{first name}, we miss you" and all, and that makes the field no name. "Gala [Event]" is one.
+const aField = (raw, kind) => { const f = NAMES.suggestFor(raw);
+  return kind === "person" ? !!f : !!(f && !U.isSquare(raw)) || ["name", "first_name", "last_name", "salutation"].includes(f) || /name\b/i.test(raw); };
 async function leftBesideNames(query, orgId, donorId, texts) {
   const found = await leftInEmail(...texts);
   if (!found.length || !orgId) return found;
   const names = [];
   for (const r of await namesOnFile(query, orgId, donorId)) for (const n of [r.name, r.other]) {
     const raws = n ? anyIn(n) : [], own = raws.reduce((s, x) => s.split(x).join(" "), n || "");
-    if (!raws.length || !/[\p{L}\p{N}]/u.test(own) || (r.kind === "person" && raws.some(x => NAMES.suggestFor(x)))) continue;
+    if (!raws.length || !/[\p{L}\p{N}]/u.test(own) || n.includes("{{") || raws.some(x => aField(x, r.kind))) continue;
     names.push(n, ...(r.kind === "person" ? n.split(/\s+/).filter(w => anyIn(w).length) : []));   // and the first or last name alone
   }
   if (!names.length) return found;

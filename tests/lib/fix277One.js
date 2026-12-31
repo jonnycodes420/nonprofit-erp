@@ -55,6 +55,17 @@ async function one({ ok, api, q, captured, tok, org, giver }) {
   const toBlue = await named("md_s10_blue", blue, "Dear The {Blue} Fund,\n\nThank you for Gala [Event]."), typed = await named("md_s10_typed", blue, "Dear The {Blue} Fund,\n\nThank you, {first name}.");
   ok("§10 a draft that names The {Blue} Fund and Gala [Event] goes", toBlue.r.status === 200 && toBlue.mail.length === 1, [toBlue.r.status, toBlue.r.body]);
   ok("§10 …and one with {first name} beside the name names only that", typed.r.status === 409 && !typed.mail.length && typed.r.body.error === HAS("{first name}"), [typed.r.status, typed.r.body]);
+  // Funds are in fin_funds. And a campaign named after its subject, field and all, doesn't make the field a name.
+  for (const [i, f] of ["Roof {Phase 2}", "Travel [Event]"].entries()) {
+    await q(`INSERT INTO fin_funds (id,org_id,name) VALUES ($1,$2,$3)`, [`f_s10_${i}`, org, f]);
+    const to = await named(`md_s10_fund${i}`, ann, `Dear Ann,\n\nThank you for your gift to ${f}.`);
+    ok(`§10 a draft that names the fund ${f} goes`, to.r.status === 200 && to.mail.length === 1, [to.r.status, to.r.body]);
+  }
+  for (const [i, c] of ["{first name}, we miss you", "Dear [Donor Name]", "{{first_name}}, thank you", "{{last_gift_date}} is a good day", "A note for {child name}", "Your {Gift Amount}"].entries()) {
+    await q(`INSERT INTO campaigns (id,org_id,name,type,subject,body,status,segment) VALUES ($1,$2,$3,'appeal','','','draft','{}')`, [`cmp_s10_f${i}`, org, c]);
+    const to = await named(`md_s10_camp${i}`, ann, `${c}\n\nCome by.`);
+    ok(`§10 a draft that says ${c} is refused, with a campaign of that name on file`, to.r.status === 409 && !to.mail.length, [to.r.status, to.r.body]);
+  }
   await put("d_s10_raw", "{first name}");   // a file whose own fields were never filled
   const rawName = await named("md_s10_raw", "d_s10_raw", "Dear {first name},\n\nThank you.");
   ok("§10 …but a person whose whole name is {first name} isn't written to", rawName.r.status === 409 && !rawName.mail.length, [rawName.r.status, rawName.r.body]);
