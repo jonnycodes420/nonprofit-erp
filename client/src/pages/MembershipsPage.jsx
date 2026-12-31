@@ -16,6 +16,7 @@
 // The colours, type and logo are the ORG's (resolveTheme in Donate.jsx hands
 // them down as `th`); nothing here is Steward's.
 
+import { framed, leaveForPayment } from "../lib/leaveForPayment";   // MEMBERS-3, FIX-322
 import { useState, useEffect, lazy, Suspense } from "react";
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
@@ -41,12 +42,6 @@ function fmtPrice(n) {
 }
 const RENEW_WORD = { annual: "each year", monthly: "each month" };
 
-// MEMBERS-3 item 3: inside ANY frame (embed.js's, or the plain iframe code from
-// Share), Stripe's page must open at the TOP: Stripe refuses to draw inside a
-// frame, and a supporter was left looking at a grey skeleton. A frame may move
-// the top window on the supporter's own click (`allow-top-navigation-by-user-
-// activation`); if a browser refuses anyway, the card shows a link to tap.
-const framed = () => { try { return window.top !== window.self; } catch { return true; } };
 // Where "Back to …" on the welcome points: the host page as the browser told the
 // frame (document.referrer, usually the origin). Never read from the host page.
 const hostPage = () => { try { return framed() && document.referrer ? document.referrer : ""; } catch { return ""; } };
@@ -68,11 +63,7 @@ export async function joinMembership({ orgSlug, level, firstName, lastName, emai
       frequency: autoRenew && level.autoRenewFrequency ? level.autoRenewFrequency : "once", backTo: hostPage() || undefined }) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || "Something went wrong.");
-  if (!framed()) { window.location.href = j.url; return null; }
-  try { window.top.location.href = j.url; } catch { /* the browser refused: the caller shows the link */ }
-  // Navigating the top unloads this frame. If we are still here, the browser held it.
-  await new Promise(res => setTimeout(res, 1500));
-  return j.url;
+  return leaveForPayment(j.url);
 }
 export { fmtPrice, deductibleSentence, RENEW_WORD };
 

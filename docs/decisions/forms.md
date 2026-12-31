@@ -128,6 +128,8 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
 - **Layout, impact lines, the trust panel and other ways to give live in `shared/givingPageDesign.js`**
   (`giving_pages.design`, drafted in `draft_settings.design`). A trust line shows only when the org's record holds
   its fact (no EIN, no "tax-deductible"; no Stripe account, no Stripe line), and the org can hide any line. No badges.
+- **A public page that can be framed leaves for Stripe through `client/src/lib/leaveForPayment.js`** (or `target="_top"` on a server-drawn
+  form), never `window.location`: Stripe draws in no frame. Held by the browser, the button becomes a link to the same checkout. (FIX-322)
 - **A giving page's layout is by container queries, not media queries**, so the editor's frames draw what a phone and
   a desktop draw.
 - **Answer the draft route with `draft`, not `widgets`.** It is one contract for one editor. (BUILD-95 §5B)

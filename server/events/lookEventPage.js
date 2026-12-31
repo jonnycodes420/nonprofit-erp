@@ -181,7 +181,7 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
   sec.tickets = door.closed
     ? (door.archived || ticketsLevels.length ? `<div class="ev-sec" data-layer="tickets" data-testid="event-closed"><p class="lk-small">${door.words}</p></div>` : "")
     : ticketsLevels.length ? `<div class="ev-sec" data-layer="tickets" data-testid="event-tickets">
-      <form id="ev-tickets" method="post" action="${slugPath}/${action}">
+      <form id="ev-tickets" method="post" ${action === "checkout" && !editable ? 'target="_top"' : ""} action="${slugPath}/${action}">
         <input class="lk-hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         ${rowsHtml.join("")}
         ${buyable ? `<div class="ev-who"><input name="name" required autocomplete="name" placeholder="Your name" aria-label="Your name"><input name="email" type="email" required autocomplete="email" placeholder="Email" aria-label="Email"></div>

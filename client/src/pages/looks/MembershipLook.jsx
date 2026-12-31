@@ -21,6 +21,7 @@
 // chosen level and its term in words, never a date: on a public page there is
 // no member, so there is no renewal date to show.
 import { useState } from "react";
+import { useHeldLink } from "../../lib/leaveForPayment";   // FIX-322
 import { useFault, isEmail } from "../../lib/formFault";   // FIX-298
 import { LookShell, LookHero, LookFooter, Photo } from "./lookParts";
 import { joinMembership, deductibleSentence, RENEW_WORD, fmtPrice as usd } from "../MembershipsPage";
@@ -59,6 +60,7 @@ function JoinPanel({ level, orgSlug, preview, join }) {
   const [busy, setBusy] = useState(false);
   const fault = useFault();
   const [manual, setManual] = useState("");
+  const held = useHeldLink(manual, level && level.id, autoRenew, firstName, lastName, email);   // FIX-322: never the old level's payment page
   if (!level) return null;
   async function pay(e) {
     e.preventDefault();
@@ -67,7 +69,7 @@ function JoinPanel({ level, orgSlug, preview, join }) {
     if (box) {
       fault.say("Your first and last name and your email, for the receipt.", box); return;
     }
-    setBusy(true); fault.say("");
+    setBusy(true); setManual(""); fault.say("");
     try {
       const held = await joinMembership({ orgSlug, level, firstName, lastName, email, autoRenew });
       if (held) { setManual(held); setBusy(false); }
@@ -93,8 +95,8 @@ function JoinPanel({ level, orgSlug, preview, join }) {
           <label className="lk-check"><input type="checkbox" checked={autoRenew} onChange={e => setAutoRenew(e.target.checked)} />
             <span>Renew automatically {RENEW_WORD[level.autoRenewFrequency]} at {usd(level.price)}. You can cancel any time.</span></label>)}
         {fault.words && <div {...fault.alert} style={{ fontSize: ".9rem", color: "var(--lk-text)" }}>{fault.words}</div>}
-        {manual
-          ? <a className="lk-btn lk-block" href={manual} target="_top" rel="noopener" data-testid="membership-continue">Continue to secure payment</a>
+        {held
+          ? <a className="lk-btn lk-block" href={held} target="_top" rel="noopener" data-testid="membership-continue">Continue to secure payment</a>
           : <button type="submit" className="lk-btn lk-block" disabled={busy} data-testid="membership-look-pay">{busy ? "One moment…" : `Join for ${usd(level.price)}`}</button>}
         <div className="lk-fine">Secure payment by card. Your receipt comes by email.</div>
       </div>
