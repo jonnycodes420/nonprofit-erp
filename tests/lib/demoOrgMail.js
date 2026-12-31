@@ -131,6 +131,9 @@ async function demoOrgMail({ ok, api, q, BASE, uniq, settle, state, sentTo, dmTo
     for (const email of [lee, ghost]) for (let i = 0; i < 6; i++) await go(rslug, limits(email))("", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
     const busy = await both(email => go(rslug, limits(email)));
     ok("§9c the donor page says to wait after too many tries, whoever asks", failed(busy, 429, "Too many tries from here. Wait 15 minutes, then ask again."), busy);
+    const give = require("./portalAsk").form(BASE, require("./portalAsk").GIVE), gave = [];
+    for (const email of [lee, ghost]) gave.push(await give(email, go(rslug, limits(email))));
+    ok("§9c …and so does the giving page's own sign-in", gave.every(g => g.says === "Too many tries from here. Wait 15 minutes, then ask again." && g.form && g.button === "Send link" && !g.off), gave);
     const broken = await both(() => go(rslug + "%00"));   // a page address the database refuses: a real 500, before any address is looked up
     ok("§9c …says a server error did not go through, whoever asks", failed(broken, 500, "That did not go through. Please try again in a minute."), broken);
     const lost = await both(() => async () => { throw new TypeError("Failed to fetch"); });
