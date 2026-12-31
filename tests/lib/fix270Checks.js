@@ -148,10 +148,10 @@ async function emailChecks(w, mail) {
     same("a journey and a sequence starting as the gift goes: nobody is emailed", await mornings(o), "");
   };
   await Promise.all([onFile(), atOnce(), leftAlone(), cutOff(), race(),
-    one("new", "somebody new", { known: false }, { asks: BOX.replace("1 gift,", "1 gift, 1 person,"), says: "Undone. 1 gift removed; 1 person this file created is in the trash, restorable for 30 days, 1 journey and 1 email sequence it started stopped. Nothing was sent. Nothing else was touched." }),
+    one("new", "somebody new", { known: false }, { asks: BOX.replace("1 gift,", "1 gift, 1 person,"), says: "Undone. 1 gift removed; 1 person this deposit added is in the trash, restorable for 30 days, 1 journey and 1 email sequence it started stopped. Nothing was sent. Nothing else was touched." }),
     one("two", "two people", { known: false }, { lines: [["Ada Lane", 50], ["Bea Moss", 25]], begins: { gifts: 2, journeys: "New donor welcome active, New donor welcome active", sequences: 2, steps: 4, open: 2 },
       asks: "Undo removes 2 gifts, 2 people, 2 timeline lines, and stops 2 journeys and 2 email sequences their gifts started. It sends nothing and starts nothing.",
-      says: "Undone. 2 gifts removed; 2 people this file created are in the trash, restorable for 30 days, 2 journeys and 2 email sequences it started stopped. Nothing was sent. Nothing else was touched." }),
+      says: "Undone. 2 gifts removed; 2 people this deposit added are in the trash, restorable for 30 days, 2 journeys and 2 email sequences it started stopped. Nothing was sent. Nothing else was touched." }),
     one("call", "a step already done", { call: true }, { called: true, begins: { ...STARTED, steps: 3 } }),
     one("old", "an older journey it replaced", { older: true }, { leaves: { ...NONE, journeys: "Older journey active", steps: 1, open: 1 }, asks: BOX.replace(" and starts nothing.", ". An older journey goes on for 1 person."), says: UNDONE.replace("Nothing else was touched.", "An older journey goes on for 1 person.") }),
     one("over", "a gift over an amount", { trigger: "gift_over", before: 5 }, { begins: second, leaves: { ...NONE, gifts: 1 }, asks: asksOne, says: stoppedOne }),

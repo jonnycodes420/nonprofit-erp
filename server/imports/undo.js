@@ -498,7 +498,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // what was there leads (a file of people only says its people, never "0 gifts removed")
   const money = [removed.gifts && n(removed.gifts, "gift", "gifts"), removed.pledges && n(removed.pledges, "pledge", "pledges")].filter(Boolean).join(" and ");
   // INTEGRITY-3: the people it created go to the trash, and the sentence says so
-  const ppl = removed.people ? `${n(removed.people, "person", "people")} this file created`
+  const ppl = removed.people ? `${n(removed.people, "person", "people")} ${imp.shape === "deposit" ? "this deposit added" : "this file created"}`
     + (removed.alreadyDeleted ? ` (${removed.alreadyDeleted.toLocaleString("en-US")} of them already deleted)` : "") : "";
   const pplTo = !removed.people ? "" : removed.discarded >= removed.people ? " removed (the import was staged, so they were never shown)"
     : ` ${removed.people === 1 ? "is" : "are"} in the trash, restorable for 30 days`;
