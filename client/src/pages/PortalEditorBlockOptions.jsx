@@ -4,7 +4,7 @@
 // editor surface as PortalEditor.jsx, so tests/brand-allowlist.test.js scopes
 // it out for the same reason.
 import { useState } from "react";
-import { fundsToOffer } from "../lib/fundChoice";   // FIX-170: funds put away are not offered
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { WIDGETS } from "../../../shared/pageWidgets";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../components/Uploader";

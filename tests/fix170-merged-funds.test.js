@@ -457,7 +457,7 @@ const SECTIONS = {
 
   // ── §7 ─────────────────────────────────────────────────────────────────
   async "§7"() {
-    const L = await import("../client/src/lib/fundChoice.js"), funds = [{ id: "a", name: "A" }, { id: "b", name: "B", retired_at: "2026-01-01" }, { id: "c", name: "C", retired_at: "2026-01-01" }];
+    const L = await import("../client/src/lib/fundsToOffer.js"), funds = [{ id: "a", name: "A" }, { id: "b", name: "B", retired_at: "2026-01-01" }, { id: "c", name: "C", retired_at: "2026-01-01" }];
     const ids = (...chosen) => (L.fundsToOffer ? L.fundsToOffer(funds, ...chosen).map(f => f.id).join() : "not built");
     ok("§7 a fund list leaves out the funds that were put away, except the one already chosen on that record", ids() === "a" && ids("b") === "a,b" && ids(["c", null]) === "a,c", [ids(), ids("b"), ids(["c", null])]);
   },

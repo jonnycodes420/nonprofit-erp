@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { fundsToOffer } from "../../lib/fundChoice";   // FIX-170: funds put away are not offered
+import { fundsToOffer } from "../../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { apiFetch } from "../../api";
 import { T, SectionLabel } from "../shared";
 import { errorMessage } from "../../lib/domainError";

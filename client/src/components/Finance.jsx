@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, Fragment } from "react";
-import { fundsToOffer } from "../lib/fundChoice";   // FIX-170: funds put away are not offered
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { useChanged } from "../lib/changes";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FEEL-1, FRESH-3: every Finance panel re-reads after a money write
 import { filteredEmptySentence } from "../../../shared/filteredEmpty.js";   // FLOWS-13 item 4

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { fundsToOffer } from "../lib/fundChoice";   // FIX-170: funds put away are not offered
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { createPortal } from "react-dom";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { currentRole } from "../lib/viewOnly";

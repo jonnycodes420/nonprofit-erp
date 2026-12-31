@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { fundsToOffer } from "../lib/fundChoice";   // FIX-170: funds put away are not offered
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { apiFetch } from "../api";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-66 item 6: the tabs hear a person deleted, a gift or an ask anywhere

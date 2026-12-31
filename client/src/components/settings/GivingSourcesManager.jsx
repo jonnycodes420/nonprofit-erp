@@ -1,7 +1,7 @@
 import { countLabel } from "../../../../shared/countWords.js";
 import { FlowWord } from "../connections/flowParts";   // HONEST-2 item 1
 import { useState, useEffect } from "react";
-import { fundsToOffer } from "../../lib/fundChoice";   // FIX-170: funds put away are not offered
+import { fundsToOffer } from "../../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { apiFetch } from "../../api";
 import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
 import { errorMessage } from "../../lib/domainError";

@@ -14,7 +14,7 @@
 import { GIFT_METHODS, NOT_SET } from "../../../shared/giftMethods.js";   // GIFTS-3: one list of methods
 import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { useEffect, useRef, useState } from "react";
-import { fundsToOffer } from "../lib/fundChoice";   // FIX-170: funds put away are not offered
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { apiFetch } from "../api";
 import { T, activeMark, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";

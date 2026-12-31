@@ -1,6 +1,6 @@
 import { T, SectionLabel, activeMark, Modal } from "../shared";
 import { useState, useEffect } from "react";
-import { fundsToOffer } from "../../lib/fundChoice";   // FIX-170: funds put away are not offered
+import { fundsToOffer } from "../../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { offerUndo } from "../EditHistory";

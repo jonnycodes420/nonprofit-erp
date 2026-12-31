@@ -11,7 +11,8 @@ import { apiFetch } from "../../api";
 import { T, fmtFull } from "../shared";
 import { FundBadge } from "../FundName";
 import { fundDisplayName, FUND_RESTRICTED_BADGE } from "../../../../shared/giftWords.js";   // FLOWS-15 item 4
-import { emptyFund, emptyFundLabel, fundsToOffer } from "../../lib/fundChoice";
+import { emptyFund, emptyFundLabel } from "../../lib/fundChoice";
+import { fundsToOffer } from "../../lib/fundsToOffer";
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 const base = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", color: T.ink, fontSize: 13, outline: "none", fontFamily: "inherit", boxSizing: "border-box" };

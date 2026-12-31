@@ -62,7 +62,7 @@ import { PageFields, PageFacts, PAGE_DARK_CSS, lookIsDark, darkSentence, asSente
 import PreviewAs from "../components/PreviewAs";   // FIX-69 item 1: the one Preview as
 import { blockedSentence } from "../../../shared/pagePrePublish.js";
 import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
-import { fundsToOffer } from "../lib/fundChoice";   // FIX-170
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170
 import { useLiveRead } from "../lib/liveRead";
 import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";
 import BlockLookCanvas from "../components/page-layers/BlockLookCanvas";   // DONOR-2: a block page in its look   // DONOR-2 item 4: Programs' parts, through the wiring file

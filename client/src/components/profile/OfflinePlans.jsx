@@ -9,7 +9,7 @@
 // own (its card above reads "Card on file · Stripe"); this one reads
 // "Recorded by staff · offline". The server computes every date and state.
 import { useEffect, useState } from "react";
-import { fundsToOffer } from "../../lib/fundChoice";   // FIX-170: funds put away are not offered
+import { fundsToOffer } from "../../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import FieldMsg from "../inputs/FieldMsg";
 import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 import { apiFetch } from "../../api";
