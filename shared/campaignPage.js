@@ -227,7 +227,7 @@ export const ANONYMOUS = "Anonymous";
 export function publicGiftLine({ donorName, amountCents, showName, date, anonymous = false }, { showAmounts = false } = {}) {
   const first = String(donorName || "").trim().split(/\s+/)[0] || "";
   return {
-    who: showName && !anonymous && first ? first : ANONYMOUS,
+    who: showName && !anonymous && first && !first.includes("@") ? first : ANONYMOUS,
     date: String(date == null ? "" : date).slice(0, 10),
     ...(showAmounts ? { amount: money(amountCents), amountCents: Math.round(Number(amountCents) || 0) } : {}),
   };

@@ -18,7 +18,7 @@ const auditMw = require("../../middleware/auditTrail");
 const routers = { r1: express.Router() };
 const MARK = "[person]";
 // the columns the trail writes as "[person]" on a person's row (middleware/auditTrail.js PERSON_FIELD_RE, and the name)
-const SCRUBBED = /^(name|email|email2|phone|mobile|address|address2|zip)$/;
+const SCRUBBED = /^(name|email|email2|phone|mobile|address|address2|zip|spouse_name)$/;
 // The fields the profile offers History on, and the columns each one is.
 const FIELDS = {
   name: { label: "Name", cols: ["name"] },
@@ -29,6 +29,7 @@ const FIELDS = {
   address: { label: "Address", cols: ["address", "address2", "city", "state", "zip", "country"] },
   employer: { label: "Employer", cols: ["employer"] },
   about_them: { label: "About them", cols: ["about_them"] },
+  spouse_name: { label: "Spouse or partner", cols: ["spouse_name"] },   // FIX-316
 };
 const PC = require("./personChanges");   // FIX-71
 const partOf = (o, cols) => cols.filter(c => !blank(o[c])).map(c => String(o[c])).join(", ");   // the parts of the address that changed
@@ -55,7 +56,7 @@ function mount(ctx) {
     const orgId = req.user.orgId, id = req.params.id;
     const field = String(req.query.field || "");
     const F = FIELDS[field];
-    if (!F) return res.status(400).json({ error: "bad_field", sentence: "History is kept for name, email, phone, mobile, address, employer and About them." });
+    if (!F) return res.status(400).json({ error: "bad_field", sentence: "History is kept for name, email, phone, mobile, address, employer, About them, and spouse or partner." });
     const [d] = await query(`SELECT id, created_at, created_import_id, ${[...new Set(Object.values(FIELDS).flatMap(f => f.cols))].join(", ")}
                                FROM donors WHERE id = ? AND org_id = ? AND erased_at IS NULL`, [id, orgId]);
     if (!d) return res.status(404).json({ error: "Donor not found" });

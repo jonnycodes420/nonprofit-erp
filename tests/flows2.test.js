@@ -229,6 +229,28 @@ async function seed() {
     const rows = Number(await page.locator('[data-testid="home-thread-all"]').getAttribute("data-rows").catch(() => 0));
     const shown = await page.locator('[data-testid="home-thread-all"] .attn-donor-name').count();
     ok("§1 \"See all 13 in the Thread\" opens the Thread's full list of 13", label === "See all 13 in the Thread" && rows === 13 && shown === 13, { label, rows, shown });
+    // MAIN-FIX-WHOLE-THREAD: opened, the list stays whole. Any change to a task or a note reads the Thread again, and that read
+    // was the morning's twelve; so was one already on its way when the list was opened, if its answer came last.
+    const listed = () => page.locator('[data-testid="home-thread-all"]').getAttribute("data-rows").then(Number).catch(() => 0);
+    const isThread = u => new URL(u).pathname === "/threads" && !new URL(u).searchParams.has("donorId");
+    const changed = () => page.evaluate(() => window.dispatchEvent(new CustomEvent("steward:told", { detail: { task: "flows2" } })));
+    const again = page.waitForResponse(r => isThread(r.url()), { timeout: 15000 });
+    await changed(); await again; await page.waitForTimeout(500);
+    const kept = await listed();
+    ok("§1 …and it is still all 13 after a task changes and the Thread is read again", kept === 13, { kept });
+    await page.goto(APP + "/dashboard", { waitUntil: "networkidle" });
+    await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 });
+    let letGo, held = 0; const until = new Promise(r => { letGo = r; });
+    await page.route(u => isThread(u.href), async r => { if (!/cap=/.test(r.request().url())) { held++; await until; } await r.continue().catch(() => {}); });
+    await changed();
+    for (let i = 0; i < 50 && !held; i++) await page.waitForTimeout(100);
+    await btn.click();
+    await page.waitForFunction(() => Number((document.querySelector('[data-testid="home-thread-all"]') || { getAttribute: () => 0 }).getAttribute("data-rows")) >= 13, null, { timeout: 15000 }).catch(() => {});
+    const opened = await listed(), late = page.waitForResponse(r => isThread(r.url()) && !/cap=/.test(r.url()), { timeout: 15000 });
+    letGo(); await late; await page.waitForTimeout(500);
+    const after = await listed();
+    ok("§1 …and after an older read of twelve comes in late", held > 0 && opened === 13 && after === 13, { held, opened, after });
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     await page.locator('[data-testid="home-thread-all"] .attn-donor-name').first().click();
     await page.waitForURL(/\/donors\//, { timeout: 15000 }).catch(() => {});
     ok("§1 a name in that list opens the person", /\/donors\/d_fl2_t/.test(page.url()), page.url());

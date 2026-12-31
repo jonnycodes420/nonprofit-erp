@@ -222,7 +222,7 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
   const notDup = async p => {
     try {
       for (const x of p.pairs) await apiFetch("/data-health/pairs/dismiss", { method: "POST", body: JSON.stringify({ a: x.a, b: x.b }) });
-      load(); onDone(p.people.length > 2 ? `The ${p.people.length} records named ${p.left.name} are marked as different people. They won't be suggested again.` : `${p.left.shown} and ${p.right.shown} are marked as two different people. They won't be suggested again.`);
+      load(); onDone(p.people.length > 2 ? `The ${p.people.length} records named ${p.left.name} are marked as different people. They won't be suggested again.` : `${p.left.shown || p.left.name} and ${p.right.shown || p.right.name} are marked as two different people. They won't be suggested again.`);
     }
     catch (e) { setErr(e.sentence || e.message); }
   };
@@ -252,7 +252,7 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
             <div style={{ fontSize: 14, color: T.ink }}>
               {p.people.length > 2 && <span data-testid="dh-group-size" style={{ fontWeight: 700 }}>{p.people.length} records: </span>}
               {p.people.map((x, i) => <span key={x.id}>{i > 0 && <span style={{ color: T.ink3 }}>{i === p.people.length - 1 ? " and " : ", "}</span>}
-                <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(x.id)}>{x.shown}</button></span>)}
+                <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(x.id)}>{x.shown || x.name}</button></span>)}
               {" "}<span style={chip(p.confidence)}>{CONF_WORD[p.confidence]}</span>
             </div>
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>
@@ -278,7 +278,7 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
           {bulk.pairs.map(p => (
             <div key={p.key} style={{ ...rowStyle, padding: "8px 0" }}>
               <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: T.ink }}>
-                Keep <b>{p.kept.shown}</b>, fold in <b>{p.merged.shown}</b>
+                Keep <b>{p.kept.shown || p.kept.name}</b>, fold in <b>{p.merged.shown || p.merged.name}</b>
                 <div style={{ fontSize: 12, color: T.ink3 }}>{p.reasons.join("; ")}. Lifetime giving after: {fmtMoney(p.lifetimeAfterCents)}.</div>
               </div>
             </div>
@@ -688,7 +688,7 @@ function FamiliesPanel({ onDone, onOpenDonor, isReadOnly }) {
     try {
       const h = await apiFetch("/households", { method: "POST", body: JSON.stringify({ memberIds: [f.a, f.b], primaryDonorId: f.a }) });
       setMade(h && (h.id || (h.household && h.household.id)) || null); load();
-      onDone(`${f.left.shown} and ${f.right.shown} are one household now.`);
+      onDone(`${f.left.shown || f.left.name} and ${f.right.shown || f.right.name} are one household now.`);
     } catch (e) { setErr(e.sentence || e.error || e.message); }
   };
   const undoLink = async () => {
@@ -696,7 +696,7 @@ function FamiliesPanel({ onDone, onOpenDonor, isReadOnly }) {
     catch (e) { setErr(e.sentence || e.error || e.message); }
   };
   const notFamily = async f => {
-    try { await apiFetch("/data-health/families/dismiss", { method: "POST", body: JSON.stringify({ a: f.a, b: f.b }) }); load(); onDone(`${f.left.shown} and ${f.right.shown} won't be suggested as a family again.`); }
+    try { await apiFetch("/data-health/families/dismiss", { method: "POST", body: JSON.stringify({ a: f.a, b: f.b }) }); load(); onDone(`${f.left.shown || f.left.name} and ${f.right.shown || f.right.name} won't be suggested as a family again.`); }
     catch (e) { setErr(e.sentence || e.message); }
   };
   if (!data) return <Card>{err ? `Couldn't load the families. ${err}` : "Reading families…"}</Card>;
@@ -710,9 +710,9 @@ function FamiliesPanel({ onDone, onOpenDonor, isReadOnly }) {
       {data.rows.map(f => (
         <div key={f.key} style={rowStyle} data-testid="dh-family">
           <div style={{ flex: "1 1 260px", minWidth: 0, fontSize: 14, color: T.ink }}>
-            <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(f.a)}>{f.left.shown}</button>
+            <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(f.a)}>{f.left.shown || f.left.name}</button>
             <span style={{ color: T.ink3 }}> and </span>
-            <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(f.b)}>{f.right.shown}</button>
+            <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(f.b)}>{f.right.shown || f.right.name}</button>
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>{cap(f.reasons.join("; "))}.</div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -766,7 +766,7 @@ function EventPairsPanel({ eventId, onDone, onOpenDonor, isReadOnly }) {
       {rows.map(p => (
         <div key={p.key} style={rowStyle} data-testid="dh-event-pair">
           <div style={{ flex: "1 1 260px", minWidth: 0, fontSize: 14, color: T.ink }}>
-            Is <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.a)}>{p.left.shown}</button> the same as <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.b)}>{p.right.shown}</button>?
+            Is <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.a)}>{p.left.shown || p.left.name}</button> the same as <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.b)}>{p.right.shown || p.right.name}</button>?
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>{cap(p.sentence)}.</div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -990,11 +990,11 @@ function IntegrityPanel({ kind, onOpenDonor }) {
       <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>Open a person to change their email, or merge the two from Possible duplicates.</div>
       {rows.map(r => kind === "sharedEmails" ? (
         <div key={r.email} style={{ ...rowStyle, padding: "8px 0", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12.5, color: T.ink3 }}>{r.email}</span>{r.people.map(p => who(p.id, p.shown))}
+          <span style={{ fontSize: 12.5, color: T.ink3 }}>{r.email}</span>{r.people.map(p => who(p.id, p.shown || p.name))}
         </div>
       ) : (
         <div key={`${r.a}:${r.b}`} style={{ ...rowStyle, padding: "8px 0", gap: 8, flexWrap: "wrap" }}>
-          {who(r.a, r.a_shown)}<span style={{ fontSize: 12.5, color: T.ink3 }}>and</span>{who(r.b, r.b_shown)}
+          {who(r.a, r.a_shown || r.a_name)}<span style={{ fontSize: 12.5, color: T.ink3 }}>and</span>{who(r.b, r.b_shown || r.b_name)}
           <span style={{ fontSize: 12.5, color: T.ink3 }}>({r.how}): {plural(r.gifts, "gift")} each, the same dates and amounts</span>
         </div>
       ))}

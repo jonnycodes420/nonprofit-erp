@@ -14,6 +14,9 @@
 //    it expired.
 // §4 A volunteer draft older than 14 days is marked for Older drafts, with the rule in one sentence.
 //
+// §5 to §8 (FIX-308, tests/lib/fix308Once.js) One press, one email: every place a person sends one email from, two presses at
+//    once; what must still go; what is said when nobody can tell; and the link in the email that went still works.
+//
 // PROVEN ABLE TO FAIL (each planted, each red, then put back):
 //   · the scan run on origin/main's source → §1 red on four doors (thanks.js send-reviewed, give.js
 //     reconnect, volunteerScheduling drafts/send, Auctions' Send all).
@@ -34,14 +37,18 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const shortDate = iso => { const [, m, d] = iso.split("-").map(Number); return `${MONTHS[m - 1]} ${d}`; };
 
 function startSink(port = SINK_PORT) {
-  const state = { captured: [] };
+  const state = { captured: [], slow: 0, how: new Map() };   // FIX-308: `how` by address: "no" refuses it, "drop" takes it and hangs up
   const srv = http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
-    req.on("end", () => {
+    req.on("end", async () => {
       let parsed = {}; try { parsed = JSON.parse(b); } catch (_) { /* not json */ }
       state.captured.push(parsed);
+      const nth = state.captured.length, how = state.how.get(String([].concat(parsed.to || [])[0] || "").toLowerCase());
+      if (state.slow) await settle(state.slow);
+      if (how === "drop") return req.socket.destroy();
+      if (how === "no") { res.writeHead(500, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ statusCode: 500, name: "internal_server_error", message: "Something went wrong" })); }
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ id: "sunk_" + state.captured.length }));
+      res.end(JSON.stringify({ id: "sunk_" + nth }));
     });
   });
   return new Promise(resolve => {
@@ -115,7 +122,9 @@ function startSink(port = SINK_PORT) {
   for (const d of drafts) { await sendMilestoneDraft(req, d); }
 });`);
     const mapRoute = plant("mapRoute.js", `async function sendEach(req, ids) { await Promise.all(ids.map(id => sendDraft(req, id))); }`);
-    const listTo = plant("listTo.js", `async function many(req, emails) { return recordStaffConfirm({ orgId: 1, to: emails.join(","), by: req.user }); }`);
+    const listTo = plant("listTo.js", `async function many(req, emails) { return recordStaffConfirm({ orgId: 1, to: emails.join(","), about: "x", by: req.user }); }`);
+    const noName = plant("noName.js", `async function one(req, d) { return recordStaffConfirm({ orgId: 1, to: d.email, by: req.user }); }
+async function two(req, d) { return recordPress({ orgId: 1, to: d.email, by: req.user, about: null }); }`);
     const wrapped = plant("wrapped.js", `async function viaHelper(req, d) { return sendHeld(req, d.id, null); }
 async function many(req, ds) { for (const d of ds) await viaHelper(req, d); }`);
     const planned = plant("planned.js", `async function commit(req, items) { await under("sp_1", async () => { for (const i of items) await sendMilestoneDraft(req, i); }); }`);
@@ -123,6 +132,7 @@ async function many(req, ds) { for (const d of ds) await viaHelper(req, d); }`);
     ok("§1 planted: a route looping sendMilestoneDraft is red", server(loopRoute).length === 1, server(loopRoute));
     ok("§1 planted: Promise.all over a .map of sendDraft is red", server(mapRoute).length === 1, server(mapRoute));
     ok("§1 planted: one confirm for a list of addresses is red", server(listTo).length === 1, server(listTo));
+    ok("§1 planted: a yes that doesn't say which email it is for is red, one that says nothing too (FIX-308)", server(noName).length === 2 && server(noName).every(x => /with no `about`/.test(x)), server(noName));
     ok("§1 planted: a loop over a helper that sends a held email is red (found by name)", server(wrapped).length === 1, server(wrapped));
     ok("§1 the same loop inside a plan's commit (under) is green", server(planned).length === 0, server(planned));
     const clientLoop = plant("BulkPress.jsx", `export function X({ rows }) {
@@ -242,6 +252,9 @@ async function many(req, ds) { for (const d of ds) await viaHelper(req, d); }`);
     ok("§4 one from 2 days ago is not", by(`vol:thanks:s2new_${RUN}`).older === false, by(`vol:thanks:s2new_${RUN}`));
     ok("§4 the rule is said in one sentence", /older than 14 days moves to Older drafts\.$/.test(l.ageRule || ""), l.ageRule);
   }
+
+  // FIX-308 · §5 to §8: one press, one email.
+  await require("./lib/fix308Once")({ ok, api, q, tok: tokA, tokB, ORG, RUN, state, tomorrow, yesterday });
 
   sink.srv.close();
   await closeDb();

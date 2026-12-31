@@ -23,7 +23,7 @@
 //
 // Verify-first: committed RED against the pre-BUILD-58 server.
 
-const { ok, summary, api: helperApi, q, closeDb, BASE, SINK_PORT, login, waitFor } = require("./helpers");
+const { ok, summary, aMinuteLater, api: helperApi, q, closeDb, BASE, SINK_PORT, login, waitFor } = require("./helpers");
 // SEND-GATE-1: the people this suite mails are people the org turned
 // automatic email on for (every person starts off). It tests the other rules.
 const api = async (...a) => {
@@ -158,7 +158,7 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
   // ── §3 the log never lies: provider failure ≠ dunning_sent ──────────────
   console.log("\n§3 a failed delivery is never logged as sent");
   {
-    state.mode = "fail";
+    state.mode = "fail"; await aMinuteLater(orgId);
     const before = await q("SELECT COUNT(*)::int AS n FROM payment_recovery_events WHERE org_id=$1 AND type='dunning_sent'", [orgId]);
     const r = await api("POST", `/recurring/${donorId}/resend`, tok, {});
     await settle();
@@ -177,7 +177,7 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     // to_jsonb so a pre-fix schema (no column yet) FAILS instead of crashing
     const flags = await q("SELECT to_jsonb(d) AS j FROM donors d WHERE id=$1", [donorId]);
     ok("do_not_contact stored on the donor row", flags[0]?.j?.do_not_contact === true, { do_not_contact: flags[0]?.j?.do_not_contact });
-    state.captured.length = 0;
+    state.captured.length = 0; await aMinuteLater(orgId);
     await api("POST", `/recurring/${donorId}/resend`, tok, {});
     await settle();
     ok("do-not-contact donor STILL gets the card-failure email (service mail)", to(donorEmail).length === 1, { delivered: to(donorEmail).length });
@@ -185,7 +185,7 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     // deceased: nothing goes out, and the route says why
     const upd2 = await api("PUT", `/donors/${donorId}`, tok, { name: "Wren Suppressed", email: donorEmail, deceased: true });
     ok("PUT /donors/:id accepts deceased", upd2.status === 200, upd2.body);
-    state.captured.length = 0;
+    state.captured.length = 0; await aMinuteLater(orgId);
     const r2 = await api("POST", `/recurring/${donorId}/resend`, tok, {});
     ok("resend to a deceased donor is refused", r2.status === 400, r2.body);
     await settle();

@@ -147,16 +147,17 @@ async function import13({ ok, api, q, freshOrg, importJob, surfaces: surfaces0, 
 
   // ── Pass 5 · the ugly file ─────────────────────────────────────────────────
   const u5 = await preview("pass5-ugly.csv");
-  const eq = (u5.questions || []).find(x => x.id === "emailOnly");
+  const eq = (u5.questions || []).find(x => x.id === "emailGifts"), u5a = await preview("pass5-ugly.csv", { emailGifts: "aside" });   // FIX-212: these three rows are gifts, so they are asked as gifts, and Import waits
   const fq = f => (u5.questions || []).find(x => x.id === `personFlag:${f}`);   // HONOR-1: one question per flag, ticked by default
-  ok("§I13.5 '3 people have only an email. Use the email as their name, or set them aside?', set aside by default",
-    eq && eq.text === "3 people have only an email. Use the email as their name, or set them aside?" && eq.default === "aside" && (u5.aside || []).filter(a => a.emailOnly).length === 3, JSON.stringify(eq));
+  ok("§I13.5 the 3 gifts with only an email are asked about with nothing chosen, Import waits, and left out each is set aside",
+    eq && eq.text === "3 gifts, $80.00, have an email and no name, and nobody in Steward has those emails. Add these 3 people under their emails, or leave the gifts out?" && !eq.default && u5.ready === false
+    && u5a.ready !== false && KEY.pass5.emailOnly.every(e => (u5a.aside || []).filter(a => a.reason === `an email and no name (${e}), left out as you chose`).length === 1), JSON.stringify([eq, u5.ready, u5a.aside]));
   // HONOR-1 (replacing IMPORT-13's "never ticked"): a note's flag is asked once per flag, listed with its row, ticked by default
   ok("§I13.5 the deceased and do-not-contact notes are asked, each listed with its row, ticked by default ('Mark them deceased in Steward?')",
     fq("deceased") && fq("deceased").default === "yes" && fq("deceased").text === "1 person is marked deceased in this file. Mark them deceased in Steward?"
     && fq("deceased").rows.some(r => r.name === "Ottoline Brack" && r.fromNote) && fq("doNotContact") && fq("doNotContact").rows.some(r => r.name === "Percival Moon" && r.fromNote),
     JSON.stringify([fq("deceased"), fq("doNotContact")]));
-  const p5 = await commit("pass5-ugly.csv"); runs.push(p5.importId);
+  const p5 = await commit("pass5-ugly.csv", { emailGifts: "aside" }); runs.push(p5.importId);
   const l5 = await landed(p5.importId);
   const ott = await person("Ottoline Brack");
   ok(`§I13.5 pass 5 lands ${KEY.pass5.gifts} gifts; no one is named by an email; Ottoline is marked deceased as her note says (HONOR-1's default)`,
@@ -186,7 +187,7 @@ async function import13({ ok, api, q, freshOrg, importJob, surfaces: surfaces0, 
     const u7 = await preview(f);
     const ib = (u7.questions || []).find(x => x.id === "importedBefore");
     if (!ib || !/Gifts already here are skipped\./.test(ib.text)) warned = false;
-    const r7 = await commit(f, { importAgain: ib && ib.importId });
+    const r7 = await commit(f, { importAgain: ib && ib.importId, emailGifts: "aside" });
     if (r7.importId) runs.push(r7.importId);
     created7 += r7.importId ? (await landed(r7.importId)).gifts : 0;
   }

@@ -144,7 +144,7 @@ module.exports = async function fix294({ call, token }) {
   // It would go red: leave the columns out of routes/search.js, or show the written name when the record's own has the title.
   const S = "org_clean1s", ts = await org(S);
   const file = (rows, head = "Name,Email,Date,Amount") => call(ts, "POST", "/sheet-import/commit", { fileName: `s${head.length}.csv`, sheets: [{ name: "Sheet1", grid: R.gridFromText([head, ...rows].join("\n")) }], answers: {} });
-  await file([row("Mr. Sam Reed", "reed", 2), row("Mrs. Sam Reed", "reed", 3), row("Mrs. Ned Ash", "ash", 4), row("Kerr, Lou Jr.", "kerr", 2), row("Fox, Dr. Ola", "ola", 2), row("Bo Moss", "moss", 2)]);
+  await file([row("Mr. Sam Reed", "reed", 2), row("Mrs. Sam Reed", "reed", 2), row("Mrs. Ned Ash", "ash", 4), row("Kerr, Lou Jr.", "kerr", 2), row("Fox, Dr. Ola", "ola", 2), row("Bo Moss", "moss", 2)]);
   await file(['Mrs.,Kit,Dow,kit@example.org,2026-03-02,40', 'Board chair,Una,Bell,una@example.org,2026-03-02,40'], "Title,First Name,Last Name,Email,Date,Amount");
   await q("INSERT INTO donors (id,org_id,name,email) VALUES ($1,$2,'Ned Ash','ash@example.org'), ($3,$2,'Mrs. Vi Lund','vi@example.org')", [`${S}_ned`, S, `${S}_vi`]);
   await q(`UPDATE donors SET file_name_as_written='{"saved":"Mrs. Vi Lund","name":"Mrs. Vi Lund"}' WHERE id=$1`, [`${S}_vi`]);
@@ -167,7 +167,7 @@ module.exports = async function fix294({ call, token }) {
   ok("the suggestion names both", dup && dup.name === "Ned Ash" && [dup.shown, (dup.found.match(/same person as (.+?): /) || [])[1]].sort().join() === "Mrs. Ned Ash,Ned Ash", JSON.stringify(dup && [dup.name, dup.shown, dup.found]));
   ok("and the two Sam Reeds with no address are told apart in the same list", sug.filter(r => r.kind === "gifts_no_address" && r.name === "Sam Reed").map(r => r.shown).sort().join() === "Mr. Sam Reed,Mrs. Sam Reed", JSON.stringify(sug.map(r => [r.kind, r.shown])));
   await q("INSERT INTO households (id,org_id,name) VALUES ($1,$2,'The Reeds') ON CONFLICT (id) DO NOTHING", [`${S}_h`, S]);
-  await q("UPDATE donors SET household_id=$1 WHERE org_id=$2 AND name='Sam Reed'", [`${S}_h`, S]); await q("UPDATE gifts SET amount=20, date='2026-03-02' WHERE org_id=$1 AND donor_id IN (SELECT id FROM donors WHERE org_id=$1 AND name='Sam Reed')", [S]);
+  await q("UPDATE donors SET household_id=$1 WHERE org_id=$2 AND name='Sam Reed'", [`${S}_h`, S]);
   const oneEmail = (await call(ts, "GET", "/data-health/shared-emails")).body.rows.find(r => r.email === "reed@example.org"), alike = (await call(ts, "GET", "/data-health/identical-gifts")).body.rows[0] || {};
   ok("one email on two people, and two with the same gifts, name them apart too", oneEmail.people.map(d => d.shown).sort().join() === "Mr. Sam Reed,Mrs. Sam Reed" && [alike.a_shown, alike.b_shown].sort().join() === "Mr. Sam Reed,Mrs. Sam Reed", JSON.stringify([oneEmail, alike]));
   // a corrected name is the record's name; the file's is said beside it. One that is nobody's any more is not said

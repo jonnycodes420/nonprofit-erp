@@ -20,6 +20,24 @@ async function closeTo(orgId, person) {
   return [...(person.household_id ? await near("household_id = ?", person.household_id) : []), ...(emailKey(person.email) ? await near("LOWER(email) = ?", emailKey(person.email)) : [])];
 }
 
+// The records, in the household or at the address, of the spouse typed on this person: "Cal Webb", "Dr. Cal Webb".
+async function typedSpouse(orgId, person) {
+  const first = String(person.spouse_name || "").trim().split(/\s+/)[0].toLowerCase();
+  return first ? (await closeTo(orgId, person)).filter(p => String(p.name || "").toLowerCase().split(/\s+/).slice(0, 2).includes(first)) : [];
+}
+
+// FIX-316 · ON PAPER: the spouse a printed letter or a note greets beside each of these people, Map id -> name. A word that is
+// no name ("None") and somebody whose own record says they have died are left off, so nobody's envelope holds them.
+async function spousesOnPaper(orgId, ids) {
+  const { partnerIn } = await import("../../shared/partnerName.js"), out = new Map();
+  const people = ids.length ? await query(`SELECT id, name, email, household_id, spouse_name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND COALESCE(spouse_name, '') <> '' AND ${ON_FILE}`, [orgId, ids]) : [];
+  for (const p of people) {
+    const said = partnerIn(p.spouse_name, p.name), them = said && said.name ? await typedSpouse(orgId, p) : [];
+    if (said && said.name && !(them.length && them.every(t => t.deceased === true))) out.set(p.id, said.name);
+  }
+  return out;
+}
+
 // Of these people, whoever has the address, in the Trash or not: an email that went there went there.
 async function whoHas(orgId, email, ids) {
   const key = emailKey(email);
@@ -62,4 +80,4 @@ async function addressesOfMarked(orgId, except) {
   return ids.length ? require("./whoseAddress").everyAddress(query, orgId, ids) : [];
 }
 
-module.exports = { aboutPeople, addressesOfMarked, marksAt, peopleAt, closeTo, whoHas, namedOn };
+module.exports = { typedSpouse, spousesOnPaper, aboutPeople, addressesOfMarked, marksAt, peopleAt, closeTo, whoHas, namedOn };

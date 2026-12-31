@@ -6,12 +6,12 @@
 // (allowlisted, parsed server-side — never a caller-supplied URL).
 import { Component } from "react";
 import { fmtFull } from "../lib/money";
-import { WIDGETS } from "../../../shared/pageWidgets.js";
+import { PAGE_BLOCKS } from "../../../shared/pageBlockKinds.js";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import { bannerImgStyle, bannerSrcSet, PORTAL_CAMPAIGN_HERO_RATIO, PORTAL_IMPACT_PHOTO_RATIO, PORTAL_WIDGET_IMAGE_RATIO } from "./PortalBanner";
 import { displayDate } from "../../../shared/displayDate";
-import { VolunteerBlock } from "./VolunteerBlocks";
-import { PageBlock } from "./PageBlocks";
+import { VolunteerBlock, volunteerDraws } from "./VolunteerBlocks";
+import { PageBlock, goalFor } from "./PageBlocks";
 
 // PAGES-1 · NEVER AN EMPTY BLOCK ON A PUBLIC PAGE. A block with nothing true
 // to show renders nothing (the editor draws its own dashed "Empty block" box
@@ -46,7 +46,10 @@ export function blockDraws(w, ctx) {
     case "campaign": return !!w.campaign;
     case "funds": return Array.isArray(w.funds) && w.funds.length > 0;
     case "impact": return !!(ctx && ctx.me && ctx.me.impact && ctx.me.impact.length) || (Array.isArray(w.updates) && w.updates.length > 0);
-    default: return WIDGETS.some(k => k.key === w.type && k.surfaces.some(s => s !== "email"));   // an email's own block, or a kind nobody knows, draws nothing
+    // FIX-299: a volunteer or membership page's own; in the editor they say themselves what is missing.
+    case "opportunities": case "volwaiver": case "volimpact": case "volquote": return !!(ctx && ctx.editing) || volunteerDraws(w, ctx && ctx.volData);
+    case "goalbar": return !!(ctx && (ctx.editing || goalFor(w, ctx)));
+    default: return Object.hasOwn(PAGE_BLOCKS, w.type);   // an email's own block, or a kind nobody knows, draws nothing
   }
 }
 
@@ -111,7 +114,7 @@ export function WidgetView({ w, ctx }) {
           )}
           {(w.heading || w.sub) && (
             <div style={{ padding: w.image ? "14px 4px 0" : "8px 4px 0" }}>
-              {w.heading && <div style={{ ...h2, fontSize: w.size === "tall" ? 30 : 24, marginBottom: 4 }}>{w.heading}</div>}
+              {w.heading && <div role="heading" aria-level={2} style={{ ...h2, fontSize: w.size === "tall" ? 30 : 24, marginBottom: 4 }}>{w.heading}</div>}
               {w.sub && <div style={{ fontSize: 15, lineHeight: 1.6, color: PAL.bodyDark }}>{w.sub}</div>}
             </div>
           )}
@@ -161,7 +164,7 @@ export function WidgetView({ w, ctx }) {
               {/* BUILD-55 — each card's Give carries ITS fund as the designation
                   (?fund= preselects on the giving page → gifts.fund_id → the
                   impact matcher), never the generic undesignated link. */}
-              <a href={`/give/${ctx.giveSlug}?fund=${encodeURIComponent(f.id)}`} style={{ background: "var(--pt-button, var(--pt-primary))", color: "var(--pt-button-fg, "+PAL.white+")", textDecoration: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>Give</a>
+              <a href={`/give/${ctx.giveSlug}?fund=${encodeURIComponent(f.id)}`} aria-label={`Give to ${f.name}`} style={{ background: "var(--pt-button, var(--pt-primary))", color: "var(--pt-button-fg, "+PAL.white+")", textDecoration: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>Give</a>
             </div>
           ))}
         </div>
@@ -195,7 +198,7 @@ export function WidgetView({ w, ctx }) {
     case "countdown": {
       return (
         <div style={{ ...cardStyle, textAlign: "center" }}>
-          {w.heading ? <div style={{ ...h2, marginBottom: 6 }}>{w.heading}</div> : null}
+          {w.heading ? <div role="heading" aria-level={2} style={{ ...h2, marginBottom: 6 }}>{w.heading}</div> : null}
           <div className="w-countdown" style={{ fontSize: 20, fontWeight: 800, color: PAL.bodyDark }}>{w.sentence}</div>
         </div>
       );
@@ -205,7 +208,7 @@ export function WidgetView({ w, ctx }) {
       const pct = m.potCents > 0 ? Math.min(100, Math.round((m.claimedCents / m.potCents) * 100)) : 0;
       return (
         <div className="w-match" style={{ ...cardStyle }}>
-          <div style={{ ...h2, marginBottom: 6 }}>{m.state === "met" ? "The match has been met" : "Gifts are being doubled"}</div>
+          <div role="heading" aria-level={2} style={{ ...h2, marginBottom: 6 }}>{m.state === "met" ? "The match has been met" : "Gifts are being doubled"}</div>
           <p style={{ fontSize: 14, lineHeight: 1.7, margin: "0 0 10px", color: PAL.bodyDark }}>{m.sentence}</p>
           <div style={{ height: 10, background: PAL.wash, borderRadius: 5, overflow: "hidden" }}>
             <div style={{ width: `${Math.max(2, pct)}%`, height: "100%", background: "var(--pt-primary)" }} />
@@ -218,7 +221,7 @@ export function WidgetView({ w, ctx }) {
       const nobodyNamed = gifts.every(g => !g.amount && g.who === "Anonymous");   // FIX-299: a count, not eight lines of one word
       return (
         <div className="w-recentgifts" style={{ ...cardStyle }}>
-          <div style={{ ...h2, marginBottom: 8 }}>{w.heading || "Recent gifts"}</div>
+          <div role="heading" aria-level={2} style={{ ...h2, marginBottom: 8 }}>{w.heading || "Recent gifts"}</div>
           {nobodyNamed ? <p style={{ fontSize: 14, margin: 0, color: PAL.bodyDark }}>{gifts.length} recent {gifts.length === 1 ? "gift" : "gifts"}.</p> : <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
             {gifts.map((g, i) => (
               <li key={i} style={{ display: "flex", justifyContent: "space-between", gap: 10,
@@ -321,7 +324,7 @@ export function WidgetView({ w, ctx }) {
       // white card in a uniform stack.
       return (
         <div style={{ background: "var(--pt-primary)", color: "var(--pt-primary-fg, "+PAL.white+")", borderRadius: "var(--pt-card-radius, 14px)", padding: "26px 24px", marginBottom: 18, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <div style={{ fontFamily: "var(--pt-serif, Georgia,serif)", fontSize: 20 }}>{w.heading || "Make a new gift"}</div>
+          <div role="heading" aria-level={2} style={{ fontFamily: "var(--pt-serif, Georgia,serif)", fontSize: 20 }}>{w.heading || "Make a new gift"}</div>
           <a href={`/give/${ctx.giveSlug}`} style={{ background: "var(--pt-primary-fg, "+PAL.white+")", color: "var(--pt-primary)", textDecoration: "none", borderRadius: 10, padding: "12px 26px", fontSize: 15, fontWeight: 700 }}>{w.buttonLabel || "Give"}</a>
         </div>
       );
@@ -350,7 +353,6 @@ export function WidgetView({ w, ctx }) {
 // BUILD-95 §5B — from the ONE registry (`shared/pageWidgets.js`), not a second
 // literal. A widget whose layout is declared in two places eventually has two
 // different layouts.
-const FULL_WIDTH_WIDGETS = new Set(WIDGETS.filter(w => w.full).map(w => w.key));
 
 // `decorate(w, node)` (optional) lets a host wrap each widget's rendered node
 // with chrome INSIDE its grid cell — the editor's selection/reorder controls
@@ -369,7 +371,7 @@ export function PageRenderer({ page, ctx, decorate }) {
   return (
     <div className="pt-widgets">
       {page.widgets.map(w => (
-        <div key={w.id} style={FULL_WIDTH_WIDGETS.has(w.type) ? { gridColumn: "1 / -1", minWidth: 0 } : { minWidth: 0 }}>
+        <div key={w.id} style={PAGE_BLOCKS[w.type] === true ? { gridColumn: "1 / -1", minWidth: 0 } : { minWidth: 0 }}>
           {decorate ? decorate(w, <OneBlock w={w} ctx={ctx} />) : <OneBlock w={w} ctx={ctx} />}
         </div>
       ))}
@@ -380,6 +382,6 @@ export function PageRenderer({ page, ctx, decorate }) {
 // LOGO-1. The line under a donor's page when the organization turned it on: "Powered by" and Steward's logo. Here and not
 // in StewardLogo.jsx because the giving page and the portal have this file already (tests/page-budget.test.js counts each file).
 export function PoweredBySteward() {
-  return <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <img src="/brand/steward-logo.svg"
-    alt="Steward" width={72} height={18} decoding="async" /></span>;
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <img src="/brand/steward-logo.svg?v=52f"
+    alt="Steward" width={74} height={14} decoding="async" /></span>;
 }

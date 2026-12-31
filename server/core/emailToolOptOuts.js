@@ -7,7 +7,8 @@
 //   · Stopped working is about the address. It is marked on whoever has it now, and never follows somebody to a new one.
 //   · An address that is nobody's here is written nowhere.
 //   · Everybody newly marked gets one line on their timeline, dated the day it happened there.
-// For FIX-123: a stop dated before somebody asked for email again is to be left alone HERE, in `stopped` below.
+//   · Somebody unsubscribed there who has asked for email again since (FIX-123, server/donors/emailAgain.js) is left alone: the
+//     tool goes on saying it until a person changes it there. One dated after they asked counts, and so does one with no date.
 "use strict";
 const { query, queryTx, runTx, withTransaction } = require("../../db");
 const { newId } = require("../shared/newId");
@@ -26,6 +27,23 @@ function dayOf(at, org) {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(day)) && day <= today ? day : today;
 }
 
+// Which of these addresses' unsubscribes are from before the person asked for email again. `stops`: [{ email, at }], when it
+// happened in the tool. The day decides. On the day they asked, only one from before the last unsubscribe Steward knew of is old:
+// that is the one they were asking about. An address somebody else has now is theirs, not the one's who asked.
+async function askedSince(orgId, org, stops) {
+  const dated = stops.map(s => ({ email: lc(s.email), at: Date.parse(s.at || "") })).filter(s => s.email && !Number.isNaN(s.at)), old = new Set();
+  if (!dated.length) return old;
+  const asks = await query("SELECT donor_id, emails, day::text AS day, unsubscribed_at FROM email_asked_again WHERE org_id=? AND emails && ?::text[]", [orgId, [...new Set(dated.map(s => s.email))]]);
+  if (!asks.length) return old;
+  const about = await whose(query, orgId, [...new Set(asks.flatMap(a => a.emails))]), raw = new Map(stops.map(s => [lc(s.email), s.at]));
+  for (const s of dated) {
+    const day = dayOf(raw.get(s.email), org);
+    if (asks.some(a => a.emails.includes(s.email) && (about.get(s.email) || []).includes(a.donor_id)
+      && (day < a.day || (day === a.day && a.unsubscribed_at && s.at <= new Date(a.unsubscribed_at).getTime())))) old.add(s.email);
+  }
+  return old;
+}
+
 /**
  * @param org    { timezone }
  * @param tool   { key, label }: "mailchimp", "Mailchimp"
@@ -41,6 +59,7 @@ async function saveOptOuts({ orgId, org, tool, rows, record }) {
     [newId("int"), orgId, id, "email", `${words} in ${tool.label}.`, dayOf(at, org), who]);
 
   const stops = new Map(rows.filter(r => r.kind === "unsubscribed").map(r => [lc(r.email), r]));
+  for (const email of await askedSince(orgId, org, [...stops.values()])) stops.delete(email);   // FIX-123
   if (stops.size) {
     const about = await whose(query, orgId, [...stops.keys()]), already = await unsubscribed.stopped(orgId, [...about.keys()]);
     const ids = [...new Set([...about.values()].flat())];
@@ -48,7 +67,8 @@ async function saveOptOuts({ orgId, org, tool, rows, record }) {
     for (const [email, theirs] of about) {
       if (already.has(email) && !theirs.some(id => unmarked.has(id))) continue;
       try {
-        const out = await record(email, orgId, "campaign", { after: false, also: async (client, { newly }) => {
+        const out = await record(email, orgId, "campaign", { after: false, also: async (client, { newly, said }) => {
+          await queryTx(client, "UPDATE email_said_no SET said_from='tool', tool=?, day=? WHERE org_id=? AND id = ANY(?::text[]) RETURNING id", [tool.label, dayOf(stops.get(email).at, org), orgId, said || []]);   // FIX-123
           // A record merged into another is not a second person: the one that was kept has the line.
           const merged = new Set((await queryTx(client, "SELECT merged_id FROM donor_merges WHERE org_id=? AND merged_id = ANY(?::text[]) AND undone_at IS NULL", [orgId, newly])).map(m => m.merged_id));
           for (const id of newly) if (!merged.has(id)) await line(client, id, "Unsubscribed", stops.get(email).at);
@@ -90,4 +110,4 @@ async function saveOptOuts({ orgId, org, tool, rows, record }) {
   return { saved, people, failed };
 }
 
-module.exports = { saveOptOuts };
+module.exports = { saveOptOuts, askedSince };

@@ -58,6 +58,7 @@ async function split(client, { orgId, ids, me, batchId, couplesIn }) {
     await runTx(client, `INSERT INTO name_fixes (id, org_id, batch_id, kind, donor_id, before_name, before_spouse_name, before_household_id, after_name, created_donor_id, created_household_id, created_by, created_by_name)
                          VALUES (?,?,?,'comma_couple',?,?,?,?,?,?,?,?,?)`,
       [newId("nf"), orgId, batchId, d.id, d.name, d.spouse_name || null, d.household_id || null, p.people[0], other, madeHh, me.id, me.name]);
+    if (other) await require("../core/ownNo").keep((s, a) => queryTx(client, s, a), orgId, [other]);   // FIX-123: what the couple said is theirs too, whatever the first one asks later
     touched.push(d.id, ...(other ? [other] : []));
     applied++;
   }

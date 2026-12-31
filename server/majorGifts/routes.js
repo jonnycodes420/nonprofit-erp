@@ -274,7 +274,7 @@ app.get("/pipeline", requireAuth, wrap(async (req, res) => {
       const hasAsk = c.askAmount > 0;
       const m = NM.nextMove({ ...(reads.get(c.donorId) || {}), proposalCents: hasAsk ? Math.round(c.askAmount * 100) : null });
       // with no ask on the card there is nothing to wait for, so only thanking or confirming is said
-      if (hasAsk || m.move === "thank" || m.move === "check") c.move = { move: m.move, askHeld: m.askHeld, line: hasAsk ? m.proposalLine : m.line };
+      if (hasAsk || m.move === "thank" || m.move === "check") c.move = { move: m.move, askHeld: m.askHeld, mark: m.mark, line: hasAsk ? m.proposalLine : m.line };
     }
   }
 

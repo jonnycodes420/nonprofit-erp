@@ -775,7 +775,10 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
     try {
       await apiFetch(`/milestone-drafts/${id}/send`, { method: "POST" });
       setDrafts(prev => prev.filter(d => d.id !== id));
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) {
+      if (e.code === "already_sent") setDrafts(prev => prev.filter(d => d.id !== id));   // FIX-308: it went, so it leaves the list
+      alert(errorMessage(e));
+    }
     setBusyId(null);
   };
 

@@ -75,7 +75,7 @@ async function onePick({ ok, api, q, freshOrg }) {
 async function pledgeDates({ ok, api, q, freshOrg }) {
   const SR = await import("../../shared/sheetRead.js"), ORG = "org_f91pledges", tok = await freshOrg(ORG);
   const sheet = text => [{ name: "Pledges", grid: SR.gridFromText(text) }];
-  const land = async (fileName, text, answers = { pledgeDue: "none", emailOnly: "aside" }) => {
+  const land = async (fileName, text, answers = { pledgeDue: "none", emailOnly: "aside", emailGifts: "aside" }) => {
     const c = await api("POST", "/sheet-import/commit", tok, { fileName, sheets: sheet(text), answers });
     return c.status === 201 ? null : c.body;
   };

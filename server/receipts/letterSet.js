@@ -8,7 +8,8 @@
 //   * the signature image (the receipt signer's, else the printer's own);
 //   * {{event_name}}, {{campaign_name}}, {{deductible_amount}}, {{today}};
 //   * `excludeDoNotContact`: the event letters leave out, by name, a person
-//     marked do not contact (the acknowledgment queue keeps BUILD-98's rule).
+//     marked do not contact or do not mail (the acknowledgment queue keeps
+//     BUILD-98's rule: it starts them unticked, and a person can tick one).
 "use strict";
 const { GIFT_FUND_NAME, GIFT_FUND_UNNAMED } = require("../shared/publicFacts");
 
@@ -78,7 +79,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       `SELECT g.id, g.donor_id, g.amount, g.date, g.tribute_type, g.tribute_name, ${GIFT_FUND_NAME("g")} AS fund, ${GIFT_FUND_UNNAMED("g")} AS fund_unnamed, g.quid_pro_quo_value, g.deductible_amount,
               g.type, g.payment_method, g.notes, g.external_id, g.also_external_ids,
               ev.name AS event_name, cp.name AS campaign_name,
-              d.name, d.kind, d.salutation, d.address, d.address2, d.city, d.state, d.zip, d.country, d.deceased, d.do_not_contact
+              d.name, d.kind, d.salutation, d.address, d.address2, d.city, d.state, d.zip, d.country, d.deceased, d.do_not_contact, d.do_not_mail
          FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id
          LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id
          LEFT JOIN campaigns cp ON cp.id = g.campaign_id AND cp.org_id = g.org_id
@@ -96,6 +97,8 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
     }
     // Never blank: an unsigned letter is not posted.
     const signer = await signerOf(org, userId);
+    // FIX-316: a letter greets the couple the profile says it does
+    const spouses = addressesOnly ? new Map() : await require("../core/atAddress").spousesOnPaper(orgId, [...byDonor.keys()]);
     const orgFields = { name: org.display, signer: signer.name, signerTitle: signer.title };
     let layout = null;
     if (tpl.layout) { try { layout = typeof tpl.layout === "string" ? JSON.parse(tpl.layout) : tpl.layout; } catch { layout = null; } }
@@ -106,6 +109,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       // family by hand, and the batch says so rather than printing it.
       if (donor.deceased) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "marked deceased" }); continue; }
       if (excludeDoNotContact && donor.do_not_contact) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "marked do not contact" }); continue; }
+      if (excludeDoNotContact && donor.do_not_mail) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "marked do not mail" }); continue; }   // FIX-123
       const address = ACK.addressLines(donor);
       if (!address) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "no postal address on file" }); continue; }
       const cant = word ? null : unprinted(donor.name, address);
@@ -113,7 +117,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       // Labels need an address and nothing else; a template the gift cannot fill
       // must not cost somebody their envelope.
       if (addressesOnly) { letters.push({ donorId: donor.donor_id, name: donor.name, address, text: "", giftIds: giftIdsHere, totalCents: 0 }); continue; }
-      const fields = ACK.letterFields({ donor, gifts, org: orgFields, today });
+      const fields = ACK.letterFields({ donor: { ...donor, spouse_name: spouses.get(donor.donor_id) }, gifts, org: orgFields, today });
       const r = ACK.renderLetter(tpl.body, fields);
       if (r.missing.length) {
         const why = r.missing.includes("gift_date") && fields._undated

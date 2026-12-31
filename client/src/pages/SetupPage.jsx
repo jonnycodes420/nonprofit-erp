@@ -412,7 +412,7 @@ export default function SetupPage() {
   return (
     <div data-type-app="" style={page}>
       <div style={col}>
-        <div style={{ marginBottom: 22 }}><StewardLogo on="theme" height={32} /></div>
+        <div style={{ marginBottom: 22 }}><StewardLogo on="theme" height={26} /></div>
         {fp.state === "line" && <PasswordLine data={fp.data} onDone={fp.reload} />}
         {note && <div role="status" style={{ ...card, fontSize: 14 }}>{note}</div>}
         {body}
