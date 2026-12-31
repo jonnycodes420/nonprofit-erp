@@ -217,6 +217,10 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
   const c = v => { const m = normalizeMoney(v); return m.cents == null ? null : m.cents; };   // MONEY-1: integer cents from the reader
   const lines = [];
   const held = new Map();   // "donorId|cents" -> the gifts on file not yet answering for a line
+  // FIX-270: each installment is paid once on a slip. `taken`: a line above pays it, or she said another line does. `asked`: a line above
+  // asks about it, so the next line is offered the next one while there is one.
+  const taken = new Map(), asked = new Set();
+  for (const r of rows) { const id = (resolutions[String(r.line)] || {}).installmentId; if (id && !taken.has(id)) taken.set(id, r.line); }
   for (const g of onFile || []) { const k = `${g.donorId}|${g.cents}`; held.set(k, [...(held.get(k) || []), g]); }
 
   for (const r of refused) {
@@ -309,17 +313,26 @@ export function buildDepositPlan({ rows = [], refused = [], donors = [], funds =
     // A PLEDGE INSTALMENT, or nearly one.
     let inst = { installmentId: null, near: false };
     if (donor.donorId && res.installmentId !== null) {
-      inst = res.installmentId ? { installmentId: res.installmentId, near: false }
-        : matchInstallment(donor.donorId, cents, installments);
+      // FIX-270: her answer is looked up, and it brings its pledge. One that isn't open any more, or was never theirs, is asked again.
+      const named = res.installmentId && taken.get(res.installmentId) === r.line && installments.find(i => i.id === res.installmentId && i.donorId === donor.donorId);
+      const free = installments.filter(i => !taken.has(i.id)), first = matchInstallment(donor.donorId, cents, free.filter(i => !asked.has(i.id)));
+      inst = named ? { installmentId: named.id, pledgeId: named.pledgeId, near: false }
+        : first.installmentId || first.near ? first : matchInstallment(donor.donorId, cents, free);
+      if (res.installmentId && !named) inst = { ...inst, installmentId: null, nearInstallmentId: inst.installmentId || inst.nearInstallmentId || null, again: true };
     }
-    if (inst.near && res.installmentId === undefined) {
+    if (inst.near || inst.again) {
+      if (inst.nearInstallmentId) asked.add(inst.nearInstallmentId);
+      const elsewhere = inst.again && taken.get(res.installmentId) !== r.line && installments.some(i => i.id === res.installmentId && i.donorId === donor.donorId);
+      const of = inst.nearInstallmentId ? `${(inst.amountCents / 100).toFixed(2)} due ${inst.dueDate}` : "";
       lines.push({ ...base, state: "needs_you", reason: "near_installment", donorId: donor.donorId,
                    donorName: donor.donorName, fundId, fundName,
-                   needs: `This is within ten per cent of an installment of ${(inst.amountCents / 100).toFixed(2)} due ${inst.dueDate}. Is it that payment, or a separate gift?`,
+                   needs: inst.again ? `${elsewhere ? "Another line on this slip already pays that installment." : "That installment has been paid since."} Is this for another one, or a separate gift?${of ? ` The next one is ${of}.` : ""}`
+                     : `This is within ten per cent of an installment of ${of}. Is it that payment, or a separate gift?`,
                    nearInstallmentId: inst.nearInstallmentId, funds: funds.map(f => ({ id: f.id, name: f.name })) });
       continue;
     }
 
+    if (inst.installmentId) taken.set(inst.installmentId, r.line);
     lines.push({ ...base,
       state: donor.donorId ? "placed" : "placed_new_donor",
       donorId: donor.donorId, donorName: donor.donorName, newDonor: !donor.donorId, donorVia: donor.via || null,

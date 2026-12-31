@@ -286,15 +286,17 @@ async function handled(eventId, name, { timeoutMs = 30000 } = {}) {
 // queue is not left to run thousands of them only to find each gift gone. A job already running
 // finishes (every handler finds its gift gone and does nothing). Returns how many were closed.
 const NOT_NEEDED = "Not needed: its import was undone before it ran.";
+// FIX-270: a deposit's gifts don't say their import in the event (saying it would start nothing for them), so they are known by their own ids.
 async function closeImport(orgId, importId) {
   if (!orgId || !importId) return 0;
-  await query(`UPDATE events_outbox SET relayed_at = NOW() WHERE org_id = ? AND relayed_at IS NULL AND payload->>'importId' = ?`, [orgId, importId]);
+  const ITS = "(payload->>'importId' = ? OR payload->>'giftId' IN (SELECT g.id FROM gifts g WHERE g.org_id = ? AND g.import_id = ?))";
+  await query(`UPDATE events_outbox SET relayed_at = NOW() WHERE org_id = ? AND relayed_at IS NULL AND ${ITS}`, [orgId, importId, orgId, importId]);
   const r = await query(
     `UPDATE job_queue j SET status = 'done', finished_at = NOW(), last_error = ?
        FROM events_outbox e
-      WHERE e.id = j.round AND e.org_id = ? AND e.payload->>'importId' = ?
+      WHERE e.id = j.round AND e.org_id = ? AND ${ITS.replace(/payload/g, "e.payload")}
         AND j.org_id = ? AND j.status = 'waiting' AND j.name LIKE 'handler:%'
-     RETURNING j.id`, [NOT_NEEDED, orgId, importId, orgId]);
+     RETURNING j.id`, [NOT_NEEDED, orgId, importId, orgId, importId, orgId]);
   return r.length;
 }
 

@@ -279,11 +279,11 @@ async function enrollInSequences(orgId, donorId, triggerKey, context = {}, actor
       const r = await run(
         `INSERT INTO sequence_enrollments
            (id, sequence_id, org_id, donor_id, current_step, status, next_send_at, track_key,
-            enrolled_by, enrolled_by_name, gift_count_at_enroll)
-         VALUES (?,?,?,?,0,'active', NOW() + (?::int * INTERVAL '1 day'), ?,?,?,?)
+            enrolled_by, enrolled_by_name, gift_count_at_enroll, source_gift_id)
+         SELECT ?::text,?::text,?::text,?::text,0,'active', NOW() + (?::int * INTERVAL '1 day'), ?::text,?::text,?::text,?::int,?::text WHERE ${require("../core/giftStarts").GIFT_HERE}
          ON CONFLICT (sequence_id, donor_id) DO NOTHING`,
         [newId("se"), seq.id, orgId, donorId, firstDelay, track.key,   // REDTEAM-1: the delay is a parameter
-         actor?.id || "system:sequence", actor?.name || null, d ? Number(d.gift_count || 0) : null]);
+         actor?.id || "system:sequence", actor?.name || null, d ? Number(d.gift_count || 0) : null, ...Array(3).fill(context.giftId || null), orgId]);   // FIX-270: the gift, and only while it is here
       if (r.changes) enrolled++;
     } catch (e) { console.error(`[seq] enroll ${seq.id}/${donorId}:`, e.message); errors.push(`${seq.id}: ${e.message}`); }
   }

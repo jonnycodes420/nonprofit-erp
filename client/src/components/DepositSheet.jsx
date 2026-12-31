@@ -428,9 +428,9 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
                                 <button key={fc.fundId} onClick={() => resolve(l.line, { fundId: fc.fundId })}
                                   style={{ background: "transparent", border: "1px solid " + T.ink, borderRadius: 7, padding: "5px 10px", color: T.ink, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{fc.fundName}</button>
                               ))}
-                              {l.nearInstallmentId && (<>
-                                <button onClick={() => resolve(l.line, { installmentId: l.nearInstallmentId })}
-                                  style={{ background: T.greenDk, border: "none", borderRadius: 7, padding: "5px 10px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>It is that installment</button>
+                              {l.reason === "near_installment" && (<>
+                                {l.nearInstallmentId && <button onClick={() => resolve(l.line, { installmentId: l.nearInstallmentId })}
+                                  style={{ background: T.greenDk, border: "none", borderRadius: 7, padding: "5px 10px", color: T.onFill, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>It is that installment</button>}
                                 <button onClick={() => resolve(l.line, { installmentId: null })}
                                   style={{ background: "transparent", border: "1px solid " + T.bg3, borderRadius: 7, padding: "5px 10px", color: T.ink3, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>A separate gift</button>
                               </>)}

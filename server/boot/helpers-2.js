@@ -668,7 +668,7 @@ function sourceErrorSentence(e, source) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 250
 
-async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null, type = "cash", reason = "gift", force = false, replace = false, tribute = null }) {
+async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null, type = "cash", reason = "gift", force = false, replace = false, tribute = null, also = null }) {
   const [d] = await query(
     `SELECT id, name, kind, salutation, spouse_name, deceased, do_not_contact, is_sample FROM donors
       WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [donorId, orgId]);   // SAFE-7: no draft to an erased person
@@ -681,17 +681,19 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   // FIX-45: the reads below do not depend on each other, so they go together:
   // a person is often waiting on this draft (To confirm shows it at once).
   const PF = require("../shared/publicFacts");
+  // FIX-270: the letter for a pledge they finished is about that. Another gift of the day never joins it or writes over it.
+  const FINISHING = "Thank you for finishing your pledge of", FINISHED = `%${FINISHING}%`;
   const [[org], went, [hist], thisGiftRows] = await Promise.all([
     query("SELECT name, voice_samples FROM orgs WHERE id=?", [orgId]),
     giftId ? PF.giftFunds(query, orgId, [giftId]) : new Map(),
     // SAFE-2 item 3: the gifts dated on or before this one, from the one function (shared/numbers/giftCount.js).
     require("../../shared/numbers/giftCount").giftsUpTo(query, orgId, giftId).then(h => [h.before === null ? null : { before: h.before, last_date: h.lastDate }]),
     // ONE-MOVE-1: the same read finds the person's open draft for that day (no extra statement per gift)
-    giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also, od.covers AS draft_covers, od.sent_at AS cover_sent, od.skipped_at AS cover_skipped
-                      FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.also_gift_ids, t.sent_at, t.skipped_at, (g.id = ANY(t.also_gift_ids)) IS TRUE AS covers FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id
-                        WHERE t.org_id = g.org_id AND t.donor_id = g.donor_id AND t.gift_id <> g.id AND (g.id = ANY(t.also_gift_ids) OR (t.sent_at IS NULL AND t.skipped_at IS NULL AND tg.date = g.date))
+    giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also, od.covers AS draft_covers, od.pledge AS cover_pledge, od.sent_at AS cover_sent, od.skipped_at AS cover_skipped
+                      FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.also_gift_ids, t.sent_at, t.skipped_at, (g.id = ANY(t.also_gift_ids)) IS TRUE AS covers, t.body LIKE ? AS pledge FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id
+                        WHERE t.org_id = g.org_id AND t.donor_id = g.donor_id AND t.gift_id <> g.id AND (g.id = ANY(t.also_gift_ids) OR (t.sent_at IS NULL AND t.skipped_at IS NULL AND tg.date = g.date AND t.body NOT LIKE ?))
                         ORDER BY (g.id = ANY(t.also_gift_ids)) IS TRUE DESC, (t.skipped_at IS NULL) DESC, t.created_at LIMIT 1) od ON g.date IS NOT NULL
-                     WHERE g.id=? AND g.org_id=?`, [giftId, orgId]) : [],
+                     WHERE g.id=? AND g.org_id=?`, [FINISHED, FINISHED, giftId, orgId]) : [],
   ]);
   const samples = Array.isArray(org?.voice_samples) ? org.voice_samples
     : (typeof org?.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);
@@ -720,7 +722,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   // FIX-73 item 1: A DRAFT IS KEYED TO THE GIFTS IT COVERS. A gift another draft already thanks for (folded into its day,
   // or joined by a merge) never gets a second one, not even the "you finished your pledge" letter: waiting or sent, that
   // draft is the thank-you; set aside, nobody meant to send one.
-  if (thisGift && thisGift.draft_covers && (replace || thisGift.cover_sent || thisGift.cover_skipped))
+  if (thisGift && thisGift.draft_covers && (replace || thisGift.cover_sent || thisGift.cover_skipped || thisGift.cover_pledge))
     return thisGift.cover_skipped ? null : { id: thisGift.day_draft_id, voice: null, folded: true };
   const monthsSince = hist && hist.last_date && thisGift && thisGift.date
     ? Math.max(0, Math.round((new Date(thisGift.date) - new Date(hist.last_date)) / (1000 * 60 * 60 * 24 * 30.44)))
@@ -739,7 +741,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   const person = { salutation: d.salutation, spouseName: d.spouse_name, kind: d.kind };
   const draft = reason === "pledge_completed"
     ? (() => { const t = draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null });
-               return { ...t, body: t.body.replace("Thank you for your gift of", "Thank you for finishing your pledge of") }; })()
+               return { ...t, body: t.body.replace("Thank you for your gift of", FINISHING) }; })()
     : draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, ...facts });
   // ONE DRAFT PER GIFT. `replace` is for the one case where Steward has a
   // better thing to say about a gift it has already drafted (a final pledge
@@ -765,13 +767,13 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
     }
   }
   const conflict = replace
-    ? `ON CONFLICT (org_id, gift_id) DO UPDATE SET body=EXCLUDED.body, voice=EXCLUDED.voice
+    ? `ON CONFLICT (org_id, gift_id) DO UPDATE SET body=EXCLUDED.body, voice=EXCLUDED.voice, also_gift_ids=CASE WHEN cardinality(EXCLUDED.also_gift_ids) > 0 THEN EXCLUDED.also_gift_ids ELSE thank_you_drafts.also_gift_ids END
         WHERE thank_you_drafts.sent_at IS NULL AND thank_you_drafts.skipped_at IS NULL`
     : "ON CONFLICT (org_id, gift_id) DO NOTHING";
   const rows = await query(
-    `INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice)
-     VALUES (?,?,?,?,?,?) ${conflict} RETURNING id`,
-    [newId("ty"), orgId, donorId, giftId, draft.body, draft.voice]);
+    `INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice,also_gift_ids)
+     VALUES (?,?,?,?,?,?,?::text[]) ${conflict} RETURNING id`,
+    [newId("ty"), orgId, donorId, giftId, draft.body, draft.voice, also || []]);
   return rows[0] ? { id: rows[0].id, voice: draft.voice } : null;
 }
 // SPLIT-2 end
@@ -858,7 +860,9 @@ async function processPledgeInstallmentReminders(opts = {}) {
 // BUILD-72 rule: status is DERIVED, never an independent flag). This is what
 // happens next: the donor finished what they promised, which is the single best
 // moment to say thank you, and nobody was telling her.
-async function onPledgeSettled(orgId, pledgeId) {
+// FIX-270 · `gifts`: the payments of it a bank slip is saving at this moment, in the slip's order. One letter covers them all, and a
+// fault here stops the slip, because it is inside the slip's own transaction.
+async function onPledgeSettled(orgId, pledgeId, { gifts = null } = {}) {
   const [p] = await query("SELECT id, donor_id, amount, status FROM pledges WHERE id=? AND org_id=?", [pledgeId, orgId]);
   if (!p || p.status !== "fulfilled") return null;
   // Its open instalments close with it: a pledge that is paid cannot be late.
@@ -866,16 +870,17 @@ async function onPledgeSettled(orgId, pledgeId) {
               WHERE org_id=? AND pledge_id=? AND paid_gift_id IS NULL
                 AND EXISTS (SELECT 1 FROM pledges q WHERE q.id=? AND q.status='fulfilled')`,
     [orgId, pledgeId, pledgeId]);
-  const [last] = await query(
+  const [last] = gifts ? [{ id: gifts[gifts.length - 1] }] : await query(
     "SELECT id FROM gifts WHERE org_id=? AND pledge_id=? ORDER BY date DESC NULLS LAST, id DESC LIMIT 1", [orgId, pledgeId]);
   if (!last) return null;
   // ONE DRAFT PER GIFT is the queue's rule, so this does not add a second
   // letter — it REPLACES the one the final payment already earned with the
   // better thing to say. She sends one letter, and it is about the promise
   // they finished rather than the last instalment of it.
-  const upgraded = await queueThankYouDraft(orgId, { giftId: last.id, donorId: p.donor_id,
+  const writing = queueThankYouDraft(orgId, { giftId: last.id, donorId: p.donor_id,
     cents: money.toCents(p.amount) ?? 0, fundId: null, type: "pledge completed",
-    reason: "pledge_completed", force: true, replace: true }).catch(() => null);
+    reason: "pledge_completed", force: true, replace: true, also: gifts && gifts.slice(0, -1) });
+  const upgraded = await (gifts ? writing : writing.catch(() => null));
   return { pledgeId, closed: true, thankYou: upgraded?.id || null };
 }
 // SPLIT-2 end

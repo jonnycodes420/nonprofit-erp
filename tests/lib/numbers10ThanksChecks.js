@@ -45,6 +45,13 @@ async function numbers10ThanksChecks({ orgId, get, q, agree, skip }) {
                            WHERE t.org_id = $1 AND t.sent_at IS NULL AND t.skipped_at IS NULL AND cardinality(t.also_gift_ids) > 0 LIMIT 25`, [orgId]).catch(() => []);
   const words = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
   for (const d of drafts) {
+    // FIX-270: the letter for a pledge two checks finished is about the pledge, so it says the pledge's own amount and every gift it covers is on that pledge.
+    const promised = (String(d.body || "").match(/Thank you for finishing your pledge of (\$[\d,.]*\d)/) || [])[1];
+    if (promised) {
+      const on = await q("SELECT g.id, g.pledge_id, ROUND(p.amount * 100)::bigint AS c FROM gifts g LEFT JOIN pledges p ON p.id = g.pledge_id WHERE g.org_id = $1 AND g.id = ANY($2::text[])", [orgId, [d.gift_id, ...d.also_gift_ids]]);
+      agree(`numbers10 draft ${d.id}: the pledge it thanks for`, [["the pledge its gifts are on", new Set(on.map(g => g.pledge_id)).size === 1 && on[0].c != null ? words(Number(on[0].c)) : "not one pledge"], ["the draft", promised]], String);
+      continue;
+    }
     const gs = await q(`SELECT ROUND(amount * 100)::bigint AS c FROM gifts WHERE org_id = $1 AND id = ANY($2::text[])`, [orgId, [d.gift_id, ...d.also_gift_ids]]);
     const each = gs.map(g => Number(g.c)), sum = each.reduce((n, c) => n + c, 0);
     // A gift whose donor covered the card fee is grossed up after its draft is written, so the draft may

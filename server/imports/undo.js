@@ -188,6 +188,16 @@ async function undoRefusal(req, imp) {
   return null;
 }
 
+// FIX-270: a membership one of these gifts renewed goes back to the term before. A slip being recorded holds its people and then
+// takes their membership's turn; this takes the turn first, so while there is one to give back the two go one after the other.
+async function membershipsBack(client, orgId, giftIds) {
+  const DB = require("../../db"), T = require("../core/renewalBack"), byGift = { source: "payment" };
+  const x = { query: (s, a) => DB.queryTx(client, s, a), run: (s, a) => DB.runTx(client, s, a) }, is = await T.find(x, orgId, giftIds, byGift);
+  if (!is.back) return { back: [], kept: is.kept };
+  await x.query("SELECT pg_advisory_xact_lock(hashtext(?))", [`deposit:${orgId}`]);   // server/imports/gifts.js
+  return T.giveBack(x, orgId, giftIds, byGift);
+}
+
 async function undoImport(orgId, imp, who, { deadline = null, onProgress = null, onSizes = null, alsoMove = false, voidReceipts = false, onMoved = async () => {} } = {}) {
   const id = imp.id;
   const st = carryOf(imp);
@@ -214,6 +224,13 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // LIVE-1 — the journeys this import's gifts started are stopped and taken
   // away (an undo is as if the file never came), their open step closed; and
   // the readout it wrote is removed.
+  // FIX-270: what its gifts started goes first (server/core/giftStarts.js): their journeys, a deposit's too, and their email sequences.
+  // Whose they are is kept before anything stops, so a run that picks this up later still says all of it.
+  const STARTS = require("../core/giftStarts"), db = { query, run }, itsGifts = [...new Set([...(st.startGifts || []), ...giftIds])];
+  const uniq = xs => [...new Map(xs.map(x => [x.id, x])).values()], started = { plans: [], enrollments: [], resumes: [], emailed: [], ...(st.started || {}) };
+  const alsoStarted = async t => { for (const k of Object.keys(started)) started[k] = uniq([...started[k], ...t[k]]); await saveCarry(orgId, id, { startGifts: itsGifts, started }); };
+  const startsOut = async () => alsoStarted(await STARTS.takeOut(db, orgId, itsGifts, who, { between: () => step("stopping what its gifts started") }));
+  if (itsGifts.length) { await alsoStarted(await STARTS.find(db, orgId, itsGifts)); await startsOut(); }
   removed.journeys += await stopImportJourneys(orgId, id, who);
   await run(`UPDATE readouts SET removed_at=NOW() WHERE org_id=? AND source_kind='import' AND source_id=? AND removed_at IS NULL`,
     [orgId, id]);
@@ -239,6 +256,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     const PAIRS = require("../donors/refundPairs");
     const gone = await require("../../db").withTransaction(async (client) => {
       const x = PAIRS.onClient(client);
+      const terms = await membershipsBack(client, orgId, chunk);   // FIX-270: first, before any row of the gifts is held
       await require("../donors/manyGifts").holdGifts((sql, args) => require("../../db").queryTx(client, sql, args), orgId, chunk);   // FIX-212: with the pledges they pay, first, as every door takes them
       await x("UPDATE pledge_installments SET paid_gift_id=NULL, paid_at=NULL WHERE org_id=$1 AND paid_gift_id = ANY($2::text[])", [orgId, chunk]);
       await GONE.letGo(x, orgId, chunk);   // FIX-64 item 5: a pledge one of these gifts kept points at it, and the undo stopped half way
@@ -250,12 +268,15 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       // FIX-112: a refund this file put on a gift that was already here goes, and that gift is refunded in full only if the rest of its refunds say so
       const back = await x("DELETE FROM gifts WHERE org_id=$1 AND id = ANY($2::text[]) RETURNING refund_of", [orgId, chunk]);
       await require("../../shared/numbers/refunds").unmarkInFull(x, orgId, [...new Set(back.map(r => r.refund_of).filter(Boolean))]);
-      return refunds.count;
+      return { refunds: refunds.count, terms };
     });
     removed.gifts += chunk.length;
-    removed.refunds = (Number(removed.refunds) || 0) + gone;
+    removed.terms = (Number(removed.terms) || 0) + gone.terms.back.length;
+    if (gone.terms.kept.length) removed.termsKept = [...(removed.termsKept || []), ...gone.terms.kept.map(k => k.name)];
+    removed.refunds = (Number(removed.refunds) || 0) + gone.refunds;
     await keep();
   }
+  if (itsGifts.length) await startsOut();   // FIX-270: once more, for one that was starting as they went
   await step("removing the rest of the file");
   // FIX-86 item 5: the gifts on file a slip put on its deposit stay; each goes back to what it said before
   if (imp.shape === "deposit") removed.offDeposit = (Number(removed.offDeposit) || 0) + await require("../../db").withTransaction(client => require("../core/deposits").takeOff(client, orgId, id, { slip: true }));
@@ -487,25 +508,29 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     + (backSaid ? `${money || ppl ? ";" : ""} ${backSaid}` : "");   // IMPORT-9
   const already = (k, back) => (k ? `${n(k, "gift", "gifts")} already on file ${k === 1 ? "is" : "are"} back ${back}` : "");
   const offSaid = [already(removed.giftsRestored, removed.giftsRestored === 1 ? "as it was" : "as they were"), already(removed.offDeposit, "under Not yet on a deposit")].filter(Boolean).join("; ");   // FIX-212, FIX-86
-  const onlyMarks = !!marksOff && !money && !ppl && !backSaid && !offSaid && !removed.journeys && !movedSaid;   // FIX-138: a file whose marks were all it wrote
+  // FIX-270: what its gifts started, and the memberships they renewed (undoSays.js)
+  const journeys = removed.journeys + started.plans.length, stopped = SAYS.stopped({ journeys, sequences: started.enrollments.length });
+  const goesOn = SAYS.goesOn((await require("../core/takeBack").part("running")(query, orgId, started.resumes.map(r => r.id))).map(r => r.donor_id));
+  const onlyMarks = !!marksOff && !money && !ppl && !backSaid && !offSaid && !stopped && !movedSaid;   // FIX-138: a file whose marks were all it wrote
   const list = (xs, k) => xs.slice(0, k).map(x => `${x.name} (${x.why})`).join("; ") + (xs.length > k ? `; and ${(xs.length - k).toLocaleString("en-US")} more` : "");
   // IMPORT-13: a partial undo says so first, naming who she kept and why ("Undone, except 1 person you kept: Leah (a note was added Nov 27).")
   // FIX-71: more than the lead has named are counted here, not listed again (the card and the bell read this sentence)
   const named = xs => (stayed.length > 5 ? "" : `: ${list(xs, 5)}`);
   const lead = stayed.length ? `Undone, except ${n(stayed.length, "person", "people")} you kept: ${list(stayed, 5)}.` : "Undone.";
-  return done({ reversed: true, gifts: removed.gifts, donorsRemoved: removed.people, journeysStopped: removed.journeys,
+  return done({ reversed: true, gifts: removed.gifts, donorsRemoved: removed.people, journeysStopped: journeys, sequencesStopped: started.enrollments.length, membershipsBack: removed.terms || 0, emailsGone: started.emailed.length,
     pledgesRemoved: removed.pledges, alreadyDeleted: removed.alreadyDeleted, backToTrash: removed.backToTrash, movedToo: removed.movedToo,
     stayed: stayed.slice(0, 500), stayedCount: stayed.length,
     offDeposit: removed.offDeposit || 0, detailsKept: kept.kept,
     sentence: lead
       // FIX-319: nothing removed beside a mark that stays is not "nothing it wrote was left"
-      + (onlyMarks || (stayMarked.length && !money && !ppl && !backSaid && !offSaid && !removed.journeys && !movedSaid) ? "" : (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
-      + (removed.journeys ? `, ${n(removed.journeys, "journey", "journeys")} it started stopped` : "") + movedSaid + ".")
+      + (onlyMarks || (stayMarked.length && !money && !ppl && !backSaid && !offSaid && !stopped && !movedSaid) ? "" : (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
+      + (stopped ? `, ${stopped} it started stopped` : "") + movedSaid + ".")
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
       + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
       + markedSaid + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
-      + ` Nothing was sent.${stayed.length || keptSaid ? "" : " Nothing else was touched."}` });
+      + SAYS.termsBack(removed.terms, removed.termsKept) + SAYS.emailsGone(started.emailed, removed.gifts)
+      + (started.emailed.length ? " Undo sent nothing." : " Nothing was sent.") + (goesOn || (stayed.length || keptSaid ? "" : " Nothing else was touched.")) });
 }
 }
 

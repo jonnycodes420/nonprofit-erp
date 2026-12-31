@@ -160,7 +160,7 @@ async function noticeLines(query, orgId, { days = 14 } = {}) {
     const it = { importId: i.id, file: i.file || null, people: Number(i.people), gifts: Number(i.gifts), cents: i.cents }, system = /^system:/.test(i.actor_user_id || "");
     if (new Date(i.committed_at) > from) out.push({ ...it, kind: "import", at: i.committed_at, byId: i.actor_user_id || null, by: system ? null : i.actor_user_name || null });
     if (i.reversed_at && new Date(i.reversed_at) > from) out.push({ ...it, kind: "import_undone", at: i.reversed_at, byId: null, by: i.reversed_by || null,
-      said: !i.undo_said ? null : /Nothing else was touched\.$/.test(i.undo_said) ? "What it added is taken back" : i.undo_said.replace(/^Undone\. /, "").replace(/( Nothing was sent)?\.$/, "") });
+      said: !i.undo_said ? null : /Nothing else was touched\.$/.test(i.undo_said) ? "What it added is taken back" : i.undo_said.replace(/^Undone\. /, "").replace(/( Nothing was sent| Undo sent nothing)?\.$/, "") });
   }
   return out.sort((a, b) => new Date(b.at) - new Date(a.at));
 }
