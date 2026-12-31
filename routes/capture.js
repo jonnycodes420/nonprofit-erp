@@ -272,6 +272,15 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
     // just before the gift is written (below), after the QuickBooks match, which attaches the image and writes nothing.
     const writesGift = kind !== "pledge" && kind !== "matching_gift";
     const answers = GA.answersOf(b);
+    // FIX-246: a pledge form that shows no start date used to be due on the form's own day, so it was late the next morning. She
+    // picks the day; then the pledge's questions, before a new person is added.
+    const due = kind === "pledge" && /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || "")) ? b.startDate : null;
+    if (kind === "pledge") {
+      if (!due) { await release(); return res.status(400).json({ error: "due", sentence: "Pick when it is due." }); }
+      await atGate.enter(orgId, cents);
+      const ask = await GA.askBeforePledge(query, { orgId, donorId, cents, due, answers, replayKey: "capture:" + c.id });
+      if (ask) { await release(); return res.status(409).json(ask); }
+    }
     if (writesGift) {
       const ask = await GA.askBeforeGift(query, { orgId, donorId, cents, date, answers, replayKey: "capture:" + c.id, ask: { onFile: false, exact: false } });
       if (ask) { await release(); return res.status(409).json(ask); }
@@ -289,7 +298,6 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
 
     let giftId = null, pledgeId = null, duplicateOf = null, sentence = "", later = null, eventId = null;
     if (kind === "pledge") {
-      const due = /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || "")) ? b.startDate : date;
       const freq = String(b.frequency || "").toLowerCase();
       const count = Math.max(0, Math.round(Number(b.installments) || 0));
       // FIX-60: the one pledge writer, with its installments (SWEEP-4: one
@@ -297,6 +305,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
       const w = await PW.writePledge({ orgId, donorId, amountCents: cents, dueDate: due, notes: "From a pledge form in To confirm.",
         idempotencyKey: "capture:" + c.id, createdBy: who.id, createdByName: who.name,
         plan: count > 1 && freq ? { frequency: freq, count, firstDue: due } : { firstDue: due } }, { door: "capture" });
+      atGate.leave();
       pledgeId = w.created ? w.id : ((await query("SELECT id FROM pledges WHERE org_id=? AND idempotency_key=?", [orgId, "capture:" + c.id]))[0] || {}).id || w.id;
       sentence = `Logged a ${K.cents$(cents)} pledge${count > 1 ? ` in ${count} ${freq} payments` : ""}. No money is recorded until a payment arrives.`;
     } else if (kind === "matching_gift") {

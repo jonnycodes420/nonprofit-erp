@@ -188,7 +188,7 @@ function staticChecks() {
   // Every journey send is due in 3 days (the Going-out check moves them).
   await q(`UPDATE journey_sends SET send_on=$2 WHERE org_id=$1`, [ORG, addDays(today, 3)]);
   // A pledge for Abe, overdue: one reminder runs now.
-  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_by,created_by_name) VALUES ('pl_sg2_off',$1,$2,300,$3,'open',NOW() - INTERVAL '1 hour',${sys})`, [ORG, P.abe[0], addDays(today, -10)]);
+  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_at,created_by,created_by_name) VALUES ('pl_sg2_off',$1,$2,300,$3,'open',NOW() - INTERVAL '1 hour',NOW() - INTERVAL '40 days',${sys})`, [ORG, P.abe[0], addDays(today, -10)]);
   await api("POST", "/pledges/process-reminders", tok, {});
   // A journey run on a day that is due (moved forward, then put back).
   await q(`UPDATE journey_sends SET send_on=$2 WHERE org_id=$1`, [ORG, addDays(today, -1)]);
@@ -267,7 +267,7 @@ function staticChecks() {
   // ── §5 pledge reminders on, Only donors I choose ───────────────────────
   await q(`UPDATE pledges SET status='written_off' WHERE org_id=$1`, [ORG]);
   for (const k of ["fern", "abe", "nina"]) {
-    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_by,created_by_name) VALUES ($1,$2,$3,200,$4,'open',NOW() - INTERVAL '1 hour',${sys})`, ["pl_sg2_" + k, ORG, P[k][0], addDays(today, -5)]);
+    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_at,created_by,created_by_name) VALUES ($1,$2,$3,200,$4,'open',NOW() - INTERVAL '1 hour',NOW() - INTERVAL '40 days',${sys})`, ["pl_sg2_" + k, ORG, P[k][0], addDays(today, -5)]);
   }
   const pOn = await api("POST", "/mail-types/pledge_reminder", tok, { on: true, audience: "chosen", confirm: true });
   const before5 = captured.length;

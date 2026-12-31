@@ -4,6 +4,8 @@
 // §1 Pledge reminders use the one overdue rule (pledgeSchedule.overdueOf). A pledge stamped "56 days
 //    overdue" whose installments are paid or not yet due gets no reminder; a pledge that really is
 //    overdue still gets one; the dry-run script lists the stale stamp and not the real one.
+// §1b (FIX-246) Nothing chases a pledge in its first 14 days: day 13 no email and no staff task, day 14 yes;
+//    the profile names the day; a pledge recorded a month ago is reminded exactly as before.
 // §2 "Send me a test" goes in an org whose donor and staff switches are both off (it is her own
 //    address, on her press), and a refusal is a 409 with words, never a bare 502.
 // §3 Atlas's Open list makes no group: the People list reads the answer's saved ids; only Save as
@@ -17,6 +19,7 @@
 //
 // PROVEN ABLE TO FAIL (each planted, each red, then put back):
 //   · helpers-7.js step 2 sending every picked row again (no overdueOf) → §1 "no reminder" red.
+//   · firstReminder.js HOLD_DAYS 0 → §1b no email, the profile's words, the going-out list and the staff task red.
 //   · mailPolicy STAFF_ON_REQUEST check removed from the donor-switch line → §2 "goes" red (409).
 //   · groups.js `fromAtlas` removed → §3 "exactly the answer's people" red.
 //   · records.js `!voidReceipts` back to `!voidReceipts && !req.body.importId` → §4 "asks" red.
@@ -88,7 +91,7 @@ function startSink(port = SINK_PORT) {
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,pledge_id,created_by,created_by_name) VALUES ($1,$2,$3,300,$4,$5,${SYS})`,
     ["g_s3_paid" + RUN, ORG, PAID, civilPlusDays(-58), "pl_s3_paid" + RUN]);
   // Caspian: $300 due 10 days ago, nothing paid, never stamped: really overdue.
-  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_by,created_by_name) VALUES ($1,$2,$3,300,$4,'open',${SYS})`,
+  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_at,created_by,created_by_name) VALUES ($1,$2,$3,300,$4,'open',NOW() - INTERVAL '40 days',${SYS})`,
     ["pl_s3_late" + RUN, ORG, LATE, civilPlusDays(-10)]);
   const pr = await api("POST", "/pledges/process-reminders", tok, {});
   await settle(900);
@@ -99,6 +102,46 @@ function startSink(port = SINK_PORT) {
   ok("§1 nothing about the stamped pledge moved (the job writes nothing; the script clears stamps)", paidRow.reminder_step === 1 && paidRow.stamped, paidRow);
   const dry = execFileSync(process.execPath, [path.join(__dirname, "..", "scripts/ops/sends3-pledge-stamps.js"), "--org", ORG], { env: process.env, encoding: "utf8" });
   ok("§1 the dry run lists the stale stamp, and only it", /: 1 in /.test(dry) && /Ottoline Brack/.test(dry) && !/Caspian/.test(dry) && /Dry run: nothing was written/.test(dry), dry);
+
+  // ── §1b NOBODY IS REMINDED OF A PLEDGE THEY ONLY JUST MADE (FIX-246) ─────
+  console.log("\n§1b nothing chases a pledge in the first 14 days after it is recorded");
+  const say = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const made = {};
+  // [who, recorded this many days ago, due this many days from today, reminders already sent]
+  for (const [k, ago, due, step = 0] of [["day1", 1, -1], ["day13", 13, -13], ["day14", 14, -14], ["ahead", 0, 60], ["month", 30, -1], ["going", 5, -5, 1]]) {
+    const id = `d_s3_${k}${RUN}`, e = `${k}-${RUN}@sends3.local`; made[k] = { id, e };
+    await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,$3,$4,${SYS})`, [id, ORG, `Fen ${k}`, e]);
+    await api("POST", `/donors/${id}/auto-email`, tok, { on: true, confirm: true });
+    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_at,reminder_step,first_overdue_at,next_reminder_at,created_by,created_by_name)
+             VALUES ($1,$2,$3,500,$4,'open',$5::timestamptz,$6::int,CASE WHEN $6::int > 0 THEN NOW() - INTERVAL '5 days' END,CASE WHEN $6::int > 0 THEN NOW() - INTERVAL '1 hour' END,${SYS})`,
+      ["pl_" + id, ORG, id, civilPlusDays(due), civilPlusDays(-ago) + "T17:00:00Z", step]);
+  }
+  await api("POST", "/pledges/process-reminders", tok, {});
+  await settle(900);
+  const went = k => to(made[k].e).length;
+  const rowOf = async k => (await q(`SELECT reminder_step AS step, first_overdue_at IS NOT NULL AS stamped FROM pledges WHERE donor_id=$1`, [made[k].id]))[0];
+  const words = async k => { const [p] = (await api("GET", `/donors/${made[k].id}/pledges`, tok)).body; return { overdue: p.overdueNow.overdue, words: p.reminderWords }; };
+  ok("§1b recorded yesterday or 13 days ago and overdue: no email, and its own days haven't started", !went("day1") && !went("day13") && !(await rowOf("day1")).stamped && !(await rowOf("day13")).stamped, { day1: went("day1"), day13: went("day13") });
+  ok("§1b the 14th day after it was recorded: the first one goes", went("day14") === 1 && (await rowOf("day14")).step === 1, { sent: went("day14"), row: await rowOf("day14") });
+  ok("§1b due in 60 days: nothing goes", !went("ahead"), went("ahead"));
+  ok("§1b control: recorded a month ago and due yesterday is reminded as before, and one already being reminded carries on", went("month") === 1 && went("going") === 1 && (await rowOf("going")).step === 2, { month: went("month"), going: went("going") });
+  const w = await words("day1");
+  ok("§1b the profile still says overdue, and names the day the first can go", w.overdue === true && w.words === `No reminder yet: this was recorded on ${say(civilPlusDays(-1))}, so the first one can go on ${say(civilPlusDays(13))}`, w);
+  // Donor mail's "going out" list (the next seven days) says the same day, never an earlier one.
+  const out7 = (await api("GET", "/going-out", tok)).body, listed = [];
+  JSON.stringify(out7, (k, v) => { if (v && v.donorId && v.day) listed.push([v.donorId, v.day]); return v; });
+  const on = k => listed.filter(x => x[0] === made[k].id).map(x => x[1]).join();
+  ok("§1b the going-out list gives that day too, and the second three days on", on("day13") === `${civilPlusDays(1)},${civilPlusDays(4)}` && on("day1") === "", { day13: on("day13"), day1: on("day1") });
+  // The staff task for a late payment waits the same 14 days: 40 days past due, recorded 13 and 14 days ago.
+  for (const [k, ago] of [["task13", 13], ["task14", 14]]) {
+    const id = `d_s3_${k}${RUN}`; made[k] = { id };
+    await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ($1,$2,$3,${SYS})`, [id, ORG, `Fen ${k}`]);
+    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_at,created_by,created_by_name) VALUES ($1,$2,$3,500,$4,'open',$5::timestamptz,${SYS})`, ["pl_" + id, ORG, id, civilPlusDays(-40), civilPlusDays(-ago) + "T17:00:00Z"]);
+    await q(`INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,1,$4,500)`, ["pi_" + id, ORG, "pl_" + id, civilPlusDays(-40)]);
+  }
+  const late1 = await api("POST", "/pledges/run-reminders", tok, {});
+  const tasks = async k => (await q(`SELECT COUNT(*)::int AS n FROM threads WHERE org_id=$1 AND donor_id=$2`, [ORG, made[k].id]))[0].n;
+  ok("§1b the late-payment task for staff waits the same 14 days", late1.status === 200 && await tasks("task13") === 0 && await tasks("task14") === 1, { late1: late1.body, d13: await tasks("task13"), d14: await tasks("task14") });
 
   // ── §2 SEND ME A TEST ────────────────────────────────────────────────────
   console.log("\n§2 a test goes with both switches off, and a refusal says why");

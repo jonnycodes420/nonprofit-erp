@@ -82,7 +82,7 @@ const sentTo = (k, from = 0) => MAIL.slice(from).filter(t => t.includes(E(k)) ||
   const held = kind => ({ prep: async k => { const id = `mb_${k}_${run}`; await q(`INSERT INTO mail_blocked (id,org_id,donor_id,kind,what,subject,payload,dedupe_key) VALUES ($1,$2,$3,$4,'x','News',$5,$1)`,
       [id, ORG, D(k), kind, JSON.stringify({ from: "Saltmarsh Arts <noreply@stewardapp.dev>", to: E(k), subject: "News", html: "<p>The garden opens in April.</p>" })]); return id; },
     go: (k, id) => api("POST", `/going-out/held/${id}/send`, tok, { confirm: true }) });
-  const pledge = async k => { const id = `pl_${k}_${run}`; await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_by,created_by_name) VALUES ($1,$2,$3,500,$4,'open',${sys})`, [id, ORG, D(k), dayOffset(-10)]); return id; };
+  const pledge = async k => { const id = `pl_${k}_${run}`; await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_at,created_by,created_by_name) VALUES ($1,$2,$3,500,$4,'open',NOW() - INTERVAL '40 days',${sys})`, [id, ORG, D(k), dayOffset(-10)]); return id; };
   const plan = async k => { const id = `rs_${k}_${run}`; await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status,first_failed_at,last_failed_at,next_dunning_at,dunning_step)
       VALUES ($1,$2,$3,$4,25,'month','past_due',NOW(),NOW(),NOW()-INTERVAL '1 minute',0)`, [id, ORG, D(k), `sub_${k}_${run}`]); return id; };
   const gift = async k => { const id = `g_${k}_${run}`; await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,100,$4,'cash',${sys})`, [id, ORG, D(k), dayOffset(-3)]); return id; };

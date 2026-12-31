@@ -68,7 +68,7 @@ const TYPES = [
     offLine: "Change notes are off, so donors won't get an email when their monthly gift changes.",
     place: "Monthly giving" },
   { key: "pledge_reminder", group: "pledges", name: "Pledge reminders", short: "pledge reminders", kinds: ["pledge_reminder"],
-    sentence: "When a pledge is past due, the donor gets a friendly reminder, and up to three more over the next two weeks. Pledges brought in from a file never get one.",
+    sentence: "When a pledge is past due, the donor gets a friendly reminder, and up to three more over the next two weeks. Nothing goes in the first 14 days after a pledge is recorded. Pledges brought in from a file never get one.",
     turnOn: "When a pledge goes past due, Steward emails the donor without anyone pressing Send: once then, and up to three more over the next two weeks, until it's paid.",
     offLine: "Pledge reminders are off, so donors won't be reminded when a pledge is due.",
     place: "Pledges" },

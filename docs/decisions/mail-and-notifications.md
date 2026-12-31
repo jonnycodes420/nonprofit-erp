@@ -446,6 +446,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
   the number of tries) it read, then asks the mail service. Never compare a time read into JavaScript: microseconds are lost. A
   clear no puts the place back. So a save that fails, a stop, or a second worker never sends it twice. The write also refuses an
   archived organization and a pledge or card no longer waiting. A line on the timeline comes after the place, and may fail alone.
+- **No automatic pledge reminder in the first 14 days after a pledge is recorded (FIX-246, `server/core/firstReminder.js`).** Neither the donor's email nor the staff task. A person can still press Send reminder.
 - **Unsure is never "sent", and never sent again by itself (FIX-190).** No answer, or a yes with no message number, may have gone.
   One rule says so, `mayHaveGone` in `server/core/whyNotSent.js`; a 500 is an answer, so it is a no. (Campaigns and the builder's
   sequences also count a 500 as unsure: `noAnswer`.) The saved reason starts `unsure:`, the failed-card log says `dunning_unsure`,

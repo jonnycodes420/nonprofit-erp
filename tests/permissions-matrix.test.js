@@ -73,7 +73,7 @@ async function mkOrg(id, plan, status) {
       exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: 402 } },
     { name: "create grant", m: "POST", p: () => "/grants", b: () => ({ funder: "PM44 Fdn", amount: 1000, status: "prospecting" }),
       exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: 402 } },
-    { name: "record pledge", m: "POST", p: o => `/donors/${donor(o)}/pledges`, b: () => ({ amount: 100, dueDate: "2026-12-01" }),
+    { name: "record pledge", m: "POST", p: o => `/donors/${donor(o)}/pledges`, b: () => ({ amount: 100, dueDate: "2026-12-01", secondPledge: true }),
       exp: { teamStaff: "open", teamAdmin: "open", coreAdmin: "open", roAdmin: 402 } },
 
     // ── FIX-32. ONE PLAN, EVERYTHING INCLUDED. The major-gifts layer used to

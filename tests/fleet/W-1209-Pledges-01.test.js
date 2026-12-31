@@ -23,6 +23,7 @@ run(async () => {
   const made2 = await api("POST", `/donors/${d}/pledges`, tok, { amount: 300, dueDate: due });
   const id = made.body && (made.body.id || (made.body.pledge && made.body.pledge.id));
   const id2 = made2.body && (made2.body.id || (made2.body.pledge && made2.body.pledge.id));
+  await q(`UPDATE pledges SET created_at = NOW() - INTERVAL '40 days' WHERE org_id = $1`, [ORG]);   // FIX-246: a new one says when its first can go (sends3 §1b)
   ok("setup: two overdue pledges", !!id && !!id2, [made.status, made.body]);
   await q(`UPDATE pledges SET reminder_step = 2 WHERE id = $1 AND org_id = $2`, [id2, ORG]);
 

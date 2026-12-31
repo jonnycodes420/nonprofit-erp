@@ -1331,6 +1331,7 @@ app.post("/atlas/actions/:id/yes", requireAuth, checkWriteAccess, wrap(async (re
     confirm = c;
   }
   const r = await asHer(req, "POST", `/voice/memos/${a.request_id}/cards/${a.card_id}/yes`, { cardToken: req.body && req.body.cardToken, ...(confirm ? { confirm: req.body.confirm } : {}), ...(req.body && req.body.confirmFarOutside === true ? { confirmFarOutside: true } : {}),
+    ...(req.body && req.body.secondPledge === true ? { secondPledge: true } : {}), ...(req.body && req.body.confirmDate === true ? { confirmDate: true } : {}),   // FIX-246
     ...(req.body && req.body.confirmOnFile === true ? { confirmOnFile: true } : {}) });   // SAFE-5 item 1; SAFE-6: and already on file   // her words, read again by the card route's same reader
   // The card may have been decided even when the answer is an error (the gift
   // was recorded and a follow-on failed): the line follows the card either way.

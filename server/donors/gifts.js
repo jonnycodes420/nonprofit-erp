@@ -689,7 +689,7 @@ app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
   const PD = require("./pledgeDelete"), paysBy = await PD.paymentsByPledge(query, req.user.orgId, rows.map(r => r.id));   // NUMBERS-10
   // HONEST-11 item 6: which reminders really went, read from the pledge and the org's switch (server/pledges/reminderWords.js).
   const [remOrg] = await require("../orgs/orgFacts").rows(req.user.orgId, ["orgs"], `SELECT * FROM orgs WHERE id = ?`, [req.user.orgId]);
-  const { reminderWords } = require("../pledges/reminderWords");
+  const { reminderWords } = require("../pledges/reminderWords"), FR = require("../core/firstReminder");
   const MP = require("../mail/mailPolicy");
   const remMail = MP.orgMailDecision(remOrg, MP.categoryOf("pledge_reminder"), "pledge_reminder");
   res.json(rows.map(r => {
@@ -719,12 +719,13 @@ app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
       openSource: { key: "pledges-open", params: { donor: r.donor_id } },
       deleteRefusal: PD.deleteRefusal(r, paysBy.get(r.id)),   // NUMBERS-10 item 6: said before the confirm, never after it
       reminderWords: reminderWords({ step: r.reminder_step, enabled: remOrg ? remOrg.pledge_reminder_enabled !== false : true, mailOff: remMail.send ? null : remMail.reason,
-        failedAt: r.reminder_failed_at, error: r.reminder_error, imported: !!r.import_id, isMatch: !!r.is_match }),
+        failedAt: r.reminder_failed_at, error: r.reminder_error, imported: !!r.import_id, isMatch: !!r.is_match,
+        ...(FR.waits(r, remOrg || {}, pledgeToday) ? { recorded: FR.recordedOn(r.created_at, remOrg || {}), goes: FR.firstDay(r.created_at, remOrg || {}) } : {}) }),   // FIX-246
     };
   }));
 }));
 
-app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(atTheGate(async (req, res, atGate) => {
   const { amount, dueDate, notes } = req.body;
   const campaignId = req.body.campaignId || req.body.campaign_id || null;
   // BUILD-88b B.2 — THE GUARD READS THE MONEY SEAM, not `Number()`. A pledge
@@ -735,22 +736,15 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, 
   if (amount === undefined || amount === null || String(amount).trim() === "") {
     return res.status(400).json({ error: "A positive amount is required" });
   }
+  let typedCents;
   { let probe; try { probe = parseMoneyOrThrow(amount, "amount"); }
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
-    if (probe <= 0) return res.status(400).json({ error: "A positive amount is required" }); }
+    if (probe <= 0) return res.status(400).json({ error: "A positive amount is required" });
+    typedCents = probe; }
   if (!dueDate) return res.status(400).json({ error: "A due date is required" });
 
   const donorExists = await query("SELECT id FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!donorExists.length) return res.status(404).json({ error: "Donor not found" });
-
-  // Attribution FIX — a pledge attributes at pledge time (capital campaigns
-  // are mostly pledges). Org-scoped: a foreign campaign id 404s, no row
-  // planted. The campaign's "pledged" figure shows this while open; payments
-  // against it inherit the campaign and count toward raised as they arrive.
-  if (campaignId) {
-    const camp = await query("SELECT id FROM campaigns WHERE id=? AND org_id=?", [campaignId, req.user.orgId]);
-    if (!camp.length) return res.status(404).json({ error: "Campaign not found" });
-  }
 
   // BUILD-72 Part 2 — idempotency, same seam as gifts. The client mints a key
   // when the pledge form opens and rotates it only on a successful save, so a
@@ -760,7 +754,21 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, 
   // cosmetic and does not survive a flaky connection.
   const idemKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
     ? req.body.idempotencyKey.trim().slice(0, 128) : null;
+  await atGate.enter(req.user.orgId, typedCents);   // FIX-246: what is asked below and the write are one turn
   { const no = await meetingMoneyRefused(req.user.orgId, req.params.id, idemKey); if (no) return res.status(409).json(no); }   // FIX-242
+  // FIX-246: is it already on file, and is that year right? Asked before the campaign is looked up and before anything is written.
+  { const ask = await GA.askBeforePledge(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, due: dueDate, answers: GA.answersOf(req.body), replayKey: idemKey });
+    if (ask) return res.status(409).json(ask); }
+  await require("../shared/raceHold").at(`pledge-gap:${req.user.orgId}`);
+
+  // Attribution FIX — a pledge attributes at pledge time (capital campaigns
+  // are mostly pledges). Org-scoped: a foreign campaign id 404s, no row
+  // planted. The campaign's "pledged" figure shows this while open; payments
+  // against it inherit the campaign and count toward raised as they arrive.
+  if (campaignId) {
+    const camp = await query("SELECT id FROM campaigns WHERE id=? AND org_id=?", [campaignId, req.user.orgId]);
+    if (!camp.length) return res.status(404).json({ error: "Campaign not found" });
+  }
 
   // BUILD-73 Part 2 — the money seam; was Math.round(Number(amount)) inline in
   // the parameter list, where a bad value became NaN and a cents value became
@@ -786,6 +794,7 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, 
     if (e.code === "schedule_does_not_sum") return res.status(400).json({ error: e.message, code: e.code });
     throw e;
   }
+  atGate.leave();   // the pledge is in, so the next door's question finds it
   if (!wrote.created && idemKey) {
     // A replay. Return the ORIGINAL pledge with 200 — never a second row, and
     // never an error the user has to interpret mid-demo.
@@ -802,7 +811,7 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, 
   const rows = await query("SELECT * FROM pledges WHERE id=?", [id]);
   const insts = await query("SELECT id, seq, due_date, amount::float AS amount FROM pledge_installments WHERE pledge_id=? ORDER BY seq", [id]);
   res.status(201).json({ ...rows[0], installments: insts });
-}));
+})));
 
 // A pledge's schedule, REWRITTEN: a schedule edit and the shell-pledge repair
 // in B.2. A new pledge is written with its schedule by pledgeWrite.js (FIX-60);

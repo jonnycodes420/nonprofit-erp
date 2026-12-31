@@ -80,22 +80,24 @@ async function plannedEmails(ctx, orgId, days) {
   }
   // Pledge reminders: the same cadence processPledgeReminders keeps, from the
   // day a pledge first went overdue (or today, for one about to).
-  const [org] = await query(`SELECT pledge_reminder_enabled FROM orgs WHERE id = ?`, [orgId]);
+  const [org] = await query(`SELECT pledge_reminder_enabled, timezone FROM orgs WHERE id = ?`, [orgId]);
   if (!org || org.pledge_reminder_enabled !== false) {
     for (const r of await query(
-      `SELECT p.id, p.donor_id, d.name, p.amount, p.due_date, p.first_overdue_at, p.next_reminder_at, COALESCE(p.reminder_step, 0) AS step
+      `SELECT p.id, p.donor_id, d.name, p.amount, p.due_date, p.first_overdue_at, p.next_reminder_at, p.created_at, COALESCE(p.reminder_step, 0) AS step
          FROM pledges p JOIN donors d ON d.erased_at IS NULL AND d.id = p.donor_id AND d.org_id = p.org_id
         WHERE p.org_id = ? AND p.status = 'open' AND COALESCE(p.is_match,false) = false AND p.import_id IS NULL
           AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE AND d.email IS NOT NULL
           AND ((p.first_overdue_at IS NOT NULL AND p.next_reminder_at IS NOT NULL) OR (p.first_overdue_at IS NULL AND p.due_date::date < ?::date))`,
       [orgId, lastDay]).catch(() => [])) {
+      // FIX-246: the first waits until 14 days after the pledge was recorded.
+      const from = Number(r.step) ? null : require("../core/firstReminder").firstDay(r.created_at, org), notBefore = from ? new Date(from + "T12:00:00Z").getTime() : 0;
       const start = r.first_overdue_at ? new Date(r.first_overdue_at).getTime()
-        : Math.max(Date.now(), new Date(String(r.due_date).slice(0, 10) + "T12:00:00Z").getTime() + DAY);
+        : Math.max(Date.now(), new Date(String(r.due_date).slice(0, 10) + "T12:00:00Z").getTime() + DAY, notBefore);
       let before = null;
       for (let s = r.first_overdue_at ? Number(r.step) : 0; s < PLEDGE_SCHEDULE_DAYS.length; s++) {
         // FIX-190: the job's own dates (server/core/nextDue.js): never sooner after the one before than the days between the two.
         let at = new Date(require("../core/nextDue").dueAfter(start, { delay_days: PLEDGE_SCHEDULE_DAYS[s] }, { delay_days: PLEDGE_SCHEDULE_DAYS[s - 1] }, before)).getTime();
-        if (s === Number(r.step) && r.next_reminder_at) at = Math.max(Date.now(), new Date(r.next_reminder_at).getTime());
+        if (s === Number(r.step) && r.next_reminder_at) at = Math.max(Date.now(), new Date(r.next_reminder_at).getTime(), notBefore);
         before = at;
         if (at > horizon.getTime()) break;
         out.push({ typeKey: "pledge_reminder", donorId: r.donor_id, name: r.name, day: civil(Math.max(Date.now(), at)),

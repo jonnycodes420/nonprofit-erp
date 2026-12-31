@@ -141,7 +141,7 @@ async function reminders({ ORG, tok, person, mine, press, dates }) {
   const [{ created_by: me }] = await q("SELECT created_by FROM pledge_date_fixes WHERE org_id=$1 LIMIT 1", [ORG]);
   let n = 0;
   const pledge = async (who, set = {}, before = PAST, after = AHEAD) => {
-    const c = { id: `${ORG}_r${++n}`, org_id: ORG, donor_id: who, amount: 300, due_date: after, installment_count: 1, ...set }, k = Object.keys(c);
+    const c = { id: `${ORG}_r${++n}`, org_id: ORG, donor_id: who, amount: 300, due_date: after, installment_count: 1, created_at: new RealDate(testNow() - 40 * 864e5), ...set }, k = Object.keys(c);
     await q(`INSERT INTO pledges (${k}) VALUES (${k.map((_, i) => "$" + (i + 1))})`, Object.values(c));
     await q("INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,1,$4,300)", [c.id + "_1", ORG, c.id, after]);
     return { id: c.id, before, after };

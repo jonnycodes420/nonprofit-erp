@@ -28,8 +28,8 @@ import { askConfirm } from "./ConfirmDialog";
 import BeforeYourMeeting from "./BeforeYourMeeting";   // VOICE-3
 import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
-import { meetingKey, findSaved, noAnswer, heldAs, alreadySaved, savedWords, stoppedWords } from "../lib/meetingSave";   // FIX-242
-import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: the meeting's gift asks like the gift form
+import { meetingKey, findSaved, noAnswer, heldAs, alreadySaved, savedWords, stoppedWords, samePledgeWords, NOT_ANSWERED } from "../lib/meetingSave";   // FIX-242
+import { sendAsking, SAME_PLEDGE } from "../lib/farOutside";   // SAFE-6 item 3: the meeting's gift asks like the gift form
 import { civilDayOf, daysAgo, orgTodayPlus, orgTodayCivil, orgTimeOf, orgTimezone } from "../lib/orgToday";
 import { orgClock, orgZone, otherClock } from "../lib/orgClock";   // FIX-222
 import { meetingNote, useMeetingZone } from "../lib/meetingTime";
@@ -933,6 +933,11 @@ export function AfterMeetingForm({ meeting, onDone }) {
     }, 500);
     return () => { current = false; clearTimeout(timer.current); };
   }, [note]);
+  // FIX-246: she picks the day the pledge is due. It was the day they met, so it was late, and chased, the next morning.
+  const inAMonth = plus(meeting.startsAt, 30);
+  const [pledgeDue, setPledgeDue] = useState(inAMonth);
+  const [askDue, setAskDue] = useState(false);
+  const samePledge = useRef("");   // the pledge she said is already on file, as it was asked
   const live = chips.filter(c => !removed[chipId(c)] && c.kind !== "next");
   const isOn = c => !!confirmed[chipId(c)];
   const pledge = live.find(c => c.kind === "pledge" && isOn(c));
@@ -945,14 +950,16 @@ export function AfterMeetingForm({ meeting, onDone }) {
   const save = async e => {
     e.preventDefault();
     if (!amountsOk(askAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
+    if (person && pledge && !pledgeDue) { setAskDue(true); return; }   // FIX-246: said under the box
     setBusy(true); setMsg("");
     const meetingDay = civilDayOf(meeting.startsAt);   // FIX-14 Part 1
-    const asks = person ? [pledge && { kind: "pledge", amount: pledge.amount, payments: pledge.payments > 1 ? pledge.payments : 1 },
+    const asks = person ? [pledge && { kind: "pledge", amount: pledge.amount, payments: pledge.payments > 1 ? pledge.payments : 1, due: pledgeDue },
       gift && { kind: "gift", amount: gift.amount, fundId: fund?.fundId || null, fund: fund?.label }].filter(Boolean) : [];
     const send = {
-      pledge: ask => apiFetch(`/donors/${person.id}/pledges`, { method: "POST", body: JSON.stringify({ idempotencyKey: meetingKey(meeting.id, person.id, "pledge"),
-        amount: ask.amount, dueDate: meetingDay, notes: `From the meeting on ${meetingDay}${fund ? `, for ${fund.label}` : ""}.`,
-        ...(ask.payments > 1 ? { installmentCount: ask.payments, frequency: FREQ_FOR[ask.payments] || "annual" } : {}) }) }),
+      // FIX-246: one like it on file, or a year that looks like a slip, asks first.
+      pledge: ask => sendAsking(a => apiFetch(`/donors/${person.id}/pledges`, { method: "POST", body: JSON.stringify({ idempotencyKey: meetingKey(meeting.id, person.id, "pledge"),
+        amount: ask.amount, dueDate: ask.due, notes: `From the meeting on ${meetingDay}${fund ? `, for ${fund.label}` : ""}.`,
+        ...(ask.payments > 1 ? { installmentCount: ask.payments, frequency: FREQ_FOR[ask.payments] || "annual" } : {}), ...a }) }), askConfirm),
       // SAFE-6 item 3: far outside the pattern or already on file asks first; "Go back" leaves the gift unrecorded.
       gift: ask => sendAsking(a => apiFetch(`/donors/${person.id}/gifts`, { method: "POST", body: JSON.stringify({ idempotencyKey: meetingKey(meeting.id, person.id, "gift"), amount: ask.amount, date: meetingDay,
         fundId: ask.fundId || undefined, askIfOnFile: true, ...a }) }), askConfirm),
@@ -968,9 +975,13 @@ export function AfterMeetingForm({ meeting, onDone }) {
       }
       for (const ask of asks) {
         doing = ask;
+        const asked = JSON.stringify(ask);
+        if (samePledge.current === asked) { kept.push(samePledgeWords(ask)); continue; }
         let row;
         try {
           const r = await send[ask.kind](ask);
+          if (r === SAME_PLEDGE) { samePledge.current = asked; delete unsure.current.pledge; kept.push(samePledgeWords(ask)); continue; }
+          if (!r && ask.kind === "pledge") throw NOT_ANSWERED;   // closed without an answer: nothing is dropped, the form stays
           if (!r) { giftLeft = true; delete unsure.current.gift; continue; }
           row = heldAs(ask.kind, r.gift || r);
           if (ask.kind === "gift" && !r.duplicate) track("gift_recorded", { via: "meeting" });
@@ -1029,6 +1040,10 @@ export function AfterMeetingForm({ meeting, onDone }) {
                     style={{ background: "none", border: "none", padding: 0, color: T.ink3, cursor: "pointer", fontSize: 15 }}>×</button>
                 </span>); })}
             </div>
+            {pledge && <label style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 14, color: T.ink3 }}>{pledge.payments > 1 ? "First payment due" : "Pledge due"}
+              <DateInput data-testid="after-pledge-due" value={pledgeDue} onChange={e => { setPledgeDue(e.target.value); if (e.target.value) setAskDue(false); }} style={{ ...input, width: 170, padding: 8 }}/>
+              {pledgeDue === inAMonth && <span data-testid="after-pledge-due-why" style={{ fontSize: 13 }}>30 days after you met. Change it if you agreed another day.</span>}
+              {askDue && !pledgeDue && <span role="alert" data-testid="after-pledge-due-needed" style={{ fontSize: 13, color: T.brassText }}>Pick when it is due.</span>}</label>}
             <span style={{ fontSize: 12, color: T.ink3 }}>Read from your note. Only what you confirm is recorded, and only when you save.</span>
           </div>
         )}

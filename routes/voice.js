@@ -636,8 +636,10 @@ async function cardYes(req, res, m, card) {
       made = { giftId: g.body.gift.id, gift: g.body.gift };
     } else if (card.moneyKind === "pledge") {
       const read = j(m.read) || {};
-      const due = (read.followUps && read.followUps[0] && read.followUps[0].due) || today;
-      r = await asHer(req, "POST", `/donors/${card.donorId}/pledges`, { amount, dueDate: confirm ? confirm.date : due, notes: `From Tell Steward: "${String(card.quote).slice(0, 200)}"`,
+      const due = confirm ? confirm.date : (read.followUps && read.followUps[0] && read.followUps[0].due) || null;
+      if (!due) return res.status(400).json({ error: "due", sentence: "Pick the day the pledge is due. Add it on their profile." });   // FIX-246: never the day it was said
+      r = await asHer(req, "POST", `/donors/${card.donorId}/pledges`, { amount, dueDate: due, notes: `From Tell Steward: "${String(card.quote).slice(0, 200)}"`,
+        ...(req.body && req.body.confirmDate === true ? { confirmDate: true } : {}), ...(req.body && req.body.secondPledge === true ? { secondPledge: true } : {}),   // FIX-246: her answers to the pledge's questions
         idempotencyKey: `voice:${m.id}:${card.id}` });   // FIX-96: named as a gift's is, so its own line knows it
       if (r.status >= 300) return res.status(r.status).json(r.body || { error: "pledge_failed" });
       if (r.body && r.body.duplicate) return res.status(409).json({ error: "not_recorded", sentence: "That pledge was already recorded." });

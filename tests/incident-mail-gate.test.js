@@ -152,8 +152,8 @@ const mkDonor = async (id, org, email, isSample) =>
   await mkUser("u_inc_demo", DEMO, "inc-demo@example.org");
   const overdue = "2026-01-05";
   for (const [id, org, donor] of [["pl_inc_demo", DEMO, "d_inc_demo"], ["pl_inc_smpl", ORG, "d_inc_smpl"], ["pl_inc_real", ORG, "d_inc_real"]]) {
-    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at)
-             VALUES ($1,$2,$3,500,$4,'open',NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 hour')`, [id, org, donor, overdue]);
+    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at,created_at)
+             VALUES ($1,$2,$3,500,$4,'open',NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 hour',NOW() - INTERVAL '40 days')`, [id, org, donor, overdue]);
   }
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,status,next_dunning_at)
            VALUES ('rs_inc_demo',$1,'d_inc_demo','sub_inc_demo_fix45',25,'past_due',NOW() - INTERVAL '1 hour')`, [DEMO]);
@@ -178,8 +178,8 @@ const mkDonor = async (id, org, email, isSample) =>
   await mkOrg(NAMED, "Lakeside Arts Center (Demo)", true, false);
   await mkUser("u_inc_named", NAMED, "inc-named@example.org");
   await mkDonor("d_inc_named", NAMED, "named.person@example.com", false);
-  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at)
-           VALUES ('pl_inc_named',$1,'d_inc_named',500,$2,'open',NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 hour')`, [NAMED, overdue]);
+  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at,created_at)
+           VALUES ('pl_inc_named',$1,'d_inc_named',500,$2,'open',NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 hour',NOW() - INTERVAL '40 days')`, [NAMED, overdue]);
   const namedPick = await api("POST", "/pledges/process-reminders", await login("inc-named@example.org", PW));
   ok("CHECK-2: the pledge-reminder sweep picks nothing in an org named \"(Demo)\"",
     namedPick.status === 200 && namedPick.body.picked === 0, namedPick.body);
