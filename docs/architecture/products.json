@@ -251,6 +251,7 @@
       "client/src/lib/formLeave.js",
       "client/src/lib/fromPublicPages.js",
       "client/src/lib/fundChoice.js",
+      "client/src/lib/fundsToOffer.js",
       "client/src/lib/fundraisingSections.js",
       "client/src/lib/giftDateCheck.js",
       "client/src/lib/giftDeleteWords.js",
