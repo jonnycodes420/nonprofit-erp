@@ -287,7 +287,7 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
     const m = have.membership;
     const benefits = Array.isArray(m.benefits) ? m.benefits
       : (() => { try { return JSON.parse(m.benefits || "[]"); } catch { return []; } })();
-    const turnOff = regular.renews(m.level_id) || regular.stopAt(m.auto_renew_subscription_id), autoRenew = !!turnOff;   // FIX-199: the plan says so, whichever way it is joined to the membership
+    const renewal = regular.renewal(m.level_id, m.auto_renew_subscription_id), autoRenew = !!renewal;   // FIX-199: the plan says so, whichever way it is joined to the membership
     const sentence = SP.membershipSentence({ levelName: m.level_name, status: m.status,
       expiresOn: m.expires_on, autoRenew, term: m.term });
     const code = PASS.makePassCode({ kind: "membership", orgId: org.id, id: m.id,
@@ -313,8 +313,8 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
           : "Rejoining starts a fresh term from the day it is paid."}</p>
         <a class="btn" href="${renewHref}">${m.status === "active" ? "Renew my membership" : "Rejoin"}</a>
         ${m.term === "12_months" || m.term === "1_month" ? (autoRenew
-          ? `<p class="small" style="margin-top:12px">It renews itself each ${m.term === "1_month" ? "month" : "year"}. Turning that off leaves the membership you have paid for exactly as it is; it simply will not renew again.</p>
-             <a class="btn quiet small" href="${esc(turnOff)}">Turn off automatic renewal</a>`
+          ? `<p class="small" style="margin-top:12px">It renews itself each ${m.term === "1_month" ? "month" : "year"}. Turning that off leaves the membership you have paid for exactly as it is; it simply will not renew again.</p>${renewal.to ? `
+             <a class="btn quiet small" href="${esc(renewal.to)}">Turn off automatic renewal</a>` : ""}`
           : `<p class="small" style="margin-top:12px">This membership does not renew itself. Choose "renew automatically each ${m.term === "1_month" ? "month" : "year"}" when you renew and it will.</p>`) : ""}
       </div>`);
   }
@@ -460,7 +460,16 @@ const cantSend = async (org, brand) => (await canEmail(org.id) ? null : yourGift
 // -> true when a link is on its way to them (the one from a moment ago counts), false when none is.
 async function askForLink(org, person, to = null) {
   const r = await issueAndSend(org, person, { who: { id: BY_ASKING, name: "The person, from their own page" }, to });
-  return r.sent || !!r.enough;
+  return r.enough ? lastOneWent(org.id, person.id) : r.sent;
+}
+// Did the link they asked for a moment ago go? One being sent this second is waited for; no answer is never a yes.
+async function lastOneWent(orgId, personId) {
+  for (let i = 0; i < 20; i++) {
+    if (i) await new Promise(r => setTimeout(r, 250));
+    const [l] = await query("SELECT went FROM supporter_links WHERE org_id=? AND person_id=? AND created_by=? ORDER BY created_at DESC LIMIT 1", [orgId, personId, BY_ASKING]);   // LOOP_QUERY_OK: one person's wait, five seconds at most
+    if (!l || l.went !== null) return !!l && l.went;
+  }
+  return false;
 }
 
 // The one place a link is minted, and the only sender of `your_page_link` (FIX-199: tests/send-gate-2.test.js holds it to
@@ -510,6 +519,7 @@ async function issueAndSend(org, person, { who, to = null, press = null }) {
   const sent = await sendDonorLifecycleEmail("your_page_link", person.email,
     `Your page at ${brand.displayName || org.name}`,
     html, null, org.id, null, told, person.id, press);   // FIX-65: the org's sender, by sendRawEmail
+  await run("UPDATE supporter_links SET went=? WHERE id=? AND org_id=?", [sent === true, id, org.id]).catch(e => console.error("[you] did the link go:", e.message));
   if (sent) await run(`UPDATE donors SET your_page_sent_at=NOW() WHERE id=? AND org_id=?`, [person.id, org.id]).catch(() => {});
   return { link, sent, told };
 }
@@ -717,7 +727,7 @@ app.post("/you/:orgSlug/auto-renew", donateLimiter, wrap(async (req, res) => {
   if (!sess) return res.redirect(303, back);
   const [m] = await query("SELECT level_id, auto_renew_subscription_id FROM memberships WHERE org_id=? AND donor_id=? AND status IN ('active','grace') LIMIT 1", [org.id, sess.person.id]);
   const gifts = m && await yourGift.cards(req, org, org.name, sess);
-  res.redirect(303, (gifts && (gifts.renews(m.level_id) || gifts.stopAt(m.auto_renew_subscription_id))) || back);
+  res.redirect(303, ((gifts && gifts.renewal(m.level_id, m.auto_renew_subscription_id)) || {}).to || back);
 }));
 
 // ── Installable to a home screen ─────────────────────────────────────────

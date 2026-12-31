@@ -68,6 +68,7 @@ async function look(row, acct) {
   })();
   asked.catch(() => {});
   const { s, inv } = await Promise.race([asked, late]).finally(() => clearTimeout(timer));
+  if (PC.ENDED.includes(s.status)) return { ended: s.ended_at || s.canceled_at ? new Date((s.ended_at || s.canceled_at) * 1000) : true, plan: null, today: null };   // its message is on its way
   const end = periodEndOf(s), plan = end ? DAYS.fromStripe(s, end, PC.priceOf(s)) : null;
   // Today's charge has begun: its invoice is a draft (for about an hour), or is being paid now, or is about to be made.
   let today = null;
@@ -86,7 +87,7 @@ async function viewOf(row, F, { must = false } = {}) {
   const cents = PC.centsOf(row), plan = (live && live.plan) || DAYS.fromRow(row), is = donorStanding(row.status);
   const card = (live && live.card) || (row.card_last4 ? { last4: row.card_last4, brand: row.card_brand } : null);
   return { row, cents, interval: row.interval === "year" ? "year" : "month", per: PC.each(cents, row.interval), sum: SP.money(cents),
-    is: PC.asking(row) ? "checking" : is === "past due" ? "late" : is, plan, nextAt: plan && plan.next, next: plan ? orgDayOf(plan.next, F) : null, today: live && live.today, card, ends: live && live.ends ? orgDayOf(live.ends, F) : null,
+    is: PC.asking(row) ? "checking" : live && live.ended ? "canceled" : is === "past due" ? "late" : is, stopped: row.canceled_at || (live && live.ended !== true && live.ended) || null, plan, nextAt: plan && plan.next, next: plan ? orgDayOf(plan.next, F) : null, today: live && live.today, card, ends: live && live.ends ? orgDayOf(live.ends, F) : null,
     pause: DAYS.pauseOf(row, plan, F), member: await PL.term().about(F.id, row) };
 }
 // What a donor may do with it, in the order the rows are shown.
@@ -117,7 +118,7 @@ const ON_ITS_WAY = v => `Today's ${v.sum} is already on its way, so it can't cha
 function standsAs(v, F, name) {
   const day = dayIn(F), p = v.pause, card = cardWords(v.card), from = card ? `From the ${card}.` : null;
   if (v.is === "checking") return [`Checking your ${v.per} gift.`, "You can change it again once this is settled."];
-  if (v.is === "canceled") return [`Stopped on ${SP.dayWordsFull(orgDayOf(v.row.canceled_at, F))}.`, "To give again, start a new gift."];
+  if (v.is === "canceled") return [v.stopped ? `Stopped on ${SP.dayWordsFull(orgDayOf(v.stopped, F))}.` : `Your ${v.per} gift has stopped. Nothing more will be charged.`, "To give again, start a new gift."];
   const member = v.member ? `It renews your ${v.member.level} membership, so its amount is the membership's price.` : null;
   if (v.is === "late") {
     const on = v.row.first_failed_at ? ` on ${day(orgDayOf(v.row.first_failed_at, F))}` : "";
@@ -169,7 +170,7 @@ function giftCard(v, F, name) {
 }
 
 // ── The cards on Your page, and what the last press did ──
-// -> { flash, html, count, renews: Map(membership level or membership's plan -> the plan's id) }
+// -> { flash, html, count, renewal(level, the membership's own plan) -> null when nothing renews it, else { to: the page that turns it off, or null when it wouldn't open } }
 async function cards(req, org, name, sess) {
   await load();
   const F = await factsOf(org);
@@ -177,9 +178,9 @@ async function cards(req, org, name, sess) {
       ORDER BY created_at DESC`, [F.id, sess.person.id, NEVER_STARTED, STOPPED_SHOWN]);
   const views = await Promise.all(rows.map(r => viewOf(r, F)));
   const r = unseal(req.query.r), mine = r && r.x === sess.sessionId && Date.now() - r.at < SAID_MS ? r : null;
-  const live = rows.filter(x => x.status !== "canceled");
+  const live = views.filter(v => v.is !== "canceled");
   return { flash: said(mine) || said(await cardReturn(req, F, rows, sess, name)), html: views.map(v => giftCard(v, F, name)).join(""), count: rows.length, head: HEAD,
-    renews: level => { const m = live.find(x => x.membership_level_id === level); return m ? at(F, m.id, "stop") : null; }, stopAt: id => (live.some(x => x.id === id) ? at(F, id, "stop") : null) };
+    renewal: (level, id) => { const v = live.find(x => x.row.membership_level_id === level) || live.find(x => x.row.id === id); return v ? { to: mayOf(v, F).includes("stop") ? at(F, v.row.id, "stop") : null } : null; } };
 }
 // Back from Stripe's card page. Until Stripe's own message has come (webhooks/stripe/checkout.js), nothing is said to be saved.
 async function cardReturn(req, F, rows, sess, name) {
@@ -189,7 +190,11 @@ async function cardReturn(req, F, rows, sess, name) {
   const [e] = await query("SELECT detail FROM payment_recovery_events WHERE org_id = ? AND subscription_id = ? AND type = 'card_updated' AND detail->>'visit' = ? LIMIT 1", [F.id, row.stripe_subscription_id, visit]);
   if (!e) return { k: "ok", b: "Thank you.", m: "Your new card is being saved." };
   const d = typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail;
-  return { k: "ok", b: "Saved.", m: `${PC.LATE.includes(row.status) ? `The ${SP.money(PC.centsOf(row))} that didn't go through is being tried again on your new card.` : "Your card is changed."} ${name} can see this change.${noteSays(d.note, sess.person.email)}` };
+  // What became of the payment tried on it, as Stripe answered (planChanges.js newCard). One try, already over.
+  const t = d.tried, owed = t && SP.money(t.owed == null ? PC.centsOf(row) : t.owed);
+  const then = !t ? "" : t.is === "paid" ? ` The ${owed} that was owed went through on it.` : t.is === "refused" ? ` The bank turned down the ${owed} on it, so that ${owed} still hasn't gone through. You can try another card, or ${writeTo(F, name)}.`
+    : ` We can't tell yet if the ${owed} that was owed went through on it. If it did, it will show under Your giving.`;
+  return { k: t && t.is !== "paid" ? "warn" : "ok", b: "Saved.", m: `Your card is changed.${then} ${name} can see this change.${noteSays(d.note, sess.person.email)}` };
 }
 
 // ── What each page says before the button ──
@@ -268,7 +273,15 @@ const badAmount = (cents, F) => (cents == null ? "Write an amount in dollars, su
 const asShown = (n, F, v) => async (row, acct) => {
   let now; try { now = await look(row, acct); } catch { return PC.unsaved(row); }
   if (now.today) return PC.no("cannot", 409, "on_its_way", `${ON_ITS_WAY(v)} Try again tomorrow.`);
-  return now.plan && seconds(now.plan.next) === n.n ? null : PC.no("changed", 409, "changed", "");
+  return !now.ended && (now.plan ? seconds(now.plan.next) : null) === n.n ? null : PC.no("changed", 409, "changed", "");
+};
+// A new amount is let through on the day of a charge, so its first day is read again: the page may be from before that charge.
+const firstDay = F => async (row, acct, data) => {
+  let now; try { now = await look(row, acct); } catch { return PC.unsaved(row); }
+  if (now.ended) return PC.no("changed", 409, "changed", "");
+  const p = DAYS.pauseOf(row, now.plan, F);
+  data.first = p ? p.next || null : now.plan ? orgDayOf(now.plan.next, F) : null;
+  return null;
 };
 // The change each button asks for. `n` is the signed note, `v` the gift as it was read for this press.
 function wantOf(a, n, v, F, body) {
@@ -276,8 +289,8 @@ function wantOf(a, n, v, F, body) {
   const why = String(body.why || "").replace(/\s+/g, " ").trim().slice(0, 500) || null, own = ", on their own page.";
   if (a === "amount") {
     const wrong = badAmount(n.to, F); if (wrong) return { refused: wrong };
-    return { action: "amount", cents: n.to, from: [...PC.RUNNING, "paused"], data: { first: n.first },
-      note: r => `Changed their ${kind} gift from ${SP.money(PC.centsOf(r))} to ${SP.money(n.to)}${own}${n.first ? ` First charge at ${SP.money(n.to)}: ${said(n.first)}.` : ""}` };
+    return { action: "amount", cents: n.to, from: [...PC.RUNNING, "paused"], check: firstDay(F), data: { first: n.first },
+      note: (r, d) => `Changed their ${kind} gift from ${SP.money(PC.centsOf(r))} to ${SP.money(n.to)}${own}${d.first ? ` First charge at ${SP.money(n.to)}: ${said(d.first)}.` : ""}` };
   }
   if (a === "skip") return { action: "pause", resumeAt: new Date(n.on[1][0] * 1000), from: PC.RUNNING, check: asShown(n, F, v), data: { skips: n.d, next: n.on[1][1] },
     note: () => `Skipped their gift for ${said(n.d)}${own} The next one is ${said(n.on[1][1])}.` };
@@ -287,7 +300,7 @@ function wantOf(a, n, v, F, body) {
     return { action: "pause", resumeAt: on ? new Date(on[0] * 1000) : null, from: PC.RUNNING, check: asShown(n, F, v), data: { until: on ? on[1] : null },
       note: () => `Paused their ${v.per} gift${on ? ` until ${said(on[1])}` : ""}${own}` };
   }
-  if (a === "start") return { action: "resume", from: ["paused"], data: { next: n.d }, note: r => `Started their ${PC.each(PC.centsOf(r), r.interval)} gift again${own}${n.d ? ` The next charge is ${said(n.d)}.` : ""}` };
+  if (a === "start") return { action: "resume", from: ["paused"], check: asShown(n, F, v), data: { next: n.d }, note: r => `Started their ${PC.each(PC.centsOf(r), r.interval)} gift again${own}${n.d ? ` The next charge is ${said(n.d)}.` : ""}` };
   return { action: "stop", from: all, data: { why, member: v.member }, log: { action: "recurring_cancel" },
     note: r => `${v.member ? `Turned off automatic renewal of their ${v.member.level} membership` : `Stopped their ${PC.each(PC.centsOf(r), r.interval)} gift`}${own}${why ? ` “${why}”` : ""}` };
 }
@@ -295,7 +308,7 @@ function wantOf(a, n, v, F, body) {
 function savedSays(a, r, want, v, F, name) {
   const day = dayIn(F), d = want.data, sees = `${name} can see this change.`;
   if (a === "amount") {
-    const now = PC.each(want.cents, v.row.interval), first = r.firstOn || d.first;
+    const now = PC.each(want.cents, v.row.interval), first = d.first || r.firstOn;
     return { b: "Saved.", m: `${r.waiting ? `Today's ${v.sum} stays as it was. ` : ""}${first ? `You now give ${now}, starting ${day(first)}.` : `You give ${now} once you start it again.`} ${sees}` };
   }
   if (a === "skip") return { b: "Saved.", m: `Nothing is charged on ${day(d.skips)}. ${sees}` };
@@ -321,7 +334,8 @@ async function saved({ orgId, donorId, key, plan, was, data, firstOn, brand }) {
   if (!person) return "off";
   const cents = PC.centsOf(plan), interval = data.a === "amount" ? was.interval : plan.interval, per = PC.each(cents, interval);
   if (data.a === "stop" || data.a === "pause") DRIFT.tell(F, person, plan, { action: data.a, key, amount: per, note: !!data.why, detail: data.why || (data.until ? `until ${DD.displayDate(data.until)}` : null) }, DRIFT.PAGE);
-  return noteFor({ F, person, a: data.a, per, cents, was, data, first: firstOn || data.first, interval, brand });
+  if (data.who && data.who !== donorId) return "off";   // it became somebody else's while Stripe was answering: they pressed nothing
+  return noteFor({ F, person, a: data.a, per, cents, was, data, first: data.first || firstOn, interval, brand });
 }
 async function noteFor({ F, person, a, per, cents, was = {}, data, first = null, interval, card = null, brand = null }) {
   const b = brand || await T.brandOf(F.id, F.name), org = b.displayName || F.name, kind = interval === "year" ? "yearly" : "monthly", full = SP.dayWordsFull, on = full(data.on), sum = SP.money(cents);
@@ -416,11 +430,11 @@ function mount(app, tools) {
     req.audit?.org(F.id); req.audit?.actor({ kind: "donor", id: sess.person.id, name: sess.person.name });
     if (a === "card") return toStripe(res, o, v, refuse);
     if (["amount", "skip", "pause"].includes(a) && v.member) return refuse({ why: "cannot", message: PC.MEMBERSHIP_PRICE });
-    const want = wantOf(a, n, v, F, body);
+    const want = wantOf(a, n, v, F, body); if (want.data) Object.assign(want.data, { a, on: orgToday(F), who: sess.person.id });   // ORG_TZ_SEAM_OK
     if (want.refused) return refuse({ why: "cannot", message: want.refused });
     const log = want.log || (a === "pause" ? { action: "recurring_pause" } : null);   // Home's "call today" reads it, as it does the portal's
     const r = await PC.change({ id: row.id, orgId: F.id }, { door: "you", mine: sess.person.id, closes: true, lineBy: BY, meta: { your_page: a }, cannot: { error: "not_changeable", message: "This gift can't be changed that way right now." }, ...want,
-      seen: { status: n.s, amount: n.c / 100, interval: n.i, resume_at: n.r ? new Date(n.r * 1000) : null }, data: { a, on: orgToday(F), ...want.data },   // ORG_TZ_SEAM_OK
+      seen: { status: n.s, amount: n.c / 100, interval: n.i, resume_at: n.r ? new Date(n.r * 1000) : null },
       log: log && { ...log, email: sess.person.email, ip: req.ip || null, meta: { subId: row.id, from: "your-page", note: !!want.data.why } } },
     { kind: "donor", id: sess.person.id, name: sess.person.name });
     if (!r.ok) return refuse(r, v);

@@ -223,9 +223,9 @@ async function tell(orgId, saved, extra = {}) {
 // ── The one way in ──
 //   plan    { id, orgId }
 //   want    { action: "stop" | "pause" | "resume" | "amount", door, seen: { status, amount, interval }, from: [states], cannot: { error, message },
-//             cents, interval (a new one only), resumeAt, note(row) -> the timeline's words, lineBy, meta, log, data, proposalId,
+//             cents, interval (a new one only), resumeAt, note(row, data) -> the timeline's words, lineBy, meta, log, data, proposalId,
 //             mine: the plan must be this person's, now; closes: true, an open proposal about this plan is closed with it;
-//             check(row, acct) -> null, or a refusal: a last look, inside the lock }
+//             check(row, acct, data) -> null, or a refusal: a last look, inside the lock. It may correct a day in `data` }
 //   `seen` may also carry resume_at, the restart day the page showed (null: none).
 //   actor   { kind: "donor" | "staff", id, name }
 // -> { ok: true, already, plan, told, firstOn, waiting } | { ok: false, why, status, error, message }
@@ -268,10 +268,10 @@ async function inside(orgId, id, want, actor, mail, tries = 3) {
   if (!want.from.includes(row.status)) return no("cannot", 409, want.cannot.error, want.cannot.message);
   if (action === "amount" && (row.membership_level_id || await PL.term().named(orgId, id)))
     return no("cannot", 409, "membership_plan", MEMBERSHIP_PRICE);
-  const last = want.check ? await want.check(row, acct) : null;
+  const last = want.check ? await want.check(row, acct, want.data) : null;
   if (last) return last;
 
-  const p = { key: newId("chg"), action, door: want.door, at: new Date().toISOString(), by: actor, was: centsOf(row), wasInterval: row.interval, note: want.note(row),
+  const p = { key: newId("chg"), action, door: want.door, at: new Date().toISOString(), by: actor, was: centsOf(row), wasInterval: row.interval, note: want.note(row, want.data),
     lineBy: want.lineBy || null, meta: want.meta || null, log: want.log || null, data: want.data || null, proposalId: want.proposalId || null, closes: !!want.closes };
   if (left) p.left = { action: "clean", key: left.key, tries: left.tries || 1, at: left.at };
   if (action === "pause") p.resumesAt = until;
@@ -284,8 +284,8 @@ async function inside(orgId, id, want, actor, mail, tries = 3) {
         product: await inTime("for the product of a gift", 2 * LIMITS.readMs + 1000, tools.ensureRecurringGiftProduct(acct, await tools.donorFacingOrgName(orgId, org.name))) });
     } catch (e) { console.error(`[plan] ${id}: nothing asked yet:`, e.message); return unsaved(row); }
   }
-  const [held] = await query(`UPDATE recurring_subscriptions SET pending_change = ?::jsonb WHERE id = ? AND org_id = ? AND status = ? AND amount IS NOT DISTINCT FROM ?
-      AND (pending_change IS NULL OR pending_change->>'action' = 'clean') RETURNING id`, [JSON.stringify(p), id, orgId, row.status, row.amount]);
+  const [held] = await query(`UPDATE recurring_subscriptions SET pending_change = ?::jsonb WHERE id = ? AND org_id = ? AND status = ? AND amount IS NOT DISTINCT FROM ? AND donor_id = ?
+      AND (pending_change IS NULL OR pending_change->>'action' = 'clean') RETURNING id`, [JSON.stringify(p), id, orgId, row.status, row.amount, row.donor_id]);
   // Something that takes no lock was saved since the read above (a late-card email went out, Stripe told of a failed card).
   // Nothing is asked yet, so what is there now is judged again by the same rules, against what the person saw.
   if (!held && tries > 1) return inside(orgId, id, { ...want, seen }, actor, mail, tries - 1);
@@ -325,7 +325,7 @@ async function inside(orgId, id, want, actor, mail, tries = 3) {
   if (action === "amount" && row.status !== "paused") {
     const end = periodEndOf(answer);
     out.firstOn = end ? orgDayOf(end, org) : null;
-    out.waiting = await unpaid(sub, acct, "draft").then(l => l.length > 0, () => false);   // today's is made already, at the old amount
+    out.waiting = await unpaid(sub, acct, "draft").then(l => l.some(i => i.auto_advance !== false), () => false);   // today's is made already, at the old amount. One an old pause holds isn't today's
   }
   return out;
 }
@@ -450,18 +450,21 @@ async function newCard({ orgId, sub, acct, paymentMethod, event, seenBefore, wri
     // Saving the same card twice does no harm, and Stripe answers a used key with its old failure, so each try has its own.
     await sure("whether the card was saved", o => stripe.subscriptions.update(sub, { default_payment_method: paymentMethod }, { ...o, idempotencyKey: `card:${event.id}:save:${newId("try")}` }));
     const runs = [...RUNNING, ...LATE].includes(row.status) && !pausedThere(s) && !endsSoon(s);
+    let tried = null;   // what became of a payment tried on it: { is: "paid" | "refused" | "not known", owed: cents }
     if (runs && s.latest_invoice) {
       const inv = await sure("whether anything is owed", o => stripe.invoices.retrieve(s.latest_invoice, {}, o));
       if (inv.status === "open") {
-        try { await askNow("for the payment", PAY_MS, o => stripe.invoices.pay(inv.id, {}, { ...o, idempotencyKey: `card:${event.id}:pay` })); }
+        tried = { is: "not known", owed: inv.amount_remaining ?? inv.amount_due };
+        try { if ((await askNow("for the payment", PAY_MS, o => stripe.invoices.pay(inv.id, {}, { ...o, idempotencyKey: `card:${event.id}:pay` }))).status === "paid") tried.is = "paid"; }
         catch (e) {
           if (e.tellAgain) throw e;
           if (e.type === "StripeRateLimitError") throw again("Stripe was too busy to try the payment");
+          if (e.type === "StripeCardError") tried.is = "refused";
           console.error(`[plan] ${plan.id}: the late payment on a new card:`, e.type || "", e.message);
         }
       }
     }
-    await written(row);
+    await written(row, tried);
   } finally { letGoOfLock(); }
 }
 

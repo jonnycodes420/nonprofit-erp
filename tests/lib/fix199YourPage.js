@@ -215,4 +215,57 @@ async function run(H, Y) {
   // 13. an ask staff had waiting is closed by the donor's own change
   await plan("ypr", "active"); await q(`INSERT INTO recurring_proposals (id,org_id,donor_id,subscription_id,kind,proposed_amount,token_hash,expires_at,created_by,created_by_name) VALUES ($1,$2,$3,$4,'amount',50,$5,NOW()+interval '7 days','system:test','test')`, ["rp_ypr" + T, ORG, D("ypr"), R("ypr"), sha("ypr" + T)]);
   await press("ypr", "amount", { qs: "?to=30" }); const [pp] = await q("SELECT status FROM recurring_proposals WHERE id=$1", ["rp_ypr" + T]); ok("§12 an amount staff had proposed is closed when the donor changes it themselves", pp.status === "canceled" && Number((await row("ypr")).amount) === 30, pp);
+  // 14. what its money review found (31 Dec 2026): the page and the note say only what is so
+  const rv = async (n, what, f) => { const bad = []; try { await f(bad); } catch (e) { bad.push(String(e && e.stack).slice(0, 400)); } ok(`§12 review ${n}: ${what}`, !bad.length, bad); };
+  const item = k => subs.get(S(k)).items.data[0], roll = k => { item(k).current_period_end += 31 * DAY; }, words = m => strip(m.html);
+  const lineOf = async k => ((await lines(k)).at(-1) || {}).note || "";
+  await rv(1, "a link the mail service refused is never said to be on its way, pressed once or again inside the minute", async bad => {
+    await plan("r1", "active"); const c = await cookieOf("r1", { n: "o", proved: "61 minutes" }), go = async () => { const r = await fetch(BASE + at("r1", "stop") + "/link", { method: "POST", redirect: "manual", headers: { Cookie: c } }); return strip((await get(r.headers.get("location"), c)).text); };
+    how.mail = "down"; const one = await go(), two = await go(); how.mail = null;
+    for (const t of [one, two]) if (/Check your email/.test(t) || !/can't email links right now/.test(t)) bad.push(t.slice(0, 260));
+    await plan("r1b", "active"); const cb = await cookieOf("r1b", { n: "o", proved: "61 minutes" }), ask = async () => { const r = await fetch(BASE + at("r1b", "stop") + "/link", { method: "POST", redirect: "manual", headers: { Cookie: cb } }); return strip((await get(r.headers.get("location"), cb)).text); };
+    const both = [...await Promise.all([ask(), ask()]), await ask()]; if (!both.every(t => /Check your email/.test(t)) || linksTo("r1b").length !== 1) bad.push(["one that went", linksTo("r1b").length, both.map(t => t.slice(0, 120))]);
+  });
+  await rv(2, "a new card on a late gift: paid, turned down or not known, as Stripe answered", async bad => {
+    const visitOf = async (k, pm, g) => { await plan(k, "past_due"); setups.set("seti_" + k, { id: "seti_" + k, object: "setup_intent", metadata: { subscription_id: S(k), org_id: ORG, your_page: D(k) }, payment_method: pm }); if (g) gates.add(g);
+      await fire("checkout.session.completed", { id: "cs_" + k + T, object: "checkout.session", mode: "setup", status: "complete", setup_intent: "seti_" + k }, { id: "evt_" + k + T }); if (g) gates.delete(g); return page(k, `?card=${R(k)}&s=cs_${k}${T}`); };
+    const no = await visitOf("r2n", "pm_declined"), yes = await visitOf("r2y", "pm_fine"), dk = await visitOf("r2d", "pm_fine", (m, p) => (m === "POST" && /in_r2d_.*\/pay$/.test(p) ? "drop" : undefined));
+    if (!/Your card is changed\. The bank turned down the \$25 on it, so that \$25 still hasn't gone through\./.test(no)) bad.push(["turned down", no.slice(0, 400)]);
+    if (!/Your card is changed\. The \$25 that was owed went through on it\./.test(yes)) bad.push(["paid", yes.slice(0, 400)]);
+    if (!/We can't tell yet if the \$25 that was owed went through on it\./.test(dk)) bad.push(["not known", dk.slice(0, 400)]);
+    if ([no, yes, dk].some(t => /is being tried again on your new card/.test(t))) bad.push("still being tried");
+  });
+  await rv(3, "“Don't skip it” and “Start it again” opened before the charge and pressed after it: nothing saved, no day promised", async bad => {
+    for (const [k, a, x] of [["r3s", "skip", {}], ["r3p", "pause", { miss: "open" }]]) {
+      await plan(k, "active"); await press(k, a, { body: x }); await came(k); const c = await cookieOf(k), form = (await get(at(k, "start"), c)).note, l0 = (await lines(k)).length, m0 = mailTo(k).length; roll(k);
+      const r = await send(k, "start", form, {}, c); await quiet(); if (r.saved || !/Nothing you pressed was saved\./.test(r.says) || (await row(k)).status !== "paused" || (await lines(k)).length !== l0 || mailTo(k).length !== m0 || !subs.get(S(k)).pause_collection) bad.push([a, r.says]);
+      const again = await press(k, "start"); if (!again.saved || (await row(k)).status !== "active") bad.push([a, "opened again", again.says]);
+    }
+  });
+  await rv(4, "a new amount opened before the charge and pressed after it: the page, the note and the timeline name the same first day", async bad => {
+    await plan("r4", "active"); const c = await cookieOf("r4"), form = (await get(at("r4", "amount") + "?to=40", c)).note; roll("r4"); bill("r4", "draft"); const r = await send("r4", "amount", form, {}, c); await came("r4");
+    const day = require("../../shared/numbers/orgTime").orgDayOf(new Date(item("r4").current_period_end * 1000), { timezone: "America/New_York" }), D2 = await import("../../shared/displayDate.js"), W = await import("../../shared/supporterPage.js"), l = await lineOf("r4"), m = words(mailTo("r4")[0]);
+    if (!r.saved || !r.says.includes(`starting ${W.dayWords(day)}`) || !/Today's \$25 stays as it was/.test(r.says) || !l.includes(D2.displayMonthDay(day)) || !m.includes(W.dayWordsFull(day))) bad.push([day, r.says, l, m.slice(0, 260)]);
+  });
+  await rv(5, "a draft an old pause holds is not today's charge, on Your page and in the portal", async bad => {
+    await plan("r5", "active"); bill("r5", "draft"); await portal("r5", "pause"); await portal("r5", "resume"); const r = await press("r5", "amount", { qs: "?to=40" }); if (!r.saved || /Today's/.test(r.says)) bad.push(r.says);
+    const p = await portal("r5", "amount", { amountCents: 5000, amount: 50 }); if (/today/i.test(JSON.stringify(p.body || {}))) bad.push(p.body);
+  });
+  await rv(6, "a gift that has ended in Stripe reads as stopped, with no button, before Stripe's message comes", async bad => {
+    await plan("r6", "active"); Object.assign(subs.get(S("r6")), { status: "canceled" }); item("r6").current_period_end = secs() - DAY; const t = await page("r6");
+    if (/already on its way|Change the amount|Stop it|Pause it/.test(t) || !/Your \$25 a month gift has stopped\. Nothing more will be charged\./.test(t)) bad.push(t.slice(0, 500));
+  });
+  await rv(7, "“Turn off automatic renewal” shows only when its page opens, and the membership still says it renews", async bad => {
+    await plan("r7", "active", { level: true, pointer: true }); const link = async () => { const h = (await get(`/you/${SLUG}`, await cookieOf("r7"))).text; return { btn: /class="btn quiet small"[^>]*>Turn off automatic renewal<\/a>/.test(h), renews: /It renews itself each/.test(h), page: (await get(at("r7", "stop"), await cookieOf("r7"))).status }; };
+    const on = await link(); if (!on.btn || !on.renews || on.page !== 200) bad.push(["on", on]);
+    await q("UPDATE orgs SET stripe_connected=false WHERE id=$1", [ORG]); const off = await link(); await q("UPDATE orgs SET stripe_connected=true WHERE id=$1", [ORG]); if (off.btn || !off.renews) bad.push(["payments disconnected", off]);
+    await q("UPDATE recurring_subscriptions SET pending_change=$2 WHERE id=$1", [R("r7"), JSON.stringify({ action: "stop", key: "x", at: new Date(secs() * 1000).toISOString() })]); const chk = await link(); await q("UPDATE recurring_subscriptions SET pending_change=NULL WHERE id=$1", [R("r7")]); if (chk.btn || !chk.renews) bad.push(["being checked", chk]);
+  });
+  await rv(8, "a gift that becomes somebody else's during the last look is not changed, and nobody else is written to", async bad => {
+    for (const [k, a, qs] of [["r8", "skip", ""], ["r8b", "amount", "?to=40"]]) {
+      await plan(k, "active"); await person(k + "z"); const c = await cookieOf(k), form = (await get(at(k, a) + qs, c)).note; let n = 0; const g = async (m, p) => { if (m === "GET" && p.endsWith(S(k)) && ++n === 2) await q("UPDATE recurring_subscriptions SET donor_id=$1 WHERE id=$2", [D(k + "z"), R(k)]); };
+      gates.add(g); const r = await send(k, a, form, {}, c); gates.delete(g); await quiet(); const now = await row(k);
+      if (n < 2 || r.saved || now.status !== "active" || Number(now.amount) !== 25 || now.pending_change || subs.get(S(k)).pause_collection || mailTo(k + "z").length || (await lines(k + "z")).length) bad.push([a, n, r.says, now.status, mailTo(k + "z").length]);
+    }
+  });
 }

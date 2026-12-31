@@ -279,8 +279,8 @@ async function checkoutEvents(event, res) {
             // and only for a gift that is running. What it takes is told in invoice.payment_succeeded, which does the rest.
             await plans().newCard({ orgId: recOrgId, sub: subscriptionId, acct: event.account, paymentMethod: paymentMethodId, event,
               seenBefore: () => recoveryEventAlreadyProcessed(event.id),
-              written: async plan => {
-                await logRecoveryEvent(recOrgId, plan.donor_id, subscriptionId, "card_updated", event.id, { told: event.created, visit: session.id });
+              written: async (plan, tried) => {
+                await logRecoveryEvent(recOrgId, plan.donor_id, subscriptionId, "card_updated", event.id, { told: event.created, visit: session.id, tried });
                 changed = plan;
                 // BUILD-57 — a card-update PROPOSAL completes when the setup
                 // session lands (by id if our metadata carried one, else any
