@@ -77,7 +77,7 @@ export default function SignedUpPage() {
   return (
     <div data-type-app="" style={{ minHeight: "100vh", fontFamily: "var(--font-sans)", background: T.bg || T.bg, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div data-testid="signed-up" style={{ background: T.white || "#fff", borderRadius: 16, padding: "36px 32px", maxWidth: 460, width: "100%", textAlign: "center", color: T.ink }}>
-        <div style={{ marginBottom: 20 }}><StewardLogo on="theme" height={36} /></div>
+        <div style={{ marginBottom: 20 }}><StewardLogo on="theme" height={29} /></div>
         {state.phase === "waiting" && (
           <>
             <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>Setting up {name}...</h1>

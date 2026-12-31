@@ -74,7 +74,7 @@ function Nav({ front, solidAt }) {
 
   return <>
     <header className={"fd nav" + (solid ? " solid" : "")} data-front-nav><div className="wrap">
-      <Link className="home" to="/" aria-label="Steward home"><StewardLogo on="dark" height={40} className="mark" alt="" /></Link>
+      <Link className="home" to="/" aria-label="Steward home"><StewardLogo on="dark" height={32} className="mark" alt="" /></Link>
       <nav className="tabs" ref={tabs} aria-label="Pages"><span className="uline" ref={line} aria-hidden="true" />
         {TABS.map(([h, t]) => <Link key={h} to={h} className={cur && cur[0] === h ? "act" : undefined} aria-current={cur && cur[0] === h ? "page" : undefined}>{t}</Link>)}
       </nav>
@@ -95,7 +95,7 @@ function Nav({ front, solidAt }) {
 
 function Footer() {
   return <footer className="fd foot" data-front-footer><div className="wrap">
-    <StewardLogo on="dark" height={96} className="mark big" alt="" style={{ height: "auto", width: "min(382px, 74vw)", display: "block" }} />
+    <StewardLogo on="dark" height={72} className="mark big" alt="" style={{ height: "auto", width: "min(382px, 74vw)", display: "block" }} />
     <div className="r">
       <nav aria-label="Pages">{TABS.map(([h, t]) => <Link key={h} to={h}>{t}</Link>)}<Link to={BOOK_HREF} data-front-book>Book a conversation</Link><Link to={LOGIN_HREF} data-front-login>Log in</Link></nav>
       <span>Wilmore, Kentucky. Photos from Unsplash.</span>

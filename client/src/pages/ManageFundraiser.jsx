@@ -115,7 +115,7 @@ export default function ManageFundraiser() {
   if (error && !data) return (
     <div style={{ ...BASE, justifyContent: "center", textAlign: "center" }}>
       <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-      <StewardLogo height={32} style={{ marginBottom: 16 }} />
+      <StewardLogo height={26} style={{ marginBottom: 16 }} />
       <div style={{ fontSize: 16, fontWeight: 700, color: T.terra700, marginBottom: 8 }}>Link not found</div>
       <div style={{ fontSize: 13, color: T.ink3 }}>{error}</div>
     </div>
@@ -270,7 +270,7 @@ export default function ManageFundraiser() {
 
       <div style={{ textAlign: "center", fontSize: 11, color: T.ink3, lineHeight: 1.6 }}>
         Bookmark this page, this link is how you manage your fundraiser, there's no password to reset it with.
-        <br /><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <StewardLogo height={18} /></span>
+        <br /><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <StewardLogo height={14} /></span>
       </div>
     </div>
   );
