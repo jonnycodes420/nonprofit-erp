@@ -273,23 +273,26 @@ async function wipe(org) {
     }
     // §5 · ready under 2 s at a 150 ms round trip (PERF-4's measure: a fresh
     // browser, its cache off, 150 ms added to every request).
+    const { slow, again: visitAgain } = require("./lib/slowedNetwork");
     for (const kind of ["give", "volunteer", "membership"]) {
       const p = published.find(x => x.kind === kind && !x.blank);
       const times = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3; i++) await visitAgain(async () => {
         const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
         const pg = await ctx.newPage();
         const cdp = await ctx.newCDPSession(pg);
         await cdp.send("Network.enable");
         await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
-        await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 10 * 1024 * 1024 / 8, uploadThroughput: 5 * 1024 * 1024 / 8 });
+        const stop = await slow(cdp, { offline: false, latency: 150, downloadThroughput: 10 * 1024 * 1024 / 8, uploadThroughput: 5 * 1024 * 1024 / 8 });
         await pg.goto(urlOf(p), { waitUntil: "commit", timeout: 45000 });
         // PERF-4's mark: drawn, nothing loading, no read in flight, held 150 ms.
         const mark = await pg.waitForFunction(() => window.__stewardReady, null, { timeout: 15000 }).then(h => h.jsonValue()).catch(() => null);
-        times.push(mark ? mark.ms : 99999);
+        times[i] = mark ? mark.ms : 99999;
+        const stood = await stop();
         if (i === 0 && kind !== "give") await shot(pg, `public-${kind}-1440`);
         await ctx.close();
-      }
+        return { stood };
+      }, `public ${kind} page`);
       const median = times.sort((a, b) => a - b)[1];
       ok(`§5 ${kind}: the public page is ready under 2 s at a 150 ms round trip (median of 3)`, median < 2000, times);
     }

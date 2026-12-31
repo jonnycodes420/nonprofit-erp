@@ -22,7 +22,7 @@ export default function LoginLook({ children }) {
   }, []);
   return <div className="lgx" data-login-look>
     <div className="lg-bgs" aria-hidden="true">{BGS.map((k, i) => <Pic key={k} k={k} eager={i === 0} className={i === on ? "on" : undefined} />)}</div>
-    <header className="lg-top"><Link to="/" aria-label="Steward home"><StewardLogo on="dark" height={40} alt="" /></Link></header>
+    <header className="lg-top"><Link to="/" aria-label="Steward home"><StewardLogo on="dark" height={32} alt="" /></Link></header>
     <main className="lg-main">
       <div className="lgc">
         <h1 className="sf">Welcome <em className="g">back.</em></h1>

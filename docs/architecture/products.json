@@ -584,6 +584,7 @@
       "client/src/lib/budgetWords.js",
       "client/src/lib/financeMatch.js",
       "client/src/lib/feeBox.js",
+      "client/src/lib/oneTapKept.js",
       "client/src/lib/onlyChanged.js",
       "client/src/lib/pagePublish.js",
       "client/src/lib/pageVars.js",
@@ -1132,6 +1133,8 @@
       "donor_materials",
       "donor_merges",
       "donor_relationships",
+      "email_asked_again",
+      "email_said_no",
       "donor_rhythm",
       "donor_scores",
       "donors",
@@ -1563,6 +1566,7 @@
     "client/src/lib/publicPageParts.js": "hands Money's drawing of a public page to every card that shows one"
   },
   "movesTo": {
+    "server/mail/oneSend.js": "core",
     "server/mail/sendGate.js": "core",
     "server/mail/sendPlan.js": "core",
     "server/mail/mailPolicy.js": "core",

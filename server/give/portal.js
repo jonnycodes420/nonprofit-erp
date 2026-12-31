@@ -12,6 +12,7 @@ const { storedCentsOr0 } = require("../money/cents");   // IMPORT-11: a stored a
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
 const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const TAP = require("./oneTap");   // FIX-247: one opening of a one-tap link is one payment
 const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
 const NOTE = require("./changeNote"), DRIFT = require("./driftAlert");
 
@@ -24,7 +25,7 @@ const routers = {
 
 function mount(ctx) {
 const {
-  brandEmailHeaderHtml, buildCardUpdateUrl, clearPortalCookie, crypto, displayNameCase, donateLimiter,
+  brandEmailHeaderHtml, buildCardUpdateUrl, clearPortalCookie, coverFeePayload, crypto, displayNameCase, donateLimiter,
   DONOR_ACCOUNTS_ENABLED, donorFacingOrgName, donorMailDecision, donorSendOpts,
   escapeHtml, escHtmlWf, foldEmail, fromWithDisplayName,
   matchImpactUpdates, notifyUserOnce, orgSendingIdentity, orgTime, orgToday, orgTz, parseCrop,
@@ -258,7 +259,8 @@ app.post("/portal/:orgSlug/request-link", portalLinkIpLimiter, portalLinkEmailLi
 //      state, and every link in an email must survive GET and HEAD with zero
 //      writes.
 //   3. POST /express/:orgSlug/charge         the amount, against the saved
-//      method, on the org's own account.
+//      method, on the org's own account. One opening of the link is one
+//      payment, however often it is asked for (FIX-247, server/give/oneTap.js).
 //
 // WHY THE LINKS LIVE IN `portal_magic_links`. Expiry, single use and
 // supersede-on-re-request are three things to get wrong and that table already
@@ -284,7 +286,7 @@ app.post("/portal/:orgSlug/request-link", portalLinkIpLimiter, portalLinkEmailLi
 const EXPRESS_SESSION_MINUTES = 20;
 function signExpressSession(donorId, orgId) {
   const payload = Buffer.from(JSON.stringify({
-    donorId, orgId, k: "express",
+    donorId, orgId, k: "express", n: randomHex(8),   // n: no two openings are the same, so neither are their payments (FIX-247)
     exp: Math.floor(Date.now() / 1000) + EXPRESS_SESSION_MINUTES * 60,
   })).toString("base64url");
   const sig = crypto.createHmac("sha256", RECOVERY_SECRET).update(payload).digest("base64url");
@@ -394,6 +396,8 @@ async function sendExpressLinkEmail(org, donor, token) {
   } catch (e) { console.error("[give] express link email failed:", e.message); return false; }
 }
 
+const noAnswerFor = (orgId, how) => TAP.noAnswer({ query, coverFeePayload }, orgId, how);
+
 // A POST, because it CONSUMES the single-use link. The answer carries what the
 // one-tap screen needs and nothing else: a first name, the card the donor will
 // recognise, and their own amount ladder.
@@ -409,8 +413,10 @@ app.post("/express/:orgSlug/open", portalLinkIpLimiter, wrap(async (req, res) =>
       RETURNING email`,
     [sha256hex(token), org.id]);
   if (!rows.length) {
+    // One that was opened before may have been given from, and this page can't tell (FIX-247).
+    const [used] = await query("SELECT 1 FROM portal_magic_links WHERE token_hash = ? AND org_id = ? AND used_at IS NOT NULL AND purpose = 'express'", [sha256hex(token), org.id]);
     return res.status(400).json({ error: "invalid_link",
-      message: "That link has expired or was already used. Ask for a fresh one." });
+      message: used ? await noAnswerFor(org.id, { used: true }) : "That link has expired or was already used. Ask for a fresh one." });
   }
   const donor = await expressDonorByEmail(org.id, rows[0].email);
   if (!donor) return res.status(400).json({ error: "no_saved_card", message: "There is no saved card for this address any more." });
@@ -419,6 +425,9 @@ app.post("/express/:orgSlug/open", portalLinkIpLimiter, wrap(async (req, res) =>
   const ladder = S.ladderFromLastGift(storedCentsOr0(donor.last_gift_amount));
   res.json({
     session: signExpressSession(donor.id, org.id),
+    // What the page says when it can't know how a payment ended. A page that has this may ask again: the server it came from
+    // answers for the first payment (server/give/oneTap.js).
+    noAnswer: await noAnswerFor(org.id),
     expiresInMinutes: EXPRESS_SESSION_MINUTES,
     firstName: require("../../shared/spokenName.cjs").spokenFirst(donor.name),
     orgName: await donorFacingOrgName(org.id, org.name),
@@ -478,8 +487,9 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
     utm_medium: "express",
     remember_me: "",
   };
+  const description = `Donation to ${await donorFacingOrgName(org.id, org.name)}`;   // POLISH-9
   try {
-    const pi = await stripe.paymentIntents.create({
+    const pi = await TAP.ask(o => stripe.paymentIntents.create({
       amount: amountCents,
       currency: "usd",
       customer: donor.stripe_customer_id,
@@ -493,10 +503,10 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
       // cannot show one.
       automatic_payment_methods: { enabled: true, allow_redirects: "never" },
       receipt_email: donor.email || undefined,
-      description: `Donation to ${await donorFacingOrgName(org.id, org.name)}`,   // POLISH-9
+      description,
       metadata,
       statement_descriptor_suffix: undefined,
-    }, { stripeAccount: org.stripe_account_id });
+    }, { ...o, stripeAccount: org.stripe_account_id }), req.body.session);
 
     if (pi.status === "succeeded" || pi.status === "processing") {
       // THE GIFT IS NOT WRITTEN HERE. `payment_intent.succeeded` on the
@@ -514,6 +524,8 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
       message: "Your bank needs to confirm this one. Please give the usual way just this once." });
   } catch (e) {
     console.error("[give] express charge failed:", e.message);
+    // Only a refusal says so. Anything else may have been paid.
+    if (!TAP.refused(e, { again: req.body?.again === true })) return res.status(502).json({ error: "charge_unknown", message: await noAnswerFor(org.id) });
     return res.status(400).json({ error: "charge_failed",
       message: "That card did not go through. Please give the usual way and it will save the new one." });
   }

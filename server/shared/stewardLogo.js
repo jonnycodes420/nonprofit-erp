@@ -3,7 +3,8 @@
 //
 // Email gets a PNG, because many mail apps show no SVG, on a filled ground, because a mail app in dark mode recolors the
 // page and not the picture and ink on nothing would vanish. The files are Jonathan's own at 600 pixels wide
-// (client/public/brand/ for email, assets/brand/ for paper); never redraw, stretch or recolor one.
+// (client/public/brand/ for email, assets/brand/ for paper); never redraw, stretch or recolor one. Every one is 600 by 160,
+// as the logo before it was (LOGO-2): an email already in an inbox asks for the same address at that shape.
 "use strict";
 const path = require("path");
 const { publicAppUrl } = require("./publicUrl");

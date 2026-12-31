@@ -34,6 +34,7 @@ async function makeOrg(orgId, slug, name) {
   await q(`DELETE FROM gifts WHERE org_id=$1`, [orgId]);
   await q(`DELETE FROM donors WHERE org_id=$1`, [orgId]);
   await q(`DELETE FROM fin_audit_log WHERE org_id=$1`, [orgId]);
+  await q(`DELETE FROM send_confirms WHERE org_id=$1`, [orgId]);
   await q(`DELETE FROM users WHERE org_id=$1`, [orgId]);
   await q(`DELETE FROM orgs WHERE id=$1`, [orgId]);
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete) VALUES ($1,$2,$3,1)`, [orgId, name, slug]);
@@ -313,6 +314,7 @@ async function whatTheyGave(slug, tokC, day) {
     await q(`DELETE FROM supporter_links WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM gifts WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM fin_audit_log WHERE org_id=$1`, [orgId]);
+    await q(`DELETE FROM send_confirms WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM users WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM donors WHERE org_id=$1`, [orgId]);
     await q(`DELETE FROM orgs WHERE id=$1`, [orgId]);

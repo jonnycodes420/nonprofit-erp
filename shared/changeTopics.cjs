@@ -36,6 +36,7 @@ const RULES = [
   [/^(events?|event_|auction|attendee|guest|ticket|table_)/, ["event", "person"]],
   [/^(tasks|note_reminders|call_snoozes|cultivation_|care_|journey_|sequence_enrollments|sequences|plan_steps|moves)$|^(cultivation_|care_|journey_)/, ["task", "person"]],
   [/^(group_|groups$|audiences|segments)/, ["group", "person"]],
+  [/^email_(asked_again|said_no)$/, ["person"]],   // FIX-123: they said no to email, or asked for it again, so what their Contact tab says moves
   [/^person_signals$/, ["person"]],   // SIGNALS-1: what their timeline says; the row it came from is heard through its own table
   [/^volunteer_notes$/, ["note", "volunteer", "person"]],   // LIVE-2 item 3: a note from the Volunteers hub is a note
   [/^(volunteer|shift|hours)/, ["volunteer", "person"]],

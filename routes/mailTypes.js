@@ -317,12 +317,13 @@ async function sendHeld(req, heldId, donorId) {
   } catch (e) { await giveBack(); throw e; }   // it could not be decided, so it waits
   let out;
   try {
-    const confirm = await SEND_GATE.recordStaffConfirm({ orgId, to, what: b.what, by: who });
+    const confirm = await SEND_GATE.recordStaffConfirm({ orgId, to, what: b.what, by: who, about: `held:${b.id}` });
     out = await resend.emails.send({ ...payload, _stewardOrgId: orgId, _stewardKind: b.kind || "supporter",
       _stewardDonorId: forId, _stewardConfirm: confirm });
   } catch (e) { out = { error: e }; }   // FIX-190: whole, so "never asked" is told from "may have gone"
   if (out && out.error) {
     await giveBack();
+    if (require("../server/core/oneSend").isOnce(out.error)) return { status: 409, body: { error: out.error.code, sentence: out.error.sentence } };   // FIX-308
     const off = out.error.name === "org_mail_off";
     return { status: off ? 409 : 502, body: { error: off ? "donor_mail_off" : "send_failed",
       sentence: off ? "Email is off for your organization, so nothing was sent." : require("../server/core/whyNotSent").notSentSentence("The message", { error: out.error }) } };

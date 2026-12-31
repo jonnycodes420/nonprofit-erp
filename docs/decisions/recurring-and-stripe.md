@@ -285,3 +285,9 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
   the Trash is called out.
 - **"Needs signing in again" is one answer** (`server/qbo/morningCheck.js needsSignIn`), read live by Finance, Connections
   and Home, and it wins over "nothing has moved yet".
+
+## FIX-247 · when Stripe doesn't answer (29 Dec 2026)
+
+- **A lost answer is never called a refusal.** One opening of a one-tap link is one payment (`server/give/oneTap.js`): every ask
+  carries one key, and only Stripe's own no is said as one. The tab keeps the question until it is answered
+  (`client/src/lib/oneTapKept.js`), so leaving the page never turns it into an ordinary form.

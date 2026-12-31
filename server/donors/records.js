@@ -456,6 +456,7 @@ async function purgePeople(orgId, asked, who = { id: "system:trash/auto-empty", 
     if (!ids.length) return { purged: 0, ids, stay, children, unlinked };
     await require("../connections/everMoved").markBeforePurge(runTx, client, orgId, ids);   // FIX-89 item 2
     await require("../connections/takenOut").keepKeys((sql, args) => runTx(client, sql, args), orgId, ids, { gifts: true, who });   // FIX-113: or a connection that reads back brings them in again
+    await require("../core/ownNo").keepSplit((sql, args) => queryTx(client, sql, args), orgId, ids);   // FIX-123
     // 1. Rows that stay, unlinked.
     for (const [t, c] of MERGE_REFS) {
       if (!PURGE_KEEP_ROW.has(`${t}.${c}`)) continue;

@@ -467,7 +467,7 @@ async function askForLink(org, person, to = null) {
 // the two callers, the person asking and a person on staff). A fresh request supersedes any live one, so the newest link in
 // somebody's inbox is the only one that opens. Somebody asking again inside the minute gets no second email, and the link
 // they were just sent still works.
-async function issueAndSend(org, person, { who, to = null }) {
+async function issueAndSend(org, person, { who, to = null, press = null }) {
   // Who they are comes first: Donor mail off, a blocked or bounced address, somebody who died, the Trash. Nothing is made, and
   // a link they already have is left alone.
   const may = await donorMailDecision("your_page_link", person.email, org.id, { donorId: person.id });
@@ -509,7 +509,7 @@ async function issueAndSend(org, person, { who, to = null }) {
   const told = {};   // FIX-90 item 2: why it did not go
   const sent = await sendDonorLifecycleEmail("your_page_link", person.email,
     `Your page at ${brand.displayName || org.name}`,
-    html, null, org.id, null, told, person.id);   // FIX-65: the org's sender, by sendRawEmail
+    html, null, org.id, null, told, person.id, press);   // FIX-65: the org's sender, by sendRawEmail
   if (sent) await run(`UPDATE donors SET your_page_sent_at=NOW() WHERE id=? AND org_id=?`, [person.id, org.id]).catch(() => {});
   return { link, sent, told };
 }
@@ -792,7 +792,10 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
   if (!org || !person) return res.status(404).json({ error: "Not found" });
   if (!person.email) return res.status(400).json({ error: "no_email", message: `${person.name} has no email address on file, so there is nowhere to send the link.` });
   const who = actor(req);
-  const { link, sent, told } = await issueAndSend(org, person, { who });
+  // FIX-308: asked before the new link is made, because making one ends the last one, which is in the email that just went.
+  const ONCE = require("../server/core/oneSend");
+  const press = await ONCE.recordPress({ orgId, to: person.email, what: "Your-page link", by: who, about: `your-page:${person.id}` });
+  const { link, sent, told } = await issueAndSend(org, person, { who, press }).finally(() => ONCE.letGo(press));
   if (sent) await writeAuditLog(orgId, who.id, who.name, "your_page_link_sent", "donor", person.id, {}).catch(() => {});
   // The link itself comes back ONLY under TEST_MODE. On any real deployment
   // the token reaches one place, the person's own mailbox: a staff member who
@@ -806,7 +809,7 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
       || (sent
         ? `Sent to ${person.email}. The link works once and lasts ${LINK_MINUTES} minutes; their page then stays open on that device for ${SESSION_DAYS} days.`
         : told.reason || told.error ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
-        : `The email service did not take the link for ${person.email} just now. Steward will try again in a few minutes; nothing else is needed.`) });
+        : `The link for ${person.email} was not sent. Try again in a minute.`) });
 }));
 }
 

@@ -61,7 +61,7 @@ export default function LostAndFound() {
         justifyContent: "space-between", gap: 12, padding: "0 32px", height: 56,
         background: GROUND, borderBottom: `1px solid ${EDGE}` }}>
         <Link to="/" style={{ textDecoration: "none", flexShrink: 0 }}>
-          <StewardLogo height={30} />
+          <StewardLogo height={24} />
         </Link>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexShrink: 0 }}>
           <Link to="/pricing" className="lf-hide-sm" style={{ fontSize: 13, color: GREY, textDecoration: "none" }}>Pricing</Link>

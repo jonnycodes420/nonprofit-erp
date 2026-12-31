@@ -818,11 +818,12 @@ async function sendRawEmail(toEmail, subject, html, fromOverride, tag = null) {
     const { error } = await resend.emails.send({ from, to: toEmail, subject, html,
       ...(ident && ident.replyTo ? { replyTo: ident.replyTo } : {}),
       ...(tag && tag.orgId ? { _stewardOrgId: tag.orgId, _stewardKind: tag.kind || "supporter", _stewardDonorId: tag.donorId || null } : {}),
-      ...(tag && tag.confirm ? { _stewardConfirm: tag.confirm } : {}) });   // SEND-GATE-2: a staff press, for one message
+      ...(tag && tag.confirm ? { _stewardConfirm: tag.confirm } : {}), ...(tag && tag.press ? { _stewardPress: tag.press } : {}) });   // SEND-GATE-2: a staff press, for one message
     if (error) {
       console.error("[donor-email] send error:", error.message);
       if (tag && mailRefusal.mayHaveGone(error)) tag.unsure = error;   // FIX-190: it may have gone
       else if (tag && mailRefusal.classifyProviderError(error) !== "transient") tag.refused = error.name;   // SEND-GATE-1
+      else if (tag) tag.failed = error;   // FIX-308
       return false;
     }
     return true;
