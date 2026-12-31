@@ -52,7 +52,7 @@ GC_READY.then(m => { GC = m; });
 // the gift is still written. An outage in a reporting detail is not
 // allowed to turn a completed payment into a 500.
 async function chargeFacts(pi, accountId) {
-  let feeAmount = 0, feeSource = null, methodLabel = "Card";
+  let feeAmount = 0, feeSource = null, methodLabel = "Card", allBack = false;
   try {
     const chargeId = pi.latest_charge
       || (Array.isArray(pi.charges?.data) && pi.charges.data[0]?.id)
@@ -60,6 +60,7 @@ async function chargeFacts(pi, accountId) {
     if (chargeId && accountId) {
       const ch = await stripe.charges.retrieve(
         chargeId, { expand: ["balance_transaction"] }, { stripeAccount: accountId });
+      allBack = !!ch && ch.amount > 0 && ch.amount_refunded >= ch.amount;
       const bt = ch && typeof ch.balance_transaction === "object" ? ch.balance_transaction : null;
       // `bt.fee` is ALREADY an integer number of cents — it is
       // Stripe's own representation, and this is the one place in the
@@ -87,7 +88,7 @@ async function chargeFacts(pi, accountId) {
   } catch (e) {
     console.error(`[stripe] could not read the fee on ${pi.id}:`, e.message);
   }
-  return { feeAmount, feeSource, methodLabel };
+  return { feeAmount, feeSource, methodLabel, allBack };
 }
 
 // payment_intent.succeeded. It answers the webhook itself (and returns truthy) for a
@@ -226,7 +227,9 @@ async function giftEvents(event, res, atGate) {
             await paidItsItem(orgId, pi);
             return res.json({ received: true, duplicate: true });
           }
-          const { feeAmount, feeSource, methodLabel } = await chargeFacts(pi, accountId);
+          const { feeAmount, feeSource, methodLabel, allBack } = await chargeFacts(pi, accountId);
+          // FIX-323: a link's payment told again after all of it went back. Its refund found no gift to come off, so none is written.
+          if (link && allBack && !event.answered) return res.json({ received: true, givenBack: true });
           if (pi.invoice && invoiceSub === undefined) {
             try { invoiceSub = invoiceSubscriptionId(await stripe.invoices.retrieve(pi.invoice, {}, { stripeAccount: accountId })) || null; }
             catch { /* unreachable Stripe (local/test): the donor-level fallback below */ }

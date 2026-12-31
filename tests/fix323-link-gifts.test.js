@@ -4,6 +4,7 @@
 // §2 new links, made by the two buttons: the payment names the organization and who it was for, never their email
 // §3 whose gift it is: a forwarded link's is the payer's; the one exception, by name; two people at one address
 // §4 left alone: a link the organization made itself, another organization's, one with no payer, one marked Not a gift
+// §5 The payment is told before its checkout is finished, or is only ever told by the finished checkout: one gift all the same
 // §5 Stripe can't be asked: 500, nothing written, then one gift when it is told again. Told many times at once: one gift
 // §6 "Same gift?", answered both ways while Stripe can't be reached
 // §7 the automatic receipt goes to the payer, once
@@ -50,6 +51,10 @@ const stripe = http.createServer((req, res) => {
     const whole = asked[asked.length - 1].expand.some(e => e.startsWith("data.payment_intent"));   // the payment is only its id unless it is asked for
     return page((a.sessions || []).filter(s => (!by("payment_link") || s.payment_link === by("payment_link"))
       && (!by("payment_intent") || s.payment_intent.id === by("payment_intent")) && (!by("status") || s.status === by("status"))).map(s => (whole ? s : { ...s, payment_intent: s.payment_intent.id })));
+  }
+  if (u.pathname.startsWith("/v1/payment_intents/")) {
+    const s = (a.sessions || []).find(x => x.payment_intent.id === u.pathname.slice(20));
+    if (s) return say(200, { ...s.payment_intent, latest_charge: s.payment_intent.latest_charge.id });
   }
   if (u.pathname.startsWith("/v1/charges/")) {
     const s = (a.sessions || []).find(x => x.payment_intent.latest_charge.id === u.pathname.slice(12));
@@ -154,6 +159,9 @@ async function whose() {
     await gave(`§3 ${kind} link for one person, paid by another who is on file: the payer's gift`, pays(to(id, "ada@thorne.test"), { cents: 5000 + c0, email: "ben@quist.test", name: "Ben Quist" }), { donor_id: ben });
     await gave(`§3 ${kind} link paid by a stranger: a new person's gift, never hers`, pays(to(id, "ada@thorne.test"), { cents: 5001 + c0, email: `stranger${c0}@link.test`, name: "Cal Stranger" }), { name: "Cal Stranger", email: `stranger${c0}@link.test` });
     await gave(`§3 ${kind} link paid from an email nobody has, in her own name: hers`, pays(to(id, "ada@thorne.test"), { cents: 5002 + c0, email: `ada.work${c0}@link.test`, name: " ada  THORNE " }), { donor_id: ada, email: "ada@thorne.test" });
+    const pair = `reeds${c0}@reed.test`; await q("UPDATE donors SET created_at = NOW() - INTERVAL '1 year' WHERE id = $1", [await person(G, `rsam${c0}`, "Sam Reed", pair)]);
+    const joR = await person(G, `rjo${c0}`, "Jo Reed", pair);
+    await gave(`§3 ${kind} link made for the second of two people at one address, paid from it in her name: hers`, pays(to(id && joR, pair), { cents: 5004 + c0, email: pair, name: "Jo Reed" }), { donor_id: joR });
     await gave(`§3 ${kind} link, her name, but the email is another person's: that person's`, pays(to(id, "ada@thorne.test"), { cents: 5003 + c0, email: "ben@quist.test", name: "Ada Thorne" }), { donor_id: ben });
   }
   await person(G, "sam", "Sam Pell", "pells@pell.test"); const jo = await person(G, "jo", "Jo Pell", "pells@pell.test");
@@ -170,14 +178,49 @@ async function leftAlone() {
   await none("§4 a link the organization made in Stripe itself: no gift", pays(theirLink(), { cents: 6000, email: "q@link.test" }));
   await none("§4 a link that names another organization: no gift", pays(campaignLink(ELSE, "c"), { cents: 6100, email: "r@link.test" }));
   await none("§4 a link paid with no email: no gift, and nobody is made up", pays(campaignLink(G, ""), { cents: 6200, email: null }));
-  const bare = pays(campaignLink(G, ""), { cents: 6300, email: "s@link.test" }); at(G).sessions.pop();
+  const bare = pays(theirLink(), { cents: 6300, email: "s@link.test" }); at(G).sessions.pop();
   await none("§4 a payment with no Checkout Session (another company's): no gift", bare);
   const said = pays(campaignLink(G, ""), { cents: 6400, email: "t@link.test" });
   await q("INSERT INTO stripe_unrecorded (id,org_id,payment_intent,cents,charged_on,status,created_by,created_by_name) VALUES ($1,$2,$3,6400,$4,'not_a_gift','system:test','t')", [`sun_${T}n`, G, said.payment_intent.id, today]);
   await none("§4 one a person marked Not a gift while Stripe was still telling it: no gift", said);
 }
 
+async function toldTooEarly() {
+  const done = "checkout.session.completed", links = [["a profile's", () => profileLink("nobody2@link.test")], ["a campaign's", () => campaignLink(G, "")]];
+  for (const [i, [what, link]] of links.entries()) {
+    const s = pays(link(), { cents: 7300 + i, email: `early${i}@link.test`, name: "Early Payer" }), finished = { status: s.status, payment_status: s.payment_status, customer_details: s.customer_details };
+    Object.assign(s, { status: "open", payment_status: "unpaid", customer_details: null });
+    const r = await tell(s), none = (await giftsOf(s)).length;
+    ok(`§5 ${what} link, the payment told while its checkout is open: 500, nothing written`, r.status === 500 && none === 0, { r, none });
+    Object.assign(s, finished);
+    const c = await tell(s, done), gs = await giftsOf(s), again = await tell(s);
+    ok(`§5 ${what} link: the finished checkout writes the gift, on the payer`, c.status === 200 && gs.length === 1 && gs[0].email === `early${i}@link.test` && gs[0].amount === (7300 + i) / 100 && gs[0].fee === 0.88, { c, gs });
+    ok(`§5 ${what} link: the payment told again after that adds nothing`, again.status === 200 && again.body.duplicate === true && (await giftsOf(s)).length === 1, again);
+  }
+  const hid = pays(campaignLink(G, ""), { cents: 7310, email: "hid@link.test" }), kept = at(G).sessions.pop(), h = await tell(hid);
+  at(G).sessions.push(kept);
+  ok("§5 a payment that names this organization, its checkout not findable yet: 500", h.status === 500 && !(await giftsOf(hid)).length, h);
+  const slow = pays(campaignLink(G, ""), { cents: 7320, email: "slow@link.test" });
+  at(G).down = true; const f = await tell(slow, done); at(G).down = false;
+  ok("§5 the finished checkout while Stripe can't be asked: 500, nothing written", f.status === 500 && !(await giftsOf(slow)).length, f);
+  const own = pays(theirLink(), { cents: 7330, email: "own@link.test" }), o = await tell(own, done);
+  ok("§5 a finished checkout on a link the organization made itself: no gift", o.status === 200 && !(await giftsOf(own)).length, o);
+  const later = pays(campaignLink(G, ""), { cents: 7340, email: "bank@link.test" }); later.payment_status = "unpaid"; const u = await tell(later, done); later.payment_status = "paid";
+  ok("§5 a finished checkout whose money hasn't come yet (a bank debit): no gift", u.status === 200 && !(await giftsOf(later)).length, u);
+  await gave("§5 and one gift when it comes", later, { amount: 73.4 });
+  const nan = await person(G, "nan", "Nan Early", "nan@early.test");
+  await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,73.50,$4,'cash','u_x','Rae Dunn')", [`g_${T}_nan`, G, nan, today]);
+  const ask = pays(campaignLink(G, ""), { cents: 7350, email: "nan@early.test", name: "Nan Early" }); await tell(ask, done);
+  const [x] = await q("SELECT id FROM gift_duplicate_questions WHERE org_id=$1 AND external_key=$2 AND status='open'", [G, `stripe:${ask.payment_intent.id}`]);
+  const a = x && await api("POST", `/giving-sources/duplicates/${x.id}/keep-both`, tok, {}), ag = await giftsOf(ask);
+  ok('§5 a "Same gift?" question the finished checkout asked, answered Two gifts: a second gift, hers', !!x && a.status === 200 && ag.length === 1 && ag[0].donor_id === nan, { x, a, ag });
+}
+
 async function toldAgain() {
+  const back = pays(campaignLink(G, ""), { cents: 7400, email: "back@link.test" });
+  at(G).down = true; await tell(back); at(G).down = false; back.payment_intent.latest_charge.amount_refunded = 7400;
+  const b = await tell(back), b2 = await tell(back, "checkout.session.completed");
+  ok("§5 all of it given back while Stripe couldn't be asked, then told again: no gift, and nobody made up", b.status === 200 && b2.status === 200 && !(await giftsOf(back)).length && !(await q("SELECT 1 FROM donors WHERE org_id=$1 AND email='back@link.test'", [G])).length, { b, b2 });
   const s = pays(campaignLink(G, ""), { cents: 7000, email: "u@link.test" });
   at(G).down = true; const r = await tell(s), none = (await giftsOf(s)).length; at(G).down = false;
   ok("§5 Stripe can't be asked: 500, and nothing is written", r.status === 500 && none === 0, { r, none });
@@ -300,7 +343,7 @@ async function theCount(base) {
   await new Promise((r, no) => sink.on("error", no).listen(SINK_PORT, r));
   try {
     await setUp();
-    for (const part of [olderLinks, newLinks, whose, leftAlone, toldAgain, sameGift, () => receipt(mail), recordIt]) await part();
+    for (const part of [olderLinks, newLinks, whose, leftAlone, toldTooEarly, toldAgain, sameGift, () => receipt(mail), recordIt]) await part();
     await theCount(`http://localhost:${STRIPE_MOCK_PORT}`);
   } finally {
     stripe.close(); sink.close();
