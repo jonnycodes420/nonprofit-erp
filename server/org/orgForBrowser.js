@@ -24,6 +24,7 @@ function orgForBrowser(row, role) {
   if (role === require("../auth/auth").VOLUNTEER_COORDINATOR) return Object.fromEntries(COORDINATOR_KEEPS.filter(k => k in row).map(k => [k, row[k]]));
   const out = { ...row };
   for (const k of SERVER_ONLY) delete out[k];
+  if (out.receipt_custom_message) out.receipt_message_left = require("../shared/receiptMessage").leftIn(out.receipt_custom_message);   // FIX-277: why it is off the receipts
   return out;
 }
 

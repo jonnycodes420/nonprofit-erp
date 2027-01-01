@@ -239,11 +239,11 @@ async function plainFiller(greeting, valueOf) {
 
 // FIX-277: what a plain campaign would still show once its fields are filled. "Dear ," is left to the send gate, as before.
 async function plainPreflight(campaign) {
-  const BK = await import("../../shared/brandKit.js"), fill = await plainFiller("x", () => "x");   // the send's own
+  const { leftInEmail, NO_NAME } = require("../shared/emailLeft"), fill = await plainFiller("x", () => "x");   // the send's own
   const left = new Set();
   for (const w of [campaign.subject, campaign.body]) {
     for (const raw of UNFILLED.unfilledAfter(w, fill)) left.add(raw);
-    for (const raw of BK.placeholdersIn(UNFILLED.wordsOfHtml(fill(w || "")))) if (!/,$/.test(raw)) left.add(raw);
+    for (const raw of await leftInEmail(fill(w || ""))) if (!NO_NAME.test(raw)) left.add(raw);
   }
   return answer([...left].map(raw => `${UNFILLED.wouldReach([raw])} Replace it with a field or take it out.`), [...left]);
 }

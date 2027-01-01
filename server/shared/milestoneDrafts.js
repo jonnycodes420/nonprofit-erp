@@ -122,6 +122,7 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
         ...(await donorSendOpts(req.user.orgId, donor.email, "sequence")),
         to: donor.email, subject: draft.subject, html: bodyHtml, _stewardConfirm: confirm, _stewardDonorId: donor.id,
       });
+      if (sendErr && sendErr.left) return { status: 409, error: require("./emailLeft").stillHas(sendErr.left), code: "unfilled" };   // FIX-277: the gate refused it, and kept its line on Going out
       if (sendErr) return { status: 502, error: WNS.mayHaveGone(sendErr) ? WNS.notSentSentence("The email", { error: sendErr }) : `Send failed: ${sendErr.message}` };   // FIX-190
     } catch (e) {
       return { status: 502, error: WNS.mayHaveGone(e) ? WNS.notSentSentence("The email", { error: e }) : `Send failed: ${e.message}` };
