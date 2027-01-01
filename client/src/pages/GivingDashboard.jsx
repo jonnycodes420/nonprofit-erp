@@ -777,7 +777,7 @@ function DirectorySearch({ autoFocus, onChanged, btnBg, btnFg }) {
   };
   const mailBody = encodeURIComponent(
     "I use Steward to keep my giving in one place, history, receipts, and recurring gifts.\n\n" +
-    "It looks like your organization isn't on it yet. If you're curious: https://www.stewardapp.dev\n\n" +
+    "It looks like your organization isn't on it yet. If you're curious: https://www.stewardgives.com\n\n" +
     "Thanks for everything you do.");
   return (
     <div>
@@ -940,7 +940,7 @@ function Home({ me, dash, loadDash, takeover, onOpenOrg }) {
                 {!tt && <div style={{ ...S.eyebrow, marginTop: 6 }}>{grp.orgName}</div>}
                 {grp.rows.map(r => (
                   <div key={r.id} style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderBottom: `1px solid ${G.hair}` }}>
-                    <div><span style={S.muted}>{r.status}{r.pausedAt ? " (paused)" : ""}</span></div>
+                    <div><span style={S.muted}>{r.stands || <>{r.status}{r.pausedAt ? " (paused)" : ""}</>}</span></div>
                     <div>{fmtMoney(r.amount)}/{r.interval}</div>
                   </div>
                 ))}

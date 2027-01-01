@@ -70,7 +70,7 @@ const { ok, summary, q, closeDb } = require("./helpers");
 const { walkRouter } = require("../scripts/lib/routeInventory");
 const { coversRoute } = require("../middleware/auditTrail");
 const A = require("../server/shared/auditTrail");
-const { testNow } = require("./clock");
+const { testNow, civilDay } = require("./clock");
 
 const M = "http://localhost:" + process.env.PORT;
 const ORG_A = "org_f11audit_a", ORG_B = "org_f11audit_b";
@@ -87,6 +87,7 @@ async function wipe(orgId) {
       WHERE table_schema='public' AND column_name='org_id' ORDER BY table_name`);
   // Until the org's people are gone: a table a later one points at (donors, before gifts) is refused on a pass, and
   // a gift's handlers (MONEY-2 §9 records them in this process) can still be writing rows that point at a person.
+  await q(`DELETE FROM org_memberships WHERE user_id IN (SELECT id FROM users WHERE org_id=$1)`, [orgId]);   // FIX-318: theirs in the other organization
   for (let pass = 0; pass < 6; pass++) {
     for (const r of tables) await q(`DELETE FROM ${r.table_name} WHERE org_id=$1`, [orgId]).catch(() => {});
     if (!(await q(`SELECT 1 FROM donors WHERE org_id=$1 LIMIT 1`, [orgId])).length) break;
@@ -137,6 +138,102 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
   }
   ok(label, false, { looked_at: seen.map(r => `${r.action}|${r.entity_type}|${r.request_path}`).slice(0, 25) });
   return null;
+}
+
+// ── §2b · FIX-318: WHEN SOMEBODY LEAVES A TEAM, THEIR OPEN WORK GOES BACK TO THE ORGANIZATION ──
+// Kim's home is A. Sam's home is B and he is a member of A. Pat stays. Lee's home is A and she is a member of B.
+// HOW IT WOULD GO RED: take the threads line out of server/tasks/openWork.js, or put it below the tasks line; take handBack out of
+// either door; drop `deactivated_at IS NULL` from notify_gift, or the FIX-318 line from runStepRemindersForOrg.
+async function handedBack(token, donorId) {
+  const { spawnSync } = require("child_process");
+  const A = ORG_A, B = ORG_B, day = civilDay(), boss = `u_${A}_admin`, id = n => `u_f318_${n}`;
+  const person = (n, org, role) => q(`INSERT INTO users (id,org_id,email,password_hash,name,role,created_at) VALUES ($1,$2,$3,$4,$5,$6,NOW() - INTERVAL '1 year')`,
+    [id(n), org, `${n}@f318.local`, PW, n, role]);
+  const member = (n, org) => q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by) VALUES ($1,$2,$3,'staff','system:test')`, [`mem_f318_${n}`, id(n), org]);
+  const step = (sid, org, donor, owner, by = owner, more = {}) => q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,due_time,opened_on,owner_id,owner_name,created_by,closed_at,close_kind,close_reason)
+    VALUES ($1,$2,$3,'call',$1,$4,'09:00',$4,$5::text,CASE WHEN $5::text IS NULL THEN NULL ELSE 'Them' END,$6,$7,CASE WHEN $7::timestamptz IS NOT NULL THEN 'dismissed' END,CASE WHEN $7::timestamptz IS NOT NULL THEN 'Not needed' END)`, [sid, org, donor, day, owner, by, more.closed ? day : null]);
+  const task = (tid, org, owner, done = 0) => q(`INSERT INTO tasks (id,org_id,title,due,done,assigned_to,assigned_to_name,created_by,created_by_name) VALUES ($1,$2,$1,$3,$4,$5,'Them',$5,'Them')`, [tid, org, day, done, owner]);
+  const steps = async like => Object.fromEntries((await q(`SELECT id, owner_id, owner_name, created_by FROM threads WHERE id LIKE $1`, [like])).map(r => [r.id, r]));
+  const tasks = async like => Object.fromEntries((await q(`SELECT COALESCE(thread_id, id) AS id, assigned_to, assigned_to_name, created_by, done FROM tasks WHERE COALESCE(thread_id, id) LIKE $1`, [like])).map(r => [r.id, r]));
+  const free = r => !!r && (r.owner_id ?? r.assigned_to ?? null) === null && (r.owner_name ?? r.assigned_to_name ?? null) === null;
+
+  for (const [n, org, role] of [["kim", A, "admin"], ["sam", B, "staff"], ["pat", A, "staff"], ["lee", A, "staff"], ["old", A, "staff"]]) await person(n, org, role);
+  await member("sam", A); await member("lee", B);
+  await q(`INSERT INTO donors (id,org_id,name,email,assigned_to,assigned_to_name) VALUES ('d_f318_kim',$1,'Kay One','k1@f318.local',$2,'Them'), ('d_f318_sam',$1,'Kay Two','k2@f318.local',$3,'Them'),
+    ('d_f318_pat',$1,'Kay Three','k3@f318.local',$4,'Them'), ('d_f318_b',$5,'Kay Four','k4@f318.local',$3,'Them'),
+    ('d_f318_lee',$1,'Kay Five','k5@f318.local',NULL,NULL), ('d_f318_steward',$1,'Kay Six','k6@f318.local',NULL,NULL), ('d_f318_old',$1,'Kay Seven','k7@f318.local',NULL,NULL)`, [A, id("kim"), id("sam"), id("pat"), B]);
+  for (const n of ["kim", "sam", "pat"]) {
+    await step(`f318_${n}_open`, A, `d_f318_${n}`, id(n)); await step(`f318_${n}_closed`, A, `d_f318_${n}`, id(n), id(n), { closed: true });
+    await task(`f318_${n}_task`, A, id(n)); await task(`f318_${n}_done`, A, id(n), 1);
+  }
+  await step("f318_samb_open", B, "d_f318_b", id("sam")); await task("f318_samb_task", B, id("sam"));
+  await step("f318_lee_open", A, "d_f318_lee", id("lee")); await task("f318_lee_task", A, id("lee"));
+
+  // Who a timed step's reminder would go to (nothing is sent).
+  const reminded = async sid => (((await mfetch("POST", "/step-reminders/run", token, { today: day, dryRun: true, force: true })).body || {}).sent || []).filter(x => x.threadId === sid).map(x => x.recipientUserId).sort().join();
+  ok("§2b while Kim is on the team, her step's reminder is hers (the control)", await reminded("f318_kim_open") === id("kim"), await reminded("f318_kim_open"));
+  // Who the thank-you task for a gift lands on. Kim joined first, so she is the first admin.
+  const ctx = require("../server/boot/share").ctx;
+  await ctx.ensureWorkflows(A);
+  await q(`UPDATE workflows SET enabled = (recipe_key = 'instant_gift_thanks'), config = CASE WHEN recipe_key = 'instant_gift_thanks' THEN '{"notify":"ed","threshold":0}' ELSE config END WHERE org_id=$1`, [A]);
+  const thanks = async n => {
+    const gid = `g_f318_${n}`;
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by) VALUES ($1,$2,$3,250,$4,'cash','system:test')`, [gid, A, donorId, day]);
+    await ctx.fireWorkflows(A, "gift_received", { donorId, giftId: gid, amount: 250, dedupKey: gid, entityType: "gift", entityId: gid });
+    return (await q(`SELECT assigned_to FROM tasks WHERE org_id=$1 AND source_gift_id=$2 AND thread_id IS NULL`, [A, gid])).map(t => t.assigned_to).join();
+  };
+  ok("§2b while Kim is on the team, a gift's thank-you task is hers (the control)", await thanks("before") === id("kim"));
+
+  const left = n => mfetch("DELETE", `/users/${id(n)}`, token), counts = b => b && [b.donorsUnassigned, b.openTasksUnassigned, b.nextStepsUnassigned].join();
+  const kimWas = Number((await q(`SELECT COUNT(*)::int AS n FROM tasks WHERE org_id=$1 AND assigned_to=$2 AND done=0 AND thread_id IS NULL`, [A, id("kim")]))[0].n);
+  const kim = await left("kim"), sam = await left("sam");
+  ok("§2b removing Kim answers with what went back: donors, tasks, steps", kim.status === 200 && counts(kim.body) === `1,${kimWas},1`, kim.body);
+  ok("§2b ending Sam's membership answers the same way", sam.status === 200 && counts(sam.body) === "1,1,1", sam.body);
+  let S = await steps("f318_%"), T = await tasks("f318_%");
+  for (const [n, name] of [["kim", "Kim"], ["sam", "Sam"]]) {
+    ok(`§2b ${name}'s open step, its line in Tasks and ${name}'s open task are in nobody's name`, free(S[`f318_${n}_open`]) && free(T[`f318_${n}_open`]) && free(T[`f318_${n}_task`]) && T[`f318_${n}_task`].done === 0, [S[`f318_${n}_open`], T[`f318_${n}_open`], T[`f318_${n}_task`]]);
+    ok(`§2b …the closed step, the done task and who wrote them keep the name`, S[`f318_${n}_closed`].owner_id === id(n) && T[`f318_${n}_done`].assigned_to === id(n) && S[`f318_${n}_open`].created_by === id(n) && T[`f318_${n}_task`].created_by === id(n));
+  }
+  await q(`UPDATE threads SET next_step_label='Changed since' WHERE id='f318_kim_open'`);
+  ok("§2b …and a later change to the step doesn't put the name back on its line in Tasks", free((await tasks("f318_kim_open")).f318_kim_open));
+  const mine = JSON.stringify((await mfetch("GET", "/threads?scope=mine", token)).body);
+  ok("§2b the freed steps are on an admin's own Thread, and Pat's isn't", /f318_kim_open/.test(mine) && /f318_sam_open/.test(mine) && !/f318_pat_open/.test(mine), mine.slice(0, 200));
+  ok("§2b Pat, still on the team, keeps every step, task and donor", S.f318_pat_open.owner_id === id("pat") && T.f318_pat_open.assigned_to === id("pat") && T.f318_pat_task.assigned_to === id("pat")
+    && (await q(`SELECT assigned_to FROM donors WHERE id='d_f318_pat'`))[0].assigned_to === id("pat"));
+  ok("§2b Sam's work in his own organization is untouched", S.f318_samb_open.owner_id === id("sam") && T.f318_samb_task.assigned_to === id("sam") && (await q(`SELECT assigned_to FROM donors WHERE id='d_f318_b'`))[0].assigned_to === id("sam"));
+  // By the function the door calls, so organization B's log stays empty for §6.
+  const { query, run } = require("../db"), lee = await require("../server/org/joinOrg").removeMembership({ query, run, orgId: B, userId: id("lee"), by: `u_${B}_admin` });
+  S = await steps("f318_lee%"); T = await tasks("f318_lee%");
+  ok("§2b Lee, removed from the other organization only, keeps her work here", !!lee && S.f318_lee_open.owner_id === id("lee") && T.f318_lee_task.assigned_to === id("lee"), lee);
+
+  ok("§2b a gift's thank-you task goes to the admin who is here", await thanks("after") === boss);
+  ok("§2b a freed step's reminder goes to the first admin: Kim's", await reminded("f318_kim_open") === boss, await reminded("f318_kim_open"));
+  ok("§2b …and Sam's, not everybody", await reminded("f318_sam_open") === boss, await reminded("f318_sam_open"));
+  ok("§2b …Pat's is still Pat's", await reminded("f318_pat_open") === id("pat"));
+  await step("f318_steward", A, "d_f318_steward", null, "system:test");
+  ok("§2b …and one Steward opened for nobody still goes to the whole team", (await reminded("f318_steward")).split(",").length === Number((await q(`SELECT COUNT(*)::int AS n FROM users WHERE org_id=$1 AND deactivated_at IS NULL AND role <> 'volunteer_coordinator'`, [A]))[0].n), await reminded("f318_steward"));
+
+  // Left from before: the count, then the repair a person runs.
+  await q(`UPDATE users SET deactivated_at=NOW() WHERE id=$1`, [id("old")]);
+  await step("f318_old_open", A, "d_f318_old", id("old")); await step("f318_old_closed", A, "d_f318_old", id("old"), id("old"), { closed: true });
+  await task("f318_old_task", A, id("old")); await task("f318_old_done", A, id("old"), 1); await task("f318_old_sam", A, id("sam"));
+  const script = (...a) => { const r = spawnSync(process.execPath, [require("path").join(__dirname, "../scripts/ops/fix318-hand-back.js"), ...a], { env: process.env, encoding: "utf8" }); return { text: r.stdout + r.stderr, code: r.status }; };
+  for (const wrong of [["--org", A, "--apply"], ["--org=", "--apply"], [`--org=${A}`, "--aply"]]) {
+    const r = script(...wrong);
+    ok(`§2b the repair refuses "${wrong.join(" ")}" before it opens the database, and changes nothing`, r.code > 0 && /REFUSED/.test(r.text) && !/Target DB/.test(r.text) && (await steps("f318_old_open")).f318_old_open.owner_id === id("old"), r);
+  }
+  const ours = `--org=${A}`, dry = script(ours).text;
+  ok("§2b the count finds what was left from before and changes nothing", dry.includes(`${A}  1  2\n`) && /Nothing was changed/.test(dry) && (await steps("f318_old_open")).f318_old_open.owner_id === id("old"), dry);
+  const did = script(ours, "--apply").text; S = await steps("f318_%"); T = await tasks("f318_%");
+  ok("§2b the repair frees it", /Applied/.test(did) && did.includes("Changed: next steps 1, tasks 2.") && free(S.f318_old_open) && free(T.f318_old_open) && free(T.f318_old_task) && free(T.f318_old_sam), did);
+  ok("§2b …and nothing else: closed work, Pat, Lee and the other organization keep theirs", S.f318_old_closed.owner_id === id("old") && T.f318_old_done.assigned_to === id("old") && S.f318_pat_open.owner_id === id("pat")
+    && T.f318_lee_task.assigned_to === id("lee") && S.f318_samb_open.owner_id === id("sam") && T.f318_samb_task.assigned_to === id("sam"));
+  ok("§2b …the history says how many, by the repair", (await q(`SELECT summary FROM fin_audit_log WHERE org_id=$1 AND user_id='system:fix318'`, [A])).map(r => r.summary).join() === "Open work of people who left the team is in nobody's name now. Next steps: 1. Tasks: 2.");
+  const { held } = ((await q(`SELECT before_fields FROM fin_audit_log WHERE org_id=$1 AND user_id='system:fix318'`, [A]))[0] || {}).before_fields || {}, want = { [id("old")]: ["f318_old_open", "f318_old_task"], [id("sam")]: ["", "f318_old_sam"] };
+  ok("§2b …and keeps the ids of what each person held, exactly what was freed", !!held && Object.keys(held).sort().join() === Object.keys(want).sort().join()
+    && Object.entries(want).every(([who, [s, t]]) => held[who].steps.join() === s && held[who].tasks.join() === t), held);
+  ok("§2b …and a second run finds nothing", /\n {2}none\n/.test(script(ours, "--apply").text));
+  await q(`UPDATE workflows SET enabled=false WHERE org_id=$1`, [A]);
 }
 
 (async () => {
@@ -276,6 +373,8 @@ async function waitForRow(orgId, pred, label, ms = 4000) {
         || /staff-a@f11.local/.test(JSON.stringify(rmRow.before_fields || rmRow.changes || {})),
       { id: rmRow.entity_id, before: rmRow.before_fields });
   } else ok("§2 removing a user leaves a row", false, { status: rm.status, body: String(rm.text).slice(0, 200) });
+
+  await handedBack(token, donorId);   // FIX-318
 
   // A DOWNLOAD IS A DISCLOSURE. Logged off the one seam every export passes
   // through: the Content-Disposition header.

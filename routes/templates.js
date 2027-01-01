@@ -16,6 +16,9 @@ const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const routers = { r0: express.Router() };
 let factsForImpl = null;
+// FIX-279: {{year}} and {{year_total}}. A year-end email is about the year its statement is for, by the Statements page's own rule
+// (this one from November, else the one that closed). Every other template says this year.
+const yearSaid = (kind, today) => (kind === "year_end" ? String(require("../shared/numbers/statementYear").defaultYear(today)) : String(today).slice(0, 4));
 
 function mount(ctx) {
 const { actor, checkWriteAccess, money, orgTime, query, requireAdmin, requireAuth, run, uuid, volunteerSummary, wrap } = ctx;
@@ -114,7 +117,7 @@ factsForImpl = async (orgId, donorId, signerUserId, kind = null) => {
 async function factsFor(org, donorId, signer = null, kind = null) {
   const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, org.id]);
   if (!d) return null;
-  const year = orgTime.orgToday(org).slice(0, 4);
+  const year = yearSaid(kind, orgTime.orgToday(org));
   // TRUTH-6 (W-1110-Fundraising-19): first, last and largest from
   // shared/numbers/giftFacts.js; the template's own {{gift_amount}} is the gift
   // its kind is about (the first-gift thank-you quoted the latest as the first).
@@ -123,12 +126,19 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const pick = facts[GF.giftOfKind(kind)];
   const last = pick ? { amount: (pick.cents / 100).toFixed(2), date: pick.date, tribute_type: pick.tributeType, tribute_name: pick.tributeName,
     fund: await require("../server/shared/publicFacts").giftFundName(org.id, pick.id) } : null;
-  const gf = (k, what) => (facts[k] ? (what === "date" ? longDate(facts[k].date) : fmt$(facts[k].cents)) : "");
+  // FIX-301: a letter names a gift of stock or goods and never gives a figure for it; one nobody has described is left blank, so the
+  // letter waits for its description. "Preview as" (no kind) shows what a campaign sends, which still says the amount.
+  const ids = [...new Set(Object.values(facts).filter(Boolean).map(f => f.id))];
+  const property = kind ? await require("../server/core/propertyWords").ofGifts(query, org.id, ids) : new Map();
+  const sum = f => (property.has(f.id) ? property.get(f.id).given : fmt$(f.cents));
+  const gf = (k, what) => (facts[k] ? (what === "date" ? longDate(facts[k].date) : sum(facts[k])) : "");
   // NUMBERS-3: {{lifetime_total}} is the profile's Lifetime (an imported total
   // included, credit rows out) and {{year_total}} the calendar year's money,
   // which is what the year-end statement it fills says ("in {{year}}"). One
   // core, many faces: shared/numbers/donorTotals.js.
   const T = await NUMBERS.donorTotals.donorTotals(query, org, [d.id], { byYear: true });
+  // FIX-301: and neither total gives the value of property away: "$20 in money and 1 gift of property".
+  const S = kind ? await require("../shared/numbers/totalsSaid").totalsSaid(query, org.id, d.id) : null;
   const tot = { life: String(T.lifetime), yr: String((T.byYear.find(y => y.year === year) || { total: 0 }).total) };
   const [sub] = await query(`SELECT amount::text AS amount FROM recurring_subscriptions WHERE org_id=? AND donor_id=? AND status='active' LIMIT 1`, [org.id, d.id]).catch(() => []);
   const [ev] = await query(
@@ -137,22 +147,23 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const [vh] = await query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::int AS hh FROM volunteer_shifts WHERE org_id=? AND person_id=? AND LEFT(date,4)=? AND ${require("../shared/numbers/served").SERVED(null, orgTime.orgToday(org))}`, [org.id, d.id, year]);
   const c = v => money.toCents(String(v ?? "0")) ?? 0;
   const k = kitOf(org);
+  const yr = S ? S.year(year, c(tot.yr), fmt$) : c(tot.yr) > 0 ? fmt$(c(tot.yr)) : "", life = S ? S.life(c(tot.life), fmt$) : c(tot.life) > 0 ? fmt$(c(tot.life)) : "";
   // FIX-279: a DRAFT says which gift and which total, not how much: filled each time it is read (server/core/draftText.js). A
   // preview and a printed letter say the amounts. A monthly amount has no key.
   const K = require("../shared/numbers/draftRender"), gk = x => (x ? K.giftKey(x.id) : "");
   const keys = { gift_amount: gk(pick), first_gift_amount: gk(facts.first), last_gift_amount: gk(facts.last), largest_gift_amount: gk(facts.largest),
-    lifetime_total: money.toCents(tot.life) > 0 ? "{{total_giving}}" : "", year_total: money.toCents(tot.yr) > 0 ? K.yearKey(year) : "" };
+    lifetime_total: life ? "{{total_giving}}" : "", year_total: yr ? K.yearKey(year) : "" };
   return {
-    keys, donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
+    keys, unsure: !!(S && S.unsure), goods: [...property.values()].map(p => p.given).filter(Boolean), donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
     values: {
       first_name: (await import("../shared/greeting.js")).firstNames(d) || "", full_name: d.name || "",
       greeting: (await import("../shared/greeting.js")).greetingName(d) || "",
-      gift_amount: last ? fmt$(c(last.amount)) : "", gift_date: last ? longDate(last.date) : "", fund: last && last.fund ? last.fund : "",
+      gift_amount: pick ? sum(pick) : "", gift_date: last ? longDate(last.date) : "", fund: last && last.fund ? last.fund : "",
       first_gift_amount: gf("first"), first_gift_date: gf("first", "date"),
       last_gift_amount: gf("last"), last_gift_date: gf("last", "date"),
       largest_gift_amount: gf("largest"), largest_gift_date: gf("largest", "date"),
       tribute: last && last.tribute_name ? `${/memor/i.test(last.tribute_type || "") ? "in memory of" : "in honor of"} ${last.tribute_name}` : "",
-      year, year_total: c(tot.yr) > 0 ? fmt$(c(tot.yr)) : "", lifetime_total: c(tot.life) > 0 ? fmt$(c(tot.life)) : "",
+      year, year_total: yr, lifetime_total: life,
       monthly_amount: sub ? fmt$(c(sub.amount)) : "", event_name: ev ? ev.name : "",
       volunteer_hours: vh && vh.hh ? String(vh.hh / 100) : "",
       org_name: org.name, signature: B.senderSignature(org, signer).text, org_address: k.address, tax_language: k.taxLanguage || k.taxLanguageDefault,
@@ -227,6 +238,7 @@ async function usable(req, res) {
   const missing = [...new Set([...s.missing, ...b.missing])];
   // FIX-57: the org's address is the org's to add, not a fact about the donor.
   if (missing.includes("org_address")) { res.status(409).json({ error: "missing_fields", missing, sentence: "Add your mailing address in Settings (Brand kit, Address) first. A receipt never goes out without it." }); return null; }
+  if (f.unsure && missing.includes("lifetime_total")) { res.status(409).json({ error: "missing_fields", missing, sentence: `${f.donor.name}'s total from before Steward may count a gift of property, so this letter can't say what they gave in money. Choose another template, or take the total out of this one.` }); return null; }
   if (missing.length) { res.status(409).json({ error: "missing_fields", missing, sentence: `${f.donor.name} has nothing on file for: ${missing.map(m => m.replace(/_/g, " ")).join(", ")}. Choose another template or fill those in first.` }); return null; }
   const keyed = { ...f.values, ...f.keys };
   return { t, org, f, subject: s.text, body: b.text, draft: { subject: B.renderTemplate(t.subject, keyed).text, body: B.renderTemplate(t.body, keyed).text } };
@@ -264,7 +276,12 @@ app.post("/templates/:kind/draft", requireAuth, checkWriteAccess, wrap(async (re
 app.post("/templates/:kind/letter.pdf", requireAuth, wrap(async (req, res) => {
   await READY;
   const u = await usable(req, res); if (!u) return;
-  const k = kitOf(u.org);
+  const k = kitOf(u.org), LS = require("../server/shared/unprinted"), to = u.f.donor;
+  // FIX-301, FIX-312: a letter whose words the PDF can't print isn't made; the reason says which words. The name counts where it shows.
+  const named = to.address || [u.f.values.first_name, u.f.values.full_name, u.f.values.greeting].some(n => n && u.body.includes(n));
+  const cant = LS.unprinted(named ? to.name : "", to.address.split("\n")) || (u.f.goods.some(g => u.body.includes(g) && LS.unprinted("", [], [g])) ? LS.GOODS_UNPRINTED : null)
+    || LS.unprinted("", [], [u.body, u.org.name, k.address]);
+  if (cant) return res.status(409).json({ error: "unprinted", sentence: `${cant}.` });
   const PDFDocument = require("../server/shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", margin: 64 });
   const chunks = []; doc.on("data", c => chunks.push(c));
@@ -289,4 +306,4 @@ app.post("/templates/:kind/letter.pdf", requireAuth, wrap(async (req, res) => {
 }));
 }
 
-module.exports = { routers, mount, personFacts: (...a) => (factsForImpl ? factsForImpl(...a) : null) };
+module.exports = { routers, mount, yearSaid, personFacts: (...a) => (factsForImpl ? factsForImpl(...a) : null) };

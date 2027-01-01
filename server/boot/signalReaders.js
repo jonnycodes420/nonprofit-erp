@@ -35,6 +35,7 @@ require("../memberships/trashTerm");   // FIX-93: the term a gift renews when it
 require("../give/planChanges");   // FIX-199: what became of a running plan (server/core/runningPlans.js)
 require("../memberships/planTerm");   // FIX-199: the membership a plan renews (server/donors/planLines.js)
 require("../tasks/cardFailedTask");
+require("../tasks/openWork");   // FIX-318: the open steps and tasks somebody holds (server/core/openWork.js)
 require("../qbo/companyName");   // FIX-86: which QuickBooks company it is (server/core/accountNames.js)
 require("../majorGifts/plannedLine");   // FIX-87: a planned gift and its timeline line (server/donors/ownLine.js)
 require("../give/tributeTold");   // FIX-92: who a gift's tribute tells (server/core/giftTold.js)
@@ -58,6 +59,7 @@ require("../imports/headerWords");   // FIX-111: how a file names an amount, a d
 require("../outreach/campaignName");   // FIX-109: what a gift's campaign is called now (server/core/campaignName.js)
 require("../events/eventName");   // FIX-236: what a gift's event is called now (server/core/eventName.js)
 require("../outreach/draftFund");   // FIX-236: a draft's words as a donor may read them (server/core/draftWords.js)
+require("../receipts/receiptParts");   // FIX-301: what a gift of property is called (server/core/propertyWords.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
 require("../receipts/giftPapers");   // FIX-212: what went out for a gift, and the day its import saved (server/core/savedGiftFacts.js)
 require("../imports/savedDays");

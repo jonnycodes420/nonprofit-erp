@@ -74,7 +74,8 @@ function landsSentence(items) {
 
 // What went, line by line, kept on the sync row: a refund puts each line back where it came from.
 const sentLines = items => items.map(({ g, landing }) => ({ accountId: landing.accountId, accountName: landing.accountName, classId: landing.classId || null,
-  className: landing.className || null, locationId: landing.locationId || null, cents: int(g.cents), revenue: g.revenue === true }));
+  className: landing.className || null, locationId: landing.locationId || null, cents: int(g.cents), revenue: g.revenue === true,
+  fundId: g.fund_id || null, fundName: g.fund_name || null, campaignId: g.campaign_id || null, said: require("./qboSync").describe(g) }));   // FIX-296 part 2: which part of the gift it was, so a new mapping is never a changed gift
 // QuickBooks takes one location for a whole entry: the one every line shares, or none.
 function locationOf(landings) {
   const ids = new Set(landings.map(l => l.locationId || null));

@@ -35,6 +35,7 @@ const FIG = require("../qbo/entryFigure"), KINDS = require("../qbo/kinds"), EN =
 // BOOKS-1: the morning check against QuickBooks, and the list Sync shows before it sends.
 require("./booksMorning").mount(ctx);
 app.use(require("./booksMorning").routers.r0);
+require("./qboChanges").mount(ctx); app.use(require("./qboChanges").routers.r0);   // FIX-296 part 2: a gift changed after it went
 
 // The accounting connection, its mapping, and whether it is ready to send.
 app.get("/bookkeeping", requireAuth, wrap(async (req, res) => {
@@ -333,15 +334,16 @@ app.get("/qbo", requireAuth, wrap(async (req, res) => {
     paused: c ? require("./qboPause").pausedOf(c, (await query("SELECT timezone FROM orgs WHERE id=?", [orgId]))[0]?.timezone || undefined) : null,   // HONEST-4 item 2
     stopped: c && !demo ? await require("../qbo/outage").stateOf(orgId, c, { ...org, ...(await orgTz(orgId)) }) : null,   // FIX-296 item 3
     mappingReady: gaps.ok, canSync: !!gaps.canSync,
-    mappingGaps: gaps.ok ? null : { funds: gaps.funds, depositAccount: gaps.depositAccount, sentence: gaps.sentence },
+    mappingGaps: gaps.ok ? null : { funds: gaps.funds, depositAccount: gaps.depositAccount, feeAccount: gaps.feeAccount, sentence: gaps.sentence },
     sent,
     mappingOtherCompany: map.otherCompany === true,
+    askBank: await require("../qbo/bankChoice").mustChoose(orgId, c, map),   // FIX-296 item 7: how card money reaches the bank, before the first send
     batchSize: QS.RUN_LIMIT,
     environment: QS.environment(),
     connection: c ? { id: c.id, realmId: c.realm_id, companyName: c.company_name || null, signedIn: !!c.credentials_sealed,
       connectedAt: c.created_at, lastSentAt: c.last_sent_at, lastError: c.last_error } : null,
     mapping: { mode: map.mode, startDate: QS.startDateOf(c, map), depositAccount: map.depositAccount,
-      feeAccount: map.feeAccount, funds: map.funds, campaigns: map.campaigns, types: map.types },
+      feeAccount: map.feeAccount, bankChosen: map.bankChosen, classPer: map.classPer, funds: map.funds, campaigns: map.campaigns, types: map.types },
     // QBO-2 item 2: every kind of income, and whether it needs an account of its own.
     saleKinds: KINDS.SALE_KINDS.map(k => ({ id: k.key, name: k.label })), giftKinds: KINDS.GIFT_KINDS.map(k => ({ id: k.key, name: k.label })),
     funds: [...funds.map(f => ({ id: f.id, name: f.name, restricted: f.restricted === true })),
@@ -362,23 +364,18 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
   const org = await qboEnabled(orgId);
   if (!org || org.qbo_sync_enabled !== true) return qboOff(res);
   const c = await qboConnection(orgId);
-  const map = QS.readMapping(c);
-  const since = QS.startDateOf(c, map);
-  const q = QS.pendingRowsSql(orgId, since);
-  const rows = await query(q.sql, q.args);
-  // QBO-2: what else is waiting, or needs a person, beside the gifts.
-  const realm = c && c.realm_id ? String(c.realm_id) : "";
-  const refunds = await EN.refundsWaiting(orgId, realm, since), sales = await EN.salesWaiting(orgId, realm, since, map), voided = await EN.voids(orgId, realm);
-  // FIX-296: a try nobody can tell about, for something that isn't waiting any more, still needs somebody to look.
-  const open = c ? await require("../qbo/tries").unlisted(orgId, realm, new Set([...rows, ...refunds, ...sales.rows].map(x => x.id))) : [];
+  // FIX-296 item 6: where every gift stands, once (server/qbo/standing.js). What needs a person comes first, each list 50 at
+  // a time until somebody asks for more.
+  const ST = require("../qbo/standing"), s = await ST.standing(orgId, c), { map, since, needs, pending: rows, lines: linesByGift } = s;
+  const { voided, refunds, sales, open } = await ST.othersOf(orgId, s), show = Math.min(Math.max(50, Math.floor(Number(req.query.show)) || 50), 5000);
   const totalCents = rows.reduce((t, r) => t + Number(r.cents), 0);
   // MOPUP-3: a split gift lands as its fund lines, each where its own fund maps.
   const GP = require("../qbo/giftParts");
-  const linesByGift = await GP.loadLines(query, orgId, rows.slice(0, 50));
   // FIX-296 item 4: the customer QuickBooks has that might be this person. Somebody answers it here.
   const askOf = v => { const a = typeof v === "string" ? JSON.parse(v) : v; return a ? { customerId: a.customerId, customerName: a.customerName } : null; };
-  const shown = rows.slice(0, 50).map(r => {
-    const placed = GP.landingsOf(GP.partsOf(r, linesByGift), map, QS.landingFor);
+  const stuck = rows.filter(r => needs.has(r.id)), going = rows.filter(r => !needs.has(r.id));
+  const shown = [...stuck.slice(0, show), ...going.slice(0, show)].map(r => {
+    const placed = GP.landingsOf(GP.partsOf(r, linesByGift), map, QS.landingFor), why = needs.get(r.id);
     const landing = placed.ok ? { ok: true, sentence: GP.landsSentence(placed.items) } : placed.landing;
     const where = !landing.ok ? null
       : map.mode === "deposit"
@@ -386,7 +383,7 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
         : landing.sentence;
     return { giftId: r.id, donorId: r.donor_id, donorName: r.donor_name, date: String(r.date).slice(0, 10),
       amount: Number(r.amount), cents: Number(r.cents), fund: r.fund_name || null, campaign: r.campaign_name || null,
-      lands: where, problem: r.sync_status === "failed" && r.sync_error ? r.sync_error : (landing.ok ? null : landing.sentence),
+      lands: where, needs: why ? why.act : null, reason: why ? why.reason : null, problem: r.sync_status === "failed" && r.sync_error ? r.sync_error : (landing.ok ? null : landing.sentence),
       tried: r.sync_status === "failed" && !!r.sync_error, ask: askOf(r.ask_customer), source: { key: "one-gift", params: { id: r.id } } };
   });
   const recent = await query(
@@ -400,15 +397,20 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
   const undated = await QS.undatedWaiting(orgId);
   res.json({
     since, mode: map.mode, count: rows.length, shown: shown.length, undated,
+    standing: { sentence: s.sentence, all: ST.figure(s, "all"), figures: ["in", "waiting", "needs", "not"].map(k => ST.figure(s, k)) },
+    changed: s.changed.slice(0, show).map(x => ({ giftId: x.id, donorName: x.donor_name, date: x.date || null, cents: x.cents, amount: x.cents / 100, reason: x.reason, act: x.act, ask: x.ask ? askOf(x.ask) : null,
+      link: QS.txnLink(x.txn_type, x.qbo_id), source: { key: "one-gift", params: { id: x.id } } })),
+    unread: s.unreadIds.length, waitsFor: require("../qbo/bankChoice").waitsFor(rows.filter(r => !needs.has(r.id)), map),
+    more: [s.changed, stuck, going, refunds, sales.rows, voided].some(l => l.length > show) ? show + 50 : null,
     total: { value: totalCents / 100, cents: totalCents, kind: "money", label: "Waiting to go to QuickBooks",
       definition: `Every gift dated on or after ${since} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
       source: require("../../shared/numbers/attach").qboPending(since) },
     rows: shown,
-    refunds: refunds.map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: -x.cents / 100, date: x.day, problem: x.problem || (x.syncStatus === "failed" ? x.syncError : null), tried: x.syncStatus === "failed" && !!x.syncError,
+    refunds: refunds.slice(0, show).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: -x.cents / 100, date: x.day, waits: !!x.waits, update: x.update, giftId: x.giftId, problem: x.waits || x.problem || (x.syncStatus === "failed" ? x.syncError : null), tried: x.syncStatus === "failed" && !!x.syncError,
       source: FIG.ofRefund(x.key) })),
-    sales: { count: sales.count, cents: sales.cents, sentence: sales.sentence, rows: sales.rows.slice(0, 50).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: x.cents / 100, date: x.day, source: FIG.of("sale", x.key),
+    sales: { count: sales.count, cents: sales.cents, sentence: sales.sentence, rows: sales.rows.slice(0, show).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: x.cents / 100, date: x.day, source: FIG.of("sale", x.key),
       problem: x.syncStatus === "failed" ? x.syncError : null, tried: x.syncStatus === "failed" && !!x.syncError, ask: askOf(x.ask) })) },
-    voided, open,
+    voided: voided.slice(0, show), open: open.map(x => ({ ...x, cantTell: x.problem === require("../qbo/tries").CANT_TELL })),
     notSent: "In-kind gifts and gifts of stock aren't sent: nothing reached the bank. Your bookkeeper enters those.",
     recent: recent.map(r => ({ giftId: r.gift_id, status: r.status, donorName: r.donor_name, date: String(r.date).slice(0, 10),
       amount: Number(r.amount), qboId: r.qbo_id, link: r.status === "synced" ? QS.txnLink(r.txn_type, r.qbo_id) : null,
@@ -450,6 +452,7 @@ app.put("/qbo/mapping", requireAuth, requireAdmin, checkWriteAccess, wrap(async 
     depositAccount: acct(b.depositAccount), feeAccount: acct(b.feeAccount),
     funds: pick(b.funds, funds), campaigns: pick(b.campaigns, camps),
     types: b.types === undefined ? prior.types : pick(b.types, KINDS.ALL),
+    bankChosen: b.bankChosen === true || prior.bankChosen, classPer: prior.classPer,   // FIX-296 item 7
     items: prior.items, ...(prior.demo ? { demo: true } : {}),
     // FIX-20: the company these account ids belong to.
     realmId: c.realm_id ? String(c.realm_id) : null,
@@ -487,6 +490,7 @@ app.post("/qbo/lists", requireAuth, requireAdmin, wrap(async (req, res) => {
     return res.status(409).json({ error: "not_signed_in", fallback: true, sentence: "QuickBooks is not signed in yet, so Steward cannot read its accounts. Type them for now, or connect it first." });
   const out = await QS.fetchLists({ orgId, realmId: String(c.realm_id), token: c.credentials_sealed ? qboTokenFor(orgId).bind(null, c) : null });
   if (!out.ok) return res.status(502).json({ error: "lists_failed", fallback: true, sentence: out.sentence });
+  if (out.classPer && out.classPer !== map.classPer) await run("UPDATE bookkeeping_connections SET mapping = jsonb_set(mapping, '{qbo,classPer}', to_jsonb(?::text)) WHERE id=? AND org_id=? AND mapping->'qbo' IS NOT NULL", [out.classPer, c.id, orgId]);   // FIX-296 item 7
   res.json({ ok: true, ...out, sentence: `${out.accounts.length} accounts and ${out.classes.length} classes from your QuickBooks company.` });
 }));
 
@@ -610,6 +614,8 @@ app.put("/qbo/auto-sync", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
     if (!c) return res.status(409).json({ error: "not_connected", sentence: "Connect QuickBooks first." });
     const gaps = await QS.mappingGaps(orgId, QS.readMapping(c));
     if (!gaps.ok) return res.status(409).json({ error: "needs_mapping", sentence: gaps.sentence });
+    const BANK = require("../qbo/bankChoice");
+    if (await BANK.mustChoose(orgId, c, QS.readMapping(c))) return res.status(409).json({ error: "needs_bank_choice", sentence: BANK.FIRST });
   }
   await run("UPDATE orgs SET qbo_auto_sync=? WHERE id=?", [on, orgId]);
   res.json({ ok: true, autoSync: on, sentence: on

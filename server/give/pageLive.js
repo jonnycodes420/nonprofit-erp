@@ -34,7 +34,7 @@ async function askStripe({ query, run, stripeChargesEnabled }, orgId, { timeoutM
 
 // Whether the org can take a gift right now, asking Stripe first.
 async function canTakeGiftsNow(ctx, orgId) {
-  const [o] = await ctx.query("SELECT stripe_connected, stripe_account_id, stripe_charges_enabled FROM orgs WHERE id = ?", [orgId]);
+  const [o] = await ctx.query("SELECT org_kind, stripe_connected, stripe_account_id, stripe_charges_enabled FROM orgs WHERE id = ?", [orgId]);
   if (!orgLinked(o)) return false;   // SAFE-3: the link, then Stripe is asked (a stored "no" is asked again)
   const asked = await askStripe(ctx, orgId);
   if (asked !== null) return asked;
