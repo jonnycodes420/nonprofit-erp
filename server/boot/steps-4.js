@@ -792,6 +792,8 @@ let _supporterSession = null;
 __share({ _supporterSession });
 // SPLIT-2 server.js piece 754
 require("../../routes/supporter").mount({
+  yourGift: require("../give/yourGift"),   // FIX-199: giving's part of Your page
+  orgMaySendEmail: (...a) => orgMaySendEmail(...a), donorMailDecision: (...a) => donorMailDecision(...a),
   registerSupporterSession: fns => { _supporterSession = fns; __share({ _supporterSession }); },
   volunteerSignUp: (...a) => _volunteerSignUp(...a),
   DONOR_MAIL_ADDR, actor, brandEmailHeaderHtml, checkWriteAccess, crypto, demoMailNote, donateLimiter,

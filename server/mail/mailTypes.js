@@ -87,7 +87,7 @@ const TYPES = [
     turnOn: "Bidders who ask for a sign-in link will get it by email.",
     offLine: "Auction sign-in links are off, so a bidder can't sign in on a second phone by email.",
     place: "Auctions" },
-  { key: "p2p_link", group: "events", name: "Fundraiser page links", short: "fundraiser page links", kinds: ["your_page_link", "fundraiser_manage", "fundraiser_manage_link"],
+  { key: "p2p_link", group: "events", name: "Fundraiser page links", short: "fundraiser page links", kinds: ["fundraiser_manage", "fundraiser_manage_link"],
     sentence: "When someone starts a peer-to-peer page, or asks for their link again, they get a link to manage it.",
     turnOn: "People who start a fundraiser page, or ask for its link, will get it by email.",
     offLine: "Fundraiser page links are off, so fundraisers won't get their page link by email.",
@@ -105,10 +105,12 @@ const TYPES = [
     place: "Campaigns" },
 ];
 
-// The one email that is not a switch: the sign-in link the donor asked for,
-// seconds ago, on the giving page or portal.
+// The two emails that are not a switch: a sign-in link the donor asked for,
+// seconds ago, on the giving page or portal, or to Your page (FIX-199, with
+// Jonathan's yes of 28 December 2026). A person on staff can send that one too.
 const EXEMPT = {
   express_link: "Donor portal sign-in links",
+  your_page_link: "Your page sign-in links",
 };
 const EXEMPT_SENTENCE = "Always sent, because the donor asked for it.";
 
