@@ -118,6 +118,10 @@ async function previewSync({ orgId, all = false, giftIds = null }) {
   const p = planOf({ map, pending: free(pending), lines: await GP.loadLines(query, orgId, pending), already, money, refunds: free(refunds), sales: free(sales), open });
   const ids = [...p.sigs.keys()], nRefunds = ids.filter(id => id.startsWith("refund:")).length, nSales = ids.filter(id => id.startsWith("sale:")).length;
   const n = (k, one, many = one + "s") => `${k} ${k === 1 ? one : many}`;
+  // FIX-296 item 7: what a sales receipt leaves out, and what a company with one class for a whole entry may drop.
+  const fees = map.mode === "deposit" ? 0 : BG.total(pending.filter(g => p.sigs.has(g.id)), g => g.fee_cents), perEntry = new Map();
+  if (map.classPer === "entry") for (const r of p.rows) if (r.class) { const k = r.deposit || r.giftId; (perEntry.get(k) || perEntry.set(k, new Set()).get(k)).add(r.class); }
+  const twoClasses = [...perEntry.values()].filter(x => x.size > 1).length;
   const gifts = p.sigs.size - nRefunds - nSales, deposits = new Set(p.rows.map(r => r.deposit).filter(Boolean)).size;
   const what = map.mode === "deposit" ? `${deposits} ${deposits === 1 ? "deposit" : "deposits"} holding ${gifts} ${gifts === 1 ? "gift" : "gifts"}`
     : n(gifts + nSales, "sales receipt");
@@ -125,6 +129,8 @@ async function previewSync({ orgId, all = false, giftIds = null }) {
   return { ok: true, mode: map.mode, rows: p.rows.map(r => ({ ...r, words: formatCents(r.cents) })), held: p.held.map(h => ({ ...h, words: formatCents(h.cents) })),
     totalCents: p.totalCents, total: formatCents(p.totalCents), shown: [...p.sigs].map(([id, sig]) => ({ id, sig })), gifts, refunds: nRefunds, sales: nSales,
     payoutsNote: read.ok ? null : read.sentence,
+    feesNote: fees > 0 ? `${formatCents(fees)} in fees on these gifts isn't sent. Your bookkeeper enters it.` : null,
+    classNote: twoClasses ? `Your QuickBooks keeps one class for a whole entry, and ${n(twoClasses, "entry", "entries")} here ${twoClasses === 1 ? "has" : "have"} more than one. QuickBooks may keep only one of them.` : null,
     landsIn: map.depositAccount ? map.depositAccount.name || map.depositAccount.id : null,
     sentence: p.sigs.size ? `Steward will write ${wrote} in QuickBooks, ${formatCents(p.totalCents)} in all.${gifts || nSales ? " A person QuickBooks doesn't have yet is added there as a customer." : ""}`
       : "Nothing here can go to QuickBooks yet." };
@@ -143,4 +149,4 @@ function verify({ plan, pending, shown, mode }) {
   return null;
 }
 
-module.exports = { planOf, previewSync, pendingFor, verify, CHANGED };
+module.exports = { foundInBooks, planOf, previewSync, pendingFor, verify, CHANGED };

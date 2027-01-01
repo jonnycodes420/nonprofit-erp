@@ -1,8 +1,8 @@
 // server/core/asWritten.js · FIX-152 item 7. A PERSON'S NAME AS THEIR FILE WROTE IT.
 //
 // The everyday import takes "Mrs." off a name and used to keep it nowhere, so a later file's "Mr. John Vale, Deceased" marked the
-// living Mrs. John Vale. donors.file_name_as_written now keeps what the row said, for comparing names in a later import and for
-// nothing else: no screen, letter or greeting reads it, and `name` and `salutation` are what they always were.
+// living Mrs. John Vale. donors.file_name_as_written now keeps what the row said, for comparing names in a later import. A
+// screen may say it to staff ("In your file: Mrs. Sam Reed", server/dataHealth/inYourFile.js). No letter or greeting reads it, and `name` and `salutation` are what they always were.
 //   { saved, name, title, middle, suffix }   saved: the name the import gave the record. The rest counts only while the record still
 //   has that name, so a name somebody changed by hand drops it. title, middle and suffix are from columns of their own.
 // Null: the record wasn't made by the everyday import, or was made before this build.

@@ -89,7 +89,7 @@ const S = {
   h2: { fontFamily: SERIF, fontSize: 22, fontWeight: 400, margin: 0 },
   eyebrow: { fontSize: 11, textTransform: "uppercase", letterSpacing: "0.09em", color: G.sageDeep, fontWeight: 700 },
   label: { fontSize: 12, textTransform: "uppercase", letterSpacing: "0.07em", color: G.sageDeep, margin: "12px 0 4px", fontWeight: 600 },
-  input: { width: "100%", padding: "11px 12px", fontSize: 15, border: `1px solid ${G.hair}`, borderRadius: 8, background: G.white, color: G.ink, boxSizing: "border-box", fontFamily: SANS },
+  input: { width: "100%", padding: "11px 12px", fontSize: 15, border: "1px solid #857c6b", borderRadius: 8, background: G.white, color: G.ink, boxSizing: "border-box", fontFamily: SANS },
   btn: { background: G.brass, color: G.ink, border: "none", borderRadius: 8, padding: "12px 24px", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: SANS },
   btnSm: { background: G.brass, color: G.ink, border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: SANS },
   quiet: { background: "transparent", color: G.emerald, border: `1px solid ${G.emerald}`, borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: SANS },
@@ -777,7 +777,7 @@ function DirectorySearch({ autoFocus, onChanged, btnBg, btnFg }) {
   };
   const mailBody = encodeURIComponent(
     "I use Steward to keep my giving in one place, history, receipts, and recurring gifts.\n\n" +
-    "It looks like your organization isn't on it yet. If you're curious: https://www.stewardapp.dev\n\n" +
+    "It looks like your organization isn't on it yet. If you're curious: https://www.stewardgives.com\n\n" +
     "Thanks for everything you do.");
   return (
     <div>

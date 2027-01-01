@@ -111,7 +111,7 @@ export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true
             const on = sort?.key === c.key;
             return <th key={c.key} aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"} style={{ ...th, textAlign: align(c), ...stickTop, ...(sticky && ci === held ? { left: 0, zIndex: 3 } : null) }}>
               <button type="button" data-sort-key={c.key} onClick={() => setSort(nextSort(sort, c.key))}
-                style={{ all: "unset", cursor: "pointer", font: "inherit", letterSpacing: "inherit", textTransform: "inherit", color: on ? T.ink : T.ink3 }}>
+                data-ring="own" style={{ all: "unset", cursor: "pointer", font: "inherit", letterSpacing: "inherit", textTransform: "inherit", color: on ? T.ink : T.ink3 }}>
                 {c.label}{on ? (sort.dir === "desc" ? " ↓" : " ↑") : ""}
               </button>
             </th>;

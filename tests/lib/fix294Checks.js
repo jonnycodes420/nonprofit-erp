@@ -140,6 +140,51 @@ module.exports = async function fix294({ call, token }) {
   const list = require("child_process").execFileSync(process.execPath, [require("path").join(__dirname, "../../scripts/ops/fix294-joined-readonly.js")], { env: process.env, encoding: "utf8" });
   ok("the read-only list of joined people names that merge by its id, and nobody by name", hand.status === 201 && list.includes(hand.body.mergeId) && !/Kerr|Reed|Moss/.test(list), list.slice(0, 200));
 
+  // ── part 2: each is shown as the file wrote them ─────────────────────────
+  // It would go red: leave the columns out of routes/search.js, or show the written name when the record's own has the title.
+  const S = "org_clean1s", ts = await org(S);
+  const file = (rows, head = "Name,Email,Date,Amount") => call(ts, "POST", "/sheet-import/commit", { fileName: `s${head.length}.csv`, sheets: [{ name: "Sheet1", grid: R.gridFromText([head, ...rows].join("\n")) }], answers: {} });
+  await file([row("Mr. Sam Reed", "reed", 2), row("Mrs. Sam Reed", "reed", 2), row("Mrs. Ned Ash", "ash", 4), row("Kerr, Lou Jr.", "kerr", 2), row("Fox, Dr. Ola", "ola", 2), row("Bo Moss", "moss", 2)]);
+  await file(['Mrs.,Kit,Dow,kit@example.org,2026-03-02,40', 'Board chair,Una,Bell,una@example.org,2026-03-02,40'], "Title,First Name,Last Name,Email,Date,Amount");
+  await q("INSERT INTO donors (id,org_id,name,email) VALUES ($1,$2,'Ned Ash','ash@example.org'), ($3,$2,'Mrs. Vi Lund','vi@example.org')", [`${S}_ned`, S, `${S}_vi`]);
+  await q(`UPDATE donors SET file_name_as_written='{"saved":"Mrs. Vi Lund","name":"Mrs. Vi Lund"}' WHERE id=$1`, [`${S}_vi`]);
+  const people = await q("SELECT id, name, salutation, email, file_name_as_written->>'name' AS w FROM donors WHERE org_id=$1", [S]);
+  const who = (name, w) => (people.find(d => d.name === name && (w === undefined || d.w === w)) || {}).id;
+  const found = async typed => (await call(ts, "GET", `/search?q=${encodeURIComponent(typed)}&kinds=people&close=1`)).body.results || [];
+  const both2 = (await found("Sam Reed")).map(r => `${r.title} | ${r.inFile}`).sort().join("; ");
+  ok("search: two of one name, each with how the file wrote them, and the name as it was", both2 === "Sam Reed | In your file: Mr. Sam Reed; Sam Reed | In your file: Mrs. Sam Reed", both2);
+  const near = await found("Sam Reeed");
+  ok("and when the name was typed a letter wrong", near.length === 2 && near.every(r => /^In your file: Mrs?\. Sam Reed$/.test(r.inFile || "")), JSON.stringify(near.map(r => [r.title, r.inFile])));
+  const profile = async id => { const d = (await call(ts, "GET", `/donors/${id}`)).body; return d.in_file === undefined ? "nothing sent" : d.in_file; };
+  const SHOWN = [["Sam Reed", "Mrs. Sam Reed", "In your file: Mrs. Sam Reed"], ["Kit Dow", undefined, "In your file: Mrs. Kit Dow"], ["Ola Fox", undefined, "In your file: Fox, Dr. Ola"],
+    ["Lou Kerr", undefined, null], ["Bo Moss", undefined, null], ["Una Bell", undefined, null], ["Mrs. Vi Lund", undefined, null], ["Ned Ash", null, null]];
+  for (const [name, w, want] of SHOWN) { const got = await profile(who(name, w)); ok(`the profile of ${w || name}: ${want || "nothing more"}`, got === want, JSON.stringify(got)); }
+  const ash = await pairOf(ts, who("Ned Ash", "Mrs. Ned Ash"), `${S}_ned`), names = p => [p?.left?.shown, p?.right?.shown].sort().join(" and ");
+  ok("the pair's row names them apart", names(ash) === "Mrs. Ned Ash and Ned Ash" && ash.left.name === "Ned Ash", names(ash));
+  const cmp = (await call(ts, "GET", `/data-health/pair?a=${ash.a}&b=${ash.b}`)).body.records, two = Object.values(cmp);
+  ok("Compare too, and the name each would keep is as it was", two.map(d => d.shown).sort().join() === "Mrs. Ned Ash,Ned Ash" && two.every(d => d.name === "Ned Ash"), JSON.stringify(two.map(d => [d.shown, d.name])));
+  const sug = (await call(ts, "GET", "/data-health/suggestions?limit=500")).body.rows, dup = sug.find(r => r.kind === "duplicate");
+  ok("the suggestion names both", dup && dup.name === "Ned Ash" && [dup.shown, (dup.found.match(/same person as (.+?): /) || [])[1]].sort().join() === "Mrs. Ned Ash,Ned Ash", JSON.stringify(dup && [dup.name, dup.shown, dup.found]));
+  ok("and the two Sam Reeds with no address are told apart in the same list", sug.filter(r => r.kind === "gifts_no_address" && r.name === "Sam Reed").map(r => r.shown).sort().join() === "Mr. Sam Reed,Mrs. Sam Reed", JSON.stringify(sug.map(r => [r.kind, r.shown])));
+  await q("INSERT INTO households (id,org_id,name) VALUES ($1,$2,'The Reeds') ON CONFLICT (id) DO NOTHING", [`${S}_h`, S]);
+  await q("UPDATE donors SET household_id=$1 WHERE org_id=$2 AND name='Sam Reed'", [`${S}_h`, S]);
+  const oneEmail = (await call(ts, "GET", "/data-health/shared-emails")).body.rows.find(r => r.email === "reed@example.org"), alike = (await call(ts, "GET", "/data-health/identical-gifts")).body.rows[0] || {};
+  ok("one email on two people, and two with the same gifts, name them apart too", oneEmail.people.map(d => d.shown).sort().join() === "Mr. Sam Reed,Mrs. Sam Reed" && [alike.a_shown, alike.b_shown].sort().join() === "Mr. Sam Reed,Mrs. Sam Reed", JSON.stringify([oneEmail, alike]));
+  // a corrected name is the record's name; the file's is said beside it. One that is nobody's any more is not said
+  const mrs = who("Sam Reed", "Mrs. Sam Reed"), kit = who("Kit Dow");
+  await call(ts, "PUT", `/donors/${mrs}`, { name: "Samantha Reed", email: "reed@example.org" }); await call(ts, "PUT", `/donors/${kit}`, { name: "Rae Stone", email: "kit@example.org" });
+  const W2 = require("../../server/dataHealth/inYourFile"), now = Object.fromEntries((await q("SELECT id, name, file_name_as_written FROM donors WHERE id = ANY($1)", [[mrs, kit]])).map(d => [d.id, d]));
+  ok("a corrected name keeps the line, and Data health leads with the name it has now", await profile(mrs) === "In your file: Mrs. Sam Reed" && W2.shownName(now[mrs]) === "Samantha Reed (in your file: Mrs. Sam Reed)", W2.shownName(now[mrs]));
+  ok("a record given to somebody else's name says nothing of the old one", await profile(kit) === null && W2.shownName(now[kit]) === "Rae Stone", W2.shownName(now[kit]));
+  const same = await q("SELECT id, name, salutation FROM donors WHERE org_id=$1 AND id <> ALL($2)", [S, [mrs, kit]]);
+  ok("reading all of this changed no name and no salutation", same.every(d => { const b = people.find(x => x.id === d.id); return b && b.name === d.name && b.salutation === d.salutation; }));
+  // limited staff: only where they may see the person
+  await q("INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Lee Limited','staff') ON CONFLICT (id) DO NOTHING", [`u_${S}_l`, S, `${S}_l@test.local`, bcrypt.hashSync("loadtest1234", 10)]);
+  await q("UPDATE users SET sees='assigned' WHERE id=$1", [`u_${S}_l`]);
+  const mr = who("Sam Reed", "Mr. Sam Reed"); await q("UPDATE donors SET assigned_to=$1 WHERE id=$2", [`u_${S}_l`, mr]);
+  const tk = await token(`${S}_l`), hers = (await call(tk, "GET", "/search?q=Reed&kinds=people")).body.results || [], hid = await call(tk, "GET", `/donors/${mrs}`);
+  ok("limited staff see it for their own person, and nothing of the other", hers.length === 1 && hers[0].inFile === "In your file: Mr. Sam Reed" && hid.status === 404 && !JSON.stringify(hid.body).includes("Mrs."), `${JSON.stringify(hers.map(r => r.inFile))} ${hid.status}`);
+
   // ── the reading itself ───────────────────────────────────────────────────
   const { namesSayTwo } = await import("../../shared/importShape/twoPeople.js"), says = (a, b) => namesSayTwo(typeof a === "string" ? { name: a } : a, typeof b === "string" ? { name: b } : b);
   for (const [a, b, want] of [
