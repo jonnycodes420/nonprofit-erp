@@ -81,6 +81,12 @@ function anthropicFor(orgId) {
   };
 }
 
+// THE PROVIDER REFUSED, OR COULD NOT BE REACHED (a dead key, a spent account, a
+// rate limit). That is Steward's trouble, never the reader's: the SDK's error
+// carries the provider's own status, and a 401 passed on would tell her browser
+// that HER session is dead. The error handler asks this and answers one 503.
+const isProviderError = err => err instanceof Anthropic.APIError;
+
 // DEPLOY-1: a boot need (bootGate). With a key set, the SDK is loaded and a
 // client is built once before the process says it is ready, so a bad or
 // missing install fails the boot's readiness, not the first person's Ask.
@@ -126,4 +132,4 @@ async function recordAiFallback(orgId, surface, err) {
   return reason;
 }
 
-module.exports = { warm, AI_OFF_MESSAGE, AiOffError, chargeAiBudget, aiGate, requireAi, anthropicFor, transcribeAudio, recordAiFallback, fallbackReason };
+module.exports = { warm, AI_OFF_MESSAGE, AiOffError, chargeAiBudget, aiGate, requireAi, anthropicFor, transcribeAudio, isProviderError, recordAiFallback, fallbackReason };
