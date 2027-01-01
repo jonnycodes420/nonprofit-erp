@@ -2,6 +2,7 @@
 //
 //   GET    /public-pages                 Your pages: Giving · Membership · Volunteers · Events · Peer to peer,
 //                                        each with its count, its decision sentence and its rows
+//   GET    /public-pages/website/:id     what to paste on her own website for one page (websiteBox.js, FIX-322)
 //   GET    /public-pages/templates       what Templates draws: the org's sample page, the starters, the folders
 //   POST   /public-pages/folders         a saved folder           { name }
 //   PUT    /public-pages/folders/:id     rename, add or remove    { name?, add?, remove? }
@@ -60,6 +61,12 @@ const lookOf = r => (r.design && typeof r.design === "object" ? r.design.look : 
 
 // ── YOUR PAGES ───────────────────────────────────────────────────────────
 app.get("/public-pages", requireAuth, wrap(async (req, res) => { res.json(await listPages(req.user.orgId)); }));
+
+app.get("/public-pages/website/:id", requireAuth, wrap(async (req, res) => {
+  const w = await require("./websiteBox").websiteOf({ query, membershipSite: readers().membershipSite }, req.user.orgId, String(req.params.id || ""));
+  if (!w) return res.status(404).json({ error: "not_found", sentence: "That page isn't here any more." });
+  res.json(w);
+}));
 
 // COMMS-4: one list of the pages, for the screen and for "on N pages and emails" (server/org/brandUses.js).
 async function listPages(orgId) {

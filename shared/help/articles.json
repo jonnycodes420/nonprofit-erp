@@ -407,7 +407,7 @@
    {
     "h": "Good to know",
     "p": [
-     "Start a giving page with \"New giving page\" under Giving pages & forms. Each page has \"Edit in editor\", \"Open page\", \"Copy link\" and \"QR and embed\". Nothing changes for donors until you publish.",
+     "Start a giving page with \"New giving page\" under Giving pages & forms. Each page has \"Edit in editor\", \"Open page\", \"Copy link\" and \"Add to your website\", which gives you one line to paste on your own website and a QR code. Nothing changes for donors until you publish.",
      "\"Propose a recurring gift\" under Recurring emails the donor a proposal. Nothing changes until they accept, and the link lasts 14 days.",
      "When a bank reissues a card, Stripe can update the saved card by itself, and Steward notes it on the donor's timeline and counts it on Recurring under \"Cards updated automatically\". Whether a card is updated depends on the card network and on your organization's own Stripe account; a card that is not updated still goes to failed-card recovery.",
      "The Pipeline is part of Steward. Moving a card asks what happened.",
@@ -891,7 +891,7 @@
      "QuickBooks can also get one deposit for each Stripe payout, with its fees, adding up to what reached your bank. If it doesn't add up, Steward holds it and names the difference. Before the first gift goes, Steward asks how card money reaches your bank.",
      "What if I change a gift after it went to QuickBooks? It's listed under Changed since it was sent. An admin can press Update QuickBooks, see both sides, and update that one entry. If somebody changed it in QuickBooks, or it's on a bank deposit there, Steward doesn't touch it and says why.",
      "For a bookkeeping tool, \"Manage\" opens \"Where the money posts\", where \"Save the mapping\" says which account each fund goes to. For an email tool, \"Preview\" shows what the read would bring in, then \"Save and read\" (or \"Save, read and add people\").",
-     "Your donation form's QR code and embed code are not connections. They are in Fundraising, under Giving pages and forms. Settings used to have a separate Integrations section; it is part of this page now, and old links to it land here."
+     "Your donation form's QR code and the line for your website are not connections. They are in Fundraising, under Giving pages and forms, behind \"Add to your website\". Settings used to have a separate Integrations section; it is part of this page now, and old links to it land here."
     ]
    }
   ]

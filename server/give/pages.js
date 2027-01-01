@@ -673,8 +673,10 @@ app.get("/forms/:id/public", wrap(async (req, res) => {
     });
   }
   const funds = await require("../shared/publicFacts").fundsForDonors(page.org_id, { retired: false });   // FIX-82 item 3: the names a donor reads
+  // FIX-322: the page's own address says this when no gift can be taken. The framed form drew every box, and refused at the end.
+  const notOpen = await require("./websiteBox").embedNotOpen(query, page.org_id, await require("../shared/publicFacts").orgPayState(page.org_id));
   res.json({
-    closed: false,
+    closed: false, ...(notOpen ? { notOpen } : {}),
     org: { name: orgName, slug: page.org_slug,
            coverFeesEnabled: page.cover_fees_enabled !== false,
            // GIVE-2 §5 — the org's own rate, so the sentence under the box is
@@ -700,43 +702,6 @@ app.get("/forms/:id/public", wrap(async (req, res) => {
       upsellMonthlyCents: page.form_upsell_monthly_cents != null
         ? Number(page.form_upsell_monthly_cents) : null,
     },
-  });
-}));
-
-// GET /giving-pages/:id/embed — the two snippets, for Settings. Generated HERE so
-// the script URL, the id and the fallback cannot drift from each other in three
-// places of copy (the BUILD-95 registry lesson, applied to two lines of HTML).
-app.get("/giving-pages/:id/embed", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const pg = await givingPageOr404(req.params.id, req.user.orgId);
-  if (!pg) return res.status(404).json({ error: "not_found" });
-  const base = publicAppUrl();
-  if (pg.page_kind === MP.KIND) {
-    const [o] = await query("SELECT org_slug FROM orgs WHERE id=?", [req.user.orgId]);
-    const url = `${base}${publicPathOf(pg, o.org_slug)}`;
-    return res.json({ pageId: pg.id, status: pg.status, url, previewUrl: url,
-      iframe: `<iframe src="${url}" width="100%" height="1100" style="border:0" title="Membership" loading="lazy"></iframe>` });
-  }
-  if (pg.page_kind === VP.KIND) {
-    // A volunteer page embeds as itself: the form posts to Steward, never to the site it sits on.
-    const [o] = await query("SELECT org_slug FROM orgs WHERE id=?", [req.user.orgId]);
-    const url = `${base}/volunteer-page/${o.org_slug}/${pg.slug}`;
-    return res.json({ pageId: pg.id, status: pg.status, url, previewUrl: url,
-      iframe: `<iframe src="${url}" width="100%" height="1100" style="border:0" title="Volunteer sign-up" loading="lazy"></iframe>` });
-  }
-  res.json({
-    pageId: pg.id, status: pg.status,
-    // ONE LINE, which is the whole promise of the product's first page.
-    script: `<script src="${base}/embed.js" data-form="${pg.id}"></script>`,
-    // The fallback, for a site that refuses third-party script tags (a Squarespace
-    // or Wix plan without code injection). It cannot self-size, so it carries a
-    // height somebody may change.
-    iframe: `<iframe src="${base}/embed/${pg.id}" width="100%" height="720" style="border:0" `
-      + `title="Donation form" loading="lazy"></iframe>`,
-    previewUrl: `${base}/embed/${pg.id}`,
-    // NO CARD FIELD EVER LIVES ON THE ORG'S SITE, and the screen says so rather
-    // than leaving somebody to wonder what their PCI exposure is.
-    note: "Payment always finishes on Stripe's own page. No card details are ever "
-      + "typed on your website, and the form cannot read the page it sits on.",
   });
 }));
 

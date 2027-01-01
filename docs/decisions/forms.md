@@ -132,6 +132,7 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   its fact (no EIN, no "tax-deductible"; no Stripe account, no Stripe line), and the org can hide any line. No badges.
 - **A public page that can be framed leaves for Stripe through `client/src/lib/leaveForPayment.js`** (or `target="_top"` on a server-drawn
   form), never `window.location`: Stripe draws in no frame. Held by the browser, the button becomes a link to the same checkout. (FIX-322)
+- What goes on her website for a page comes from `GET /public-pages/website/:id` (`server/give/websiteBox.js`) and is shown in the one box, `publicPages/WebsiteBox.jsx`. No screen builds embed code of its own. What it says of a page that is not open quotes what the framed page shows. (FIX-322)
 - **A giving page's layout is by container queries, not media queries**, so the editor's frames draw what a phone and
   a desktop draw.
 - **Answer the draft route with `draft`, not `widgets`.** It is one contract for one editor. (BUILD-95 §5B)

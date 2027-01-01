@@ -8,17 +8,13 @@ import { removeOne } from "../RemoveMenu";
 import { MailTypeSwitches } from "../MailTypes";
 import { editPageHref } from "../../lib/appUrls";
 import { bringBackAsDraft } from "../../lib/pagePublish";   // FIX-121: an archived page never comes back live
-import { QrCodeBlock, EmbedCodeBlock } from "../ShareBlocks";
+import WebsiteBox from "../publicPages/WebsiteBox";   // FIX-322
 import MembershipSetup from "../MembershipSetup";   // MEMBERS-3
 import { fmtDollars } from "./TaxReceiptsManager";
 import { fundDisplayName } from "../../../../shared/giftWords.js";   // FLOWS-15 item 4
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
 import { goalChanged, onlyChanged } from "../../lib/onlyChanged";   // FIX-165
-
-// QrCodeBlock/EmbedCodeBlock now live in ./ShareBlocks (factored out so
-// non-Settings pages, e.g. the public peer-fundraiser manage page, can
-// reuse them without importing this whole admin component tree).
 
 // The address as somebody types it: a hyphen at the end stays, since the next letter may be on its way. The server tidies
 // the ends on Save. (slugifyPreview here took "spring-" back to "spring", so "spring-gala" became "springgala".)
@@ -65,10 +61,9 @@ export function UrlLinkButtons({url,openLabel="Open page ↗"}){
   );
 }
 
-// Own top-level manager component (module scope, like QrCodeBlock/
-// EmbedCodeBlock above) — a titled, storied, goal-tracked donation page
-// distinct from the org-wide /give/:orgSlug page, sharing that same QR/embed
-// mechanism per-page rather than a second system. See CLAUDE.md "Giving
+// Own top-level manager component (module scope) — a titled, storied,
+// goal-tracked donation page distinct from the org-wide /give/:orgSlug page.
+// Its code for a website and its QR are the one box (publicPages/WebsiteBox.jsx). See CLAUDE.md "Giving
 // Pages" — NOT the `campaigns` (email campaign) table/concept.
 // ── BUILD-102 (Steward Give) Part 6 — THE FUNNEL ───────────────────────────
 // Five figures, each with its definition on a hover, from the server's own
@@ -127,70 +122,6 @@ export function FormFunnelBlock({pageId}){
         </div>
       ):null}
       <div style={{fontSize:12,color:T.ink3,marginTop:10,lineHeight:1.6}}>{d.privacyNote}</div>
-    </div>
-  );
-}
-
-// ── BUILD-102 (Steward Give) Part 4 — THE FORM ON HER OWN WEBSITE ──────────
-// Two snippets and a live preview. Both snippets come from the SERVER
-// (`GET /giving-pages/:id/embed`) rather than being assembled here: the script
-// URL, the form id and the iframe fallback would otherwise be three pieces of
-// copy in two files, and the BUILD-95 registry lesson is that nothing keeps
-// three copies in step.
-//
-// The PREVIEW is the real embedded page in a real iframe, because "it renders on
-// my site" is the only question this screen exists to answer.
-export function FormEmbedBlock({pageId,status}){
-  const [snip,setSnip]=useState(null);
-  const [copied,setCopied]=useState("");
-  useEffect(()=>{
-    let alive=true;
-    apiFetch(`/giving-pages/${pageId}/embed`).then(r=>{if(alive)setSnip(r);}).catch(()=>{});
-    return()=>{alive=false;};
-  },[pageId]);
-  const copy=(text,which)=>{
-    navigator.clipboard?.writeText(text).then(()=>{setCopied(which);setTimeout(()=>setCopied(""),1600);}).catch(()=>{});
-  };
-  if(!snip) return null;
-  const box={width:"100%",fontFamily:"ui-monospace,SFMono-Regular,Menlo,monospace",fontSize:11,
-    background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"10px 12px",resize:"vertical",color:T.ink2};
-  const btn={background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 10px",
-    fontSize:11,fontWeight:600,color:T.ink2,cursor:"pointer"};
-  return(
-    <div>
-      <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:8}}>
-        Put the donation form on your own website
-      </div>
-      <div style={{fontSize:12,color:T.ink3,lineHeight:1.6,marginBottom:10}}>{snip.note}</div>
-      <div style={{marginBottom:10}}>
-        <div style={{fontSize:12,fontWeight:600,marginBottom:4}}>One line, anywhere on your page</div>
-        <textarea className="embed-script-snippet" readOnly rows={2} value={snip.script} style={box}
-          onClick={e=>e.target.select()}/>
-        <button style={{...btn,marginTop:6}} onClick={()=>copy(snip.script,"script")}>
-          {copied==="script"?"Copied":"Copy"}
-        </button>
-      </div>
-      <details style={{marginBottom:10}}>
-        <summary style={{fontSize:12,fontWeight:600,cursor:"pointer"}}>
-          If your site will not allow a script tag
-        </summary>
-        <div style={{fontSize:12,color:T.ink3,lineHeight:1.6,margin:"6px 0 6px"}}>
-          This works everywhere, but it cannot resize itself, change the height if the
-          form is cut off or floating in space.
-        </div>
-        <textarea className="embed-iframe-snippet" readOnly rows={2} value={snip.iframe} style={box}
-          onClick={e=>e.target.select()}/>
-        <button style={{...btn,marginTop:6}} onClick={()=>copy(snip.iframe,"iframe")}>
-          {copied==="iframe"?"Copied":"Copy"}
-        </button>
-      </details>
-      <div>
-        <div style={{fontSize:12,fontWeight:600,marginBottom:6}}>
-          What a visitor sees{status!=="active"?" this form is archived, so it shows a closed line":""}
-        </div>
-        <iframe className="embed-live-preview" src={snip.previewUrl} title="Donation form preview"
-          style={{width:"100%",maxWidth:480,height:560,border:"1px solid "+T.bg3,borderRadius:10,background:T.onFill}}/>
-      </div>
     </div>
   );
 }
@@ -260,6 +191,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
   const [slugTouched,setSlugTouched]=useState(false);
   const [saving,setSaving]=useState(false);
   const [shareOpenId,setShareOpenId]=useState(null);
+  const [site,setSite]=useState(null);   // FIX-322: the page whose website box is open
   // VOL-PAGE-1 — a volunteer page lives in this same list, built in the same
   // editor on the same brand. It starts from one of three templates.
   const [volNew,setVolNew]=useState(null);   // null | {title, template}
@@ -531,18 +463,9 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
             {shareOpen&&(
               <div style={{marginTop:14,background:T.bg,border:"1px solid "+T.bg3,borderRadius:12,padding:"16px 18px",display:"flex",flexDirection:"column",gap:14}}>
                 <UrlLinkButtons url={url}/>
-                <QrCodeBlock url={url} filenameBase={slugifyPreview(p.title)||"giving-page"}/>
-                <div>
-                  <div style={{fontSize:11,fontWeight:700,color:T.ink3,marginBottom:8}}>Embed Code</div>
-                  <EmbedCodeBlock url={isVol&&url?url+"?embed=1":url}/>
-                </div>
-                {/* BUILD-102 Part 4 — the DONATION FORM on her own website, which
-                    is a different thing from embedding the whole page: one line,
-                    a self-sizing frame, and no card field anywhere on her site.
-                    The snippets are generated by the SERVER so the script URL, the
-                    id and the fallback cannot drift apart in three places of copy. */}
+                {p.status!=="archived"&&<div><button data-testid="page-website" data-viewer-ok onClick={()=>setSite(p.id)} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 14px",fontSize:13,fontWeight:700,color:T.ink,cursor:"pointer",fontFamily:"inherit"}}>Add to your website</button></div>}
+                {site===p.id&&<WebsiteBox id={p.id} qrUrl={url} filenameBase={slugifyPreview(p.title)||"giving-page"} onClose={()=>setSite(null)}/>}
                 {!isVol&&isAdmin&&<FormOptionsBlock pageId={p.id} isReadOnly={isReadOnly}/>}
-                {!isVol&&<FormEmbedBlock pageId={p.id} status={p.status}/>}
                 {/* BUILD-102 Part 6 — the funnel, with every figure's definition
                     on its own hover, and a sentence where a winner would be if it
                     were callable. */}

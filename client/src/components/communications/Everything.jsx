@@ -20,9 +20,11 @@ import { mayEditPage } from "../../lib/pageEditor";
 import { Failed, InkBanner, MediumTag, Pill, StatePill, h2, inp, pillSelect, primaryBtn, quietBtn, softCard, textBtn, useRead } from "../publicPages/ppParts";
 import { segLabel } from "./SegmentPicker";
 import PrintedLetters from "../letters/PrintedLetters";
+import WebsiteBox from "../publicPages/WebsiteBox";   // FIX-322
 import OpenThumb from "../publicPages/OpenThumb";   // DONOR-4 item 4: the picture opens the page or email
 
 const BACK = "/app/communications";
+const ON_A_WEBSITE = ["giving", "p2p", "membership", "volunteers"];   // the pages that can be put on her own website (server/give/websiteBox.js)
 const KINDS = [
   { key: "giving", label: "Giving pages" }, { key: "thanks", label: "Thank-yous" }, { key: "appeals", label: "Appeals" },
   { key: "membership", label: "Membership" }, { key: "volunteers", label: "Volunteers" }, { key: "events", label: "Events" },
@@ -121,7 +123,7 @@ export function ItemPicture({ it, brand, ratio, style }) {
     : <EmailPicture path={emailPicturePath(it)} ratio={ratio} label={label} style={style} />;
 }
 
-function MadeCard({ it, brand, isReadOnly, isAdmin, onNavigate, onPreview, onQr }) {
+function MadeCard({ it, brand, isReadOnly, isAdmin, onNavigate, onPreview, onQr, onWebsite }) {
   const canEdit = !isReadOnly && (it.medium !== "page" || mayEditPage(it.edit, isAdmin));
   return (
     <div data-testid="made-card" data-made={it.key} data-medium={it.medium} data-status={it.status} style={{ ...softCard, overflow: "hidden", display: "flex", flexDirection: "column", minWidth: 0 }}>
@@ -142,6 +144,7 @@ function MadeCard({ it, brand, isReadOnly, isAdmin, onNavigate, onPreview, onQr 
           {it.medium === "page" && it.preview && <a data-act="view" href={it.preview} target="_blank" rel="noreferrer" style={textBtn}>View as a donor</a>}
           {it.medium === "email" && <button type="button" data-act="preview" style={textBtn} onClick={() => onPreview(it)}>Preview</button>}
           {it.medium === "page" && it.status === "live" && it.link && <CopyLink link={it.link} />}
+          {it.medium === "page" && ON_A_WEBSITE.includes(it.kind) && <button type="button" data-act="website" data-viewer-ok style={textBtn} onClick={() => onWebsite(it)}>Add to your website</button>}
           {it.kind === "volunteers" && it.link && <button type="button" data-act="qr" style={textBtn} onClick={() => onQr(it)}>QR</button>}
         </div>
       </div>
@@ -204,7 +207,7 @@ export default function Everything({ brand, orgName, isReadOnly, isAdmin, onNavi
   const [state, setState] = useState("");
   const [q, setQ] = useState("");
   const [preview, setPreview] = useState(null);
-  const [qr, setQr] = useState(null);
+  const [qr, setQr] = useState(null), [site, setSite] = useState(null);
   const [inOrder, setInOrder] = useState(false);
   const b = useMemo(() => ({ ...brand, name: orgName }), [brand, orgName]);
   const rows = useMemo(() => ((pages.data && pages.data.tabs) || []).flatMap(t => t.rows).map(pageItem), [pages.data]);
@@ -282,7 +285,7 @@ export default function Everything({ brand, orgName, isReadOnly, isAdmin, onNavi
         <input type="search" aria-label="Search everything you've made" data-testid="made-search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} style={{ ...inp, width: 112, borderRadius: 99, padding: "6px 14px", minHeight: 34 }} />
         </div>
       </div>
-      {shown.length > 0 && <div className="made-grid">{shown.map(it => <MadeCard key={it.key} it={it} brand={b} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onPreview={setPreview} onQr={setQr} />)}</div>}
+      {shown.length > 0 && <div className="made-grid">{shown.map(it => <MadeCard key={it.key} it={it} brand={b} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onPreview={setPreview} onQr={setQr} onWebsite={setSite} />)}</div>}
       {!shown.length && kind !== "letters" && (
         <div data-testid="made-none" style={{ ...softCard, padding: 28, fontSize: 14, color: T.ink3 }}>
           {q || state ? "Nothing here matches. " : `No ${(KINDS.find(k => k.key === kind) || { label: "pages or emails" }).label.toLowerCase()} yet. `}
@@ -292,6 +295,7 @@ export default function Everything({ brand, orgName, isReadOnly, isAdmin, onNavi
       )}
       {kind === "letters" && <div style={{ marginTop: 18 }}><PrintedLetters isReadOnly={isReadOnly} onNavigate={onNavigate} /></div>}
       {preview && <EmailPreview it={preview} onClose={() => setPreview(null)} />}
+      {site && <WebsiteBox id={site.id} onClose={() => setSite(null)} />}
       {qr && <QrModal it={qr} onClose={() => setQr(null)} />}
     </div>
   );

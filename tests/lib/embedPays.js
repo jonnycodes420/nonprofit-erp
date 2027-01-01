@@ -7,14 +7,18 @@
 //   §6 every page that can be framed and takes money ends with the payment page in the whole window, from ONE checkout
 //   §7 a browser that holds the frame: the button becomes a link to that same checkout, until the gift is changed,
 //      also while the browser is still holding it (review round 1: the link opened the old amount)
+//   §8 "Add to your website": what each card's box hands out, read off the screen by a view-only person and pasted, draws its page
 //
 // HOW IT GOES RED: on main at 142afbb every §6 row but "one line" does. Put `window.location.href = url` back as the only way
 // out in client/src/lib/leaveForPayment.js: the same rows. Take target="_top" off the event page's ticket form (server/events/lookEventPage.js): its row.
 // Stamp the order when the address arrives instead of at the press (useOrder in that file): the three "changed while it waits" rows.
+// §8 is red on main (no such button). Hand the membership box a data-form line in server/give/websiteBox.js, or drop
+// `notOpen` from GET /forms/:id/public: its rows.
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path");
 const { ok, q, BASE, browserLegOrSkip } = require("../helpers");
 const { DIST } = require("./dist");
+const bcrypt = require("bcryptjs");
 const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
 const APP = process.env.APP_URL || "http://localhost:4173";
 const serve = fn => new Promise(r => { const s = http.createServer(fn).listen(0, "127.0.0.1", () => r({ s, at: `http://127.0.0.1:${s.address().port}` })); });
@@ -109,6 +113,64 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
         && await f.locator('button[type="submit"]:visible, button.give-pay:visible').first().isEnabled(), { made: seen.length - made, buttons: await f.locator('button:visible, a:visible').allTextContents() });
       await page.close();
     }
+
+    console.log("\n§8 the box behind \"Add to your website\"");
+    // A view-only person: the line is public, so everybody who sees the card can copy it.
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_m3view',$1,'view@m3-fixture.org',$2,'Vera View','viewer')`, [org, bcrypt.hashSync("demo1234", 4)]);
+    await q(`INSERT INTO giving_pages (id,org_id,slug,title,status,page_kind,published,published_at,created_by,created_by_name) VALUES ('gp_m3vol',$1,'m3-help','Come and help','active','volunteer','[{"id":"w1","type":"hero","heading":"Saturdays at the pier","sub":"","image":null,"size":"tall"}]'::jsonb,NOW(),$2,$3)`, [org, ...by]);
+    const login = await (await fetch(BASE + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "view@m3-fixture.org", password: "demo1234" }) })).json();
+    const app = await browser.newPage({ viewport: { width: 1440, height: 1000 } }); app.setDefaultTimeout(15000);
+    await app.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); }, [login.token, JSON.stringify(login.user), JSON.stringify(login.org)]);
+    await app.goto(`${APP}/app/communications`, { waitUntil: "domcontentloaded" });
+    const boxOf = async card => {
+      await app.locator(card).locator('[data-act="website"]').click();
+      const box = app.getByTestId("website-box"); await box.getByTestId("website-line").waitFor();
+      const r = { line: await box.getByTestId("website-line").inputValue(), words: await box.innerText(), shut: await box.getByTestId("website-not-open").count() };
+      if (await box.getByTestId("website-other").count()) { await box.getByTestId("website-other").click(); r.iframe = await box.getByTestId("website-iframe").inputValue(); }
+      await app.getByRole("button", { name: "Done" }).click();
+      return r;
+    };
+    const draws = async (html, what, clear = false) => {
+      const { page: p2, f: f2 } = await open(html);
+      let there = await what(f2).first().waitFor().then(() => true, () => false);
+      // Her own background shows through, never Steward's ink. The colour itself: browsers write a clear background in different words.
+      if (there && clear) there = (await f2.locator("body").evaluate(b => getComputedStyle(b).backgroundColor)) === "rgba(0, 0, 0, 0)";
+      await p2.close(); return there;
+    };
+    for (const [what, card, script, drawn, clear] of [
+      ["a giving page", '[data-made="giving:gp_m3steps"]', /data-form="gp_m3steps"/, f2 => f2.locator(".give-next"), true],
+      ["the membership levels", '[data-made="membership:membership-levels"]', new RegExp(`data-memberships="${slug}"`), f2 => f2.getByTestId("embedded-memberships")],
+      ["a volunteer page", '[data-made="volunteers:gp_m3vol"]', null, f2 => f2.getByText("Saturdays at the pier")],
+    ]) {
+      const b = await boxOf(card).catch(e => ({ line: "", words: "", err: String(e.message).split("\n")[0] }));
+      ok(`${what}: the box hands out ${script ? "its one line" : "its iframe, and says nothing of payment"}`, script ? script.test(b.line) && b.line.startsWith(`<script src="${APP}/embed.js"`) && /Stripe's secure page/.test(b.words) : b.line.startsWith("<iframe ") && !/stripe|payment/i.test(b.words), b);
+      ok("…pasted on her website, it draws that page", !!b.line && await draws(b.line, drawn, clear), b.line);
+      if (script) ok("…and so does the other code", !!b.iframe && await draws(b.iframe, drawn, clear), b.iframe);
+    }
+    // What the box says a visitor will read while the page isn't open is what the pasted line then shows.
+    await q(`UPDATE orgs SET stripe_connected=false WHERE id=$1`, [org]);
+    const saysAndShows = async why => {
+      const w = await (await fetch(`${BASE}/public-pages/website/gp_m3steps`, { headers: { Authorization: "Bearer " + login.token } })).json();
+      const said = (/will show "([^"]+)" until/.exec(w.notOpen || "") || [])[1] || "(nothing said)";
+      ok(`${why}: the box quotes what her website will show`, await draws(w.line || "", f2 => f2.locator(".embed-closed").filter({ hasText: said })), w);
+    };
+    await saysAndShows("payments not connected");
+    await q(`UPDATE orgs SET stripe_connected=true WHERE id=$1`, [org]);
+    await q(`UPDATE giving_pages SET status='draft' WHERE id='gp_m3steps'`);
+    await saysAndShows("a draft");
+    const other = await fetch(`${BASE}/public-pages/website/gp_nobody`, { headers: { Authorization: "Bearer " + login.token } });
+    ok("an id that isn't one of her pages hands out nothing", other.status === 404, other.status);
+    // Settings still lists a page she took down, with its own step to bring it back: nothing to paste until then.
+    await q(`UPDATE giving_pages SET status='archived' WHERE id='gp_m3vol'`);
+    await app.goto(`${APP}/app/settings?section=giving`, { waitUntil: "domcontentloaded" });
+    const sharing = async title => {
+      const row = app.locator("div").filter({ hasText: title }).filter({ has: app.getByRole("button", { name: /^Share/ }) }).last();
+      await row.getByRole("button", { name: /^Share/ }).click(); await app.getByText("Copy link").first().waitFor();
+      const n = await app.getByTestId("page-website").count(); await row.getByRole("button", { name: /^Share/ }).click(); return n;
+    };
+    const offered = { up: await sharing("In steps").catch(e => e.message.split("\n")[0]), down: await sharing("Come and help").catch(e => e.message.split("\n")[0]) };
+    ok("in Settings, a page she took down isn't offered for her website, and one that is up is", offered.up === 1 && offered.down === 0, offered);
+    await app.close();
   } finally {
     await browser.close(); pay.s.close(); host.s.close();
   }

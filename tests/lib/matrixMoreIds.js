@@ -156,6 +156,7 @@ function resolve(p, n, B) {
     [/^\/going-out\/sent\//, { id: `ams_${B}` }],
     [/^\/privacy\/erasures\/:ref\//, { ref: `er_${B}` }],   // ERASE-3: org B's erasure record (its certificate, JSON and PDF)
     [/^\/report-schedules\/:id/, { id: `rsc_${B}` }],   // REPORTS-6: org B's schedule
+    [/^\/public-pages\/website\/:id/, { id: `gp_${B}` }],   // FIX-322: org B's giving page, and the line that puts it on a website
     [/^\/public-pages\/folders\/:id/, { id: `tpf_${B}` }],   // DONOR-1: org B's saved template folder
     [/^\/report-people\/batches\//, { id: `rpb_${B}` }],   // REPORTS-6: org B's mailing-draft press
     [/^\/onboarding\/(concierge\/booking|booking-file)\//, { id: `sbk_${B}` }],   // ONBOARD-4: org B's booking file
