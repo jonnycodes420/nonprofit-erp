@@ -119,12 +119,15 @@ app.post("/donors/bulk-wealth-score", requireAuth, mayOr403, checkWriteAccess, w
   if (!ids.length) return res.status(400).json({ error: "ids_required", sentence: "Pick at least one person." });
   const orgId = req.user.orgId;
   const rows = await query(`SELECT id, name, wealth_rating FROM donors WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, ids]);
-  const changing = rows.filter(r => (r.wealth_rating == null ? null : Number(r.wealth_rating)) !== p.score);
+  let changing = rows.filter(r => (r.wealth_rating == null ? null : Number(r.wealth_rating)) !== p.score);
   const who = actor(req);
+  const had = rows.length - changing.length;
   if (changing.length) {
-    await run(`UPDATE donors SET wealth_rating = ?, wealth_rating_set_at = ?, wealth_rating_set_by = ?, wealth_rating_set_by_name = ?, updated_at = NOW()
-                WHERE org_id = ? AND id = ANY(?)`,
-      [p.score, p.score == null ? null : new Date(), p.score == null ? null : who.id, p.score == null ? null : who.name, orgId, changing.map(r => r.id)]);
+    const saved = (await require("../server/erasure/refused").inTurn(orgId, changing.map(r => r.id), held => query(`UPDATE donors SET wealth_rating = ?, wealth_rating_set_at = ?, wealth_rating_set_by = ?, wealth_rating_set_by_name = ?, updated_at = NOW()
+                WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+      [p.score, p.score == null ? null : new Date(), p.score == null ? null : who.id, p.score == null ? null : who.name, held, orgId]))).map(r => r.id);
+    changing = changing.filter(r => saved.includes(r.id));   // FIX-283: counted as they are saved
+    require("../server/erasure/refused").saved(req, saved);
     if (req.audit) {
       req.audit.summary && req.audit.summary(p.score == null ? `cleared the Wealth Score of ${changing.length} ${changing.length === 1 ? "person" : "people"}`
         : `set the Wealth Score to ${p.score} for ${changing.length} ${changing.length === 1 ? "person" : "people"}`, { count: changing.length });
@@ -134,7 +137,7 @@ app.post("/donors/bulk-wealth-score", requireAuth, mayOr403, checkWriteAccess, w
     await require("../server/effects/afterChange").afterChange(orgId, changing.map(r => r.id), { door: "wealth_score", recalc: false }).catch(() => {});
   }
   const n = changing.length;
-  res.json({ changed: n, already: rows.length - n,
+  res.json({ changed: n, already: had,
     sentence: p.score == null ? `Cleared the Wealth Score for ${n} ${n === 1 ? "person" : "people"}.` : `Set the Wealth Score to ${p.score} for ${n} ${n === 1 ? "person" : "people"}.` });
 }));
 

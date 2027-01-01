@@ -196,7 +196,8 @@ function cached(name, { perUser = true, when = null, reads = null, ignores = nul
       // ACCESS-2: a portfolio user's answer is theirs, never the org's stored one.
       if (require("../auth/portfolio").isScoped(req.user)) return next();
       const orgId = req.user.orgId;
-      const key = keyFor(name, req, perUser, vary ? `:${vary(req)}` : "");
+      const v = vary ? vary(req) : null;   // null: this ask has nothing to vary on, and its key stays as it is
+      const key = keyFor(name, req, perUser, v == null ? "" : `:${v}`);
       const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
       if (!req[FRESH]) {
         const hit = await storedNow(orgId, key, today);

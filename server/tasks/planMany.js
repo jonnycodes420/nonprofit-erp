@@ -35,10 +35,12 @@ function handler({ OU, queryTx, runTx, withTransaction, actor, orgToday, orgTz, 
     const step = { type: shape.nextStepTypeForLabel(label), label, due, time: null };
     const batchId = newId("cls"), noun = /^call$/i.test(label.trim()) ? "call" : "follow-up", many = n => `Planned ${n} ${noun}${n === 1 ? "" : "s"}`;
 
+    let here = new Set();
     const { opened, undo } = await withTransaction(async client => {
       const opened = new Map();
+      here = await require("../erasure/refused").stillHere(client, orgId, donors.map(d => d.id));   // FIX-283
       // In id order, so two presses over the same people wait for each other instead of deadlocking.
-      for (const d of [...donors].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      for (const d of donors.filter(d => here.has(d.id)).sort((a, b) => (a.id < b.id ? -1 : 1))) {
         const t = await openThreadTx(client, { orgId, donorId: d.id, step, openedOn: today, ownerId: d.assigned_to || userId,
           ownerName: d.assigned_to ? d.assigned_to_name : userName, actorId: userId, actorName: userName });
         if (t) opened.set(d.id, t.id);
@@ -55,10 +57,12 @@ function handler({ OU, queryTx, runTx, withTransaction, actor, orgToday, orgTz, 
     for (const id of ids) {
       const d = byId.get(id);
       if (!d) skipped.push({ donorId: id, reason: "not_found" });
+      else if (!here.has(id)) skipped.push({ donorId: id, reason: "erased" });   // the answer says so (middleware/erasedGuard.js)
       else if (opened.has(id)) planned.push({ donorId: id, donorName: d.name, threadId: opened.get(id) });
       else skipped.push({ donorId: id, donorName: d.name, reason: "already_open" });
     }
-    const alreadyOpen = skipped.filter(s => s.reason === "already_open").length, gone = skipped.length - alreadyOpen;
+    const alreadyOpen = skipped.filter(s => s.reason === "already_open").length, gone = skipped.filter(s => s.reason === "not_found").length;
+    require("../erasure/refused").saved(req, here);
     res.status(201).json({ planned: planned.length, skipped: skipped.length, alreadyOpen, details: { planned, skipped }, undo,
       sentence: `${many(planned.length)}${alreadyOpen ? `; ${alreadyOpen} already had an open step and kept it` : ""}${gone ? `; ${gone} ${gone === 1 ? "is" : "are"} no longer on file` : ""}.` });
   };

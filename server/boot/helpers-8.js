@@ -400,6 +400,10 @@ async function enrollMembership({ orgId, donorId, level, startsOn = null, paid =
       { status: 409, code: "membership_current" });
   }
   let giftId = existingGiftId;
+  if (!paid && !existingGiftId) {   // FIX-283: given by hand to somebody erased meanwhile, so there is no membership (a paid one's gift is refused below)
+    try { await require("../erasure/refused").mustBeHere(orgId, donorId); }
+    catch (e) { await run(`DELETE FROM memberships WHERE id=? AND org_id=?`, [id, orgId]); throw e; }
+  }
   if (existingGiftId) {
     await run(`UPDATE memberships SET gift_id=?, updated_at=NOW() WHERE id=? AND org_id=?`, [existingGiftId, id, orgId]);
   } else if (paid) {

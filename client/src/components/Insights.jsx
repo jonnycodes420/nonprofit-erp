@@ -160,8 +160,8 @@ function Does({ card, items, onNavigate, isReadOnly, onDone }) {
       if (d.action === "group" || d.action === "call_list") {
         const name = `${d.action === "call_list" ? "Call list" : "Group"}: ${card.title} (${displayDate(orgTodayCivil())})`;   // POLISH-14 item 2: the org's day
         const g = await apiFetch("/groups", { method: "POST", body: JSON.stringify({ name, kind: "static", description: card.words && card.words.what }) });
-        await apiFetch(`/groups/${g.id}/members`, { method: "POST", body: JSON.stringify({ donorIds: [...new Set(items.flatMap(i => i.ids))] }) });
-        setMsg(`Made "${name}". Open it from Groups.`);
+        const r = await apiFetch(`/groups/${g.id}/members`, { method: "POST", body: JSON.stringify({ donorIds: [...new Set(items.flatMap(i => i.ids))] }) });
+        setMsg(`Made "${name}". Open it from Groups.${r.erasedSentence ? ` ${r.erasedSentence}` : ""}`);
         onDone && onDone();
       }
     } catch (e) { setMsg(e.message || "That didn't work. Nothing was changed."); }

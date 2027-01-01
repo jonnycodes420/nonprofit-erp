@@ -373,7 +373,7 @@ function BulkAutoEmail({ids,disabled,onDone}){
     setBusy(true);
     try{const r=await apiFetch("/donors/auto-email/bulk",{method:"POST",body:JSON.stringify({ids,mode:ask.mode,confirm:true,count:ask.count})});
       const n=Number(r&&r.changed||0);const label=(BULK_MODES.find(m=>m[0]===ask.mode)||[])[1]||"";
-      setAsk(null);onDone&&onDone(`Automatic emails set to ${label.toLowerCase()} for ${n.toLocaleString("en-US")} ${n===1?"person":"people"}.`);}
+      setAsk(null);onDone&&onDone(`Automatic emails set to ${label.toLowerCase()} for ${n.toLocaleString("en-US")} ${n===1?"person":"people"}.${r&&r.erasedSentence?` ${r.erasedSentence}`:""}`);}
     catch(e){setAsk(null);onDone&&onDone((e&&e.sentence)||errorMessage(e,"Nothing was changed."));}
     setBusy(false);
   };
@@ -539,12 +539,13 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
   }
   function flash(msg){setToast(msg);setTimeout(()=>setToast(""),3500);}
 
+  const leftOut=r=>r&&r.erasedSentence?`. ${r.erasedSentence}`:"";   // FIX-283: somebody was erased as she pressed
   async function bulkStage(stage){
     const ids=selFiltered.map(d=>d.id);
     setBusy(true);
     try{
       const r=await apiFetch("/donors/bulk-stage",{method:"PATCH",body:JSON.stringify({ids,stage})});
-      flash(`${countLabel(r.updated, "donor")} moved to ${STAGES.find(s=>s.id===stage)?.label||stage}`);
+      flash(`${countLabel(r.updated, "donor")} moved to ${STAGES.find(s=>s.id===stage)?.label||stage}${leftOut(r)}`);
       setSelIds(new Set());if(onBulkDone)onBulkDone();
     }catch(e){flash("Error: "+e.message);}
     setBusy(false);setStageDrop(false);
@@ -568,7 +569,7 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
     setBusy(true);
     try{
       const r=await apiFetch("/donors/bulk-assign",{method:"PATCH",body:JSON.stringify({ids,assignedTo:userId})});
-      flash(`${countLabel(r.updated, "donor")} assigned to ${name}${r.pending?" (held until they accept)":""}`);
+      flash(`${countLabel(r.updated, "donor")} assigned to ${name}${r.pending?" (held until they accept)":""}${leftOut(r)}`);
       setSelIds(new Set());if(onBulkDone)onBulkDone();
     }catch(e){flash("Error: "+e.message);}
     setBusy(false);setAssignDrop(false);
@@ -580,7 +581,7 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
     setBusy(true);
     try{
       const r=await apiFetch("/pipeline/add",{method:"POST",body:JSON.stringify({ids})});
-      flash(`${r.added} added to your pipeline`);
+      flash(`${r.added} added to your pipeline${leftOut(r)}`);
       setSelIds(new Set());if(onBulkDone)onBulkDone();
     }catch(e){flash("Error: "+e.message);}
     setBusy(false);
