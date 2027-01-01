@@ -99,6 +99,8 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   link. Every payment page for a gift carries `gift_start_id` in Stripe's metadata, and `server/give/startOf.js` is the one answer
   to "which record is this message about" (a proposed gift by its `proposal_id`). A mark whose record is gone writes nothing.
   "The same form" is `server/give/startForm.js`, everywhere it is asked.
+  Its choices (`shared/giftPicks.js`) are amount before fees, how often and fund, never anything about the person. An amount goes only
+  with its schedule, and a page that doesn't offer one of them keeps its own. A new giving form reads them with `useLinkPicks`.
   JOURNEYS-5: a start open for a day whose email is a person on file becomes one task on their Thread
   (`tasks.gift_start_id`, the hourly `giftStartSteps` job, `server/give/giftStartSteps.js`): "Started a $100 gift on
   the Year-End page and didn't finish", owned by their relationship owner, its step the drafted note (Send or
@@ -181,6 +183,10 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   member card. A member card is not a ticket, so it never invents a registration — it names the
   person and says whether they are on the list. `/ticket/:code.png` renders the image for an
   email, because no client renders a `data:` URI. (EVENTS-2, MEMBERS-2)
+- **The day printed in a code never refuses it.** The guest's own row and the membership's own row answer: canceled,
+  every place refunded (ticket or member card), ended. A card says who; the membership they hold today says what. One
+  guest row holds every purchase, so places are counted (`placesGivenBack`); a gift Stripe took away is read from
+  `gift_refund_facts`. (FIX-325)
 - **A waiting-list place is offered by a PERSON pressing a button, never by a sweep.** Nothing
   is held and nothing is charged: the offer is the event's link, in order. (EVENTS-2)
 - **A renamed public slug keeps the old one in `events.previous_slug` and `/e/:slug` 301s.** A

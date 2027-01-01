@@ -145,7 +145,7 @@ async function cardInTheWay(st, sessionId, { stripe, account }) {
   if (st.card_closed) return null;   // the card's own gift was taken away
   const name = st.bidder_name;
   try {
-    const now = await require("./auctionCardPage").read(stripe, { sessionId, account, bidId: st.bid_id });
+    const now = await require("../orgs/oneTurn").within(25000, () => require("./auctionCardPage").read(stripe, { sessionId, account, bidId: st.bid_id }));
     if (now === "paid") return no(409, "card_paid", `${name} just paid for this by card. Nothing was recorded here, so it isn't counted twice.`);
     if (now === "clearing") return no(409, "bank_clearing", `${name} paid for this from a bank account, and the bank hasn't confirmed it yet. That can take a few days. Nothing was recorded here, so it isn't counted twice.`);
     return null;

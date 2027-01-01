@@ -26,6 +26,7 @@
 const express = require("express");
 const { lockKept } = require("../db/query");
 const { onFile } = require("./refundOnce");
+const { inTime } = require("../orgs/oneTurn");
 const { writeRefund } = require("./refundCore");
 const routers = { r1: express.Router() };
 
@@ -45,7 +46,17 @@ const UNKNOWN = "Stripe didn't answer, so the refund may or may not have gone th
 const LATER = cents => ({ status: 502, body: { error: "refund_not_saved", sentence: `${usd(cents)} went back to the card, but Steward couldn't save it just now. Steward records it as soon as Stripe says so. Look at the gift again in a few minutes before you refund more.` } });
 // Stripe answered, and its answer was no. Anything else (no answer, a server error, the same key still being worked on or
 // used with another reason) may be a refund that was made. The library's own names for them.
-const saidNo = e => e.statusCode !== 409 && ["StripeInvalidRequestError", "StripeCardError", "StripeAuthenticationError", "StripePermissionError", "StripeRateLimitError"].includes(e.type);
+// FIX-247: "too many requests" (429) says nothing about the refund, so it is never a no.
+const saidNo = e => ![409, 429].includes(e.statusCode) && ["StripeInvalidRequestError", "StripeCardError", "StripeAuthenticationError", "StripePermissionError"].includes(e.type);
+// FIX-247: Stripe's library asks again by itself when no answer came (after a dropped line even when told not to), and a no to the
+// second ask says nothing about the first. So the asks really sent are counted, by the refund's key, and only a no to a lone ask is one.
+const sent = new Map();
+let counting = null;
+function countAsks(stripe) {
+  if (counting === stripe) return;
+  counting = stripe;
+  stripe.on("request", r => { if (sent.has(r.idempotency_key)) sent.set(r.idempotency_key, sent.get(r.idempotency_key) + 1); });
+}
 
 async function refundedCents(query, orgId, giftId) {
   const [r] = await query(require("../../shared/numbers/refunds").REFUNDED_CENTS_SQL, [orgId, giftId]);
@@ -149,14 +160,16 @@ function mount(ctx) {
         const key = `steward-refund:${g.id}:${k.rows}:${cents}${seen != null && k.facts > 0 ? `:${k.left}` : ""}`;
         // Her reason stays in Steward: Stripe refuses a key asked again with other details, and she may word it differently.
         try {
-          const r = await ctx.stripe.refunds.create({ payment_intent: now.stripe_payment_id, amount: cents, metadata: { steward_gift_id: g.id }, expand: ["charge.refunds"] },
-            { stripeAccount: org.stripe_account_id, idempotencyKey: key });
+          // The first try has most of the time, because a second one is turned away while the first is still being made.
+          countAsks(ctx.stripe); sent.set(key, 0);
+          const r = await inTime(25000, ctx.stripe.refunds.create({ payment_intent: now.stripe_payment_id, amount: cents, metadata: { steward_gift_id: g.id }, expand: ["charge.refunds"] },
+            { stripeAccount: org.stripe_account_id, idempotencyKey: key, timeout: 20000, maxNetworkRetries: 1 }), "refunds.create");
           back = require("../../shared/numbers/refunds").stripeGivenBackCents(r, cents);
         } catch (e) {
-          if (saidNo(e)) return { status: 502, body: { error: "stripe_refused", sentence: `Stripe did not make the refund: ${e.message}. Nothing was recorded.` } };
+          if (saidNo(e) && sent.get(key) === 1) return { status: 502, body: { error: "stripe_refused", sentence: `Stripe did not make the refund: ${e.message}. Nothing was recorded.` } };
           console.error(`[refund] gift ${g.id}: Stripe's answer never came (${e.type || e.name})`);
           return { status: 502, body: { error: "stripe_unknown", sentence: UNKNOWN } };
-        }
+        } finally { sent.delete(key); }
       } else await lockKept();
       return write({ req, g: now, k, cents, back, day, reason, seen });
     });
