@@ -112,7 +112,7 @@ async function run() {
        g1.body?.mappingReady === false && g1.body?.mappingGaps?.sentence === s1.body?.sentence, g1.body?.mappingGaps);
 
     // §Q2
-    const half = await api("PUT", "/qbo/mapping", tok, { mode: "salesreceipt", startDate: "2026-10-01",
+    const half = await api("PUT", "/qbo/mapping", tok, { mode: "salesreceipt", bankChosen: true, startDate: "2026-10-01",
       depositAccount: { id: "35", name: "Checking" },
       funds: { fnd_f34d_gen: { accountId: "81", accountName: "Donations" } }, campaigns: {} });
     ok("§Q2 a half mapping saves", half.status === 200, half.body);
@@ -125,7 +125,7 @@ async function run() {
     ok("§Q2 auto-sync cannot be turned on while a fund is unmapped", on.status === 409 && /Building Fund/.test(on.body?.sentence || ""), on.body);
 
     // §Q3
-    await api("PUT", "/qbo/mapping", tok, { mode: "salesreceipt", startDate: "2026-10-01",
+    await api("PUT", "/qbo/mapping", tok, { mode: "salesreceipt", bankChosen: true, startDate: "2026-10-01",
       depositAccount: { id: "35", name: "Checking" },
       funds: { fnd_f34d_gen: { accountId: "81", accountName: "Donations" },
                fnd_f34d_bld: { accountId: "82", accountName: "Capital gifts" } }, campaigns: {} });

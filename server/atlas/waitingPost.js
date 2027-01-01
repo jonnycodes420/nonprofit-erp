@@ -44,7 +44,9 @@ async function run(st, { get }) {
   // QuickBooks' own Pending list, when it is on: a different list, said as its own figure.
   const q = await get("/qbo/pending");
   const qb = q.status < 300 && q.body && q.body.total ? q.body : null;
-  if (qb) line += ` QuickBooks is a separate list: ${n(qb.count)} ${qb.count === 1 ? "gift is" : "gifts are"} waiting to go to QuickBooks (${usd(qb.total.cents)}), from ${require("../../shared/numbers/orgTime").formatCivil(qb.since)}, as Settings > QuickBooks shows.`;
+  // FIX-296 item 6: the panel's own two totals (server/qbo/standing.js), so Steward never says a number the screen doesn't.
+  const of = k => (qb && qb.standing && qb.standing.figures.find(f => f.key === k)) || { count: 0, cents: 0 }, wait = of("waiting"), need = of("needs");
+  if (qb) line += ` QuickBooks is a separate list: ${n(wait.count)} ${wait.count === 1 ? "gift is" : "gifts are"} waiting to go to QuickBooks (${usd(wait.cents)})${need.count ? ` and ${n(need.count)} (${usd(need.cents)}) ${need.count === 1 ? "needs" : "need"} you` : ""}, from ${require("../../shared/numbers/orgTime").formatCivil(qb.since)}, as Settings > QuickBooks shows.`;
   else if (st.qbo) line += " QuickBooks isn't connected, so no gift waits to go there.";
   // The figure's one source is the screen's read (GET /finance/ledger-post); its rows are the list on that screen.
   return { line, link: { tab: "finance", subtab: "overview" },

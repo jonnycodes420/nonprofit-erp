@@ -98,8 +98,8 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
       { query, orgToday, orgTz, publicAppUrl, EPG, evDayWords, evMoney, evSeatsLeft, NOT_ON_SALE: require("./freeTickets").NOT_ON_SALE });
   }
   const brand = await resolveOrgBrandTheme(e.org_id).catch(() => null) || { band: "#0d5c3a", bandFg: "#fff", displayName: "" };
-  const [org] = await query("SELECT name, org_slug, stripe_connected, stripe_account_id FROM orgs WHERE id=?", [e.org_id]);
-  const canTakeACard = !!(org && org.stripe_connected && org.stripe_account_id);
+  const [org] = await query("SELECT name, org_slug, org_kind, stripe_connected, stripe_account_id FROM orgs WHERE id=?", [e.org_id]);
+  const canTakeACard = require("../orgs/mayConnect").orgLinked(org);
   const levels = await query(
     `SELECT id, kind, name, price::float AS price, member_price::float AS member_price, fmv::float AS fmv, capacity, recognition, benefits, picture
        FROM event_levels WHERE org_id=? AND event_id=? AND retired_at IS NULL ORDER BY kind DESC, position, price`, [e.org_id, e.id]);
