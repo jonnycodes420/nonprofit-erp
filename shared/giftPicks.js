@@ -4,7 +4,7 @@
 // (once, monthly or annual) and `fund`. Never who they are. `picksQuery` writes it (server/give/finishLink.js) and `readPicks`
 // reads it, for all three giving forms, so the two can't differ. It only fills choices in: the donor presses Give,
 // and the server prices the gift as it always does.
-import AMOUNT_READER from "./numbers/amount.js";   // MONEY-1: the one amount reader
+import AMOUNT from "./numbers/typedAmount.js";   // MONEY-1: the one amount reader, the part a giving page already downloads
 
 const OFTEN = { once: "once", "one-time": "once", monthly: "monthly", annual: "annual" };
 const MAX_CENTS = 1000000000;   // ten million dollars, the most an unfinished gift is saved at
@@ -23,7 +23,7 @@ export function picksQuery({ cents, frequency, fundId } = {}) {
 export function readPicks(params) {
   if (["reconnect", "event", "membership", "memberships", "express"].some(k => params.has(k))) return null;
   const often = OFTEN[params.get("frequency")] || null, amount = String(params.get("amount") || "");
-  const cents = often && /^\d{1,8}(\.\d{2})?$/.test(amount) ? AMOUNT_READER.centsOf(amount) : 0;
+  const cents = often && /^\d{1,8}(\.\d{2})?$/.test(amount) ? AMOUNT.readTyped(amount).cents : 0;
   const fundId = params.get("fund") || null;
   return often || fundId ? { frequency: often, cents: cents >= 100 && cents < MAX_CENTS ? cents : null, fundId } : null;
 }
