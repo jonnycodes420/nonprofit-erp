@@ -25,6 +25,7 @@ const REFS = [
   { table: "old_report_fund_maps", col: "fund_id", key: "id", words: ["report mapping", "report mappings"] },
   { table: "qbo_read_lines", col: "fund_id", key: "id", words: ["QuickBooks line", "QuickBooks lines"] },
   { table: "books_check_rows", col: "fund_id", key: "id", words: ["QuickBooks check row", "QuickBooks check rows"] },
+  { table: "gift_starts", col: "picked_fund_id", key: "id", words: ["unfinished gift", "unfinished gifts"] },   // FIX-289: what "Finish your gift" opens with
   { table: "capture_fund_words", col: "fund_id", key: "phrase", words: ["memo word", "memo words"] },
 ];
 const INSIDE = [

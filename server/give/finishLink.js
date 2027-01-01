@@ -41,9 +41,10 @@ async function finishLink(orgId, r) {
   const path = await finishPath(orgId, r);
   if (!path) return null;
   const { picksQuery } = await import("../../shared/giftPicks.js");
-  const funds = r.picked_fund_id ? await offeredFunds(orgId) : [];
+  const picked = await require("../core/keptFund").keptFund(query, orgId, r.picked_fund_id || null);   // FIX-170: a fund merged away is the one it was merged into
+  const funds = picked ? await offeredFunds(orgId) : [];
   return path + picksQuery({ cents: storedCents(r.picked_amount), frequency: r.frequency,
-    fundId: funds.some(f => f.id === r.picked_fund_id) ? r.picked_fund_id : null });
+    fundId: funds.some(f => f.id === picked) ? picked : null });
 }
 
 // ...and the same three picks, read off a payment page's marks, for a record written from Stripe's message. `cents`: what

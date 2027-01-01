@@ -233,6 +233,12 @@ const SECTIONS = {
     };
     await send();   // the sample she matched the fields on, before it was turned on: history, with no books line
     const first = await send(), zm = await z.merge(G, C), second = await send(); await z.undo(zm);
+    // "Finish your gift" opens the form at the fund they had picked (FIX-289), also one picked on a page opened before the merge.
+    const fin = await org(), picked = async n => { const gs = `gs_${fin.key}_${n}`; await q("INSERT INTO gift_starts (id,org_id,email,amount,frequency,picked_amount,picked_fund_id,created_by) VALUES ($1,$2,$3,40,'once',40,$4,'t')", [gs, fin.O, `lee${n}@f170.invalid`, fin.id[C]]); return gs; };
+    const opens = async gs => { const r = await fin.call("GET", `/gift-starts/${gs}/draft`), f = new URL((r.body && r.body.link) || "http://none/").searchParams.get("fund"); return f ? fin.nm(f) : `no fund (${r.status})`; };
+    const s1 = await picked(1), o1 = await opens(s1), sm = await fin.merge(G, C), s2 = await picked(2), o2 = [await opens(s1), await opens(s2)]; await fin.undo(sm);
+    const o3 = [await opens(s1), await opens(s2)];
+    ok("§1 the link in a finish your gift note opens at Youth choir before, at Garden beds after the merge, and at Youth choir after Undo", o1 === C && o2.join() === `${G},${G}` && o3.join() === `${C},${C}`, [o1, o2, o3]);
     ok("§1 a connected company's gifts say Youth choir: on it before, on Garden beds after the merge, on it again after Undo", first === C && second === G && await send() === C, [first, second]);
   },
 
@@ -254,6 +260,7 @@ const SECTIONS = {
       await q("INSERT INTO donor_list_views (id,org_id,user_id,name,filters,created_by) VALUES ($1,$2,$3,'Choir',$4,$3)", [`dv_${x.key}`, x.O, x.U, JSON.stringify([{ field: "fund", value: X }])]);
       await q("INSERT INTO saved_dashboards (id,org_id,name,tiles,filters,owner_id,created_by) VALUES ($1,$2,'Choir','[]',$3,$4,'t')", [`sd_${x.key}`, x.O, JSON.stringify({ fund: X }), x.U]);
       await q("INSERT INTO bookkeeping_connections (id,org_id,vendor,mapping) VALUES ($1,$2,'quickbooks',$3)", [`bk_${x.key}`, x.O, JSON.stringify({ qbo: { funds: { [X]: { accountId: "44" } } } })]);
+      await q("INSERT INTO gift_starts (id,org_id,email,amount,frequency,picked_amount,picked_fund_id,created_by) VALUES ($1,$2,'lee@f170.invalid',40,'once',40,$3,'t')", [`gs_${x.key}`, x.O, X]);
       await x.gift({ [C]: 10 }); await x.gift({ [G]: 60, [C]: 40 });
       return pages;
     };
