@@ -89,7 +89,7 @@ function startStub() {
 
 const mappingBody = (acctName) => ({
   mode: "salesreceipt", startDate: "2026-09-01",
-  depositAccount: { id: "35", name: "Checking" },
+  bankChosen: true, depositAccount: { id: "35", name: "Checking" },
   funds: { fnd_f20r: { accountId: "81", accountName: acctName } }, campaigns: {},
 });
 

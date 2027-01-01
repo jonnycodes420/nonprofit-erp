@@ -286,4 +286,14 @@ async function putBack(orgId, realmId, refs) {
   return out;
 }
 
-module.exports = { OPEN_SQL, FREE_SQL, IDLE_SQL, CANT_TELL, SET_ASIDE, release, before, hush, unlisted, refused, sendNew, openTries, finish, planRows, skip, putBack };
+// Somebody looked in QuickBooks for one Steward couldn't tell about, and it isn't there: it can go as new. All of its rows, and
+// only one that is asking that question. True when it was.
+async function notThere(orgId, realmId, ref) {
+  const t = (await openTries({ orgId, realmId })).find(x => x.code === "cant_tell" && x.rows.some(r => r.ref === ref));
+  if (!t) return false;
+  await withTransaction(async tx => { for (const k of ["gift", "entry"]) await queryTx(tx, `UPDATE ${TABLE[k]} s SET error=NULL, error_code=NULL, request_id=NULL, send_step=NULL, sent_body=NULL, tried_at=NULL, trouble_since=NULL, updated_at=NOW()
+      WHERE s.id = ANY(?) AND s.status='failed' AND s.error_code='cant_tell' RETURNING s.id`, [t.rows.filter(r => r.table === k).map(r => r.id)]); });
+  return true;
+}
+
+module.exports = { notThere, OPEN_SQL, FREE_SQL, IDLE_SQL, CANT_TELL, SET_ASIDE, release, before, hush, unlisted, refused, sendNew, openTries, finish, planRows, skip, putBack };
