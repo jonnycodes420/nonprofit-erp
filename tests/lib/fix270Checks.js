@@ -219,8 +219,8 @@ async function pledgeChecks() {
   };
   // The pledge is finished by a second slip, and then the first is undone: the letter that waits can't say they finished it.
   const reopened = async (tag, what, first, second, letter) => {
-    const o = await pledged(tag, 0, first === 100 ? 3 : 2), lines = xs => slip(o, xs.map(a => ["Ada Lane", a, { donorId: o.person, ...(a === 95 ? { installmentId: o.inst[0] } : a === 105 ? { installmentId: o.inst[1] } : {}) }]));
-    const a = await press(o, lines([first])), b = await press(o, lines(second)), was = await stand(o), u = await undo(o, a.body.id); await settle(o);
+    const o = await pledged(tag, 0, first === 100 ? 3 : 2), lines = (xs, from) => slip(o, xs.map((a, i) => ["Ada Lane", a, { donorId: o.person, installmentId: o.inst[from + i] }]));
+    const a = await press(o, lines([first], 0)), b = await press(o, lines(second, 1)), was = await stand(o), u = await undo(o, a.body.id); await settle(o);
     const now = await stand(o);
     same(`${what}: finished, and then open again with a letter that is true`, [a.status, b.status, was.pledge, was.thanks.split(" for ")[0], u.status, now.pledge, now.thanks], [201, 201, "fulfilled", "Thank you", 200, "open", letter]);
     const t = await assertSurfacesAgree(o.id, { token: o.tok, q, soft: true, label: what }); ok(`${what}: every screen agrees`, t.ok, t.diffs.slice(0, 4));

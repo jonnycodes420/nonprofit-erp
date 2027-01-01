@@ -105,7 +105,7 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     is("§1 FIX-74: the first connection's answer is a first, in QuickBooks's own words", [c1.body.moment?.first, c1.body.moment?.title, c1.body.moment?.line],
       [true, "QuickBooks is connected.", "Your gifts can post to your books now."]);
     is("§1 no account chosen: the card says what is missing, and no check runs", [(await card()).state, (await morning()).orgs.length], ["needs_accounts", 0]);
-    const map = { mode: "salesreceipt", startDate: day(-20), depositAccount: { id: BANK, name: "Checking" },
+    const map = { mode: "salesreceipt", bankChosen: true, startDate: day(-20), depositAccount: { id: BANK, name: "Checking" },
       funds: { fnd_bk_gen: { accountId: CONTRIB, accountName: "Contributed income" }, fnd_bk_camp: { accountId: CONTRIB, accountName: "Contributed income", classId: CLASS, className: "Camp" } } };
     const mapped = await api("PUT", "/qbo/mapping", tok, map);
     ok("§1 the mapping saves", mapped.status === 200, mapped.body);

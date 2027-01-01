@@ -33,7 +33,7 @@ async function openAgain({ query, run }, orgId, thread) {
   }
 }
 
-require("../core/takeBack").wire({ parts: { batchUndone, closedBy, openAgain, sentBy, closesOn, groupKind, thankedByDraft, hourKeys },
+require("../core/takeBack").wire({ parts: { batchUndone, closedBy, openAgain, sentBy, closesOn, groupKind, thankedByDraft, hourKeys, finishedLetters: require("./draftGifts").finishedLetters },
   touched: {
     // A next step whose day somebody moved keeps its first day (original_due_date); one they closed is done with.
     threads: r => !!(r.closed_at || r.edited_at || r.original_due_date || r.snoozed_until),

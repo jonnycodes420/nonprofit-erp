@@ -656,7 +656,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-8"
   // vsLast: numbers.vsLastYear, or null before the period begins.
   const priorTotal = vsLast ? vsLast.lastYear : 0;
   // FUNDRAISING-2: live means it can take money: active, and payments connected.
-  const [payOrg] = await query("SELECT stripe_connected, stripe_account_id, org_slug FROM orgs WHERE id = ?", [orgId]);
+  const [payOrg] = await query("SELECT org_kind, stripe_connected, stripe_account_id, org_slug FROM orgs WHERE id = ?", [orgId]);
   const PLV = require("../give/pageLive");   // HONEST-10 item 3: the one rule for "live", which each card's badge draws too
   const activePages = givingPages.filter(p => PLV.isLivePage(p, payOrg));
 
