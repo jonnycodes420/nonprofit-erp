@@ -110,7 +110,9 @@ function kindOfSheet(t, { dataRows, cellOf, nameOf }) {
   if (!keys.length) return "gifts";
   // Everybody there twice or more, on days of their own or with only the sheet's name to go by, is a list of gifts.
   if (each <= 0.5 && (otherDay || !(plan || says))) return "gifts";
-  return (plan || (named && says)) && !unclear && !otherDay && each >= (keys.length < 20 ? 0.6 : 0.8) ? "monthly" : "ask";
+  // "Monthly report.csv" is often a report made every month: a file's name can only ask, until the rows say how often.
+  const sure = says || PLAN_NAME.test(words(t.sheet));
+  return sure && (plan || (named && says)) && !unclear && !otherDay && each >= (keys.length < 20 ? 0.6 : 0.8) ? "monthly" : "ask";
 }
 
 // After the sheets are read, joined and called pledges or not (shared/sheetWorkbook.js). Her answer wins. A sheet that is monthly
