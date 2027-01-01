@@ -41,7 +41,7 @@ async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = 
     const ids = [t.gift_id, ...(Array.isArray(t.also_gift_ids) ? t.also_gift_ids : [])];
     const nets = await db.query(`SELECT g.id, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS c FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, ids]);
     const byId = new Map(nets.map(r => [r.id, Number(r.c)]));
-    const centsList = ids.map(id => byId.get(id)).filter(c => c != null);
+    const centsList = ids.map(id => byId.get(id)).filter(c => c > 0);   // FIX-270: a gift refunded in full is not thanked for, so "gifts of $0 and $20" is "gift of $20"
     const netC = byId.get(giftId);
     if (netC == null || !centsList.length) continue;
     const next = GT.restateGift(t.body, { cents: centsList });
