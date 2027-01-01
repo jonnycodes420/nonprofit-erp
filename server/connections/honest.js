@@ -118,7 +118,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   // HONEST-3 item 2: when a connection needs someone, whether anyone will be emailed about it.
   const alertReach = sum.counts.needs_you && !skipChecks ? await require("./alertReach").alertReach(deps.query, orgId) : null;
   const apiDoor = await require("./apiSameGift").facts(deps.query, orgId);   // FIX-110: the API keys and Zapier cards are the page's own
-  return { ...body, flowCounts: sum.counts, flowSentence: sum.sentence, alertReach, header, apiDoor };
+  return { ...body, demo, flowCounts: sum.counts, flowSentence: sum.sentence, alertReach, header, apiDoor };
 }
 
 // HONEST-5 item 1: a card's one word. An example (the demo's rows, or sample rows) says "Example data"

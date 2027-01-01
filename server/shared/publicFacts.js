@@ -10,7 +10,7 @@ const { query, run } = require("../../db");
 
 // Whether the org can take a gift now, and its public address.
 async function orgPayState(orgId) {
-  const [o] = await query(`SELECT org_slug, stripe_connected, stripe_account_id, stripe_charges_enabled, stripe_refused_at FROM orgs WHERE id = ?`, [orgId]);
+  const [o] = await query(`SELECT org_slug, org_kind, stripe_connected, stripe_account_id, stripe_charges_enabled, stripe_refused_at FROM orgs WHERE id = ?`, [orgId]);
   return o || null;
 }
 

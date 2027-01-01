@@ -368,11 +368,11 @@ function verifyExpressSession(token) {
 // donation path is not a place to make two.
 async function expressOrg(orgSlug) {
   const [org] = await query(
-    `SELECT id, name, org_slug, plan, stripe_account_id, stripe_connected, cover_fees_enabled, cover_fees_start_checked,
+    `SELECT id, name, org_slug, plan, org_kind, stripe_account_id, stripe_connected, cover_fees_enabled, cover_fees_start_checked,
             fee_rate_card_pct, fee_rate_card_flat_cents,
             fee_rate_ach_pct, fee_rate_ach_flat_cents, fee_rate_ach_cap_cents
        FROM orgs WHERE org_slug = ?`, [orgSlug]);
-  if (!org || !org.stripe_connected || !org.stripe_account_id) return null;
+  if (!require("./takesGifts").orgLinked(org)) return null;
   return org;
 }
 
