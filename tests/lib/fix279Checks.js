@@ -80,10 +80,12 @@ async function drafts({ tok, ORG, RUN, today, part = 1 }) {
   try {
     const lastYear = `${Number(today.slice(0, 4)) - 1}-05-02`;
     let n = 0;
-    const person = async (first = 150, latest = 211) => {
+    // A year-end email is about the statement's year (this one from November, else the one that closed), so its people gave then.
+    const Y = require("../../shared/numbers/statementYear").defaultYear(today), inY = Y === Number(today.slice(0, 4)) ? today : `${Y}-06-02`;
+    const person = async (first = 150, latest = 211, day = today, before = lastYear) => {
       const email = `f279-${RUN}-${part}-${++n}@example.org`;
       const r = await api("POST", "/donors", tok, { name: `Fable Person${part}${n}`, email });
-      for (const [amount, date] of [[first, lastYear], [latest, today]]) if (amount) await api("POST", `/donors/${r.body.id}/gifts`, tok, { amount, date });
+      for (const [amount, date] of [[first, before], [latest, day]]) if (amount) await api("POST", `/donors/${r.body.id}/gifts`, tok, { amount, date });
       return { id: r.body.id, email };
     };
     const listed = async id => ((await api("GET", "/milestone-drafts", tok)).body || []).find(d => d.id === id) || {};
@@ -110,17 +112,18 @@ async function drafts({ tok, ORG, RUN, today, part = 1 }) {
       return { preview: p.body.body, id: r.body.draftId };
     };
 
-    if (part === 2) return await part2({ tok, ORG, RUN, today, person, listed, plain, send, store, make });
+    if (part === 2) return await part2({ tok, ORG, RUN, today, Y, inY, person, listed, plain, send, store, make });
     // ── From a template: the two the fault reached ──
     const says = { thanks_renewal: ["Your gift of $211 means you have now given $361", "gift of $211", "gift of $200"], year_end: ["$211 in all", "$211 in all", "$200 in all"] };
     for (const [kind, [right, amount, other]] of Object.entries(says)) {
-      const a = await person(), d = await make(kind, a), seen = await listed(d.id);
+      const giver = () => (kind === "year_end" ? person(150, 211, inY, `${Y - 1}-05-02`) : person());
+      const a = await giver(), d = await make(kind, a), seen = await listed(d.id);
       ok(`FIX-279 ${kind}: Drafts to review reads as the preview did`, String(seen.body).includes(right) && String(d.preview).includes(right), { preview: d.preview, screen: seen.body });
       const g = await send(d.id, a.email);
       ok(`FIX-279 ${kind}: nobody edits it, and what goes out is what the screen said`, !!g.words && g.words.includes(plain(seen.body)), { g, screen: seen.body });
       for (const [how, edit, want] of [["only the greeting", s => s.replace("Dear", "Hello"), right], ["the same figure again", s => s.replace(/(gift of )?\$[\d,]+( in all)?/, () => amount), right],
         ["another figure", s => s.replace(amount, () => other), right.replace(amount, () => other)]]) {
-        const b = await person(), e = await make(kind, b), words = edit(String((await listed(e.id)).body));
+        const b = await giver(), e = await make(kind, b), words = edit(String((await listed(e.id)).body));
         const put = await api("PUT", `/milestone-drafts/${e.id}`, tok, { subject: "Thank you", body: words });
         const again = await listed(e.id), out = await send(e.id, b.email);
         ok(`FIX-279 ${kind}: she types ${how}, and the answer, the screen and the email are her words`,
@@ -250,9 +253,9 @@ function theKeys() {
 }
 
 // The real routes.
-async function part2({ tok, ORG, RUN, today, person, listed, plain, send, store, make }) {
+async function part2({ tok, ORG, RUN, today, Y, inY, person, listed, plain, send, store, make }) {
   const amountOf = async (who, c) => (await q("SELECT id FROM gifts WHERE org_id=$1 AND donor_id=$2 AND amount=$3 AND refund_of IS NULL", [ORG, who.id, c]))[0].id;
-  const give = (who, amount) => api("POST", `/donors/${who.id}/gifts`, tok, { amount, date: today });
+  const give = (who, amount, date = today) => api("POST", `/donors/${who.id}/gifts`, tok, { amount, date });
   const both = (gift, total) => `Your gift of $${gift} means you have now given $${total}`;
   const has = (d, w) => String(d.body).includes(w), raw = async id => (await q("SELECT * FROM milestone_drafts WHERE id=$1", [id]))[0];
   const a = await person(), d = await make("thanks_renewal", a), g = await amountOf(a, 211);
@@ -284,8 +287,19 @@ async function part2({ tok, ORG, RUN, today, person, listed, plain, send, store,
     const o = await send(e.id, b.email);
     ok("FIX-279 and the email says them, one more gift later", !!o.words && o.words.includes(both(200, 390)), o); }
 
+  // Its year: the Statements page's own (shared/numbers/statementYear.js), whatever day this runs. On January 5 it said "Your 2027
+  // giving statement: $25 in all", or made nothing for somebody who gave only in 2026.
+  { const { yearSaid } = require("../../routes/templates"), on = ["2026-10-31", "2026-11-01", "2026-12-31", "2027-01-01", "2027-01-05"];
+    const said = yearSaid && [on.map(d => yearSaid("year_end", d)), on.map(d => yearSaid("thanks_renewal", d))];
+    ok("FIX-279 a year-end email is about the year that closed, from January 1; every other template says this year", JSON.stringify(said) === JSON.stringify([["2025", "2026", "2026", "2026", "2026"], ["2026", "2026", "2026", "2027", "2027"]]), said);
+    const b = await person(30, 211, `${Y}-05-02`, `${Y - 1}-05-02`); await give(b, 44, inY); if (inY !== today) await give(b, 25);
+    const e = await make("year_end", b), l = await listed(e.id), o = await send(e.id, b.email);
+    ok("FIX-279 its subject, its year and its total are that year's, on the preview, the screen and in the email", l.subject === `Your ${Y} giving statement` && [l.body, e.preview, o.words].every(w => String(w).includes(` in ${Y}. `) && String(w).includes("$255 in all")), { l, preview: e.preview, o });
+    const t = (await api("POST", "/email-templates", tok, { starterKey: "person_year_end" })).body.template || {}, p = (await api("POST", `/email-templates/${t.id}/preview`, tok, { device: "desktop", as: b.id })).body;
+    ok("FIX-279 the editor fills the year in its subject, and says nothing is wrong with it", p.subject === `Your ${Y} giving statement` && String(p.html).includes("$255") && !(p.problems || ["none read"]).some(x => /is not a field/.test(x)), { subject: p.subject, problems: p.problems }); }
+
   // The year's total in a year-end email, and the largest gift after what was given back.
-  { const b = await person(), e = await make("year_end", b); await give(b, 39);
+  { const b = await person(150, 211, inY, `${Y - 1}-05-02`), e = await make("year_end", b); await give(b, 39, inY);
     ok("FIX-279 a year-end email's total moves with another gift", has(await listed(e.id), "$250 in all"), (await listed(e.id)).body);
     await api("PUT", `/gifts/${await amountOf(b, 211)}`, tok, { amount: 200 });
     const l = await listed(e.id), o = await send(e.id, b.email);

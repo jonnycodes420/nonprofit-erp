@@ -1,13 +1,15 @@
 // tests/lib/fix212Checks.js · FIX-212. A GIFT WITH AN EMAIL AND NO NAME FINDS ITS DONOR, AND A GIFT SAVED A DAY LATE CAN BE PUT RIGHT.
 //
 // Run from tests/lib/fix112Checks.js (§F112 of tests/real-shaped.test.js; REAL_SHAPED_ONLY=F212 runs it alone).
+// Its days sit two years back: a year nearer, on January 1 a gift was dated ahead of today and another was days old.
 // giftBooks() is part of the truth check (surfacesAgree.js): every gift and its line in the books say one amount and one day.
 // Each case is its own organization in New York; after every import and every Undo, every screen must agree.
 // HOW IT GOES RED ON MAIN: the nameless rows are set aside, or become a person each; Zeffy's are given to a person named after the
 // form; there is no question about late gifts; and "Update to the file's amount" leaves $250 in the books beside a $260 gift.
 "use strict";
 const { civilYear, dayOffset } = require("../clock");
-const Y = civilYear() - 1, N = Y + 1, EVE = `${N}-01-01 00:30`, NOON = `${Y}-12-30 17:00`, D30 = `${Y}-12-30`, D31 = `${Y}-12-31`, J1 = `${N}-01-01`;
+const Y = civilYear() - 2, N = Y + 1,   // N is last year, so no day here is ahead of today or a few days old, on January 1 too
+  EVE = `${N}-01-01 00:30`, NOON = `${Y}-12-30 17:00`, D30 = `${Y}-12-30`, D31 = `${Y}-12-31`, J1 = `${N}-01-01`;
 const A = "ann@example.test", B = "bo@example.test";
 const HD = "id,Seller Message,Created (UTC),Amount,Amount Refunded,Currency,Fee,Status,Customer ID,Customer Description,Customer Email,Card Name,PaymentIntent ID,Refunded date (UTC)";
 const st = (id, at, amt, email, name = "", o = {}) => `${id},ok,${at},${amt},${o.back || 0},usd,2,${o.status || (o.back ? "Partially Refunded" : "Paid")},${o.cus || ""},${o.about || ""},${email},${name},pi_${id},${o.on || ""}`;
