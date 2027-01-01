@@ -878,7 +878,7 @@ async function onPledgeSettled(orgId, pledgeId, { gifts = null } = {}) {
                 AND EXISTS (SELECT 1 FROM pledges q WHERE q.id=? AND q.status='fulfilled')`,
     [orgId, pledgeId, pledgeId]);
   const [last] = gifts ? [{ id: gifts[gifts.length - 1] }] : await query(
-    "SELECT id FROM gifts WHERE org_id=? AND pledge_id=? ORDER BY date DESC NULLS LAST, id DESC LIMIT 1", [orgId, pledgeId]);
+    "SELECT id FROM gifts WHERE org_id=? AND pledge_id=? AND refund_of IS NULL ORDER BY date DESC NULLS LAST, created_at DESC, id DESC LIMIT 1", [orgId, pledgeId]);   // FIX-270: the payment that finished it, never a refund's own row
   if (!last) return null;
   // ONE DRAFT PER GIFT is the queue's rule, so this does not add a second
   // letter — it REPLACES the one the final payment already earned with the

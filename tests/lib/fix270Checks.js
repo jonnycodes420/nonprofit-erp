@@ -225,6 +225,13 @@ async function pledgeChecks() {
     same(`${what}: finished, and then open again with a letter that is true`, [a.status, b.status, was.pledge, was.thanks.split(" for ")[0], u.status, now.pledge, now.thanks], [201, 201, "fulfilled", "Thank you", 200, "open", letter]);
     const t = await assertSurfacesAgree(o.id, { token: o.tok, q, soft: true, label: what }); ok(`${what}: every screen agrees`, t.ok, t.diffs.slice(0, 4));
   };
+  // Typed on the pledge, both the same day: the last one's letter is about the pledge. Part of it given back: the pledge is open, and the letter thanks for what is left.
+  const refunded = async () => {
+    const o = await pledged("ref"), typed = async a => { await api("POST", `/donors/${o.person}/gifts`, o.tok, { amount: a, date: dayOffset(0), paymentMethod: "Check", fundId: o.fund, pledgeId: o.pledge }); await settle(o); };
+    await typed(90); await typed(110); const was = (await stand(o)).thanks, [g] = await q("SELECT id FROM gifts WHERE org_id=$1 AND amount=110", [o.id]);
+    const r = await api("POST", `/gifts/${g.id}/refund`, o.tok, { amount: 40, reason: "Half back" }); await settle(o);
+    const now = await stand(o), N = "Thank you for your first gift of $90 for 1"; same("a finished pledge, then part of the last payment refunded: open again, each payment with one letter, for what is left of it", [was, r.status, now.pledge, now.thanks], [`${N}; ${FINISHED(1)}`, 201, "open", `${N}; Thank you for your gift of $70 for 1`]);
+  };
   const typedFirst = async () => {
     const o = await pledged("typ", 1); await give(o.tok, o.person, { amount: 33, date: dayOffset(0), paymentMethod: "Check", fundId: o.fund }); await settle(o);
     await press(o, slip(o, [["Ada Lane", 100, { donorId: o.person }]]));
@@ -239,8 +246,8 @@ async function pledgeChecks() {
     paid("more", "the last one with another check beside it", { before: 1, lines: [100, 33], want: { ...done("200,0", "100,100,33 off the pledge"), thanks: `${FINISHED(1)}; Thank you for your gift of $33 for 1` } }),
     paid("less", "another check first, then the last one", { before: 1, lines: [33, 100], want: { ...done("200,0", "100,33 off the pledge,100"), thanks: `${FINISHED(1)}; Thank you for your gift of $33 for 1` } }),
     paid("amid", "another check first, then two that finish it", { lines: [33, 100, 100], want: { ...done("200,0", "33 off the pledge,100,100", 2), thanks: `${FINISHED(2)}; Thank you for your gift of $33 for 1` } }),
-    typedFirst(), reopened("re1", "the first of two slips undone", 95, [105], "Thank you for your first gift of $105 for 1"),
-    reopened("re2", "the first of two slips undone, the second with two checks", 100, [100, 100], "Thank you for your gifts of $100 for 2"),
+    typedFirst(), refunded(), reopened("re1", "the first of two slips undone", 95, [105], "Thank you for your first gift of $105 for 1"),
+    reopened("re2", "the first of two slips undone, the second with two checks", 100, [105, 95], "Thank you for your gifts of $105 for 2"),
   ]);
 }
 
