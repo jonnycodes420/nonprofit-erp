@@ -184,6 +184,9 @@ async function reminders({ ORG, tok, person, mine, press, dates }) {
     const two = await moved([await pledge(await mail("Tess Two")), await pledge((await q("SELECT id FROM donors WHERE org_id=$1 AND name='Tess Two'", [ORG]))[0].id)]);
     const t2 = await press(two);
     ok("§11 one donor with two pledges is told as two reminders", t2.body.sentence === "1 donor will get 2 pledge reminders in the next few days, because these dates have passed. Undo anyway?", t2.body);
+    // FIX-246: recorded five days ago, the first reminder can't go for nine more, so it isn't "the next few days"
+    const young = await press(await moved([await pledge(await mail("Yan Young"), { created_at: new RealDate(testNow() - 5 * 864e5) })]));
+    ok("§11 a pledge recorded in the last 14 days is still asked about, and told as the next two weeks", young.status === 409 && young.body.sentence === "1 donor will get a pledge reminder in the next two weeks, because these dates have passed. Undo anyway?", young.body);
     const late = [await pledge(await mail("Olive Overdue"), {}, day(-400), day(-30))];
     const lateUndo = await press(await moved(late));
     ok("§11 a pledge that is overdue either way isn't asked about: the Undo changes nothing for that donor", lateUndo.status === 200 && lateUndo.body.undone === 1, lateUndo.body);

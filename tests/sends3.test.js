@@ -19,7 +19,7 @@
 //
 // PROVEN ABLE TO FAIL (each planted, each red, then put back):
 //   · helpers-7.js step 2 sending every picked row again (no overdueOf) → §1 "no reminder" red.
-//   · firstReminder.js HOLD_DAYS 0 → §1b no email, the profile's words, the going-out list and the staff task red.
+//   · firstReminder.js HOLD_DAYS 0 → §1b no email, the profile's words, the going-out list, the staff task and the journey red.
 //   · mailPolicy STAFF_ON_REQUEST check removed from the donor-switch line → §2 "goes" red (409).
 //   · groups.js `fromAtlas` removed → §3 "exactly the answer's people" red.
 //   · records.js `!voidReceipts` back to `!voidReceipts && !req.body.importId` → §4 "asks" red.
@@ -142,6 +142,27 @@ function startSink(port = SINK_PORT) {
   const late1 = await api("POST", "/pledges/run-reminders", tok, {});
   const tasks = async k => (await q(`SELECT COUNT(*)::int AS n FROM threads WHERE org_id=$1 AND donor_id=$2`, [ORG, made[k].id]))[0].n;
   ok("§1b the late-payment task for staff waits the same 14 days", late1.status === 200 && await tasks("task13") === 0 && await tasks("task14") === 1, { late1: late1.body, d13: await tasks("task13"), d14: await tasks("task14") });
+
+  // A journey on "A pledge installment is 14 days late", with an email that goes by itself: the same 14 days.
+  for (const [k, ago, due] of [["walk0", 0, -20], ["walk13", 13, -20], ["walk14", 14, -20]]) {
+    const id = `d_s3_${k}${RUN}`, e = `${k}-${RUN}@sends3.local`; made[k] = { id, e };
+    await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,$3,$4,${SYS})`, [id, ORG, `Fen ${k}`, e]);
+    await api("POST", `/donors/${id}/auto-email`, tok, { on: true, confirm: true });
+    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_at,created_by,created_by_name) VALUES ($1,$2,$3,500,$4,'open',$5::timestamptz,${SYS})`, ["pl_" + id, ORG, id, civilPlusDays(due), civilPlusDays(-ago) + "T17:00:00Z"]);
+    await q(`INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,1,$4,500)`, ["pi_" + id, ORG, "pl_" + id, civilPlusDays(due)]);
+  }
+  const note = (await api("POST", "/email-templates", tok, { starterKey: "first_gift_welcome" })).body.template.id;
+  await api("PUT", `/email-templates/${note}`, tok, { subject: "About your pledge", body: "Dear {{first_name}}, a note about your pledge.", publish: true });
+  await q(`UPDATE orgs SET timezone_confirmed_at=NOW(), receipt_address='1 Quay St, Lexington KY 40507' WHERE id=$1`, [ORG]);
+  const jr = await api("POST", "/journeys", tok, { name: "Late", trigger: "pledge_late", enabled: true, steps: [{ type: "send", label: "Late note", offsetDays: 0, draft: "template:" + note }] });
+  await mailTypesOn(ORG, "chosen", ["journey_steps"]);
+  const byItself = await api("POST", `/journeys/${jr.body.id}/steps/0/auto`, tok, { on: true, confirm: true });
+  await api("POST", "/journeys/run-sweep", tok, {}); await settle(1500);
+  const started = (await q(`SELECT donor_id, send_on FROM journey_sends WHERE org_id=$1`, [ORG]));
+  for (const d of new Set(started.map(x => x.send_on))) await api("POST", "/journey-sends/run", tok, { now: `${d}T15:30:00Z` });
+  await settle();
+  ok("§1b a journey for late payments waits the same 14 days: recorded today or 13 days ago, no email; 14 days ago, it goes", jr.status === 201 && byItself.status === 200
+    && !went("walk0") && !went("walk13") && went("walk14") === 1, { went: ["walk0", "walk13", "walk14"].map(went), sends: await q(`SELECT donor_id, send_on, status, error FROM journey_sends WHERE org_id=$1`, [ORG]), on: byItself.body.sentence });
 
   // ── §2 SEND ME A TEST ────────────────────────────────────────────────────
   console.log("\n§2 a test goes with both switches off, and a refusal says why");
