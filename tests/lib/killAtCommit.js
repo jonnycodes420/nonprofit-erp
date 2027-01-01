@@ -16,6 +16,9 @@
 let seen = 0;
 const fs = require("fs"), ARM = process.env.KILL_AT_COMMIT;
 if (ARM) {
+  // A port somebody else took first: Express gives the error to the callback that says "running", so it is said here, before that.
+  const net = require("net").Server.prototype, listen = net.listen;
+  net.listen = function (...a) { this.prependOnceListener("error", e => console.error(`[port] not ours: ${e.code}`)); return listen.apply(this, a); };
   const proto = require("pg").Client.prototype, send = proto.query;
   const heldFor = arm => new Promise(ok => { const look = arm.until && setInterval(() => { if (fs.existsSync(arm.until)) go(); }, 25), most = setTimeout(() => go(), arm.ms || 1000), go = () => { clearInterval(look); clearTimeout(most); ok(); }; });
   const die = () => { fs.rmSync(ARM, { force: true }); process.kill(process.pid, "SIGKILL"); return new Promise(() => {}); };
