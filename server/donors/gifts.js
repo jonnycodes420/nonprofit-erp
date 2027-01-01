@@ -282,13 +282,19 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // PLEDGES-2: what was over the balance, as its own gift through the one gift path.
   let extraGift = null;
   if (extraCents > 0) {
-    const extra = await recordGift({
+    let extra;
+    try { extra = await recordGift({
       orgId: req.user.orgId, donorId: req.params.id, giftId: newId("g"), amount: toDollars(extraCents), date: giftDate,
       type: type && type !== "pledge payment" ? type : "cash", campaign: campaignName || "", campaignId: effectiveCampaignId || null,
       notes: "Given over the pledge balance.", fundId: fundId || null, paymentMethod: paymentMethodIn,
       idempotencyKey: idemKey ? `${idemKey}:extra`.slice(0, 128) : null, conflict: "idempotency", applyInstallment: false,
       eventId: giftEvent ? giftEvent.id : null, actorId: actor(req).id, actorName: actor(req).name, source: "gift_form", amountAsked,
-    });
+    }); }
+    catch (e) {   // FIX-283: erased between the two, so the first is on the books and this one is refused
+      const REFUSED = require("../erasure/refused");
+      if (!REFUSED.isErased(e)) throw e;
+      return res.status(410).json(REFUSED.answer(await REFUSED.dayOf(req.user.orgId, e), null, `The ${require("../money/cents").formatCents(Math.round(amt * 100))} before it was saved, and stays on your books.`));
+    }
     extraGift = extra.gift || null;
   }
   if (pledgeRow) {
@@ -1404,7 +1410,12 @@ app.post("/gifts/:id/cheque", requireAuth, checkWriteAccess, wrap(async (req, re
   if (!g) return res.status(404).json({ error: "Not found" });
   const r = await storeChequeImage({ orgId: req.user.orgId, dataUri: req.body && req.body.image });
   if (r.error) return res.status(400).json({ error: "invalid_photo", message: r.error });
-  await run(`UPDATE gifts SET cheque_asset_id = ? WHERE id = ? AND org_id = ?`, [r.assetId, g.id, req.user.orgId]);
+  const [now] = await query(`UPDATE gifts SET cheque_asset_id = ? WHERE id = ? AND org_id = ? RETURNING donor_id, cheque_asset_id`, [r.assetId, g.id, req.user.orgId]);
+  if (now && !now.cheque_asset_id) {   // FIX-283: a gift of somebody erased keeps no photo
+    const REFUSED = require("../erasure/refused");
+    await REFUSED.dropFile(req.user.orgId, r.assetId);
+    return REFUSED.gone(req, res, req.user.orgId, now.donor_id);
+  }
   await recordAssetPointerHistory(req.user.orgId, "gift.cheque", g.id, g.cheque_asset_id || null, r.assetId, req.user);
   res.json({ ok: true, chequeUrl: donorPhotoUrl(req.user.orgId, r.assetId) });
 }));

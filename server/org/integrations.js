@@ -465,6 +465,8 @@ app.post("/api/v1/people", apiLimiter, requireApiKey, requireScope("write:people
   // is the first question anybody asks of a record they did not expect.
   const p = await API_IN.savePerson(orgId, sent, { id: `system:api/${req.apiKey.id}`, name: `API key: ${req.apiKey.name}` });
   if (p.busy) return res.status(503).json({ error: "busy", message: "Steward is still working on the same person sent many times. Nothing was saved. Send it again in a minute." });
+  // FIX-283: matched by their email, and erased before this was saved: nothing was, and it isn't called saved.
+  if (!p.created && await require("../erasure/erased").erasedAt(orgId, p.id)) return require("../erasure/refused").gone(req, res, orgId, p.id);
   if (p.created) await emitWebhook(orgId, "person.created", { personId: p.id }).catch(() => {});
   else if (p.changed) {
     if (req.audit) req.audit.action("updated");

@@ -193,6 +193,9 @@ app.post("/funders/:donorId/grants", requireAuth, requireCrm, checkWriteAccess, 
      req.body.restriction || null, req.body.restrictedFrom || null, req.body.restrictedUntil || null,
      fund.fundId, G.sanitizeCycle(req.body.cycleName), officer.officerId, officer.officerName || "",
      G.sanitizeNotes(req.body.notes), actor(req).id, actor(req).name]);
+  // FIX-283: typed for a funder erased meanwhile, so there is no such request.
+  try { await require("../erasure/refused").mustBeHere(orgId, fr.funder.id); }
+  catch (e) { await run("DELETE FROM grants WHERE id=? AND org_id=?", [id, orgId]); throw e; }
   const [row] = await query(
     `SELECT g.*, ${require("../../shared/numbers/giftPerson").GRANT_FUNDER("g")}, d.funder_type FROM grants g
        JOIN donors d ON d.id = g.funder_donor_id AND d.org_id = g.org_id WHERE g.id=?`, [id]);

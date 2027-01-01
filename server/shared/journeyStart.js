@@ -286,7 +286,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
         AND ${NOT_UNDONE}
         AND ${require("../core/giftStarts").GIFT_HERE}
      ON CONFLICT DO NOTHING
-     RETURNING id`,
+     RETURNING id, status`,
     [planId, orgId, donor.id, winner.id, v.name, today,
      donor.assigned_to || null, donor.assigned_to_name || null,
      JOURNEY_ACTOR.id, JOURNEY_ACTOR.name,
@@ -319,6 +319,9 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
     const gone = fromGift && !(await require("../core/giftStarts").isHere(query, orgId, fromGift));   // FIX-270
     return { started: false, reason: gone ? "gift_gone" : "race_lost" };
   }
+
+  // FIX-283: erased since this began. The database stored the journey ended, and nothing else is started for them.
+  if (ins[0].status !== "active") return { started: false, reason: "donor_not_found" };
 
   let replacedStep = null;
   if (replacedId) {

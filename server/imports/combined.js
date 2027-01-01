@@ -409,6 +409,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   await withAdvisoryLock(`import:${orgId}`, async () => {
   const prior = await RS.before(orgId, runId, { whole: !!req.body.run, part });
   await RS.sure(req, withTransaction, async (txc) => {
+    await require("../erasure/lookedOnce").fromFile(txc);   // FIX-283
   const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
   // FIX-170: a merged fund's name is the kept fund's. Held first, as a merge holds its funds, so none lands until this file is in.
   const KEPT = require("../core/keptFund"), away = (req.body.gifts || []).length ? await KEPT.holdFor(onTx, orgId).then(() => KEPT.awayMap(onTx, orgId)) : new Map();
@@ -968,7 +969,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     let keptRows = [];
     // SAVEPOINT inside the request's one transaction: a bad batch is rolled
     // back to here and COUNTED as errored, instead of poisoning the rest.
-    const bres = await withSavepoint(txc, `gbatch_${bi}`, async () => {
+    const bres = await withSavepoint(txc, `gbatch_${bi}`, () => require("../erasure/lookedOnce").lookedOnce(txc, batch.map(g => g.donorId), async () => {   // FIX-283
       // F-4: the external-ID partial unique (uq_gifts_external) is the ONE
       // cross-run gift dedup — a re-imported file with source IDs is a
       // strict no-op at the DB. RETURNING tells us which rows genuinely
@@ -1037,7 +1038,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
         );
       }
       keptCount = kept.length; ftCount = ftTuples.length;
-    });
+    }));
 
     if (bres.ok) {
       giftsInserted += keptCount;
