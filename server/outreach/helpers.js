@@ -236,11 +236,13 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
                  AND p.is_shell IS NOT TRUE AND ${SINCE("p.created_at", "p.org_id")}`, [orgId, today, w]);
   }
   if (key === "pledge_late") {
+    // FIX-246: and the pledge itself was recorded at least 14 days ago, the same wait as the reminders (firstReminder.js).
     return P(`SELECT p.donor_id, 'pledge_late:' || i.id AS event_key
                 FROM pledge_installments i JOIN pledges p ON p.id=i.pledge_id AND p.org_id=i.org_id
                 JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id AND ${LIVE_PERSON}
                WHERE i.org_id=? AND i.paid_gift_id IS NULL AND p.status='open' AND COALESCE(i.due_date,'') <> ''
-                 AND i.due_date::date <= ?::date - 14 AND i.due_date::date >= ?::date - 14 - ?::int`, [orgId, today, today, w]);
+                 AND i.due_date::date <= ?::date - 14 AND i.due_date::date >= ?::date - 14 - ?::int
+                 AND (${DAY_OF("p.created_at", "p.org_id")} <= ?::date - ${require("../core/firstReminder").HOLD_DAYS}) IS NOT FALSE`, [orgId, today, today, w, today]);
   }
   if (key === "pledge_paid") {
     return P(`SELECT p.donor_id, 'pledge_paid:' || p.id AS event_key

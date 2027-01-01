@@ -106,6 +106,22 @@ async function sessionOrgOf(req) {
   return tab ? String(tab.orgId) : orgId;
 }
 
+// FIX-288 · who a request is signed in as: { id, name }, or null when that sign-in doesn't verify or has ended (the same
+// questions requireAuth asks, which then refuses it in its own words). middleware/orgBound.js compares it with the tab's person.
+async function sessionPersonOf(req) {
+  const auth = req.headers && req.headers.authorization;
+  if (!auth || !auth.startsWith("Bearer ")) return null;
+  let p;
+  try { p = jwt.verify(auth.slice(7), VERIFY_KEY); } catch { return null; }
+  if (!p || !p.userId) return null;
+  const info = await sessionCache.get(p.userId, loadUserSession);
+  if (!info || info.deactivated_at) return null;
+  if (typeof p.iat === "number" && p.iat < Math.floor(new Date(info.sessions_valid_after).getTime() / 1000) - 1) return null;
+  if (p.sid && !(await require("./twoFactor").sessionState(p.sid, p.userId)).ok) return null;
+  if (p.supportSid && (await require("./supportAccess").liveSupportSession(p.supportSid, p.userId)).dead) return null;
+  return { id: String(p.userId), name: String(info.name || "").trim() };
+}
+
 // Loader for the session cache: the live revocation state for one user, or null
 // if the row is gone (deleted/removed → no pass-through, ever).
 async function loadUserSession(userId) {
@@ -381,4 +397,4 @@ function tokenSessionLoose(req) {
 }
 
 module.exports = {
-  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, tokenSessionLoose, sessionOrgOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, COORDINATOR_SCOPE, coordinatorMayReach };
+  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, tokenSessionLoose, sessionOrgOf, sessionPersonOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, COORDINATOR_SCOPE, coordinatorMayReach };

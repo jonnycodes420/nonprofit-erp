@@ -19,6 +19,7 @@
 //      a client that sends no header) is refused with the same sentence.
 //   §3 what still passes: a write whose header matches, a write with no header
 //      (API keys, webhooks, an old client), and signing out from a stale tab.
+//   §5 FIX-288: a tab opened by one person never saves or reads as another; everything else is answered as before.
 //
 // HOW IT GOES RED ON MAIN: there is no header check and no preview binding, so
 // §1's three writes and §2's commit all land in Y with 2xx.
@@ -123,6 +124,7 @@ async function main() {
   ok("§3 a stale tab can still sign out", out.status < 300, [out.status, out.body]);
 
   await cookieSection(yId);
+  await personSection(yId);
 
   for (const org of [X, Y]) for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [org]).catch(() => {});
   for (const org of [X, Y]) await q(`DELETE FROM orgs WHERE id=$1`, [org]).catch(() => {});
@@ -184,6 +186,59 @@ async function cookieSection(yId) {
   ok("§4 signing out with the cookie ends it and clears the cookie", out.status < 300 && /steward_session=;/.test(out.setCookie) && /Max-Age=0/.test(out.setCookie), [out.status, out.setCookie.replace(/=[^;]{20,}/g, "=<jwt>")]);
   const after = await viaCookie("GET", "/me", a.cookie);
   ok("§4 the signed-out cookie no longer opens anything, and is cleared again", after.status === 401 && /steward_session=;/.test(after.setCookie), [after.status, after.setCookie.slice(0, 40)]);
+}
+
+// §5 FIX-288: a tab belongs to a person as well as an organization. Red on main.
+async function personSection(yId) {
+  const staff = "u_hs1bound_staff", boss = "u_" + Y, NAME = "Allie Test";
+  await q(`DELETE FROM users WHERE id=$1`, [staff]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Stan Test','staff')`, [staff, Y, "stan@hs1bound.local", bcrypt.hashSync(PASSWORD, 4)]);
+  const tBoss = await login(`${Y}@test.local`, PASSWORD), tStaff = await login("stan@hs1bound.local", PASSWORD), tX = await login(`${X}@test.local`, PASSWORD);
+  const as = async (method, path, token, who, { org = Y, body, headers = {} } = {}) => {
+    const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token,
+      ...(org ? { "X-Steward-Org": org } : {}), ...(who ? { "X-Steward-User": who } : {}), ...headers }, body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body) });
+    const text = await r.text(); let j = text; try { j = JSON.parse(text); } catch {}
+    return { status: r.status, body: j };
+  };
+  const words = n => `${n} is now signed in to Steward in this browser. Reload to continue as ${n}.`;
+  const no = (r, n) => r.status === 409 && r.body.error === "person_changed" && r.body.code === "org_changed" && r.body.message === words(n) && Object.keys(r.body).sort().join() === "code,error,message";
+  const state = async () => (await q(`SELECT (SELECT COUNT(*)::int FROM donors WHERE org_id=$1) p, (SELECT COUNT(*)::int FROM gifts WHERE org_id=$1) g, (SELECT COUNT(*)::int FROM fin_audit_log WHERE org_id=$1) a, (SELECT COUNT(*)::int FROM imports WHERE org_id=$1) i`, [Y]))[0];
+  await new Promise(r => setTimeout(r, 500));
+  const before = JSON.stringify(await state());
+  const tries = {
+    "a save": as("POST", "/donors", tBoss, staff, { body: { name: "Never Saved" } }),
+    "a gift": as("POST", `/donors/${yId}/gifts`, tBoss, staff, { body: { amount: 15, date: "2026-10-22", type: "cash" } }),
+    "a deletion": as("DELETE", `/donors/${yId}`, tBoss, staff),
+    "an import": as("POST", "/sheet-import/commit", tBoss, staff, { body: { ...sheet, importId: "imp_sheet_hs1bound3" } }),
+    "an uploaded file": as("POST", `/donors/${yId}/video-thanks`, tBoss, staff, { body: "not a real video", headers: { "Content-Type": "video/webm" } }),
+    "a read": as("GET", "/donors?limit=5", tBoss, staff),
+    "an admin's read": as("GET", "/billing/invoices", tBoss, staff),
+    "a file": as("GET", "/audit/log.csv", tBoss, staff),
+    "a request that names no organization": as("GET", "/donors?limit=5", tBoss, staff, { org: null }),
+  };
+  for (const [what, p] of Object.entries(tries)) { const r = await p; ok(`§5 ${what} from somebody else's tab is refused 409, naming only who is signed in`, no(r, NAME), [r.status, r.body]); }
+  const down = await as("GET", "/billing/invoices", tStaff, boss), over = await as("GET", "/donors?limit=5", tX, staff);
+  ok("§5 an admin's tab after staff signed in, and a tab after somebody from another organization did: refused the same way", no(down, "Stan Test") && no(over, NAME), [down, over]);
+  await new Promise(r => setTimeout(r, 500));
+  const after = JSON.stringify(await state());
+  ok("§5 nothing was written, the activity log included", after === before, { before, after });
+  const own = await as("GET", "/donors?limit=5", tStaff, staff), bare = await as("GET", "/donors?limit=5", tStaff, null), me = await as("GET", "/me", tBoss, staff);
+  ok("§5 their own tab, a request that names nobody, and how a tab learns where it is are answered as before", own.status === 200 && bare.status === 200 && me.status === 200, [own.status, bare.status, me.status]);
+  // What carries no sign-in of ours is somebody else's to answer, even with the name on it.
+  const page = await fetch(`${BASE}/give/${Y.replace(/_/g, "-")}`, { headers: { "X-Steward-User": staff } }), key = await as("GET", "/api/v1/people", "stw_not_a_session", staff, { org: null }), keyBare = await as("GET", "/api/v1/people", "stw_not_a_session", null, { org: null });
+  ok("§5 a public page and an API key are never refused for it", page.status !== 409 && key.status === keyBare.status && key.status !== 409, [page.status, key.status, keyBare.status]);
+  // A sign-in that has ended opens nothing, and says nobody's name.
+  await as("POST", "/auth/logout", tStaff, staff, { body: {} });
+  const ended = await as("GET", "/donors?limit=5", tStaff, boss);
+  ok("§5 a sign-in that has ended is refused as ended, and names nobody", ended.status === 401 && !/Stan/.test(JSON.stringify(ended.body)), ended);
+  const out = await as("POST", "/auth/logout", tX, staff, { body: {} });
+  ok("§5 signing out is never refused", out.status < 300, [out.status, out.body]);
+  // A support sign-in is the super-admin's own id in another organization.
+  await q(`UPDATE users SET is_super_admin=true WHERE id=$1`, ["u_" + X]);
+  const tSup = await login(`${X}@test.local`, PASSWORD), open = await as("POST", `/admin/orgs/${Y}/support/open`, tSup, "u_" + X, { org: X, body: {} }), s = open.body.token;
+  const reads = await as("GET", "/donors?limit=5", s, open.body.user && open.body.user.id), wr = await as("POST", "/donors", s, "u_" + X, { body: { name: "Never Saved" } });
+  ok("§5 a Steward support sign-in reads as before, and is view-only as before", open.status < 300 && reads.status === 200 && wr.status === 403 && wr.body.error === "support_read_only", [open.status, reads.status, wr.status, wr.body]);
+  await q(`DELETE FROM support_sessions WHERE org_id=$1`, [Y]);
 }
 
 main().then(async () => { await closeDb(); summary(); }).catch(async e => { console.error(e); await closeDb(); process.exit(1); });

@@ -17,6 +17,7 @@ import { apiFetch } from "../api";
 import { downloadFile, saveFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, SectionLabel } from "./shared";
 import { errorMessage } from "../lib/domainError";
+import { anotherHere } from "../lib/tabSelf";   // FIX-288
 import { countLabel } from "../../../shared/countWords.js";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px", marginTop: 16 };
@@ -34,7 +35,7 @@ const ago = ts => {
   if (h < 24) return `active ${countLabel(h, "hour")} ago`;
   return "active " + new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 };
-const saveToken = t => { if (t) localStorage.setItem("npe_token", t); };
+const saveToken = t => { if (t && !anotherHere()) localStorage.setItem("npe_token", t); };
 
 export function RecoveryCodes({ codes, sentence }) {
   if (!codes || !codes.length) return null;

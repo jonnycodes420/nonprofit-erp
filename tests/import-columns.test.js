@@ -203,6 +203,15 @@ const uniq = () => Math.random().toString(36).slice(2, 8);
     ok("a promise has no mark, so its note keeps the words", pledge.pledges.length === 1 && /Is Anonymous\?: Yes/.test(pledge.pledges[0].note), pledge.pledges);
   }
 
+  // ── §9 FIX-292: a sheet of what people give each month never becomes gifts ──
+  console.log("\n§9 monthly givers");
+  await require("./lib/monthlyGiversChecks")({ ok, api, q, BASE, freshOrg: async () => {
+    const reg = await fetch(BASE + "/auth/register-org", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orgName: "Monthly Givers Org " + uniq(), userName: "Imp Admin", email: `f292-${uniq()}@test.local`, password: "loadtest1234" }) }).then(r => r.json());
+    await api("POST", "/onboarding/complete", reg.token, {});
+    return { tok: reg.token, orgId: reg.org.id };
+  } });
+
   await closeDb();
   summary();
 })().catch(e => { console.error(e); process.exit(1); });

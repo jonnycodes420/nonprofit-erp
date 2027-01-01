@@ -35,6 +35,7 @@ import { SheetKinds } from "./import/SheetKinds";   // IMPORT-11: what each shee
 import { RowChecksPreview, RowChecksCounted } from "./import/RowChecks";   // IMPORT-11: the cap, copies, far outside, future-dated
 import { EventSuggest, EventMatchQuestion, dayOf } from "./import/EventPick";   // IMPORT-10: the event you meant
 import { ImportedBefore } from "./import/ImportedBefore";   // IMPORT-10: the same file twice is asked
+import { monthlyLayer, monthlyWords, MonthlyReceipt } from "./import/MonthlyGivers";   // FIX-292
 import { FileChoices, UnreadMarks, DeathsHeld, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
 import { EmailGifts, EmailRows, LateDays, MovedDays } from "./import/EmailAndLate";   // FIX-212
 import { PeopleQuestions, MatchedList } from "./import/PeopleQuestions";   // IMPORT-14: who is already here, asked in groups
@@ -492,6 +493,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               <div style={h3}>What Steward understood</div>
               {u.knownShape && <div data-testid="sheet-known-shape" style={{ fontSize: 13.5, fontWeight: 700, color: T.greenText, marginBottom: 4 }}>{u.knownShape.sentence}</div>}
               <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.45 }}>{fileSentence(u, tablesRead, eventName)}</div>
+              {u.monthlyGivers && u.monthlyGivers.people > 0 && <div data-testid="sheet-understood-monthly" style={{ fontSize: 13.5, fontWeight: 700, marginTop: 4 }}>{monthlyWords(u.monthlyGivers)}.</div>}
               {u.checkLine && <div data-testid="sheet-check-line" style={{ fontSize: 13.5, fontWeight: 700, color: T.brassText, marginTop: 4 }}>{u.checkLine}.</div>}
               {u.totalsSentence && u.totalsSentence.length > 0 && <div data-testid="sheet-totals" style={{ fontSize: 13.5, marginTop: 6 }}>{u.totalsSentence.join(" ")}</div>}
               {u.totals.filter(t => !t.matches).map(t => (
@@ -783,9 +785,9 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                     <div>{q.text}</div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                       {(q.options || []).map(o => {
-                        const cur = q.kind === "row" ? (answers.rows || {})[q.key] : (answers.people || {})[q.key];
+                        const cur = q.kind === "sheetKind" ? (answers.sheetKinds || {})[q.key] : q.kind === "row" ? (answers.rows || {})[q.key] : (answers.people || {})[q.key];
                         return <button type="button" key={o.key} style={{ ...btn(cur === o.key), padding: "6px 10px", fontSize: 12 }}
-                          onClick={() => (q.kind === "row" ? setRow(q.key, o.key) : setPerson(q.key, o.key))}>{o.label}</button>;
+                          onClick={() => (q.kind === "sheetKind" ? setAnswers(a => ({ ...a, sheetKinds: { ...(a.sheetKinds || {}), [q.key]: o.key } })) : q.kind === "row" ? setRow(q.key, o.key) : setPerson(q.key, o.key))}>{o.label}</button>;
                       })}
                     </div>
                   </div>))}
@@ -850,7 +852,8 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               <Layer title="Roles" testId="layer-roles"
                 main={[c.donors && n(c.donors, "donor"), c.pledgers && n(c.pledgers, "pledger"), c.guests && n(c.guests, "event guest"), c.volunteers && n(c.volunteers, "volunteer"),
                        c.board && `${c.board} board`, c.staff && `${c.staff} staff`, c.prospects && n(c.prospects, "prospect"), c.contacts && n(c.contacts, "contact")].filter(Boolean).join(" · ") || "Contacts"}
-                sub="From the data: a donor gave, a pledger promised, a prospect was invited and never gave. Someone with no gift comes in as a contact, never a donor." />
+                sub={"From the data: a donor gave, a pledger promised, a prospect was invited and never gave. Someone with no gift comes in as a contact, never a donor." + (u.monthlyGivers ? " A monthly giver is a donor." : "")} />
+              {u.monthlyGivers && <Layer title="Monthly givers" testId="layer-monthly" {...monthlyLayer(u.monthlyGivers)} />}
               {u.fileKind !== "people" && (
                 <Layer title="Money" testId="layer-money"
                   main={`${n(c.gifts, "gift")} ${money(c.giftCents)}${c.undatedGifts ? ` (${c.undatedGifts.toLocaleString("en-US")} with no date)` : ""}${c.pledges ? ` · ${n(c.pledges, "pledge")}: ${pledgeMoneyWords({ dueThisYearCents: c.pledgeDueThisYearCents, openCents: c.pledgeOpenCents, years: c.pledgeYears, undatedCents: c.pledgeUndatedCents }, money)}` : ""}`}
@@ -962,6 +965,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                 {(result.sheetRows.mergedLines || []).map(x => <div key={x.by} data-testid="sheet-result-merged">{x.sentence}.</div>)}
               </div>
             )}
+            {!undone && <MonthlyReceipt m={result.monthly} />}
             {!undone && <MovedDays m={result.movedDays} />}
             {!undone && <EmailRows r={result.emailRows} bare />}
             {!undone && <RowChecksCounted rc={result.rowChecks} testid="sheet-result-row-checks" />}
@@ -1047,6 +1051,7 @@ function fileSentence(u, tablesRead, eventName) {
   if (u.fileKind === "gifts") return kinds.has("people") ? `A list of people and their gifts (${where}).` : `A gifts file: ${where}.`;
   // SAFE-3 item 2 (fleet: "a file missing its Amount column is silently reinterpreted as a people list"): say why
   // (u.noAmount, server/imports/lostLines.js).
+  if (u.monthlyGivers && tablesRead.every(t => t.monthly)) return `A list of what people give each month: ${where}.`;   // FIX-292
   return `${u.noAmount ? `${u.noAmount} ` : ""}A list of people with no gifts: ${tablesRead.map(t => `${t.sheet}, ${n(t.rows, "row")}`).join("; ")}.`;
 }
 

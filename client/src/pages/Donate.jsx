@@ -7,6 +7,7 @@ import { emailStepSentence, emailNeededSentence, firstFacts, noAnswerSentence, r
 import { useParams } from "react-router-dom";
 import { ownFormPicks } from "../lib/linkPicks";   // FIX-289
 import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
+import { usePayment } from "../lib/leaveForPayment";   // FIX-322
 import { useFault, useTabTitle, isEmail } from "../lib/formFault";   // FIX-298
 import { dropOneTap, keepOneTap, keptOneTap } from "../lib/oneTapKept";   // FIX-247
 import { API } from "../lib/apiBase";   // SPLIT-6
@@ -743,7 +744,7 @@ export default function Donate({ preview = null }) {
   // FIX-298: the browser tab says whose page it is. The editor's preview keeps the editor's own.
   const tabOrg = !preview && org ? th.displayName || org.name || "" : "";
   useTabTitle(tabOrg && (donated ? `Thank you · ${tabOrg}` : givingPage?.title ? `${givingPage.title} · ${tabOrg}` : membershipsMode || membershipLevelId ? `Membership · ${tabOrg}` : ticketEventId ? `Tickets · ${tabOrg}` : `Give to ${tabOrg}`));
-
+  const pay = usePayment(setSubmitting, chargedAmount, frequency, fundId, firstName, lastName, email, showNamePublicly, showNameToFundraiser);   // FIX-322: held in a frame, the button becomes a link
   const isRecurring = frequency !== "one-time";
   const perLabel = frequency === "monthly" ? "every month" : "every year";
   const annualTotal = frequency === "monthly" ? chargedAmount * 12 : chargedAmount;
@@ -758,25 +759,27 @@ export default function Donate({ preview = null }) {
     try { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, x => x.toString(16).padStart(2, "0")).join(""); }
     catch { return String(Date.now()) + String(Math.random()).slice(2, 10); }
   }, []);
+  // FIX-322: both forms ask for the checkout here. What the page knows goes with the order, and the answer is the way out.
+  const checkout = async order => {
+    pay.start();
+    const r = await fetch(`${API}/donate/${orgSlug}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...order, startToken,
+        reconnectToken: reconnectToken || undefined,
+        givingPageId: givingPage?.id, peerFundraiserId: peerFundraiser?.id,
+        showNameToFundraiser: !!(peerFundraiser && showNameToFundraiser),
+      }),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || "Something went wrong.");
+    await pay.leave(data.url);
+  };
   const postDonation = async (payload) => {
     if (preview || org?.example) return org?.example ? setSubmitErr(org.example) : undefined;   // the editor's preview takes no gift; HONEST-3: nor the demo's example
-    setSubmitting(true); setSubmitErr("");
-    try {
-      const r = await fetch(`${API}/donate/${orgSlug}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...payload,
-          startToken,
-          reconnectToken: reconnectToken || undefined,
-          givingPageId: givingPage?.id, peerFundraiserId: peerFundraiser?.id,
-          showNameToFundraiser: !!(peerFundraiser && showNameToFundraiser),
-        }),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || "Something went wrong.");
-      window.location.href = data.url;
-    } catch (err) {
+    setSubmitErr("");
+    try { await checkout(payload); } catch (err) {
       setSubmitErr(errorMessage(err, "That did not go through. Please try again."));
       setSubmitting(false);
     }
@@ -791,23 +794,12 @@ export default function Donate({ preview = null }) {
     if (!isEmail(email)) { fault.say(emailNeededSentence({ receipts: receiptComing }), "email"); return; }
     if (isCustom && !amountsOk(customAmt)) return;
     if (effectiveAmount < 1) { fault.say("Please enter a valid amount.", "amount"); return; }
-    setSubmitting(true);
     try {
-      const r = await fetch(`${API}/donate/${orgSlug}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          amount: effectiveAmount, fundId, frequency, firstName, lastName, email, startToken,
-          reconnectToken: reconnectToken || undefined,
-          givingPageId: givingPage?.id, peerFundraiserId: peerFundraiser?.id,
-          showNameToFundraiser: !!(peerFundraiser && showNameToFundraiser),
-          showNamePublicly: !!(peerFundraiser && showNamePublicly),
-          coverFees: showCoverFees && coverFees,
-        }),
+      await checkout({
+        amount: effectiveAmount, fundId, frequency, firstName, lastName, email,
+        showNamePublicly: !!(peerFundraiser && showNamePublicly),
+        coverFees: showCoverFees && coverFees,
       });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error || "Something went wrong.");
-      window.location.href = data.url;
     } catch (e) {
       fault.say(e.message);
       setSubmitting(false);
@@ -1128,7 +1120,7 @@ export default function Donate({ preview = null }) {
             showsRecentGifts={!!peerFundraiser || (Array.isArray(givingPage?.page) && givingPage.page.some(w => w && w.type === "recentgifts"))}
             grossUpCents={grossUpCents}
             submitting={submitting}
-            submitErr={submitErr}
+            submitErr={submitErr} payHref={pay.link}
             onSubmit={postDonation}
             apiBase={preview ? null : API}   // FLOWS-9: the editor's preview counts no view and records no gift start (a typed email stayed as an abandoned start)
             orgSlug={orgSlug}
@@ -1280,7 +1272,7 @@ export default function Donate({ preview = null }) {
         )}
 
         {/* Submit — the button STATES the commitment in full. */}
-        <button type="submit" disabled={submitting}
+        {pay.link ? <a data-testid="pay-continue" href={pay.link} target="_top" rel="noopener" style={{ background: th.button, color: th.buttonFg, borderRadius: 14, padding: "16px", fontSize: 16, fontWeight: 800, textAlign: "center", textDecoration: "none" }}>Continue to payment</a> : <button type="submit" disabled={submitting}
           style={{
             background: submitting ? T.bg3 : th.button,
             border: "none", borderRadius: 14, padding: "16px",
@@ -1293,7 +1285,7 @@ export default function Donate({ preview = null }) {
             : effectiveAmount > 0
               ? (isRecurring ? `Give ${fmtAmt(chargedAmount)} ${perLabel}` : `Give ${fmtAmt(chargedAmount)}`)
               : "Enter an amount"}
-        </button>
+        </button>}
 
         {/* The recurring disclosure — immediately adjacent to the button, in
             body text a donor actually reads. Nothing about the recurring

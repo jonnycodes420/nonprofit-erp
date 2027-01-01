@@ -483,8 +483,8 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     const pledgeOf = async id => (await q("SELECT to_jsonb(p) AS j FROM pledges p WHERE id=$1", [id]))[0].j;
     const mkPledge = async (donorId) => {
       const id = "pl_f48_" + uniq();
-      await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at)
-               VALUES ($1,$2,$3,250,'2026-01-15','open',NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 minute')`, [id, m1Org, donorId]);
+      await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at,created_at)
+               VALUES ($1,$2,$3,250,'2026-01-15','open',NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 minute',NOW() - INTERVAL '40 days')`, [id, m1Org, donorId]);
       return id;
     };
     const sweep = () => api("POST", "/pledges/process-reminders", m1Tok, {});

@@ -244,7 +244,10 @@ the morning email unless the person turned on its own reminder, so no step goes 
   "Dear ,", "Hi," alone on its line, never "Hello, Gus.", FIX-217), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
   address out rather than print "[org address]", and reports it missing.
 - **What counts as an unfilled field is decided in `shared/numbers/unfilled.js` and nowhere else (FIX-277).** A campaign with
-  one can't be sent, scheduled or approved, and a sequence with one can't be saved or turned on; nobody is mailed first.
+  one can't be sent, scheduled or approved, and a sequence with one can't be saved or turned on; nobody is mailed first. Every
+  email somebody here typed passes `server/shared/emailLeft.js` at the send gate, which holds it and says which words. Names on file
+  (`server/core/namesOnFile.js`) don't count, and a receipt or notice in Steward's own words keeps only the older check, so it goes; a journey email
+  with one goes back to drafts, with one task for an admin.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
 - **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
@@ -454,6 +457,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
   the number of tries) it read, then asks the mail service. Never compare a time read into JavaScript: microseconds are lost. A
   clear no puts the place back. So a save that fails, a stop, or a second worker never sends it twice. The write also refuses an
   archived organization and a pledge or card no longer waiting. A line on the timeline comes after the place, and may fail alone.
+- **No automatic pledge reminder in the first 14 days after a pledge is recorded (FIX-246, `server/core/firstReminder.js`).** Neither the donor's email, nor the staff task, nor a journey on "A pledge installment is 14 days late". A person can still press Send reminder.
 - **Unsure is never "sent", and never sent again by itself (FIX-190).** No answer, or a yes with no message number, may have gone.
   One rule says so, `mayHaveGone` in `server/core/whyNotSent.js`; a 500 is an answer, so it is a no. (Campaigns and the builder's
   sequences also count a 500 as unsure: `noAnswer`.) The saved reason starts `unsure:`, the failed-card log says `dunning_unsure`,

@@ -107,7 +107,7 @@ async function snapshot(org, tables) {
            VALUES ('d_t1_b','${B}','Bea Bravo','bea@trust1.example','steward','["donor"]'::jsonb,${sys})`);
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_t1_b1','${B}','d_t1_b',500,$1,'cash',${sys}),
            ('g_t1_b2','${B}','d_t1_b',500,$2,'cash',${sys})`, [addDays(today, -700), addDays(today, -300)]);
-  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_by,created_by_name) VALUES ('pl_t1_b','${B}','d_t1_b',300,$1,'open',${sys})`, [addDays(today, -10)]);
+  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_at,created_by,created_by_name) VALUES ('pl_t1_b','${B}','d_t1_b',300,$1,'open',NOW() - INTERVAL '40 days',${sys})`, [addDays(today, -10)]);
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status,dunning_step,next_dunning_at)
            VALUES ('rs_t1_b','${B}','d_t1_b','sub_t1_b',25,'month','past_due',0,NOW() - INTERVAL '1 hour')`);
   const before = await snapshot(B, tables);
@@ -184,8 +184,8 @@ async function snapshot(org, tables) {
   ok("§3 the send for a person with a gift says the amount", !!fran && /gift of \$75 to Trust One Riders/.test(fran.html), fran && (fran.html.match(/<p>[^<]*gift[^<]*<\/p>/gi) || []));
 
   // Automatic kinds still leave them out: a pledge reminder for Fran.
-  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_by,created_by_name)
-           VALUES ('pl_t1_c','${C}','d_t1_f1',200,$1,'open',NOW() - INTERVAL '1 hour',${sys})`, [addDays(today, -10)]);
+  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_at,created_by,created_by_name)
+           VALUES ('pl_t1_c','${C}','d_t1_f1',200,$1,'open',NOW() - INTERVAL '1 hour',NOW() - INTERVAL '40 days',${sys})`, [addDays(today, -10)]);
   captured.length = 0;
   await api("POST", "/pledges/process-reminders", tokC, {});
   await settle();

@@ -157,5 +157,6 @@ run(async () => {
     await q(`UPDATE gifts SET event_id=$1 WHERE org_id=$2 AND donor_id=$3`, [EV, ORG, b]);
     await require("../lib/fix238Checks").letterBox({ page, APP, tok, EV });
     await require("../lib/fix236Names").unprintedUnticked({ page, APP, tok, ORG });   // FIX-236
+    await require("../lib/fix277Letters").uploadPage({ page, APP, tok, ORG });   // FIX-277
   } finally { await browser.close(); }
 });

@@ -207,3 +207,4 @@ Read this when you touch memberships, levels, renewals or member benefits.
   the day from `server/memberships/canceledOn.js`; none prints `expires_on` for a canceled row.
 - **No renewal reminder outlives a cancel.** `server/memberships/stopReminders.js` closes the open renewal step, voids its task and stops the
   "Membership ending soon" journey; the cancel's Undo puts each back. Canceling at term end does the same.
+- **Undoing the import a renewal's payment came in gives the old term back (FIX-270).** `server/memberships/renewalBack.js`; a term changed since stays, and Undo names whose.

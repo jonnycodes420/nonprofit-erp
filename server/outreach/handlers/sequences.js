@@ -20,10 +20,10 @@ OUTBOX.on("gift.recorded", "sequences", async (raw, deps) => {
     if (r && r.errors && r.errors.length) errors.push(...r.errors);
   };
   if (p.giftCount === 1 && !p.planPutBack && armed("first_gift")) {
-    await enroll("first_gift", { amount: p.amount, recurring: p.recurring || !!p.subscriptionStatus, fund: p.fundName, source: p.source });
+    await enroll("first_gift", { giftId: p.giftId, amount: p.amount, recurring: p.recurring || !!p.subscriptionStatus, fund: p.fundName, source: p.source });
   }
   if (p.recurring === true && !p.priorRecurringNoted && !p.planPutBack && armed("first_recurring")) {
-    await enroll("first_recurring", { amount: p.amount, recurring: true, fund: p.fundName, source: p.source });
+    await enroll("first_recurring", { giftId: p.giftId, amount: p.amount, recurring: true, fund: p.fundName, source: p.source });
   }
   if (errors.length) throw new Error(`sequences: ${errors.join("; ")}`.slice(0, 480));
 }, { applies: fires });

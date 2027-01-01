@@ -348,47 +348,6 @@ export function extractWorkbookPledges(sheet, opts = {}) {
   return { pledges, refusals, totalPledged, undated, dateLine: promised ? pledgedOnLine(dateCol, dueCol) : null };
 }
 
-// ── Part 5 — RECURRING → THE BUILD-77 SUSTAINER STATES ─────────────────────
-// Failed + a last charge 3–6 months back = the RECOVERY list (they didn't
-// leave; their card did). Active + a stale last charge = a claim the gift
-// PATTERN gets to overrule (the stale flag is shown either way).
-export function extractWorkbookRecurring(sheet, opts = {}) {
-  const { headers = [], rows = [], typedRows = [], rowLines = [] } = sheet;
-  const anchor = opts.anchorDate ? new Date(opts.anchorDate + "T12:00:00Z") : new Date();
-  const find = re => headers.find(h => re.test(String(h))) || "";
-  const idCol = find(/constituent|donor|account|^id$/i);
-  const freqCol = find(/frequency|freq/i);
-  const amtCol = find(/amount/i);
-  const lastCol = find(/last\s*charge|last\s*payment/i);
-  const statusCol = find(/status/i);
-  const cardCol = find(/card/i);
-  const claims = [];
-  rows.forEach((row, i) => {
-    const typed = typedRows[i] || {};
-    const cellOf = h => (typed[h] !== undefined ? typed[h] : row[h]);
-    const id = normalizeIdCell(cellOf(idCol)).value;
-    if (!id) return;
-    const amt = normalizeMoneyCell(cellOf(amtCol), opts);
-    const last = normalizeDateCell(cellOf(lastCol), opts);
-    const status = String(row[statusCol] || "").trim().toLowerCase();
-    const daysSince = last.value ? Math.round((anchor - new Date(last.value + "T12:00:00Z")) / 86400000) : null;
-    const freqRaw = String(row[freqCol] || "").trim();
-    const monthly = /^m(onthly)?$|every\s*month|^12\s*\/\s*yr/i.test(freqRaw);
-    const c = { donorExternalId: id, line: rowLines[i] || i + 2,
-      frequency: freqRaw, monthly, amount: amt.value, lastCharge: last.value || null,
-      status, cardOnFile: cardCol ? String(row[cardCol] || "") : "", daysSince };
-    if (/failed|declined|past.?due/.test(status) && daysSince != null && daysSince >= 60 && daysSince <= 200) {
-      c.recovery = true;   // failed 3–6 months back: recoverable — the reconnect surface
-    } else if (/active|current|ok/.test(status) && daysSince != null && daysSince >= 100) {
-      c.staleClaim = true; // "Active" with no charge for 3.5+ months — the pattern wins
-    }
-    claims.push(c);
-  });
-  return { claims,
-           recovery: claims.filter(c => c.recovery),
-           stale: claims.filter(c => c.staleClaim) };
-}
-
 // ── Part 6 — the workbook reconciliation: per sheet and once for the whole
 // workbook. "In your file" is the sum of gift rows across the gift sheets
 // AFTER Part 1.3 (subtotal/note rows are never counted), and every row is

@@ -514,6 +514,8 @@ const PROD_READONLY = [
   "fix180-count-readonly",
   // FIX-255: lists, by org, bank deposits half saved or recorded twice; ids, dates and counts, READ ONLY, no --apply.
   "fix255-half-deposits-readonly",
+  // FIX-270: counts, by org, journeys, sequences, installments, pledges and memberships a gift that is gone left behind; ids and counts, READ ONLY, no --apply.
+  "fix270-gone-gifts-readonly",
   // FIX-282: lists, by org, gifts that waited and never got a thank-you draft; ids and dates, one READ ONLY transaction, no --apply.
   "fix282-missed-thanks-readonly",
   // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
@@ -581,6 +583,8 @@ const PROD_READONLY = [
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
   "fix243-old-years-readonly",
+  // FIX-246: lists, by org, open pledges due on the day of the meeting they were written up after; ids and dates, one READ ONLY transaction, no --apply.
+  "fix246-meeting-due-readonly",
   // FIX-285: counts, by org, people whose thank-you step a meeting or an email marked done while their gift still waits; counts only, one READ ONLY transaction, no --apply.
   "fix285-thanks-readonly",
   // FIX-271: counts, by org, ZIPs that are the person's own box or unit number and names like "J.r. Smith"; READ ONLY transaction, no --apply.

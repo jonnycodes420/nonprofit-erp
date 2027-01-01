@@ -54,7 +54,7 @@ const ALLOWED = {
 // FIX-286: file -> why it reads or writes the browser's shared copy itself.
 const SHARED_COPY = {
   "lib/tabSelf.js": "the one answer: starts from the shared copy, and writes to it only for the same person and organization",
-  "main.jsx": "opening the app and signing in: where a tab learns who it is for; and signing out",
+  "main.jsx": "opening the app: where a tab learns who it is for; and signing out",
   "lib/orgBinding.js": "hears another tab sign in or switch: the shared copy is the news",
   "lib/supportSession.js": "a Steward support sign-in put on and taken off, for the whole browser",
   "lib/signOutClear.js": "signing out clears it",
@@ -62,10 +62,8 @@ const SHARED_COPY = {
   "components/OrgSwitcher.jsx": "switching organization: what the switch answered, then a reload",
   "components/SupportBanner.jsx": "ending a support sign-in clears it",
   "pages/AdminDashboard.jsx": "signing out of Steward's own console clears it",
-  "pages/LoginPage.jsx": "signing in, then a reload",
-  "pages/InvitePage.jsx": "accepting an invitation: which person this browser is signed in as, and the new sign-in",
-  "pages/SignedUpPage.jsx": "the first sign-in after checkout, then a reload",
-  "pages/JoinNetwork.jsx": "the donor network's sign-up: the first sign-in",
+  "lib/signInHere.js": "signing in, by any page: who was here before, and the new sign-in",
+  "pages/InvitePage.jsx": "accepting an invitation: which person this browser is signed in as",
 };
 const SHARED_KEY = /["'`]npe_(?:user|org)["'`]/;
 

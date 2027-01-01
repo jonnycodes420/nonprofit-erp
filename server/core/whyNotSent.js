@@ -79,7 +79,8 @@ function reasonOf(error) {
 // { reason, why, off, again }: the word, its sentence, whether it is email being off, and whether trying again can help.
 function whyNotSent({ reason = null, error = null } = {}) {
   const r = reason || reasonOf(error) || "provider";
-  const why = r === "unsure" ? "The email service didn't confirm it." : r === "provider" ? PROVIDER : r === "provider_refused" ? REFUSED : r === "no_provider" ? NO_SERVICE
+  // FIX-277: the send gate held it for words nobody filled, which has nothing to do with the switch.
+  const why = error && error.left ? `It still has ${require("../../shared/numbers/unfilled").andList(error.left.map(l => (/,$/.test(l) ? `“${l}”, with no name,` : l)))} in it.` : r === "unsure" ? "The email service didn't confirm it." : r === "provider" ? PROVIDER : r === "provider_refused" ? REFUSED : r === "no_provider" ? NO_SERVICE
     : REASON_SENTENCE[r] || PERSON[r] || "Automatic email to them is off.";
   return { reason: r, why, off: OFF.has(r), again: r === "provider" };
 }

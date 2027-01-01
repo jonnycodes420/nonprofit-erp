@@ -17,7 +17,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { apiFetch, API, handleAuthFailure, forgetReads, headStart } from "./api";
 import { installSignedOutTab } from "./lib/signedOutTab";   // SAFE-3 item 4
-import { clearSignedIn, markSignedIn, installBackAfterSignOut } from "./lib/signOutClear";   // SAFE-8 item 5
+import { clearSignedIn, installBackAfterSignOut } from "./lib/signOutClear";   // SAFE-8 item 5
 import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere, pageOrgId, reportOrgChanged } from "./lib/orgBinding";
 import { learnOrg, tabUser } from "./lib/tabSelf";   // FIX-286
 import { installCommitGuard } from "./lib/commitGuard";
@@ -165,15 +165,7 @@ function AuthProvider({ children }) {
     try { const a = { token, user: JSON.parse(raw), org: JSON.parse(org) }; setPageOrg(a.org, { user: a.user }); identifyFrom(a.user, a.org); return a; }
     catch { return null; }
   });
-  const login = (data) => {
-    markSignedIn();   // SAFE-8
-    localStorage.setItem("npe_token", data.token);
-    localStorage.setItem("npe_user", JSON.stringify(data.user));
-    localStorage.setItem("npe_org",  JSON.stringify(data.org));
-    setPageOrg(data.org, { announce: true, user: data.user });
-    identifyFrom(data.user, data.org);
-    setAuth(data);
-  };
+  // Signing in is the pages' (lib/signInHere.js, FIX-288): each ends on a fresh load, and starts here.
   const logout = () => {
     // FIX-57: signing out of a support session ends it and goes back to the
     // super-admin's own console.
@@ -208,7 +200,7 @@ function AuthProvider({ children }) {
       return org;
     } catch { return null; }
   };
-  return <AuthCtx.Provider value={{ auth, login, logout, refreshOrg }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ auth, logout, refreshOrg }}>{children}</AuthCtx.Provider>;
 }
 
 // FIX-13 Part 6 — a signed-out visit to a deep link goes to sign-in and

@@ -5,6 +5,7 @@
 // sheets, and one line for each count on a preview that differs from another.
 // Moved out of shared/sheetRead.js (the 1,500-line ratchet); sheetRead calls
 // these and re-exports countLines.
+import { monthlyWords } from "./monthlyGivers.js";
 import { countLabel as plural } from "./countWords.js";
 import { pledgeMoneyWords } from "./pledgeWords.js";
 import { pledgedOnLine } from "./pledgeDates.js";
@@ -257,6 +258,7 @@ export function importButtonSentence(u, extra = {}) {
     const rows = c.attendedRecords ?? c.attended;
     parts.push(`${u.event.name}: ${rows.toLocaleString("en-US")} attended${rows !== c.attended ? ` (${c.attended.toLocaleString("en-US")} people)` : ""}`);
   }
+  if (u.monthlyGivers && u.monthlyGivers.people) parts.push(monthlyWords(u.monthlyGivers));   // FIX-292
   if (c.optOuts) parts.push(plural(c.optOuts, "opt-out"));
   if (c.doNotEmail) parts.push(`${c.doNotEmail.toLocaleString("en-US")} do not email`);
   if (c.doNotContact) parts.push(`${c.doNotContact.toLocaleString("en-US")} do not contact`);
