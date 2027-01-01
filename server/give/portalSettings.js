@@ -7,6 +7,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the modules
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
+const KEPT = require("../core/keptFund");   // FIX-170
 const express = require("express");
 const { requireAuth404 } = require("../auth/auth");      // FIX-20 Part 0: the file doors
 const { getAssetMeta, ASSET_CSP } = require("../shared/assetStore");
@@ -176,7 +177,7 @@ async function pruneImpactAssets(orgId) {
 // org id comes from req.user only; no cross-org id exists in this API), and
 // they carry ZERO donor data: edit mode renders SAMPLE donor data client-side.
 app.get("/portal-page", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const [row] = await query(`SELECT * FROM portal_pages WHERE org_id = ?`, [req.user.orgId]);
+  const row = await KEPT.rowOnKept(query, req.user.orgId, (await query(`SELECT * FROM portal_pages WHERE org_id = ?`, [req.user.orgId]))[0]);
   res.json({
     draft: row?.draft || null, published: row?.published || null,
     draftUpdatedAt: row?.draft_updated_at || null, publishedAt: row?.published_at || null,
@@ -202,7 +203,11 @@ app.put("/portal-page/draft", requireAuth, requireAdmin, checkWriteAccess, wrap(
 app.post("/portal-page/publish", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const [row] = await query(`SELECT draft, published FROM portal_pages WHERE org_id = ?`, [req.user.orgId]);
   if (!row || !Array.isArray(row.draft)) return res.status(400).json({ error: "nothing_to_publish", sentence: await require("./nothingToPublish").nothingToPublish(query, req.user.orgId, null) });   // FLOWS-16 item 6
-  await run(`UPDATE portal_pages SET published = draft, published_at = NOW() WHERE org_id = ?`, [req.user.orgId]);
+  await require("../db/query").withAmbientTransaction(async () => {   // FIX-170: a card a merge changed in the draft is found live by its Undo
+    const PLACES = require("../core/fundPlaces"), merged = await PLACES.draftsOf(query, req.user.orgId, "portal_pages", req.user.orgId);
+    await run(`UPDATE portal_pages SET published = draft, published_at = NOW() WHERE org_id = ?`, [req.user.orgId]);
+    await PLACES.wentLive(run, merged, { blocks: row.draft });
+  });
   await recordAssetPointerHistory(req.user.orgId, "portal_page.published", req.user.orgId,
     widgetPathsOrNull(row.published), widgetPathsOrNull(row.draft), req.user);
   res.json({ published: row.draft, publishedAt: new Date().toISOString() });
@@ -402,9 +407,10 @@ app.get("/impact-updates", requireAuth, wrap(async (req, res) => {
   res.json(await query(`SELECT * FROM impact_updates WHERE org_id = ? ORDER BY created_at DESC`, [req.user.orgId]));
 }));
 
-async function validImpactTargets(targets, orgId) {
-  if (targets === undefined) return [];
-  if (!Array.isArray(targets) || targets.length > 20) return null;
+async function validImpactTargets(sent, orgId) {
+  if (sent === undefined) return [];
+  if (!Array.isArray(sent) || sent.length > 20) return null;
+  const targets = KEPT.remap(await KEPT.awayMap(query, orgId), sent).doc;   // FIX-170
   const out = [];
   for (const t of targets) {
     if (!t || typeof t !== "object") return null;

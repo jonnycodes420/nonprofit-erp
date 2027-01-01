@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { createPortal } from "react-dom";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import { currentRole } from "../lib/viewOnly";
@@ -370,7 +371,7 @@ function ProposeModal({ sub, funds, presetKind, onClose, onDone }) {
           <label style={labelStyle}>Fund designation (optional)</label>
           <select style={inputStyle} value={fundId} onChange={e => setFundId(e.target.value)}>
             <option value="">General, no designation</option>
-            {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {fundsToOffer(funds, fundId).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </>
       )}
@@ -428,7 +429,7 @@ function FundModal({ sub, funds, onClose, onConfirm }) {
       <label style={labelStyle}>Fund</label>
       <select style={inputStyle} value={fundId} onChange={e => setFundId(e.target.value)}>
         <option value="">General, no designation</option>
-        {funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+        {fundsToOffer(funds, fundId).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
       </select>
       {err && <p style={{ margin: "12px 0 0", fontSize: 12.5, color: T.terraText }}>{err}</p>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>

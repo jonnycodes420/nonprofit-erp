@@ -1031,6 +1031,7 @@ async function dynamicJoins(orgId, { today = "", fire } = {}) {
     if (fresh.length) {
       await new Promise(r => setTimeout(r, require("../effects/afterChange").COALESCE_MS + 200));
       const w = await waiting();
+      if (!(await hasBaseline(g))) { await baselineGroup(orgId, g, today); continue; }   // FIX-170: a fund merge took the line away while this looked
       fresh = fresh.filter(id => !w.waiting.has(id));
       for (const id of fresh) {
         // One person's trouble never keeps the rest from starting; they are not marked, so the next look tries again.

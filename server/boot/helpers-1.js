@@ -11,6 +11,7 @@ var __dirname = require("path").join(__dirname, "..", "..");   // server.js's fo
 require("../shared/stagingEnv").install();
 const __boot = require("./share");
 const __share = __boot.share;
+const KEPT = require("../core/keptFund");   // FIX-170
 let DB_READY, DONOR_SUMMARY_UPDATE, GC, GC_READY, GIFT_METHOD_UNKNOWN, GREET, GREET_READY, HISTORY, ItemRefs, OUTBOX, PW, SYS_AUTO, SYS_SOURCE, Sentry, TZ_CACHE_MS, _journeyEngine, _journeyNudge, _scoreRuns, _tzCache, _volunteerReminders, applyGiftAsMembershipRenewal, assetHealth, computeDriftForDonors, computeGuardsOk, dbReady, donorFacingOrgName, engagementMod, google, guardBootAt, ledgerChartSelfHeals, newId, notifyFailedPending, notifyUserOnce, onPledgeSettled, openAdminTask, openThreadTx, orgTime, orgToday, publicAppUrl, query, recalcPledgePayment, reconcileAccountsWithStripe, reconciliation, round2, run, scheduleScores, seedOrgData, testMode, threadShapeMod, webhookSubStatus, withAdvisoryLock, withTransaction, withTryAdvisoryLock;
 __boot.register(c => {
   if ("DB_READY" in c) DB_READY = c.DB_READY;
@@ -421,9 +422,10 @@ async function recordGift(o) {
   // And a fund id that was REFUSED never silently becomes a different fund:
   // that would turn a rejected (possibly cross-org) designation into one that
   // LOOKS deliberate, which is worse than none at all.
+  o = await KEPT.giftOnKept(query, o);   // FIX-170: a fund that was merged away is the one it was merged into
   let fundId = o.fundId || null;
   let fundRefused = false;
-  if (fundId && !(slip && slip.funds.has(fundId))) {
+  if (fundId && !o.fundOwned && !(slip && slip.funds.has(fundId))) {
     const okFund = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
     if (!okFund.length) { fundId = null; fundRefused = true; console.error(`[gift] refused a fund id that is not this org's: ${o.fundId}`); }
   }
@@ -585,7 +587,7 @@ async function recordGift(o) {
   // mid/major promotion that used to run here was a second rule.
 
   // Rule 3 — the ledger.
-  let posted = false;
+  let posted = false, bookFund = null;
   if (o.post !== false && !undated) {
     try {
       const [orgRow] = slip ? [{ ledger_posting_enabled: slip.posts }] : await query("SELECT ledger_posting_enabled FROM orgs WHERE id=?", [orgId]);
@@ -594,7 +596,7 @@ async function recordGift(o) {
         const [dn] = slip ? [{ name: slip.names.get(o.donorId) }] : await query("SELECT name FROM donors WHERE id=?", [o.donorId]);
         // LEDGER-3: the one ledger write, shared with Finance's Post to the books.
         await require("../finance/ledgerPost").postGiftRow(query, {
-          orgId, giftId, date, amount, fundId: fundId || ledgerIds.genFundId, donorId: o.donorId, donorName: dn?.name || "",
+          orgId, giftId, date, amount, fundId: bookFund = fundId || ledgerIds.genFundId, donorId: o.donorId, donorName: dn?.name || "",
           accountId: ledgerIds.contribAcctId, description: o.ledgerDescription || `Gift from ${dn?.name || "Donor"}`,
           source: o.ledgerSource || "gift", actorId, actorName });
         posted = true;
@@ -611,7 +613,9 @@ async function recordGift(o) {
     interactionId = await STEPS.toldOnce(run, { orgId, giftId, donorId: o.donorId, note: o.timelineNote || o.notes, date, actorId, actorName, source: o.source });
   }
 
-  const [gift] = slip ? [{ id: giftId }] : await query("SELECT * FROM gifts WHERE id=?", [giftId]);
+  // FIX-170: was its fund merged at that same moment? Asked with the gift, and before the event, or the thank-you names a fund put away.
+  let { gift, followed } = slip ? { gift: { id: giftId }, followed: null } : await KEPT.savedGift(query, orgId, giftId, [fundId, bookFund]);
+  if (followed) fundId = followed.fund_id;
 
   // ── BUILD-88b B.2 — A PAYMENT THAT MATCHES AN INSTALMENT APPLIES ──────────
   // Automatically, from EVERY door, because this is the one place every gift
@@ -713,8 +717,12 @@ async function recordGift(o) {
   }
   // FIX-45/57: a caller a person is waiting on (To confirm) passes
   // `deferTriggers`, and the relay waits for its start(), after the answer.
+  if (o.fundLines) {   // FIX-170: its parts were saved just now, so their funds are asked about just now too
+    const parts = await KEPT.settle(orgId, giftId, [fundId, ...o.fundLines.map(l => l.fundId)]);
+    if (parts) { followed = parts; gift.fund_id = fundId = parts.fund_id; }
+  }
   await OUTBOX.markReady(ev.id, {
-    ...(await giftFactsNow(orgId, giftId, o.donorId)),
+    ...(await giftFactsNow(orgId, giftId, o.donorId)), ...(followed ? { fundId } : {}),
     appliedInstallment: !!appliedInstallment, appliedMembership: !!appliedMembership,
   });
   let later = null, start = null;

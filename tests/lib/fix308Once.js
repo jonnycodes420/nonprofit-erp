@@ -90,7 +90,8 @@ module.exports = async function once({ ok, api, q, tok, tokB, ORG, RUN, state, t
     },
   };
   // What the second press may be told besides "being sent right now": the doors that answer before a yes is asked for.
-  const OTHER = [JUST, ALREADY, "This gift already has an active receipt.", "Already sent by Odile Marchbank.", "A note about this form already went to this person."];
+  const OTHER = [JUST, ALREADY, "This gift already has an active receipt.", "Already sent by Odile Marchbank.", "A note about this form already went to this person.",
+    "A note about this form already went to this person. Steward sends one at most."];   // the press that comes a moment after the first has claimed the note
   const inList = r => r.status === 200 && r.body.sent === 0 && (r.body.failed || []).length === 0 && r.body.skipped.length === 1
     && new RegExp(`^0 emails sent\\. 1 skipped: ${r.body.skipped[0].name}: (this is being sent right now|this just went|this already went)\\.$`).test(r.body.message);
   const run = async ([what, make]) => {

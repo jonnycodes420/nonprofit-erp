@@ -1,5 +1,6 @@
 import { T, SectionLabel, activeMark, Modal } from "../shared";
 import { useState, useEffect } from "react";
+import { fundsToOffer } from "../../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { offerUndo } from "../EditHistory";
@@ -19,6 +20,11 @@ import { goalChanged, onlyChanged } from "../../lib/onlyChanged";   // FIX-165
 // non-Settings pages, e.g. the public peer-fundraiser manage page, can
 // reuse them without importing this whole admin component tree).
 
+// The address as somebody types it: a hyphen at the end stays, since the next letter may be on its way. The server tidies
+// the ends on Save. (slugifyPreview here took "spring-" back to "spring", so "spring-gala" became "springgala".)
+export function slugAsTyped(s){
+  return (s||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-/,"").slice(0,60);
+}
 export function slugifyPreview(s){
   return (s||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,60);
 }
@@ -610,7 +616,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
             <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:14}}>
               <span style={{fontSize:12,color:T.ink3,whiteSpace:"nowrap"}}>/give/{orgSlug}/</span>
               <input value={form.slug}
-                onChange={e=>{setSlugTouched(true);setForm(f=>({...f,slug:slugifyPreview(e.target.value)}));}}
+                onChange={e=>{setSlugTouched(true);setForm(f=>({...f,slug:slugAsTyped(e.target.value)}));}}
                 placeholder="annual-gala-2026"
                 style={{...inp,marginBottom:0}}
               />
@@ -636,7 +642,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
             <div style={{fontSize:12,fontWeight:600,color:T.ink3,marginBottom:4}}>Designate to a fund (optional)</div>
             <select value={form.fundId} onChange={e=>setForm(f=>({...f,fundId:e.target.value}))} style={{...inp,cursor:"pointer"}}>
               <option value="">Where it's needed most</option>
-              {funds.map(f=><option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)/* FLOWS-15 item 4: the one name; the badge never rides in it */}
+              {fundsToOffer(funds,form.fundId).map(f=><option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)/* FLOWS-15 item 4: the one name; the badge never rides in it */}
             </select>
 
             <div style={{fontSize:12,fontWeight:600,color:T.ink3,marginBottom:4}}>Gifts through this page count toward (optional)</div>

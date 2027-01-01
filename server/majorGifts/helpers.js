@@ -14,8 +14,8 @@ const {
 } = ctx;
 
 async function orgFundNames(orgId) {
-  const rows = await require("../orgs/orgFacts").rows(orgId, ["fin_funds"], "SELECT id, name FROM fin_funds WHERE org_id=?", [orgId]);
-  return new Map(rows.map(r => [r.id, r.name]));
+  const rows = await require("../orgs/orgFacts").rows(orgId, ["fin_funds"], "SELECT id, name, retired_at FROM fin_funds WHERE org_id=?", [orgId]);
+  return Object.assign(new Map(rows.map(r => [r.id, r.name])), { putAway: new Map(rows.map(r => [r.id, r.retired_at])) });   // FIX-170: a picker leaves these out
 }
 
 // THE HOUSEHOLD HALF OF "ONE OPEN AT A TIME PER FUND". The per-person half is a

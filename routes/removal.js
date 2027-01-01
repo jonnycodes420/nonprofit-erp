@@ -427,7 +427,8 @@ function mount(ctx) {
               if (!K || K.table !== t.table_name) { const e = new Error("bad"); e.status = 400; throw e; }
               await mayMove(K.table, data);
               const tbl = sql.id(K.table, KIND_TABLES);   // REDTEAM-2: one of the kinds' tables, or it throws
-              await runTx(tx, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(data)}::jsonb)`);
+              const row = await require("../server/core/fundPlaces").rowBack((s, p) => queryTx(tx, s, p), orgId, K.table, data);   // FIX-170: its fund may have been merged since
+              await runTx(tx, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(row)}::jsonb)`);
               if (WITH[K.table]) await WITH[K.table].give(tx, ctx, data.__with, data, orgId);
               const said = await ownRules.ask(K.table, "back", runTx, tx, t.record_id, orgId);
               if (said) (late[K.table] = late[K.table] || []).push(said);

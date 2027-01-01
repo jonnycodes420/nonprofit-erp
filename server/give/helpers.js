@@ -170,7 +170,8 @@ async function validateWidget(raw, orgId) {
       }
       case "funds": {
         w.heading = wStr(raw.heading, 120);
-        const ids = Array.isArray(raw.fundIds) ? raw.fundIds.slice(0, 6) : [];
+        const KEPT = require("../core/keptFund");   // FIX-170
+        const ids = KEPT.keptIds(await KEPT.awayMap(query, orgId), Array.isArray(raw.fundIds) ? raw.fundIds : []).slice(0, 6);
         for (const id of ids) { if (!(await orgOwns("fin_funds", id, orgId))) return { error: "Each fund must be one of your organization's funds." }; }
         w.fundIds = ids;
         break;

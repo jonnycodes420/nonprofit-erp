@@ -326,7 +326,7 @@ app.post("/old-reports/:id/add-person/undo", requireAuth, checkWriteAccess, wrap
 app.post("/old-reports/fund-map", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const label = String((req.body || {}).label || "").trim().slice(0, 200);
-  const fundId = (req.body || {}).fundId ? String(req.body.fundId) : null;
+  const fundId = await require("../server/core/keptFund").keptFund(query, orgId, (req.body || {}).fundId ? String(req.body.fundId) : null);   // FIX-170
   const key = R.nameKey(label);
   if (!key) return res.status(400).json({ error: "no_label", sentence: "Say which fund on the report." });
   if (fundId) {

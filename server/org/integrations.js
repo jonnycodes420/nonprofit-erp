@@ -465,6 +465,8 @@ app.post("/api/v1/people", apiLimiter, requireApiKey, requireScope("write:people
   // is the first question anybody asks of a record they did not expect.
   const p = await API_IN.savePerson(orgId, sent, { id: `system:api/${req.apiKey.id}`, name: `API key: ${req.apiKey.name}` });
   if (p.busy) return res.status(503).json({ error: "busy", message: "Steward is still working on the same person sent many times. Nothing was saved. Send it again in a minute." });
+  // FIX-283: matched by their email, and erased before this was saved: nothing was, and it isn't called saved.
+  if (!p.created && await require("../erasure/erased").erasedAt(orgId, p.id)) return require("../erasure/refused").gone(req, res, orgId, p.id);
   if (p.created) await emitWebhook(orgId, "person.created", { personId: p.id }).catch(() => {});
   else if (p.changed) {
     if (req.audit) req.audit.action("updated");
@@ -492,7 +494,7 @@ app.post("/api/v1/gifts", apiLimiter, requireApiKey, requireScope("write:gifts")
   if (paymentId.length > 120 || idempotencyKey.length > 120) return no("A reference can be up to 120 characters.");
   const [person] = await query(`SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [personId, orgId]);
   if (!person) return res.status(404).json({ error: "not_found", message: "Steward has no such person for this organization." });
-  const fundId = API_IN.text(req.body?.fundId, 100) || null;
+  const fundId = await require("../core/keptFund").keptFund(query, orgId, API_IN.text(req.body?.fundId, 100) || null);   // FIX-170
   if (fundId && !(await orgOwns("fin_funds", fundId, orgId))) {
     // The names only for a key that may read them.
     const { stored } = req.apiKey, may = (await apiScopesMod()).allows(stored, "read:funds");

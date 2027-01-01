@@ -214,6 +214,17 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
     const lz = await live(z);
     ok("§20 an older Settings list that changes the title keeps the fund and goal published since", lz.shown === "FIX-165 a new title" && lz.fund === FUND && lz.goal === 8000, lz);
 
+    // An address typed a letter at a time keeps its hyphens, and a stray one at either end is gone once saved.
+    await st.getByRole("button", { name: "Save changes" }).waitFor({ state: "detached", timeout: 10000 });
+    await card(st, "FIX-165 a new title").getByRole("button", { name: "Edit", exact: true }).click();
+    const address = st.locator('input[placeholder="annual-gala-2026"]');
+    await address.fill("");
+    await address.pressSequentially("-Spring gala-165-");
+    const typed = await address.inputValue(), kept3 = saved(st, `/giving-pages/${z.id}`);
+    await st.getByRole("button", { name: "Save changes" }).click();
+    const at = (await (await kept3).json()).slug;
+    ok("§20 a page's address typed by hand keeps its hyphens", typed === "spring-gala-165-" && at === "spring-gala-165", { typed, at });
+
     // A form choice from an open panel keeps the one saved elsewhere since.
     await card(st, "FIX-165 a new title").getByRole("button", { name: /^Share/ }).click();
     const box = st.locator('[data-option="exitNudge"]');

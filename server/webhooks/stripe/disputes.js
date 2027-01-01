@@ -166,6 +166,9 @@ async function disputeEvents(event, res) {
                     [newId("ft"), orgId, snap.date, `Gift from ${dn?.name || "Donor"}`, dn?.name || "",
                      snap.amount, "income", ledgerG.contribAcctId, snap.fund_id || ledgerG.genFundId, snap.donor_id, "online", snap.id, SYS_STRIPE.id, SYS_STRIPE.name]);
                 } catch (e) { console.error("[stripe] reinstate ledger stamp failed:", e.message); }
+                // FIX-170: its fund may have been merged since. It joins that merge, and its Undo, as if it had never left.
+                await require("../../core/splitFunds").cameBack(orgId, snap.id)
+                  .catch(e => { console.error("[stripe] reinstated gift's fund:", e.message); return require("../../core/keptFund").settle(orgId, snap.id, [snap.fund_id]); });
                 // Un-void + re-link the receipt that was voided on the loss.
                 if (rev.receipt_id) await run("UPDATE receipts SET voided_at=NULL, void_reason=NULL, gift_id=$1 WHERE id=$2 AND org_id=$3", [snap.id, rev.receipt_id, orgId]).catch(() => {});
                 // Reopen the pledge link if this gift fulfilled one.

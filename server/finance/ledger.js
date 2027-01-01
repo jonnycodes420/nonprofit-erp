@@ -317,7 +317,8 @@ app.get("/finance/transactions", requireAuth, wrap(async (req, res) => {
 }));
 
 app.post("/finance/transactions", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { date, description, vendorDonor, amount, type, accountId, fundId, notes, donorId } = req.body;
+  const { date, description, vendorDonor, amount, type, accountId, notes, donorId } = req.body;
+  const fundId = await require("../core/keptFund").keptFund(query, req.user.orgId, req.body.fundId);   // FIX-170
   if (!date || !description || !amount || !type) {
     return res.status(400).json({ error: "date, description, amount, and type required" });
   }
@@ -483,7 +484,7 @@ app.post("/finance/budgets", requireAuth, requireAdmin, checkWriteAccess, wrap(a
   // account code/name into this org's audit log).
   if (!(await orgOwns("accounts", accountId, req.user.orgId))) return res.status(404).json({ error: "Account not found" });
   // BUILD-88a A.3 — AND A FUND. Same tenant guard, same reason.
-  const fundId = req.body.fundId || null;
+  const fundId = await require("../core/keptFund").keptFund(query, req.user.orgId, req.body.fundId || null);   // FIX-170
   if (fundId && !(await orgOwns("fin_funds", fundId, req.user.orgId))) return res.status(404).json({ error: "Fund not found" });
   let cents;
   try { cents = parseMoneyOrThrow(amount == null || amount === "" ? 0 : amount, "amount"); }

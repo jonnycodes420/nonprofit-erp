@@ -144,7 +144,7 @@ async function recordDeclinedAttempt(event, deps = {}) {
                                                       status, failure_count, first_failed_at, last_failed_at, fund_id)
                  VALUES (?,?,?,?,?,?,?,'incomplete',1,NOW(),NOW(),?) ON CONFLICT (stripe_subscription_id)
                  DO UPDATE SET status='incomplete', canceled_at=NULL, last_failed_at=NOW(), updated_at=NOW() RETURNING id`,   // the same payment, declined, then paid by bank and refused
-        [newId("rsub"), org.id, person.id, `declined_${pi.id}`, pi.customer || null, amount, interval, md.fund_id || null]);
+        [newId("rsub"), org.id, person.id, `declined_${pi.id}`, pi.customer || null, amount, interval, await require("../core/keptFund").keptFund(query, org.id, md.fund_id || null)]);   // FIX-170
     }
     // FIX-289: one gift, one plan that never started. An earlier page's is over once this one takes its place on the record.
     if (start.declined_plan_id && start.declined_plan_id !== planId) await endNeverStarted(org.id, start.declined_plan_id);

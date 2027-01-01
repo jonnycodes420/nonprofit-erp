@@ -23,6 +23,7 @@
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
+const { plant } = require("./lib/rowsFromBefore");
 const { Client } = require("pg");
 const { api, ok, q, browserLegOrSkip } = require("./helpers");
 const { freshOrg, run, person, give, PASSWORD, wait } = require("./fleet/lib/org");
@@ -164,7 +165,7 @@ run(async () => {
   // §5b scripts/ops/fix65-erased-names.js: rows from before FIX-65, as the tables held them. An audit row from before
   // FIX-12 still holds Tobias's name (his own row's label); a task on Orrin and an audit row about Maud's task name him;
   // and an audit row about a task of his own names him only by id.
-  const putRow = (id, type, entity, label, after) => q(`INSERT INTO fin_audit_log (id,org_id,user_id,actor_kind,action,entity_type,entity_id,entity_label,changes,after_fields,request_path)
+  const putRow = (id, type, entity, label, after) => plant("fin_audit_log", `INSERT INTO fin_audit_log (id,org_id,user_id,actor_kind,action,entity_type,entity_id,entity_label,changes,after_fields,request_path)
       VALUES ($1,$2,'system:test','system','created',$3,$4,$5,'{}'::jsonb,$6::jsonb,'/test')`, [id, ORG, type, entity, label, JSON.stringify(after)]);
   await putRow("al_f65_person", "donor", f.erased[1], "Tobias Fennimore", null);
   await putRow("al_f65_named", "task", "t_f65_named", "Call Tobias Fennimore", { donor_id: f.maud, title: "Call Tobias Fennimore" });

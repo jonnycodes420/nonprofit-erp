@@ -605,8 +605,13 @@ app.post("/interactions/:id/attachments", requireAuth, checkWriteAccess, wrap(as
      VALUES (?,?,?,?,?,?,?,?,?,?)`,
     [id, orgId, ix.id, ix.donor_id, asset.id, IXF.sanitizeFilename(req.body.fileName, mime), mime, buffer.length,
      who.id, (u && u.name) || who.name]);
-  await recordAssetPointerHistory(orgId, "interaction.attachment", id, null, asset.id, req.user);
   const [row] = await query("SELECT * FROM interaction_attachments WHERE id=?", [id]);
+  if (!row) {   // FIX-283: the person was erased as this was saved, so the file goes too
+    const REFUSED = require("../erasure/refused");
+    await REFUSED.dropFile(orgId, asset.id);
+    return REFUSED.gone(req, res, orgId, ix.donor_id);
+  }
+  await recordAssetPointerHistory(orgId, "interaction.attachment", id, null, asset.id, req.user);
   if (req.audit) { req.audit.entity("interaction_attachment", id, row.filename); req.audit.after({ ...row, asset_id: undefined }); }
   res.status(201).json(ixAttachmentRow(row, orgId));
 }));
@@ -762,6 +767,7 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     try { giftAmt = toDollars(parseMoneyOrThrow(giftIn.amount, "gift.amount")); }
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
     if (!(giftAmt > 0)) return res.status(400).json({ error: "A gift on a conversation must be more than zero, leave it blank if there was none." });
+    giftIn.fundId = await require("../core/keptFund").keptFund(query, orgId, giftIn.fundId);   // FIX-170
     if (giftIn.fundId && !(await orgOwns("fin_funds", giftIn.fundId, orgId)))
       return res.status(404).json({ error: "Fund not found" });
     // SAFE-6 item 2: a gift typed into a conversation asks the gift form's two questions first (giftAsks.js).

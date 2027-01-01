@@ -25,6 +25,7 @@ const GFL = require("./giftFundLines");   // GIFTS-2: a gift split across funds
 const MOVE = require("./moveGift");   // FIX-212: everything that repeats a gift's amount and day moves with it
 const GE = require("./giftEdit");   // SAFE-2 item 2: "Gift edited", no audit row for a save that changed nothing, the tribute's removal
 const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
+const KEPT = require("../core/keptFund");   // FIX-170
 const { atTheGate } = require("../connections/giftGate");   // FIX-139
 
 const routers = {
@@ -91,7 +92,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // to the campaign it names or refused, never stored as loose text.
   const GS = require("./giftShape");
   const G = await GS.readGiftBody(req.body);
-  const fundId = G.fundId || null;
+  let fundId = G.fundId || null;
   const cc = await GS.chosenCampaign(query, req.user.orgId, G);
   if (cc.error) return res.status(cc.status).json({ error: cc.error, code: cc.code });
   const campaignId = cc.campaignId || null;
@@ -136,6 +137,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // BUILD-21 Part 3: the gift carries its own fund and stamps the ledger ONCE
   // with it — replacing the old client behavior that logged the gift AND made a
   // second manual /finance/transactions call (the double-stamp bug).
+  fundId = await KEPT.keptFund(query, req.user.orgId, fundId);   // FIX-170: a form opened before a merge
   if (fundId && !(await orgOwns("fin_funds", fundId, req.user.orgId))) {
     return res.status(404).json({ error: "Fund not found" });
   }
@@ -232,6 +234,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     if (ck.notFound) return res.status(404).json({ error: ck.error });
     if (ck.error) return res.status(400).json({ error: ck.error, code: "fund_lines" });
     fundLines = ck.lines;
+    if (ck.fundId) fundId = ck.fundId;   // FIX-170: its parts are one fund now
   }
 
   // §1.1 F-3 — client-generated idempotency key, enforced by uq_gifts_idem at
@@ -279,13 +282,19 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // PLEDGES-2: what was over the balance, as its own gift through the one gift path.
   let extraGift = null;
   if (extraCents > 0) {
-    const extra = await recordGift({
+    let extra;
+    try { extra = await recordGift({
       orgId: req.user.orgId, donorId: req.params.id, giftId: newId("g"), amount: toDollars(extraCents), date: giftDate,
       type: type && type !== "pledge payment" ? type : "cash", campaign: campaignName || "", campaignId: effectiveCampaignId || null,
       notes: "Given over the pledge balance.", fundId: fundId || null, paymentMethod: paymentMethodIn,
       idempotencyKey: idemKey ? `${idemKey}:extra`.slice(0, 128) : null, conflict: "idempotency", applyInstallment: false,
       eventId: giftEvent ? giftEvent.id : null, actorId: actor(req).id, actorName: actor(req).name, source: "gift_form", amountAsked,
-    });
+    }); }
+    catch (e) {   // FIX-283: erased between the two, so the first is on the books and this one is refused
+      const REFUSED = require("../erasure/refused");
+      if (!REFUSED.isErased(e)) throw e;
+      return res.status(410).json(REFUSED.answer(await REFUSED.dayOf(req.user.orgId, e), null, `The ${require("../money/cents").formatCents(Math.round(amt * 100))} before it was saved, and stays on your books.`));
+    }
     extraGift = extra.gift || null;
   }
   if (pledgeRow) {
@@ -352,6 +361,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   if (attr && attr.error) return res.status(attr.status).json({ error: attr.error });
   // §1 tenant isolation: a foreign fund id must not be pinned onto this gift
   // (it would surface another org's fund name in fund-affinity/reports JOINs).
+  fund_id = await KEPT.keptFund(query, req.user.orgId, fund_id);   // FIX-170
   if (!(await orgOwns("fin_funds", fund_id, req.user.orgId))) return res.status(404).json({ error: "Fund not found" });
   const g = existing[0];
   // BUILD-32 — campaign attribution editable. A non-null campaignId is validated
@@ -411,7 +421,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     const ck = await GFL.checkLines(query, req.user.orgId, newAmt, linesIn);
     if (ck.notFound) return res.status(404).json({ error: ck.error });
     if (ck.error) return res.status(400).json({ error: ck.error, code: "fund_lines" });
-    linesOut = ck.lines;
+    linesOut = ck.lines || [];
+    if (ck.fundId) fund_id = ck.fundId;   // FIX-170: its parts are one fund now
   } else if (linesIn === null || (Array.isArray(linesIn) && !linesIn.length)) {
     linesOut = [];
   } else {
@@ -493,6 +504,9 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     return query("SELECT * FROM gifts WHERE id=?", [req.params.id]);
   }));
   if (refused) return res.status(refused[0]).json(refused[1]);
+  // FIX-170: the fund it was just put on was merged at that same moment
+  const followed = rows[0] && await KEPT.settle(req.user.orgId, req.params.id, [fund_id, rows[0].fund_id, ...(linesOut || []).map(l => l.fundId)]);
+  if (followed) rows[0] = followed;
   // FIX-285: thanked no longer, so it waits again. Once the save is in, never inside it: a meeting's note holds the same step and gift (contactStep.js).
   if (unticked) await require("../shared/outbox").dep("giftWaitsAgain")(req.user.orgId, g.donor_id, g.id, actor(req)).catch(e => console.error("[gift-edit] waits again:", e.message));
   // LEDGER-1 · AN EDIT MOVES EVERY FIGURE. The thank-you waiting on this gift
@@ -1396,7 +1410,12 @@ app.post("/gifts/:id/cheque", requireAuth, checkWriteAccess, wrap(async (req, re
   if (!g) return res.status(404).json({ error: "Not found" });
   const r = await storeChequeImage({ orgId: req.user.orgId, dataUri: req.body && req.body.image });
   if (r.error) return res.status(400).json({ error: "invalid_photo", message: r.error });
-  await run(`UPDATE gifts SET cheque_asset_id = ? WHERE id = ? AND org_id = ?`, [r.assetId, g.id, req.user.orgId]);
+  const [now] = await query(`UPDATE gifts SET cheque_asset_id = ? WHERE id = ? AND org_id = ? RETURNING donor_id, cheque_asset_id`, [r.assetId, g.id, req.user.orgId]);
+  if (now && !now.cheque_asset_id) {   // FIX-283: a gift of somebody erased keeps no photo
+    const REFUSED = require("../erasure/refused");
+    await REFUSED.dropFile(req.user.orgId, r.assetId);
+    return REFUSED.gone(req, res, req.user.orgId, now.donor_id);
+  }
   await recordAssetPointerHistory(req.user.orgId, "gift.cheque", g.id, g.cheque_asset_id || null, r.assetId, req.user);
   res.json({ ok: true, chequeUrl: donorPhotoUrl(req.user.orgId, r.assetId) });
 }));

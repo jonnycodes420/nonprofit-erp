@@ -547,6 +547,7 @@ const PROD_READONLY = [
   "fix299-blocks-count-readonly",
   // FIX-264: counts, by org, gifts left with one fund line; ids and counts, READ ONLY session, no --apply.
   "fix264-one-line-splits-readonly",
+  "fix170-gone-funds-readonly",
   // FIX-156: counts, by org, gifts a tax letter's mark made read as thanked; ids, counts and dollars, only SELECTs, no --apply.
   "fix156-letter-marks",
   // FIX-162: lists Stripe accounts no org has, and orgs nobody can sign in to, with plans that can still charge; ids, dollars and dates,

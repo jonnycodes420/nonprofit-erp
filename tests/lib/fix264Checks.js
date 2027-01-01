@@ -117,7 +117,7 @@ module.exports = async function fix264({ api, q, ok, run: RUN }) {
     const k = await org(), g = [await k.gift({ Garden: 60, Choir: 40 })], one = (await k.look("Garden", "Choir")).body.sentence;
     g.push(await k.gift({ Garden: 10, Choir: 20 }), await k.gift({ Garden: 1, Choir: 2, Meals: 3 }), await k.gift({ Choir: 5 }));
     const look = (await k.look("Garden", "Choir")).body, none = (await k.look("Garden", "Boat")).body;
-    ok("§5 See what moves says how many gifts are split between them, and nothing when none is", one === "Choir will merge into Garden: 1 gift lines will move. 1 gift is split between them; its parts become one. You can undo it."
+    ok("§5 See what moves says how many gifts are split between them, and nothing when none is", one === "Choir will merge into Garden: 1 gift line will move. 1 gift is split between them; its parts become one. You can undo it."
       && / will move\. 3 gifts are split between them; each one's parts become one\. You can undo it\.$/.test(look.sentence) && look.splitGifts === 3 && !/split/.test(none.sentence), [one, look.sentence, none.sentence]);
     const m = await k.merge("Garden", "Choir");
     for (const x of g.slice(0, 2)) await k.put(x, { amount: 200 });
@@ -277,7 +277,7 @@ module.exports = async function fix264({ api, q, ok, run: RUN }) {
   for (const [parts, second, mid, says, end] of [
     [{ Choir: 40, Boat: 30 }, ["Garden", "Boat"], "Garden 70", SINCE, "Boat 30, Garden 40"], [{ Choir: 30, Boat: 40 }, ["Garden", "Boat"], "Garden 70", SINCE, "Boat 40, Garden 30"],
     [{ Choir: 40, Boat: 30, Meals: 20 }, ["Garden", "Boat"], "Garden 70, Meals 20", SINCE, "Boat 30, Garden 40, Meals 20"], [{ Choir: 30, Boat: 40, Meals: 20 }, ["Garden", "Boat"], "Garden 70, Meals 20", SINCE, "Boat 40, Garden 30, Meals 20"],
-    [{ Choir: 40, Boat: 30, Garden: 20 }, ["Garden", "Boat"], "Garden 90", KEPT, "Boat 30, Garden 60"], [{ Choir: 40, Boat: 30 }, ["Boat", "Garden"], "Boat 70", SINCE, "Boat 30, Garden 40"],
+    [{ Choir: 40, Boat: 30, Garden: 20 }, ["Garden", "Boat"], "Garden 90", KEPT, "Boat 30, Garden 60"],
   ]) {
     const k = await org(), g = await k.gift(parts), plain = await k.gift({ Choir: 5 }), whole = async () => (await k.funds()), a = await k.merge("Garden", "Choir"), b = await k.merge(...second);
     await api("DELETE", `/gifts/${plain}`, k.t);
@@ -285,14 +285,22 @@ module.exports = async function fix264({ api, q, ok, run: RUN }) {
     ok(`§5 split ${Object.entries(parts).map(([n, v]) => `${n} ${v}`).join(", ")}, two merges, the first undone first: the money of the second stays with it, she is told, and undoing the second gives it back`,
       [a, b, u, v].every(r => r.status === 200) && now === mid && u.body.sentence === `Undone: Choir is back. ${says}` && last === end && (await k.put(g, { notes: "Hello" })).status === 200, [u.body, now, v.body, last]);
   }
+  // FIX-170: the kept fund was itself merged later. Its own merge comes off first: the older Undo says so, and changes nothing until then.
+  for (const [what, gone, chain] of [["the kept fund was merged later", ["Choir"], ["Boat", "Garden"]], ["two merges, then a third merge still standing", ["Choir", "Boat"], ["Meals", "Garden"]]]) {
+    const k = await org(); await k.gift({ Choir: 40, Boat: 30 }); await k.gift({ Choir: 5 }); const start = await k.rows(), done = [];
+    for (const n of gone) done.push(await k.merge("Garden", n));
+    const last = await k.merge(...chain), were = await k.rows(), no = [];
+    for (const m of done) no.push(await k.undo(m));
+    const same = (await k.rows()) === were, all = [await k.undo(last)]; for (const m of done.reverse()) all.push(await k.undo(m));
+    ok(`§5 ${what}: an older merge can't be undone before it, she is told which one, nothing changes, and newest first gives every column back`,
+      no.every(r => r.status === 409 && r.body.sentence === `Garden was merged into ${chain[0]} after this. Undo that merge first.`) && same && all.every(r => r.status === 200 && /with every row that moved\.$/.test(r.body.sentence)) && (await k.rows()) === start, [no.map(r => r.body), same, all.map(r => r.body)]);
+  }
   // the second merge is undone first, as it should be, but couldn't split the gift: the part still holds the money of both
   for (const [what, parts, between, mid] of [
     ["its amount changed", { Choir: 40, Boat: 30 }, (k, g) => k.put(g, { amount: 80 }), "Garden 80"], ["its amount changed, Boat's the larger part", { Choir: 30, Boat: 40 }, (k, g) => k.put(g, { amount: 80 }), "Garden 80"],
     ["its amount changed, with a third part", { Choir: 40, Boat: 30, Meals: 10 }, (k, g) => k.put(g, { amount: 90, fundLines: [{ fundId: k.id.Garden, amount: 80 }, { fundId: k.id.Meals, amount: 10 }] }), "Garden 80, Meals 10"],
-    ["a third merge still standing", { Choir: 40, Boat: 30 }, k => k.merge("Meals", "Garden"), "Garden 70"],
   ]) {
     const k = await org(), g = await k.gift(parts), a = await k.merge("Garden", "Choir"), b = await k.merge("Garden", "Boat"), c = await between(k, g), v = await k.undo(b);
-    if (c.body.mergeId) await k.undo(c);
     const at = await k.funds(), u = await k.undo(a), now = await k.funds();
     ok(`§5 two merges, then ${what}, and the second one's Undo has to leave the gift: the first one's leaves it too, and both say so`, [a, b, c, v, u].every(r => r.status === 200) && at === mid && now === mid
       && v.body.sentence === `Undone: Boat is back. ${KEPT}` && u.body.sentence === `Undone: Choir is back. ${SINCE}`, [v.body, at, u.body, now]);

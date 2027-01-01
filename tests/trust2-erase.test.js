@@ -28,7 +28,7 @@ const SECRET = "the hospice bequest she mentioned in confidence";
 
 async function reset() {
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
-  for (const t of ["tasks", "import_file_rows", "import_person_changes", "volunteer_applications", "recurring_subscriptions", "email_suppressions", "erasure_records", "donor_merges", "data_health_runs", "interaction_attachments", "survey_responses", "surveys", "supporter_sessions", "video_thanks", "calendar_events", "receipts", "fin_transactions", "interactions", "gifts", "donors", "households", "fin_funds", "accounts", "user_sessions", "users"])
+  for (const t of ["event_attendees", "events", "insight_outcomes", "print_names", "email_log", "events_outbox", "agent_writes", "agent_drafts", "agent_runs", "agent_instructions", "voice_memos", "gift_duplicate_questions", "memberships", "membership_levels", "volunteer_shifts", "tasks", "import_file_rows", "import_person_changes", "volunteer_applications", "recurring_subscriptions", "email_suppressions", "erasure_records", "donor_merges", "data_health_runs", "interaction_attachments", "survey_responses", "surveys", "supporter_sessions", "video_thanks", "calendar_events", "touch_batches", "audiences", "api_call_log", "api_keys", "ledger_post_batches", "receipts", "fin_transactions", "interactions", "gifts", "donors", "imports", "households", "fin_funds", "accounts", "user_sessions", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Trust Two','trust-two',1,'active','team')`, [ORG]);
@@ -137,6 +137,9 @@ async function findAnywhere(needle) {
 
   // FIX-241: the records merged into them, what they sent, and their do not email.
   await require("./lib/fix241Checks").checks({ ok, api, q, tok, ORG, slug: "trust-two", BASE, findAnywhere, totals });
+
+  // FIX-283: a save that lands during an erasure keeps nothing.
+  await require("./lib/fix283Checks").checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals });
 
   await closeDb();
   summary();

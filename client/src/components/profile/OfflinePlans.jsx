@@ -9,6 +9,7 @@
 // own (its card above reads "Card on file · Stripe"); this one reads
 // "Recorded by staff · offline". The server computes every date and state.
 import { useEffect, useState } from "react";
+import { fundsToOffer } from "../../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import FieldMsg from "../inputs/FieldMsg";
 import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 import { apiFetch } from "../../api";
@@ -80,7 +81,7 @@ export default function OfflinePlans({ donorId, isReadOnly, giftsFull = [] }) {
         <label style={{ fontSize: 12, color: T.ink3 }}>From <DateInput aria-label="Start date" value={form.startDate} onChange={e => setForm({ ...form, startDate: e.target.value })} style={input} /></label>
         <label style={{ fontSize: 12, color: T.ink3 }}>Until <DateInput aria-label="End date" value={form.endDate} onChange={e => setForm({ ...form, endDate: e.target.value })} style={input} /></label>
         <select aria-label="Fund" value={form.fundId} onChange={e => setForm({ ...form, fundId: e.target.value })} style={input}>
-          <option value="">{NO_FUND_LABEL}</option>{funds.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
+          <option value="">{NO_FUND_LABEL}</option>{fundsToOffer(funds, form.fundId).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select>
         <select aria-label="Paid by" value={form.method} onChange={e => setForm({ ...form, method: e.target.value })} style={input}>
           {[["check", "Check"], ["bank draft", "Bank draft"], ["payroll", "Employer payroll"], ["cash", "Cash"], ["other", "Other"]].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         <button type="button" data-testid="offline-plan-save" onClick={() => { if (!amountsOk(form.amount)) return; if (req.check([["amount", Number(form.amount) > 0, "Type the amount of each payment."], ["start", !!form.startDate, "Pick the date the plan starts."]])) save(); }} style={btn(true)}>Save plan</button>

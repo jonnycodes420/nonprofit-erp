@@ -14,13 +14,14 @@
 const { settled } = require("./settledAnswer");   // a stored report is read once it says it is current
 const http = require("http");
 const bcrypt = require("bcryptjs");
-const { ok, q, login, api } = require("../helpers");
+const path = require("path");
+const { ok, q, login, api, browserLegOrSkip } = require("../helpers");
 const FS = require("../../server/figures");
 const O = require("../../server/reports/oldReports");
 const { dayOffset, civilYear } = require("../clock");
 const { readXlsx } = require("./readXlsx");
 
-const JULY = "org_r5july", JAN = "org_r5jan";
+const JULY = "org_r5july", JAN = "org_r5jan", OLD = "org_r5old";
 const url = t => "data:text/csv;base64," + Buffer.from(t).toString("base64");
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -43,6 +44,67 @@ async function bringIn(o, fileName, text, more = {}) {
   return { read, prev, put, saved, batch: b, sheet: put.sheetId };
 }
 const spans = rows => (rows || []).map(r => `${r.from}..${r.to}`).sort();
+
+// The screen itself: the words above were right on the server while the page hid them.
+async function screen(o, qs) {
+  let chromium = null;
+  try { ({ chromium } = require(path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright"))); } catch { /* said below */ }
+  if (browserLegOrSkip(chromium ? null : "Playwright not found (set PLAYWRIGHT_DIR)", "FIX-243 giving summary screen:")) return;
+  const me = (await api("POST", "/auth/login", null, { email: `dana@${o.slug}.local`, password: "loadtest1234" })).body, browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+    await ctx.addInitScript(([t, u, g]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", g); }, [me.token, JSON.stringify(me.user), JSON.stringify(me.org)]);
+    await ctx.route(url => !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(String(url)), r => r.abort().catch(() => {}));
+    const page = await ctx.newPage();
+    await page.goto(`${process.env.APP_URL || "http://localhost:4173"}/app/reports?report=giving-summary&period=custom&${qs}`, { waitUntil: "domcontentloaded", timeout: 60000 });
+    const said = page.getByText("Your old system's report said"), none = page.getByText("No gifts in this period yet");
+    await said.or(none).first().waitFor({ timeout: 30000 }).catch(() => {});
+    const text = await page.locator("main").first().innerText().catch(() => "");
+    ok("§shown the screen for a year with no gifts shows the old total, and doesn't say there is nothing", /Your old system's report said\s+\$61,000/.test(text) && !/No gifts in this period yet/.test(text), text.slice(0, 600));
+  } finally { await browser.close(); }
+}
+
+async function shown(clear, csv) {
+  // ── §shown ───────────────────────────────────────────────────────────────
+  // Jarvis, 31 Dec: the total was saved right, and the giving summary said "No gifts in this period yet" over it.
+  const o = await makeOrg(clear, OLD, 7), s = await bringIn(o, "Giving summary.csv", csv);
+  const opens = async qs => { const r = (await settled(() => api("GET", `/reports/open?id=giving-summary&${qs}`, o.dana))).body; return { ...r, words: (r.answer || []).map(p => (typeof p === "string" ? p : "$" + p.fig.value)).join("") }; };
+  await q(`DELETE FROM org_summary WHERE org_key=$1`, [o.id]);   // an earlier run's kept answers
+  const RANGE = "from=2023-07-01&to=2024-06-30", SAID = " Your old system's report said $61000 for this period";
+  const own = await opens(RANGE), year = await opens("year=2024&yearMode=fiscal");
+  ok("§shown a year with no gifts in Steward opens on what the old system said", own.words.startsWith(`No gifts are dated July 1, 2023 to June 30, 2024 yet.${SAID}`) && year.words.includes(SAID), [own.words, year.words]);
+  ok("§shown a range she typed is headed by its own days, never this year's name; a year keeps its name", own.periodWords === "July 1, 2023 to June 30, 2024" && /^FY 2023.24 · July 1, 2023/.test(year.periodWords), [own.periodWords, year.periodWords]);
+  const file = await fetch(`${process.env.BASE || "http://localhost:5601"}/reports/file.xlsx?id=giving-summary&${RANGE}`, { headers: { authorization: "Bearer " + o.dana } });
+  const summary = JSON.stringify((readXlsx(Buffer.from(await file.arrayBuffer())).sheets || [{}])[0].rows || null);
+  ok("§shown the Excel file says it too, under its total", /Your old system's report said \$61,000(\.00)? for this period/.test(summary), summary.slice(-500));
+  // The reviewer, 31 Dec: the file holds two fiscal years, and five years "for this period" read $113,000.
+  const five = await opens("from=2020-07-01&to=2025-06-30"), cal = await opens("from=2023-01-01&to=2024-12-31"), both = await opens("from=2022-07-01&to=2024-06-30");
+  ok("§shown a range the file covers only part of names the days it does cover, never \"this period\"", five.words.includes("said $113000 for July 1, 2022 to June 30, 2024 (") && cal.words.includes("said $61000 for July 1, 2023 to June 30, 2024 ("), [five.words, cal.words]);
+  ok("§shown two years the file fills are the period's", both.words.includes("said $113000 for this period"), both.words);
+  // A kept answer outlives a deploy by up to a day: the build before this one left no days on it, and the sentence read "for undefined".
+  const PATH = `/reports/giving-summary?${RANGE}`, [kept] = await q(`SELECT key, body FROM org_summary WHERE org_key=$1 AND path=$2`, [o.id, PATH]);
+  const before = JSON.parse(kept.body); delete before.importedThisPeriod.fills; delete before.importedThisPeriod.daysWords;
+  await q(`INSERT INTO org_summary (org_key,key,path,body,snap_xmin,computed_for,ms,deps) SELECT org_key,$3,path,$4,snap_xmin,computed_for,ms,deps FROM org_summary WHERE org_key=$1 AND path=$2
+           ON CONFLICT (org_key,key) DO UPDATE SET body=EXCLUDED.body`, [o.id, PATH, `report|*|${PATH}`, JSON.stringify(before)]);
+  const after = await opens(RANGE);
+  ok("§shown an answer kept by the build before is never read", after.words.includes(SAID), after.words);
+  await q(`UPDATE org_summary SET body=$3 WHERE org_key=$1 AND key=$2`, [o.id, kept.key, JSON.stringify(before)]);
+  const bare = await opens(RANGE);
+  ok("§shown an old total whose days aren't known isn't said, and never \"undefined\"", /^No gifts are dated/.test(bare.words) && !/undefined|old system/.test(bare.words), bare.words);
+  await q(`DELETE FROM org_summary WHERE org_key=$1`, [o.id]);
+  await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('ff_r5o_boats',$1,'Boats',false) ON CONFLICT DO NOTHING`, [o.id]);
+  const boats = await opens(`${RANGE}&fundId=ff_r5o_boats`);
+  ok("§shown narrowed to one fund, the whole year's old total isn't said for it", /^No gifts are dated/.test(boats.words) && !boats.words.includes("old system"), boats.words);
+  await q(`INSERT INTO donors (id,org_id,name,stage,created_by,created_by_name) VALUES ('d_r5o_cal',$1,'Cal Reyes','steward','system:test','test')`, [o.id]);
+  await api("POST", "/donors/d_r5o_cal/gifts", o.dana, { amount: "500", date: "2025-03-01", type: "Check" });
+  await api("POST", "/old-reports/baseline", o.dana, { sheetId: s.sheet, from: "2023-07-01", to: "2024-06-30" });
+  const next = await opens("year=2025&yearMode=fiscal");
+  ok("§shown an old report chosen as last year's total is what this year is set against, not $0", next.words.startsWith("You've raised $500 in FY 2024\u201325, against $61000 over the same days last year (from your old system)."), next.words);
+  ok("§shown ...and no month of last year is drawn as $0", !!next.chart && next.chart.points.every(p => !p.lastYear), next.chart);
+  const two = await opens("from=2024-07-01&to=2026-06-30");
+  ok("§shown two years are never set against one old one", two.words.startsWith("You've raised $500 from July 1, 2024 to June 30, 2026") && !two.words.includes("old system"), two.words);
+  await screen(o, RANGE);
+}
 
 async function run({ clear }) {
   const o = await makeOrg(clear, JULY, 7), jan = await makeOrg(clear, JAN, 1);
@@ -145,6 +207,8 @@ async function run({ clear }) {
   const all = await FS.figureValue(o.id, { key: "historical-totals", params: { from: "2022-01-01", to: "2025-12-31", giving: true } });
   ok("§old no double: the old totals add up to the file's", all.value === 113000, all);
 
+  await shown(clear, csv);
+
   // ── §pack ────────────────────────────────────────────────────────────────
   const mails = [], sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", c => { b += c; }); rq.on("end", () => { try { mails.push(JSON.parse(b)); } catch { /* not mail */ } rs.setHeader("content-type", "application/json"); rs.end('{"id":"re_f243"}'); }); });
   await new Promise(r => sink.listen(Number(process.env.SINK_PORT || 5602), r));
@@ -220,6 +284,6 @@ async function run({ clear }) {
   const foot = fig && await FS.footCheck(o.id, fig.source);
   ok("§grants ...and opens it", foot && foot.foots && foot.value === 1, foot);
 
-  await clear(JULY); await clear(JAN);
+  await clear(JULY); await clear(JAN); await clear(OLD);
 }
 module.exports = { run };

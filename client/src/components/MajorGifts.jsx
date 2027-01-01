@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { apiFetch } from "../api";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-66 item 6: the tabs hear a person deleted, a gift or an ask anywhere
@@ -152,7 +153,7 @@ function ProposalForm({ open, onClose, onSaved, meta, donorId, existing, donorNa
           <div><label style={lbl}>Fund it lands in</label>
             <select style={inp} value={f.fundId} onChange={e => set("fundId", e.target.value)}>
               <option value="">No particular fund</option>
-              {(meta.funds || []).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+              {fundsToOffer(meta.funds, f.fundId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select></div>
           <div><label style={lbl}>Officer who owns it</label>
             <select style={inp} value={f.officerId} onChange={e => set("officerId", e.target.value)}>

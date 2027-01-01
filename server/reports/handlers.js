@@ -193,13 +193,18 @@ async function reportGivingSummary(orgId, p) {
   // REPORTS-5: when Steward has no gifts for the comparison's stretch, an old
   // system's report that covers exactly that stretch stands in, labelled; and
   // the period itself says what the old system said for it, beside Steward's.
-  if (comparison && !(comparison.value > 0)) {
+  // A fund or a campaign narrows Steward's gifts and can't narrow an old report, so there neither is said.
+  if (comparison && !(comparison.value > 0) && !p.fundId && !p.campaignId) {
     const h = await figureSources.historicalGiving(orgId, comparison.from, comparison.to, { baseline: true });
-    if (h) comparison = { ...comparison, value: h.value, cents: h.cents, source: h.source, imported: true, label: `${comparison.label}, from your old system`, definition: h.note };
+    // Only an old report that fills those days, and only when they are as many as the report's own (a leap day apart):
+    // the comparison for two years is the one year before them, and two are never set against one.
+    const last = p.to > p.today ? p.today : p.to;
+    const asLong = Math.abs(orgTime.daysBetween(comparison.from, comparison.to) - orgTime.daysBetween(p.from, last)) <= 1;
+    if (h && h.fills && asLong) comparison = { ...comparison, value: h.value, cents: h.cents, source: h.source, imported: true, label: `${comparison.label}, from your old system`, definition: h.note };
   }
   return comparison;
   })();
-  const pImported = figureSources.historicalGiving(orgId, p.from, p.to);
+  const pImported = p.fundId || p.campaignId ? null : figureSources.historicalGiving(orgId, p.from, p.to);
 
   // The whole period of equal length before this one. NOT the comparison the
   // screen states: kept for the low-volume default (Reports opens on last year

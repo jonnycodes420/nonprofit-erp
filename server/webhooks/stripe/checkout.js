@@ -131,13 +131,15 @@ async function checkoutEvents(event, res) {
               const lOk = await query("SELECT id FROM membership_levels WHERE id=$1 AND org_id=$2", [subMemLevel, orgId]);
               if (!lOk.length) subMemLevel = null;
             }
-            const insertedSub = await query(
+            // FIX-170: its fund may have been merged while the donor was paying, and none is merged while this is written
+            const KEPT = require("../../core/keptFund");
+            const insertedSub = await require("../../db/query").inOneStep(async () => { if (subFundId) { await KEPT.holdFor(query, orgId); subFundId = await KEPT.keptFund(query, orgId, subFundId); } return query(
               `INSERT INTO recurring_subscriptions (id, org_id, donor_id, stripe_subscription_id, stripe_customer_id, amount, interval, status, campaign_id, giving_page_id, cover_fee_amount, fund_id)
                VALUES ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,$11)
                ON CONFLICT (stripe_subscription_id) DO NOTHING
                RETURNING id`,
               [newId("rsub"), orgId, donorId, session.subscription, session.customer || null, recurAmount, subInterval, subCampaignId, subGivingPageId, subCoverFee, subFundId]
-            );
+            ); });
             // BUILD-57 — movement ledger: log 'created' only when the row was
             // genuinely reserved (a redelivered webhook logs nothing).
             // WIRE-1: starting a plan is a line on the person, once per

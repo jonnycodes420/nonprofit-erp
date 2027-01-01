@@ -249,8 +249,9 @@ export function KeepRows({ source, title }) {
       const ppl = await apiFetch(`/figures/${encodeURIComponent(source.key)}/people?${params}`);
       if (!ppl.donorIds.length) { setMsg("There are no people in these rows to save."); setBusy(false); return; }
       const g = await apiFetch("/groups", { method: "POST", body: JSON.stringify({ name: n, kind: "static" }) });
-      await apiFetch(`/groups/${encodeURIComponent(g.id)}/members`, { method: "POST", body: JSON.stringify({ donorIds: ppl.donorIds }) });
-      const said = `Saved ${ppl.donorIds.length} ${ppl.donorIds.length === 1 ? "person" : "people"} as the group ${n}.`;
+      const r = await apiFetch(`/groups/${encodeURIComponent(g.id)}/members`, { method: "POST", body: JSON.stringify({ donorIds: ppl.donorIds }) });
+      const k = ppl.donorIds.length - (r.erasedLeftOut || 0);
+      const said = `Saved ${k} ${k === 1 ? "person" : "people"} as the group ${n}.${r.erasedSentence ? ` ${r.erasedSentence}` : ""}`;
       setMsg(said); setNaming(false); setName("");
       offerUndo({ message: said, undoAction: () => apiFetch(`/groups/${encodeURIComponent(g.id)}`, { method: "DELETE" }) }, "group",
         () => setMsg(`The group ${n} was taken back out.`));
