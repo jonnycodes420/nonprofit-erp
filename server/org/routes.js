@@ -933,7 +933,7 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
         req.audit.before({ role: gone.role });
         req.audit.action("removed from the team"); req.audit.after({ removed: true });
         if (gone.mailboxLine) req.audit.summary(gone.mailboxLine);
-        return res.json({ removed: true, donorsUnassigned: null, openTasksUnassigned: null });
+        return res.json({ removed: true, ...gone.freed });
       }
     }
     return res.status(404).json({ error: "Not found" });
@@ -993,9 +993,7 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   // (BUILD-30), and a removed officer's donors go back to the Directory
   // unassigned rather than orbiting a ghost. Authorship (created_by) is
   // untouched everywhere, deliberately.
-  const dn = await run("UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL WHERE org_id=? AND assigned_to=?", [orgId, target.id]);
-  const tn = await run("UPDATE tasks SET assigned_to=NULL, assigned_to_name=NULL WHERE org_id=? AND assigned_to=? AND done=0", [orgId, target.id]);
-  res.json({ removed: true, donorsUnassigned: dn.changes, openTasksUnassigned: tn.changes });
+  res.json({ removed: true, ...(await require("./handBack").handBack(run, { orgId, userId: target.id })) });
 }));
 
 // ── Donors ─────────────────────────────────────────────────────────────────
