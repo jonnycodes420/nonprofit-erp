@@ -86,8 +86,10 @@ app.post("/stripe/connect", requireAuth, requireAdmin, wrap(async (req, res) => 
 app.post("/stripe/donation-page", requireAuth, wrap(async (req, res) => {
   if (await MC.isDemo(query, req.user.orgId)) return res.status(400).json({ error: MC.EXAMPLE, message: MC.EXAMPLE });   // FIX-254: a demo takes no card
   if (!stripe) return res.status(503).json({ error: "Stripe not configured", message: STRIPE_NOT_SET_UP });
-  const { donorName, donorEmail, amount } = req.body;
+  const { donorId, donorName, donorEmail, amount } = req.body;
   if (!donorName || !donorEmail) return res.status(400).json({ error: "A donor name and email are both needed." });
+  if (donorId && !(await query("SELECT 1 AS y FROM donors WHERE id=$1 AND org_id=$2", [String(donorId), req.user.orgId])).length)
+    return res.status(404).json({ error: "That person isn't on your list." });
 
   const orgRow = await query("SELECT stripe_account_id, stripe_connected, name FROM orgs WHERE id=$1", [req.user.orgId]);
   const org = orgRow[0];
@@ -109,7 +111,10 @@ app.post("/stripe/donation-page", requireAuth, wrap(async (req, res) => {
     stripeOpts
   );
   const link = await stripe.paymentLinks.create(
-    { line_items: [{ price: price.id, quantity: 1 }], metadata: { donor_email: donorEmail } },
+    // FIX-323: the payment says whose link it was and who it was made for, never that person's email: whoever pays it is asked
+    // for their own, and a link can be forwarded (linkPayer.js).
+    { line_items: [{ price: price.id, quantity: 1 }], metadata: { donor_email: donorEmail },
+      payment_intent_data: { metadata: { org_id: req.user.orgId, ...(donorId ? { link_donor_id: String(donorId) } : {}) } } },
     stripeOpts
   );
 
