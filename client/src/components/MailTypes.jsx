@@ -143,7 +143,7 @@ function PreviewSheet({ preview, onClose }) {
 }
 
 // ── Settings: What Steward sends automatically ──────────────────────────
-// FIX-322: does an admin approve campaign emails first? Off for everybody until an admin turns it on. It sends nothing either way.
+// FIX-322: does an admin approve campaign emails first? Off until an admin turns it on, except where approval was in use already. It sends nothing either way.
 function ApprovalFirst({ page }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const on = page.campaignApprovalFirst === true;

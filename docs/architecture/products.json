@@ -1218,6 +1218,7 @@
       "org_summary",
       "org_touch_types",
       "org_yearly_events",
+      "campaign_approval_used",
       "orgs",
       "password_reset_tokens",
       "person_changes",

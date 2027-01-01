@@ -60,8 +60,9 @@ export function useCampaignYes(isAdmin, open) {
 
 // THE SWITCH. The server asks for the confirm and who gets it; the caller has
 // already shown both. `from` says which screen it was flipped on (the audit row).
-export async function setMailType(key, on, audience, from) {
-  const body = on ? { on: true, audience, confirm: true, from } : { on: false, from };
+// FIX-322: `box` is what a Send's own box named, which the server holds it to.
+export async function setMailType(key, on, audience, from, box) {
+  const body = on ? { on: true, audience, confirm: true, from, box } : { on: false, from };
   const p = await apiFetch(`/mail-types/${encodeURIComponent(key)}`, { method: "POST", body: JSON.stringify(body) });
   page = p;
   status = await apiFetch("/mail-types/status").catch(() => status);

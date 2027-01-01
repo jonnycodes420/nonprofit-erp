@@ -2,7 +2,7 @@
 //
 // A campaign goes out only when somebody who may say yes sent it, scheduled it or approved it. mayYes() is the ONE place that
 // answers who that is (FIX-322): an admin, always. Everybody else on staff too, unless the organization asked for approval
-// (orgs.campaign_approval_first, off for every organization until an admin turns it on). Never, either way: a view-only
+// (server/core/campaignApproval.js: an admin's choice; off until then, except where approval was in use already). Never, either way: a view-only
 // person, a volunteer coordinator, or staff who see only their own people. "An admin" below is whoever may say yes.
 //
 //   1. Only an admin schedules: they schedule it, one that waits for approval too, or they approve one that has a time.

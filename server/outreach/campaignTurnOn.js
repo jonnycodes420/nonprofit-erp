@@ -43,11 +43,18 @@ async function sendTurnsOn(query, req, orgGate, campaignId = null) {
   if (type && type.is_on === true) return null;
   if (!(await require("../auth/access").isAdminHere(req))) return null;
   if (!(await require("../core/campaignApproval").theirOwn(query, userId))) return null;
-  const others = await query(`SELECT name, scheduled_at FROM campaigns WHERE org_id = ? AND status = 'scheduled' AND retired_at IS NULL AND id <> ?
+  const others = await query(`SELECT id, name, scheduled_at FROM campaigns WHERE org_id = ? AND status = 'scheduled' AND retired_at IS NULL AND id <> ?
     ORDER BY scheduled_at, id`, [orgId, String(campaignId || "")]);
-  return { audience: (type && type.audience) || "everyone", others: others.map(c => ({ name: c.name, at: c.scheduled_at })) };
+  return { audience: (type && type.audience) || "everyone", others: others.map(c => ({ id: c.id, name: c.name, at: c.scheduled_at })) };
+}
+// Her yes was to the emails the box named. One scheduled since, or moved to another time, is named before anything is turned
+// on: this answers the list as it is now, or null when the box said it all. Asked right before the write (POST /mail-types/campaign).
+async function unnamed(query, req, { campaignId = null, others } = {}) {
+  const now = await sendTurnsOn(query, req, { send: true }, campaignId), key = o => `${o.id} ${o.at ? new Date(o.at).getTime() : ""}`;
+  const named = new Set((Array.isArray(others) ? others : []).filter(Boolean).map(key));
+  return now && now.others.some(o => !named.has(key(o))) ? now : null;
 }
 
 const isAdminReq = req => !!(req && req.user && req.user.role === "admin");
 
-module.exports = { turnOnNote, campaignEmailsOff, sendTurnsOn, isAdminReq, SETTINGS_HREF, OFF_SENTENCE, LINK_LABEL, ASK };
+module.exports = { turnOnNote, campaignEmailsOff, sendTurnsOn, unnamed, isAdminReq, SETTINGS_HREF, OFF_SENTENCE, LINK_LABEL, ASK };

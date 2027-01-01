@@ -381,7 +381,7 @@
    "link": "/help/communications",
    "route": "/app/communications",
    "screen": "communications",
-   "text": "Set \"Send it later\" before you save, and the send button becomes \"Schedule\". Leave it empty to send it yourself. Admins and staff can send and schedule. Staff who only see their own people, volunteer coordinators and view-only people can't.\nTo have an admin approve first, open Settings, \"Automatic email\", and turn on \"An admin approves campaign emails first\". It starts off. When it is on, staff see \"Ask an admin to approve\" in place of Send."
+   "text": "Set \"Send it later\" before you save, and the send button becomes \"Schedule\". Leave it empty to send it yourself. Admins and staff can send and schedule. Staff who only see their own people, volunteer coordinators and view-only people can't.\nTo have an admin approve first, open Settings, \"Automatic email\", and turn on \"An admin approves campaign emails first\". It starts off, unless your team was already asking an admin to approve emails. When it is on, staff see \"Ask an admin to approve\" in place of Send."
   },
   {
    "id": "help:communications:5",

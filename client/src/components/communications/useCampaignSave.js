@@ -6,6 +6,7 @@
 import { useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { reloadMailTypes } from "../../lib/mailTypes";
 import { readZone } from "../../lib/orgClock";
 import { offerUndo } from "../EditHistory";
 import { isElsewhere, askElsewhere } from "./changedElsewhere";
@@ -36,6 +37,7 @@ export function useCampaignSave({ inEditor, onNewer, onCopied, say }) {
       const row = mine.row;
       const r = await apiFetch(row ? `/campaigns/${row.id}` : "/campaigns", { method: row ? "PUT" : "POST", body: JSON.stringify({ ...payload, version: row ? row.version : undefined }) });
       mine.row = r;
+      if (payload.status === "scheduled" && r.status !== "scheduled") reloadMailTypes();   // FIX-322: an admin approves first now, so the buttons say so
       if (open.current === mine) setEditingId(r.id);
       return r;
     };

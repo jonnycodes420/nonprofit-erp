@@ -1180,13 +1180,17 @@ app.post("/campaigns/:id/send", requireAuth, YES.onlyYes, checkWriteAccess, wrap
   // number sent back is the emails this press will send: one for each address
   // the campaign hasn't used yet (server/outreach/onePerAddress.js).
   // FIX-181: what the group says is read in the same moment as the list, and the list mailed is that one.
-  const { said, aud } = await PEOPLE.together(campaign, req.user.orgId, campaignAudience);
+  // FIX-322: `check` asks everything a send asks and sends nothing. The press that turns Campaign emails on asks it first, as if they were on.
+  const check = !!req.body && req.body.check === true;
+  const turnsOn = check ? await require("./campaignTurnOn").sendTurnsOn(query, req, await orgMaySendEmail(req.user.orgId), campaign.id) : null;
+  const { said, aud } = await PEOPLE.together(campaign, req.user.orgId, campaignAudience, { asIfOn: !!turnsOn });
   const WHO = require("./whoGetsIt"), now = await WHO.whoGetsIt(campaign, req.user.orgId, aud, said), recipientCount = now.count;
   // FIX-154: she said yes to these people and this many. If either has changed since, nothing goes and she is asked again.
   if (!WHO.stillSo(req.body && req.body.expect, now)) {
     req.audit && req.audit.skip && req.audit.skip("who gets it changed, so nothing was sent");
-    return res.status(409).json({ error: "audience_changed", message: "Who gets this changed, so nothing was sent.", ...now });
+    return res.status(409).json({ error: "audience_changed", message: "Who gets this changed, so nothing was sent.", ...now, ...(turnsOn ? { turnsOn } : {}) });
   }
+  if (check) { req.audit.skip("asked before it goes, so nothing was sent"); return res.json({ ready: true }); }
 
   // Mark as sending and respond immediately (non-blocking).
   // HARDEN-1: the mark is a CLAIM. Two presses of Send (a double-click, a

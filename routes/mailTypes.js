@@ -218,6 +218,12 @@ app.post("/mail-types/:key", requireAuth, requireAdmin, wrap(async (req, res) =>
     req.audit.skip("already so");
     return res.json(await pagePayload(req, orgId));
   }
+  // FIX-322: turned on by a Send, a Schedule or an Approve, which named every other email this lets go.
+  const more = on && t.key === "campaign" && body.from === "send" ? await require("../server/outreach/campaignTurnOn").unnamed(query, req, body.box) : null;
+  if (more) {
+    req.audit.skip("another email was scheduled since the box was read, so nothing was turned on");
+    return res.status(409).json({ error: "others_changed", sentence: "Another email was scheduled while you had this open, so Campaign emails are still off.", turnsOn: more });
+  }
   // The one write of a type's switch, on or off.
   await run(
     `INSERT INTO org_mail_types (org_id, type_key, is_on, audience, set_at, set_by, set_by_name, created_by, created_by_name)

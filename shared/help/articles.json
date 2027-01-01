@@ -304,7 +304,7 @@
    "h": "Schedule instead",
     "p": [
      "Set \"Send it later\" before you save, and the send button becomes \"Schedule\". Leave it empty to send it yourself. Admins and staff can send and schedule. Staff who only see their own people, volunteer coordinators and view-only people can't.",
-    "To have an admin approve first, open Settings, \"Automatic email\", and turn on \"An admin approves campaign emails first\". It starts off. When it is on, staff see \"Ask an admin to approve\" in place of Send."
+    "To have an admin approve first, open Settings, \"Automatic email\", and turn on \"An admin approves campaign emails first\". It starts off, unless your team was already asking an admin to approve emails. When it is on, staff see \"Ask an admin to approve\" in place of Send."
     ]
    },
    {

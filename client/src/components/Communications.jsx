@@ -1455,7 +1455,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     try {
       const sv = await saveCampaign(payload, timeOf(form));
       if (!sv) return false;
-      if (sv.status === "scheduled") { await yes.finish().catch(e => alert(e.message)); if (still(mine)) setView("list"); return true; }
+      if (sv.status === "scheduled") { await yes.finish(sv.id).catch(e => alert(e.message)); if (still(mine)) setView("list"); return true; }
       // FIX-134: a Schedule that didn't schedule never closes as if it had.
       if (still(mine)) setForm(f => ({ ...f, status: sv.status, ...noteOf(f, sv) }));
       alert(`${still(mine) ? "This email" : payload.name} isn't scheduled. ${sv.status === "awaiting_approval" ? "It is still waiting for approval." : "It was saved as a draft."}`);

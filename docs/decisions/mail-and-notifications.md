@@ -250,8 +250,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   with one goes back to drafts, with one task for an admin.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
-- **Whose yes a campaign needs is the organization's choice (FIX-322).** `orgs.campaign_approval_first`, off for everyone until an admin
-  turns it on in Settings, Automatic email. `mayYes` in `server/outreach/campaignYes.js` is the one answer: an admin always; off, any staff
+- **Whose yes a campaign needs is the organization's choice (FIX-322).** `orgs.campaign_approval_first` is an admin's choice in Settings,
+  Automatic email. Until one chooses it is off, except for organizations already using approval when it came (`campaign_approval_used`, a list
+  taken once). `mayYes` in `server/outreach/campaignYes.js` is the one answer: an admin always; off, any staff
   member who sees everybody; never a view-only person, a volunteer coordinator or staff kept to their own people. Nothing else asks for a role.
   Turning it on or off sends nothing and changes no campaign. Turning campaign emails ON stays an admin's: their Send or Schedule box names
   what it turns on and any other email that would go with it, does it through `POST /mail-types/campaign`, then sends what it said.
