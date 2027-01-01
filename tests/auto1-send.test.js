@@ -215,6 +215,8 @@ function nextWeekdayAfter(day) { let d = addDays(day, 1); while ([0, 6].includes
   ok("§3 an empty merge field is held for that person, with a task, and not sent",
     held && held.status === "held" && /last_gift_amount/.test(held.reason) && heldTask.length === 1 && sentTo("nogift@auto1.example") === 0, { held, heldTask });
 
+  await require("./lib/fix277One").journey({ ok, api, q, captured, tok, org: ORG, sys, sendDay, at: nyInstant(sendDay, 10, 20), addDays });
+
   // ── §6 a demo org ─────────────────────────────────────────────────────────
   console.log("\n§6 a demo org");
   await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ('d_a1_demo',$1,'Dee Demo','demo@auto1.example','active','["donor"]'::jsonb,${sys})`, [DEMO]);

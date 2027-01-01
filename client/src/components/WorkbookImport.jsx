@@ -15,7 +15,7 @@ import { rethrowProgrammerError, errorMessage } from "../lib/domainError";
 import { T, Spin } from "./shared";
 import {
   buildWorkbookSubmission, buildStandardMapping, buildWorkbookSignals, extractWorkbookLegend,
-  STANDARD_DONOR_FIELDS, STANDARD_GIFT_FIELDS, inferDateConventionCells,
+  STANDARD_DONOR_FIELDS, STANDARD_GIFT_FIELDS, inferDateConventionCells, recurringMatched,
 } from "../../../shared/importShape";
 import { detectExclusionColumn, proposeCustomField, proposalEvidenceText } from "../../../shared/customFieldShape";
 import { importLeadSentence, decisionsFromSubmission } from "../../../shared/importSentence";
@@ -27,6 +27,7 @@ import { displayDate } from "../../../shared/displayDate";
 import { buildMoveFileFacts, newRunId } from "../../../shared/movePlan";
 import { countLabel } from "../../../shared/countWords.js";
 import ImportUndo from "./ImportUndo";
+import { NotMarked } from "./import/MonthlyGivers";   // FIX-292
 import { ImportedBefore } from "./import/ImportedBefore";
 import { SavedAnyway, useSavedAnyway, answerLost } from "./import/SavedAnyway";   // FIX-237: an answer that never came
 import { cellsKey } from "../lib/fileHash";
@@ -126,6 +127,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
   const giftSheets = roled.filter(s => s.role === "gifts");
   const pledgeSheet = roled.find(s => s.role === "pledges") || null;
   const recurringSheet = roled.find(s => s.role === "recurring") || null;
+  const recurringN = useMemo(() => recurringMatched(donorsSheet, recurringSheet), [donorsSheet, recurringSheet]);   // FIX-292: the rows that find their person
   const giftAlone = !donorsSheet && giftSheets.length > 0;   // Part 2.5 — link to the org's existing records
 
   // BUILD-83 Part 1 — one signal per (sheet, kind, colour), over DATA ROWS only.
@@ -477,7 +479,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         <div style={{ display: "flex", gap: 10, marginTop: 16, alignItems: "center" }}>
           {btn(giftAlone
             ? `Continue, link ${fmtN(giftsN)} gifts to your existing records →`
-            : `Continue, one import: ${fmtN(donorsN)} donors + ${fmtN(giftsN)} gift rows${pledgeSheet ? ` + ${fmtN(pledgeSheet.rowCount)} pledges` : ""}${recurringSheet ? ` + ${fmtN(recurringSheet.rowCount)} recurring` : ""} →`,
+            : `Continue, one import: ${fmtN(donorsN)} donors + ${fmtN(giftsN)} gift rows${pledgeSheet ? ` + ${fmtN(pledgeSheet.rowCount)} pledges` : ""}${recurringSheet ? ` + ${fmtN(recurringN)} recurring` : ""} →`,
             () => setStep(answerable.length ? "signals" : "mapper"), { disabled: !importables.length, testid: "wb-continue" })}
           {btn("← Back", onClose, { secondary: true })}
         </div>
@@ -647,8 +649,10 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
             {s.totals.folded > 0 && <> (after <span title="review list below">{fmtN(s.totals.folded)} duplicate rows fold</span>)</>}
             {" · "}<span style={{ color: T.greenText }}>{fmtN(s.totals.gifts)}</span> gifts, {fmt$(s.totals.cash)}
             {s.pledges.pledges.length > 0 && <> · {fmtN(s.pledges.pledges.length)} pledges as commitments ({fmt$(s.pledges.totalPledged)}, $0 in cash)</>}
-            {s.recurring.claims.length > 0 && <> · {fmtN(s.recurring.recovery.length)} failed sustainers to the recovery list · {fmtN(s.recurring.stale.length)} stale “Active” flags</>}
+            {s.recurring.matched.length > 0 && <> · {countLabel(s.recurring.matched.length, "recurring giver")} found</>}
+            {s.recurring.matched.length > 0 && <> · {fmtN(s.recurring.recovery.length)} failed sustainers to the recovery list · {fmtN(s.recurring.stale.length)} stale “Active” flags</>}
           </div>
+          <NotMarked testid="wb-monthly-others" rows={s.recurring.listed} style={{ marginTop: 6 }} />
           {s.pledges.dateLine && <div data-testid="wb-pledge-dates" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{s.pledges.dateLine}</div>}
           {peopleMatch && (
             <div data-testid="wb-people-match" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>
@@ -823,6 +827,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
     const resultBalanced = !!(resultRecon && resultRecon.balanced);
     const noteLine = { fontSize: 13, color: T.ink, lineHeight: 1.5, margin: "0 0 14px" };
     const refusalRows = submission ? submission.refusals : [];
+    const monthlyOthers = submission ? submission.recurring.listed : [];   // FIX-292
     const refusalsByReason = {};
     for (const r of refusalRows) (refusalsByReason[r.reason] = refusalsByReason[r.reason] || []).push(r);
     return (
@@ -909,6 +914,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
             downloads: the pre-write screen is the promise, this is what
             actually happened, and a row nobody can list is a row nobody can
             chase. */}
+        {monthlyOthers.length > 0 && <div style={{ background: T.bg, borderRadius: 10, padding: "10px 14px", marginBottom: 12 }}><NotMarked testid="wb-result-monthly-others" rows={monthlyOthers} /></div>}
         {Object.keys(refusalsByReason).length > 0 && (
           <div data-testid="wb-result-refusals" style={{ background: T.bg, borderRadius: 10, padding: "10px 14px", marginBottom: 12 }}>
             <div style={{ fontSize: 10.5, fontWeight: 700, color: T.ink3, marginBottom: 6 }}>Set aside, by reason, every row has its sheet, row number and reason</div>

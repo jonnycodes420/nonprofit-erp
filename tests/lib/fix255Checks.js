@@ -24,11 +24,11 @@ const day = dayOffset(-1), short = d => new Date(d + "T12:00:00Z").toLocaleDateS
 const LINES = [["Ana Birch", "50.00"], ["Cora Newell", "60.00"], ["Ana Birch", "100.00"], ["Ben Cole", "150.00"], ["Ana Birch", "20.00"], ["Dov Marsh", "70.00"], ["Ben Cole", "80.00"]];
 
 // A server of this file's own on the same database, which does what the file `arm` says.
-async function breakable(tag) {
+async function breakable(tag, mail) {
   const arm = path.join(os.tmpdir(), `f255-${process.pid}-${tag}`), port = await freePort(), dead = await freePort();
   const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", DB_SSL: "disable",
     PORT: String(port), STEWARD_PROCESS: "web", TEST_MODE: "1", DISABLE_RATE_LIMIT: "1", DISABLE_BACKGROUND_TICKS: "1", JWT_SECRET: process.env.JWT_SECRET || "local-test-secret",
-    STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789", RESEND_API_KEY: "re_dummy_local", FOUNDER_EMAIL: "ops@fleet.test", RESEND_BASE_URL: `http://localhost:${dead}`, SENTRY_DSN: "",
+    STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789", RESEND_API_KEY: "re_dummy_local", FOUNDER_EMAIL: "ops@fleet.test", RESEND_BASE_URL: mail || `http://localhost:${dead}`, SENTRY_DSN: "",
     KILL_AT_COMMIT: arm, NODE_OPTIONS: `-r ${path.join(__dirname, "killAtCommit.js")}` } });
   let log = ""; child.stdout.on("data", d => { log += d; }); child.stderr.on("data", d => { log += d; });
   const gone = new Promise(r => child.once("exit", r)), base = `http://localhost:${port}`;
@@ -83,10 +83,8 @@ const alike = (what, got, want) => { const off = Object.keys(want).filter(k => g
 const press = (o, body) => api("POST", "/deposits/commit", o.tok, body);
 const undo = (o, id) => api("POST", `/imports/${id}/reverse`, o.tok, {});
 const said = r => (r.body && (r.body.sentence || r.body.message || r.body.error)) || null;
-// What Undo must leave is what was there before. The first-gift journeys are taken out by hand first: Undo leaves a deposit's going
-// (it did before this build too), which is a fault of its own, written down in docs/history/FIX-255.md.
+// What Undo must leave is what was there before, with the first-gift journeys its gifts started out too (FIX-270).
 const after = async (o, id, tag) => {
-  await q("DELETE FROM cultivation_plan_steps WHERE org_id=$1", [o.id]); await q("DELETE FROM cultivation_plans WHERE org_id=$1", [o.id]);
   const u = await undo(o, id);
   alike(`${tag}: Undo takes back every row, and the $150 check waits for a deposit again`, { u: u.status, ...await left(o) }, { u: 200, ...o.start });
   const r = await assertSurfacesAgree(o.id, { token: o.tok, q, soft: true, label: tag });
@@ -248,4 +246,4 @@ async function fix255Checks() {
   await Promise.all([early(), burst(), ...RACES.map(meanwhile)]);
   for (let i = 0; i < PLACES.length; i += 5) await Promise.all(PLACES.slice(i, i + 5).map((p, k) => broken(p, i + k)));
 }
-module.exports = { fix255Checks };
+module.exports = { fix255Checks, breakable, sleep };

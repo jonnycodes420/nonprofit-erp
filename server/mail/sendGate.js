@@ -229,17 +229,22 @@ async function recordSent(opts, d) {
 // is held with that reason, even with a staff click: a person who pressed Send
 // on it did not mean the blank. Held, so it sends once the address is added
 // and it is sent again from Going out.
+const LEFT = require("../shared/emailLeft");   // FIX-277: what nobody filled, however it is spelled
+const TYPED_KINDS = new Set(["campaign", "sequence", "workflow", "milestone"]);
 const NEEDS_ADDRESS = new Set(["receipt", "year_end"]);
 async function contentHold(opts) {
   const kind = String(opts._stewardKind || "");
   if (EXEMPT_KINDS.has(kind)) return null;
   if (NEEDS_ADDRESS.has(kind) && opts._stewardOrgId) {
     const [o] = await query("SELECT receipt_address FROM orgs WHERE id = ?", [opts._stewardOrgId]);
-    if (!o || !String(o.receipt_address || "").trim()) return "no_org_address";
+    if (!o || !String(o.receipt_address || "").trim()) return { reason: "no_org_address" };
   }
-  const BK = await import("../../shared/brandKit.js");
-  if (BK.placeholdersIn(opts.subject, opts.text, opts.html).length) return "placeholder";
-  return null;
+  // FIX-277: the wide reading is for words somebody here typed. A receipt, a statement or a notice is Steward's own words round what is
+  // on file, a campaign called "Gala [Event]" too: it keeps the check for Steward's own blanks, and goes.
+  const texts = [opts.subject, opts.text, opts.html];
+  const left = TYPED_KINDS.has(kind) ? await LEFT.leftBesideNames(query, opts._stewardOrgId, opts._stewardDonorId, texts)
+    : (await import("../../shared/brandKit.js")).placeholdersIn(...texts);
+  return left.length ? { reason: "placeholder", left } : null;
 }
 
 // THE GATE. `deliver(opts)` is the provider call; it runs only on a yes.
@@ -255,7 +260,7 @@ async function sendToDonor(opts, deliver) {
           [opts._stewardOrgId, recipientsOf(opts)[0]]);
         donorId = r ? r.id : null;
       }
-      d = { send: false, donorId, reason: held, typeKey: TYPES.typeOfKind(String(opts._stewardKind || "supporter")) };
+      d = { send: false, donorId, reason: held.reason, left: held.left, typeKey: TYPES.typeOfKind(String(opts._stewardKind || "supporter")) };
     } else d = await decide(opts);
   }
   catch (e) {
@@ -279,7 +284,7 @@ async function sendToDonor(opts, deliver) {
   const t = d.typeKey ? TYPES.BY_KEY[d.typeKey] : null;
   const why = `${REFUSAL}: ${TYPES.reasonSentence(d.reason, t)}`;
   console.log(`[send-gate] held ${opts._stewardKind || "?"} for org ${opts._stewardOrgId}: ${d.reason}`);
-  return { data: null, error: { name: REFUSAL, message: why } };
+  return { data: null, error: { name: REFUSAL, message: why, ...(d.left ? { left: d.left } : {}) } };   // FIX-277: the words, for whoever pressed Send
 }
 
 require("../core/oneSend").provide({ recordPress, letGo: ONCE.letGo });   // FIX-308: the way in for the other products

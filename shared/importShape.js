@@ -52,18 +52,18 @@ export {
 } from "./importShape/workbookCells.js";
 export {
   classifyWorkbookBodyRow, analyzeWorkbookSheet, classifyWorkbookSheets, extractWorkbookLegend, YELLOW_FAMILY,
-  colourName, buildSheetSignals, buildWorkbookSignals,
+  colourName, buildSheetSignals, buildWorkbookSignals, extractWorkbookFromSheetJS,
 } from "./importShape/workbookSheets.js";
 export {
   STANDARD_DONOR_FIELDS, STANDARD_GIFT_FIELDS, STANDARD_RECURRING_FIELDS, guessStandardField, buildStandardMapping,
 } from "./importShape/workbookFields.js";
 export {
   linkWorkbookGifts, resolveDonorSheetDuplicates, buildWorkbookGiftRows, extractWorkbookPledges,
-  extractWorkbookRecurring, reconcileWorkbook,
+  reconcileWorkbook,
 } from "./importShape/workbookRows.js";
-export { extractWorkbookFromSheetJS } from "./importShape/workbookSheets.js";
 export { buildWorkbookDonors } from "./importShape/workbookRows.js";
 export {
   IMPORT_PROMISE_FIELDS, importPromisedRefusalsByReason, buildImportPromise, importReceiptValue,
   buildWorkbookSubmission, isPledgePaymentType,
 } from "./importShape/workbookSubmission.js";
+export { extractWorkbookRecurring, matchWorkbookRecurring, recurringMatched } from "./importShape/workbookRecurring.js";

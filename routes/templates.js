@@ -77,6 +77,10 @@ app.put("/brand-kit", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
     tax_language: clip(b.taxLanguage, 800) ?? o.tax_language,
     statement_your_year: b.statementYourYear !== undefined ? !!b.statementYourYear : o.statement_your_year !== false,
   };
+  if (next.tax_language && next.tax_language !== String(o.tax_language || "").trim()) {   // FIX-277: refused, never left off by itself
+    const RM = require("../server/shared/receiptMessage"), left = RM.taxLeftIn(next.tax_language);
+    if (left.length) return res.status(400).json({ error: RM.taxRefusal(left) });
+  }
   if (req.audit) req.audit.before(Object.fromEntries(Object.keys(next).map(k => [k, o[k] ?? null])));
   await run(`UPDATE orgs SET brand_primary=?, brand_secondary=?, receipt_signature_name=?, receipt_signature_title=?, brand_signature_extra=?,
                              receipt_address=?, tax_language=?, statement_your_year=? WHERE id=?`,
@@ -189,6 +193,8 @@ app.put("/templates/:kind", requireAuth, checkWriteAccess, wrap(async (req, res)
   if (!subject || !body) return res.status(400).json({ error: "A template needs a subject and a body." });
   const unknown = [...B.unknownFields(subject), ...B.unknownFields(body)];
   if (unknown.length) return res.status(400).json({ error: "unknown_fields", sentence: `These are not merge fields: ${unknown.map(u => "{{" + u + "}}").join(", ")}. Pick fields from the list.` });
+  const TL = require("../server/shared/templateLeft"), left = await TL.leftInTemplate(subject, body);   // FIX-277
+  if (left.length) return res.status(400).json({ error: "unknown_fields", sentence: TL.refuseSave(left) });
   const who = actor(req);
   const [prior] = await query("SELECT * FROM message_templates WHERE org_id=? AND kind=?", [req.user.orgId, req.params.kind]);
   if (req.audit) req.audit.before(prior ? { subject: prior.subject, body: prior.body } : null);
@@ -223,6 +229,8 @@ async function usable(req, res) {
   const t = await templateOf(req.user.orgId, req.params.kind);
   if (!t) { res.status(404).json({ error: "Not found" }); return null; }
   if (!t.reviewed) { res.status(409).json({ error: "not_reviewed", sentence: "This template is still in Steward's starting words. Read it, change what you like and save it, then use it." }); return null; }
+  const TL = require("../server/shared/templateLeft"), left = await TL.leftInTemplate(t.subject, t.body);   // FIX-277: saved before it was refused
+  if (left.length) { res.status(409).json({ error: "unfilled_fields", sentence: TL.refuseUse(left) }); return null; }
   const org = await orgOf(req.user.orgId);
   const f = await factsFor(org, String((req.body && req.body.donorId) || ""), await signerFor(req), req.params.kind);
   if (!f) { res.status(404).json({ error: "Choose one of your people." }); return null; }

@@ -13,6 +13,8 @@ const giftIdsOf = d => [d.gift_id, ...((d && d.also_gift_ids) || [])].filter(Boo
 const COVERS = (t = "t") => `(${t}.gift_id = ? OR ? = ANY(${t}.also_gift_ids))`;
 // SQL: draft `t` thanks any of the gift ids in array placeholder `?`.
 const COVERS_ANY = (t = "t") => `(${t}.gift_id = ANY(?) OR ${t}.also_gift_ids && ?::text[])`;
+// SQL: gift `g` has a letter of its own, waiting, sent or set aside.
+const HAS_OWN = (g = "g") => `EXISTS (SELECT 1 FROM thank_you_drafts o WHERE o.org_id = ${g}.org_id AND o.gift_id = ${g}.id)`;
 
 // FIX-70 item 2. These gifts were thanked another way: an open draft whose every gift is now thanked is done (marked sent); one with a gift
 // still waiting stays in the queue for that gift. Answers the ids marked.
@@ -27,4 +29,15 @@ async function settle(query, orgId, giftIds) {
 // The open draft for the same person's same day is found by queueThankYouDraft's own gift read
 // (server/boot/helpers-2.js), so a gift costs no extra statement (capture1-zero-day's budget).
 
-module.exports = { giftIdsOf, settle, COVERS, COVERS_ANY };
+// FIX-270: this person's waiting letters that say these words, each with the gifts it covers.
+const finishedLetters = async (query, orgId, donorId, words) => (await query(
+  "SELECT gift_id, also_gift_ids FROM thank_you_drafts WHERE org_id = ? AND donor_id = ? AND sent_at IS NULL AND skipped_at IS NULL AND body LIKE ?",
+  [orgId, donorId, `%${words}%`])).map(giftIdsOf);
+
+// FIX-270: this gift's own letter, while it waits: the other gifts it covers. null when none waits.
+const letterWaits = async (query, orgId, giftId) => {
+  const [t] = await query("SELECT also_gift_ids FROM thank_you_drafts WHERE org_id = ? AND gift_id = ? AND sent_at IS NULL AND skipped_at IS NULL", [orgId, giftId]);
+  return t ? t.also_gift_ids || [] : null;
+};
+
+module.exports = { letterWaits, giftIdsOf, settle, COVERS, COVERS_ANY, HAS_OWN, finishedLetters };

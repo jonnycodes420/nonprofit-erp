@@ -54,7 +54,7 @@ export const saysSoftCredit = raw => kindOfWords(raw).kind === "soft_credit";
 
 // ── the one reader's plan → one typed record per row ──────────────────────────
 // Kinds a record may carry. A record is { kind, sheet, line, cents, reason? }.
-export const ROW_TYPES = ["gift", "pledge", "pledge_payment", "soft_credit", "refund", "person", "aside"];
+export const ROW_TYPES = ["gift", "pledge", "pledge_payment", "soft_credit", "refund", "monthly", "person", "aside"];   // monthly: what somebody gives each month, never a gift (FIX-292)
 
 // u: shared/sheetRead.js understand()'s output. Returns { rows, conflicts, missing }:
 // `conflicts` lists a line read as two types (a gift and a pledge), `missing` a
@@ -82,6 +82,7 @@ export function typedRows(u) {
     put(r.sheet, r.line, "refund", { cents: r.cents, ...(r.part ? { part: r.part } : {}) });
   }
   for (const c of u.softCredits || []) if (c.line != null && c.fromRow) put(c.sheet, c.line, "soft_credit", { cents: c.cents });
+  for (const m of (u.monthlyGivers && u.monthlyGivers.rows) || []) put(m.sheet, m.line, "monthly");
   const ledger = u.rowLedger || {};
   // a row the server set aside after the reader (a client's row, a match to someone deleted) is set aside, whatever it was read as
   for (const a of u.aside || []) if (a.line != null) at.set(lineKey(a), { sheet: a.sheet, line: a.line, ...(a.part ? { part: a.part } : {}), kind: "aside", cents: a.totalLine ? 0 : (a.cents ?? null), reason: a.reason });

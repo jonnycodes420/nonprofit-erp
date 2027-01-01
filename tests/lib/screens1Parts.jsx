@@ -94,6 +94,7 @@ import * as TotalChecks from "../../client/src/components/import/TotalChecks.jsx
 import * as RowChecks from "../../client/src/components/import/RowChecks.jsx";   // IMPORT-11
 import * as EmailAndLate from "../../client/src/components/import/EmailAndLate.jsx";   // FIX-212
 import * as SheetKinds from "../../client/src/components/import/SheetKinds.jsx";   // IMPORT-11
+import * as MonthlyGivers from "../../client/src/components/import/MonthlyGivers.jsx";   // FIX-292
 import * as EventPick from "../../client/src/components/import/EventPick.jsx";   // IMPORT-10
 import * as ImportedBefore from "../../client/src/components/import/ImportedBefore.jsx";   // IMPORT-10
 import * as SavedAnyway from "../../client/src/components/import/SavedAnyway.jsx";   // FIX-237
@@ -274,6 +275,9 @@ export const CASES = [
       questions: [{ id: "person:k|Ana Ruiz", kind: "person", key: "k|Ana Ruiz", group: "sameName", text: "Your records have more than one Ana Ruiz. Which one is on row 4?", options: [{ key: "d1", label: "Ana Ruiz" }, { key: "new", label: "Someone new" }] }] }}/>
     <PeopleQuestions.MatchedList u={{ matchedList: { count: 1, byReason: { "same email": 1 }, rows: [{ name: "Bo Lind", line: "Sheet1:2", to: "Bo Lind", why: "same email" }] } }}/></>,
     /Treat every remaining one as someone new[\s\S]*1 person already in Steward \(1 by same email\)/],
+  // FIX-292: what people give each month, under the sheet's name and on the receipt
+  ["import/MonthlyGivers", () => <><MonthlyGivers.MonthlySheetNote sheet="Recurring" u={{ monthlyGivers: { sheets: [{ sheet: "Recurring", rows: 2, cents: 5000, chosen: true }] } }}/><MonthlyGivers.NotMarked testid="n" rows={[{ sentence: "Row 5: Bo Lind, $40, \"Quarterly\", not monthly." }]}/>
+    <MonthlyGivers.MonthlyReceipt m={{ lines: ["1 monthly giver, $25 a month"], others: [{ sentence: "Row 6: Cy Orr, $10, status \"Cancelled\"." }] }}/></>, /adds no gifts from this sheet[\s\S]*Row 5: Bo Lind[\s\S]*1 monthly giver, \$25 a month[\s\S]*Row 6: Cy Orr/],
   // IMPORT-11: what each sheet is; the cap, copies and future-dated rows
   ["import/SheetKinds", () => <SheetKinds.SheetKinds setAnswers={noop} disabled={false} answers={{}}
     u={{ joinSentence: "60 people and 136 gifts ($8,005.00) joined on Constituent ID.", tables: [{ sheet: "Donors", kind: "people" }, { sheet: "Gifts", kind: "gifts" }],

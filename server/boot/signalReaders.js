@@ -65,6 +65,8 @@ require("../receipts/giftPapers");   // FIX-212: what went out for a gift, and t
 require("../imports/savedDays");
 require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it takes a row back (server/core/takeBack.js)
 require("../outreach/takeBack");
+require("../outreach/giftStarts");   // FIX-270: what a gift started (server/core/giftStarts.js)
+require("../memberships/renewalBack");   // FIX-270: the term a gift renewed (server/core/renewalBack.js)
 require("../events/takeBack");
 require("../volunteers/takeBack");
 require("../groups/takeBack");

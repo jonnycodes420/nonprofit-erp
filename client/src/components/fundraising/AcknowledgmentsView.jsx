@@ -66,7 +66,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
     setBusy(true); setMsg("");
     let p, late = false;
     try { p = await look(ids); }
-    catch (e) { setMsg(letters.gone(e) ? LETTER_GONE : "Steward couldn't check which letters can be printed, so nothing was printed. Try again."); setBusy(false); return; }
+    catch (e) { setMsg(letters.gone(e) ? LETTER_GONE : e && e.status === 400 ? errorMessage(e, "That letter can't be printed.") : "Steward couldn't check which letters can be printed, so nothing was printed. Try again."); setBusy(false); return; }
     const out = settle(p), can = ids.filter(id => !out.has(id)), left = (p.skipped || []).length;
     if (!(p.letters || []).length) setMsg("None of these letters can be printed yet. The list below says why.");
     else await file("/acknowledgments/letters/pdf", "thank-you-letters.pdf", can, (n, r) => {

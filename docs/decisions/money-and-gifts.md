@@ -666,6 +666,7 @@ Optional "Add $X to help cover card-processing costs" checkbox on the public don
 - **A Stripe charge that is no gift is said in Finance, to its own organization (FIX-86).** The hourly check keeps it in
   `stripe_unrecorded`; `server/finance/unrecordedCharges.js` records it through `recordGift` or remembers "Not a gift". Every
   read and write names the signed-in person's org.
+- **An installment on a slip is always paid through its pledge (FIX-270).** `buildDepositPlan` looks the answer up; the slip then settles the pledge.
 - **A gift goes on one deposit, and Undo is on the deposit (FIX-86).** `server/core/deposits.js` is the one place that
   puts a gift on or takes it off. A deposit's total is its gifts', to the cent, and a $0.00 deposit is refused.
 

@@ -44,7 +44,7 @@ export default function UploadWordLetter({ startUsual = false, onClose, onSaved 
       const r = await apiFetch("/acknowledgments/templates/docx", { method: "POST", body: JSON.stringify({ file: await toBase64(f) }) });
       setRead(r);
       setName(f.name.replace(/\.docx$/i, ""));
-      // A field Steward recognises starts on its suggestion; she can change or clear it.
+      // A field Steward recognises starts on its suggestion; she can change it. One it doesn't waits for her.
       setFields(Object.fromEntries((r.candidates || []).filter(c => !c.token).map(c => [c.raw, c.suggest || ""])));
     } catch (e) { setErr(errorMessage(e, "That Word file could not be read.")); }
     setBusy("");
@@ -76,6 +76,9 @@ export default function UploadWordLetter({ startUsual = false, onClose, onSaved 
   useEffect(() => { if (read) refresh(); }, [read, JSON.stringify(fields)]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
 
+  // FIX-277: nothing is saved while a place has nothing chosen, because it would print as it is written.
+  const undecided = read ? read.candidates.filter(c => !c.token && !fields[c.raw]).map(c => c.raw) : [];
+  const undecidedWords = undecided.length < 2 ? undecided.join("") : `${undecided.slice(0, -1).join(", ")} and ${undecided[undecided.length - 1]}`;
   const save = async () => {
     setBusy("save"); setErr("");
     try {
@@ -117,10 +120,11 @@ export default function UploadWordLetter({ startUsual = false, onClose, onSaved 
                 <code style={{ background: T.bg, borderRadius: 4, padding: "2px 6px", minWidth: 140 }}>{c.raw}</code>
                 <span aria-hidden="true">→</span>
                 <select value={fields[c.raw] || ""} onChange={e => setFields(f => ({ ...f, [c.raw]: e.target.value }))} style={input} aria-label={`What goes in ${c.raw}`}>
-                  <option value="">Leave it as I wrote it</option>
+                  <option value="" disabled>Choose what goes here</option>
                   {keys.map(k => <option key={k.key} value={k.key}>{k.label} {`{{${k.key}}}`}</option>)}
+                  {c.asWritten && <option value="as_written">Print it as I wrote it</option>}
                 </select>
-                {!c.suggest && <span style={{ fontSize: 12, color: T.ink3 }}>Steward could not tell what this is.</span>}
+                {!c.suggest && !fields[c.raw] && <span style={{ color: T.brassText }}>{c.asWritten ? "Steward could not tell what this is. Choose a field, or print it as you wrote it." : "Steward has no field by this name. Choose one, or change it in Word and upload again."}</span>}
               </label>))}
           </div>)}
         {tokens.length > 0 && <div style={{ fontSize: 13, color: T.ink2 }}>Fields already in your letter: {tokens.map(c => c.raw).join(", ")}.</div>}
@@ -133,9 +137,10 @@ export default function UploadWordLetter({ startUsual = false, onClose, onSaved 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <input value={name} onChange={e => setName(e.target.value)} placeholder="Name this letter" aria-label="Letter name" style={{ ...input, minWidth: 240 }} data-testid="letters-upload-name" />
           <label style={{ fontSize: 13, color: T.ink, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={isDefault} onChange={e => setIsDefault(e.target.checked)} /> Use it unless I choose another</label>
-          <button type="button" style={primary} disabled={!!busy || !name.trim()} onClick={save} data-testid="letters-upload-save">{busy === "save" ? "Saving…" : "Save this letter"}</button>
+          <button type="button" style={primary} disabled={!!busy || !name.trim() || undecided.length > 0} onClick={save} data-testid="letters-upload-save">{busy === "save" ? "Saving…" : "Save this letter"}</button>
           <button type="button" style={quiet} onClick={onClose}>Cancel</button>
         </div>
+        {undecided.length > 0 && <div role="status" style={{ fontSize: 13, color: T.ink }} data-testid="letters-undecided">Choose what goes in {undecidedWords} before you save. {undecided.length === 1 ? "It would print to donors as it is written." : "They would print to donors as they are written."}</div>}
       </>)}
       {!read && <div><button type="button" style={quiet} onClick={onClose}>Cancel</button></div>}
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink }}>{err}</div>}

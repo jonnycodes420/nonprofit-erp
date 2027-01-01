@@ -38,6 +38,9 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   EIN and address; `tests/legal-entity.test.js` asserts it contains no part of Steward Software LLC. (FIX legal entity)
 - **Write Steward's own legal name only in `shared/legalEntity.js`.** No other importable file may carry
   the literal; read `LEGAL_ENTITY_NAME`, `copyrightLine()` or `operatedByLine()`. (FIX legal entity)
+- **A letter or receipt never prints a field nobody filled (FIX-277).** What counts as one is decided in `shared/numbers/unfilled.js` and
+  nowhere else. A letter with one is neither saved nor printed (`letterDoc.js`, `letterSet.js`). A receipt is never held back for it: only its
+  optional message is left off (`server/shared/receiptMessage.js`), and the tax sentence never is.
 - **Put no real tax ID anywhere in the repo.** `tests/legal-entity.test.js` allows only its list of
   synthetic demo EINs; add a new fixture EIN to that allowlist, never loosen the guard. (FIX legal entity)
 - **Never convert org_creo into a real organisation.** Its legal name, address and signer are invented

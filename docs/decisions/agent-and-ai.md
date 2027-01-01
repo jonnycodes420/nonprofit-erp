@@ -530,6 +530,7 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
   removes only what journeys opened: a call somebody planned while the add ran stays.
 - **The box makes the add's id before it sends** and looks it up when the answer is lost. The same id with another journey, other
   people or another choice is refused (409).
+- **What a gift started is found and taken out by `giftStarts.js`; a start for a gift that is gone is refused (FIX-270).** Ask `server/core/giftStarts.js`.
 
 ## FIX-240 · Undo takes back all of what Steward did, and says what it can't (2026-12-29)
 
