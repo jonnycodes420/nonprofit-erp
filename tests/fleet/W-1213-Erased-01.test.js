@@ -31,6 +31,7 @@ run(async () => {
   await wait(800);
   const er = await api("POST", `/donors/${d}/erase`, tok, { confirm: "ERASE" });
   ok("setup: the person is erased", er.status === 200, er.body);
+  const erasedAt = (await q("SELECT clock_timestamp() AS t"))[0].t;
   await wait(800);   // the after-change step runs after the gift; nothing it makes may survive for an erased person
 
   // §1 · every write or send that takes the person answers 410 with the one sentence, and writes nothing.
@@ -86,6 +87,14 @@ run(async () => {
       (SELECT COALESCE(email,'') || COALESCE(phone,'') FROM donors WHERE org_id=$1 AND id=$2) AS contact`, [ORG, d]))[0];
   ok("§1 nothing was written to the record", JSON.stringify(after) === JSON.stringify(before) && after.contact === "", { before, after });
   ok("§1 their $5 gift stays (the books keep it)", after.gifts === 1, after);
+  // FIX-283: a refused save is in no log, and the same press without them goes through.
+  await wait(600);
+  const logged = await q(`SELECT request_method, request_path FROM fin_audit_log WHERE org_id=$1 AND created_at > $2 AND (request_path ILIKE $3 OR to_jsonb(fin_audit_log.*)::text ~* 'probe|back@fleet')`, [ORG, erasedAt, `/donors/${d}/%`]);
+  ok("§1 the audit log has no line for any of them", logged.length === 0, logged);
+  const two = await person(tok, "Isolde Fairweather-Pim"), press = await api("POST", "/donors/bulk-tag", tok, { ids: [keep, two], tag: "Fleet pair", action: "add" });
+  const pair = await q(`SELECT id FROM donors WHERE org_id=$1 AND tags::text LIKE '%Fleet pair%'`, [ORG]);
+  ok("§1 the same press on the other two tags both, and says nobody was left out", press.status === 200 && pair.length === 2 && !(press.body || {}).erasedLeftOut, { body: press.body, pair });
+  await api("DELETE", `/donors/${two}`, tok);
   const live = await api("POST", `/donors/${keep}/interactions`, tok, { type: "note", note: "still fine", date: today });
   ok("§1 a person who was not erased is written to as before", live.status === 201, live.status);
   const left = await api("DELETE", `/donors/${d}`, tok);

@@ -554,6 +554,11 @@ async function recordSlip(req, res, at) {
     if (!await SLIP.people({ query, membersAmong }, slip, orgId, onSlip))
       refuse(409, { error: "deposit_not_ready", message: "Somebody on this slip was merged or moved to the Trash since you read it, so nothing was recorded. Read the slip again.", counts: plan.counts, totals: plan.totals });
 
+    // FIX-283: somebody on it was erased since she read it. All of the slip or none, so none; each line is named by its place and amount,
+    // never by whose it was. A gift already on file still goes on: it is on the books.
+    const theirs = plan.lines.filter(l => l.donorId && l.state !== "on_file" && slip.erased.has(l.donorId));
+    if (theirs.length) throw Object.assign(new Error("deposit refused"), { erasedLines: theirs, day: await require("../erasure/erased").erasedAt(orgId, theirs[0].donorId) });
+
     // FIX-86 item 5: the gifts on file this slip names go on its deposit, before any new one and all together. One that another deposit
     // took since she read the slip stops everything here, before a gift is written.
     if (onIds.length) {
@@ -704,6 +709,13 @@ async function recordSlip(req, res, at) {
     if (!turn.ran) return res.status(503).json({ error: "deposit_waiting", message: "Steward is still saving another deposit. Press Record again in a moment. If this one is already in, it won't be recorded twice." });
   } catch (e) {
     if (e.depositAnswer) return res.status(e.depositAnswer.status).json(e.depositAnswer.body);
+    if (e.erasedLines) {
+      const REFUSED = require("../erasure/refused"), { erasedDay } = require("../erasure/erased"), n = e.erasedLines.length;
+      for (const l of e.erasedLines) await REFUSED.dropFile(orgId, chequeByLine.get(Number(l.line)));
+      if (req.audit) req.audit.skip("erased");
+      const which = e.erasedLines.map(l => `line ${l.line} (${money.formatCents(l.cents)})`).join(" and "), on = e.day ? ` on ${erasedDay(e.day)}` : "";
+      return res.status(410).json(REFUSED.answer(e.day, `Nothing from this deposit was recorded. ${n === 1 ? `The person on ${which} was erased${on}` : `The people on ${which} were erased`}. Read the slip again.`));
+    }
     // The commit was sent and its answer was lost: only the database knows how it ended, so it is asked.
     const ended = saved && saved.was ? "committed" : saved && saved.xid ? await require("./sheetFinish").howItEnded(saved.xid, 20000) : "aborted";
     if (ended !== "committed") {
@@ -954,6 +966,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   // the reconciliation invariant asserted before it commits.
   await RS.sure(req, withTransaction, async (txc) => {
   const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
+  await require("../erasure/lookedOnce").fromFile(txc);   // FIX-283
   await PEOPLE.mark(onTx, jobRunId);   // FIX-95
   for (const g of recentToRecord) ledger.created(g.amount);
   await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => g.fund_id });   // CONNECT-5

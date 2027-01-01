@@ -60,6 +60,8 @@ async function answer(ctx, { orgId, id, how, who }) {
     const [source] = q.door ? [null] : [await ctx.loadGivingSource(orgId, q.source_id)];
     if (!q.door && !source && how === "two") return { status: 404, body: { error: "source not found" } };
     const row = parse(q.candidate), provider = String(q.external_key).split(":")[0];
+    // FIX-283: somebody erased while this waited. Nothing here names them any more, so nobody is looked for or made: it is their gift.
+    q.erased = !!q.donor_id && !!(await require("../erasure/erased").erasedAt(orgId, q.donor_id));
     const own = DOORS.get(q.door);
     const done = how === "same" ? await (own && own.same ? own.same(ctx, { orgId, q, row, who }) : same(ctx, { orgId, q, provider }))
       : await (own && own.two ? own.two(ctx, { orgId, q, row, who }) : q.door === "file" ? twoFromFile(ctx, { orgId, q, row, who }) : twoFromSource(ctx, { orgId, q, row, source, who }));
@@ -97,7 +99,7 @@ async function same(ctx, { orgId, q, provider }) {
 // history (it does not post, and an old one starts nothing).
 async function twoFromSource(ctx, { orgId, q, row, source, who }) {
   const firstRead = row.firstRead === true;
-  const person = row.firstRead !== undefined
+  const person = row.firstRead !== undefined && !q.erased
     ? await ctx.resolveSourceDonor(orgId, source, row, { actorId: who.id, actorName: who.name, summary: { nameCollisions: [], donorsCreated: 0 } }) : null;
   const w = await gate(orgId, q.amount_cents, leave => ctx.recordGift({
     orgId, donorId: person ? person.id : q.donor_id, amount: centsOf({ cents: q.amount_cents }) / 100, date: q.occurred_at, type: "cash",

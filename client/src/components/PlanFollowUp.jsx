@@ -164,6 +164,7 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
           <div style={{ marginTop: 14, fontSize: 12.5, color: T.ink, background: T.bg2, borderRadius: 8, padding: "10px 12px", lineHeight: 1.55 }}>
             <strong>{result.planned}</strong> planned.
             {result.alreadyOpen > 0 && <> <strong>{result.alreadyOpen}</strong> already had an open next step and were left alone.</>}
+            {result.erasedSentence && <> {result.erasedSentence}</>}
           </div>
         )}
 

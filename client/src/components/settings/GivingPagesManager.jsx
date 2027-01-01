@@ -15,6 +15,11 @@ import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one mon
 import { amountsOk } from "../../lib/amountInput";
 import { goalChanged, onlyChanged } from "../../lib/onlyChanged";   // FIX-165
 
+// The address as somebody types it: a hyphen at the end stays, since the next letter may be on its way. The server tidies
+// the ends on Save. (slugifyPreview here took "spring-" back to "spring", so "spring-gala" became "springgala".)
+export function slugAsTyped(s){
+  return (s||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-/,"").slice(0,60);
+}
 export function slugifyPreview(s){
   return (s||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,60);
 }
@@ -533,7 +538,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
             <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:14}}>
               <span style={{fontSize:12,color:T.ink3,whiteSpace:"nowrap"}}>/give/{orgSlug}/</span>
               <input value={form.slug}
-                onChange={e=>{setSlugTouched(true);setForm(f=>({...f,slug:slugifyPreview(e.target.value)}));}}
+                onChange={e=>{setSlugTouched(true);setForm(f=>({...f,slug:slugAsTyped(e.target.value)}));}}
                 placeholder="annual-gala-2026"
                 style={{...inp,marginBottom:0}}
               />
