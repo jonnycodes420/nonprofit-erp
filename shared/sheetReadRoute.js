@@ -19,6 +19,10 @@ export function wantsAdaptiveReading(sheets, roled = null) {
   const LAYER_ROLES = new Set([...ENGAGE_ROLES, ...COMMS_ROLES, ...ROLE_FLAG_ROLES]);
   if (u0.tables.some(tb => tb.isVolunteer || tb.columns.some(c => LAYER_ROLES.has(c.role)))) return true;
   if (u0.counts.undatedGifts > 0) return true;
+  // FIX-292: what people give each month, or a sheet that could be, is read here: a column mapper would make gifts of it. The
+  // workbook screen reads one too, beside a list of people, when it knows the sheet for what it is.
+  const givers = u0.tables.filter(tb => tb.monthly), knows = sheet => (roled || []).some(s => s.name === sheet && s.role === "recurring");
+  if (u0.questions.some(q => q.kind === "sheetKind") || givers.length && !(givers.every(tb => knows(tb.sheet)) && roled.some(s => s.role === "donors" && s.rowCount > 0))) return true;
   // FIX-112: a report this reader knows, a bank statement, a payment partly given back, or a question the mapper can't ask
   if (u0.refused || u0.tables.some(tb => tb.report) || (u0.refunds || []).some(r => r.amountBack) || u0.questions.some(q => q.id === "headerLine" || q.id === "grantSponsor")) return true;
   if (u0.ownCreditRows > 0) return true;   // FIX-73 item 5: the column mapper reads a row that credits its own person as a gift

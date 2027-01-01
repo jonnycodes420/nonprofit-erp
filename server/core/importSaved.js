@@ -11,6 +11,8 @@ const { PLANS } = require("../../shared/numbers/recurringPlans");
 const { inputCentsOr0, toDollars } = require("../money/cents");
 
 const MARKS = [["deceased", "deceased"], ["doNotContact", "do_not_contact"], ["doNotSolicit", "do_not_solicit"], ["doNotMail", "do_not_mail"], ["doNotEmail", "do_not_email"]];
+// FIX-292: how the file says a monthly giver stopped (shared/monthlyGivers.js). Kept with the mark, and only with a new one.
+const STOPPED_TAGS = ["card-failed", "stale-frequency"];
 const yes = v => v === true || v === "true";
 
 // The monthly mark means "gave monthly in the old system, no card here yet", and puts a person on the list to ask to reconnect. Somebody
@@ -25,7 +27,7 @@ async function chargedNow(x, orgId, ids) {
 // Every part of a person's name that can say a row is somebody else's, the title their file wrote included (FIX-152): id -> { name, salutation, middleName, suffix }. FIX-144 asks too.
 async function namesOf(x, orgId, ids) {
   if (!ids.length) return new Map();
-  return new Map((await x("SELECT id, name, salutation, middle_name, suffix, created_import_id, file_name_as_written FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(ids)]])).map(r => [r.id, require("./asWritten").seen(r)]));
+  return new Map((await x("SELECT id, name, salutation, middle_name, suffix, created_import_id, file_name_as_written, imported_sustainer FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(ids)]])).map(r => [r.id, { ...require("./asWritten").seen(r), monthly: r.imported_sustainer === true }]));
 }
 
 // `rows`: the file's people. `idOf(i)`: the person row i is. `matched`: the ones who were already here.
@@ -34,7 +36,7 @@ async function namesOf(x, orgId, ids) {
 // takes off only what this added.
 async function keepMarks(x, orgId, { rows, idOf, matched, names }) {
   const carry = rows.map((d, i) => ({ d, i, id: idOf(i) })).filter(r => r.d && matched.has(r.id) && (MARKS.some(([k]) => yes(r.d[k])) || yes(r.d.importedSustainer)));
-  if (!carry.length) return { ids: [], notMarked: [] };
+  if (!carry.length) return { ids: [], notMarked: [], charged: new Set(), had: new Set() };
   const here = await namesOf(x, orgId, carry.map(r => r.id));
   const live = await chargedNow(x, orgId, carry.filter(r => yes(r.d.importedSustainer)).map(r => r.id));
   // Two people can share one address or one old ID, so "deceased" goes on only when they are surely one person (title, middle
@@ -46,19 +48,25 @@ async function keepMarks(x, orgId, { rows, idOf, matched, names }) {
       if (k !== "deceased" || names.surelySamePerson(here.get(id), d)) m[col] = true;
       else notMarked.push({ row: i, donorId: id, inFile: String(d.name || ""), here: (here.get(id) || {}).name || "" });
     }
-    if (yes(d.importedSustainer) && !live.has(id)) { m.sustainer = true; const cents = inputCentsOr0(d.importedSustainerAmount, "importedSustainerAmount"); if (m.amount == null && cents > 0) m.amount = toDollars(cents); }
+    if (yes(d.importedSustainer) && !live.has(id)) { m.sustainer = true; const cents = inputCentsOr0(d.importedSustainerAmount, "importedSustainerAmount"); if (m.amount == null && cents > 0) m.amount = toDollars(cents);
+      if (!m.last && /^\d{4}-\d{2}-\d{2}$/.test(String(d.importedSustainerLastGift || ""))) m.last = d.importedSustainerLastGift;
+      m.tags = [...new Set([...(m.tags || []), ...(Array.isArray(d.tags) ? d.tags : []).filter(t => STOPPED_TAGS.includes(t))])]; }
     if (Object.keys(m).length) add.set(id, m);
   }
   // One statement for the whole file. Only a person it changes is written.
   if (add.size) await x(`UPDATE donors d SET ${MARKS.map(([, c]) => `${c} = COALESCE(d.${c}, false) OR m.${c}`).join(", ")},
         imported_sustainer = COALESCE(d.imported_sustainer, false) OR m.sustainer,
-        imported_sustainer_amount = CASE WHEN m.sustainer AND d.imported_sustainer IS NOT TRUE THEN m.amount ELSE d.imported_sustainer_amount END
+        imported_sustainer_amount = CASE WHEN m.sustainer AND d.imported_sustainer IS NOT TRUE THEN m.amount ELSE d.imported_sustainer_amount END,
+        imported_sustainer_last_gift = CASE WHEN m.sustainer AND d.imported_sustainer IS NOT TRUE THEN m.last ELSE d.imported_sustainer_last_gift END,
+        tags = CASE WHEN m.sustainer AND d.imported_sustainer IS NOT TRUE AND NOT lower(steward_text_list(d.tags)::text)::jsonb @> m.tags THEN
+          (steward_text_list(d.tags) || COALESCE((SELECT jsonb_agg(t.v) FROM jsonb_array_elements(m.tags) AS t(v) WHERE NOT lower(steward_text_list(d.tags)::text)::jsonb @> t.v), '[]'::jsonb))::text ELSE d.tags END
       FROM (SELECT e.id, ${MARKS.map(([, c]) => `COALESCE((e.j ->> '${c}')::boolean, false) AS ${c}`).join(", ")},
-                   COALESCE((e.j ->> 'sustainer')::boolean, false) AS sustainer, (e.j ->> 'amount')::numeric AS amount FROM jsonb_each(?::jsonb) AS e(id, j)) m
+                   COALESCE((e.j ->> 'sustainer')::boolean, false) AS sustainer, (e.j ->> 'amount')::numeric AS amount,
+                   e.j ->> 'last' AS last, COALESCE(e.j -> 'tags', '[]'::jsonb) AS tags FROM jsonb_each(?::jsonb) AS e(id, j)) m
      WHERE d.id = m.id AND d.org_id = ?
        AND (${MARKS.map(([, c]) => `(m.${c} AND d.${c} IS NOT TRUE)`).join(" OR ")} OR (m.sustainer AND d.imported_sustainer IS NOT TRUE))`,
     [JSON.stringify(Object.fromEntries(add)), orgId]);
-  return { ids: [...add.keys()], notMarked };
+  return { ids: [...add.keys()], notMarked, charged: live, had: new Set([...here].filter(([, p]) => p.monthly).map(([id]) => id)) };
 }
 
 // The people half of the receipt, by the file's rows, because rows are what the screen showed.

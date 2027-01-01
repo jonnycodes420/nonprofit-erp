@@ -314,6 +314,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/firstGift.js": "a person's first gift, and first-time in a year",
   "shared/numbers/fiscalYear.js": "the org's fiscal year",
   "shared/numbers/fundBooks.js": "a fund's two numbers: gifts, and the books",
+  "shared/numbers/monthlyTotal.js": "what an imported file says its monthly givers give each month, never money received (FIX-292)",
   "shared/numbers/moneyInMonths.js": "Finance's money in for each of the last twelve months",
   "shared/numbers/fundBridge.js": "why two Finance totals side by side differ, and the rows that make the difference",
   "shared/numbers/fundCard.js": "a fund card's figure and its dialog's",
