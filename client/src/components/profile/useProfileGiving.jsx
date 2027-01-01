@@ -12,7 +12,6 @@ import { fmtFull } from "../shared";
 import { told } from "../../lib/stewardTold";
 import { useChanged } from "../../lib/changes";
 import { giftBody, extrasBody, unpickedProblem, emptyGiftForm } from "../../lib/giftForm";   // GIFTS-3: one body for create and edit
-import { orgTodayCivil } from "../../lib/orgToday";
 import { fundLinesProblem } from "../gifts/FundField";   // GIFTS-2: a gift split across funds
 import { rememberGift } from "../../lib/stickyGift";   // QUICKADD-1: "Same as last" for the next gift
 import { offerUndo } from "../EditHistory";
@@ -233,10 +232,12 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
     // original row. Mirrors addGift exactly.
     if(!addPledgeIdemRef.current)addPledgeIdemRef.current=crypto.randomUUID();
     try{
-      await apiFetch(`/donors/${donor.id}/pledges`,{method:"POST",body:JSON.stringify({...pledgeForm,idempotencyKey:addPledgeIdemRef.current})});
+      // FIX-246: one like it on file, or a year that looks like a slip, asks first. Closed without an answer, the form stays.
+      const r=await sendAsking(a=>apiFetch(`/donors/${donor.id}/pledges`,{method:"POST",body:JSON.stringify({...pledgeForm,...a,idempotencyKey:addPledgeIdemRef.current})}),askConfirm);
+      if(!r){setPledgeSaving(false);return;}
       addPledgeIdemRef.current=null;
       setAddPledgeOpen(false);
-      setPledgeForm({amount:"",dueDate:orgTodayCivil(),notes:"",campaignId:""});
+      setPledgeForm({amount:"",dueDate:"",notes:"",campaignId:""});   // FIX-246: she picks the day; it used to open on today, late tomorrow
       loadPledges();
     }catch(e){alert(errorMessage(e, "Could not save pledge"));}
     setPledgeSaving(false);

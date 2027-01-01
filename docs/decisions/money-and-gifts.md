@@ -60,6 +60,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   save" and "Save as a second gift". It asks; it never blocks.
   **An odd date is asked about first (FIX-90, `shared/giftDateOdd.js`):** before 1970, or more than a year ahead. "Is January 1,
   1900 right?", answered by `confirmDate: true`, at every door in the table. It asks; it never refuses, since an old gift can be real.
+- **A pledge is due on a day somebody chose, and has two questions of its own (FIX-246, `askBeforePledge` in `giftAsks.js`):** an open pledge of the same
+  total recorded in the last 90 days or due within 7 days (`secondPledge: true`), and a due year before 1970 or over 20 years ahead (`confirmDate: true`). No door fills in today.
   Typed anyway, a date before 1970 is in the totals and in no rhythm, no "giving for N years" and no next-gift date.
   The step runs before any other refusal (a blank date refused first hid the question from the fleet's $750,000),
   and a replay of the same press (its idempotency key already a gift) is never asked. In the browser every door saves

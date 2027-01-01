@@ -73,7 +73,7 @@ const sentTo = (e, from = 0) => MAIL.slice(from).filter(t => t.includes(e)).leng
   const lines = async (t, o) => (await q(`SELECT type FROM ${t} WHERE org_id=$1 ORDER BY 1`, [o])).map(r => r.type).join(" ") || "nothing";
   const inDays = d => d ? Math.round((new Date(d) - now()) / 864e5) + " days" : "never";
 
-  const pledge = (o, p, k = "") => q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at,reminder_step,created_by,created_by_name) VALUES ($1,$2,$3,500,$4,'open',$5,$5,0,${sys})`, [`pl${k}_${o}`, o, p.id, day(-31), at(-30)]);
+  const pledge = (o, p, k = "") => q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at,reminder_step,created_at,created_by,created_by_name) VALUES ($1,$2,$3,500,$4,'open',$5,$5,0,$5,${sys})`, [`pl${k}_${o}`, o, p.id, day(-31), at(-30)]);
   const pledgeSays = async o => { const [r] = await q(`SELECT reminder_step AS s, next_reminder_at AS n, reminder_error AS e FROM pledges WHERE org_id=$1`, [o]);
     return `${r.s} counted, timeline: ${await lines("interactions", o)}, next in ${inDays(r.n)}${r.e ? ", " + r.e : ""}`; };
   const sub = (o, p, x) => q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status,first_failed_at,last_failed_at,next_dunning_at,dunning_step,card_exp_year,card_exp_month,card_last4,card_checked_at)

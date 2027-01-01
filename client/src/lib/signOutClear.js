@@ -11,7 +11,7 @@
 
 const SIGNED_OUT = "steward_signed_out";   // this tab signed out; cleared at the next sign-in
 // What a signed-in person leaves in the browser that names their donors or their questions.
-const LOCAL = ["npe_token", "npe_user", "npe_org", "steward_ask_thread", "steward:hero"];   // PHOTO-1: the address of Home's photo
+const LOCAL = ["npe_token", "npe_user", "npe_org", "steward_ask_thread", "steward:hero", "npe_support_return"];   // PHOTO-1: the address of Home's photo; FIX-288: a sign-in put aside
 const SESSION = ["steward_mic_asks"];
 
 // `keepDrafts`: an idle sign-out keeps what was being typed for the same person (lib/idleDraft.js, SECURE-2 item 7).
@@ -26,8 +26,26 @@ export function clearSignedIn({ keepDrafts = false, forgetReads } = {}) {
   } catch { /* private mode */ }
   if (typeof forgetReads === "function") forgetReads();
   try { window.__stewardSignedOut = true; } catch { /* no window */ }
-  // The offline copies the service worker kept (client/public/sw.js caches same-origin reads).
+  forgetOffline();
+}
+// The offline copies the service worker kept (client/public/sw.js caches same-origin reads).
+function forgetOffline() {
   try { if (window.caches) window.caches.keys().then(ks => ks.filter(k => /^steward-/.test(k)).forEach(k => window.caches.delete(k))).catch(() => {}); } catch { /* no caches */ }
+}
+
+// FIX-288: at a sign-in, before the new one is kept (lib/signInHere.js). What somebody else left goes, as if they had signed
+// out: `last` is whoever was signed in here. After an idle sign-out nobody is, and their typing is still here, so a draft
+// also says whose it is: in its key (lib/formDraft.js, lib/eventNotesKeep.js) or inside (lib/idleDraft.js). One that
+// doesn't is from before this and could be anybody's, so it goes. The new person's own drafts stay.
+export function clearForNewPerson(last, next) {
+  const me = String((next && next.id) || ""), another = !!(last && last.id && String(last.id) !== me);
+  const ownerOf = k => { const p = k.split(":"); return p[2] === "event-notes" ? p[4] : p[3]; };
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith("steward:draft:") && (another || ownerOf(k) !== me)) localStorage.removeItem(k);
+    if (another) for (const k of LOCAL) if (!/^npe_(token|user|org)$/.test(k)) localStorage.removeItem(k);   // those three are written over: taking them out would sign out the other tabs
+  } catch { /* private mode */ }
+  try { if (another) for (const k of [...SESSION, "steward_idle_drafts"]) sessionStorage.removeItem(k); } catch { /* private mode */ }
+  if (another) forgetOffline();
 }
 
 // At sign-in: this tab is signed in again.

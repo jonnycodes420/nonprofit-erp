@@ -16,7 +16,7 @@
 const { queryTx, withTransaction } = require("../db/query");
 const { orgRow } = require("../core/orgRow"), { peopleById } = require("../core/peopleById");
 const { wouldGo } = require("../core/planTold");
-const { overdueByPledge } = require("./overdueNow");
+const { overdueByPledge } = require("./overdueNow"), FR = require("../core/firstReminder");
 const donorMailDecision = (...a) => require("../boot/share").ctx.donorMailDecision(...a);
 
 const PRESS = "SELECT f.* FROM pledge_date_fixes f WHERE f.org_id = ? AND f.batch_id = ? AND f.undone_at IS NULL";
@@ -29,7 +29,8 @@ function words(back, left) {
     + (left ? ` ${num(left)} ${left === 1 ? "was changed since, so it stays as it is" : "were changed since, so they stay as they are"}.` : "");
 }
 
-const askWords = (donors, emails) => `${num(donors)} ${donors === 1 ? "donor" : "donors"} will get ${donors === emails ? "a pledge reminder" : `${num(emails)} pledge reminders`} in the next few days, because these dates have passed. Undo anyway?`;
+// A pledge recorded in the last 14 days has its first reminder later than the rest (FIX-246).
+const askWords = (donors, emails, later) => `${num(donors)} ${donors === 1 ? "donor" : "donors"} will get ${donors === emails ? "a pledge reminder" : `${num(emails)} pledge reminders`} in the next ${later ? "two weeks" : "few days"}, because these dates have passed. Undo anyway?`;
 
 // Which of these pledges the next reminder passes email, by the rule of the pass itself (processPledgeReminders,
 // server/boot/helpers-7.js): open, promised by the donor, not from a file, somebody on file, late today, and never reminded or with a
@@ -37,12 +38,12 @@ const askWords = (donors, emails) => `${num(donors)} ${donors === 1 ? "donor" : 
 async function remindable(q, orgId, ids) {
   const { org, today } = await orgRow(q, orgId);
   if (!ids.length || org.pledge_reminder_enabled === false) return [];
-  const open = await q(`SELECT p.id, p.amount, p.due_date, p.donor_id FROM pledges p
+  const open = await q(`SELECT p.id, p.amount, p.due_date, p.donor_id, p.created_at, p.reminder_step FROM pledges p
      WHERE p.org_id = ? AND p.id = ANY(?) AND p.status = 'open' AND COALESCE(p.is_match, false) = false AND p.import_id IS NULL
        AND (p.first_overdue_at IS NULL OR p.next_reminder_at IS NOT NULL)`, [orgId, ids]);
   const who = new Map((await peopleById(q, orgId, "d.id, d.email, d.is_sample, d.deleted_at", [...new Set(open.map(p => p.donor_id))])).map(d => [d.id, d]));
   const late = await overdueByPledge(q, orgId, open, today);
-  return open.map(p => ({ ...p, donor: who.get(p.donor_id) }))
+  return open.map(p => ({ ...p, donor: who.get(p.donor_id), waits: FR.waits(p, org, today) }))
     .filter(p => p.donor && p.donor.email && p.donor.is_sample !== true && !p.donor.deleted_at && (late.get(p.id) || {}).overdue);
 }
 // …and of those, whose email would go: the donor's own marks, then the organization's switch for pledge reminders.
@@ -69,7 +70,7 @@ async function undo(orgId, batchId, confirmed = false) {
       });
     } catch (e) { if (!(e instanceof NotYet)) throw e; }
     const told = await wouldBeEmailed(orgId, late), donors = new Set(told.map(p => p.donor_id)).size;
-    if (donors) return { ask: askWords(donors, told.length), donors, reminders: told.length };
+    if (donors) return { ask: askWords(donors, told.length, told.some(p => p.waits)), donors, reminders: told.length };
   }
   return withTransaction(client => putBack(client, orgId, batchId));
 }

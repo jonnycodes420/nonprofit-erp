@@ -404,8 +404,9 @@ const count = async (sql, args = [ORG]) => (await q(sql, args))[0].n;
     && t4.state === "done" && left4[0] === 1 && left4[1] === 0, { t4, left4, l: MX.lines });
 
   // The older memo's Undo (POST /voice/memos/:id/undo) tells the same truth.
-  queued.push(read({ how: "call", summary: "Called James.", people: ["James Whitford"], money: [{ kind: "pledge", fund_words: "", quote: "he pledged $700" }] }));
-  const vm = ((await api("POST", "/voice/memos", tok, { text: "Called James Whitford, he pledged $700" })).body || {}).memo || {};
+  queued.push(read({ how: "call", summary: "Called James.", people: ["James Whitford"], money: [{ kind: "pledge", fund_words: "", quote: "he pledged $700" }],
+    follow_ups: [{ label: "Ask James about the pledge", when: "in March", quote: "due in March" }] }));   // FIX-246: a pledge is due on a day somebody said
+  const vm = ((await api("POST", "/voice/memos", tok, { text: "Called James Whitford, he pledged $700, due in March" })).body || {}).memo || {};
   const vc = (vm.waiting || []).find(c => c.kind === "money");
   await api("POST", `/voice/memos/${vm.id}/cards/${vc && vc.id}/yes`, tok, {});
   const [vp] = await q(`SELECT id FROM pledges WHERE org_id=$1 AND amount=700`, [ORG]);

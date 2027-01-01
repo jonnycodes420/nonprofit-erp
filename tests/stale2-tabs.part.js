@@ -1,9 +1,10 @@
-// tests/stale2-tabs.part.js · FIX-286 items 2 to 4. EACH BROWSER TAB KEEPS TO ITS OWN ORGANIZATION. Run by stale2 §11c.
+// tests/stale2-tabs.part.js · FIX-286 items 2 to 4, and FIX-288 (a tab belongs to the person who opened it). EACH BROWSER TAB KEEPS TO ITS OWN ORGANIZATION. Run by stale2 §11c.
 //
 // One browser context is one browser: its tabs share what is kept in it. Tab 1 stays in the first organization while tab 2
 // switches to the second. What tab 1 saves, reads and types must stay its own, and tab 2 must never notice.
 "use strict";
 const bcrypt = require("bcryptjs");
+const { testNow } = require("./clock");
 
 module.exports = async function tabs({ ok, api, q, browser, app, org, only = null }) {
   const two = org + "_two", PW = "loadtest1234", base = process.env.BASE || "http://localhost:5601", hash = bcrypt.hashSync(PW, 4);
@@ -38,6 +39,7 @@ module.exports = async function tabs({ ok, api, q, browser, app, org, only = nul
     await page.goto(app + "/app/tasks", { waitUntil: "networkidle", timeout: 60000 });
     return r;
   };
+  const isNow = (said, name) => said === `${name} is now signed in to Steward in this browser. Reload to continue as ${name}. Reload`;
   const says = page => page.locator('[data-testid="org-changed-banner"]').innerText({ timeout: 700 }).then(s => s.replace(/\s+/g, " "), () => null);
   const comes = (page, ms = 10000) => page.locator('[data-testid="org-changed-banner"]').waitFor({ timeout: ms }).then(() => true, () => false);
   const goes = (page, ms = 6000) => page.locator('[data-testid="org-changed-banner"]').waitFor({ state: "detached", timeout: ms }).then(() => true, () => false);
@@ -106,7 +108,7 @@ module.exports = async function tabs({ ok, api, q, browser, app, org, only = nul
       const keys = await b.one.evaluate(() => Object.keys(localStorage).filter(k => /^steward:draft:/.test(k)));
       await b.tab2.goto(app + "/donors", { waitUntil: "networkidle" }); await add(b.tab2);
       const there = await holds(b.tab2), back = await b.tab2.locator('[data-testid="draft-restored"]').count();
-      ok("§11c a name typed in the tab that stayed is that organization's draft, never the other's", keys.length === 1 && keys[0].startsWith(`steward:draft:${org}:`) && !there && back === 0, { keys, there, back });
+      ok("§11c a name typed in the tab that stayed is that organization's draft, never the other's", keys.length === 1 && keys[0].startsWith(`steward:draft:${org}:${p.id}:`) && !there && back === 0, { keys, there, back });
       // Back in the first organization, it is there.
       await b.tab2.evaluate(() => { window.onbeforeunload = null; });
       await switchTo(b.tab2, org); await b.tab2.goto(app + "/donors", { waitUntil: "networkidle" }); await add(b.tab2);
@@ -134,7 +136,65 @@ module.exports = async function tabs({ ok, api, q, browser, app, org, only = nul
       await switchTo(b.tab2, two); await comes(b.one);
       const own = await says(b.one);
       await keepIn(b.tab2, await signIn(other.email)); await b.one.waitForTimeout(1500);   // somebody else, signing in to tab 1's organization
-      ok("§11c the message stays when it is somebody else who signs in to that organization", !!own && (await says(b.one)) === own, { own, now: await says(b.one) });
+      const now = await says(b.one);
+      ok("§11c when somebody else signs in to that organization the message names them, with no Stay here (FIX-288)", /You switched to/.test(own || "") && isNow(now, "Tab other"), { own, now });
+      await b.ctx.close();
+    },
+    // FIX-288: a tab belongs to the person who opened it, and so does what they left in the browser.
+    async person() {
+      const p = await person("one", "staff", null), other = await person("twob", "admin", null), ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+      await ctx.addInitScript(() => localStorage.setItem("steward_test_hooks", "1"));
+      const opened = async () => { const t = await ctx.newPage(); await t.goto(app + "/login"); await t.locator("#login-email").waitFor(); return t; };
+      const form = async (t, email) => { await t.fill("#login-email", email); await t.fill("input[type=password]", PW); await t.keyboard.press("Enter"); await t.waitForURL(u => !/login/.test(u.href), { timeout: 20000 }); };
+      const one = await opened(), two2 = await opened(), three = await opened();
+      await form(one, p.email); await one.goto(app + "/donors", { waitUntil: "networkidle" });
+      const box = '[data-draft="add-donor"] input[type="text"], [data-draft="add-donor"] input:not([type])';
+      const add = async t => { if (!(await t.locator('[data-draft="add-donor"]').waitFor({ timeout: 2500 }).then(() => true, () => false))) await t.locator('[data-testid="donors-add-person"]').first().click({ timeout: 15000 }); await t.locator(box).first().waitFor({ timeout: 8000 }); await t.waitForTimeout(900); };
+      const kept = t => t.evaluate(() => Object.keys(localStorage).filter(k => /^steward:draft:|^steward_ask_thread$/.test(k)));
+      await add(one); await one.locator(box).first().pressSequentially("Zaxby Private", { delay: 10 }); await one.waitForTimeout(700);
+      await one.evaluate(() => localStorage.setItem("steward_ask_thread", JSON.stringify({ mode: "what", turns: [{ q: "about Orrin" }] })));
+      const had = await kept(one);
+      await form(two2, other.email);
+      const came = await comes(one), said = await says(one);
+      ok("§11c a tab says who is signed in now, by itself, with no Stay here (FIX-288)", came && isNow(said, "Tab twob"), said);
+      ok("§11c …what the first person was typing, and their conversation with Atlas, are gone for the second", had.length === 2 && (await kept(two2)).length === 0, { had, now: await kept(two2) });
+      const sent = []; one.on("request", r => { if (r.method() === "POST" && /\/donors$/.test(r.url())) sent.push(r.url()); });
+      const tried = await send(one, "/donors", "POST", { name: "Zaxby Never" }), read = await send(one, "/donors?limit=5", "GET");
+      ok("§11c …a save from that tab never leaves it, and a read is refused with the same words", isNow(tried + " Reload", "Tab twob") && sent.length === 0 && isNow(read + " Reload", "Tab twob") && !(await q(`SELECT 1 FROM donors WHERE org_id=$1 AND name LIKE 'Zaxby Never%'`, [org])).length, { tried, read, sent });
+      await one.locator(box).first().pressSequentially(" More", { delay: 10 }); await one.waitForTimeout(700);
+      const typed = await one.locator(box).first().inputValue();
+      await two2.goto(app + "/donors", { waitUntil: "networkidle" }); await add(two2);
+      ok("§11c …it keeps what is on its screen, puts nothing back in the browser, and the second person's form opens empty", /More$/.test(typed) && (await kept(two2)).length === 0 && !(await two2.evaluate(() => [...document.querySelectorAll("input")].some(i => /Zaxby/.test(i.value)))), { typed, kept: await kept(two2) });
+      await form(three, p.email);
+      const gone = await goes(one), back = await send(one, "/donors", "POST", { name: "Zaxby Back" }), [row] = await q(`SELECT created_by FROM donors WHERE org_id=$1 AND name='Zaxby Back'`, [org]);
+      ok("§11c …the first person signs in again: the message goes, nothing typed is lost, and it saves as them with no reload", gone && back === "saved" && row && row.created_by === p.id && (await one.locator(box).first().inputValue()) === typed, { gone, back, row });
+      ok("§11c …and now the second person's tab says so", (await comes(two2)) && isNow(await says(two2), "Tab one"), await says(two2));
+      // Signed out for being idle, nobody is "here", and what was being typed is kept: for that person alone.
+      await two2.close(); await three.close();   // each would sign itself out when the token goes, and clear up after itself
+      const idle = async (who, by) => { await one.evaluate(([o, by, at]) => { localStorage.removeItem("npe_user"); localStorage.setItem(`steward:draft:${o}:${by}:add-donor:none:x`, JSON.stringify({ at, values: { a: { v: "Zaxby" } } })); localStorage.setItem(`steward:draft:${o}:add-donor:none:x`, "{}"); }, [org, by, testNow()]);
+        const t = await ctx.newPage(); await one.evaluate(() => localStorage.removeItem("npe_token")); await t.goto(app + "/login"); await t.locator("#login-email").waitFor(); await form(t, who); const k = await kept(t); await t.close(); return k; };
+      const mine = await idle(p.email, p.id), theirs = await idle(other.email, p.id);
+      ok("§11c after an idle sign-out a draft waits for the person who typed it, and for nobody else", mine.length === 1 && mine[0].includes(p.id) && theirs.length === 0, { mine, theirs });
+      await ctx.close(); await q(`DELETE FROM donors WHERE org_id=$1 AND name LIKE 'Zaxby%'`, [org]);
+    },
+    async refused() {
+      const p = await person("sleeper", "staff", null), other = await person("waker", "admin", null), b = await open(p.email, "/app/tasks");
+      await keepIn(b.one, await signIn(other.email));
+      const quiet = await says(b.one), tried = await send(b.one, "/tasks", "POST", { title: "Zaxby Never" });
+      ok("§11c a save as another person is refused, and the message comes (FIX-288)", quiet === null && isNow(tried + " Reload", "Tab waker") && (await comes(b.one)) && isNow(await says(b.one), "Tab waker")
+        && !(await q(`SELECT 1 FROM tasks WHERE org_id=$1 AND title='Zaxby Never'`, [org])).length, { quiet, tried, said: await says(b.one) });
+      await b.one.locator('[data-testid="org-changed-banner"] button').click(); await b.one.waitForLoadState("networkidle");
+      ok("§11c …and Reload goes on as the person signed in", (await says(b.one)) === null && (await send(b.one, "/tasks", "GET")) === "saved", await says(b.one));
+      await b.ctx.close();
+    },
+    async invited() {
+      const p = await person("host", "admin", null), b = await open(p.email, "/app/tasks"), email = `guest.${org}@tabs.example.org`.replace(/_/g, "-");
+      const made = await b.one.evaluate(([base, e]) => fetch(base + "/auth/invite", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("npe_token") }, body: JSON.stringify({ email: e, role: "staff", name: "Tab guest" }) }).then(r => r.json()), [base, email]);
+      const link = JSON.stringify(made).match(/invite\/([\w-]+)/), t = await b.tab("/invite/" + (link && link[1]));
+      await t.locator('input[type="password"]').first().waitFor({ timeout: 10000 });
+      for (const i of await t.locator("input").all()) await i.fill((await i.getAttribute("type")) === "password" ? "Loadtest-1234!" : "Tab guest").catch(() => {});
+      await t.locator('button[type="submit"]').click(); await t.waitForURL(/dashboard|setup/, { timeout: 15000 });
+      ok("§11c an invitation accepted: the other tab says who is signed in now (FIX-288)", (await comes(b.one)) && isNow(await says(b.one), "Tab guest"), { made: Object.keys(made || {}), said: await says(b.one) });
       await b.ctx.close();
     },
     async moved() {
@@ -161,5 +221,5 @@ module.exports = async function tabs({ ok, api, q, browser, app, org, only = nul
   };
   // Name changes are read back from the one organization, so those run in turn; the rest have nothing in common.
   const run = async names => { for (const k of names) if (!only || only.includes(k)) await legs[k]().catch(async e => { ok(`§11c ${k} ran to its end`, false, String(e.message).slice(0, 300)); await q(`UPDATE orgs SET name=$2 WHERE id=$1`, [org, NAME]); }); };
-  await Promise.all([run(["name", "role", "back", "moved"]), run(["mark", "draft", "another", "both"])]);
+  await Promise.all([run(["name", "role", "back", "moved"]), run(["mark", "draft", "another", "both"]), run(["person", "refused", "invited"])]);
 };

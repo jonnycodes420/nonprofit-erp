@@ -805,8 +805,8 @@ async function processPledgeInstallmentReminders(opts = {}) {
     out.orgs++;
     const today = opts.today || orgToday(org);                    // ORG_TZ_SEAM_OK
     const cutoff = orgTime.addDays(today, -draftMod.PLEDGE_LATE_DAYS);
-    const late = await query(
-      `SELECT i.id, i.pledge_id, i.due_date, i.amount, p.donor_id, p.amount AS pledge_amount,
+    const late = (await query(
+      `SELECT i.id, i.pledge_id, i.due_date, i.amount, p.created_at AS pledge_recorded, p.donor_id, p.amount AS pledge_amount,
               d.name AS donor_name, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
               d.assigned_to, d.assigned_to_name,
               COALESCE(${require("../../shared/numbers/pledges").PAID_OF("p")}, 0) AS paid
@@ -823,7 +823,7 @@ async function processPledgeInstallmentReminders(opts = {}) {
           AND d.do_not_solicit IS NOT TRUE
           AND (d.kind IS NULL OR d.kind = 'person')
         ORDER BY i.due_date ASC`,
-      [org.id, cutoff]);
+      [org.id, cutoff])).filter(i => !require("../core/firstReminder").isTooNew(i.pledge_recorded, org, today));   // FIX-246: recorded in the last 14 days
     const samples = Array.isArray(org.voice_samples) ? org.voice_samples
       : (typeof org.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);
     const voice = draftMod.voiceFrom(samples);

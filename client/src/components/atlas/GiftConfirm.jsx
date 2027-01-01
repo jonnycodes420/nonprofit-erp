@@ -13,7 +13,7 @@ import { offerUndo } from "../EditHistory";
 import DateInput from "../inputs/DateInput";
 import { useLiveRead } from "../../lib/liveRead";
 import { askConfirm } from "../ConfirmDialog";
-import { sendAsking } from "../../lib/farOutside";   // SAFE-5 item 1: far outside the pattern asks first
+import { sendAsking, SAME_PLEDGE } from "../../lib/farOutside";   // SAFE-5 item 1: far outside the pattern asks first
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
 import { NO_FUND_LABEL } from "../../../../shared/giftWords.js";   // FIX-90 item 4: one word for it
@@ -43,6 +43,7 @@ export function GiftConfirm({ actionId, onClose, onDone }) {
     try {
       const r = await sendAsking(a => post(`/atlas/actions/${encodeURIComponent(actionId)}/yes`, { confirm: { amount, date }, cardToken: s && s.token, ...a }), askConfirm);
       if (!r) { setBusy(false); return; }   // "Go back": nothing recorded
+      if (r === SAME_PLEDGE) { setErr(`The ${amount} pledge was already on file, so nothing was recorded. Press Cancel, then Not now or Dismiss, to let this suggestion go.`); setBusy(false); return; }   // FIX-246
       const twins = (s && s.alike) || [];
       for (const t of twins) await post(`/atlas/actions/${encodeURIComponent(t.id)}/no`).catch(() => {});   // the same gift: the look-alike goes
       offerUndo({ message: `Recorded the ${amount} ${pledge ? "pledge" : "gift"} from ${s && s.donor ? s.donor.name : "them"}.`,
