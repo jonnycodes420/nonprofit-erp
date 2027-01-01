@@ -28,7 +28,13 @@
 // the tab says "reload" instead of another org's "not found". The tab's own way to learn its org
 // (/me, /me/orgs) and the auth paths pass.
 
+//
+// FIX-288: A TAB BELONGS TO A PERSON TOO. A tab also names who it was opened by (X-Steward-User). When that isn't the person
+// signed in, the request is refused before the organization is looked at, reads and saves alike, with the name of the person
+// signed in. A sign-in that has ended is requireAuth's to refuse, and it gives no name.
+
 const ORG_HEADER = "x-steward-org";
+const USER_HEADER = "x-steward-user";
 const EXEMPT_PATHS = new Set(["/auth/logout", "/auth/login", "/auth/switch-org"]);   // ACCESS-1: a switch is the deliberate change of org
 const READ_EXEMPT = /^\/(me|me\/orgs|health|auth\/.*|support-session\/.*)$/;   // FLOWS-20: how a tab learns where it is
 
@@ -56,14 +62,33 @@ async function orgChangedRefusal(pageOrgId, sessionOrgId) {
   };
 }
 
+const personChangedSentence = name => `${name || "Somebody else"} is now signed in to Steward in this browser. Reload to continue${name ? " as " + name : ""}.`;
+
+// The refusal for a page opened by one person while another is signed in, or null when they agree (or the page named nobody).
+async function personChangedRefusal(req) {
+  const who = String(req.headers[USER_HEADER] || "").trim();
+  if (!who) return null;
+  const auth = require("../server/auth/auth");
+  if (auth.tokenUserId(req) === who) return null;   // nearly every request: nothing more is read
+  const now = await auth.sessionPersonOf(req);
+  if (!now) return null;
+  return { status: 409, body: { error: "person_changed", code: "org_changed", message: personChangedSentence(now.name) } };
+}
+
 function orgBound() {
   return async (req, res, next) => {
     try {
       if (req.method === "OPTIONS") return next();
       const page = req.headers[ORG_HEADER];
-      if (!page || EXEMPT_PATHS.has(req.path)) return next();
+      if ((!page && !req.headers[USER_HEADER]) || EXEMPT_PATHS.has(req.path)) return next();
       const read = req.method === "GET" || req.method === "HEAD";
       if (read && READ_EXEMPT.test(req.path)) return next();
+      const person = await personChangedRefusal(req);
+      if (person) {
+        if (!read && req.audit) req.audit.skip("person_changed");
+        return res.status(person.status).json(person.body);
+      }
+      if (!page) return next();
       const sessionOrg = await require("../server/auth/auth").sessionOrgOf(req);
       if (!sessionOrg) return next();
       const refusal = await orgChangedRefusal(page, sessionOrg);
@@ -75,4 +100,4 @@ function orgBound() {
   };
 }
 
-module.exports = { orgBound, orgChangedRefusal, orgChangedSentence, ORG_HEADER };
+module.exports = { orgBound, orgChangedRefusal, orgChangedSentence, personChangedSentence, ORG_HEADER };

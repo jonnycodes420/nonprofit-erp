@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { T } from "../components/shared";
+import { signInHere } from "../lib/signInHere";   // FIX-288
 
 // FIX-32 · WHERE CHECKOUT LANDS. She has just paid; she is signed in here and
 // sent to onboarding, in this browser, without a password. The key in the URL
@@ -43,9 +44,7 @@ export default function SignedUpPage() {
       } catch { r = null; }
       if (stopped) return;
       if (r && r.status === 200 && d.token) {
-        localStorage.setItem("npe_token", d.token);
-        localStorage.setItem("npe_user", JSON.stringify(d.user));
-        localStorage.setItem("npe_org", JSON.stringify(d.org));
+        signInHere(d);
         window.location.href = Number(d.org && d.org.onboarding_complete) ? "/dashboard" : "/setup";   // ONBOARD-1
         return;
       }

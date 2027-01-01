@@ -8,6 +8,7 @@ import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
 import { T, fmtFull } from "./shared";
 import { retryImport } from "../lib/lazyRetry";
 import { errorMessage } from "../lib/domainError";
+import { anotherHere } from "../lib/tabSelf";   // FIX-288
 import { LABEL, CHIP, BTN, KEEP_KEY, MODES, BLURB } from "./AskRail";
 // SWEEP-6 (PERF-1): an answer's body loads with the first answer, not with Home.
 const AskAnswer = lazy(() => retryImport(() => import("./AskPanel")).then(m => ({ default: m.AskAnswer })));
@@ -15,6 +16,7 @@ const WhyAnswerBody = lazy(() => retryImport(() => import("./WhyAnswer")).then(m
 const INPUT = { flex: 1, minWidth: 0, border: "1px solid " + T.bg3, borderRadius: 999, padding: "9px 14px", fontSize: 14, fontFamily: "inherit", background: T.white, color: T.ink };
 
 function writeKept(v) {
+  if (anotherHere()) return;   // somebody else is signed in: this conversation isn't theirs to find
   try { if (v) localStorage.setItem(KEEP_KEY, JSON.stringify(v)); else localStorage.removeItem(KEEP_KEY); } catch { /* the thread still works, it just isn't kept */ }
 }
 

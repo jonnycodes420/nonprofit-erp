@@ -7,6 +7,8 @@
 // are put back once, through React's own input path, and the copy is gone.
 // sessionStorage only: it never leaves the tab, and closing the tab clears it.
 // Passwords and codes are never kept.
+import { tabUser } from "./tabSelf.js";
+
 const KEY = "steward_idle_drafts";
 const SKIP = /^(password|hidden|file|checkbox|radio|submit|button)$/i;
 
@@ -36,7 +38,7 @@ export function saveDrafts() {
       if (k) fields.push({ k, v: String(v).slice(0, 20000) });
     }
     if (!fields.length) return 0;
-    sessionStorage.setItem(KEY, JSON.stringify({ path: window.location.pathname + window.location.search, at: Date.now(), fields }));
+    sessionStorage.setItem(KEY, JSON.stringify({ by: tabUser().id, path: window.location.pathname + window.location.search, at: Date.now(), fields }));
     return fields.length;
   } catch { return 0; }
 }
@@ -57,7 +59,8 @@ export function restoreDrafts() {
   let saved;
   try { saved = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch { saved = null; }
   if (!saved || !Array.isArray(saved.fields)) return;
-  if (Date.now() - (saved.at || 0) > 24 * 3600 * 1000) { try { sessionStorage.removeItem(KEY); } catch { /* storage off */ } return; }
+  // FIX-288: only for whoever typed it.
+  if (!saved.by || saved.by !== tabUser().id || Date.now() - (saved.at || 0) > 24 * 3600 * 1000) { try { sessionStorage.removeItem(KEY); } catch { /* storage off */ } return; }
   if (saved.path !== window.location.pathname + window.location.search) return;
   let tries = 0;
   const left = new Map(saved.fields.map(f => [f.k, f.v]));
