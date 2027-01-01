@@ -581,7 +581,8 @@ async function runStepRemindersForOrg(org, { today, nowHHMM, send = true, force 
   for (const u of await query("SELECT id, name, email FROM users WHERE org_id=? AND email IS NOT NULL", [org.id]))
     if (await A.mayHearGiving(u.id, org.id)) users.push(u); else notTheirs.add(u.id);
   for (const id of new Set(rows.map(t => t.owner_id || t.created_by)))   // somebody whose home is another organization
-    if (id && !users.some(u => u.id === id) && await A.liveRoleIn(id, org.id) === require("../auth/auth").VOLUNTEER_COORDINATOR) notTheirs.add(id);
+    if (id && !users.some(u => u.id === id) && !(await A.mayHearGiving(id, org.id))   // or was (FIX-318): only a member, so what Steward itself opened still goes to everybody
+      && (await query("SELECT 1 FROM org_memberships WHERE org_id=? AND user_id=?", [org.id, id])).length) notTheirs.add(id);
   const admin = notTheirs.size ? await A.firstAdmin(org.id) : null;
   for (const t of rows) {
     if (!force && !stepReminderDue(t, today, nowHHMM)) { out.skipped.push({ threadId: t.id, reason: "not_yet" }); continue; }

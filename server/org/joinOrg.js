@@ -88,8 +88,7 @@ async function removeMembership({ query, run, orgId, userId, by }) {
   if (!done.length) return null;
   await require("../auth/twoFactor").endSessions(userId, { orgId, by }).catch(e => console.error("[sign-ins] ending a member's sign-ins here failed; their membership is over all the same:", e.message));
   const mailboxLine = await require("../core/mailboxDoors").closeRemoved({ query }, { userId, orgId });   // FIX-186
-  await run("UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL WHERE org_id=? AND assigned_to=?", [orgId, userId]);
-  return { ...done[0], mailboxLine };
+  return { ...done[0], mailboxLine, freed: await require("./handBack").handBack(run, { orgId, userId }) };
 }
 
 module.exports = { joinWithInvite, teamOf, removeMembership };
