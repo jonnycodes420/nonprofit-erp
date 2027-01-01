@@ -68,6 +68,7 @@ const KINDS = require("./kinds");   // QBO-2 item 2: every kind of income and th
 const TRY = require("./tries");   // FIX-296 item 2: one try at one entry, written down before it goes
 const OUT = require("./outage");   // FIX-296 item 3: a busy or silent QuickBooks stops the run
 const CUST = require("./customers");   // FIX-296 item 4: whose gift it is there
+const BANK = require("./bankChoice");   // FIX-296 item 7: how card money reaches the bank, asked before the first send
 const GP = require("./giftParts");   // MOPUP-3: a split gift is sent as its fund lines
 const orgTime = require("../../shared/numbers/orgTime");   // CLOCK-1: "sent since a day" counts from the org's midnight
 const NON_CASH_SQL = [...NON_CASH_TYPES].map(t => `'${String(t).replace(/'/g, "''")}'`).join(",");
@@ -129,6 +130,7 @@ function readMapping(connRow) {
     realmId: mappedRealm, otherCompany,
     items: (q.items && typeof q.items === "object") ? q.items : {},
     demo: q.demo === true,
+    bankChosen: q.bankChosen === true, classPer: ["line", "entry", "none"].includes(q.classPer) ? q.classPer : null,   // FIX-296 item 7 (bankChoice.js)
   };
 }
 // The day Pending starts from. Before it is the history the organisation's
@@ -191,22 +193,29 @@ async function mappingGaps(orgId, map) {
     `SELECT id, name FROM fin_funds WHERE org_id=? AND COALESCE(is_sample,false)=false ORDER BY name`, [orgId]);
   const unmapped = funds.filter(f => !(map.funds[f.id] && map.funds[f.id].accountId)).map(f => f.name);
   const noDeposit = !map.depositAccount;
+  // FIX-296 item 7: a deposit has a line for the fees, so before the first one goes there has to be an account for them.
+  const noFees = map.mode === "deposit" && !map.feeAccount && !map.demo && !await BANK.sentAnything(orgId);
   // A press of Sync may go once SOMETHING can land (the deposit account and
   // at least one account chosen); a gift on a fund still unmapped then waits
   // in Pending with its own sentence and nothing is sent for it. The hourly
   // tick asks more: EVERY fund mapped.
   const anyMapped = [...Object.values(map.funds), ...Object.values(map.campaigns)].some(x => x && x.accountId);
-  const canSync = !noDeposit && anyMapped && !map.otherCompany;
-  if (!unmapped.length && !noDeposit) return { ok: true, canSync: !map.otherCompany, funds: [], depositAccount: true, sentence: null };
+  const canSync = !noDeposit && !noFees && anyMapped && !map.otherCompany;
+  if (!unmapped.length && !noDeposit && !noFees) return { ok: true, canSync: !map.otherCompany, funds: [], depositAccount: true, sentence: null };
   const list = xs => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   const parts = [];
   if (unmapped.length) parts.push(`a QuickBooks income account for ${list(unmapped.map(n => `"${n}"`))}`);
   if (noDeposit) parts.push("the account the money lands in");
-  return { ok: false, canSync, funds: unmapped, depositAccount: !noDeposit,
+  if (noFees) parts.push("the account the processing fees go to");
+  return { ok: false, canSync, funds: unmapped, depositAccount: !noDeposit, feeAccount: !noFees,
     sentence: canSync
       ? `Choose ${parts.join(", and ")} in the mapping. Until then those gifts wait in Pending and auto-sync stays off.`
       : `Before anything is sent, choose ${parts.join(", and ")} in the mapping. Nothing has been sent.` };
 }
+
+// A gift's fund and campaign, by name.
+const PLACES = `LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
+      LEFT JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id`;
 
 // ── PENDING: THE ONE DEFINITION ───────────────────────────────────────────
 // The Pending list, the figure above it and the drill-through behind that
@@ -232,8 +241,7 @@ function pendingWhere(orgId, since, { giftIds = null, whollyRefunded = false, be
   if (before) { where += ` AND ${NUMBERS.money.DATED_BEFORE("g")}`; args.push(before); }   // FIX-151: the older gifts, from before the day sending starts
   return {
     from: `gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
-      LEFT JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id
+      ${PLACES}
       LEFT JOIN gift_bookkeeping_syncs s ON s.org_id = g.org_id AND s.gift_id = g.id AND s.vendor = '${VENDOR}'
                                          AND s.realm_id = ${LIVE_REALM_SQL}`,
     where, args,
@@ -248,9 +256,9 @@ function pendingRowsSql(orgId, since, opts = {}) {
                  ${EN.REFUND_KEYS_SQL("g")} AS refund_keys, g.stripe_payment_id,
                  ROUND(COALESCE(g.processor_fee_amount, 0)::numeric * 100)::bigint AS fee_cents,
                  g.fund_id, f.name AS fund_name, g.campaign_id, c.name AS campaign_name,
-                 ${NUMBERS.deposited.DEPOSIT_NAME("g")} AS deposit_ref, g.deposited_on, g.payment_method,
+                 ${NUMBERS.deposited.DEPOSIT_NAME("g")} AS deposit_ref, g.deposited_on, g.payment_method, (SELECT COALESCE(gs.display_name, gs.provider) FROM giving_sources gs WHERE gs.id = g.giving_source_id AND gs.org_id = g.org_id) AS came_through,
                  s.status AS sync_status, s.error AS sync_error, s.error_code AS sync_error_code, s.ask_customer, s.trouble_since,
-                 s.request_id AS sync_request_id, s.attempts AS sync_attempts, s.updated_at AS sync_updated_at
+                 s.request_id AS sync_request_id, s.attempts AS sync_attempts, s.updated_at AS sync_updated_at, ${require("../../shared/numbers/sentGift").SENT_KEY("g")} AS sent_key
             FROM ${p.from} WHERE ${p.where}
            ORDER BY g.date ASC, g.id ASC`,
     args: p.args,
@@ -568,20 +576,21 @@ async function claim(ctx, g, landing, txnType, { items = [], netted = [], giftCe
     [ctx.orgId, g.id, VENDOR, ctx.realmId]);
   const rows = await query(
     `INSERT INTO gift_bookkeeping_syncs AS s (id,org_id,gift_id,vendor,connection_id,realm_id,status,send_step,txn_type,
-                                        account_id,class_id,amount_cents,sent_lines,netted_refunds,gift_cents,fee_cents,deposit_account_id,bank_cents,created_by,created_by_name)
-     VALUES (?,?,?,?,?,?,'sending','claimed',?,?,?,?,?::jsonb,?::jsonb,?,?,?,?,?,?)
+                                        account_id,class_id,amount_cents,sent_lines,netted_refunds,gift_cents,fee_cents,deposit_account_id,bank_cents,created_by,created_by_name,sent_key,sent_donor_id)
+     VALUES (?,?,?,?,?,?,'sending','claimed',?,?,?,?,?::jsonb,?::jsonb,?,?,?,?,?,?,?,?)
      ON CONFLICT (org_id, gift_id, vendor, realm_id) DO UPDATE
         SET status='sending', send_step='claimed', sent_body=NULL, tried_at=NULL, attempts=s.attempts + 1, updated_at=NOW(),
             connection_id=EXCLUDED.connection_id, txn_type=EXCLUDED.txn_type,
             account_id=EXCLUDED.account_id, class_id=EXCLUDED.class_id, amount_cents=EXCLUDED.amount_cents,
             sent_lines=EXCLUDED.sent_lines, netted_refunds=EXCLUDED.netted_refunds, gift_cents=EXCLUDED.gift_cents,
-            fee_cents=EXCLUDED.fee_cents, deposit_account_id=EXCLUDED.deposit_account_id, bank_cents=EXCLUDED.bank_cents
+            fee_cents=EXCLUDED.fee_cents, deposit_account_id=EXCLUDED.deposit_account_id, bank_cents=EXCLUDED.bank_cents,
+            sent_key=EXCLUDED.sent_key, sent_donor_id=EXCLUDED.sent_donor_id, sent_customer=NULL, read_back_at=NULL, change_try=NULL, change_done_at=NULL, change_done_by=NULL, change_done_by_name=NULL
       WHERE ${TRY.FREE_SQL("s")}
      RETURNING id, attempts, (xmax = 0) AS fresh`,
     [newId("gbs"), ctx.orgId, g.id, VENDOR, ctx.connId, ctx.realmId, txnType,
      landing ? landing.accountId : null, landing ? landing.classId : null, BG.whole(g.cents),
      JSON.stringify(GP.sentLines(items)), JSON.stringify(netted), giftCents == null ? BG.whole(g.gift_cents || g.cents) : giftCents,
-     txnType === "Deposit" ? BG.whole(g.fee_cents) : 0, ctx.map.depositAccount.id, bankCents, ctx.who.id, ctx.who.name]);
+     txnType === "Deposit" ? BG.whole(g.fee_cents) : 0, ctx.map.depositAccount.id, bankCents, ctx.who.id, ctx.who.name, g.sent_key || null, g.donor_id]);   // FIX-296 part 2: the gift as it was read to be sent
   if (!rows.length) return null;
   return { table: "gift", id: rows[0].id, attempts: rows[0].attempts, prior: rows[0].fresh ? null : prior || { status: "sending" }, customerId: null };
 }
@@ -747,7 +756,7 @@ async function syncPayout(ctx, payoutRef, { gifts, refunds: waiting = [] }) {
 // caller is a person (routes/finance.js) or the org's own auto-sync tick, and
 // `who` is stamped on every row either way.
 // BOOKS-1: whether Sync may run at all, for the preview and the send alike: { ok, conn, map } or the refusal.
-async function readyToSync({ orgId, giftIds = null, all = false, everyFundMapped = false }) {
+async function readyToSync({ orgId, giftIds = null, all = false, everyFundMapped = false, onlyConnected = false }) {
   const refuse = (error, sentence, status = 409) => ({ ok: false, status, error, sentence });
   const [org] = await query(`SELECT id, org_kind, qbo_sync_enabled, qbo_auto_sync, timezone FROM orgs WHERE id=?`, [orgId]);
   if (!org || org.qbo_sync_enabled !== true)
@@ -763,9 +772,11 @@ async function readyToSync({ orgId, giftIds = null, all = false, everyFundMapped
   if (!conn.realm_id) return refuse("no_company", "Steward does not know which QuickBooks company this is. Connect it again.");
   if (!all && !(Array.isArray(giftIds) && giftIds.length))
     return refuse("nothing_chosen", "Choose the gifts to send, or press Sync all.", 400);
+  if (onlyConnected) return { ok: true, conn, map, org };   // FIX-296 part 2: about a gift already there, or the question itself
   // FIX-34 Q: refused here, for the button and the hourly tick alike.
   const gaps = await mappingGaps(orgId, map);
   if (!gaps.ok && (everyFundMapped || !gaps.canSync)) return refuse("needs_mapping", gaps.sentence);
+  if (await BANK.mustChoose(orgId, conn, map)) return refuse("needs_bank_choice", BANK.FIRST);
   return { ok: true, conn, map, org };
 }
 
@@ -792,7 +803,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
   const ctx = { orgId, realmId: String(conn.realm_id), connId: conn.id, map, who, lease, stop: null,
                 token: conn.credentials_sealed && tokenFor ? force => tokenFor(conn, force) : null };
   const results = [];
-  let remaining = 0, changed = null, stopped = null;
+  let remaining = 0, waitingFresh = null, changed = null, stopped = null;
   const [{ now: runNow }] = await query(`SELECT NOW() AS now`, []);
   let threw = false;
   try {
@@ -879,6 +890,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
       // FIX-296: gifts with a problem somebody has to fix go last, so they never fill a batch and hold the others up.
       if (pending.length > cap) pending = [...pending.filter(g => g.sync_status !== "failed"), ...pending.filter(g => g.sync_status === "failed")];
       remaining = Math.max(0, pending.length - cap);
+      waitingFresh = pending.slice(cap).filter(g => g.sync_status !== "failed").length;   // the hourly run doesn't come back for more, so what only waits for a person holds up nothing
       pending = pending.slice(0, cap);
     } else {
       pending = pending.slice(0, cap);
@@ -949,7 +961,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
         if (r) results.push(r);
       }
     }
-    if (remaining === 0) for (const t of late) { if (ctx.stop) break; await finishOne(t); }
+    if (remaining === 0 || (everyFundMapped && waitingFresh === 0)) for (const t of late) { if (ctx.stop) break; await finishOne(t); }
     if (remaining === 0) await OUT.settle(ctx);
     if (ctx.stop) remaining = 0;   // an older screen asks for the next batch while anything remains
   } catch (e) { threw = true; throw e; } finally {
@@ -957,16 +969,8 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
     const sentNow = results.some(r => r.status === "synced");
     const kept = threw || !(ctx.stop || ctx.answered) ? undefined : await OUT.after(conn, ctx.stop, { sent: sentNow });
     if (kept) stopped = await OUT.stateOf(orgId, { ...conn, sync_stop: kept }, org);
-    const waitingNow = pendingRowsSql(orgId, startDateOf(conn, map));
-    // Gifts with something to fix. One that only waits for an answer isn't, until QuickBooks has failed on it for a day,
-    // and nor is one that isn't on the screen any more.
-    const [left] = await query(
-      `SELECT COUNT(*)::int AS n FROM gift_bookkeeping_syncs s WHERE s.org_id=? AND s.vendor=? AND s.realm_id=? AND s.status='failed' AND s.error IS NOT NULL
-          AND (CASE WHEN s.trouble_since IS NULL THEN COALESCE(s.error_code, '') <> 'outcome_unknown' ELSE s.trouble_since < NOW() - INTERVAL '1 day' END)
-          AND (${TRY.OPEN_SQL("s")} OR s.gift_id IN (SELECT x.id FROM (${waitingNow.sql}) x))`, [orgId, VENDOR, ctx.realmId, ...waitingNow.args]);
-    const nFailed = Number(left && left.n) || 0;
     // FIX-296: a day without QuickBooks, or a sign-in it won't take, is the connection's to say, before any one gift.
-    const problem = stopped && (stopped.long || stopped.why === "signin") ? stopped.sentence : nFailed ? `${nFailed} ${nFailed === 1 ? "gift is" : "gifts are"} waiting in Pending with a problem to fix.` : null;
+    const problem = stopped && (stopped.long || stopped.why === "signin") ? stopped.sentence : null;   // FIX-296 item 6: gifts with a problem are counted by standing.js, live
     await run(
       `UPDATE bookkeeping_connections SET last_sent_at=CASE WHEN ? THEN NOW() ELSE last_sent_at END,
               last_error=?, last_error_at=CASE WHEN ? THEN NOW() ELSE last_error_at END, updated_at=NOW()
@@ -987,7 +991,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
       : [synced ? `${synced} sent to QuickBooks` : null,
          failed ? `${failed} could not go yet and ${failed === 1 ? "stays" : "stay"} in Pending with the reason` : null,
          asks ? `${asks} ${asks === 1 ? "waits" : "wait"} for your answer about who it is` : null,
-         already ? `${already} already there, not sent again` : null].filter(Boolean).join("; ") + ".",
+         already ? `${already} already there, not sent again` : null].filter(Boolean).join("; ").concat(".").replace(/^\.$/, "Nothing could go yet. Pending says why beside each one."),
   };
 }
 
@@ -1030,8 +1034,11 @@ async function fetchLists(ctx) {
   const byName = (p, q2) => String(p.name).localeCompare(String(q2.name));
   // QBO-2 item 2: locations, which QuickBooks' API calls departments. The same rule: none to offer is not an error.
   const loc = await qboQuery(ctx, "select Id, Name, FullyQualifiedName, Active from Department where Active = true maxresults 1000");
+  // FIX-296 item 7: a company can keep a class on each line, one for a whole entry, or none at all.
+  const pref = await qboCall(ctx, "GET", "preferences"), acc = ((pref.ok && pref.body && pref.body.Preferences) || {}).AccountingInfoPrefs || null;
+  const classPer = !acc || (acc.ClassTrackingPerTxn == null && acc.ClassTrackingPerTxnLine == null) ? null : acc.ClassTrackingPerTxnLine ? "line" : acc.ClassTrackingPerTxn ? "entry" : "none";
   const locations = loc.ok ? (loc.rows.Department || []).map(x => ({ id: String(x.Id), name: x.FullyQualifiedName || x.Name })) : [];
-  return { ok: true, accounts: accounts.sort(byName), classes: classes.sort(byName), locations: locations.sort(byName),
+  return { ok: true, accounts: accounts.sort(byName), classPer, classes: classPer === "none" ? [] : classes.sort(byName), locations: locations.sort(byName),
     income: accounts.filter(x => /income/i.test(x.type || "")).sort(byName),
     deposit: accounts.filter(x => /^(bank|other current asset)$/i.test(x.type || "")).sort(byName),
     expense: accounts.filter(x => /expense|cost of goods/i.test(x.type || "")).sort(byName) };
@@ -1072,4 +1079,5 @@ module.exports = {
   docNumber, qstr, codeOf, VENDOR, NO_FUND, MINOR_VERSION, apiBase, environment, appHost, txnLink,
   RUN_LIMIT, readMapping, startDateOf, landingFor, pendingWhere, pendingRowsSql, plainError, requestId,
   undatedWaiting, UNDATED_REASON, buildSalesReceipt, buildPayoutDeposit, syncGifts, readyToSync, previewSync: o => require("./syncPlan").previewSync(o), lastMapping: (...a) => require("./lastMapping").lastMapping(...a), mappingGaps, lastDaySent: require("../finance/booksFacts").lastDaySent, sentSummary, sendsSentence, receiptMemo, fetchLists, fetchPreview, fetchCompanyName, qboCall, qboQuery, safeName,
+  takeLease, dropLease, itemFor, describe, PLACES,   // FIX-296 part 2 (changed.js)
 };
