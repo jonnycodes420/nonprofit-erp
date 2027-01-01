@@ -9,6 +9,7 @@
 // retries of the same invoice find it there. When the money arrives the task is done. Nothing is sent from here.
 "use strict";
 const { run } = require("../../db");
+const { newId } = require("../shared/newId");
 const TL = require("../donors/timelineLine");
 const { formatCivil } = require("../../shared/numbers/orgTime");
 
@@ -35,4 +36,8 @@ const afterStop = (orgId, { key, dollars, who, today }) => run(`INSERT INTO task
    today, who ? who.id : null, who ? who.assigned_to || null : null, who ? who.assigned_to_name || null : null,
    "The payment is saved as a gift. The monthly gift itself is still stopped.", ACTOR.id, ACTOR.name]);
 
-require("../core/cardFailed").onTask({ open, close, calledOff, afterStop });
+// FIX-199: a donor stopped or paused their own gift, on their page or in the portal. by: [id, name].
+const changedIt = (orgId, { title, today, donorId, officer, by }) => run("INSERT INTO tasks (id,org_id,title,due,priority,type,donor_id,assigned_to,assigned_to_name,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+  [newId("t"), orgId, title, today, "high", "donor", donorId, officer.id, officer.name || "", ...by]);
+
+require("../core/cardFailed").onTask({ changedIt, open, close, calledOff, afterStop });

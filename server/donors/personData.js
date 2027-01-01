@@ -6,8 +6,8 @@
 //
 // ERASE KEEPS THE MONEY AND LOSES THE PERSON. Every gift, pledge, receipt and
 // ledger line stays, with its amount, date and fund, attached to a record now
-// called "Erased person" with nothing else on it. That is what keeps the books,
-// the receipts already issued and every total footing to the cent. What goes:
+// called "Erased person" with nothing else on it. The books keep the money, on
+// Finance's erased line and in no total (FIX-66). What goes:
 // the name, every contact detail, notes, tags, custom fields, the photo, every
 // logged email, meeting and conversation, drafts, tasks and every free-text
 // field that could name them, here and in the copies of their name the money
