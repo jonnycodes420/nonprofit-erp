@@ -163,7 +163,7 @@ module.exports = async function fix294({ call, token }) {
   ok("the pair's row names them apart", names(ash) === "Mrs. Ned Ash and Ned Ash" && ash.left.name === "Ned Ash", names(ash));
   const cmp = (await call(ts, "GET", `/data-health/pair?a=${ash.a}&b=${ash.b}`)).body.records, two = Object.values(cmp);
   ok("Compare too, and the name each would keep is as it was", two.map(d => d.shown).sort().join() === "Mrs. Ned Ash,Ned Ash" && two.every(d => d.name === "Ned Ash"), JSON.stringify(two.map(d => [d.shown, d.name])));
-  const sug = (await call(ts, "GET", "/data-health/suggestions?limit=500")).body.rows, dup = sug.find(r => r.kind === "duplicate");
+  const sug = (await call(ts, "GET", "/data-health/suggestions?limit=500")).body.rows, dup = sug.find(r => r.kind === "duplicate" && r.name === "Ned Ash");   // the two Sam Reeds are a pair as sure, and random ids decide which comes first
   ok("the suggestion names both", dup && dup.name === "Ned Ash" && [dup.shown, (dup.found.match(/same person as (.+?): /) || [])[1]].sort().join() === "Mrs. Ned Ash,Ned Ash", JSON.stringify(dup && [dup.name, dup.shown, dup.found]));
   ok("and the two Sam Reeds with no address are told apart in the same list", sug.filter(r => r.kind === "gifts_no_address" && r.name === "Sam Reed").map(r => r.shown).sort().join() === "Mr. Sam Reed,Mrs. Sam Reed", JSON.stringify(sug.map(r => [r.kind, r.shown])));
   await q("INSERT INTO households (id,org_id,name) VALUES ($1,$2,'The Reeds') ON CONFLICT (id) DO NOTHING", [`${S}_h`, S]);
