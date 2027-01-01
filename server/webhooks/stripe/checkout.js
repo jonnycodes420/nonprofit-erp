@@ -274,12 +274,14 @@ async function checkoutEvents(event, res) {
           const recOrgId = setupIntent.metadata?.org_id;
           const paymentMethodId = setupIntent.payment_method;
           if (subscriptionId && recOrgId && paymentMethodId) {
+            let changed = null;
             // FIX-235: the card is saved, and a late payment tried on it once, by giving's own code: under the plan's lock,
             // and only for a gift that is running. What it takes is told in invoice.payment_succeeded, which does the rest.
             await plans().newCard({ orgId: recOrgId, sub: subscriptionId, acct: event.account, paymentMethod: paymentMethodId, event,
               seenBefore: () => recoveryEventAlreadyProcessed(event.id),
-              written: async plan => {
-                await logRecoveryEvent(recOrgId, plan.donor_id, subscriptionId, "card_updated", event.id, { told: event.created });
+              written: async (plan, tried) => {
+                await logRecoveryEvent(recOrgId, plan.donor_id, subscriptionId, "card_updated", event.id, { told: event.created, visit: session.id, tried });
+                changed = plan;
                 // BUILD-57 — a card-update PROPOSAL completes when the setup
                 // session lands (by id if our metadata carried one, else any
                 // pending card_update proposal on this subscription).
@@ -295,6 +297,9 @@ async function checkoutEvents(event, res) {
                     [recOrgId, plan.id]).catch(() => {});
                 }
               } });
+            // FIX-199: changed by the donor on Your page. Its line on their profile, and the note to them. Once: a message told again never gets here.
+            if (changed && setupIntent.metadata?.your_page === changed.donor_id)
+              await plans().cardChanged({ orgId: recOrgId, plan: changed, paymentMethod: paymentMethodId, acct: event.account, eventId: event.id }).catch(e => console.error("[your-page] after a card change:", e.message));
           }
         } catch (e) {
           console.error("[recovery] setup-mode checkout.session.completed error:", e.message);

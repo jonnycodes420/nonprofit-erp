@@ -103,4 +103,11 @@ async function firstAdmin(orgId) {
   return a || null;
 }
 
-module.exports = { viewOnly, membershipFor, liveRoleIn, isAdminHere, mayHearGiving, leftTheTeam, firstAdmin, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };
+// FIX-199: who on staff hears that a donor stopped or paused a gift: whoever looks after them, if they may hear about giving,
+// or else an admin.
+async function hearsGiving(assignedTo, orgId) {
+  const [own] = await mayHearGiving(assignedTo, orgId) ? await query("SELECT id, name, email FROM users WHERE org_id = ? AND id = ?", [String(orgId), assignedTo]) : [];
+  return own || firstAdmin(orgId);
+}
+
+module.exports = { hearsGiving, viewOnly, membershipFor, liveRoleIn, isAdminHere, mayHearGiving, leftTheTeam, firstAdmin, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };
