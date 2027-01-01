@@ -799,7 +799,7 @@ app.get("/finance/payout-lines", requireAuth, wrap(async (req, res) => {
     for (;;) {
       const page = await stripe.balanceTransactions.list(
         { payout: payoutId, limit: 100, expand: ["data.source"], ...(starting_after ? { starting_after } : {}) },
-        { stripeAccount: acct });
+        { stripeAccount: acct, timeout: 30000 });
       const data = page.data || [];
       txns.push(...data);
       if (!page.has_more || !data.length) break;

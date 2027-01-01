@@ -609,7 +609,8 @@ const donateHandler = async (req, res) => {
   try {
   if (auctionWin) {
     const itemId = auctionWin.item.id, acct = { stripeAccount: org.stripe_account_id };
-    const got = await withAdvisoryLock(`auction-checkout:${itemId}`, async () => {
+    const ALL_IN_TIME = work => require("../orgs/oneTurn").within(25000, work);   // FIX-247: up to four questions, with the item held
+    const got = await withAdvisoryLock(`auction-checkout:${itemId}`, () => ALL_IN_TIME(async () => {
       const [cur] = await query(`SELECT i.paid_payment_id, i.paid_gift_id, i.checkout_session_id, ${require("../core/itemPaid").PAID_SQL("i")} AS paid FROM auction_items i WHERE i.id=? AND i.org_id=?`, [itemId, org.id]);
       if (!cur || cur.paid_payment_id || cur.paid) return { refused: "This item has already been paid for." };
       if (cur.checkout_session_id) {
@@ -633,7 +634,7 @@ const donateHandler = async (req, res) => {
         return { refused: "A payment page for this item was just opened somewhere else. Finish it there, or try again in a minute." };
       }
       return { session: s };
-    });
+    }));
     if (got.refused) return res.status(409).json({ error: got.refused });
     session = got.session;
   } else {
@@ -986,7 +987,7 @@ app.post("/auction/pay/:token", donateLimiter, express.urlencoded({ extended: fa
       // FIX-20 Part 1: the refusals a winner can act on, said on the pay page.
       const why = String(payload && payload.error || "");
       return back(/already been paid/.test(why) ? "paid_already" : /already going through/.test(why) ? "pay_in_progress" : /few days to clear/.test(why) ? "pay_clearing"
-        : /just opened somewhere else/.test(why) ? "pay_open_elsewhere" : /Try again in a minute/.test(why) ? "pay_try_again" : "");
+        : /just opened somewhere else/.test(why) ? "pay_open_elsewhere" : /Try again in a minute/.test(why) ? "pay_try_again" : why === SR.UNREACHED ? "pay_unreached" : "");
     },
   };
   await donateHandler(inner, shim);
