@@ -681,7 +681,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
 
   // FIX-45: the reads below do not depend on each other, so they go together:
   // a person is often waiting on this draft (To confirm shows it at once).
-  const PF = require("../shared/publicFacts");
+  const PF = require("../shared/publicFacts"), DG = require("../outreach/draftGifts");
   // FIX-270: the letter for a pledge they finished is about that. Another gift of the day never joins it or writes over it.
   const FINISHED = `%${FINISHING}%`;
   const [[org], went, [hist], thisGiftRows] = await Promise.all([
@@ -691,7 +691,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
     require("../../shared/numbers/giftCount").giftsUpTo(query, orgId, giftId).then(h => [h.before === null ? null : { before: h.before, last_date: h.lastDate }]),
     // ONE-MOVE-1: the same read finds the person's open draft for that day (no extra statement per gift)
     giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also, od.covers AS draft_covers, od.pledge AS cover_pledge, od.sent_at AS cover_sent, od.skipped_at AS cover_skipped,
-                      ${require("../outreach/draftGifts").HAS_OWN("g")} AS has_own
+                      ${DG.HAS_OWN("g")} AS has_own
                       FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.also_gift_ids, t.sent_at, t.skipped_at, (g.id = ANY(t.also_gift_ids)) IS TRUE AS covers, t.body LIKE ? AS pledge FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id
                         WHERE t.org_id = g.org_id AND t.donor_id = g.donor_id AND t.gift_id <> g.id AND (g.id = ANY(t.also_gift_ids) OR (t.sent_at IS NULL AND t.skipped_at IS NULL AND tg.date = g.date AND t.body NOT LIKE ?))
                         ORDER BY (g.id = ANY(t.also_gift_ids)) IS TRUE DESC, (t.skipped_at IS NULL) DESC, t.created_at LIMIT 1) od ON g.date IS NOT NULL
@@ -764,7 +764,6 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   // ONE-MOVE-1 item 3: one person's gifts on one day make ONE draft. A second gift that day joins
   // the open draft (server/outreach/draftGifts.js), which is written again for the day's total.
   if (!replace && reason === "gift" && giftId && thisGift && thisGift.date) {
-    const DG = require("../outreach/draftGifts");
     const open = thisGift.day_draft_id ? { id: thisGift.day_draft_id, gift_id: thisGift.day_draft_gift, also_gift_ids: thisGift.day_draft_also || [] } : null;
     if (open) {
       const ids = [...new Set([...DG.giftIdsOf(open), giftId])];
@@ -1390,8 +1389,13 @@ function pledgeDisplayStatus(paid, amount, storedStatus) {
 // FIX-270: a payment was taken back, so the pledge is open again and a waiting "Thank you for finishing your pledge" isn't true. It goes
 // back to thanking for its gifts. One that was sent or set aside is left, and so is one about another pledge.
 async function notFinishedAfterAll(orgId, p) {
-  const letters = await require("../core/takeBack").part("finishedLetters")(query, orgId, p, FINISHING);
-  for (const t of letters) await queueThankYouDraft(orgId, { giftId: t.gift_id, donorId: p.donor_id, cents: t.cents, fundId: t.fund_id, force: true, replace: true, also: t.also });
+  const NET = require("../../shared/numbers/refunds").NET_AMOUNT("g");
+  for (const ids of await require("../core/takeBack").part("finishedLetters")(query, orgId, p.donor_id, FINISHING)) {
+    const gifts = await query(`SELECT g.id, g.fund_id, g.pledge_id, ROUND(${NET} * 100)::float8 AS cents FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND ${NET} > 0`, [orgId, ids]);
+    const own = gifts.find(g => g.id === ids[0]);   // one whose gift is on another pledge now is about that one
+    if (!own || (own.pledge_id ? own.pledge_id !== p.id : own.id !== p.fulfilled_gift_id)) continue;
+    await queueThankYouDraft(orgId, { giftId: own.id, donorId: p.donor_id, cents: own.cents, fundId: own.fund_id, force: true, replace: true, also: gifts.filter(g => g !== own).map(g => g.id) });
+  }
 }
 function recalcPledgePayment(pledgeId, orgId) { return require("../db/query").inOneStep(() => recalcHeldPledge(pledgeId, orgId)); }
 async function recalcHeldPledge(pledgeId, orgId) {
