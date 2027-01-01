@@ -69,6 +69,7 @@ async function shown(clear, csv) {
   // Jarvis, 31 Dec: the total was saved right, and the giving summary said "No gifts in this period yet" over it.
   const o = await makeOrg(clear, OLD, 7), s = await bringIn(o, "Giving summary.csv", csv);
   const opens = async qs => { const r = (await settled(() => api("GET", `/reports/open?id=giving-summary&${qs}`, o.dana))).body; return { ...r, words: (r.answer || []).map(p => (typeof p === "string" ? p : "$" + p.fig.value)).join("") }; };
+  await q(`DELETE FROM org_summary WHERE org_key=$1`, [o.id]);   // an earlier run's kept answers
   const RANGE = "from=2023-07-01&to=2024-06-30", SAID = " Your old system's report said $61000 for this period";
   const own = await opens(RANGE), year = await opens("year=2024&yearMode=fiscal");
   ok("§shown a year with no gifts in Steward opens on what the old system said", own.words.startsWith(`No gifts are dated July 1, 2023 to June 30, 2024 yet.${SAID}`) && year.words.includes(SAID), [own.words, year.words]);
@@ -80,6 +81,17 @@ async function shown(clear, csv) {
   const five = await opens("from=2020-07-01&to=2025-06-30"), cal = await opens("from=2023-01-01&to=2024-12-31"), both = await opens("from=2022-07-01&to=2024-06-30");
   ok("§shown a range the file covers only part of names the days it does cover, never \"this period\"", five.words.includes("said $113000 for July 1, 2022 to June 30, 2024 (") && cal.words.includes("said $61000 for July 1, 2023 to June 30, 2024 ("), [five.words, cal.words]);
   ok("§shown two years the file fills are the period's", both.words.includes("said $113000 for this period"), both.words);
+  // A kept answer outlives a deploy by up to a day: the build before this one left no days on it, and the sentence read "for undefined".
+  const PATH = `/reports/giving-summary?${RANGE}`, [kept] = await q(`SELECT key, body FROM org_summary WHERE org_key=$1 AND path=$2`, [o.id, PATH]);
+  const before = JSON.parse(kept.body); delete before.importedThisPeriod.fills; delete before.importedThisPeriod.daysWords;
+  await q(`INSERT INTO org_summary (org_key,key,path,body,snap_xmin,computed_for,ms,deps) SELECT org_key,$3,path,$4,snap_xmin,computed_for,ms,deps FROM org_summary WHERE org_key=$1 AND path=$2
+           ON CONFLICT (org_key,key) DO UPDATE SET body=EXCLUDED.body`, [o.id, PATH, `report|*|${PATH}`, JSON.stringify(before)]);
+  const after = await opens(RANGE);
+  ok("§shown an answer kept by the build before is never read", after.words.includes(SAID), after.words);
+  await q(`UPDATE org_summary SET body=$3 WHERE org_key=$1 AND key=$2`, [o.id, kept.key, JSON.stringify(before)]);
+  const bare = await opens(RANGE);
+  ok("§shown an old total whose days aren't known isn't said, and never \"undefined\"", /^No gifts are dated/.test(bare.words) && !/undefined|old system/.test(bare.words), bare.words);
+  await q(`DELETE FROM org_summary WHERE org_key=$1`, [o.id]);
   await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('ff_r5o_boats',$1,'Boats',false) ON CONFLICT DO NOTHING`, [o.id]);
   const boats = await opens(`${RANGE}&fundId=ff_r5o_boats`);
   ok("§shown narrowed to one fund, the whole year's old total isn't said for it", /^No gifts are dated/.test(boats.words) && !boats.words.includes("old system"), boats.words);
