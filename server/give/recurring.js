@@ -262,6 +262,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
   const cardUpd = await CL.latestUpdates(query, orgId, orgTime.orgTzSql("payment_recovery_events.org_id"));
   // FIX-151: what Cancel says beforehand for somebody in the Trash or erased: their own marks, then the two gates the send itself asks.
   const OR = require("../donors/offlineRoster"), TOLD = require("../core/planTold"), told = await TOLD.whoIsTold(orgId, subs.filter(s => s.status !== "canceled" && TOLD.offFile(s)), donorMailDecision);
+  const stands = await require("./planWords").stands(orgId, subs.filter(s => ["paused", "canceled"].includes(s.status)).map(s => s.id));   // FIX-199: skipping, paused until, stopped by the donor
   const rows = subs.map(s => {
     const pending = pendingBySub[s.id] || null;
     // Display precedence: canceled > past due > paused > pending donor
@@ -281,7 +282,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
       nextChargeAt: s.current_period_end || null, startedAt: s.created_at,
       totalGiven: parseFloat(s.total_given) || 0, linkedGiftCount: s.linked_gift_count,
       failureCount: s.failure_count, lastFailedAt: s.last_failed_at, dunningStep: s.dunning_step,
-      pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at,
+      pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at, stands: (stands.get(s.id) || {}).words || null,
       pendingProposal: pending ? { id: pending.id, kind: pending.kind, expiresAt: pending.expires_at, resendCount: pending.resend_count } : null,
       cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...OR.trashNote(s.in_trash, s.donor_name, { canCharge: !["canceled", "cancelled"].includes(s.status), paused: s.status === "paused", erased: s.erased }),
       ...(TOLD.offFile(s) ? { canTell: told.has(s.id), deceased: s.deceased === true } : {}),

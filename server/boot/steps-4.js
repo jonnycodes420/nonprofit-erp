@@ -573,14 +573,21 @@ app.use((err, req, res, next) => {
   if (err && err.refusal === true && Number(err.status) >= 400 && Number(err.status) < 500) {
     return res.status(Number(err.status)).json({ error: err.message, code: err.code, field: err.field || null, sentence: err.message });
   }
+  // A model call the provider refused, from a route with no other path: 503, never the provider's own
+  // status. Its 401 signed her out, and the page asked again on every return (staging, 2026-12-31).
+  if (require("../ai/aiClient").isProviderError(err)) {
+    console.error(`[503] ${req.method} ${route} AI provider refused: ${err.status || "no answer"} ${err.type || err.name}`);
+    if (res.headersSent) return next(err);   // words already on the page: Express ends the connection
+    return res.status(503).type("json").json({ error: "ai_unavailable", reason: "ai_refused" });
+  }
   if (err && err.code === "asset_store_unavailable") {
     console.error(`[503] ${req.method} ${route} asset store unavailable`);
     return res.status(503).json({ error: err.message, code: err.code });
   }
   // FIX-44: a body parser's own refusal (a body too large, JSON that does not
   // parse, a charset it cannot read) is the sender's mistake, answered with its
-  // own 4xx, never a 500.
-  if (err && typeof err.type === "string" && Number(err.status) >= 400 && Number(err.status) < 500) {
+  // own 4xx, never a 500. `expose` is what marks it: http-errors sets it, another service's error has none.
+  if (err && err.expose === true && typeof err.type === "string" && Number(err.status) >= 400 && Number(err.status) < 500) {
     console.warn(`[4xx] ${req.method} ${route} ${err.status} ${err.type}`);
     return res.status(Number(err.status)).json({ error: err.status === 413 ? "That request body is too large." : "That request body could not be read." });
   }
@@ -785,6 +792,8 @@ let _supporterSession = null;
 __share({ _supporterSession });
 // SPLIT-2 server.js piece 754
 require("../../routes/supporter").mount({
+  yourGift: require("../give/yourGift"),   // FIX-199: giving's part of Your page
+  orgMaySendEmail: (...a) => orgMaySendEmail(...a), donorMailDecision: (...a) => donorMailDecision(...a),
   registerSupporterSession: fns => { _supporterSession = fns; __share({ _supporterSession }); },
   volunteerSignUp: (...a) => _volunteerSignUp(...a),
   DONOR_MAIL_ADDR, actor, brandEmailHeaderHtml, checkWriteAccess, crypto, demoMailNote, donateLimiter,
