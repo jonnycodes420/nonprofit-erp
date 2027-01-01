@@ -13,7 +13,7 @@ import GoalCommitment from "./GoalCommitment";   // GIFTS-2: a goal can count pl
 import { MembersView } from "./Memberships";
 import { EventsDesk } from "./EventsDesk";
 import { MajorGiftsPage } from "./MajorGiftsPage";   // FIX-79: Fundraising's Major gifts tab is that page
-import { QrCodeBlock, EmbedCodeBlock } from "./ShareBlocks";
+import WebsiteBox from "./publicPages/WebsiteBox";   // FIX-322
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "./Uploader";
 import { textToStory, storyToText } from "../lib/storyBlocks";
 import { resolveAssetUrl } from "../lib/assetUrl";
@@ -1159,9 +1159,9 @@ function CampaignModal({ mode, campaign, campaigns = [], onClose, onSaved }) {
 // Every public page's two sharing buttons, the same on each card.
 const pageActionQuiet = { fontSize: 12, color: T.ink2, fontWeight: 600, textDecoration: "none", background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 12px", cursor: "pointer", fontFamily: "inherit" };
 
-// Edit page and View as a donor are the card's own (publicPages/PageCard.jsx); these two share the link.
-function PageActions({ url, shareOpen, onToggleShare }) {
-  const [copied, setCopied] = useState(false);
+// Edit page and View as a donor are the card's own (publicPages/PageCard.jsx); these two share the page.
+function PageActions({ id, url, filenameBase }) {
+  const [copied, setCopied] = useState(false), [site, setSite] = useState(false);
   const copy = () => {
     try { navigator.clipboard?.writeText(url); } catch { /* the link is on screen to copy by hand */ }
     setCopied(true); setTimeout(() => setCopied(false), 1600);
@@ -1169,17 +1169,8 @@ function PageActions({ url, shareOpen, onToggleShare }) {
   return (
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
       {url && <button data-testid="page-action" type="button" onClick={copy} style={pageActionQuiet}>{copied ? "Copied" : "Copy link"}</button>}
-      {url && <button data-testid="page-action" type="button" aria-expanded={!!shareOpen} onClick={onToggleShare} style={pageActionQuiet}>QR and embed</button>}
-    </div>
-  );
-}
-
-function SharePanel({ url, embedUrl, filenameBase }) {
-  return (
-    <div style={{ borderTop: "1px solid " + T.hair, paddingTop: 14, display: "flex", flexDirection: "column", gap: 14 }}>
-      <QrCodeBlock url={url} filenameBase={filenameBase} />
-      <EmbedCodeBlock url={embedUrl || url} />
-      <div style={{ fontSize: 11.5, color: T.ink3 }}>Width and height are yours to change. A height of 700 shows the whole form without scrolling.</div>
+      <button data-testid="page-action" type="button" data-viewer-ok onClick={() => setSite(true)} style={pageActionQuiet}>Add to your website</button>
+      {site && <WebsiteBox id={id} qrUrl={url} filenameBase={filenameBase} onClose={() => setSite(false)} />}
     </div>
   );
 }
@@ -1189,7 +1180,6 @@ function SharePanel({ url, embedUrl, filenameBase }) {
 // not connections, they are the org-wide giving page's share tools, and they
 // belong beside the giving pages and forms. Same blocks, same URL.
 function OrgDonationShare({ orgSlug, orgName, card = null, brand = null, isReadOnly = false }) {
-  const [open, setOpen] = useState(false);
   if (!orgSlug) return null;
   const url = `${window.location.origin}/give/${orgSlug}`;
   return (
@@ -1199,8 +1189,7 @@ function OrgDonationShare({ orgSlug, orgName, card = null, brand = null, isReadO
         {!card && <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>Your donation form</div>}
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 2, overflowWrap: "anywhere" }}>{url.replace(/^https?:\/\//, "")}: the page every gift link points to when it names no campaign.</div>
       </div>
-      <PageActions url={url} shareOpen={open} onToggleShare={() => setOpen(o => !o)} />
-      {open && <SharePanel url={url} filenameBase={(orgName || "donate").toLowerCase().replace(/[^a-z0-9]+/g, "-")} />}
+      <PageActions id="org_form" url={url} filenameBase={(orgName || "donate").toLowerCase().replace(/[^a-z0-9]+/g, "-")} />
     </div>
   );
 }
@@ -1251,11 +1240,9 @@ const draftBadge = <span data-testid="page-edits-waiting" title="Your saved edit
 
 // ── Giving Pages ────────────────────────────────────────────────────────────
 function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, isAdmin = false, onChanged, takesGifts = true }) {
-  const [shareId, setShareId] = useState(null);
   const [newOpen, setNewOpen] = useState(false);
   const active = listedPages(pages);   // POLISH-8: an unpublished (Draft) page stays on the list
   const archived = <ArchivedPages rows={archivedPages(pages)} isAdmin={isAdmin} isReadOnly={isReadOnly} onBringBack={p => bringBackAsDraft(p, onChanged)} />;
-  const toggleShare = id => setShareId(s => s === id ? null : id);
   const drawn = usePageCards("giving", ["org", "gift"], active.length), volDrawn = usePageCards("volunteers", ["org", "volunteer"], active.length), memDrawn = usePageCards("membership", ["org", "totals"], active.length);   // FIX-68: each card starts with the page itself
   const cardOf = id => [...drawn.cards, ...volDrawn.cards, ...memDrawn.cards].find(c => c.id === id) || null;
   const top = p => <PageCard compact card={cardOf(p.id)} brand={drawn.brand} isReadOnly={isReadOnly} back="/app/fundraising?fr=pages" />;
@@ -1269,7 +1256,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, isAdmin = f
       <>
         <OrgDonationShare orgSlug={orgSlug} card={cardOf("org_form")} brand={drawn.brand} isReadOnly={isReadOnly} />
         {newButton}
-        <StartHere line="Giving pages are your public, shareable donate pages, one per campaign, each with its own link, QR code and embed. Start one from a template with New giving page; its live progress shows up here." actionLabel="New giving page" onAction={() => setNewOpen(true)} dismissKey="fundraising_pages_intro" />
+        <StartHere line="Giving pages are your public, shareable donate pages, one per campaign, each with its own link, QR code and a line for your website. Start one from a template with New giving page; its live progress shows up here." actionLabel="New giving page" onAction={() => setNewOpen(true)} dismissKey="fundraising_pages_intro" />
         <div style={{ marginTop: 20 }}>
           <EmptyState title="No live giving pages" message="Start one with New giving page and it will appear here with its own numbers and share tools." />
         </div>
@@ -1326,8 +1313,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, isAdmin = f
                   </div>
                 ))}
               </div>
-              <PageActions url={url} shareOpen={shareId === p.id} onToggleShare={() => toggleShare(p.id)} />
-              {shareId === p.id && url && <SharePanel url={url} embedUrl={(p.public_url ? `${window.location.origin}${p.public_url}` : url) + "?embed=1"} filenameBase={`volunteer-page-${p.slug}`} />}
+              <PageActions id={p.id} url={url} filenameBase={`volunteer-page-${p.slug}`} />
             </div>
           );
           // GIVE-EDIT-1 — a giving page shows how it is doing the way the
@@ -1365,8 +1351,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, isAdmin = f
               {p.through_page_sentence && <div data-testid="page-card-sentence" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>{p.through_page_sentence}</div>}
               {linked && p.campaign_line_sentence && <div data-testid="page-card-campaign" style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.5 }}>
                 {p.campaign_raised_source ? <Figure variant="inline" kind="money" value={parseFloat(p.campaign_raised) || 0} label={`The whole ${p.campaign_name || "campaign"}, every channel`} source={p.campaign_raised_source} /> : null} {p.campaign_line_sentence}</div>}
-              <PageActions url={url} shareOpen={shareId === p.id} onToggleShare={() => toggleShare(p.id)} />
-              {shareId === p.id && url && <SharePanel url={url} filenameBase={`giving-page-${p.slug}`} />}
+              <PageActions id={p.id} url={url} filenameBase={`giving-page-${p.slug}`} />
             </div>
           );
         })}

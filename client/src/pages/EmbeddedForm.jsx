@@ -118,6 +118,14 @@ export default function EmbeddedForm() {
     }
   }, [data]);
 
+  // FIX-322: her website's own background shows through, as it does for the membership levels. It drew Steward's ink around the form.
+  useEffect(() => {
+    const els = [document.documentElement, document.body];
+    const was = els.map(e => e.style.background);
+    els.forEach(e => { e.style.background = "transparent"; });
+    return () => els.forEach((e, n) => { e.style.background = was[n]; });
+  }, []);
+
   const th = resolveTheme(data?.org?.theme);
   const tabOrg = th.displayName || data?.org?.name || "";
   useTabTitle(tabOrg && `Give to ${tabOrg}`);   // FIX-298
@@ -140,11 +148,12 @@ export default function EmbeddedForm() {
   }
   if (!data) return <div ref={rootRef} style={{ ...wrap, minHeight: 120 }} />;
 
-  if (data.closed) {
+  if (data.closed || data.notOpen) {   // FIX-322: notOpen = the organization can't take a gift yet
     return (
-      <div ref={rootRef} style={wrap}>
+      <div ref={rootRef} style={{ ...wrap, flexDirection: "column", alignItems: "center" }}>
+        <OrgBrandHeader logo={th.logo} name={th.displayName || data.org.name} compact font={th.sans} />
         <div style={{ ...card, maxWidth: 480, width: "100%", fontSize: 14, color: T.ink3 }} className="embed-closed">
-          {data.message || "This form is closed."}
+          {data.notOpen || data.message || "This form is closed."}
         </div>
       </div>
     );

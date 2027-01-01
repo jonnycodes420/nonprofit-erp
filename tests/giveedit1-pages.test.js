@@ -457,7 +457,7 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       .map(c => ({ share: [...c.querySelectorAll('[data-testid="page-action"]')].map(b => b.textContent.trim()), id: (c.querySelector('[data-testid="page-card-top"]') || { dataset: {} }).dataset.pageId || null,
         picture: !!c.querySelector('[data-testid="page-picture"]'), state: (c.querySelector('[data-testid="page-card-state"]') || {}).textContent || "",
         edit: (c.querySelector('[data-testid="page-card-edit"]') || { getAttribute: () => "" }).getAttribute("href") || "", view: !!c.querySelector('[data-testid="page-card-view"]') })));
-    const share = JSON.stringify(["Copy link", "QR and embed"]);
+    const share = JSON.stringify(["Copy link", "Add to your website"]);
     // SAFE-2: a new page is born a Draft and has its card like a live one, so "every page" counts both.
     const [{ n: cards }] = await q(`SELECT COUNT(*)::int AS n FROM giving_pages WHERE org_id=$1 AND status IN ('active','draft')`, [ORG]);
     ok("§12 a card for every page, and one for the donation form", rows.length === cards + 1, { rows: rows.length, cards });

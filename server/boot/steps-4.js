@@ -1059,7 +1059,7 @@ require("../../routes/crm").mount({ buildSha: BUILD_SHA, notifyUserOnce,
   eventPageOpen: e => require("../events/pageOpen").pageOpen(e, orgTz),   // FIX-192
   // DONOR-1: what Public pages (Money) reads of Programs and Outreach, handed over here so Money names none of their tables
   publicPagesReaders: () => ({ events: require("../events/publicPageRows").eventPageRows, eventCards: require("../events/publicPageRows").eventPageCards,
-    membership: require("../memberships/publicPageRows").membershipPageRow, thankYou: require("../outreach/pageThankYou").pageThankYou,
+    membership: require("../memberships/publicPageRows").membershipPageRow, membershipSite: require("../memberships/publicPageRows").membershipSite, thankYou: require("../outreach/pageThankYou").pageThankYou,
     emailStarters: require("../outreach/pageThankYou").emailStarterEntries, campaignNames: require("../outreach/pageThankYou").campaignNames,
     volunteers: require("../volunteers/pagesCard").facts }),   // DONOR-2: the Volunteers screen's shifts and who served before
   sendStaffWrittenEmail, orgSendClock,   // AUTO-1: the one sender, and the org's clock for the send window
