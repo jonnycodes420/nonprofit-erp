@@ -10,6 +10,8 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const express = require("express");
+const { asPayment } = require("./linkPayer");   // FIX-323
+const { quickReads } = require("./reads");
 const { onlineGifts } = require("../../shared/places");   // FIX-157
 
 const routers = {
@@ -18,7 +20,7 @@ const routers = {
 
 function mount(ctx) {
 const {
-  checkoutEvents, disputeEvents, giftEvents, refundEvents, sameGift, stripe, subscriptionEvents,
+  checkoutEvents, disputeEvents, giftEvents, query, refundEvents, sameGift, stripe, subscriptionEvents,
 } = ctx;
 sameGift.mount(ctx, { giftEvents, refundEvents, disputeEvents });   // CONNECT-5 item 3
 let app = routers.r0;
@@ -59,9 +61,18 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
   if (event.type === "checkout.session.completed" && event.data.object.mode === "setup") return handle(event, res);
   await onlineGifts(() => handle(event, res), event.type === "payment_intent.payment_failed" ? 2 : 1);
 });
+// FIX-323: a finished checkout on a link Steward made is a gift, by the payment's own path, and then goes on as it always did.
+// If that fails it is told again.
+async function linkPaid(event) {
+  try {
+    const paid = await asPayment({ query, stripe: quickReads(stripe) }, event);
+    if (paid) await giftEvents(paid, { json: () => true });
+  } catch (e) { e.tellAgain = true; throw e; }
+}
 async function handle(event, res) {
   try {
     if (await sameGift.hold(event)) return res.json({ received: true, question: true });   // CONNECT-5: on a payment still being asked about
+    await linkPaid(event);
     if (await giftEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/gifts.js
     if (await checkoutEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/checkout.js
     if (await refundEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/refunds.js
@@ -74,6 +85,7 @@ async function handle(event, res) {
     // FIX-199: and so does one that wrote nothing because Stripe couldn't say whether a plan is still paused (tellAgain).
     // FIX-205: and a refund that could not be written down. One already on file writes nothing the next time.
     // FIX-235: and a changed card, when Stripe couldn't say how the gift is before the late payment was asked for.
+    // FIX-323: and a finished checkout on a link Steward made, whose gift could not be written (linkPaid).
     // FIX-161: and a paid renewal of a plan Steward lost, when any step of putting it back failed (server/core/planBack.js).
     if (event.type === "payment_intent.succeeded" || err.tellAgain) return res.headersSent ? undefined : res.status(500).end();
   }
