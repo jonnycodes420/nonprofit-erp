@@ -19,6 +19,7 @@ const PAID = require("../core/pledgePaid");
 
 // BUILD-94 Part 2 — A VOLUNTEER WHO GIVES BECOMES A DONOR TOO, on the SAME record. "other" means "we do not know what they
 // are": a gift answers that, so it is REPLACED rather than accumulated beside "donor".
+// One person, or (FIX-255) everyone on a bank slip.
 const donorToo = (run, orgId, donorId) => run(
   `UPDATE donors
       SET person_types = CASE
@@ -27,7 +28,7 @@ const donorToo = (run, orgId, donorId) => run(
             ELSE (person_types - 'other') || '["donor"]'::jsonb
           END,
           updated_at = NOW()
-    WHERE id = ? AND org_id = ?`, [donorId, orgId]);
+    WHERE id = ANY(?::text[]) AND org_id = ?`, [[].concat(donorId), orgId]);
 
 // ONE timeline entry for each gift, linked, with no copy of the amount: the screen reads the money off the gift.
 async function toldOnce(run, { orgId, giftId, donorId, note, date, actorId, actorName, source }) {

@@ -26,6 +26,7 @@ import { takePrefetched } from "../lib/givePrefetch";
 import { maybeSignedIn } from "../lib/portalHint";
 import { displayDate } from "../../../shared/displayDate";
 import ShareRow from "./ShareRow";
+import { useFault, isEmail } from "../lib/formFault";   // FIX-298
 import Picture from "../components/Picture";
 // FIX-74 item 6: /give/<org>?memberships&look=<key> is drawn in that look, as every page type's address is.
 const MembershipLook = lazy(() => import("./looks/MembershipLook"));
@@ -82,7 +83,7 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
   const [email, setEmail] = useState(prefill?.email || "");
   const [autoRenew, setAutoRenew] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const fault = useFault();
   const [manual, setManual] = useState("");   // MEMBERS-3: the tap-to-continue link when the browser held the top
   // A signed-in visitor's own details arrive after the page has drawn.
   useEffect(() => {
@@ -98,17 +99,18 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
 
   async function pay(e) {
     e.preventDefault();
-    if (!firstName.trim() || !lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
-      setErr("Your first and last name and your email, for the receipt."); return;
+    const box = !firstName.trim() ? "first" : !lastName.trim() ? "last" : !isEmail(email) ? "email" : null;
+    if (box) {
+      fault.say("Your first and last name and your email, for the receipt.", box); return;
     }
-    setBusy(true); setErr("");
+    setBusy(true); fault.say("");
     try {
       const held = await joinMembership({ orgSlug, level: l, firstName, lastName, email, autoRenew });
       if (held) { setManual(held); setBusy(false); }
-    } catch (e2) { setErr(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
+    } catch (e2) { fault.say(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   }
 
-  const inp = { width: "100%", minWidth: 0, boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 10,
+  const inp = { width: "100%", minWidth: 0, boxSizing: "border-box", border: `1px solid ${T.edge}`, borderRadius: 10,
                 padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite, fontFamily: th.sans };
   const btn = { background: th.button, color: th.buttonFg, border: "none", borderRadius: 10, padding: "12px 16px", minHeight: 44,
                 fontSize: 15, fontWeight: 700, cursor: busy ? "wait" : "pointer", fontFamily: th.sans, width: "100%" };
@@ -154,16 +156,16 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
           {canRenew && (
             <div style={{ fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>Renewing early costs you nothing: the new term starts the day after this one ends.</div>)}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input aria-label="First name" placeholder="First name" value={firstName} onChange={e => setFirstName(e.target.value)} style={{ ...inp, flex: "1 1 120px" }} />
-            <input aria-label="Last name" placeholder="Last name" value={lastName} onChange={e => setLastName(e.target.value)} style={{ ...inp, flex: "1 1 120px" }} />
+            <input aria-label="First name" autoComplete="given-name" {...fault.box("first")} placeholder="First name" value={firstName} onChange={e => setFirstName(e.target.value)} style={{ ...inp, flex: "1 1 120px" }} />
+            <input aria-label="Last name" autoComplete="family-name" {...fault.box("last")} placeholder="Last name" value={lastName} onChange={e => setLastName(e.target.value)} style={{ ...inp, flex: "1 1 120px" }} />
           </div>
-          <input aria-label="Email" placeholder="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} style={inp} />
+          <input aria-label="Email" autoComplete="email" {...fault.box("email")} placeholder="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} style={inp} />
           {l.autoRenewFrequency && (
             <label style={{ fontSize: 13.5, color: T.ink, display: "flex", gap: 8, alignItems: "flex-start", lineHeight: 1.5 }}>
               <input type="checkbox" checked={autoRenew} onChange={e => setAutoRenew(e.target.checked)} />
               <span>Renew automatically {RENEW_WORD[l.autoRenewFrequency]} at {fmtPrice(l.price)}. You can cancel any time.</span>
             </label>)}
-          {err && <div role="status" style={{ fontSize: 13, color: T.ink }}>{err}</div>}
+          {fault.words && <div {...fault.alert} style={{ fontSize: 13, color: T.ink }}>{fault.words}</div>}
           <button type="submit" disabled={busy} style={btn}>
             {busy ? "One moment…" : `Pay ${fmtPrice(l.price)}`}
           </button>
@@ -250,7 +252,7 @@ export default function MembershipsPage({ orgSlug, th, BASE, card, portalBase, s
         <div style={{ textAlign: "center", fontSize: 11, color: T.ink3, lineHeight: 1.6, marginTop: 24 }}>
           {th.footerText ? <>{th.footerText}<br /></> : null}
           Payments are processed securely by Stripe. {data.orgName} never stores your card details.
-          {th.poweredBy && <><br /><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <StewardLogo height={18} /></span></>}
+          {th.poweredBy && <><br /><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <StewardLogo height={14} /></span></>}
         </div>
       </div>
     </div>

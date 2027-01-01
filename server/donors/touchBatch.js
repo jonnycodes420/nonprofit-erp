@@ -173,7 +173,7 @@ function register(app, ctx) {
       return { status: 200, bt, donorIds: [...new Set(gone.map(r => r.donor_id))] };
     });
     if (out.status !== 200) return res.status(out.status).json(out.body);
-    if (out.donorIds.length) await require("../effects/afterChange").afterChange(orgId, out.donorIds, { door: "logged_touch", recalc: false });
+    if (out.donorIds.length) await require("../effects/afterChange").afterChange(orgId, out.donorIds, { door: "logged_touch", recalc: false, starts: false });
     const sentence = `Took back "${out.bt.title}" from ${peopleWords(out.donorIds.length)}.`;
     if (req.audit) { req.audit.entity("touch_batch", out.bt.id, out.bt.title); req.audit.summary(sentence, { count: out.donorIds.length }); }
     res.json({ ok: true, undone: out.donorIds.length, sentence });

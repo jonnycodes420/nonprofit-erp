@@ -20,18 +20,20 @@ const CALL_AT = {
   gave_before: { at: "$250", fact: k => k === "latest gift", words: () => "their latest gift" },
   drift: { at: "$1,000", fact: k => k === "usual gift", words: () => "their usual gift" },
 };
+const { orMarked } = require("../../shared/numbers/holdWords");
 const VERB = { draft: "Drafting a note", calls: "Adding them to your calls", visit: "Booking a visit", brief: "Building a briefing first",
   coffee: "Inviting them to coffee, with no ask", collect: "Collecting" };
 const lower1 = s => String(s || "").replace(/^[A-Z](?![A-Z])/, c => c.toLowerCase()).replace(/\.\s*$/, "");
 
-function actionWhy(kind, act, it) {
+// `mark`: marked do not ask for money, theirs or at home (shared/numbers/holdWords.js markOf). A thank-you's line says it.
+function actionWhy(kind, act, it, mark = null) {
   // FIX-85: the channel gave way to what is on file (channel.js)
   const fit = it && it.how && it.how.fitted;
   if (fit === "no_phone") return "Drafting a note because there is no phone number on file to call.";
   if (fit === "no_address") return "Adding them to your calls because there is no email or postal address on file to write to.";
   if (fit === "no_way") return "There is no phone number, email or postal address on file, so finding one comes first.";
-  if (kind === "thank") return act === "calls" ? "Adding them to your calls because a gift of $250 or more that isn't thanked yet gets a call. No ask until it is."
-    : "Drafting a thank-you because a gift of theirs isn't thanked yet. No ask until it is.";   // HONEST-15
+  if (kind === "thank") return act === "calls" ? orMarked(mark, "Adding them to your calls because a gift of $250 or more that isn't thanked yet gets a call. No ask until it is.", "Adding them to your calls because a gift of $250 or more that isn't thanked gets a call.")
+    : orMarked(mark, "Drafting a thank-you because a gift of theirs isn't thanked yet. No ask until it is.", "Drafting a thank-you because a gift of theirs isn't thanked.");   // HONEST-15
   const verb = VERB[act] || "This step";
   const rule = CALL_AT[kind];
   const f = rule && (it.facts || []).find(([k]) => rule.fact(String(k)));

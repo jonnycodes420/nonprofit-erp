@@ -6,14 +6,14 @@
 // anything else shows the error and passes up "", so a garbled date is never
 // saved. The draft lives only here: a form that is cancelled and closed takes
 // it away with it.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { parseDateEntry, showDateEntry } from "../../../../shared/dateEntry.js";
 import { T } from "../shared";
 
-export default function DateInput({ value, onChange, onBlur, style, name, id, disabled, placeholder, min, max, required, ...rest }) {
+export default function DateInput({ value, onChange, onBlur, style, name, id, disabled, placeholder, min, max, required, inputRef, ...rest }) {
   const [draft, setDraft] = useState(showDateEntry(value));
   const [err, setErr] = useState("");
-  const last = useRef(value || "");
+  const last = useRef(value || ""), errId = useId();
   useEffect(() => {   // a value set from outside (a reset, another record) replaces the draft
     if ((value || "") !== last.current) { last.current = value || ""; setDraft(showDateEntry(value)); setErr(""); }
   }, [value]);
@@ -34,11 +34,11 @@ export default function DateInput({ value, onChange, onBlur, style, name, id, di
   };
   return (
     <span style={{ display: "inline-flex", flexDirection: "column", gap: 2, maxWidth: "100%" }}>
-      <input {...rest} type="text" inputMode="numeric" autoComplete="off" data-date-input="" data-iso={value || ""} data-min={min || undefined} data-max={max || undefined}
+      <input {...rest} ref={inputRef} type="text" inputMode="numeric" autoComplete="off" data-date-input="" data-iso={value || ""} data-min={min || undefined} data-max={max || undefined}
         name={name} id={id} disabled={disabled} required={required}
         value={draft} onChange={change} onBlur={blur} placeholder={placeholder && !/date/i.test(placeholder) ? placeholder : "MM/DD/YYYY"}
-        aria-invalid={err ? "true" : undefined} style={{ ...(style || {}), ...(err ? { borderColor: T.gold700 || "#C9A84C" } : {}) }} />
-      {err && <span role="alert" data-testid="date-input-error" style={{ fontSize: 11, color: T.ink, lineHeight: 1.3 }}>{err}</span>}
+        aria-invalid={err ? "true" : rest["aria-invalid"]} aria-describedby={err ? errId : rest["aria-describedby"]} style={{ ...(style || {}), ...(err ? { borderColor: T.gold700 || "#C9A84C" } : {}) }} />
+      {err && <span id={errId} role="alert" data-testid="date-input-error" style={{ fontSize: 11, color: T.ink, lineHeight: 1.3 }}>{err}</span>}
     </span>
   );
 }

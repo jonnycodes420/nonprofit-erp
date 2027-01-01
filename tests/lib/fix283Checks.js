@@ -185,12 +185,14 @@ async function checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals }) {
 
     // ── a bank slip ───────────────────────────────────────────────────────────
     const stays = await mk("Thaddeus Corwin"), goes = await mk("Ursula Finchley"), slip = { paste: "Thaddeus Corwin\t61.00\tGeneral\nUrsula Finchley\t62.00\tGeneral", depositDate: today, slipTotal: "123", lines: [{ line: 2, chequeImage: PNG }] };
-    const [dep] = await during(goes, () => [api("POST", "/deposits/commit", tok, slip)]), no = ((dep.body || {}).refused || [])[0] || {};
-    const held = await q("SELECT donor_id, ROUND(amount*100)::int AS c FROM gifts WHERE org_id=$1 AND donor_id = ANY($2)", [ORG, [stays, goes]]);
-    ok("FIX-283 slip: the line for somebody erased isn't saved, and is named by its place and amount", /^Line 2, \$62\.00, was not saved\. This person was erased on /.test(no.sentence || "") && held.length === 1 && held[0].donor_id === stays && held[0].c === 6100, { status: dep.status, body: JSON.stringify(dep.body).slice(0, 300), held });
-
-    const [photo] = await q("SELECT COUNT(*)::int AS n FROM portal_assets WHERE org_id=$1 AND deleted_at IS NULL AND kind='person'", [ORG]), [rec] = await q("SELECT summary_json::text AS s FROM imports WHERE id=$1", [(dep.body || {}).id]);
-    ok("FIX-283 slip: the photo of that check goes, and the deposit's record doesn't name them", dep.body.chequePhotos === 1 && photo.n === 0 && !!rec && !/Ursula/.test(rec.s), [dep.body.chequePhotos, dep.body.chequeFailures, photo, rec]);
+    // All of a slip or none of it (FIX-255): so none, and the message says which line.
+    const [dep] = await during(goes, () => [api("POST", "/deposits/commit", tok, { ...slip, depositId: `imp_fix283_${tag}` })]);
+    const onBoth = () => q("SELECT donor_id, ROUND(amount*100)::int AS c FROM gifts WHERE org_id=$1 AND donor_id = ANY($2)", [ORG, [stays, goes]]), slips = async () => (await q("SELECT COUNT(*)::int AS n FROM imports WHERE org_id=$1 AND shape='deposit'", [ORG]))[0].n;
+    ok("FIX-283 slip: nothing of it is saved, and the line for somebody erased is named by its place and amount", dep.status === 410 && /^Nothing from this deposit was recorded\. The person on line 2 \(\$62\.00\) was erased on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Read the slip again\.$/.test(dep.body.message || "") && !(await onBoth()).length && !(await slips()), { status: dep.status, body: JSON.stringify(dep.body).slice(0, 300), held: await onBoth(), slips: await slips() });
+    const [photo] = await q("SELECT COUNT(*)::int AS n FROM portal_assets WHERE org_id=$1 AND deleted_at IS NULL AND kind='person'", [ORG]);
+    ok("FIX-283 slip: the photo of that check goes", photo.n === 0, photo);
+    const rest = await api("POST", "/deposits/commit", tok, { paste: "Thaddeus Corwin\t61.00\tGeneral", depositDate: today, slipTotal: "61", depositId: `imp_fix283_${tag}` }), held = await onBoth();
+    ok("FIX-283 slip: Record again without that line saves the rest, once", rest.status < 300 && held.length === 1 && held[0].donor_id === stays && held[0].c === 6100 && (await slips()) === 1, { status: rest.status, body: JSON.stringify(rest.body).slice(0, 300), held });
 
     // ── money ─────────────────────────────────────────────────────────────────
     const ACCT = `acct_fx283_${word()}`, giver = `${word()}@fx283.invalid`, words = [word(), word(), word(), word()];
@@ -239,6 +241,14 @@ async function checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals }) {
     await require("./drainQueue").drainQueue(q, { background: false }).catch(() => null);
     const agree = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "after gifts that landed with an erasure" });
     ok("FIX-283 money: every screen agrees", agree.ok !== false, (agree.diffs || agree.fresh || []).slice(0, 6));
+
+    // the gift's row for QuickBooks, whose answer lands after: it stays, without the customer's name
+    const asRow = `gbs_${word()}`, who = word();
+    await q("INSERT INTO gift_bookkeeping_syncs (id,org_id,gift_id,realm_id,status,sent_donor_id,sent_customer,ask_customer) VALUES ($1,$2,'g_fx283_month','r_fx283','synced',$3,$4,$5)", [asRow, ORG, pays, who, JSON.stringify({ customerName: who })]);
+    await q("UPDATE gift_bookkeeping_syncs SET sent_customer=$2, qbo_id='77' WHERE id=$1", [asRow, who]);
+    const [inBooks] = await q("SELECT status, qbo_id, sent_donor_id FROM gift_bookkeeping_syncs WHERE id=$1", [asRow]);
+    ok("FIX-283 QuickBooks: the gift's row stays, and keeps no name", !!inBooks && inBooks.status === "synced" && inBooks.qbo_id === "77" && inBooks.sent_donor_id === pays && !(await findAnywhere(who)).length, [inBooks, await findAnywhere(who)]);
+    await q("DELETE FROM gift_bookkeeping_syncs WHERE id=$1", [asRow]);
 
     // ── a whole file ──────────────────────────────────────────────────────────
     const mail = `${word()}@fx283.invalid`, line = word(), lister = (await api("POST", "/donors", tok, { name: "Leopold Haversham", email: mail })).body.id;

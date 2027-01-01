@@ -12,7 +12,8 @@ const GSIG = require("../donors/giftSignals");   // SIGNALS-1
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
-const DRAFT_RENDER = require("../../shared/numbers/draftRender");   // TRUTH-3: drafts store figure keys
+const { WORDS_RULE } = require("../../shared/numbers/draftRender");   // FIX-279: the mark on a draft that is only ever filled
+const DRAFT_WORDS = require("../core/draftText");
 
 const routers = {
   r0: express.Router(),
@@ -43,15 +44,16 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   // FIX-103: ?draft=<id>, one letter in its window (ThankYouWindow.jsx): the list's own row by the list's own rule, without the counts.
   const only = req.query.draft ? String(req.query.draft).slice(0, 64) : null;
   const DF = require("./draftFund"), { GIFT_SPLIT: SPLIT, everyFundName } = require("../shared/publicFacts");   // FIX-236
+  const PW = require("../core/propertyWords");   // FIX-301: stock and goods are named, never valued
   const open = await query(
     `${only ? "" : `WITH ${TB_LIST.HELD_DRAFTS}   -- FIX-126: a whole organization's copies, found in one pass`}
      SELECT t.id, t.donor_id, g.id AS gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
-            ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds
+            ${NET("g")}::float AS amount, g.date AS gift_date, ${PW.PROPERTY("g")} AS property,   -- MONEY-2 item 3: thanked for what is left after refunds
             f.name AS fund_name, ${DF.COLUMNS("g")}, g.fund_id,   -- FIX-70: these three sat inside the comment above, so no row named its fund
             -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount.
             -- FIX-70: only the ones still waiting; a gift refunded to $0 or thanked another way is not named
-            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id, 'split', ${SPLIT("ag")}, 'date', LEFT(ag.date, 10)) ORDER BY ag.created_at, ag.id)
+            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'property', ${PW.PROPERTY("ag")}, 'fund_id', ag.fund_id, 'split', ${SPLIT("ag")}, 'date', LEFT(ag.date, 10)) ORDER BY ag.created_at, ag.id)
                FROM ${TB_LIST.GIFTS_OF("t", "ag")} WHERE ag.id <> g.id AND ${TB_LIST.WAITING("ag", "d", `'${TB_LIST.EVER}'`)}) AS also_gifts
        FROM thank_you_drafts t ${TB_LIST.OF_DRAFT("t", "g", "d")}
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
@@ -74,7 +76,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const fundNames = open.length ? await everyFundName(orgId) : [];
   const giftNow = r => {
     const also = Array.isArray(r.also_gifts) ? r.also_gifts : [];
-    return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), date: r.gift_date && also.every(a => !a.date || a.date === String(r.gift_date).slice(0, 10)) ? String(r.gift_date).slice(0, 10) : null,   // FIX-63 item 4: a merged person's one draft can hold several days
+    return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), given: [r, ...also].map(a => PW.named(a.property)), date: r.gift_date && also.every(a => !a.date || a.date === String(r.gift_date).slice(0, 10)) ? String(r.gift_date).slice(0, 10) : null,   // FIX-63 item 4: a merged person's one draft can hold several days
       ...DF.said(r, also.every(a => a.fund_id === r.fund_id && !a.split && !r.fund_split), genFund, fundNames) };
   };
   const voice = draftMod.voiceFrom(samples);
@@ -307,7 +309,7 @@ const { ackOrg, ackTemplate, letterChoices, ackLetterSet } = require("../receipt
 const { renderLettersPdf } = require("../receipts/letterPdf");
 
 function renderLabelsPdf(addresses) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", margin: 0, autoFirstPage: false });
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -414,7 +416,7 @@ app.get("/acknowledgments/backlog", requireAuth, wrap(async (req, res) => {
     sentence: `${older.toLocaleString("en-US")} of the ${all.n.toLocaleString("en-US")} ${all.n === 1 ? "gift" : "gifts"} waiting to be thanked since ${sinceWords} arrived more than ${days === 1 ? "a day" : days + " days"} ago. An administrator can change the number of days here.`,
     definition: TB.SENTENCE,
     gifts: rows.map(r => ({ id: r.id, amount: Number(r.amount), date: r.date, donorId: r.donor_id, name: r.name, fund: r.fund,
-      hasAddress: !!ACK.addressLines(r), deceased: !!r.deceased, doNotContact: r.do_not_contact === true })),
+      hasAddress: !!ACK.addressLines(r), deceased: !!r.deceased, doNotContact: r.do_not_contact === true, doNotMail: r.do_not_mail === true })),
   });
 }));
 
@@ -454,20 +456,24 @@ app.post("/acknowledgments/letters/pdf", requireAuth, wrap(async (req, res) => {
   res.end(pdf);
 }));
 
+// Who has no label and why, said beside the file: the first few by name, so the sentence stays a sentence.
+const leftOffLabels = skipped => (!skipped.length ? "" : `Left out: ${skipped.slice(0, 5).map(s => `${s.name} (${s.why})`).join("; ")}${skipped.length > 5 ? `; and ${skipped.length - 5} more` : ""}.`);
 // Mailing labels, Avery 5160: one per donor, never one per gift.
 app.post("/acknowledgments/labels/pdf", requireAuth, wrap(async (req, res) => {
   await ACK_READY;
   const set = await ackLetterSet(req.user.orgId, req.body?.giftIds, null, { addressesOnly: true });
   if (set.error) return res.status(400).json({ error: set.error });
   const addresses = set.letters.map(l => l.address);
-  if (!addresses.length) return res.status(409).json({ error: "no_addresses", skipped: set.skipped });
+  if (!addresses.length) return res.status(409).json({ error: "no_addresses", skipped: set.skipped,
+    message: `No labels were made. ${leftOffLabels(set.skipped)}` });
   if (await require("../auth/exportGuard").largeExportRefused(req, res, addresses.length)) return;   // SECURE-2 item 8
   const pdf = await renderLabelsPdf(addresses);
   res.setHeader("Content-Type", "application/pdf");
   if (req.audit) req.audit.rows(addresses.length);   // SECURE-2 item 8
   res.setHeader("Content-Disposition", `attachment; filename="mailing-labels.pdf"`);
   res.setHeader("X-Labels", String(addresses.length));
-  res.setHeader("Access-Control-Expose-Headers", "X-Labels");
+  res.setHeader("X-Labels-Left-Out", encodeURIComponent(leftOffLabels(set.skipped)));   // FIX-312: who has no label, and why
+  res.setHeader("Access-Control-Expose-Headers", "X-Labels, X-Labels-Left-Out");
   res.end(pdf);
 }));
 
@@ -507,25 +513,30 @@ app.get("/milestone-drafts", requireAuth, wrap(async (req, res) => {
      ORDER BY md.created_at DESC`,
     [req.user.orgId, status]
   );
-  // TRUTH-3: the words are filled from the person's figures today (server/drafts/render.js).
+  // TRUTH-3: the words are filled from the person's figures today (server/core/draftText.js).
   // FLOWS-7: every link checked and any video claim backed, before she reads it (server/drafts/linkCheck.js).
+  // FIX-279: one that was sent keeps the words that went; any other shows no key.
   res.json(status === "pending_review"
-    ? await require("../drafts/linkCheck").checkDrafts(req.user.orgId, (await require("../drafts/render").renderDrafts(req.user.orgId, rows)).filter(d => !ONE.isOurs(d) || !ONE.emptyWords(d)))
-    : rows);
+    ? await require("../drafts/linkCheck").checkDrafts(req.user.orgId, (await DRAFT_WORDS.renderDrafts(req.user.orgId, rows)).filter(d => !ONE.isOurs(d) || !ONE.emptyWords(d)))
+    : status === "sent" ? rows : await DRAFT_WORDS.renderDrafts(req.user.orgId, rows));
 }));
 
+const waitingDraft = async req => (await query("SELECT * FROM milestone_drafts WHERE id=? AND org_id=? AND status='pending_review'", [req.params.id, req.user.orgId]))[0];
+
 app.put("/milestone-drafts/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { subject, body } = req.body;
+  const { subject, body, opened } = req.body;   // `opened`: what the editor showed her when she pressed Edit
   if (!subject || !body) return res.status(400).json({ error: "subject and body required" });
+  const was = await waitingDraft(req);
+  if (!was) return res.status(404).json({ error: "Not found or already sent" });
+  const words = await DRAFT_WORDS.editToSave(req.user.orgId, was, { subject: String(subject), body: String(body) }, opened && typeof opened === "object" ? { subject: String(opened.subject || ""), body: String(opened.body || "") } : null);   // FIX-279: her words are hers
   const affected = await run(
     // Saving her own edit is reviewing it: she has just read every word.
-    "UPDATE milestone_drafts SET subject=?, body=?, reviewed_at=NOW(), reviewed_by=?, reviewed_by_name=? WHERE id=? AND org_id=? AND status='pending_review'",
-    // TRUTH-3: a total she leaves in the words is stored as its key, so it stays true.
-    [DRAFT_RENDER.templatize(subject), DRAFT_RENDER.templatize(body), actor(req).id, actor(req).name, req.params.id, req.user.orgId]
+    "UPDATE milestone_drafts SET subject=?, body=?, words_rule=?, reviewed_at=NOW(), reviewed_by=?, reviewed_by_name=? WHERE id=? AND org_id=? AND status='pending_review'",
+    [words.subject, words.body, WORDS_RULE, actor(req).id, actor(req).name, req.params.id, req.user.orgId]
   );
   if (!affected.changes) return res.status(404).json({ error: "Not found or already sent" });
   const rows = await query("SELECT * FROM milestone_drafts WHERE id=?", [req.params.id]);
-  res.json(await require("../drafts/render").renderDraft(req.user.orgId, rows[0]));
+  res.json(await DRAFT_WORDS.renderDraft(req.user.orgId, rows[0]));
 }));
 
 // EMAIL-1 — START FROM A TEMPLATE. The draft's subject and words become the
@@ -534,30 +545,31 @@ app.put("/milestone-drafts/:id", requireAuth, checkWriteAccess, wrap(async (req,
 // it and presses Send. Undo is /restore with the words it had before.
 app.post("/milestone-drafts/:id/from-template", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [d] = await query("SELECT * FROM milestone_drafts WHERE id=? AND org_id=? AND status='pending_review'", [req.params.id, orgId]);
+  const d = await waitingDraft(req);
   if (!d) return res.status(404).json({ error: "Not found or already sent" });
   const t = await emailCompose.templateFor(orgId, req.body && req.body.templateId);
   if (!t) return res.status(404).json({ error: "template_not_found", message: "That template is not one of yours." });
   const [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [d.donor_id, orgId]);
   const words = await emailCompose.templateTextFor(orgId, t, donor || null);
   if (!words.body) return res.status(400).json({ error: "template_empty", message: "That template has no words in it yet." });
-  await run("UPDATE milestone_drafts SET subject=?, body=?, template_id=? WHERE id=? AND org_id=? AND status='pending_review'",
-    [words.subject || d.subject, words.body, t.id, d.id, orgId]);
+  // FIX-279: a subject the template doesn't have stays, as she was reading it. The answer is the filled words; `previous` is what was saved, for Undo.
+  await run("UPDATE milestone_drafts SET subject=?, body=?, template_id=?, words_rule=? WHERE id=? AND org_id=? AND status='pending_review'",
+    [words.subject || (await DRAFT_WORDS.readToSave(orgId, d)).subject, words.body, t.id, WORDS_RULE, d.id, orgId]);
   const [row] = await query("SELECT * FROM milestone_drafts WHERE id=?", [d.id]);
-  res.json({ draft: row, previous: { subject: d.subject, body: d.body, templateId: d.template_id || null },
+  res.json({ draft: await DRAFT_WORDS.renderDraft(orgId, row), previous: { subject: d.subject, body: d.body, templateId: d.template_id || null, wordsRule: d.words_rule },
     sentence: `The draft now starts from ${t.name}. Read it before you send it.` });
 }));
 
 app.post("/milestone-drafts/:id/restore", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { subject, body, templateId } = req.body || {};
+  const { subject, body, templateId, wordsRule } = req.body || {};
   if (!subject || !body) return res.status(400).json({ error: "subject and body required" });
   const { changes } = await run(
-    "UPDATE milestone_drafts SET subject=?, body=?, template_id=? WHERE id=? AND org_id=? AND status='pending_review'",
+    "UPDATE milestone_drafts SET subject=?, body=?, template_id=?, words_rule=? WHERE id=? AND org_id=? AND status='pending_review'",
     [String(subject), String(body), templateId ? ((await emailCompose.templateFor(req.user.orgId, templateId)) || {}).id || null : null,
-     req.params.id, req.user.orgId]);
+     wordsRule === WORDS_RULE ? WORDS_RULE : null, req.params.id, req.user.orgId]);
   if (!changes) return res.status(404).json({ error: "Not found or already sent" });
   const [row] = await query("SELECT * FROM milestone_drafts WHERE id=?", [req.params.id]);
-  res.json({ draft: row });
+  res.json({ draft: await DRAFT_WORDS.renderDraft(req.user.orgId, row) });
 }));
 
 app.post("/milestone-drafts/:id/dismiss", requireAuth, wrap(async (req, res) => {
@@ -570,12 +582,9 @@ app.post("/milestone-drafts/:id/dismiss", requireAuth, wrap(async (req, res) => 
 }));
 
 app.post("/milestone-drafts/:id/send", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
-  const drafts = await query(
-    "SELECT * FROM milestone_drafts WHERE id=? AND org_id=? AND status='pending_review'",
-    [req.params.id, req.user.orgId]
-  );
-  if (!drafts.length) return res.status(404).json({ error: "Not found or already sent" });
-  const r = await sendMilestoneDraft(req, drafts[0]);
+  const draft = await waitingDraft(req);
+  if (!draft) return res.status(404).json({ error: "Not found or already sent" });
+  const r = await sendMilestoneDraft(req, draft);
   if (r.status !== 200) return res.status(r.status).json({ error: r.error, ...(r.code ? { code: r.code, stale: r.stale, sentence: r.error } : {}) });   // TRUTH-2: a stale figure says which
   res.json({ success: true });
 }));
@@ -583,6 +592,12 @@ app.post("/milestone-drafts/:id/send", requireAuth, requireAdmin, checkWriteAcce
 // She read it and the words are right. Not sent: that is still her press.
 app.post("/milestone-drafts/:id/reviewed", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const who = actor(req);
+  // FIX-279: one an older version saved keeps the words she has just read. An edit saved meanwhile has its mark, and stays.
+  const was = await waitingDraft(req);
+  if (was && !was.words_rule) {
+    const words = await DRAFT_WORDS.readToSave(req.user.orgId, was);
+    await run("UPDATE milestone_drafts SET subject=?, body=?, words_rule=? WHERE id=? AND org_id=? AND status='pending_review' AND words_rule IS NULL", [words.subject, words.body, WORDS_RULE, was.id, req.user.orgId]);
+  }
   const { changes } = await run(
     "UPDATE milestone_drafts SET reviewed_at=NOW(), reviewed_by=?, reviewed_by_name=? WHERE id=? AND org_id=? AND status='pending_review'",
     [who.id, who.name, req.params.id, req.user.orgId]);

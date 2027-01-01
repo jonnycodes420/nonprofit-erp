@@ -20,7 +20,6 @@
 // Runs against a booted server ($BASE) on the scratch database.
 "use strict";
 const http = require("http");
-const net = require("net");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
@@ -32,7 +31,6 @@ const ORG = `org_f51_${SEED}`;
 const EMAIL = `f51-${SEED}@example.org`;
 const sys = ["system:test", "test"];
 const addDays = (s, n) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function wipe() {
   const tables = await q(`SELECT DISTINCT table_name FROM information_schema.columns WHERE column_name='org_id' AND table_schema='public' AND table_name <> 'orgs'`);
@@ -129,7 +127,7 @@ async function bootOrder() {
   const baseUrl = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
   const url = baseUrl.replace(/\/[^/?]+(\?|$)/, `/${db}$1`);
   await q(`CREATE DATABASE ${db}`);
-  const port = await freePort(), dead = await freePort();
+  const [port, dead] = await require("./lib/freePorts")(2);
   const child = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, ".."),
     env: { ...process.env, DATABASE_URL: url, PORT: String(port), DISABLE_BACKGROUND_TICKS: "", TEST_MODE: "1",

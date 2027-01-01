@@ -162,6 +162,8 @@ Read this when you touch anything a model or an automation does: drafts, the Ant
 - **Put every Anthropic call behind `aiGate(orgId)`.** `ai_no_key` means the control is absent (503, never
   500); `ai_disabled` is the org's Settings switch (`orgs.ai_enabled`, undefined reads as ON). The agent adds
   `agentGate` for pause. (BUILD-96, BUILD-97)
+- **Never pass the AI provider's own status to the browser.** Its 401 reads as a dead session and signs the person out,
+  over and over. The error handler answers 503 `ai_unavailable` (`isProviderError`, aiClient.js). (MAIN-FIX-AI-REFUSED)
 - **A read needs no drafting.** Opening a report, finding a person, counting and explaining a number are
   routed without a model (`agentShape.readIntent`) and answered by `POST /agent/instructions` with
   `{ read }`, writing NOTHING (no instruction row, no run, no audit). A sentence that asks Steward to DO
@@ -471,7 +473,7 @@ orgs for task changes when the job hands none.
 | runConnectionChecks | connection_checks | `system:connections/checks` | array | |
 | processQboAutoSync | gift_bookkeeping_syncs | `system:qbo/auto-sync` | array | |
 | processReportSchedules | report sends; sends | `system:report-schedules` | array | |
-| processRecordBands | org_record_months, orgs plan | none | array | **gap:** no actor on the orgs row |
+| processRecordBands | org_record_months; clears old `orgs.tier_notice_*` | none | array (orgs whose notice it took down) | **gap:** no actor on the orgs row. Never a price (FIX-293) |
 | expireAtlasGroups | deletes audiences | (delete) | array | |
 | syncHubspotCloses | close_links | `system:hubspot-close` | `[]` on purpose | platform org only |
 | processGivingSources | gifts (recordGift: its own audit rows), threads | `system:giving-source`, `system:auto` | count | noted |
@@ -623,3 +625,20 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
   state, in a sentence; Help shows it above the answer, and it wins over what a help page says.
 - **"The other one" is a question back,** with the two or three people the last answer named (`otherOne.js`). Atlas never
   guesses a person to act on.
+
+## FIX-265 · Which changes start a "joins a group" journey (2026-12-29)
+
+- **One list says it: `STARTS_JOURNEYS` in `server/effects/afterChange.js`.** Every door in `DOORS` is marked. What somebody does today starts
+  one: a gift, a check-in, hours, a call, a pledge, a link between two people, a Wealth Score, a tag, a card confirmed, a connected tool.
+- **What was already so starts nobody:** a file, a first read, Bring back, the Trash, an Undo, a merge, a Data health repair, marking somebody
+  deceased. They are marked seen, so the hourly look starts nobody either.
+- **A door shared by both says which it is.** A file passes `history: true`. An Undo, or anything that puts right what was so, passes
+  `starts: false`. A door that isn't named starts nothing, and fails the test.
+- **A write that puts people in a group by rule and never calls the after-change step is taken for a join by the hourly look.** A new file
+  or bulk repair must call the step, or `GR.settle`.
+- **Seen is written after the start** (`GR.join`), under the person's journey lock. Never insert into `group_sweep_seen` anywhere else.
+- **The look never goes ahead of a step still waiting** (`stillToRun` in the outbox).
+- **Mail and calendar:** only when everything one sync logged for the person is from the last two days, or the meeting is new to a calendar read within the last two days.
+- **"Apply to people who already qualify" on a group's journey is everybody in the group now** (`qualifyingDonorsByTrigger`), behind the count and
+  the confirm. A group has no window, so whoever has been in the journey before stays out. A start nobody can look back at returns null, never an
+  empty list, and the screen says so in words.

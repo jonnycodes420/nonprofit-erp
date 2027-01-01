@@ -119,6 +119,9 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const p = await PLAN.planYear(query, orgId, year, { today });
     if (!donorId) return p.all.length ? { entry: p.all[0] } : { reason: "no_gifts", sentence: `Nobody has a gift in ${year} to state yet.` };
     const e = p.all.find(x => x.people.some(y => y.id === donorId));
+    // FIX-312: somebody a run leaves on their household's statement sees that one.
+    const on = !e && p.leftOutAll.find(x => x.donorId === donorId && x.reason === "on_household"), house = on && await PLAN.planHousehold(query, orgId, on.householdId, year, { today, asked: true });
+    if (house && house.entry) return house;
     return e ? { entry: e } : PLAN.planPerson(query, orgId, donorId, year, { today });
   }
   async function preview(req, res) {
@@ -337,9 +340,9 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const nameOf = new Map(all.map(w => [w.r.id, w.name])), waiting = all.filter(isWaiting), leftOut = leftOutRows(p.leftOut || [], leftCents, recon);
     const failedNames = new Map((r.failed || []).length ? (await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NULL", [org.id, r.failed.map(f => f.donorId)])).map(d => [d.id, d.name]) : []);
     const paper = all.filter(w => w.paperOnly), emails = all.filter(w => w.canEmail), n = v => v.toLocaleString("en-US");
-    // Only one whose gifts changed, which is what the lines say: one that is right and waits for another reason (somebody died,
+    // Only one whose gifts changed, which is what the lines say: one that is right and waits for another reason (somebody died, moved,
     // two addresses now match) is not in the list above either, and the send list says why it waits.
-    const old = all.filter(w => !w.j.right && !w.j.skip && !w.j.hand), wentOut = w => !!(w.r.sent_at || w.r.mailed_at);
+    const old = all.filter(w => !w.j.right && !w.j.moved && !w.j.skip && !w.j.hand), wentOut = w => !!(w.r.sent_at || w.r.mailed_at);
     const stale = old.filter(w => !w.bad && !wentOut(w)).length, staleSent = old.filter(wentOut).length;
     res.json({ run: { ...base, changeSentence: changeSentence(r) }, current: !newer, newerId: newer ? newer.id : null,
       statements: all.length, cents, rows: all.slice(0, SHOWN).map(row),   // the rest by page (/statements)

@@ -12,7 +12,7 @@
 // "This page isn't published yet" (there is no opening date to promise, so never "Opens soon").
 "use strict";
 
-const EXAMPLE = "This is an example page in the Steward demo. It shows what donors see, and it takes no gifts.";
+const { EXAMPLE } = require("../orgs/mayConnect");   // FIX-254: said by every way to pay too
 const EXAMPLE_EVENT = "This is an example page in the Steward demo. It shows what guests see, and it sells no tickets.";
 const NOT_PUBLISHED = "This page isn't published yet";
 

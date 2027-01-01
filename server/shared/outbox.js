@@ -40,6 +40,29 @@ const dep = (name) => {
   return deps[name];
 };
 
+// FIX-282 · THE WORK FOLLOWS THE GIFT. An event keeps who its gift was from when it was saved. Work can wait (a long queue, an amount
+// nobody has confirmed, a gift dated ahead), and by then that record may have been merged into another: every handler looked for
+// somebody nobody can see, and stopped without a word. So who it is about is read when the work runs, here, for the queued run and for
+// `runNow` alike: the gift's own person, with the one saved beside it as `movedFrom` when they differ (outreach/handlers/giftFacts.js
+// judges "first gift" again for them). An event that names people and no gift, or whose gift is gone, follows the merges themselves.
+// `giver` is the gift's person as EVENT read it (one statement with the event: somebody is waiting on `runNow`), or nobody: no such gift.
+async function peopleNow(p, giver = null) {
+  const { keptNow } = require("../core/whoNow");
+  if (!giver) {
+    const donorIds = await keptNow(query, p.orgId, p.donorIds || []);
+    return p.donorId ? { ...p, donorIds, donorId: (await keptNow(query, p.orgId, [p.donorId]))[0] } : { ...p, donorIds };
+  }
+  if (!p.donorId || giver === p.donorId) return p;
+  return { ...p, donorId: giver, movedFrom: p.donorId, donorIds: [...new Set((p.donorIds || []).map(id => (id === p.donorId ? giver : id)))] };
+}
+const EVENT = `SELECT e.id, e.org_id, e.type, e.payload, e.donor_ids, e.ready, (SELECT g.donor_id FROM gifts g WHERE g.id = e.payload->>'giftId' AND g.org_id = e.org_id) AS giver
+  FROM events_outbox e WHERE e.id = ?`;
+// What a handler is given: the event's facts, about whoever they are about now.
+async function handed(ev) {
+  const payload = typeof ev.payload === "string" ? JSON.parse(ev.payload) : (ev.payload || {});
+  return peopleNow({ ...payload, eventId: ev.id, orgId: ev.org_id, donorIds: ev.donor_ids || [], ready: ev.ready === true }, ev.giver);
+}
+
 const jobName = (name) => `handler:${name}`;
 // One job name per handler name; a handler name may serve several event types
 // (the after-change step follows both gift.recorded and donor.changed), so the
@@ -51,12 +74,11 @@ function on(type, name, run, { applies = () => true, maxAttempts = 5 } = {}) {
   handlers.set(type, list);
   runs.set(`${type}|${name}`, run);
   require("../jobs/jobQueue").handle(jobName(name), async (p) => {
-    const [ev] = await query(`SELECT id, org_id, type, payload, donor_ids, ready FROM events_outbox WHERE id = ?`, [p.eventId]);
+    const [ev] = await query(EVENT, [p.eventId]);
     if (!ev) return;   // pruned: it ran long ago
     const fn = runs.get(`${ev.type}|${name}`);
     if (!fn) throw new Error(`No ${name} handler for ${ev.type} in this process`);
-    const payload = typeof ev.payload === "string" ? JSON.parse(ev.payload) : (ev.payload || {});
-    await fn({ ...payload, eventId: ev.id, orgId: ev.org_id, donorIds: ev.donor_ids || [], ready: ev.ready === true }, deps);
+    await fn(await handed(ev), deps);
   });
 }
 
@@ -123,6 +145,12 @@ async function write(orgId, type, payload, opts = {}) {
 // The door has written the facts: merge them in and mark the event ready.
 async function markReady(id, facts = {}) {
   await query(`UPDATE events_outbox SET payload = payload || ?::jsonb, ready = TRUE WHERE id = ?`, [JSON.stringify(facts), id]);
+}
+
+// FIX-255: the same for every gift of a bank slip, in one statement. list: [{ id, facts }].
+async function markAllReady(list) {
+  if (list.length) await query(`UPDATE events_outbox e SET payload = e.payload || v.facts::jsonb, ready = TRUE FROM unnest(?::text[], ?::text[]) AS v(id, facts) WHERE e.id = v.id`,
+    [list.map(x => x.id), list.map(x => JSON.stringify(x.facts || {}))]);
 }
 
 // Move events onto the queue. `ids` relays those (a door's own, ready or not);
@@ -203,17 +231,33 @@ async function pending(orgId, donorIds = null) {
   return !!(r && r.updating);
 }
 
+// FIX-265 · WHOSE CHANGE HAS ITS AFTER-CHANGE STEP STILL TO RUN, for the hourly look at groups (server/groups/groups.js), which
+// leaves them to it. `waiting`: not relayed yet, or its job waiting or running (a try that failed waits for its next one).
+// `quiet`: the step was given up on, and it was one that starts no journey (a file, an Undo). A gift starts one unless it came
+// from a file or is an old one, as the step's own handler decides (server/donors/handlers/afterChange.js).
+async function stillToRun(orgId) {
+  const rows = await query(
+    `SELECT e.donor_ids, j.status, (CASE WHEN e.type = 'gift.recorded' THEN COALESCE(e.payload->>'history','') = 'true' OR COALESCE(e.payload->>'oldHistory','') = 'true' OR COALESCE(e.payload->>'fromImport','') = 'true'
+                                         ELSE COALESCE(e.payload->>'startsJourneys','') <> 'true' END) AS quiet
+       FROM job_queue j JOIN events_outbox e ON e.id = j.round AND e.org_id = j.org_id
+      WHERE j.org_id = ? AND j.name = 'handler:afterChange' AND j.status IN ('waiting','running','dead')
+     UNION ALL
+     SELECT e.donor_ids, 'waiting', false FROM events_outbox e WHERE e.org_id = ? AND e.relayed_at IS NULL AND e.type IN ('gift.recorded','donor.changed')`, [orgId, orgId]);
+  const out = { waiting: new Set(), quiet: new Set() };
+  for (const r of rows) for (const id of r.donor_ids || []) if (r.status !== "dead") out.waiting.add(id); else if (r.quiet) out.quiet.add(id);
+  return out;
+}
+
 // A door a person is waiting on (To confirm shows the thank-you draft in its
 // answer) may run one handler now, in the request. Every handler is
 // idempotent, so the queued copy finds the work done; a failure here is left
 // to the queued copy, which tries again.
 async function runNow(eventId, name) {
-  const [ev] = await query(`SELECT id, org_id, type, payload, donor_ids, ready FROM events_outbox WHERE id = ?`, [eventId]);
+  const [ev] = await query(EVENT, [eventId]);
   const fn = ev && runs.get(`${ev.type}|${name}`);
   const h = ev && (handlers.get(ev.type) || []).find(x => x.name === name);
   if (!fn || !h) return false;
-  const payload = typeof ev.payload === "string" ? JSON.parse(ev.payload) : (ev.payload || {});
-  const p = { ...payload, eventId: ev.id, orgId: ev.org_id, donorIds: ev.donor_ids || [], ready: ev.ready === true };
+  const p = await handed(ev);
   if (!h.applies(p)) return false;
   try { await fn(p, deps); return true; } catch (e) { console.error(`[outbox] ${name} now (the queue will try again):`, e.message); return false; }
 }
@@ -284,5 +328,5 @@ async function stepAhead(orgId, type, name, giftIds) {
   return new Set([...facts.filter(p => (!p.only || p.only.includes(name)) && h.applies(p)).map(p => p.giftId), ...held.map(x => x.gift_id)]);
 }
 
-module.exports = { stepAhead, waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, relay, relaySoon, startSweep, prune, pending,
+module.exports = { peopleNow, stepAhead, waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, markAllReady, relay, relaySoon, startSweep, prune, pending, stillToRun,
   ACTOR, STALE_MS, jobName };

@@ -23,7 +23,7 @@ const is = (name, got, want) => ok(name, same(got, want), { got, want });
 // ── THE STAND-INS ─────────────────────────────────────────────────────────
 const books = { Customer: [], Item: [], SalesReceipt: [], RefundReceipt: [], Deposit: [] };
 const KIND = { customer: "Customer", item: "Item", salesreceipt: "SalesReceipt", refundreceipt: "RefundReceipt", deposit: "Deposit" };
-const payouts = [], parts = {};
+const payouts = [], parts = {}, numbers = require("./lib/pretendQuickBooks").requests();
 let next = 1000, writes = 0;
 const serve = (port, fn) => new Promise((res, rej) => {
   const s = http.createServer((rq, rs) => { let b = ""; rq.on("data", c => { b += c; }); rq.on("end", () => { rs.setHeader("Content-Type", "application/json"); const [code, body] = fn(rq, b); rs.statusCode = code; rs.end(JSON.stringify(body)); }); });
@@ -32,10 +32,11 @@ const serve = (port, fn) => new Promise((res, rej) => {
 function quickbooks(rq, raw) {
   const u = new URL(rq.url, "http://x"), kind = KIND[u.pathname.split("/").pop()];
   if (rq.method === "POST" && kind) {
+    const rid = u.searchParams.get("requestid"), first = numbers.again(rid); if (first) return first;   // as Intuit does (FIX-296)
     const t = { ...JSON.parse(raw), Id: String(next++), MetaData: { LastUpdatedTime: new Date(testNow()).toISOString() } };
     books[kind].push(t);
     if (kind !== "Customer" && kind !== "Item") writes++;
-    return [200, { [kind]: t }];
+    return numbers.keep(rid, [200, { [kind]: t }]);
   }
   const s = u.searchParams.get("query") || "", m = s.match(/where (?:DisplayName|Name) = '([^']*)'/);
   if (/from Department/.test(s)) return [200, { QueryResponse: { Department: [{ Id: PLACE, Name: "Main hall", Active: true }] } }];
@@ -86,7 +87,7 @@ const TABLES = ["books_check_rows", "books_checks", "bookkeeping_entries", "gift
     await q("INSERT INTO membership_levels (id,org_id,name,price,term) VALUES ('ml_q2',$1,'Friend',50,'12_months')", [ORG]);
     await q("INSERT INTO memberships (id,org_id,donor_id,level_id,joined_on,starts_on,gift_id) VALUES ('mb_q2',$1,'d_q2','ml_q2',$2,$2,'g_q2_member')", [ORG, D]);
     await q("INSERT INTO pos_sales (id,org_id,external_id,occurred_on,total_cents,gift_cents,other_cents) VALUES ('pos_q2',$1,'sq_q2',$2,1700,500,1200)", [ORG, D]);
-    const mapping = { mode: "salesreceipt", startDate: "2026-09-01", depositAccount: { id: BANK, name: "Checking" }, feeAccount: { id: FEES, name: "Fees" },
+    const mapping = { mode: "salesreceipt", bankChosen: true, startDate: "2026-09-01", depositAccount: { id: BANK, name: "Checking" }, feeAccount: { id: FEES, name: "Fees" },
       funds: { fnd_q2: { ...to(GEN), classId: CLASS, className: "Programs" } }, campaigns: { cmp_q2: to(CAMP) } };
     await q(`INSERT INTO bookkeeping_connections (id,org_id,vendor,status,realm_id,mapping,created_by,created_by_name) VALUES ('bkc_q2',$1,'quickbooks','active',$2,$3::jsonb,'system:test','qbo2 suite')`, [ORG, REALM, JSON.stringify({ qbo: mapping })]);
     const tok = await login("admin@qbo2-fixture.org"), sync = async () => { const w = writes, r = await api("POST", "/qbo/sync", tok, { all: true }); return { ...r.body, status: r.status, wrote: writes - w }; };
@@ -157,6 +158,7 @@ const TABLES = ["books_check_rows", "books_checks", "bookkeeping_entries", "gift
     is("§4 that refund is on file as part of the deposit", own.map(r => [r.status, r.txn_type]), [["synced", "Deposit"]]);
     const anon = await q("SELECT COUNT(*)::int AS n FROM bookkeeping_entries WHERE org_id=$1 AND (created_by IS NULL OR created_by='')", [ORG]);
     is("every entry says who sent it", anon[0].n, 0);
+    is("no request number was sent to QuickBooks twice", numbers.repeated, []);
   } finally { await wipe(); S.forEach(s => { s.closeAllConnections(); s.close(); }); await closeDb(); }
   summary();
 })().catch(e => { console.error(e); process.exit(1); });

@@ -381,7 +381,9 @@ async function janFirst() {
   const ahead = Object.entries(f.facts).find(([k]) => /^ahead of or behind/.test(k))?.[1] || {};
   ok("C: Home, Fundraising and the Board all count the Jan 1 gift this year", Object.keys(thisYear).length >= 3
      && Object.values(thisYear).every(v => v === 30000), thisYear);
-  ok("C: and last year's Jan 1 in the same days last year", Object.keys(ahead).length >= 2 && Object.values(ahead).every(v => v === 19300), ahead);
+  // Last year's same days hold its Jan 1 gifts ($107). On this year's Dec 31 they hold its Dec 31 gift ($50) as well.
+  const lastSoFar = 10700 + (civilToday().slice(5) === "12-31" ? 5000 : 0);
+  ok("C: and last year's Jan 1 in the same days last year", Object.keys(ahead).length >= 2 && Object.values(ahead).every(v => v === 30000 - lastSoFar), { ahead, lastSoFar });
   const prof = await get(`/donors/${(await q(`SELECT id FROM donors WHERE org_id=$1 AND name='Pia January'`, [ORG_C]))[0].id}`);
   ok("C: the profile's first and last gift are Jan 1", String(prof.first_gift_date).slice(0, 10) === `${P}-01-01` && String(prof.last_gift_date).slice(0, 10) === `${Y}-01-01`,
      [prof.first_gift_date, prof.last_gift_date]);

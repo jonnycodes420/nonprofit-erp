@@ -21,7 +21,6 @@ import { InviteTeam, YoureSet } from "./StepsTeam";
 
 const PAGE_CSS = `.setup-wrap{max-width:820px;margin:0 auto;padding:26px 16px 64px}
 .setup-wrap button:disabled{opacity:.45;cursor:default}
-.setup-wrap button:focus-visible,.setup-wrap a:focus-visible{outline:2px solid ${"#0d5c3a"};outline-offset:2px}
 @media (max-width:640px){.setup-three,.setup-gets,.setup-overview{grid-template-columns:1fr!important}.setup-act{width:100%}.setup-act>*{width:100%;justify-content:center}.setup-h1{font-size:27px!important}}`;
 
 // What each page says (the mockup's words, with her organization's name).
@@ -147,7 +146,7 @@ function Shell({ org, children }) {
   return <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 }}>
     <style>{PAGE_CSS}</style>
     <header style={{ background: C.inkFill, color: C.onFill, padding: "16px 24px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-      <a href="/app/dashboard" style={{ display: "flex", textDecoration: "none" }}><StewardLogo on="dark" height={30} /></a>
+      <a href="/app/dashboard" style={{ display: "flex", textDecoration: "none" }}><StewardLogo on="dark" height={24} /></a>
       <span style={{ marginLeft: "auto", fontSize: 13, opacity: 0.8 }}>{org ? `Setting up ${org} · saved as you go` : "Saved as you go"}</span>
     </header>
     <main className="setup-wrap">{children}</main>

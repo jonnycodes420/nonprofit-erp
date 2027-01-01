@@ -55,7 +55,7 @@ const DRAFT_MODEL = "claude-opus-5";
 const ID_RE = /^et_(?:[a-f0-9]{12}|[a-f0-9]{20})$/;   // IDS-1: old 12-hex ids and new 20-hex ids
 const VIDEO_ID = { youtube: /^[A-Za-z0-9_-]{6,20}$/, vimeo: /^\d{6,12}$/ };
 const clip = (v, n) => String(v == null ? "" : v).slice(0, n);
-const firstName = name => String(name || "").trim().split(/\s+/)[0] || "";
+const { spokenFirst: firstName } = require("../shared/spokenName.cjs");   // FIX-212: an email address is nobody's first name
 
 // JOURNEYS-3 · set when the routes mount (it needs their helpers).
 let starterTemplateImpl = null, pictureImpl = null;
@@ -102,6 +102,7 @@ async function buildEmailContext(orgId) {
   const evMap = new Map(events.map(e => [e.id, e]));
   const gpMap = new Map(pages.map(p => [p.id, p]));
   const slug = org && org.org_slug;
+  const volunteerTo = slug ? await require("../server/public/shortLinks").volunteerTarget(query, slug) : null;
   const links = {
     assetBase: app,
     videoPage: (provider, videoId) => videoPageUrl(slug, provider, videoId),
@@ -121,7 +122,7 @@ async function buildEmailContext(orgId) {
   return {
     brand, links,
     giveLink: slug ? `${app}/give/${encodeURIComponent(slug)}` : "",
-    volunteerLink: slug ? `${app}/volunteer/${encodeURIComponent(slug)}` : "",
+    volunteerLink: volunteerTo ? app + volunteerTo : "",   // FIX-306: her volunteer page itself
     website: org && /^https?:\/\//i.test(String(org.website || "")) ? org.website : "",
     orgName: brand.displayName,
     events, pages,
@@ -529,7 +530,7 @@ async function previewHtml(req, row, { as = null, editable = false, audienceNoGi
       fields = { ...(picked ? GP.withoutSampleGift(fields) : fields),
         ...(await donorFields(orgId, campaign ? await require("../server/outreach/whoIsGreeted").previewedAs(orgId, d, campaign) : d, ectx)) };   // FIX-132: a campaign greets a couple at one address together
       if (personKind) {
-        const f = await require("./templates").personFacts(orgId, d.id, req.user.userId);
+        const f = await require("./templates").personFacts(orgId, d.id, req.user.userId, personKind);   // FIX-279: the gift and the year its draft will say
         if (f) for (const [k, v] of Object.entries(f.values)) if (v != null && String(v) !== "") fields[k] = v;
       }
       if (picked) {

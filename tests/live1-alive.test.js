@@ -210,14 +210,16 @@ const runId = tag => `imp_live1${tag}${testNow().toString(36)}`;
   }, { timeout: 8000 }).catch(() => null) || await api("GET", "/after-change-log", tok);
   const ran = new Set((log.body?.runs || []).map(x => x.door));
   const doors = log.body?.doors || [];
-  ok("§4 the door list is the twenty in the map", doors.length === 20, doors);   // FIX-110 `api_person`   // CAPTURE-1 added `capture`, FIX-60 `pledge`, POLISH-4 `relationship` (a person linked to their business); FIX-66 item 6 `person_trash`, `person_restore`, `trash_restore`
+  ok("§4 the door list is the thirty-six in the map", doors.length === 36, doors);   // FIX-261 `returned_gifts`; FIX-265: the fifteen that called the step and were never named (tests/lib/fix265Checks.js holds the code to the list, both ways)
+  // FIX-110 `api_person`   // CAPTURE-1 added `capture`, FIX-60 `pledge`, POLISH-4 `relationship` (a person linked to their business); FIX-66 item 6 `person_trash`, `person_restore`, `trash_restore`
   const SRC = ["server.js", "server/qbo/qboRead.js", "server/donors/meetingEffects.js", "routes/crm.js", "routes/webhooks.js", "routes/historyImport.js",
                "routes/oldReports.js", "server/money/capture.js", "routes/capture.js", "server/donors/records.js", "server/donors/routes.js", "server/donors/trashList.js",
+               "routes/donorList.js", "routes/wealthScore.js", "routes/sheetImport.js", "routes/dataHealth.js", "server/dataHealth/suggestionRoutes.js", "server/finance/unrecordedCharges.js", "server/effects/returnedGifts.js", "scripts/ops/flows14-orphan-refunds.js", "scripts/ops/gifts1-grant-received.js",
                ...require("../scripts/lib/readSource").FILES["server.js"].filter(f => f.startsWith("server/"))].map(f => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n");
   for (const d of doors) {
     if (ran.has(d)) ok(`§4 ${d}: driven, and the step ran for it`, true);
     else ok(`§4 ${d}: the code that runs this door calls the step with its name`,
-            new RegExp(`door: (?:[^,}]*\\? )?"${d}"`).test(SRC), d);
+            new RegExp(`door: (?:[^,}]*\\? )?"${d}"`).test(SRC) || new RegExp(`undoNameFixes\\([^;]*\\], "${d}"\\)`).test(SRC), d);   // FIX-265: the Undo of a name fix takes its door as a word
   }
   // A door that writes no gift must not recompute totals: run late (hours and
   // mail are coalesced), that recompute read the gifts before a merge and

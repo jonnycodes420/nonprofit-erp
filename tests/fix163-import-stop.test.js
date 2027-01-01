@@ -20,6 +20,7 @@
 //   §13 a file's older gifts, whose credits are written after the file is saved: stopped before any, and with 50 of 61 written
 //   §12 a gift that was in and not finished: its pledge payment, membership renewal, donor role, timeline line and audit row
 //   §14 to §19 FIX-237: a spreadsheet whose server stopped as it was saved, before, or during its last steps (lib/fix237Checks.js)
+//   §20 to §26 FIX-237: the same for a workbook, a notes file and an older gift file (lib/fix237bChecks.js)
 //
 // Proven able to fail (2026-12-28): on main 20 of 41 are red, in every section from §1 to §8 and §10. What the rows said written
 // after each batch, as this build first did: §3, §4, §8, §9. Planted: the key taken out, §1, §3, §4 and §5 (and §0); the work
@@ -78,7 +79,10 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
   H.queueAutoDrain(false); H.importAutoSettle(false);
   const back = n => dayOffset(-n, testNow(), "UTC");
   const worker = async extra => boot("worker", await freePort(), extra);
-  const dying = async () => { const w = await worker({ JOBS_TEST_CRASH_AFTER_OUTBOX: "1" }); const code = await Promise.race([w.exited, sleep(60000).then(() => "still running")]); await kill(w); return code; };
+  // Postgres finishes a save the dead worker's other lanes had sent. Counted before that, a gift is in that nobody saw, and the
+  // next worker has nothing left to die on.
+  const lastSaves = () => until(async () => (await one("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND state<>'idle'")).n === 0, 10000, 25);
+  const dying = async () => { const w = await worker({ JOBS_TEST_CRASH_AFTER_OUTBOX: "1" }); const code = await Promise.race([w.exited, sleep(60000).then(() => "still running")]); await kill(w); await lastSaves(); return code; };
 
   let n = 0;
   async function org() {
@@ -127,8 +131,12 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
 
   try {
     const web = await boot("web", webPort);
-    await require("./lib/fix237Checks").fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until, settle, api, login, back, undoAndWait, assertSurfacesAgree });
+    const tools = { ok, same, q, one, org, boot, kill, freePort, until, settle, api, login, back, undoAndWait, assertSurfacesAgree,
+      said: re => kids.flatMap(k => k.log().split("\n").filter(l => re.test(l) && /fail|error|not written/i.test(l))).slice(-20).map(l => l.slice(0, 300)) };
+    if (process.env.FIX237 !== "2") await require("./lib/fix237Checks").fix237Checks(tools);
     if (process.env.FIX237 === "1") throw null;   // only this part
+    await require("./lib/fix237bChecks").fix237bChecks(tools);
+    if (process.env.FIX237 === "2") throw null;
 
     // What the two files leave when nothing stops them.
     let w = await worker();
@@ -320,7 +328,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL ORDER BY d.name`, [o.id]);
     const fiveIn = o => async () => (await one("SELECT COUNT(DISTINCT donor_id)::int AS n FROM gifts WHERE org_id=$1 AND amount>0", [o.id])).n === 5;
     const eachStep = [
-      ["as each gift was saved", async o => { await o.send(); let codes = []; while ((await facts(o)).gifts < 5 && codes.length < 6) codes.push(await dying()); return codes.length > 0 && codes.every(c => c === 86); }],
+      ["as each gift was saved", async o => { await o.send(); let codes = []; while ((await facts(o)).gifts < 5 && codes.length < 6) codes.push(await dying()); if (codes.some(c => c !== 86)) console.log("  how each worker ended:", codes.join()); return codes.length > 0 && codes.every(c => c === 86); }],
       ["with an installment paid and its pledge still open", o => stoppedAt("UPDATE", "pledges", o.send)],
       ["with the old term ended and no new one", o => stoppedAt("INSERT", "memberships", o.send)],
     ];

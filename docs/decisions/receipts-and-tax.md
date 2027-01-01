@@ -101,6 +101,8 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   goods-or-services sentence and "Steward does not state a value for donated property. The donor determines its fair
   market value." No AMOUNT, no amount in the snapshot; the org's value stays on the gift and `receipts.amount`. No
   receipt for an undescribed in-kind gift.
+  **Letters and thank-you drafts too (FIX-301):** they name it in the receipt's words (`receiptParts.givenWords`, for drafts
+  `server/core/propertyWords.js`), and every figure on them is money only. Any new letter or draft that names a gift asks there first.
 - **Reissue keeps the number (RECEIPTS-1).** `POST /receipts/:id/reissue`: a drifted gift receipt is voided and issued
   under a new number (PLEDGES-3); any other is voided and made again as the same number with `-R1`, `-R2`. Made, not
   emailed. Nothing reissues automatically.
@@ -231,3 +233,6 @@ Compliant, branded tax receipts for gifts, plus consolidated calendar-year givin
   never 0 hours, and one milestone letter per person per milestone. Old drafts are restated or left out when read.
 - **Thanking a gift and its "send a thank-you" task close each other (`server/thanks/giftCloses.js`)** at every door, and its
   Undo opens again only what it closed. The hourly `thankedGiftTasks` job closes the ones left open from before.
+- **Every PDF the server makes comes from `server/shared/pdfDoc.js`, so a name prints as it is spelled (FIX-312).** Never `require("pdfkit")`
+  elsewhere. A name it can't print (`canPrint`: Arabic, Hebrew, Thai, Hindi, Armenian, Georgian, Amharic) is left out of letters, labels and statement runs
+  by name, with why; a receipt is still made, with the email on file where the name goes. Never question marks.

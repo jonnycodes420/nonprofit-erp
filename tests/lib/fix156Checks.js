@@ -76,6 +76,7 @@ async function taxLetters({ ok, api, q, TODAY, ACT, login, bcrypt }) {
   const [back] = [ids[3]], box = async thanked => { await api("PUT", `/gifts/${back}`, tok, { thanked }); return say((await state([back]))[back]); };
   ok("§19 one that can't be told: the box saved ticked keeps its day unknown, un-ticked it waits", (await box(true)) === "thanked day unknown" && (await box(false)) === "waiting");
   await q(`DELETE FROM receipts WHERE org_id=$1 AND gift_id = ANY($2)`, [ORG, ids]);
+  await q(`DELETE FROM tasks WHERE org_id=$1 AND thanks_gift_id = ANY($2)`, [ORG, ids]);   // FIX-285: the one un-ticked has its thank-you task, which the app's own delete takes with it
   await q(`DELETE FROM gifts WHERE id = ANY($1)`, [ids]);
 
   // ── §20 the real press ────────────────────────────────────────────────────

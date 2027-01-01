@@ -99,6 +99,8 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   link. Every payment page for a gift carries `gift_start_id` in Stripe's metadata, and `server/give/startOf.js` is the one answer
   to "which record is this message about" (a proposed gift by its `proposal_id`). A mark whose record is gone writes nothing.
   "The same form" is `server/give/startForm.js`, everywhere it is asked.
+  Its choices (`shared/giftPicks.js`) are amount before fees, how often and fund, never anything about the person. An amount goes only
+  with its schedule, and a page that doesn't offer one of them keeps its own. A new giving form reads them with `useLinkPicks`.
   JOURNEYS-5: a start open for a day whose email is a person on file becomes one task on their Thread
   (`tasks.gift_start_id`, the hourly `giftStartSteps` job, `server/give/giftStartSteps.js`): "Started a $100 gift on
   the Year-End page and didn't finish", owned by their relationship owner, its step the drafted note (Send or
@@ -181,6 +183,10 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   member card. A member card is not a ticket, so it never invents a registration — it names the
   person and says whether they are on the list. `/ticket/:code.png` renders the image for an
   email, because no client renders a `data:` URI. (EVENTS-2, MEMBERS-2)
+- **The day printed in a code never refuses it.** The guest's own row and the membership's own row answer: canceled,
+  every place refunded (ticket or member card), ended. A card says who; the membership they hold today says what. One
+  guest row holds every purchase, so places are counted (`placesGivenBack`); a gift Stripe took away is read from
+  `gift_refund_facts`. (FIX-325)
 - **A waiting-list place is offered by a PERSON pressing a button, never by a sweep.** Nothing
   is held and nothing is charged: the offer is the event's link, in order. (EVENTS-2)
 - **A renamed public slug keeps the old one in `events.previous_slug` and `/e/:slug` 301s.** A
@@ -393,6 +399,8 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   the item in one UPDATE (`auction_items.paid_payment_id`); a second payment records no gift and becomes an
   `auction_refund_flags` row the staff screen shows with its Stripe payment id. Steward never refunds; a person
   refunds in Stripe and marks it. `tests/fix20-auction-double-checkout.test.js`.
+- **An item is paid in one place, `server/events/auctionPaid.js`, and a payment that is taken away makes it unpaid.** Read
+  `PAID_SQL`, never the bare `paid_gift_id`. (FIX-231)
 - **The donated item is an in-kind gift at fair market value, recorded once by a person pressing "Record as
   in-kind gift"** (`recordGift`, `idempotency_key auction-inkind:<item>`, `auction_items.in_kind_gift_id`).
   Never on item creation: the value may be corrected after listing. (PARITY-2)
@@ -422,6 +430,14 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   `shared/pageLayers.js`; order and hidden parts live on `design.layers`, a hidden block is `widget.hidden`. Before you
   publish is `shared/pagePrePublish.js` `prePublish(kind, x)`: lines block, warnings never do, and the server refuses a false
   line (409 `not_true`) for any design with `layers`. A new printed claim adds its line there, not a check of its own.
+- **A look draws the page's own blocks, under the giving form (FIX-299).** Every look, in the page's own order, through the one
+  `PageRenderer`; `blockDraws` (`PortalWidgets.jsx`) is the one answer to "does a donor see anything here", so nothing
+  prints an empty card or band, and the editor says why instead (`blockNote`). A paragraph that repeats the story is drawn
+  once; the saved words are never changed. A match or a countdown shows only while its campaign runs, by `endsOn`: open,
+  met, or (before its first day and after its last) no sentence at all. Nothing said to a donor or to staff works a match out a second way. Volunteer and membership
+  pages do the same (`looks/LookBlocks.jsx`), after the sign-up or after Join (`bandAfter`), leaving out what the look already
+  draws (`ownBlocks`, `shared/pageLayers.js`). What a role asks for first is said in the sign-up too, block or no block.
+  A page's first Hero block gives its photo when there is no cover, and its second line when there is no story.
 - **Every product's page wears the same looks** (`shared/looks.js` is Core). Server-drawn looks read the brand through
   `resolveOrgBrandTheme` and never name another product's table; the editor reaches Programs' page parts only through
   `client/src/lib/pageEditorParts.js`.

@@ -109,6 +109,7 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
   const [at,setAt]=useState(()=>landing(initialSection,initialTab,initialFocus));
   const here=at||(phone?null:landing(DEFAULT_SECTION));
   const item=here?SETTINGS_TABS.find(t=>t.id===here.section):null;
+  const [heading,setHeading]=useState(null);   // FIX-111: a page inside Connections says its own name
   const tab=here?here.tab:null, wantFocus=here?here.focus:null;
   const refused=!!item&&!canOpen(item,who);
   // Billing and the Audit log have sentences of their own below; the rest share one.
@@ -144,7 +145,7 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
   const [copied,setCopied]=useState(false);
 
   const [stripe,setStripe]=useState(null);
-  const [stripeLoading,setStripeLoading]=useState(false);
+  const [stripeLoading,setStripeLoading]=useState(false),[stripeSaid,setStripeSaid]=useState("");
 
   const [orgSlug,setOrgSlug]=useState(auth?.org?.org_slug||"");
 
@@ -325,12 +326,12 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
   }
 
   async function connectStripe(){
-    setStripeLoading(true);
+    setStripeLoading(true);setStripeSaid("");
     try{
       const r=await apiFetch("/stripe/connect",{method:"POST"});
       window.location.href=r.url;
     }catch(e){
-      alert(errorMessage(e, "Failed to start Stripe connect"));
+      setStripeSaid(errorMessage(e, "Steward couldn't open Stripe just now. Try again in a minute."));   // FIX-254: on the card, never a browser alert
       setStripeLoading(false);
     }
   }
@@ -501,7 +502,7 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
   const card={background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"};
 
   return(
-    <SettingsShell groups={groups} item={item} tab={tab} phone={phone} isAdmin={isAdmin} labelOf={labelOf} dot={!!(signer&&signer.missing)}
+    <SettingsShell heading={section==="connections"?heading:null} groups={groups} item={item} tab={tab} phone={phone} isAdmin={isAdmin} labelOf={labelOf} dot={!!(signer&&signer.missing)}
       values={values} hrefOf={hrefOf} onGo={setSection} onHome={()=>onNavigate&&onNavigate("dashboard")} onList={toList}
       orgName={auth?.org?.name||""} held={held} onSignOut={logout} refusal={refused&&section===null?refusal:""} viewerOk={section==="preferences"||section==="security"}>
       {/* Value-first landing (BUILD-31 Part 2.1): the first thing an org sees is
@@ -624,8 +625,8 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
           "Where giving comes in" opens from the Giving cards, API keys is a
           card under Build your own. The QR code and the embed form are not
           connections and moved to Fundraising, Giving pages and forms. */}
-      {section==="connections"&&<ConnectionsPage isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate}
-        focus={wantFocus} stripe={stripe} stripeLoading={stripeLoading} onConnectStripe={connectStripe}
+      {section==="connections"&&<ConnectionsPage isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onHeading={setHeading}
+        focus={wantFocus} stripe={stripe} stripeLoading={stripeLoading} stripeSaid={stripeSaid} onConnectStripe={connectStripe}
         paymentsPanel={<>
       <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
         <SectionLabel>Payments</SectionLabel>

@@ -36,16 +36,21 @@ async function qboFacts(query, orgId, org) {
   const c = await live(query, orgId, "quickbooks");
   if (!org || (!c && org.qbo_sync_enabled !== true)) return null;
   const QS = require("../qbo/qboSync");
-  const map = QS.readMapping(c), since = QS.startDateOf(c, map), q = QS.pendingRowsSql(orgId, since);
-  const rows = await query(q.sql, q.args), gaps = await QS.mappingGaps(orgId, map), ever = await QS.sentSummary(orgId, ALL);
+  const map = QS.readMapping(c), since = QS.startDateOf(c, map), ST = require("../qbo/standing");
+  const s = await ST.standing(orgId, c), others = await ST.othersOf(orgId, s), gaps = await QS.mappingGaps(orgId, map), ever = await QS.sentSummary(orgId, ALL);
   const unsent = await unsentOf(query, QS, orgId, { connected: !!c, map, since, autoSync: org.qbo_auto_sync === true, sentEver: ever.gifts > 0 });
   return {
     paused: require("./qboPause").pausedOf(c, org.timezone || undefined),   // HONEST-4 item 2
-    autoSync: org.qbo_auto_sync === true, ...waiting(rows), unsent, unsentSince: ALL, since,
-    gapFunds: gaps.ok ? [] : gaps.funds, noDeposit: !gaps.ok && gaps.depositAccount === false,
+    stopped: await require("../qbo/outage").stateOf(orgId, c, org, new Date(), s),   // FIX-296 item 3
+    autoSync: org.qbo_auto_sync === true, unsent, unsentSince: ALL, since,
+    // FIX-296 item 6: where every gift stands is standing.js's to say, here and on the panel.
+    pendingCount: s.totals.waiting.count, pendingCents: s.totals.waiting.cents, figureSource: ST.source("waiting"), waitingMeans: ST.BUCKETS.waiting.sentence, olderSource: require("../../shared/numbers/attach").qboPending(since),
+    needs: { count: s.totals.needs.count, cents: s.totals.needs.cents, source: ST.source("needs"), definition: ST.BUCKETS.needs.sentence, others: others.count, othersWords: others.words },
+    askBank: await require("../qbo/bankChoice").mustChoose(orgId, c, map),
+    gapFunds: gaps.ok ? [] : gaps.funds, noDeposit: !gaps.ok && gaps.depositAccount === false, noFees: !gaps.ok && gaps.feeAccount === false,
     sentEver: ever.gifts > 0, lastSentAt: ever.lastAt,
-    figureSource: { key: "qbo-pending", params: { since } }, connected: !!c,
-    signIn: await require("../qbo/morningCheck").needsSignIn(query, orgId, c),   // FIX-93 item 6
+    connected: !!c,
+    signIn: await require("../qbo/morningCheck").needsSignIn(query, orgId, c) || ((require("../qbo/outage").keptOf(c) || {}).why === "signin"),   // FIX-93 item 6; FIX-296: or the last send was turned away
   };
 }
 

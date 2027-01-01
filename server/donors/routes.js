@@ -481,7 +481,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
       const r = rec[0];
       d.source_recurring = {
         phrase: recurringPhrase({ amountCents: Number(r.amount_cents), interval: r.interval, confidence: r.confidence },
-                                { provider: r.provider }),
+                                { provider: r.provider, sourceName: r.display_name }),
         amountCents: Number(r.amount_cents), interval: r.interval,
         confidence: r.confidence, confirmed: !!r.confirmed_at,
         sourceName: r.display_name, expectedNext: r.expected_next,
@@ -499,6 +499,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
     req.user.orgId, d.id, orgToday(await orgTz(req.user.orgId)));   // ORG_TZ_SEAM_OK
   // SECURE-2 item 3: an imported address that is not one is kept, and flagged.
   d.contact_flags = await require("../shared/contactInputs").contactFlags(d);
+  d.in_file = require("../dataHealth/inYourFile").inFile(d);   // FIX-294: "In your file: Mrs. Sam Reed"
   res.json(d);
 }));
 
@@ -510,6 +511,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
 // empty object, so the client leaves it out. Every number carries the source
 // its rows open from. A read only: nothing here writes or heals.
 const railMeetings = require("./meetings");
+const MARKS = require("./contactMarks"), { emailNo } = require("./emailNo");   // FIX-123: the five do-not marks, and who said no to email
 // A bounce, a spam mark or an unsubscribe on this address, here or on every org's list.
 const mailStopped = (email, orgId) => query(`SELECT 1 AS y FROM email_suppressions WHERE LOWER(email) = LOWER(?) AND (org_id = ? OR org_id IS NULL) LIMIT 1`, [email, orgId]);
 const railMoney = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
@@ -533,7 +535,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
             phone_unreachable, do_not_call, is_client, (SELECT client_privacy FROM orgs WHERE id = donors.org_id) AS client_privacy
        FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
-  const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const orgZone = await orgTz(orgId), today = orgToday(orgZone);   // ORG_TZ_SEAM_OK
   const plus = n => { const t = new Date(today + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
   const horizon = plus(60);
   const since = await orgStewardStart(orgId);
@@ -618,9 +620,11 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     const s = subs[0], failed = ["past_due", "recovering"].includes(s.status);
     const source = { key: "donor-gifts-from", params: { donor: id, origin: "plan", ref: s.id } };
     const word = s.interval === "year" ? "yearly" : "monthly";
+    // FIX-199: until when, or which one they are skipping, in the words every other screen uses.
+    const held = s.status === "paused" ? (await require("../core/runningPlans").plans().stands(orgId, [s.id])).get(s.id) : null;
     recurring = { amount: Number(s.amount), interval: s.interval || "month", nextCharge: failed || s.status === "paused" ? null : s.next_charge || null,
       failed, paused: s.status === "paused",
-      sentence: failed ? `The card on their ${word} gift is failing` : s.status === "paused" ? `Their ${word} gift is paused` : `Gives ${railMoney(s.amount)} ${word}`,
+      sentence: failed ? `The card on their ${word} gift is failing` : s.status === "paused" ? `Their ${word} gift is ${held ? held.words[0].toLowerCase() + held.words.slice(1) : "paused"}` : `Gives ${railMoney(s.amount)} ${word}`,
       source, given: await val(source) };
   } else if (srcRec[0]) {
     const s = srcRec[0], amount = Number(s.amount_cents) / 100;
@@ -682,15 +686,17 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   if (d.do_not_contact) flags.push({ key: "do_not_contact", label: "Do not contact" });
   if (d.do_not_solicit) flags.push({ key: "do_not_solicit", label: "Do not solicit" });
   if (d.do_not_mail) flags.push({ key: "do_not_mail", label: "Do not mail" });
-  if (d.do_not_email || suppressed.length) flags.push({ key: "do_not_email", label: "No email: opted out" });
-  if (d.email_unreachable) flags.push({ key: "email_unreachable", label: "Email bounced" });
+  // FIX-123: who said it, never guessed. A bounce alone is about the address, and has its own words.
+  const no = d.do_not_email || suppressed.length ? await safe("contact", () => emailNo(query, orgId, id, orgZone), { pill: "Do not email", line: null, bounced: false }) : null;
+  if (no && no.pill) flags.push({ key: "do_not_email", label: no.pill });
+  if (d.email_unreachable || (no && no.bounced)) flags.push({ key: "email_unreachable", label: "Email bounced" });
   if (d.address_unmailable) flags.push({ key: "address_unmailable", label: "Address returned mail" });
   if (d.phone_unreachable) flags.push({ key: "phone_unreachable", label: "Phone marked wrong" });
   if (d.do_not_call) flags.push({ key: "do_not_call", label: "No calls" });   // CONTACT-1: the import writes it; the rail never said it
   // CLIENT-SAFE-1: the client flag has its own row (ContactExtras), shown when
   // the org's privacy mode is on or the flag is already set.
   const contact = { email: d.email || null, phone: d.phone || null, address, addressBad: d.address_unmailable === true, preferred: null, flags,
-    isClient: d.is_client === true, privacyOn: d.client_privacy === true };
+    emailLine: no ? no.line : null, isClient: d.is_client === true, privacyOn: d.client_privacy === true };
 
   res.json({ today, rhythm, recurring, thankYous, thankYousSource: thankYous.length ? thankYousSource : null, thankYousWindow: require("../../shared/numbers/thankWindow").sinceWords(since),   // FIX-64 item 5
     comingUp: comingUp.slice(0, 6), volunteering, connected, contact,
@@ -727,6 +733,44 @@ app.patch("/donors/:id/about-them", requireAuth, checkWriteAccess, wrap(async (r
   if ((d.about_them || "") === text) return res.json({ id: d.id, aboutThem: text, unchanged: true });
   await run("UPDATE donors SET about_them=?, updated_at=NOW() WHERE id=? AND org_id=?", [text || null, d.id, orgId]);
   res.json({ id: d.id, aboutThem: text, sentence: text ? `The note about ${d.name} is saved.` : `The note about ${d.name} is cleared.` });
+}));
+
+// FIX-123: the five do-not marks, read and changed in one place, and the one way back for somebody who unsubscribed.
+app.get("/donors/:id/contact-marks", requireAuth, wrap(async (req, res) => {
+  const org = await orgTz(req.user.orgId), out = await MARKS.look(req.user.orgId, req.params.id, org);   // ORG_TZ_SEAM_OK
+  if (!out) return res.status(404).json({ error: "Donor not found" });
+  res.json({ ...out, today: orgToday(org) });
+}));
+app.put("/donors/:id/contact-marks", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const out = await MARKS.save(req.user.orgId, req.params.id, (req.body || {}).marks, actor(req), await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
+  if (out.error) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
+  res.json({ changed: out.changed, sentence: out.sentence });
+}));
+app.post("/donors/:id/email-again", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const out = await require("./emailAgain").allow(req.user.orgId, req.params.id, req.body || {}, actor(req), await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
+  if (out.error) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
+  res.json(out);
+}));
+
+// FIX-316 · THE SPOUSE OR PARTNER ON FILE: letters greet them, so the profile shows the name and it is put right there.
+// Only this field changes. Cleared is saved as "", never NULL: NULL is "nobody ever said", which a file may fill.
+app.patch("/donors/:id/spouse", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const orgId = req.user.orgId, raw = req.body && req.body.spouseName;
+  if (raw !== null && raw !== undefined && typeof raw !== "string") return res.status(400).json({ error: "bad_spouse", sentence: "A spouse or partner's name is text." });
+  const name = String(raw || "").replace(/\s+/g, " ").trim();
+  if (name.length > 200) return res.status(400).json({ error: "spouse_too_long", sentence: "Keep the name to 200 characters or fewer." });
+  const [d] = await query("SELECT id, name, kind, spouse_name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
+  if (!d) return res.status(404).json({ error: "Donor not found" });
+  if (name) {
+    if (d.kind === "organisation") return res.status(400).json({ error: "not_a_person", sentence: "An organization has no spouse or partner. Name its contact instead." });
+    const said = (await import("../../shared/partnerName.js")).partnerIn(name, d.name);
+    if (!said) return res.status(400).json({ error: "not_a_spouse_name", sentence: "That isn't a name to greet. Leave it empty if there is nobody." });
+    if (said.note) return res.status(400).json({ error: "spouse_has_died", sentence: "Letters would greet somebody who has died. Leave this empty, and put it in the note about them." });
+  }
+  if ((d.spouse_name || "") === name) return res.json({ id: d.id, spouseName: name, unchanged: true });
+  await run("UPDATE donors SET spouse_name=?, updated_at=NOW() WHERE id=? AND org_id=?", [name, d.id, orgId]);
+  await require("../effects/afterChange").afterChange(orgId, [d.id], { door: "person_flag", recalc: false }).catch(e => console.error("[spouse] after change:", e.message));   // drafts and moves greet by it
+  res.json({ id: d.id, spouseName: name });
 }));
 
 // AGENT-2: CHANGE HOW TO REACH SOMEBODY, AND ONLY THAT. PUT /donors/:id

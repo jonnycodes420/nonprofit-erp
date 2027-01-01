@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { daysAgo as orgDaysAgo } from "../lib/orgToday"; import { agoLabel } from "../lib/ago";   // FIX-72 item 1: the one relative day
 import { roleWord } from "../../../shared/viewOnly.js";
@@ -1839,7 +1840,7 @@ function LeadsAdmin() {
   if (err) return <div style={box}>{err}</div>;
   if (!d) return <div style={box}>Loading…</div>;
   return <div data-testid="admin-leads">
-    <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 6 }}>{d.leads.length} {d.leads.length === 1 ? "lead" : "leads"}, newest first. A lead is what the person typed on stewardapp.dev; no donor file ever reaches this server.</div>
+    <div style={{ fontSize: 13, opacity: 0.8, marginBottom: 6 }}>{d.leads.length} {d.leads.length === 1 ? "lead" : "leads"}, newest first. A lead is what the person typed on stewardgives.com; no donor file ever reaches this server.</div>
     <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 14 }}>By source: {(d.byRef || []).map(r => `${r.ref === "book-a-demo" ? "Book a demo" : r.ref} ${r.n}`).join(" · ") || "none yet"}</div>
     {!d.leads.length && <div style={box}>No leads yet.</div>}
     {d.leads.map(l => <div key={l.id} style={box} data-lead-ref={l.ref || "direct"}>
@@ -1862,9 +1863,7 @@ export default function AdminDashboard() {
   const [metrics, setMetrics] = useState(null);
   const [loadingOrgs, setLoadingOrgs] = useState(true);
 
-  const rawUser = localStorage.getItem("npe_user");
-  const storedUser = rawUser ? JSON.parse(rawUser) : null;
-  const isSuperAdmin = !!storedUser?.isSuperAdmin;
+  const isSuperAdmin = !!tabUser().isSuperAdmin;
 
   // Hooks stay ABOVE the non-super-admin early return below and run
   // unconditionally (react-hooks/rules-of-hooks) — the "only fetch for a super
@@ -1921,7 +1920,7 @@ export default function AdminDashboard() {
       <div style={{ width: 220, flexShrink: 0, background: A.sidebar, borderRight: `1px solid ${A.border}`, display: "flex", flexDirection: "column" }}>
         {/* Logo area */}
         <div style={{ padding: "20px 16px 16px", borderBottom: `1px solid ${A.border}` }}>
-          <StewardLogo height={32} style={{ marginBottom: 10 }} />
+          <StewardLogo height={26} style={{ marginBottom: 10 }} />
           <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: A.muted }}>Admin Console</div>
         </div>
 
@@ -1947,7 +1946,7 @@ export default function AdminDashboard() {
 
         {/* Bottom */}
         <div style={{ padding: "14px 16px", borderTop: `1px solid ${A.border}` }}>
-          <div style={{ fontSize: 12, color: A.secondary, marginBottom: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{storedUser.email}</div>
+          <div style={{ fontSize: 12, color: A.secondary, marginBottom: 6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tabUser().email}</div>
           <button onClick={logout} style={{ background: "none", border: "none", color: A.red, fontSize: 12, cursor: "pointer", padding: 0, fontWeight: 500, transition: "opacity 0.15s ease" }}>Sign out</button>
         </div>
       </div>

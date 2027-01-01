@@ -385,6 +385,10 @@ async function recordGift(o) {
   if (!undated && (date == null || date === "")) throw new Error("recordGift: a gift needs a date");
   const giftId = o.giftId || (newId("g"));
   const actorId = o.actorId || null, actorName = o.actorName || null;
+  // FIX-255: one of a bank slip's gifts, saved together in one transaction (server/money/slip.js). A step's fault stops them
+  // all, and what is the same for every line, or worked out of all a person's gifts, is done once for the slip.
+  const slip = o.slip || null;
+  const fault = (what, e) => { if (slip) throw e; console.error(what, e.message); };
   // FIX-36: a gift a HISTORY READ brought in (`o.history`: a giving source's
   // first read, QuickBooks, an import) older than historyGifts.HISTORY_DAYS is
   // recorded and counted like any other, and starts nothing: no journey, no
@@ -419,7 +423,7 @@ async function recordGift(o) {
   // LOOKS deliberate, which is worse than none at all.
   let fundId = o.fundId || null;
   let fundRefused = false;
-  if (fundId) {
+  if (fundId && !(slip && slip.funds.has(fundId))) {
     const okFund = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
     if (!okFund.length) { fundId = null; fundRefused = true; console.error(`[gift] refused a fund id that is not this org's: ${o.fundId}`); }
   }
@@ -438,7 +442,7 @@ async function recordGift(o) {
       [orgId, o.pledgeId]);
     if (gf && gf.fund_id) fundId = gf.fund_id;
   }
-  if (!fundId && !fundRefused && o.defaultFund !== false) fundId = await orgUnrestrictedFundId(orgId);
+  if (!fundId && !fundRefused && o.defaultFund !== false) fundId = slip ? slip.books.genFundId || null : await orgUnrestrictedFundId(orgId);
   const paymentMethod = String(o.paymentMethod || "").trim() || GIFT_METHOD_UNKNOWN;
   const giftType = require("../money/giftTypeStored").storedGiftType(o.type, paymentMethod);   // FIX-130: a check is not typed cash
 
@@ -572,8 +576,10 @@ async function recordGift(o) {
   // route can forget it. "other" means "we do not know what they are" — a gift
   // answers that, so it is REPLACED rather than accumulated beside "donor".
   const STEPS = require("../money/finishGift");   // FIX-163: the steps a stopped gift may still owe
-  await STEPS.donorToo(run, orgId, o.donorId);
-  await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [o.donorId]);   // NUMBERS-6: the one writer
+  if (!slip) {
+    await STEPS.donorToo(run, orgId, o.donorId);
+    await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [o.donorId]);   // NUMBERS-6: the one writer
+  }
   // FIX-49 decision 7: the giving level is one rule (donorStatus.js, the
   // org's cut points over the last 12 months), read live. The lifetime
   // mid/major promotion that used to run here was a second rule.
@@ -582,10 +588,10 @@ async function recordGift(o) {
   let posted = false;
   if (o.post !== false && !undated) {
     try {
-      const [orgRow] = await query("SELECT ledger_posting_enabled FROM orgs WHERE id=?", [orgId]);
+      const [orgRow] = slip ? [{ ledger_posting_enabled: slip.posts }] : await query("SELECT ledger_posting_enabled FROM orgs WHERE id=?", [orgId]);
       if (!orgRow || orgRow.ledger_posting_enabled !== false) {
-        const ledgerIds = await ensureOrgLedger(orgId, { heal: true });
-        const [dn] = await query("SELECT name FROM donors WHERE id=?", [o.donorId]);
+        const ledgerIds = slip ? slip.books : await ensureOrgLedger(orgId, { heal: true });
+        const [dn] = slip ? [{ name: slip.names.get(o.donorId) }] : await query("SELECT name FROM donors WHERE id=?", [o.donorId]);
         // LEDGER-3: the one ledger write, shared with Finance's Post to the books.
         await require("../finance/ledgerPost").postGiftRow(query, {
           orgId, giftId, date, amount, fundId: fundId || ledgerIds.genFundId, donorId: o.donorId, donorName: dn?.name || "",
@@ -593,7 +599,7 @@ async function recordGift(o) {
           source: o.ledgerSource || "gift", actorId, actorName });
         posted = true;
       }
-    } catch (e) { console.error("[gift] ledger stamp:", e.message); }
+    } catch (e) { fault("[gift] ledger stamp:", e); }
   }
 
   // Rule 2 — ONE timeline entry, linked, with no copy of the amount. When the
@@ -605,7 +611,7 @@ async function recordGift(o) {
     interactionId = await STEPS.toldOnce(run, { orgId, giftId, donorId: o.donorId, note: o.timelineNote || o.notes, date, actorId, actorName, source: o.source });
   }
 
-  const [gift] = await query("SELECT * FROM gifts WHERE id=?", [giftId]);
+  const [gift] = slip ? [{ id: giftId }] : await query("SELECT * FROM gifts WHERE id=?", [giftId]);
 
   // ── BUILD-88b B.2 — A PAYMENT THAT MATCHES AN INSTALMENT APPLIES ──────────
   // Automatically, from EVERY door, because this is the one place every gift
@@ -638,7 +644,7 @@ async function recordGift(o) {
         await onPledgeSettled(orgId, appliedInstallment.pledgeId).catch(e => console.error("[pledge] settle:", e.message));
       }
     } catch (e) { console.error("[pledge] installment auto-apply:", e.message); }
-  } else if (o.pledgeId) {
+  } else if (o.pledgeId && !slip) {   // a slip marks the installment and works the pledge out itself, after its gifts
     await onPledgeSettled(orgId, o.pledgeId).catch(e => console.error("[pledge] settle:", e.message));
   }
 
@@ -649,9 +655,10 @@ async function recordGift(o) {
   // membership or ticket carries its own quid pro quo) or one that just paid
   // an instalment.
   let appliedMembership = null;
-  if (o.membershipRenewal !== false && !undated && !appliedInstallment && o.quidProQuoValue == null && !o.recurring) {
-    appliedMembership = await applyGiftAsMembershipRenewal({ orgId, donorId: o.donorId, giftId, amount, actorId, actorName })
-      .catch(e => { console.error("[membership] renewal auto-apply:", e.message); return null; });
+  if (o.membershipRenewal !== false && !(slip && !slip.members.has(o.donorId)) && !undated && !appliedInstallment && o.quidProQuoValue == null && !o.recurring) {
+    const renew = () => applyGiftAsMembershipRenewal({ orgId, donorId: o.donorId, giftId, amount, actorId, actorName });
+    appliedMembership = await (slip ? require("../money/slip").apart("[membership] renewal auto-apply", renew)
+      : renew().catch(e => { console.error("[membership] renewal auto-apply:", e.message); return null; }));
   }
 
   // BUILD-88b B.3 — the thank-you is drafted, never sent: the handler
@@ -663,7 +670,7 @@ async function recordGift(o) {
   let extras = null;
   if (o.extras) {
     try { extras = await writeGiftExtras(orgId, gift, o.extras, { actorId, actorName }); }
-    catch (e) { console.error("[gift] extras:", e.message); }
+    catch (e) { fault("[gift] extras:", e); }
   }
 
   // ── BUILD-103 Part 5 — THE FUNDRAISER'S SOFT CREDIT ──────────────────────
@@ -686,7 +693,7 @@ async function recordGift(o) {
           [newId("gsc"), orgId, gift.id, pf.person_id, amount,
            actorId || SYS_AUTO.id, actorName || "Their own fundraiser page"]);
       }
-    } catch (e) { console.error("[p2p] soft credit:", e.message); }
+    } catch (e) { fault("[p2p] soft credit:", e); }
   }
 
   // ── JOBS-1 · WHAT FOLLOWS THE GIFT IS ITS EVENT'S HANDLERS ───────────────
@@ -700,6 +707,10 @@ async function recordGift(o) {
   // MONEY-2 item 2: the gift's audit row when no filed request will write one (a webhook, a worker), and its posting.
   await require("../money/giftAudit").afterGift(query, { orgId, giftId, donorId: o.donorId, amount, date, door: o.door || o.source || null, actorId, actorName, posted, reference: o.stripePaymentId || o.externalId || null });
   if (o.fundLines) await require("../donors/giftFundLines").writeLines(run, orgId, giftId, o.fundLines, { id: actorId, name: actorName });   // FIX-236: before the event, or the thank-you is written as if all of it went to the largest part
+  if (slip) {   // its event is made ready with the slip's others (slip.close), and relayed by the deposit once it is saved
+    slip.gifts.push({ giftId, donorId: o.donorId, eventId: ev.id, appliedMembership: !!appliedMembership });
+    return { gift, duplicate: false, interactionId, fundId, paymentMethod, posted, appliedInstallment: null, appliedMembership, extras, later: null, start: null, eventId: ev.id };
+  }
   // FIX-45/57: a caller a person is waiting on (To confirm) passes
   // `deferTriggers`, and the relay waits for its start(), after the answer.
   await OUTBOX.markReady(ev.id, {
@@ -918,7 +929,7 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
         return [already.id];
       } }, { afterChange: false }));
     if (w.created) {
-      require("../effects/afterChange").afterChangeSoon(orgId, [m.employerId], { door: "pledge", recalc: false });
+      require("../effects/afterChange").afterChangeSoon(orgId, [m.employerId], { door: "pledge", recalc: false, starts: gift.import_id ? false : null });   // FIX-265: a match in a file was already so
       const pid = w.id;
       await run("UPDATE gifts SET match_employer_id=?, match_pledge_id=? WHERE id=? AND org_id=?", [m.employerId, pid, gift.id, orgId]);
       result.matchPledgeId = pid;
@@ -970,7 +981,7 @@ async function openSourceCredentials(source) {
 // SPLIT-2 server.js piece 227
 
 function firstNameOfDonor(name) {
-  return String(name || "").trim().split(/\s+/)[0] || "";
+  return require("../../shared/spokenName.cjs").spokenFirst(name);   // FIX-212: an email address is nobody's first name
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 228
@@ -981,7 +992,7 @@ function firstNameOfDonor(name) {
 // donor, ranked by threadRank like everything else. The person-surface gate is
 // the same one - a sample, deceased, do-not-contact or non-person record never
 // gets one.
-async function openMissedRecurringThread(orgId, donorId, { amountCents, provider, expectedNext, interval = "month", day = null }) {
+async function openMissedRecurringThread(orgId, donorId, { amountCents, provider, sourceName = "", expectedNext, interval = "month", day = null }) {
   try {
     const [d] = await query(
       `SELECT id, name, assigned_to, assigned_to_name FROM donors
@@ -994,7 +1005,7 @@ async function openMissedRecurringThread(orgId, donorId, { amountCents, provider
     const { sanitizeStepLabel } = await threadShapeMod();
     const { missedPhrase } = await givingSourcesMod();
     const label = sanitizeStepLabel(missedPhrase({
-      firstName: firstNameOfDonor(d.name), amountCents, provider, expectedNext, interval,
+      firstName: firstNameOfDonor(d.name), amountCents, provider, sourceName, expectedNext, interval,
     })) || "Check on their recurring gift";
     // Due TODAY. By the time this fires the payment is already five days past
     // the date it was expected; a +N-day default would be the product
@@ -1132,7 +1143,7 @@ async function sweepMissedRecurring(orgId, { today = null, sourceId = null } = {
     if (r.source_status === "disconnected") continue;
     if (!isMissed(r.expected_next, day)) continue;
     if (r.missed_for === r.expected_next) continue;    // already raised, exactly once
-    const thread = await openMissedRecurringThread(orgId, r.donor_id, {
+    const thread = await openMissedRecurringThread(orgId, r.donor_id, { sourceName: r.display_name,
       amountCents: Number(r.amount_cents), provider: r.provider,
       expectedNext: r.expected_next, interval: r.interval, day,
     });
@@ -1172,7 +1183,7 @@ async function raiseToldFailures(orgId, source, failures, day) {
     if (r.status === 'ended') continue;
     const key = r.expected_next || f.on || day;
     if (r.missed_for === key) continue;
-    const thread = await openMissedRecurringThread(orgId, r.donor_id, {
+    const thread = await openMissedRecurringThread(orgId, r.donor_id, { sourceName: source.display_name,
       amountCents: Number(r.amount_cents) || f.amountCents,
       provider: source.provider, expectedNext: key, interval: r.interval,
     });
@@ -1312,7 +1323,7 @@ async function ingestPosSale(orgId, sale, { sourceId = null, actorId = null, act
 async function sweepQuietConnections({ orgId = null, today = null, notify = true, live = false } = {}) {
   const C = await import("../../shared/connections.js");
   const { quietSentence } = require("../connections/status");   // HONEST-1: Home, the card and the task say it one way
-  const { providerLabel } = await givingSourcesMod();
+  const { sourceLabel, isCustom } = await givingSourcesMod(), CUSTOM = require("../connections/custom/waits"), { configOf } = require("../connections/setup");
   const out = { checked: 0, quiet: 0, recovered: 0, tasksOpened: 0, emailed: 0, orgs: [] };   // orgs: jobAudit (a writing job returns its orgs)
   // HONEST-1 item 2: the scheduled sweep reads live orgs only (SCALE-5's liveOrgs).
   const liveIds = live ? await require("../orgs/liveOrgs").liveOrgIds(query) : null;
@@ -1320,6 +1331,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
     `SELECT * FROM giving_sources WHERE status <> 'disconnected'${orgId ? " AND org_id=?" : ""}${liveIds ? " AND org_id = ANY(?::text[])" : ""}`,
     [...(orgId ? [orgId] : []), ...(liveIds ? [liveIds] : [])]);
   for (const s of sources) {
+    if (isCustom(s.provider) && (!configOf(s).onAt || configOf(s).paused)) continue;   // FIX-111: not on, so nothing is late
     out.checked++;
     const org = await orgTz(s.org_id);
     const day = today || orgToday(org);                            // ORG_TZ_SEAM_OK
@@ -1334,7 +1346,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
 
     // FIX-113: it answers, and what it sends can't be read. Its own incident, named for the day it started and told once: a
     // second payment tomorrow is the same change, and it is over when they can be read again.
-    const WAIT = require("../connections/waiting"), unread = a.status === "broken" ? null : WAIT.waitWords(await WAIT.rowsOf(query, s.org_id, [s]), providerLabel(s.provider) || s.display_name);
+    const WAIT = require("../connections/waiting"), unread = a.status === "broken" ? null : isCustom(s.provider) ? await CUSTOM.unreadOf(query, s.org_id, s) : WAIT.waitWords(await WAIT.rowsOf(query, s.org_id, [s]), sourceLabel(s));
     if (unread && unread.needsYou) Object.assign(a, { status: "unreadable", sentence: unread.unreadWords });
     if (a.status === "unreadable" && String(s.quiet_incident || "").startsWith("unreadable:")) continue;
     // MONEY CAME BACK. The incident is over; clear it so the next silence is
@@ -1355,7 +1367,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
     const incident = `${a.status}:${a.status === "unreadable" ? day : last || "never"}`;
     if (s.quiet_incident === incident) continue;
 
-    const label = providerLabel(s.provider) || s.display_name;
+    const label = sourceLabel(s);
     const line = a.status === "broken"
       ? `${label} stopped working. ${a.sentence}`
       : a.status === "unreadable" ? `Steward can't read ${label}'s gifts. ${a.sentence}`

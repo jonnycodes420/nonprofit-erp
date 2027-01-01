@@ -306,7 +306,7 @@ app.get("/giving-pages/:id/p2p", requireAuth, wrap(async (req, res) => {
   const [pg] = await query(
     `SELECT gp.id, gp.title, gp.slug, gp.goal_amount, gp.p2p_enabled, gp.p2p_requires_approval, gp.campaign_id,
             gp.status, gp.page_kind, gp.published_at,
-            o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
+            o.org_kind, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
             to_char(gp.ends_on,'YYYY-MM-DD') AS ends_on, to_char(c.end_date,'YYYY-MM-DD') AS campaign_end_date, o.name AS org_name
        FROM giving_pages gp JOIN orgs o ON o.id = gp.org_id
        LEFT JOIN campaigns c ON c.id = gp.campaign_id AND c.org_id = gp.org_id

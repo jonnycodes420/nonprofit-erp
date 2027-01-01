@@ -357,6 +357,19 @@ ok("LOGO-1: no old S badge file, and nothing asks for one", !oldIcons.length, ol
 const oneInk = [["brand/steward-logo.svg", "#0f1a12"], ["brand/steward-logo-on-dark.svg", "#f0ede6"]]
   .filter(([f, ink]) => [...new Set([...read("public/" + f).matchAll(/fill="(#[^"]+)"/g)].map(m => m[1].toLowerCase()))].join() !== ink).map(([f]) => f);
 ok("LOGO-1: the logo is one colour, ink on light and cream on dark", !oneInk.length, oneInk);
+// LOGO-2: a box drawn at another logo's shape leaves this one small and floating in it. Plant to see red: put 1018.3 / 256 back in
+// StewardLogo.jsx, 3.978 back in ShellLogo.jsx, or any PNG that isn't 600 by 160 in public/brand/.
+const [, , vbW, vbH] = read("public/brand/steward-logo.svg").match(/viewBox="([^"]+)"/)[1].split(" ").map(Number), shape = vbW / vbH;
+const boxes = { StewardLogo: (([, w, h]) => w / h)(read("src/components/StewardLogo.jsx").match(/const RATIO = ([\d.]+) \/ ([\d.]+);/) || []),
+  ShellLogo: Number((read("src/components/ShellLogo.jsx").match(/height \* ([\d.]+)\)/) || [])[1]),
+  "Powered by": (([, w, h]) => w / h)(read("src/components/PortalWidgets.jsx").match(/alt="Steward" width=\{(\d+)\} height=\{(\d+)\}/) || []),
+  "offline.html": (([, w, h]) => w / h)(read("public/offline.html").match(/alt="Steward" width="(\d+)" height="(\d+)"/) || []) };
+const wrongShape = Object.entries(boxes).filter(([, r]) => !(Math.abs(r - shape) / shape < 0.02)).map(([n]) => n);
+const pngSize = f => { const b = fs.readFileSync(f); return b.readUInt32BE(16) + "x" + b.readUInt32BE(20); };
+const mailPngs = [...["cream", "white", "ink"].map(g => path.join(ROOT, "public", "brand", `steward-logo-on-${g}.png`)), path.join(ROOT, "..", "assets", "brand", "steward-logo-on-white.png")]
+  .filter(f => pngSize(f) !== "600x160").map(f => path.basename(f));
+ok("LOGO-2: every box the logo is drawn in has the file's own shape", !wrongShape.length && !mailPngs.length, { wrongShape, mailPngs });
+ok("LOGO-2: the house sits on deep forest in the browser tab", /<rect[^>]*fill="#143a2a"/i.test(read("public/favicon.svg")));
 const typed = [...files.map(rel => [rel, read("src/" + rel)]), ...shells].filter(([, s]) => />\s*(S|Steward)<\/(span|div|b|strong|p|a|h1|td)>/.test(s)).map(([f]) => f);
 ok("LOGO-1: Steward's name is the logo, never typed in its place", !typed.length, typed);
 

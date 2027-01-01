@@ -1,4 +1,5 @@
 import { errorMessage, isProgrammerError } from "./lib/domainError";
+import { tabUser } from "./lib/tabSelf";   // FIX-286
 import { setOrgTimezone } from "./lib/orgToday";
 import { saveDrafts } from "./lib/idleDraft";
 import { clearSignedIn } from "./lib/signOutClear";   // SAFE-8 item 5
@@ -301,7 +302,7 @@ export async function apiFetch(path, options = {}) {
   // ACCESS-1: a viewer's write never leaves the browser; it is answered here
   // with the server's own sentence (the server refuses it too).
   // Loaded only for a viewer's write, so Home's first download doesn't carry it.
-  if (method !== "GET" && /"role":"viewer"/.test(localStorage.getItem("npe_user") || "")) {
+  if (method !== "GET" && tabUser().role === "viewer") {
     const viewOnly = (await import("./lib/viewOnly.js")).viewOnlyRefusal(method, path);
     if (viewOnly) throw viewOnly;
   }
@@ -486,9 +487,11 @@ export async function streamAI(systemPrompt, userMessage, onChunk) {
     // still here for a developer.
     console.warn(`[ai] /ai/stream answered ${res.status}`);
     // FIX-12 Part 3: the org's own AI switch says so in its own words.
-    const off = res.status === 403 && (await res.json().catch(() => ({}))).code === "ai_off";
-    throw Object.assign(new Error(off ? "AI is turned off for your organization." : "Steward couldn't reach drafting just now."),
-      { status: res.status, aiUnavailable: true });
+    // FIX-319: every `ai_off` answer (the switch, the daily budget) carries the server's own sentence; say that one.
+    const body = await res.json().catch(() => ({}));
+    const why = body.code === "ai_off" && String(body.message || body.error || "").trim().replace(/([^.!?])$/, "$1.");
+    throw Object.assign(new Error(why || "Steward couldn't reach drafting just now."),
+      { status: res.status, aiUnavailable: true, aiOff: !!why });
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -576,6 +579,9 @@ export function adaptDonor(d) {
     employer:      d.employer ?? null,
     // PARITY-3 6a — month and day, year optional (shared/birthday.js).
     birthday:      d.birth_month && d.birth_day ? { month: Number(d.birth_month), day: Number(d.birth_day), year: d.birth_year == null ? null : Number(d.birth_year) } : null,
+    inFile:        d.in_file ?? null,   // FIX-294: "In your file: Mrs. Sam Reed"
+    spouseName:    d.spouse_name ?? "",   // FIX-316: the name letters greet beside theirs, and the saved greeting that wins over both
+    salutation:    d.salutation ?? "",
     aboutThem:     d.about_them ?? "",   // DATES-1 · the note read first
     matchingGift:  d.matching_gift ?? null,
     householdId:   d.household_id ?? null,

@@ -14,6 +14,7 @@
 const { query, querySetwise } = require("../../db");
 const DS = require("../donors/donorStatus");
 const orgTime = require("../../shared/numbers/orgTime");   // CLOCK-1: "has passed" is the org's today
+const { newId } = require("../shared/newId");
 
 let _pt = null;
 async function personTypeMod() { return _pt || (_pt = await import("../../shared/personType.js")); }
@@ -509,7 +510,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
                   JOIN auction_bidders bw ON bw.id = tb.bidder_id AND bw.org_id = ai.org_id
                  WHERE ai.org_id = donors.org_id AND bw.donor_id = donors.id
                    AND LEAST(au.closes_at, COALESCE(ai.closed_at, au.closes_at)) <= NOW()
-                   ${q.auctionWinner === "unpaid" ? "AND ai.paid_at IS NULL" : ""})`);
+                   ${q.auctionWinner === "unpaid" ? `AND NOT ${require("../core/itemPaid").PAID_SQL("ai")}` : ""})`);
   }
   if (q.funder === "1") where.push(`EXISTS (SELECT 1 FROM grants gf WHERE gf.org_id = donors.org_id AND gf.funder_donor_id = donors.id)`);
   if (q.openTask === "1") {
@@ -847,6 +848,11 @@ async function memberIds(orgId, group) {
   const m = await memberSql(orgId, group);
   return (await query(m.sql, m.args)).map(r => r.id);
 }
+// FIX-265 · the members a journey's audience also names. `sql` is its clauses on d, from audienceClauses, with their params.
+async function membersWhere(orgId, group, sql, params) {
+  const m = await memberSql(orgId, group);
+  return query(`SELECT d.id FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.id IN (SELECT id FROM (${m.sql}) mw)${sql}`, [orgId, ...m.args, ...params]);
+}
 // FIX-21 · every group's member count in ONE statement: the count of the same
 // memberSql rows memberIds returns, so a card's count is the group's own
 // People figure. The rules are built side by side, then counted together.
@@ -972,23 +978,66 @@ async function watchedDynamicGroups(orgId) {
   }
   return out;
 }
-// Look again. `donorId` narrows it to one person (the gift path, the moment a
-// gift lands); without it every member is compared (the morning sweep).
-// `fire(donorId, groupId)` is called once for each person who is newly in.
-async function dynamicJoins(orgId, { donorId = null, today = "", fire } = {}) {
-  let fired = 0;
+// FIX-265 · SOMEBODY JOINED. The one place a person is marked seen, for the change that put them there and for the hourly look.
+// The journey starts first and the mark is written after it, holding the person's own journey lock, so a start that fails leaves them
+// not yet seen (this throws, and whoever called looks again) and two looks at once start one journey. Answers whether this call marked
+// them. `crossing`: { door, actor } also writes the readout's line, one for each join, in the same statement as the mark.
+async function join(orgId, groupId, donorId, { today = "", fire = null, crossing = null } = {}) {
+  const mark = async () => (await query(
+    `WITH seen AS (INSERT INTO group_sweep_seen (org_id, group_id, donor_id, seen_on) VALUES (?,?,?,?)
+                   ON CONFLICT (group_id, donor_id) DO NOTHING RETURNING org_id, group_id, donor_id)
+     ${crossing ? `, line AS (INSERT INTO group_crossings (id, org_id, group_id, donor_id, door, created_by, created_by_name)
+                   SELECT ?, org_id, group_id, donor_id, ?, ?, ? FROM seen)` : ""}
+     SELECT donor_id FROM seen`,
+    [orgId, groupId, donorId, today || "", ...(crossing ? [newId("gx"), crossing.door, crossing.actor.id, crossing.actor.name] : [])])).length > 0;
+  if (typeof fire !== "function") return mark();
+  return require("../shared/personLock").withPersonLock("journey", orgId, donorId, async () => {
+    if ((await query(`SELECT 1 FROM group_sweep_seen WHERE group_id=? AND donor_id=?`, [groupId, donorId])).length) return false;
+    const r = await fire(donorId, groupId);
+    if (r && (r.reason === "error" || r.reason === "engine_not_mounted")) throw new Error(r.detail || r.reason);
+    return mark();
+  });
+}
+// FIX-265: whoever of these is in a watched group is marked seen, and nothing starts: a merge, or its Undo, put together what was
+// already so. Nothing to ask when no journey watches a group.
+async function settle(orgId, donorIds) {
+  const ids = [...new Set((donorIds || []).filter(Boolean))];
+  if (!ids.length) return;
   for (const g of await watchedDynamicGroups(orgId)) {
+    if (!(await hasBaseline(g))) continue;   // the next look takes its starting line, with them in it
+    const m = await memberSql(orgId, g);
+    await query(`INSERT INTO group_sweep_seen (org_id, group_id, donor_id, seen_on)
+                 SELECT ?, ?, gx.id, '' FROM (${m.sql}) gx WHERE gx.id = ANY(?)
+                 ON CONFLICT (group_id, donor_id) DO NOTHING`, [orgId, g.id, ...m.args, ids]);
+  }
+}
+// Look again, at every member (the hourly look). `fire(donorId, groupId)` is called once for each person who is newly in.
+// FIX-265: THE LOOK NEVER GETS AHEAD OF A CHANGE STILL WAITING ITS TURN. Whether somebody joined today or was already so (a file, an
+// Undo) is known by the change's own step, so whoever has one waiting is left to it. A door gathers people for a moment before it
+// writes that step (afterChangeSoon), so the look waits that long and asks again before it starts anybody. When a file's step was
+// given up on, its people are marked and nothing starts.
+async function dynamicJoins(orgId, { today = "", fire } = {}) {
+  let fired = 0;
+  // FIX-261: a rhythm the old rule stored is put right first, as history, so nobody it moves is taken for somebody who just joined.
+  const watched = await watchedDynamicGroups(orgId);
+  if (watched.length) await require("../effects/returnedGifts").putRight(orgId);
+  const waiting = () => require("../shared/outbox").stillToRun(orgId);
+  for (const g of watched) {
     if (!(await hasBaseline(g))) { await baselineGroup(orgId, g, today); continue; }
-    const seenRows = await query(`SELECT donor_id FROM group_sweep_seen WHERE group_id=?${donorId ? " AND donor_id=?" : ""}`,
-      donorId ? [g.id, donorId] : [g.id]);
-    const seen = new Set(seenRows.map(r => r.donor_id));
-    const now = donorId ? ((await isMember(orgId, g, donorId)) ? [donorId] : []) : await memberIds(orgId, g);
+    const seen = new Set((await query(`SELECT donor_id FROM group_sweep_seen WHERE group_id=?`, [g.id])).map(r => r.donor_id));
+    const now = await memberIds(orgId, g);
     const nowSet = new Set(now);
-    for (const id of now) {
-      if (seen.has(id)) continue;
-      await query(`INSERT INTO group_sweep_seen (org_id, group_id, donor_id, seen_on) VALUES (?,?,?,?)
-                   ON CONFLICT (group_id, donor_id) DO NOTHING`, [orgId, g.id, id, today || ""]);
-      if (typeof fire === "function") { await fire(id, g.id); fired++; }
+    let fresh = now.filter(id => !seen.has(id));
+    if (fresh.length) {
+      await new Promise(r => setTimeout(r, require("../effects/afterChange").COALESCE_MS + 200));
+      const w = await waiting();
+      fresh = fresh.filter(id => !w.waiting.has(id));
+      for (const id of fresh) {
+        // One person's trouble never keeps the rest from starting; they are not marked, so the next look tries again.
+        try {
+          if (await join(orgId, g.id, id, { today, fire: w.quiet.has(id) ? null : fire }) && typeof fire === "function" && !w.quiet.has(id)) fired++;
+        } catch (e) { console.error(`[journey] joined_group for ${id}, tried again at the next look:`, e.message); }
+      }
     }
     // Somebody who left is forgotten, so coming back in is a join again.
     for (const id of seen) {
@@ -1047,8 +1096,8 @@ function totalFromRoleCounts(roleCounts, role) {
 
 module.exports = {
   directoryRoles, totalFromRoleCounts,
-  baselineGroup, hasBaseline, dynamicJoins, watchedDynamicGroups,
+  baselineGroup, hasBaseline, dynamicJoins, watchedDynamicGroups, join, settle,
   DONOR_SORTS, DONOR_SCORE_COLS, PEOPLE_ROLES, RULE_KEYS, KINDS, ACTIVE_RECURRING_STATUSES, eventGuestSql, volunteerSql, EVENT_GUEST_KINDS,
   STARTERS, starterList, starterByKey, starterGroup,
-  buildDonorFilter, normalizeRules, rulesSentence, groupById, nameOf, listGroups, memberSql, memberIds, memberCounts, isMember, groupsFor, shapeGroup,
+  buildDonorFilter, normalizeRules, rulesSentence, groupById, nameOf, listGroups, memberSql, memberIds, membersWhere, memberCounts, isMember, groupsFor, shapeGroup,
 };

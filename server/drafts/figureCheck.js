@@ -41,9 +41,11 @@ function wrongTotals(text, { lifetimeCents = 0, thisYearCents = 0 } = {}) {
 // The figures in the draft that are not the person's amounts today: ["$3,200"].
 async function staleFigures(orgId, draft) {
   if (!draft || !draft.donor_id) return [];
-  const text = `${draft.subject || ""}\n${draft.body || ""}`;
   const [org] = await query("SELECT * FROM orgs WHERE id = ?", [orgId]);
   const F = await draftFigures(query, orgId, draft.donor_id, fiscalYearToDate(org || {}));
+  // FIX-301: "$20 in money and 1 gift of property" is Steward's own words for the total as it is now, so it isn't checked as a figure.
+  const now = F && F.said ? [F.said.life, F.said.thisYear].filter(w => / of property$/.test(w)) : [];
+  const text = now.reduce((t, w) => t.split(w).join("your gifts"), `${draft.subject || ""}\n${draft.body || ""}`);
   const rec = await DRAFT_CHECK.draftRecord(orgId, draft.donor_id);
   const chk = await DRAFT_CHECK.checkDraft(text, rec);
   const notTheirs = chk.reasons.filter(r => NOT_THEIRS.test(r)).map(r => r.replace(NOT_THEIRS, ""));

@@ -96,6 +96,10 @@ const ONE = [
   ["volunteer_magic_links", "skip", "person_id", {}],
   ["supporter_links", "skip", "person_id", { email: "", requested_ip: null }],
   ["supporter_sessions", "skip", "person_id", {}],
+
+  // what they said about their own email (FIX-123): an erasure deletes it
+  ["email_asked_again", "skip", "donor_id", { emails: [], note: null }],
+  ["email_said_no", "skip", "donor_id", {}],
 ];
 
 // The name on these is typed for a whole household or a grant, so it is kept off a new row, or one just given to them, and an edit is left alone.

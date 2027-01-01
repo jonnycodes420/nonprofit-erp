@@ -166,11 +166,11 @@ function mount(ctx) {
     return { what: { kind: eventId ? "event" : "campaign", id: what.id, name: what.name }, from: b?.from && DAY.test(b.from) ? from : null, to, today, giftIds: rows.map(r => r.id) };
   }
 
-  async function lettersFor(req) {
+  async function lettersFor(req, { word = false } = {}) {
     const g = await givingGifts(req.user.orgId, req.body);
     if (g.error || g.notFound) return g;
     if (!g.giftIds.length) return { ...g, empty: true };
-    const set = await ackLetterSet(req.user.orgId, g.giftIds, req.body?.templateId || null, { userId: req.user.userId, excludeDoNotContact: true, today: g.today });
+    const set = await ackLetterSet(req.user.orgId, g.giftIds, req.body?.templateId || null, { userId: req.user.userId, excludeDoNotContact: true, today: g.today, word });
     return { ...g, set };
   }
   const refuse = (res, r) => {
@@ -191,20 +191,24 @@ function mount(ctx) {
     const giftCount = set.letters.reduce((n, l) => n + l.giftIds.length, 0);
     const totalCents = set.letters.reduce((n, l) => n + l.totalCents, 0);
     const deductibleCents = set.letters.reduce((n, l) => n + l.deductibleCents, 0);
+    // FIX-301: the figures are money only; a gift of property is counted and has no amount
+    const property = set.letters.reduce((n, l) => n + l.property, 0), ofProperty = `${property} ${property === 1 ? "gift" : "gifts"} of property`;
+    const covering = !property ? `${giftCount} ${giftCount === 1 ? "gift" : "gifts"} of ${ACK.formatCents(totalCents)}`
+      : property === giftCount ? ofProperty : `${giftCount} gifts: ${ACK.formatCents(totalCents)} in money and ${ofProperty}`;
     res.json({
       what: r.what, from: r.from, to: r.to, template: set.template, signer: { name: set.signer.name, hasImage: !!set.signer.image },
       giftCount, total: totalCents / 100, deductible: deductibleCents / 100,
       // The sentences that define the numbers above them.
-      sentence: `${set.letters.length} ${set.letters.length === 1 ? "letter" : "letters"}, ${r.what.kind === "group" ? "one for each of your mail-only donors who gave" : `one for each person who gave to ${r.what.name}`} ${r.from ? `from ${ACK.formatLetterDate(r.from)} to ${ACK.formatLetterDate(r.to)}` : `up to ${ACK.formatLetterDate(r.to)}`}, covering ${giftCount} ${giftCount === 1 ? "gift" : "gifts"} of ${ACK.formatCents(totalCents)}. Refunded gifts and soft credits are not counted.`,
+      sentence: `${set.letters.length} ${set.letters.length === 1 ? "letter" : "letters"}, ${r.what.kind === "group" ? "one for each of your mail-only donors who gave" : `one for each person who gave to ${r.what.name}`} ${r.from ? `from ${ACK.formatLetterDate(r.from)} to ${ACK.formatLetterDate(r.to)}` : `up to ${ACK.formatLetterDate(r.to)}`}, covering ${covering}.${property ? " Gifts of property have no amount here." : ""} Refunded gifts and soft credits are not counted.`,
       deductibleSentence: `Deductible is what each person paid less the fair market value of what they received (a ticket, a dinner, an auction item), as their receipts say: ${ACK.formatCents(deductibleCents)} in all.${set.letters.some(l => l.elsewhere) ? ` ${require("../../shared/numbers/deductibleElsewhere").STAFF_NOTE}` : ""}`,
       letters: set.letters.map(l => ({ donorId: l.donorId, name: l.name, address: l.address, text: l.text, giftIds: l.giftIds,
-        total: l.totalCents / 100, deductible: l.deductibleCents / 100 })),
-      skipped: set.skipped,
+        total: l.totalCents / 100, deductible: l.deductibleCents / 100, property: l.property })),
+      skipped: set.skipped.map(s => (s.letters ? { ...s, why: `${s.why}. Their letter is in the Word file` } : s)),   // FIX-312
     });
   }));
 
   const sendFile = async (req, res, kind) => {
-    const r = await lettersFor(req);
+    const r = await lettersFor(req, { word: kind === "docx" });
     if (refuse(res, r)) return;
     if (r.empty || !r.set.letters.length) return res.status(409).json({ error: "no_letters", skipped: r.set ? r.set.skipped : [],
       message: r.empty ? (r.what.kind === "group" ? "None of your mail-only donors gave in that range." : `Nobody gave to ${r.what.name} in that range.`) : "None of these letters can be printed yet. The reason is beside each name." });

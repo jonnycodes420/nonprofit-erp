@@ -143,33 +143,20 @@ async function replyFacts(query, now = Date.now(), days = DEFAULT_NO_REPLY_DAYS)
   return out;
 }
 
-// ── The mailbox: its own token refresh (sealed with aad "sales"), the read ──
+// ── The mailbox: its sign-in, renewed as every other one is (server/shared/renewSignIn.js), and the read ──
+// { token }, or { error, message } once the row says why. Only a permission that is really gone asks for connecting again. Any
+// other trouble leaves the mailbox on, and the next read tries again (FIX-317: one 503 used to drop it, and its calendar, for good).
+const RECONNECT = "The mailbox needs connecting again: its permission was withdrawn or expired.";
+const LATER = "The mailbox could not be read just now. It tries again on its own.";
 async function tokenFor(ctx, mb) {
-  const { openBag, sealBag } = await import("../../../shared/secretBox.js");
-  const O = await import("../../../shared/oauth.js");
-  const { oauthEnv } = require("../../shared/oauthFlow");
-  try {
-    const bag = openBag(mb.credentials_sealed, { aad: "sales" });
-    const stale = O.needsRefresh(mb.token_expires_at ? new Date(mb.token_expires_at).toISOString() : null, new Date().toISOString());
-    if (!stale) return bag.accessToken;
-    if (!bag.refreshToken) throw new Error("no refresh token");
-    const { values } = oauthEnv(mb.provider, O.ENV_VARS);
-    const spec = O.tokenRequest(mb.provider, { refreshToken: bag.refreshToken, clientId: values.clientId, clientSecret: values.clientSecret });
-    const r = await fetch(spec.url, { method: "POST", headers: { ...spec.headers, ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) }, body: spec.body });
-    const b = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(`token endpoint ${r.status}: ${O.providerErrorText(b, { secrets: [values.clientSecret, values.clientId] })}`);
-    const fresh = O.readTokens(b);
-    if (!fresh) throw new Error("no access token");
-    await ctx.run(`UPDATE sales_mailboxes SET credentials_sealed = ?, token_expires_at = ?, updated_at = NOW() WHERE id = ?`,
-      [sealBag({ accessToken: fresh.accessToken, refreshToken: fresh.refreshToken || bag.refreshToken, scope: fresh.scope || null }, { aad: "sales" }),
-        fresh.expiresInSeconds ? new Date(Date.now() + fresh.expiresInSeconds * 1000).toISOString() : null, mb.id]);
-    return fresh.accessToken;
-  } catch (e) {
-    console.error(`[sales-mail] ${mb.provider} token:`, e.message);
-    await ctx.run(`UPDATE sales_mailboxes SET status = 'error', last_error = ?, last_error_at = NOW(), updated_at = NOW() WHERE id = ?`,
-      ["The mailbox needs connecting again: its permission was withdrawn or expired.", mb.id]).catch(() => {});
-    return null;
-  }
+  const got = await require("../../shared/renewSignIn").signInNow(ctx, { kind: "sales", id: mb.id, providerKey: mb.provider })
+    .catch(e => ({ ok: false, why: "outage", said: e.message }));
+  if (got.ok) return { token: got.accessToken };
+  if (got.why === "gone" && !(await ctx.query(`SELECT 1 AS held FROM sales_mailboxes WHERE id = ? AND status <> 'disconnected'`, [mb.id])).length) return { error: "not_found", message: "That mailbox was disconnected." };
+  console.error(`[sales-mail] ${mb.provider} sign-in: ${got.said || got.why}`);
+  const again = ["refused", "no_key", "gone"].includes(got.why), message = again ? RECONNECT : LATER;   // the last two: nothing is held to renew with, so trying again never works
+  await ctx.run(`UPDATE sales_mailboxes SET status = ${again ? "'error'" : "status"}, last_error = ?, last_error_at = NOW(), updated_at = NOW() WHERE id = ? AND status <> 'disconnected'`, [message, mb.id]).catch(() => {});
+  return { error: again ? "reconnect" : "read_failed", message };
 }
 
 // Read one mailbox now: ask the provider only about the sales addresses (and prospect domains), keep what matches.
@@ -177,17 +164,17 @@ async function readNow(ctx, mb, { fetcher = null } = {}) {
   const scope = await scopeOf(ctx.query, mb.address);
   const terms = [...scope.addresses, ...scope.domains];
   if (!terms.length) return { stored: 0, skipped: 0, said: "No sales contact has an email address yet, so there is nothing to look for." };
-  const token = await tokenFor(ctx, mb);
-  if (!token) return { error: "reconnect", message: "The mailbox needs connecting again: its permission was withdrawn or expired." };
+  const { token, ...no } = await tokenFor(ctx, mb);
+  if (!token) return no;
   const fetchMessages = fetcher || require("../../boot/share").ctx.fetchMailboxMessages;
   let got;
   try { got = await fetchMessages(mb.provider, token, terms); }
   catch (e) {
     await ctx.run(`UPDATE sales_mailboxes SET last_error = ?, last_error_at = NOW() WHERE id = ?`, [String(e.message || e).slice(0, 300), mb.id]);
-    return { error: "read_failed", message: "The mailbox could not be read just now. It tries again on its own." };
+    return { error: "read_failed", message: LATER };
   }
   const r = await capture(ctx, mb, got.messages || []);
-  await ctx.run(`UPDATE sales_mailboxes SET last_ok_at = NOW(), found_last = ?, status = 'active', last_error = NULL, updated_at = NOW() WHERE id = ?`, [r.stored, mb.id]);
+  await ctx.run(`UPDATE sales_mailboxes SET last_ok_at = NOW(), found_last = ?, status = 'active', last_error = NULL, updated_at = NOW() WHERE id = ? AND status <> 'disconnected'`, [r.stored, mb.id]);
   return { ok: true, ...r };
 }
 

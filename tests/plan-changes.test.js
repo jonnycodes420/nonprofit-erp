@@ -15,10 +15,12 @@
 //   §8 what its money review found: an answer that comes too late, an invoice still to be put away, an old failure, a fee, money during a stop
 //   §9 FIX-235: a donor's new card, against every state a gift can be in, every answer Stripe can give, and a Stop or a Pause at the same moment
 //   §10 FIX-235: what the donor reads after it: the five answers, whose session it is, and an answer that writes nothing
+//   §12 FIX-199, Your page (tests/lib/fix199YourPage.js): looking writes nothing, each button once, a page out of date, whose gift it is, a fresh link, the note and the link they ask for
 //   §11 FIX-239: Stripe's answer to a Stop, a Pause, a restart or a new amount starts and never finishes, at each question
 //
 // HOW IT GOES RED: on main §1 to §5 do (docs/history/FIX-199.md has the counts). Planted: the second read inside the lock taken
 // out (§4); Stripe's refusal swallowed (§2); cancel_at_period_end put back (§1). §9 and §10: docs/history/FIX-235.md has what was planted.
+// §12: docs/history/FIX-199.md, "PR 2", has the seven that were planted and what each turned red.
 "use strict";
 
 const http = require("http");
@@ -111,14 +113,15 @@ const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { 
 
 const MAIL = [];
 const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b += d; }); rq.on("end", () => { let j = {}; try { j = JSON.parse(b); } catch { /* not json */ }
-  MAIL.push({ to: [].concat(j.to || []).join(",").toLowerCase(), subject: j.subject }); rs.writeHead(200, { "Content-Type": "application/json" }); rs.end(JSON.stringify({ id: "re_" + MAIL.length })); }); });
+  if (how.mail === "down") { rs.writeHead(503, { "Content-Type": "application/json" }); return rs.end('{"name":"internal_server_error","message":"down"}'); }
+  MAIL.push({ to: [].concat(j.to || []).join(",").toLowerCase(), subject: j.subject, html: String(j.html || "") }); rs.writeHead(200, { "Content-Type": "application/json" }); rs.end(JSON.stringify({ id: "re_" + MAIL.length })); }); });
 
 (async () => {
   console.log("plan-changes (FIX-199)");
   await new Promise(r => sink.listen(SINK, r)); await new Promise(r => mock.listen(MOCK, r));
   require("../server.js"); await untilReady();
   let PC = null; try { PC = require("../server/give/planChanges"); } catch { console.log("  (no server/give/planChanges.js: this is main)"); }
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,onboarded_at,emails_enabled,stripe_account_id,stripe_connected) VALUES ($1,'Harbor Test',$2,1,'active','team','America/New_York',NOW(),NOW(),true,$3,true)`, [ORG, SLUG, ACCT]);
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,onboarded_at,emails_enabled,staff_mail_enabled,stripe_account_id,stripe_connected) VALUES ($1,'Harbor Test',$2,1,'active','team','America/New_York',NOW(),NOW(),true,true,$3,true)`, [ORG, SLUG, ACCT]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Dana Reyes','admin')`, ["u_" + T, ORG, `admin.${T}@f199-fixture.org`, bcrypt.hashSync(PW, 4)]);
   await q(`INSERT INTO portal_settings (org_id,enabled) VALUES ($1,true) ON CONFLICT (org_id) DO UPDATE SET enabled=true`, [ORG]);
   await q(`INSERT INTO membership_levels (id,org_id,name,price,term,active) VALUES ($1,$2,'Friend',25,'1_month',true)`, ["ml_" + T, ORG]);
@@ -169,8 +172,8 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     return { status: r.status, body: await r.json().catch(() => ({})) };
   }
   const staff = (k, path, body = {}) => api("POST", `/recurring/subs/${R(k)}/${path}`, tok, body);
-  const youCookie = async k => { const t = "y" + k + T; await q(`INSERT INTO supporter_sessions (id,org_id,person_id,token_hash,expires_at) VALUES ($1,$2,$3,$4,NOW()+interval '1 day') ON CONFLICT DO NOTHING`, ["ss_" + k + T, ORG, D(k), sha(t)]); return "steward_you=" + t; };
-  const renewOff = async k => { const r = await fetch(`${BASE}/you/${SLUG}/auto-renew`, { method: "POST", redirect: "manual", headers: { Cookie: await youCookie(k), "Content-Type": "application/x-www-form-urlencoded" }, body: "on=0" }); return { status: r.status, to: r.headers.get("location") || "" }; };
+  const YOU = require("./lib/fix199YourPage")({ BASE, SLUG, D, R, q, sha, T, ORG, ok, api, tok, plan, bill, row, logs, lines, tasks, mailTo, agree, subs, invoices, S, E, ACCT, PC, how, MAIL, wait, waitFor, staff, person, gates, setups, opened, asked, portal, DAY, secs, portalCookie: async k => { await portal(k, "none"); return "steward_portal=" + cookies.get(k); }, fire: (...a) => fire(...a) });
+  const youCookie = k => YOU.cookieOf(k), renewOff = k => YOU.press(k, "stop");   // as a donor does it: the page is opened, and its button pressed
   const yourPage = async (k, qs = "") => (await fetch(`${BASE}/you/${SLUG}${qs}`, { headers: { Cookie: await youCookie(k) } })).text();
   let np = 0;
   async function proposal(k, kind, x = {}) {
@@ -206,14 +209,14 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
       await Promise.all(STATES.map(async state => {
         const k = `s1${door.slice(0, 2)}${act}${state}`.replace(/_/g, ""); await plan(k, state, door === "you" ? { level: true, pointer: true } : {});
         const r = await press(k), after = await row(k), l = await lines(k), g = await logs(k), a = await agree(k), says = x => wrong.push(`${state}: ${x}`);
-        const saved = door === "you" ? /saved=1/.test(r.to) : r.status === 200;
+        const saved = door === "you" ? r.saved : r.status === 200;
         if (a.length) says(a.join("; "));
         if (from.includes(state)) {
           if (!saved) says(`answered ${r.status} ${JSON.stringify(r.body || r.to || "")}`);
           if (END[act] && after.status !== END[act]) says("is " + after.status);
           if (g.length !== 1 || g[0].kind !== KIND[act]) says("log " + JSON.stringify(g));
           if (l.length !== 1 || !l[0].created_by) says("timeline " + JSON.stringify(l));
-          if (door !== "you") await mailCame(k); await wait(300); if (mailTo(k).length !== (door === "you" ? 0 : 1)) says("mail " + mailTo(k).length);
+          await mailCame(k); await wait(300); if (mailTo(k).length !== 1) says("mail " + mailTo(k).length);
         } else {
           if (already.includes(state) !== saved) says(`answered ${r.status}`);
           if (after.status !== state || Number(after.amount) !== 25) says(`became ${after.status} $${after.amount}`);
@@ -228,27 +231,27 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
   if (runs(2)) {
     const PRESS = [["portal stop", "active", k => portal(k, "cancel")], ["portal pause", "active", k => portal(k, "pause")], ["portal resume", "paused", k => portal(k, "resume")], ["portal amount", "active", k => portal(k, "amount", { amountCents: 4000 })],
       ["staff stop", "past_due", k => staff(k, "cancel")], ["staff pause", "active", k => staff(k, "pause")], ["staff resume", "paused", k => staff(k, "resume")], ["proposal amount", "active", k => proposal(k, "amount", { amount: 40 })], ["you stop", "active", k => renewOff(k)]];
-    const savedBy = r => r.to !== undefined ? /[?&]saved=1/.test(r.to) : r.status === 200;
+    const savedBy = r => r.saved !== undefined ? r.saved : r.status === 200;
     for (const [answer, set, doors] of [["Stripe says no", { write: "no" }, "no"], ["no answer, and it was done", { write: "lost-done" }, "yes"], ["no answer, and it wasn't", { write: "lost-not" }, "no"], ["no answer to anything", { write: "lost-done", read: "after" }, "later"]]) {
       const wrong = [], made = [];
       for (const [i, [name, state, press]] of PRESS.entries()) { const k = `s2${doors}${set.write.replace("-", "")}${i}`; await plan(k, state, name === "you stop" ? { level: true, pointer: true } : {}); made.push([k, name, state, press]); }
       Object.assign(how, set);
       const got = await Promise.all(made.map(([k, , , press]) => press(k)));
-      if (doors !== "later") { Object.assign(how, { write: "ok", read: "ok" }); if (doors === "yes") await mailCame(...made.filter(([, name]) => name !== "you stop").map(([k]) => k)); await wait(400); }
+      if (doors !== "later") { Object.assign(how, { write: "ok", read: "ok" }); if (doors === "yes") await mailCame(...made.map(([k]) => k)); await wait(400); }
       for (const [i, [k, name, state]] of made.entries()) {
         const r = await row(k), a = doors === "later" ? [] : await agree(k), g = (await logs(k)).length, l = (await lines(k)).length, m = mailTo(k).length, n = doors === "yes" ? 1 : 0;
         if (savedBy(got[i]) !== (doors === "yes")) wrong.push(`${name}: answered ${got[i].status} ${got[i].to || JSON.stringify(got[i].body || "")}`);
         if (doors !== "yes" && (r.status !== state || Number(r.amount) !== 25)) wrong.push(`${name}: became ${r.status} $${r.amount}`);
         if (a.length) wrong.push(`${name}: ${a.join("; ")}`);
-        if (g !== n || l !== n || m !== (name === "you stop" ? 0 : n)) wrong.push(`${name}: log ${g}, timeline ${l}, mail ${m}`);
+        if (g !== n || l !== n || m !== n) wrong.push(`${name}: log ${g}, timeline ${l}, mail ${m}`);
         if (doors === "later" && !r.pending_change) wrong.push(`${name}: nothing kept to settle`);
       }
       ok(`§2 ${answer}: ${{ yes: "it is saved, once, with its email", no: "nothing is saved and nobody is told it was", later: "nobody is told either way, and it waits" }[doors]}`, !wrong.length, wrong);
       if (doors === "later" && PC) {
         const [k0, , , press0] = made[0], again = await press0(k0); ok("§2 while it waits, another press says so and asks Stripe for nothing new", again.status === 503 && /no need to press again/.test(again.body.message), again);
         Object.assign(how, { write: "ok", read: "ok" });
-        await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); await mailCame(...made.filter(([, name]) => name !== "you stop").map(([k]) => k)); await wait(500);
-        const bad = []; for (const [k, name] of made) { const a = await agree(k), g = (await logs(k)).length, l = (await lines(k)).length, m = mailTo(k).length; if (a.length || g !== 1 || l !== 1 || m !== (name === "you stop" ? 0 : 1)) bad.push(`${name}: ${a.join("; ")} log ${g}, timeline ${l}, mail ${m}`); }
+        await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); await mailCame(...made.map(([k]) => k)); await wait(500);
+        const bad = []; for (const [k, name] of made) { const a = await agree(k), g = (await logs(k)).length, l = (await lines(k)).length, m = mailTo(k).length; if (a.length || g !== 1 || l !== 1 || m !== 1) bad.push(`${name}: ${a.join("; ")} log ${g}, timeline ${l}, mail ${m}`); }
         ok("§2 Stripe answers again: each is finished, once, with its email", !bad.length, bad);
         await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); ok("§2 and settling again finds nothing to do", (await logs(k0)).length === 1);
       }
@@ -287,6 +290,15 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     ok("§3 when Stripe can't say whether it is still paused, the pause stays and the event is asked for again", down === 500 && (await row("pa")).status === "paused", down);
     subs.get(S("pa")).pause_collection = null; const again = await invoiceEvent("pa", "payment_succeeded", { id: "evt_pad" + T, n: "z" });
     ok("§3 told again once the pause is over: it runs", again === 200 && (await row("pa")).status === "active" && (await logs("pa")).map(x => x.kind).join() === "paused,resumed", await logs("pa"));
+    // FIX-184: a pause with a day to start again says that day in words, in the email, on the timeline and to staff. Red on 80657c71: "2027-02-01".
+    const till = require("./clock").dayOffset(40), words = (await import("../shared/displayDate.js")).displayDate(till), RAW = /\d{4}-\d{2}-\d{2}/, text = m => m.html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, " ");
+    await q("UPDATE users SET notify_portfolio_gifts=true WHERE id=$1", ["u_" + T]);   // she asked to hear
+    await plan("dp", "active"); await plan("ds", "active"); await portal("dp", "pause", { resumeDate: till }); await staff("ds", "pause", { resumeAt: till });
+    const alert = () => MAIL.filter(m => m.to.includes(`admin.${T}@`) && m.html.includes("Test dp"));
+    await mailCame("dp", "ds"); await waitFor(() => alert().length > 0);
+    const told = { portal: mailTo("dp").map(text), staff: mailTo("ds").map(text), alert: alert().map(text), line: (await lines("dp")).map(l => l.note), staffLine: (await lines("ds")).map(l => l.note) };
+    ok("§3 a pause until a day says the day in words to the donor, on the timeline and to staff, whoever paused it", Object.values(told).every(x => x.length === 1 && x[0].includes(words) && !RAW.test(x[0])), { words, told: Object.fromEntries(Object.entries(told).map(([n, x]) => [n, x.map(v => (v.match(/.{0,50}(\d{4}-\d\d-\d\d|resume|until).{0,40}/) || [v.slice(0, 80)])[0])])) });
+    await q("UPDATE users SET notify_portfolio_gifts=false WHERE id=$1", ["u_" + T]);
     await plan("lp", "past_due"); await portal("lp", "pause"); await tellSub("lp", "updated"); await invoiceEvent("lp", "payment_failed", { made: before }); await wait(300);
     ok("§3 a late gift that is paused: its open invoice is voided first, and nobody hears that their card worked", !(await agree("lp")).length && (await row("lp")).status === "paused" && invoices.get(`in_lp_${T}`).status === "void" && !mailTo("lp").some(m => /all set/.test(m.subject)) && asked.findIndex(a => a.path.includes(`in_lp_${T}/void`)) < asked.findIndex(a => a.path.includes(S("lp")) && a.body.includes("pause_collection")), mailTo("lp"));
     // running still behaves
@@ -352,8 +364,8 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     ok("§5 a membership's plan can't be repriced at any door", [m1, m2, m3, m4].every(x => x.status === 409) && Number((await row("me")).amount) === 25 && !(await agree("me")).length, [m1, m2.status, m3, m4.status]);
     await portal("me", "cancel"); const [ms] = await q("SELECT status, auto_renew_subscription_id AS sub, expires_on::date > CURRENT_DATE AS left FROM memberships WHERE donor_id=$1", [D("me")]), page = await yourPage("me");
     ok("§5 stopped in the portal: Your page no longer says it renews, and the time paid for stays", ms.sub === null && ms.status === "active" && ms.left && !/Friend membership renews/.test(page) && /Friend membership/.test(page), ms);
-    await plan("mf", "active", { level: true, pointer: true }); how.write = "no"; const y = await renewOff("mf"); how.write = "ok"; const said = await yourPage("mf", y.to.replace(/^[^?]*/, ""));
-    ok("§5 renewal turned off while Stripe says no: the page says it wasn't saved, and offers it again", /That was not saved/.test(said) && !/Saved\. Thank you/.test(said) && /Turn off automatic renewal/.test(said), y.to);
+    await plan("mf", "active", { level: true, pointer: true }); const fm = (await YOU.get(YOU.at("mf", "stop"), await youCookie("mf"))).note; how.write = "no"; const y = await YOU.send("mf", "stop", fm); how.write = "ok"; const said = await yourPage("mf", y.to.replace(/^[^?]*/, ""));
+    ok("§5 renewal turned off while Stripe says no: the page says it wasn't saved, and offers it again", /That was not saved/.test(said) && !/Saved\./.test(said) && /Turn off automatic renewal/.test(said), y.to);
     await plan("fe", "active", { amount: 26, cover: 1 }); await portal("fe", "amount", { amountCents: 1000 }); await paid("fe", 1000); const [g] = await q("SELECT amount::float, COALESCE(cover_fee_amount,0)::float AS fee FROM gifts WHERE donor_id=$1", [D("fe")]);
     ok("§5 a new amount is the whole gift: the next one says no part of it covers the fee", g && g.amount === 10 && g.fee === 0, g);
     await plan("qu", "active", { count: 3 }); await portal("qu", "amount", { amountCents: 4000 });
@@ -681,6 +693,9 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     }
     Object.assign(L, were);
   }
+
+  // ═══ §12 ═══  FIX-199 PR 2
+  if (runs(12)) await YOU.run();
 
   sink.close(); mock.close(); await closeDb(); summary();
 })().catch(e => { console.error(e); process.exit(1); });

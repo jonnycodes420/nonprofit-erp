@@ -394,7 +394,6 @@ const DECK_CSS = `
 .moves-tab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 560px) { .moves-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .moves-tab[aria-selected="true"] { background: ${T.greenDk}; color: ${T.onFill}; border-color: ${T.greenLine}; }
-.moves-tab:focus-visible, .moves-deck:focus-visible, .moves-btn:focus-visible { outline: 2px solid ${T.greenLine}; outline-offset: 2px; }
 .moves-card { background: ${T.bg}; border-radius: 18px; padding: 28px 30px; display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
 .moves-card[data-slide="next"] { animation: movesInNext 180ms ease-out; }
 .moves-card[data-slide="prev"] { animation: movesInPrev 180ms ease-out; }

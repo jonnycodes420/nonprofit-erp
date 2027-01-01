@@ -83,10 +83,31 @@ async function mayHearGiving(userId, orgId) {
   return !!role && role !== require("./auth").VOLUNTEER_COORDINATOR;
 }
 
+// FIX-318: which of these addresses belong to somebody who was on this team and isn't now. A person whose account is at
+// another organization and who never joined this one is an ordinary address, so they aren't in the answer. Lower case.
+async function leftTheTeam(orgId, emails) {
+  const list = (emails || []).map(e => String(e || "").trim().toLowerCase()).filter(Boolean);
+  if (!orgId || !list.length) return new Set();
+  const rows = await query(
+    `SELECT LOWER(u.email) AS e FROM users u LEFT JOIN org_memberships m ON m.user_id = u.id AND m.org_id = ?
+      WHERE LOWER(u.email) = ANY(?::text[])
+        AND ((u.org_id = ? AND u.deactivated_at IS NOT NULL)
+          OR (u.org_id IS DISTINCT FROM ? AND m.id IS NOT NULL AND (m.revoked_at IS NOT NULL OR u.deactivated_at IS NOT NULL)))`,
+    [String(orgId), list, String(orgId), String(orgId)]);
+  return new Set(rows.map(r => r.e));
+}
+
 // Who hears instead: the organization's first admin, or null.
 async function firstAdmin(orgId) {
   const [a] = await query("SELECT id, name, email FROM users WHERE org_id = ? AND role = 'admin' AND deactivated_at IS NULL ORDER BY created_at ASC LIMIT 1", [String(orgId)]);
   return a || null;
 }
 
-module.exports = { viewOnly, membershipFor, liveRoleIn, isAdminHere, mayHearGiving, firstAdmin, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };
+// FIX-199: who on staff hears that a donor stopped or paused a gift: whoever looks after them, if they may hear about giving,
+// or else an admin.
+async function hearsGiving(assignedTo, orgId) {
+  const [own] = await mayHearGiving(assignedTo, orgId) ? await query("SELECT id, name, email FROM users WHERE org_id = ? AND id = ?", [String(orgId), assignedTo]) : [];
+  return own || firstAdmin(orgId);
+}
+
+module.exports = { hearsGiving, viewOnly, membershipFor, liveRoleIn, isAdminHere, mayHearGiving, leftTheTeam, firstAdmin, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };

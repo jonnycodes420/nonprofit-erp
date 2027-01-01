@@ -38,6 +38,9 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   conversation (`server/insights/legacy.js`). A new move, card, script or draft that asks reads this first; a stored
   answer is checked as it is read (`askHolds.js heldDeck`). FIX-159: marked do not ask for money, theirs or a household
   member's, is a hold too (`marked`, `marked_home`): no ask and no amount, and the step is news or a thank-you. A pledge is still collected.
+  FIX-290: checking, thanking and a gift on its way still come before the mark, so the mark travels beside the reason (`heldFor`'s
+  `marks`, read with `markOf`), never as another reason, and every sentence about a held person is made in
+  `shared/numbers/holdWords.js`. Somebody marked is never told "yet", "before any new ask" or "until".
 - **A person's next move is one rule (FIX-66 item 4): `shared/numbers/nextMove.js`.** It reads `mayAsk.js`: a gift waiting
   to confirm, then a gift owed thanks, is the move, and every ask is held until it is done (a proposal keeps its amount and
   says "Thank them first"). A suggested ask is never below the person's last twelve months of giving; a typed one below it
@@ -280,6 +283,7 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   weekend rule applies to the thread section only. Compose first, then apply the preference. (BUILD-85)
 - **Steward holds things and does not nag.** "keeps asking", "until you've done it" and "recovered" as an
   outcome are banned from rendered text. Nudge subjects are facts. (BUILD-81)
+- **A rhythm is read from the days somebody gave: never a refund, a gift given back in full or a credit row (FIX-261).** `money.js` `GAVE` for Drift, `GIFT` elsewhere.
 - **`drift.js` is the one definition and `computeDriftForDonors` the one integration point.** Drift is computed
   on read and never cached without write-path invalidation. Its reasons are spoken sentences about money at risk. (BUILD-76)
   SCALE-2: the gift-derived half of each person's answer (the assessment, yesterday's state, the recent-pledge
@@ -683,6 +687,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   figureSources, so each Steward figure it shows is a source that opens and foots.
 - A reason for a difference is said only when it is computed from rows; whatever is left over is
   "Steward can't tell why", with the rows on each side. Never a guess, never the AI.
+- A year a file calls fiscal is the organization's own (`oldReports.js` `yearSpan`); a plain year is January to December. The days shown are the days saved (FIX-243).
 - An old report stands in for a comparison (giving summary, Board, board pack, Goals) only after
   "Use as last year's total" (`old_report_baselines`). Shown beside Steward's number, it needs no click.
 - No step of the check, and no fix-it, writes a gift. Adding a missing person writes a person.
@@ -989,6 +994,10 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **A list of who gave closes to the period's total (FIX-211).** Somebody whose only row in the dates is a refund of an earlier gift gave
   nothing, so they are never listed, and the total never changes to match the list. The lines under the list (`closing`,
   `server/reports/topDonors.js`) say what is missing, each opens its people, and they add up to the Giving summary, on the screen and in every file.
+- **A contact never marks a gift's thank-you done; with the place taken it is the gift's one task (FIX-285).** `server/thanks/contactStep.js` is the one rule for a
+  meeting's note, a synced email and a gift that finds the person's step taken. A thank-you never holds a journey back: it gives up the place and goes on as a task. A step
+  names, asks about and thanks for the same gift (`server/thanks/stepGift.js`). What she put away ("No thank-you needed", a step handled outside Steward, a deleted task) never
+  comes back, and a monthly plan's own charge gets no task.
 - **Whose name gets printed (FIX-200).** `shared/numbers/givenByName.js` says who gave by name, `server/reports/printNames.js` how each home prints.
   Somebody whose every gift in the year was anonymous is never named, not even beside a spouse, and somebody who gave both ways is placed by the
   gifts given by name alone. Paper can't be taken back, so a doubtful name is asked about and stays out of the list, the copy and the file until a

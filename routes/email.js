@@ -264,6 +264,7 @@ const DONOR_MAIL_POLICY = {
   volunteer_reminder: "transactional",  // "Tomorrow: <shift>", the day before, once each
   volunteer_link:     "transactional",  // a staff member sends a volunteer their own page link
   express_link:       "transactional",  // GIVE-2 §4 — the sign-in link a donor asked for, seconds ago
+  your_page_link:     "transactional",  // FIX-199: the link to their own page, asked for by them or sent by a person on staff
   // FIX-20 Parts 5 and 6, by Jonathan's brief. A winner's pay link is sent by
   // a person pressing Send; a bidder's sign-in link is one they asked for.
   auction_winner:     "transactional",  // the pay link for an item they won
@@ -305,7 +306,7 @@ const ORG_MAIL_GATE_TTL_MS = 5000;
 // MAIL-1: the answer is now mailPolicy.js's, per family of mail. Every caller
 // that passes no category is asking about staff or donor mail, which is what
 // each of them sends; the client proxy passes the family of the kind it holds.
-async function orgMaySendEmail(orgId, category = mailPolicy.CATEGORY.DONOR, kind = null) {
+async function orgMaySendEmail(orgId, category = mailPolicy.CATEGORY.DONOR, kind = null, to = undefined) {
   if (category === mailPolicy.CATEGORY.ONBOARDING || category === mailPolicy.CATEGORY.JONATHAN) {
     return mailPolicy.orgMailDecision(null, category);
   }
@@ -327,7 +328,7 @@ async function orgMaySendEmail(orgId, category = mailPolicy.CATEGORY.DONOR, kind
       return { send: false, reason: "org_gate_unreadable" };
     }
   }
-  return mailPolicy.orgMailDecision(org, category, kind);
+  return mailPolicy.orgMailDecision(org, category, kind, to);
 }
 
 // ── FIX-7 Part 6.2 · WHAT WOULD HAVE BEEN SENT, AND TO WHOM ───────────────
@@ -541,7 +542,7 @@ const DEFAULT_DUNNING_BODY = `<p>Hi {{first_name}},</p>
 <p>With gratitude,<br/>{{org_name}}</p>`;
 
 function applyDunningTokens(str, { donor, org, amount, updateUrl }) {
-  const firstName = donor.name ? firstNamesOf(donor) : "";
+  const firstName = donor.name ? firstNamesOf(donor) || "friend" : "";
   return greetIn(str, donor)
     .replace(/{{donor_name}}/g, donor.name || "")
     .replace(/{{first_name}}/g, firstName)
@@ -817,11 +818,12 @@ async function sendRawEmail(toEmail, subject, html, fromOverride, tag = null) {
     const { error } = await resend.emails.send({ from, to: toEmail, subject, html,
       ...(ident && ident.replyTo ? { replyTo: ident.replyTo } : {}),
       ...(tag && tag.orgId ? { _stewardOrgId: tag.orgId, _stewardKind: tag.kind || "supporter", _stewardDonorId: tag.donorId || null } : {}),
-      ...(tag && tag.confirm ? { _stewardConfirm: tag.confirm } : {}) });   // SEND-GATE-2: a staff press, for one message
+      ...(tag && tag.confirm ? { _stewardConfirm: tag.confirm } : {}), ...(tag && tag.press ? { _stewardPress: tag.press } : {}) });   // SEND-GATE-2: a staff press, for one message
     if (error) {
       console.error("[donor-email] send error:", error.message);
       if (tag && mailRefusal.mayHaveGone(error)) tag.unsure = error;   // FIX-190: it may have gone
       else if (tag && mailRefusal.classifyProviderError(error) !== "transient") tag.refused = error.name;   // SEND-GATE-1
+      else if (tag) tag.failed = error;   // FIX-308
       return false;
     }
     return true;
@@ -841,7 +843,7 @@ const DEFAULT_PLEDGE_REMINDER_BODY = `<p>Hi {{first_name}},</p>
 <p>With gratitude,<br/>{{org_name}}</p>`;
 
 function applyPledgeReminderTokens(str, { donor, org, amount, dueDate, giveUrl }) {
-  const firstName = donor.name ? firstNamesOf(donor) : "";
+  const firstName = donor.name ? firstNamesOf(donor) || "friend" : "";
   return greetIn(str, donor)
     .replace(/{{donor_name}}/g, donor.name || "")
     .replace(/{{first_name}}/g, firstName)
@@ -914,7 +916,7 @@ function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cance
         <p style="margin:0;font-size:14px;color:#5A554F;line-height:1.6;">If you are staying, there is nothing to do. Reply to this email with any question, it reaches us.</p>
         <p style="margin:18px 0 0;font-size:14px;color:#5A554F;line-height:1.6;">Steward</p>
       </td></tr>
-      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
+      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardgives.com</td></tr>
     </table></td></tr>
   </table>
 </body></html>`;

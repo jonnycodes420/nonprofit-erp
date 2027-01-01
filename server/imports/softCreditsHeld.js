@@ -45,14 +45,14 @@ async function placeHeldSoftCredits({ query }, { orgId, u, idOf }) {
     if (!g && c.date) {
       // FIX-76 item 4: a row that names whose gift it is (Hard Credit Donor) narrows the day's gifts to theirs
       const theirs = x => !c.hardDonor || (!!x.donor_name && x.donor_name === c.hardDonor) || (!!x.donor_email && x.donor_email === c.hardDonor);   // an erased giver is matched by no name (giftPerson.js)
-      // FIX-210: an import says which day it saved (./savedDays.js). A gift from no import is on its own day, or, when nothing is, on the written one
+      // FIX-210: an import says which day it saved (server/imports/savedDays.js). A gift from no import is on its own day, or, when nothing is, on the written one
       const fits = gifts.filter(x => toCents(x.amount) === c.cents && notMine(x) && theirs(x)), sure = fits.filter(x => daysOf(c, x)[0] === day(x.date));
       const same = sure.length ? sure : fits.filter(x => daysOf(c, x).includes(day(x.date)));
       if (same.length === 1) g = same[0];
     }
     if (!g) { a.reason = notFound(c, a.who); unmatched.push(a); continue; }
     attached.add(a);
-    (u.softCredits || (u.softCredits = [])).push({ existingGiftId: g.id, personKey: c.personKey, cents: c.cents > 0 ? c.cents : toCents(g.amount), how: "held",
+    (u.softCredits || (u.softCredits = [])).push({ existingGiftId: g.id, personKey: c.personKey, cents: c.cents > 0 ? c.cents : toCents(g.amount), how: "held", ...(c.says ? { says: c.says } : {}),
       sheet: a.sheet, line: a.line, fromRow: true });
   }
   if (attached.size) {

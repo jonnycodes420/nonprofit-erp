@@ -17,7 +17,7 @@ const S = {
   card: { background: T.white, borderRadius: 12, padding: "24px 26px", margin: "16px 0", border: `1px solid ${T.bg2}` },
   h1: { fontFamily: "var(--font-serif)", fontSize: 26, margin: "14px 0 6px" },
   label: { fontSize: 12, textTransform: "uppercase", letterSpacing: "0.07em", color: T.ink3, margin: "12px 0 4px" },
-  input: { width: "100%", padding: "11px 12px", fontSize: 15, border: `1px solid ${T.bg3}`, borderRadius: 8, background: T.white, color: T.ink, boxSizing: "border-box" },
+  input: { width: "100%", padding: "11px 12px", fontSize: 15, border: `1px solid ${T.edge}`, borderRadius: 8, background: T.white, color: T.ink, boxSizing: "border-box" },
   btn: { background: T.gold, color: T.ink, border: "none", borderRadius: 8, padding: "12px 24px", fontSize: 15, fontWeight: 700, cursor: "pointer", marginTop: 16 },
   muted: { color: T.ink3, fontSize: 14, lineHeight: 1.55 },
   err: { color: T.terra700, fontSize: 14, marginTop: 8 },
@@ -54,15 +54,15 @@ export default function JoinNetwork() {
       } else setErr(body?.error === "email_in_use" ? body.message : (body?.error || "Something went wrong."));
     } finally { setBusy(false); }
   };
-  if (!flags) return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={32} /><p style={S.muted}>Loading…</p></div></div>;
+  if (!flags) return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={26} /><p style={S.muted}>Loading…</p></div></div>;
   if (!flags.networkSignup) {
-    return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={32} />
+    return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={26} />
       <div style={S.card}><p style={S.muted}>This page isn't available.</p></div></div></div>;
   }
   return (
     <div data-type-app="" style={S.page}>
       <div style={S.wrap}>
-        <StewardLogo height={32} />
+        <StewardLogo height={26} />
         <h1 style={S.h1}>Give your donors a portal.</h1>
         <p style={S.muted}>
           A white-label donor portal: giving history, receipts, recurring

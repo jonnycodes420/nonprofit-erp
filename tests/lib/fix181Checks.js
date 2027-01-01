@@ -80,9 +80,10 @@ async function server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approve
   { const g = await byHand("before", ["ada"]), c = await email("s19 before", g.id); await q(`DELETE FROM campaign_yes_people WHERE campaign_id=$1`, [c.id]); await add(staff, g, "bo"); await goes("§19 one scheduled before Steward kept this goes as it did", c.id, "ada,bo"); }
   { const g = await byHand("saved again", ["ada"]), c = await email("s19 saved again", g.id); await q(`DELETE FROM campaign_yes_people WHERE campaign_id=$1`, [c.id]);
     await put(admin, c.id, mk("s19 saved again", { segment: seg(g.id), scheduledAt: T, status: "scheduled" })); await add(staff, g, "bo"); await waits("§19 …and an admin's next save fills it in", c.id); }
-  // Two records of one person become one.
+  // Two records of one person become one. A merge keeps the newer record's address, so the twin is an hour newer:
+  // saved one after the other, both can land in one millisecond, and then the kept record's own address wins.
   for (const undo of [false, true]) {
-    const twin = `twin${undo ? 2 : 1}`, kin = "kin" + twin; for (const who of [kin, twin]) await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name) VALUES ($1,$2,'Eve Marlow',$3,'active','["donor"]'::jsonb,0,0,'system:test','test')`, [D(who), ORG, `${who}-${run}@fix135.invalid`]);
+    const twin = `twin${undo ? 2 : 1}`, kin = "kin" + twin; for (const who of [kin, twin]) await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name,updated_at) VALUES ($1,$2,'Eve Marlow',$3,'active','["donor"]'::jsonb,0,0,'system:test','test',NOW() - $4 * INTERVAL '1 hour')`, [D(who), ORG, `${who}-${run}@fix135.invalid`, who === kin ? 1 : 0]);
     const g = await byHand(twin, [twin]), c = await email("s19 " + twin, g.id), m = await api("POST", "/data-health/merge", admin, { keptId: D(kin), mergedId: D(twin) });
     const people = async () => Object.values((await kept(c.id)).said.people)[0].slice().sort();
     ok(`§19 (${twin}: merged, and the yes knows both)`, m.status === 201 && JSON.stringify(await people()) === JSON.stringify([D(kin), D(twin)].sort()), [m.status, m.body, await people()]);
@@ -239,7 +240,7 @@ async function server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approve
     const { mark } = (await api("GET", `/campaigns/${c.id}/who`, admin)).body; await set("deleted_at", "NULL", "bo"); const no = await act(admin, c.id, "approve", { mark });
     ok("§25 picked: Approve covers who was on screen", no.status === 409 && no.body.error === "audience_changed" && (await row(c.id)).status === "awaiting_approval", no.body); }
   for (const undo of [false, true]) {   // one of the two picked is merged into the other
-    const twin = `pk${undo ? 2 : 1}`, kin = "kin" + twin; for (const who of [kin, twin]) await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name) VALUES ($1,$2,'Pim Lark',$3,'active','["donor"]'::jsonb,0,0,'system:test','test')`, [D(who), ORG, `${who}-${run}@fix135.invalid`]);
+    const twin = `pk${undo ? 2 : 1}`, kin = "kin" + twin; for (const who of [kin, twin]) await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name,updated_at) VALUES ($1,$2,'Pim Lark',$3,'active','["donor"]'::jsonb,0,0,'system:test','test',NOW() - $4 * INTERVAL '1 hour')`, [D(who), ORG, `${who}-${run}@fix135.invalid`, who === kin ? 1 : 0]);
     const c = await pick("s25 pick " + twin, kin, twin), m = await api("POST", "/data-health/merge", admin, { keptId: D(kin), mergedId: D(twin) }); ok("§25 (picked: merged)", m.status === 201, m.body);
     if (undo) { const u = await api("POST", `/data-health/merges/${m.body.mergeId}/undo`, admin, {}); ok("§25 (picked: split again)", u.status === 200, u.body); }
     await goes(`§25 picked: two records of one person merged${undo ? ", and split again" : ""}`, c.id, undo ? `${kin},${twin}` : twin); }   // merged, the person kept has the other's address
@@ -299,10 +300,12 @@ async function screens({ h, b, ORG, NEWS, tok, admin, D, run }) {
     // An admin has the list open while one person is swapped for another.
     p = boss.page; await go(p, "/app/communications?subtab=sending"); const rowOf = p.locator('[data-testid="camp-row"]', { hasText: "Garden news" }).first(); await rowOf.waitFor({ timeout: 20000 }); await p.waitForTimeout(1200);
     await rowOf.locator(".fx39-pic").first().click(); const yes = p.locator('[data-testid="campaign-approve"]').first(); await yes.waitFor({ timeout: 15000 });
-    await api("POST", `/groups/${hand}/members/remove`, samTok, { donorIds: [D("cy")] }); await api("POST", `/groups/${hand}/members`, samTok, { donorIds: [D("di")] });
-    let told = ""; p.once("dialog", d => { told = d.message(); d.accept(); }); await yes.click(); await waitFor(async () => told, { timeout: 15000 }).catch(() => {});
+    // FIX-134: Approve asks first, with who it goes to now. They are swapped while the box is open.
+    const askBox = async () => { await yes.click(); await p.locator(".modal-sheet-inner", { hasText: "Approve this for 3 people?" }).last().waitFor({ timeout: 15000 }); }, sayYes = () => p.locator('[data-testid="confirm-yes"]').last().click();
+    await askBox(); await api("POST", `/groups/${hand}/members/remove`, samTok, { donorIds: [D("cy")] }); await api("POST", `/groups/${hand}/members`, samTok, { donorIds: [D("di")] });
+    let told = ""; p.once("dialog", d => { told = d.message(); d.accept(); }); await sayYes(); await waitFor(async () => told, { timeout: 15000 }).catch(() => {});
     ok("§9 Approve after somebody changed who gets it: not approved, and it says to look again", told === "Who gets this changed while you had it open, so it isn't approved yet. Open it again to see who gets it." && await status(news) === "awaiting_approval", told);
-    await p.waitForTimeout(1500); await rowOf.locator(".fx39-pic").first().click(); await yes.waitFor({ timeout: 15000 }); await yes.click(); await waitFor(async () => (await status(news)) === "scheduled", { timeout: 15000 }).catch(() => {}); ok("§9 …opened again, yes approves it", await status(news) === "scheduled", await status(news));
+    await p.waitForTimeout(1500); await rowOf.locator(".fx39-pic").first().click(); await yes.waitFor({ timeout: 15000 }); await askBox(); await sayYes(); await waitFor(async () => (await status(news)) === "scheduled", { timeout: 15000 }).catch(() => {}); ok("§9 …opened again, yes approves it", await status(news) === "scheduled", await status(news));
     got = await box(p, "Garden crew"); ok("§9 an admin is told first", got.includes("Garden news is set to go to it. That email becomes a draft, and nobody gets it until you choose who it goes to. The people in the group are not touched."), got);
     await p.locator(".modal-sheet-inner").last().getByRole("button", { name: /remove|delete/i }).last().click(); await waitFor(async () => (await status(news)) === "draft", { timeout: 15000 }).catch(() => {}); ok("§9 …yes: it is a draft", await status(news) === "draft" && await people(hand) === 0);
     await p.getByRole("button", { name: "Undo", exact: true }).first().click({ timeout: 15000 }); await waitFor(async () => (await people(hand)) === 3, { timeout: 15000 }).catch(() => {}); ok("§9 Undo brings back the group with everybody in it, and the email stays a draft", await people(hand) === 3 && await status(news) === "draft", await people(hand));

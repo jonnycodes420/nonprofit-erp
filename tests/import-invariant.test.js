@@ -40,7 +40,7 @@ const G = require("./fixtures/import/types1/gen.cjs");
 const TODAY = "2026-11-04";
 const DB_N = Number(process.env.T1_DB_N || 30);
 const PURE_N = Number(process.env.T1_PURE_N || 1000);
-const ANSWERS = { pledgeDue: "none", emailOnly: "aside" };
+const ANSWERS = { pledgeDue: "none", emailOnly: "aside", emailGifts: "aside" };
 const cents = v => Math.round(Number(v || 0) * 100);
 
 // The four named fleet cases (29 Nov), rebuilt from the brief's words. Each key is counted by hand.

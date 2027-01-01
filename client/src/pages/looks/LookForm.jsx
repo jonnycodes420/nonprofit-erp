@@ -16,6 +16,8 @@ import { lookFeeCents, lookTotalCents } from "../../../../shared/lookTruth.js";
 import AmountInput from "../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk, typedCents } from "../../lib/amountInput";
 import { useFeeBox } from "../../lib/feeBox";
+import { useLinkPicks } from "../../lib/linkPicks";   // FIX-289: a "finish your gift" link opens at that gift
+import { useFault, isEmail } from "../../lib/formFault";   // FIX-298
 import { emailStepSentence, emailNeededSentence } from "../../../../shared/giftStartWords.js";   // MONEY-3 item 4: the one receipt promise
 
 const DEFAULT_AMOUNTS = [2500, 5000, 10000];
@@ -37,15 +39,17 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
   const designation = (spec && spec.designation) || { mode: "none" };
   const choices = designation.mode === "choice" && Array.isArray(designation.options) ? designation.options : [];
 
-  const [freq, setFreq] = useState(freqs.includes(amount.defaultFrequency) ? amount.defaultFrequency : freqs[0]);
-  const [picked, setPicked] = useState(ladder[Math.min(1, ladder.length - 1)]);
-  const [other, setOther] = useState(null);   // a string while "Other" is open
+  const link = useLinkPicks({ frequencies: freqs, amountsCents: ladder, allowOther, fundIds: choices.map(o => o.fundId) }, !!preview);
+  const [freq, setFreq] = useState(link.frequency || (freqs.includes(amount.defaultFrequency) ? amount.defaultFrequency : freqs[0]));
+  const [picked, setPicked] = useState(link.cents || ladder[Math.min(1, ladder.length - 1)]);
+  const [other, setOther] = useState(link.typed || null);   // a string while "Other" is open
+  const [opened, setOpened] = useState(false);   // the donor pressed Other: only then does the cursor go to its box
   const [cover, setCover] = useFeeBox(truth.fee && truth.fee.startChecked);   // HOTFIX-FEE: the org's setting, never "the box is offered"
-  const [fundId, setFundId] = useState("");
+  const [fundId, setFundId] = useState(link.fundId || "");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [email, setEmail] = useState("");
-  const [err, setErr] = useState("");
+  const fault = useFault(submitErr);
 
   const cents = other != null ? (typedCents(other) || 0) : picked;   // MONEY-1: the one amount reader
   const fee = lookFeeCents(cents, truth);
@@ -54,11 +58,11 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
   const submit = e => {
     e.preventDefault();
     if (!amountsOk(other)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
-    setErr("");
-    if (!(cents >= 100)) { setErr("Choose an amount of at least $1."); return; }
-    if (!first.trim() || !last.trim()) { setErr("Please give your name."); return; }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setErr(emailNeededSentence({ receipts })); return; }
-    if (choices.length && !fundId) { setErr("Choose where your gift goes."); return; }
+    fault.say("");
+    if (!(cents >= 100)) { fault.say("Choose an amount of at least $1.", "amount"); return; }
+    if (!first.trim() || !last.trim()) { fault.say("Please give your name.", first.trim() ? "last" : "first"); return; }
+    if (!isEmail(email)) { fault.say(emailNeededSentence({ receipts }), "email"); return; }
+    if (choices.length && !fundId) { fault.say("Choose where your gift goes.", "fund"); return; }
     onSubmit({
       amount: cents / 100,
       frequency: freq === "once" ? "once" : freq,
@@ -100,16 +104,16 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
           );
         })}
         {allowOther && (
-          <button type="button" className="lk-amt" aria-pressed={other != null} onClick={() => setOther(other == null ? "" : other)}>Other<small>any amount</small></button>
+          <button type="button" className="lk-amt" aria-pressed={other != null} onClick={() => { setOpened(true); setOther(other == null ? "" : other); }}>Other<small>any amount</small></button>
         )}
       </div>
       {other != null && (
-        <AmountInput className="lk-other" autoFocus aria-label="Your amount in dollars" placeholder="Amount in dollars"
+        <AmountInput className="lk-other" autoFocus={opened} {...fault.box("amount", "inputRef")} aria-label="Your amount in dollars" placeholder="Amount in dollars"
           value={other} onChange={e => setOther(e.target.value)} />
       )}
       {choices.length > 0 && (
         <label className="lk-field">Where your gift goes
-          <select value={fundId} onChange={e => setFundId(e.target.value)}>
+          <select {...fault.box("fund")} value={fundId} onChange={e => setFundId(e.target.value)}>
             <option value="">Choose…</option>
             {choices.map(o => <option key={o.fundId} value={o.fundId}>{o.fundName}</option>)}
           </select>
@@ -122,12 +126,12 @@ export default function LookForm({ look, spec, impactFor, fundName, heading, wor
         </label>
       )}
       <div className="lk-row2">
-        <label className="lk-field">First name<input autoComplete="given-name" value={first} onChange={e => setFirst(e.target.value)} /></label>
-        <label className="lk-field">Last name<input autoComplete="family-name" value={last} onChange={e => setLast(e.target.value)} /></label>
+        <label className="lk-field">First name<input autoComplete="given-name" {...fault.box("first")} value={first} onChange={e => setFirst(e.target.value)} /></label>
+        <label className="lk-field">Last name<input autoComplete="family-name" {...fault.box("last")} value={last} onChange={e => setLast(e.target.value)} /></label>
       </div>
-      <label className="lk-field">Email<input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label className="lk-field">Email<input type="email" autoComplete="email" {...fault.box("email")} value={email} onChange={e => setEmail(e.target.value)} /></label>
       <div className="lk-fine lk-email-kept" data-testid="look-email-kept">{emailStepSentence(orgName, { receipts })}</div>
-      {(err || submitErr) && <div className="lk-err" role="alert">{err || submitErr}</div>}
+      {(fault.words || submitErr) && <div className="lk-err" {...fault.alert}>{fault.words || submitErr}</div>}
       <button type="submit" className="lk-btn lk-block" data-testid="look-give" disabled={submitting} data-total-cents={total}>
         {submitting ? "One moment…" : cents >= 100 ? `Give ${money(total)}${FREQ_TAIL[freq] || ""}` : "Give"}
       </button>

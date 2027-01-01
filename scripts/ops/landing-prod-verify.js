@@ -33,7 +33,7 @@
 
 const path = require("path");
 
-const BASE = (process.env.BASE || "https://www.stewardapp.dev").replace(/\/+$/, "");
+const BASE = (process.env.BASE || "https://www.stewardgives.com").replace(/\/+$/, "");
 const PW = process.env.PLAYWRIGHT_DIR || path.join(process.env.HOME || "", "steward-qa");
 const LOCAL = /localhost|127\.0\.0\.1/.test(BASE);
 
@@ -99,7 +99,7 @@ const OUTCOME = [/\brecovered\b/i, /\bre-?engaged\b/i, /\brecaptured\b/i, /\bwon
       const probs = [];
       if (info.path !== r.path || !info.h1) probs.push("no H1 at its own path (" + info.path + ")");
       if (info.title !== r.title) probs.push("title " + info.title);
-      if (info.desc !== r.description || info.canon !== "https://www.stewardapp.dev" + r.path || info.og !== r.title) probs.push("head tags");
+      if (info.desc !== r.description || info.canon !== "https://www.stewardgives.com" + r.path || info.og !== r.title) probs.push("head tags");
       if (info.ov > 0) probs.push("sideways scroll +" + info.ov + "px");
       const dead = [...new Set(info.links.filter(h => h === "#" || h === "" || (h.startsWith("/") && !known.has(h.split(/[#?]/)[0]))))];
       if (dead.length) probs.push("dead links " + dead.join(", "));

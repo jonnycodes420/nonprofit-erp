@@ -2,6 +2,7 @@
 // where the desktop bar is hidden and the header shows only a search icon, does not download it. TopBar draws the same
 // box (SearchBox) and loads this file when it is first used: a click, the focus, a key or ⌘K; what was typed carries over.
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+import { flushSync } from "react-dom";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { apiFetch } from "../api";
 import { T, DriftBadge, PersonMark } from "./shared";
@@ -65,12 +66,12 @@ const shortDay = iso => { if(!iso) return null; const d=new Date(iso+"T12:00:00"
 const SEARCH_KINDS = [
   // SEARCH-2: "Rafael gift" is the person, opened on their gifts.
   { kind:"personGifts", key:"personGifts", group:"Their gifts", row:d=>({ title:d.title+"’s gifts",
-      sub:[d.close?"Matched "+d.why:null, d.totalGiving?fmtMoney(d.totalGiving)+" lifetime":"Gifts and pledges"].filter(Boolean).join(" · "),
+      sub:[d.inFile, d.close?"Matched "+d.why:null, d.totalGiving?fmtMoney(d.totalGiving)+" lifetime":"Gifts and pledges"].filter(Boolean).join(" · "),
       personId:d.id, personName:d.title, personKind:d.personKind||null,
       tab:"donors", opts:{selectDonorId:d.id, anchor:"gifts"} }) },
   { kind:"person", group:"People", row:d=>({
       // WALKB-1: a match that is not the name says what matched ("household: The Marlowe Hart household").
-      sub:[d.why&&d.why!=="name"?"Matched "+d.why:null, d.organization?"Organization":(shownLabels(d).join(" · ")||"Contact"), d.contactName&&!/^contact person/.test(d.why||"")?"Contact "+d.contactName:null,
+      sub:[d.inFile, d.why&&d.why!=="name"?"Matched "+d.why:null, d.organization?"Organization":(shownLabels(d).join(" · ")||"Contact"), d.contactName&&!/^contact person/.test(d.why||"")?"Contact "+d.contactName:null,
            (/^(email|phone)/.test(d.why||"")?null:d.email||d.phone)||(shownLabels(d).includes("Donor")?fmtMoney(d.totalGiving)+" lifetime":null)].filter(Boolean).join(" · "),
       personId:d.id, personName:d.title, personKind:d.personKind||null,
       tab:"donors", opts:{selectDonorId:d.id} }) },
@@ -142,7 +143,7 @@ const typeChip = r => { if (r.organization) return "Organization"; const t = sho
 // was written inside TopBar, which a phone never shows, so on a phone nothing
 // could be searched for and Auctions, Peer-to-peer and Memberships could not
 // be found. Same server search, same quick-nav list, same rows.
-export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked, placeholder = `Search people, gifts, notes, meetings… ${searchShortcutLabel()}`, initialQ = "", pages = "", role = null, portalTier = false }) {
+export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, startOpen = autoFocus, onPicked, placeholder = `Search people, gifts, notes, meetings… ${searchShortcutLabel()}`, initialQ = "", pages = "", role = null, portalTier = false }) {
   // PHOTO-1: TopBar's SearchBox held the box until this file was in; what was typed there, and its focus, carry over.
   const [q,setQ] = useState(initialQ);
   const [results,setResults] = useState(null);   // [{kind,id,title,…}] | null
@@ -150,7 +151,7 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
   const [hint,setHint] = useState();     // FIX-83: the server's word when what was typed is part of a receipt number
   const [inTrash,setInTrash] = useState(0);      // HONEST-16: people in the Trash who match
   const [expanded,setExpanded] = useState(null);  // { group, results } once "See all" is picked
-  const [open,setOpen] = useState(autoFocus);
+  const [open,setOpen] = useState(startOpen);
   const [sel,setSel] = useState(0);
   const rootRef = useRef(null);
   const seqRef = useRef(0);
@@ -331,11 +332,11 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
   const showDrop = open && (empty || flat.length>0 || searching || !!failed || (q.trim().length>=2 && results!==null));
 
   // POLISH-1 — ⌘K / Ctrl K opens the list even when the box already has the
-  // focus (focusing a focused field fires no focus event).
-  useEffect(()=>{
+  // focus. FIX-298: so do typing, a click and the down arrow; Tab alone does not, or every trip past the box opens it.
+  useLayoutEffect(()=>{   // in the step that draws the box: a key pressed right after it is drawn is heard
     const el = inputRef.current;
     if (!el) return undefined;
-    const on = () => setOpen(true);
+    const on = () => flushSync(() => setOpen(true));   // drawn with the key press, as it was when focus opened it
     el.addEventListener(OPEN_EVENT, on);
     return ()=>el.removeEventListener(OPEN_EVENT, on);
   },[inputRef]);
@@ -370,6 +371,7 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
       e.preventDefault(); enterRef.current = typed; setOpen(true);
       return;
     }
+    if (e.key==="ArrowDown" && !open) { e.preventDefault(); setOpen(true); return; }
     if (!flat.length) return;
     if (e.key==="ArrowDown") { e.preventDefault(); movedRef.current = true; setSel(s=>(s+1)%flat.length); setOpen(true); }
     else if (e.key==="ArrowUp") { movedRef.current = true; e.preventDefault(); setSel(s=>(s<1?flat.length:s)-1); }
@@ -395,8 +397,8 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
         data-testid="global-search"
         value={q}
         onChange={e=>{setQ(e.target.value);setOpen(true);movedRef.current=false;}}
-        onFocus={()=>setOpen(true)}
         onClick={()=>setOpen(true)}
+        aria-label="Search"
         aria-keyshortcuts={isApplePlatform() ? "Meta+K" : "Control+K"}
         onKeyDown={onKeyDown}
         autoFocus={autoFocus}

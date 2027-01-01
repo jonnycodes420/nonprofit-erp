@@ -253,7 +253,7 @@ function agentPlanFailed(where, e) {
   console.error(`[agent] ${where} failed`, e && e.status ? e.status : "", (e && e.message) || e);
   return Object.assign(new Error("plan failed"), { refuse: { error: "plan_failed", sentence: AGENT_PLAN_FAILED } });
 }
-async function agentFindPeople(orgId, text, today, { client = null } = {}) {
+async function agentFindPeople(orgId, text, today, { client = null, userId = null } = {}) {
   const SM = await import("../shared/showMe.js");
   const GR = require("../server/groups/groups");
   // AI-FIX: "Steward, find donors…" is addressed to Steward; the name is not the ask.
@@ -299,7 +299,8 @@ async function agentFindPeople(orgId, text, today, { client = null } = {}) {
   if (!chk.ok) {
     // ASK-4: words the donor list's filters cannot express ("came to the gala
     // and volunteered over ten hours") go to the query layer, people only.
-    try { const q = await require("../server/ai/askQuery").peopleForWords(orgId, who, client, AGENT_MODEL); if (q) return q; }
+    try { const q = await require("../server/ai/askQuery").peopleForWords(orgId, who, client, AGENT_MODEL,
+      { mayAsks: await require("../server/reports/asksReport").mayAsks(userId, orgId) }); if (q) return q; }
     catch (e) { if (!(e && e.code === "ai_off")) throw agentPlanFailed("query layer", e); }
     return null;
   }
@@ -494,15 +495,17 @@ const AGENT_EXECUTORS = {
       await agentWrite(ctx, { tool: "draft_note", table: "threads", entityId: open.id,
         before: { next_step_label: open.next_step_label }, after: { next_step_label: label }, cites: step.citesRows });
     }
-    // TRUTH-3: a total is stored as its key and filled each time the draft is opened.
-    const subject = DRAFT_KEYS.templatize(String(step.subject || "").slice(0, 300)), bodyText = DRAFT_KEYS.templatize(String(step.body || "").slice(0, 8000));
+    // TRUTH-3: a total is stored as its key and filled each time the draft is opened. A template's words are saved as they are.
+    let words = { subject: String(step.subject || "").slice(0, 300), body: String(step.body || "").slice(0, 8000) };
+    if (!tplRow) words = await require("../server/core/draftText").wordsToSave(ctx.orgId, donor.id, words);
     await runTx(ctx.client,
-      `INSERT INTO agent_drafts (id,org_id,run_id,instruction_id,donor_id,subject,body,cites,gift_ids,thread_id,purpose,template_id)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [id, ctx.orgId, ctx.runId, ctx.instructionId || null, donor.id, subject, bodyText,
-       JSON.stringify(step.citesRows || []), JSON.stringify(giftIds), threadId, thanks ? "thank_you" : purpose, tplRow ? tplRow.id : null]);
+      `INSERT INTO agent_drafts (id,org_id,run_id,instruction_id,donor_id,subject,body,cites,gift_ids,thread_id,purpose,template_id,words_rule)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, ctx.orgId, ctx.runId, ctx.instructionId || null, donor.id,
+       words.subject, words.body,
+       JSON.stringify(step.citesRows || []), JSON.stringify(giftIds), threadId, thanks ? "thank_you" : purpose, tplRow ? tplRow.id : null, DRAFT_KEYS.WORDS_RULE]);
     await agentWrite(ctx, { tool: "draft_note", table: "agent_drafts", entityId: id,
-      before: null, after: { donor_id: donor.id, words: UW.wordsOf({ subject, body: bodyText }) }, cites: step.citesRows });
+      before: null, after: { donor_id: donor.id, words: UW.wordsOf(words) }, cites: step.citesRows });
     // The timeline line (timelineLine.js's shape: type 'activity', keyed), in
     // this run's transaction so an undone or failed run leaves no line.
     const lineId = newId("i");
@@ -1073,7 +1076,7 @@ async function agentObjects(orgId, ids, today) {
                        (SELECT COALESCE(SUM(x.amount),0) FROM gifts x WHERE x.org_id = f.org_id AND x.peer_fundraiser_id = f.id AND ${require("../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) AS raised
                   FROM peer_fundraisers f JOIN giving_pages p ON p.id = f.giving_page_id AND p.org_id = f.org_id
                  WHERE f.org_id = ? AND f.person_id = ANY(?::text[]) AND COALESCE(f.status,'') NOT IN ('rejected','removed') LIMIT 2000`, [orgId, only])),
-    safe(query(`SELECT ai.id, bw.donor_id, ai.title, tb.amount, ai.paid_at, au.title AS auction
+    safe(query(`SELECT ai.id, bw.donor_id, ai.title, tb.amount, CASE WHEN ${require("../server/core/itemPaid").PAID_SQL("ai")} THEN ai.paid_at END AS paid_at, au.title AS auction
                   FROM auction_items ai JOIN auctions au ON au.id = ai.auction_id AND au.org_id = ai.org_id
                   JOIN LATERAL (SELECT b.bidder_id, b.amount FROM auction_bids b WHERE b.org_id = ai.org_id AND b.item_id = ai.id
                                  ORDER BY b.amount DESC, b.created_at ASC, b.id ASC LIMIT 1) tb ON true
@@ -1125,10 +1128,12 @@ async function agentObjects(orgId, ids, today) {
     add(w.donor_id, `auction win ${w.id} | ${w.title} in ${w.auction} | winning bid ${money(w.amount)} | ${w.paid_at ? "paid" : "not paid yet"}`, w.id, w.amount);
     fact(w.donor_id, w.amount, null); named(w.donor_id, w.auction, w.title);
   }
+  // FIX-199: until when, or which one they are skipping, in the words the donor's own page and Recurring giving use.
+  const stands = await require("../server/core/runningPlans").plans().stands(orgId, plans.filter(p => p.status === "paused").map(p => p.id)).catch(() => new Map());
   for (const p of plans) {
     const per = p.interval === "year" ? "a year" : p.interval === "week" ? "a week" : "a month";
     const card = p.card_last4 ? ` | card ${p.card_brand || ""} ending ${p.card_last4}${p.card_exp_month ? ` expires ${p.card_exp_month}/${p.card_exp_year}` : ""}` : "";
-    const state = p.status === "past_due" ? "the last charge failed" : p.status === "paused" ? "paused" : "active";
+    const state = p.status === "past_due" ? "the last charge failed" : p.status === "paused" ? ((stands.get(p.id) || {}).words || "paused") : "active";
     add(p.donor_id, `recurring plan ${p.id} | ${money(p.amount)} ${per} | ${state} | next charge ${p.next_charge || "not known"}${card}`, p.id, p.amount);
     fact(p.donor_id, p.amount, p.next_charge); fact(p.donor_id, 0, p.started);
   }
@@ -1310,7 +1315,7 @@ async function agentBuildPlan(orgId, instructionText, { authorization, scope = n
   const _t0 = Date.now();
   const client = anthropicFor(orgId);
   const today = orgToday(await orgTz(orgId));
-  const found = scope ? null : await agentFindPeople(orgId, instructionText, today, { client });
+  const found = scope ? null : await agentFindPeople(orgId, instructionText, today, { client, userId });
   if (found && found.ids.length > A.MAX_PLAN_STEPS) {
     throw Object.assign(new Error("too many found"), { refuse: { error: "too_many",
       sentence: `${found.ids.length > 1000 ? "More than 1,000" : found.ids.length} people match (${found.words.join(" · ")}). That is more than one plan can show you before you say yes (${A.MAX_PLAN_STEPS}). Narrow it and try again.` } });
@@ -2096,7 +2101,7 @@ app.post("/agent/instructions", requireAuth, checkWriteAccess, wrap(async (req, 
         const g = await agentGate(req.user.orgId);
         const today = orgToday(await orgTz(req.user.orgId));
         let found;
-        try { found = await agentFindPeople(req.user.orgId, text, today, { client: g.ok ? anthropicFor(req.user.orgId) : null }); }
+        try { found = await agentFindPeople(req.user.orgId, text, today, { client: g.ok ? anthropicFor(req.user.orgId) : null, userId: req.user.userId }); }
         catch (e) { if (e && e.refuse) return res.status(503).json(e.refuse); throw e; }
         if (found) {
           const n = found.ids.length > 1000 ? 1000 : found.ids.length;
@@ -2502,11 +2507,11 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
   // it came from. LEFT JOIN, because a draft from before this build (and one
   // written by the general agent) has no persona and shows no badge.
   const ad = await query(
-    `SELECT a.id, a.donor_id, a.subject, a.body, a.created_at, a.instruction_id, a.purpose, a.gift_ids, d.name, i.persona
+    `SELECT a.id, a.donor_id, a.subject, a.body, a.created_at, a.instruction_id, a.purpose, a.gift_ids, a.template_id, a.words_rule, d.name, i.persona
        FROM agent_drafts a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
        LEFT JOIN agent_instructions i ON i.id = a.instruction_id AND i.org_id = a.org_id
       WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE ORDER BY a.created_at ASC LIMIT 200`, [orgId]);
-  const renderedAd = await require("../server/drafts/render").renderDrafts(orgId, ad);   // TRUTH-3: figures filled today
+  const renderedAd = await require("../server/core/draftText").renderDrafts(orgId, ad);   // TRUTH-3: figures filled today
   for (const a of renderedAd) items.push({ kind: "agent_draft", id: a.id, createdAt: a.created_at, donorId: a.donor_id,
     instructionId: a.instruction_id || null, purpose: a.purpose || null, subject: a.subject || "",
     giftCount: Array.isArray(a.gift_ids) ? a.gift_ids.length : 0,
@@ -2598,7 +2603,7 @@ async function approveWaitingItem(req, kind, id) {
   if (kind === "agent_draft") {
     const [d] = await query(
       `UPDATE agent_drafts SET status='approved', reviewed_at=NOW(), reviewed_by=?, reviewed_by_name=?
-        WHERE id=? AND org_id=? AND status='pending' RETURNING id, donor_id, subject, gift_ids, thread_id, purpose`, [who.id, actorName, id, orgId]);
+        WHERE id=? AND org_id=? AND status='pending' RETURNING id, donor_id, subject, gift_ids, thread_id, purpose, template_id, words_rule`, [who.id, actorName, id, orgId]);
     if (!d) return { status: 404, body: { error: "Not found" } };
     // WIRE-1-ADDENDUM: approving a thank-you is her saying it is right and
     // hers to send, so the gifts it thanks are marked thanked ("Not thanked
@@ -2616,8 +2621,9 @@ async function approveWaitingItem(req, kind, id) {
                           acknowledged_via=COALESCE(acknowledged_via, 'email')
           WHERE org_id=? AND donor_id=? AND id = ANY(?)`, [who.id, actorName, orgId, d.donor_id, giftIds]), { keepThread: d.thread_id, drafts: true });   // FIX-70: its own step closes below, with the line
     }
+    const [as] = await require("../server/core/draftText").readDrafts(orgId, [{ ...d, body: "" }]);   // FIX-279: no key on the timeline
     const line = await TLa.timelineLine({ orgId, donorId: d.donor_id, actorId: who.id, actorName, date: today, key: `agent_draft_approved:${d.id}`,
-      note: `${d.purpose === "thank_you" ? "Thank-you" : ((await agentShapeMod()).PURPOSE_LABEL[d.purpose] || "Note")} approved to send by ${actorName}${d.subject ? `: "${String(d.subject).slice(0, 120)}"` : ""}.`,
+      note: `${d.purpose === "thank_you" ? "Thank-you" : ((await agentShapeMod()).PURPOSE_LABEL[d.purpose] || "Note")} approved to send by ${actorName}${as.subject ? `: "${String(as.subject).slice(0, 120)}"` : ""}.`,
       metadata: { agentDraftId: d.id, giftIds } });
     // A thread closes as an outcome only with the line that closed it (the
     // threads check constraint), so no line means it stays open.
@@ -2721,11 +2727,11 @@ app.post("/agent/waiting/:kind/:id/skip", requireAuth, checkWriteAccess, wrap(as
 // The drafts the agent wrote, waiting for her.
 app.get("/agent/drafts", requireAuth, wrap(async (req, res) => {
   const rows = await query(
-    `SELECT a.id, a.donor_id, a.subject, a.body, a.cites, a.status, a.created_at, d.name AS donor_name
+    `SELECT a.id, a.donor_id, a.subject, a.body, a.cites, a.status, a.created_at, a.template_id, a.words_rule, d.name AS donor_name
        FROM agent_drafts a JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
       WHERE a.org_id=? AND a.status='pending' AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE ORDER BY a.created_at DESC LIMIT 200`,
     [req.user.orgId]);
-  res.json({ drafts: await require("../server/drafts/render").renderDrafts(req.user.orgId, rows) });   // TRUTH-3
+  res.json({ drafts: await require("../server/core/draftText").renderDrafts(req.user.orgId, rows) });   // TRUTH-3
 }));
 
 // EMAIL-1 — START FROM A TEMPLATE. The draft's subject and words become the
@@ -2741,20 +2747,22 @@ app.post("/agent/drafts/:id/from-template", requireAuth, checkWriteAccess, wrap(
   const [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [d.donor_id, orgId]);
   const words = await emailCompose.templateTextFor(orgId, t, donor || null);
   if (!words.body) return res.status(400).json({ error: "template_empty", message: "That template has no words in it yet." });
-  await run("UPDATE agent_drafts SET subject=?, body=?, template_id=? WHERE id=? AND org_id=? AND status='pending'",
-    [words.subject || d.subject, words.body, t.id, d.id, orgId]);
-  res.json({ ok: true, subject: words.subject || d.subject, body: words.body, templateId: t.id,
-    previous: { subject: d.subject, body: d.body, templateId: d.template_id || null },
+  const W = require("../server/core/draftText"), keep = words.subject || (await W.readToSave(orgId, d)).subject;   // FIX-279
+  await run("UPDATE agent_drafts SET subject=?, body=?, template_id=?, words_rule=? WHERE id=? AND org_id=? AND status='pending'",
+    [keep, words.body, t.id, DRAFT_KEYS.WORDS_RULE, d.id, orgId]);
+  const [now] = await W.readDrafts(orgId, [{ ...d, subject: keep, body: words.body, template_id: t.id, words_rule: DRAFT_KEYS.WORDS_RULE }]);
+  res.json({ ok: true, subject: now.subject, body: now.body, templateId: t.id,
+    previous: { subject: d.subject, body: d.body, templateId: d.template_id || null, wordsRule: d.words_rule },
     sentence: `The draft now starts from ${t.name}. Read it before you send it.` });
 }));
 
 app.post("/agent/drafts/:id/restore", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const emailCompose = require("../server/mail/emailCompose");
-  const { subject, body, templateId } = req.body || {};
+  const { subject, body, templateId, wordsRule } = req.body || {};
   if (!body) return res.status(400).json({ error: "body required" });
   const tid = templateId ? ((await emailCompose.templateFor(req.user.orgId, templateId)) || {}).id || null : null;
-  const { changes } = await run("UPDATE agent_drafts SET subject=?, body=?, template_id=? WHERE id=? AND org_id=? AND status='pending'",
-    [subject == null ? null : String(subject), String(body), tid, req.params.id, req.user.orgId]);
+  const { changes } = await run("UPDATE agent_drafts SET subject=?, body=?, template_id=?, words_rule=? WHERE id=? AND org_id=? AND status='pending'",
+    [subject == null ? null : String(subject), String(body), tid, wordsRule === DRAFT_KEYS.WORDS_RULE ? DRAFT_KEYS.WORDS_RULE : null, req.params.id, req.user.orgId]);
   if (!changes) return res.status(404).json({ error: "Not found" });
   res.json({ ok: true });
 }));

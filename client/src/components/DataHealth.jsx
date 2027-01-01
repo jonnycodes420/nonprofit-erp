@@ -222,7 +222,7 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
   const notDup = async p => {
     try {
       for (const x of p.pairs) await apiFetch("/data-health/pairs/dismiss", { method: "POST", body: JSON.stringify({ a: x.a, b: x.b }) });
-      load(); onDone(p.people.length > 2 ? `The ${p.people.length} records named ${p.left.name} are marked as different people. They won't be suggested again.` : `${p.left.name} and ${p.right.name} are marked as two different people. They won't be suggested again.`);
+      load(); onDone(p.people.length > 2 ? `The ${p.people.length} records named ${p.left.name} are marked as different people. They won't be suggested again.` : `${p.left.shown || p.left.name} and ${p.right.shown || p.right.name} are marked as two different people. They won't be suggested again.`);
     }
     catch (e) { setErr(e.sentence || e.message); }
   };
@@ -252,7 +252,7 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
             <div style={{ fontSize: 14, color: T.ink }}>
               {p.people.length > 2 && <span data-testid="dh-group-size" style={{ fontWeight: 700 }}>{p.people.length} records: </span>}
               {p.people.map((x, i) => <span key={x.id}>{i > 0 && <span style={{ color: T.ink3 }}>{i === p.people.length - 1 ? " and " : ", "}</span>}
-                <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(x.id)}>{x.name}</button></span>)}
+                <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(x.id)}>{x.shown || x.name}</button></span>)}
               {" "}<span style={chip(p.confidence)}>{CONF_WORD[p.confidence]}</span>
             </div>
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>
@@ -278,7 +278,7 @@ function DuplicatesPanel({ onDone, onOpenDonor, isReadOnly, tick }) {
           {bulk.pairs.map(p => (
             <div key={p.key} style={{ ...rowStyle, padding: "8px 0" }}>
               <div style={{ flex: 1, minWidth: 0, fontSize: 13, color: T.ink }}>
-                Keep <b>{p.kept.name}</b>, fold in <b>{p.merged.name}</b>
+                Keep <b>{p.kept.shown || p.kept.name}</b>, fold in <b>{p.merged.shown || p.merged.name}</b>
                 <div style={{ fontSize: 12, color: T.ink3 }}>{p.reasons.join("; ")}. Lifetime giving after: {fmtMoney(p.lifetimeAfterCents)}.</div>
               </div>
             </div>
@@ -359,7 +359,7 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below", ste
         <button type="button" data-commit style={btn(true, busy)} disabled={busy} onClick={merge} data-testid="dh-merge-confirm">{busy ? "Merging…" : `Merge into ${resultingName()}`}</button>
       </div>}>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-        <div data-testid="merge-headline" style={{ fontSize: 13, color: T.ink }}>Keeping <b>{K.name}</b> ({plural(Number(K.gift_count || 0), "gift")}, {fmtMoney(d.lifetimeCents[keptId])}); folding in <b>{O.name}</b> ({plural(Number(O.gift_count || 0), "gift")}, {fmtMoney(d.lifetimeCents[otherId])}).</div>
+        <div data-testid="merge-headline" style={{ fontSize: 13, color: T.ink }}>Keeping <b>{K.shown || K.name}</b> ({plural(Number(K.gift_count || 0), "gift")}, {fmtMoney(d.lifetimeCents[keptId])}); folding in <b>{O.shown || O.name}</b> ({plural(Number(O.gift_count || 0), "gift")}, {fmtMoney(d.lifetimeCents[otherId])}).</div>
         <button style={linkBtn} onClick={swap}>Keep the other record instead</button>
       </div>
       <KeptHeads kept={K} other={O} lifetimeCents={d.lifetimeCents} />
@@ -531,19 +531,20 @@ function PledgeDatesPanel({ onDone, isReadOnly }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [batch, setBatch] = useState(null);
+  const [ask, setAsk] = useState(null);   // FIX-291: the Undo would send donors a reminder, so it asks first
   const load = () => apiFetch("/data-health/pledge-dates").then(setData).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
   useLive("data-health.pledge-dates", ["pledge", "health"], load);
   const apply = async ids => {
     setBusy(true); setErr(null);
-    try { const r = await apiFetch("/data-health/pledge-dates/apply", { method: "POST", body: JSON.stringify({ pledgeIds: ids }) }); setBatch(r.batchId); load(); onDone(r.sentence); }
+    try { const r = await apiFetch("/data-health/pledge-dates/apply", { method: "POST", body: JSON.stringify({ pledgeIds: ids }) }); setBatch(r.batchId); setAsk(null); load(); onDone(r.sentence); }
     catch (e) { setErr(e.sentence || e.message); }
     finally { setBusy(false); }
   };
-  const undo = async () => {
-    setBusy(true); setErr(null);
-    try { const r = await apiFetch("/data-health/pledge-dates/undo", { method: "POST", body: JSON.stringify({ batchId: batch }) }); setBatch(null); load(); onDone(r.sentence); }
-    catch (e) { setErr(e.sentence || e.message); }
+  const undo = async confirm => {
+    setBusy(true); setErr(null); setAsk(null);
+    try { const r = await apiFetch("/data-health/pledge-dates/undo", { method: "POST", body: JSON.stringify({ batchId: batch, ...(confirm ? { confirm } : {}) }) }); setBatch(null); load(); onDone(r.sentence); }
+    catch (e) { if (e.code === "confirm_reminders") setAsk(e.sentence); else setErr(e.sentence || e.message); }
     finally { setBusy(false); }
   };
   if (!data) return <Card>{err ? `Couldn't load the pledges. ${err}` : "Reading pledges…"}</Card>;
@@ -554,12 +555,21 @@ function PledgeDatesPanel({ onDone, isReadOnly }) {
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
         <div style={{ fontSize: 15, fontWeight: 800, color: T.ink }}>{data.sentence}</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {batch && <button data-testid="dh-pledge-dates-undo" style={btn(false, busy || isReadOnly)} disabled={busy || isReadOnly} onClick={undo}>Undo</button>}
+          {batch && !ask && <button data-testid="dh-pledge-dates-undo" style={btn(false, busy || isReadOnly)} disabled={busy || isReadOnly} onClick={() => undo(false)}>Undo</button>}
           {all.length > 0 && <button data-testid="dh-pledge-dates-apply" style={btn(true, busy || isReadOnly)} disabled={busy || isReadOnly} onClick={() => apply(all)}>Move to Dec 31</button>}
         </div>
       </div>
       <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>A pledge made at an event is due by Dec 31 of the event's year, then each Dec 31 after. Amounts don't change, and a paid installment stays paid.</div>
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink, marginTop: 6 }}>{err}</div>}
+      {ask && (
+        <div role="alert" data-testid="dh-pledge-dates-ask" style={{ borderLeft: "3px solid " + T.gold, paddingLeft: 10, margin: "10px 0" }}>
+          <div style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{ask}</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            <button data-testid="dh-pledge-dates-undo-yes" style={btn(true, busy)} disabled={busy} onClick={() => undo(true)}>Undo anyway</button>
+            <button data-testid="dh-pledge-dates-undo-no" style={btn(false, busy)} disabled={busy} onClick={() => setAsk(null)}>Keep Dec 31</button>
+          </div>
+        </div>
+      )}
       {data.rows.map(r => (
         <div key={r.pledgeId} style={{ ...rowStyle, alignItems: "flex-start" }} data-testid="dh-pledge-date">
           <div style={{ flex: "1 1 260px", minWidth: 0, fontSize: 13 }}>
@@ -678,7 +688,7 @@ function FamiliesPanel({ onDone, onOpenDonor, isReadOnly }) {
     try {
       const h = await apiFetch("/households", { method: "POST", body: JSON.stringify({ memberIds: [f.a, f.b], primaryDonorId: f.a }) });
       setMade(h && (h.id || (h.household && h.household.id)) || null); load();
-      onDone(`${f.left.name} and ${f.right.name} are one household now.`);
+      onDone(`${f.left.shown || f.left.name} and ${f.right.shown || f.right.name} are one household now.`);
     } catch (e) { setErr(e.sentence || e.error || e.message); }
   };
   const undoLink = async () => {
@@ -686,7 +696,7 @@ function FamiliesPanel({ onDone, onOpenDonor, isReadOnly }) {
     catch (e) { setErr(e.sentence || e.error || e.message); }
   };
   const notFamily = async f => {
-    try { await apiFetch("/data-health/families/dismiss", { method: "POST", body: JSON.stringify({ a: f.a, b: f.b }) }); load(); onDone(`${f.left.name} and ${f.right.name} won't be suggested as a family again.`); }
+    try { await apiFetch("/data-health/families/dismiss", { method: "POST", body: JSON.stringify({ a: f.a, b: f.b }) }); load(); onDone(`${f.left.shown || f.left.name} and ${f.right.shown || f.right.name} won't be suggested as a family again.`); }
     catch (e) { setErr(e.sentence || e.message); }
   };
   if (!data) return <Card>{err ? `Couldn't load the families. ${err}` : "Reading families…"}</Card>;
@@ -700,9 +710,9 @@ function FamiliesPanel({ onDone, onOpenDonor, isReadOnly }) {
       {data.rows.map(f => (
         <div key={f.key} style={rowStyle} data-testid="dh-family">
           <div style={{ flex: "1 1 260px", minWidth: 0, fontSize: 14, color: T.ink }}>
-            <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(f.a)}>{f.left.name}</button>
+            <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(f.a)}>{f.left.shown || f.left.name}</button>
             <span style={{ color: T.ink3 }}> and </span>
-            <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(f.b)}>{f.right.name}</button>
+            <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(f.b)}>{f.right.shown || f.right.name}</button>
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>{cap(f.reasons.join("; "))}.</div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -756,7 +766,7 @@ function EventPairsPanel({ eventId, onDone, onOpenDonor, isReadOnly }) {
       {rows.map(p => (
         <div key={p.key} style={rowStyle} data-testid="dh-event-pair">
           <div style={{ flex: "1 1 260px", minWidth: 0, fontSize: 14, color: T.ink }}>
-            Is <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.a)}>{p.left.name}</button> the same as <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.b)}>{p.right.name}</button>?
+            Is <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.a)}>{p.left.shown || p.left.name}</button> the same as <button style={linkBtn} onClick={() => onOpenDonor && onOpenDonor(p.b)}>{p.right.shown || p.right.name}</button>?
             <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 3 }}>{cap(p.sentence)}.</div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -980,11 +990,11 @@ function IntegrityPanel({ kind, onOpenDonor }) {
       <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>Open a person to change their email, or merge the two from Possible duplicates.</div>
       {rows.map(r => kind === "sharedEmails" ? (
         <div key={r.email} style={{ ...rowStyle, padding: "8px 0", gap: 8, flexWrap: "wrap" }}>
-          <span style={{ fontSize: 12.5, color: T.ink3 }}>{r.email}</span>{r.people.map(p => who(p.id, p.name))}
+          <span style={{ fontSize: 12.5, color: T.ink3 }}>{r.email}</span>{r.people.map(p => who(p.id, p.shown || p.name))}
         </div>
       ) : (
         <div key={`${r.a}:${r.b}`} style={{ ...rowStyle, padding: "8px 0", gap: 8, flexWrap: "wrap" }}>
-          {who(r.a, r.a_name)}<span style={{ fontSize: 12.5, color: T.ink3 }}>and</span>{who(r.b, r.b_name)}
+          {who(r.a, r.a_shown || r.a_name)}<span style={{ fontSize: 12.5, color: T.ink3 }}>and</span>{who(r.b, r.b_shown || r.b_name)}
           <span style={{ fontSize: 12.5, color: T.ink3 }}>({r.how}): {plural(r.gifts, "gift")} each, the same dates and amounts</span>
         </div>
       ))}

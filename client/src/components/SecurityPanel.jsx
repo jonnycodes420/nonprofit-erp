@@ -92,7 +92,7 @@ export function SecurityPanel({ isAdmin, part }) {
     setCode(""); setCodes({ list: r.recoveryCodes, sentence: r.recoverySentence }); load();
   }, "That code did not match.");
   const setRule = (key, want) => act(async () => { await apiFetch("/org/security", { method: "PUT", body: JSON.stringify({ [key]: want }) }); load(); }, "Could not change that.");
-  const signOut = id => act(async () => { await apiFetch(`/me/sessions/${id}/sign-out`, { method: "POST", body: "{}" }); load(); }, "Could not sign that session out.");
+  const signOut = id => act(async () => { try { await apiFetch(`/me/sessions/${id}/sign-out`, { method: "POST", body: "{}" }); } finally { load(); } }, "Could not sign that session out.");
   const signOutOthers = () => act(async () => {
     const r = await apiFetch("/me/sessions/sign-out-others", { method: "POST", body: "{}" });
     saveToken(r.token); setMsg(`Signed out of ${r.ended} other ${r.ended === 1 ? "session" : "sessions"}.`); load();

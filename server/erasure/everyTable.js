@@ -1,7 +1,7 @@
 // server/erasure/everyTable.js · FIX-283. EVERY TABLE THAT NAMES A PERSON, AND WHAT IT KEEPS OF SOMEBODY ERASED.
 //
 // A save can land while somebody is being erased, or after. What the database does with it is decided here, table by table, and kept by
-// a trigger on the table (server/db/changes/2026-12-30-fix283*.js, trg_erased_saves_nothing), so an import, a webhook, a nightly job
+// a trigger on the table (server/db/changes/*-fix283*.js, trg_erased_saves_nothing), so an import, a webhook, a nightly job
 // and a route nobody has written yet all follow it:
 //
 //   blank   saved, without words: a record that has to exist, such as money that moved
@@ -37,6 +37,7 @@ const RULES = {
   qbo_read_lines: ["blank", "donor_id", "a line read from the books, which has to foot"],
   insight_reviews: ["blank", "donor_id", "a decision about a gift, kept for its Undo"],
   capture_items: ["blank", "donor_id", "a check that was photographed"],
+  gift_bookkeeping_syncs: ["blank", "sent_donor_id", "the gift's row in QuickBooks, so nothing is sent twice; the customer's name on it goes"],
   bookkeeping_customers: ["blank", "donor_id", "which customer they are in QuickBooks, so nothing is sent twice"],
   auction_bidders: ["blank", "donor_id", "a bid that was made"],
   event_attendees: ["blank", "donor_id", "a seat at an event, which is counted"],
@@ -104,6 +105,8 @@ const RULES = {
   supporter_links: ["skip", "person_id", "a way in for them"],
   supporter_sessions: ["skip", "person_id", "a way in for them"],
 
+  email_asked_again: ["skip", "donor_id", "that they asked for email again; the \"do not email\" list keeps the address"],
+  email_said_no: ["skip", "donor_id", "that they said no themselves; the \"do not email\" list keeps the address"],
   households: ["blank", "primary_donor_id", "the others in it stay; a name typed for a new one goes"],
   grants: ["blank", "funder_donor_id", "a grant has its own deadlines and money; its funder's name goes"],
 

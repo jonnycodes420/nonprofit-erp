@@ -23,8 +23,8 @@ const routers = { r1: express.Router() };
 
 // Every place a campaign is named.
 const REFS = [
+  { table: "pledges", word: "pledges" },   // FIX-212: before the gifts that pay them, as every door takes them (server/donors/manyGifts.js)
   { table: "gifts", word: "gifts" },
-  { table: "pledges", word: "pledges" },
   { table: "recurring_subscriptions", word: "recurring gifts" },
   { table: "giving_pages", word: "giving pages" },
   { table: "grants", word: "grants" },

@@ -24,6 +24,7 @@ import { T } from "./publicTheme";
 import { resolvePairing, cardChrome, THEME_DEFAULTS } from "../lib/portalTheme";
 import { errorMessage } from "../lib/domainError";
 import GiveSteps from "./GiveSteps";
+import { useTabTitle } from "../lib/formFault";
 import OrgBrandHeader from "./OrgBrandHeader";   // FLOWS-13 item 2: the saved logo heads the form
 import { assignVariant } from "../lib/abVariant";
 import * as RATES from "../../../shared/processingRates.js";
@@ -115,6 +116,8 @@ export default function EmbeddedForm() {
   }, [data]);
 
   const th = resolveTheme(data?.org?.theme);
+  const tabOrg = th.displayName || data?.org?.name || "";
+  useTabTitle(tabOrg && `Give to ${tabOrg}`);   // FIX-298
   const wrap = {
     fontFamily: th.sans, background: "transparent", color: T.ink,
     padding: "8px 8px 16px", display: "flex", justifyContent: "center",
@@ -162,7 +165,7 @@ export default function EmbeddedForm() {
         apiBase={API}
         styles={{
           card,
-          inp: { width: "100%", padding: "11px 12px", borderRadius: 8, border: "1px solid " + T.bg3,
+          inp: { width: "100%", padding: "11px 12px", borderRadius: 8, border: "1px solid " + T.edge,
                  fontSize: 15, fontFamily: th.sans, boxSizing: "border-box", background: T.white, color: T.ink },
           btn: { width: "100%", padding: "14px 0", borderRadius: 10, border: "none", cursor: "pointer",
                  background: th.primary, color: th.primaryFg, fontSize: 16, fontWeight: 700, fontFamily: th.sans },

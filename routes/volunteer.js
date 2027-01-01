@@ -95,7 +95,7 @@ app.delete("/volunteer-shifts/:id", requireAuth, require("../server/volunteers/e
 // The volunteer's page. A GET renders and CHANGES NOTHING (mail clients and
 // link scanners fetch links); the form POSTs.
 function volunteerPage(title, inner) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;background:#f0ede6;font-family:Arial,sans-serif;color:#0f1a12"><div style="max-width:440px;margin:40px auto;background:#fff;border:1px solid #e8e4db;border-radius:14px;padding:28px">${inner}</div></body></html>`;
 }
 // DONOR-2: the page is server/volunteers/hoursPage.js, in the org's look and
@@ -177,7 +177,7 @@ app.post("/volunteer-hours/import", requireAuth, checkWriteAccess, wrap(async (r
       cache.set(ck, pid);
     }
     const key = VH.shiftKey({ email, name, date: v.shift.date, hundredths: v.shift.hundredths, role: v.shift.role });
-    const id = await insertShift(orgId, pid, v.shift, { via: "import", importKey: key, who });
+    const id = await insertShift(orgId, pid, v.shift, { via: "import", importKey: key, who, history: true });
     if (id) out.imported++; else out.alreadyThere++;
   }
   res.json(out);
@@ -474,9 +474,11 @@ app.post("/volunteer-hub/import", requireAuth, checkWriteAccess, wrap(async (req
         [pid, orgId, p.name || p.email, p.email || null, p.phone || null, importId, who.id, who.name]);
       out.peopleCreated++;
     }
+    // FIX-265: everybody in the file is a volunteer now, with hours or without. It was already so: no journey starts, here or at the hourly look.
+    require("../server/effects/afterChange").afterChangeSoon(orgId, [pid], { door: "volunteer_hours", history: true, recalc: false });
 
     for (const s of p.shifts) {
-      const id = await insertShift(orgId, pid, s, { via: "import", importKey: s.key, who });
+      const id = await insertShift(orgId, pid, s, { via: "import", importKey: s.key, who, history: true });
       if (id) { out.shifts++; await run("UPDATE volunteer_shifts SET import_id=? WHERE id=?", [importId, id]); }
       else out.shiftsAlreadyThere++;
     }
@@ -852,7 +854,7 @@ async function volunteerList(req) {
             ${VSTATUS.STATUS_SQL("donors")} AS vstatus,
             ${require("../shared/numbers/nextShift").NEXT_SHIFT_SQL("donors")} AS next_shift,   -- FLOWS-10 item 6: the waiting list counts
             (SELECT string_agg(qx.name, ', ' ORDER BY qx.kind, lower(qx.name)) FROM volunteer_qualifications qx WHERE qx.org_id=donors.org_id AND qx.person_id=donors.id) AS quals,
-            (SELECT COUNT(*) FROM gifts gx WHERE gx.org_id=donors.org_id AND gx.donor_id=donors.id AND gx.amount > 0)::int AS gift_count
+            (SELECT COUNT(*) FROM gifts gx WHERE gx.org_id=donors.org_id AND gx.donor_id=donors.id AND ${require("../shared/numbers/money").GIFT("gx")})::int AS gift_count
        FROM donors WHERE ${f.whereSql} ORDER BY lower(donors.name), donors.id LIMIT 2000`,
     [hFrom, hTo, today, ...f.params]);
   return { hFrom, hTo, today, coord, rules,
@@ -895,8 +897,8 @@ app.post("/volunteer-hub/bulk/draft", requireAuth, checkWriteAccess, wrap(async 
     if (!p.email) { noEmail++; continue; }
     const GR = await import("../shared/greeting.js");   // FIX-46: one greeting rule
     const first = GR.firstNames(p) || "there";
-    const [m] = await query(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-               VALUES (?,?,?,?,?,?,'pending_review','volunteer_message',?,?) ON CONFLICT DO NOTHING RETURNING status`,
+    const [m] = await query(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
+               VALUES (?,?,?,?,?,?,'pending_review',1,'volunteer_message',?,?) ON CONFLICT DO NOTHING RETURNING status`,
       [newId("md"), orgId, p.id, `vol:msg:${batch}:${p.id}`, subject, GR.greetMerge(body, GR.greetingName(p)).replace(/\{\{\s*first_name\s*\}\}/gi, first), who.id, who.name]);
     if (!m || m.status === "pending_review") drafted++;   // FIX-283: one for somebody erased since is stored closed and empty
   }

@@ -29,6 +29,7 @@ import { dismissDrafts, DismissX } from "./DraftDismiss";   // HONEST-11 item 4:
 import DateTimeInput from "./inputs/DateTimeInput";   // FORMS-1 item 6: typed digits, not the browser's datetime-local
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import AuctionPaidByHand, { WrongReceipt, AlsoOnFile } from "./AuctionPaidByHand";   // FIX-231: a check or cash, and a gift already on file
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
@@ -117,6 +118,7 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
   const [winnerFor, setWinnerFor] = useState(null);   // JOURNEYS-4: the item whose winner is being recorded
   const [wf, setWf] = useState({ name: "", amount: "" });
   const [saving, setSaving] = useState(false);
+  const [notThese, setNotThese] = useState([]);   // FIX-231: gifts somebody here said are not a winner's payment
   const [times, setTimes] = useState(null);
   const load = () => apiFetch(`/auctions/${id}`).then(r => { setD(r); setTimes({ opensLocal: r.auction.opensLocal, closesLocal: r.auction.closesLocal }); })
     .catch(e => setMsg(errorMessage(e, "Could not load the auction.")));
@@ -281,11 +283,15 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
             <span style={{ flex: "1 1 160px" }}><DonorLink id={it.winner.donorId} onOpen={() => openPerson(it.winner.donorId)}>#{it.winner.bidderNumber} {it.winner.name}</DonorLink></span>
             <span>{money(it.winner.amount)}</span>
             <span style={{ color: T.ink3 }}>{money(it.deductibleOfWin)} deductible</span>
-            <span style={{ fontWeight: 700, color: it.paidGiftId ? T.greenText : T.brassText }}>{it.paidGiftId ? "Paid" : "Not paid yet"}</span>
-            {!it.paidGiftId && <button style={{ ...btn(false), padding: "4px 10px", fontSize: 12 }} onClick={() => copy(it.winner.payUrl)}>Copy pay link</button>}
+            <span style={{ fontWeight: 700, color: it.paidGiftId || it.cardArriving ? T.greenText : T.brassText }}>{it.paidGiftId ? "Paid" : it.cardArriving ? "Paid by card, saving the gift" : "Not paid yet"}</span>
+            {!it.paidGiftId && !it.cardArriving && it.winner.payUrl && <button style={{ ...btn(false), padding: "4px 10px", fontSize: 12 }} onClick={() => copy(it.winner.payUrl)}>Copy pay link</button>}
             {!it.paidGiftId && it.winner.mailBlocked && <span data-winner-unreachable style={{ flex: "1 1 100%", fontSize: 12, color: T.ink2 }}>{it.winner.mailBlocked.sentence}</span>}
+            {!it.paidGiftId && !it.cardArriving && <AuctionPaidByHand it={it} isReadOnly={isReadOnly} btn={btn} money={money} notThese={notThese}
+              onNot={ids => setNotThese(x => [...new Set([...x, ...ids])])} onSaved={async m => { setMsg(m || ""); await load(); }} />}
+            <WrongReceipt it={it} money={money} />
+            <AlsoOnFile it={it} money={money} />
           </div>))}
-        {!d.canTakeCards && winners.length > 0 && <p style={{ fontSize: 12, color: T.ink3 }}>Connect Stripe in Settings so winners can pay online. Until then, take their payment as you would any gift.</p>}
+        {!d.canTakeCards && winners.length > 0 && <p style={{ fontSize: 12, color: T.ink3 }}>Connect Stripe in Settings so winners can pay online. Until then, record each payment here.</p>}
       </Card>
 
       {(d.refundFlags || []).length > 0 && <Card style={{ padding: "16px 18px", borderLeft: "4px solid " + T.gold700 }}>
@@ -313,7 +319,9 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
             onClick={() => act(() => apiFetch(`/auctions/${id}/closing-note`, { method: "POST" }), r => `${countLabel(r.made, "draft")} written for ${countLabel(r.bidders, "bidder")}.`)}>
             Prepare "bidding closes soon"</button>}
           {winners.some(w => !w.paidGiftId) && <button style={btn(false)} disabled={isReadOnly}
-            onClick={() => act(() => apiFetch(`/auctions/${id}/winner-emails`, { method: "POST" }), r => `${countLabel(r.made, "draft")} written for ${countLabel(r.winners, "winner")}.${r.unreachable ? ` ${countLabel(r.unreachable, "winner")} cannot be emailed: copy their pay link from Winners.` : ""}`)}>
+            onClick={() => act(() => apiFetch(`/auctions/${id}/winner-emails`, { method: "POST", body: JSON.stringify({ notThese }) }), r => [
+              r.winners || !r.maySentence ? `${countLabel(r.made, "draft")} written for ${countLabel(r.winners, "winner")}.` : "",
+              r.unreachable ? `${countLabel(r.unreachable, "winner")} cannot be emailed: copy their pay link from Winners.` : "", r.maySentence || ""].filter(Boolean).join(" "))}>
             Prepare the winners' emails</button>}
           {pendingDrafts.length > 1 && <button style={btn(true)} disabled={isReadOnly} onClick={sendAll}>Send all {pendingDrafts.length}</button>}
         </div>

@@ -25,7 +25,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const [unprinted, setUnprinted] = useState(0);   // FIX-236: letters that weren't printed, whose gifts were unticked
   const [busy, setBusy] = useState(false);
   const load = () => {
-    apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased && !g.doNotContact).map(g => g.id))); })
+    apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased && !g.doNotContact && !g.doNotMail).map(g => g.id))); })
       .catch(e => setMsg(errorMessage(e, "Could not load the gifts waiting for a thank-you.")));
     letters.reload();
   };
@@ -55,9 +55,10 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const file = (path, name, giftIds, words) => downloadFile(null, name, { request: () => apiWriteFile(path, { body: body(giftIds) })   // FRESH-5: through api.js, so the write announces
     .catch(e => { throw letters.gone(e) ? { sentence: LETTER_GONE } : e; }), words, say: r => setMsg(r.sentence) });
   const skips = r => Number(r.headers.get("X-Letters-Skipped") || 0);
+  const leftOff = r => { const s = decodeURIComponent(r.headers.get("X-Labels-Left-Out") || ""); return s && ` ${s}`; };   // FIX-312: labels have no list below, so the names are said here
   const labels = async () => {
     setBusy(true); setMsg("");
-    await file("/acknowledgments/labels/pdf", "mailing-labels.pdf", ids, (n, r) => `Downloaded ${n}, ready to print.${skips(r) ? ` ${skips(r)} could not be printed. Check the list below for why.` : ""}`);
+    await file("/acknowledgments/labels/pdf", "mailing-labels.pdf", ids, (n, r) => `Downloaded ${n}, ready to print.${leftOff(r)}`);
     setBusy(false);
   };
   // Which letters can be printed is asked first, and only those are: what stays ticked is what is in the file.
@@ -139,7 +140,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
               <span>{fmtFull(g.amount)}</span>
               {g.fund && <span style={{ color: T.ink3 }}>{g.fund}</span>}
               <span style={{ marginLeft: "auto", color: T.ink3, fontSize: 12 }}>
-                {g.deceased ? "Marked deceased: thank the family by hand" : g.doNotContact ? "Marked do not contact, so no letter" : !g.hasAddress ? "No postal address, so no letter" : ""}
+                {g.deceased ? "Marked deceased: thank the family by hand" : g.doNotContact ? "Marked do not contact, so no letter" : g.doNotMail ? "Marked do not mail, so no letter" : !g.hasAddress ? "No postal address, so no letter" : ""}
               </span>
             </label>
           ))}

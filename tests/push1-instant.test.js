@@ -92,10 +92,10 @@ const mock = http.createServer((req, res) => {
     const body = raw ? (() => { try { return JSON.parse(raw); } catch { return raw; } })() : null;
     S.calls.push({ method: req.method, path: p, search: u.search, body, at: testNow() });
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(obj == null ? "" : JSON.stringify(obj)); };
-    if (p === "/token" && S.slowToken) await sleep(S.slowToken);
+    if (/\/token$/.test(p) && S.slowToken) await sleep(S.slowToken);
     if (p === "/calendar/v3/calendars/primary/events" && req.method === "POST") { if (S.slowDates) await sleep(S.slowDates); return send(200, { id: "date_" + S.calls.length }); }
     if (req.method === "DELETE" && p.startsWith("/calendar/v3/calendars/primary/events/")) return send(204, null);
-    if (p === "/token") return send(200, { access_token: "tok_renewed", refresh_token: "ref_renewed", expires_in: 3600, scope: "https://www.googleapis.com/auth/calendar.events" });
+    if (/\/token$/.test(p)) return send(200, { access_token: "tok_renewed", refresh_token: "ref_renewed", expires_in: 3600, scope: "https://www.googleapis.com/auth/calendar.events" });
     if (S.slow && req.method === "GET" && /\/messages(\/|$)|\/events$/.test(p)) await sleep(S.slow);
     if (p === "/certs") {
       const jwk = google.publicKey.export({ format: "jwk" });
@@ -544,7 +544,10 @@ const logged = id => q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id
     await q(`UPDATE mailbox_connections SET status='active', last_error=NULL WHERE id='mbx_push1_m'`);
     S.slow = 0;
     const caught = await waitFor(async () => (await logged("gm_arch")) === 1 && (await logged("ms_gm_arch")) === 1 && (await met("arch")) === 2, 12000);
-    ok("§10 what arrived meanwhile is filed, from Gmail, Outlook and both calendars", !!caught, JSON.stringify([await logged("gm_arch"), await logged("ms_gm_arch"), await met("arch")]));
+    // A red here says which mailbox wasn't read and what the server said about it.
+    const why = caught ? [] : [await q(`SELECT provider, status, last_error, retry_after FROM mailbox_connections WHERE org_id=$1 ORDER BY provider`, [ORG]),
+      await q(`SELECT provider, kind, trigger, ok, error FROM mailbox_sync_runs WHERE org_id=$1 ORDER BY started_at DESC LIMIT 6`, [ORG]), errs.slice(-600)];
+    ok("§10 what arrived meanwhile is filed, from Gmail, Outlook and both calendars", !!caught, JSON.stringify([await logged("gm_arch"), await logged("ms_gm_arch"), await met("arch"), ...why]));
     await settle();
     ok("§10 …once each", (await logged("gm_arch")) === 1 && (await logged("ms_gm_arch")) === 1 && (await met("arch")) === 2);
     ok("§10 …and instant updates are on, not blamed on Google or Microsoft", (await subRows()).length === 5, JSON.stringify((await pushRows()).map(r => [r.kind, r.status, r.paused_reason])));

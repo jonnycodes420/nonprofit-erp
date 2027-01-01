@@ -105,7 +105,9 @@ app.post("/public/checkout-signin", registerLimiter, wrap(async (req, res) => {
   req.audit.actor({ kind: "user", id: user.id, name: user.name || user.email });
   req.audit.entity("user", user.id, user.email);
   req.audit.action("signed in after Checkout");
-  const { token } = await TF.issueSession(user, req, signToken);
+  const made = await TF.whileUnchanged(user, () => TF.issueSession(user, req, signToken));   // FIX-286
+  if (!made) return res.status(410).json({ ...CHECKOUT_SIGNIN_BAD, orgName: link.org_name });
+  const { token } = made;
   res.json({
     token,
     user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin: false, mfaEnabled: false },
@@ -170,7 +172,7 @@ async function sendSigninLinkEmail(user) {
 // is; only the public door went. Orgs that signed up publicly before this keep their accounts.
 const SIGNUP_CLOSED = Object.freeze({
   error: "signup_closed",
-  message: "Steward starts with a call. Book one at www.stewardapp.dev/book and we'll set Steward up with you.",
+  message: "Steward starts with a call. Book one at www.stewardgives.com/book and we'll set Steward up with you.",
   book: "/book",
 });
 // THE PLANTED DEFECT (ONBOARD4_PLANT=signupopen, tests only): the door answers as if it were open.

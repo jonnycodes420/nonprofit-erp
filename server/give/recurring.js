@@ -13,7 +13,12 @@ const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many 
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const SEND_PLAN = require("../mail/sendPlan"); const DECLINED = require("./declinedGift");   // SENDS-2: more than one person needs the list she saw   // MONEY-3 item 1: DECLINED, a plan whose first card payment was declined
 const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
+const SR = require("./stripeRefusal");   // FIX-247: Stripe not answering is a sentence
 const CARD = require("./cardChange");   // FIX-235: what the donor is told after a card change
+
+// FIX-247: Stripe never opened the page, so she was sent nowhere. A refusal is thrown on, as before.
+const unreached = e => { if (!SR.noWord(e)) throw e; console.error("[recurring] Stripe gave no answer about a page:", e.message); return { unreached: true }; };
+const CARD_UNREACHED = "We couldn't reach our payment company, so your card hasn't been changed. Please open the link again in a minute.";
 
 const routers = {
   r1: express.Router(),
@@ -58,7 +63,7 @@ function verifyRecoveryToken(token) {
 // prefs. It is a transactional service message about the donor's own money,
 // not marketing (hence no unsubscribe footer, same rule as receipts). Tested
 // by tests/fix125-no-ask.test.js §9.
-async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUrl = null, actionLabel = null, told = {}, ask = false } = {}) {   // FIX-90 item 2: `told` carries why it did not go. FIX-159: `ask`, a proposal for more money, which every mark stops
+async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUrl = null, actionLabel = null, told = {}, ask = false, press = null } = {}) {   // FIX-90 item 2: `told` carries why it did not go. FIX-159: `ask`, a proposal for more money, which every mark stops
   if (!process.env.RESEND_API_KEY) return true;
   if (!donor?.email) return false;   // FIX-161: nobody was emailed, so nobody is told they were
   // W-4: TRANSACTIONAL via the one policy — the suppression list, prefs, and
@@ -81,6 +86,7 @@ async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUr
       ...(await donorSendOpts(org.id, donor.email, "campaign")), // BUILD-88c C.1
       to: donor.email, subject: `${subject} · ${orgName}`, html,
       _stewardKind: ask ? "recurring_proposal" : "recurring_change", _stewardWhat: ask ? "Recurring gift proposal" : "Recurring gift notice", _stewardDonorId: donor.id || null,   // SEND-GATE-2: its own switch
+      ...(press ? { _stewardPress: press } : {}),
     });
     if (sendErr) { console.error("[recurring] donor notification error:", sendErr.message); told.error = sendErr; return false; }
     return true;
@@ -169,7 +175,8 @@ app.get("/recurring/update-card", wrap(async (req, res) => {
     setup_intent_data: { metadata: { subscription_id: rs.stripe_subscription_id, org_id: org.id } },
     success_url: `${frontendUrl}/give/${org.org_slug}?${CARD.SAVED}`,
     cancel_url: `${frontendUrl}/give/${org.org_slug}`,
-  }, { stripeAccount: org.stripe_account_id });
+  }, { stripeAccount: org.stripe_account_id }).catch(unreached);
+  if (session.unreached) return res.status(503).send(CARD_UNREACHED);
 
   res.redirect(303, session.url);
 }));
@@ -261,6 +268,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
   const cardUpd = await CL.latestUpdates(query, orgId, orgTime.orgTzSql("payment_recovery_events.org_id"));
   // FIX-151: what Cancel says beforehand for somebody in the Trash or erased: their own marks, then the two gates the send itself asks.
   const OR = require("../donors/offlineRoster"), TOLD = require("../core/planTold"), told = await TOLD.whoIsTold(orgId, subs.filter(s => s.status !== "canceled" && TOLD.offFile(s)), donorMailDecision);
+  const stands = await require("./planWords").stands(orgId, subs.filter(s => ["paused", "canceled"].includes(s.status)).map(s => s.id));   // FIX-199: skipping, paused until, stopped by the donor
   const rows = subs.map(s => {
     const pending = pendingBySub[s.id] || null;
     // Display precedence: canceled > past due > paused > pending donor
@@ -280,7 +288,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
       nextChargeAt: s.current_period_end || null, startedAt: s.created_at,
       totalGiven: parseFloat(s.total_given) || 0, linkedGiftCount: s.linked_gift_count,
       failureCount: s.failure_count, lastFailedAt: s.last_failed_at, dunningStep: s.dunning_step,
-      pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at,
+      pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at, stands: (stands.get(s.id) || {}).words || null,
       pendingProposal: pending ? { id: pending.id, kind: pending.kind, expiresAt: pending.expires_at, resendCount: pending.resend_count } : null,
       cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...OR.trashNote(s.in_trash, s.donor_name, { canCharge: !["canceled", "cancelled"].includes(s.status), paused: s.status === "paused", erased: s.erased }),
       ...(TOLD.offFile(s) ? { canTell: told.has(s.id), deceased: s.deceased === true } : {}),
@@ -521,8 +529,8 @@ app.get("/recurring/unlinked", requireAuth, wrap(async (req, res) => {
     `SELECT d.id, d.name, d.email,
             d.imported_sustainer_amount::float AS amount,
             d.imported_sustainer_last_gift AS last_gift,
-            (SELECT MIN(g.date) FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id) AS first_gift,
-            (SELECT COUNT(*)::int FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id AND g.amount>0) AS gift_count,
+            (SELECT MIN(g.date) FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id AND ${require("../../shared/numbers/money").GIFT("g")}) AS first_gift,
+            (SELECT COUNT(*)::int FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id AND ${require("../../shared/numbers/money").GIFT("g")}) AS gift_count,
             rc.sent_at, rc.reconnected_at
        FROM donors d
        LEFT JOIN reconnect_sends rc ON rc.org_id=d.org_id AND rc.donor_id=d.id
@@ -665,7 +673,8 @@ app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(asy
       return res.status(400).json({ error: "bad_resume_date", message: "Resume date must be in the future." });
     }
   }
-  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId)) : null;   // ORG_TZ_SEAM_OK
+  // FIX-184: said to people (the email, the timeline), so in words from here on.
+  const resumeOn = resumeAt ? (await import("../../shared/displayDate.js")).displayDate(orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId))) : null;   // ORG_TZ_SEAM_OK
   await staffChange(req, res, sub, { action: "pause", resumeAt, from: PLANS.RUNNING, cannot: { error: "not_pausable", message: "Only an active subscription can be paused." },
     data: { resumeOn }, note: r => `Paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` });
 }));
@@ -709,6 +718,13 @@ app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async
 }));
 
 // ── Proposals: the invitation path for anything that can move money ────────
+// FIX-290: may this person be asked? Read when they are picked, before anybody types an amount.
+app.get("/recurring/proposals/check", requireAuth, wrap(async (req, res) => {
+  if (!PROPOSAL_KIND_LABELS[req.query.kind]) return res.status(400).json({ error: "bad_kind" });
+  const refused = await require("./proposalAsk").whenPicked(query, req.user.orgId, req.query);
+  return refused === undefined ? res.status(404).json({ error: "donor_not_found" }) : res.json({ refused });
+}));
+
 app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const { donorId, kind } = req.body || {};
@@ -756,6 +772,11 @@ app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req,
   const refused = ask && await askRefusal(query, orgId, "recurring_proposal", donor);
   if (refused) return res.status(409).json({ error: "mail_refused", reason: refused.reason, message: refused.sentence });
 
+  // FIX-308: before the last offer is taken back, because its link is in the email that is going, or just went.
+  const ONCE = require("../core/oneSend");
+  const press = await ONCE.recordPress({ orgId, to: donor.email, what: "Recurring gift proposal", by: actor(req),
+    about: ["offer", donorId, kind, sub?.id || "", proposedAmount ?? "", proposedInterval || "", proposedFundId || ""].join(":") });
+  try {
   // One pending proposal per (donor, kind, subscription) at a time — a second
   // identical ask supersedes the first (its token dies with it).
   await run(
@@ -784,7 +805,7 @@ app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req,
   // the org here too doubled it ("A request from X — X").
   const proposalDelivered = await sendRecurringDonorEmail(org, donor, "A request about your recurring gift",
     `${actorName} at ${orgName} has proposed ${detail}. Nothing changes unless you complete it, the link below expires in ${PROPOSAL_EXPIRY_DAYS} days.`,
-    { actionUrl: url, actionLabel: "Review and complete", ask });
+    { actionUrl: url, actionLabel: "Review and complete", ask, press });
   // W-4 log honesty: the timeline note claims a send only when one happened.
   await noteRecurringAction(orgId, donorId,
     proposalDelivered
@@ -798,6 +819,7 @@ app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req,
     // FIX-15 Part 3: the screen says "sent" only when it was.
     delivered: !!proposalDelivered,
   });
+  } finally { await ONCE.letGo(press); }
 }));
 
 app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) => {
@@ -812,7 +834,8 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
   if (!rows.length) return res.status(404).json({ error: "not_found" });
   const p = rows[0];
   if (p.status !== "pending") return res.status(409).json({ error: "not_pending" });
-  if (p.resend_count >= 1) return res.status(409).json({ error: "already_resent", message: "A proposal can be resent once. Create a fresh proposal instead." });
+  const ALREADY = { error: "already_resent", message: "A proposal can be resent once. Create a fresh proposal instead." };
+  if (p.resend_count >= 1) return res.status(409).json(ALREADY);
   // FIX-159: asked again now, because the mark can arrive after the first one went. Nobody's marks are read in the Trash.
   if (p.donor_deleted_at) return res.status(409).json({ error: "in_trash", message: `${p.donor_name || "This person"} is in the Trash, so Steward didn't send this.` });
   const ask = proposalAsks({ kind: p.kind, cents: p.proposed_amount == null ? null : toCents(p.proposed_amount), interval: p.proposed_interval,
@@ -821,9 +844,16 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
   if (refused) return res.status(409).json({ error: "mail_refused", reason: refused.reason, message: refused.sentence });
   const { token, hash } = mintProposalToken();
   const expiresAt = new Date(Date.now() + PROPOSAL_EXPIRY_DAYS * 86400000);
-  await run(
-    `UPDATE recurring_proposals SET token_hash=?, resend_count=1, resent_at=NOW(), expires_at=?, updated_at=NOW() WHERE id=?`,
-    [hash, expiresAt.toISOString(), p.id]);
+  // FIX-308: the one resend is taken and its link saved in one write, so a press that comes second changes nothing, and the link in
+  // the email that goes is the one that works.
+  const took = await run(
+    `UPDATE recurring_proposals SET token_hash=?, resend_count=1, resent_at=NOW(), expires_at=?, updated_at=NOW()
+      WHERE id=? AND org_id=? AND resend_count=0 AND status='pending'`,
+    [hash, expiresAt.toISOString(), p.id, orgId]);
+  if (!took.changes) {
+    const [now] = await query(`SELECT status FROM recurring_proposals WHERE id=? AND org_id=?`, [p.id, orgId]);
+    return res.status(409).json(now && now.status === "pending" ? ALREADY : { error: "not_pending" });
+  }
   const org = await staffRecurringOrg(orgId);
   const url = `${publicAppUrl()}/recurring/proposal?token=${token}`;
   const told = {};
@@ -834,7 +864,11 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
   // FIX-15 Part 3: a resend the provider refused does not spend the one
   // allowed resend, and the screen is told it did not go.
   if (!delivered) {
-    await run(`UPDATE recurring_proposals SET resend_count=0, updated_at=NOW() WHERE id=?`, [p.id]);
+    // FIX-308: it didn't go, so the link in the first email works again. If it may have gone, the new link stays.
+    const gone = told.error && require("../core/whyNotSent").mayHaveGone(told.error);
+    if (gone) await run(`UPDATE recurring_proposals SET resend_count=0, updated_at=NOW() WHERE id=? AND token_hash=?`, [p.id, hash]);
+    else await run(`UPDATE recurring_proposals SET resend_count=0, token_hash=?, expires_at=?, resent_at=?, updated_at=NOW() WHERE id=? AND token_hash=?`,
+      [p.token_hash, p.expires_at, p.resent_at, p.id, hash]);
     return res.status(502).json({ error: "not_delivered", message: require("../core/whyNotSent").notSentSentence("The reminder", told) });
   }
   res.json({ ok: true, resendCount: 1, expiresAt: expiresAt.toISOString() });
@@ -842,7 +876,7 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
 
 // ── The donor-facing completion pages (public, tokenized, org-branded) ─────
 function proposalPageHtml({ orgName, title, bodyHtml, button = null, formAction = null, token = null }) {
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escHtmlWf(title)}, ${escHtmlWf(orgName)}</title></head>
 <body style="margin:0;background:#f0ede6;font-family:Georgia,'Times New Roman',serif;color:#0f1a12;">
   <div style="max-width:520px;margin:48px auto;padding:0 20px;">
@@ -866,7 +900,7 @@ async function loadLiveProposal(token) {
   await expireStaleProposals(null);
   const rows = await query(
     `SELECT p.*, d.name AS donor_name, d.email AS donor_email,
-            o.name AS org_name, o.org_slug, o.stripe_account_id,
+            o.name AS org_name, o.org_slug, o.org_kind, o.stripe_account_id,
             ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund_name   -- FIX-236: the donor reads this page
        FROM recurring_proposals p
        JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
@@ -887,7 +921,7 @@ app.get("/recurring/proposal", donateLimiter, wrap(async (req, res) => {
     }));
   }
   const orgName = await donorFacingOrgName(p.org_id, p.org_name).catch(() => displayNameCase(p.org_name));   // POLISH-9
-  const firstName = String(p.donor_name || "").split(" ")[0] || "there";
+  const firstName = require("../../shared/spokenName.cjs").spokenFirst(p.donor_name) || "there";
   let sub = null;
   if (p.subscription_id) {
     const subRows = await query("SELECT amount, interval FROM recurring_subscriptions WHERE id=?", [p.subscription_id]);
@@ -938,6 +972,7 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
   }
 
   if (p.kind === "create") {
+    if (require("../orgs/orgKind").isDemoOrg(p)) return res.status(400).send(proposalPageHtml({ orgName, title: "Nothing to pay here", bodyHtml: `<p>${require("./examplePage").EXAMPLE}</p>` }));   // FIX-254: a gift already running is not touched
     // The donor completes on Stripe Checkout; our own metadata carries the
     // proposal id so checkout.session.completed marks it completed and the
     // fund designation stamps the subscription row (BUILD-56 chain).
@@ -964,7 +999,8 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
       subscription_data: { metadata },
       success_url: `${publicAppUrl()}/give/${p.org_slug}?donated=true&r=1${require("./returnFacts").returnFacts(cents, metadata.frequency)}`,   // FIX-86 item 2
       cancel_url: `${publicAppUrl()}/give/${p.org_slug}`,
-    }, { stripeAccount: p.stripe_account_id });
+    }, { stripeAccount: p.stripe_account_id }).catch(unreached);
+    if (session.unreached) return res.status(503).send(proposalPageHtml({ orgName, title: "Please try again in a minute", bodyHtml: `<p>${SR.UNREACHED}</p>` }));
     return res.redirect(303, session.url);
   }
 
@@ -980,7 +1016,8 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
       setup_intent_data: { metadata: { subscription_id: rs.stripe_subscription_id, org_id: p.org_id, proposal_id: p.id } },
       success_url: `${publicAppUrl()}/give/${p.org_slug}?${CARD.SAVED}`,
       cancel_url: `${publicAppUrl()}/give/${p.org_slug}`,
-    }, { stripeAccount: p.stripe_account_id });
+    }, { stripeAccount: p.stripe_account_id }).catch(unreached);
+    if (session.unreached) return res.status(503).send(proposalPageHtml({ orgName, title: "Please try again in a minute", bodyHtml: `<p>${CARD_UNREACHED}</p>` }));
     return res.redirect(303, session.url);
   }
 
@@ -1412,8 +1449,8 @@ app.post("/recurring/:donorId/resend", requireAuth, wrap(async (req, res) => {
   // W-4: dunning is transactional — the marketing suppression list no longer
   // blocks a staff resend. dunning_sent is logged ONLY on real delivery.
   // SEND-GATE-1: she pressed Resend; that press is the confirm for this one notice.
-  const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: donor.email, what: "Failed-payment notice", by: actor(req) });
-  const result = await sendDunningEmail(orgRows[0], donor, rs, { _stewardConfirm: confirm });
+  const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: donor.email, what: "Failed-payment notice", by: actor(req), about: `card:${rs.id}` });
+  const result = await sendDunningEmail(orgRows[0], donor, rs, { _stewardConfirm: confirm }).finally(() => require("../core/oneSend").letGo(confirm));
   if (result.refused) return res.status(400).json({ error: require("../core/whyNotSent").notSentSentence("The notice", { reason: result.refused }) });
   if (result.unsure) {   // FIX-190: it may have gone, so nothing says it did or it didn't
     await logRecoveryEvent(orgId, donor.id, rs.stripe_subscription_id, "dunning_unsure", null, { manual: true });

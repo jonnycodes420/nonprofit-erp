@@ -82,7 +82,7 @@ function keepTouched(id) {
   return () => clearInterval(t);
 }
 
-// In the file's own transaction, last: what is left once it commits. left: { status, body, touched, filled }. Gives back the
+// In the file's own transaction, last: what is left once it commits. left: { status, body, touched, filled, moved }. Gives back the
 // transaction's id, which is how its end is asked about.
 const save = async (query, orgId, importId, left) => (await query("INSERT INTO import_finish (import_id, org_id, left_over) VALUES (?,?,?) RETURNING txid_current()::text AS xid", [importId, orgId, JSON.stringify(left)]))[0].xid;
 
@@ -116,13 +116,15 @@ const STEPS = {
   // after the commit, outside it: the one after-change step for everyone touched. FIX-62: written before it says done,
   // or a restart between the two lost the step, and the lists read Lapsing and On track from before the file (ledger2).
   people: ({ orgId, left }) => require("../effects/afterChange").afterChange(orgId, left.touched, { door: "sheet_import", history: true }),
+  // FIX-212: a thank-you still waiting about a gift this import moved is written again, for its new day or amount.
+  thanks: ({ orgId, left }) => require("../donors/moveGift").redraft(orgId, left.moved || []),
   // FIX-116: whose own date starts a reminder today, for the receipt.
   dates: async ({ orgId, left }) => { left.body.remindersToday = await require("../donors/customFieldUse").importSays(orgId, left.filled); },
   // They start behind her answer: a long list takes a while. The hourly sweep starts the same ones; each date starts one, once.
   reminders: ({ orgId, left }) => require("../donors/customFieldUse").importStarts(orgId, left.filled),
 };
 const BEFORE_UNDO_LOCK = ["tables", "health"];   // Data health takes Undo's lock itself, for its task
-const AFTER = ["totals", "people", "dates"];
+const AFTER = ["totals", "people", "thanks", "dates"];
 
 async function doSteps(names, x) {
   for (const name of names) {
@@ -160,6 +162,8 @@ async function finishNow(req, orgId, importId, left) {
 // A file whose server stopped. Undo's lock is held from the last look at the run to the last step.
 async function finishLater(orgId, importId) {
   const j = await jobRow(outside, orgId, importId);
+  const [k] = await outside("SELECT kind FROM import_finish WHERE import_id=? AND org_id=?", [importId, orgId]);
+  if (k && k.kind) return require("./runFinish").finish(orgId, importId);   // a workbook, a notes file or an older gift file
   if (RUNNING.has(importId) || (j && j.status === "running" && !j.untouched)) return { skipped: "still running" };
   if (!j || !j.is_in) {
     // nothing was saved: its transaction went with its server
@@ -197,7 +201,7 @@ async function sweep() {
   const rows = await outside(`SELECT x.id, x.org_id FROM (
         SELECT j.id, j.org_id FROM sheet_import_jobs j WHERE j.status='running' AND j.updated_at < NOW() - ${QUIET}
         UNION SELECT f.import_id, f.org_id FROM import_finish f LEFT JOIN sheet_import_jobs j ON j.id=f.import_id AND j.org_id=f.org_id
-               WHERE COALESCE(j.updated_at, f.created_at) < NOW() - ${QUIET}) x
+               WHERE COALESCE(j.updated_at, f.touched_at, f.created_at) < NOW() - ${QUIET}) x
      WHERE x.id <> ALL(?::text[]) LIMIT 50`, [gaveUp]);
   for (const r of rows) await JQ.enqueue({ name: "importFinish", orgId: r.org_id, key: `importFinish:${r.id}`, payload: { orgId: r.org_id, importId: r.id }, priority: JQ.PRIORITY.PERSON });
   return rows.length ? `queued ${rows.length} to finish` : null;
@@ -209,4 +213,4 @@ function mount(d) {
   if (process.env.DISABLE_BACKGROUND_TICKS !== "1") JQ.define("finishImports", { everyMs: 60 * 1000, firstMs: 30 * 1000, run: () => sweep() });
 }
 
-module.exports = { mount, RUNNING, RESTARTED, isIn, jobRow, sameFile, cutOff, stopped, readJob, keepTouched, save, howItEnded, finishNow, finishLater, sweep };
+module.exports = { mount, RUNNING, RESTARTED, isIn, jobRow, sameFile, cutOff, stopped, readJob, keepTouched, save, howItEnded, once, finishNow, finishLater, sweep };

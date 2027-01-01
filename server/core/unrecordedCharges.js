@@ -21,6 +21,9 @@ async function found({ query, run }, orgId, ch, cents) {
 }
 // Somebody said this one isn't a gift: it is accounted for.
 const notAGift = async (query, orgId, pi) => (await query("SELECT 1 AS y FROM stripe_unrecorded WHERE org_id = ? AND payment_intent = ? AND status = 'not_a_gift'", [orgId, pi])).length > 0;
+// FIX-323: its gift was here and somebody removed it, and that isn't undone. The same question the hourly check asks.
+const removedByHand = async (query, orgId, pi) => (await query(`SELECT 1 AS y FROM write_effects WHERE org_id = ? AND parent_kind = 'gift_delete' AND kind = 'write'
+    AND undone_at IS NULL AND after->'gift'->>'stripe_payment_id' = ? LIMIT 1`, [orgId, pi])).length > 0;
 // The check itself found the answer: the gift is here (or was, and a person removed it), or the money went back.
 const settled = (run, orgId, pi, status) => run("UPDATE stripe_unrecorded SET status = ?, answered_at = NOW(), answered_by = ?, answered_by_name = ?, payer_name = NULL, payer_email = NULL WHERE org_id = ? AND payment_intent = ? AND status = 'open'",
   [status, SYS.id, SYS.name, orgId, pi]);
@@ -50,4 +53,4 @@ const payerOnFile = async (query, orgId, id) => (await query(`SELECT d.id, d.nam
 const answered = (run, row, status, who, giftId = null) => run(`UPDATE stripe_unrecorded SET status = ?, gift_id = ?, answered_at = NOW(), answered_by = ?, answered_by_name = ?, payer_name = NULL, payer_email = NULL
     WHERE id = ? AND org_id = ? AND status = 'open'`, [status, giftId, who.id, who.name, row.id, row.org_id]);
 
-module.exports = { found, notAGift, givenBack, settled, open, OPEN_FACTS, openEverywhere, one, personById, payerOnFile, answered };
+module.exports = { found, notAGift, removedByHand, givenBack, settled, open, OPEN_FACTS, openEverywhere, one, personById, payerOnFile, answered };

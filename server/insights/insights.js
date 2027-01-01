@@ -49,6 +49,7 @@ const SECOND_MAX_DAYS = 365;
 const CHECK = require("../../shared/numbers/giftCheck");   // HONEST-16
 const MAY_ASK = require("../../shared/numbers/mayAsk");   // HONEST-15: who may be asked today
 const CHANNEL = require("./channel");   // FIX-85: a call needs a number, a note somewhere to go
+const PW = require("../core/propertyWords");   // FIX-301
 const THANK = require("./thankFirst"), LEGACY = require("./legacy");   // HONEST-15
 const { yearsOf, behindOf } = require("./years");   // FIX-300: which year a card means
 const OUTCOME_DAYS = 60;
@@ -319,6 +320,8 @@ const dayMoney = day => {
   const each = ((day && day.gifts) || []).map(g => money(g.amount_cents));
   return each.length <= 1 ? money(day ? day.amount_cents : 0) : `${each.slice(0, -1).join(", ")} and ${each[each.length - 1]}`;
 };
+// FIX-301: the same day in words for the donor: stock and goods by name (`given`, insightsData.js), never their value.
+const dayGiven = day => ((day && day.gifts) || []).map(g => g.given || money(g.amount_cents));
 const dayGifts = day => (((day && day.gifts) || []).length > 1 ? "gifts" : "gift");
 // A unit of people: not an organisation record, and no member named like a
 // foundation, a company or a fund.
@@ -981,13 +984,14 @@ const LIBRARY = [
       const fundOf = day => { const fs = [...new Set(((day && day.gifts) || []).map(g => g.own_fund).filter(Boolean))]; return fs.length === 1 ? fs[0] : null; };
       const lastFund = fundOf(lastOne), afterFund = fundOf(after);
       if (lastOne) facts.push([`last ${dayGifts(lastOne)}`, `${dayMoney(lastOne)} (${monthYear(lastOne.date)})`]);
+      if (lastOne && lastOne.gifts.some(g => g.given)) facts.push(["given", dayGiven(lastOne).join(", ")]);
       if (fdnName) facts.push(["through", fdnName]);
       if (x.designated.length) facts.push(["designated", x.designated[0]]);
       return { key: x.key, name: x.name, ids: x.ids, lead: x.lead, cents: x.L12,
         what: `${money(x.P12)} in the 12 months before, then ${money(x.L12)} in the last 12 months${after ? `, including ${dayMoney(after)} in ${monthYear(after.date)}` : ""}${fdnName ? ` through ${fdnName}` : ""}${afterFund ? ` for ${afterFund}` : ""}.`,
         facts,
         how: { who: whoFor(x, "upgrade"), channel: "Visit", when: windowWords(ctx.asOf, addDays(ctx.asOf, 30)),
-          say: `${hello(x)}, thank you. Your ${dayGifts(lastOne)}${lastOne ? ` of ${dayMoney(lastOne)}` : ""}${fdnName ? ` through ${fdnName}` : ""}${lastOne && lastFund ? ` for ${lastFund}` : ""} went further than you might know. Could we show you what it did, in person?`,
+          say: `${hello(x)}, thank you. Your ${lastOne ? PW.giftOf(dayGiven(lastOne)) : "gift"}${fdnName ? ` through ${fdnName}` : ""}${lastOne && lastFund ? ` for ${lastFund}` : ""} went further than you might know. Could we show you what it did, in person?`,
           ask: x.noAsk ? null : oneAsk(x) } };
     });
     return {
@@ -1197,7 +1201,7 @@ function thankFirst(U, ctx) {
   const items = U.filter(x => reachable(x) && x.hold === "thank" && x.waiting.length).map(x => {
     const g = x.waiting[0], giver = x.unit.people.find(p => p.id === g.donor_id);
     const w = THANK.thankWords({ since: g.waiting_since || null, greet: hello({ name: giver.name, unit: { people: [giver] } }), whose: x.unit.people.length > 1 ? giver.name : null,
-      gifts: x.waiting.map(v => ({ id: v.id, donorId: v.donor_id, cents: v.waiting_cents ?? v.amount_cents, date: v.date })) });
+      gifts: x.waiting.map(v => ({ id: v.id, donorId: v.donor_id, cents: v.waiting_cents ?? v.amount_cents, given: v.given, date: v.date })) });
     return { key: `${x.key}:${g.id}`, unit: x.key, name: x.name, ids: x.ids, lead: giver.id, cents: w.cents, what: w.what, facts: w.facts,
       how: { who: whoFor(x, x.rung), channel: g.amount_cents >= 25000 ? "Call" : "Note", when: windowWords(ctx.asOf, addDays(ctx.asOf, 2)), say: w.say, ask: null } };
   });
@@ -1392,7 +1396,6 @@ function withDrift(deck, rows, { asOf, gone = new Set(), cap = DECK_CAP } = {}) 
 // Grow move: a thank-you for coming, with no ask on the first touch. One
 // person, one move: someone who already leads a move gets an "also" line.
 // `gone` is the item keys done, set aside or snoozed past today.
-const CAME_WHY = "A guest who came and didn't give already said yes to your cause once by showing up. Thank them for coming first; the ask can wait.";
 const CAME_DAYS = 120;
 function withEventGuests(deck, events, { asOf, gone = new Set(), cap = DECK_CAP } = {}) {
   if (!deck || !Array.isArray(events) || !events.length) return deck;
@@ -1427,7 +1430,7 @@ function withEventGuests(deck, events, { asOf, gone = new Set(), cap = DECK_CAP 
       added.push({
         id: `came_no_gift:${key}`, kind: "came_no_gift", itemKey: key, tab: "grow", label: "Grow · Came, didn't give",
         name: p.name, lead: people[0].id, ids: people.map(x => x.id), cents: 0, eventId: ev.id,
-        what, why: CAME_WHY, who: null, channel: "Note", when: when.words, whenFrom: when.from,
+        what, why: THANK.CAME_WHY, who: null, channel: "Note", when: when.words, whenFrom: when.from,
         say: `${hello({ name: p.name })}, thank you for coming to the ${ev.name}. It meant a great deal to have you in the room.`,
         ask: null,
         action: { key: "draft", label: "Draft a thank-you for coming", taskKind: "write", why: `Drafting a thank-you because they came to the ${ev.name} and haven't given: a thank-you comes before any ask.` },

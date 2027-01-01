@@ -97,7 +97,7 @@ Read this when you touch memberships, levels, renewals or member benefits.
   token could open somebody else's page, so "Send their page link" returns a sentence and
   nothing else. (MEMBERS-2)
 - **Renewing prices from the level through the existing `?membership=` path, and a recurring
-  change goes to the donor portal's own routes.** There is no second money path on this page.
+  change goes to `planChanges.js change()`, as the donor portal's does.** There is no second money path on this page.
   Turning auto-renew off is the one stop (`planChanges.js`); the term already paid for runs to its end. Stopping the plan
   at any door clears `auto_renew_subscription_id`, and a membership's plan is never repriced. (MEMBERS-2, FIX-199)
 - **One QR format for every door (`shared/passCode.js`): `STW1.<kind>.<org>.<id>.<exp>.<sig>`,
@@ -106,7 +106,8 @@ Read this when you touch memberships, levels, renewals or member benefits.
   segment, not only by the signature. (MEMBERS-2)
 - **The member card is rendered by `memberCard.js`, required by both the staff route and the
   member's own download.** Two renderers is how the staff copy and the member's copy end up
-  disagreeing about one membership. (MEMBERS-2)
+  disagreeing about one membership. (MEMBERS-2) `buildMemberCard` there also puts the door's code on it, for a membership
+  that is active or in its grace period, so nobody draws a card without it. (FIX-217)
 - **The installed app is the ORG's, not Steward's:** one manifest per org
   (`/you/:slug/manifest.webmanifest`), `display: standalone`, and ONE icon —
   `/you/:slug/icon.svg`, a tile in the org's band with its logo or its initial, declared

@@ -71,10 +71,10 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
   async function deliver(org, r, d, by, what, trying = () => {}) {
     const decision = await donorMailDecision("year_end", d.email, org.id, { donorId: d.id });
     if (!decision.send) return { ok: false, why: whyOf(decision.reason, d.email) };
-    const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId: org.id, to: d.email, what, by });
+    const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId: org.id, to: d.email, what, by, about: `receipt:${r.id}` });
     trying();
     const told = {};
-    const ok = await sendReceiptEmail(org, d, snap(r), Buffer.from(r.pdf_data, "base64"), fileOf(r), { _stewardConfirm: confirm }, told);
+    const ok = await sendReceiptEmail(org, d, snap(r), Buffer.from(r.pdf_data, "base64"), fileOf(r), { _stewardConfirm: confirm }, told).finally(() => require("../core/oneSend").letGo(confirm));
     if (told.unsure) {
       await run("UPDATE receipts SET send_claim = ? || COALESCE(send_claim, 'by_hand') WHERE id = ? AND org_id = ? AND sent_at IS NULL AND COALESCE(send_claim, '') NOT LIKE ?", [MARK, r.id, org.id, MARK + "%"]);
       return { ok: false, unsure: true, to: d.email, why: UNSURE };
@@ -121,7 +121,9 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     const went = r.sent_at ? `It was emailed to ${r.sent_to || "them"} on ${day(on(r.sent_at))}.` : r.mailed_at ? `It was marked as mailed on ${day(on(r.mailed_at))}.` : null;
     if (j.nothingLeft && went) return [...j.why, went, "Tell them not to use it."].join(" ");
     if (j.nothingLeft && earlier) return [...j.why, stillHave(earlier, on)].join(" ");
-    const why = j.why || [j.hand ? "They're marked deceased now, so a run leaves them out. If the family asks for one, make it from their profile." : "Their gifts are on another statement now: their household's, or their own."];
+    const why = j.why || [j.unspelled ? (r.type === "household_year_end" ? "Somebody on it has a name or address with letters Steward can't print yet, so a run leaves it as it is. If it spells one wrong, make the household's again from a member's profile, then send that one."
+      : "Their name or address has letters Steward can't print yet, so a run leaves them out. Make theirs again from their profile, then send that one: it prints their email address in place of a name it can't print, and leaves off such an address.")
+      : j.hand ? "They're marked deceased now, so a run leaves them out. If the family asks for one, make it from their profile." : "Their gifts are on another statement now: their household's, or their own."];
     return [...why, went, j.whole || (j.right && j.hand) ? null : went ? "Make the statements again to get a corrected one." : "Make the statements again, then send."].filter(Boolean).join(" ");
   }
 
@@ -232,7 +234,9 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
           if (!out.ok) handed = !!out.unsure;
         } catch (e) {
           console.error(`[year-end] ${planId} ${r.id}:`, e.message);
-          out = { ok: false, why: handed ? GONE : "Steward stopped on an error of its own while making it, before the email service had it. Nothing went; try it again." };
+          // FIX-308: another press has this one. One that may have gone keeps its claim, so no list sends it again.
+          if (require("../core/oneSend").isOnce(e)) { handed = e.mayHaveGone; out = { ok: false, why: e.mayHaveGone ? GONE : e.sentence }; }
+          else out = { ok: false, why: handed ? GONE : "Steward stopped on an error of its own while making it, before the email service had it. Nothing went; try it again." };
         }
         if (out.ok) sent++;
         else { notSent.push({ receiptId: r.id, why: out.why }); if (!handed) await run("UPDATE receipts SET send_claim = NULL WHERE id = ? AND send_claim = ? AND sent_at IS NULL", [r.id, planId]); }

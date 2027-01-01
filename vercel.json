@@ -7,6 +7,17 @@
   "outputDirectory": "client/dist",
   "redirects": [
     {
+      "source": "/:path((?!(?:api|in|portal-api|account-api|network-api|portal-assets|person-photos|grant-documents|interaction-files|inbound-email|_vercel|assets|unsubscribe|v|watch|survey|e|event|auction|ticket|you|volunteer/[^/]+|volunteer-with|volunteer-page|membership-page|billing|recurring|give|giving|embed|portal|join|fundraiser|review)(?:/|$)|.*\\.).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.stewardapp.dev"
+        }
+      ],
+      "destination": "https://www.stewardgives.com/:path",
+      "permanent": false
+    },
+    {
       "source": "/favicon-16x16.png",
       "destination": "/favicon-16.png",
       "permanent": true
@@ -132,7 +143,7 @@
       ]
     },
     {
-      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/).*)",
+      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/|in/).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
@@ -141,7 +152,7 @@
       ]
     },
     {
-      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/).*)",
+      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/|in/).*)",
       "has": [
         {
           "type": "header",
@@ -158,6 +169,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/in/:address",
+      "destination": "https://nonprofit-erp-production.up.railway.app/in/:address"
+    },
     {
       "source": "/api/v1/:path*",
       "destination": "https://nonprofit-erp-production.up.railway.app/api/v1/:path*"

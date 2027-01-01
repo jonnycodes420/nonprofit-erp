@@ -63,6 +63,7 @@ async function markEmailEvent(orgId, email, reason, event) {
                            email_unreachable_reason = ? WHERE id = ?`, [detail, d.id]);
     } else {
       await run(`UPDATE donors SET do_not_email = true WHERE id = ?`, [d.id]);
+      await require("../core/ownNo").write(query, orgId, [d.id], "spam", "spam");   // FIX-123: theirs, marked already or not
     }
     await run(
       `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by)

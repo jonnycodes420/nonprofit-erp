@@ -98,8 +98,8 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
       { query, orgToday, orgTz, publicAppUrl, EPG, evDayWords, evMoney, evSeatsLeft, NOT_ON_SALE: require("./freeTickets").NOT_ON_SALE });
   }
   const brand = await resolveOrgBrandTheme(e.org_id).catch(() => null) || { band: "#0d5c3a", bandFg: "#fff", displayName: "" };
-  const [org] = await query("SELECT name, org_slug, stripe_connected, stripe_account_id FROM orgs WHERE id=?", [e.org_id]);
-  const canTakeACard = !!(org && org.stripe_connected && org.stripe_account_id);
+  const [org] = await query("SELECT name, org_slug, org_kind, stripe_connected, stripe_account_id FROM orgs WHERE id=?", [e.org_id]);
+  const canTakeACard = require("../orgs/mayConnect").orgLinked(org);
   const levels = await query(
     `SELECT id, kind, name, price::float AS price, member_price::float AS member_price, fmv::float AS fmv, capacity, recognition, benefits, picture
        FROM event_levels WHERE org_id=? AND event_id=? AND retired_at IS NULL ORDER BY kind DESC, position, price`, [e.org_id, e.id]);
@@ -128,7 +128,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
     const form = notOnSale ? `<p class="small" data-testid="event-level-not-on-sale"><strong>${esc(require("./freeTickets").NOT_ON_SALE[l.kind] || "")}</strong></p>` : soldOut ? `
       <form method="post" action="${slugPath}/waitlist">
         <input type="hidden" name="levelId" value="${esc(l.id)}">
-        <input class="hp" name="website" tabindex="-1" autocomplete="off">
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <p class="small">Leave your name and ${esc(brand.displayName || "the organization")} will be in touch if a place comes free. Nothing is charged and you are under no obligation.</p>
         <label>Your name<input name="name" required autocomplete="name"></label>
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
@@ -136,7 +136,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
       </form>` : `
       <form method="post" action="${slugPath}/${canTakeACard && !free ? "checkout" : "register"}">
         <input type="hidden" name="levelId" value="${esc(l.id)}">
-        <input class="hp" name="website" tabindex="-1" autocomplete="off">
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <label>Your name<input name="name" required autocomplete="name"></label>
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
         ${l.kind === "ticket"
@@ -211,7 +211,7 @@ async function eventPageHtml(e, q = {}, { editable = false, example = "" } = {})
       <p class="small">You can still give. It goes to the same place the evening does, and the whole amount is tax deductible because nothing is given in return.</p>
       ${canTakeACard ? `<details><summary class="btn">Donate</summary>
         <form method="post" action="${slugPath}/give">
-          <input class="hp" name="website" tabindex="-1" autocomplete="off">
+          <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
           <label>Amount in dollars<input name="amount" type="number" min="1" step="1" inputmode="numeric" required placeholder="50"></label>
           <label>Your name<input name="name" required autocomplete="name"></label>
           <label>Email, for your receipt<input name="email" type="email" required autocomplete="email"></label>

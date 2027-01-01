@@ -10,10 +10,14 @@
 const express = require("express");
 const { storedCentsOr0 } = require("../money/cents");   // IMPORT-11: a stored amount, read exactly; none is 0
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
-const ItemRefs = require("../donors/itemRefs");   // THREAD-2: names in staff email are links
 const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const TAP = require("./oneTap");   // FIX-247: one opening of a one-tap link is one payment
 const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
+const NOTE = require("./changeNote"), DRIFT = require("./driftAlert");
+
+// The same words for every address, so they never say who is on file.
+const DEMO_LINK_SENTENCE = "Nothing was sent: this is the demonstration organization. In a real organization, a sign-in link would go to that address if it is on file.";
 
 const routers = {
   r1: express.Router(),
@@ -21,7 +25,7 @@ const routers = {
 
 function mount(ctx) {
 const {
-  brandEmailHeaderHtml, buildCardUpdateUrl, clearPortalCookie, crypto, displayNameCase, donateLimiter,
+  brandEmailHeaderHtml, buildCardUpdateUrl, clearPortalCookie, coverFeePayload, crypto, displayNameCase, donateLimiter,
   DONOR_ACCOUNTS_ENABLED, donorFacingOrgName, donorMailDecision, donorSendOpts,
   escapeHtml, escHtmlWf, foldEmail, fromWithDisplayName,
   matchImpactUpdates, notifyUserOnce, orgSendingIdentity, orgTime, orgToday, orgTz, parseCrop,
@@ -171,72 +175,15 @@ async function sendPortalMagicLinkEmail(org, email, token, returnTo = null) {
   await sendDonorLifecycleEmail("magic_link", email, `Your sign-in link · ${theme.displayName}`, html, (await orgSendingIdentity(org.id)).from); // FIX-65: the org's sender (sign-in mail has no org gate, so no orgId)
 }
 
-// Donor-facing confirmation for every money mutation (R-8). Transactional —
-// sent on the ORG's letterhead, no unsubscribe footer, suppression does not
-// block it (a donor must always learn their schedule changed).
+// Donor-facing confirmation for every money mutation (R-8), on the ORG's letterhead with no unsubscribe footer: a donor learns
+// their schedule changed (changeNote.js). And cancel/pause: the org hears about it in minutes (driftAlert.js).
+NOTE.mount({ donorMailDecision, brandEmailHeaderHtml, orgSendingIdentity, resend, escHtmlWf });
+DRIFT.mount({ escHtmlWf, publicAppUrl, notifyUserOnce });
 async function sendPortalMutationEmail(org, { id, email }, subject, bodyText) {
-  if (!process.env.RESEND_API_KEY) return;
-  const theme = portalThemePayload(org);
-  const html = await brandEmailHeaderHtml(org.id) + `
-    <div style="font-family:Georgia,'Times New Roman',serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1a12;">
-      <p>${escHtmlWf(bodyText)}</p>
-      <p style="font-size:13px;color:#555;">You can review your giving anytime: <a href="${publicAppUrl()}/portal/${org.org_slug}">${escHtmlWf(theme.displayName)} donor portal</a>.</p>
-      ${theme.contactEmail ? `<p style="font-size:13px;color:#555;">Questions? Write to <a href="mailto:${escHtmlWf(theme.contactEmail)}">${escHtmlWf(theme.contactEmail)}</a>.</p>` : ""}
-    </div>`;
-  try {
-    // BUILD-88c C.1 — the org's own identity, resolved once.
-    const ident = await orgSendingIdentity(org.id);
-    const { error: sendErr } = await resend.emails.send({
-      from: ident.from,
-      ...(ident.replyTo ? { replyTo: ident.replyTo } : {}),
-      to: email, subject: `${subject} · ${theme.displayName}`, html,
-      _stewardOrgId: org.id, _stewardKind: "portal_change", _stewardDonorId: id,   // MAIL-1: the org's mail policy applies
-    });
-    if (sendErr) console.error("[portal] mutation email error:", sendErr.message);
-  } catch (e) { console.error("[portal] mutation email failed:", e.message); }
-}
-
-// ── §6.3 drift wire — cancel/pause → the org hears about it in minutes ─────
-async function portalDriftAlert(org, donor, sub, action, detail) {
-  try {
-    // FIX-172: an owner who may not hear about giving counts as none, so the task and the email reach an admin who can act.
-    const A = require("../auth/access");
-    const [own] = await A.mayHearGiving(donor.assigned_to, org.id)
-      ? await query(`SELECT id, name, email FROM users WHERE org_id = ? AND id = ?`, [org.id, donor.assigned_to]) : [];
-    const officer = own || await A.firstAdmin(org.id);
-    if (!officer) return;
-    const verb = action === "recurring_cancel" ? "canceled" : "paused";
-    const amt = sub.amount != null ? `$${Number(sub.amount).toLocaleString()}/${sub.interval || "month"}` : "a recurring gift";
-    // High-priority task due TODAY, donor-linked — the "needs you today" item.
-    // ORG_TZ_SEAM_OK — "today" here MUST be the ORG's civil date, because
-    // /dashboard/today filters tasks with orgToday(org). This used to be
-    // localDateKey(new Date()) (the PROCESS zone, UTC in prod), so a cancel
-    // between UTC midnight and the org's midnight — 20:00–00:00 EDT — stamped
-    // the task with TOMORROW's org date and the officer's day view did not
-    // show it on the evening it was created. That is precisely the save window
-    // this wire exists to open. Guarded under TZ=UTC in tests/date-seam.js §7.
-    await run(
-      `INSERT INTO tasks (id,org_id,title,due,priority,type,donor_id,assigned_to,assigned_to_name,created_by,created_by_name)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-      [newId("t"), org.id,
-       `${donor.name} ${verb} their ${amt} recurring gift: reach out today`,
-       orgToday(await orgTz(org.id)), "high", "donor", donor.id, officer.id, officer.name || "",
-       "system:portal-drift", "Donor portal"]);
-    const subj = `${donor.name} ${verb} their recurring gift`;
-    // THREAD-2: the person and the monthly gift are links, one button opens
-    // her. The detail used to print " Not set " where an em dash had been
-    // codemodded out; it is in brackets now.
-    const L = await ItemRefs.links(), base = publicAppUrl();
-    const person = { kind: "person", id: donor.id, name: donor.name, email: donor.email };
-    const body = `<p><strong>${L.refLinkHtml(person, base)}</strong> just ${verb} their ${L.refLinkHtml({ kind: "plan", id: sub.id, donorId: donor.id }, base, { label: amt })} recurring gift from the donor portal${detail ? " (" + escHtmlWf(detail) + ")" : ""}.</p>
-      <p>A cancellation the org learns about in minutes is a save opportunity. Suggested next step: a personal call or note today, thank them for their giving, ask nothing, and learn what changed.</p>
-      ${L.refButtonHtml(person, base)}`;
-    await notifyUserOnce({
-      org, userId: officer.id, email: officer.email,
-      eventKey: `portal:${action}:${sub.id}`, channel: "portal_drift",
-      prefKind: "portfolio_gifts", subject: subj, bodyHtml: body,
-    });
-  } catch (e) { console.error("[portal] drift alert:", e.message); }
+  const theme = portalThemePayload(org), mail = theme.contactEmail && escHtmlWf(theme.contactEmail);
+  return NOTE.send({ orgId: org.id, donorId: id, email, subject: `${subject} · ${theme.displayName}`, lines: [bodyText],
+    small: [`You can review your giving anytime: <a href="${publicAppUrl()}/portal/${org.org_slug}">${escHtmlWf(theme.displayName)} donor portal</a>.`,
+      ...(mail ? [`Questions? Write to <a href="mailto:${mail}">${mail}</a>.`] : [])] });
 }
 let app = routers.r1;
 
@@ -269,12 +216,16 @@ app.post("/portal/:orgSlug/request-link", portalLinkIpLimiter, portalLinkEmailLi
   const email = String(req.body?.email || "").trim().toLowerCase();
   // P-2 — identical response AND timing for known and unknown emails: respond
   // first, do the lookup + send asynchronously.
-  res.json({ received: true, message: "If we have this address on file, a sign-in link is on its way." });
+  // FIX-252: a demonstration organization sends no link and says so. Asked here because this mail carries no org, so a real
+  // donor's link goes whatever the org's switches say and the one gate can't see whose it is. No link is made either.
+  const nothingSent = require("../core/demoMail").demoHolds(org, "magic_link", email);
+  res.json(nothingSent ? { received: true, demo: true, message: DEMO_LINK_SENTENCE }
+    : { received: true, message: "If we have this address on file, a sign-in link is on its way." });
   if (!email || email.length > 320 || !email.includes("@")) return;
   (async () => {
     const donors = await portalDonorsFor(org.id, email);
     await portalAudit(org.id, donors[0]?.id || null, email, "link_requested", req, { matched: donors.length > 0 });
-    if (!donors.length) return;
+    if (!donors.length || nothingSent) return;
     // Re-request invalidates any live prior link (P-1).
     await run(
       `UPDATE portal_magic_links SET superseded_at = NOW()
@@ -308,7 +259,8 @@ app.post("/portal/:orgSlug/request-link", portalLinkIpLimiter, portalLinkEmailLi
 //      state, and every link in an email must survive GET and HEAD with zero
 //      writes.
 //   3. POST /express/:orgSlug/charge         the amount, against the saved
-//      method, on the org's own account.
+//      method, on the org's own account. One opening of the link is one
+//      payment, however often it is asked for (FIX-247, server/give/oneTap.js).
 //
 // WHY THE LINKS LIVE IN `portal_magic_links`. Expiry, single use and
 // supersede-on-re-request are three things to get wrong and that table already
@@ -334,7 +286,7 @@ app.post("/portal/:orgSlug/request-link", portalLinkIpLimiter, portalLinkEmailLi
 const EXPRESS_SESSION_MINUTES = 20;
 function signExpressSession(donorId, orgId) {
   const payload = Buffer.from(JSON.stringify({
-    donorId, orgId, k: "express",
+    donorId, orgId, k: "express", n: randomHex(8),   // n: no two openings are the same, so neither are their payments (FIX-247)
     exp: Math.floor(Date.now() / 1000) + EXPRESS_SESSION_MINUTES * 60,
   })).toString("base64url");
   const sig = crypto.createHmac("sha256", RECOVERY_SECRET).update(payload).digest("base64url");
@@ -359,11 +311,11 @@ function verifyExpressSession(token) {
 // donation path is not a place to make two.
 async function expressOrg(orgSlug) {
   const [org] = await query(
-    `SELECT id, name, org_slug, plan, stripe_account_id, stripe_connected, cover_fees_enabled, cover_fees_start_checked,
+    `SELECT id, name, org_slug, plan, org_kind, stripe_account_id, stripe_connected, cover_fees_enabled, cover_fees_start_checked,
             fee_rate_card_pct, fee_rate_card_flat_cents,
             fee_rate_ach_pct, fee_rate_ach_flat_cents, fee_rate_ach_cap_cents
        FROM orgs WHERE org_slug = ?`, [orgSlug]);
-  if (!org || !org.stripe_connected || !org.stripe_account_id) return null;
+  if (!require("./takesGifts").orgLinked(org)) return null;
   return org;
 }
 
@@ -418,7 +370,7 @@ async function sendExpressLinkEmail(org, donor, token) {
   if (!decision.send) { console.log(`[give] express link refused (${decision.reason})`); return false; }
   const orgName = await donorFacingOrgName(org.id, org.name);
   const url = `${publicAppUrl()}/give/${encodeURIComponent(org.org_slug)}?express=${encodeURIComponent(token)}`;
-  const first = String(donor.name || "").trim().split(/\s+/)[0] || "there";
+  const first = require("../../shared/spokenName.cjs").spokenFirst(donor.name) || "there";
   const card = donor.express_pm_last4
     ? `${donor.express_pm_brand ? displayNameCase(donor.express_pm_brand) : "card"} ending ${donor.express_pm_last4}`
     : "the card you saved";
@@ -444,6 +396,8 @@ async function sendExpressLinkEmail(org, donor, token) {
   } catch (e) { console.error("[give] express link email failed:", e.message); return false; }
 }
 
+const noAnswerFor = (orgId, how) => TAP.noAnswer({ query, coverFeePayload }, orgId, how);
+
 // A POST, because it CONSUMES the single-use link. The answer carries what the
 // one-tap screen needs and nothing else: a first name, the card the donor will
 // recognise, and their own amount ladder.
@@ -459,8 +413,10 @@ app.post("/express/:orgSlug/open", portalLinkIpLimiter, wrap(async (req, res) =>
       RETURNING email`,
     [sha256hex(token), org.id]);
   if (!rows.length) {
+    // One that was opened before may have been given from, and this page can't tell (FIX-247).
+    const [used] = await query("SELECT 1 FROM portal_magic_links WHERE token_hash = ? AND org_id = ? AND used_at IS NOT NULL AND purpose = 'express'", [sha256hex(token), org.id]);
     return res.status(400).json({ error: "invalid_link",
-      message: "That link has expired or was already used. Ask for a fresh one." });
+      message: used ? await noAnswerFor(org.id, { used: true }) : "That link has expired or was already used. Ask for a fresh one." });
   }
   const donor = await expressDonorByEmail(org.id, rows[0].email);
   if (!donor) return res.status(400).json({ error: "no_saved_card", message: "There is no saved card for this address any more." });
@@ -469,8 +425,11 @@ app.post("/express/:orgSlug/open", portalLinkIpLimiter, wrap(async (req, res) =>
   const ladder = S.ladderFromLastGift(storedCentsOr0(donor.last_gift_amount));
   res.json({
     session: signExpressSession(donor.id, org.id),
+    // What the page says when it can't know how a payment ended. A page that has this may ask again: the server it came from
+    // answers for the first payment (server/give/oneTap.js).
+    noAnswer: await noAnswerFor(org.id),
     expiresInMinutes: EXPRESS_SESSION_MINUTES,
-    firstName: String(donor.name || "").trim().split(/\s+/)[0] || "",
+    firstName: require("../../shared/spokenName.cjs").spokenFirst(donor.name),
     orgName: await donorFacingOrgName(org.id, org.name),
     card: { brand: donor.express_pm_brand || null, last4: donor.express_pm_last4 || null },
     amountsCents: ladder ? ladder.amountsCents : S.ladderFromDistribution([]).amountsCents,
@@ -528,8 +487,9 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
     utm_medium: "express",
     remember_me: "",
   };
+  const description = `Donation to ${await donorFacingOrgName(org.id, org.name)}`;   // POLISH-9
   try {
-    const pi = await stripe.paymentIntents.create({
+    const pi = await TAP.ask(o => stripe.paymentIntents.create({
       amount: amountCents,
       currency: "usd",
       customer: donor.stripe_customer_id,
@@ -543,10 +503,10 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
       // cannot show one.
       automatic_payment_methods: { enabled: true, allow_redirects: "never" },
       receipt_email: donor.email || undefined,
-      description: `Donation to ${await donorFacingOrgName(org.id, org.name)}`,   // POLISH-9
+      description,
       metadata,
       statement_descriptor_suffix: undefined,
-    }, { stripeAccount: org.stripe_account_id });
+    }, { ...o, stripeAccount: org.stripe_account_id }), req.body.session);
 
     if (pi.status === "succeeded" || pi.status === "processing") {
       // THE GIFT IS NOT WRITTEN HERE. `payment_intent.succeeded` on the
@@ -564,6 +524,8 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
       message: "Your bank needs to confirm this one. Please give the usual way just this once." });
   } catch (e) {
     console.error("[give] express charge failed:", e.message);
+    // Only a refusal says so. Anything else may have been paid.
+    if (!TAP.refused(e, { again: req.body?.again === true })) return res.status(502).json({ error: "charge_unknown", message: await noAnswerFor(org.id) });
     return res.status(400).json({ error: "charge_failed",
       message: "That card did not go through. Please give the usual way and it will save the new one." });
   }
@@ -641,7 +603,7 @@ app.get("/portal/:orgSlug/give-default", requireMembershipSession, wrap(async (r
   // PARITY-1 E: the give form says who is signed in. The donor's OWN first
   // name, read through their own session, or their email when no record has a
   // name. Nothing here is anybody else's.
-  const firstName = donors.length ? String(donors[0].first_name || String(donors[0].name || "").split(" ")[0] || "").trim() : "";
+  const firstName = donors.length ? String(donors[0].first_name || require("../../shared/spokenName.cjs").spokenFirst(donors[0].name) || "").trim() : "";
   const signedInAs = firstName || email;
   if (!donors.length) return res.json({ arrangement: null, signedInAs, membership: null, prefill: { firstName: "", lastName: "", email } });
   // PARITY-2 Part 1: the membership page asks who is here so a member sees
@@ -649,7 +611,7 @@ app.get("/portal/:orgSlug/give-default", requireMembershipSession, wrap(async (r
   // Every value is this session's own: the email it signed in with, and the
   // record(s) that email already is in this org.
   const d0 = donors[0];
-  const nameParts = String(d0.name || "").trim().split(/\s+/);
+  const nameParts = require("../../shared/spokenName.cjs").nameIsAddress(d0.name) ? [] : String(d0.name || "").trim().split(/\s+/);
   const prefill = { firstName: nameParts[0] || "", lastName: nameParts.slice(1).join(" "), email };
   const [mem] = await query(
     `SELECT m.level_id, m.status, m.expires_on, l.name AS level_name, l.term, l.active,
@@ -797,6 +759,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
   // dashboard degrades gracefully when Stripe is unreachable. One live Stripe
   // API call per active-ish subscription — in PARALLEL (BUILD-54 §1: these
   // were serial, ~300ms each on the donor's first paint).
+  const stands = await PLANS.stands(org.id, recurring.map(s => s.id));   // FIX-199: a pause that misses one gift is a skip
   const recurringOut = await Promise.all(recurring.map(async (s) => {
     let last4 = null, nextCharge = null;
     if (stripe && org.stripe_account_id && ["active", "past_due", "recovering", "recovered", "paused"].includes(s.status)) {
@@ -812,6 +775,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
     return {
       id: s.id, amount: parseFloat(s.amount) || 0, interval: s.interval || "month",
       status: s.status, pausedAt: s.paused_at, resumeAt: s.resume_at, resumeOn: orgTime.orgDayOf(s.resume_at, org), canceledAt: s.canceled_at,
+      skips: (stands.get(s.id) || {}).skips || null, skipsNext: (stands.get(s.id) || {}).next || null,
       cardLast4: last4, nextChargeDate: nextCharge,
       paymentHistory: gifts.filter(g => g.online).slice(0, 12)
         .map(g => ({ date: g.date, amount: parseFloat(g.amount) || 0 })),
@@ -932,8 +896,8 @@ PLANS.door("portal", async t => {
   const org = await portalOrgBySlug(t.data.slug, { membership: true });   // the change is saved, so it is told whether or not the portal is still on
   if (!org || org.id !== t.orgId) return;
   const donor = await require("../donors/planLines").who(t.orgId, t.donorId);
-  if (donor && t.action === "pause") portalDriftAlert(org, donor, t.plan, "recurring_pause", t.data.resumeOn ? `auto-resumes ${t.data.resumeOn}` : "no resume date set").catch(() => {});
-  if (donor && t.action === "stop") portalDriftAlert(org, donor, t.plan, "recurring_cancel", t.data.reason).catch(() => {});
+  if (donor && t.action === "pause") DRIFT.tell(org, donor, t.plan, { action: "pause", key: t.key, detail: t.data.resumeOn ? `auto-resumes ${t.data.resumeOn}` : "no resume date set" });
+  if (donor && t.action === "stop") DRIFT.tell(org, donor, t.plan, { action: "stop", key: t.key, detail: t.data.reason });
   sendPortalMutationEmail(org, { id: t.donorId, email: t.data.email }, ...portalSays[t.action](t)).catch(() => {});
 });
 async function portalChange(req, res, { sub, donor }, want, event, meta = {}, answer = () => ({})) {
@@ -959,7 +923,8 @@ app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requi
     }
     resumeAt = d;
   }
-  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, org) : null;
+  // FIX-184: said to people (the email, the timeline, the alert to staff), so in words from here on.
+  const resumeOn = resumeAt ? (await import("../../shared/displayDate.js")).displayDate(orgTime.orgDayOf(resumeAt, org)) : null;
   await portalChange(req, res, found, { action: "pause", resumeAt, from: [...PLANS.RUNNING, ...PLANS.LATE], cannot: { error: "not_pausable", message: "This gift can't be paused in its current state." },
     data: { resumeOn }, note: r => `Portal: paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` }, "recurring_pause", { resumeAt }, () => ({ status: "paused", resumeAt }));
 }));

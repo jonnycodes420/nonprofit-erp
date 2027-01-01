@@ -30,6 +30,7 @@ const { query, run } = require("../../db");
 const FS = require("../figures");
 const NM = require("../../shared/numbers/money");   // NUMBERS-5: Steward's side is money (credit rows out)
 const O = require("./oldReports");
+const FY = require("../../shared/numbers/fiscalYear");
 
 const ACTOR = { id: "system:reconcile", name: "Steward (checking an old report)" };
 const NEAR_DAYS = 45;                 // "just outside the period"
@@ -45,11 +46,10 @@ function money(c) {
   const s = (a / 100).toLocaleString("en-US", { minimumFractionDigits: a % 100 ? 2 : 0, maximumFractionDigits: 2 });
   return `${neg ? "-" : ""}$${s}`;
 }
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const dayLabel = iso => { const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; };
+const isCalendarYear = (from, to) => from.slice(5) === "01-01" && to.slice(5) === "12-31" && from.slice(0, 4) === to.slice(0, 4);
 function periodLabel(from, to) {
-  if (from.slice(5) === "01-01" && to.slice(5) === "12-31" && from.slice(0, 4) === to.slice(0, 4)) return from.slice(0, 4);
-  return `${dayLabel(from)} to ${dayLabel(to)}`;
+  if (isCalendarYear(from, to)) return from.slice(0, 4);
+  return `${FY.dayWords(from)} to ${FY.dayWords(to)}`;
 }
 function addDays(iso, n) { return new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10); }
 const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -445,9 +445,19 @@ async function whyDiffer(orgId, { P, pl, reportTotal, stewardTotal, people, unma
 }
 
 // ── A LIST OF PEOPLE, AGAINST STEWARD'S OWN LIST ────────────────────────
+// FIX-243: "this year" and "last year" are the report's own, so a LYBUNT for FY2024 is set beside July to June when that is
+// the year it covers. A report whose days are not one whole year (its span was read off a date column) is still set beside
+// the calendar year it ends in, as before.
+function listYears(per) {
+  const sm = Number(per.from.slice(5, 7)), own = FY.yearStarting(Number(per.from.slice(0, 4)), sm);
+  const y = own.start === per.from && own.end === per.to ? own : FY.yearStarting(Number(per.to.slice(0, 4)), 1);
+  const last = FY.yearStarting(y.startYear - 1, y.startMonth);
+  return { cur: { from: y.start, to: y.end }, prev: { from: last.start, to: last.end } };
+}
 async function checkList(orgId, sheet, kind, per, people) {
-  const y = Number(per.to.slice(0, 4));
-  const cur = { from: `${y}-01-01`, to: `${y}-12-31` }, prev = { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+  const { cur, prev } = listYears(per);
+  const inYear = s => (isCalendarYear(s.from, s.to) ? `in ${s.from.slice(0, 4)}` : `between ${FY.dayWords(s.from)} and ${FY.dayWords(s.to)}`);
+  const y = periodLabel(cur.from, cur.to), calendar = isCalendarYear(cur.from, cur.to);
   const sybunt = /sybunt/i.test(`${sheet.title} ${sheet.file_name} ${sheet.headers.join(" ")}`);
   const src = kind === "retention"
     ? { key: "retention-window-kept", params: { from1: prev.from, to1: prev.to, from0: cur.from, to0: cur.to } }
@@ -468,11 +478,11 @@ async function checkList(orgId, sheet, kind, per, people) {
     const [g] = await query(`SELECT ${SPAN}::text AS cur, ${SPAN}::text AS prev,
                                     ${NM.MONEY_SUM("g", "g.date < ?")}::text AS before
                                FROM gifts g WHERE org_id=? AND donor_id=?`, [cur.from, cur.to, prev.from, prev.to, cur.from, orgId, p.donorId]);
-    const why = toCents(g.cur) > 0 && kind !== "retention" ? `Steward has ${money(toCents(g.cur))} from them in ${y}, so they are not on Steward's list.`
-      : kind === "retention" && !toCents(g.prev) ? `Steward has no gift from them in ${y - 1}.`
-      : kind === "retention" && !toCents(g.cur) ? `Steward has no gift from them in ${y}.`
-      : !sybunt && !toCents(g.prev) ? `Steward has no gift from them in ${y - 1}.`
-      : sybunt && !toCents(g.before) ? `Steward has no gift from them before ${y}.` : "Steward can't tell why.";
+    const why = toCents(g.cur) > 0 && kind !== "retention" ? `Steward has ${money(toCents(g.cur))} from them ${inYear(cur)}, so they are not on Steward's list.`
+      : kind === "retention" && !toCents(g.prev) ? `Steward has no gift from them ${inYear(prev)}.`
+      : kind === "retention" && !toCents(g.cur) ? `Steward has no gift from them ${inYear(cur)}.`
+      : !sybunt && !toCents(g.prev) ? `Steward has no gift from them ${inYear(prev)}.`
+      : sybunt && !toCents(g.before) ? `Steward has no gift from them before ${calendar ? y : FY.dayWords(cur.from)}.` : "Steward can't tell why.";
     reasons.push({ name: p.stewardName || p.name, email: p.email, donorId: p.donorId, why, source: ATTACH.gifts({ from: prev.from, to: cur.to, donor: p.donorId }) });
   }
   const f = await FS.figureValue(orgId, src);
@@ -485,8 +495,8 @@ async function checkList(orgId, sheet, kind, per, people) {
   return {
     status: matches ? "matches" : "differs",
     sentence: matches ? `Matches Steward's own ${listWord} for ${y}, person for person.`
-      : `Your ${y} ${listWord} names ${plural(people.length, "person", "people")}. Steward's own list for ${y} has ${f.value.toLocaleString("en-US")}, and ${both.length.toLocaleString("en-US")} ${both.length === 1 ? "is" : "are"} on both.`,
-    lines, periods: [{ from: cur.from, to: cur.to, label: String(y) }],
+      : `Your ${calendar ? `${y} ${listWord}` : `${listWord} for ${y}`} names ${plural(people.length, "person", "people")}. Steward's own list for ${y} has ${f.value.toLocaleString("en-US")}, and ${both.length.toLocaleString("en-US")} ${both.length === 1 ? "is" : "are"} on both.`,
+    lines, periods: [{ from: cur.from, to: cur.to, label: y }],
     list: { onlyReport: reasons.slice(0, LIST_MAX), onlyReportCount: reasons.length,
       onlySteward: onlySteward.slice(0, LIST_MAX).map(r => ({ name: r.name, donorId: r.donorId, cents: toCents(r.amount) })), onlyStewardCount: onlySteward.length,
       missingCount: reasons.filter(r => r.missing).length },

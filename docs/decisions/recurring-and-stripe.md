@@ -48,10 +48,14 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
 - **Change Stripe first on every recurring mutation, holding an advisory lock per subscription.** If Stripe
   fails, the mutation fails. Never record a schedule change while Stripe keeps charging.
   (BUILD-45, BUILD-57)
-- **Change a running plan only through `server/give/planChanges.js change()`.** Portal, staff, a confirmed proposal and
-  automatic renewal all do. One at a time per plan, read again inside the lock, held against what the page showed, Stripe
+- **Change a running plan only through `server/give/planChanges.js change()`.** Your page, the portal, staff, a confirmed
+  proposal and automatic renewal all do. One at a time per plan, read again inside the lock, held against what the page showed, Stripe
   first, then the row, its history, the timeline and the log in one transaction. Already as asked is "saved" and writes
   nothing. Nobody is told "you won't be charged" unless Stripe agreed. (FIX-199)
+- **A donor's own change says whose gift it is** (`want.mine`), and that is read again inside the lock: a gift that moved to
+  somebody else, or a page that shows an old amount, state or charge day, saves nothing. (FIX-199, PR 2)
+- **A skip is a pause that ends at the next charge**: the same Stripe pause, shown as "Skipping Jan 3, next Feb 3". Nothing is
+  skipped once that charge is on its way. (FIX-199, PR 2)
 - **A stop is now, in Stripe too** (`subscriptions.cancel`, never `cancel_at_period_end`), and its unpaid invoice is voided.
   A pause voids the unpaid invoice first; if it can't, the gift isn't paused. (FIX-199)
 - **A late message never brings a stopped or paused plan back.** Money that still comes is a gift and a task for staff. A
@@ -72,7 +76,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
 - **A proposal for more money is an ask, and every mark stops it.** New, or takes more in a year than today
   (`proposalAsks`, `server/shared/askRule.js`): it goes as `recurring_proposal`, is refused before it is saved, and the
   reminder asks again. The reconnect note (`reconnect`) is an ask too: its list, its send and `sendOne` all ask
-  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159)
+  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159) The screen asks the same rule when somebody is picked
+  (`GET /recurring/proposals/check`, a read); Send asks again and refuses as before, so a failed check holds nobody up. (FIX-290)
 - **Write `recurring_change_log` at every mutation site and decide the churn split at write time.** A delete
   while past_due/recovering is involuntary. A delete from active/paused is voluntary. The deleted-webhook
   skips rows already canceled. (BUILD-57)
@@ -124,10 +129,14 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   Before a handler takes a lock inside a lock, make it one lock (`withPersonLock` is re-entrant; an online renewal does this) or give
   it two places. New work that follows a gift and takes a lock goes in `afterGifts`.
   `tests/fix157-giving-rush.test.js` counts what each message keeps and goes red on the next one that keeps too many.
+- **A payment that names nobody may be from a link Steward made (FIX-323).** The payer is on the Checkout Session, so the webhook asks Stripe for it
+  (`linkPayer.js`). The payer's email decides whose gift it is, never who the link was made for. Never put a donor's email on a link's payment.
+  The payment can be told before its checkout is finished: that answers 500, and `checkout.session.completed` is a second door to the same path.
+  A test's stand-in payment on a link carries no `receipt_email` and no `donor_email`, because Stripe's doesn't.
 - **No email, and no change sent to Stripe, is waited for inside `onlineGifts` (FIX-157).** Either can take minutes, and everybody's
   gifts wait behind it. Emails go in `afterGifts` (the receipt, the ticket, the "your card worked" note, a failed card's task). A
   changed card (`checkout.session.completed` in `setup` mode) takes no place at all.
-- **A payment that couldn't be saved answers 500, so Stripe tells it again (FIX-157).** Only `payment_intent.succeeded`. A gift already
+- **A payment that couldn't be saved answers 500, so Stripe tells it again (FIX-157).** Only `payment_intent.succeeded`, and a finished checkout on a Steward link (FIX-323). A gift already
   saved answers "duplicate" the next time. A lookup that failed is not "nobody": when Stripe can't be asked whose charge it is, the
   payment answers 500; when Stripe says there is no such customer, it answers 200. The other kinds still answer 200 to an error:
   check that one is safe to run twice before you change that.
@@ -141,6 +150,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   Never trust the link-created `stripe_connected` flag. Unreachable fails safe. (BUILD-58 W-1)
 - **On `charge.dispute.created`, flag the gift and open a loud staff task with the respond-by date.** The
   money is held, not reversed. Closed/lost reverses like a full refund. (BUILD-58)
+- **A gift Stripe takes back takes its thank-you with it, in the same transaction (FIX-309, `giftThanks.cancelThanks`, which a
+  person's delete runs too).** Tell `giftRemoved.removing` who and why; hold the person before the gift (`manyGifts.holdPeople`).
 - **Keep `reconcileStripeVsGifts` watching both directions.** It surfaces
   `/health.reconciliation`, and a charge with no gift is an alert. An unreadable account counts in `accountsErrored`,
   never as clean. (BUILD-62, BUILD-63)
@@ -278,3 +289,12 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
   the Trash is called out.
 - **"Needs signing in again" is one answer** (`server/qbo/morningCheck.js needsSignIn`), read live by Finance, Connections
   and Home, and it wins over "nothing has moved yet".
+
+## FIX-247 · when Stripe doesn't answer (29 Dec 2026)
+
+- **A lost answer is never called a refusal.** One opening of a one-tap link is one payment (`server/give/oneTap.js`): every ask
+  carries one key, and only Stripe's own no is said as one. The tab keeps the question until it is answered
+  (`client/src/lib/oneTapKept.js`), so leaving the page never turns it into an ordinary form.
+- **Every question to Stripe has a limit.** The donation client gives 10 seconds and one more try. A job that reads a long list asks
+  for 30 by name (`timeout: 30000` on the call). A door that asks more than one while it holds a lock wraps them in `within`
+  (`server/orgs/oneTurn.js`). No answer, a 500 or a 429 is `noWord`: never kept as a refusal, never closes a page.

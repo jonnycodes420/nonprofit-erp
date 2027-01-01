@@ -52,6 +52,7 @@
 //             Last contact, against tests/lib/countsKey.js; volunteers card =
 //             roster = list, an audience's number = the builder's, SYBUNT
 //             starter vs report, Re-engage vs Lost, tests/lib/counts1Item3.js),
+//             giftBooks (FIX-212: a gift's amount and day = its line in the books),
 //             giftSummary (SPEED-6: each person's stored gift summary = a recount of their gifts),
 //             roomStore (SPEED-7: Room to give's ranks as a started process reads them from the worker's stored row
 //             = a fresh whole-org count; only when the org has a row for today),
@@ -385,6 +386,8 @@ async function readOnce(orgId, ctx) {
     for (const [id, ds] of fix.slice(0, 5)) for (const [col, stored, fresh] of ds) diffs.push(`gift summary of ${id}: ${col} is stored as ${stored}, the gifts say ${fresh}`);
     if (fix.length > 5) diffs.push(`gift summary: ${fix.length - 5} more people's summary differs from their gifts`);
   }
+
+  if (!skip.has("giftBooks")) await require("./fix212Checks").giftBooks({ orgId, q, diffs });   // FIX-212: a gift and its line in the books say one amount and one day
 
   // ── SPEED-7: ROOM TO GIVE'S STORED RANKS ARE A FRESH COUNT ──────────────────
   // room_rank_store (server/wealth/roomCache.js) is what a web process that has just started sorts Donors by. Brought up
@@ -1213,7 +1216,10 @@ async function readOnce(orgId, ctx) {
         if (cents(d.amount) !== g.cents) diffs.push(`the thank-you queue: ${who}'s draft says ${money(cents(d.amount))}, its gift is ${money(g.cents)}${at}`);
         const body = String(d.body || "");
         const amt = (g.cents / 100).toLocaleString("en-US", { minimumFractionDigits: g.cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
-        if (/\$\d/.test(body) && !body.includes(`$${amt}`)) diffs.push(`the thank-you queue: ${who}'s draft text does not say the gift's ${money(g.cents)}${at}`);
+        // FIX-301: a gift of property is named in the draft and its amount never is (receipts-and-tax.md)
+        const property = require("../../server/receipts/receiptParts").isNonCashGift(g);
+        if (property && [...body.matchAll(/\$[\d,]+(?:\.\d+)?/g)].some(m => m[0] === `$${amt}`)) diffs.push(`the thank-you queue: ${who}'s draft gives a figure, $${amt}, for a gift of property${at}`);
+        else if (!property && /\$\d/.test(body) && !body.includes(`$${amt}`)) diffs.push(`the thank-you queue: ${who}'s draft text does not say the gift's ${money(g.cents)}${at}`);
       }
       if (person.household) {
         const everyone = kr.rows.people.filter(p => p.household === person.household && liveIds.has(p.id));

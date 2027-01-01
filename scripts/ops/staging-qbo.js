@@ -40,7 +40,7 @@ async function seedQbo({ q, api, token, org, base = process.env.INTUIT_API_BASE 
   const lists = await api("POST", "/qbo/lists", token, {}), now = await api("GET", "/qbo", token);
   if (lists.status !== 200 || !(lists.body.income || []).length) return { ok: false, sentence: `The sandbox company's accounts couldn't be read (${lists.status}): ${(lists.body && lists.body.sentence) || "no sentence"}` };
   const m = now.body.mapping, want = choose(lists.body, (now.body.funds || []).filter(f => f.id !== "__none"), now.body.saleKinds || []);
-  const r = await api("PUT", "/qbo/mapping", token, { mode: m.mode, startDate: m.startDate, campaigns: m.campaigns || {}, ...want });
+  const r = await api("PUT", "/qbo/mapping", token, { mode: m.mode, bankChosen: true, startDate: m.startDate, campaigns: m.campaigns || {}, ...want });
   return r.status === 200 ? { ok: true, mapped: true, sentence: `QuickBooks is on and mapped: ${Object.keys(want.funds).length} funds and ${Object.keys(want.types).length} kinds of sale.` }
     : { ok: false, sentence: `The mapping wasn't saved (${r.status}).` };
 }

@@ -37,6 +37,7 @@
 // layout for now; a page editor moves to the builder by passing layout too.
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { T } from "./shared";
+import { CanvasBox } from "../lib/stayIn";   // FIX-298: one `main` a page
 import { apiFetch } from "../api";
 import { readPicture, pictureSrc, focusOf } from "./Picture";
 import { uploadPicture, PHOTO_ACCEPT } from "./PhotoField";
@@ -134,7 +135,7 @@ function useFoldingBar(actions, narrow) {
 // The bars under the top bar: why the one action waits, then what the editor has to say. They keep
 // their height, up to a third of the window, so the columns always have the rest.
 function NoticeBars({ primary, notice }) {
-  const why = primary && primary.disabled && primary.reason;
+  const why = primary && primary.disabled && primary.reason && !primary.said;
   if (!why && !notice) return null;
   return (
     <div data-testid="editor-notices" style={{ flexShrink: 0, maxHeight: "34vh", overflowY: "auto", overscrollBehavior: "contain" }}>
@@ -248,7 +249,7 @@ function Sheet({ title, onClose, side = "left", children, testid }) {
 // back:      { href } or { onClick }, and `label` ("Back")
 // toggles:   [{ id, label, on, onClick }] beside Phone / Desktop (Dark mode)
 // actions:   [{ id, label, onClick, active, disabled, testid }] the quiet ones
-// primary:   { label, onClick, disabled, reason, testid } the one action
+// primary:   { label, onClick, disabled, reason, testid, said } (`said`: `notice` gives the reason already) the one action
 // left:      the rail's sections (RailSection elements)
 // right:     the right rail's contents, or null
 export default function StewardEditor(props) {
@@ -326,7 +327,7 @@ function RailsLayout({
             {left}
           </aside>
         )}
-        <main data-testid="editor-canvas" data-shell-pin="" style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden" }}>{children}</main>
+        <CanvasBox data-testid="editor-canvas" data-shell-pin="" style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden" }}>{children}</CanvasBox>
         {right && !narrow && (
           <aside data-testid="editor-right-rail" data-type-app="" style={{ width: RAIL_W, flexShrink: 0, background: ED.rail, borderLeft: "1px solid " + ED.railLine, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, maxHeight: "100%", paddingBottom: 40 }}>
             {right}
@@ -493,8 +494,8 @@ function BuilderLayout({
       </div>}
       <div data-shell-pin="" style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
         {left && !narrow && pane("left", left)}
-        <main data-testid="editor-canvas" data-shell-pin="" data-device={device} data-dark={dark && dark.on ? "1" : "0"} onClick={e => { if (onCanvasClick && e.target === e.currentTarget) onCanvasClick(); }}
-          style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden", background: BL.canvas }}>{children}</main>
+        <CanvasBox data-testid="editor-canvas" data-shell-pin="" data-device={device} data-dark={dark && dark.on ? "1" : "0"} onClick={e => { if (onCanvasClick && e.target === e.currentTarget) onCanvasClick(); }}
+          style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden", background: BL.canvas }}>{children}</CanvasBox>
         {right && !narrow && pane("right", right)}
       </div>
       {narrow && sheet === "left" && left && <Sheet title={leftTitle} onClose={() => setSheet(null)} testid="editor-left-sheet">{left}</Sheet>}
