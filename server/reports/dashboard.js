@@ -841,7 +841,7 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
     query(`
     SELECT DISTINCT ON (pal.donor_id) pal.donor_id, pal.action, pal.created_at,
            d.name AS donor_name, d.total_giving,
-           rs.amount, rs.interval
+           rs.amount, rs.interval, pal.meta->>'from' AS page, pal.meta->>'note' AS note, ${orgTime.orgDayTextSql("pal.created_at", "pal.org_id")} AS on_day
     FROM portal_audit_log pal
     JOIN donors d ON d.id = pal.donor_id AND d.org_id = pal.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
     LEFT JOIN recurring_subscriptions rs ON rs.id = (pal.meta->>'subId') AND rs.org_id = pal.org_id
@@ -1070,12 +1070,16 @@ app.get("/dashboard/today", requireAuth, wrap(async (req, res) => {
   // cancellation the org learns about in minutes is a save opportunity; one it
   // discovers at month-end is a lapse statistic. Outranks the failed-card
   // bucket (85): this donor made a deliberate choice minutes-to-days ago.
+  const { displayMonthDay } = await import("../../shared/displayDate.js");
   for (const pd of portalDrift) {
     const verb = pd.action === "recurring_cancel" ? "canceled" : "paused";
-    const amountStr = pd.amount != null ? `$${Number(pd.amount).toLocaleString()}/${pd.interval === "year" ? "yr" : "mo"}` : "their recurring gift";
+    const sum = pd.amount != null && `$${Number(pd.amount).toLocaleString()}`;
+    const amountStr = sum ? `${sum}/${pd.interval === "year" ? "yr" : "mo"}` : "their recurring gift";
+    // FIX-199: on Your page it is a thank-you call, with the day and whether they wrote a note.
+    const own = pd.page === "your-page" && `${verb === "canceled" ? "Stopped" : "Paused"} their ${sum ? `${sum} a ${pd.interval === "year" ? "year" : "month"}` : "regular"} gift ${pd.on_day === todayStr ? "today" : `on ${displayMonthDay(pd.on_day)}`}, on their own page. ${pd.note === "true" ? "They wrote a note. " : ""}A call to say thank you is a good next step.`;
     upsertItem({
       donorId: pd.donor_id, donorName: pd.donor_name,
-      reason: `${verb === "canceled" ? "Canceled" : "Paused"} ${amountStr} via the portal: reach out today, thank them, learn what changed`,
+      reason: own || `${verb === "canceled" ? "Canceled" : "Paused"} ${amountStr} via the portal: reach out today, thank them, learn what changed`,
       priority: 88, action: "call",
       totalGiving: parseFloat(pd.total_giving) || 0,
     });

@@ -32,7 +32,7 @@ const PAL = {
   white: "#ffffff",
   hair: "#e7e4dc",
   muted: "#6b6b64",
-  quietEdge: "#d8d4c9",
+  quietEdge: "#d8d4c9", edge: "#857c6b",
   wash: "#efece5",
   cream: "#f0ede6",
   sageDeep: "#6b6560",
@@ -82,7 +82,7 @@ const S = {
   card: { background: PAL.white, border: "var(--pt-card-border, 1px solid "+PAL.hair+")", borderRadius: "var(--pt-card-radius, 14px)", boxShadow: "var(--pt-card-shadow, none)", padding: "var(--pt-sp-5, 24px)", marginBottom: "var(--pt-sp-4, 16px)" },
   h2: { fontFamily: "var(--pt-serif, 'DM Serif Display',Georgia,serif)", fontWeight: 400, fontSize: "var(--pt-fs-h2, 22px)", lineHeight: "var(--pt-lh-display, 1.15)", margin: "0 0 var(--pt-sp-3, 12px)" },
   label: { fontSize: "var(--pt-fs-micro, 12px)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: PAL.muted, marginBottom: "var(--pt-sp-2, 8px)" },
-  input: { width: "100%", boxSizing: "border-box", padding: "var(--pt-sp-3, 12px) var(--pt-sp-4, 16px)", fontSize: "var(--pt-fs-body, 15px)", border: "1px solid "+PAL.quietEdge, borderRadius: 10, fontFamily: "inherit" },
+  input: { width: "100%", boxSizing: "border-box", padding: "var(--pt-sp-3, 12px) var(--pt-sp-4, 16px)", fontSize: "var(--pt-fs-body, 15px)", border: "1px solid "+PAL.edge, borderRadius: 10, fontFamily: "inherit" },
   btn: { background: "var(--pt-button, var(--pt-primary))", color: "var(--pt-button-fg, var(--pt-primary-fg))", border: "none", borderRadius: 10, padding: "var(--pt-sp-3, 12px) var(--pt-sp-5, 24px)", fontSize: "var(--pt-fs-body, 15px)", fontWeight: 700, cursor: "pointer", fontFamily: "inherit" },
   btnQuiet: { background: "transparent", color: PAL.body, border: "1px solid "+PAL.quietEdge, borderRadius: 10, padding: "var(--pt-sp-3, 12px) var(--pt-sp-4, 16px)", fontSize: "var(--pt-fs-body, 15px)", fontWeight: 700, cursor: "pointer", fontFamily: "inherit" },
   muted: { fontSize: "var(--pt-fs-small, 13px)", color: PAL.muted, lineHeight: "var(--pt-lh-body, 1.55)" },
@@ -398,7 +398,8 @@ function RecurringCard({ slug, sub, theme, onChanged }) {
         </div>
         {sub.cardLast4 && <div style={S.muted}>Card ending {sub.cardLast4}</div>}
       </div>
-      {sub.status === "paused" && <div style={{ ...S.muted, marginTop: 6 }}>Paused{sub.resumeAt ? ` resumes automatically ${fmtDay(sub.resumeOn || sub.resumeAt)}` : ""}. No charges while paused.</div>}
+      {sub.status === "paused" && sub.skips ? <div style={{ ...S.muted, marginTop: 6 }}>Skipping {fmtDay(sub.skips)}. Your next gift is on {fmtDay(sub.skipsNext)}.</div>
+        : sub.status === "paused" && <div style={{ ...S.muted, marginTop: 6 }}>Paused{sub.resumeAt ? ` resumes automatically ${fmtDay(sub.resumeOn || sub.resumeAt)}` : ""}. No charges while paused.</div>}
       {sub.nextChargeDate && sub.status !== "canceled" && sub.status !== "paused" && (
         <div style={{ ...S.muted, marginTop: 6 }}>Next charge: {fmtDay(sub.nextChargeDate)}</div>
       )}

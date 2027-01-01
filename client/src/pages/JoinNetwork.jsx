@@ -18,7 +18,7 @@ const S = {
   card: { background: T.white, borderRadius: 12, padding: "24px 26px", margin: "16px 0", border: `1px solid ${T.bg2}` },
   h1: { fontFamily: "var(--font-serif)", fontSize: 26, margin: "14px 0 6px" },
   label: { fontSize: 12, textTransform: "uppercase", letterSpacing: "0.07em", color: T.ink3, margin: "12px 0 4px" },
-  input: { width: "100%", padding: "11px 12px", fontSize: 15, border: `1px solid ${T.bg3}`, borderRadius: 8, background: T.white, color: T.ink, boxSizing: "border-box" },
+  input: { width: "100%", padding: "11px 12px", fontSize: 15, border: `1px solid ${T.edge}`, borderRadius: 8, background: T.white, color: T.ink, boxSizing: "border-box" },
   btn: { background: T.gold, color: T.ink, border: "none", borderRadius: 8, padding: "12px 24px", fontSize: 15, fontWeight: 700, cursor: "pointer", marginTop: 16 },
   muted: { color: T.ink3, fontSize: 14, lineHeight: 1.55 },
   err: { color: T.terra700, fontSize: 14, marginTop: 8 },

@@ -17,3 +17,6 @@ so somebody signed in only at the new one is asked to sign in there. Part 2 chan
   an address under stewardgives.com, or the cookie is a third party's and browsers may drop it.
 - Left on stewardapp.dev: the mailboxes, the sending address, staging, the API host, inbound mail, Zapier's published app, and
   the wording of the terms, privacy policy and signed agreements.
+- **Part 2.** A FRONTEND_URL that still names stewardapp.dev is read as the new address, so no setting changes. Site, app and
+  oauth paths are handed on (vercel.json, first redirect), temporarily (307): a browser would remember a permanent one past a
+  roll back. It ships only after part 1 is live on production.

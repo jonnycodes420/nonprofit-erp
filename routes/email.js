@@ -264,6 +264,7 @@ const DONOR_MAIL_POLICY = {
   volunteer_reminder: "transactional",  // "Tomorrow: <shift>", the day before, once each
   volunteer_link:     "transactional",  // a staff member sends a volunteer their own page link
   express_link:       "transactional",  // GIVE-2 §4 — the sign-in link a donor asked for, seconds ago
+  your_page_link:     "transactional",  // FIX-199: the link to their own page, asked for by them or sent by a person on staff
   // FIX-20 Parts 5 and 6, by Jonathan's brief. A winner's pay link is sent by
   // a person pressing Send; a bidder's sign-in link is one they asked for.
   auction_winner:     "transactional",  // the pay link for an item they won
@@ -915,7 +916,7 @@ function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cance
         <p style="margin:0;font-size:14px;color:#5A554F;line-height:1.6;">If you are staying, there is nothing to do. Reply to this email with any question, it reaches us.</p>
         <p style="margin:18px 0 0;font-size:14px;color:#5A554F;line-height:1.6;">Steward</p>
       </td></tr>
-      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
+      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardgives.com</td></tr>
     </table></td></tr>
   </table>
 </body></html>`;

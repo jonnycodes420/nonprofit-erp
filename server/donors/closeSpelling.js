@@ -104,7 +104,7 @@ async function closePeople(query, { orgId, typed, vis, limit }) {
   found.sort((a, b) => a.off - b.off || down(a.last_gift || "", b.last_gift || "") || -down(a.id, b.id));
   const ids = found.slice(0, limit).map(d => d.id);
   if (!ids.length) return { rows: [], more: false };
-  const rows = await query(`SELECT id, name, email, phone, kind, person_types, total_giving, gift_count, imported_total, contact_name, 'close' AS match_reason
+  const rows = await query(`SELECT id, name, email, phone, kind, person_types, total_giving, gift_count, imported_total, contact_name, file_name_as_written, 'close' AS match_reason
        FROM donors WHERE ${HERS} AND donors.id = ANY(?)`, [orgId, ...vis.args, ids]);
   return { rows: rows.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)), more: found.length > limit };
 }

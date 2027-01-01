@@ -80,7 +80,7 @@ function mount(ctx) {
     const q = QS().pendingRowsSql(orgId, QS().startDateOf(conn, QS().readMapping(conn)), { giftIds: theirs });
     const sendable = new Set(theirs.length ? (await query(q.sql, q.args)).map(g => g.id) : []);
     // QBO-2: and a refund waiting to go, by its own id.
-    if (only.some(r => r.kind === "refund")) (await require("../qbo/entries").refundsWaiting(orgId, realm, QS().startDateOf(conn, QS().readMapping(conn)))).forEach(x => sendable.add(x.id));
+    if (only.some(r => r.kind === "refund")) (await require("../qbo/entries").refundsWaiting(orgId, realm, QS().startDateOf(conn, QS().readMapping(conn)))).forEach(x => x.waits || sendable.add(x.id));
     const idOf = r => r.gift_id || r.line_key;
     const row = r => ({ id: r.id, kind: r.kind, cents: r.cents, words: formatCents(r.cents), day: r.day, name: r.name || (r.kind === "refund" ? "A refund" : "No name in QuickBooks"), customer: r.donor_id ? null : r.name || null,
       donorId: r.donor_id || null, giftId: r.gift_id || null, reason: r.reason,

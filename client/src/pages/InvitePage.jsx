@@ -240,7 +240,7 @@ function Field({ label, children }) {
 const inputStyle = {
   width: "100%",
   background: T.cream,
-  border: `1px solid ${T.cream3}`,
+  border: "1px solid #857c6b",
   borderRadius: 8,
   padding: "11px 14px",
   color: T.ink,

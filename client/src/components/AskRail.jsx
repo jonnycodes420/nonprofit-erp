@@ -42,13 +42,11 @@ const RAIL_CSS = `
 .ask-q { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; text-align: left; background: ${T.white};
   border: none; border-top: 1px solid ${T.hair}; padding: 13px 4px; font: inherit; font-size: 15px; color: ${T.ink}; cursor: pointer; }
 .ask-q:hover { background: ${T.bg}; }
-.ask-q:focus-visible, .ask-btn:focus-visible { outline: 2px solid ${T.greenLine}; outline-offset: 2px; }
 `;
 
 const HERO_CSS = `
 .ask-hero-box { display: flex; gap: 10px; align-items: center; background: ${T.white}; border: 1px solid ${T.bg3}; border-radius: 999px;
   padding: 6px 6px 6px 20px; box-shadow: 0 1px 2px rgba(var(--t-shade,15,26,18),0.05); }
-.ask-hero-box:focus-within { border-color: ${T.greenLine}; box-shadow: 0 0 0 3px rgba(201,168,76,0.28); }
 .ask-doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ask-doors[data-count="1"] { grid-template-columns: 1fr; }
 .ask-tries { scrollbar-width: none; }
@@ -56,7 +54,6 @@ const HERO_CSS = `
 .ask-door { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: ${T.ground}; border: 1px solid ${T.hair};
   border-radius: 14px; padding: 14px 18px; cursor: pointer; font: inherit; min-width: 0; transition: background .12s ease, border-color .12s ease; }
 .ask-door:hover { background: ${T.white}; border-color: ${T.greenLine}; }
-.ask-door:focus-visible { outline: 2px solid ${T.greenLine}; outline-offset: 2px; }
 @media (max-width: 520px) { .ask-doors { grid-template-columns: 1fr; } }
 `;
 
@@ -150,7 +147,7 @@ export function AskHero({ isReadOnly, onStepTaken, agent, day, lead, doors: show
   return (
     <div data-testid="ask-hero" {...REACH} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <style>{RAIL_CSS + HERO_CSS}</style>
-      <form onSubmit={submit} className="ask-hero-box">
+      <form onSubmit={submit} className="ask-hero-box" data-ring="frame">
         <input data-testid="ask-hero-input" value={text} onChange={e => setText(e.target.value)}
           aria-label={canAgent ? `Ask a question, or tell ${atlasName()} what to do` : "Ask Steward a question"}
           placeholder={canAgent ? (narrow ? `Ask, or tell ${atlasName()}…` : `Ask a question, or tell ${atlasName()} what to do…`) : "Ask Steward a question…"}

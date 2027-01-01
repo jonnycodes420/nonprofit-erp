@@ -35,7 +35,7 @@ export function PhotoChoice({ value, alt, onChange, pick, what = "photo", testid
 function AltField({ value, onChange, needed }) {
   return (
     <Sec title="Words for screen readers">
-      <input style={{ ...paneInput, borderColor: needed && !String(value || "").trim() ? T.gold : T.bg3 }} value={value || ""} data-testid="block-alt"
+      <input aria-invalid={!!needed && !String(value || "").trim()} style={paneInput} value={value || ""} data-testid="block-alt"
         placeholder="What the photo shows" aria-label="Words for screen readers" onChange={e => onChange(e.target.value)} />
       <div style={{ ...paneNote, marginTop: 6 }}>Required in email. Someone who can't see the photo hears these words.</div>
     </Sec>
@@ -84,7 +84,7 @@ function VideoLink({ onParsed }) {
   };
   return (
     <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-      <input style={{ ...paneInput, borderColor: bad ? T.gold : T.bg3 }} placeholder="or paste a YouTube or Vimeo link" aria-label="Video link" value={v} onChange={e => { setV(e.target.value); setBad(false); }} />
+      <input aria-invalid={!!bad} style={paneInput} placeholder="or paste a YouTube or Vimeo link" aria-label="Video link" value={v} onChange={e => { setV(e.target.value); setBad(false); }} />
       <button type="button" style={paneBtn} disabled={!v.trim()} onClick={parse}>Use</button>
     </div>
   );

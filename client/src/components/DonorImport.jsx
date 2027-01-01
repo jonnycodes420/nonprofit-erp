@@ -1325,7 +1325,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
                     </span>
                   )}
                   <span style={{flex:1}}/>
-                  <select value={cur} onChange={e=>setGroupOwner(g, e.target.value)}
+                  <select data-edge={cur?"own":undefined} value={cur} onChange={e=>setGroupOwner(g, e.target.value)}
                     style={{background:T.white,border:`1px solid ${cur?T.greenLine:T.bg3}`,borderRadius:7,padding:"5px 8px",color:T.ink,fontSize:12,outline:"none",cursor:"pointer",maxWidth:230}}>
                     <option value="">Leave unassigned</option>
                     {orgUsers.map(u => <option key={u.id} value={u.id}>{officerOptionLabel(u)}</option>)}
@@ -1340,7 +1340,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
                   <span style={{fontSize:12.5,color:T.ink,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:160}} title={mm.value}>{mm.value}</span>
                   <span style={{fontSize:10.5,color:T.brassText,fontWeight:600}}>no match · ×{mm.count}</span>
                   <span style={{flex:1}}/>
-                  <select value={ownerMap[mm.value] ?? ""} onChange={e=>setOwnerMap(p=>({...p,[mm.value]:e.target.value}))}
+                  <select data-edge={ownerMap[mm.value]?"own":undefined} value={ownerMap[mm.value] ?? ""} onChange={e=>setOwnerMap(p=>({...p,[mm.value]:e.target.value}))}
                     style={{background:T.white,border:`1px solid ${ownerMap[mm.value]?T.greenLine:T.bg3}`,borderRadius:7,padding:"5px 8px",color:T.ink,fontSize:12,outline:"none",cursor:"pointer",maxWidth:230}}>
                     <option value="">Leave unassigned</option>
                     {orgUsers.map(u => <option key={u.id} value={u.id}>{officerOptionLabel(u)}</option>)}
@@ -1377,7 +1377,7 @@ function DonorImportFile({ onClose, onImported, withHistory = false, org = null,
       <div style={panel}>
         <div style={eyebrow}>Assign these donors to an officer</div>
         <div style={{fontSize:12,color:T.ink3,marginBottom:10}}>No owner/officer column detected. Route them all now, or leave unassigned and split them from the Directory later.</div>
-        <select value={bulkAssign} onChange={e=>setBulkAssign(e.target.value)}
+        <select data-edge={bulkAssign?"own":undefined} value={bulkAssign} onChange={e=>setBulkAssign(e.target.value)}
           style={{background:T.white,border:`1px solid ${bulkAssign?T.greenLine:T.bg3}`,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:13,outline:"none",cursor:"pointer",width:"100%"}}>
           <option value="">Leave unassigned (assign later from the Directory)</option>
           {myId && <option value="__me__">Assign all to me</option>}
