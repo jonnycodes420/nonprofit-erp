@@ -90,7 +90,7 @@ function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEr
               )}
             {isAdmin&&eraseOpen&&(<Modal onClose={()=>setEraseOpen(false)} width={520} title="Erase this person">
               <div data-testid="dp-erase-confirm" style={{fontSize:13.5,color:T.ink,lineHeight:1.55}}>
-                <strong>Erase {donor.name}?</strong> Their name, contact details, notes, survey answers, files, tags, photo and every logged email, meeting and conversation are removed for good. Their gifts stay as anonymous gifts, so your books, the receipts already issued and every total still match to the cent. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. This cannot be undone.
+                <strong>Erase {donor.name}?</strong> Their name, contact details, notes, survey answers, files, tags, photo and every logged email, meeting and conversation are removed for good. Their gifts stay on your books with no name, on their own line in Finance. Your totals no longer count them. Receipts already issued keep their number and amount, without the name. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. This cannot be undone.
                 <ErasePlan donor={donor} onSay={setPlan}/>
                 {/* ERASE-3: who asked goes on the erasure's permanent record, which never holds their name. */}
                 <label style={{display:"flex",flexDirection:"column",gap:4,marginTop:10,fontWeight:700,fontSize:12.5}}>Who asked for this?

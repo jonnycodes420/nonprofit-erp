@@ -48,10 +48,14 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
 - **Change Stripe first on every recurring mutation, holding an advisory lock per subscription.** If Stripe
   fails, the mutation fails. Never record a schedule change while Stripe keeps charging.
   (BUILD-45, BUILD-57)
-- **Change a running plan only through `server/give/planChanges.js change()`.** Portal, staff, a confirmed proposal and
-  automatic renewal all do. One at a time per plan, read again inside the lock, held against what the page showed, Stripe
+- **Change a running plan only through `server/give/planChanges.js change()`.** Your page, the portal, staff, a confirmed
+  proposal and automatic renewal all do. One at a time per plan, read again inside the lock, held against what the page showed, Stripe
   first, then the row, its history, the timeline and the log in one transaction. Already as asked is "saved" and writes
   nothing. Nobody is told "you won't be charged" unless Stripe agreed. (FIX-199)
+- **A donor's own change says whose gift it is** (`want.mine`), and that is read again inside the lock: a gift that moved to
+  somebody else, or a page that shows an old amount, state or charge day, saves nothing. (FIX-199, PR 2)
+- **A skip is a pause that ends at the next charge**: the same Stripe pause, shown as "Skipping Jan 3, next Feb 3". Nothing is
+  skipped once that charge is on its way. (FIX-199, PR 2)
 - **A stop is now, in Stripe too** (`subscriptions.cancel`, never `cancel_at_period_end`), and its unpaid invoice is voided.
   A pause voids the unpaid invoice first; if it can't, the gift isn't paused. (FIX-199)
 - **A late message never brings a stopped or paused plan back.** Money that still comes is a gift and a task for staff. A
