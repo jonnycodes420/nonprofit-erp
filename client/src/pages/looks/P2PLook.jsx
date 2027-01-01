@@ -84,7 +84,7 @@ export default function P2PLook({ givingPage, org, fundraiser, impactFor, submit
   const [showThem, setShowThem] = useState(false);
   const vars = {
     "--lk-bg": t.bg, "--lk-surf": t.surf, "--lk-text": t.text, "--lk-body": t.body, "--lk-muted": t.muted,
-    "--lk-acc": t.acc, "--lk-line": t.line, "--lk-cream": t.cream, "--lk-act": t.act, "--lk-act-text": t.actText,
+    "--lk-acc": t.acc, "--lk-line": t.line, "--lk-edge": t.edge || t.muted, "--lk-cream": t.cream, "--lk-act": t.act, "--lk-act-text": t.actText,
     "--lk-serif": SERIF[look.key] || SERIF.evening,
   };
   const cover = fundraiser.cover || (fundraiser.imageUrl ? { url: fundraiser.imageUrl } : null) || look.hero || null;

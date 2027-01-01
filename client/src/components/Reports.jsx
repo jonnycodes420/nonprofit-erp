@@ -4,6 +4,7 @@ import { apiFetch } from "../api";
 import { useLive } from "../lib/liveRead";   // FIX-66 item 6: the rail hears a saved report saved or deleted in any tab
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
+import { RING } from "../theme/tokens";
 import { T, fmtFull, Card, EmptyState, PageTitle, activeMark } from "./shared";
 import { ReportTable, ReportRunView } from "./ReportBuilder";
 import { useReportOpen, ReportHead, AnswerSentence, AnswerChart, NextStep } from "./reports/ReportAnswer";   // REPORTS-8
@@ -140,7 +141,7 @@ const AmountAndCount = ({ total, count, label }) => <>
 // REPORTS-7: no rail. An open report has the page to itself, with ‹ Reports above it.
 const REPORTS_CSS = `
   .reports-back{all:unset;cursor:pointer;color:${T.ink};font-size:14px;font-weight:600;}
-  .reports-back:focus-visible{outline:2px solid ${T.greenLine};outline-offset:2px;}
+  .reports-back:focus-visible{${RING};}
 `;
 
 // Free visual: % share as a thin brass bar.

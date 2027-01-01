@@ -333,7 +333,7 @@ async function checkOrg({ orgId, conn, today, tz, who, tokenFor, automatic = fal
   // QBO-2: a refund of a gift that went, not in QuickBooks yet (server/qbo/entries.js: exactly what Sync has waiting).
   for (const r of await require("./entries").refundsWaiting(orgId, realmId, QS.startDateOf(conn, map))) {
     if (r.day > through || (r.rowId && claimed.has(r.rowId))) continue;
-    rows.push({ bucket: "steward_only", kind: "refund", cents: -r.cents, day: r.day, name: r.name, lineKey: r.id, reason: "Refunded in Steward, and the refund hasn't gone to QuickBooks yet. Sync sends it." });
+    rows.push({ bucket: "steward_only", kind: "refund", cents: -r.cents, day: r.day, name: r.name, lineKey: r.id, reason: r.waits ? `Refunded in Steward. ${r.waits}` : "Refunded in Steward, and the refund hasn't gone to QuickBooks yet. Sync sends it." });
   }
   const skip = new Set((await query(`SELECT gift_id FROM gift_bookkeeping_syncs WHERE org_id=? AND vendor=? AND realm_id=? AND status='skipped'`, [orgId, VENDOR, realmId])).map(r => r.gift_id));
   let skipped = 0;

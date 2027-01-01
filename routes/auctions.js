@@ -40,6 +40,7 @@
 const express = require("express");
 const AC = require("../server/events/auctionCore");
 const AP = require("../server/events/auctionPaid");   // FIX-231: whether a won item is paid, said once
+const { orgLinked } = require("../server/orgs/mayConnect");   // FIX-254: the one rule for whether a card can be taken
 const PIC = require("../server/shared/pictures");
 const figureSources = require("../server/figures");
 const orgTime = require("../shared/numbers/orgTime");
@@ -364,7 +365,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
        FROM auction_refund_flags f LEFT JOIN auction_items i ON i.id=f.item_id AND i.org_id=f.org_id
       WHERE f.org_id=? AND f.auction_id=? ORDER BY f.created_at`, [orgId, a.id]))
     .map(f => ({ ...f, amount: Number(f.amount) }));
-  const [org] = await query(`SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
+  const [org] = await query(`SELECT org_kind, stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
   res.json({
     refundFlags,
     refundSentence: "A payment arrived for an item that was already paid for, or whose winner had changed. Steward recorded no gift for it. Refund this in Stripe; Steward does not refund on its own.",
@@ -373,7 +374,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
                closed: AC.auctionClosed(a, itemRows), notOpen: new Date(a.opens_at) > new Date(),   // FIX-82 item 4
                publicUrl: `${publicAppUrl()}/auction/${a.public_slug}` },
     items, bidders, drafts, figures: await auctionFigures(orgId, a.id), timezone: tz,
-    canTakeCards: !!(org && org.stripe_connected && org.stripe_account_id),
+    canTakeCards: orgLinked(org),
   });
 }));
 
@@ -609,8 +610,8 @@ app.post("/auctions/:id/winner-emails", requireAuth, checkWriteAccess, wrap(asyn
   const mayHavePaid = waits.size, maySentence = !mayHavePaid ? null : `${mayHavePaid} ${mayHavePaid === 1 ? "winner" : "winners"} may have paid already. Answer the question beside their name first.`;
   if (!won.length && mayHavePaid) return res.json({ made: 0, winners: 0, unreachable: 0, mayHavePaid, maySentence });
   if (!won.length) return res.status(409).json({ error: "There is nobody to write to yet: no closed item has an unpaid winner." });
-  const [org] = await query(`SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
-  if (!(org && org.stripe_connected && org.stripe_account_id)) {
+  const [org] = await query(`SELECT org_kind, stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
+  if (!orgLinked(org)) {
     return res.status(409).json({ error: "Connect your Stripe account first: a winner pays through it, and a pay link that cannot take a card is a dead end." });
   }
   const brand = await resolveOrgBrandTheme(orgId).catch(() => null);
@@ -686,8 +687,8 @@ app.get("/auction/pay/:token", donateLimiter, wrap(async (req, res) => {
   const brand = await resolveOrgBrandTheme(orgId).catch(() => null) || { band: "#0d5c3a", bandFg: "#fff", displayName: "" };
   const amountC = AC.cents(item.high_amount), fmvC = AC.cents(item.fmv) || 0;
   const dedC = AC.deductibleCents(amountC, fmvC);
-  const [org] = await query(`SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
-  const canPay = !!(org && org.stripe_connected && org.stripe_account_id) && !item.card_closed;   // FIX-231: closed once a card has paid
+  const [org] = await query(`SELECT org_kind, stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
+  const canPay = orgLinked(org) && !item.card_closed;   // FIX-231: closed once a card has paid
   const problem = MESSAGES[String(req.query.m || "")];
   const photo = PIC.readPhotos(item.photos)[0];
   let body;

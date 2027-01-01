@@ -285,7 +285,6 @@ export default function Uploader({
           maxWidth: preview && shape === "square" ? 140 : undefined,
           cursor: disabled ? "not-allowed" : "pointer",
           opacity: disabled ? 0.6 : 1,
-          outline: "none",
         }}
       >
         {contents}

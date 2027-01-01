@@ -19,12 +19,14 @@ const {
   donorFacingOrgName, publicAppUrl, query, requireAdmin, requireAuth, run, stripe, toCents, wrap,
 } = ctx;
 let app = routers.r1;
+const MC = require("../../orgs/mayConnect");   // FIX-254
 // FIX-55 item 6: what a screen says when card payments are not set up on this
 // server (no donation Stripe key), in place of the raw "Stripe not configured".
 const STRIPE_NOT_SET_UP = "Not set up yet. Steward support can turn on card payments for this server, then an admin connects Stripe in Settings, Connections.";
 
 // ── Stripe Connect ────────────────────────────────────────────────────────
 app.post("/stripe/connect", requireAuth, requireAdmin, wrap(async (req, res) => {
+  if (await MC.refuseDemo(query, req, res, "Stripe")) return;   // FIX-254: before Stripe is asked for anything
   if (!stripe) return res.status(503).json({ error: "Stripe not configured", message: STRIPE_NOT_SET_UP });
 
   const frontendUrl = publicAppUrl();
@@ -82,6 +84,7 @@ app.post("/stripe/connect", requireAuth, requireAdmin, wrap(async (req, res) => 
 }));
 
 app.post("/stripe/donation-page", requireAuth, wrap(async (req, res) => {
+  if (await MC.isDemo(query, req.user.orgId)) return res.status(400).json({ error: MC.EXAMPLE, message: MC.EXAMPLE });   // FIX-254: a demo takes no card
   if (!stripe) return res.status(503).json({ error: "Stripe not configured", message: STRIPE_NOT_SET_UP });
   const { donorName, donorEmail, amount } = req.body;
   if (!donorName || !donorEmail) return res.status(400).json({ error: "A donor name and email are both needed." });
@@ -138,6 +141,7 @@ app.get("/stripe/status", requireAuth, wrap(async (req, res) => {
 
 // ── Campaign donation link ─────────────────────────────────────────────────
 app.post("/stripe/campaign-link", requireAuth, wrap(async (req, res) => {
+  if (await MC.isDemo(query, req.user.orgId)) return res.status(400).json({ error: MC.EXAMPLE, message: MC.EXAMPLE });   // FIX-254: a demo takes no card
   if (!stripe) return res.status(503).json({ error: "Stripe not configured", message: STRIPE_NOT_SET_UP });
   const { campaignId, campaignName } = req.body;
 

@@ -642,17 +642,8 @@ async function publicPagesUnderTheCsp(browser) {
 // column and its rail each scroll on their own and the page does not
 // (profileColumnsScroll below). At 390 it is one page again, and checked here.
 //
-// A red Page Down says two things about the two seconds after the key. WebKit gives a Page Down up for good when the page is shorter
-// than the screen for even one frame of its glide (shown in WebKitGTK, 29 Dec), so `shortest` is the page's least height, and
-// `shortest` no more than `screen` is a fault of the page that a person meets too. `frames` is how many it drew: next to none means the
-// machine never got to draw the scroll. Fundraising went red three times in WebKit at 1440 with neither known.
-const watchKey = () => {
-  const w = { frames: 0, gap: 0, shortest: document.documentElement.scrollHeight, at: performance.now() };
-  let on = true;
-  const see = t => { if (!on) return; w.frames++; w.gap = Math.max(w.gap, t - w.at); w.at = t; w.shortest = Math.min(w.shortest, document.documentElement.scrollHeight); requestAnimationFrame(see); };
-  requestAnimationFrame(see);
-  window.__keyWatch = () => { on = false; return { frames: w.frames, longestWait: Math.round(Math.max(w.gap, performance.now() - w.at)), shortest: w.shortest, screen: innerHeight }; };
-};
+// What a red Page Down says, and the wait for a page that draws: tests/lib/pageDraws.js.
+const { drawing, watchKey } = require("./lib/pageDraws");
 async function everyPageScrolls(pw, auth) {
   const { q } = require("./helpers");
   const orgId = auth.org && auth.org.id;
@@ -715,6 +706,9 @@ async function everyPageScrolls(pw, auth) {
           // give it focus can land on a control, which then takes the key).
           await page.evaluate(() => { document.body.setAttribute("tabindex", "-1"); document.body.focus({ preventScroll: true });
             window.__pageDown = null; addEventListener("keydown", e => setTimeout(() => { window.__pageDown = { key: e.key, on: e.target.tagName, refused: e.defaultPrevented }; }), { once: true, capture: true }); });
+          const draws = await drawing(page);
+          if (!draws.drew) ok(`${tag} — the page is drawn before a key is pressed`, false, draws);
+          else if (draws.ms > 300) console.log(`  note  ${tag} — ${draws.ms} ms before the page drew`);
           await page.evaluate(watchKey);
           await page.keyboard.press("PageDown");
           const moved = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2000 }).then(() => true).catch(() => false);
@@ -1912,7 +1906,7 @@ async function donorScreensSayNothingWrong(browser) {
   await require("./lib/home3Greeting").greetingFirst(browser, auth, { ok, api, APP });   // HOTFIX-GREETING: moved to tests/lib
   await emailEditorEverywhere(browser);
   await publicPagesUnderTheCsp(browser);
-  await everyPageScrolls(PW_ALL, auth); await require("./lib/focusRing").brassFocusRing(PW_ALL, auth, { ok, APP });
+  await everyPageScrolls(PW_ALL, auth); await require("./lib/focusRing").brassFocusRing(PW_ALL, auth, { ok, APP, api });
   await profileLayout(PW_ALL, auth);
   await require("./lib/profileColumns").profileColumnsScroll(PW_ALL, auth, { ok, APP });
   }

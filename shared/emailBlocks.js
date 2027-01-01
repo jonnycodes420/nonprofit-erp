@@ -50,7 +50,7 @@ export const EMAIL_MERGE_FIELDS = [
   { key: "last_gift_amount", token: "{{last_gift_amount}}", label: "Their last gift",   sample: "$250",     fallback: "your gift" },
   { key: "last_gift_date",   token: "{{last_gift_date}}",   label: "Last gift date",    sample: "March 3, 2026", fallback: "recently" },
   { key: "campaign",         token: "{{campaign}}",         label: "Campaign",          sample: "Spring Appeal", fallback: "our work" },
-  { key: "give_link",        token: "{{give_link}}",        label: "Giving link",       sample: "https://www.stewardapp.dev/give/sample", fallback: "" },
+  { key: "give_link",        token: "{{give_link}}",        label: "Giving link",       sample: "https://www.stewardgives.com/give/sample", fallback: "" },
   { key: "org_name",         token: "{{org_name}}",         label: "Your organization", sample: "your organization", fallback: "our organization" },
 ];
 const MERGE_KEYS = new Set(EMAIL_MERGE_FIELDS.map(f => f.key));
@@ -634,9 +634,9 @@ ${has(w.title) ? `<div class="st-muted" style="font-family:${fonts.sans};font-si
   const foot = list.find(b => b && b.type === "footer");
   const pageBg = foot && foot.page === "white" ? C.card : foot && foot.page === "band" ? band : C.page;
 
-  const subj = subject ? mergeText(subject, F, problems, "Subject") : "";
+  const subj = subject ? mergeText(subject, F, problems, "Subject", defs) : "";
   if (subject) blankCheck(subject, problems, "Subject", unfilled);
-  const pre = preheader ? mergeText(preheader, F, problems, "Preview line") : "";
+  const pre = preheader ? mergeText(preheader, F, problems, "Preview line", defs) : "";
   if (preheader) blankCheck(preheader, problems, "Preview line", unfilled);
 
   const style = `<style type="text/css">

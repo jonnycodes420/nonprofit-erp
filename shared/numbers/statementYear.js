@@ -61,4 +61,8 @@ async function runTotals(query, runId) {
   return { statements: r.n, cents: Number(r.c), new: r.fresh, changed: r.changed, same: r.same };
 }
 
-module.exports = { add, yearGifts, refundParents, bookRows, giversIn, runTotals };
+// The year a statement is for when nobody chose one: the year ending now from November, else the one that just ended. The Statements
+// page opens on it, and a year-end email names it (FIX-279).
+const defaultYear = today => { const y = Number(String(today).slice(0, 4)), m = Number(String(today).slice(5, 7)); return m >= 11 ? y : y - 1; };
+
+module.exports = { defaultYear, add, yearGifts, refundParents, bookRows, giversIn, runTotals };

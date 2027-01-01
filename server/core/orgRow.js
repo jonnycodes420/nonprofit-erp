@@ -17,4 +17,6 @@ const orgsOfSize = async (query, min) => (await query(`SELECT org_id FROM donors
 const stripeAt = async (query, slug) => (await query("SELECT id, stripe_account_id FROM orgs WHERE org_slug = ?", [slug]))[0] || null;
 // FIX-306: whose public address this is, by the organization's own word in it or by id: { id, name, org_slug, archived_at }.
 const orgsAt = (query, { slug = null, ids = [] }) => query("SELECT id, name, org_slug, archived_at FROM orgs WHERE org_slug = ? OR id = ANY(?::text[]) ORDER BY created_at, id", [slug, ids]);
-module.exports = { orgRow, orgsAt, stripeAt, namesOf, notesOnFile, linkOnFile, orgsOfSize };
+// FIX-199: these organizations' time zones, by id.
+const zonesOf = async (query, ids) => new Map((await query("SELECT id, timezone FROM orgs WHERE id = ANY(?::text[])", [ids])).map(o => [o.id, o.timezone]));
+module.exports = { orgRow, zonesOf, orgsAt, stripeAt, namesOf, notesOnFile, linkOnFile, orgsOfSize };

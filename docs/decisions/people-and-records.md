@@ -305,6 +305,8 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   side has "Mrs." or a suffix, or a plain name sits beside both, the pair is at most medium and says why, so no single press merges it. One reading
   (`shared/importShape/twoPeople.js`), asked through `server/dataHealth/writtenApart.js` by every list, bulk press and assistant answer. Work out who is apart
   before looking at "Not a duplicate". A new way to merge without a person looking at both records must ask it too.
+- **Staff see how the file wrote somebody; donors never do (FIX-294).** When the file gave a title the saved name doesn't have, the profile, the search and Data
+  health say it ("In your file: Mrs. Sam Reed"), through `server/dataHealth/inYourFile.js`. It is never a name, a salutation, a greeting, a letter or an envelope.
 - **A sure pair is one person's records; anything less is shown, never pressed through (FIX-307).** Two first names count as one only when they are the same or a
   sure nickname (`shared/nearNames.js` `surelyOneFirst`; a short name that fits a man and a woman isn't). Two different middle names, a couple's own record beside one of them, or a short name between two
   people, are never sure. The pair is still offered, at most medium, and says why (`server/dataHealth/mayBeTwo.js`). Names a merge set aside still count.

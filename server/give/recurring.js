@@ -268,6 +268,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
   const cardUpd = await CL.latestUpdates(query, orgId, orgTime.orgTzSql("payment_recovery_events.org_id"));
   // FIX-151: what Cancel says beforehand for somebody in the Trash or erased: their own marks, then the two gates the send itself asks.
   const OR = require("../donors/offlineRoster"), TOLD = require("../core/planTold"), told = await TOLD.whoIsTold(orgId, subs.filter(s => s.status !== "canceled" && TOLD.offFile(s)), donorMailDecision);
+  const stands = await require("./planWords").stands(orgId, subs.filter(s => ["paused", "canceled"].includes(s.status)).map(s => s.id));   // FIX-199: skipping, paused until, stopped by the donor
   const rows = subs.map(s => {
     const pending = pendingBySub[s.id] || null;
     // Display precedence: canceled > past due > paused > pending donor
@@ -287,7 +288,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
       nextChargeAt: s.current_period_end || null, startedAt: s.created_at,
       totalGiven: parseFloat(s.total_given) || 0, linkedGiftCount: s.linked_gift_count,
       failureCount: s.failure_count, lastFailedAt: s.last_failed_at, dunningStep: s.dunning_step,
-      pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at,
+      pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at, stands: (stands.get(s.id) || {}).words || null,
       pendingProposal: pending ? { id: pending.id, kind: pending.kind, expiresAt: pending.expires_at, resendCount: pending.resend_count } : null,
       cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...OR.trashNote(s.in_trash, s.donor_name, { canCharge: !["canceled", "cancelled"].includes(s.status), paused: s.status === "paused", erased: s.erased }),
       ...(TOLD.offFile(s) ? { canTell: told.has(s.id), deceased: s.deceased === true } : {}),
@@ -899,7 +900,7 @@ async function loadLiveProposal(token) {
   await expireStaleProposals(null);
   const rows = await query(
     `SELECT p.*, d.name AS donor_name, d.email AS donor_email,
-            o.name AS org_name, o.org_slug, o.stripe_account_id,
+            o.name AS org_name, o.org_slug, o.org_kind, o.stripe_account_id,
             ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund_name   -- FIX-236: the donor reads this page
        FROM recurring_proposals p
        JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
@@ -971,6 +972,7 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
   }
 
   if (p.kind === "create") {
+    if (require("../orgs/orgKind").isDemoOrg(p)) return res.status(400).send(proposalPageHtml({ orgName, title: "Nothing to pay here", bodyHtml: `<p>${require("./examplePage").EXAMPLE}</p>` }));   // FIX-254: a gift already running is not touched
     // The donor completes on Stripe Checkout; our own metadata carries the
     // proposal id so checkout.session.completed marks it completed and the
     // fund designation stamps the subscription row (BUILD-56 chain).

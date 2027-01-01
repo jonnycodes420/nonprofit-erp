@@ -129,7 +129,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
             <div key={r.kind + "|" + r.key} data-testid="dhq-row" data-kind={r.kind} style={{ padding: "12px 0", borderTop: "1px solid " + T.hair }}>
               <div style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
                 <div style={{ flex: "1 1 280px", minWidth: 0 }}>
-                  <button type="button" onClick={() => onOpenDonor && onOpenDonor(r.donorId)} style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: 14, fontWeight: 800, color: T.ink, cursor: "pointer", textAlign: "left", textDecoration: "underline dotted" }}>{r.name}</button>
+                  <button type="button" onClick={() => onOpenDonor && onOpenDonor(r.donorId)} style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: 14, fontWeight: 800, color: T.ink, cursor: "pointer", textAlign: "left", textDecoration: "underline dotted" }}>{r.shown || r.name}</button>
                   <span style={{ fontSize: 12, color: T.ink3, marginLeft: 8 }}>{KIND[r.kind].tag}{r.confidence ? ` · ${r.confidence} confidence` : ""}</span>
                   <div style={{ fontSize: 13, color: T.ink2, marginTop: 3 }}>{r.found}</div>
                   <div data-testid="dhq-fix" style={{ fontSize: 13, color: T.ink, marginTop: 2 }}><span style={{ color: T.ink3 }}>Fix: </span>{r.fix}</div>
