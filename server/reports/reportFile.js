@@ -113,7 +113,7 @@ function mount(ctx) {
         const from = ym + "-01" < d.from ? d.from : ym + "-01";
         const end = monthEnd(ym) < to ? monthEnd(ym) : to;
         let lastYear = null;
-        if (c) {
+        if (c && !c.imported) {   // an old report gives the year's total, never its months
           const lf = shiftYear(from, -1), lt = shiftYear(end, -1) < c.to ? shiftYear(end, -1) : c.to;
           if (lf <= lt) { const src = { key: "gifts", params: { ...narrowed, from: lf, to: lt } }; lastYear = { value: await value(orgId, src), source: src }; }
         }
@@ -122,13 +122,13 @@ function mount(ctx) {
       }));
       const running = d.to >= f.today;
       const yearWords = running && d.from <= f.today ? "this year"
-        : d.yearMode === "fiscal" && d.year ? `in ${fyName(d.year, f)}` : d.yearMode === "calendar" && d.year ? `in ${d.year}` : `from ${rangeWords(d.from, to)}`;
+        : f.ownDates ? `from ${rangeWords(d.from, to)}` : d.yearMode === "fiscal" && d.year ? `in ${fyName(d.year, f)}` : d.yearMode === "calendar" && d.year ? `in ${d.year}` : `from ${rangeWords(d.from, to)}`;
       const parts = [];
       if (!d.giftCount) parts.push(`No gifts are dated ${rangeWords(d.from, to)} yet.`);
       else {
         parts.push("You've raised ", fig(d.total, "money", "Raised", d.totalSource, d.figures && d.figures.total && d.figures.total.definition), ` ${yearWords}`);
-        if (c && isNarrowed) {
-          parts.push(", against ", fig(c.value, "money", c.label, c.source, c.definition), ` ${running ? "by this day last year" : "over the same days last year"}.`);
+        if (c && (isNarrowed || c.imported)) {
+          parts.push(", against ", fig(c.value, "money", c.label, c.source, c.definition), ` ${running ? "by this day last year" : "over the same days last year"}${c.imported ? " (from your old system)" : ""}.`);
         } else if (c) {
           const diffSrc = { key: "giving-difference", params: { from: d.totalSource.params.from, to: d.totalSource.params.to, prevFrom: c.from, prevTo: c.to } };
           const diff = await value(orgId, diffSrc);
@@ -146,6 +146,11 @@ function mount(ctx) {
           }
         } else parts.push(".");
       }
+      // What the old system said for these days, beside Steward's number: most of all for a year Steward has no gifts in,
+      // where it is the only number there is (Jarvis, FIX-243-F1).
+      const old = d.importedThisPeriod;
+      const oldSaid = old && ["Your old system's report said ", fig(old.value, "money", "This period, from your old system", old.source, old.note), ` for this period${old.system ? ` (${old.system})` : ""}`];
+      if (oldSaid) parts.push(" ", ...oldSaid, ", kept beside Steward's number.");
       // NEXT: who gave in this month last year and not yet this year.
       let next = null;
       const ym = f.today.slice(0, 7);
@@ -165,8 +170,8 @@ function mount(ctx) {
       const total = { month: running ? "Year to date" : "Total", gifts: d.giftCount, total: d.total, donors: d.uniqueDonors };
       return {
         parts, next,
-        chart: c ? { label: "Given each month", series: ["This year", "Last year"], points } : { label: "Given each month", series: ["This year"], points },
-        table: { columns: [{ key: "month", label: "Month", type: "month", definition: "The calendar month the gifts are dated in, in your organization's time." },
+        chart: c && !c.imported ? { label: "Given each month", series: ["This year", "Last year"], points } : { label: "Given each month", series: ["This year"], points },
+        table: { oldSaid, columns: [{ key: "month", label: "Month", type: "month", definition: "The calendar month the gifts are dated in, in your organization's time." },
           { key: "gifts", label: "Gifts", type: "count", definition: "How many gifts were received that month." },
           { key: "total", label: "Total given", type: "money", definition: d.figures && d.figures.total && d.figures.total.definition },
           { key: "donors", label: "Donors", type: "count", definition: "The people who gave that month, each counted once. A person who gave in two months is in both, so the months do not add up to the year's donors." }],
@@ -290,6 +295,7 @@ function mount(ctx) {
     const id = String(req.query.id || "");
     const qs = screenQs(req);
     const f = await orgFacts(req);
+    f.ownDates = !req.query.year && !!(req.query.from && req.query.to);   // days a person typed are no year, whatever year it is now
     const builder = id.startsWith("std:") || /^rpt_[\w-]+$/.test(id);
     const d = builder ? await ask(req, `/saved-reports/${encodeURIComponent(id)}/run?${qs}${qs ? "&" : ""}all=1`)
       : await ask(req, `/reports/${encodeURIComponent(id)}${qs ? "?" + qs : ""}`);
@@ -297,7 +303,7 @@ function mount(ctx) {
     const title = builder ? d.report.name : TITLES[id] || id;
     const from = d.from || (d.currentPeriod && d.currentPeriod.from) || null, to = d.to || (d.currentPeriod && d.currentPeriod.to) || null;
     const yearMode = d.yearMode || req.query.yearMode, year = d.year || Number(req.query.year) || null;
-    const fyWords = yearMode === "fiscal" && year ? fyName(year, f) : yearMode === "calendar" && year ? String(year) : "";
+    const fyWords = f.ownDates ? "" : yearMode === "fiscal" && year ? fyName(year, f) : yearMode === "calendar" && year ? String(year) : "";
     const toDay = to && to > f.today ? f.today : to;
     // In words, as the screen says it: never 2026-12-23 (REPORTS-8, what Jonathan saw).
     // A download's name is a header, which can't carry the dash in "FY 2026–27".
@@ -466,6 +472,8 @@ async function writeXlsx(m, behind) {
     summary.push(t.columns.map(c => textCell(c.label, headFor(c))));
     for (const r of t.rows) summary.push(t.columns.map(c => valueCell(r[c.key], c.type)));
     if (t.total) summary.push(t.columns.map((c, i) => (i === 0 ? textCell(t.total[c.key], FOOT) : valueCell(t.total[c.key], c.type === "month" ? "text" : c.type, FOOT))));
+    // The sheet has no opening sentence, so what the old system said stands under the total, in two short lines.
+    if (t.oldSaid) summary.push([], [textCell(plainWords(t.oldSaid), { textColor: GREY })], [textCell("It is kept beside Steward's number, never added to it.", { textColor: GREY })]);
     // FIX-211: the words beside their amount, the note under the last of them.
     for (const l of t.closing || []) {
       const look = l.strong ? FOOT : {};
