@@ -8,9 +8,9 @@
 // at most, and then has the same two seconds. Not drawing by then is red, and a wait over 300 ms is printed.
 "use strict";
 const drawing = async page => {
-  const t0 = Date.now(), late = new Promise(r => setTimeout(r, 10000, false));
+  const t0 = performance.now(), late = new Promise(r => setTimeout(r, 10000, false));
   const drew = await Promise.race([page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))).catch(() => false), late]);
-  return { drew, ms: Date.now() - t0 };
+  return { drew, ms: Math.round(performance.now() - t0) };
 };
 const watchKey = () => {
   const w = { frames: 0, gap: 0, shortest: document.documentElement.scrollHeight, at: performance.now() };
