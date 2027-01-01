@@ -269,7 +269,8 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
     catch(e){ setErr(errorMessage(e,"Could not set the fund for that gift.")); }
   };
 
-  const startConnect=(p)=>setConnect({provider:p,values:{},testing:false,tested:null,error:""});
+  // FIX-254: a demo says so before a key is asked for (the server's sentence).
+  const startConnect=(p)=>p.demoSentence?setErr(p.demoSentence):setConnect({provider:p,values:{},testing:false,tested:null,error:""});
   // FIX-13 Part 5 — a Connect on a Connections card opens THIS panel for that
   // provider: the same panel, the same Test and Connect, one click sooner.
   useEffect(()=>{

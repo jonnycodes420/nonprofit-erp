@@ -39,11 +39,13 @@
 // in the sentence isn't enough ("Last year you gave $150 in total", "your $211 is your largest so far"). Unsure means no: a
 // figure is left alone, and a key the old rule could have written is a blank.
 "use strict";
+const { THING } = require("./giftText");   // FIX-301: stock and goods as a draft names them
 
 const KEYS = {
-  total_giving: F => dollars(F.lifetime),
-  giving_this_year: F => dollars(F.thisYear),
-  last_gift_amount: F => (F.lastGift ? dollars(F.lastGift.amount) : "your gift"),
+  // FIX-301: a donor reads what they gave of stock or goods by name or by count, never a value. A total nobody can split is a blank.
+  total_giving: F => (F.said && F.said.unsure ? GIFT_BLANK : (F.said && F.said.life) || dollars(F.lifetime)),
+  giving_this_year: F => (F.said && F.said.thisYear) || dollars(F.thisYear),
+  last_gift_amount: F => (!F.lastGift ? "your gift" : F.lastGift.given === "property" ? GIFT_BLANK : F.lastGift.given || dollars(F.lastGift.amount)),
   gift_count: F => String(F.giftCount || 0),
 };
 const TOKEN = /\{\{(total_giving|giving_this_year|last_gift_amount|gift_count|gift_((?:[a-p]{2})+)|year_total_([a-j]{4}))\}\}/g;
@@ -189,7 +191,9 @@ function blankIn(d) {
 // Pure: the keys filled from figures F (draftFigures.js; F.giftAmount(id) is one gift in dollars and F.yearTotal(year) a year's, or null). Without F, the
 // words as stored.
 const say = (v, blank) => (v > 0 ? dollars(v) : blank);
-const sayGift = (F, id) => say(F.giftAmount && F.giftAmount(id), GIFT_BLANK), sayYear = (F, year) => say(F.yearTotal && F.yearTotal(year), YEAR_BLANK);
+// FIX-301: F.giftGiven(id) is what a gift of property is called, "" when nobody described it, or null for money.
+const sayGift = (F, id) => { const given = F.giftGiven ? F.giftGiven(id) : null; return given == null ? say(F.giftAmount && F.giftAmount(id), GIFT_BLANK) : given || GIFT_BLANK; };
+const sayYear = (F, year) => { const v = F.yearTotal && F.yearTotal(year); return (F.said && v != null && F.said.year(year, Math.round(v * 100))) || say(F.said ? 0 : v, YEAR_BLANK); };
 function fill(text, F) {
   if (text == null || !F) return text;
   return String(text).replace(TOKEN, (_, k, gift, year) => (gift ? sayGift(F, idOf(gift)) : year ? sayYear(F, yearOf(year)) : KEYS[k](F)));
@@ -220,7 +224,7 @@ function keysAtWrite(text, F, orgName = null) {
 // alone would turn "Last year you gave $361" into next month's total.
 const reEsc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SLOT = new RegExp(`${MONEY.source}|${TOKEN.source}|\\[(?:gift amount|year total)\\]`, "gi");
-const IN_A_SLOT = `${MONEY.source}|\\[gift amount\\]|\\[year total\\]`;
+const IN_A_SLOT = `(?:${MONEY.source} in money and )?\\d+ gifts? of property|${THING}|${MONEY.source}|\\[gift amount\\]|\\[year total\\]`;
 const sentences = text => { const parts = []; bySentence(String(text == null ? "" : text), part => { parts.push(part); return part; }); return parts; };
 function keepKeys(keyed, F, typed, opened = null) {
   if (typed == null || keyed == null || !F) return typed;

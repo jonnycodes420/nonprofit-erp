@@ -426,6 +426,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   used (its account ids are that company's). Sync all runs in batches of 100 with progress; a payout is never
   split across two batches (FIX-20); the request number and the exact entry are saved before it goes, and a try
   whose outcome is unknown is finished as it was before anything new is made from that gift (FIX-296, `server/qbo/tries.js`).
+  A gift changed after it went is listed and updated only by an admin's press (`changed.js`); where every gift stands is `standing.js`'s alone.
   Two people with one name or one email are asked about, never guessed. A gift whose campaign and fund have no account stays in Pending with the sentence, never a default
   account. Nothing is sent until someone presses Sync or the org's admin turns auto-sync on; the per-org flag is
   the founder's until Intuit's assessment passes. See `docs/integrations/quickbooks.md`. (PARITY-2)

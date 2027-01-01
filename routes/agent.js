@@ -1128,10 +1128,12 @@ async function agentObjects(orgId, ids, today) {
     add(w.donor_id, `auction win ${w.id} | ${w.title} in ${w.auction} | winning bid ${money(w.amount)} | ${w.paid_at ? "paid" : "not paid yet"}`, w.id, w.amount);
     fact(w.donor_id, w.amount, null); named(w.donor_id, w.auction, w.title);
   }
+  // FIX-199: until when, or which one they are skipping, in the words the donor's own page and Recurring giving use.
+  const stands = await require("../server/core/runningPlans").plans().stands(orgId, plans.filter(p => p.status === "paused").map(p => p.id)).catch(() => new Map());
   for (const p of plans) {
     const per = p.interval === "year" ? "a year" : p.interval === "week" ? "a week" : "a month";
     const card = p.card_last4 ? ` | card ${p.card_brand || ""} ending ${p.card_last4}${p.card_exp_month ? ` expires ${p.card_exp_month}/${p.card_exp_year}` : ""}` : "";
-    const state = p.status === "past_due" ? "the last charge failed" : p.status === "paused" ? "paused" : "active";
+    const state = p.status === "past_due" ? "the last charge failed" : p.status === "paused" ? ((stands.get(p.id) || {}).words || "paused") : "active";
     add(p.donor_id, `recurring plan ${p.id} | ${money(p.amount)} ${per} | ${state} | next charge ${p.next_charge || "not known"}${card}`, p.id, p.amount);
     fact(p.donor_id, p.amount, p.next_charge); fact(p.donor_id, 0, p.started);
   }

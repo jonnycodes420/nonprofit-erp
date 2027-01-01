@@ -14,6 +14,7 @@ const VP = require("../volunteers/volunteerPage");   // VOL-PAGE-1: a volunteer 
 const SR = require("./stripeRefusal");   // SAFE-3 item 1: Stripe refusing is a sentence, never a 500
 const { unfinishedRefusal } = require("../shared/askRule");   // FIX-159
 const SF = require("./startForm");   // FIX-289: one form, one key
+const EXP = require("./examplePage");
 const { orgTakesGifts } = require("./takesGifts");   // SAFE-3: the one rule, Stripe's answers included
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -159,7 +160,7 @@ const donateHandler = async (req, res) => {
     // GIVE-2 §5 — the org's own processing rates travel with the row, because
     // the gross-up is computed from them a few lines below and a second query
     // for five numbers on the hot path of a donation is a second thing to fail.
-    `SELECT id, name, plan, stripe_account_id, stripe_connected, stripe_charges_enabled, stripe_refused_at, cover_fees_enabled,
+    `SELECT id, name, plan, org_kind, stripe_account_id, stripe_connected, stripe_charges_enabled, stripe_refused_at, cover_fees_enabled,
             fee_rate_card_pct, fee_rate_card_flat_cents,
             fee_rate_ach_pct, fee_rate_ach_flat_cents, fee_rate_ach_cap_cents
        FROM orgs WHERE org_slug = $1`,
@@ -167,6 +168,8 @@ const donateHandler = async (req, res) => {
   );
   if (!orgs.length) return res.status(404).json({ error: "Organization not found" });
   const org = orgs[0];
+  // FIX-254: a demo takes no card, in the words its own pages use.
+  if (require("../orgs/orgKind").isDemoOrg(org)) return res.status(400).json({ error: req.eventGift || eventLevelId ? EXP.EXAMPLE_EVENT : EXP.EXAMPLE });
   if (!org.stripe_connected || !org.stripe_account_id) {
     return res.status(400).json({ error: "This organization is not set up to accept online donations yet." });
   }

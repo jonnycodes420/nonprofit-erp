@@ -122,6 +122,9 @@ const GUARDED_WRITERS = [
   // (READ ONLY); --apply sets only those through writerDbUrl, by system:fix179. Skips org_creo and the demo. Jonathan runs it; never
   // at deploy.
   "fix179-split-couples",
+  // FIX-318. Puts open work of people who left a team in nobody's name (org ids and counts only). Dry run by default (READ ONLY);
+  // --apply writes through writerDbUrl, by system:fix318. Skips org_creo and the demo. Jonathan runs it; never at deploy.
+  "fix318-hand-back",
   // SALES-5 — lists won deals whose four prices disagree (ids and cents only). Dry run by default;
   // --deal <id> --apply sets that one deal's value through writerDbUrl, stamped. Jonathan runs it; never at deploy.
   "sales5-price-check",
@@ -524,6 +527,8 @@ const PROD_READONLY = [
   "fix163-doubled-import-gifts-readonly",
   // FIX-237: lists, by org, spreadsheets called "Not imported" though they are in; ids, dates and counts, READ ONLY session, no --apply.
   "fix237-said-not-imported-readonly",
+  // FIX-301: lists gifts of stock or goods whose thank-you draft still waits; ids and days, one READ ONLY transaction, no --apply.
+  "fix301-property-drafts-readonly",
   // FIX-247: lists, by org, one-tap gifts with another online gift from the same person within an hour; ids, amounts and times, one READ ONLY transaction, no --apply.
   "fix247-one-tap-pairs-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.

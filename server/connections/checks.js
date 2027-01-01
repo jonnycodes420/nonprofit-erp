@@ -103,6 +103,8 @@ function reasonsOf(card, facts = {}) {
   if (card.kind === "bookkeeping" && card.sends !== false) {
     const q = facts.books;
     if (q && q.gapFunds && q.gapFunds.length) r.push(`${plural(q.gapFunds.length, "fund")} not mapped`);
+    if (q && q.askBank) r.push("how card money reaches the bank not chosen");   // FIX-296 item 7
+    if (q && q.needs && q.needs.count + q.needs.others) r.push(`${(q.needs.count + q.needs.others).toLocaleString("en-US")} ${q.needs.count + q.needs.others === 1 ? "needs" : "need"} you`);   // FIX-296 item 6
     if (q && q.noDeposit) r.push(card.provider === "xero" ? "no bank account chosen" : "no deposit account");
     if (facts.autoSync === false) r.push("auto-sync off");
     if (q && !q.sentEver) r.push("nothing sent yet");

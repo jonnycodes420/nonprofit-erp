@@ -299,9 +299,9 @@ const sentTo = (k, from = 0) => MAIL.slice(from).filter(t => t.includes(E(k)) ||
     const wrote = async (k, kind, ...who) => { await C.sendDonorLifecycleEmail(kind, E(k), `A ${kind}`, body, null, ORG, null, {}, ...who); return (await rows(k, kind))[0]; };
     await couple("wa", "wb"); await couple("wc", "wd");
     const ticket = await wrote("wa", "event_ticket", D("wb")), offer = await wrote("wa", "event_waitlist_offer"), theirs = await wrote("wc", "event_ticket", D("wc"));
-    await C.run(`INSERT INTO notification_failures (id,org_id,event_key,recipient_user_id,recipient_email,channel,subject,body_html,attempts,last_error,next_retry_at) VALUES (?,?,?,'donor',?,'donor_your_page_link','Your page',?,1,'x',NOW())`,
-      ["nf_" + run, C.DONOR_EMAIL_ORG, `your_page_link@${ORG}:1:${D("wb")}`, E("wa"), body]);
-    await C.retryFailedNotifications({ force: true }); const [again] = await rows("wa", "your_page_link");
+    await C.run(`INSERT INTO notification_failures (id,org_id,event_key,recipient_user_id,recipient_email,channel,subject,body_html,attempts,last_error,next_retry_at) VALUES (?,?,?,'donor',?,'donor_fundraiser_manage_link','Your page',?,1,'x',NOW())`,
+      ["nf_" + run, C.DONOR_EMAIL_ORG, `fundraiser_manage_link@${ORG}:1:${D("wb")}`, E("wa"), body]);
+    await C.retryFailedNotifications({ force: true }); const [again] = await rows("wa", "fundraiser_manage_link");
     ok("§8 a ticket that waits is put down to whose it is, and so is a page link tried again", ticket && ticket.donor_id === D("wb") && again && again.donor_id === D("wb"), [ticket, again]);
     await trash("wa"); await trash("wc");
     ok("§8 a partner in the Trash stops neither the ticket nor the waitlist offer", String(await go(ticket.id)) === "200,1," && String(await go(offer.id)) === "200,1,", [ticket, offer]);

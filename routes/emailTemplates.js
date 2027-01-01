@@ -530,7 +530,7 @@ async function previewHtml(req, row, { as = null, editable = false, audienceNoGi
       fields = { ...(picked ? GP.withoutSampleGift(fields) : fields),
         ...(await donorFields(orgId, campaign ? await require("../server/outreach/whoIsGreeted").previewedAs(orgId, d, campaign) : d, ectx)) };   // FIX-132: a campaign greets a couple at one address together
       if (personKind) {
-        const f = await require("./templates").personFacts(orgId, d.id, req.user.userId);
+        const f = await require("./templates").personFacts(orgId, d.id, req.user.userId, personKind);   // FIX-279: the gift and the year its draft will say
         if (f) for (const [k, v] of Object.entries(f.values)) if (v != null && String(v) !== "") fields[k] = v;
       }
       if (picked) {
