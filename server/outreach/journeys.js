@@ -1215,6 +1215,8 @@ async function takeOutPlans(orgId, plans, { keepDone = null, between = null } = 
     [orgId, [...new Set(plans.map(p => p.donor_id))], ...between, JSON.stringify(going.map(s => ({ donor: donorOf.get(s.plan_id), label: s.label, due: s.due_date })))]);
 }
 
+require("./giftStarts").wire({ takeOutPlans, advance: advanceCultivationPlan, sender: ctx.AUTO_ACTOR });   // FIX-270: a gift that goes takes what it started
+
 // JOURNEYS-3 · UNDO AN APPLY. Takes the plans that apply made back out: their
 // steps, the threads and review drafts their steps opened, their timeline
 // lines, and puts back any step another journey moved to make room and any
