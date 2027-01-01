@@ -121,10 +121,11 @@ async function sayEdited(orgId, go, now, { who, importId, today }) {
 }
 
 // LEDGER-1: a thank-you still waiting was written about the old amount and day, so it is written again. A sent one is never touched.
+// One kept on another gift of that day counts too: it names this one (the letter for a finished pledge names the pledge, and keeps its words).
 async function redraft(orgId, giftIds) {
   if (!giftIds.length || !deps.queueThankYouDraft) return;
   const rows = await query(`SELECT DISTINCT g.id, g.donor_id, g.amount, g.fund_id, g.type FROM thank_you_drafts t JOIN gifts g ON g.id = t.gift_id AND g.org_id = t.org_id
-      WHERE t.org_id=? AND t.gift_id = ANY(?::text[]) AND t.sent_at IS NULL AND t.skipped_at IS NULL`, [orgId, giftIds]);
+      WHERE t.org_id=? AND (t.gift_id = ANY(?::text[]) OR (t.also_gift_ids && ?::text[] AND t.body NOT LIKE ?)) AND t.sent_at IS NULL AND t.skipped_at IS NULL`, [orgId, giftIds, giftIds, `%${require("../../shared/numbers/thanks").FINISHING}%`]);
   for (const g of rows) await deps.queueThankYouDraft(orgId, { giftId: g.id, donorId: g.donor_id, cents: toCents(g.amount) ?? 0, fundId: g.fund_id || null, type: g.type || "cash", force: true, replace: true })
     .catch(e => console.error("[gift-moved] redraft:", e.message));
 }
