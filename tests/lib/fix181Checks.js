@@ -80,9 +80,10 @@ async function server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approve
   { const g = await byHand("before", ["ada"]), c = await email("s19 before", g.id); await q(`DELETE FROM campaign_yes_people WHERE campaign_id=$1`, [c.id]); await add(staff, g, "bo"); await goes("§19 one scheduled before Steward kept this goes as it did", c.id, "ada,bo"); }
   { const g = await byHand("saved again", ["ada"]), c = await email("s19 saved again", g.id); await q(`DELETE FROM campaign_yes_people WHERE campaign_id=$1`, [c.id]);
     await put(admin, c.id, mk("s19 saved again", { segment: seg(g.id), scheduledAt: T, status: "scheduled" })); await add(staff, g, "bo"); await waits("§19 …and an admin's next save fills it in", c.id); }
-  // Two records of one person become one.
+  // Two records of one person become one. A merge keeps the newer record's address, so the twin is an hour newer:
+  // saved one after the other, both can land in one millisecond, and then the kept record's own address wins.
   for (const undo of [false, true]) {
-    const twin = `twin${undo ? 2 : 1}`, kin = "kin" + twin; for (const who of [kin, twin]) await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name) VALUES ($1,$2,'Eve Marlow',$3,'active','["donor"]'::jsonb,0,0,'system:test','test')`, [D(who), ORG, `${who}-${run}@fix135.invalid`]);
+    const twin = `twin${undo ? 2 : 1}`, kin = "kin" + twin; for (const who of [kin, twin]) await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name,updated_at) VALUES ($1,$2,'Eve Marlow',$3,'active','["donor"]'::jsonb,0,0,'system:test','test',NOW() - $4 * INTERVAL '1 hour')`, [D(who), ORG, `${who}-${run}@fix135.invalid`, who === kin ? 1 : 0]);
     const g = await byHand(twin, [twin]), c = await email("s19 " + twin, g.id), m = await api("POST", "/data-health/merge", admin, { keptId: D(kin), mergedId: D(twin) });
     const people = async () => Object.values((await kept(c.id)).said.people)[0].slice().sort();
     ok(`§19 (${twin}: merged, and the yes knows both)`, m.status === 201 && JSON.stringify(await people()) === JSON.stringify([D(kin), D(twin)].sort()), [m.status, m.body, await people()]);
@@ -239,7 +240,7 @@ async function server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approve
     const { mark } = (await api("GET", `/campaigns/${c.id}/who`, admin)).body; await set("deleted_at", "NULL", "bo"); const no = await act(admin, c.id, "approve", { mark });
     ok("§25 picked: Approve covers who was on screen", no.status === 409 && no.body.error === "audience_changed" && (await row(c.id)).status === "awaiting_approval", no.body); }
   for (const undo of [false, true]) {   // one of the two picked is merged into the other
-    const twin = `pk${undo ? 2 : 1}`, kin = "kin" + twin; for (const who of [kin, twin]) await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name) VALUES ($1,$2,'Pim Lark',$3,'active','["donor"]'::jsonb,0,0,'system:test','test')`, [D(who), ORG, `${who}-${run}@fix135.invalid`]);
+    const twin = `pk${undo ? 2 : 1}`, kin = "kin" + twin; for (const who of [kin, twin]) await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name,updated_at) VALUES ($1,$2,'Pim Lark',$3,'active','["donor"]'::jsonb,0,0,'system:test','test',NOW() - $4 * INTERVAL '1 hour')`, [D(who), ORG, `${who}-${run}@fix135.invalid`, who === kin ? 1 : 0]);
     const c = await pick("s25 pick " + twin, kin, twin), m = await api("POST", "/data-health/merge", admin, { keptId: D(kin), mergedId: D(twin) }); ok("§25 (picked: merged)", m.status === 201, m.body);
     if (undo) { const u = await api("POST", `/data-health/merges/${m.body.mergeId}/undo`, admin, {}); ok("§25 (picked: split again)", u.status === 200, u.body); }
     await goes(`§25 picked: two records of one person merged${undo ? ", and split again" : ""}`, c.id, undo ? `${kin},${twin}` : twin); }   // merged, the person kept has the other's address

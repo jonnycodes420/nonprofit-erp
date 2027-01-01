@@ -41,7 +41,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
   const since30 = orgTime.addDays(today, -30);
 
   const [org] = await query(
-    `SELECT timezone, stripe_account_id, stripe_connected, stripe_charges_enabled, stripe_refusal, stripe_refused_at, other_giving_sources FROM orgs WHERE id=?`, [orgId]);
+    `SELECT org_kind, timezone, stripe_account_id, stripe_connected, stripe_charges_enabled, stripe_refusal, stripe_refused_at, other_giving_sources FROM orgs WHERE id=?`, [orgId]);
   const sources = await query(
     `SELECT * FROM giving_sources WHERE org_id=? ORDER BY created_at ASC`, [orgId]);
 

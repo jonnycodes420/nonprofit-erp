@@ -544,7 +544,10 @@ const logged = id => q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id
     await q(`UPDATE mailbox_connections SET status='active', last_error=NULL WHERE id='mbx_push1_m'`);
     S.slow = 0;
     const caught = await waitFor(async () => (await logged("gm_arch")) === 1 && (await logged("ms_gm_arch")) === 1 && (await met("arch")) === 2, 12000);
-    ok("§10 what arrived meanwhile is filed, from Gmail, Outlook and both calendars", !!caught, JSON.stringify([await logged("gm_arch"), await logged("ms_gm_arch"), await met("arch")]));
+    // A red here says which mailbox wasn't read and what the server said about it.
+    const why = caught ? [] : [await q(`SELECT provider, status, last_error, retry_after FROM mailbox_connections WHERE org_id=$1 ORDER BY provider`, [ORG]),
+      await q(`SELECT provider, kind, trigger, ok, error FROM mailbox_sync_runs WHERE org_id=$1 ORDER BY started_at DESC LIMIT 6`, [ORG]), errs.slice(-600)];
+    ok("§10 what arrived meanwhile is filed, from Gmail, Outlook and both calendars", !!caught, JSON.stringify([await logged("gm_arch"), await logged("ms_gm_arch"), await met("arch"), ...why]));
     await settle();
     ok("§10 …once each", (await logged("gm_arch")) === 1 && (await logged("ms_gm_arch")) === 1 && (await met("arch")) === 2);
     ok("§10 …and instant updates are on, not blamed on Google or Microsoft", (await subRows()).length === 5, JSON.stringify((await pushRows()).map(r => [r.kind, r.status, r.paused_reason])));

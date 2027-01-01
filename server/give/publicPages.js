@@ -181,7 +181,7 @@ async function thanksPage(orgId, row) {
 }
 
 function orgTakesGifts(org) {
-  return !!(org && org.stripe_connected && org.stripe_account_id);
+  return require("./takesGifts").orgLinked(org);
 }
 
 // ── THE DECISION SENTENCE (WHY-1) ────────────────────────────────────────

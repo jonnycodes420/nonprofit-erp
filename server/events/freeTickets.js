@@ -28,8 +28,8 @@ const NOT_ON_SALE = {
 
 // Can this org take a card, and does this event have a current free ticket?
 async function pageState(query, orgId, eventId) {
-  const [o] = await query("SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?", [orgId]);
-  const canTakeACard = !!(o && o.stripe_connected && o.stripe_account_id);
+  const [o] = await query("SELECT org_kind, stripe_connected, stripe_account_id FROM orgs WHERE id=?", [orgId]);
+  const canTakeACard = require("../orgs/mayConnect").orgLinked(o);
   const [f] = await query(
     `SELECT COUNT(*)::int AS n FROM event_levels
       WHERE org_id=? AND event_id=? AND kind='ticket' AND price = 0 AND retired_at IS NULL`, [orgId, eventId]);

@@ -82,6 +82,20 @@ function nonCash(g) {
   };
 }
 
+// FIX-301: a gift of property in the middle of a sentence ("your gift of 40 shares of ACME", "your gift of property (A used
+// canoe)"), from the same description. null for money; "" when nobody has said what it was, and then no letter prints.
+function givenWords(g) {
+  const p = nonCash(g);
+  if (!p) return null;
+  if (p.stock && (String(g.stock_ticker || "").trim() || !String(g.property_description || "").trim())) return p.stock.replace(/^Shares/, "shares").replace(/\.+$/, "");
+  // FIX-312: words the PDF can't print still describe it: an email and the Word file say them, and letterSet.js holds the PDF.
+  const d = propertyDescription(g).replace(/\s+/g, " ").replace(/[.\s]+$/, "").replace(/\(/g, "[").replace(/\)/g, "]");
+  return d ? `${p.kind === "stock" ? "stock" : "property"} (${d})` : "";
+}
+// A draft waits for a person to read it, so with no description it says only what kind of gift it was.
+const namedWords = g => givenWords(g) || (isNonCashGift(g) ? (isStockGift(g) ? "stock" : "property") : null);
+require("../core/propertyWords").register({ named: namedWords, given: givenWords });
+
 // The refusal a person reads when an in-kind gift has no description yet.
 const NO_DESCRIPTION_MESSAGE = "An in-kind receipt describes the property given, and this gift has no description. Add a Description of property to the gift, then make the receipt.";
 const UNPRINTED_DESCRIPTION_MESSAGE = "An in-kind receipt describes the property given, and Steward can't print the letters in this gift's description yet. Change the Description of property on the gift to letters it can print, then make the receipt.";
@@ -130,5 +144,5 @@ const ORG_ADDRESS_IN_DONOR_BLOCK_SQL = r => `((${r}.snapshot::jsonb -> '${DONOR_
 
 module.exports = {
   NON_CASH, isNonCashGift, isStockGift, NO_VALUE_SENTENCE, NO_DESCRIPTION_MESSAGE, noDescription, DONOR_BLOCK_KEY,
-  donorBlock, nonCash, propertyDescription, propertyFields, propertyValues, inKindMissingDescription, IN_KIND_NEEDS_DESCRIPTION, stockLine, reissueNumber, orgAddressInDonorBlock, ORG_ADDRESS_IN_DONOR_BLOCK_SQL,
+  donorBlock, nonCash, givenWords, namedWords, propertyDescription, propertyFields, propertyValues, inKindMissingDescription, IN_KIND_NEEDS_DESCRIPTION, stockLine, reissueNumber, orgAddressInDonorBlock, ORG_ADDRESS_IN_DONOR_BLOCK_SQL,
 };

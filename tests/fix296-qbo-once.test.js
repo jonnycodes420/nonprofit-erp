@@ -43,7 +43,7 @@ if (process.argv[2] === "run") {   // the run that gets killed: the hourly job's
 
   const REALM = "9341450000000296", OTHER = "9341450000000297", D = "2026-10-10", GEN = "81", CAMP = "82", BANK = "35", FEES = "60", SALES = "83";
   const to = id => ({ accountId: id, accountName: { 81: "Donations", 82: "Camp income", 83: "Store sales" }[id] });
-  const mapping = (gen = GEN, x = {}) => ({ mode: "salesreceipt", startDate: "2026-09-01", depositAccount: { id: BANK, name: "Checking" }, feeAccount: { id: FEES, name: "Fees" }, funds: { f296_gen: to(gen), f296_camp: to(CAMP) }, types: { sale: to(SALES) }, ...x });
+  const mapping = (gen = GEN, x = {}) => ({ mode: "salesreceipt", bankChosen: true, startDate: "2026-09-01", depositAccount: { id: BANK, name: "Checking" }, feeAccount: { id: FEES, name: "Fees" }, funds: { f296_gen: to(gen), f296_camp: to(CAMP) }, types: { sale: to(SALES) }, ...x });
   const TABLES = ["books_check_rows", "books_checks", "bookkeeping_entries", "gift_refund_facts", "processor_payouts", "gift_bookkeeping_syncs", "bookkeeping_customers", "pos_sales", "fin_transactions", "thank_you_drafts", "receipts", "interactions", "gift_fund_lines", "tasks", "threads", "gifts"];
   const clear = async tables => { for (const t of tables) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {}); };
   const wipe = async () => { // everything of this org's, whatever a route wrote beside it
@@ -55,7 +55,8 @@ if (process.argv[2] === "run") {   // the run that gets killed: the hourly job's
   const map = (m, realm = REALM) => q("UPDATE bookkeeping_connections SET mapping=$2::jsonb, realm_id=$3 WHERE org_id=$1", [ORG, JSON.stringify({ qbo: { ...m, realmId: undefined } }), realm]);
   // Every case starts with nothing sent and an empty company.
   const start = async (m = mapping()) => { await clear(TABLES); Q.reset();
-    await q("UPDATE bookkeeping_connections SET status='active', sync_lock_until=NULL, sync_fail_streak=0, sync_paused_at=NULL, credentials_sealed=NULL, last_error=NULL WHERE org_id=$1", [ORG]);
+    await q("UPDATE bookkeeping_connections SET status='active', sync_lock_until=NULL, credentials_sealed=NULL, last_error=NULL WHERE org_id=$1", [ORG]);
+    await q("UPDATE bookkeeping_connections SET sync_fail_streak=0, sync_paused_at=NULL WHERE org_id=$1", [ORG]).catch(() => {});   // the first run ever makes these two columns (qboPause.js)
     await q("UPDATE bookkeeping_connections SET sync_stop=NULL WHERE org_id=$1", [ORG]).catch(() => {});
     await map(m); };
   const servers = [];

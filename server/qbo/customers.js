@@ -93,7 +93,7 @@ async function lookOrAdd(ctx, g, key) {
 // be answered, and only about the customer it named. Every gift of theirs that was waiting on it is waiting to be sent again.
 async function answer(ctx, { ref, customerId, same }) {
   const entry = /^(refund|sale):/.test(ref), [t, key] = entry ? ["bookkeeping_entries", "s.kind || ':' || s.source_key"] : ["gift_bookkeeping_syncs", "s.gift_id"];
-  const [row] = await query(`SELECT s.ask_customer FROM ${t} s WHERE s.org_id=? AND s.vendor=? AND s.realm_id=? AND ${key}=? AND s.status='failed' AND s.error_code='ask_customer'`, [ctx.orgId, VENDOR, ctx.realmId, ref]);
+  const [row] = await query(`SELECT s.ask_customer FROM ${t} s WHERE s.org_id=? AND s.vendor=? AND s.realm_id=? AND ${key}=? AND s.ask_customer IS NOT NULL AND ((s.status='failed' AND s.error_code='ask_customer') OR s.status='synced')`, [ctx.orgId, VENDOR, ctx.realmId, ref]);
   const q = row && (typeof row.ask_customer === "string" ? JSON.parse(row.ask_customer) : row.ask_customer);
   if (!q || q.customerId !== String(customerId)) return { ok: false, status: 409, sentence: "That question was already answered, or it changed. Look at the list again." };
   const [d] = await peopleById(query, ctx.orgId, "d.id, d.name, d.email, d.deleted_at, d.erased_at", [q.donorId]);
@@ -109,6 +109,7 @@ async function answer(ctx, { ref, customerId, same }) {
   }
   for (const x of ["gift_bookkeeping_syncs", "bookkeeping_entries"])
     await run(`UPDATE ${x} SET error=NULL, error_code=NULL, ask_customer=NULL, updated_at=NOW() WHERE org_id=? AND vendor=? AND realm_id=? AND status='failed' AND error_code='ask_customer' AND ask_customer->>'donorId'=?`, [ctx.orgId, VENDOR, ctx.realmId, d.id]);
+  await run("UPDATE gift_bookkeeping_syncs SET ask_customer=NULL WHERE org_id=? AND vendor=? AND realm_id=? AND status='synced' AND ask_customer->>'donorId'=?", [ctx.orgId, VENDOR, ctx.realmId, d.id]);   // FIX-296 part 2: asked about a gift that is there already
   return { ok: true, sentence: same ? `${d.name}'s gifts go under ${name} in QuickBooks. Nothing was sent: press Sync when you're ready.` : `${name} was added to QuickBooks. Nothing else was sent: press Sync when you're ready.` };
 }
 
