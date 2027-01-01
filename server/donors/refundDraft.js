@@ -15,11 +15,15 @@
 "use strict";
 const WE = require("../effects/writeEffects");
 const GT = require("../../shared/numbers/giftText");
+const PW = require("../core/propertyWords");
 const { NET_AMOUNT } = require("../../shared/numbers/refunds");
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : ""; };
 const CHANGED = "Amount changed since you wrote this";
+
+// FIX-301: for part of a gift of stock or goods. The draft names it and states no value, so there is no amount to change.
+const returnedNote = day => `Part of this gift of property was returned${day ? ` on ${dayWords(day)}` : ""}. This thank-you still names the whole gift.`;
 
 // The note a draft carries. `cents` refunded of `giftC`, on `day`, leaving `netC` (all whole cents).
 function noteWords(kind, { cents, giftC, netC, day }) {
@@ -36,26 +40,29 @@ async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = 
        FROM thank_you_drafts t
       WHERE t.org_id = ? AND t.sent_at IS NULL AND t.skipped_at IS NULL
         AND (t.gift_id = ? OR ? = ANY(COALESCE(t.also_gift_ids, ARRAY[]::text[])))`, [orgId, giftId, giftId]).catch(() => []);
-  let restated = 0, marked = 0;
+  let restated = 0, marked = 0, ofProperty = 0;
   for (const t of drafts) {
     const ids = [t.gift_id, ...(Array.isArray(t.also_gift_ids) ? t.also_gift_ids : [])];
-    const nets = await db.query(`SELECT g.id, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS c FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, ids]);
+    const nets = await db.query(`SELECT g.id, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS c, ${PW.PROPERTY("g")} AS property FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, ids]);
     const byId = new Map(nets.map(r => [r.id, Number(r.c)]));
-    const centsList = ids.map(id => byId.get(id)).filter(c => c > 0);   // FIX-270: a gift refunded in full is not thanked for, so "gifts of $0 and $20" is "gift of $20"
+    const left = ids.filter(id => byId.get(id) > 0), centsList = left.map(id => byId.get(id));   // FIX-270: a gift refunded in full is not thanked for, so "gifts of $0 and $20" is "gift of $20"
+    const what = new Map(nets.map(r => [r.id, PW.named(r.property)])), given = left.map(id => what.get(id));
     const netC = byId.get(giftId);
     if (netC == null || !centsList.length) continue;
-    const next = GT.restateGift(t.body, { cents: centsList });
-    const kind = next !== t.body ? "restated" : "changed";
-    const note = noteWords(kind, { cents, giftC, netC, day });
+    const next = GT.restateGift(t.body, { cents: centsList, given });
+    const kind = !what.get(giftId) && next !== t.body ? "restated" : "changed";
+    const note = what.get(giftId) ? returnedNote(day) : noteWords(kind, { cents, giftC, netC, day });
     if (parent) await WE.record(db, parent, { kind: "draft_restated", table: "thank_you_drafts", rowId: t.id,
       before: { body: t.body, amount_note: t.amount_note == null ? null : t.amount_note, amount_note_kind: t.amount_note_kind == null ? null : t.amount_note_kind } });
     await db.run("UPDATE thank_you_drafts SET body = ?, amount_note = ?, amount_note_kind = ? WHERE id = ? AND org_id = ? AND sent_at IS NULL",
       [kind === "restated" ? next : t.body, note, kind, t.id, orgId]);
     if (kind === "restated") restated++; else marked++;
+    if (what.get(giftId)) ofProperty++;
   }
   const n = restated + marked;
   return { restated, marked,
     sentence: !n ? "" : restated && !marked ? `Its unsent thank-you now thanks for the amount after the refund.`
+      : ofProperty ? "Its unsent thank-you still names the whole gift, so read it before you send it."
       : `Its unsent thank-you ${n === 1 ? "is" : "are"} marked "${CHANGED}".` };
 }
 
@@ -79,8 +86,8 @@ async function linesFor(db, orgId, drafts) {
     const r = own.find(x => Number(x.refunded_c) > 0 && Number(x.net_c) > 0);
     if (!r) continue;
     // Steward's own words carry a gift clause the queue restates; words with none are hers and stay as written.
-    const kind = GT.restateGift(t.body, { cents: own.map(() => 1) }) !== t.body ? "restated" : "changed";
-    out.set(t.id, { kind, note: noteWords(kind, { cents: Number(r.refunded_c), giftC: Number(r.gift_c), netC: Number(r.net_c), day: r.day }) });
+    const kind = !r.property && GT.restateGift(t.body, { cents: own.map(() => 1), given: own.map(x => (x.property ? "property" : null)) }) !== t.body ? "restated" : "changed";
+    out.set(t.id, { kind, note: r.property ? returnedNote(r.day) : noteWords(kind, { cents: Number(r.refunded_c), giftC: Number(r.gift_c), netC: Number(r.net_c), day: r.day }) });
   }
   return out;
 }

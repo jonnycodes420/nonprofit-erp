@@ -6,7 +6,7 @@
 "use strict";
 const { query, run } = require("../db/query");
 const { startOf, proposalToken, SAME_GIVER } = require("./startOf");
-const { formOf } = require("./finishLink");
+const { formOf, pickedOn } = require("./finishLink");
 const { newId } = require("../shared/newId");   // IDS-1
 
 // Only a gift: an auction payment, a ticket or a membership is not one. `who`: the actor on the row.
@@ -22,12 +22,13 @@ async function pageClosed(orgId, session, who) {
   if (its.start || its.over) return;
   const form = await formOf(orgId, md), [first, ...rest] = String(md.donor_name || "").trim().split(/\s+/);
   await run(`INSERT INTO gift_starts (id, org_id, start_token, checkout_session_id, giving_page_id, form_name, form_path, amount, frequency, email, first_name, last_name,
-                                      started_at, expired_at, created_by, created_by_name)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,to_timestamp(?),NOW(),?,?)
+                                      started_at, expired_at, created_by, created_by_name, picked_amount, picked_fund_id, picked_cover_fee)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,to_timestamp(?),NOW(),?,?,?,?,?)
              ON CONFLICT (org_id, start_token) WHERE start_token IS NOT NULL DO NOTHING`,
     [newId("gs"), orgId, proposalToken(md), session.id, md.giving_page_id || null, form.name, form.path,
      session.amount_total != null ? session.amount_total / 100 : null, md.frequency || null, email,
-     first || null, rest.join(" ") || null, session.created || Math.floor(Date.now() / 1000), who.id, who.name]);
+     first || null, rest.join(" ") || null, session.created || Math.floor(Date.now() / 1000), who.id, who.name,
+     ...pickedOn(md, session.amount_total)]);
 }
 
 module.exports = { pageClosed };

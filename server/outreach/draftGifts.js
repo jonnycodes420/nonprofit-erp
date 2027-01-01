@@ -34,7 +34,10 @@ const finishedLetters = async (query, orgId, donorId, words) => (await query(
   "SELECT gift_id, also_gift_ids FROM thank_you_drafts WHERE org_id = ? AND donor_id = ? AND sent_at IS NULL AND skipped_at IS NULL AND body LIKE ?",
   [orgId, donorId, `%${words}%`])).map(giftIdsOf);
 
-// FIX-270: this gift's own letter is still waiting.
-const letterWaits = async (query, orgId, giftId) => (await query("SELECT 1 FROM thank_you_drafts WHERE org_id = ? AND gift_id = ? AND sent_at IS NULL AND skipped_at IS NULL", [orgId, giftId])).length > 0;
+// FIX-270: this gift's own letter, while it waits: the other gifts it covers. null when none waits.
+const letterWaits = async (query, orgId, giftId) => {
+  const [t] = await query("SELECT also_gift_ids FROM thank_you_drafts WHERE org_id = ? AND gift_id = ? AND sent_at IS NULL AND skipped_at IS NULL", [orgId, giftId]);
+  return t ? t.also_gift_ids || [] : null;
+};
 
 module.exports = { letterWaits, giftIdsOf, settle, COVERS, COVERS_ANY, HAS_OWN, finishedLetters };

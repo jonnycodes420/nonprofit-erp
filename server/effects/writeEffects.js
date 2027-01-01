@@ -104,8 +104,8 @@ const standing = (db, orgId, parentKind, parentIds) => db.query(
   "SELECT DISTINCT table_name AS t, row_id FROM write_effects WHERE org_id = ? AND parent_kind = ? AND parent_id = ANY(?::text[]) AND undone_at IS NULL", [orgId, parentKind, parentIds]);
 // FIX-184: the other way round, every parent that wrote to these rows, and these parents' own: [{ row_id, parent_id, after, undone }].
 const parentsOf = (db, orgId, parentKind, table, rowIds, parentIds) => db.query(
-  `SELECT row_id, parent_id, after, undone_at IS NOT NULL AS undone FROM write_effects
-    WHERE org_id = ? AND parent_kind = ? AND table_name = ? AND (row_id = ANY(?::text[]) OR parent_id = ANY(?::text[]))`, [orgId, parentKind, table, rowIds, parentIds]);
+  `SELECT row_id, parent_id, before, after, undone_at IS NOT NULL AS undone FROM write_effects
+    WHERE org_id = ? AND parent_kind = ? AND table_name = ? AND (row_id = ANY(?::text[]) OR parent_id = ANY(?::text[])) ORDER BY created_at, id`, [orgId, parentKind, table, rowIds, parentIds]);
 // The effects of these parents were taken back by their own door (server/thanks/giftCloses.js).
 async function undone(db, orgId, parentKind, parentIds, who, reason) {
   await db.run(`UPDATE write_effects SET undone_at = NOW(), undone_by = ?, undone_by_name = ?, undo_reason = ?

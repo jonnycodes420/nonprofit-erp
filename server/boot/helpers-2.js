@@ -668,7 +668,7 @@ function sourceErrorSentence(e, source) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 250
 
-const FINISHING = "Thank you for finishing your pledge of";   // FIX-270: how the letter for a finished pledge begins
+const FINISHING = "Thank you for finishing your pledge";   // FIX-270: how the letter for a finished pledge begins: then " of $200", or " with your gift" (FIX-301)
 async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null, type = "cash", reason = "gift", force = false, replace = false, tribute = null, also = null }) {
   const [d] = await query(
     `SELECT id, name, kind, salutation, spouse_name, deceased, do_not_contact, is_sample FROM donors
@@ -681,7 +681,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
 
   // FIX-45: the reads below do not depend on each other, so they go together:
   // a person is often waiting on this draft (To confirm shows it at once).
-  const PF = require("../shared/publicFacts"), DG = require("../outreach/draftGifts");
+  const PF = require("../shared/publicFacts"), DG = require("../outreach/draftGifts"), PW = require("../core/propertyWords");   // FIX-301: stock and goods are named, never valued
   // FIX-270: the letter for a pledge they finished is about that. Another gift of the day never joins it or writes over it.
   const FINISHED = `%${FINISHING}%`;
   const [[org], went, [hist], thisGiftRows] = await Promise.all([
@@ -690,7 +690,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
     // SAFE-2 item 3: the gifts dated on or before this one, from the one function (shared/numbers/giftCount.js).
     require("../../shared/numbers/giftCount").giftsUpTo(query, orgId, giftId).then(h => [h.before === null ? null : { before: h.before, last_date: h.lastDate }]),
     // ONE-MOVE-1: the same read finds the person's open draft for that day (no extra statement per gift)
-    giftId ? query(`SELECT g.date, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also, od.covers AS draft_covers, od.pledge AS cover_pledge, od.sent_at AS cover_sent, od.skipped_at AS cover_skipped,
+    giftId ? query(`SELECT g.date, ${PW.PROPERTY("g")} AS property, ROUND(g.amount * 100)::bigint AS own_cents, ${PW.PAID_IN_IT("g")} AS pledge_property, g.recurring_subscription_id, g.campaign, g.anonymous, od.id AS day_draft_id, od.gift_id AS day_draft_gift, od.also_gift_ids AS day_draft_also, od.covers AS draft_covers, od.pledge AS cover_pledge, od.sent_at AS cover_sent, od.skipped_at AS cover_skipped,
                       ${DG.HAS_OWN("g")} AS has_own
                       FROM gifts g LEFT JOIN LATERAL (SELECT t.id, t.gift_id, t.also_gift_ids, t.sent_at, t.skipped_at, (g.id = ANY(t.also_gift_ids)) IS TRUE AS covers, t.body LIKE ? AS pledge FROM thank_you_drafts t JOIN gifts tg ON tg.id = t.gift_id AND tg.org_id = t.org_id
                         WHERE t.org_id = g.org_id AND t.donor_id = g.donor_id AND t.gift_id <> g.id AND (g.id = ANY(t.also_gift_ids) OR (t.sent_at IS NULL AND t.skipped_at IS NULL AND tg.date = g.date AND t.body NOT LIKE ?))
@@ -743,21 +743,25 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   };
   // FIX-45: the greeting reads the record's salutation or both names on it.
   const person = { salutation: d.salutation, spouseName: d.spouse_name, kind: d.kind };
-  const dayLetter = async ids => {
+  const dayLetter = async (ids, more = facts) => {
     // NUMBERS-10 item 4: the draft names each gift ("your gifts of $1,000 and $25"), never their sum
     // as one gift; and it names the fund only when every gift went to it.
     // FIX-70 item 3: after refunds, and only those still owed thanks ("your gifts of $25 and $0" named a refunded one).
-    const allDay = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, g.fund_id, ${PF.GIFT_SPLIT("g")} AS split, g.date FROM gifts g
+    const allDay = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, ${PW.PROPERTY("g")} AS property, g.fund_id, ${PF.GIFT_SPLIT("g")} AS split, g.date FROM gifts g
       WHERE g.org_id=? AND g.id = ANY(?) AND (g.id = ? OR ${require("../../shared/numbers/thanks").AWAITING("g")}) ORDER BY g.created_at, g.id`, [orgId, ids, giftId]);
     const left = allDay.filter(r => r.cents > 0), dayGifts = left.length ? left : allDay;   // FIX-270: nor the letter's own gift, once it is refunded in full
     const oneFund = dayGifts.every(r => (r.fund_id || null) === (to.fundId || null) && !r.split);
-    return draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? fundPublic : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...facts, giftCountBefore: null, isFirstGift: null });
+    return draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), given: dayGifts.length > 1 ? dayGifts.map(r => PW.named(r.property)) : PW.named((dayGifts[0] || {}).property), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? fundPublic : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...more, giftCountBefore: null, isFirstGift: null });
   };
+  const given = PW.named(thisGift && thisGift.property);
+  // A pledge paid partly in stock or goods names its last payment (with any other this letter covers), not the pledge's figure: that would say what they counted for.
+  const lastOnly = !!(thisGift && (given || thisGift.pledge_property)), several = !!(also && also.length);
   const draft = reason === "pledge_completed"
-    ? (() => { const t = draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null });
-               return { ...t, body: t.body.replace("Thank you for your gift of", FINISHING) }; })()
-    : also && also.length ? await dayLetter([giftId, ...also])
-    : draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, ...facts });
+    ? await (async () => { const t = lastOnly && several ? await dayLetter([giftId, ...also], {})
+                 : draftMod.thankYouDraft({ donorName: d.name, giftCents: lastOnly ? +thisGift.own_cents : cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, given });
+               return { ...t, body: lastOnly ? t.body.replace("Thank you for your gift", `${FINISHING} with your gift`) : t.body.replace("Thank you for your gift of", `${FINISHING} of`) }; })()
+    : several ? await dayLetter([giftId, ...also])
+    : draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, given, ...facts });
   // ONE DRAFT PER GIFT. `replace` is for the one case where Steward has a
   // better thing to say about a gift it has already drafted (a final pledge
   // payment that COMPLETED the pledge) — and it never overwrites a letter she
@@ -882,14 +886,15 @@ async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false 
   const [last] = gifts ? [{ id: gifts[gifts.length - 1] }] : await query(
     "SELECT id FROM gifts WHERE org_id=? AND pledge_id=? AND refund_of IS NULL ORDER BY date DESC NULLS LAST, created_at DESC, id DESC LIMIT 1", [orgId, pledgeId]);   // FIX-270: the payment that finished it, never a refund's own row
   if (!last) return null;
-  if (waiting && !await require("../core/takeBack").part("letterWaits")(query, orgId, last.id)) return { pledgeId, closed: true, thankYou: null };
+  const covers = waiting ? await require("../core/takeBack").part("letterWaits")(query, orgId, last.id) : gifts && gifts.slice(0, -1);   // the letter's other gifts
+  if (waiting && !covers) return { pledgeId, closed: true, thankYou: null };
   // ONE DRAFT PER GIFT is the queue's rule, so this does not add a second
   // letter — it REPLACES the one the final payment already earned with the
   // better thing to say. She sends one letter, and it is about the promise
   // they finished rather than the last instalment of it.
   const writing = queueThankYouDraft(orgId, { giftId: last.id, donorId: p.donor_id,
     cents: money.toCents(p.amount) ?? 0, fundId: null, type: "pledge completed",
-    reason: "pledge_completed", force: true, replace: true, also: gifts && gifts.slice(0, -1) });
+    reason: "pledge_completed", force: true, replace: true, also: covers });
   const upgraded = await (gifts ? writing : writing.catch(() => null));
   return { pledgeId, closed: true, thankYou: upgraded?.id || null };
 }

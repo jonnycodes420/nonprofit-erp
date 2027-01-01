@@ -14,6 +14,7 @@ const OP = require("../../core/onlinePerson");   // FIX-93: the live person this
 const PB = require("../../core/planBack");   // FIX-161
 const { afterGifts } = require("../../shared/places");   // FIX-157: the receipt and the gift alert take turns
 const { saidNobody } = require("./reads");
+const { payerOf } = require("./linkPayer");   // FIX-323
 const { atTheGate } = require("../../connections/giftGate");   // FIX-139
 
 function mount(ctx) {
@@ -51,7 +52,7 @@ GC_READY.then(m => { GC = m; });
 // the gift is still written. An outage in a reporting detail is not
 // allowed to turn a completed payment into a 500.
 async function chargeFacts(pi, accountId) {
-  let feeAmount = 0, feeSource = null, methodLabel = "Card";
+  let feeAmount = 0, feeSource = null, methodLabel = "Card", allBack = false;
   try {
     const chargeId = pi.latest_charge
       || (Array.isArray(pi.charges?.data) && pi.charges.data[0]?.id)
@@ -59,6 +60,7 @@ async function chargeFacts(pi, accountId) {
     if (chargeId && accountId) {
       const ch = await stripe.charges.retrieve(
         chargeId, { expand: ["balance_transaction"] }, { stripeAccount: accountId });
+      allBack = !!ch && ch.amount > 0 && ch.amount_refunded >= ch.amount;
       const bt = ch && typeof ch.balance_transaction === "object" ? ch.balance_transaction : null;
       // `bt.fee` is ALREADY an integer number of cents — it is
       // Stripe's own representation, and this is the one place in the
@@ -86,7 +88,7 @@ async function chargeFacts(pi, accountId) {
   } catch (e) {
     console.error(`[stripe] could not read the fee on ${pi.id}:`, e.message);
   }
-  return { feeAmount, feeSource, methodLabel };
+  return { feeAmount, feeSource, methodLabel, allBack };
 }
 
 // payment_intent.succeeded. It answers the webhook itself (and returns truthy) for a
@@ -203,6 +205,12 @@ async function giftEvents(event, res, atGate) {
         // FIX-157: nobody to put it on, only because the looking failed. Stripe is asked to tell it again (index.js).
         if (unanswered && !email && !subResolvedDonorId) throw unanswered;
       }
+      // FIX-323: paid through a link Steward made. The payment names nobody; Stripe's Checkout Session names the payer.
+      const link = !email && !subResolvedDonorId && !resolvedPlan && !pi.invoice && accountId ? await payerOf({ query, stripe }, event) : null;
+      if (link) {
+        ({ email, name: donorName, campaignId } = link);
+        if (link.person) { known = { live: link.person }; subResolvedDonorId = link.person.id; }
+      }
 
       if ((email || subResolvedDonorId || resolvedPlan) && accountId) {
         const orgRow = await query("SELECT id FROM orgs WHERE stripe_account_id=$1", [accountId]);
@@ -219,7 +227,9 @@ async function giftEvents(event, res, atGate) {
             await paidItsItem(orgId, pi);
             return res.json({ received: true, duplicate: true });
           }
-          const { feeAmount, feeSource, methodLabel } = await chargeFacts(pi, accountId);
+          const { feeAmount, feeSource, methodLabel, allBack } = await chargeFacts(pi, accountId);
+          // FIX-323: a link's payment told again after all of it went back. Its refund found no gift to come off, so none is written.
+          if (link && allBack && !event.answered) return res.json({ received: true, givenBack: true });
           if (pi.invoice && invoiceSub === undefined) {
             try { invoiceSub = invoiceSubscriptionId(await stripe.invoices.retrieve(pi.invoice, {}, { stripeAccount: accountId })) || null; }
             catch { /* unreachable Stripe (local/test): the donor-level fallback below */ }
@@ -460,7 +470,7 @@ async function giftEvents(event, res, atGate) {
               // would be noise, not remembering.
               thread: recurringSubDbId ? null : SYS_STRIPE,
               ledgerDescription: "Online gift via Stripe", ledgerSource: "online",
-              timelineNote: "Online donation via the giving page", onSaved: atGate.leave,
+              timelineNote: link ? "Online donation through a payment link" : "Online donation via the giving page", onSaved: atGate.leave,
               source: "stripe",
             });
             atGate.leave();

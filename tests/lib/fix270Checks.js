@@ -242,6 +242,20 @@ async function pledgeChecks() {
     const c = await assertSurfacesAgree(o.id, { token: o.tok, q, soft: true, label: "refunded in full" }); ok("…every screen agrees", c.ok, c.diffs.slice(0, 4));
     same("…that refund undone: finished again, one letter for both", [await undone(o, r.id), (await stand(o)).pledge, (await stand(o)).thanks], [200, "fulfilled", was]);
   };
+  // FIX-301 beside it: a pledge paid partly in stock never says its figure. Two checks on one slip finish it, and a third that day is another gift.
+  const withStock = async () => {
+    const o = await pledged("stk", 0, 3); await give(o.tok, o.person, { amount: 100, type: "stock", paymentMethod: "Stock", property_description: "40 shares of ACME", stock_shares: 40, stock_ticker: "ACME", date: dayOffset(-60), fundId: o.fund, pledgeId: o.pledge });
+    await settle(o); await q("DELETE FROM thank_you_drafts WHERE org_id=$1", [o.id]);
+    const said = async () => (await q("SELECT body, cardinality(also_gift_ids) AS n FROM thank_you_drafts WHERE org_id=$1 ORDER BY body", [o.id])).map(t => `${(t.body.match(/Thank you for.*? on /) || ["?"])[0].replace(/ on $/, "")} for ${1 + t.n}`).join("; ");
+    const shown = async () => { const r = (await api("GET", "/thank-yous", o.tok)).body; return [...(r.drafts || []), ...((r.before || {}).drafts || [])].map(t => (t.body.match(/Thank you for.*? on /) || ["?"])[0].replace(/ on $/, "")).sort().join("; "); };
+    await press(o, slip(o, [33, 105, 95].map(a => ["Ada Lane", a, a === 33 ? { donorId: o.person, pledgeId: null } : { donorId: o.person, installmentId: o.inst[a === 105 ? 1 : 2] }]))); await settle(o);
+    const WITH = "Thank you for finishing your pledge with your gifts of $105 and $95", OTHER = "Thank you for your gift of $33";
+    same("a pledge paid partly in stock, finished by two checks: one letter names them both and never the pledge's figure, and the day's other gift has its own", [(await stand(o)).pledge, await said(), await shown()], ["fulfilled", `${WITH} for 2; ${OTHER} for 1`, `Thank you for finishing your pledge with your gifts of $95 and $105; ${OTHER}`]);
+    const c = await assertSurfacesAgree(o.id, { token: o.tok, q, soft: true, label: "paid partly in stock" }); ok("…every screen agrees", c.ok, c.diffs.slice(0, 4));
+    const r = await back(o, 95, 95);
+    same("…the last refunded in full: the pledge is open, and that letter thanks for the other check alone", [r.status, (await stand(o)).pledge, await said()], [201, "open", `Thank you for your gift of $105 for 2; ${OTHER} for 1`]);
+    same("…that refund undone: finished again, and the letter says so again", [await undone(o, r.id), (await stand(o)).pledge, await said()], [200, "fulfilled", `${WITH} for 2; ${OTHER} for 1`]);
+  };
   const typedFirst = async () => {
     const o = await pledged("typ", 1); await give(o.tok, o.person, { amount: 33, date: dayOffset(0), paymentMethod: "Check", fundId: o.fund }); await settle(o);
     await press(o, slip(o, [["Ada Lane", 100, { donorId: o.person }]]));
@@ -256,7 +270,7 @@ async function pledgeChecks() {
     paid("more", "the last one with another check beside it", { before: 1, lines: [100, 33], want: { ...done("200,0", "100,100,33 off the pledge"), thanks: `${FINISHED(1)}; Thank you for your gift of $33 for 1` } }),
     paid("less", "another check first, then the last one", { before: 1, lines: [33, 100], want: { ...done("200,0", "100,33 off the pledge,100"), thanks: `${FINISHED(1)}; Thank you for your gift of $33 for 1` } }),
     paid("amid", "another check first, then two that finish it", { lines: [33, 100, 100], want: { ...done("200,0", "33 off the pledge,100,100", 2), thanks: `${FINISHED(2)}; Thank you for your gift of $33 for 1` } }),
-    typedFirst(), refunded(), refundedWhole(), reopened("re1", "the first of two slips undone", 95, [105], "Thank you for your first gift of $105 for 1"),
+    typedFirst(), refunded(), refundedWhole(), withStock(), reopened("re1", "the first of two slips undone", 95, [105], "Thank you for your first gift of $105 for 1"),
     reopened("re2", "the first of two slips undone, the second with two checks", 100, [105, 95], "Thank you for your gifts of $105 for 2"),
   ]);
 }

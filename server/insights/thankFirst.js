@@ -10,6 +10,7 @@ const MA = require("../../shared/numbers/mayAsk");
 const { sumCents } = require("../../shared/numbers/money");
 const TW = require("../../shared/numbers/thankWindow");   // FIX-64 item 5: a count of them says since when
 
+const PW = require("../core/propertyWords");   // FIX-301: words for a donor name stock and goods, never their value
 const usd = c => { const v = (c || 0) / 100; return "$" + v.toLocaleString("en-US", v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
 const dayLong = d => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const plusDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
@@ -37,7 +38,7 @@ const NO_ASK_KINDS = new Set(["thank", "impact_note", "came_no_gift", "review", 
 // FIX-159: marked do not ask for money, a pledge is still collected and nothing else that asks stands.
 const allowed = (kind, hold) => !hold || NO_ASK_KINDS.has(kind) || ((hold === "wait" || MA.isMarked(hold)) && kind === "pledges") || (hold === "asked" && (kind === "pledges" || kind === "planned"));
 
-// The words of the thank-you move. gifts: the waiting gifts, newest first, [{ id, donorId, cents, date }]; `greet` is
+// The words of the thank-you move. gifts: the waiting gifts, newest first, [{ id, donorId, cents, given, date }]; `greet` is
 // the opening line ("Hi Ann"); `whose` names the giver when the move is a household's; `since` the day the org started.
 function thankWords({ gifts, greet, whose = null, since = null }) {
   const g = gifts[0], total = sumCents(gifts);
@@ -50,8 +51,8 @@ function thankWords({ gifts, greet, whose = null, since = null }) {
     what: gifts.length === 1 ? `${of} ${each} gift on ${dayLong(g.date)} isn't thanked yet.`
       : many && day.length === gifts.length ? `${of} gifts of ${each} on ${dayLong(g.date)} aren't thanked yet.`
       : `${TW.countWords(gifts, since)} ${gifts.length === 1 ? "isn't" : "aren't"} thanked yet, ${usd(total)} in all. The newest ${many ? "are" : "is"} ${whose ? `${whose}'s ` : ""}${each} on ${dayLong(g.date)}.`,
-    say: `${greet}, thank you for your ${many ? "gifts" : "gift"} of ${each} on ${dayLong(g.date)}. ${many ? "They are" : "It is"} already at work, and we're grateful you chose us.`,
-    facts: [...(many ? day : [g]).map(x => ["waiting gift", usd(x.cents)]), ["waiting gift date", dayLong(g.date)], ...(gifts.length > 1 ? [["gifts waiting", TW.countWords(gifts, since)], ["waiting in all", usd(total)]] : [])],
+    say: `${greet}, thank you for your ${PW.giftOf((many ? day : [g]).map(x => x.given || usd(x.cents)))} on ${dayLong(g.date)}. ${many ? "They are" : "It is"} already at work, and we're grateful you chose us.`,
+    facts: [...(many ? day : [g]).map(x => ["waiting gift", `${usd(x.cents)}${x.given ? ` (${x.given})` : ""}`]), ["waiting gift date", dayLong(g.date)], ...(gifts.length > 1 ? [["gifts waiting", TW.countWords(gifts, since)], ["waiting in all", usd(total)]] : [])],
   };
 }
 

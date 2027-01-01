@@ -13,15 +13,7 @@
 "use strict";
 const { GIFT_FUND_NAME, GIFT_FUND_UNNAMED } = require("../shared/publicFacts");
 
-// FIX-312: a letter or label whose letters the PDF can't print isn't made: somebody else's letters, or a gap, never go in an
-// envelope. The Word file prints any name, so `word` keeps them there.
-const BY_HAND = "or write to them by hand";
-const unprinted = (name, address, words = []) => {
-  const { canPrint } = require("../shared/pdfDoc");
-  return !canPrint(name) ? `Steward can't print the letters in this name yet. Put the spelling you use on mail in the name on their record, ${BY_HAND}`
-    : !address.every(canPrint) ? `Steward can't print the letters in this address yet. Put the address on their record the way you write it on mail, ${BY_HAND}`
-    : !words.every(w => String(w || "").split(/\s+/).every(x => canPrint(x) || !/[\p{L}\p{N}]/u.test(x))) ? `Steward can't print some of the letters in this letter's own words yet. Change those words, ${BY_HAND}` : null;
-};
+const { unprinted, GOODS_UNPRINTED } = require("../shared/unprinted");
 
 function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
   async function ackOrg(orgId) {
@@ -68,7 +60,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
 
   async function ackLetterSet(orgId, giftIds, templateId, { addressesOnly = false, userId = null, excludeDoNotContact = false, today = "", word = false } = {}) {
     const ACK = await ACK_READY;
-    const L = require("./letterDoc");
+    const L = require("./letterDoc"), PARTS = require("./receiptParts");
     const D = require("../../shared/numbers/deductible"), { deductibleElsewhere, CAME } = require("../../shared/numbers/deductibleElsewhere");
     const ids = [...new Set((Array.isArray(giftIds) ? giftIds : []).map(String).filter(Boolean))].slice(0, 1000);
     if (!ids.length) return { error: "Choose the gifts to write letters for." };
@@ -85,14 +77,19 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
          LEFT JOIN campaigns cp ON cp.id = g.campaign_id AND cp.org_id = g.org_id
         WHERE g.org_id=? AND g.id = ANY(?) AND d.deleted_at IS NULL
         ORDER BY d.name, g.date`, [orgId, ids]);
-    const byDonor = new Map();
+    const byDonor = new Map(), property = await require("../core/propertyWords").ofGifts(query, orgId, ids);   // FIX-301
     for (const r of rows) {
       const e = byDonor.get(r.donor_id) || { donor: r, gifts: [], rows: [] };
+      // FIX-301: a gift of property is named, never valued. The statement's rule (statementTotals.js) for one that went back:
+      // a return, or property that all went back, is not in the letter; one partly returned says so.
+      const own = property.get(r.id);
+      if (own && own.all) { e.returned = [...(e.returned || []), r.id]; byDonor.set(r.donor_id, e); continue; }
       e.rows.push(r);
       e.gifts.push({ id: r.id, amount: r.amount, date: r.date, fund: r.fund, fundUnnamed: r.fund_unnamed, tributeType: r.tribute_type, tributeName: r.tribute_name,
                      qpqValue: r.quid_pro_quo_value, deductible: r.deductible_amount, event: r.event_name, campaign: r.campaign_name,
+                     given: own ? own.given : null, partReturned: !!own && own.part, noValue: PARTS.NO_VALUE_SENTENCE,
                      // NUMBERS-9 item 2: the one deductible rule (shared/numbers/deductible.js), read by the letter's words too
-                     deductibleCents: D.giftDeductibleCents(r), elsewhere: CAME[deductibleElsewhere(r)] || "" });   // FIX-180: why none of it is, in words
+                     deductibleCents: D.giftDeductibleCents(r), elsewhere: own ? "" : CAME[deductibleElsewhere(r)] || "" });   // FIX-180: why none of it is, in words
       byDonor.set(r.donor_id, e);
     }
     // Never blank: an unsigned letter is not posted.
@@ -103,8 +100,8 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
     let layout = null;
     if (tpl.layout) { try { layout = typeof tpl.layout === "string" ? JSON.parse(tpl.layout) : tpl.layout; } catch { layout = null; } }
     const letters = [], skipped = [];
-    for (const { donor, gifts, rows: theirs } of byDonor.values()) {
-      const giftIdsHere = gifts.map(g => g.id);
+    for (const { donor, gifts, rows: theirs, returned } of byDonor.values()) {
+      const giftIdsHere = gifts.length ? gifts.map(g => g.id) : returned;
       // A letter to somebody who has died is not a thank-you; it goes to the
       // family by hand, and the batch says so rather than printing it.
       if (donor.deceased) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "marked deceased" }); continue; }
@@ -117,12 +114,18 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       // Labels need an address and nothing else; a template the gift cannot fill
       // must not cost somebody their envelope.
       if (addressesOnly) { letters.push({ donorId: donor.donor_id, name: donor.name, address, text: "", giftIds: giftIdsHere, totalCents: 0 }); continue; }
+      if (returned) skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: returned, why: `a gift of property here was returned${gifts.length ? ", so the letter leaves it out" : ""}` });
+      if (!gifts.length) continue;
+      if (gifts.some(g => g.given === "")) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "a gift of property here has no description; add one on the gift first" }); continue; }
+      const goods = word ? null : gifts.some(g => g.given && unprinted("", [], [g.given]));   // FIX-312: which words, so she knows where to change them
+      if (goods) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: GOODS_UNPRINTED, letters: true }); continue; }
       const fields = ACK.letterFields({ donor: { ...donor, spouse_name: spouses.get(donor.donor_id) }, gifts, org: orgFields, today });
       const r = ACK.renderLetter(tpl.body, fields);
       if (r.missing.length) {
         const why = r.missing.includes("gift_date") && fields._undated
           ? `${fields._undated === 1 ? "a gift here has" : `${fields._undated} gifts here have`} no date; set the date on the gift first`
           : r.missing.length === 1 && r.missing[0] === "fund" && gifts.some(g => g.fundUnnamed) ? "the fund has no name for donors; add it under Finance, Funds"   // FIX-236
+          : r.missing.includes("deductible_amount") ? "a gift of property has no deductible amount to state; choose a letter without one"   // FIX-301
           : `nothing to put in ${r.missing.map(k => `{{${k}}}`).join(", ")}`;
         skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why }); continue;
       }
@@ -132,8 +135,8 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       const text = under ? `${r.text}\n\n${under}` : r.text;
       const said = word ? null : unprinted("", [], [text, org.display, org.receipt_address, signer.name, signer.title]);
       if (said) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: said, letters: true }); continue; }
-      const deductibleCents = D.deductibleAcross(theirs).deductibleCents;   // NUMBERS-9 item 2: = the letter's own "In all" line
-      letters.push({ donorId: donor.donor_id, name: donor.name, address, text, giftIds: giftIdsHere, totalCents: fields._totalCents, deductibleCents,
+      const deductibleCents = D.deductibleAcross(theirs.filter((_, i) => gifts[i].given == null)).deductibleCents;   // NUMBERS-9 item 2: = the letter's own "In all" line
+      letters.push({ donorId: donor.donor_id, name: donor.name, address, text, giftIds: giftIdsHere, totalCents: fields._totalCents, deductibleCents, property: gifts.filter(g => g.given != null).length,
                      signer: signer.name, goodsServices: under, elsewhere: gifts.some(g => g.elsewhere), layout: layout ? L.fillLayout(layout, fields) : null });
     }
     const found = new Set(rows.map(r => r.id));

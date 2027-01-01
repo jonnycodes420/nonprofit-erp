@@ -1216,7 +1216,10 @@ async function readOnce(orgId, ctx) {
         if (cents(d.amount) !== g.cents) diffs.push(`the thank-you queue: ${who}'s draft says ${money(cents(d.amount))}, its gift is ${money(g.cents)}${at}`);
         const body = String(d.body || "");
         const amt = (g.cents / 100).toLocaleString("en-US", { minimumFractionDigits: g.cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
-        if (/\$\d/.test(body) && !body.includes(`$${amt}`)) diffs.push(`the thank-you queue: ${who}'s draft text does not say the gift's ${money(g.cents)}${at}`);
+        // FIX-301: a gift of property is named in the draft and its amount never is (receipts-and-tax.md)
+        const property = require("../../server/receipts/receiptParts").isNonCashGift(g);
+        if (property && [...body.matchAll(/\$[\d,]+(?:\.\d+)?/g)].some(m => m[0] === `$${amt}`)) diffs.push(`the thank-you queue: ${who}'s draft gives a figure, $${amt}, for a gift of property${at}`);
+        else if (!property && /\$\d/.test(body) && !body.includes(`$${amt}`)) diffs.push(`the thank-you queue: ${who}'s draft text does not say the gift's ${money(g.cents)}${at}`);
       }
       if (person.household) {
         const everyone = kr.rows.people.filter(p => p.household === person.household && liveIds.has(p.id));
