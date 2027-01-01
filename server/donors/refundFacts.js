@@ -39,4 +39,12 @@ async function markPaidOut(orgId, byPayment) {
 }
 const stripeAccountOf = async orgId => { const [o] = await query("SELECT stripe_account_id FROM orgs WHERE id=?", [orgId]); return (o && o.stripe_account_id) || null; };
 
-module.exports = { noteStripeRefund, noteDisputeLost, disputeReversed, markPaidOut, stripeAccountOf };
+// FIX-325: of these gift ids, the ones whose money went back in full: marked refunded in full, or taken away by Stripe
+// (the row is gone and the refund is on file). A gift that is merely missing is not one.
+const givenBackInFull = async (q, orgId, ids) => (await q(`SELECT x.id FROM unnest(?::text[]) AS x(id)
+  WHERE EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=? AND g.id=x.id AND g.refunded_in_full IS TRUE)
+     OR (NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=? AND g.id=x.id)
+         AND EXISTS (SELECT 1 FROM gift_refund_facts f WHERE f.org_id=? AND f.gift_id=x.id AND f.reversed_at IS NULL))`,
+  [ids, orgId, orgId, orgId])).map(r => r.id);
+
+module.exports = { givenBackInFull, noteStripeRefund, noteDisputeLost, disputeReversed, markPaidOut, stripeAccountOf };
