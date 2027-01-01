@@ -76,6 +76,10 @@ async function shown(clear, csv) {
   const file = await fetch(`${process.env.BASE || "http://localhost:5601"}/reports/file.xlsx?id=giving-summary&${RANGE}`, { headers: { authorization: "Bearer " + o.dana } });
   const summary = JSON.stringify((readXlsx(Buffer.from(await file.arrayBuffer())).sheets || [{}])[0].rows || null);
   ok("§shown the Excel file says it too, under its total", /Your old system's report said \$61,000(\.00)? for this period/.test(summary), summary.slice(-500));
+  // The reviewer, 31 Dec: the file holds two fiscal years, and five years "for this period" read $113,000.
+  const five = await opens("from=2020-07-01&to=2025-06-30"), cal = await opens("from=2023-01-01&to=2024-12-31"), both = await opens("from=2022-07-01&to=2024-06-30");
+  ok("§shown a range the file covers only part of names the days it does cover, never \"this period\"", five.words.includes("said $113000 for July 1, 2022 to June 30, 2024 (") && cal.words.includes("said $61000 for July 1, 2023 to June 30, 2024 ("), [five.words, cal.words]);
+  ok("§shown two years the file fills are the period's", both.words.includes("said $113000 for this period"), both.words);
   await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('ff_r5o_boats',$1,'Boats',false) ON CONFLICT DO NOTHING`, [o.id]);
   const boats = await opens(`${RANGE}&fundId=ff_r5o_boats`);
   ok("§shown narrowed to one fund, the whole year's old total isn't said for it", /^No gifts are dated/.test(boats.words) && !boats.words.includes("old system"), boats.words);
@@ -85,6 +89,8 @@ async function shown(clear, csv) {
   const next = await opens("year=2025&yearMode=fiscal");
   ok("§shown an old report chosen as last year's total is what this year is set against, not $0", next.words.startsWith("You've raised $500 in FY 2024\u201325, against $61000 over the same days last year (from your old system)."), next.words);
   ok("§shown ...and no month of last year is drawn as $0", !!next.chart && next.chart.points.every(p => !p.lastYear), next.chart);
+  const two = await opens("from=2024-07-01&to=2026-06-30");
+  ok("§shown two years are never set against one old one", two.words.startsWith("You've raised $500 from July 1, 2024 to June 30, 2026") && !two.words.includes("old system"), two.words);
   await screen(o, RANGE);
 }
 

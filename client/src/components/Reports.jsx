@@ -435,7 +435,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
       const c = d.comparison;
       // HOME-3: every figure here counts gifts RECEIVED, and says so; what an
       // event raised (received + pledged) is its own line, below.
-      oldTotal = d.importedThisPeriod && <> Your old system's report said <Figure variant="inline" kind="money" value={d.importedThisPeriod.value} label="This period, from your old system" definition={d.importedThisPeriod.note} source={d.importedThisPeriod.source} /> for this period{d.importedThisPeriod.system ? ` (${d.importedThisPeriod.system})` : ""}, kept beside Steward's number.</>;
+      oldTotal = d.importedThisPeriod && <> Your old system's report said <Figure variant="inline" kind="money" value={d.importedThisPeriod.value} label="This period, from your old system" definition={d.importedThisPeriod.note} source={d.importedThisPeriod.source} /> for {d.importedThisPeriod.fills === false ? d.importedThisPeriod.daysWords : "this period"}{d.importedThisPeriod.system ? ` (${d.importedThisPeriod.system})` : ""}, kept beside Steward's number.</>;
       narrative = <span data-testid="gs-narrative">You've received <strong><Figure variant="inline" kind="money" value={d.total} figureKey="givingThisPeriod"
           label="Received this period" definition={RECEIVED_WORDS} source={d.totalSource} /></strong> from <strong><RF f={d.figures?.giftCount} label="Gifts" unit={plural(d.giftCount, "gift")} /></strong> this period
         {c && c.value > 0 && <>, {d.total >= c.value ? "up" : "down"} from <Figure variant="inline" kind="money" value={c.value} figureKey="samePointLastYear"
@@ -599,7 +599,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
             {/* REPORTS-5: what an old system's report said for this year,
                 labelled, beside Steward's number and never added into it. */}
             {y.imported && <div data-testid="three-year-imported" style={{ fontSize: 11.5, color: T.ink, marginTop: 6, lineHeight: 1.4 }}>
-              <Figure variant="inline" kind="money" value={y.imported.value} label={`${y.label}, from your old system`} definition={y.imported.note} source={y.imported.source} /> from your old system{y.imported.system ? ` (${y.imported.system})` : ""}
+              <Figure variant="inline" kind="money" value={y.imported.value} label={`${y.label}, from your old system`} definition={y.imported.note} source={y.imported.source} /> from your old system{y.imported.fills === false ? `, for ${y.imported.daysWords}` : ""}{y.imported.system ? ` (${y.imported.system})` : ""}
               {/* RECONCILE-1: when Steward has gifts for the year too, say both. */}
               {y.total > 0 && y.source && <span data-testid="three-year-steward-has">, Steward has <Figure variant="inline" kind="money" value={y.total} label={`Giving in ${y.label}, in Steward`} source={y.source} /></span>}
             </div>}

@@ -566,6 +566,19 @@ async function retentionBlank(orgId, r, dd) {
 // summary's last year, the Board's, the board pack's, Goals): only the report
 // a person chose with "Use as last year's total", never one picked for her.
 // Without it, the old report is shown BESIDE Steward's number, as before.
+// A file's lines inside a range can cover only part of it (two years of five). `fills` says whether they run from its
+// first day to its last; when they don't, whoever shows the amount names `daysWords`, the days it is for, and never
+// says it is the period's.
+function oldReportDays(lines, from, to) {
+  const spans = [];
+  for (const l of lines.sort((a, b) => orgTime.compareCivil(a.from, b.from) || orgTime.compareCivil(a.to, b.to))) {
+    const last = spans[spans.length - 1];
+    if (last && orgTime.daysBetween(last.to, l.from) <= 1) { if (orgTime.compareCivil(l.to, last.to) > 0) last.to = l.to; } else spans.push({ from: l.from, to: l.to });
+  }
+  const day = (d, year = true) => orgTime.civilLocale(d, { month: "long", day: "numeric", ...(year ? { year: "numeric" } : {}) });
+  return { fills: spans.length === 1 && spans[0].from === from && spans[0].to === to,
+    daysWords: spans.map(x => `${day(x.from, x.from.slice(0, 4) !== x.to.slice(0, 4))} to ${day(x.to)}`).join(" and ") };
+}
 const GIVING_KIND_RANK = { giving_summary: 1, board_report: 1, by_fund: 2 };
 async function historicalGiving(orgId, from, to, { baseline = false } = {}) {
   let only = null;
@@ -588,8 +601,11 @@ async function historicalGiving(orgId, from, to, { baseline = false } = {}) {
   const pick = rows[0];
   const source = { key: "historical-totals", params: { from, to, sheet: pick.sheet_id, giving: true } };
   const f = await figureValue(orgId, source);
-  return { value: f.value, cents: f.cents, source, system: pick.system || null, fileName: pick.file_name || null,
-    label: "From your old system", baseline: !!only, note: `From your old system: ${pick.system || "an old system"}, ${pick.file_name || "a file"}.${only ? " Chosen as the total to compare against, because Steward has no gifts for that time." : ""} Kept beside Steward's numbers, never added into them.` };
+  const days = oldReportDays(await query(
+    `SELECT DISTINCT period_from AS "from", period_to AS "to" FROM historical_totals
+      WHERE org_id = ? AND sheet_id = ? AND counts_as_giving AND period_from >= ? AND period_to <= ?`, [orgId, pick.sheet_id, from, to]), from, to);
+  return { value: f.value, cents: f.cents, source, ...days, system: pick.system || null, fileName: pick.file_name || null,
+    label: "From your old system", baseline: !!only, note: `From your old system: ${pick.system || "an old system"}, ${pick.file_name || "a file"}.${days.fills ? "" : ` It covers only ${days.daysWords}.`}${only ? " Chosen as the total to compare against, because Steward has no gifts for that time." : ""} Kept beside Steward's numbers, never added into them.` };
 }
 
 // ── THE ENGINE ─────────────────────────────────────────────────────────────

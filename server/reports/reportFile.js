@@ -149,7 +149,7 @@ function mount(ctx) {
       // What the old system said for these days, beside Steward's number: most of all for a year Steward has no gifts in,
       // where it is the only number there is (Jarvis, FIX-243-F1).
       const old = d.importedThisPeriod;
-      const oldSaid = old && ["Your old system's report said ", fig(old.value, "money", "This period, from your old system", old.source, old.note), ` for this period${old.system ? ` (${old.system})` : ""}`];
+      const oldSaid = old && ["Your old system's report said ", fig(old.value, "money", "This period, from your old system", old.source, old.note), ` for ${old.fills ? "this period" : old.daysWords}${old.system ? ` (${old.system})` : ""}`];
       if (oldSaid) parts.push(" ", ...oldSaid, ", kept beside Steward's number.");
       // NEXT: who gave in this month last year and not yet this year.
       let next = null;
