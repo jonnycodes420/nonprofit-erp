@@ -12,6 +12,7 @@
 "use strict";
 const { query } = require("../../db");
 const insights = require("./insights"), PW = require("../core/propertyWords");
+const { IS_PROPERTY } = require("../money/creditTypes");
 
 // `only`: some people's rows and no household (FIX-232: somebody read on their own).
 async function rowsFor(orgId, only = null) {
@@ -112,7 +113,7 @@ async function fingerprint(orgId) {
       (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'')
               -- HONEST-15: a thank-you marked (or taken back) changes who may be asked
               || ':' || COUNT(amount_asked_at)::text || ':' || COUNT(amount_confirmed_at)::text   -- HONEST-16
-              || ':' || COALESCE(md5(STRING_AGG(${PW.PROPERTY("gifts")}::text, '' ORDER BY id)), '')   -- FIX-301: what stock and goods are called
+              || ':' || COALESCE(md5(STRING_AGG(${PW.PROPERTY("gifts")}::text, '' ORDER BY id) FILTER (WHERE ${IS_PROPERTY("gifts")})), '')   -- FIX-301: what stock and goods are called. FIX-96: only those are put in order, never every gift
               || ':' || COUNT(thanked_at)::text || ':' || COALESCE(MAX(thanked_at)::text,'') FROM gifts WHERE org_id=?) AS g,
       (SELECT COUNT(*)::text || ':' || COALESCE(MAX(updated_at)::text,'') FROM pledges WHERE org_id=?) AS p,
       -- ONE-MOVE-1: a person moved to the trash (or back) changes the answer, whatever updated_at says; ERASE-2: so does an erasure
