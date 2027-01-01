@@ -35,9 +35,9 @@ export function giftOnDate(cents, date) {
   return day ? `${money(cents)} on ${day}` : money(cents);
 }
 // NUMBERS-10 item 4: "$1,000 and $25", "$1,000, $25 and $10".
+const inWords = w => (w.length <= 1 ? (w[0] || "") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`);
 export function giftListWords(cents) {
-  const w = (cents || []).map(money);
-  return w.length <= 1 ? (w[0] || "") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`;
+  return inWords((cents || []).map(money));
 }
 const firstName = full => String(full || "").trim().split(/\s+/)[0] || "";
 
@@ -141,12 +141,19 @@ export function thankYouDraft({
   // and the draft names EACH gift ("your gifts of $1,000 and $25"), never their sum as one gift.
   // Cents, in the order the gifts came in; two or more makes the plural letter.
   giftsCents = null,
+  // FIX-301: a gift of property in words ("40 shares of ACME", server/core/propertyWords.js), said in place of its amount: the
+  // organization never tells a donor what stock or goods were worth. Beside giftsCents, one entry per gift; null for money.
+  given = null,
 } = {}) {
   const first = firstName(donorName) || "friend";
   const many = Array.isArray(giftsCents) && giftsCents.length >= 2 ? giftsCents.map(c => Number(c) || 0) : null;
   if (many) giftCents = many.reduce((n, c) => n + c, 0);
-  const amt = many ? giftListWords(many) : money(giftCents);
+  const own = many ? null : given || null;
+  const amt = many ? inWords(many.map((c, i) => (given && given[i]) || money(c))) : own || money(giftCents);
   const amtOn = giftOnDate(giftCents, date);
+  // "gift of $50 on <day>", "gift of 40 shares of ACME on <day>", or "gift on <day>" for goods nobody has described
+  const gift = !own ? `gift of ${amtOn}` : `gift${own === "property" ? "" : ` of ${own}`}${amtOn.slice(money(giftCents).length)}`;
+  const firstGift = !own ? `first gift, ${amtOn}` : `first ${/^(?:\d|shares )/.test(own) ? gift.replace("gift of ", "gift, ") : gift}`;
   const to = generalFund && !campaignName ? ", which will go where it's needed most"
     : fundName ? ` to ${fundName}` : campaignName ? ` to ${campaignName}` : "";
   const tier = TIER(giftCents);
@@ -161,27 +168,27 @@ export function thankYouDraft({
   } else if (isRecurring === true) {
     // A monthly giver is thanked for the ARRANGEMENT, not for one charge.
     // SAFE-2 item 3: every draft names the gift it thanks, by its amount and its day.
-    middle = `Thank you for your monthly gift of ${amtOn}${to}. Giving every month is the steadiest kind of help there is, and we notice it.`;
+    middle = `Thank you for your monthly ${gift}${to}. Giving every month is the steadiest kind of help there is, and we notice it.`;
   } else if (isFirstGift === true) {
     middle = tier === "major" || tier === "large"
-      ? `Thank you for your first gift, ${amtOn}${to}. Starting here, and this generously, means a great deal, and we would like you to see what it does.`
-      : `Thank you for your first gift of ${amtOn}${to}. It is the beginning of something, and we are glad you chose us to begin it with.`;
+      ? `Thank you for your ${firstGift}${to}. Starting here, and this generously, means a great deal, and we would like you to see what it does.`
+      : `Thank you for your first ${gift}${to}. It is the beginning of something, and we are glad you chose us to begin it with.`;
   } else if (months !== null && months >= 12) {
     // We know the gap because we were told it. Saying "welcome back" to
     // somebody who never left is the failure this guards against.
-    middle = `Thank you for your gift of ${amtOn}${to}. It has been a while since we last heard from you, and it is good to have you back.`;
+    middle = `Thank you for your ${gift}${to}. It has been a while since we last heard from you, and it is good to have you back.`;
   } else if (before !== null && before >= 5) {
-    middle = `Thank you for your gift of ${amtOn}${to}. That makes ${before + 1} gifts from you, and giving again and again is its own kind of message.`;   // POLISH-5: not "That is 7 now"
-  } else if (tier === "major") {
-    middle = `Thank you for your gift of ${amtOn}${to}. A gift this size changes what we can plan for, not only what we can pay for, and we do not take it lightly.`;
-  } else if (tier === "large") {
-    middle = `Thank you for your gift of ${amtOn}${to}. It is a significant amount and it will be treated that way.`;
+    middle = `Thank you for your ${gift}${to}. That makes ${before + 1} gifts from you, and giving again and again is its own kind of message.`;   // POLISH-5: not "That is 7 now"
+  } else if (tier === "major" && !own) {   // FIX-301: what staff typed for property is never hinted at
+    middle = `Thank you for your ${gift}${to}. A gift this size changes what we can plan for, not only what we can pay for, and we do not take it lightly.`;
+  } else if (tier === "large" && !own) {
+    middle = `Thank you for your ${gift}${to}. It is a significant amount and it will be treated that way.`;
   } else if (before !== null && before >= 1) {
-    middle = `Thank you for your gift of ${amtOn}${to}. You have given before, and choosing to do it again is the part we are most grateful for.`;
+    middle = `Thank you for your ${gift}${to}. You have given before, and choosing to do it again is the part we are most grateful for.`;
   } else {
     // What you get when we were told nothing beyond the amount. Unchanged
     // from the original, deliberately: it is the honest floor.
-    middle = `Thank you for your gift of ${amtOn}${to}. It is a real help, and we are grateful you thought of us.`;
+    middle = `Thank you for your ${gift}${to}. It is a real help, and we are grateful you thought of us.`;
   }
 
   // A tribute is mentioned once, gently, and only by the name she wrote.

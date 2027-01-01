@@ -185,7 +185,7 @@ function withGivers(file, r, ctx) {
 
 // { skip } someone erased or in the Trash (statementLedger.js counts those), { right }, or why not:
 //   nothingLeft   nobody on it has anything to state     hand   a run leaves it alone, and `why` says what to do
-//   whole         `why` already ends in what to do
+//   whole         `why` already ends in what to do                                moved  they are on another statement, and no gift changed
 function judge(r, ctx) {
   const { year, today, refunded } = ctx, house = r.type === HOUSE, ids = idsOn(r), ppl = ids.map(id => ctx.people.get(id)).filter(Boolean);
   if (aside(r, ctx)) return { skip: true };
@@ -204,18 +204,23 @@ function judge(r, ctx) {
   }
   // FIX-262: whether a run withdraws it is asked of the run's own rule first, so the page's count and the run can't differ.
   const empty = !!ctx.plan && nobodyLeft(r, ctx);
-  const could = empty ? [] : [today1, ...own.map(o => o.entry)].filter(Boolean), right = could.find(e => e !== today1 && !check(e).length);
+  const elsewhere = house && !empty && (ownNow(r, ctx) || ids.some(id => ctx.on.has(id)));   // somebody on the paper is on a statement a run makes today
+  // Their household was deleted and a run puts them on other statements: this one is replaced, so it is named, however right its gifts are.
+  const apart = elsewhere && !hand && !ctx.households.has(r.household_id);
+  const could = empty || apart ? [] : [today1, ...own.map(o => o.entry)].filter(Boolean), right = could.find(e => e !== today1 && !check(e).length);
   if (right) return { right: true, entry: right, now: today1 || null, hand, unspelled };
   // Nobody in the household has one to make, and somebody on the paper is on another statement now: what changed is asked of
   // the paper's own people's gifts, never of whoever else is on that other one.
-  const moved = house && !could.length && !empty && (ownNow(r, ctx) || ids.some(id => ctx.on.has(id)));
+  const moved = elsewhere && !could.length;
   const e = could[0] || null;
-  let why, now = e;
+  let why, now = e, only = false;   // `only`: they are on another statement, and no gift of theirs changed
   if (moved) {
     const lines = ppl.filter(d => !d.deleted_at).flatMap(d => statementLines(ctx.giftsOf(d.id), { year: true, refunded }).lines.map(l => ({ ...l, giver: d.name, giverId: d.id })));
     now = { lines, totalCents: YEAR.add(lines, l => l.amountCents), deductibleCents: YEAR.add(lines, l => l.deductibleCents) };
     const at = ppl.filter(d => ctx.on.has(d.id)).map(d => { const to = ctx.on.get(d.id); return to.household ? `${d.name} is on the statement for ${to.name} now.` : `${d.name} gets a statement of their own now.`; });
-    why = [...check(now), ...(at.length ? at : ["Somebody on it is on another statement now."])];
+    const said = check(now);
+    only = !said.length;
+    why = [...said, ...(at.length ? at : ["Somebody on it is on another statement now."])];
   } else if (!e) {
     const no = (own.find(o => /^no_(description|letters_property)$/.test(o.reason) || o.reason === "no_name") || {});
     if (no.reason && !empty) return { why: [no.sentence], entry: null, hand: true, whole: true };
@@ -235,7 +240,7 @@ function judge(r, ctx) {
   }
   if (why.length > SAID) why = [...why.slice(0, SAID - 1), `And ${(why.length - SAID + 1).toLocaleString("en-US")} more changes.`];
   if (hand && (dead || unspelled)) why.push(house ? "Make the household's statement again from a member's profile." : "Make it again from their profile.");
-  return { why, entry: now, hand, whole: hand && (dead || unspelled) };
+  return { why, entry: now, moved: only, hand, whole: hand && (dead || unspelled) };
 }
 
 // Does this one paper say what `entry` says? For the run behind the list's button, which leaves a right one alone

@@ -527,6 +527,8 @@ const PROD_READONLY = [
   "fix163-doubled-import-gifts-readonly",
   // FIX-237: lists, by org, spreadsheets called "Not imported" though they are in; ids, dates and counts, READ ONLY session, no --apply.
   "fix237-said-not-imported-readonly",
+  // FIX-301: lists gifts of stock or goods whose thank-you draft still waits; ids and days, one READ ONLY transaction, no --apply.
+  "fix301-property-drafts-readonly",
   // FIX-247: lists, by org, one-tap gifts with another online gift from the same person within an hour; ids, amounts and times, one READ ONLY transaction, no --apply.
   "fix247-one-tap-pairs-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
@@ -595,6 +597,8 @@ const PROD_READONLY = [
   "fix262-withdrawn-in-trash-readonly",
   // FIX-309: counts, by org, open thank-you steps and tasks whose gift is gone; ids and counts, READ ONLY transaction, no --apply.
   "fix309-steps-without-gifts-readonly",
+  // FIX-323: counts, by org, payments through links Steward made that are no gift, and where each stands; ids, counts, dollars and days, READ ONLY session, Stripe only listed, no --apply.
+  "fix323-link-payments-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.

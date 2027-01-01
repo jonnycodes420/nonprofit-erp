@@ -12,30 +12,42 @@ const { idOf } = require("../billing/stripeDates");
 // read. The turn is let go only when the work has stopped. A page or a subscription Stripe made without its answer
 // arriving is found by the next try: a page has no address anybody was given, and is closed from her customer's list; an
 // order's subscription is known by its key and the order's id in its metadata; a quote's is listed on Next charges.
-// Outside a turn `limited` passes everything through as it was.
+// Outside a turn `limited` passes everything through as it was, unless the client was given a limit of its own (`callMs`,
+// FIX-247: the donation client). Then Stripe's library still does the asking, and asking again, by its own two settings, and
+// this clock only ends what it never would: an answer that stopped half way. A caller that names a longer `timeout` gets it.
 const { AsyncLocalStorage } = require("async_hooks");
 const WAIT_MS = 15000, CALL_MS = 12000, TURN_MS = 40000;
 const clock = new AsyncLocalStorage();
 const never = what => Object.assign(new Error(`Stripe's answer never finished: ${what}`), { type: "StripeConnectionError", code: "stripe_slow" });
-function ask(target, fn, args, what) {
+// `asked`, or a question that never got its answer once `ms` have gone by.
+function inTime(ms, asked, what) {
+  let timer;
+  return Promise.race([asked, new Promise((_, no) => { timer = setTimeout(() => no(never(what)), ms); })]).finally(() => clearTimeout(timer));
+}
+function ask(target, fn, args, what, callMs) {
   const turnEnds = clock.getStore(), ms = turnEnds && Math.floor(Math.min(CALL_MS, turnEnds - performance.now()));
-  if (!turnEnds) return fn.apply(target, args);
+  if (!turnEnds) {
+    if (!callMs) return fn.apply(target, args);
+    const named = args.length ? (args[args.length - 1] || {}).timeout : 0;
+    return inTime(2 * (named || callMs) + 2500, fn.apply(target, args), what);   // two tries, and the wait between them
+  }
   if (ms < 1) return Promise.reject(never(`${what} (no time left)`));
   // Stripe's methods take the options last. A change is sent again only under a key of its own,
   // when both are the same one: any other could land twice, or after the turn is over.
   const at = Math.max(fn.length - 1, args.length - 1, 0), all = Array.from({ length: at + 1 }, (_, i) => args[i]), own = args.length > at ? all[at] || {} : {};
   all[at] = { ...own, timeout: Math.min(own.timeout || 10000, 10000, ms), maxNetworkRetries: own.idempotencyKey || /^(retrieve|list)/.test(what.split(".").pop()) ? 1 : 0 };
-  let timer;
-  return Promise.race([fn.apply(target, all), new Promise((_, no) => { timer = setTimeout(() => no(never(what)), ms); })]).finally(() => clearTimeout(timer));
+  return inTime(ms, fn.apply(target, all), what);
 }
+// `work` with every question in it answered within `ms` in all, for a door that asks more than one while it holds a lock.
+const within = (ms, work) => clock.run(Math.min(clock.getStore() || Infinity, performance.now() + ms), work);
 // Stripe's client with that limit, however deep the method is (stripe.checkout.sessions.create).
-function limited(at, name = "") {
+function limited(at, { callMs = 0 } = {}, name = "") {
   if (!at) return at;
   return new Proxy(at, { get(target, key) {
     const v = Reflect.get(target, key, target);
     if (typeof key !== "string" || key.startsWith("_") || key === "webhooks") return v;
-    if (typeof v === "function") return name && !Object.prototype.hasOwnProperty.call(Object.prototype, key) ? (...args) => ask(target, v, args, name + key) : v.bind(target);
-    return v && typeof v === "object" ? limited(v, `${name}${key}.`) : v;
+    if (typeof v === "function") return name && !Object.prototype.hasOwnProperty.call(Object.prototype, key) ? (...args) => ask(target, v, args, name + key, callMs) : v.bind(target);
+    return v && typeof v === "object" ? limited(v, { callMs }, `${name}${key}.`) : v;
   } });
 }
 
@@ -83,4 +95,4 @@ async function closePages(stripe, customer, { own = null, keep = () => false } =
   for (const s of open) if (s !== kept && !(await closed(stripe, s.id))) return { ok: false, kept: null };
   return { ok: true, kept };
 }
-module.exports = { WAIT_MS, CALL_MS, TURN_MS, limited, turn, closed, closePages };
+module.exports = { WAIT_MS, CALL_MS, TURN_MS, limited, inTime, within, turn, closed, closePages };

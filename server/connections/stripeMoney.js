@@ -34,7 +34,7 @@ function factsOf({ balance, payouts, charges }, { before = null, org = {}, now =
 // The hourly check's side: one account, asked twice more and kept. Stripe not answering changes nothing.
 async function keep({ query, run, stripe }, orgId, account, charges) {
   try {
-    const opts = { stripeAccount: account };
+    const opts = { stripeAccount: account, timeout: 30000 };
     const [balance, payouts] = await Promise.all([stripe.balance.retrieve({}, opts), stripe.payouts.list({ limit: 10 }, opts)]);
     const [org] = await query("SELECT timezone, stripe_money FROM orgs WHERE id = ?", [orgId]);
     if (!org) return;

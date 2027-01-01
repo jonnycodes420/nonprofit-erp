@@ -92,7 +92,7 @@ function basisLine(b, basis, fmt = usd) {
 async function refundsByGift(query, orgId, giftIds) {
   if (!giftIds || !giftIds.length) return [];
   return query(
-    `SELECT g.id, ROUND(g.amount * 100)::bigint AS gift_c, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS net_c,
+    `SELECT g.id, ROUND(g.amount * 100)::bigint AS gift_c, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS net_c, ${require("../../server/money/creditTypes").IS_PROPERTY("g")} AS property,
             (SELECT COALESCE(-SUM(ROUND(rf.amount * 100)), 0)::bigint FROM gifts rf WHERE rf.org_id = g.org_id AND rf.refund_of = g.id) AS refunded_c,
             (SELECT MAX(LEFT(rf.date, 10)) FROM gifts rf WHERE rf.org_id = g.org_id AND rf.refund_of = g.id) AS day
        FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, giftIds]);

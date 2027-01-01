@@ -415,6 +415,12 @@ async function wipe() {
 
   // §9 FIX-289: where the note's link goes, and one unfinished gift is one record. Red on main: 21 of these.
   await require("./lib/fix289Checks").closedPages({ org: ORG, slug: "p4gs", acct: ACCT, tok });
+  // §10 FIX-289, part 2: the link opens each giving form at the gift they were making.
+  if (!browserLegOrSkip(up ? null : "SKIPPED: no browser or no client at " + APP, "§10")) {
+    const browser = await require(PW).chromium.launch();
+    await require("./lib/fix289Checks").formsOpenThere({ org: ORG, slug: "p4gs", acct: ACCT, tok, browser, app: APP });
+    await browser.close();
+  }
 
   await wipe();
   if (sink) sink.close();

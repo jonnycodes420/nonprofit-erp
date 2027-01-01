@@ -46,7 +46,7 @@ app.post("/stripe/connect", requireAuth, requireAdmin, wrap(async (req, res) => 
         card_payments: { requested: true },
         transfers: { requested: true },
       },
-    });
+    }, { timeout: 30000 });   // FIX-247: a new account can take Stripe a while
     console.log("[stripe/connect] created account:", account.id);
   } catch (err) {
     console.error("[stripe/connect] accounts.create failed:", JSON.stringify({ message: err.message, type: err.type, code: err.code, param: err.param, raw: err.raw }));
@@ -55,12 +55,19 @@ app.post("/stripe/connect", requireAuth, requireAdmin, wrap(async (req, res) => 
   }
 
   try {
+    // FIX-247: on file the moment Stripe has made it, so a link that never comes leaves an account to go on with, not a second one.
+    // Not connected yet: that is still said below, with the link. Another press may have got here first, and then its account stands.
+    if (!(existing && existing.stripe_account_id)) {
+      await run("UPDATE orgs SET stripe_account_id=$1 WHERE id=$2 AND stripe_account_id IS NULL", [account.id, req.user.orgId]);
+      const [now] = await query("SELECT stripe_account_id FROM orgs WHERE id=$1", [req.user.orgId]);
+      if (now && now.stripe_account_id) account = { id: now.stripe_account_id };
+    }
     const accountLink = await stripe.accountLinks.create({
       account: account.id,
       refresh_url: `${frontendUrl}/dashboard`,
       return_url: `${frontendUrl}/dashboard?stripe_connected=true`,
       type: "account_onboarding",
-    });
+    }, { timeout: 30000 });
     console.log("[stripe/connect] accountLink created:", accountLink.url);
 
     await run(
@@ -79,8 +86,10 @@ app.post("/stripe/connect", requireAuth, requireAdmin, wrap(async (req, res) => 
 app.post("/stripe/donation-page", requireAuth, wrap(async (req, res) => {
   if (await MC.isDemo(query, req.user.orgId)) return res.status(400).json({ error: MC.EXAMPLE, message: MC.EXAMPLE });   // FIX-254: a demo takes no card
   if (!stripe) return res.status(503).json({ error: "Stripe not configured", message: STRIPE_NOT_SET_UP });
-  const { donorName, donorEmail, amount } = req.body;
+  const { donorId, donorName, donorEmail, amount } = req.body;
   if (!donorName || !donorEmail) return res.status(400).json({ error: "A donor name and email are both needed." });
+  if (donorId && !(await query("SELECT 1 AS y FROM donors WHERE id=$1 AND org_id=$2", [String(donorId), req.user.orgId])).length)
+    return res.status(404).json({ error: "That person isn't on your list." });
 
   const orgRow = await query("SELECT stripe_account_id, stripe_connected, name FROM orgs WHERE id=$1", [req.user.orgId]);
   const org = orgRow[0];
@@ -102,7 +111,10 @@ app.post("/stripe/donation-page", requireAuth, wrap(async (req, res) => {
     stripeOpts
   );
   const link = await stripe.paymentLinks.create(
-    { line_items: [{ price: price.id, quantity: 1 }], metadata: { donor_email: donorEmail } },
+    // FIX-323: the payment says whose link it was and who it was made for, never that person's email: whoever pays it is asked
+    // for their own, and a link can be forwarded (linkPayer.js).
+    { line_items: [{ price: price.id, quantity: 1 }], metadata: { donor_email: donorEmail },
+      payment_intent_data: { metadata: { org_id: req.user.orgId, ...(donorId ? { link_donor_id: String(donorId) } : {}) } } },
     stripeOpts
   );
 
