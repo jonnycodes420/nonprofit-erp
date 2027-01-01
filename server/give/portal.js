@@ -466,6 +466,7 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
   // designated nothing has designated nothing (`defaultFund: false` is the
   // webhook's own rule and it still applies).
   let fundId = req.body?.fundId ? String(req.body.fundId) : null;
+  fundId = await require("../core/keptFund").keptFund(query, org.id, fundId);   // FIX-170
   if (fundId) {
     const ok = await query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, org.id]);
     if (!ok.length) fundId = null;

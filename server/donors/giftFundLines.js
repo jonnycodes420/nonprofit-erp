@@ -8,6 +8,7 @@
 "use strict";
 const { newId } = require("../shared/newId");
 const FL = require("../../shared/numbers/fundLines");
+const KEPT = require("../core/keptFund");
 
 async function giftFundLinesSchema(pool) {
   await pool.query(`CREATE TABLE IF NOT EXISTS gift_fund_lines (
@@ -26,14 +27,16 @@ async function giftFundLinesSchema(pool) {
 
 // Checked before any write: the refusal sentence, or the normalised lines.
 // Every fund must be this org's.
+// FIX-170: on the funds kept. A screen opened before a merge may send two parts that are one fund now: they are one part, and one part
+// left is no split at all: { lines: null, fundId }.
 async function checkLines(query, orgId, amount, lines) {
   const refusal = FL.linesRefusal(amount, lines);
   if (refusal) return { error: refusal };
-  const norm = FL.normalLines(lines);
+  const norm = FL.normalLines(KEPT.keptLines(await KEPT.awayMap(query, orgId), FL.normalLines(lines).map(l => ({ ...l, amount: l.cents / 100 }))));
   const ids = norm.map(l => l.fundId);
   const found = await query("SELECT id FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids]);
   if (found.length !== ids.length) return { error: "Fund not found", notFound: true };
-  return { lines: norm };
+  return norm.length > 1 ? { lines: norm } : { lines: null, fundId: norm[0].fundId };
 }
 
 // Replace a gift's lines (an empty list clears them). `lines` already checked.

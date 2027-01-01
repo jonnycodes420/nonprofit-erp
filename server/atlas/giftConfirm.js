@@ -68,7 +68,7 @@ async function sheet(ctx, orgId, a, today) {
     return { actionId: a.id, kind: "pledge", token, cents: g.card.cents, amount: usd(g.card.cents), date: due, donor: d ? { id: d.id, name: d.name } : null, fund: null,
       source: String(g.card.quote || g.memo.text || "").slice(0, 400), sourceWords: `You told Atlas: "${String(g.card.quote || g.memo.text || "").slice(0, 400)}"` };
   }
-  const chosen = g.card.fundId ? (await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [g.card.fundId, orgId]))[0] : null;
+  const chosen = g.card.fundId ? (await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [await require("../core/keptFund").keptFund(query, orgId, g.card.fundId), orgId]))[0] : null;
   const fund = chosen || await require("../../shared/numbers/defaultFund").defaultFund(query, orgId);
   return { actionId: a.id, kind: "gift", token, cents: g.card.cents, amount: usd(g.card.cents), date: today, donor: d ? { id: d.id, name: d.name } : null,
     fund: fund ? { id: fund.id, name: fund.name } : { id: null, name: NO_FUND },

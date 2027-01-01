@@ -767,6 +767,7 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     try { giftAmt = toDollars(parseMoneyOrThrow(giftIn.amount, "gift.amount")); }
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
     if (!(giftAmt > 0)) return res.status(400).json({ error: "A gift on a conversation must be more than zero, leave it blank if there was none." });
+    giftIn.fundId = await require("../core/keptFund").keptFund(query, orgId, giftIn.fundId);   // FIX-170
     if (giftIn.fundId && !(await orgOwns("fin_funds", giftIn.fundId, orgId)))
       return res.status(404).json({ error: "Fund not found" });
     // SAFE-6 item 2: a gift typed into a conversation asks the gift form's two questions first (giftAsks.js).

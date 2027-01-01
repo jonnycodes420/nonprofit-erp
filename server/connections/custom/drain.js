@@ -22,6 +22,7 @@ const sourceConfig = require("../setup").configOf;
 const SYS_SOURCE = { id: "system:giving-source", name: "Connected giving source" };   // what a check of any giving source writes as
 const { isOldHistory } = require("../../money/historyGifts");
 const JQ = require("../../jobs/jobQueue");
+const KEPT = require("../../core/keptFund");
 const { query, run, withTransaction } = require("../../../db");
 
 const AT_ONCE = 100, ROUNDS = 200;
@@ -35,7 +36,8 @@ const soon = (orgId, sourceId, { all = false, forward = false } = {}) =>
 
 async function mappingOf(orgId, sourceId) {
   const [m] = await query("SELECT mapping, created_by_name, created_at FROM source_mappings WHERE org_id=? AND source_id=? ORDER BY seq DESC LIMIT 1", [orgId, sourceId]);
-  return m ? { ...m, mapping: { ...F.BLANK, ...parse(m.mapping) } } : null;
+  // FIX-170: what she chose is only ever added to, so a fund merged away since is read as the fund kept, and an Undo is followed too.
+  return m ? { ...m, mapping: { ...F.BLANK, ...KEPT.remap(await KEPT.awayMap(query, orgId), parse(m.mapping)).doc } } : null;
 }
 const fundsOf = async orgId => (await query("SELECT id, name, retired_at IS NOT NULL AS retired FROM fin_funds WHERE org_id=? AND COALESCE(is_sample,false)=false ORDER BY name", [orgId]));
 
@@ -137,12 +139,13 @@ async function decide(orgId, source, messages, mapping, env, answers) {
   const amountOf = new Map(all.filter(e => e.row).map(e => [e.paymentId, e.row.amountCents]));
   const gone = await require("../takenOut").takenOut(query, orgId, source.provider, ids.map(id => ({ externalId: id, amountCents: amountOf.get(id) ?? null })));
   // What this connection has already said about each payment: the message that made the gift, and what was given back.
-  const facts = new Map(), backs = new Map();
+  const facts = new Map(), backs = new Map(), away = await KEPT.awayMap(query, orgId);   // FIX-170
   if (ids.length) for (const r of await query(
     `SELECT g.payment_id, g.state, g.message_id, g.n, g.cents::float8 AS cents, g.made_on::text AS on, g.who, g.fund_id, g.refund_cents::float8 AS refund_cents, (g.detail->>'said')::float8 AS said, m.body_hash FROM source_message_gifts g JOIN source_messages m ON m.id = g.message_id
       WHERE g.org_id=? AND g.source_id=? AND g.payment_id = ANY(?::text[]) AND g.state IN ('gift','asked','taken_out','refunded') ORDER BY m.seq, g.n`, [orgId, source.id, ids])) {
     const own = all.some(e => e.m.id === r.message_id && e.n === r.n);
     if (own) continue;
+    r.fund_id = away.get(r.fund_id) || r.fund_id;
     if (r.state !== "refunded" && !facts.has(r.payment_id)) facts.set(r.payment_id, r);
     if (r.refund_cents && r.refund_cents >= ((backs.get(r.payment_id) || {}).cents || 0)) backs.set(r.payment_id, { cents: r.refund_cents, said: r.said ?? r.refund_cents, hash: r.body_hash, message: r.message_id });
   }

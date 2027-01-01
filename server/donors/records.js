@@ -662,8 +662,8 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
   try {
     await withTransaction(async client => {
       const tbl = sql.id(t.table_name, RESTORABLE);   // REDTEAM-2: a name from the RESTORABLE list, or it throws
-      await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(t.row_data)}::jsonb)`);
-      const data = typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data;
+      const data = await require("../core/fundPlaces").rowBack((s, p) => queryTx(client, s, p), req.user.orgId, t.table_name, typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data);   // FIX-170
+      await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(data)}::jsonb)`);
       if (RESTORE_WITH[t.table_name]) await RESTORE_WITH[t.table_name](client, data && data.__with, t.record_id, req.user.orgId, t.id);
       said = await require("../core/ownRules").ask(t.table_name, "back", runTx, client, t.record_id, req.user.orgId);
       // FIX-45: any picture the row names comes back out of the retention window with it.

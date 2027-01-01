@@ -2,11 +2,16 @@
 // The gifts themselves are joined and split again in server/core/splitFunds.js.
 "use strict";
 const CLASH = require("../core/fundClash");
+const { plural, list } = require("../core/fundPlaces");
 const count = n => n.toLocaleString("en-US");
 
 const becomesOne = n => (!n ? "" : n === 1 ? " 1 gift is split between them; its parts become one." : ` ${count(n)} gifts are split between them; each one's parts become one.`);
-const stayed = (n, own = 0) => (own ? `${count(n + own)} split ${n + own === 1 ? "gift has changed since, so it stays as it is" : "gifts have changed since, so they stay as they are"}.` : n === 1 ? "1 gift that was split between them has changed since, so it stays as it is."
-  : `${count(n)} gifts that were split between them have changed since, so they stay as they are.`);
+// What an Undo left as it is. `n`: gifts split between the funds; `own`: split with another fund too; `since`: anything else she changed, [[n, [one, many]]].
+const stayed = (n, own = 0, since = []) => {
+  const parts = [...(n + own ? [plural(n + own, ["split gift", "split gifts"])] : []), ...since.map(([k, words]) => plural(k, words))];
+  if (n && !own && !since.length) return n === 1 ? "1 gift that was split between them has changed since, so it stays as it is." : `${count(n)} gifts that were split between them have changed since, so they stay as they are.`;
+  return `${list(parts)} ${n + own + since.reduce((s, [k]) => s + k, 0) === 1 ? "has changed since, so it stays as it is" : "have changed since, so they stay as they are"}.`;
+};
 
 // The database keeps one budget per account, year and fund (budgets_account_year_fund_basis), and one open ask per person and
 // fund (opportunities_one_open_per_fund). Nobody but her can say which of two stands, so the merge says so and stops: they

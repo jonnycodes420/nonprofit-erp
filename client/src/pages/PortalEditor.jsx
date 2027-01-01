@@ -62,6 +62,7 @@ import { PageFields, PageFacts, PAGE_DARK_CSS, lookIsDark, darkSentence, asSente
 import PreviewAs from "../components/PreviewAs";   // FIX-69 item 1: the one Preview as
 import { blockedSentence } from "../../../shared/pagePrePublish.js";
 import { pageTestSend, pageThankYou } from "../components/page-layers/pageTest";
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170
 import { useLiveRead } from "../lib/liveRead";
 import { ShiftsPane, DoorQr, VolunteerTabs, HoursPreview } from "../lib/pageEditorParts";
 import BlockLookCanvas from "../components/page-layers/BlockLookCanvas";   // DONOR-2: a block page in its look   // DONOR-2 item 4: Programs' parts, through the wiring file
@@ -1314,7 +1315,7 @@ function giftSections({ progress, ds, onSet, onSetForm, errors, funds, camps, sa
     onSet("fundId", fundId || null);
     if (!choosing) onSetForm({ designation: fundId ? { mode: "fixed", fundId, fundIds: [] } : { mode: "none", fundId: null, fundIds: [] } });
   };
-  const setChoosing = on => onSetForm({ designation: on ? { mode: "choice", fundId: null, fundIds: funds.map(x => x.id) }
+  const setChoosing = on => onSetForm({ designation: on ? { mode: "choice", fundId: null, fundIds: fundsToOffer(funds).map(x => x.id) }
     : ds.fundId ? { mode: "fixed", fundId: ds.fundId, fundIds: [] } : { mode: "none", fundId: null, fundIds: [] } });
   return [
     <RailSection key="details" id="details" title="Details" focus={at("details")}>
@@ -1404,7 +1405,7 @@ function giftSections({ progress, ds, onSet, onSetForm, errors, funds, camps, sa
       <div style={{ ...lbl, marginTop: 0 }}>Fund</div>
       <select style={inp} value={ds.fundId || ""} onChange={e => setFund(e.target.value)} disabled={choosing}>
         <option value="">Unrestricted (no fund)</option>
-        {funds.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
+        {fundsToOffer(funds, ds.fundId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
       </select>
       <label style={checkRow}><input data-testid="details-donor-chooses" type="checkbox" checked={choosing} onChange={e => setChoosing(e.target.checked)} style={{ marginTop: 2 }} />Let the donor choose the fund</label>
       <FieldError errors={errors} prefix="form.designation" />

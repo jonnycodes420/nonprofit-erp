@@ -469,7 +469,8 @@ async function reset() {
         ok(`§13 ${name}: the story is there once`, r.story === 1, r.story);
         ok(`§13 ${name}: a fund with no public name is nowhere, and the other's Give link names it`, !/Zzprivate|GL 4410/.test(r.whole) && r.text.includes("Lending boats") && r.give.join() === `/give/${SLUG}?fund=fund_give3_lend`, r.give);
       }
-      await q(`UPDATE campaigns SET match_cents=1000 WHERE id='camp_give3' AND org_id=$1`, [ORG]);
+      // From the day before, so gifts this suite made just before midnight still count when it gets here just after.
+      await q(`UPDATE campaigns SET match_cents=1000, match_started_at=match_started_at - INTERVAL '1 day' WHERE id='camp_give3' AND org_id=$1`, [ORG]);
       const met = await read();
       ok("§13 a match gifts have used up says so, and never that a gift is doubled", /The match has been met/.test(met.text) && /have reached the \$10 Fenn Family Fund promised to match\. Your gift still counts\./.test(met.text) && !/doubl/i.test(met.whole), met.text);
       await q(`UPDATE campaigns SET match_cents=500000, end_date=$2::date WHERE id='camp_give3' AND org_id=$1`, [ORG, civilPlusDays(-1)]);

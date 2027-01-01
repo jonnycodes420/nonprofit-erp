@@ -411,6 +411,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   await RS.sure(req, withTransaction, async (txc) => {
     await require("../erasure/lookedOnce").fromFile(txc);   // FIX-283
   const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
+  // FIX-170: a merged fund's name is the kept fund's. Held first, as a merge holds its funds, so none lands until this file is in.
+  const KEPT = require("../core/keptFund"), away = (req.body.gifts || []).length ? await KEPT.holdFor(onTx, orgId).then(() => KEPT.awayMap(onTx, orgId)) : new Map();
   await PEOPLE.mark(onTx, jobRunId);   // FIX-95: what this file changes on people already here is kept for its Undo
   // Email dedup. BUILD-72 Part 1: the dedup now keeps the EXISTING donor's ID
   // instead of throwing it away. That one change is the whole 0.1b fix — a
@@ -870,13 +872,13 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     const wanted = new Map();   // key → the file's own spelling (first wins)
     for (const g of [...giftsToInsert, ...asked.map(x => x.row)]) { const k = fundKey(g.fund); if (k && !wanted.has(k)) wanted.set(k, String(g.fund).trim()); }
     if (wanted.size) {
-      // FIX-45: oldest first, so a name two funds share resolves the same way every time.
-      const existing = await queryTx(txc, "SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY created_at, id", [orgId]);
+      // FIX-45: oldest first, so a name two funds share resolves the same way every time. FIX-170: a live fund's own name before a put-away one's.
+      const existing = (await queryTx(txc, "SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY (retired_at IS NOT NULL), created_at, id", [orgId])).map(f => ({ ...f, id: away.get(f.id) || f.id }));
       for (const f of existing) { const k = fundKey(f.name); if (k && !fundIdByKey.has(k)) fundIdByKey.set(k, f.id); }
       // TRUTH-3: her answer to "is it the same fund?" (the fundCheck dry run) is used, never guessed.
       const answers = req.body.fundMatches && typeof req.body.fundMatches === "object" ? req.body.fundMatches : {};
       const ownIds = new Set(existing.map(f => f.id));
-      for (const [name, fid] of Object.entries(answers)) { const k = fundKey(name); if (k && ownIds.has(String(fid)) && !fundIdByKey.has(k)) fundIdByKey.set(k, String(fid)); }
+      for (const [name, said] of Object.entries(answers)) { const k = fundKey(name), fid = away.get(String(said)) || String(said); if (k && ownIds.has(fid) && !fundIdByKey.has(k)) fundIdByKey.set(k, fid); }
       const toCreate = [...wanted.entries()].filter(([k]) => !fundIdByKey.has(k));
       for (let fi = 0; fi < toCreate.length; fi += 200) {
         const slice = toCreate.slice(fi, fi + 200);
@@ -1322,8 +1324,8 @@ async function importProposals(orgId, rows, who, donorIdByIndex) {
     if (!nm) return null;
     const key = nm.toLowerCase();
     if (fundCache.has(key)) return fundCache.get(key);
-    const [hit] = await query("SELECT id FROM fin_funds WHERE org_id=? AND LOWER(name)=LOWER(?) LIMIT 1", [orgId, nm]);
-    let id = hit ? hit.id : null;
+    const [hit] = await query("SELECT id FROM fin_funds WHERE org_id=? AND LOWER(name)=LOWER(?) ORDER BY (retired_at IS NOT NULL), created_at, id LIMIT 1", [orgId, nm]);
+    let id = hit ? await require("../core/keptFund").keptFund(query, orgId, hit.id) : null;   // FIX-170
     if (!id) {
       // A fund named in a file IS a fund (BUILD-88a A.7), created UNRESTRICTED —
       // a restriction is a board decision, not a column.

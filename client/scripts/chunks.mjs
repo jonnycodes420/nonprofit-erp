@@ -15,7 +15,8 @@ const GROUPS = {
   amountBox: ["client/src/components/inputs/AmountInput.jsx", "client/src/lib/amountInput.js"],
   figure: ["client/src/components/Figure.jsx", "client/src/components/HelpLine.jsx",   // FIX-102: Home's five and Donors' Team, which both draw figures
     "client/src/components/RecordLink.jsx"],   // every staff page loads it with them
-  addresses: ["client/src/lib/appUrls.js", "client/src/lib/fromPublicPages.js", "client/src/lib/tabRegistry.js"],   // every staff page and the page editor load all three
+  addresses: ["client/src/lib/appUrls.js", "client/src/lib/fromPublicPages.js", "client/src/lib/tabRegistry.js",
+    "client/src/lib/fundsToOffer.js"],   // every staff page and the page editor load the first three; the last (0.1 KB) is read by both
   words: ["shared/vocabulary.js", "client/src/lib/orgPhoto.js",   // Home loads both
     "shared/birthday.js", "shared/personType.js"],   // Home and Donors load both beside it
   giftBits: ["shared/giftMethods.js", "shared/anonymousWords.js", "client/src/components/inputs/LeaveGuarded.jsx",

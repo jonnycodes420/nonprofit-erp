@@ -260,12 +260,12 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
     if (!Number.isFinite(cents) || cents <= 0) { await release(); return res.status(400).json({ error: "amount", sentence: "Type the amount from the image before you confirm." }); }
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) ? b.date : orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
     let donorId = b.donorId ? String(b.donorId) : null;
-    const fundId = b.fundId ? String(b.fundId) : null;
+    let fundId = b.fundId ? String(b.fundId) : null;
     // FIX-45: the two checks do not depend on each other, so they are one
     // round trip, not two.
     const [dRows, fRows] = await Promise.all([
       donorId ? query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, orgId]) : [],
-      fundId ? query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]) : []]);
+      fundId ? require("../server/core/keptFund").ownFund(query, orgId, fundId).then(id => [id]) : []]);   // FIX-170: the fund it is now
     if (donorId && !dRows[0]) { await release(); return res.status(404).json({ error: "donor_not_found" }); }
     // SAFE-6 item 2: a check, cash or DAF gift she confirms here asks the gift form's questions (server/donors/giftAsks.js).
     // Far outside the pattern is asked before a new person is added, so "Go back" adds nobody; already on file is asked
@@ -292,6 +292,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
     if (!donorId && b.newPerson) donorId = await newPerson(orgId, b.newPerson, who);
     if (!donorId) { await release(); return res.status(400).json({ error: "who", sentence: "Choose who this is from, or add them as a new person." }); }
     if (fundId && !fRows[0]) { await release(); return res.status(404).json({ error: "fund_not_found" }); }
+    fundId = fRows[0] || null;
     // GIFTS-1: the event the check was given at, org-scoped like the fund.
     const giftEvent = b.eventId ? await require("../server/events/eventGifts").eventOf(query, orgId, b.eventId) : null;
     if (b.eventId && !giftEvent) { await release(); return res.status(404).json({ error: "event_not_found" }); }

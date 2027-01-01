@@ -41,6 +41,9 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false, b
   org.donor_facing_name = String(org.display_name || "").trim() || org.name; // W-2 white-label
   const forSpec = await require("./publicFacts").fundsForDonors(org.id);   // FIX-82 item 3: public names; a form offers only the named
   const funds = forSpec.filter(f => f.name).map(({ id, name }) => ({ id, name }));   // FIX-84: a donor never reads "Restricted"; staff screens keep it
+  const kept = await require("../core/keptFund").rowOnKept(query, org.id, page);   // FIX-170: its fund, its list and its cards, after a merge
+  if (kept.fund_id !== page.fund_id) kept.fund_name = (forSpec.find(f => f.id === kept.fund_id) || {}).name || null;
+  page = kept;
   // GIVE-3 · THE GOAL BAR FOOTS. FIX-70 item 6: the page's goal, raised and
   // givers are pageProgress.js's one answer, the Fundraising list's and the
   // editor's. Read by the page's campaign id, so a draft that points at

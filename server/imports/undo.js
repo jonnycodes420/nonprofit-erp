@@ -435,6 +435,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       await require("../core/importPutBack").fieldGone({ query, run }, orgId, id, fid);
     }
     for (const fid of (sj.fundsCreated || [])) {
+      if (await require("../core/fundPlaces").inUse(query, orgId, fid)) continue;   // FIX-170: a page or a plan names it by now
       await run(`DELETE FROM fin_funds f WHERE f.org_id=? AND f.id=? AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.fund_id=f.id)
                    AND NOT EXISTS (SELECT 1 FROM fin_transactions t WHERE t.fund_id=f.id)`, [orgId, fid]).catch(() => {});
     }

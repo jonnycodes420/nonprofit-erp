@@ -1,6 +1,7 @@
 import { countLabel } from "../../../../shared/countWords.js";
 import { FlowWord } from "../connections/flowParts";   // HONEST-2 item 1
 import { useState, useEffect } from "react";
+import { fundsToOffer } from "../../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { apiFetch } from "../../api";
 import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
 import { errorMessage } from "../../lib/domainError";
@@ -386,7 +387,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                         onChange={e=>setFund(s.id,e.target.value)}
                         style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
                         <option value="">Ask me each time</option>
-                        {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+                        {fundsToOffer(funds,s.defaultFundId).map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
                       </select>
                     </div>
           </>);
@@ -438,7 +439,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                               onChange={e=>e.target.value&&chooseFund(s.id,g.giftId,e.target.value)}
                               style={{font:"inherit",fontSize:11.5,padding:"2px 4px",border:"1px solid "+T.bg3,borderRadius:6,background:T.bgCard,color:T.ink}}>
                               <option value="">Choose a fund</option>
-                              {funds.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+                              {fundsToOffer(funds).map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
                             </select>
                           </div>))}
                       </div>)}
