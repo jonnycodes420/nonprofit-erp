@@ -2193,6 +2193,7 @@ app.post("/agent/instructions", requireAuth, checkWriteAccess, wrap(async (req, 
     [id, req.user.orgId, text, kind, trigger, auth, persona, JSON.stringify(plan),
      plan.expectedCount || 0, actor(req).id, actor(req).name]);
 
+  if (plan.readIds && plan.readIds.length === 1) req.alsoNamed = plan.readIds;   // FIX-283: a request about one person is theirs
   res.status(201).json({ id, kind, trigger, authorization: auth, plan,
     persona, personaName: PS.getPersona(persona).name,
     // FIX-8 Part D.1 — the split, on the response, so the number can be read
@@ -2233,6 +2234,8 @@ app.post("/agent/instructions/:id/confirm", requireAuth, checkWriteAccess, wrap(
 
   const plan = typeof ins.plan === "string" ? JSON.parse(ins.plan || "null") : ins.plan;
 
+  if (plan && plan.readIds && plan.readIds.length === 1) req.alsoNamed = plan.readIds;   // FIX-283
+
   // THE MONEY IS HERS. A step the agent may not do alone was PREPARED; pressing
   // confirm is her recording it, through the one gift path, in her name.
   const confirmed = {};
@@ -2241,12 +2244,19 @@ app.post("/agent/instructions/:id/confirm", requireAuth, checkWriteAccess, wrap(
     if (s.state !== A.STEP_CONFIRM || s.tool !== "record_gift") continue;
     const [donor] = await query("SELECT id, stage FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [s.donorId, orgId]);
     if (!donor || !(Number(s.amountCents) > 0)) { confirmed[i] = { reason: "the record is no longer there" }; continue; }
-    const written = await recordGift({
+    let written;
+    try { written = await recordGift({
       orgId, donorId: donor.id, amount: Number(s.amountCents) / 100, date: s.date || today,
       type: "cash", paymentMethod: s.method || undefined, notes: "",
       idempotencyKey: `agent:${ins.id}:${i}`, conflict: "idempotency",
       actorId: actor(req).id, actorName: actor(req).name, source: "agent_confirm",
-    });
+    }); }
+    catch (e) {   // FIX-283: this gift is refused, and the other steps go on
+      const REFUSED = require("../server/erasure/refused");
+      if (!REFUSED.isErased(e)) throw e;
+      confirmed[i] = { reason: require("../server/erasure/erased").ONLY(await REFUSED.dayOf(orgId, e)) + " Nothing was recorded" };
+      continue;
+    }
     if (!written || written.duplicate || !written.gift) { confirmed[i] = { reason: "it was already recorded" }; continue; }
     confirmed[i] = { giftId: written.gift.id, by: actor(req).name };
     // What the gift form does after a person records a gift (routes/crm.js

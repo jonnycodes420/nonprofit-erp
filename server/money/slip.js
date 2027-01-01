@@ -30,9 +30,10 @@ async function open({ query, ensureOrgLedger }, orgId, { today }) {
 }
 
 async function people({ query, membersAmong }, slip, orgId, ids) {
-  const rows = await query(`SELECT d.id, d.name, d.gift_count FROM donors d WHERE d.org_id=? AND d.id = ANY(?::text[]) AND d.deleted_at IS NULL ORDER BY d.id FOR NO KEY UPDATE OF d`, [orgId, ids]);
+  const rows = await query(`SELECT d.id, d.name, d.gift_count, d.erased_at FROM donors d WHERE d.org_id=? AND d.id = ANY(?::text[]) AND d.deleted_at IS NULL ORDER BY d.id FOR NO KEY UPDATE OF d`, [orgId, ids]);
   slip.names = new Map(rows.map(r => [r.id, r.name]));
   slip.before = new Map(rows.map(r => [r.id, Number(r.gift_count) || 0]));
+  slip.erased = new Set(rows.filter(r => r.erased_at).map(r => r.id));   // FIX-283: an erasure under way was waited for
   if (rows.length !== new Set(ids).size) return false;
   slip.members = await membersAmong(orgId, ids);
   return true;

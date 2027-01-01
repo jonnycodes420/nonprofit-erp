@@ -309,14 +309,15 @@ app.post("/pipeline/add", requireAuth, requireCrm, checkWriteAccess, wrap(async 
   if (owned.length !== ids.length) return res.status(404).json({ error: "One or more donors not found in your org" });
   const userRow = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
   const myName = userRow[0]?.name || "";
-  const result = await run(
+  const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
     `UPDATE donors
         SET assigned_to      = COALESCE(assigned_to, ?),
             assigned_to_name = COALESCE(assigned_to_name, ?),
             updated_at = NOW()
-      WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
-    [req.user.userId, myName, ids, req.user.orgId]);
-  res.json({ added: result.changes });
+      WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+    [req.user.userId, myName, held, req.user.orgId]));
+  require("../erasure/refused").saved(req, result.map(r => r.id));   // FIX-283: counted as they are saved
+  res.json({ added: result.length });
 }));
 
 // COMMS-3: "Set stages for your top 40", from an Audience card at 0 (server/majorGifts/stageTop.js).
@@ -332,11 +333,12 @@ app.post("/pipeline/remove", requireAuth, requireCrm, checkWriteAccess, wrap(asy
   const owned = await query(
     "SELECT id FROM donors WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL", [ids, req.user.orgId]);
   if (owned.length !== ids.length) return res.status(404).json({ error: "One or more donors not found in your org" });
-  const result = await run(
+  const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
     `UPDATE donors SET assigned_to = NULL, assigned_to_name = NULL, updated_at = NOW()
-      WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
-    [ids, req.user.orgId]);
-  res.json({ removed: result.changes });
+      WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+    [held, req.user.orgId]));
+  require("../erasure/refused").saved(req, result.map(r => r.id));
+  res.json({ removed: result.length });
 }));
 
 // POST /pipeline/:donorId/move — the managed stage change. Description REQUIRED.
@@ -429,6 +431,7 @@ app.post("/donors/:id/opportunities", requireAuth, requireCrm, checkWriteAccess,
     [id, req.user.orgId, req.params.id, (name || "").trim() || "Ask", amt,
      P99.statusForStage("asked"), "asked", officerId, officerName || "", expectedClose || null, actor(req).id, actor(req).name]);
   const rows = await query("SELECT *, to_char(expected_close,'YYYY-MM-DD') AS expected_close_civil FROM opportunities WHERE id=?", [id]);
+  if (!rows.length) return require("../erasure/refused").gone(req, res, req.user.orgId, req.params.id);   // FIX-283: erased since they were read
   res.status(201).json({ ...rows[0], target_amount: parseFloat(rows[0].target_amount) || 0 });
 }));
 

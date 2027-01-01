@@ -210,6 +210,8 @@ app.post("/donors/:id/unarchive", requireAuth, requireAdmin, checkWriteAccess, w
 // Future: restore-from-trash view + permanent-purge scheduled job can be
 // built on deleted_at — the column is stable and org-scoped.
 
+// FIX-283: counted from the rows as they are saved, so somebody erased since they were read is not in the number.
+const savedFor = (req, rows) => { require("../erasure/refused").saved(req, rows.map(r => r.id)); return rows.length; };
 app.patch("/donors/bulk-stage", requireAuth, requireCrm, checkWriteAccess, wrap(async (req, res) => {
   const { ids, stage } = req.body;
   const VALID = ["prospect","qualify","cultivate","solicit","steward","lapsed"];
@@ -223,11 +225,11 @@ app.patch("/donors/bulk-stage", requireAuth, requireCrm, checkWriteAccess, wrap(
   );
   if (owned.length !== ids.length) return res.status(403).json({ error: "One or more donors not found in your org" });
 
-  const result = await run(
-    "UPDATE donors SET stage=?, updated_at=NOW() WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL",
-    [stage, ids, req.user.orgId]
-  );
-  res.json({ updated: result.changes });
+  const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
+    `UPDATE donors SET stage=?, updated_at=NOW() WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+    [stage, held, req.user.orgId]
+  ));
+  res.json({ updated: savedFor(req, result) });
 }));
 
 app.patch("/donors/bulk-assign", requireAuth, requireAdmin, requireCrm, checkWriteAccess, wrap(async (req, res) => {
@@ -253,12 +255,12 @@ app.patch("/donors/bulk-assign", requireAuth, requireAdmin, requireCrm, checkWri
       [inviteId, req.user.orgId]);
     if (!inv.length) return res.status(400).json({ error: "Invite not found or no longer pending" });
     const pendingName = inviteeDisplayName(inv[0].email);
-    const result = await run(
+    const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
       `UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL,
          pending_assignee_invite_id=?, pending_assignee_name=?, updated_at=NOW()
-       WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
-      [inviteId, pendingName, ids, req.user.orgId]);
-    return res.json({ updated: result.changes, pending: true, assignedToName: pendingName });
+       WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+      [inviteId, pendingName, held, req.user.orgId]));
+    return res.json({ updated: savedFor(req, result), pending: true, assignedToName: pendingName });
   }
 
   const named = await OU.orgUser(req.user.orgId, assignedTo);
@@ -271,13 +273,13 @@ app.patch("/donors/bulk-assign", requireAuth, requireAdmin, requireCrm, checkWri
   // Bulk-assigning to an officer puts the batch in that officer's portfolio AND
   // on their board — assignment IS membership (BUILD-30), no separate flag. Any
   // prior pending-invite hold is cleared.
-  const result = await run(
+  const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
     `UPDATE donors SET assigned_to=?, assigned_to_name=?,
        assigned_by=?, assigned_by_name=?, assigned_at=NOW(),
        pending_assignee_invite_id=NULL, pending_assignee_name=NULL, updated_at=NOW()
-     WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
-    [assignedTo, assignedToName, actor(req).id, bulkByName, ids, req.user.orgId]);
-  res.json({ updated: result.changes, assignedToName });
+     WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+    [assignedTo, assignedToName, actor(req).id, bulkByName, held, req.user.orgId]));
+  res.json({ updated: savedFor(req, result), assignedToName });
 }));
 
 app.post("/donors/bulk-delete", requireAuth, requireAdmin, wrap(async (req, res) => {

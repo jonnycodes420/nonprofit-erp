@@ -105,7 +105,7 @@ async function opsAlert(kind, subject, body) {
 // "Steward is returning server errors" at 04:27 UTC on 27 Nov with 0 real 5xx.
 function countsAsServerError(err) {
   if (!err) return true;
-  if (err.code === "request_abandoned") return false;
+  if (err.code === "request_abandoned" || err.code === "ST410") return false;   // ST410: a refusal, answered 410 (FIX-283)
   const st = Number(err.status || err.statusCode);
   return !(st >= 400 && st < 500);
 }

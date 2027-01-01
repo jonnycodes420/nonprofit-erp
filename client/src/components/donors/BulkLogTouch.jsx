@@ -66,7 +66,7 @@ export function BulkLogTouch({ ids, onClose, onDone, zIndex = 320 }) {
       onDone && onDone(r);
       onClose && onClose();
       // FLOWS-20: the batch is a line in Recent changes from the server (listed), with this same undo.
-      offerUndo({ undoSeconds: 60, listed: true, message: `Logged to ${people(r.people)}`, undoAction: async () => {
+      offerUndo({ undoSeconds: 60, listed: true, message: `Logged to ${people(r.people)}${r.erasedSentence ? `. ${r.erasedSentence}` : ""}`, undoAction: async () => {
         await apiFetch(r.undo, { method: "POST", body: "{}" });
         onDone && onDone(null);
         return { restored: r.people };
