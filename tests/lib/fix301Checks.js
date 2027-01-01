@@ -162,7 +162,9 @@ async function check({ tok, ORG, run, today, api, q, ok, person, give, pdfText, 
     && !/\$/.test(line(ben) + line(una)) && /thank you for your gift of \$150 on /.test(line(gil)), [ben, una, gil].map(line));
 
   const totals = async (kind, id) => { const b = (await api("POST", `/templates/${kind}/preview`, tok, { donorId: id, subject: "T", body: "{{lifetime_total}} | {{year_total}}" })).body; return b.body; };
-  await q(`UPDATE gifts SET date=$2 WHERE donor_id = ANY($1)`, [[pia, ben, gil, hal, fay], `${year}-01-01`]);   // all in this year, whatever today is
+  await q(`UPDATE gifts SET date=$2 WHERE donor_id = ANY($1)`, [[pia, gil, hal, fay], `${year}-01-01`]);   // all in this year, whatever today is
+  // The year-end letter speaks of the year its statement is for: until November, last year.
+  await q(`UPDATE gifts SET date=$2 WHERE donor_id=$1`, [ben, `${require("../../shared/numbers/statementYear").defaultYear(today)}-01-01`]);
   is("totals for $20 and stock", await totals("thanks_renewal", pia), "$20 in money and 1 gift of property | $20 in money and 1 gift of property");
   is("totals for stock alone", await totals("year_end", ben), "1 gift of property | 1 gift of property");
   is("totals for money alone, as before", await totals("lapsed", gil), "$850 | $850");

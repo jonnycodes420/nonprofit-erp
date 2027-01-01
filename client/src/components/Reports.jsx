@@ -413,6 +413,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   // ── Narrative + table per report ──────────────────────────────────────────
   let narrative = null, table = null, empty = false;
+  let oldTotal = null;     // what the old system's report said for this period (giving summary), shown though Steward has no gifts in it
   let afterTable = null;   // REPORTS-8: what a report shows below its next step (the giving summary's cards and events)
   // ARCH-1: a ready marker for the browser legs, never drawn. "ready" once the
   // answer for THIS report and THESE settings has come back (or failed), so a
@@ -434,6 +435,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
       const c = d.comparison;
       // HOME-3: every figure here counts gifts RECEIVED, and says so; what an
       // event raised (received + pledged) is its own line, below.
+      oldTotal = d.importedThisPeriod && (d.importedThisPeriod.fills || d.importedThisPeriod.daysWords) && <> Your old system's report said <Figure variant="inline" kind="money" value={d.importedThisPeriod.value} label="This period, from your old system" definition={d.importedThisPeriod.note} source={d.importedThisPeriod.source} /> for {d.importedThisPeriod.fills ? "this period" : d.importedThisPeriod.daysWords}{d.importedThisPeriod.system ? ` (${d.importedThisPeriod.system})` : ""}, kept beside Steward's number.</>;
       narrative = <span data-testid="gs-narrative">You've received <strong><Figure variant="inline" kind="money" value={d.total} figureKey="givingThisPeriod"
           label="Received this period" definition={RECEIVED_WORDS} source={d.totalSource} /></strong> from <strong><RF f={d.figures?.giftCount} label="Gifts" unit={plural(d.giftCount, "gift")} /></strong> this period
         {c && c.value > 0 && <>, {d.total >= c.value ? "up" : "down"} from <Figure variant="inline" kind="money" value={c.value} figureKey="samePointLastYear"
@@ -441,7 +443,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {/* WHY-1 — a number down against last year asks why: the campaign's
             own question when the report is filtered to one, else retention. */}
         {c && c.value > 0 && d.total < c.value && <WhyLink payload={showFilters && campaignId ? { key: "appeal", campaign: campaignId } : { key: "retention" }} />}
-        {d.importedThisPeriod && <> Your old system's report said <Figure variant="inline" kind="money" value={d.importedThisPeriod.value} label="This period, from your old system" definition={d.importedThisPeriod.note} source={d.importedThisPeriod.source} /> for this period{d.importedThisPeriod.system ? ` (${d.importedThisPeriod.system})` : ""}, kept beside Steward's number.</>}
+        {oldTotal}
         {" "}<strong><RF f={d.figures?.uniqueDonors} label="Donors who gave" unit={plural(d.uniqueDonors, "donor")} /></strong> gave: <RF f={d.figures?.newDonors} label="New donors" unit="new" /> and <RF f={d.figures?.returningDonors} label="Returning donors" unit="returning" />; the median gift was <strong><RF f={d.figures?.medianGift} kind="money" label="Median gift" /></strong>.</span>;
       table = <>
         {/* A month's unique donors do not add up to the period's (one person
@@ -597,7 +599,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
             {/* REPORTS-5: what an old system's report said for this year,
                 labelled, beside Steward's number and never added into it. */}
             {y.imported && <div data-testid="three-year-imported" style={{ fontSize: 11.5, color: T.ink, marginTop: 6, lineHeight: 1.4 }}>
-              <Figure variant="inline" kind="money" value={y.imported.value} label={`${y.label}, from your old system`} definition={y.imported.note} source={y.imported.source} /> from your old system{y.imported.system ? ` (${y.imported.system})` : ""}
+              <Figure variant="inline" kind="money" value={y.imported.value} label={`${y.label}, from your old system`} definition={y.imported.note} source={y.imported.source} /> from your old system{y.imported.fills === false ? `, for ${y.imported.daysWords}` : ""}{y.imported.system ? ` (${y.imported.system})` : ""}
               {/* RECONCILE-1: when Steward has gifts for the year too, say both. */}
               {y.total > 0 && y.source && <span data-testid="three-year-steward-has">, Steward has <Figure variant="inline" kind="money" value={y.total} label={`Giving in ${y.label}, in Steward`} source={y.source} /></span>}
             </div>}
@@ -870,12 +872,17 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
             const errBlock = err && <div data-testid="report-error" style={{ fontSize: 13, color: notTheirs ? T.ink : T.terraText, padding: "24px 0", textAlign: "center" }}>{err}</div>;
             // SWEEP-5: an org with no gifts at all is told how to bring them
             // in, never "that's good news" about a list it cannot have.
+            // FIX-243 (Jarvis, F1): a year Steward has no gifts in is the one an old report was brought in for. What it said
+            // is the answer there, so it takes the place of "No gifts in this period yet".
+            const oldOnly = empty && oldTotal && <>{answered ? <AnswerSentence open={opened} />
+              : !awaitingAnswer && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16 }}>{oldTotal}</div>}
+              {d.alsoOnFile && <div style={{ fontSize: 13, color: T.ink3 }}>{d.alsoOnFile.sentence}</div>}</>;
             const body = !err && d && (empty
-              ? (orgHasGifts === false
+              ? <>{oldOnly}{orgHasGifts === false
                 ? <EmptyState title="No gifts in Steward yet" message="Bring in your giving history from a spreadsheet and every report here fills in from it."
                     action="Import a spreadsheet" onAction={() => onNavigate && onNavigate("donors", { openImport: true })} />
-                : <EmptyState icon="▤" title={active === "lybunt" || active === "sybunt" ? "No one, that's good news" : "No gifts in this period yet"}
-                  message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)
+                : !oldTotal && <EmptyState icon="▤" title={active === "lybunt" || active === "sybunt" ? "No one, that's good news" : "No gifts in this period yet"}
+                  message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />}</>
               : d ? <>
                   {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>{staleSentence(d.storedAnswer)}</div>}
                   {answered && <AnswerSentence open={opened} />}
