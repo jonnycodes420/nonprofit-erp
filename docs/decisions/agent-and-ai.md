@@ -162,6 +162,8 @@ Read this when you touch anything a model or an automation does: drafts, the Ant
 - **Put every Anthropic call behind `aiGate(orgId)`.** `ai_no_key` means the control is absent (503, never
   500); `ai_disabled` is the org's Settings switch (`orgs.ai_enabled`, undefined reads as ON). The agent adds
   `agentGate` for pause. (BUILD-96, BUILD-97)
+- **Never pass the AI provider's own status to the browser.** Its 401 reads as a dead session and signs the person out,
+  over and over. The error handler answers 503 `ai_unavailable` (`isProviderError`, aiClient.js). (MAIN-FIX-AI-REFUSED)
 - **A read needs no drafting.** Opening a report, finding a person, counting and explaining a number are
   routed without a model (`agentShape.readIntent`) and answered by `POST /agent/instructions` with
   `{ read }`, writing NOTHING (no instruction row, no run, no audit). A sentence that asks Steward to DO
