@@ -48,4 +48,12 @@ async function join(query, run, orgId, K, table, pairs) {
     await run(`UPDATE ${K.merges} SET ${K.doc} = ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify(m.doc), merge, orgId]);
   }
 }
-module.exports = { CAMPAIGN, follow, join };
+// FIX-323: the campaign a Stripe charge names, as it is now: this organization's own, or the one it was merged into. Null when
+// there is none. One that was retired and not merged still stands: the money was given for it.
+async function campaignNow(query, orgId, id, K = CAMPAIGN) {
+  if (!id) return null;
+  const at = (await follow(query, orgId, K, [id])).get(String(id));
+  const [c] = await query(`SELECT id FROM ${K.things} WHERE id = ? AND org_id = ?`, [at, orgId]);
+  return c ? c.id : null;
+}
+module.exports = { CAMPAIGN, follow, join, campaignNow };

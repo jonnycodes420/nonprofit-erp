@@ -581,6 +581,8 @@ const PROD_READONLY = [
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
   "fix243-old-years-readonly",
+  // FIX-246: lists, by org, open pledges due on the day of the meeting they were written up after; ids and dates, one READ ONLY transaction, no --apply.
+  "fix246-meeting-due-readonly",
   // FIX-285: counts, by org, people whose thank-you step a meeting or an email marked done while their gift still waits; counts only, one READ ONLY transaction, no --apply.
   "fix285-thanks-readonly",
   // FIX-271: counts, by org, ZIPs that are the person's own box or unit number and names like "J.r. Smith"; READ ONLY transaction, no --apply.
@@ -597,6 +599,8 @@ const PROD_READONLY = [
   "fix262-withdrawn-in-trash-readonly",
   // FIX-309: counts, by org, open thank-you steps and tasks whose gift is gone; ids and counts, READ ONLY transaction, no --apply.
   "fix309-steps-without-gifts-readonly",
+  // FIX-323: counts, by org, payments through links Steward made that are no gift, and where each stands; ids, counts, dollars and days, READ ONLY session, Stripe only listed, no --apply.
+  "fix323-link-payments-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.

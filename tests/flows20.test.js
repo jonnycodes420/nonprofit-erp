@@ -215,8 +215,8 @@ const PASSWORD = "loadtest1234";
       const after = await page.innerText("body");
       ok("§4 that tab never shows another org's \"Donor not found\" (main: By year could not be read: Donor not found)",
         !/Donor not found|Could not load fund data/.test(after), (after.match(/[^\n]*(Donor not found|Could not load fund data)[^\n]*/g) || []));
-      ok("§4 ...each panel that could not read says the org changed (main, after FLOWS-20: \"Could not load fund data.\")",
-        /you're now in/.test(await page.locator('[data-testid="dp-fund-error"]').innerText().catch(() => "")), await page.locator('[data-testid="dp-fund-error"]').innerText().catch(() => "(no panel)"));
+      ok("§4 ...each panel that could not read says who is signed in now (FIX-288; main, after FLOWS-20: \"Could not load fund data.\")",
+        /is now signed in to Steward in this browser\. Reload to continue as /.test(await page.locator('[data-testid="dp-fund-error"]').innerText().catch(() => "")), await page.locator('[data-testid="dp-fund-error"]').innerText().catch(() => "(no panel)"));
       await page.evaluate(t => localStorage.setItem("npe_token", t), lg.body.token);
     });
 

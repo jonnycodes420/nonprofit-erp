@@ -2,4 +2,4 @@
 // signed in: nobody. pricing.jsx imports useAuth from main.jsx, and main.jsx
 // mounts the whole app on import, so vite.prerender.config.js points that one
 // import here instead. In the browser the real main.jsx is used.
-export const useAuth = () => ({ auth: null, login() {}, logout() {}, refreshOrg: async () => null });
+export const useAuth = () => ({ auth: null, logout() {}, refreshOrg: async () => null });

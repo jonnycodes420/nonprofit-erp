@@ -14,6 +14,8 @@ export function bindTab(o, u) { org = o || null; if (u !== undefined) user = u |
 
 // Is the shared copy about this tab's person, in this tab's organization? Only then does this tab write to it.
 const sharedIsOurs = () => { const u = read("npe_user"), o = read("npe_org"); return !!(user && org && u && o && u.id === user.id && o.id === org.id); };
+// FIX-288: is somebody else signed in to this browser now? Then this tab keeps nothing in it for them to find.
+export const anotherHere = () => { const u = read("npe_user"); return !!(user && u && u.id && String(u.id) !== String(user.id)); };
 export function learnUser(patch) {
   if (!user) return;
   if (sharedIsOurs()) put("npe_user", { ...read("npe_user"), ...patch });

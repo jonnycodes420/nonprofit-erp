@@ -129,10 +129,14 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   Before a handler takes a lock inside a lock, make it one lock (`withPersonLock` is re-entrant; an online renewal does this) or give
   it two places. New work that follows a gift and takes a lock goes in `afterGifts`.
   `tests/fix157-giving-rush.test.js` counts what each message keeps and goes red on the next one that keeps too many.
+- **A payment that names nobody may be from a link Steward made (FIX-323).** The payer is on the Checkout Session, so the webhook asks Stripe for it
+  (`linkPayer.js`). The payer's email decides whose gift it is, never who the link was made for. Never put a donor's email on a link's payment.
+  The payment can be told before its checkout is finished: that answers 500, and `checkout.session.completed` is a second door to the same path.
+  A test's stand-in payment on a link carries no `receipt_email` and no `donor_email`, because Stripe's doesn't.
 - **No email, and no change sent to Stripe, is waited for inside `onlineGifts` (FIX-157).** Either can take minutes, and everybody's
   gifts wait behind it. Emails go in `afterGifts` (the receipt, the ticket, the "your card worked" note, a failed card's task). A
   changed card (`checkout.session.completed` in `setup` mode) takes no place at all.
-- **A payment that couldn't be saved answers 500, so Stripe tells it again (FIX-157).** Only `payment_intent.succeeded`. A gift already
+- **A payment that couldn't be saved answers 500, so Stripe tells it again (FIX-157).** Only `payment_intent.succeeded`, and a finished checkout on a Steward link (FIX-323). A gift already
   saved answers "duplicate" the next time. A lookup that failed is not "nobody": when Stripe can't be asked whose charge it is, the
   payment answers 500; when Stripe says there is no such customer, it answers 200. The other kinds still answer 200 to an error:
   check that one is safe to run twice before you change that.

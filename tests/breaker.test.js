@@ -584,9 +584,9 @@ async function caseTwoTabs() {
     ok(`${L} [needs HARDEN-1 item 1] every write from tab A is refused (409, or held in the tab), and nothing landed in A either`,
       refused.length === all.length && landed.giftInA === 0 && landed.deletedInA === 0 && landed.importInA === 0, { all, landed });
     const shown = [await profile.locator("body").innerText().catch(() => ""), await deleter.locator("body").innerText().catch(() => ""), await importer.locator("body").innerText().catch(() => "")];
-    const SAYS = new RegExp(ORG_BINDING_SENTENCE.source + "|You switched to Birch House \\(test\\) in another tab\\. Reload to see it\\.");
-    ok(`${L} [needs HARDEN-1 item 1] every tab A page says it is for Alder House and she is now in Birch House, reload to continue`,
-      shown.every(t => SAYS.test(t)), shown.map(t => (t.match(/(This page was for|You switched to)[^\n]*/) || ["(not shown)"])[0]));
+    const SAYS = new RegExp(ORG_BINDING_SENTENCE.source + "|.+ is now signed in to Steward in this browser\\. Reload to continue as .+\\.");
+    ok(`${L} [needs HARDEN-1 item 1] every tab A page says it is out of date: the organization, or who is signed in now (FIX-288), and to reload`,
+      shown.every(t => SAYS.test(t)), shown.map(t => (t.match(/(This page was for|You switched to|[^\n]* is now signed in to)[^\n]*/) || ["(not shown)"])[0]));
     // and the server's own refusal, for a write that does leave a stale tab
     const stale = await fetch(BASE + "/donors/d_brk_ta1/gifts", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + B.token, "X-Steward-Org": A.orgId }, body: JSON.stringify({ amount: 9, date: "2026-10-01" }) });
     const sb = await stale.json().catch(() => ({}));

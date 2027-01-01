@@ -20,6 +20,9 @@
 //   · a refusal after a lost answer said as "not saved yet" (MeetingPanels.jsx)          → P, Q
 //   · a lost answer forgotten because one look found nothing                         → R
 //   · the note's lost answer spoken for the money (meetingSave.js stoppedWords)       → S, T
+//   · FIX-246: askBeforePledge answering null                                         → U, V, X
+//   · FIX-246: gifts.js without atGate.enter before the pledge's questions            → W
+//   · FIX-246: the form sending the meeting's day                                     → Y
 //   · writeRows outside together() (server/pledges/pledgeWrite.js)                    → K
 "use strict";
 const { civilDay } = require("../clock");
@@ -126,6 +129,46 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
     [n1, early, noted, late, lateGift, again].map(r => r.status).join() === "201,409,200,409,409,200" && early.body.code === "meeting_money_elsewhere" && late.body.code === "meeting_has_note" && lateGift.body.code === "meeting_has_note"
       && again.body.id === n1.body.id && await counts(pair.donor) === PLEDGE && await counts(ben) === "0 pledges 0, 0 payments, 0 gifts 0, 0 books, 1 notes",
     { said: [n1, early, noted, late, lateGift, again].map(r => [r.status, r.body.code]), one: await counts(pair.donor), two: await counts(ben) });
+
+  // FIX-246 · the pledge's two questions. Nothing is saved until she answers, and a pledge that is finished is never asked about.
+  const plus = n => { const [y, m, d] = day().split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+  const say = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const promise = (d, body) => api("POST", `/donors/${d}/pledges`, tok, { amount: 500, dueDate: plus(33), ...body });
+  const many = async d => (await q(`SELECT COUNT(*)::int n FROM pledges WHERE donor_id=$1`, [d]))[0].n;
+  const u = await person("u246", "Una Marchbanks"), [{ name: me }] = await q(`SELECT name FROM users WHERE id=$1`, [`u_${ORG}`]);
+  const u1 = await promise(u, { idempotencyKey: "u246-1" }), u2 = await promise(u, { idempotencyKey: "u246-2", dueDate: plus(200) }), held = await many(u), replay = await promise(u, { idempotencyKey: "u246-1" });
+  const odds = await promise(u, { amount: 500.01, idempotencyKey: "u246-3" }), yes = await promise(u, { idempotencyKey: "u246-2", dueDate: plus(200), secondPledge: true });
+  ok("§6 U the same total again is asked about, names who recorded it, and nothing is saved until she answers; the same press again never is",
+    u1.status === 201 && u2.status === 409 && u2.body.code === "pledge_on_file" && u2.body.sentence === `Una Marchbanks already has an open $500 pledge, recorded ${say(day())} by ${me}, due ${say(plus(33))}. Is this a second one?`
+      && held === 1 && replay.status === 200 && replay.body.id === u1.body.id && odds.status === 201 && yes.status === 201 && await many(u) === 3, { said: [u1, u2, replay, odds, yes].map(r => r.status), sentence: u2.body.sentence, held, now: await many(u) });
+  const old = await person("v246", "Vesper Holloway");
+  await promise(old, { idempotencyKey: "v246-1" });
+  const again2 = async set => { await q(`UPDATE pledges SET ${set} WHERE donor_id=$1`, [old]); const r = await promise(old, { idempotencyKey: "v246-2" }); if (r.status === 201) await q(`DELETE FROM pledge_installments WHERE pledge_id=$1`, [r.body.id]).then(() => q(`DELETE FROM pledges WHERE id=$1`, [r.body.id])); return r.status; };
+  const seen = [await again2(`status='open'`), await again2(`status='fulfilled'`), await again2(`status='written_off'`), await again2(`status='open', created_at=NOW()-INTERVAL '100 days', due_date='${plus(-60)}'`), await again2(`due_date='${plus(27)}'`)];
+  ok("§6 V open is asked about, paid and written off are not; an old one only when it is due within a week of this one", seen.join() === "409,201,201,201,409", seen);
+  const x = await person("x246", "Xanthe Loveday");
+  const slip = await promise(x, { dueDate: "0202-06-01", idempotencyKey: "x246" }), far = await promise(x, { dueDate: `${Number(day().slice(0, 4)) + 21}-06-01`, idempotencyKey: "x246" }), none = await many(x), keep = await promise(x, { dueDate: "0202-06-01", idempotencyKey: "x246", confirmDate: true });
+  ok("§6 X a due date in the year 0202, or 21 years ahead, is asked about once and saves nothing until she says it's right", [slip, far].every(r => r.status === 409 && r.body.code === "odd_date") && slip.body.title === "Is June 1, 0202 right?" && none === 0 && keep.status === 201,
+    { slip: slip.body, far: far.body, none, keep: keep.status });
+  // To confirm is a door too: a pledge form that shows no date waits for one, and the same pledge is asked about before anything is logged.
+  await q(`INSERT INTO capture_items (id,org_id,kind,stakes,status,source,headline,created_by) VALUES ($1,$2,'pledge','money','waiting','upload','A pledge form','system:test')`, ["cap_f246_" + ORG, ORG]);
+  const t = await person("t246", "Tobias Fairweather"), cap = b => api("POST", `/capture/cap_f246_${ORG}/confirm`, tok, { kind: "pledge", amountCents: 50000, donorId: t, ...b });
+  await promise(t, { idempotencyKey: "t246" });
+  const c1 = await cap({}), c2 = await cap({ startDate: plus(33) }), still = await many(t), c3 = await cap({ startDate: plus(33), secondPledge: true });
+  ok("§6 X a pledge form in To confirm asks for its day, then asks about the same pledge, and logs only what she says", c1.status === 400 && c1.body.sentence === "Pick when it is due." && c2.status === 409 && c2.body.code === "pledge_on_file" && still === 1
+    && c3.status === 200 && await many(t) === 2, { said: [c1, c2, c3].map(r => [r.status, r.body.code || r.body.error]), still });
+  // Two staff press Save at the same moment: the first is held just after its question, so the second is waiting for its turn.
+  const race = require("./raceHold"), w = await person("w246", "Wystan Ferrars"), h = await race.hold(`pledge-gap:${ORG}`);
+  let both;
+  try {
+    const first = promise(w, { idempotencyKey: "w246-1" });
+    await race.until(async () => await race.waiters(q, h.key) === 1);
+    const second = promise(w, { idempotencyKey: "w246-2" });
+    await wait(600);
+    await h.release();
+    both = await Promise.all([first, second]);
+  } finally { await h.release(); }
+  ok("§6 W two staff save the same pledge at once: one is in, and the other is asked", both.map(r => r.status).sort().join() === "201,409" && await many(w) === 1, { said: both.map(r => r.status), saved: await many(w) });
 
   if (!browser) return;
   // ── the form, in the app ───────────────────────────────────────────────
@@ -295,6 +338,40 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
     const { c, one, two } = await noteLost("t242", "Thaddeus Moorcroft", { log: lose });
     ok("§6 T …and when her note was in all along, it is never called unsaved", /your note may or may not be in/.test(one)
       && two === "open: This meeting already has a note, so the $500 pledge was not saved. Check Giving before you add it there. Your words are still here to copy." && await counts(c.donor) === "0 pledges 0, 0 payments, 0 gifts 0, 0 books, 1 notes", { one, two, counts: await counts(c.donor) });
+    return c;
+  };
+  // FIX-246 · she picks the day the pledge is due, and "It's the same" saves her note alone.
+  const metOn = async (c, n = 0) => { const [{ at }] = await q(`SELECT starts_at AS at FROM calendar_events WHERE id=$1`, [c.ev]); const [yy, mm, dd] = civilDay(new Date(at).getTime()).split("-").map(Number); return new Date(Date.UTC(yy, mm - 1, dd + n)).toISOString().slice(0, 10); };
+  const setDay = async (p, v) => { const box = form(p).locator('[data-testid="after-pledge-due"]'); await box.fill(v ? `${v.slice(5, 7)}/${v.slice(8)}/${v.slice(0, 4)}` : ""); await box.blur(); };
+  const dues = async d => (await q(`SELECT LEFT(due_date,10) d FROM pledges WHERE donor_id=$1`, [d])).map(r => r.d).join();
+  CASES.Y = async () => {
+    const c = await start("y246", "Yolande Pettifer", PLEDGED, "Pledge $500", [["**/calendar/events/*/log", busy]]);
+    const why = await form(c.p).locator('[data-testid="after-pledge-due-why"]').innerText({ timeout: 5000 }).catch(() => "(nothing)"), start30 = await form(c.p).locator('[data-testid="after-pledge-due"]').inputValue();
+    await setDay(c.p, "");
+    await form(c.p).locator("button[type=submit]").click(); await wait(300);
+    const empty = await form(c.p).locator('[data-testid="after-pledge-due-needed"]').innerText({ timeout: 5000 }).catch(() => "(nothing)"), then = await counts(c.donor);
+    const picked = await metOn(c, 45);
+    await setDay(c.p, picked);
+    const gone = await form(c.p).locator('[data-testid="after-pledge-due-why"]').count(), one = await press(c.p), kept = await form(c.p).locator('[data-testid="after-pledge-due"]').inputValue(), two = await press(c.p);
+    const m30 = await metOn(c, 30);
+    ok("§6 Y the due box starts 30 days after they met and says so, can't be empty, and the day she picks is kept through Save again and saved once",
+      why === "30 days after you met. Change it if you agreed another day." && start30.replace(/\D/g, "") === m30.slice(5, 7) + m30.slice(8) + m30.slice(0, 4) && empty === "Pick when it is due." && then === NONE && gone === 0
+        && /^open: /.test(one) && kept.replace(/\D/g, "") === picked.slice(5, 7) + picked.slice(8) + picked.slice(0, 4) && two === "closed: Saved the $500 pledge and your note." && await dues(c.donor) === picked, { why, start30, empty, then, gone, one, kept, two, dues: await dues(c.donor), picked });
+    return c;
+  };
+  CASES.Z = async () => {
+    const c = await start("z246", "Zelda Thornbury", PLEDGED, "Pledge $500");
+    await promise(c.donor, { idempotencyKey: "z246" });
+    await form(c.p).locator("button[type=submit]").click();
+    await c.p.getByText("Same pledge?").waitFor({ timeout: 15000 });
+    await c.p.keyboard.press("Escape");
+    const line = c.p.locator('[data-testid="after-meeting-said"], [data-testid="dp-meeting-saved"] span').first();
+    const closed = `${await form(c.p).count() ? "open" : "closed"}: ${await line.innerText({ timeout: 5000 }).catch(() => "(nothing)")}`, then = await counts(c.donor);
+    await form(c.p).locator("button[type=submit]").click();
+    await c.p.getByRole("button", { name: /^It's the same/ }).click({ timeout: 15000 });
+    const said = await c.p.locator('[data-testid="dp-meeting-saved"] span').innerText({ timeout: 15000 }).catch(() => "(nothing)");
+    ok("§6 Z the pledge is on file already: closing the question saves nothing and keeps the form; \"It's the same\" saves her note, and says so", /^open: .*not saved yet/.test(closed) && then === "1 pledges 500, 1 payments, 0 gifts 0, 0 books, 0 notes"
+      && said === "Saved your note. The $500 pledge was already on file." && await counts(c.donor) === PLEDGE, { closed, then, said, counts: await counts(c.donor) });
     return c;
   };
   const only = Object.keys(CASES);

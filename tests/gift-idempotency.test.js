@@ -307,9 +307,11 @@ async function counts(donorId) {
   ok("still exactly ONE pledge after the replay", (await pledgeCount()) === 1, await pledgeCount());
 
   // A DIFFERENT key with identical fields is a real second pledge — a donor
-  // genuinely making two commitments must still work.
-  const second = await api("POST", "/donors/d_gi_a2/pledges", tok, { ...body, idempotencyKey: crypto.randomUUID() });
-  ok("a different key with identical fields creates a SECOND pledge", second.status === 201, second.body);
+  // genuinely making two commitments must still work. FIX-246: she is asked first, and says it is a second one.
+  const asked = await api("POST", "/donors/d_gi_a2/pledges", tok, { ...body, idempotencyKey: crypto.randomUUID() });
+  ok("a different key with identical fields is asked about, and nothing is saved", asked.status === 409 && asked.body.code === "pledge_on_file" && (await pledgeCount()) === 1, asked.body);
+  const second = await api("POST", "/donors/d_gi_a2/pledges", tok, { ...body, idempotencyKey: crypto.randomUUID(), secondPledge: true });
+  ok("...and once she says so, it is a SECOND pledge", second.status === 201, second.body);
   ok("now exactly TWO pledges", (await pledgeCount()) === 2, await pledgeCount());
 
   // Keys are org-scoped, like gifts.
