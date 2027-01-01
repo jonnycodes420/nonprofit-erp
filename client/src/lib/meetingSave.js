@@ -13,6 +13,10 @@ const centsOf = v => AMOUNT_READER.centsOf(v) || 0;
 const usd = v => { const c = centsOf(v); return "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 }); };
 const list = a => a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`;
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+const dayWords = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+export const samePledgeWords = ask => `The ${usd(ask.amount)} pledge was already on file.`;   // FIX-246: she said it's the same one
+// She closed Steward's question without an answer: nothing of it is saved, and what she typed stays.
+export const NOT_ANSWERED = Object.freeze({ code: "not_answered", sentence: "Steward's question is still waiting for your answer." });
 export const moneyWords = m => `the ${usd(m.amount)} ${m.kind}`;
 
 // The answer never came, or came as "that took too long": the save may have landed after all.
@@ -20,7 +24,7 @@ export const noAnswer = e => isNetworkFailure(e) || e?.code === "request_timeout
 
 // What the server holds for this ask, read back from its answer or its list.
 export function heldAs(kind, row) {
-  return { kind, amount: centsOf(row.amount) / 100, payments: +row.installment_count || 1, fundId: row.fund_id || null };
+  return { kind, amount: centsOf(row.amount) / 100, payments: +row.installment_count || 1, fundId: row.fund_id || null, due: String(row.due_date || "").slice(0, 10) || null };
 }
 
 // Is this meeting's pledge or gift on the record? Asked at the press, and nothing of it is kept or shown as a list. Throws
@@ -37,6 +41,8 @@ export function alreadySaved(ask, held) {
     return `The ${usd(held.amount)} ${ask.kind} was already saved, so ${usd(ask.amount)} was not. Change it on the profile.`;
   if (ask.kind === "pledge" && held.payments !== (ask.payments || 1))
     return `The ${usd(held.amount)} pledge was already saved in ${held.payments === 1 ? "1 payment" : `${held.payments} payments`}, not ${ask.payments || 1}. Change it on the profile.`;
+  if (ask.kind === "pledge" && ask.due && held.due && held.due !== ask.due)   // FIX-246: saved by an earlier press, with the day it carried
+    return `The ${usd(held.amount)} pledge was already saved, due ${dayWords(held.due)}, not ${dayWords(ask.due)}. Change it on the profile.`;
   if (ask.kind === "gift" && ask.fundId && held.fundId !== ask.fundId)
     return `The ${usd(held.amount)} gift was already saved, but not to ${ask.fund}. Change it on the profile.`;
   return "";

@@ -21,7 +21,7 @@
 // opened with in every field she did not touch (`shape`), so an edit dialog for one record never takes the draft
 // typed into the same dialog for another.
 import { onFormSaved } from "./dirtyGuard";
-import { tabOrg } from "./tabSelf.js";   // FIX-286
+import { anotherHere, tabOrg, tabUser } from "./tabSelf.js";   // FIX-286
 
 const PREFIX = "steward:draft:";
 const KEEP_DAYS = 14;
@@ -35,7 +35,8 @@ const DAY_LIKE = /^(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4})/;   // today's 
 
 const attr = (el, k) => (el && typeof el.getAttribute === "function" ? el.getAttribute(k) : null) || "";
 const store = () => { try { return typeof window !== "undefined" ? window.localStorage : null; } catch { return null; } };
-const orgId = () => tabOrg().id || "";
+// FIX-288: whose draft it is: "<org>:<who typed it>". lib/signOutClear.js reads the second part when somebody signs in.
+const mine = () => { const o = tabOrg().id, u = tabUser().id; return o && u ? `${clean(o)}:${clean(u)}` : ""; };
 const personFromUrl = () => {
   if (typeof window === "undefined") return "";
   const m = window.location.pathname.match(/^\/donors\/([^/?#]+)/);
@@ -43,15 +44,15 @@ const personFromUrl = () => {
 };
 const clean = s => String(s || "").replace(/:/g, "·").slice(0, 80);
 
-// "<org>:<form>:<person>:" and whether the form named itself; null when it keeps no draft.
+// "<org>:<who typed it>:<form>:<person>:" and whether the form named itself; null when it keeps no draft.
 function baseOf(box) {
-  const org = orgId(), named = box.closest("[data-draft]");
+  const who = mine(), named = box.closest("[data-draft]");
   const form = named ? attr(named, "data-draft") : (attr(box, "aria-label") || attr(box, "data-testid"));
-  if (!org || !form || form === "off") return null;
+  if (!who || !form || form === "off") return null;
   const person = attr(box.closest("[data-draft-person]"), "data-draft-person") || personFromUrl() || "-";
-  return { stem: `${PREFIX}${clean(org)}:${clean(form)}:${clean(person)}:`, named: !!named };
+  return { stem: `${PREFIX}${who}:${clean(form)}:${clean(person)}:`, named: !!named };
 }
-const stemOf = (form, person) => { const org = orgId(); return org && form ? `${PREFIX}${clean(org)}:${clean(form)}:${clean(person || "-")}:` : null; };
+const stemOf = (form, person) => { const who = mine(); return who && form ? `${PREFIX}${who}:${clean(form)}:${clean(person || "-")}:` : null; };
 
 const secret = el => SECRET.test([attr(el, "autocomplete"), attr(el, "name"), el.id, attr(el, "aria-label"), attr(el, "placeholder"), attr(el, "data-testid")].join(" "));
 const lookingUp = el => attr(el, "role") === "combobox" || FIND_WORDS.test([attr(el, "placeholder"), attr(el, "aria-label"), attr(el, "data-testid"), attr(el, "name")].join(" "));
@@ -118,7 +119,7 @@ const watched = new Set();
 
 function write(box) {
   const b = baseOf(box), s = store(), t = touched.get(box);
-  if (!b || !s || !t || !t.size) return;
+  if (!b || !s || !t || !t.size || anotherHere()) return;
   const keys = fieldKeys(box), values = {};
   for (const el of t) if (el.isConnected && keys.has(el)) values[keys.get(el)] = valueOf(el);
   if (!Object.keys(values).length) return;

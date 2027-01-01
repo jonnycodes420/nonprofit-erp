@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from "react";
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { T } from "./publicTheme";
+import { signInHere } from "../lib/signInHere";   // FIX-288
 
 const NETWORK_BASE = import.meta.env.VITE_NETWORK_API
   || (import.meta.env.PROD ? "/network-api" : "http://localhost:5601/network");
@@ -46,10 +47,7 @@ export default function JoinNetwork() {
       });
       const body = await r.json().catch(() => null);
       if (r.status === 201) {
-        // Same localStorage handoff the normal staff login uses.
-        localStorage.setItem("npe_token", body.token);
-        localStorage.setItem("npe_user", JSON.stringify(body.user));
-        localStorage.setItem("npe_org", JSON.stringify(body.org));
+        signInHere(body);
         setDone(body);
       } else setErr(body?.error === "email_in_use" ? body.message : (body?.error || "Something went wrong."));
     } finally { setBusy(false); }

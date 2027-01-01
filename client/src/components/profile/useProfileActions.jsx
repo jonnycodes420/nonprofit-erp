@@ -144,7 +144,7 @@ export function useProfileActions({ donor, onSelectRelatedDonor, orgTeam, onReas
   // cadence as the recurring-gift dunning system (see processPledgeReminders
   // in server.js).
   // (PROFILE-3: pledges is declared above tlCounts, which puts them on the timeline)
-  const [pledgeForm,setPledgeForm]=useState({amount:"",dueDate:orgTodayCivil(),notes:"",campaignId:""});
+  const [pledgeForm,setPledgeForm]=useState({amount:"",dueDate:"",notes:"",campaignId:""});
   const [addPledgeOpen,setAddPledgeOpen]=useState(()=>hasDraft("dp-add-pledge-form",donor.id));   // FIX-66 item 5
   // SAFE-EDIT-1 item 2: a gift or pledge form with changes asks before Back or a rail link leaves it.
   useOpenFormDirty(addGiftOpen,addGiftForm);

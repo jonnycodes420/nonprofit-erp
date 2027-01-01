@@ -581,6 +581,8 @@ const PROD_READONLY = [
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
   "fix243-old-years-readonly",
+  // FIX-246: lists, by org, open pledges due on the day of the meeting they were written up after; ids and dates, one READ ONLY transaction, no --apply.
+  "fix246-meeting-due-readonly",
   // FIX-285: counts, by org, people whose thank-you step a meeting or an email marked done while their gift still waits; counts only, one READ ONLY transaction, no --apply.
   "fix285-thanks-readonly",
   // FIX-271: counts, by org, ZIPs that are the person's own box or unit number and names like "J.r. Smith"; READ ONLY transaction, no --apply.

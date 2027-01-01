@@ -123,6 +123,7 @@ async function walk(page, fx) {
     await page.click('button:has-text("More")');
     await page.click("text=Record a pledge");
     await page.fill('input[placeholder="Pledged amount ($)"]', "2750");
+    await page.fill('[data-testid="pledge-schedule-first"]', "06/01/2027");   // FIX-246: the form opens with no day
     await page.click('button:has-text("Save") >> nth=0');
   }, has("$2,750"));
 

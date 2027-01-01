@@ -29,6 +29,7 @@ async function walk({ org, email, password, donorId, written }) {
       ["a pledge", `/donors/${donorId}`, async page => {
         await page.locator('button:visible', { hasText: /^Giving/ }).first().click(T);
         await page.locator('button:visible', { hasText: /^\+ Add Pledge$/ }).first().click(T);
+        await page.locator('[data-testid="pledge-schedule-first"]').fill("06/01/2027");   // FIX-246: the form opens with no day
         return { box: page.locator('[data-testid="dp-pledge-amount"]'), save: page.locator('[data-testid="dp-pledge-save"]') };
       }],
       ["a membership level", "/app/fundraising?fr=members", async page => {
