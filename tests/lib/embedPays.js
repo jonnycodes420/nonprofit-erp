@@ -154,6 +154,16 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
     await saysAndShows("a draft");
     const other = await fetch(`${BASE}/public-pages/website/gp_nobody`, { headers: { Authorization: "Bearer " + login.token } });
     ok("an id that isn't one of her pages hands out nothing", other.status === 404, other.status);
+    // Settings still lists a page she took down, with its own step to bring it back: nothing to paste until then.
+    await q(`UPDATE giving_pages SET status='archived' WHERE id='gp_m3vol'`);
+    await app.goto(`${APP}/app/settings?section=giving`, { waitUntil: "domcontentloaded" });
+    const sharing = async title => {
+      const row = app.locator("div").filter({ hasText: title }).filter({ has: app.getByRole("button", { name: /^Share/ }) }).last();
+      await row.getByRole("button", { name: /^Share/ }).click(); await app.getByText("Copy link").first().waitFor();
+      const n = await app.getByTestId("page-website").count(); await row.getByRole("button", { name: /^Share/ }).click(); return n;
+    };
+    const offered = { up: await sharing("In steps").catch(e => e.message.split("\n")[0]), down: await sharing("Come and help").catch(e => e.message.split("\n")[0]) };
+    ok("in Settings, a page she took down isn't offered for her website, and one that is up is", offered.up === 1 && offered.down === 0, offered);
     await app.close();
   } finally {
     await browser.close(); pay.s.close(); host.s.close();

@@ -457,7 +457,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
             {shareOpen&&(
               <div style={{marginTop:14,background:T.bg,border:"1px solid "+T.bg3,borderRadius:12,padding:"16px 18px",display:"flex",flexDirection:"column",gap:14}}>
                 <UrlLinkButtons url={url}/>
-                <div><button data-testid="page-website" data-viewer-ok onClick={()=>setSite(p.id)} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 14px",fontSize:13,fontWeight:700,color:T.ink,cursor:"pointer",fontFamily:"inherit"}}>Add to your website</button></div>
+                {p.status!=="archived"&&<div><button data-testid="page-website" data-viewer-ok onClick={()=>setSite(p.id)} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 14px",fontSize:13,fontWeight:700,color:T.ink,cursor:"pointer",fontFamily:"inherit"}}>Add to your website</button></div>}
                 {site===p.id&&<WebsiteBox id={p.id} qrUrl={url} filenameBase={slugifyPreview(p.title)||"giving-page"} onClose={()=>setSite(null)}/>}
                 {!isVol&&isAdmin&&<FormOptionsBlock pageId={p.id} isReadOnly={isReadOnly}/>}
                 {/* BUILD-102 Part 6 — the funnel, with every figure's definition
