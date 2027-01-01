@@ -106,8 +106,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   (`sendGate.js` `decide`) sends an automatic message only if Donor mail is on (`orgs.emails_enabled`, asked by the
   proxy first) AND its type is on in `org_mail_types` AND (who gets it is Everyone and the person is not Never, OR it
   is Only donors I choose and the person is Always include). The person's setting is `donors.auto_email` (Always
-  include) and `donors.auto_email_never` (Never); neither is Follows your settings. A kind in no type is the exempt
-  sign-in link (`express_link`) or mail a person sends by hand (`BY_HAND`), held without that press. Tag a new
+  include) and `donors.auto_email_never` (Never); neither is Follows your settings. A kind in no type is one of
+  the two exempt links a donor asks for (`express_link`, and `your_page_link` below) or mail a person sends by hand (`BY_HAND`), held without that press. Tag a new
   donor send with a kind its type lists, or `tests/send-gate-2.test.js` fails (it also fails on a type no path
   sends). The ONE write of a type is `POST /mail-types/:key` (routes/mailTypes.js), with `confirm: true` and who
   gets it to turn one on; every switch in an editor is that same call. Every automatic email that goes is kept in
@@ -115,6 +115,14 @@ the morning email unless the person turned on its own reminder, so no step goes 
   Going out's "next 7 days" (goingOut.js) reads the sweeps' own due dates and the same rule; a new automatic send
   that runs on a schedule adds its due rows there. Membership renewals send nothing on their own (a renewal note
   is a journey step).
+- **The Your page link a donor asks for always goes (`your_page_link`).** Jonathan said yes on 2026-12-28 ("yes to both").
+  It passes only the "Fundraiser page links" switch. Donor mail off, a bounced or blocked address, the Trash and a death
+  still hold it, and the page then says so and never that one was sent. Two callers, both in `routes/supporter.js`: the
+  donor's own request, and a person on staff pressing "Send their page link"; a third fails `tests/send-gate-2.test.js`. A link staff or a volunteer page
+  makes stays `fundraiser_manage_link`. (FIX-199, PR 2)
+- **The note after a donor changes their own gift (`portal_change`) follows the "Monthly gift changed" switch**, off by
+  default like the rest. It goes only after Stripe agreed, once a change, and a note that can't go never undoes the change.
+  The same yes, the same day. (FIX-199, PR 2)
 - **Staff mail and Donor mail start OFF, and only the super-admin toggle turns either on (FIX-53).** `orgs.emails_enabled`
   (Donor mail) and `orgs.staff_mail_enabled` (Staff mail) default false, and every org insert writes both as a `false`
   literal. The one write of ON is `POST /admin/orgs/:id/mail-switches` with `confirm: true`; it stamps
@@ -669,6 +677,8 @@ place on the Thread, but while the gift waits for thanks its thank-you goes on a
   total, and only where the sentence says so (`saysTotal`: a short list of sure forms, never a list of exceptions).
 - **A draft's key is letters and underscores only (FIX-279).** An older server, after a Roll back, holds an email with a key it doesn't
   know only when `placeholdersIn` sees it. An editor of a draft sends the words it opened with (`opened`) beside the edit.
+- **A year-end email's `{{year}}` and `{{year_total}}` are its statement's year (FIX-279):** `yearSaid` in `routes/templates.js`, the
+  Statements page's `defaultYear`. Never today's year: in January that is the wrong one. Every other template says this year.
 - **An amount Steward can't be sure of is a blank she fills (FIX-279):** `[gift amount]`, `[year total]`. A draft that holds one
   isn't sent, and says why (`shared/numbers/oneDraft.js` `refusalOf`).
 
