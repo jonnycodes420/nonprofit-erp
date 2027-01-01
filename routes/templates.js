@@ -16,6 +16,9 @@ const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const routers = { r0: express.Router() };
 let factsForImpl = null;
+// FIX-279: {{year}} and {{year_total}}. A year-end email is about the year its statement is for, by the Statements page's own rule
+// (this one from November, else the one that closed). Every other template says this year.
+const yearSaid = (kind, today) => (kind === "year_end" ? String(require("../shared/numbers/statementYear").defaultYear(today)) : String(today).slice(0, 4));
 
 function mount(ctx) {
 const { actor, checkWriteAccess, money, orgTime, query, requireAdmin, requireAuth, run, uuid, volunteerSummary, wrap } = ctx;
@@ -110,7 +113,7 @@ factsForImpl = async (orgId, donorId, signerUserId, kind = null) => {
 async function factsFor(org, donorId, signer = null, kind = null) {
   const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, org.id]);
   if (!d) return null;
-  const year = orgTime.orgToday(org).slice(0, 4);
+  const year = yearSaid(kind, orgTime.orgToday(org));
   // TRUTH-6 (W-1110-Fundraising-19): first, last and largest from
   // shared/numbers/giftFacts.js; the template's own {{gift_amount}} is the gift
   // its kind is about (the first-gift thank-you quoted the latest as the first).
@@ -281,4 +284,4 @@ app.post("/templates/:kind/letter.pdf", requireAuth, wrap(async (req, res) => {
 }));
 }
 
-module.exports = { routers, mount, personFacts: (...a) => (factsForImpl ? factsForImpl(...a) : null) };
+module.exports = { routers, mount, yearSaid, personFacts: (...a) => (factsForImpl ? factsForImpl(...a) : null) };

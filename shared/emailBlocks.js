@@ -634,9 +634,9 @@ ${has(w.title) ? `<div class="st-muted" style="font-family:${fonts.sans};font-si
   const foot = list.find(b => b && b.type === "footer");
   const pageBg = foot && foot.page === "white" ? C.card : foot && foot.page === "band" ? band : C.page;
 
-  const subj = subject ? mergeText(subject, F, problems, "Subject") : "";
+  const subj = subject ? mergeText(subject, F, problems, "Subject", defs) : "";
   if (subject) blankCheck(subject, problems, "Subject", unfilled);
-  const pre = preheader ? mergeText(preheader, F, problems, "Preview line") : "";
+  const pre = preheader ? mergeText(preheader, F, problems, "Preview line", defs) : "";
   if (preheader) blankCheck(preheader, problems, "Preview line", unfilled);
 
   const style = `<style type="text/css">

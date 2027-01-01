@@ -901,7 +901,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
                     {/* HONEST-4 item 4: the card, and when and by whom (the bank or the donor) it was last updated */}
                     {s.cardLine && <div data-testid="rec-card-line" style={{ fontSize: 11.5, color: T.ink3, whiteSpace: "normal" }}>{s.cardLine.words}</div>}</td>
                   <td style={{ padding: "10px 10px" }} title={s.stateSentence || undefined}><StatusPill status={s.displayStatus} /></td>
-                  <td data-testid="rec-next" style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: "nowrap" }}>{s.displayStatus === "canceled" ? (s.canceledOn ? `Canceled ${fmtDate(s.canceledOn)}` : "Stopped") : s.displayStatus === "paused" ? "Paused" : s.displayStatus === "declined" ? "No charge: never started" : fmtDate(s.nextChargeAt)}</td>
+                  <td data-testid="rec-next" style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: s.stands ? "normal" : "nowrap" }}>{s.stands ? s.stands : s.displayStatus === "canceled" ? (s.canceledOn ? `Canceled ${fmtDate(s.canceledOn)}` : "Stopped") : s.displayStatus === "paused" ? "Paused" : s.displayStatus === "declined" ? "No charge: never started" : fmtDate(s.nextChargeAt)}</td>
                   <td style={{ padding: "10px 10px", fontSize: 12.5, color: T.ink3, whiteSpace: "nowrap" }}>{fmtDate(s.startedAt)}</td>
                   <td style={{ padding: "10px 10px", textAlign: "right", fontSize: 12.5, color: T.ink2, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                     {s.chargedCount > 0 ? `${fmtFull(s.chargedTotal)} · ${s.chargedCount}` : "No gifts yet"}

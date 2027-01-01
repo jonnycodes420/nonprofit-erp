@@ -615,11 +615,12 @@ app.get("/account/recurring", requireDonorAccount, wrap(async (req, res) => {
      JOIN orgs o ON o.id = rs.org_id
      JOIN portal_settings ps ON ps.org_id = rs.org_id AND ps.enabled = true AND ps.network_listed = true
      ORDER BY rs.created_at DESC`, [acct.id]);
+  const stands = await require("./planWords").stands([...new Set(rows.map(r => r.org_id))], rows.map(r => r.id));   // FIX-199
   res.json({
     recurring: rows.map(r => ({
       id: r.id, orgSlug: r.org_slug, orgName: displayNameCase(r.org_name),
       amount: parseFloat(r.amount) || 0, interval: r.interval || "month", status: r.status,
-      pausedAt: r.paused_at, resumeAt: r.resume_at, canceledAt: r.canceled_at,
+      pausedAt: r.paused_at, resumeAt: r.resume_at, canceledAt: r.canceled_at, stands: ((stands.get(r.id) || {}).words || "").replace(" by the donor", " by you") || null,
     })),
   });
 }));
