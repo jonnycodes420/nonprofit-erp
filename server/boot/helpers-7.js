@@ -89,13 +89,15 @@ async function processPledgeReminders({ orgId = null } = {}) {   // TRUST-1: a r
     // SCALE-5: the hourly pass (no orgId) is for live orgs only.
     // SENDS-3 item 1: "overdue" is pledgeSchedule.overdueOf (server/pledges/overdueNow.js),
     // the profile's own rule, never the pledge's single due_date.
-    const ON = require("../pledges/overdueNow");
+    const ON = require("../pledges/overdueNow"), FR = require("../core/firstReminder");
+    // FIX-246: whatever its due date, nothing goes in the first 14 days after a pledge is recorded. It isn't stamped until
+    // then either, so its other reminders keep their days after the first. One already under way carries on.
     const _overdueOrgs = await query(`SELECT id, timezone FROM orgs WHERE ${orgId ? "id = ?" : "id = ANY(?::text[])"}`, [orgId || await require("../orgs/liveOrgs").liveOrgIds(query)]);
     const _todayOf = new Map();
     for (const _o of _overdueOrgs) {
       _todayOf.set(_o.id, orgToday(_o));
-      const cands = await query(`SELECT id, amount, due_date FROM pledges WHERE org_id=? AND status='open' AND first_overdue_at IS NULL
-                                    AND COALESCE(is_match,false) = false`, [_o.id]);
+      const cands = (await query(`SELECT id, amount, due_date, reminder_step, created_at FROM pledges WHERE org_id=? AND status='open' AND first_overdue_at IS NULL
+                                    AND COALESCE(is_match,false) = false`, [_o.id])).filter(p => !FR.waits(p, _o, _todayOf.get(_o.id)));
       const od = await ON.overdueByPledge(query, _o.id, cands, _todayOf.get(_o.id));
       const late = cands.filter(p => (od.get(p.id) || {}).overdue).map(p => p.id);
       if (late.length) await run(`UPDATE pledges SET first_overdue_at=NOW(), next_reminder_at=NOW(), updated_at=NOW()
@@ -122,9 +124,9 @@ async function processPledgeReminders({ orgId = null } = {}) {   // TRUST-1: a r
     const due = [];
     for (const org of [...new Set(rows.map(p => p.org_id))]) {
       const mine = rows.filter(p => p.org_id === org);
-      const today = _todayOf.get(org) || orgToday(await orgTz(org));   // ORG_TZ_SEAM_OK
+      const tz = _overdueOrgs.find(o => o.id === org) || await orgTz(org), today = _todayOf.get(org) || orgToday(tz);   // ORG_TZ_SEAM_OK
       const od = await ON.overdueByPledge(query, org, mine, today);
-      due.push(...mine.filter(p => (od.get(p.id) || {}).overdue));
+      due.push(...mine.filter(p => (od.get(p.id) || {}).overdue && !FR.waits(p, tz, today)));
     }
     picked.push(...due.map(p => ({ orgId: p.org_id, pledgeId: p.id })));
     for (const p of due) {

@@ -64,7 +64,7 @@ async function sheet(ctx, orgId, a, today) {
   const token = require("./cardToken").tokenFor(orgId, g.memo.id, g.card.id);   // ATLAS-21: Confirm carries the card's own token
   if (g.card.moneyKind === "pledge") {   // ATLAS-21 item 1: a pledge asks first too; its date is the day it is due
     const read = ctx.parse(g.memo.read) || {};
-    const due = (read.followUps && read.followUps[0] && read.followUps[0].due) || today;
+    const due = (read.followUps && read.followUps[0] && read.followUps[0].due) || "";   // FIX-246: nothing said when, so she picks it: today would be late tomorrow
     return { actionId: a.id, kind: "pledge", token, cents: g.card.cents, amount: usd(g.card.cents), date: due, donor: d ? { id: d.id, name: d.name } : null, fund: null,
       source: String(g.card.quote || g.memo.text || "").slice(0, 400), sourceWords: `You told Atlas: "${String(g.card.quote || g.memo.text || "").slice(0, 400)}"` };
   }

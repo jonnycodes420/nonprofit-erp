@@ -160,7 +160,7 @@ const held = id => q(`SELECT kind, what, sent_at FROM mail_blocked WHERE org_id=
   for (const [id, name, email] of Object.values(PEOPLE)) {
     await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ($1,$2,$3,$4,'active','["donor"]'::jsonb,${sys})`, [id, ORG, name, email]);
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,100,$4,'cash',${sys})`, ["g_" + id, ORG, id, addDays(today, -365)]);
-    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_by,created_by_name) VALUES ($1,$2,$3,300,$4,'open',NOW() - INTERVAL '1 hour',${sys})`, ["pl_" + id, ORG, id, addDays(today, -10)]);
+    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,next_reminder_at,created_at,created_by,created_by_name) VALUES ($1,$2,$3,300,$4,'open',NOW() - INTERVAL '1 hour',NOW() - INTERVAL '40 days',${sys})`, ["pl_" + id, ORG, id, addDays(today, -10)]);
   }
   const OFF = PEOPLE.off[2], ON = PEOPLE.on[2];
   const born = await q(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND auto_email = true`, [ORG]).catch(() => [{ n: -1 }]);
