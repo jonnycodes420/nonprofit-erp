@@ -330,6 +330,18 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
       const wentF = put(); await fundIs(pu, ""); await wentF; await fundIs(pu, GARDEN); await pu.waitForTimeout(4500);
       const rowF = (await row(u.id)).draft_settings || {}, boxF = await seen(pu, 'select:has(option:text-is("Garden beds"))').inputValue();
       ok("§22 …a fund picked again in that moment is the one on the screen and the one saved", boxF === GARDEN && rowF.fundId === GARDEN && (await none(pu)), { boxF, fund: rowF.fundId });
+      // Typed on the page itself, key by key. Pressing Undo takes the cursor out of the words, and that is not a change.
+      pu.via = null;
+      const onPage = seen(pu, '[data-testid="inline-headline"]'), shown = async () => (await onPage.innerText()).trim();
+      const typeOn = async words => { await onPage.click(); await pu.keyboard.press("End"); await pu.keyboard.type(words, { delay: 40 }); };
+      const undoes = async how => { await how(seen(pu, '[data-testid="editor-undo"]')); await pu.waitForTimeout(3000); const t = ((await row(u.id)).draft_settings || {}).title; return { shown: await shown(), saved: t, redo: await seen(pu, '[data-testid="editor-redo"]').isEnabled() }; };
+      const right = r => r.shown === "FIX-165 kept" && r.saved === "FIX-165 kept" && r.redo;
+      await typeOn(" Zebra"); await pu.waitForTimeout(300); const t1 = await undoes(b => b.click());
+      await pu.waitForTimeout(1000); await typeOn(" Zebra"); await pu.waitForTimeout(1500); const t2 = await undoes(b => b.click());
+      await pu.waitForTimeout(1000); await typeOn(" Zebra"); await pu.waitForTimeout(1500); await undoes(b => b.evaluate(e => e.click()));   // pressed with the cursor left in the words
+      await onPage.evaluate(e => e.blur()); await pu.waitForTimeout(2500);
+      const t3 = { shown: await shown(), saved: ((await row(u.id)).draft_settings || {}).title, redo: await seen(pu, '[data-testid="editor-redo"]').isEnabled() };
+      ok("§22 a word typed on the page itself, undone at once, after a pause, and with the cursor still in it: gone each time, and Redo is there", [t1, t2, t3].every(right), { t1, t2, t3 });
       await pu.context().close();
       // The first choice of its kind on a page, undone after its save is finished: the page is as it was, for donors too.
       const f = await page("first choices undone"), pq = await editor(f.id), before = await row(f.id);
