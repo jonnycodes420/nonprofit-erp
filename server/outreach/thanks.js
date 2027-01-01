@@ -44,15 +44,16 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   // FIX-103: ?draft=<id>, one letter in its window (ThankYouWindow.jsx): the list's own row by the list's own rule, without the counts.
   const only = req.query.draft ? String(req.query.draft).slice(0, 64) : null;
   const DF = require("./draftFund"), { GIFT_SPLIT: SPLIT, everyFundName } = require("../shared/publicFacts");   // FIX-236
+  const PW = require("../core/propertyWords");   // FIX-301: stock and goods are named, never valued
   const open = await query(
     `${only ? "" : `WITH ${TB_LIST.HELD_DRAFTS}   -- FIX-126: a whole organization's copies, found in one pass`}
      SELECT t.id, t.donor_id, g.id AS gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
-            ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds
+            ${NET("g")}::float AS amount, g.date AS gift_date, ${PW.PROPERTY("g")} AS property,   -- MONEY-2 item 3: thanked for what is left after refunds
             f.name AS fund_name, ${DF.COLUMNS("g")}, g.fund_id,   -- FIX-70: these three sat inside the comment above, so no row named its fund
             -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount.
             -- FIX-70: only the ones still waiting; a gift refunded to $0 or thanked another way is not named
-            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id, 'split', ${SPLIT("ag")}, 'date', LEFT(ag.date, 10)) ORDER BY ag.created_at, ag.id)
+            (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'property', ${PW.PROPERTY("ag")}, 'fund_id', ag.fund_id, 'split', ${SPLIT("ag")}, 'date', LEFT(ag.date, 10)) ORDER BY ag.created_at, ag.id)
                FROM ${TB_LIST.GIFTS_OF("t", "ag")} WHERE ag.id <> g.id AND ${TB_LIST.WAITING("ag", "d", `'${TB_LIST.EVER}'`)}) AS also_gifts
        FROM thank_you_drafts t ${TB_LIST.OF_DRAFT("t", "g", "d")}
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
@@ -75,7 +76,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const fundNames = open.length ? await everyFundName(orgId) : [];
   const giftNow = r => {
     const also = Array.isArray(r.also_gifts) ? r.also_gifts : [];
-    return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), date: r.gift_date && also.every(a => !a.date || a.date === String(r.gift_date).slice(0, 10)) ? String(r.gift_date).slice(0, 10) : null,   // FIX-63 item 4: a merged person's one draft can hold several days
+    return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), given: [r, ...also].map(a => PW.named(a.property)), date: r.gift_date && also.every(a => !a.date || a.date === String(r.gift_date).slice(0, 10)) ? String(r.gift_date).slice(0, 10) : null,   // FIX-63 item 4: a merged person's one draft can hold several days
       ...DF.said(r, also.every(a => a.fund_id === r.fund_id && !a.split && !r.fund_split), genFund, fundNames) };
   };
   const voice = draftMod.voiceFrom(samples);

@@ -15,7 +15,7 @@
 const { query } = require("../../db");
 const N = require("../../shared/numbers");
 const R = require("../../shared/numbers/draftRender");
-const { storedCents } = require("../money/cents");
+const { storedCents } = require("../money/cents"), PW = require("./propertyWords");
 
 // figures(orgId, donorId) with one read per person per call site. read.gifts(ids) reads the gifts drafts name, together.
 function figureReader(orgId) {
@@ -30,14 +30,15 @@ function figureReader(orgId) {
         read.orgName = (org && org.name) || null;   // a name can look like a figure or a fund (draftRender.js named)
       }
       const F = await N.draftFigures.draftFigures(query, orgId, donorId, fy);
-      cache.set(donorId, F && { ...F, giftAmount: id => { const g = gifts.get(id); return g && g.donor_id === donorId ? storedCents(g.net) / 100 : null; }, yearTotal: y => (years.get(donorId) || {})[y] ?? null });
+      cache.set(donorId, F && { ...F, giftAmount: id => { const g = gifts.get(id); return g && g.donor_id === donorId ? storedCents(g.net) / 100 : null; }, giftGiven: id => { const g = gifts.get(id); return g && g.donor_id === donorId ? g.given : null; }, yearTotal: y => (years.get(donorId) || {})[y] ?? null });
     }
     return cache.get(donorId);
   };
   read.gifts = async ids => {
     const ask = [...new Set(ids)].filter(id => !gifts.has(id));
+    const property = await PW.ofGifts(query, orgId, ask);   // FIX-301: stock and goods are named, never valued
     for (const g of ask.length ? await query(`SELECT g.id, g.donor_id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS net FROM gifts g
-        WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND ${N.giftCount.COUNTED("g")}`, [orgId, ask]) : []) gifts.set(g.id, g);
+        WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND ${N.giftCount.COUNTED("g")}`, [orgId, ask]) : []) gifts.set(g.id, { ...g, given: property.has(g.id) ? property.get(g.id).given : null });
   };
   // What the person gave in each calendar year, as the year-end template says it (routes/templates.js).
   read.years = async donorId => {

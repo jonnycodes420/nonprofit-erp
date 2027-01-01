@@ -28,6 +28,12 @@ const primary = { background: T.green, color: T.onFill, border: "none", borderRa
 const quiet = { background: "transparent", color: T.ink, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
 const small = { ...quiet, padding: "4px 10px", fontSize: 12 };
 const money = v => "$" + (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// FIX-301: a gift of property is counted and has no amount, so a letter for one never reads "$0.00 given".
+const givenWords = l => {
+  const n = l.property || 0, own = `${n} ${n === 1 ? "gift" : "gifts"} of property`;
+  if (!n) return `${money(l.total)} given · ${money(l.deductible)} deductible`;
+  return l.gifts > n ? `${money(l.total)} and ${own} given · ${money(l.deductible)} deductible` : `${own} given · no deductible amount`;
+};
 const PICK_KEY = "steward.letters.pick";
 
 // An event's or a campaign's page asks for its letters by leaving the choice here.
@@ -119,7 +125,7 @@ function GivingLetters({ isReadOnly, letters }) {
                   <button type="button" onClick={() => setOpen(open === l.donorId ? null : l.donorId)} aria-expanded={open === l.donorId}
                     style={{ background: "none", border: "none", padding: 0, width: "100%", display: "flex", justifyContent: "space-between", gap: 12, cursor: "pointer", fontFamily: "inherit", fontSize: 13, color: T.ink }}>
                     <span style={{ fontWeight: 600 }}>{l.name}</span>
-                    <span>{money(l.total)} given · {money(l.deductible)} deductible</span>
+                    <span>{givenWords(l)}</span>
                   </button>
                   {open === l.donorId && <pre style={{ whiteSpace: "pre-wrap", fontFamily: "Georgia, serif", fontSize: 13, color: T.ink, background: T.bg, borderRadius: 6, padding: 12, margin: "8px 0 0" }}>{l.text}</pre>}
                 </div>))}

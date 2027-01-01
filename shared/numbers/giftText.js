@@ -9,7 +9,7 @@
 // "your gifts of $A and $B", "making it $X") from the gift rows as they are now.
 //
 // Pure. `g` is { cents: [each gift's cents, in order], date: "YYYY-MM-DD" | null, fund: name | null,
-// general: true when the gift went to the org's general fund, known: [its campaign's and event's names] (FIX-236) }.
+// given: [what each gift of property is called, or null for money] (FIX-301), pledgeProperty: true when a payment on its pledge was property, general: true when the gift went to the org's general fund, known: [its campaign's and event's names] (FIX-236) }.
 "use strict";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -17,8 +17,7 @@ const usd = c => {
   const n = (Number(c) || 0) / 100;
   return "$" + n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 };
-const listWords = cents => {
-  const w = cents.map(usd);
+const listWords = w => {
   return w.length <= 1 ? (w[0] || "") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`;
 };
 const longDay = d => {
@@ -30,9 +29,18 @@ const longDay = d => {
 const AMT = String.raw`\$(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?!\d|,\d|\.\d)`;
 const LIST = `(?:${AMT})(?:(?:, | and )(?:${AMT}))*`;
 const DAY = String.raw` on (?:${MONTHS.join("|")}) \d{1,2}, \d{4}`;
+// FIX-301: stock and goods, as a draft names them (server/receipts/receiptParts.js namedWords): never a figure. Each begins its own
+// way and a description holds no round brackets, so a list of them still reads one way.
+const TICKER = "[A-Z0-9][A-Z0-9&/-]*(?:[. ][A-Z0-9&/-]+)*";
+const THING = `(?:\\d[\\d,]*(?:\\.\\d+)? shares?(?: of ${TICKER})?|shares of ${TICKER}|(?:stock|property)(?: \\([^()\\n]*\\))?)`;
+const ITEM = `(?:${AMT}|${THING})`, ITEMS = `${ITEM}(?:(?:, | and )${ITEM})*`;
 const GENERAL = ", which will go where it's needed most";
 // "gift of $X[ on <day>][ to <fund>|, which will go where it's needed most]" up to the sentence's end
-const CLAUSE = new RegExp(`(\\bgifts? of )(${LIST})((?:${DAY})?)((?: to [^.\\n]+?|${GENERAL.replace(/[.']/g, m => "\\" + m)})?)(?=\\.)`, "g");
+const clauseOf = list => new RegExp(`(\\bgifts? of )(${list})((?:${DAY})?)((?: to [^.\\n]+?|${GENERAL.replace(/[.']/g, m => "\\" + m)})?)(?=\\.)`, "g");
+const CLAUSE = clauseOf(LIST), CLAUSE_ANY = clauseOf(ITEMS);
+const FIRST_ANY = new RegExp(`\\byour first gift, (${ITEM})(?=${DAY}| to |, which|\\.)`, "g"), SHARES = /^(?:\d|shares )/;
+const MADE_IT = new RegExp(`\\b(gift)((?: to |, which will go)[^\\n]{1,300}?)?, and for making it ${AMT}`, "g");   // an old draft's words
+const PLEDGE_OF = /\b(finishing your pledge )of (?=\$)/g;
 const MAKING = new RegExp(`(\\bmaking it )(${AMT})`, "g");
 
 // FIX-70: "gifts of $25 and $0" restated to the one gift left reads "gift of $25", and back; the sentence after it agrees.
@@ -44,7 +52,7 @@ const EACH_ONE = "Each one is a real help", IT_IS = "It is a real help";
 // anything else is a name nobody chose for donors, and goes. `g.names`: every name the organization's funds have, longest first.
 // Only the name goes: the sentence after it is never read past (nameEnd), and a person's own words that aren't a place a gift went
 // ("your gifts of $500 to date") stay as they are.
-const GIFT_SAID = new RegExp(`\\b(?:gifts? of |first gift, |pledge of |making it )(?:${LIST})(?:${DAY})?|\\byour (?:first )?gift(?=(?: to |, which will go)[^\\n]{1,300}?, and for making it \\$)`, "g");
+const GIFT_SAID = new RegExp(`\\b(?:gifts? of |first gift, |pledge of |making it )(?:${ITEMS})(?:${DAY})?|\\byour (?:first |monthly )?gift${DAY}|\\byour (?:first )?gift(?=(?: to |, which will go)[^\\n]{1,300}?, and for making it \\$)`, "g");
 const AND_MAKING = ", and for making it $";
 const DRAFT_NEXT = /^\.(?: (?:Giving every|Starting here|It is|It has been|That makes|That is \d|A gift this|You have given|Each one|We are honored)|[ \t]*(?:\n|$))/;   // draftNote.js's sentences, or the line's end
 const OPENS = /^(?:It|That|This|These|Those|You|Your|We|Our|I|The|They|Their|A|An|Each|Giving|Starting|Thanks?|And|But|With|In|On|My|He|She|What|When|Because|Every)\b/;
@@ -92,8 +100,13 @@ function restateFund(text, g) {
 
 function restateGift(text, g) {
   if (text == null || !g || !Array.isArray(g.cents) || !g.cents.length) return text;
+  if (g.pledgeProperty) text = String(text).replace(PLEDGE_OF, "$1with your gift of ");   // the pledge's figure would say what its property counted for
   text = restateFund(text, g);
-  const amount = g.cents.length > 1 ? listWords(g.cents) : usd(g.cents[0]);
+  const own = Array.isArray(g.given) ? g.given : [], amount = listWords(g.cents.map((c, i) => own[i] || usd(c)));
+  // FIX-301: goods nobody has described are "your gift", with nothing after it; "your first gift, $5,000" of stock names it too
+  const said = lead => (amount === "property" ? lead.replace(/ of $/, "") : `${lead}${amount}`);
+  if (own.some(Boolean)) text = String(text).replace(FIRST_ANY, () => (g.cents.length > 1 ? `your gifts of ${amount}` : SHARES.test(amount) ? `your first gift, ${amount}` : said("your first gift of ")));
+  if (own.some(Boolean)) text = text.replace(MADE_IT, (m, lead, to) => `${said(leadFor(`${lead} of `, g.cents.length))}${to || ""}`);
   const day = longDay(g.date);
   const fundPart = old => {
     if (!old || g.known) return old;   // FIX-236: restateFund has said it
@@ -102,7 +115,7 @@ function restateGift(text, g) {
     return old;
   };
   return (g.cents.length === 1 ? String(text).replace(EACH_ONE, IT_IS) : String(text))
-    .replace(CLAUSE, (m, lead, _amt, oldDay, oldFund) => `${leadFor(lead, g.cents.length)}${amount}${oldDay && day ? ` on ${day}` : oldDay}${fundPart(oldFund)}`)
+    .replace(Array.isArray(g.given) ? CLAUSE_ANY : CLAUSE, (m, lead, _amt, oldDay, oldFund) => `${said(leadFor(lead, g.cents.length))}${oldDay && day ? ` on ${day}` : oldDay}${fundPart(oldFund)}`)
     .replace(MAKING, (m, lead) => `${lead}${amount}`);
 }
 
@@ -116,7 +129,7 @@ const AGAIN_LINE = " You have given before, and choosing to do it again is the p
 const saysFirst = text => /\byour first gift\b/.test(String(text || ""));
 function restateFirst(text, before) {
   if (!(Number(before) > 0) || !saysFirst(text)) return text;
-  let out = String(text).replace(/\byour first gift, and for making it (?=\$)/, "your gift of ").replace(/\byour first gift, (?=\$)/, "your gift of ").replace(/\byour first gift\b/g, "your gift");
+  let out = String(text).replace(/\byour first gift, and for making it (?=\$)/, "your gift of ").replace(/\byour first gift, (?=\$|\d[\d,.]* shares?\b|shares of )/, "your gift of ").replace(/\byour first gift\b/g, "your gift");
   for (const l of FIRST_LINES) out = out.replace(l, AGAIN_LINE);
   return out;
 }
@@ -134,4 +147,4 @@ function staleFigures(text, g) {
   return out;
 }
 
-module.exports = { restateFirst, saysFirst, restateGift, restateFund, staleFigures, usd, longDay };
+module.exports = { THING, restateFirst, saysFirst, restateGift, restateFund, staleFigures, usd, longDay };
