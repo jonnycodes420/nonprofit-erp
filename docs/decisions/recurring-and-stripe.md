@@ -291,3 +291,6 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
 - **A lost answer is never called a refusal.** One opening of a one-tap link is one payment (`server/give/oneTap.js`): every ask
   carries one key, and only Stripe's own no is said as one. The tab keeps the question until it is answered
   (`client/src/lib/oneTapKept.js`), so leaving the page never turns it into an ordinary form.
+- **Every question to Stripe has a limit.** The donation client gives 10 seconds and one more try. A job that reads a long list asks
+  for 30 by name (`timeout: 30000` on the call). A door that asks more than one while it holds a lock wraps them in `within`
+  (`server/orgs/oneTurn.js`). No answer, a 500 or a 429 is `noWord`: never kept as a refusal, never closes a page.

@@ -610,7 +610,7 @@ async function refreshCardsOnFile({ limit = CARD_CHECK_BUDGET, orgId = null } = 
       // expanded — reading only the first would leave those rows blank forever.
       const sub = await stripe.subscriptions.retrieve(r.stripe_subscription_id,
         { expand: ["default_payment_method", "customer.invoice_settings.default_payment_method"] },
-        { stripeAccount: r.stripe_account_id });
+        { stripeAccount: r.stripe_account_id, timeout: 30000 });
       const pm = (sub.default_payment_method && typeof sub.default_payment_method === "object")
         ? sub.default_payment_method
         : (sub.customer && sub.customer.invoice_settings && typeof sub.customer.invoice_settings.default_payment_method === "object"
@@ -911,7 +911,7 @@ async function reconcileStripeVsGifts() {
     const acct = org.stripe_account_id;
     let charges;
     try {
-      charges = await stripe.charges.list({ created: { gte: sinceSec }, limit: 100 }, { stripeAccount: acct });
+      charges = await stripe.charges.list({ created: { gte: sinceSec }, limit: 100 }, { stripeAccount: acct, timeout: 30000 });
       accountsChecked++;
     } catch (e) {
       // BUILD-63 — a guard that can't SEE must not report "clean." A read
@@ -1010,7 +1010,7 @@ async function reconcileStripeVsGifts() {
       reverseChecked++;
       let status = "missing";
       try {
-        const pi = await stripe.paymentIntents.retrieve(g.stripe_payment_id, {}, { stripeAccount: acct });
+        const pi = await stripe.paymentIntents.retrieve(g.stripe_payment_id, {}, { stripeAccount: acct, timeout: 30000 });
         if (pi && pi.status === "succeeded") continue;   // fine — just outside the charge window
         status = pi?.status || "missing";
       } catch { status = "retrieve_failed"; }

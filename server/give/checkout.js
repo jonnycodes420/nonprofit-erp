@@ -603,6 +603,7 @@ const donateHandler = async (req, res) => {
         token: req.body.startToken, givingPageId: givingPageId || null,
         formName: pageTitle || (eventGift ? eventGift.name || "Event page" : "Giving page"), formPath: returnPath,
         amount: amountCents / 100, frequency, email, firstName, lastName,
+        picked: { amount: baseCents / 100, fundId, coverFee: feesCovered },
       }).catch(e => { console.error("[gift-starts] could not record:", e.message); return null; })
     : null;
   if (startId) metadata.gift_start_id = startId;   // FIX-289: Stripe's messages say which record they are about (startOf.js)
@@ -613,7 +614,8 @@ const donateHandler = async (req, res) => {
   try {
   if (auctionWin) {
     const itemId = auctionWin.item.id, acct = { stripeAccount: org.stripe_account_id };
-    const got = await withAdvisoryLock(`auction-checkout:${itemId}`, async () => {
+    const ALL_IN_TIME = work => require("../orgs/oneTurn").within(25000, work);   // FIX-247: up to four questions, with the item held
+    const got = await withAdvisoryLock(`auction-checkout:${itemId}`, () => ALL_IN_TIME(async () => {
       const [cur] = await query(`SELECT i.paid_payment_id, i.paid_gift_id, i.checkout_session_id, ${require("../core/itemPaid").PAID_SQL("i")} AS paid FROM auction_items i WHERE i.id=? AND i.org_id=?`, [itemId, org.id]);
       if (!cur || cur.paid_payment_id || cur.paid) return { refused: "This item has already been paid for." };
       if (cur.checkout_session_id) {
@@ -637,7 +639,7 @@ const donateHandler = async (req, res) => {
         return { refused: "A payment page for this item was just opened somewhere else. Finish it there, or try again in a minute." };
       }
       return { session: s };
-    });
+    }));
     if (got.refused) return res.status(409).json({ error: got.refused });
     session = got.session;
   } else {
@@ -674,6 +676,12 @@ require("./cardChange").mount(app, { wrap, donateLimiter, stripe });   // FIX-23
 // form, and never to someone who gave since.
 const START_TOKEN_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// FIX-289: what they picked, before any card fee, so the note's link opens the form at it. One try's picks, never half of two.
+const pickedVals = ({ amount, fundId, coverFee } = {}) => {
+  const cents = toCents(amount);
+  return cents > 0 && cents < 1000000000 ? [cents / 100, String(fundId || "").slice(0, 80) || null, coverFee == null ? null : !!coverFee] : [null, null, null];
+};
+const keepPick = c => `${c}=CASE WHEN EXCLUDED.picked_amount IS NULL THEN gift_starts.${c} ELSE EXCLUDED.${c} END`;
 async function recordGiftStart(orgId, f) {
   const email = String(f.email || "").trim().slice(0, 254);
   if (!EMAIL_RE.test(email)) return null;
@@ -681,23 +689,25 @@ async function recordGiftStart(orgId, f) {
   const vals = [f.sessionId || null, f.givingPageId || null, String(f.formName || "").slice(0, 160) || null, String(f.formPath || "").slice(0, 300) || null,
     Number.isFinite(amount) && amount > 0 && amount < 10000000 ? Math.round(amount * 100) / 100 : null,
     ["monthly", "annual", "once", "one-time"].includes(f.frequency) ? f.frequency : null,
-    email, String(f.firstName || "").trim().slice(0, 80) || null, String(f.lastName || "").trim().slice(0, 80) || null];
+    email, String(f.firstName || "").trim().slice(0, 80) || null, String(f.lastName || "").trim().slice(0, 80) || null,
+    ...pickedVals(f.picked)];
   const token = START_TOKEN_RE.test(String(f.token || "")) ? String(f.token) : null;
   if (token) {
     const [row] = await query(
-      `INSERT INTO gift_starts (id, org_id, start_token, checkout_session_id, giving_page_id, form_name, form_path, amount, frequency, email, first_name, last_name, created_by, created_by_name)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'system:give-form','Giving form')
+      `INSERT INTO gift_starts (id, org_id, start_token, checkout_session_id, giving_page_id, form_name, form_path, amount, frequency, email, first_name, last_name, picked_amount, picked_fund_id, picked_cover_fee, created_by, created_by_name)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'system:give-form','Giving form')
        ON CONFLICT (org_id, start_token) WHERE start_token IS NOT NULL DO UPDATE SET
          checkout_session_id=COALESCE(EXCLUDED.checkout_session_id, gift_starts.checkout_session_id),
          form_name=COALESCE(EXCLUDED.form_name, gift_starts.form_name), form_path=COALESCE(EXCLUDED.form_path, gift_starts.form_path),
          amount=COALESCE(EXCLUDED.amount, gift_starts.amount), frequency=COALESCE(EXCLUDED.frequency, gift_starts.frequency),
-         email=EXCLUDED.email, first_name=COALESCE(EXCLUDED.first_name, gift_starts.first_name), last_name=COALESCE(EXCLUDED.last_name, gift_starts.last_name)
+         email=EXCLUDED.email, first_name=COALESCE(EXCLUDED.first_name, gift_starts.first_name), last_name=COALESCE(EXCLUDED.last_name, gift_starts.last_name),
+         ${["picked_amount", "picked_fund_id", "picked_cover_fee"].map(keepPick).join(", ")}
        RETURNING id`, [newId("gs"), orgId, token, ...vals]);
     return row ? row.id : null;
   }
   const id = newId("gs");
-  await run(`INSERT INTO gift_starts (id, org_id, checkout_session_id, giving_page_id, form_name, form_path, amount, frequency, email, first_name, last_name, created_by, created_by_name)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,'system:give-form','Giving form')`, [id, orgId, ...vals]);
+  await run(`INSERT INTO gift_starts (id, org_id, checkout_session_id, giving_page_id, form_name, form_path, amount, frequency, email, first_name, last_name, picked_amount, picked_fund_id, picked_cover_fee, created_by, created_by_name)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'system:give-form','Giving form')`, [id, orgId, ...vals]);
   return id;
 }
 
@@ -715,7 +725,8 @@ app.post("/give/:orgSlug/started", donateLimiter, wrap(async (req, res) => {
     pageId = pg.id; formName = pg.title || formName; formPath = `/give/${req.params.orgSlug}/${pg.slug}`;
   }
   await recordGiftStart(org.id, { token: b.startToken, givingPageId: pageId, formName, formPath,
-    amount: b.amount, frequency: b.frequency, email: b.email, firstName: b.firstName, lastName: b.lastName });
+    amount: b.amount, frequency: b.frequency, email: b.email, firstName: b.firstName, lastName: b.lastName,
+    picked: { amount: b.amount, fundId: b.fundId } });
   res.status(201).json({ ok: true });
 }));
 
@@ -746,7 +757,7 @@ async function giftStartDraft(req, r) {
   const [me] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
   const signer = String((me && me.name) || "").trim();
   const first = String(r.first_name || "").trim();
-  const path = await require("./finishLink").finishPath(orgId, r);   // FIX-289: worked out now, never what was saved
+  const path = await require("./finishLink").finishLink(orgId, r);   // FIX-289: worked out now, never what was saved
   const link = path ? `${publicAppUrl()}${path}` : null;
   const amount = r.amount ? ` of $${Number(r.amount).toLocaleString("en-US", { minimumFractionDigits: Number(r.amount) % 1 ? 2 : 0, maximumFractionDigits: 2 })}` : "";
   return {
@@ -990,7 +1001,7 @@ app.post("/auction/pay/:token", donateLimiter, express.urlencoded({ extended: fa
       // FIX-20 Part 1: the refusals a winner can act on, said on the pay page.
       const why = String(payload && payload.error || "");
       return back(/already been paid/.test(why) ? "paid_already" : /already going through/.test(why) ? "pay_in_progress" : /few days to clear/.test(why) ? "pay_clearing"
-        : /just opened somewhere else/.test(why) ? "pay_open_elsewhere" : /Try again in a minute/.test(why) ? "pay_try_again" : "");
+        : /just opened somewhere else/.test(why) ? "pay_open_elsewhere" : /Try again in a minute/.test(why) ? "pay_try_again" : why === SR.UNREACHED ? "pay_unreached" : "");
     },
   };
   await donateHandler(inner, shim);

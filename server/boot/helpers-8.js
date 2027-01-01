@@ -290,7 +290,7 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
      ON CONFLICT (event_id, donor_id) DO UPDATE SET
        level_id=EXCLUDED.level_id,
        quantity=CASE WHEN ${REG_FX.CONVERTS_SQL} THEN EXCLUDED.quantity ELSE COALESCE(event_attendees.quantity, 0) + EXCLUDED.quantity END,
-       registration_gift_id=COALESCE(EXCLUDED.registration_gift_id, event_attendees.registration_gift_id),
+       registration_gift_id=CASE WHEN ${REG_FX.CONVERTS_SQL} THEN EXCLUDED.registration_gift_id ELSE COALESCE(EXCLUDED.registration_gift_id, event_attendees.registration_gift_id) END,   -- FIX-325: a fresh place names its own gift, or none
        sponsor_pledge_id=COALESCE(EXCLUDED.sponsor_pledge_id, event_attendees.sponsor_pledge_id),
        recognition=COALESCE(EXCLUDED.recognition, event_attendees.recognition),
        status=CASE WHEN ${REG_FX.CONVERTS_SQL} THEN 'registered' ELSE event_attendees.status END

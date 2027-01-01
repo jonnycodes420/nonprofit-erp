@@ -13,7 +13,12 @@ const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many 
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const SEND_PLAN = require("../mail/sendPlan"); const DECLINED = require("./declinedGift");   // SENDS-2: more than one person needs the list she saw   // MONEY-3 item 1: DECLINED, a plan whose first card payment was declined
 const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
+const SR = require("./stripeRefusal");   // FIX-247: Stripe not answering is a sentence
 const CARD = require("./cardChange");   // FIX-235: what the donor is told after a card change
+
+// FIX-247: Stripe never opened the page, so she was sent nowhere. A refusal is thrown on, as before.
+const unreached = e => { if (!SR.noWord(e)) throw e; console.error("[recurring] Stripe gave no answer about a page:", e.message); return { unreached: true }; };
+const CARD_UNREACHED = "We couldn't reach our payment company, so your card hasn't been changed. Please open the link again in a minute.";
 
 const routers = {
   r1: express.Router(),
@@ -170,7 +175,8 @@ app.get("/recurring/update-card", wrap(async (req, res) => {
     setup_intent_data: { metadata: { subscription_id: rs.stripe_subscription_id, org_id: org.id } },
     success_url: `${frontendUrl}/give/${org.org_slug}?${CARD.SAVED}`,
     cancel_url: `${frontendUrl}/give/${org.org_slug}`,
-  }, { stripeAccount: org.stripe_account_id });
+  }, { stripeAccount: org.stripe_account_id }).catch(unreached);
+  if (session.unreached) return res.status(503).send(CARD_UNREACHED);
 
   res.redirect(303, session.url);
 }));
@@ -994,7 +1000,8 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
       subscription_data: { metadata },
       success_url: `${publicAppUrl()}/give/${p.org_slug}?donated=true&r=1${require("./returnFacts").returnFacts(cents, metadata.frequency)}`,   // FIX-86 item 2
       cancel_url: `${publicAppUrl()}/give/${p.org_slug}`,
-    }, { stripeAccount: p.stripe_account_id });
+    }, { stripeAccount: p.stripe_account_id }).catch(unreached);
+    if (session.unreached) return res.status(503).send(proposalPageHtml({ orgName, title: "Please try again in a minute", bodyHtml: `<p>${SR.UNREACHED}</p>` }));
     return res.redirect(303, session.url);
   }
 
@@ -1010,7 +1017,8 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
       setup_intent_data: { metadata: { subscription_id: rs.stripe_subscription_id, org_id: p.org_id, proposal_id: p.id } },
       success_url: `${publicAppUrl()}/give/${p.org_slug}?${CARD.SAVED}`,
       cancel_url: `${publicAppUrl()}/give/${p.org_slug}`,
-    }, { stripeAccount: p.stripe_account_id });
+    }, { stripeAccount: p.stripe_account_id }).catch(unreached);
+    if (session.unreached) return res.status(503).send(proposalPageHtml({ orgName, title: "Please try again in a minute", bodyHtml: `<p>${CARD_UNREACHED}</p>` }));
     return res.redirect(303, session.url);
   }
 

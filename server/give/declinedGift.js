@@ -130,11 +130,12 @@ async function recordDeclinedAttempt(event, deps = {}) {
       const [first, ...rest] = name.split(/\s+/);
       const id = newId("gs"), form = await require("./finishLink").formOf(org.id, md);
       await run(`INSERT INTO gift_starts (id, org_id, start_token, checkout_session_id, giving_page_id, form_name, form_path, amount, frequency, email, first_name, last_name,
-                                          started_at, created_by, created_by_name)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,to_timestamp(?),?,?)
+                                          started_at, created_by, created_by_name, picked_amount, picked_fund_id, picked_cover_fee)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,to_timestamp(?),?,?,?,?,?)
                  ON CONFLICT (org_id, start_token) WHERE start_token IS NOT NULL DO NOTHING`,   // its other page closed at this moment and wrote it (pageClosed.js)
         [id, org.id, proposalToken(md), co.sessionId, md.giving_page_id || null, form.name, form.path, amount, frequency, email, first || null, rest.join(" ") || null,
-         pi.created || Math.floor(Date.now() / 1000), ACTOR.id, ACTOR.name]);
+         pi.created || Math.floor(Date.now() / 1000), ACTOR.id, ACTOR.name,
+         ...require("./finishLink").pickedOn(md, pi.amount)]);
       [start] = await query("SELECT * FROM gift_starts WHERE org_id=? AND (id=? OR start_token=?)", [org.id, id, proposalToken(md)]);
     }
     let planId = null;
