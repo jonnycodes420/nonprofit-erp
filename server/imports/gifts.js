@@ -28,7 +28,7 @@ const {
   importLedger, importValueMapper, kickRecentWork, mayUndoImport, membersAmong, money, moveMod,
   noteServerError,
   normalizeGiftDate, orgFiscalYearStart, orgToday, orgTz, query, queryTx, queueRecentWork,
-  recalcDonorSummaryBatch, recalcPledgePayment, recordGift, requireAdmin, requireAuth, round2, run, runTx,
+  recalcDonorSummaryBatch, recalcPledgePayment, onPledgeSettled, recordGift, requireAdmin, requireAuth, round2, run, runTx,
   storeChequeImage, toCents, toDollars, uniqueImportName, uuid, withSavepoint, withTransaction, wrap,
   wrapImport,
 } = ctx;
@@ -587,7 +587,7 @@ async function recordSlip(req, res, at) {
     }
 
     await PEOPLE.snapshot(query, orgId, importId2, plan.lines.filter(l => l.state === "placed").map(l => l.donorId));   // FIX-95: the stage and roles a gift below may change
-    const pledges = new Set();
+    const pledges = new Map();   // the pledges this slip pays, each with its gifts here
     let orgLine = null;   // what is far outside for this organization, read once for the slip
     const saidYes = new Set((Array.isArray(body.confirmFarOutsideLines) ? body.confirmFarOutsideLines : []).map(Number));   // HONEST-16
     for (const l of plan.lines) {
@@ -617,7 +617,7 @@ async function recordSlip(req, res, at) {
         fundId: l.fundId || null,
         paymentMethod: l.check ? "Check" : (body.paymentMethod || "Check"),
         notes: [l.memo, l.check ? `Check ${l.check}` : ""].filter(Boolean).join(" · "),
-        pledgeId: l.pledgeId || null,
+        pledgeId: l.pledgeId || null, membershipRenewal: l.installmentId ? false : undefined,   // FIX-270: it paid the pledge, so it renews nothing, as typed
         // B.2's auto-apply is for gifts that arrive with nobody to ask. The
         // deposit sheet ASKED (or matched exactly and said so on the line), so it
         // names the instalment — `installmentId` present, even as null, is what
@@ -645,15 +645,20 @@ async function recordSlip(req, res, at) {
           `UPDATE pledge_installments SET paid_gift_id=?, paid_at=NOW()
             WHERE id=? AND org_id=? AND paid_gift_id IS NULL RETURNING id`,
           [w.gift.id, l.installmentId, orgId]);
-        if (upd.length) created.installments++;
-        if (l.pledgeId) pledges.add(l.pledgeId);
+        // FIX-270: a colleague's payment took it since the plan was read a moment ago
+        if (!upd.length) refuse(409, { error: "deposit_not_ready", message: "An installment on this slip was paid since you read it, so nothing was recorded. Read the slip again.", counts: plan.counts, totals: plan.totals });
+        created.installments++;
+        pledges.set(l.pledgeId, [...(pledges.get(l.pledgeId) || []), w.gift.id]);
       }
     }
     const giftIds = written.map(w => w.giftId);
     // One transaction is one NOW(), so each gift is stamped a thousandth after the one above it: a thank-you lists them as the slip does.
     await run("UPDATE gifts SET import_id=?, created_at = created_at + (array_position(?::text[], id) - 1) * INTERVAL '1 millisecond' WHERE org_id=? AND id = ANY(?::text[])", [importId2, giftIds, orgId, giftIds]);
     await run("UPDATE interactions SET import_id=? WHERE org_id=? AND gift_id = ANY(?::text[])", [importId2, orgId, giftIds]);
-    for (const id of pledges) await recalcPledgePayment(id, orgId);
+    for (const [id, paid] of pledges) {
+      await recalcPledgePayment(id, orgId);
+      await SLIP.apart("[pledge] settle", () => onPledgeSettled(orgId, id, { gifts: paid }));   // FIX-270: one it finished is thanked for as one, a draft
+    }
     const events = await SLIP.close(query, run, slip, orgId);
     await PEOPLE.gaveDonorRole(run, orgId, importId2);
 

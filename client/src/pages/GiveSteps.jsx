@@ -27,6 +27,7 @@
 // re-checks every one of those rules (Part 2's donate-route block), so a tampered
 // request cannot buy anything this screen would not have offered.
 
+import { useOrder } from "../lib/leaveForPayment";   // FIX-322
 import { useState, useMemo, useEffect, useRef } from "react";
 import { emailStepSentence, emailNeededSentence } from "../../../shared/giftStartWords.js";
 import { upsellFor, upsellSentence, utmFrom } from "../../../shared/formConfig.js";
@@ -122,7 +123,7 @@ export default function GiveSteps({
   // only offered where it means something: asking a donor whether to show their
   // name on a page that lists nobody is a question with no consequence.
   showsRecentGifts,
-  onSubmit, submitting, submitErr, grossUpCents, styles, apiBase,
+  onSubmit, submitting, submitErr, payHref = "", grossUpCents, styles, apiBase,
   // PARITY-4 Part 2: the email step says the gift was started, once per token.
   orgSlug, startToken,
   // PARITY-1 E — the "Sign in" line for a returning donor, drawn by the page
@@ -193,6 +194,8 @@ export default function GiveSteps({
   const feeCents = chosenCents >= 100 && typeof grossUpCents === "function" ? grossUpCents(chosenCents) - chosenCents : 0;
   const showCoverFees = coverFeesEnabled && chosenCents >= 100;
   const chargedCents = showCoverFees && coverFees ? chosenCents + feeCents : chosenCents;
+  // FIX-322: held in a frame, the button is a link to the checkout already made, until anything about the gift changes.
+  const order = useOrder(chargedCents, frequency, fundId, firstName, lastName, email, rememberMe, showNamePublicly, tributeType, tributeName, notifyName, notifyEmail, employer, answers), payLink = order.same ? payHref : "";
 
   // PARITY-1 E — THE EXIT NUDGE. Off unless the organisation switched it on
   // (form_config.exitNudge). Desktop only: the pointer leaving through the top
@@ -300,6 +303,7 @@ export default function GiveSteps({
     // The server re-reads and re-cleans them; this is a carrier, not a decision.
     let utm = {};
     try { utm = utmFrom(Object.fromEntries(new URLSearchParams(window.location.search))); } catch { utm = {}; }
+    order.press();
     onSubmit({
       utm,
       variant: spec.variant === "b" ? "b" : undefined,
@@ -629,9 +633,10 @@ export default function GiveSteps({
             You will finish on Stripe&rsquo;s secure page. Card, Apple Pay, Google Pay, a US bank account and PayPal appear there wherever this organization and your device support them.
           </div>
           {fault.words || submitErr ? <div className="give-err" {...fault.alert} style={{ fontSize: 13, color: ERR, marginBottom: 10 }}>{fault.words || submitErr}</div> : null}
+          {payLink ? <a className="give-pay" data-testid="pay-continue" href={payLink} target="_top" rel="noopener" style={{ ...btn, display: "block", boxSizing: "border-box", textAlign: "center", textDecoration: "none" }}>Continue to payment</a> :   /* FIX-322 */
           <button type="button" className="give-pay" onClick={submit} disabled={submitting} style={{ ...btn, opacity: submitting ? 0.6 : 1 }}>
             {submitting ? "Taking you to Stripe…" : `Give ${fmtCents(chargedCents)}${frequency === "monthly" ? " a month" : frequency === "annual" ? " a year" : ""}`}
-          </button>
+          </button>}
           <button type="button" className="give-back" onClick={() => { go(1); fault.say(""); }} style={{ ...quiet, display: "block", marginTop: 10 }}>Back</button>
         </>
       ) : null}

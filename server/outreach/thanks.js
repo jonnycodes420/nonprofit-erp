@@ -307,6 +307,7 @@ app.post("/tribute-notices/:id/skip", requireAuth, wrap(async (req, res) => {
 // letterPdf.js), shared with the letters for an event or a campaign.
 const { ackOrg, ackTemplate, letterChoices, ackLetterSet } = require("../receipts/letterSet").makeLetterSet({ query, ACK_READY, donorFacingOrgName });
 const { renderLettersPdf } = require("../receipts/letterPdf");
+const LETTER = require("../receipts/letterDoc");
 
 function renderLabelsPdf(addresses) {
   const PDFDocument = require("../shared/pdfDoc");
@@ -345,10 +346,12 @@ app.post("/acknowledgments/templates", requireAuth, checkWriteAccess, wrap(async
   const name = String(req.body?.name || "").trim().slice(0, 120);
   // LETTERS-1: a letter uploaded from Word keeps its layout; its words (the
   // fields the check reads) are the layout's own, never what the browser says.
-  const word = require("../receipts/letterDoc").fromRequest(req.body);
+  const word = LETTER.fromRequest(req.body);
   if (word.error) return res.status(400).json({ error: word.error });
   const body = word.layout ? word.body : String(req.body?.body || "");
   if (!name) return res.status(400).json({ error: "Give the letter a name." });
+  const wait = word.layout ? "" : LETTER.chooseFirst(LETTER.leftIn(body));   // FIX-277; fromRequest asks it of a Word letter
+  if (wait) return res.status(400).json({ error: wait });
   const v = ACK.validateTemplate(body);
   if (!v.ok) return res.status(400).json({ error: v.errors.join(" ") });
   const id = newId("alt");
@@ -373,6 +376,8 @@ app.put("/acknowledgments/templates/:id", requireAuth, checkWriteAccess, wrap(as
   if (words) {
     const v = ACK.validateTemplate(body);
     if (!name) return res.status(400).json({ error: "Give the letter a name." });
+    const wait = t.from_word ? "" : LETTER.chooseFirst(LETTER.leftIn(body));   // FIX-277: renaming a Word letter changes no word of it
+    if (wait) return res.status(400).json({ error: wait });
     if (!v.ok) return res.status(400).json({ error: v.errors.join(" ") });
   }
   const orgId = req.user.orgId, set = words ? "name=?, body=?, " : "", said = words ? [name, body] : [];

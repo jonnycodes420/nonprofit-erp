@@ -1079,14 +1079,21 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
   // FIX-319: the ones this file made stay, so they are not counted as removed, and a deceased mark that stays is said
   const SAYS = require("./undoSays"), takes = await require("./bigJobs").undoTakes(query, orgId, imp);   // FIX-71: about how long it takes
   const stayMarked = await SAYS.markedByTheFile(query, orgId, id, activitySince.map(p => p.id));
+  // FIX-270: what its gifts started and renewed, by the two readers the undo itself uses
+  const itsGifts = imp.reversed_at ? [] : await require("../core/giftStarts").ofImport(query, orgId, id);
+  const starts = await require("../core/giftStarts").find({ query }, orgId, itsGifts), terms = await require("../core/renewalBack").find({ query }, orgId, itsGifts, { source: "payment" });
+  const dated = imp.reversed_at ? 0 : await require("../core/takeBack").part("datedPlans")(query, orgId, id, starts.plans.map(x => x.id));   // from a date in the file
+  const stops = SAYS.willStop({ journeys: starts.plans.length + dated, sequences: starts.enrollments.length, terms: terms.back, by: dated ? "it" : SAYS.its(counts.gifts) });
+  const older = SAYS.goesOn(starts.resumes.map(r => r.donorId)), after = SAYS.emailsGone(starts.emailed, counts.gifts) + SAYS.keptTerms(terms.kept.map(k => k.name))
+    + (older ? ` It sends nothing.${older}` : " It sends nothing and starts nothing.");
   const sentenceFor = kept => {   // said twice: as the undo goes if she keeps them, and if she moves them too
     const stays = kept.filter(p => !p.restored), parts = [];
     const add = (k, one, many, less = 0) => { const c = counts[k] - less; if (c > 0) parts.push(`${c.toLocaleString("en-US")} ${c === 1 ? one : many}`); };
     add("gifts", "gift", "gifts"); add("softCredits", "soft credit", "soft credits"); add("pledges", "pledge", "pledges"); add("people", "person", "people", stays.length); add("events", "event", "events");
     add("attendance", "attendance", "attendances"); add("households", "household", "households"); add("notes", "timeline line", "timeline lines");
     add("customFields", "custom field", "custom fields");
-    const sentence = (parts.length ? `Undo removes ${parts.join(", ")}` : "Undo removes what is left of this import")
-      + (counts.alreadyDeleted ? ` (${counts.alreadyDeleted.toLocaleString("en-US")} of the people were already deleted)` : "")
+    const sentence = (parts.length ? `Undo removes ${parts.join(", ")}` : `Undo removes what is left of this ${imp.shape === "deposit" ? "deposit" : "import"}`)
+      + (counts.alreadyDeleted ? ` (${counts.alreadyDeleted.toLocaleString("en-US")} of the people were already deleted)` : "") + stops
       // FIX-55: the receipt counts everyone in the file who was already here; Undo
       // puts back only those the import changed, and says which of them it is
       + (counts.peopleRestored ? (() => {
@@ -1095,7 +1102,7 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
           if (m > r) return `, and puts back as they were the ${rs} of the ${m.toLocaleString("en-US")} people already here that this import changed (it changed nothing on the other ${(m - r).toLocaleString("en-US")})`;
           return `, and puts ${rs} ${r === 1 ? "person who was already here" : "people who were already here"} back as they were`;
         })() : "")
-      + "." + SAYS.keeps(kept) + SAYS.staysMarked(stayMarked.filter(m => kept.some(p => p.id === m.id))) + keeps + " It sends nothing and starts nothing." + takes;
+      + "." + SAYS.keeps(kept) + SAYS.staysMarked(stayMarked.filter(m => kept.some(p => p.id === m.id))) + keeps + after + takes;
     return sentence;
   };
   const sentence = sentenceFor(activitySince), sentenceIfMoved = sentenceFor(activitySince.filter(p => p.movable === false));

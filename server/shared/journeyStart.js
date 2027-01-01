@@ -270,7 +270,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
   // FIX-206 · ONE PERSON IS ALL OR NOTHING. The new journey, its steps, its line and the end of the one it replaces are saved
   // together. A stop in between used to end the old journey and start nothing, or leave a journey with no steps. The new one is
   // written first, so a start that is refused leaves everything as it was. Inside a caller's transaction (an import), that one is used.
-  const planId = newId("cp");
+  const planId = newId("cp"), fromGift = opts.forceJourneyId ? null : (opts.giftId || null);
   const refused = await (DBQ.inAmbientTransaction() ? f => f() : DBQ.withAmbientTransaction)(async () => {
   let ins;
   try {
@@ -284,6 +284,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
                           AND x.template_id=?::text AND x.status='active')
         AND ${require("../core/ownDates").STILL_HERE}
         AND ${NOT_UNDONE}
+        AND ${require("../core/giftStarts").GIFT_HERE}
      ON CONFLICT DO NOTHING
      RETURNING id`,
     [planId, orgId, donor.id, winner.id, v.name, today,
@@ -297,9 +298,10 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
      // LIVE-1 — the import whose gift started this, so the import's undo stops it.
      opts.importId || null,
      // FLOWS-11: the gift that started it, so deleting that gift stops it (server/donors/giftThanks.js).
-     opts.forceJourneyId ? null : (opts.giftId || null), opts.fieldDate ? JSON.stringify(opts.fieldDate) : null,
+     fromGift, opts.fieldDate ? JSON.stringify(opts.fieldDate) : null,
      // FIX-206: the add that started them, in the same statement, so there is never one without the other.
-     opts.batchId || null, orgId, donor.id, winner.id, donor.id, orgId, opts.batchId || null, opts.batchId || null, orgId, opts.batchPlace || 0]);
+     opts.batchId || null, orgId, donor.id, winner.id, donor.id, orgId, opts.batchId || null, opts.batchId || null, orgId, opts.batchPlace || 0,
+     fromGift, fromGift, orgId]);
   } catch (e) {
     // A unique index: a concurrent fire of the same event, or the same journey, won.
     if (e.code === "23505") return { started: false, reason: "already_enrolled_for_event", eventKey };
@@ -313,7 +315,9 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
   if (!ins.length) {
     const [won] = eventKey ? await query(`SELECT 1 FROM cultivation_plans WHERE org_id=? AND template_id=? AND donor_id=? AND trigger_event=? LIMIT 1`,
       [orgId, winner.id, donor.id, eventKey]) : [];
-    return won ? { started: false, reason: "already_enrolled_for_event", eventKey } : { started: false, reason: "race_lost" };
+    if (won) return { started: false, reason: "already_enrolled_for_event", eventKey };
+    const gone = fromGift && !(await require("../core/giftStarts").isHere(query, orgId, fromGift));   // FIX-270
+    return { started: false, reason: gone ? "gift_gone" : "race_lost" };
   }
 
   let replacedStep = null;

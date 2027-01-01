@@ -203,7 +203,7 @@ async function import11({ ok, api, q, freshOrg, importJob, surfaces, XLSX, drain
     const sheets = R.gridsFromWorkbook(XLSX.read(fs.readFileSync(FXP), { type: "buffer", cellDates: true }), XLSX);
     const body = { fileName: "workbook-with-pledges.xlsx", sheets };
     const W = await import("../../shared/sheetWorkbook.js");
-    ok("§I11.6 the sheet picker offers Pledges", W.SHEET_KINDS.map(k => k.label).join("|") === "People|Gifts|Pledges|Leave this sheet out", W.SHEET_KINDS.map(k => k.label));
+    ok("§I11.6 the sheet picker offers Pledges", W.SHEET_KINDS.map(k => k.label).join("|") === "People|Gifts|Pledges|Monthly givers|Leave this sheet out", W.SHEET_KINDS.map(k => k.label));
     const u = (await api("POST", "/sheet-import/understand", tok, body)).body || {};
     const c = u.counts || {}, pt = (u.tables || []).find(t => t.sheet === "Pledges") || {};
     ok("§I11.6 the Pledges sheet is read as pledges: 4 gifts $1,890.00, 2 pledges $1,077.00",

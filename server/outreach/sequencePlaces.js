@@ -135,7 +135,7 @@ async function takeEmail(id, orgId, enr, step) {
   const [mine] = await query(
     `INSERT INTO sequence_sends (id, org_id, sequence_id, donor_id, step_order, status, subject, attempts)
      SELECT ?::text, ?::text, ?::text, ?::text, ?::int, 'claimed', ?::text, 1
-      WHERE EXISTS (SELECT 1 FROM sequence_enrollments WHERE id = ? AND status = 'active' AND current_step = ? AND next_send_at <= NOW() AND ${orgOpenSql("sequence_enrollments.org_id")})
+      WHERE EXISTS (SELECT 1 FROM sequence_enrollments WHERE id = ? AND status = 'active' AND current_step = ? AND next_send_at <= NOW() AND ${orgOpenSql("sequence_enrollments.org_id")} FOR KEY SHARE)
      ON CONFLICT (sequence_id, donor_id, step_order) DO UPDATE
        SET status = 'claimed', attempts = sequence_sends.attempts + 1, claimed_at = NOW(), subject = EXCLUDED.subject
        WHERE sequence_sends.status = 'failed' AND NOT ${MAY_HAVE_GONE.replace(/\b(status|error)\b/g, "sequence_sends.$1")}
@@ -161,4 +161,4 @@ async function letGoByHand(enr, orgId, subject) {
   return !!r;
 }
 
-module.exports = { mayHaveGone, settlePlaces, cutOff, dueAfter, stepsOf, tomorrow, noError, takePlace, takeEmail, letGoByHand, noAnswer };
+module.exports = { MAY_HAVE_GONE, mayHaveGone, settlePlaces, cutOff, dueAfter, stepsOf, tomorrow, noError, takePlace, takeEmail, letGoByHand, noAnswer };

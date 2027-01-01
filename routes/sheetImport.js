@@ -1075,11 +1075,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // FIX-59 · ALREADY DEPOSITED. Yes (the default) marks the run's received gifts deposited on their own dates (server/core/importedGift.js).
   summary.giftsDeposited = (a.giftsDeposited || "yes") !== "no" ? await require("../server/core/importedGift").deposited(query, orgId, { importId }) : 0;
   // "Reccuring": a monthly giver for her to confirm, never a subscription
-  for (const f of u.flags) {
-    const id = personId.get(f.personKey);
-    if (!id) continue;
-    await run("UPDATE donors SET imported_sustainer=true, imported_sustainer_amount=? WHERE id=? AND org_id=? AND imported_sustainer IS NOT TRUE", [f.cents / 100, id, orgId]);
-  }
+  summary.monthly = await require("../server/imports/monthlyMarks").saveMonthly(query, orgId, { u, personId, names: await import("../shared/importShape.js") });   // FIX-292
   await report("Writing the receipt", total, total, true);
   // FIX-52 · THE RECEIPT COUNTS PLEDGES. Rows in the file = gifts + pledges +
   // set aside + errored, and dollars the same. A paid first year of a
@@ -1157,8 +1153,9 @@ async function writePlan({ req, body, importId, who, report }) {
   if (installmentGifts) parts.push(`${installmentGifts.toLocaleString("en-US")} ${installmentGifts === 1 ? "first payment" : "first payments"} on pledges (${money(installmentCents)})`);
   if (pledgesCreated) parts.push(`${pledgesCreated.toLocaleString("en-US")} ${pledgesCreated === 1 ? "pledge" : "pledges"} (${Rm.pledgeMoneyWords({ dueThisYearCents: pledgeDueMade, openCents: pledgeOpenMade, years: pledgeYearsMade, undatedCents: pledgeUndatedMade }, money)})`);
   if (donorsCreated) parts.push(`${donorsCreated.toLocaleString("en-US")} new ${donorsCreated === 1 ? "person" : "people"}`);
+  if (summary.monthly && summary.monthly.words) parts.push(summary.monthly.words);
   const sentence = parts.length ? `Imported ${parts.join(", ")}.` + (duplicates ? ` ${duplicates} ${receipt.two ? "gifts were" : duplicates === 1 ? "row was" : "rows were"} already here.` : "")
-    : summary.movedDays && summary.movedDays.count ? summary.movedDays.sentence : `Nothing new: every row in this file was already here.`;
+    : summary.movedDays && summary.movedDays.count ? summary.movedDays.sentence : summary.monthly && summary.monthly.charged + summary.monthly.notMarked ? "Nothing new was added. What happened to each monthly giver is below." : `Nothing new: every row in this file was already here.`;
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
   return { status: 201, touched: [...touched], filled, moved: moved.done.map(x => x.giftId), days: moved.days, body: { importId, movedDays: summary.movedDays, emailRows: summary.emailRows, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
@@ -1166,7 +1163,7 @@ async function writePlan({ req, body, importId, who, report }) {
     undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
     columnAccount: u.columnAccount, button: summary.button, reconciled: true, giftLine: summary.giftLine,
-    givenCents: summary.givenCents, pledgedOpenCents: summary.pledgedOpenCents, sheetRows: summary.sheetRows, connections: summary.connections, rowChecks: summary.rowChecks, lostLines: summary.lostLines } };
+    givenCents: summary.givenCents, pledgedOpenCents: summary.pledgedOpenCents, sheetRows: summary.sheetRows, connections: summary.connections, rowChecks: summary.rowChecks, lostLines: summary.lostLines, monthly: summary.monthly } };
 }
 
 // IMPORT-13 · ONE UNDO WINDOW, ONE DATE: shared/importUndo.js's window, from committed_at, in the org's zone.

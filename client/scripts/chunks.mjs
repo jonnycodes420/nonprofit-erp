@@ -27,8 +27,10 @@ const GROUPS = {
     "client/src/lib/imageResize.js"],   // only the first two read it
   publicLook: ["client/src/pages/publicTheme.js", "client/src/lib/publicFonts.js", "client/src/lib/givePrefetch.js"],   // every page a donor sees, and the page editor that previews it
   pageBlocks: ["client/src/components/PortalWidgets.jsx", "client/src/pages/looks/LookBlocks.jsx", "shared/pageBlockKinds.js",
-    "client/src/components/PortalBanner.jsx", "client/src/lib/portalCrop.js"],   // FIX-299: the renderer and the pictures it always reads, and the band every look draws with it
+    "client/src/components/PortalBanner.jsx", "client/src/lib/portalCrop.js",
+    "client/src/lib/portalScrim.js"],   // FIX-299: the renderer and the pictures it always reads, and the band every look draws with it (FIX-322: and the band's own scrim)
   looksDraw: ["client/src/pages/looks/looksCss.js", "client/src/pages/looks/lookBits.jsx"],   // FIX-299: every page in a look loads both
+  payForm: ["client/src/lib/formFault.js", "client/src/lib/leaveForPayment.js"],   // FIX-322: every form that leaves for payment loads both (0.5 KB more for the others)
   picture: ["client/src/components/Picture.jsx", "client/src/lib/assetUrl.js"],   // the first reads the second (0.2 KB)
   pageTheme: ["shared/pageTheme.js", "client/src/lib/pageVars.js"],   // FIX-299: the second is the first as CSS (0.4 KB)
   givingPages: ["client/src/lib/pagePublish.js", "client/src/lib/storyBlocks.js", "client/src/lib/onlyChanged.js",

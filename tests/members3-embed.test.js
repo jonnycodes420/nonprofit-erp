@@ -10,6 +10,7 @@
 //   2. A Join posted through A's page with B's level id is refused, and Stripe is never asked.
 //   3. A tampered amount still charges exactly the level's price (what reaches Stripe is read off the
 //      request the mock received, the only honest place to check a price).
+//   4. FIX-322 (tests/lib/embedPays.js): a gift made inside another website reaches the payment page.
 // And the welcome's read after Stripe (`/give/:org/membership-confirmation`) finds a membership only
 // through a session on the org's OWN Stripe account, and says nothing about the person.
 //
@@ -26,6 +27,7 @@ const A = "org_m3a", B = "org_m3b", ACCT_A = "acct_m3a", SLUG_A = "m3-guild-a", 
 const L = { a1: "mbl_m3a_friend", a2: "mbl_m3a_patron", ah: "mbl_m3a_hidden", ar: "mbl_m3a_retired", b1: "mbl_m3b_friend" };
 
 const seen = [];        // every checkout the mock was asked to create
+let payPage = "https://checkout.stripe.test/";   // FIX-322: §6 points it at a page that refuses frames, as Stripe's does
 const sessions = {};    // id -> what GET /v1/checkout/sessions/:id answers
 function startStripeMock(port = STRIPE_MOCK_PORT) {
   return new Promise(resolve => {
@@ -39,7 +41,7 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
           const id = "cs_test_m3_" + Math.random().toString(36).slice(2, 10);
           seen.push({ id, acct, unitAmount: Number(p.get("line_items[0][price_data][unit_amount]")),
                       successUrl: p.get("success_url") || "", level: p.get("metadata[membership_level_id]") || "" });
-          res.end(JSON.stringify({ id, object: "checkout.session", url: "https://checkout.stripe.test/" + id }));
+          res.end(JSON.stringify({ id, object: "checkout.session", url: payPage + id }));
           return;
         }
         const m = req.url.match(/^\/v1\/checkout\/sessions\/([^/?]+)/);
@@ -60,7 +62,7 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
 
 async function reset() {
   for (const org of [A, B]) {
-    for (const t of ["memberships", "membership_levels", "recurring_subscriptions", "receipts", "fin_audit_log", "fin_transactions", "gifts", "gift_starts", "donors", "users"])
+    for (const t of ["event_seat_holds", "event_attendees", "interactions", "person_signals", "memberships", "membership_levels", "recurring_subscriptions", "event_levels", "events", "giving_pages", "receipts", "fin_audit_log", "fin_transactions", "gifts", "gift_starts", "donors", "users"])
       await q(`DELETE FROM ${t} WHERE org_id=$1`, [org]).catch(() => {});
     await q(`DELETE FROM orgs WHERE id=$1`, [org]).catch(() => {});
   }
@@ -197,6 +199,9 @@ const join = async (slug, body) => {
   // ── 5. The fleet's host page exists only on staging ───────────────────────────────────────────
   const demo = await fetch(BASE + "/embed-demo.html");
   ok("/embed-demo.html is a 404 anywhere but staging", demo.status === 404, demo.status);
+
+  // ── 6, 7. FIX-322: a gift made inside another website reaches the payment page ─────────────────
+  await require("./lib/embedPays").embedPays({ org: A, slug: SLUG_A, levelId: L.a1, seen, payAt: u => { payPage = u; } });
 
   await reset();
   for (const org of [A, B]) {
