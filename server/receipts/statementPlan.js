@@ -279,8 +279,8 @@ function householdEntry(hh, { found, gifts, refunded, today, asked = false, year
   return { reason: r.entries.length ? "not_combined" : "no_gifts", sentence: `No gifts found for ${year} from anyone in ${hh.name}.`, household: hh };
 }
 
-// The tax year this screen opens on: the year ending now from November, else the one that just ended.
-const defaultYear = today => { const y = Number(String(today).slice(0, 4)), m = Number(String(today).slice(5, 7)); return m >= 11 ? y : y - 1; };
+// The tax year this screen opens on.
+const { defaultYear } = require("../../shared/numbers/statementYear");
 // The readiness card's season: December 1 to January 31.
 const inSeason = today => ["12", "01"].includes(String(today).slice(5, 7));
 

@@ -13,7 +13,7 @@
 "use strict";
 const { query, run } = require("../../db");
 const T = require("../../shared/numbers/orgTime");
-const { formatCents } = require("../money/cents"), { whole } = require("../../shared/numbers/booksGifts");
+const { formatCents } = require("../money/cents");
 const WAIT_MS = 60 * 1000, DAY_MS = 24 * 3600 * 1000;
 const KEPT = new Set(["slow", "silent", "signin"]);
 
@@ -84,11 +84,10 @@ async function after(conn, stop, { sent = false } = {}) {
 const waitUntil = s => (s && s.retryAt && new Date(s.retryAt) > new Date() ? new Date(s.retryAt) : null);
 const isLong = (s, now = new Date()) => !!s && s.why !== "signin" && now - new Date(s.since) >= DAY_MS;
 
-// The gifts still waiting, by the Pending list's own rule: { count, cents, since }.
-async function waitingOf(orgId, conn) {
-  const QS = require("./qboSync"), since = QS.startDateOf(conn, QS.readMapping(conn)), p = QS.pendingRowsSql(orgId, since);
-  const [r] = await query(`SELECT COUNT(*)::int AS n, COALESCE(SUM(x.cents), 0)::bigint AS cents FROM (${p.sql}) x`, p.args);
-  return { count: r.n, cents: whole(r.cents), since };
+// The gifts still waiting, as every screen counts them (standing.js): { count, cents, since }.
+async function waitingOf(orgId, conn, s) {
+  const { totals, since } = s || await require("./standing").standing(orgId, conn);
+  return { ...totals.waiting, since };
 }
 const clock = (at, tz) => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }).replace(/\s/g, " ");
 const when = (at, tz, now) => (T.orgDayOf(at, tz) === T.orgDayOf(now, tz) ? `at ${clock(at, tz)}` : `on ${new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: tz })} at ${clock(at, tz)}`);
@@ -104,14 +103,14 @@ function words(s, { waiting, autoSync, tz, now = new Date() }) {
   const parts = !waiting.count ? [{ text: `${head}${tail}` }] : [
     { text: `${head} ${waiting.count.toLocaleString("en-US")} ${one ? "gift" : "gifts"} (` },
     { text: formatCents(waiting.cents), figure: { value: waiting.cents / 100, cents: waiting.cents, kind: "money", label: "Waiting to go to QuickBooks",
-      definition: "Every gift dated on or after the start date that has not been sent to QuickBooks or skipped. Real money only.", source: require("../../shared/numbers/attach").qboPending(waiting.since) } },
+      definition: require("./standing").BUCKETS.waiting.sentence, source: require("./standing").source("waiting") } },
     { text: `) ${one ? "is still waiting, and it wasn't sent twice" : "are still waiting, and none was sent twice"}.${tail}` }];
   return { why: s.why, at: s.at, since: s.since, retryAt: s.retryAt, long, waiting, parts, sentence: parts.map(p => p.text).join("") };
 }
 // What to say about this connection now, or null.
-async function stateOf(orgId, conn, org, now = new Date()) {
+async function stateOf(orgId, conn, org, now = new Date(), standing = null) {
   const s = keptOf(conn);
   if (!s) return null;
-  return words(s, { waiting: await waitingOf(orgId, conn), autoSync: org.qbo_auto_sync === true, tz: org.timezone || "America/New_York", now });
+  return words(s, { waiting: await waitingOf(orgId, conn, standing), autoSync: org.qbo_auto_sync === true, tz: org.timezone || "America/New_York", now });
 }
 module.exports = { stopOf, stops, settle, onceARun, keptOf, after, waitUntil, isLong, stateOf, words };

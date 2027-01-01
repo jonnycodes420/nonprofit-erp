@@ -286,7 +286,7 @@ app.post("/auth/forgot-password", passwordResetLimiter, wrap(async (req, res) =>
         </td></tr>
         <!-- Footer -->
         <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#6b6560;">
-          Steward · stewardapp.dev
+          Steward · stewardgives.com
         </td></tr>
       </table>
     </td></tr>

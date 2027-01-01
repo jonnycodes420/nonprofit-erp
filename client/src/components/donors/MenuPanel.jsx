@@ -52,7 +52,7 @@ export function PickBox({ label, on = false, children, ...rest }) {
     <label style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
       <span style={HEAD}>{label}</span>
       <span style={{ position: "relative", display: "block", color: T.ink }}>
-        <select aria-label={label} {...rest} style={{ appearance: "none", WebkitAppearance: "none", width: "100%", height: 38, background: T.white, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 9, padding: "0 32px 0 12px",
+        <select aria-label={label} data-edge={on ? "own" : undefined} {...rest} style={{ appearance: "none", WebkitAppearance: "none", width: "100%", height: 38, background: T.white, border: "1px solid " + (on ? T.ink : T.bg3), borderRadius: 9, padding: "0 32px 0 12px",
           color: T.ink, fontSize: 14, fontWeight: on ? 600 : 400, cursor: rest.disabled ? "not-allowed" : "pointer", opacity: rest.disabled ? 0.55 : 1, fontFamily: "inherit", textOverflow: "ellipsis", boxSizing: "border-box" }}>{children}</select>
         <span style={{ position: "absolute", right: 12, top: 0, bottom: 0, display: "flex", alignItems: "center", pointerEvents: "none" }}><Chevron /></span>
       </span>

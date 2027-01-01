@@ -204,6 +204,8 @@ export function resolveLookTokens(lookKey, brandRaw) {
   fix("act", t.bg, AA_SHAPE, "The give button");
   fix("muted", t.bg, AA_TEXT, "Small print");
   fix("muted", t.surf, AA_TEXT, "Small print on the form card");
+  // Where a text box begins, 3 to 1 on the page and on the form card (FIX-298). A quiet edge, so not listed as adjusted.
+  t.edge = adjustToContrast(adjustToContrast(t.line, t.bg, AA_SHAPE), t.surf, AA_SHAPE);
   // The button's own words: ink or white, whichever reads.
   t.actText = textOn(t.act);
   if ((contrastRatio(t.actText, t.act) || 0) < AA_TEXT) {
