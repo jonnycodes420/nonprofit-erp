@@ -130,16 +130,22 @@ async function embedPays({ org, slug, levelId, seen, payAt }) {
       await app.getByRole("button", { name: "Done" }).click();
       return r;
     };
-    const draws = async (html, what) => { const { page: p2, f: f2 } = await open(html); const there = await what(f2).first().waitFor().then(() => true, () => false); await p2.close(); return there; };
-    for (const [what, card, script, drawn] of [
-      ["a giving page", '[data-made="giving:gp_m3steps"]', /data-form="gp_m3steps"/, f2 => f2.locator('body[style*="none"] .give-next')],   // on her own background, never Steward's ink
+    const draws = async (html, what, clear = false) => {
+      const { page: p2, f: f2 } = await open(html);
+      let there = await what(f2).first().waitFor().then(() => true, () => false);
+      // Her own background shows through, never Steward's ink. The colour itself: browsers write a clear background in different words.
+      if (there && clear) there = (await f2.locator("body").evaluate(b => getComputedStyle(b).backgroundColor)) === "rgba(0, 0, 0, 0)";
+      await p2.close(); return there;
+    };
+    for (const [what, card, script, drawn, clear] of [
+      ["a giving page", '[data-made="giving:gp_m3steps"]', /data-form="gp_m3steps"/, f2 => f2.locator(".give-next"), true],
       ["the membership levels", '[data-made="membership:membership-levels"]', new RegExp(`data-memberships="${slug}"`), f2 => f2.getByTestId("embedded-memberships")],
       ["a volunteer page", '[data-made="volunteers:gp_m3vol"]', null, f2 => f2.getByText("Saturdays at the pier")],
     ]) {
       const b = await boxOf(card).catch(e => ({ line: "", words: "", err: String(e.message).split("\n")[0] }));
       ok(`${what}: the box hands out ${script ? "its one line" : "its iframe, and says nothing of payment"}`, script ? script.test(b.line) && b.line.startsWith(`<script src="${APP}/embed.js"`) && /Stripe's secure page/.test(b.words) : b.line.startsWith("<iframe ") && !/stripe|payment/i.test(b.words), b);
-      ok("…pasted on her website, it draws that page", !!b.line && await draws(b.line, drawn), b.line);
-      if (script) ok("…and so does the other code", !!b.iframe && await draws(b.iframe, drawn), b.iframe);
+      ok("…pasted on her website, it draws that page", !!b.line && await draws(b.line, drawn, clear), b.line);
+      if (script) ok("…and so does the other code", !!b.iframe && await draws(b.iframe, drawn, clear), b.iframe);
     }
     // What the box says a visitor will read while the page isn't open is what the pasted line then shows.
     await q(`UPDATE orgs SET stripe_connected=false WHERE id=$1`, [org]);

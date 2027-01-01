@@ -648,7 +648,6 @@ app.get("/forms/:id/public", wrap(async (req, res) => {
   const F = await formConfigMod();
   const [page] = await query(
     `SELECT gp.*, o.id AS org_id, o.name AS org_name, o.org_slug, o.cover_fees_enabled, o.cover_fees_start_checked, o.receipts_enabled,
-            o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
             o.form_upsell_threshold_cents, o.form_upsell_monthly_cents,
             o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
             o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,
@@ -670,7 +669,7 @@ app.get("/forms/:id/public", wrap(async (req, res) => {
   }
   const funds = await require("../shared/publicFacts").fundsForDonors(page.org_id, { retired: false });   // FIX-82 item 3: the names a donor reads
   // FIX-322: the page's own address says this when no gift can be taken. The framed form drew every box, and refused at the end.
-  const notOpen = await require("./websiteBox").embedNotOpen(query, page.org_id, page);
+  const notOpen = await require("./websiteBox").embedNotOpen(query, page.org_id, await require("../shared/publicFacts").orgPayState(page.org_id));
   res.json({
     closed: false, ...(notOpen ? { notOpen } : {}),
     org: { name: orgName, slug: page.org_slug,
