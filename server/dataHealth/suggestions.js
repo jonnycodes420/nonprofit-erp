@@ -18,6 +18,7 @@
 "use strict";
 
 const DH = require("./dataHealth"), DG = require("./groups");
+const { written, shownName } = require("./inYourFile");   // FIX-294: two people of one name, as their file wrote them
 
 const KINDS = ["duplicate", "name_case", "email_bounced", "address_no_zip", "gifts_no_address"];
 // The dismissal table's kind for each, and the words for the page's filter.
@@ -138,9 +139,9 @@ function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, only
   const groups = DG.groupsOf(pairs.filter(p => byId.has(p.a) && byId.has(p.b) && !gone("duplicate", p.key || DH.pairKey(p.a, p.b))), byId);
   const pairRows = groups.filter(g => g.ids.length === 2).map(g => g.pairs[0]);
   for (const g of groups.filter(x => x.ids.length > 2 && x.ids.some(inScope))) {
-    const [K, ...rest] = DG.keepFirst(g.ids.map(id => byId.get(id)));
+    const [K, ...rest] = DG.keepFirst(g.ids.map(id => byId.get(id))), filed = new Set([K, ...rest].map(written).filter(Boolean));
     rows.push({ kind: "duplicate", key: g.key, donorId: K.id, name: K.name,
-      found: `${g.ids.length} records named ${K.name} may be one person: ${g.reasons.join("; ") || "similar records"}.`,
+      found: `${g.ids.length} records named ${K.name}${filed.size ? ` (in your file: ${[...filed].join(", ")})` : ""} may be one person: ${g.reasons.join("; ") || "similar records"}.`,
       fix: `Merge the ${g.ids.length} into one, keeping the ${Number(K.gift_count || 0) > Number(rest[0].gift_count || 0) ? "record with the most gifts" : "record added first"}. Undo stays open for 30 days.`,
       confidence: g.confidence, crossHousehold: g.crossHousehold, records: g.ids.length, keptId: K.id, mergedId: rest[0].id, mergedIds: rest.map(d => d.id),
       kept: brief(K), merged: brief(rest[0]), canAccept: true });
@@ -153,8 +154,8 @@ function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, only
     const keepA = ga !== gb ? ga > gb : new Date(A.created_at) <= new Date(B.created_at);
     const K = keepA ? A : B, M = keepA ? B : A;
     rows.push({ kind: "duplicate", key: DH.pairKey(p.a, p.b), donorId: K.id, name: K.name,
-      found: `May be the same person as ${M.name}: ${(p.reasons || []).join("; ") || "similar records"}.`,
-      fix: `${sameName(K, M) ? `Merge the two into one, keeping the ${ga !== gb ? `record with ${Math.max(ga, gb) === 1 ? "the gift" : "the gifts"}` : "record added first"}` : `Merge ${M.name} into ${K.name}`}. Undo stays open for 30 days.`,
+      found: `May be the same person as ${shownName(M)}: ${(p.reasons || []).join("; ") || "similar records"}.`,
+      fix: `${sameName(K, M) ? `Merge the two into one, keeping the ${ga !== gb ? `record with ${Math.max(ga, gb) === 1 ? "the gift" : "the gifts"}` : "record added first"}` : `Merge ${shownName(M)} into ${shownName(K)}`}. Undo stays open for 30 days.`,
       confidence: p.confidence, crossHousehold: !!p.crossHousehold,
       keptId: K.id, mergedId: M.id, kept: brief(K), merged: brief(M), canAccept: true });
   }
@@ -211,6 +212,8 @@ function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, only
         canAccept: !!home });
     }
   }
+  // `shown` is what the row is headed with; `name` stays the record's own. A row about the name itself shows that name.
+  for (const r of rows) r.shown = r.kind === "name_case" ? r.name : shownName(byId.get(r.donorId));
   return rows;
 }
 

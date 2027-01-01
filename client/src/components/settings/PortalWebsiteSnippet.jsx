@@ -22,7 +22,7 @@ export function PortalWebsiteSnippet({ps}){
   const [copied,setCopied]=useState("");
   // Derive the canonical site base from the server-built portal_url so the
   // snippet always carries the same host the server links carry.
-  const base=(ps.portal_url||"").replace(/\/portal\/.*$/,"")||"https://www.stewardapp.dev";
+  const base=(ps.portal_url||"").replace(/\/portal\/.*$/,"")||"https://www.stewardgives.com";
   const givingUrl=`${base}/giving#from=${ps.org_slug}`;
   const orgName=ps.display_name||"our organization";
   const linkHtml=`<a href="${givingUrl}">See your giving with ${orgName} receipts, recurring gifts, and history</a>`;

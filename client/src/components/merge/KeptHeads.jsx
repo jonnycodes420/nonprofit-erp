@@ -16,7 +16,7 @@ function Side({ word, rec, lifetimeCents, testid }) {
   return (
     <div data-testid={testid} style={{ flex: "1 1 200px", minWidth: 0, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px" }}>
       <div style={{ fontSize: 11, fontWeight: 800, color: T.ink3 }}>{word}</div>
-      <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, overflowWrap: "anywhere" }}>{rec.name || "No name"}</div>
+      <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, overflowWrap: "anywhere" }}>{rec.shown || rec.name || "No name"}</div>
       <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>
         <div data-testid={testid + "-reach"} style={{ overflowWrap: "anywhere" }}>{reachedAt(rec)}</div>
         {"Added "}{rec.created_at ? displayOrgDate(rec.created_at) : "on a day not on file"}

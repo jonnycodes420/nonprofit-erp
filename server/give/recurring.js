@@ -893,7 +893,7 @@ async function loadLiveProposal(token) {
   await expireStaleProposals(null);
   const rows = await query(
     `SELECT p.*, d.name AS donor_name, d.email AS donor_email,
-            o.name AS org_name, o.org_slug, o.stripe_account_id,
+            o.name AS org_name, o.org_slug, o.org_kind, o.stripe_account_id,
             ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund_name   -- FIX-236: the donor reads this page
        FROM recurring_proposals p
        JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
@@ -965,6 +965,7 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
   }
 
   if (p.kind === "create") {
+    if (require("../orgs/orgKind").isDemoOrg(p)) return res.status(400).send(proposalPageHtml({ orgName, title: "Nothing to pay here", bodyHtml: `<p>${require("./examplePage").EXAMPLE}</p>` }));   // FIX-254: a gift already running is not touched
     // The donor completes on Stripe Checkout; our own metadata carries the
     // proposal id so checkout.session.completed marks it completed and the
     // fund designation stamps the subscription row (BUILD-56 chain).

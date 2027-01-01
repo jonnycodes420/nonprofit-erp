@@ -66,12 +66,12 @@ const shortDay = iso => { if(!iso) return null; const d=new Date(iso+"T12:00:00"
 const SEARCH_KINDS = [
   // SEARCH-2: "Rafael gift" is the person, opened on their gifts.
   { kind:"personGifts", key:"personGifts", group:"Their gifts", row:d=>({ title:d.title+"’s gifts",
-      sub:[d.close?"Matched "+d.why:null, d.totalGiving?fmtMoney(d.totalGiving)+" lifetime":"Gifts and pledges"].filter(Boolean).join(" · "),
+      sub:[d.inFile, d.close?"Matched "+d.why:null, d.totalGiving?fmtMoney(d.totalGiving)+" lifetime":"Gifts and pledges"].filter(Boolean).join(" · "),
       personId:d.id, personName:d.title, personKind:d.personKind||null,
       tab:"donors", opts:{selectDonorId:d.id, anchor:"gifts"} }) },
   { kind:"person", group:"People", row:d=>({
       // WALKB-1: a match that is not the name says what matched ("household: The Marlowe Hart household").
-      sub:[d.why&&d.why!=="name"?"Matched "+d.why:null, d.organization?"Organization":(shownLabels(d).join(" · ")||"Contact"), d.contactName&&!/^contact person/.test(d.why||"")?"Contact "+d.contactName:null,
+      sub:[d.inFile, d.why&&d.why!=="name"?"Matched "+d.why:null, d.organization?"Organization":(shownLabels(d).join(" · ")||"Contact"), d.contactName&&!/^contact person/.test(d.why||"")?"Contact "+d.contactName:null,
            (/^(email|phone)/.test(d.why||"")?null:d.email||d.phone)||(shownLabels(d).includes("Donor")?fmtMoney(d.totalGiving)+" lifetime":null)].filter(Boolean).join(" · "),
       personId:d.id, personName:d.title, personKind:d.personKind||null,
       tab:"donors", opts:{selectDonorId:d.id} }) },
