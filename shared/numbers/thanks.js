@@ -136,4 +136,10 @@ async function namedOf(query, orgId, draft) {
   return left.length ? all.filter(id => left.includes(id)) : all;
 }
 
-module.exports = { moveOldLetter, WRITTEN, keepWritten, keepThanked, OLD_TAX_LETTER, CANT_TELL, TAX_LETTER_AT, OLD_THANKS_TO_KEEP, DAY_UNKNOWN, RECEIPTS, OF_GIFT, KEEP_OLD_THANKS_SET, ANY_AWAITING, THANKED_SINCE, thankedOf, namedOf, THANKED_OR_AWAITING, awaitingFor, AWAITING, THANKED, THANKED_AT, LEGACY, HAS_RECEIPT, UNTHANK_SET, RECEIPT_JSON };
+// SQL: gifts with ids `a` and `b` of org `org` have the same day.
+const SAME_DAY = (org, a, b) => `EXISTS (SELECT 1 FROM gifts sa JOIN gifts sb ON sb.org_id = sa.org_id AND sb.date = sa.date WHERE sa.org_id = ${org} AND sa.id = ${a} AND sb.id = ${b})`;
+
+// How the letter for a finished pledge begins (FIX-270): then " of $200", or " with your gift" (FIX-301).
+const FINISHING = "Thank you for finishing your pledge";
+
+module.exports = { FINISHING, SAME_DAY, moveOldLetter, WRITTEN, keepWritten, keepThanked, OLD_TAX_LETTER, CANT_TELL, TAX_LETTER_AT, OLD_THANKS_TO_KEEP, DAY_UNKNOWN, RECEIPTS, OF_GIFT, KEEP_OLD_THANKS_SET, ANY_AWAITING, THANKED_SINCE, thankedOf, namedOf, THANKED_OR_AWAITING, awaitingFor, AWAITING, THANKED, THANKED_AT, LEGACY, HAS_RECEIPT, UNTHANK_SET, RECEIPT_JSON };
