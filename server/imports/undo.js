@@ -50,7 +50,7 @@ const UNDO_JOB_TIMEOUT_MS = 30 * 60 * 1000;
 const UNDO_CHUNK = 2000;
 class UndoHandOff extends Error {}
 const stateOf = imp => (imp && imp.undo_state ? (typeof imp.undo_state === "string" ? JSON.parse(imp.undo_state) : imp.undo_state) : {});
-const saveState = (orgId, id, patch) => run(`UPDATE imports SET undo_state = COALESCE(undo_state, '{}'::jsonb) || ?::jsonb WHERE id=? AND org_id=?`,
+const saveState = (orgId, id, patch, by = run) => by(`UPDATE imports SET undo_state = COALESCE(undo_state, '{}'::jsonb) || ?::jsonb WHERE id=? AND org_id=?`,
   [JSON.stringify(patch), id, orgId]);
 
 // FIX-71: what a later run picks up from, written once each, beside the state and never in it: the progress written with
@@ -268,13 +268,13 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       // FIX-112: a refund this file put on a gift that was already here goes, and that gift is refunded in full only if the rest of its refunds say so
       const back = await x("DELETE FROM gifts WHERE org_id=$1 AND id = ANY($2::text[]) RETURNING refund_of", [orgId, chunk]);
       await require("../../shared/numbers/refunds").unmarkInFull(x, orgId, [...new Set(back.map(r => r.refund_of).filter(Boolean))]);
-      return { refunds: refunds.count, terms };
+      // FIX-270: what went is written with its going, so an undo cut off right here still says it when it is picked up
+      const now = { ...removed, gifts: removed.gifts + chunk.length, terms: (Number(removed.terms) || 0) + terms.back.length, refunds: (Number(removed.refunds) || 0) + refunds.count,
+        ...(terms.kept.length ? { termsKept: [...(removed.termsKept || []), ...terms.kept.map(k => k.name)] } : {}) };
+      await saveState(orgId, id, { removed: now }, (sql, args) => require("../../db").runTx(client, sql, args));
+      return now;
     });
-    removed.gifts += chunk.length;
-    removed.terms = (Number(removed.terms) || 0) + gone.terms.back.length;
-    if (gone.terms.kept.length) removed.termsKept = [...(removed.termsKept || []), ...gone.terms.kept.map(k => k.name)];
-    removed.refunds = (Number(removed.refunds) || 0) + gone.refunds;
-    await keep();
+    Object.assign(removed, gone);
   }
   if (itsGifts.length) await startsOut();   // FIX-270: once more, for one that was starting as they went
   await step("removing the rest of the file");

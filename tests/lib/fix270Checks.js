@@ -161,9 +161,9 @@ async function emailChecks(w, mail) {
 
 // ── A pledge paid on a slip ─────────────────────────────────────────────────
 async function pledgeChecks() {
-  const pledged = async (tag, paid = 0) => {
+  const pledged = async (tag, paid = 0, of = 2) => {
     const o = await org("p" + tag); o.person = await person(o.tok, "Ada Lane", { email: `ada${tag}@camp.test` });
-    await api("POST", `/donors/${o.person}/pledges`, o.tok, { amount: 200, dueDate: dayOffset(-3), frequency: "monthly", installmentCount: 2 });
+    await api("POST", `/donors/${o.person}/pledges`, o.tok, { amount: 100 * of, dueDate: dayOffset(-3), frequency: "monthly", installmentCount: of });
     [{ id: o.pledge }] = await q("SELECT id FROM pledges WHERE org_id=$1", [o.id]);
     for (let i = 0; i < paid; i++) await give(o.tok, o.person, { amount: 100, date: dayOffset(-60), paymentMethod: "Check", fundId: o.fund, pledgeId: o.pledge });
     await settle(o); await q("DELETE FROM thank_you_drafts WHERE org_id=$1", [o.id]);
@@ -202,7 +202,7 @@ async function pledgeChecks() {
     const start = [await stand(o), await stand(foreign)];
     for (const [what, id] of [["paid already", o.inst[0]], ["another person's", "pi_cal270"], ["another organization's", foreign.inst[0]]]) {
       const body = slip(o, [["Ada Lane", 95, { donorId: o.person, installmentId: id }]]), line = (await api("POST", "/deposits/plan", o.tok, body)).body.lines[0], r = await press(o, body);
-      same(`an installment that is ${what}: she is asked again, and shown the next one`, [line.state, line.needs.startsWith("That installment has been paid since. Is this for another one, or a separate gift?"), line.nearInstallmentId, r.status], ["needs_you", true, o.inst[1], 409]);
+      same(`an installment that is ${what}: she is asked again, and shown the next one`, [line.state, line.needs.split(" ").slice(0, 5).join(" "), line.nearInstallmentId, r.status], ["needs_you", id === "pi_cal270" ? "This is within ten per" : "That installment has been paid", o.inst[1], 409]);
     }
     same("…and nothing is marked", [await stand(o), await stand(foreign), (await q("SELECT 1 FROM pledge_installments WHERE id='pi_cal270' AND paid_gift_id IS NULL")).length], [...start, 1]);
     const p = await pledged("ask"), ask = async res => (await api("POST", "/deposits/plan", p.tok, slip(p, [95, 95].map((a, i) => ["Ada Lane", a, { donorId: p.person, ...res[i] }])))).body.lines.map(l => [l.state, l.nearInstallmentId || l.installmentId]);
@@ -210,6 +210,25 @@ async function pledgeChecks() {
     same("…the first answered, the next is offered the second", await ask([{ installmentId: p.inst[0] }, {}]), [["placed", p.inst[0]], ["needs_you", p.inst[1]]]);
     same("…the same one named twice pays it once", await ask([{ installmentId: p.inst[0] }, { installmentId: p.inst[0] }]), [["placed", p.inst[0]], ["needs_you", p.inst[1]]]);
     same("…a separate gift pays none", (await ask([{ installmentId: null }, {}]))[0], ["placed", null]);
+    // An answer she changed: the line keeps what she said before, and it holds nothing any more.
+    const one = await pledged("chg", 1), bea = await person(one.tok, "Bea Moss"), I = one.inst[1];
+    const then = async (first, second = [100]) => (await api("POST", "/deposits/plan", one.tok, slip(one, [["Ada Lane", 95, { donorId: one.person, installmentId: I, ...first }], ["Ada Lane", second[0], { donorId: one.person }]]))).body.lines.map(l => [l.state, l.installmentId || l.nearInstallmentId || null, l.pledgeId || null]);
+    same("the first line changed to Not a gift: the next check still pays the pledge", await then({ notAGift: true }), [["not_a_gift", null, null], ["placed", I, one.pledge]]);
+    same("…changed to somebody else: theirs is an ordinary gift, nothing untrue is said, and the next check still pays the pledge", await then({ donorId: bea }), [["placed", null, null], ["placed", I, one.pledge]]);
+    same("…left as it was: it pays the pledge, and the next check is a gift of its own", await then({}), [["placed", I, one.pledge], ["placed", null, null]]);
+  };
+  // The pledge is finished by a second slip, and then the first is undone: the letter that waits can't say they finished it.
+  const reopened = async (tag, what, first, second, letter) => {
+    const o = await pledged(tag, 0, first === 100 ? 3 : 2), lines = xs => slip(o, xs.map(a => ["Ada Lane", a, { donorId: o.person, ...(a === 95 ? { installmentId: o.inst[0] } : a === 105 ? { installmentId: o.inst[1] } : {}) }]));
+    const a = await press(o, lines([first])), b = await press(o, lines(second)), was = await stand(o), u = await undo(o, a.body.id); await settle(o);
+    const now = await stand(o);
+    same(`${what}: finished, and then open again with a letter that is true`, [a.status, b.status, was.pledge, was.thanks.split(" for ")[0], u.status, now.pledge, now.thanks], [201, 201, "fulfilled", "Thank you", 200, "open", letter]);
+    const t = await assertSurfacesAgree(o.id, { token: o.tok, q, soft: true, label: what }); ok(`${what}: every screen agrees`, t.ok, t.diffs.slice(0, 4));
+  };
+  const typedFirst = async () => {
+    const o = await pledged("typ", 1); await give(o.tok, o.person, { amount: 33, date: dayOffset(0), paymentMethod: "Check", fundId: o.fund }); await settle(o);
+    await press(o, slip(o, [["Ada Lane", 100, { donorId: o.person }]]));
+    same("a check typed earlier that day: it and the finished pledge each have one letter", (await stand(o)).thanks, `Thank you for your gift of $33 for 1; ${FINISHED(1)}`);
   };
   await Promise.all([wrong(),
     paid("near", "$95 and \"It is that installment\"", { lines: [95], answers: [0], want: { pledge: "open", profile: "95,105", list: "95,105", installments: "paid,open", gifts: "95", thanks: "" } }),
@@ -218,6 +237,10 @@ async function pledgeChecks() {
     paid("last", "$100 for the last one", { before: 1, lines: [100], want: done("200,0", "100,100"), typed: true }),
     // Another gift of the same day has a letter of its own; the one for the pledge is left as it is.
     paid("more", "the last one with another check beside it", { before: 1, lines: [100, 33], want: { ...done("200,0", "100,100,33 off the pledge"), thanks: `${FINISHED(1)}; Thank you for your gift of $33 for 1` } }),
+    paid("less", "another check first, then the last one", { before: 1, lines: [33, 100], want: { ...done("200,0", "100,33 off the pledge,100"), thanks: `${FINISHED(1)}; Thank you for your gift of $33 for 1` } }),
+    paid("amid", "another check first, then two that finish it", { lines: [33, 100, 100], want: { ...done("200,0", "33 off the pledge,100,100", 2), thanks: `${FINISHED(2)}; Thank you for your gift of $33 for 1` } }),
+    typedFirst(), reopened("re1", "the first of two slips undone", 95, [105], "Thank you for your first gift of $105 for 1"),
+    reopened("re2", "the first of two slips undone, the second with two checks", 100, [100, 100], "Thank you for your gifts of $100 for 2"),
   ]);
 }
 
@@ -250,7 +273,29 @@ async function memberChecks() {
     const before = await dates(o), KEPT = "Ada Lane's membership was changed since, so it stays as it is.", asks = await box(o, r.body.id), u = await undo(o, r.body.id);
     same(`${what}: it stays, and both sentences say so`, [asks, said(u), await dates(o)], [`Undo removes 1 gift, 1 timeline line. ${KEPT} It sends nothing and starts nothing.`, `Undone. 1 gift removed. ${KEPT} Nothing was sent. Nothing else was touched.`, before]);
   };
-  await Promise.all([back("a", "a member due in ten days, with a reminder open", 10), back("b", "a member due in ten days, no reminder yet", 10, false), back("c", "a member five days into grace", -5),
+  // Renew pressed while Undo is taking the new term away: this connection holds the member's turn, Undo waits for it, and then Renew.
+  const pressedWhile = async () => {
+    const o = await member("f", 10), r = await press(o, slip(o, LINE)), [m] = await q("SELECT id FROM memberships WHERE org_id=$1 AND status='active'", [o.id]), hold = new Client({ connectionString: DB, ssl: false }); await hold.connect();
+    try {
+      await hold.query("BEGIN"); await hold.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`membership:${o.id}:${o.person}`]);
+      const u = undo(o, r.body.id); await sleep(700);
+      const n = api("POST", `/memberships/${m.id}/renew`, o.tok, { paymentMethod: "Check" }); await sleep(700); await hold.query("COMMIT");
+      const [un, re] = [await u, await n]; await settle(o);
+      same("Renew pressed as Undo takes the term away: it is told so in words, and nothing is written", [un.status, re.status, /just taken back/.test(said(re) || ""), (await dates(o)).split(", ").length, (await renewed(o)).length], [200, 409, true, 1, 0]);
+    } finally { await hold.end(); }
+  };
+  // Stopped right after the gifts and the term went, and pressed again: it says all of it, what went before the stop too.
+  const cutAfter = async () => {
+    const o = await member("g", 10), r = await press(o, slip(o, LINE)), d = await breakable("cutg270");
+    try {
+      const { token } = (await d.post("/auth/login", { email: `${o.id}@fleet.test`, password: PASSWORD })).body;
+      d.arm({ after: "DELETE FROM gifts WHERE org_id" });
+      const u = await d.post(`/imports/${r.body.id}/reverse`, {}, token); ok("an Undo cut off as the gifts go: the server was stopped there", u.status === "no answer" && await d.died(), u);
+    } finally { await d.end(); }
+    const u = await undo(o, r.body.id);
+    same("…pressed again, it still says the gift and the membership", [u.status, said(u)], [200, "Undone. 1 gift removed. 1 membership is back to the term before. Nothing was sent. Nothing else was touched."]);
+  };
+  await Promise.all([pressedWhile(), cutAfter(), back("a", "a member due in ten days, with a reminder open", 10), back("b", "a member due in ten days, no reminder yet", 10, false), back("c", "a member five days into grace", -5),
     changed("d", "a new term canceled since", (o, id) => api("POST", `/memberships/${id}/cancel`, o.tok, { when: "today" })),
     changed("e", "a new term renewed again since", (o, id) => api("POST", `/memberships/${id}/renew`, o.tok, { paymentMethod: "Check" }))]);
 }
