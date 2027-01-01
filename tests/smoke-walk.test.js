@@ -645,7 +645,14 @@ async function publicPagesUnderTheCsp(browser) {
 // A red Page Down says two things about the two seconds after the key. WebKit gives a Page Down up for good when the page is shorter
 // than the screen for even one frame of its glide (shown in WebKitGTK, 29 Dec), so `shortest` is the page's least height, and
 // `shortest` no more than `screen` is a fault of the page that a person meets too. `frames` is how many it drew: next to none means the
-// machine never got to draw the scroll. Fundraising went red three times in WebKit at 1440 with neither known.
+// machine never got to draw the scroll. Fundraising went red three times in WebKit at 1440 with neither known, and twice on 31 Dec with
+// `frames` 0 both times: nothing was drawn, so nothing could move. So the key waits for a page that draws (`drawing`), for ten seconds
+// at most, and then has the same two seconds. Not drawing by then is red, and a wait over 300 ms is printed.
+const drawing = async page => {
+  const t0 = Date.now(), late = new Promise(r => setTimeout(r, 10000, false));
+  const drew = await Promise.race([page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))).catch(() => false), late]);
+  return { drew, ms: Date.now() - t0 };
+};
 const watchKey = () => {
   const w = { frames: 0, gap: 0, shortest: document.documentElement.scrollHeight, at: performance.now() };
   let on = true;
@@ -715,6 +722,9 @@ async function everyPageScrolls(pw, auth) {
           // give it focus can land on a control, which then takes the key).
           await page.evaluate(() => { document.body.setAttribute("tabindex", "-1"); document.body.focus({ preventScroll: true });
             window.__pageDown = null; addEventListener("keydown", e => setTimeout(() => { window.__pageDown = { key: e.key, on: e.target.tagName, refused: e.defaultPrevented }; }), { once: true, capture: true }); });
+          const draws = await drawing(page);
+          if (!draws.drew) ok(`${tag} — the page is drawn before a key is pressed`, false, draws);
+          else if (draws.ms > 300) console.log(`  note  ${tag} — ${draws.ms} ms before the page drew`);
           await page.evaluate(watchKey);
           await page.keyboard.press("PageDown");
           const moved = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2000 }).then(() => true).catch(() => false);
