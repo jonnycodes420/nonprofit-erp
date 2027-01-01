@@ -79,7 +79,10 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
   H.queueAutoDrain(false); H.importAutoSettle(false);
   const back = n => dayOffset(-n, testNow(), "UTC");
   const worker = async extra => boot("worker", await freePort(), extra);
-  const dying = async () => { const w = await worker({ JOBS_TEST_CRASH_AFTER_OUTBOX: "1" }); const code = await Promise.race([w.exited, sleep(60000).then(() => "still running")]); await kill(w); return code; };
+  // Postgres finishes a save the dead worker's other lanes had sent. Counted before that, a gift is in that nobody saw, and the
+  // next worker has nothing left to die on.
+  const lastSaves = () => until(async () => (await one("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND state<>'idle'")).n === 0, 10000, 25);
+  const dying = async () => { const w = await worker({ JOBS_TEST_CRASH_AFTER_OUTBOX: "1" }); const code = await Promise.race([w.exited, sleep(60000).then(() => "still running")]); await kill(w); await lastSaves(); return code; };
 
   let n = 0;
   async function org() {
@@ -325,7 +328,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL ORDER BY d.name`, [o.id]);
     const fiveIn = o => async () => (await one("SELECT COUNT(DISTINCT donor_id)::int AS n FROM gifts WHERE org_id=$1 AND amount>0", [o.id])).n === 5;
     const eachStep = [
-      ["as each gift was saved", async o => { await o.send(); let codes = []; while ((await facts(o)).gifts < 5 && codes.length < 6) codes.push(await dying()); return codes.length > 0 && codes.every(c => c === 86); }],
+      ["as each gift was saved", async o => { await o.send(); let codes = []; while ((await facts(o)).gifts < 5 && codes.length < 6) codes.push(await dying()); if (codes.some(c => c !== 86)) console.log("  how each worker ended:", codes.join()); return codes.length > 0 && codes.every(c => c === 86); }],
       ["with an installment paid and its pledge still open", o => stoppedAt("UPDATE", "pledges", o.send)],
       ["with the old term ended and no new one", o => stoppedAt("INSERT", "memberships", o.send)],
     ];

@@ -10,6 +10,8 @@
 "use strict";
 const { query } = require("../db/query");
 const { orgRow } = require("../core/orgRow");
+const { offeredFunds } = require("../shared/publicFacts");
+const { storedCents, storedCentsOr0 } = require("../money/cents");
 // What is Programs' to answer, handed over in server/boot/signalReaders.js: eventOf (server/events/startedOn.js),
 // and giveKind, the SQL that tells a giving page from a volunteer page in the same table.
 let handed = null;
@@ -33,6 +35,24 @@ async function finishPath(orgId, r) {
   return r.giving_page_id && await pagePath(orgId, org.org_slug, r.giving_page_id, friend) || at("give", org.org_slug);
 }
 
+// Part 2: and it opens at the gift they were making (shared/giftPicks.js). A record from before that was saved may hold the
+// card fee in its amount, so it says how often and nothing more. A fund is named only while donors are offered it.
+async function finishLink(orgId, r) {
+  const path = await finishPath(orgId, r);
+  if (!path) return null;
+  const { picksQuery } = await import("../../shared/giftPicks.js");
+  const funds = r.picked_fund_id ? await offeredFunds(orgId) : [];
+  return path + picksQuery({ cents: storedCents(r.picked_amount), frequency: r.frequency,
+    fundId: funds.some(f => f.id === r.picked_fund_id) ? r.picked_fund_id : null });
+}
+
+// ...and the same three picks, read off a payment page's marks, for a record written from Stripe's message. `cents`: what
+// Stripe was asked for.
+function pickedOn(md = {}, cents = null) {
+  const before = md.cover_fees === "true" ? storedCentsOr0(md.base_amount_cents) / 100 || null : cents;   // the form writes it in cents
+  return [before == null ? null : before / 100, md.fund_id || null, md.cover_fees === "true"];
+}
+
 // The form a payment page belongs to, by the marks on it (server/give/checkout.js metadata): its name and its address, saved
 // with a record written from Stripe's message as the form itself saves them.
 async function formOf(orgId, md = {}) {
@@ -46,4 +66,4 @@ async function formOf(orgId, md = {}) {
   return { name: "Giving page", path: await finishPath(orgId, {}) };
 }
 
-module.exports = { wire, finishPath, formOf };
+module.exports = { wire, finishPath, finishLink, pickedOn, formOf };
