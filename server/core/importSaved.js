@@ -58,8 +58,8 @@ async function keepMarks(x, orgId, { rows, idOf, matched, names }) {
         imported_sustainer = COALESCE(d.imported_sustainer, false) OR m.sustainer,
         imported_sustainer_amount = CASE WHEN m.sustainer AND d.imported_sustainer IS NOT TRUE THEN m.amount ELSE d.imported_sustainer_amount END,
         imported_sustainer_last_gift = CASE WHEN m.sustainer AND d.imported_sustainer IS NOT TRUE THEN m.last ELSE d.imported_sustainer_last_gift END,
-        tags = CASE WHEN m.sustainer AND d.imported_sustainer IS NOT TRUE AND NOT steward_text_list(d.tags) @> m.tags THEN
-          (steward_text_list(d.tags) || COALESCE((SELECT jsonb_agg(t.v) FROM jsonb_array_elements(m.tags) AS t(v) WHERE NOT steward_text_list(d.tags) @> t.v), '[]'::jsonb))::text ELSE d.tags END
+        tags = CASE WHEN m.sustainer AND d.imported_sustainer IS NOT TRUE AND NOT lower(steward_text_list(d.tags)::text)::jsonb @> m.tags THEN
+          (steward_text_list(d.tags) || COALESCE((SELECT jsonb_agg(t.v) FROM jsonb_array_elements(m.tags) AS t(v) WHERE NOT lower(steward_text_list(d.tags)::text)::jsonb @> t.v), '[]'::jsonb))::text ELSE d.tags END
       FROM (SELECT e.id, ${MARKS.map(([, c]) => `COALESCE((e.j ->> '${c}')::boolean, false) AS ${c}`).join(", ")},
                    COALESCE((e.j ->> 'sustainer')::boolean, false) AS sustainer, (e.j ->> 'amount')::numeric AS amount,
                    e.j ->> 'last' AS last, COALESCE(e.j -> 'tags', '[]'::jsonb) AS tags FROM jsonb_each(?::jsonb) AS e(id, j)) m

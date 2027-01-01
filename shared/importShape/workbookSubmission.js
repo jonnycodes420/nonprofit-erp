@@ -219,7 +219,7 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
         if (c.lastCharge) d.importedSustainerLastGift = c.lastCharge;
         d.tags = [...new Set([...(Array.isArray(d.tags) ? d.tags : []), "card-failed"])];
       } else if (c.monthly) {
-        d._freqMonthlyClaim = true;   // a claim the gift PATTERN gets to overrule
+        d._freqMonthlyClaim = c;   // a claim the gift PATTERN gets to overrule
       }
     }
     detectImportedSustainers(linked.donors, linked.gifts);

@@ -1155,7 +1155,7 @@ async function writePlan({ req, body, importId, who, report }) {
   if (donorsCreated) parts.push(`${donorsCreated.toLocaleString("en-US")} new ${donorsCreated === 1 ? "person" : "people"}`);
   if (summary.monthly && summary.monthly.words) parts.push(summary.monthly.words);
   const sentence = parts.length ? `Imported ${parts.join(", ")}.` + (duplicates ? ` ${duplicates} ${receipt.two ? "gifts were" : duplicates === 1 ? "row was" : "rows were"} already here.` : "")
-    : summary.movedDays && summary.movedDays.count ? summary.movedDays.sentence : `Nothing new: every row in this file was already here.`;
+    : summary.movedDays && summary.movedDays.count ? summary.movedDays.sentence : summary.monthly && summary.monthly.charged + summary.monthly.notMarked ? "Nothing new was added. What happened to each monthly giver is below." : `Nothing new: every row in this file was already here.`;
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
   return { status: 201, touched: [...touched], filled, moved: moved.done.map(x => x.giftId), days: moved.days, body: { importId, movedDays: summary.movedDays, emailRows: summary.emailRows, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,

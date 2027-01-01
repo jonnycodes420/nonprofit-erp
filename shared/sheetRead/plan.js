@@ -410,6 +410,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   const merged = [];   // IMPORT-5 (7c): rows read into a person already on the list
   const occ = new Map(), rowCk = rowChecks(answers), idOnce = GR.giftIdOnce(), emailOnlyUsed = []; let amountColumnCents = 0;   // HONOR-1: the file's own Amount column, every row
   const sourceFile = s(fileName) || "your file";
+  const nameKeyOf = w => w.kind + ":" + String(w.name || "").toLowerCase().replace(/[^a-z0-9& ]/g, "").replace(/\s+/g, " ");
   const monthly = monthlyMarks({ cellOf, moneyOf, cents, today: T, dayIn: (t, c, v) => (isBlank(v) ? null : dateOf(v, { serials: true, dayFirst: !!(c.guess && c.guess.dayFirst), today: T, year: answers.year || null }) || null) });
   const unreadMarks = [];   // FIX-153: the cells of a do-not column nobody could read, each with its row
   const personGiftCents = new Map();   // for "Gave at dinner" checks
@@ -527,7 +528,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const rowCells = t.cols.map(c => ({ header: c.header, value: s(cellOf(t, b, c)) }));
       // FIX-144: whom this row names, before it is joined to anybody
       const named = namedOnRow({ who, rowName: madeOf, byId: !!extId, cells: rowCells });
-      const nameKey = who.kind + ":" + who.name.toLowerCase().replace(/[^a-z0-9& ]/g, "").replace(/\s+/g, " ");
+      const nameKey = nameKeyOf(who);
       const written = who.name === email ? { name: "" } : writtenAs(t, b, who, named);
       let pkey = null, linkedBy = null, there = null;
       if (lone) pkey = nobodyAt(email);
@@ -705,6 +706,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         lastPerson = person;
         return person;
       };
+      // FIX-292: a monthly row with only a name two people have marks neither, and touches neither
+      if (t.monthly && linkedBy === "name" && !extId && !email) {
+        if (!t.monthly.names) { t.monthly.names = new Map(); for (const p of people.values()) { const k = nameKeyOf(p); t.monthly.names.set(k, (t.monthly.names.get(k) || 0) + 1); } }
+        const same = t.monthly.names.get(nameKey) || 0;
+        if (same > 1) { const why = `${same} people in this file have this name`; monthly.nobody(t, b, who.name, why); aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `${why}, so nobody was marked as a monthly giver`, cells: filled.slice(0, 6), cents: null }); continue; }
+      }
       if (t.kind === "people" || emailNoGift) { const p = ensure(); if (t.monthly) monthly.note(t, b, p); continue; }
 
       // ── layer 3: money

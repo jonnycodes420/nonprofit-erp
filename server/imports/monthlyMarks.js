@@ -34,6 +34,7 @@ async function saveMonthly(x, orgId, { u, personId, names }) {
       put.length && `${W.monthlyWords(got)}, marked for your staff. No gifts were added for them, and nobody is charged.`,
       k("failed") && `${num(k("failed"))} of them ${are(k("failed"))} marked as a card that failed.`,
       k("stopped") && `${num(k("stopped"))} of them ${k("stopped") === 1 ? "says" : "say"} Active, with no charge for 100 days or more, so ${k("stopped") === 1 ? "it is" : "they are"} marked as may have stopped.`,
+      k("failedBefore") && `${num(k("failedBefore"))} of them ${k("failedBefore") === 1 ? "says" : "say"} Failed, with no charge in the last 200 days in the file. Check ${k("failedBefore") === 1 ? "that one" : "those"} by hand.`,
       here.length && `${num(here.length)} ${are(here.length)} already marked as ${here.length === 1 ? "a monthly giver" : "monthly givers"}. Nothing was changed.`,
       live.length && `${num(live.length)} already ${live.length === 1 ? "gives" : "give"} each month through Steward, so they weren't marked.`,
     ].filter(Boolean),

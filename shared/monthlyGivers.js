@@ -15,7 +15,7 @@ import TOTAL from "./numbers/monthlyTotal.js";
 const low = v => String(v == null ? "" : v).trim().toLowerCase();
 // "LastChargeDate", "last_charge_date" and "Last charge date" are one header.
 const words = h => String(h || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\s]+/g, " ").trim();
-const usd = c => "$" + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+const usd = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const n = (k, one, many = one + "s") => `${Number(k).toLocaleString("en-US")} ${k === 1 ? one : many}`;
 
 // ── the words ─────────────────────────────────────────────────────────────
@@ -24,15 +24,18 @@ const LAST_DAY = new RegExp(`\\b(last|latest|most recent|previous)\\b.*\\b${CHAR
 const END_DAY = /^(plan |subscription |recurring |monthly |schedule )?(end|ends|ended|ending|cancel|cancels|canceled|cancelled|stop|stopped)( (date|on|day))?$|^(final|cancellation) (charge|payment|date)/i;
 const PLAN_DAY = new RegExp(`\\b(next|upcoming|final|first)\\b.*\\b${CHARGE}\\b|\\bnext (gift|donation|date|due)\\b|^(plan |subscription |recurring |monthly |schedule )?(start|starts|started|starting|begin|begins|began|since|signed up|sign up)( (date|on|day))?$`, "i");
 const isPlanDay = h => LAST_DAY.test(h) || PLAN_DAY.test(h) || END_DAY.test(h);
-// A day that could be either: the gift's own, or a plan's. "Last gift" is a day a gift was given; "Created" is a row's.
-const UNCLEAR_DAY = /\blast (gift|donation)\b|\bmost recent (gift|donation)\b|^(created|added|entered)\b/i;
+// The one kind of day that makes a sheet gifts: the day of the gift itself. "Date Enrolled", "Billing Date" or "First Gift Date" isn't.
+const GIFT_DAY = /^(the )?((gift|donation|contribution|payment|transaction|deposit|check|cheque) )?(date|day)( (and )?time)?$|^(date|day) (of )?(the )?(gift|donation|contribution|payment|deposit|given|received|paid|deposited)$|^(gift |donation |payment )?(given|received|paid|deposited)( (on|date|day))?$/i;
+// An ID money has and a promise doesn't
+const MONEY_ID = /\b(check|cheque|receipt|transaction|txn|trans|confirmation|deposit|payment|charge|gift|donation)\b.*(\b(number|no|num|id|ref|reference)\b|#)|^(check|cheque|receipt|txn|ck) ?#?$/i, PLAN_ID = /\b(plan|subscription|recurring|schedule|profile|customer|donor|next)\b/i;
+const MONEY_CAME = /^(paid|complete|completed|succeeded|success|received|settled|cleared|deposited|approved|processed|posted)$/;
 // A day about the person, never about money.
-const PERSON_DAY = /\b(birth|dob|born|anniversary|joined|updated|modified|expir\w*|deceased|member)\b/i;
+const PERSON_DAY = /\b(birth|dob|born|anniversary|joined|updated|modified|expir\w*|deceased|member|donor since|supporter since)\b/i;
 const EVERY_HDR = /^(gift |giving |donation |payment )?(frequency|recurring|is recurring|recurrence|interval|schedule|how often|cadence)$/i;
 const EVERY_AMOUNT = /\b(month|monthly|recurring|sustain\w*)\b/i;
 const PLAN_NAME = /\b(recurring|sustainers?|sustaining|monthly)\b/i;
 const FAILED = /failed|declined|past.?due/i, RUNNING = /\b(active|current|ok)\b/i;
-const ENDED = /\b(cancel|cancels|canceled|cancelled|ended|stopped|inactive|closed|terminated|deactivated|expired)\b/i;
+const ENDED = /\b(cancel|cancels|canceled|cancelled|ended|stopped|inactive|closed|terminated|deactivated|expired|not active|paused|on hold|lapsed|suspended|deceased)\b/i;
 
 // How often, in the file's words: "monthly", "other" (weekly, quarterly, yearly), "once", "blank" or "unread".
 export function howOften(raw, header = "") {
@@ -40,7 +43,7 @@ export function howOften(raw, header = "") {
   if (!t) return "blank";
   if (/^(once|one[- ]?(time|off)|onetime|single)\b/.test(t)) return "once";
   if (/\b(bi|semi|twice|two|other|\d+)[- ]?(a |per |times? |x )*month|\bquarter|\bannual|\byear|\bweek|\bfortnight|\bdaily|\bevery (2|3|4|6|two|three|four|six)\b/.test(t) && !/^12\s*\/\s*yr/.test(t) && !/\b(1|12)[ -]?(month|x|times)/.test(t)) return "other";
-  if (/^m$|month|^mo$|\/mo\b|^12\s*\/\s*yr|^rec+ur+ing( gift)?$|^sustain/.test(t)) return "monthly";
+  if (/^m(o|th|nth)?\.?$|month|^m(th|nth)ly|\/mo\b|^12\s*\/\s*yr|^rec+ur+ing( gift)?$|^sustain/.test(t)) return "monthly";
   if (/recurring|monthly/i.test(header)) return /^(yes|y|true|x|1)$/.test(t) ? "monthly" : /^(no|n|false|0)$/.test(t) ? "once" : "unread";
   return "unread";
 }
@@ -51,52 +54,63 @@ export const CARD_FAILED = "card-failed", MAY_HAVE_STOPPED = "stale-frequency";
 // One row. `every`: its cell; `asked`: the sheet has a "how often" column with something in it. `last`, `ends`: days (YYYY-MM-DD).
 // -> { mark, tags, kind, why }. Failed 60 to 200 days ago: their card stopped, they didn't. "Active" with no charge for 100 days:
 // the file's word is out of date. Both limits are the workbook screen's own.
-export function monthlyFact({ every = "", header = "", asked = !!every, last = null, status = "", ends = null, today }) {
+export function monthlyFact({ cents = null, every = "", header = "", asked = !!every, last = null, status = "", ends = null, today }) {
   const no = (kind, why) => ({ mark: false, tags: [], kind, why }), said = String(status || "").trim();
+  if (cents != null && cents <= 0) return no("none", `the amount is ${usd(cents)}`);
   if (ENDED.test(said)) return no("ended", `status "${said}"`);
   if (ends && ends < today) return no("ended", `ended ${ends}`);
   if (asked) {
     const k = howOften(every, header);
     if (k === "blank") return no("blank", "doesn't say how often");
+    if (k === "unread") return no(k, `Steward couldn't read "${String(every).trim()}" as how often`);
     if (k !== "monthly") return no(k, `"${String(every).trim()}", not monthly`);
   }
   const days = last ? Math.round(dayOf(today) - dayOf(last)) : null;
   if (FAILED.test(said) && days != null && days >= 60 && days <= 200) return { mark: true, tags: [CARD_FAILED], kind: "failed", why: null };
   if (RUNNING.test(said) && days != null && days >= 100) return { mark: true, tags: [MAY_HAVE_STOPPED], kind: "stopped", why: null };
+  // Failed, and no day says how long ago: marked, never as one of the recent ones, and said on the receipt.
+  if (FAILED.test(said) && (days == null || days > 200)) return { mark: true, tags: [], kind: "failedBefore", why: null };
   return { mark: true, tags: [], kind: "monthly", why: null };
 }
 
 // ── which sheets ──────────────────────────────────────────────────────────
 const MONEY_ROLES = new Set(["amount", "date", "dueDate", "pledgedOn", "method", "fund", "campaign", "giftId", "paid", "status", "frequency", "type"]);
 const role = (t, r) => t.cols.find(c => c.role === r);
-const everyCol = t => role(t, "frequency") || t.cols.find(c => EVERY_HDR.test(words(c.header)));
+// "Type: Monthly" says how often as well as a Frequency column does
+const everyCol = (t, rows, cellOf) => role(t, "frequency") || t.cols.find(c => EVERY_HDR.test(words(c.header)))
+  || t.cols.find(c => /^((gift|donation|giving|payment) )?(type|plan)$|^billing (cycle|period)$/i.test(words(c.header)) && (k => k.length && k.filter(x => x === "monthly").length >= k.length / 2)(rows.map(b => howOften(cellOf(t, b, c))).filter(x => x !== "blank")));
 
-// "monthly", "gifts" or "ask" for one sheet of amounts.
+// "monthly", "gifts" or "ask" for one sheet of amounts. Once a sheet says it is monthly givers, only a day a gift was given, or rows
+// that mostly say one-time, make it gifts without a question. A sign that money came in, or any other day, asks.
 function kindOfSheet(t, { dataRows, cellOf }) {
-  const rows = dataRows(t), amt = role(t, "amount"), every = everyCol(t), named = PLAN_NAME.test(words(t.sheet));
-  if (["pledgeTotal", "pledgedOn", "paid"].some(r => role(t, r) && !isPlanDay(words(role(t, r).header)))) return "gifts";
+  const rows = dataRows(t), amt = role(t, "amount"), every = everyCol(t, rows, cellOf), named = PLAN_NAME.test(words(t.sheet));
+  const pledge = ["pledgeTotal", "pledgedOn", "paid"].filter(r => role(t, r) && !isPlanDay(words(role(t, r).header)));
+  if (pledge.includes("pledgeTotal")) return "gifts";
   const often = every ? rows.map(b => howOften(cellOf(t, b, every), words(every.header))).filter(k => k !== "blank") : [];
   const regular = often.filter(k => k === "monthly" || k === "other").length, once = often.filter(k => k === "once").length;
-  const saysOften = often.length ? regular >= often.length / 2 : !!every && named;
-  if (!saysOften && !EVERY_AMOUNT.test(words(amt.header)) && !named) return "gifts";
+  const says = (often.length > 0 && regular >= often.length / 2) || EVERY_AMOUNT.test(words(amt.header));
+  if (!says && (!named || pledge.length)) return "gifts";
   if (often.length && once > often.length / 2) return "gifts";
-  // the days: one a gift was given on settles it
-  let plan = false, unclear = once > 0;
-  // "Paid" or "Completed" on every row is what a list of real charges says
+  let plan = false, otherDay = false, unclear = once > 0 || pledge.length > 0;
+  // "Paid" on every row, a check number or a transaction ID is what a list of money received has
   const st = role(t, "status") || t.cols.find(c => /\bstatus\b/i.test(words(c.header))), said = st ? rows.map(b => low(cellOf(t, b, st))).filter(Boolean) : [];
-  if (said.length && said.filter(v => /^(paid|complete|completed|succeeded|success|received|settled|cleared|deposited)$/.test(v)).length > said.length / 2) unclear = true;
+  if (said.length && said.filter(v => MONEY_CAME.test(v)).length > said.length / 2) unclear = true;
+  if (t.cols.some(c => (c.role === "giftId" || MONEY_ID.test(words(c.header))) && !PLAN_ID.test(words(c.header)) && rows.some(b => low(cellOf(t, b, c))))) unclear = true;
   for (const c of t.cols) {
     const h = words(c.header), p = c.profile || {};
     const aDay = ["date", "dueDate", "pledgedOn"].includes(c.role) || (["keep", "ignore", null, undefined].includes(c.role) && p.count > 0 && (p.date >= 0.8 || (/\b(date|day)\b/i.test(h) && p.dateLoose >= 0.8)));
     if (isPlanDay(h)) { plan = true; continue; }
     if (!aDay || PERSON_DAY.test(h)) continue;
-    if (UNCLEAR_DAY.test(h)) unclear = true; else return "gifts";
+    if (GIFT_DAY.test(h)) return "gifts";
+    otherDay = true;
   }
-  // one row a person
+  // One row a person, or nearly: somebody who cancelled and signed up again is there twice.
   const who = ["externalId", "email", "name", "lastFirst"].map(r => role(t, r)).find(Boolean), first = role(t, "first"), last = role(t, "last");
-  const keys = rows.map(b => low(who ? cellOf(t, b, who) : [first, last].filter(Boolean).map(c => cellOf(t, b, c)).join(" "))).filter(Boolean);
-  if (!keys.length || new Set(keys).size < keys.length * 0.95) return "gifts";
-  return (plan || named) && !unclear ? "monthly" : "ask";
+  const keys = rows.map(b => low(who ? cellOf(t, b, who) : [first, last].filter(Boolean).map(c => cellOf(t, b, c)).join(" "))).filter(Boolean), each = keys.length ? new Set(keys).size / keys.length : 0;
+  if (!keys.length) return "gifts";
+  // Everybody there twice or more, on days of their own or with only the sheet's name to go by, is a list of gifts.
+  if (each <= 0.5 && (otherDay || !(plan || says))) return "gifts";
+  return (plan || (named && says)) && !unclear && !otherDay && each >= (keys.length < 20 ? 0.6 : 0.8) ? "monthly" : "ask";
 }
 
 // After the sheets are read, joined and called pledges or not (shared/sheetWorkbook.js). Her answer wins. A sheet that is monthly
@@ -112,7 +126,7 @@ export function readPlanSheets(tables, answers, tools) {
     if (k !== "monthly" && read !== "monthly") continue;
     const find = re => t.cols.find(c => re.test(words(c.header)));
     t.kind = "people";
-    t.monthly = { chosen: k === "monthly" && read !== "monthly", amount: role(t, "amount"), every: everyCol(t) || null, last: find(LAST_DAY) || null, ends: find(END_DAY) || null,
+    t.monthly = { chosen: k === "monthly" && read !== "monthly", amount: role(t, "amount"), every: everyCol(t, tools.dataRows(t), tools.cellOf) || null, last: find(LAST_DAY) || null, ends: find(END_DAY) || null,
       status: role(t, "status") || find(/\bstatus\b/i) || null };
     for (const c of t.cols) if (MONEY_ROLES.has(c.role)) { c.role = "keep"; c.by = "rule"; c.reason = "about what they give each month, never money received"; }
     // "Amount: 25" on a person says nothing. These two are kept under a name that does.
@@ -123,7 +137,7 @@ export function readPlanSheets(tables, answers, tools) {
 }
 
 export const planSheetQuestions = (asks, dataRows) => asks.map(t => ({ id: `sheetKind:${t.sheet}`, kind: "sheetKind", key: t.sheet, sheet: t.sheet, count: dataRows(t).length,
-  text: `${/^sheet ?1$/i.test(t.sheet) ? "This file" : `The ${t.sheet} sheet`} has one row for each person and says how often, but not the day a gift was given. Is it what people give each month, or gifts you already received?`,
+  text: `${/^sheet ?1$/i.test(t.sheet) ? "This file" : `The ${t.sheet} sheet`} doesn't say the day each gift was given. Is it what people give each month, or gifts you already received?`,
   options: [{ key: "monthly", label: "What they give each month" }, { key: "gifts", label: "Gifts we received" }] }));
 
 // ── every row ─────────────────────────────────────────────────────────────
@@ -143,16 +157,20 @@ export function monthlyMarks({ cellOf, moneyOf, cents, dayIn, today }) {
     const at = { sheet: t.sheet, line: b.line, personKey: person.key, who: person.name, cents: v == null ? null : cents(v) };
     rows.push({ sheet: t.sheet, line: b.line });
     const last = m.last ? dayIn(t, m.last, get(m.last)) : null;
-    const f = v != null && v <= 0 ? { mark: false, kind: "none", why: `the amount is ${usd(cents(v))}` }
-      : monthlyFact({ every: get(m.every), header: m.every ? words(m.every.header) : "", asked: m.asked, last, status: get(m.status), ends: m.ends ? dayIn(t, m.ends, get(m.ends)) : null, today });
+    const f = monthlyFact({ cents: at.cents, every: get(m.every), header: m.every ? words(m.every.header) : "", asked: m.asked, last, status: get(m.status), ends: m.ends ? dayIn(t, m.ends, get(m.ends)) : null, today });
     if (!f.mark) return void others.push({ ...at, kind: f.kind, why: f.why });
     if (marks.has(person.key)) return void others.push({ ...at, kind: "again", why: `another row for the same person, whose first row is ${marks.get(person.key).line}` });
     marks.set(person.key, { ...at, last: last && last <= today ? last : null, tags: f.tags, kind: f.kind });
   };
+  // A row that could be more than one person marks nobody and is set aside; listed here too, with its monthly amount.
+  const nobody = (t, b, who, why) => {
+    const v = moneyOf(cellOf(t, b, t.monthly.amount));
+    others.push({ sheet: t.sheet, line: b.line, personKey: null, who, cents: v == null ? null : cents(v), kind: "none", why });
+  };
   // Somebody whose only rows here are quarterly or cancelled is not a monthly giver, whatever a gift's own "how often" says.
   const ruledOut = key => others.some(o => o.personKey === key) && !marks.has(key);
   const result = () => (sheets.length ? { sheets, rows, marks: [...marks.values()], others, people: marks.size, cents: TOTAL.monthlyTotalCents([...marks.values()]) } : null);
-  return { start, note, ruledOut, has: key => marks.has(key), result };
+  return { start, note, nobody, ruledOut, has: key => marks.has(key), result };
 }
 
 // ── the sentences ─────────────────────────────────────────────────────────

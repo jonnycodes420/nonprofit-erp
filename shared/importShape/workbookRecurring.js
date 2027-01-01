@@ -6,7 +6,7 @@
 //   · Quarterly, yearly, weekly, cancelled or ended, and neither of the above: not a monthly giver, and said so by row.
 // A row used to need an ID; one with only a name or an email was dropped without a word.
 import { monthlyFact, otherLine } from "../monthlyGivers.js";
-import { whoAtEmail } from "../sheetRead/oneEmail.js";
+import { whoAtEmail, atOneEmail } from "../sheetRead/oneEmail.js";
 import { matchNameKey } from "./cells.js";
 import { donorIdKey, normalizeIdCell, normalizeMoneyCell, normalizeDateCell } from "./workbookCells.js";
 import { buildStandardMapping } from "./workbookFields.js";
@@ -37,7 +37,7 @@ export function extractWorkbookRecurring(sheet, opts = {}) {
     if (!id && !email && !name && amt.value == null) return;
     const last = normalizeDateCell(cellOf(lastCol), opts), ends = endCol ? normalizeDateCell(cellOf(endCol), opts).value : null;
     const status = text(row, statusCol), freqRaw = text(row, freqCol);
-    const says = { every: freqRaw, header: freqCol, asked, last: last.value || null, status, ends, today: anchor };
+    const says = { cents: amt.value == null ? null : Math.round(amt.value * 100), every: freqRaw, header: freqCol, asked, last: last.value || null, status, ends, today: anchor };
     let f = monthlyFact(says);
     const monthly = f.mark;
     // This screen's own rule since BUILD-77: a card that failed, or a charge that is long gone, is worth a look however often they gave.
@@ -63,24 +63,34 @@ const mail = v => String(v || "").toLowerCase().trim();
 // -> { ...found, matched: [{ claim, donor }], listed: [{ line, sheet, who, sentence }] }
 export function matchWorkbookRecurring(found, donors) {
   const byId = new Map(), byEmail = new Map(), byName = new Map(), matched = [], none = [], taken = new Map();
-  const add = (m, k, v) => { if (k) m.set(k, [...(m.get(k) || []), v]); };
+  const add = (m, k, v) => { if (k && !(m.get(k) || []).includes(v)) m.set(k, [...(m.get(k) || []), v]); };
   for (const d of donors) {
-    for (const one of Array.isArray(d.externalDonorIds) && d.externalDonorIds.length ? d.externalDonorIds : [d.externalDonorId]) { const k = donorIdKey(one); if (k && !byId.has(k)) byId.set(k, d); }
-    add(byEmail, mail(d.email), { names: [{ name: d.name || "", title: d.salutation, middle: d.middleName, suffix: d.suffix }], d });
-    add(byName, matchNameKey(d.name || "").key, d);
+    const p = { names: [{ name: d.name || "", title: d.salutation, middle: d.middleName, suffix: d.suffix }], d };
+    for (const one of Array.isArray(d.externalDonorIds) && d.externalDonorIds.length ? d.externalDonorIds : [d.externalDonorId]) add(byId, donorIdKey(one), p);
+    add(byEmail, mail(d.email), p);
+    add(byName, matchNameKey(d.name || "").key, p);
   }
+  // One of these people, or nobody. The name must say who, by the rule people at one email go by (FIX-152): a middle initial or a title can rule out
+  const oneOf = (list, c) => { const w = c.name && whoAtEmail(list, c.name); return w && w.is === "same" && (list.length < 2 || list.filter(p => atOneEmail(p.names[0], c.name) === "same").length === 1) ? w.who.d : null; };
   const whoIs = c => {
-    const k = donorIdKey(c.donorExternalId);
-    if (k && byId.has(k)) return { d: byId.get(k) };
+    const k = donorIdKey(c.donorExternalId), ids = (k && byId.get(k)) || [];
+    if (ids.length === 1) {
+      const other = c.email && mail(ids[0].d.email) !== c.email && byEmail.has(c.email), named = c.name && atOneEmail(ids[0].names[0], c.name) === "same";
+      return other && !named ? { why: `the ID ${c.donorExternalId} and the email ${c.email} are two different people in this file` } : { d: ids[0].d };
+    }
+    if (ids.length) {
+      const there = c.email ? ids.filter(p => mail(p.d.email) === c.email) : [], d = there.length === 1 ? there[0].d : oneOf(there.length ? there : ids, c);
+      return d ? { d } : { why: `${ids.length} people in this file share the ID ${c.donorExternalId}` };
+    }
     const at = c.email ? byEmail.get(c.email) : null;
     if (at) {
       const w = !c.name && at.length === 1 ? { is: "same", who: at[0] } : whoAtEmail(at, c.name);
       return w && w.who && (w.is !== "ask" || at.length === 1) ? { d: w.who.d } : { why: at.length > 1 ? `${at.length} people in this file share the email ${c.email}` : `the email ${c.email} is on somebody with another name` };
     }
-    const same = c.name ? byName.get(matchNameKey(c.name).key) || [] : [];
-    if (same.length > 1) return { why: `${same.length} people in this file have this name` };
+    const same = c.name ? (byName.get(matchNameKey(c.name).key) || []) : [], fits = same.filter(p => atOneEmail(p.names[0], c.name) === "same");
+    if (fits.length > 1) return { why: `${fits.length} people in this file have this name` };
     // another email or another ID is somebody else with the same name
-    if (same.length === 1 && !(c.email && mail(same[0].email)) && !(k && !/\s/.test(String(c.donorExternalId)) && donorIdKey(same[0].externalDonorId))) return { d: same[0] };
+    if (fits.length === 1 && !(c.email && mail(fits[0].d.email)) && !(k && !/\s/.test(String(c.donorExternalId)) && donorIdKey(fits[0].d.externalDonorId))) return { d: fits[0].d };
     return { why: "nobody in this file matches this row" };
   };
   for (const c of found.claims) {
@@ -100,9 +110,9 @@ export function matchWorkbookRecurring(found, donors) {
 export function recurringMatched(donorsSheet, recurringSheet) {
   if (!donorsSheet || !recurringSheet) return 0;
   const head = Object.entries(buildStandardMapping(donorsSheet.headers, donorsSheet.rows, "donor").mapping), at = k => (head.find(([, v]) => v === k) || [])[0];
-  const [id, email, name, first, last] = ["donorId", "email", "name", "_firstName", "_lastName"].map(at), seen = new Set(), people = [];
+  const [id, email, name, first, last, title, middle, suffix] = ["donorId", "email", "name", "_firstName", "_lastName", "salutation", "middleName", "suffix"].map(at), seen = new Set(), people = [];
   for (const r of donorsSheet.rows) {
-    const d = { externalDonorId: id ? normalizeIdCell(r[id]).value : "", email: email ? r[email] : "", name: String((name && r[name]) || [first && r[first], last && r[last]].filter(Boolean).join(" ")).trim() };
+    const d = { externalDonorId: id ? normalizeIdCell(r[id]).value : "", email: email ? r[email] : "", name: String((name && r[name]) || [first && r[first], last && r[last]].filter(Boolean).join(" ")).trim(), salutation: title && r[title], middleName: middle && r[middle], suffix: suffix && r[suffix] };
     // the same person written twice is folded into one before the import
     const k = d.email ? `${mail(d.email)}|${matchNameKey(d.name).key}` : null;
     if (k && seen.has(k) && !d.externalDonorId) continue;
