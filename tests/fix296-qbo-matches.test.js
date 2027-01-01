@@ -128,6 +128,11 @@ const ORG = "org_f296match", ROOT = path.join(__dirname, "..");
     const again = await look("g296m_d"); if (again.can) await press("g296m_d", again); is("§2 …and when it never arrived, the same change goes once", [there(), await changed()], [[[6000, GEN, "Ada Quarrymoor", D]], []]);
     await set("g296m_d", { amount: 55 }); l2 = await look("g296m_d"); const two = await Promise.all([press("g296m_d", l2), press("g296m_d", l2)]);
     is("§2 two presses at once make one change", [two.filter(x => x.updated).length, there()[0][0], Q.books.SalesReceipt[0].SyncToken], [1, 5500, String(Number(l2.token) + 1)]);
+    // A slow database giving the turn back: the press right after an answer is never told that Steward is busy.
+    await q("CREATE OR REPLACE FUNCTION f296m_slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.3); RETURN NEW; END $$");
+    await q(`CREATE OR REPLACE TRIGGER f296m_slow BEFORE UPDATE ON bookkeeping_connections FOR EACH ROW WHEN (NEW.org_id = '${ORG}' AND OLD.sync_lock_until IS NOT NULL AND NEW.sync_lock_until IS NULL) EXECUTE FUNCTION f296m_slow()`);
+    const quick = []; try { for (let i = 0; i < 3; i++) quick.push((await look("g296m_d")).error || null); } finally { await q("DROP TRIGGER IF EXISTS f296m_slow ON bookkeeping_connections"); await q("DROP FUNCTION IF EXISTS f296m_slow()"); }
+    is("§2 a press right after an answer finds the turn given back", quick.filter(e => e === "busy"), []);
     await set("g296m_d", { fund_id: "f296m_none" }); const need = await changed(); is("§2 moved to a fund with no account: it asks for one", [need.length, (need[0] || [])[1]], [1, "choose"]);
 
     // The review's first: a refund recorded while an update has no answer goes to where the gift ends up, never to where it was.

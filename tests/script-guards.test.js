@@ -122,6 +122,9 @@ const GUARDED_WRITERS = [
   // (READ ONLY); --apply sets only those through writerDbUrl, by system:fix179. Skips org_creo and the demo. Jonathan runs it; never
   // at deploy.
   "fix179-split-couples",
+  // FIX-318. Puts open work of people who left a team in nobody's name (org ids and counts only). Dry run by default (READ ONLY);
+  // --apply writes through writerDbUrl, by system:fix318. Skips org_creo and the demo. Jonathan runs it; never at deploy.
+  "fix318-hand-back",
   // SALES-5 — lists won deals whose four prices disagree (ids and cents only). Dry run by default;
   // --deal <id> --apply sets that one deal's value through writerDbUrl, stamped. Jonathan runs it; never at deploy.
   "sales5-price-check",
