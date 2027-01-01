@@ -18,6 +18,10 @@ Intuit's app assessment. PARITY-2 Part 5.
   where it will land. Sync, Sync all and Skip. Nothing is sent until a person
   presses Sync, unless the org's admin turns auto-sync on (hourly, the same
   engine, as `system:qbo/auto-sync`, and off whenever `DISABLE_BACKGROUND_TICKS=1`).
+- The panel opens with four totals that every gift since the start day is in exactly one of: in QuickBooks, waiting to send, needs you, not
+  going (`server/qbo/standing.js`, FIX-296). What needs somebody is listed with its reason and its button.
+- Before the first send Steward asks how card money reaches the bank: one deposit for each payout (recommended), or one sales receipt for
+  each gift (`server/qbo/bankChoice.js`). Nothing goes until it's saved.
 - Each gift becomes one SalesReceipt (`POST /v3/company/{realmId}/salesreceipt?minorversion=75`),
   with the donor matched to a QuickBooks customer (the same email and name, or
   a name nobody else could be; anything less is asked about in Pending) or
@@ -44,6 +48,7 @@ Intuit's app assessment. PARITY-2 Part 5.
 | Stripe payout, in deposit mode | one deposit for what reached the bank: gifts, refunds, fees | each line as above; fees on the fees account |
 | PayPal or Square payout, in deposit mode | one deposit per payout somebody named on the gifts, less the fees on file | the same |
 | Voided in Steward after it was sent | nothing; Pending names it, with the link | a person voids it in QuickBooks |
+| A gift changed after it was sent | nothing by itself; the panel lists it, and an admin's Update QuickBooks changes that one sales receipt | the same entry |
 | In-kind, stock | nothing; Pending says they aren't sent | the bookkeeper enters them |
 
 - `server/core/incomeKinds.js` says what a gift row is; `server/qbo/kinds.js` names the kinds. Each can have an account, a class and a location.
@@ -92,6 +97,9 @@ pressing Sync on that one gift still lists it. Auto-sync has no list: it is the 
   before anything new is made from that gift. One more than an hour old is looked
   for in QuickBooks first. If it can't be told, nothing goes and a person looks.
   `tests/parity2-qbo-sync.test.js` and `tests/fix296-qbo-once.test.js` guard it.
+- **An entry is changed only by an admin's press, one gift at a time** (`server/qbo/changed.js`). Steward reads it first, and sends
+  nothing when it no longer says what Steward sent, is on a bank deposit, is in a closed period, or has a refund. Never by auto-sync,
+  in bulk or by Atlas. Nothing is ever voided or deleted. `tests/fix296-qbo-matches.test.js` guards it.
 - **An outage is about no gift.** A 429, silence, or a 5xx on two different
   entries in a row stops the run; a 5xx on one sets that one aside. What
   waits stays waiting, nothing is marked failed, and the panel says when Steward
@@ -141,12 +149,14 @@ OpenID or profile scopes.
 **What is read from QuickBooks.** The chart of accounts, classes and locations (for the
 mapping lists), customers by email or display name (to avoid duplicates), and
 items by name (Steward's own "Steward gifts" service items). Where the org turns on reading gifts or the morning check:
+the entry of a gift that was changed after it was sent, deposits dated since it, and the company's preferences (whether classes are on, and the day the books are closed through); and, for the check,
 sales receipts, payments and the invoices they pay, deposits and refund receipts, to match them to gifts in Steward.
 
 **What is written to QuickBooks.** Customers (one per donor, only when no
 match exists), service items (one per mapped income account), sales receipts
 (one per gift or register sale), refund receipts (one per refund of a gift that
-was sent), and deposits (one per payout, only if the org chooses that mode). Nothing is ever updated or deleted in QuickBooks.
+was sent), and deposits (one per payout, only if the org chooses that mode). A sales receipt Steward made
+is updated only when an admin presses Update QuickBooks for that one gift, after seeing both sides. Nothing else is ever updated, and nothing is deleted or voided.
 
 **When it writes.** Only when a staff member presses Sync, or when the org's
 admin has turned on auto-sync. Never on connect.

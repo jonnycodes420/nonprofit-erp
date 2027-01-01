@@ -31,7 +31,7 @@ import { CreditCard, HandCoins, Smartphone, FileSpreadsheet, Mail, AtSign, Send,
 import { PrivacyLine, usePrivacy } from "./PrivacyPanel";
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
 import { FLOW_WORD, bucketOf, isBrass, FlowSentence, FileRow, UnavailableLine } from "./connections/flowParts";   // HONEST-1
-import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } from "../../../shared/connectionWords.js";   // HONEST-5: one bucket per card
+import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL, demoConnectWords } from "../../../shared/connectionWords.js";   // HONEST-5: one bucket per card
 import { WaitingPayments } from "./connections/WaitingPayments";   // FIX-113
 import { RemovedGifts } from "./connections/RemovedGifts";   // FIX-93 item 4
 import { useSquareFirst } from "./connections/SquareFirst";   // FIX-64 item 3
@@ -1091,7 +1091,7 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
 }
 
 export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus = null,
-  stripe = null, stripeLoading = false, onConnectStripe, paymentsPanel = null,
+  stripe = null, stripeLoading = false, stripeSaid = "", onConnectStripe, paymentsPanel = null,
   renderGivingSources, bccPanel = null, apiKeysPanel = null, onHeading = () => {} }) {
   const [setup, setSetup] = useState(null);   // FIX-111: { id, name }, the company being set up in place of the cards
   const [d, setD] = useState(null);
@@ -1104,6 +1104,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const [open, setOpen] = useState(focus === "inbox" ? "inbox" : "");
   const [filter, setFilter] = useState("");
   const [msg, setMsg] = useState("");
+  const [demoSaid, setDemoSaid] = useState({});   // FIX-254: { card key: what a demo says in place of connecting }
   const [busy, setBusy] = useState("");
   const [nonce, setNonce] = useState(0);
   const [rev, setRev] = useState(0);
@@ -1187,6 +1188,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       reason = c.stripeRefusal || (stripe.checked ? "Stripe setup isn't finished. Stripe cannot take gifts on it until it is." : "Steward could not check with Stripe just now.");
     }
     let button;
+    const sayDemo = () => setDemoSaid(s => ({ ...s, [key]: demoConnectWords(c.label) }));   // FIX-254: before a key is asked for
     // HONEST-4 item 6 (F20): a connected row opens its own panel, its proof and checks first, and
     // the giving-pages setup after; it never opens on Connect.
     // FIX-64 item 4: Xero has one card. Its accounts, its queue and its checks open inside it, with no second Xero under it.
@@ -1204,7 +1206,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       {c.kind === "own_stripe" && !c.connected && paymentsPanel}
       {/* CONNECT-5: a donation through the pages that looks like a gift already here is answered on this card. */}
       {c.kind === "own_stripe" && <SameGiftList door="stripe" disabled={isReadOnly || !isAdmin} version={rev} onAnswered={reloadCards} />}
-      <ConnectionsView key={"view" + nonce} version={rev} onRead={setD} onPart={part => (part === "history" ? setHistoryForm(n => n + 1) : onConnectStripe && onConnectStripe())} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
+      <ConnectionsView key={"view" + nonce} version={rev} onRead={setD} onPart={part => (part === "history" ? (d.demo ? sayDemo() : setHistoryForm(n => n + 1)) : onConnectStripe && onConnectStripe())} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
         mappings={c.kind === "bookkeeping" ? "books" : c.kind === "pos" ? "pos" : null} />
       {c.kind === "own_stripe" && c.connected && paymentsPanel}
       {c.kind === "source" && giving(null)}
@@ -1216,6 +1218,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       else if (c.kind === "statements") button = { kind: "import", label: stmt.opening ? "Opening…" : "Upload", adminOnly: true, onClick: stmt.open };   // POLISH-15 item 5
       else if (isFile) button = { kind: "import", label: "Import a file", opens: true, adminOnly: true, onClick: () => toggle(key), detail: () => giving(null) };
       else if (isSource) button = { kind: "connect", label: "Connect", opens: true, adminOnly: true, writes: true, onClick: () => toggle(key, c.provider), detail: () => giving(c.provider) };
+      if (d.demo && button && button.kind === "connect") button = { ...button, opens: false, detail: null, onClick: sayDemo };
     } else if (status !== "unavailable") {
       // HONEST-1: the button is the flow's one step when it names one ("Turn on giving pages", "Map them").
       const fix = status === "attention" || status === "needs_you";
@@ -1243,6 +1246,8 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       button = !c.custom.onAt && open !== key ? { kind: "fix", label: "Finish setting it up", adminOnly: true, writes: true, onClick: toSetup } : { kind: "manage", label: open === key ? "Close" : "Manage", opens: true, onClick: () => toggle(key) };
       button.detail = () => <Suspense fallback={null}><CustomCard card={mine} isAdmin={isAdmin} isReadOnly={isReadOnly} version={rev} onChanged={reloadCards} onFields={toSetup} /></Suspense>;
     }
+    const answer = demoSaid[key] || (c.kind === "own_stripe" ? stripeSaid : "");
+    if (answer) note = <>{note}<div role="status" data-testid="conn-answer" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 6 }}>{answer}</div></>;
     const section = isFile || c.kind === "statements" ? "files" : sectionOf(c);
     cards.push({ id: c.id, key, section, provider: c.provider, flow: status === "attention" ? null : c.flow,
       icon: c.kind === "own_stripe" ? "stripe" : c.kind === "source" || c.kind === "statements" ? key : c.kind,
@@ -1358,7 +1363,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const order = c => { const i = GIVING_ORDER.indexOf(c.key); return c.custom ? -1 : i < 0 ? 99 : i; };   // FIX-111: one people connected comes before the ones nobody has
   // FIX-111: the answers of "Where else do your gifts come in?"
   const showCard = k => setTimeout(() => { const el = document.getElementById("conn-" + k); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150);
-  const connectByName = k => { const c = cards.find(x => x.key === k); if (c && c.button) { c.button.onClick(); if (c.button.opens) showCard(k); } };
+  const connectByName = k => { const c = cards.find(x => x.key === k); if (c && c.button) { c.button.onClick(); if (c.button.opens || d.demo) showCard(k); } };
   const openByName = k => { if (open !== k) toggle(k); showCard(k); };
   const setUpByName = async name => {
     let id = "";

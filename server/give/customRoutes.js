@@ -26,6 +26,7 @@ const W = require("../connections/custom/waits");
 require("../connections/custom/person");   // a person's export and erasure reach the messages too
 const { factsOf } = require("../connections/custom/card");
 const { newId } = require("../shared/newId");
+const { refuseDemo } = require("../orgs/mayConnect");
 const { withTransaction, withPinnedLock } = require("../db/query");
 const OT = require("../../shared/numbers/orgTime.js");
 
@@ -116,6 +117,7 @@ function mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAcc
   app.post("/giving-sources/custom", ...write, wrap(async (req, res) => {
     const orgId = req.user.orgId, who = actor(req), name = String(req.body?.name || "").replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
     if (!name) return res.status(400).json({ error: "name_needed", message: "Type the name of the company." });
+    if (await refuseDemo(query, req, res, name)) return;   // FIX-254
     const fundId = await soleGeneralFundId(orgId);
     const out = await withTransaction(async client => {
       const tx = asTx(client);
@@ -157,6 +159,7 @@ function mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAcc
   app.post("/giving-sources/custom/:id/on", ...write, mine(async (req, res, s) => {
     const orgId = req.user.orgId, who = actor(req);
     if (DRAIN.isOn(s)) return res.status(409).json({ error: "already_on", message: `${s.display_name} is already on.` });
+    if (await refuseDemo(query, req, res, s.display_name)) return;   // FIX-254: turning one on is what starts it
     await F.ready();
     const messages = await recent(orgId, s.id);
     if (!messages.length) return res.status(400).json({ error: "no_message", message: "Send one message first, so Steward can see what it says." });

@@ -91,6 +91,9 @@ export const NO_SCREEN_READS = [
   // sign-in leaves the app for QuickBooks' own page.
   { method: "POST", re: /^\/qbo\/(morning\/run|sync\/preview)$/, why: "the QuickBooks card re-reads itself; the list before Sync writes nothing" },
   { method: "POST", re: /^\/qbo\/customer$/, why: "who a waiting gift is in QuickBooks: only the QuickBooks card shows it, and it re-reads itself" },
+  { method: "POST", re: /^\/qbo\/not-there$/, why: "a gift somebody looked for in QuickBooks: only the QuickBooks card shows it, and it re-reads itself" },
+  { method: "POST", re: /^\/qbo\/changed\/read$/, why: "how older gifts stand in QuickBooks: only the QuickBooks card shows it, and it re-reads its list" },
+  { method: "POST", re: /^\/qbo\/bank-choice$/, why: "it writes nothing; it reads the last payout for the card it is drawn on" },
   { method: "PUT", re: /^\/qbo\/morning\/auto$/, why: "only the QuickBooks card shows it, and it re-reads itself" },
   { method: "POST", re: /^\/oauth\/intuit\/start$/, why: "it leaves the app for QuickBooks' sign-in" },
   // LANDING-6 item 6: the website's "In their words" shows only on the public site and on /ops → Site partners,

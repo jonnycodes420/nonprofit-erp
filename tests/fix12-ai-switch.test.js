@@ -19,6 +19,11 @@
 //       Communications' draft comes back as the template, mentioning no
 //       video and no link; the same check passes a draft that claims nothing.
 //
+//   §4  THE PROVIDER REFUSES (a dead key, a spent account, too many calls). Every
+//       AI route is asked again and none passes the provider's own status on:
+//       a 401 tells the browser its session is dead, so it signs the person out,
+//       comes back, asks again, and never stops (staging, 2026-12-31).
+//
 // HOW IT WOULD GO RED: a `new Anthropic()` or a fetch to api.openai.com in a
 // route (§1); a call site that skips the gate (§2). Proven able to fail:
 // removing `await requireAi(orgId)` from anthropicFor's create turns §2 red on
@@ -62,7 +67,7 @@ function serverFiles() {
   ok("no server file but aiClient.js reaches a model directly", leaks.length === 0, leaks.join(", "));
 
   // §2 — the live zero.
-  for (const t of ["calendar_events", "gifts", "donors", "grants", "user_sessions", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+  for (const t of ["agent_runs", "calendar_events", "gifts", "donors", "grants", "user_sessions", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,ai_enabled) VALUES ($1,'Fix Twelve AI Org','fix-twelve-ai',1,'active','team',false)`, [ORG]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_fix12ai',$1,'staff@fix12ai.local',$2,'AI Switch Staff','admin')`, [ORG, bcrypt.hashSync("loadtest1234", 10)]);
@@ -73,10 +78,15 @@ function serverFiles() {
 
   const heard = [];
   let inventVideo = true;
+  let refuse = null;   // §4: [status, the provider's error type], or the reply is a normal one
   const mock = http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
     req.on("end", () => {
       heard.push(req.url);
+      if (refuse) {
+        res.writeHead(refuse[0], { "Content-Type": "application/json", "x-should-retry": "false" });
+        return res.end(JSON.stringify({ type: "error", error: { type: refuse[1], message: "PROVIDER WORDS" } }));
+      }
       res.writeHead(200, { "Content-Type": "application/json" });
       // FIX-27: a draft request is answered by a model that invents a video
       // (or, when `inventVideo` is off, by one that claims nothing).
@@ -163,10 +173,28 @@ function serverFiles() {
     inventVideo = false;
     const honest = JSON.parse((await post("/ai/draft-email", { purpose: "campaign", segment: { stage: "active" } })).body);
     ok("§3 …and a draft that claims nothing is kept as the model wrote it", honest.source === "ai" && /standing with/.test(honest.body), JSON.stringify(honest).slice(0, 200));
+
+    // §4 the provider refuses: no route hands its status, or its words, to the browser.
+    for (const kind of [[401, "authentication_error"], [400, "invalid_request_error"], [429, "rate_limit_error"]]) {
+      refuse = kind;
+      const asked = heard.length, bad = [];
+      for (const [p, body] of CALLS) {
+        const r = await post(p, body);
+        if ([401, 400, 429, 500].includes(r.status) || /PROVIDER WORDS/.test(r.body)) bad.push(`${p} ${r.status} ${r.body.slice(0, 80)}`);
+      }
+      ok(`§4 the provider answers ${kind[0]}: no AI route passes it on (a 401 would sign her out)`, bad.length === 0, bad.join("; "));
+      ok(`§4 …and the refusals were really met (${kind[0]})`, heard.length - asked >= 6, `${heard.length - asked} calls`);
+      const s = await post("/ai/stream", { userMessage: "Draft a thank-you." });
+      ok(`§4 …/ai/stream says AI is unavailable (${kind[0]})`, s.status === 503 && /"ai_unavailable"/.test(s.body), `${s.status} ${s.body.slice(0, 160)}`);
+    }
+    refuse = null;
+    const raw = b => fetch(B + "/ai/stream", { method: "POST", headers: H, body: b }).then(async r => ({ status: r.status, body: await r.text() }));
+    const torn = await raw("{not json");
+    ok("§4 a body that is not JSON is still the sender's 400", torn.status === 400 && /could not be read/.test(torn.body), `${torn.status} ${torn.body.slice(0, 120)}`);
   } finally {
     child.kill();
     mock.close();
-    for (const t of ["calendar_events", "gifts", "donors", "grants", "user_sessions", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+    for (const t of ["agent_runs", "calendar_events", "gifts", "donors", "grants", "user_sessions", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
     await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
     await closeDb();
   }

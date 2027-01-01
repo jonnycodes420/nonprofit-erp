@@ -145,7 +145,7 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
   const [copied,setCopied]=useState(false);
 
   const [stripe,setStripe]=useState(null);
-  const [stripeLoading,setStripeLoading]=useState(false);
+  const [stripeLoading,setStripeLoading]=useState(false),[stripeSaid,setStripeSaid]=useState("");
 
   const [orgSlug,setOrgSlug]=useState(auth?.org?.org_slug||"");
 
@@ -326,12 +326,12 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
   }
 
   async function connectStripe(){
-    setStripeLoading(true);
+    setStripeLoading(true);setStripeSaid("");
     try{
       const r=await apiFetch("/stripe/connect",{method:"POST"});
       window.location.href=r.url;
     }catch(e){
-      alert(errorMessage(e, "Failed to start Stripe connect"));
+      setStripeSaid(errorMessage(e, "Steward couldn't open Stripe just now. Try again in a minute."));   // FIX-254: on the card, never a browser alert
       setStripeLoading(false);
     }
   }
@@ -626,7 +626,7 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
           card under Build your own. The QR code and the embed form are not
           connections and moved to Fundraising, Giving pages and forms. */}
       {section==="connections"&&<ConnectionsPage isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onHeading={setHeading}
-        focus={wantFocus} stripe={stripe} stripeLoading={stripeLoading} onConnectStripe={connectStripe}
+        focus={wantFocus} stripe={stripe} stripeLoading={stripeLoading} stripeSaid={stripeSaid} onConnectStripe={connectStripe}
         paymentsPanel={<>
       <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:16,padding:"24px 28px"}}>
         <SectionLabel>Payments</SectionLabel>
