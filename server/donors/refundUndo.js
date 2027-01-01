@@ -44,7 +44,7 @@ async function recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voide
 }
 
 function mount(ctx) {
-  const { query, run, requireAuth, checkWriteAccess, wrap, actor, recalcPledgePayment, recalcDonorSummary,
+  const { query, run, requireAuth, checkWriteAccess, wrap, actor, recalcPledgePayment, onPledgeSettled, recalcDonorSummary,
     withAdvisoryLock, withTransaction, queryTx, runTx } = ctx;
   const app = routers.r1;
 
@@ -107,7 +107,10 @@ function mount(ctx) {
         await require("./giftSignals").changed(orgId, "refund_undone", null, { id: giftId, donor_id: r.gift_donor_id, amount: r.gift_amount, date: r.gift_date }, who, { on: client });   // SIGNALS-1
         await WE.finish(db, orgId, "refund", r.id, who, reason);
       });
-      if (r.gift_pledge_id) await recalcPledgePayment(r.gift_pledge_id, orgId).catch(() => {});
+      if (r.gift_pledge_id) {
+        await recalcPledgePayment(r.gift_pledge_id, orgId).catch(() => {});
+        await onPledgeSettled(orgId, r.gift_pledge_id, { waiting: true }).catch(e => console.error("[refund-undo] pledge settle:", e.message));   // FIX-270: finished again, so its waiting letter says so again
+      }
       await recalcDonorSummary(r.gift_donor_id, orgId).catch(() => {});
       await require("../effects/afterChange").afterChange(orgId, [r.gift_donor_id], { door: "gift_form", recalc: false , starts: false })
         .catch(e => console.error("[refund-undo] after-change:", e.message));

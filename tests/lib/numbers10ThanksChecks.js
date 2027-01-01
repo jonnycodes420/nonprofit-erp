@@ -57,7 +57,14 @@ async function numbers10ThanksChecks({ orgId, get, q, agree, skip }) {
       agree(`numbers10 draft ${d.id}: the pledge it says is finished`, [["the pledge", on.every(g => g.status === "fulfilled") ? "finished" : "still open"], ["the draft", "finished"]], String);
       continue;
     }
-    const gs = await q(`SELECT ROUND(amount * 100)::bigint AS c FROM gifts WHERE org_id = $1 AND id = ANY($2::text[])`, [orgId, [d.gift_id, ...d.also_gift_ids]]);
+    const gs = await q(`SELECT ROUND(amount * 100)::bigint AS c, (amount + COALESCE((SELECT SUM(r.amount) FROM gifts r WHERE r.org_id = gifts.org_id AND r.refund_of = gifts.id), 0)) > 0 AS here FROM gifts WHERE org_id = $1 AND id = ANY($2::text[])`, [orgId, [d.gift_id, ...d.also_gift_ids]]);
+    // FIX-270: a gift refunded in full isn't thanked for. When that leaves one, the letter is about that one and says no other amount.
+    const here = gs.filter(g => g.here);
+    if (here.length === 1 && gs.length > 1) {
+      const says = [...new Set((String(d.body || "").match(/\$[\d,]*\d(?:\.\d{2})?/g) || []))];
+      agree(`numbers10 draft ${d.id}: the one gift of ${gs.length} that wasn't refunded`, [["its gift", words(Number(here[0].c))], ["the draft", says.join(" and ") || "no amount"]], String);
+      continue;
+    }
     const each = gs.map(g => Number(g.c)), sum = each.reduce((n, c) => n + c, 0);
     // A gift whose donor covered the card fee is grossed up after its draft is written, so the draft may
     // name it before the fee; the defect here is the day's gifts said as ONE gift of their sum.

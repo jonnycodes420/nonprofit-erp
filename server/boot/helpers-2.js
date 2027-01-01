@@ -747,8 +747,9 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
     // NUMBERS-10 item 4: the draft names each gift ("your gifts of $1,000 and $25"), never their sum
     // as one gift; and it names the fund only when every gift went to it.
     // FIX-70 item 3: after refunds, and only those still owed thanks ("your gifts of $25 and $0" named a refunded one).
-    const dayGifts = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, g.fund_id, ${PF.GIFT_SPLIT("g")} AS split, g.date FROM gifts g
+    const allDay = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, g.fund_id, ${PF.GIFT_SPLIT("g")} AS split, g.date FROM gifts g
       WHERE g.org_id=? AND g.id = ANY(?) AND (g.id = ? OR ${require("../../shared/numbers/thanks").AWAITING("g")}) ORDER BY g.created_at, g.id`, [orgId, ids, giftId]);
+    const left = allDay.filter(r => r.cents > 0), dayGifts = left.length ? left : allDay;   // FIX-270: nor the letter's own gift, once it is refunded in full
     const oneFund = dayGifts.every(r => (r.fund_id || null) === (to.fundId || null) && !r.split);
     return draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? fundPublic : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...facts, giftCountBefore: null, isFirstGift: null });
   };
@@ -869,7 +870,8 @@ async function processPledgeInstallmentReminders(opts = {}) {
 // moment to say thank you, and nobody was telling her.
 // FIX-270 · `gifts`: the payments of it a bank slip is saving at this moment, in the slip's order. One letter covers them all, and a
 // fault here stops the slip, because it is inside the slip's own transaction.
-async function onPledgeSettled(orgId, pledgeId, { gifts = null } = {}) {
+// `waiting`: a refund was undone and the pledge may be finished again. Only a letter still waiting gets its words back; no new one is written.
+async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false } = {}) {
   const [p] = await query("SELECT id, donor_id, amount, status FROM pledges WHERE id=? AND org_id=?", [pledgeId, orgId]);
   if (!p || p.status !== "fulfilled") return null;
   // Its open instalments close with it: a pledge that is paid cannot be late.
@@ -880,6 +882,7 @@ async function onPledgeSettled(orgId, pledgeId, { gifts = null } = {}) {
   const [last] = gifts ? [{ id: gifts[gifts.length - 1] }] : await query(
     "SELECT id FROM gifts WHERE org_id=? AND pledge_id=? AND refund_of IS NULL ORDER BY date DESC NULLS LAST, created_at DESC, id DESC LIMIT 1", [orgId, pledgeId]);   // FIX-270: the payment that finished it, never a refund's own row
   if (!last) return null;
+  if (waiting && !await require("../core/takeBack").part("letterWaits")(query, orgId, last.id)) return { pledgeId, closed: true, thankYou: null };
   // ONE DRAFT PER GIFT is the queue's rule, so this does not add a second
   // letter — it REPLACES the one the final payment already earned with the
   // better thing to say. She sends one letter, and it is about the promise
@@ -1391,10 +1394,11 @@ function pledgeDisplayStatus(paid, amount, storedStatus) {
 async function notFinishedAfterAll(orgId, p) {
   const NET = require("../../shared/numbers/refunds").NET_AMOUNT("g");
   for (const ids of await require("../core/takeBack").part("finishedLetters")(query, orgId, p.donor_id, FINISHING)) {
-    const gifts = await query(`SELECT g.id, g.fund_id, g.pledge_id, ROUND(${NET} * 100)::float8 AS cents FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND ${NET} > 0`, [orgId, ids]);
+    const gifts = await query(`SELECT g.id, g.fund_id, g.pledge_id, ROUND(g.amount * 100)::float8 AS cents, ROUND(${NET} * 100)::float8 AS left FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND g.refund_of IS NULL`, [orgId, ids]);
     const own = gifts.find(g => g.id === ids[0]);   // one whose gift is on another pledge now is about that one
     if (!own || (own.pledge_id ? own.pledge_id !== p.id : own.id !== p.fulfilled_gift_id)) continue;
-    await queueThankYouDraft(orgId, { giftId: own.id, donorId: p.donor_id, cents: own.cents, fundId: own.fund_id, force: true, replace: true, also: gifts.filter(g => g !== own).map(g => g.id) });
+    // Its own gift can be refunded in full while another it covers isn't: then it thanks for that one (dayLetter names what is left).
+    await queueThankYouDraft(orgId, { giftId: own.id, donorId: p.donor_id, cents: own.left > 0 ? own.left : own.cents, fundId: own.fund_id, force: true, replace: true, also: gifts.filter(g => g !== own && g.left > 0).map(g => g.id) });
   }
 }
 function recalcPledgePayment(pledgeId, orgId) { return require("../db/query").inOneStep(() => recalcHeldPledge(pledgeId, orgId)); }
