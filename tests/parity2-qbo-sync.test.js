@@ -149,7 +149,7 @@ function startStub() {
 
 const MAPPING = { qbo: {
   mode: "salesreceipt", startDate: SINCE,
-  depositAccount: { id: ACCT_BANK, name: "Checking" },
+  bankChosen: true, depositAccount: { id: ACCT_BANK, name: "Checking" },
   funds: { fnd_p2_youth: { accountId: ACCT_DONATIONS, accountName: "Donations", classId: CLASS_YOUTH, className: "Youth Arts" },
            fnd_p2_pantry: { accountId: ACCT_PROGRAMS, accountName: "Program Income" } },
   campaigns: {},

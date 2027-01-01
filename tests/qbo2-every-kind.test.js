@@ -87,7 +87,7 @@ const TABLES = ["books_check_rows", "books_checks", "bookkeeping_entries", "gift
     await q("INSERT INTO membership_levels (id,org_id,name,price,term) VALUES ('ml_q2',$1,'Friend',50,'12_months')", [ORG]);
     await q("INSERT INTO memberships (id,org_id,donor_id,level_id,joined_on,starts_on,gift_id) VALUES ('mb_q2',$1,'d_q2','ml_q2',$2,$2,'g_q2_member')", [ORG, D]);
     await q("INSERT INTO pos_sales (id,org_id,external_id,occurred_on,total_cents,gift_cents,other_cents) VALUES ('pos_q2',$1,'sq_q2',$2,1700,500,1200)", [ORG, D]);
-    const mapping = { mode: "salesreceipt", startDate: "2026-09-01", depositAccount: { id: BANK, name: "Checking" }, feeAccount: { id: FEES, name: "Fees" },
+    const mapping = { mode: "salesreceipt", bankChosen: true, startDate: "2026-09-01", depositAccount: { id: BANK, name: "Checking" }, feeAccount: { id: FEES, name: "Fees" },
       funds: { fnd_q2: { ...to(GEN), classId: CLASS, className: "Programs" } }, campaigns: { cmp_q2: to(CAMP) } };
     await q(`INSERT INTO bookkeeping_connections (id,org_id,vendor,status,realm_id,mapping,created_by,created_by_name) VALUES ('bkc_q2',$1,'quickbooks','active',$2,$3::jsonb,'system:test','qbo2 suite')`, [ORG, REALM, JSON.stringify({ qbo: mapping })]);
     const tok = await login("admin@qbo2-fixture.org"), sync = async () => { const w = writes, r = await api("POST", "/qbo/sync", tok, { all: true }); return { ...r.body, status: r.status, wrote: writes - w }; };

@@ -262,6 +262,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/allGifts.js": "every gift on file, dated or not",
   "shared/numbers/bellMoney.js": "the gifts of the org's big-gift size and the refunds that ring the bell lately (FIX-77)",
   "shared/numbers/unpostedGifts.js": "counted gifts the ledger does not carry yet, by month (Monthly Breakdown and revenue)",
+  "shared/numbers/sentGift.js": "a gift as it was when it went to QuickBooks, in one line, and its amount today less refunds (FIX-296)",
   "shared/numbers/campaignOpens.js": "how many of a campaign's emails were opened, per campaign",
   "shared/numbers/countsInTotals.js": "whether a gift counts in a total: confirmed, received, not undone, its person not erased; the Waiting to confirm line",
   "shared/numbers/pageProgress.js": "a giving page's goal, raised and givers: its campaign's, or its own",

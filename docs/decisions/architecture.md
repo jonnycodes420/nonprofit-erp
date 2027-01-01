@@ -4,6 +4,8 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 
 ## Rules
 
+- **FIX-254 (2026-12-30): a new way to connect a company asks the one demo rule**, `refuseDemo` in `server/orgs/mayConnect.js`, before
+  anything leaves Steward. Whether a card can be taken is `orgLinked`, in the same file.
 - **FIX-80 (2026-12-22): a person's work goes first on the queue, and bulk work keeps moving.** A job's priority says
   whose it is (`jobQueue.PRIORITY`): an erasure's Insights rebuild NOW (0), Insights 1, an undo 2, what follows a person's
   own action PERSON (3), periodic jobs 5, and what follows an import, a sync, an undo or a backfill BULK (7). The relay
