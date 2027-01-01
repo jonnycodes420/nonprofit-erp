@@ -14,6 +14,7 @@ export default {
   ...base,
   build: {
     ...base.build,
+    modulePreload: false,   // FIX-322: one file has nothing to preload, so the browser polyfill and the helper for it stay out
     outDir: "dist-give",
     emptyOutDir: true,
     copyPublicDir: false,

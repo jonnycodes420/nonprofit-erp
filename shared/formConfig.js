@@ -530,14 +530,15 @@ export function utmFrom(bag = {}) {
 // know next: that a receipt is coming, when the org emails receipts (SWEEP-6:
 // an org with receipts off is never made to promise one).
 export function thankYouText(config, { orgName = "", receiptsEmailed = true } = {}) {
-  const c = normalizeFormConfig(config, { orgFundIds: [] });
-  const own = String(c.thankYou.message || "").trim();
+  // `config` is the page's spec, which formSpec already read through normalizeFormConfig. Reading it a second time here put
+  // the whole validator in every donor's first load (FIX-322).
+  const t = (config && config.thankYou) || {}, own = String(t.message || "").trim();
   return {
     message: own || (receiptsEmailed
       ? `Thank you. ${orgName || "The organization"} has your gift, and a receipt is on its way to your email.`
       : `Thank you. ${orgName || "The organization"} has your gift.`),
     fromTheOrg: !!own,
-    redirectUrl: c.thankYou.redirectUrl || "",
+    redirectUrl: t.redirectUrl || "",
   };
 }
 

@@ -265,6 +265,7 @@
       "client/src/lib/keepTyped.js",
       "client/src/lib/latestSearch.js",
       "client/src/lib/lazyRetry.js",
+      "client/src/lib/leaveForPayment.js",
       "client/src/lib/leaving.js",
       "client/src/lib/lengthWords.js",
       "client/src/lib/linkedPeople.js",
