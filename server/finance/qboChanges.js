@@ -31,7 +31,9 @@ function mount(ctx) {
     // One turn at a time for a company, whoever is writing: a run, an update, or somebody saying it's done.
     const lease = await QS().takeLease(x.conn);
     if (!lease) return res.status(409).json({ error: "busy", sentence: "Steward is sending to QuickBooks right now. Try again in a minute." });
-    try { answer(res, await act({ ...x, lease }, id, req.body)); } finally { await QS().dropLease(x.conn, lease); }
+    let out;
+    try { out = await act({ ...x, lease }, id, req.body); } finally { await QS().dropLease(x.conn, lease); }
+    answer(res, out);   // once the turn is given back: the next press can be here before this answer's own clean-up is done
   }));
   one("/qbo/changed/look", (x, id) => CH.look(x, id));
   one("/qbo/changed/update", (x, id, b) => CH.update(x, id, { token: String(b.token || ""), key: String(b.key || "") }));
