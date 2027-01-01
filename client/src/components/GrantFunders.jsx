@@ -183,7 +183,7 @@ function FunderDetail({ id, isReadOnly, onBack, onOpenGrant, onOpenPerson }) {
         {!f.grants.length && <div style={{ fontSize: 13, color: T.ink3 }}>Nothing asked of them yet.</div>}
         {f.grants.map(g => (
           <div key={g.id} data-testid="funder-grant" {...interactive(() => onOpenGrant(g.id), { row: true })} style={{ display: "flex", gap: 10, alignItems: "baseline", padding: "8px 0", borderTop: "1px solid " + T.bg3, flexWrap: "wrap" }}>
-            <button type="button" onClick={() => onOpenGrant(g.id)} style={{ all: "unset", cursor: "pointer", flex: "1 1 220px", fontSize: 13.5, fontWeight: 700, color: T.ink, textDecoration: "underline dotted" }}>{g.program || "A grant"}{g.cycleName ? ` (${g.cycleName})` : ""}</button>
+            <button type="button" onClick={() => onOpenGrant(g.id)} data-ring="own" style={{ all: "unset", cursor: "pointer", flex: "1 1 220px", fontSize: 13.5, fontWeight: 700, color: T.ink, textDecoration: "underline dotted" }}>{g.program || "A grant"}{g.cycleName ? ` (${g.cycleName})` : ""}</button>
             <span style={{ fontSize: 12.5, color: T.ink2, minWidth: 90 }}>{g.statusLabel}</span>
             <span style={{ fontSize: 12.5, color: T.ink2, minWidth: 150 }}>{money(g.requestedCents)} asked{g.awardedCents ? `, ${money(g.awardedCents)} awarded` : ""}</span>
             <span style={{ fontSize: 12, color: T.ink3 }}>{g.nextDue ? `next due ${day(g.nextDue)}` : g.awardedAt ? `awarded ${day(String(g.awardedAt).slice(0, 10))}` : ""}</span>

@@ -2,11 +2,11 @@
  *
  * BUILD-102 (Steward Give) Part 4. ONE LINE ON THE ORG'S OWN WEBSITE:
  *
- *   <script src="https://www.stewardapp.dev/embed.js" data-form="gp_xxx"></script>
+ *   <script src="https://www.stewardgives.com/embed.js" data-form="gp_xxx"></script>
  *
  * MEMBERS-3 · AND A SECOND MODE, the org's membership levels (optionally one level):
  *
- *   <script src="https://www.stewardapp.dev/embed.js" data-memberships="org-slug" data-level="mbl_xxx"></script>
+ *   <script src="https://www.stewardgives.com/embed.js" data-memberships="org-slug" data-level="mbl_xxx"></script>
  *
  * Same frame, same sandbox, same one-way height message and the same two checks
  * on it. Only the address framed and the id the height message carries differ.

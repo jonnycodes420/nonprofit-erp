@@ -21,11 +21,13 @@ export default function QboChecklist({ d, m, can, lists, loadLists, Pick, setMap
   const funds = (d.funds || []).filter(f => gapNames.has(f.name) && !((m.funds || {})[f.id] || {}).accountId);
   const noDeposit = !m.depositAccount;
   const campaigns = (d.campaigns || []).filter(c => !((m.campaigns || {})[c.id] || {}).accountId);
-  if (sentAny && !funds.length && !noDeposit) return null;   // nothing left that holds a gift back
+  const noFees = !!(d.mappingGaps && d.mappingGaps.feeAccount === false && !m.feeAccount);   // FIX-296 item 7: a deposit takes the fees off
+  if (sentAny && !funds.length && !noDeposit && !noFees) return null;   // nothing left that holds a gift back
 
   const income = lists ? (lists.income && lists.income.length ? lists.income : lists.accounts) : null;
   const deposit = lists ? (lists.deposit && lists.deposit.length ? lists.deposit : lists.accounts) : null;
-  const left = funds.length + (noDeposit ? 1 : 0);
+  const expense = lists ? (lists.expense && lists.expense.length ? lists.expense : lists.accounts) : null;
+  const left = funds.length + (noDeposit ? 1 : 0) + (noFees ? 1 : 0);
   const pick = (list, v, onChange, placeholder, testid) => lists
     ? <Pick list={list} value={v && v.accountId !== undefined ? v.accountId : v && v.id} name={v && (v.accountName || v.name)} disabled={!can}
         placeholder={placeholder} onChange={onChange} testid={testid} />
@@ -39,12 +41,17 @@ export default function QboChecklist({ d, m, can, lists, loadLists, Pick, setMap
       </div>
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
         {left ? `${left} ${left === 1 ? "thing holds" : "things hold"} gifts back. Map ${left === 1 ? "it" : "them"} here and those gifts can go.`
-          : waiting ? "Every fund in use is mapped. Something still can't go, and Pending says why beside it."
+          : waiting ? "Every fund in use is mapped. Something still can't go, and the list below says why beside it."
+          : d.askBank ? "The accounts are chosen. Say how card money reaches your bank, and gifts can go."
           : "Everything that holds a gift back is mapped. Press Sync, or turn auto-sync on."}
       </div>
       {noDeposit && <div data-testid="qbo-checklist-row" data-kind="deposit" style={row}>
         <span style={{ flex: "1 1 200px", minWidth: 0 }}>Where the money lands</span>
         {pick(deposit, m.depositAccount, x => setMap({ depositAccount: x }), "Deposit account", "qbo-checklist-deposit")}
+      </div>}
+      {noFees && <div data-testid="qbo-checklist-row" data-kind="fees" style={row}>
+        <span style={{ flex: "1 1 200px", minWidth: 0 }}>Where Stripe's fees go</span>
+        {pick(expense, m.feeAccount, x => setMap({ feeAccount: x }), "Fees account", "qbo-checklist-fees")}
       </div>}
       {funds.map(f => (
         <div key={f.id} data-testid="qbo-checklist-row" data-kind="fund" data-name={f.name} style={row}>

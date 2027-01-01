@@ -39,7 +39,7 @@ export function listenMode(win) {
 // per press, so it asked every press; now it keeps one per page. What is left
 // is Safari's own per-site setting, and the second ask in a session shows
 // this one line.
-export const SAFARI_MIC_TIP = "To stop Safari asking each time: Safari, Settings, Websites, Microphone, stewardapp.dev, Allow.";
+export const SAFARI_MIC_TIP = "To stop Safari asking each time: Safari, Settings, Websites, Microphone, stewardgives.com, Allow.";
 export function isSafariUA(ua) {
   const u = String(ua || "");
   return /safari/i.test(u) && !/chrome|chromium|crios|fxios|edg\/|edga|edgios|android|opr\//i.test(u);

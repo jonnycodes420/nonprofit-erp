@@ -10,7 +10,7 @@ import { amountsOk } from "../lib/amountInput";
 
 const inp = {
   width: "100%", boxSizing: "border-box",
-  background: T.bg, border: "1px solid " + T.bg3,
+  background: T.bg, border: "1px solid " + T.edge,
   borderRadius: 10, padding: "11px 14px",
   color: T.ink, fontSize: 14, fontFamily: "inherit",
   marginBottom: 14,

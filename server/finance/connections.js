@@ -12,6 +12,7 @@
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { tokenEndpoint } = require("../shared/oauthFlow");   // CONNECT-3: the token swap's local-test seam
+const { refuseDemo } = require("../orgs/mayConnect");   // FIX-254
 const DOORS = require("../core/mailboxDoors");   // FIX-186, FIX-195: who may keep a mailbox connected, and when it sleeps
 
 const routers = {
@@ -117,11 +118,15 @@ import("../../shared/oauth.js").then(O => {
   for (const k of O.PROVIDER_KEYS) PROVIDER_KIND[k] = O.PROVIDERS[k].kind;
 }).catch(() => {});
 
+const demoMailboxWords = async (O, key) => (O.PROVIDERS[key].kind === "mailbox" ? (await mailboxMod()).DEMO_CONNECT_SENTENCE : null);   // a mailbox has its own
 app.post("/oauth/:provider/start", requireAuth, requireAdminUnlessMailbox, checkWriteAccess, wrap(async (req, res) => {
   const O = await oauthMod();
   const key = O.providerKeyOf(String(req.params.provider || ""));
   if (!O.isProvider(key)) return res.status(404).json({ error: "unknown_provider" });
   if (O.PROVIDERS[key].held) return res.status(503).json({ error: "not_available", sentence: O.PROVIDERS[key].held });
+  // INT-BUILD-1 Part 0 — a demo org shows the buttons and connects nothing. FIX-254: asked first, so every company gets the
+  // same answer whether or not it is set up here.
+  if (await refuseDemo(query, req, res, O.PROVIDERS[key].label, { sentence: await demoMailboxWords(O, key) })) return;
   // PARITY-2 Part 5: QuickBooks opens only where the founder turned it on.
   // Intuit approved the app on 7 Oct 2026 (INT-PROD-1); the switch stays per
   // organization until QuickBooks is offered to everyone.
@@ -137,15 +142,6 @@ app.post("/oauth/:provider/start", requireAuth, requireAdminUnlessMailbox, check
       missing: Object.entries(names).filter(([k]) => ["clientId", "clientSecret", "redirectUri"].includes(k))
         .filter(([k]) => !values[k]).map(([, n]) => n),
       sentence: O.providerUnavailableSentence(O.PROVIDERS[key].label) });
-  }
-  // INT-BUILD-1 Part 0 — a demo org shows the buttons and connects nothing.
-  // HONEST-2 item 1: nothing at all, so a demo card's "connecting is off in the demo" is true of every provider.
-  {
-    const ML = await mailboxMod();
-    const [org] = await query("SELECT id, org_kind FROM orgs WHERE id=?", [req.user.orgId]);
-    if (ML.isDemoMailboxOrg(org))
-      return res.status(409).json({ error: "demo_org", sentence: O.PROVIDERS[key].kind === "mailbox" ? ML.DEMO_CONNECT_SENTENCE
-        : `In the demo, connecting is turned off. In your own account this connects ${O.PROVIDERS[key].label}.` });
   }
   if (O.PROVIDERS[key].kind === "mailbox" && await DOORS.refuseAsleep({ query }, req, res, "connect")) return;
   const nonce = crypto.randomBytes(16).toString("base64url");
@@ -202,6 +198,8 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
   if (claim.orgId !== req.user.orgId || claim.userId !== req.user.userId)
     return refuse("state_mismatch", "That sign-in was started by somebody else, or for a different organization. Nothing was connected.");
 
+  // FIX-254: it became a demo while the company's own page was open.
+  if (await refuseDemo(query, req, res, O.PROVIDERS[key].label, { sentence: await demoMailboxWords(O, key) })) return;
   // FIX-195: archived while Google's or Microsoft's page was open. Nothing is asked of them, and nothing is connected.
   if (O.PROVIDERS[key].kind === "mailbox" && await DOORS.refuseAsleep({ query }, req, res, "connect")) return;
 

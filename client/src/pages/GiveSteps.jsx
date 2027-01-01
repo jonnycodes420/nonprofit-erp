@@ -42,8 +42,9 @@ import { useFault, isEmail } from "../lib/formFault";   // FIX-298
 
 // A refusal on this page is BRASS, never red. Nothing a donor typed is
 // dangerous — it is just not what the form offers — and the standing design rule
-// reserves red for a destructive confirm. Brass is the product's "look here".
-const ERR = T.gold;
+// reserves red for a destructive confirm. Brass is the product's "look here", in
+// the shade of it that can be read as words on white (FIX-298).
+const ERR = T.brassText;
 const MUTED = T.ink3;
 const HAIRLINE = "rgba(0,0,0,0.14)";
 const HAIRLINE_SOFT = "rgba(0,0,0,0.10)";
