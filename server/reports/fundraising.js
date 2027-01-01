@@ -16,7 +16,6 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // SCALE-2: org-wide figures are stored per org and served until something changes.
 const OS = require("../orgs/orgSummary");
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
-const { isAdminHere } = require("../auth/access");   // FIX-135
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
 const GOAL_TABLES = { goal: "fundraising_goals", campaign: "campaigns" };   // REDTEAM-2: the tables a goal's setting lives in
 
@@ -942,7 +941,7 @@ app.put("/fundraising/campaigns/:id", requireAuth, checkWriteAccess, wrap(async 
   }
   const df = await parseDonorFacingCampaignFields(req.body, req.user.orgId);
   if (df.status) return res.status(df.status).json(df.body);
-  const admin = name ? await isAdminHere(req) : false;
+  const admin = name ? await require("../core/ownRules").ask("campaigns", "mayYes", req) : false;
   await withTransaction(async client => {
   // FIX-135: where the campaign's email says its name, a new one is new words, and an admin's yes covers the words.
   if (name) await require("../core/ownRules").ask("campaigns", "renaming", queryTx, runTx, client, req.params.id, req.user.orgId, name, admin, actor(req));

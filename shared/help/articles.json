@@ -287,17 +287,24 @@
    {
     "h": "Send a campaign",
     "steps": [
-     "Open Sending and click \"New campaign\", or click \"New\" and choose \"Campaign email\" to pick who gets it first. Start from a template with \"Use this\" or from blank.",
+     "Open Sending and click \"New campaign\", or click \"New\" and choose \"Campaign email\" to pick who gets it first. Start from a template or from blank. On Templates, \"Use this\" opens the email as a campaign, ready to send; \"Back\" returns you there.",
      "Fill in \"Campaign Name\", \"Subject Line\" and \"Audience Segment\".",
      "Write the email under \"Email Body\". \"Donation link\" adds a link to give. The preview shows what one person will see.",
      "Click \"Send me a test\" to check it in your own inbox.",
-     "Click \"Save draft\", or \"↑ Send to\" the number shown. Confirm the dialog, which reminds you it sends real emails."
+     "Click \"Save draft\", or \"↑ Send to\" the number shown. Steward asks once more before anything goes. If campaign emails are off, an admin's box says so, and \"Turn on and send\" does both."
     ]
    },
    {
-    "h": "Schedule instead",
+    "h": "Write to one person",
+   "p": [
+    "Some templates, such as a thank-you, are for one person. Open one and click \"Make a draft for someone\", then find the person. Steward makes a draft for you to read and send."
+   ]
+  },
+  {
+   "h": "Schedule instead",
     "p": [
-     "Set \"Send it later\" before you save, and the send button becomes \"Schedule\". Leave it empty to send it yourself. Only admins see the send and schedule buttons; staff can save drafts for an admin to send."
+     "Set \"Send it later\" before you save, and the send button becomes \"Schedule\". Leave it empty to send it yourself. Admins and staff can send and schedule. Staff who only see their own people, volunteer coordinators and view-only people can't.",
+    "To have an admin approve first, open Settings, \"Automatic email\", and turn on \"An admin approves campaign emails first\". It starts off. When it is on, staff see \"Ask an admin to approve\" in place of Send."
     ]
    },
    {

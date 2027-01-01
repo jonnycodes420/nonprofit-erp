@@ -280,7 +280,7 @@ async function campaignAudience(campaign, orgId, opts = {}) {
   const everyone = opts.among || await query("SELECT * FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
   const inSegment = filterBySegment(everyone, segment);
   const asks = await require("../shared/askRule").campaignAsks(campaign, opts);   // FIX-125: the saved email, read here
-  const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true, asks });
+  const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true, asks, asIfOn: opts.asIfOn === true });   // FIX-322: asIfOn is only ever a count
   // FLOWS-15 item 1: a letter with donor-only copy leaves out the never-givers (server/outreach/firstGiftRule.js).
   const FG = require("../outreach/firstGiftRule"), neverGiverOutcome = await FG.outcomeFor(campaign, opts);
   // FLOWS-7: who it reaches and who it leaves out, by the one rule the

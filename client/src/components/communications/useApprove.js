@@ -22,7 +22,7 @@ export function useApprove({ readWho, openRow, editingId, here, still, save, els
     const version = read.current.id === c.id ? read.current.version : c.version;
     try {
       const yes = await askApprove({ readWho: () => readWho(c.id), at: c.scheduled_at, passed: () => !!c.scheduled_at && new Date(c.scheduled_at) <= new Date() });
-      if (yes) await approveYes(c.id, version, yes.mark);
+      if (yes) { await yes.turnOn(); await approveYes(c.id, version, yes.mark); }
     } catch (e) {
       alert(isElsewhere(e) ? notApproved(e) : errorMessage(e));
       if (isElsewhere(e) || e.error === "audience_changed") onStale();
@@ -36,11 +36,12 @@ export function useApprove({ readWho, openRow, editingId, here, still, save, els
     const mine = here(), id = editingId, time = timeOf(form);
     let payload = null, saved = false; approving.current = true;
     try {
-      const yes = await askApprove({ readWho: () => readWho(id), at: form.scheduledAt, passed: () => approveTime(form).passed, zone: boxZone(form), changed: edited ? { segment: form.seg, donorOnlyCopy, asksForGift } : null });
+      const yes = await askApprove({ readWho: () => readWho(id), at: form.scheduledAt, passed: () => approveTime(form).passed, zone: boxZone(form), changed: edited ? { segment: form.seg, donorOnlyCopy, asksForGift, campaignId: id } : null });
       if (!yes || !still(mine)) return;
       if (approveTime(form).bad) return alert(approveTime(form).bad);   // a time she typed can pass while the box is open too
       payload = payloadOf(email, "awaiting_approval", time);
       if (edited) { if (!(await save(payload, time))) return; saved = true; }
+      await yes.turnOn();   // FIX-322: the box said so
       await approveYes(id, mine.row.version, yes.mark);
       if (still(mine)) onDone();
     } catch (e) { if (payload && isElsewhere(e)) await elsewhere(e, payload, time, mine); else alert(errorMessage(e)); }

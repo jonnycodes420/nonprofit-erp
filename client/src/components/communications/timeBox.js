@@ -31,14 +31,15 @@ export const approveTime = form => { const bad = badTime(form); return bad === P
 export const earliest = form => orgClock(Date.now() + 60000, boxZone(form));
 
 // The line under the box.
-export function boxNote(form, isAdmin) {
+// `mayYes`: may she schedule it herself. `waits`: it waits for a yes where an admin approves first (FIX-322).
+export function boxNote(form, mayYes, waits = form.status === "awaiting_approval") {
   const zone = boxZone(form), words = zoneWords(zone);
   const yours = zone === orgTimezone() ? ", your organization's time zone" : "";   // not when it was changed since she opened this
   if (!form.scheduledAt) return `Not scheduled. Leave it empty and send it yourself.${otherClock(Date.now(), zone) || !yours ? ` Times here are ${words}${yours}.` : ""}`;
   const bad = badTime(form);
-  if (bad && isAdmin && form.status === "awaiting_approval" && approveTime(form).passed) return "That time has passed. Once you approve it, it goes out within five minutes.";
+  if (bad && mayYes && waits && approveTime(form).passed) return "That time has passed. Once you approve it, it goes out within five minutes.";
   if (bad) return bad;
-  const here = otherClock(moment(form), zone), after = isAdmin ? "" : ", once an admin approves it";
+  const here = otherClock(moment(form), zone), after = mayYes ? "" : ", once an admin approves it";
   if (!here) return `Goes out at ${clockTime(form.scheduledAt)} ${words}${after}.`;
   return `Goes out at ${clockTime(form.scheduledAt)} ${words}${yours}${after}. ${whereYouAre(here, form.scheduledAt)}`;
 }

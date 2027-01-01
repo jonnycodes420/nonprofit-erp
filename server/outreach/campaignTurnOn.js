@@ -31,6 +31,23 @@ async function campaignEmailsOff(query, orgId) {
   return !(r && r.is_on === true);
 }
 
+// ── FIX-322 · SEND TURNS THEM ON ────────────────────────────────────────────
+// For an admin whose email waits only on this switch: { audience, others }. `audience` is who gets campaign emails once it
+// is on (her saved choice, else everyone), and the box's Yes passes it to the one write, POST /mail-types/campaign.
+// `others` are the scheduled emails that would then also go, each at its own time, so the box can name them. Null for
+// everybody else, and for Steward's own staff, who never turn one on. Reading only.
+async function sendTurnsOn(query, req, orgGate, campaignId = null) {
+  if (!(orgGate && orgGate.send)) return null;
+  const { orgId, userId } = req.user;
+  const [type] = await query("SELECT is_on, audience FROM org_mail_types WHERE org_id = ? AND type_key = 'campaign'", [orgId]);
+  if (type && type.is_on === true) return null;
+  if (!(await require("../auth/access").isAdminHere(req))) return null;
+  if (!(await require("../core/campaignApproval").theirOwn(query, userId))) return null;
+  const others = await query(`SELECT name, scheduled_at FROM campaigns WHERE org_id = ? AND status = 'scheduled' AND retired_at IS NULL AND id <> ?
+    ORDER BY scheduled_at, id`, [orgId, String(campaignId || "")]);
+  return { audience: (type && type.audience) || "everyone", others: others.map(c => ({ name: c.name, at: c.scheduled_at })) };
+}
+
 const isAdminReq = req => !!(req && req.user && req.user.role === "admin");
 
-module.exports = { turnOnNote, campaignEmailsOff, isAdminReq, SETTINGS_HREF, OFF_SENTENCE, LINK_LABEL, ASK };
+module.exports = { turnOnNote, campaignEmailsOff, sendTurnsOn, isAdminReq, SETTINGS_HREF, OFF_SENTENCE, LINK_LABEL, ASK };

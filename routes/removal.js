@@ -208,6 +208,9 @@ function mount(ctx) {
     return { winner: st && st.bid_id ? st.bidder_name : null, hasWinner: !!(st && st.bid_id) };
   }
 
+  // FIX-322: an admin, or whoever the table's own rule says (a campaign's: may this person send one?).
+  const sayYes = async (req, table) => (await ownRules.ask(table, "mayYes", req)) ?? await isAdminHere(req);
+
   async function planFor(req, kind, id) {
     const K = R.kindOf(kind);
     if (!K) return { status: 404, body: { error: "unknown_kind" } };
@@ -219,7 +222,7 @@ function mount(ctx) {
     const adminHere = await isAdminHere(req);
     if (K.ownerOrAdmin && p.row.created_by !== req.user.userId && !adminHere)
       return { status: 403, body: { error: "not_yours", message: `Only whoever entered this ${K.noun}, or an admin, can remove it.` } };
-    const no = await ownRules.ask(K.table, "mayMove", p.row, adminHere);   // FIX-135: a campaign past its draft is an admin's
+    const no = await ownRules.ask(K.table, "mayMove", p.row, await sayYes(req, K.table));   // FIX-135: a campaign past its draft is an admin's
     if (no && no.refuse) return { status: 409, body: { error: "refused", message: no.refuse } };
     if (no) return { status: 403, body: { error: "admin_only", message: no } };
     if (kind === "auction_winner" && !extra.hasWinner && p.mode !== "refuse")
@@ -231,7 +234,7 @@ function mount(ctx) {
   // ONE ROW OUT. Inside the caller's transaction. Returns the trash id. FIX-181: what a product adds is on `p.said` and `p.left`.
   async function applyOne(tx, req, p, K) {
     const q = (s, a) => queryTx(tx, s, a);
-    const left = await ownRules.ask(K.table, "leaving", q, { orgId: req.user.orgId, row: p.row, mode: p.mode, admin: await isAdminHere(req) });
+    const left = await ownRules.ask(K.table, "leaving", q, { orgId: req.user.orgId, row: p.row, mode: p.mode, admin: await sayYes(req, K.table) });
     if (left && left.refuse) { const e = new Error(left.refuse); e.refuse = left.refuse; throw e; }
     const after = await ownRules.ask(K.table, "changing", q, req, p.id);
     const trashId = await takeOut(tx, req, p, K);
@@ -402,7 +405,7 @@ function mount(ctx) {
       const orgId = req.user.orgId;
       const back = [], late = {};
       const adminHere = await isAdminHere(req);
-      const mayMove = async (table, row) => { const no = await ownRules.ask(table, "mayMove", row, adminHere, { back: true }); if (no) { const e = new Error(no); e.status = 403; e.own = no; throw e; } };
+      const mayMove = async (table, row) => { const no = await ownRules.ask(table, "mayMove", row, await sayYes(req, table), { back: true }); if (no) { const e = new Error(no); e.status = 403; e.own = no; throw e; } };
       try {
         await withTransaction(async tx => {
           for (const id of ids) {

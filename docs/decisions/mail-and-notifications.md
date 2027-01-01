@@ -250,7 +250,12 @@ the morning email unless the person turned on its own reminder, so no step goes 
   with one goes back to drafts, with one task for an admin.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
-- **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
+- **Whose yes a campaign needs is the organization's choice (FIX-322).** `orgs.campaign_approval_first`, off for everyone until an admin
+  turns it on in Settings, Automatic email. `mayYes` in `server/outreach/campaignYes.js` is the one answer: an admin always; off, any staff
+  member who sees everybody; never a view-only person, a volunteer coordinator or staff kept to their own people. Nothing else asks for a role.
+  Turning it on or off sends nothing and changes no campaign. Turning campaign emails ON stays an admin's: their Send or Schedule box names
+  what it turns on and any other email that would go with it, does it through `POST /mail-types/campaign`, then sends what it said.
+- **With it on, a campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
   admin who presses Schedule on one that waits for approval has said yes to it (FIX-134); anybody else's save leaves
   it waiting, and so does a test. `statusFor` in
   `server/outreach/campaignYes.js` is the one place that answers `scheduled`; no route sets it on its own.

@@ -1,8 +1,9 @@
 // server/outreach/campaignYes.js · FIX-135. WHOSE YES SENDS A CAMPAIGN.
 //
-// A campaign goes out only when an admin sent it, scheduled it or approved it. Send always asked
-// for an admin; a save with a time on it asked nobody, so staff could schedule one themselves, and
-// a campaign an admin had scheduled could be given new words, new people and a new time.
+// A campaign goes out only when somebody who may say yes sent it, scheduled it or approved it. mayYes() is the ONE place that
+// answers who that is (FIX-322): an admin, always. Everybody else on staff too, unless the organization asked for approval
+// (orgs.campaign_approval_first, off for every organization until an admin turns it on). Never, either way: a view-only
+// person, a volunteer coordinator, or staff who see only their own people. "An admin" below is whoever may say yes.
 //
 //   1. Only an admin schedules: they schedule it, one that waits for approval too, or they approve one that has a time.
 //   2. A yes covers the words, who it goes to, and when. Anyone else's change to one of them waits again.
@@ -15,10 +16,27 @@
 // for any other. Pure.
 "use strict";
 
-const { isAdminHere } = require("../auth/access");
+const { isAdminHere, liveRoleIn } = require("../auth/access");
+const { query } = require("../../db");
 const { sql } = require("../db/sql");
+const APPROVAL = require("../core/campaignApproval");
 const EDITABLE = ["draft", "scheduled", "awaiting_approval"];
 const YES_GONE = sql`, approved_at=NULL, approved_by=NULL, approved_by_name=NULL`;
+
+// ── WHO MAY SAY YES (FIX-322) ───────────────────────────────────────────────
+// Does this organization want an admin's yes on every campaign email?
+const approvalFirst = orgId => APPROVAL.approvalFirst(query, orgId);
+// Read live, in the organization being worked in. A read that fails throws, so nobody gets a yes from it.
+const NEVER = ["viewer", "volunteer_coordinator"];
+async function mayYes(req) {
+  if (await isAdminHere(req)) return true;
+  const { userId, orgId } = req.user, role = await liveRoleIn(userId, orgId);
+  if (!role || NEVER.includes(role) || await approvalFirst(orgId)) return false;
+  return (await require("../auth/portfolio").accessFor(userId, orgId, { strict: true })).sees === "everyone";
+}
+const NOT_YOURS = { error: "admin_only", message: "An admin approves campaign emails first in your organization. Ask an admin to approve this one." };
+// The door of a route only somebody who may say yes gets through.
+const onlyYes = (req, res, next) => mayYes(req).then(yes => (yes ? next() : res.status(403).json(NOT_YOURS)), next);
 
 const parsed = v => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch { return v; } };
 // The same thing said in another key order is the same thing (jsonb keeps its own order).
@@ -64,7 +82,7 @@ function changed(before, after, { bodyIsCopy = false, resaved = null } = {}) {
 
 // The next status, and whether the yes it had is gone.
 //   act      "create" | "save" | "approve" | "withdraw"
-//   admin    isAdminHere(req)
+//   admin    mayYes(req)
 //   was      the campaign as it stands (not for "create")
 //   wants    the status the save asked for
 //   at       when it is set to go, after this write
@@ -126,6 +144,6 @@ async function renaming(queryTx, runTx, client, id, orgId, name, admin, by) {
   await runTx(client, sql`UPDATE campaigns SET status=${next.status}${next.yesGone ? YES_GONE : sql.empty}${ask} WHERE id=${id} AND org_id=${orgId}`);
 }
 
-require("../core/ownRules").register("campaigns", { back: restoredLate, backMany: lateMany, mayMove, renaming });
+require("../core/ownRules").register("campaigns", { mayYes, back: restoredLate, backMany: lateMany, mayMove, renaming });
 
-module.exports = { isAdminHere, audienceOf, plain, changed, statusFor, asked, restoredLate, PASSED, EDITABLE, YES_GONE };
+module.exports = { mayYes, approvalFirst, onlyYes, AT_STAKE, audienceOf, plain, changed, statusFor, asked, restoredLate, PASSED, EDITABLE, YES_GONE };

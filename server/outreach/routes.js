@@ -29,7 +29,7 @@ const {
   DS, GR, PT_READY, UNDO_SECONDS, actor, brandEmailHeaderHtml, bulkSendAddressGate, campaignAudience,
   checkWriteAccess, displayNameCase, donorFacingOrgName, escapeHtml, filterBySegment, mailPolicy,
   orgSendingIdentity, orgToday, orgTz, orgTzName, pruneCampaignAssets, query,
-  recordAssetPointerHistory, requireAdmin, requireAuth, resend,
+  recordAssetPointerHistory, orgMaySendEmail, requireAdmin, requireAuth, resend,
   resolveOrgBrandTheme, resolveSegmentSpec, run, runCampaignSend, trashRow, unsubscribeEmailFooterHtml, uuid,
   wrap, queryTx, runTx, withTransaction,
 } = ctx;
@@ -114,7 +114,8 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
   // FIX-125: and whether they ask for a gift; the send reads the saved email for itself.
   // FIX-134: the box before Approve asks for the mark of who this is, read before the number, and gives it back with the yes.
   const mark = req.body?.mark === true ? PEOPLE.markOf(await PEOPLE.says(query, orgId, seg)) : undefined;
-  const aud = await campaignAudience({ segment: JSON.stringify(seg) }, orgId, { donorOnlyCopy: req.body?.donorOnlyCopy === true, asksForGift: req.body?.asksForGift === true })
+  const says = { donorOnlyCopy: req.body?.donorOnlyCopy === true, asksForGift: req.body?.asksForGift === true };
+  const aud = await campaignAudience({ segment: JSON.stringify(seg) }, orgId, says)
     .catch(() => ({ recipients: [], leftOut: [], leftOutCount: 0, orgGate: { send: false, reason: "unreadable" } }));
   const donors = aud.recipients;
   const [org] = await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]);
@@ -130,16 +131,21 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
   const noun = seg.mode === "recurring" ? t("monthly_giver", 2)
     : PERSON_SEGMENTS.has(seg.mode) ? "people"
     : t("giver", 2);
-  const names = donors.slice(0, 2).map(d => displayNameCase(d.name || ""));
+  const facts = list => ({ count: list.length, names: list.slice(0, 8).map(d => ({ id: d.id, name: displayNameCase(d.name || ""), email: d.email })),
+    sentence: T.segmentSentence(list.length, list.slice(0, 2).map(d => displayNameCase(d.name || "")), noun) });
   // FLOWS-14 (W-1116-Fundraising-15X): the preview's gift is the last GIFT (shared/numbers/lastGift.js), never a refund row.
   // FLOWS-19 item 1: filled by previewPerson.js, as the starter cards are.
   // FIX-132: and greeted as the send greets them, both of a couple who share the address.
   const WHO = require("./whoIsGreeted"), shown = donors[0] ? (await WHO.greetedIn(orgId, aud, donors[0])).person : null;
+  const withoutAnswer = (await import("../../shared/asksForGift.js")).withoutAnswer(seg);
+  // FIX-322: when an admin's Send is what turns Campaign emails on, `ifOn` is this same answer for once they are on.
+  const turnsOn = await require("./campaignTurnOn").sendTurnsOn(query, req, aud.orgGate, req.body?.campaignId);
+  const onAud = turnsOn ? await campaignAudience({ segment: JSON.stringify(seg) }, orgId, { ...says, asIfOn: true }) : null;
   const first = shown ? await require("./previewPerson").previewPerson(query, orgId, { ...shown, name: displayNameCase(shown.name || "") }) : null;
   res.json({
-    count: donors.length, mark,
-    names: donors.slice(0, 8).map(d => ({ id: d.id, name: displayNameCase(d.name || ""), email: d.email })),
-    sentence: T.segmentSentence(donors.length, names, noun),
+    ...facts(donors), mark,
+    ...(onAud ? { ifOn: { ...facts(onAud.recipients), audience: await audienceLine(orgId, onAud, noun, req), turnsOn,
+      whoSource: { key: "campaign-audience", segment: withoutAnswer, donorOnlyCopy: says.donorOnlyCopy, asksForGift: onAud.asks === true, ifOn: true } } } : {}),
     // The first recipient is whose name the preview shows, so what she reads on
     // the right of the screen is the email the first person will get.
     // SWEEP-3: with the gift and total the send fills (legacyCampaignBody).
@@ -171,7 +177,7 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
     // and is never live while `sendable` is 0, with `blocked` as its reason.
     audience: await audienceLine(orgId, aud, noun, req),
     // DONOR-3 item 2: what "Who it goes to" opens: the campaign-audience source, asked the same question.
-    whoSource: { key: "campaign-audience", segment: (await import("../../shared/asksForGift.js")).withoutAnswer(seg), donorOnlyCopy: req.body?.donorOnlyCopy === true, asksForGift: aud.asks === true },
+    whoSource: { key: "campaign-audience", segment: withoutAnswer, donorOnlyCopy: says.donorOnlyCopy, asksForGift: aud.asks === true },
     // FIX-125: how many here are marked do not ask for money, whatever she says about this email. 0 and the box isn't shown.
     markedNoAsk: aud.markedNoAsk || 0,
     // CAMPAIGN-2 item 2: what a giving level means, with this org's cut points.
@@ -235,12 +241,13 @@ async function audienceLine(orgId, aud, noun, req = null) {
 app.get("/campaigns/:id/history", requireAuth, wrap(async (req, res) => {
   const [c] = await query("SELECT id FROM campaigns WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!c) return res.status(404).json({ error: "Campaign not found" });
-  const rows = await query(`SELECT id, created_at, user_name, actor_kind, request_method, request_path FROM fin_audit_log
+  const rows = await query(`SELECT id, created_at, user_id, user_name, actor_kind, request_method, request_path FROM fin_audit_log
                              WHERE org_id=? AND entity_id=? AND request_path LIKE '/campaigns%' ORDER BY created_at DESC LIMIT 50`, [req.user.orgId, c.id]).catch(() => []);
+  const named = await require("../../middleware/auditTrail").resolveAuditNames(rows, req.user.orgId);   // FIX-322: a person's row holds their id; the name is read here, as /audit reads it
   const what = r => { const p = String(r.request_path || "");
     return /\/send$/.test(p) ? "Sent" : /\/test$/.test(p) ? "Sent a test" : /\/(request-approval)$/.test(p) ? "Asked for approval" : /\/approve$/.test(p) ? "Approved"
       : /\/(unapprove|withdraw-approval)$/.test(p) ? "Approval taken back" : r.request_method === "POST" ? "Started" : "Saved"; };
-  res.json({ versions: rows.map(r => ({ id: r.id, at: r.created_at, byName: r.user_name || (r.actor_kind === "system" ? "Steward" : "someone on your team"), what: what(r) })) });
+  res.json({ versions: named.map(r => ({ id: r.id, at: r.created_at, byName: r.user_name || (r.actor_kind === "system" ? "Steward" : "someone on your team"), what: what(r) })) });
 }));
 
 // POLISH-3 · WHAT ELEANOR WILL SEE. A template campaign's preview is the
@@ -308,7 +315,7 @@ app.post("/campaigns/:id/take-template", requireAuth, checkWriteAccess, wrap(asy
   if (!t) return res.status(404).json({ error: "template_not_found" });
   const blocks = emailCompose.toArray(t.blocks);
   if (c.status === "scheduled" && await refusedUnfilled(res, { ...c, email_blocks: blocks, subject: t.subject, preheader: t.preheader }, orgId, { typedOnly: true })) return;
-  const admin = await YES.isAdminHere(req);
+  const admin = await YES.mayYes(req);
   // FIX-135: read and written under one lock, so the yes is asked about the campaign as it stands.
   const took = await withTransaction(async client => {
     if (admin) await PEOPLE.turn(inside(client), orgId);
@@ -456,7 +463,7 @@ app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(
 app.post("/campaigns/:id/withdraw-approval", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await campaignForApproval(req, res); if (!c) return;
   if (c.status !== "awaiting_approval") return res.status(400).json({ error: "not_waiting", message: "That campaign is not waiting for approval." });
-  const asked = YES.statusFor({ act: "withdraw", admin: await YES.isAdminHere(req), was: c, wants: req.body && req.body.status, at: c.retired_at ? null : c.scheduled_at }).status;
+  const asked = YES.statusFor({ act: "withdraw", admin: await YES.mayYes(req), was: c, wants: req.body && req.body.status, at: c.retired_at ? null : c.scheduled_at }).status;
   const { unfilled } = asked === "scheduled" ? await emailCompose.campaignPreflight(c, req.user.orgId) : { unfilled: [] };   // FIX-277
   const back = unfilled.length ? "draft" : asked;
   await withTransaction(async client => {
@@ -468,7 +475,7 @@ app.post("/campaigns/:id/withdraw-approval", requireAuth, checkWriteAccess, wrap
   res.json({ ok: true, status: back, sentence: unfilled.length ? `Back to a draft, not scheduled: ${UNFILLED.wouldReach(unfilled)}` : back === "draft" ? "Back to a draft." : "Back to scheduled." });
 }));
 
-app.post("/campaigns/:id/approve", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+app.post("/campaigns/:id/approve", requireAuth, YES.onlyYes, checkWriteAccess, wrap(async (req, res) => {
   // FIX-134: a yes covers what was on her screen. She names the version she read, and a newer one isn't approved.
   const version = VER.sentVersion(req.body && req.body.version), notWaiting = { error: "not_waiting", message: "That campaign is not waiting for approval." };
   const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
@@ -478,7 +485,7 @@ app.post("/campaigns/:id/approve", requireAuth, requireAdmin, checkWriteAccess, 
   if (c.status !== "awaiting_approval") return res.status(400).json(notWaiting);
   const pre = await emailCompose.campaignPreflight(c, req.user.orgId);
   if (!pre.ok) return res.status(400).json({ error: "email_not_ready", message: pre.message, problems: pre.problems });
-  const admin = await YES.isAdminHere(req);
+  const admin = await YES.mayYes(req);
   const who = actor(req);
   const [me] = await query("SELECT name FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
   // FIX-154: a report's old mailing draft (`group`) is saved as the group it is, so the scheduler knows this yes saw who gets it.
@@ -522,7 +529,7 @@ app.post("/campaigns/:id/approve", requireAuth, requireAdmin, checkWriteAccess, 
       : "Approved. It goes out at its scheduled time." });
 }));
 
-app.post("/campaigns/:id/unapprove", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+app.post("/campaigns/:id/unapprove", requireAuth, YES.onlyYes, checkWriteAccess, wrap(async (req, res) => {
   const c = await campaignForApproval(req, res); if (!c) return;
   if (!c.approved_at || !["scheduled", "draft"].includes(c.status)) {
     return res.status(400).json({ error: "not_approved", message: "That campaign is not approved, or it has already started sending." });
@@ -698,9 +705,11 @@ app.get("/campaigns/:id", requireAuth, wrap(async (req, res) => {
 app.get("/campaigns/:id/who", requireAuth, wrap(async (req, res) => {
   const [campaign] = await query("SELECT * FROM campaigns WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
-  const { said, aud } = await PEOPLE.together(campaign, req.user.orgId, campaignAudience);
+  // FIX-322: an admin whose email waits only on Campaign emails reads who gets it once they are on; the box says it turns them on.
+  const turnsOn = await require("./campaignTurnOn").sendTurnsOn(query, req, await orgMaySendEmail(req.user.orgId), campaign.id);
+  const { said, aud } = await PEOPLE.together(campaign, req.user.orgId, campaignAudience, { asIfOn: !!turnsOn });
   if (aud.orgGate.reason === "org_gate_unreadable") return res.status(503).json({ error: "who_unreadable", message: "Steward couldn't read who gets this." });   // not "nobody"
-  res.json(await require("./whoGetsIt").whoGetsIt(campaign, req.user.orgId, aud, said));
+  res.json({ ...await require("./whoGetsIt").whoGetsIt(campaign, req.user.orgId, aud, said), ...(turnsOn ? { turnsOn } : {}) });
 }));
 
 // FIX-277: why a draft whose time has gone didn't go, on its row and when it is opened. A read that fails says nothing.
@@ -737,7 +746,7 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   }
 
   // FIX-135: only an admin's save schedules. Anyone else's new campaign is a draft that keeps its time.
-  const admin = await YES.isAdminHere(req), { status } = YES.statusFor({ act: "create", admin, wants: req.body.status, at });
+  const admin = await YES.mayYes(req), { status } = YES.statusFor({ act: "create", admin, wants: req.body.status, at });
   if (status === "scheduled" && await refusedUnfilled(res, { name, subject, body, email_blocks: blocks, preheader: req.body.preheader }, req.user.orgId)) return;
   const id = newId("cmp");
   await withTransaction(async client => {
@@ -789,7 +798,7 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
   // somebody who is not an admin changes any of the three (campaignYes.js). An admin's own edit
   // needs nobody's yes. One lock and one UPDATE: the scheduler never meets half a save, and two
   // saves at once are each compared with what is really there.
-  const admin = await YES.isAdminHere(req);
+  const admin = await YES.mayYes(req);
   const saved = await withTransaction(async client => {
     if (admin) await PEOPLE.turn(inside(client), req.user.orgId);
     const [was] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [req.params.id, req.user.orgId]);
@@ -843,7 +852,8 @@ app.delete("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res
   // record the pointer removal.
   const [ex] = await query("SELECT hero_image_url, status FROM campaigns WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
   if (!ex) return res.status(404).json({ error: "Not found" }); // BUILD-75 B: a foreign/unknown id answers 404, never a false success — one answer everywhere
-  if (ex.status !== "draft" && req.user.role !== "admin")
+  // FIX-322: whoever may send one may delete one that is scheduled or waiting.
+  if (ex.status !== "draft" && req.user.role !== "admin" && !(["scheduled", "awaiting_approval"].includes(ex.status) && await YES.mayYes(req)))
     return res.status(403).json({ error: "admin_only", message: "Only an admin can delete a campaign that is past its draft. A draft can be deleted by anyone who can write." });
   const undoId = await trashRow("campaigns", req.params.id, req);
   if (!undoId) return res.status(404).json({ error: "Not found" });
@@ -1137,7 +1147,7 @@ app.get("/communications/hub", requireAuth, wrap(async (req, res) => {
   });
 }));
 
-app.post("/campaigns/:id/send", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+app.post("/campaigns/:id/send", requireAuth, YES.onlyYes, checkWriteAccess, wrap(async (req, res) => {
   const campaigns = await query(
     "SELECT * FROM campaigns WHERE id = ? AND org_id = ?",
     [req.params.id, req.user.orgId]
@@ -1156,7 +1166,8 @@ app.post("/campaigns/:id/send", requireAuth, requireAdmin, checkWriteAccess, wra
   if (!addrGate.ok) return res.status(400).json({ error: addrGate.reason, message: addrGate.message });
   // EMAIL-1 — A TEMPLATE CAMPAIGN WITH A HOLE IN IT IS REFUSED WHOLE: a
   // picture with no alt text, a field Steward does not fill, no footer.
-  if (campaign.status === "awaiting_approval") {
+  // FIX-322: where nobody has to approve, one that waits from before goes when somebody presses Send.
+  if (campaign.status === "awaiting_approval" && await YES.approvalFirst(req.user.orgId)) {
     return res.status(400).json({ error: "awaiting_approval", message: "This campaign is waiting for approval. Approve it first, then it can go." });
   }
   const pre = await emailCompose.campaignPreflight(campaign, req.user.orgId);

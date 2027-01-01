@@ -361,20 +361,30 @@
    "link": "/help/communications",
    "route": "/app/communications",
    "screen": "communications",
-   "text": "1. Open Sending and click \"New campaign\", or click \"New\" and choose \"Campaign email\" to pick who gets it first. Start from a template with \"Use this\" or from blank.\n2. Fill in \"Campaign Name\", \"Subject Line\" and \"Audience Segment\".\n3. Write the email under \"Email Body\". \"Donation link\" adds a link to give. The preview shows what one person will see.\n4. Click \"Send me a test\" to check it in your own inbox.\n5. Click \"Save draft\", or \"↑ Send to\" the number shown. Confirm the dialog, which reminds you it sends real emails."
+   "text": "1. Open Sending and click \"New campaign\", or click \"New\" and choose \"Campaign email\" to pick who gets it first. Start from a template or from blank. On Templates, \"Use this\" opens the email as a campaign, ready to send; \"Back\" returns you there.\n2. Fill in \"Campaign Name\", \"Subject Line\" and \"Audience Segment\".\n3. Write the email under \"Email Body\". \"Donation link\" adds a link to give. The preview shows what one person will see.\n4. Click \"Send me a test\" to check it in your own inbox.\n5. Click \"Save draft\", or \"↑ Send to\" the number shown. Steward asks once more before anything goes. If campaign emails are off, an admin's box says so, and \"Turn on and send\" does both."
   },
   {
    "id": "help:communications:3",
+   "source": "help",
+   "title": "Communications",
+   "heading": "Write to one person",
+   "link": "/help/communications",
+   "route": "/app/communications",
+   "screen": "communications",
+   "text": "Some templates, such as a thank-you, are for one person. Open one and click \"Make a draft for someone\", then find the person. Steward makes a draft for you to read and send."
+  },
+  {
+   "id": "help:communications:4",
    "source": "help",
    "title": "Communications",
    "heading": "Schedule instead",
    "link": "/help/communications",
    "route": "/app/communications",
    "screen": "communications",
-   "text": "Set \"Send it later\" before you save, and the send button becomes \"Schedule\". Leave it empty to send it yourself. Only admins see the send and schedule buttons; staff can save drafts for an admin to send."
+   "text": "Set \"Send it later\" before you save, and the send button becomes \"Schedule\". Leave it empty to send it yourself. Admins and staff can send and schedule. Staff who only see their own people, volunteer coordinators and view-only people can't.\nTo have an admin approve first, open Settings, \"Automatic email\", and turn on \"An admin approves campaign emails first\". It starts off. When it is on, staff see \"Ask an admin to approve\" in place of Send."
   },
   {
-   "id": "help:communications:4",
+   "id": "help:communications:5",
    "source": "help",
    "title": "Communications",
    "heading": "Sequences",
@@ -384,7 +394,7 @@
    "text": "1. Open Sending, choose Sequences at the foot of the page, and click \"New sequence\".\n2. Fill in \"What is it called\" and \"What starts it\", then add steps with \"+ Add a step\".\n3. Click \"Save, and leave it off\".\n4. Click \"Preview\" to read it, then \"Turn on\" and \"Turn it on\" when you are ready. \"Turn off\" stops it."
   },
   {
-   "id": "help:communications:5",
+   "id": "help:communications:6",
    "source": "help",
    "title": "Communications",
    "heading": "Drafts to review",
@@ -394,7 +404,7 @@
    "text": "Drafts are at the top of Sending, and the tab shows how many are waiting. Steward drafts it. You send it. Emails Steward drafts for a giving milestone, an anniversary or a workflow you turned on wait here, and nothing goes to a donor until somebody sends it.\nEach draft has \"Send\", \"Mark reviewed\", \"Edit\" and \"Dismiss\". Saving an edit also marks it reviewed. \"Send all reviewed\" sends every draft marked reviewed, and only those."
   },
   {
-   "id": "help:communications:6",
+   "id": "help:communications:7",
    "source": "help",
    "title": "Communications",
    "heading": "Good to know",
