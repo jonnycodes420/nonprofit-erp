@@ -184,6 +184,18 @@ async function fix262(org, why, { ok, q, api, waitFor }) {
   ok("17w. a couple in another household, whose old one went out: a new one is made, and it names the old", (now.says || "").includes(`#${was.n},`) && now.replaces_id === was.id && !(await paperOf("f2lold")).id && (await o.ready()).outOfDateTotal === 0 && (await o.ready()).none === 0, [was, now]);
   await o.end();
 
+  o = await org("m");   // FIX-262-F7: the household was deleted and its two people grouped again; another couple's was deleted and they are each on their own; a third's has somebody who died
+  for (const [h, n] of [["f2mone", "The Juniper Household"], ["f2mtwo", "The Kelp Household"], ["f2mthr", "The Laurel Household"]]) { await o.house(h, n, `${h}a`); for (const x of ["a", "b"]) { await o.person(h + x, `${x === "a" ? "Ada" : "Ben"} ${n.split(" ")[1]}`, { house: h, at: `${h} Lane` }); await o.gift(`${h}${x}g`, h + x, 45, `${Y}-03-10`); } }
+  await o.run(); await q(`UPDATE receipts SET sent_at=NOW() WHERE org_id=$1`, [o.O]);
+  await q(`UPDATE donors SET household_id=NULL WHERE org_id=$1`, [o.O]); await q(`DELETE FROM households WHERE org_id=$1`, [o.O]); await o.house("f2mnew", "The Moss Household", "f2monea");
+  await q(`UPDATE donors SET household_id='f2mnew', address='9 New Street' WHERE id IN ('f2monea','f2moneb')`); await q(`UPDATE donors SET address = id || ' Road' WHERE id IN ('f2mtwoa','f2mtwob')`); await q(`UPDATE donors SET deceased=true WHERE id='f2mthra'`);
+  const last = (await o.ready()).lastRun.id, M0 = await o.year(), wait0 = (await api("GET", `/receipts/year-end/runs/${last}`, o.tok)).body, g = await press(o);
+  ok("17w. their household deleted, and another made for the same two: the old statement is out of date, and says where they are", why(g.r, "The Juniper Household") === "Ada Juniper is on the statement for The Moss Household now. Ben Juniper is on the statement for The Moss Household now.", g.r.outOfDate);
+  ok("17w. their household deleted, and each on their own: the same", why(g.r, "The Kelp Household") === "Ada Kelp gets a statement of their own now. Ben Kelp gets a statement of their own now.", g.r.outOfDate);
+  ok("17w. their household deleted, and one of them has died: a run leaves it, so it isn't called out of date", !named(g.r, "The Laurel Household") && (await o.stand()).filter(x => x.type === "household_year_end").length === 2, g.r.outOfDate);
+  ok("17w. no gift of theirs changed, and the year's list doesn't say one did", !/whose gifts changed since/.test((M0.files.find(f => f.key === "print") || {}).sentence) && g.agrees && !(await o.ready()).outOfDateTotal, [M0.files, wait0.run]);
+  await o.end();
+
   o = await org("j");   // the books agree and the rows below cancel out
   await o.person("f2ja", "Ann Whitlow"); await o.person("f2jb", "Eli Garland"); await o.gift("f2jag", "f2ja", 100, `${Y}-03-01`); await o.gift("f2jbg", "f2jb", 40, `${Y}-03-02`); await o.refund("f2jbg", 40);
   const b = (await o.run()).books;
