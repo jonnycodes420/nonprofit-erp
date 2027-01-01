@@ -10,8 +10,8 @@
 // build reads neither, and asks an admin every time, as it always did.
 exports.run = async db => {
   await db.query(`ALTER TABLE orgs ADD COLUMN IF NOT EXISTS campaign_approval_first BOOLEAN`);
-  await db.query(`CREATE TABLE IF NOT EXISTS campaign_approval_used AS
-    SELECT o.id AS org_id FROM orgs o WHERE EXISTS (SELECT 1 FROM campaigns c WHERE c.org_id = o.id AND (c.status = 'awaiting_approval'
+  await db.query(`CREATE TABLE IF NOT EXISTS campaign_approval_used (org_id) AS
+    SELECT o.id FROM orgs o WHERE EXISTS (SELECT 1 FROM campaigns c WHERE c.org_id = o.id AND (c.status = 'awaiting_approval'
       OR (c.approved_at IS NOT NULL AND c.approved_by IS DISTINCT FROM COALESCE(c.approval_asked_by, c.created_by))))`);
   await db.query(`CREATE UNIQUE INDEX IF NOT EXISTS campaign_approval_used_org ON campaign_approval_used (org_id)`);
 };
