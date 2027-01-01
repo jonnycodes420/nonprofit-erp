@@ -24,7 +24,9 @@ const day = dayOffset(-1), short = d => new Date(d + "T12:00:00Z").toLocaleDateS
 const LINES = [["Ana Birch", "50.00"], ["Cora Newell", "60.00"], ["Ana Birch", "100.00"], ["Ben Cole", "150.00"], ["Ana Birch", "20.00"], ["Dov Marsh", "70.00"], ["Ben Cole", "80.00"]];
 
 // A server of this file's own on the same database, which does what the file `arm` says.
-async function breakable(tag, mail) {
+// Between being found free and being taken, a port can go to another suite's server, which then answers /ready and records the deposits as
+// usual. So it is ours only once our own server says it runs there, and a port that was lost is picked again.
+async function breakable(tag, mail, tries = 4) {
   const arm = path.join(os.tmpdir(), `f255-${process.pid}-${tag}`), port = await freePort(), dead = await freePort();
   const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", DB_SSL: "disable",
     PORT: String(port), STEWARD_PROCESS: "web", TEST_MODE: "1", DISABLE_RATE_LIMIT: "1", DISABLE_BACKGROUND_TICKS: "1", JWT_SECRET: process.env.JWT_SECRET || "local-test-secret",
@@ -33,7 +35,8 @@ async function breakable(tag, mail) {
   let log = ""; child.stdout.on("data", d => { log += d; }); child.stderr.on("data", d => { log += d; });
   const gone = new Promise(r => child.once("exit", r)), base = `http://localhost:${port}`;
   for (let i = 0; ; i++) {
-    if ((await fetch(`${base}/ready`).catch(() => null))?.status === 200) break;
+    if (log.includes("[port] not ours") && tries > 1) { if (child.exitCode === null && !child.signalCode) child.kill("SIGKILL"); await gone; return breakable(tag, mail, tries - 1); }
+    if (log.includes(`running on port ${port}`) && (await fetch(`${base}/ready`).catch(() => null))?.status === 200) break;
     if (child.exitCode !== null || i > 480) throw new Error(`the server did not start: ${log.slice(-800)}`);
     await sleep(250);
   }
