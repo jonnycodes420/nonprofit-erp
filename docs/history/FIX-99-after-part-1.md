@@ -20,3 +20,8 @@ gift's thank-you alone. The meeting is never dated before today began now. With 
 minute, and one that looked between the test's plant and its dry run left nothing to list. The
 test now holds its own row until the dry run has been read. Made to happen with a second looker
 every 40 ms: 2 red before, 0 after.
+
+Staging's first night (Jan 2, 2027): the watcher spoke at one place only, staging's own signup walk. It is
+signed in to its own organization while it finishes the signup of the one it just made. No rows reached
+anybody they shouldn't, and the route answers 404 anywhere but staging. `walkOrder.js` now does that step for the
+organization it made, and `tests/fix99-walls.test.js` section 4 walks it: 4 false alarms before, none after.

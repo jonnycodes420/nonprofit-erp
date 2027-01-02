@@ -121,6 +121,32 @@ async function server() {
   // The other side: while she works in her second organization, her first one's logins and donors are still another's.
   out.firstOrg = { logins: (await quiet(() => asAda(readsLogins))).more, joined: (await quiet(() => asAda(readsJoined))).more };
 
+  // Staging's own signup walk: signed in to A, it finishes the order of the organization it made (B). That work is for B.
+  {
+    const file = require.resolve("../../server/onboard/walkOrder"); delete require.cache[file];
+    const W = require(file), sub = { id: "sub_fix99", status: "trialing", items: { data: [] }, trial_end: Math.floor(require("../clock").testNow().getTime() / 1000) + 864000 };
+    const run = db.run, pass = (q, r, next) => next();
+    const stripe = { checkout: { sessions: { retrieve: async id => ({ id, customer: "cus_fix99", metadata: { startLinkId: "sl_fix99", orgId: B },
+      line_items: { data: [{ price: { product: "prod_fix99", currency: "usd", unit_amount: 100, recurring: { interval: "year" } } }] } }) } },
+      paymentMethods: { attach: async () => ({ id: "pm_fix99" }) }, subscriptions: { create: async () => sub, retrieve: async () => sub } };
+    await query(`UPDATE orgs SET paper_done_at = NOW() WHERE id = ?`, [B]);
+    await query(`INSERT INTO start_links (id, org_id, token_hash, contact_name, contact_email, price_cents, price_basis, charge_mode, expires_at, status, first_charge_at, stripe_session_id, order_json, order_number, copy_sent_at, created_by, created_by_name)
+                 VALUES ('sl_fix99', ?, 'x', 'Wren', 'w@fix99.test', 100, 'quote', 'date', NOW() + INTERVAL '1 day', 'signed', NOW() + INTERVAL '10 days', 'cs_fix99', '{}', 'SW-FIX99', NOW(), 'system:test', 'test')`, [B]);
+    await query(`INSERT INTO order_signatures (id, org_id, start_link_id, order_number, order_version, snapshot, snapshot_sha256, terms_version, signer_name, signer_title, signer_email, first_charge_at, created_by, created_by_name)
+                 VALUES ('os_fix99', ?, 'sl_fix99', 'SW-FIX99', 1, '{}', 'x', 'x', 'Wren', 'Treasurer', 'w@fix99.test', NOW(), 'system:test', 'test')`, [B]);
+    await query(`INSERT INTO staging_walk_orders (id, org_id, start_link_id, snapshot, made_org_id, created_by) VALUES ('swo_fix99', ?, 'sl_fix99', '{}', ?, 'u_fix99a')`, [A, B]);
+    const ctx = { query, run, billingStripe: stripe, orgTzName: async () => "America/New_York", requireAdmin: pass, wrap: fn => (q, r, next) => fn(q, r).catch(next),
+      requireAuth: (q, r, next) => S.middleware({}, {}, () => { S.name(A, { userId: "u_fix99a" }); q.user = { userId: "u_fix99a", orgId: A, email: "a@walk.staging.invalid" }; next(); }) };
+    require("../../server/onboard/startComplete").configure({ ...ctx, billingCustomerColumn: () => "stripe_customer_id_test", resend: null, publicAppUrl: () => "http://localhost" });
+    W.mount(ctx);
+    const app2 = require("express")().use(W.routers.r1).use((e, q, r, next) => r.status(500).json({ error: String(e.message).slice(0, 300) })), srv = await new Promise(r => { const x = app2.listen(0, "127.0.0.1", () => r(x)); });
+    const env = process.env.STEWARD_ENV; process.env.STEWARD_ENV = "staging";
+    out.signupWalk = await quiet(async () => { const r = await fetch(`http://127.0.0.1:${srv.address().port}/staging/walk-order/swo_fix99/card`, { method: "POST" }); return { status: r.status, body: await r.json().catch(() => null) }; });
+    if (env === undefined) delete process.env.STEWARD_ENV; else process.env.STEWARD_ENV = env;
+    srv.close();
+    out.signupWalk.done = (await query("SELECT status FROM start_links WHERE id = 'sl_fix99'"))[0].status;
+  }
+
   // §5 what each page says
   out.healthRaw = (await call("/health")).body;
   const U = require("../../server/admin/unnamedList");
