@@ -40,11 +40,13 @@ const MORNING = [7, 8, 9, 10, 11, 12, 13].map(n => `${dayOffset(n)}T15:00:00Z`).
 // The mail service. "ok" answers with a number, "noid" says yes with no number, "drop" takes it and hangs up, "no" refuses.
 // FIX-201: like Resend, the same key with the same words is the first answer again, and nothing is sent; with other words it is refused.
 const KEYS = new Map(), AGAIN = [];
+// Where two asks' words part, and both sides from there: a red that says only "not the same" can't be traced (PR 1257, Jan 2).
+const apart = (was, is) => { let i = 0; while (i < was.length && was[i] === is[i]) i++; const cut = w => w.slice(Math.max(0, i - 60), i + 120); return { at: i, was: cut(was), now: cut(is) }; };
 const MAIL = []; let mode = "ok", slow = 0, onMail = null, silent = null;   // silent: the one address that never gets an answer
 const sink = http.createServer((req, res) => { let b = ""; req.on("data", d => { b += d; }); req.on("end", async () => {
   let j = {}; try { j = JSON.parse(b); } catch { /* not json */ }
   const to = [].concat(j.to || []).join(",").toLowerCase(), how = silent && to.includes(silent) ? "drop" : mode;
-  const key = req.headers["idempotency-key"], asked = key && KEYS.has(key); if (asked) AGAIN.push({ to, same: KEYS.get(key) === b });
+  const key = req.headers["idempotency-key"], asked = key && KEYS.has(key); if (asked) AGAIN.push({ to, how, same: KEYS.get(key) === b, ...(KEYS.get(key) === b ? {} : apart(KEYS.get(key), b)) });
   if (asked && KEYS.get(key) !== b) { res.writeHead(409, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ statusCode: 409, name: "invalid_idempotent_request", message: "Same key, other words" })); }
   if (key && how !== "no") KEYS.set(key, b); if (!asked) MAIL.push(to);
   if (onMail) await onMail(to); if (slow) await wait(slow);
