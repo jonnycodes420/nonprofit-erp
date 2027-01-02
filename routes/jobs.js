@@ -19,7 +19,7 @@ const {
   processPledgeInstallmentReminders, processPledgeReminders, processSequences,
   processTrackedSequences, processTrialReminders, processRecordBands, processWorkflowSweeps, query, rateLimitDisabled,
   reconcileStripeVsGifts, recordTick, refreshCardsOnFile, refreshReconcileDenominator,
-  retryFailedNotifications, run, runCampaignSend,
+  retryFailedNotifications, run,
   runDigestsForOrg, runSavedReportScheduleForOrg,
   runStepRemindersForOrg, runThreadNudgesForOrg, runWeeklyEmailForOrg, snapshotMetricsForOrg, syncGmail,
   weekBounds, recomputeAllScores, orgTz, orgToday,   // HONEST-3: the daily connection check
@@ -152,7 +152,9 @@ if (!backgroundTicksDisabled()) {
 // read_only (lapsed) org's scheduled campaign is moved back to draft rather
 // than sent — matching checkWriteAccess on the manual route — or retried
 // forever.
+const campaignSend = () => require("../server/outreach/campaignSend");
 async function processScheduledCampaigns() {
+  await campaignSend().sweep().catch(e => console.error("[campaign-send] the five-minute pass:", e.message));   // FIX-201
   try {
     const due = await query(
       // FIX-45: a demo org's scheduled campaign is never picked (mailPolicy.orgSendsSql).
@@ -188,45 +190,46 @@ async function processScheduledCampaigns() {
           console.error(`[campaign-scheduler] org ${org.id} has no mailing address — campaign ${id} back to draft`);
           continue;
         }
-        // FIX-135: the claim takes it only while it is still scheduled and still due, and what is checked and sent is the
-        // row the claim gives back: the words, the people and the time an admin's yes covers. Nobody can save over it now.
-        const [campaign] = await query(`UPDATE campaigns SET status='sending', updated_at=NOW() WHERE id=? AND ${DUE} RETURNING *`, [id]);
-        if (!campaign) continue; // changed, or another tick got it
-        // EMAIL-1 — a template campaign the renderer would refuse goes back to
-        // draft whole, never half-sent. (A campaign waiting for approval is
-        // never here: this reads status='scheduled' only.)
-        const letGo = status => run("UPDATE campaigns SET status=?, updated_at=NOW() WHERE id=? AND status='sending'", [status, id]);
-        // FIX-154: still saved as `group`, it was scheduled while the screen said nobody gets it. That yes doesn't cover the
-        // report's people, so nobody is mailed: it waits as a draft. One saved or approved since then is an `audience`.
-        if (/"mode"\s*:\s*"group"/.test(campaign.segment)) {
-          await letGo("draft");
-          console.error(`[campaign-scheduler] campaign ${id} back to draft: scheduled before its group could be read`);
-          continue;
-        }
-        // FIX-181: the group is asked once more. What it says and who is in it are one read, and the list mailed is that one.
-        let goes;
-        try { goes = await campaignPeople.atTheSend(campaign, campaignAudience); }
-        catch (e) { await letGo("scheduled"); throw e; }   // it could not be read: the next run tries again
-        if (goes.off) {
-          await campaignPeople.heldBack(campaign);
-          console.error(`[campaign-scheduler] campaign ${id} waits for approval: who gets it changed after it was approved`);
-          continue;
-        }
-        let pre;
-        try { pre = await require("../server/mail/emailCompose").campaignPreflight(campaign, org_id); }
-        catch (e) { await letGo("scheduled"); throw e; }   // it could not be checked: the next run tries again
-        if (!pre.ok) {
-          await letGo("draft");
-          console.error(`[campaign-scheduler] campaign ${id} back to draft: ${pre.message}`);
-          // FIX-277: nobody is looking at this hour, so an admin has a task that says why.
-          const a = require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns");
+        // FIX-201: taking it, who gets it and the worker's job are saved together. Stopped or failed before that, it is still scheduled.
+        const told = await campaignPeople.oneMoment(async () => {
+          // FIX-135: the claim takes it only while it is still scheduled and still due, and what is checked and sent is the
+          // row the claim gives back: the words, the people and the time an admin's yes covers. Nobody can save over it now.
+          const [campaign] = await query(`UPDATE campaigns SET status='sending', updated_at=NOW() WHERE id=? AND ${DUE} RETURNING *`, [id]);
+          if (!campaign) return; // changed, or another tick got it
+          // EMAIL-1 — a template campaign the renderer would refuse goes back to
+          // draft whole, never half-sent. (A campaign waiting for approval is
+          // never here: this reads status='scheduled' only.)
+          const letGo = status => run("UPDATE campaigns SET status=?, updated_at=NOW() WHERE id=? AND status='sending'", [status, id]);
+          // FIX-154: still saved as `group`, it was scheduled while the screen said nobody gets it. That yes doesn't cover the
+          // report's people, so nobody is mailed: it waits as a draft. One saved or approved since then is an `audience`.
+          if (/"mode"\s*:\s*"group"/.test(campaign.segment)) {
+            await letGo("draft");
+            console.error(`[campaign-scheduler] campaign ${id} back to draft: scheduled before its group could be read`);
+            return;
+          }
+          // FIX-181: the group is asked once more. What it says and who is in it are one read, and the list mailed is that one.
+          const goes = await campaignPeople.atTheSend(campaign, campaignAudience);   // it could not be read: the next run tries again
+          if (goes.off) {
+            await campaignPeople.heldBack(campaign);
+            console.error(`[campaign-scheduler] campaign ${id} waits for approval: who gets it changed after it was approved`);
+            return;
+          }
+          const pre = await require("../server/mail/emailCompose").campaignPreflight(campaign, org_id);   // the same when it could not be checked
+          if (!pre.ok) {
+            await letGo("draft");
+            console.error(`[campaign-scheduler] campaign ${id} back to draft: ${pre.message}`);
+            return { campaign, pre };
+          }
+          console.log(`[campaign-scheduler] sending scheduled campaign ${id} (was due ${campaign.scheduled_at})`);
+          // FIX-132: the count's own list. The worker mails it (server/outreach/campaignSend.js).
+          await campaignSend().keep(campaign, goes.aud, require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns"));
+        });
+        if (told) {   // FIX-277: nobody is looking at this hour, so an admin has a task that says why.
+          const { campaign, pre } = told, a = require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns");
           await openAdminTask(org_id, { title: `Fix "${campaign.name || "your email"}": it didn't go out at its time`, priority: "high", actorId: a.id, actorName: a.name,
             notes: `Nobody was sent it, and it is a draft again. ${pre.problems[0]} Then send it or pick a new time, in Communications.` })
             .catch(e => console.error("[campaign-scheduler] task:", id, e.message));
-          continue;
         }
-        console.log(`[campaign-scheduler] sending scheduled campaign ${id} (was due ${campaign.scheduled_at})`);
-        await runCampaignSend(campaign, org, goes.aud);   // FIX-132: the count's own list
       } catch (e) { console.error("[campaign-scheduler]", id, e.message); }
     }
   } catch (e) { console.error("[campaign-scheduler]", e.message); }

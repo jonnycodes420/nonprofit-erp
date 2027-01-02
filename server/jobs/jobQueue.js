@@ -698,6 +698,8 @@ async function retry(id) {
   return { id: w ? w.id : id, merged: st === "done" };
 }
 
+// FIX-201: has a job of this key run out of tries since `at`?
+const failedSince = async (key, at) => (await query("SELECT 1 FROM job_queue WHERE key = ? AND status = 'dead' AND failed_at >= ? LIMIT 1", [key, at])).length > 0;
 // Whether a key has a row waiting or running (Undo waits on this).
 async function keyBusy(key) {
   const rows = await query(`SELECT 1 FROM job_queue WHERE key = ? AND status IN ('waiting','running') LIMIT 1`, [key]);
@@ -706,5 +708,5 @@ async function keyBusy(key) {
 
 const idle = () => ({ emptyPolls: idleStats.emptyPolls, timedPolls: idleStats.timedPolls, idleMs, listening: !!(wake && wake.state.listening), pollMaxMs: POLL_MAX_MS() });
 const lanes = () => ({ concurrency: CONCURRENCY(), shortLanes: SHORT_LANES(), longRunning, long: [...new Set([...longNames, ...seenLong])].sort() });
-module.exports = { isStopping, PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, deadKeys, retry, keyBusy,
+module.exports = { isStopping, PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, deadKeys, retry, keyBusy, failedSince,
   scheduleDue, claim, poke, reapStale, failUnhandled, giveBack, queueLevel, MAX_ATTEMPTS, WORKER_ID, STALE_MS, TIMEOUT_MS };

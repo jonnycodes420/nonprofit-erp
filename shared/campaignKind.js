@@ -125,12 +125,14 @@ export function openRateWord(campaign) {
 // The three figures over the list, computed from the EMAIL campaigns only.
 // `rows` is what each one opens, so a count and the list behind it are one
 // computation and cannot drift.
+// FIX-201: it stopped partway and waits for a person, so nothing of it is going out.
+export const isStopped = c => !!(c && c.delivery && c.delivery.state === "stopped");
 export function campaignStats(rows) {
   const { emails } = splitCampaigns(rows);
   const sent = emails.filter(c => (String(c.status || "").toLowerCase() === "sent" || c.sent_at) && reachedAnyone(c));   // POLISH-7: reached somebody
   const totalSent = sent.reduce((s, c) => s + sentCount(c), 0);
   const totalOpen = sent.reduce((s, c) => s + (Number(c.open_count) || 0), 0);
-  const active = emails.filter(c => ["sending", "scheduled"].includes(String(c.status || "").toLowerCase()));
+  const active = emails.filter(c => ["sending", "scheduled"].includes(String(c.status || "").toLowerCase()) && !isStopped(c));
   return {
     emails,
     totalSent,

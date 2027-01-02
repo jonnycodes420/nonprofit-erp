@@ -38,10 +38,15 @@ const now = () => testNow(), at = days => new Date(now() + days * 864e5).toISOSt
 const MORNING = [7, 8, 9, 10, 11, 12, 13].map(n => `${dayOffset(n)}T15:00:00Z`).find(t => new Date(t).getUTCDay() === 2);
 
 // The mail service. "ok" answers with a number, "noid" says yes with no number, "drop" takes it and hangs up, "no" refuses.
+// FIX-201: like Resend, the same key with the same words is the first answer again, and nothing is sent; with other words it is refused.
+const KEYS = new Map(), AGAIN = [];
 const MAIL = []; let mode = "ok", slow = 0, onMail = null, silent = null;   // silent: the one address that never gets an answer
 const sink = http.createServer((req, res) => { let b = ""; req.on("data", d => { b += d; }); req.on("end", async () => {
   let j = {}; try { j = JSON.parse(b); } catch { /* not json */ }
-  const to = [].concat(j.to || []).join(",").toLowerCase(), how = silent && to.includes(silent) ? "drop" : mode; MAIL.push(to);
+  const to = [].concat(j.to || []).join(",").toLowerCase(), how = silent && to.includes(silent) ? "drop" : mode;
+  const key = req.headers["idempotency-key"], asked = key && KEYS.has(key); if (asked) AGAIN.push({ to, same: KEYS.get(key) === b });
+  if (asked && KEYS.get(key) !== b) { res.writeHead(409, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ statusCode: 409, name: "invalid_idempotent_request", message: "Same key, other words" })); }
+  if (key && how !== "no") KEYS.set(key, b); if (!asked) MAIL.push(to);
   if (onMail) await onMail(to); if (slow) await wait(slow);
   if (how === "drop") return req.socket.destroy();
   res.writeHead(how === "no" ? 500 : 200, { "Content-Type": "application/json" });
@@ -116,7 +121,7 @@ const sentTo = (e, from = 0) => MAIL.slice(from).filter(t => t.includes(e)).leng
     "journey step": { prep: journey, pass: async o => { await api("POST", "/journey-sends/run", TOK[o], { now: MORNING }); },
       says: async o => { const [r] = await q(`SELECT js.status, js.error, s.status AS step FROM journey_sends js JOIN cultivation_plan_steps s ON s.id=js.step_id WHERE js.org_id=$1`, [o]); return `${r.status}, step ${r.step}${r.error ? ", " + r.error : ""}`; },
       went: /^sent, step done$/, none: /^scheduled, step open$/, maybe: /^failed, step open, unsure:/, logfail: /^sent, step done$/ },
-    "scheduled campaign": { prep: campaign, pass: async o => { await J.processScheduledCampaigns(); await waitFor(async () => !/^(sending|scheduled)/.test(await JOBS["scheduled campaign"].says(o)), { timeout: 8000 }).catch(() => {}); },
+    "scheduled campaign": { prep: campaign, pass: async o => { await J.processScheduledCampaigns(); await waitFor(async () => !/^(sending|scheduled)/.test(await JOBS["scheduled campaign"].says(o)), { timeout: 60000 }).catch(() => {}); },
       says: async o => { const [r] = await q(`SELECT status FROM campaigns WHERE org_id=$1`, [o]); const t = await q(`SELECT sent_at, failure_reason AS e FROM campaign_recipients WHERE campaign_id=$1`, ["c_" + o]); return [r.status, ...t.map(x => (x.sent_at ? "went" : "not known") + (x.e ? ", " + x.e : ""))].join(", "); },
       went: /^sent, went$/, none: /^draft$/, maybe: /^failed, not known, unsure:/, logfail: /^sent, went$/ },
     // An email they asked for (their ticket) still goes from an archived organization, once.
@@ -150,6 +155,7 @@ const sentTo = (e, from = 0) => MAIL.slice(from).filter(t => t.includes(e)).leng
     if (name === "scheduled campaign") await waitFor(async () => /^sent/.test(await j.says(two.o)), { timeout: 8000 }).catch(() => {});
     ok(`§1 ${name}, two passes at the same moment: one`, sentTo(two.p.e, two.from) === 1 && j.went.test(await j.says(two.o)), { got: sentTo(two.p.e, two.from), says: await j.says(two.o) });
   }
+  ok("§1 a campaign's email with no clear answer is asked for twice more, each time with the same key and the same words", AGAIN.length === 4 && AGAIN.every(a => a.same), AGAIN);
   console.log("\n§1 held for a month, and a clear no");
   for (const name of ["late-pledge reminder", "failed-card email"]) {
     const c = await start(name); await passes(c, 5);
