@@ -30,6 +30,11 @@ const ONE = [["name"], ["kind"], ["salutation"], ["middle_name"], ["suffix"], ["
   ["stripe_customer_id"], ["stripe_subscription_id", "stripe_subscription_status"], ["express_pm_id", "express_pm_brand", "express_pm_last4", "express_pm_saved_at"],
   ["board_member"], ["planned_giving"], ["in_pipeline"], ["imported_sustainer", "imported_sustainer_amount", "imported_sustainer_last_gift"], ["archived_at", "archived_by"],
   ["your_page_sent_at", "your_page_opened_at"], ["volunteer_milestone_hours"], ["list_marks_at", "list_marks"], ["marks_kept_at", "marks_kept"]];
+// When and by whom, beside the fact itself: they never say whose the fact was.
+const facts = cols => { const f = cols.filter(c => !/_(at|by|by_name|name|id)$/.test(c) || c === cols[0]); return f.length ? f : cols; };
+// Words somebody writes on and on. What was added after the other person's words is the kept one's; those words are not.
+const PROSE = new Set(["notes", "about_them", "funder_notes"]);
+const added = (was, now) => (String(now || "").startsWith(String(was)) ? String(now).slice(String(was).length).replace(/^[\s.,;:]+/, "") : null);
 const IMPORTED = ["imported_total", "imported_gift_count", "imported_first_gift_date", "imported_last_gift_date", "imported_last_gift_amount", "imported_through", "imported_source", "imported_on", "imported_import_id"];
 const STREET = ["address", "address2", "city", "state", "zip", "country"];
 const ADDRESS = [...STREET, "county", "address_unmailable", "address_unmailable_reason", "address_unmailable_at"];
@@ -90,10 +95,11 @@ function sinceMerge({ before, other, after, now }) {
   const kept = {}, back = {}, notes = [], note = (what, who, item) => notes.push({ what, who, ...(item ? { item } : {}) });
   const touched = cols => changed(cols, after, now);
   // The merge had put the other person's detail there, so what replaced it is theirs.
-  const theirs = cols => changed(cols, before, after) && cols.some(c => !blank(other[c])) && cols.every(c => same(after[c], other[c]));
+  const theirs = all => { const cols = facts(all); return changed(cols, before, after) && cols.some(c => !blank(other[c])) && cols.every(c => same(after[c], other[c])); };
   const give = (cols, with_ = []) => {
-    const from = theirs(cols);
-    if (from && cols.every(c => blank(now[c]))) return note(cols[0], "back");
+    const from = theirs(cols), more = from && PROSE.has(cols[0]) ? added(after[cols[0]], now[cols[0]]) : null;
+    if (more) { Object.assign(kept, only(now, cols), { [cols[0]]: [before[cols[0]], more].filter(x => !blank(x)).join("\n") }); return note(cols[0], "kept"); }
+    if (from && facts(cols).every(c => blank(now[c]))) return note(cols[0], "back");
     Object.assign(from ? back : kept, only(now, [...cols, ...with_]));
     note(cols[0], from ? "other" : "kept");
   };

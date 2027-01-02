@@ -39,7 +39,7 @@ async function tools({ api, q, login }, tag) {
   const undo = (m, who) => w.call("POST", `/data-health/merges/${m}/undo`, {}, who), look = (m, who) => w.call("POST", `/data-health/merges/${m}/look`, {}, who);
   // (a next step's own task, t_ns_, is written again with its step: its created_at is the one thing not compared)
   // every row of the organization, in every table, as one line a table
-  const tables = [...real].sort();
+  const tables = [...real].filter(t => t !== "user_sessions").sort();   // (a session writes when it was last used, whatever is pressed)
   const everything = async () => { const o = {}; for (let i = 0; i < tables.length; i += 20) await Promise.all(tables.slice(i, i + 20).map(async t => { const [r] = await q(`SELECT COUNT(*)::int n, md5(COALESCE(string_agg(h, '' ORDER BY h), '')) h FROM (SELECT md5(to_jsonb(x.*)::text) h FROM ${t} x WHERE x.org_id=$1) z`, [w.O]); if (r.n) o[t] = `${r.n} ${r.h}`; })); return o; };
   // once Steward's own jobs are through: two readings a moment apart are the same
   const quiet = async () => { let was = await everything(); for (let i = 0; i < 60; i++) { await settled(true); await new Promise(r => setTimeout(r, 300)); const now = await everything(); if (!t_diff(was, now)) return; was = now; } throw new Error("the organization never came to rest: " + t_diff(was, await everything())); };
@@ -143,6 +143,12 @@ async function edits({ api, q, ok, login }) {
     bad.push(...(await off(t, f.ids, was, { [f.K]: HISTORY, [on]: [...HISTORY, ...Object.keys(cols), "zip", "assigned_to_name", "assigned_at", "assigned_by", "assigned_by_name", "notes_at"] })).map(x => `${what}${newer ? "+" : ""}: ${x}`));
   }
   ok("§10 FIX-275: each thing changed while two people were one (phone, email, address, employer, notes, stage, owner, about them, household, birthday), alone and with a newer merge on top: it is still there, on the right person, said before the press and after; nothing else differs", !bad.length, bad.slice(0, 8));
+  // The other person's note and owner had filled what the kept one lacked. Words added after the note are the kept one's; a new owner is the other's.
+  { const f = await family(t, q), [E] = f.people, mate = await t.user("Mae", "admin"); await q("UPDATE donors SET notes='Lent words.', assigned_to=$2, assigned_to_name='Olive', assigned_at=NOW() WHERE id=$1", [E, owner]);
+    const m = await t.merge(f.K, E, { choices: { notes: "other", assigned_to: "other" } });
+    await form(f.K, { notes: "Lent words. Kay likes tea." }); await t.call("PATCH", `/donors/${f.K}/assign`, { assignedTo: mate });
+    const u = await t.undo(m), [k, e] = [await row(f.K), await row(E)];
+    ok("§10 words added after the other person's note stay with the kept one, and that note goes back; a new owner goes to whoever had one", u.status === 200 && k.notes === "Kay likes tea." && e.notes === "Lent words." && !k.assigned_to && e.assigned_to === mate, [u.body.sentence, k.notes, e.notes, k.assigned_to, e.assigned_to]); }
 
   { const f = await family(t, q), [E] = f.people, m = await t.merge(f.K, E), d = await row(f.K);
     await form(f.K, { tags: [...JSON.parse(d.tags).filter(x => x !== "Hospice"), "Added"] }); await q("UPDATE donors SET custom_fields = custom_fields || '{\"shirt\":\"M\"}' WHERE id=$1", [f.K]);
