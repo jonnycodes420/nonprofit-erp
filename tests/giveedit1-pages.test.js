@@ -310,6 +310,9 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     }
   }
 
+  // §20 FIX-215: a page, its fundraisers, teams and event count only what was kept of their gifts.
+  await require("./lib/fix215Checks").pages({ ORG, SLUG, tok, ok, api, q });
+
   // §17 DONOR-2 — a page saved in the editor by layers renders the same money fields and posts to the same
   // gift path, and Publish is refused while a line it prints is untrue (the tax line with no EIN on file).
   // Planted: return null at the top of server/give/publishCheck.js → "§17 …refused" goes red; drop the

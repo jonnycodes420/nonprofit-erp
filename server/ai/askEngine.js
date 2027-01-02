@@ -51,10 +51,11 @@ async function askContext(orgId) {
 async function giftSet(orgId, plan, span) {
   const f = plan.filters || {};
   const args = [orgId, span.from, span.to];
+  const EVENT_OF = require("../../shared/numbers/refunds").PLACE_OF("g", "event_id");   // FIX-215: a refund comes off its gift's event, on its own day
   let where = "";
   if (f.fund) { where += " AND g.fund_id = ?"; args.push(f.fund); }
   if (f.campaign) { where += " AND (g.campaign_id = ? OR (g.campaign_id IS NULL AND g.campaign = (SELECT name FROM campaigns WHERE org_id = g.org_id AND id = ?)))"; args.push(f.campaign, f.campaign); }
-  if (f.event) { where += " AND g.event_id = ?"; args.push(f.event); }
+  if (f.event) { where += ` AND ${EVENT_OF} = ?`; args.push(f.event); }
   if (f.payment_method) { where += " AND lower(COALESCE(g.payment_method,'')) = lower(?)"; args.push(f.payment_method); }
   if (f.donor) { where += " AND g.donor_id = ?"; args.push(f.donor); }
   if (f.rules && Object.keys(f.rules).length) {
@@ -73,7 +74,7 @@ async function giftSet(orgId, plan, span) {
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN fin_funds fu ON fu.id = g.fund_id AND fu.org_id = g.org_id
        LEFT JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id
-       LEFT JOIN events e ON e.id = g.event_id AND e.org_id = g.org_id
+       LEFT JOIN events e ON e.id = ${EVENT_OF} AND e.org_id = g.org_id
        LEFT JOIN giving_sources gs ON gs.id = g.giving_source_id AND gs.org_id = g.org_id
       WHERE g.org_id = ? AND ${NUM.money.LIVE("d")} AND g.date >= ? AND g.date <= ? AND ${NUM.money.MONEY("g")}${where}`, args);
 }

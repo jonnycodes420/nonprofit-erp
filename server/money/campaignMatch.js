@@ -11,6 +11,7 @@
 // gift counts its full amount, a fee the donor covered included (Jonathan,
 // 25 Oct: the gift is what the donor paid). Only the counts rule (countsInTotals.js) is required,
 // so figureSources.js and the routes can all load it.
+const { GIVEN } = require("../../shared/numbers/refunds");
 const { COUNTS_ALONE } = require("../../shared/numbers/countsInTotals");   // FIX-66: a gift counts when confirmed, received and its person counts
 // The SQL that says a gift row `g` counts toward campaign `c`. Both aliases are
 // the caller's; the donor join is inside, so a caller cannot forget it.
@@ -32,10 +33,7 @@ const CAMPAIGN_GIFT_OWN = (g = "g", c = "c") => `(${g}.campaign_id = ${c}.id OR 
 const IN_ITS_DATES = (g = "g", c = "c") => `(${c}.start_date IS NULL OR ${g}.date IS NULL OR LEFT(${g}.date, 10)::date >= ${c}.start_date)
    AND (${c}.end_date IS NULL OR ${g}.date IS NULL OR LEFT(${g}.date, 10)::date <= ${c}.end_date)`;
 const CAMPAIGN_GIFT_MATCH = (g = "g", c = "c") =>
-  `${CAMPAIGN_GIFT_OWN(g, c)}
-   AND ${IN_ITS_DATES(g, c)}
-   AND ${COUNTS_ALONE(g)}   -- FIX-66: the one counts rule (countsInTotals.js)
-`;
+  `(${GIVEN(g)} AND ${CAMPAIGN_GIFT_OWN(g, c)} AND ${IN_ITS_DATES(g, c)} AND ${COUNTS_ALONE(g)})`;   // FIX-66: the one counts rule (countsInTotals.js)
 
 // FIX-49 · GRANTS ON A PUBLIC BAR. A grant awarded toward a campaign counts
 // toward it on the public bar too (Jonathan, 25 Oct), unless the campaign has

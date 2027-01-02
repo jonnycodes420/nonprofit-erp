@@ -223,7 +223,7 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
     return P(`SELECT f.person_id AS donor_id, 'p2p_goal:' || f.id AS event_key
                 FROM peer_fundraisers f JOIN donors d ON d.id=f.person_id AND d.org_id=f.org_id AND ${LIVE_PERSON}
                WHERE f.org_id=? AND COALESCE(f.personal_goal_amount, 0) > 0
-                 AND (SELECT COALESCE(SUM(x.amount),0) FROM gifts x
+                 AND (SELECT COALESCE(SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("x")}),0) FROM gifts x
                        WHERE x.org_id=f.org_id AND x.peer_fundraiser_id=f.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) >= f.personal_goal_amount
                  AND EXISTS (SELECT 1 FROM gifts x WHERE x.org_id=f.org_id AND x.peer_fundraiser_id=f.id AND ${require("../../shared/numbers/money").GIFT("x")}
                                AND COALESCE(x.date,'') <> '' AND x.date::date >= ?::date - ?::int)`, [orgId, today, w]);

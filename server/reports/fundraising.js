@@ -523,7 +523,7 @@ app.get("/metrics/stewardship-summary", requireAuth, OS.cached("stewardship-summ
 // keyed by build).
 // LOAD-2: one stored answer for the org (nothing here reads who asks), and a logged call, a rescored person and
 // the columns only scoring writes leave it current: donors.people still counts (storedReports.js).
-app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-8", { perUser: false, ignores: ["interactions", "donor_scores", "donors"] }), wrap(async (req, res) => {
+app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-9", { perUser: false, ignores: ["interactions", "donor_scores", "donors"] }), wrap(async (req, res) => {
   await PACE_READY;
   await FISCAL_READY;   // FIX-10 Part B — the period label is the shared one, not a race
   const { orgId } = req.user;
@@ -687,11 +687,11 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-8"
   if (top && top.lifecycle === "active") {
     const monthStart = String(today).slice(0, 8) + "01";
     const givers = await query(
-      `SELECT d.id, d.name, SUM(g.amount)::text AS total FROM campaigns c
+      `SELECT d.id, d.name, SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")})::text AS total FROM campaigns c
          JOIN gifts g ON g.org_id = c.org_id AND ${N.CAMPAIGN_GIFT_MATCH("g", "c")}
          JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
         WHERE c.org_id = ? AND c.id = ? AND g.date >= ? AND g.date <= ?
-        GROUP BY d.id, d.name ORDER BY SUM(g.amount) DESC, d.id LIMIT 3`, [orgId, top.id, monthStart, today]);
+        GROUP BY d.id, d.name HAVING SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}) > 0 ORDER BY SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}) DESC, d.id LIMIT 3`, [orgId, top.id, monthStart, today]);
     const left = Math.max(0, Math.round((top.goalAmount - top.raised) * 100) / 100);
     // FLOWS-15 item 2: the weekly pace is over the days-left number the card prints (shared/numbers/pace.js).
     const wp = require("../../shared/numbers/pace").weeklyPace({ left, daysLeft: top.daysLeft });

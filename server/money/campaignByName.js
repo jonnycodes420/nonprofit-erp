@@ -82,8 +82,6 @@ async function counted(query, orgId, id, name, ids = null) {
   const [r] = await query(SUMS.THESE(CAMPAIGN.things, which, CAMPAIGN_GIFT_MATCH("g", "c")), [id, orgId, ids || name]);
   return { n: r.n, cents: +r.cents };
 }
-// The same when there may be no gift among them: only a refund (the sum is below $0), or a gift refunded since.
-const rowWords = (r, one, many) => { const c = +r.cents; return r.n ? sumWords({ n: r.n, cents: c }, one, many) : `${r.rows} ${c < 0 ? "refund" : "refunded gift"}${r.rows === 1 ? "" : "s"} (${formatCents(Math.abs(c))}) ${r.rows === 1 ? one : many}`; };
 const sumWords = (c, one, many) => `${c.n === 1 ? "1 gift" : `${c.n} gifts`} (${formatCents(c.cents)}) ${c.n === 1 ? one : many}`;
 
 // Another campaign that isn't only an email has the name, live or put away: its gifts count toward both today, and go on doing so.
@@ -147,16 +145,16 @@ async function lostToDates(query, orgId, keepId, mergeIds, ids) {
   if (!k || (!k.start_date && !k.end_date)) return null;
   const counts = `g.id = ANY(?::text[]) AND EXISTS (SELECT 1 FROM ${CAMPAIGN.things} w WHERE w.org_id = g.org_id AND w.id = ANY(?::text[]) AND ${CAMPAIGN_GIFT_MATCH("g", "w")})`;
   const [r] = await query(SUMS.THESE(CAMPAIGN.things, counts, `NOT (${IN_ITS_DATES("g", "c")})`), [keepId, orgId, ids, mergeIds]);
-  if (!r.n && !+r.cents) return null;
-  const one = (r.n || r.rows) === 1, them = one ? "it" : "them";
-  return `${k.name} ${itsDates(k)}, and ${rowWords(r, "is", "are")} dated outside that, so a merge would stop ${them} counting. Change the dates of ${k.name} to take ${them} in, then merge again. Nothing was changed.`;
+  if (!r.n) return null;   // FIX-215: a refund counts where its gift does, so one made outside the dates stops nothing
+  const one = r.n === 1, them = one ? "it" : "them";
+  return `${k.name} ${itsDates(k)}, and ${sumWords({ n: r.n, cents: +r.cents }, "is", "are")} dated outside that, so a merge would stop ${them} counting. Change the dates of ${k.name} to take ${them} in, then merge again. Nothing was changed.`;
 }
 // The other way round: what a merged campaign's own dates left out, and the kept one's take in. The merge says so. Asked before the gifts move.
 async function newlyCounted(query, orgId, keep, mergeIds, ids) {
   if (!ids.length) return "";
   const left = `g.id = ANY(?::text[]) AND NOT EXISTS (SELECT 1 FROM ${CAMPAIGN.things} w WHERE w.org_id = g.org_id AND w.id = ANY(?::text[]) AND ${CAMPAIGN_GIFT_MATCH("g", "w")})`;
   const [r] = await query(SUMS.THESE(CAMPAIGN.things, left, IN_ITS_DATES("g", "c")), [keep.id, orgId, ids, mergeIds]);
-  return r.n || +r.cents ? ` ${rowWords(r, "that earlier dates left out now counts", "that earlier dates left out now count")} toward "${keep.name}".` : "";
+  return r.n ? ` ${sumWords({ n: r.n, cents: +r.cents }, "that earlier dates left out now counts", "that earlier dates left out now count")} toward "${keep.name}".` : "";
 }
 // The campaign's name travels with a gift that moved. One that was the kept campaign's already keeps its words.
 async function mergeGifts(run, orgId, keep, { all, named }) {

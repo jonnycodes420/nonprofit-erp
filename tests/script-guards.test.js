@@ -633,6 +633,9 @@ const PROD_READONLY = [
   "fix227-split-refunds-readonly",
   // FIX-249: counts, by org, refunds on another person than their gift, gifts on a merged-away record, and totals that differ after a merge; READ ONLY, no --apply.
   "fix249-merged-gifts-readonly",
+  // FIX-213, FIX-215: count, by org, soft credits and public totals that still held money given back; one READ ONLY transaction each, no --apply.
+  "fix213-soft-credits-readonly",
+  "fix215-public-totals-readonly",
   // FIX-251: counts, by org, what was saved on somebody after they were merged away or put in the Trash, and merges whose Undo would fail; READ ONLY, no --apply.
   "fix251-saved-on-merged-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
