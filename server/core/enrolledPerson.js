@@ -17,4 +17,5 @@ let drafts = null;
 const register = f => { drafts = f; };
 const draftedSteps = (q, orgId, enrollmentId) => { if (!drafts) require("../boot/signalReaders"); return drafts(q, orgId, enrollmentId); };
 
-module.exports = { givingOf, emailLines, register, draftedSteps };
+const onFile = async (q, orgId, donorId) => (await q("SELECT * FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [donorId, orgId]))[0];   // FIX-272
+module.exports = { onFile, givingOf, emailLines, register, draftedSteps };

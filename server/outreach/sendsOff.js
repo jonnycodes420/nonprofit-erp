@@ -35,13 +35,14 @@ async function master(orgId, org = undefined) {
 
 // A sequence step that would have sent, written as a draft instead. Keyed on
 // the enrollment and the step, so a second tick (or ten at once) writes one.
-async function sequenceStepDraft({ orgId, enrollmentId, donorId, stepOrder, subject, body }) {
+// `away`: FIX-272, one that came due while the gift that started it was deleted.
+async function sequenceStepDraft({ orgId, enrollmentId, donorId, stepOrder, subject, body, away = false }) {
   const key = `sequence-step:${enrollmentId}:${stepOrder}`;
   const r = await run(
     `INSERT INTO milestone_drafts (id,org_id,donor_id,sequence_enrollment_id,milestone_key,subject,body,status,source,words_rule,created_by,created_by_name)
      SELECT ?::text,?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','sequence',?::int,?::text,?::text
       WHERE NOT EXISTS (SELECT 1 FROM milestone_drafts WHERE org_id=?::text AND milestone_key=?::text)`,
-    [newId("md"), orgId, donorId, enrollmentId, key, subject || "", body || "", DRAFT_KEYS.WORDS_RULE, DRAFT_ACTOR.id, DRAFT_ACTOR.name, orgId, key]);
+    [newId("md"), orgId, donorId, enrollmentId, key, subject || "", body || "", DRAFT_KEYS.WORDS_RULE, DRAFT_ACTOR.id, away ? "Steward (its gift was away when this came due, so it waits for you)" : DRAFT_ACTOR.name, orgId, key]);
   return !!(r && r.changes);
 }
 
