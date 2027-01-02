@@ -220,7 +220,8 @@ async function main() {
   const look = async k => { const r = await call(k, "POST", "/sheet-import/understand", t3, sheet); return { status: r.status, columns: JSON.stringify((r.body.tables || (r.body.u || {}).tables || []).map(t => t.columns || t.roles || t)), body: r.body }; };
   const before = asked, [p1, p2] = [await look(A), await look(B)];
   ok("§5 AI was asked once, and the file's columns are the same on both", p1.status === 200 && p2.status === 200 && asked - before === 1 && p1.columns === p2.columns && p1.columns.length > 20, { asked: asked - before, a: p1.columns.slice(0, 300), b: p2.columns.slice(0, 300) });
-  const row = JSON.stringify(await q("SELECT * FROM import_column_answers WHERE org_id=$1", [ORG]));
+  // Every column but when it was saved: saved at 12:01:25.503, its time read as the file's own 25.5 (PR 1257, Jan 2).
+  const row = JSON.stringify((await q("SELECT to_jsonb(a) - 'created_at' AS r FROM import_column_answers a WHERE org_id=$1", [ORG])).map(x => x.r));
   ok("§5 what is kept has no word of the file, and who kept it", row.length > 20 && !/Zqx|Lark|Gifts|25\.5/i.test(row) && /system:import-columns/.test(row), row);
 
   // ── §6 ──
