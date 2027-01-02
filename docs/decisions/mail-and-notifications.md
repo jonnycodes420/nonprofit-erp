@@ -473,6 +473,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   A count of steps is not a count of emails: a sentence that says how many went counts the ones the log says were sent.
 - **`orgSendsSql` leaves out archived organizations as well as demo ones (FIX-190).** Their places wait for Restore, which carries on
   from the same one. A campaign that came due goes back to a draft. Receipts, links somebody asked for and the trial reminder go.
+- **A list she confirms asks the mail rules first (FIX-311),** each draft as the kind it is sent as (`draftText.kindOf`), so the number she
+  confirms is the number that goes. A survey asks each person once: `server/outreach/surveyAsks.js`, asked by the list and the press.
 - **A scheduled report to named people is staff mail with its own Unsubscribe (REPORTS-6).** Kind `report_schedule`; its
   link is a staff token on `/unsubscribe` (`staff: "report_schedule"`, the schedule and the address): GET and HEAD render
   and write nothing, the POST stops that one schedule for that one address (`report_schedule_unsubs`). Nothing else changes.

@@ -228,6 +228,7 @@ Read this when you touch anything a model or an automation does: drafts, the Ant
   grow without a deliberate decision.** Pinned in `workflows-e2e` §B76. (BUILD-75, BUILD-76)
 - **Reserve the run row first (`ON CONFLICT (workflow_id, dedup_key) DO NOTHING`), keyed on the event's
   natural cycle id, and wrap each action so one failure does not abort the rest.** (BUILD-13)
+- **A pass with a limit counts what it did, not what it looked at (FIX-310).** `server/mail/sweepPass.js`.
 - **Fire workflows fire-and-forget from webhooks; `recurring_failed` fires only on a new failure cycle.**
   Recipe #1 now drafts rather than sends (FIX-12), so dunning's own day-0 email always goes. (BUILD-13)
 - **When automation gives up, hand over to a human with a thread, never silence.**

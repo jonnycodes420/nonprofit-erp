@@ -123,4 +123,8 @@ async function renderPoints(orgId, donorId, points, mark, read = figureReader(or
   return points.map(p => (/^From their file:/.test(p) ? (mark ? p : R.blankAll(p)) : mark ? R.fill(p, F) : R.render(R.blankLost(p, { orgName: read.orgName }), F, read.orgName)));
 }
 
-module.exports = { figureReader, renderDraft, renderDrafts, readDrafts, renderPoints, wordsToSave, editToSave, readToSave };
+// The kind the mail rules are asked about. One answer for the press and for the list she confirms (FIX-311, outreach/draftPlans.js; shared/milestoneDrafts.js).
+const kindOf = draft => (draft.source === "volunteer_reminder" ? "volunteer_reminder"
+  : String(draft.milestone_key || "").startsWith("auction-winner:") ? "auction_winner" : "milestone");
+
+module.exports = { kindOf, figureReader, renderDraft, renderDrafts, readDrafts, renderPoints, wordsToSave, editToSave, readToSave };

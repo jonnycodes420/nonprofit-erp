@@ -94,6 +94,8 @@ const post = (path, form) => fetch(BASE + path, { method: "POST", headers: { "Co
   ok("and lands on their timeline, once", tl2.length === 1 && tl2[0].donor_id === DONOR, tl2);
 
   await clear();
+  // FIX-311: sending a survey asks each person once (tests/lib/fix311Surveys.js).
+  await require("./lib/fix311Surveys")({ BASE, ...require("./helpers") }).catch(e => ok("the FIX-311 steps ran to the end", false, String(e && e.stack || e).slice(0, 400)));
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); try { await clear(); await closeDb(); } catch {} process.exit(1); });

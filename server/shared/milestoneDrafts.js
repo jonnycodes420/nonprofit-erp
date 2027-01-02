@@ -56,8 +56,9 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   // FIX-20 Part 5: an auction winner's pay link is service mail about a bid
   // they made, so it is asked as transactional too. A bounce or a complaint
   // still refuses it, and the auction screen offers its Copy link instead.
-  const kind = draft.source === "volunteer_reminder" ? "volunteer_reminder"
-    : String(draft.milestone_key || "").startsWith("auction-winner:") ? "auction_winner" : "milestone";
+  const kind = DRAFT_RENDERER.kindOf(draft);
+  const survey = (await require("../outreach/surveyAsks").notSent(req.user.orgId, [draft])).get(draft.id);   // FIX-311: closed, answered, or sent already
+  if (survey) return { status: 409, error: survey.sentence, code: survey.code };
   // TRUTH-2: a draft Steward wrote (a milestone thank-you, a check-in, a
   // recipe's words) is checked again at the press of Send: its words were made
   // days ago, and a gift since then makes "your giving has now reached $3,200"

@@ -18,6 +18,8 @@
 const express = require("express");
 const SIG = require("../server/core/signals");   // SIGNALS-1
 const SL = require("../server/mail/surveyLinks");
+const { withAdvisoryLock } = require("../db");
+const ASKS = require("../server/outreach/surveyAsks");   // FIX-311: each person once
 const GR = require("../server/groups/groups");   // PARITY-1 Part D: a survey can be for a Group
 const orgTime = require("../shared/numbers/orgTime");   // CLOCK-1: a look-back counts the org's days
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -174,48 +176,54 @@ app.get("/surveys/:id/export.csv", requireAuth, wrap(async (req, res) => {
 
 // SEND THIS SURVEY: one DRAFT per person, in the review queue a person sends
 // from. A named survey's draft carries that person's own link. Nothing is sent.
+// FIX-311: each person once. The survey's lock is held from reading who has been
+// asked until the last draft is written, so two presses never make two for one
+// person. The whole list is read and people are left out of it BEFORE the 200 a
+// press makes are taken; the sentence says who was left out, and how many are left.
 app.post("/surveys/:id/drafts", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await READY;
-  const r = await ownSurvey(req);
-  if (!r) return res.status(404).json({ error: "Not found" });
+  if (!(await ownSurvey(req))) return res.status(404).json({ error: "Not found" });
+  await withAdvisoryLock(`survey-drafts:${req.params.id}`, async () => {
+  const r = await ownSurvey(req);   // as it is now that it is this press's turn
+  if (!r || r.status !== "open") return res.status(409).json({ error: "survey_closed", sentence: "This survey is closed, so there is nothing to ask. Reopen it first. No drafts were made." });
   const orgId = req.user.orgId, o = await orgRow(orgId), who = actor(req);
   let people;
   if (Array.isArray(req.body && req.body.donorIds) && req.body.donorIds.length) {
-    people = await query(`SELECT id, name, email FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL AND COALESCE(email,'') <> ''`,
-      [orgId, req.body.donorIds.map(String).slice(0, 200)]);
+    people = await query(`SELECT id, name, email FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL AND COALESCE(email,'') <> '' ORDER BY id`,
+      [orgId, req.body.donorIds.map(String)]);
   } else if (S.groupOfAudience(r.audience)) {
     // PARITY-1 Part D — the group's members now (a group by rule is read live).
     const g = await GR.groupById(orgId, S.groupOfAudience(r.audience));
     const m = await GR.memberSql(orgId, g);
     people = await query(`SELECT d.id, d.name, d.email FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.email,'') <> ''
-       AND d.id IN (${m.sql}) ORDER BY lower(d.name) LIMIT 200`, [orgId, ...m.args]);
+       AND d.id IN (${m.sql}) ORDER BY lower(d.name), d.id`, [orgId, ...m.args]);
   } else if (r.audience === "volunteers") {
     people = await query(`SELECT DISTINCT d.id, d.name, d.email FROM donors d JOIN volunteer_shifts s ON s.person_id = d.id AND s.org_id = d.org_id
-       WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.email,'') <> '' AND s.date >= (${orgTime.orgTodaySql(orgTime.orgTzSql("d.org_id"))} - 365)::text LIMIT 200`, [orgId]);
+       WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.email,'') <> '' AND s.date >= (${orgTime.orgTodaySql(orgTime.orgTzSql("d.org_id"))} - 365)::text ORDER BY d.name, d.id`, [orgId]);
   } else {
     people = await query(`SELECT d.id, d.name, d.email FROM donors d WHERE d.org_id=? AND d.deleted_at IS NULL AND COALESCE(d.email,'') <> ''
        AND EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id AND ${require("../shared/numbers/money").GIFT("g")} AND g.date >= (${orgTime.orgTodaySql(orgTime.orgTzSql("d.org_id"))} - 730)::text)
-       ORDER BY d.last_gift_date DESC NULLS LAST LIMIT 200`, [orgId]);
+       ORDER BY d.last_gift_date DESC NULLS LAST, d.id`, [orgId]);
   }
-  const key = `survey:${r.id}`;
-  const have = new Set((await query(`SELECT donor_id FROM milestone_drafts WHERE org_id=? AND milestone_key=? AND status='pending_review'`, [orgId, key])).map(x => x.donor_id));
+  // `personOnly`: whether the PERSON can be emailed. An organization whose email is off still gets its drafts.
+  const { now, left, out } = await ASKS.stillToAsk(r, people, list => require("../server/boot/share").ctx.donorMailDecisions("milestone", list, orgId, { personOnly: true }));
+  const { greetingLine } = await import("../shared/greeting.js");
   let made = 0;
-  for (const p of people) {
-    if (have.has(p.id)) continue;
+  for (const p of now) {
     const link = r.mode === "named" ? SL.personalUrl(o.org_slug, r.slug, r.id, p.id) : SL.publicUrl(o.org_slug, r.slug);
     // FIX-45: the record's greeting, so a joint record reads both names.
-    const body = `${(await import("../shared/greeting.js")).greetingLine(p)}\n\nWe would like to know what you think. It is a short survey and takes a few minutes:\n\n${link}\n\n`
+    const body = `${greetingLine(p)}\n\nWe would like to know what you think. It is a short survey and takes a few minutes:\n\n${link}\n\n`
       + (r.mode === "anonymous" ? "It is anonymous: we will see your answers but not who gave them.\n\n" : "Your answers come straight to us, with your name, so we can follow up.\n\n")
       + `Thank you,\n${o.name}`;
     const [m] = await query(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
                VALUES (?,?,?,?,?,?, 'pending_review',1, 'survey', ?, ?) RETURNING status`,
-      [newId("md"), orgId, p.id, key, r.title, body, who.id, who.name]);
+      [newId("md"), orgId, p.id, ASKS.keyOf(r.id), r.title, body, who.id, who.name]);
     if (m.status === "pending_review") made++;   // FIX-283: one for somebody erased since is stored closed and empty
   }
   req.audit.label(`${made} survey drafts for "${r.title}"`);
-  res.status(201).json({ drafts: made, skipped: people.length - made,
-    sentence: made ? `${made} draft${made === 1 ? " is" : "s are"} waiting in Communications for you to read and send. Nothing has been sent.`
-      : "Everyone this would go to already has a draft waiting. Nothing has been sent." });
+  res.status(201).json({ drafts: made, left, waiting: made + out.waiting, leftOut: out, skipped: people.length - made,
+    sentence: ASKS.sentence({ made, left, out, listed: people.length }) });
+  });
 }));
 
 // ── PUBLIC ──────────────────────────────────────────────────────────────────
