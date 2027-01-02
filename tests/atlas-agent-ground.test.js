@@ -17,6 +17,8 @@
 //   §8  FIX-61: every question of the eval with the model refusing every call (the usage limit): Atlas says it couldn't look
 //       just now and links the page, never that Steward doesn't keep it, and gives no number. AI turned off mid-question, Ask's
 //       own box and a staff login the same; AI off from the start keeps its template answers. Red on main: 48 of 54.
+//   §10 FIX-150: the account at its usage limit: when it is back, never "in a minute"; code still answers what it counts,
+//       the failure is counted as ai_limit, and the provider's words reach no screen.
 //   §9  FIX-121-F2: how many campaigns are active, and which raised the most, is the Campaigns page's own, and the model is
 //       never asked. Red on main: Atlas passed on the model's "Steward has no setting for whether a campaign is active".
 // Planted: ground.js `ground` returning { ok: true, bad: [], why: [] } turns §2 red (AGENT_GROUND_STUB=1 does it).
@@ -39,7 +41,7 @@ const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].s
 
 // ── THE SCRIPTED MODEL ──────────────────────────────────────────────────────
 // `script`: one function per model call, each given the request and answering its tool calls.
-let down = false, during = null;   // §8: the model refusing every call; something that happens while it is being asked
+let down = false, limited = false, during = null;   // §8: the model refusing every call; something that happens while it is being asked
 let script = [], asked = [], plain = {};   // plain: what the path that writes emails is answered, by tool name
 const use = (name, input) => ({ name, input });
 const NONE = { next_step: { kind: "none", person_ids: [], about: "" }, question: { ask: "", choices: [] } };
@@ -55,7 +57,9 @@ function standIn() {
       const x = JSON.parse(body || "{}");
       res.setHeader("Content-Type", "application/json");
       if (during) { const f = during; during = null; await f(); }
-      if (down) { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "You have reached your specified API usage limits." } })); }
+      if (down) { res.statusCode = 529; res.setHeader("retry-after-ms", "1"); return res.end(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } })); }
+      // §10: the account at its usage limit, as the provider says it.
+      if (limited) { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC." } })); }
       const agent = (x.tools || []).some(t => t.name === "find_people");
       if (agent) asked.push(x);
       const step = agent ? script.shift() : null;
@@ -502,6 +506,25 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     await q("UPDATE orgs SET ai_enabled=true WHERE id=$1", [FX.ORG]);
     const never = await ask(tok, "What is Rowena Blackthorn's favorite color?", [() => use("hand_back", { reason: "not kept" })]);
     ok(/Steward doesn't know .*favorite color/.test(never.line), "what Steward really doesn't hold is still said as that", never.line);
+  }
+
+  console.log("§10 the AI account at its usage limit: when it is back, and what code can still answer");
+  {
+    await q("UPDATE orgs SET atlas_agent=true, ai_enabled=true WHERE id=$1", [FX.ORG]);
+    const n = async () => (await q("SELECT COUNT(*)::int AS n FROM ai_fallbacks WHERE org_id=$1 AND reason='ai_limit'", [FX.ORG]))[0].n, before = await n();
+    limited = true;
+    const BACK = "\\d{1,2}:\\d\\d [AP]M [A-Z]{3} on Thu, Dec 31", NOTICE = new RegExp(`Steward's AI is unavailable until ${BACK}\\. Nothing on your side caused it\\.`), LATER = new RegExp(`I couldn't look that up without it\\. Ask me again after ${BACK}(?:, or open [^.]+ yourself)?\\.`);
+    const all = r => r.req.lines.map(l => l.line).join(" ");
+    const fund = await ask(tok, "Which fund has raised the most?", []);
+    ok(NOTICE.test(all(fund)) && LATER.test(all(fund)) && !/in a minute|ran out of time|usage limits|workspace/i.test(all(fund)), "a question only the model can answer: when it is back, and no provider words", all(fund));
+    const count = await ask(tok, "How many donors do we have?", []);
+    ok(NOTICE.test(all(count)) && /\d/.test(count.line) && !/couldn't look/.test(count.line), "what code counts is still answered, under the notice", all(count));
+    const task = await ask(tok, "Draft the board update", []);
+    ok(NOTICE.test(all(task)) && !/ran out of time|in a minute/i.test(all(task)), "a typed task says the limit, not that it ran out of time", all(task));
+    const home = (await api("POST", "/ask", tok, { text: "Which fund has raised the most?" })).body;
+    ok(/ai budget|unavailable until/i.test(home.sentence || "") ? NOTICE.test(home.sentence) && LATER.test(home.sentence) : !!(home.answer || home.answered), "Home's question box says when, or answers from code", home);
+    ok(await n() > before, "each refusal is counted as ai_limit", [before, await n()]);
+    limited = false;
   }
 
   console.log("§9 active campaigns are the Campaigns page's count, never the model's word");

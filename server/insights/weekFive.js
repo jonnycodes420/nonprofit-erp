@@ -280,12 +280,12 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
   // The rows Home draws: the open five (or fewer, when the deck ran out), the done strip, and how many more.
   async function view(req, ctx, kept) {
     const orgId = req.user.orgId, { preview, rows, live, open, done, five, unreplaced, higher } = await pick(req, ctx, kept);
-    const total = ((ctx.deck && ctx.deck.tabs) || []).reduce((n, t) => n + (Number(t.count) || 0), 0);
     const inWeek = new Set(rows.map(r => r.donor_id));
     // FIX-89 item 5: the five, this week's done and set aside, the rest of the deck and whoever has no move add up to everybody.
     const idsIn = rs => rs.flatMap(r => (r.move && r.move.ids) || r.ids || [r.donor_id || r.donorId]);
     const account = await require("./fiveAccount").accountFor(query, orgId, { deck: ctx.deck, asOf: ctx.asOf, five: idsIn(five), done: idsIn(done), aside: idsIn(rows.filter(r => r.state !== "open" && r.state !== "done")) });
-    const more = Math.max(0, total - live.length - rows.filter(r => r.state !== "open" && r.state !== "done" && ctx.ranked.some(c => c.lead === r.donor_id)).length);
+    // FIX-324: the words say people, so the number is the account's, which counts people (`total` is moves, one a household).
+    const more = account.parts.more, holds = account.parts.five > five.length ? `The ${five.length} above ${five.length === 1 ? "is" : "are"} ${account.parts.five.toLocaleString("en-US")} people.` : "";
     return {
       // HONEST-8 item 6: the five are the open five; a Done is replaced and listed under Done this week, counted on its own.
       asOf: ctx.asOf, weekOf: ctx.weekOf, preview, sentence: [SENTENCE, higher].filter(Boolean).join(" "), open: five, done, shown: Math.min(FIVE, open.length),
@@ -294,7 +294,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
       topUp: !preview && open.length < FIVE && unreplaced > 0 && ctx.ranked.some(c => !inWeek.has(c.lead)),
       allDone: open.length === 0 && done.length > 0,
       more, moreSentence: `${more.toLocaleString("en-US")} more ${more === 1 ? "person has" : "people have"} a next move in Keep, Grow, Major and Planned.`,
-      restSentence: account.sentence, notCounted: account.notCounted, account: account.parts,
+      restSentence: [holds, account.sentence].filter(Boolean).join(" "), notCounted: account.notCounted, account: account.parts,
       left: ctx.ranked.filter(c => !inWeek.has(c.lead)).length,
       drift: ctx.deck && ctx.deck.drift ? { ...ctx.deck.drift, people: (ctx.deck.drift.people || []).slice(0, 10) } : { count: 0, people: [] },
       planned: await plannedOf(orgId, ctx),

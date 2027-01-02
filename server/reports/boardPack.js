@@ -56,8 +56,8 @@ async function renderBoardPackPdf(pack) {
   const INK = "#0f1a12", GREY = "#5a554f", EMERALD = "#0d5c3a", BRASS = "#c9a84c", RULE = "#e8e4db";
   const PW = doc.page.width, L = 50, W = PW - 100;
   const fmtMoney = v => "$" + (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fmtVal = (kind, v, suffix) => {
-    if (v === null || v === undefined) return "None yet";   // POLISH-1: never an em dash
+  const fmtVal = (kind, v, suffix, blankWords) => {
+    if (v === null || v === undefined) return blankWords || "None yet";   // POLISH-1: never an em dash
     if (kind === "money") return fmtMoney(v);
     if (kind === "percent") return `${v}%`;
     return Number(v).toLocaleString("en-US") + (suffix ? ` ${suffix}` : "");
@@ -93,7 +93,7 @@ async function renderBoardPackPdf(pack) {
         room(70);
         doc.font("Helvetica").fontSize(10).fillColor(GREY).text(f.label, L + 8, y, { width: W * 0.55 });
         doc.font("Helvetica-Bold").fontSize(13.5).fillColor(INK)
-          .text(fmtVal(f.kind, f.value, f.suffix), L + W * 0.58, y - 2, { width: W * 0.42, align: "right" });
+          .text(fmtVal(f.kind, f.value, f.suffix, f.blankWords), L + W * 0.58, y - 2, { width: W * 0.42, align: "right" });
         y = Math.max(doc.y, y + 18);
         // A BLANK IS PRINTED AS A BLANK, with the sentence saying why.
         if (f.value === null && f.blank) {

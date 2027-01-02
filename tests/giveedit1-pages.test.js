@@ -433,6 +433,22 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
   const F165C = require("./lib/fix165OlderPage")({ ok, api, q, pub, tok, ORG });
   try { await F165C.byServer(); } finally { await F165C.cleanUp(); }
 
+  // §22 · FIX-150 item 2: a giving page that is live says Live in its editor, by either way of going live.
+  {
+    const row = async () => (await q(`SELECT status, published_at FROM giving_pages WHERE id='gp_ge1live'`))[0];
+    const word = async () => ((await api("GET", "/giving-pages/gp_ge1live/page", tok)).body.pageState || {}).statusWords;
+    await q(`INSERT INTO giving_pages (id, org_id, slug, title, status, created_by, created_by_name) VALUES ('gp_ge1live',$1,'ge1-live','Live Check','draft','system:test','Test')`, [ORG]);
+    ok("§22 a draft says Draft", (await word()) === "Draft", await word());
+    const card = await api("PUT", "/giving-pages/gp_ge1live", tok, { status: "active" });
+    ok("§22 published from its card: the editor says Live, and it is dated", card.status === 200 && (await word()) === "Live" && !!(await row()).published_at, [card.status, await word(), await row()]);
+    await q(`UPDATE giving_pages SET status='draft', published_at=NULL WHERE id='gp_ge1live'`);
+    const ed = await api("POST", "/giving-pages/gp_ge1live/page/publish", tok, {});
+    ok("§22 published in the editor with nothing drafted: the same", ed.status === 200 && (await word()) === "Live" && !!(await row()).published_at, [ed.status, ed.body, await row()]);
+    await q(`UPDATE giving_pages SET published_at=NULL WHERE id='gp_ge1live'`);
+    ok("§22 a live page from before, with no date, says Live", (await word()) === "Live", await word());
+    await q(`DELETE FROM giving_pages WHERE id='gp_ge1live'`);
+  }
+
   // §12 — every card has the same four buttons (browser leg).
   const why = (() => {
     if (!fs.existsSync(path.join(DIST, "assets"))) return "client/dist not built";
@@ -531,7 +547,7 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     };
     await q(`UPDATE orgs SET legal_name='Harbor Pages Trust Inc.', ein='84-2719305', receipt_address='14 Wharf Street, Salem, MA 01970' WHERE id=$1`, [ORG]);   // the tax line is true, so Publish is offered
     try { await F165.byScreen(open); } catch (e) { ok("§20 the walk finished", false, e.message); } finally { await F165.cleanUp(); }
-    try { await F165C.byScreen(open); } catch (e) { ok("§22 the walk finished", false, e.message); } finally { await F165C.cleanUp(); }   // §22: the same on the screens
+    try { await F165C.byScreen(open); } catch (e) { ok("§20 the walk finished", false, e.message); } finally { await F165C.cleanUp(); }   // §22: the same on the screens
     // §19 FIX-168 — saving one thing about an event never puts back another. Each screen is opened BEFORE somebody else's
     // save. On main: the note is never kept, a fixed word turns a canceled event back on, and a page taken down comes back.
     {

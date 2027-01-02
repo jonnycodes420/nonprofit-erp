@@ -419,7 +419,14 @@ async function reportRetention(orgId, p) {
     row.figures = f;
     return row;
   });
-  return { yearMode: p.yearMode, rows };
+  // FIX-324: with no year that has an earlier one, how many finished years do hold gifts: one (the newest) or none.
+  let finishedYears = null;
+  if (rows.every(r => !r.priorDonors)) {
+    const { cur } = bounds[bounds.length - 1];
+    const f = await require("../figures").figureValue(orgId, { key: "retention-window-prior", params: { from1: cur.from, to1: cur.to } });
+    finishedYears = Number(f.value) > 0 ? 1 : 0;
+  }
+  return { yearMode: p.yearMode, rows, finishedYears };
 }
 
 async function reportTopDonors(orgId, p) {

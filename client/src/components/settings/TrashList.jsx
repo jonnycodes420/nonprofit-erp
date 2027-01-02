@@ -108,7 +108,9 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
       )}
       {said && <div role="status" data-testid="trash-restored" style={{ fontSize: 13, margin: "6px 0", color: T.ink }}>{said}</div>}
       {err && <div role="alert" style={{ fontSize: 13, margin: "6px 0", color: T.ink }}>{err}</div>}
-      {data && !people.length && <div style={{ fontSize: 13, color: T.ink3 }}>{q ? "Nobody in the trash matches that." : "The trash is empty."}</div>}
+      {/* FIX-324: nothing is said about a search until its answer is back. */}
+      {data && data.forQ !== q && !people.length && !err && <div data-testid="trash-searching" style={{ fontSize: 13, color: T.ink3 }}>Searching the trash…</div>}
+      {data && data.forQ === q && !people.length && <div style={{ fontSize: 13, color: T.ink3 }}>{q ? "Nobody in the trash matches that." : "The trash is empty."}</div>}
       {people.length > 0 && (
         <div style={{ border: "1px solid " + T.bg3, borderRadius: 10, overflow: "hidden" }}>
           {people.map(p => (
@@ -128,7 +130,7 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
           ))}
         </div>
       )}
-      {data && people.length < data.total && (
+      {data && data.forQ === q && people.length < data.total && (
         <button type="button" style={{ ...btn(false), marginTop: 8 }} onClick={showMore}>Show more ({(data.total - people.length).toLocaleString("en-US")} left)</button>
       )}
     </div>

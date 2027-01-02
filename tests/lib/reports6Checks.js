@@ -36,7 +36,7 @@ function pdfText(buf) {
 }
 const cents = v => (v === null || v === undefined ? null : Math.round(Number(v) * 100));
 const money = c => (c === null || c === undefined ? "blank" : `$${(c / 100).toFixed(2)}`);
-const printed = (kind, v) => (v === null || v === undefined ? "None yet"
+const printed = (kind, v, blankWords) => (v === null || v === undefined ? blankWords || "None yet"   // FIX-324: a rate under its floor says its counts
   : kind === "money" ? "$" + (Math.round(Number(v) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   : kind === "percent" ? `${v}%` : Number(v).toLocaleString("en-US"));
 // The value printed right after its own label, in the PDF's text runs.
@@ -74,7 +74,7 @@ async function reports6Checks({ get, raw, agree, skip }) {
     const asNum = v => (kind === "money" ? cents(v) : v);
     agree(`reports6 ${m.label}`, [["the Board view", asNum(m.value)], ["the board deck", fig ? asNum(fig.value) : undefined],
       ["the rows it opens", m.source && m.value !== null ? asNum(await rowsValue(m.source)) : undefined]], kind === "money" ? money : String);
-    if (runs.length && fig) agree(`reports6 ${m.label}, printed in the deck`, [["the Board view", printed(kind, m.value)], ["the deck's PDF, beside its label", printedBeside(runs, fig.label)]]);
+    if (runs.length && fig) agree(`reports6 ${m.label}, printed in the deck`, [["the Board view", printed(kind, m.value, m.blankWords)], ["the deck's PDF, beside its label", printedBeside(runs, fig.label)]]);
   }
   // The same point last year: the Board view = the giving summary = Your dashboard's tile.
   const giving = tile("giving");

@@ -110,7 +110,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
   const values = {}, extra = {};
   // One figure: its value, through its source, and the source it carries.
   const fig = async source => ({ ...(await figureSources.figureValue(orgId, source, deps)), source });
-  const put = async (k, source) => { const f = await fig(source); values[k] = f.value; extra[k] = { source, blank: f.blank, blankShort: f.blankShort }; return f; };
+  const put = async (k, source) => { const f = await fig(source); values[k] = f.value; extra[k] = { source, blank: f.blank, blankShort: f.blankShort, blankWords: f.blankWords }; return f; };
   let answer = null;
   const answerFig = (k, f) => ({ figure: { ...D.answerFigure(key, k), value: f.value, source: f.source } });
 
@@ -272,7 +272,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
             const v = await fig(psrc);
             return { key: pk, label: plabel, kind: "count", value: v.value, source: v.source, definition: pdef };
           }));
-          return { key: k, label, kind: "percent", value: f.value, source, blank: f.blank || null, blankShort: f.blankShort || null,
+          return { key: k, label, kind: "percent", value: f.value, source, blank: f.blank || null, blankShort: f.blankShort || null, blankWords: f.blankWords || null,
             definition, also: ps };
         };
         values.retentionChoice = await Promise.all([
@@ -462,7 +462,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
                  definition: extra[m.key] && extra[m.key].imported ? extra[m.key].imported.note : m.definition,
                  value: values[m.key] === undefined ? null : values[m.key],
                  ...(extra[m.key] ? { source: extra[m.key].source, blank: extra[m.key].blank || null,
-                                      blankShort: extra[m.key].blankShort || null } : {}),
+                                      blankShort: extra[m.key].blankShort || null, blankWords: extra[m.key].blankWords || null } : {}),
                  ...(extra[m.key] && extra[m.key].also ? { also: extra[m.key].also } : {}) }));
   const text = (answer?.parts || []).map(p => p.text != null ? p.text
     : p.figure.kind === "money" ? sentenceMoney(p.figure.value) : sentenceCount(p.figure.value)).join("");
@@ -520,7 +520,7 @@ async function packFigure(orgId, def, source, deps, filters) {
   const { ignored } = B.filtersHonoured(sDef && sDef.params, filters);
   return { key: def.key, label: def.label, kind: def.kind, suffix: def.suffix || null,
            value: f.value, cents: f.cents, definition: def.definition, sentence: f.sentence,
-           source, blank: f.blank || null, blankShort: f.blankShort || null,
+           source, blank: f.blank || null, blankShort: f.blankShort || null, blankWords: f.blankWords || null,
            amountKind: f.amountKind || null, note: B.ignoredFilterSentence(ignored) };
 }
 

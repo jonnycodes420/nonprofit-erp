@@ -94,7 +94,7 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
   // ── the browser ────────────────────────────────────────────────────────────
   if (!b) return;
   const wren = (await b.signedIn(admin)).ctx, sams = (await b.signedIn(mail("sam"))).ctx, kits = (await b.signedIn(mail("kit"))).ctx;
-  const list = async (ctx, c) => { const p = await ctx.newPage(); p.alerts = []; p.on("dialog", d => { p.alerts.push(d.message()); d.accept(); });
+  const list = async (ctx, c) => { const p = await ctx.newPage(); p.alerts = []; p.on("dialog", d => { p.alerts.push(d.message()); d.accept(); }); await require("./saidNo").hear(p);
     await p.goto(b.APP + "/app/communications?subtab=sending", { waitUntil: "domcontentloaded", timeout: 45000 }); await p.locator(".fx39-row", { hasText: c.name }).first().waitFor({ timeout: 30000 }); return p; };
   const T = (p, id) => p.locator(`[data-testid="${id}"]`);
   const away = [];   // FIX-222: the same people on computers in other time zones

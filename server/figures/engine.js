@@ -858,13 +858,14 @@ async function figure(orgId, source, deps = {}, opts = {}) {
   }
   return {
     key, params: p, measure, formula: def.ratio || null, label: def.label, sentence: def.sentence(p, dd),
-    value, cents, blank, blankShort: blankShortOf(blank), rows: [], page: 1, pageSize, totalRows: 0, parts,
+    value, cents, blank, blankShort: blankShortOf(blank), blankWords: blank && def.blankWords ? await def.blankWords(orgId, deps) : null, rows: [], page: 1, pageSize, totalRows: 0, parts,
   };
 }
 
 // The few words a tile has room for; the whole sentence is in the panel.
 function blankShortOf(blank) {
   if (!blank) return null;
+  if (/^\d[\d,]* of \d[\d,]* people who gave/.test(blank)) return /fewer than/.test(blank) ? "Too few for a rate yet." : "Not 18 months of giving yet.";
   const m = /appears on ([A-Z][a-z]{2} \d{1,2}, \d{4})/.exec(blank);
   return m ? `Appears on ${m[1]}.` : "Not enough history yet.";
 }
@@ -878,7 +879,7 @@ async function figureValue(orgId, source, deps = {}) {
   // "there and it is zero" (a record with no gifts at all, against one whose
   // gift and its refund cancel) needs the count, and the count is already in
   // hand — asking for it separately would be a second computation.
-  return { value: f.value, cents: f.cents, blank: f.blank || null, blankShort: f.blankShort || null, totalRows: f.totalRows || 0 };
+  return { value: f.value, cents: f.cents, blank: f.blank || null, blankShort: f.blankShort || null, ...(f.blankWords ? { blankWords: f.blankWords } : {}), totalRows: f.totalRows || 0 };
 }
 
 // FIX-21 · A GROUP'S PAGE IN ONE READ. The group page shows five figures and
