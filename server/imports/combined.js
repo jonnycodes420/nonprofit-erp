@@ -19,7 +19,7 @@ const routers = {
 };
 
 const { loadExistingPeople, existingFor } = require("./existingPeople");   // IMPORT-8: the people already here, for the write and the preview
-const { nameOf } = require("../core/asWritten"), { foldedNames } = require("../core/atOneEmail");
+const { nameOf } = require("../core/asWritten"), { foldedNames } = require("../core/atOneEmail"), { everyName } = require("../core/everyName");
 
 function mount(ctx) {
 const {
@@ -65,11 +65,11 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     const rows = await q(
       `SELECT id, name, salutation, middle_name, suffix, file_name_as_written, external_donor_id, external_donor_ids, spouse_name, LOWER(email) AS e, LOWER(name) AS n
          FROM donors WHERE org_id=? AND deleted_at IS NULL ORDER BY created_at, id`, [req.user.orgId]);
-    const byExt = new Map(), byEmail = new Map(), byName = new Map(), merged = await foldedNames(q, req.user.orgId, rows.map(r => r.id));
+    const byExt = new Map(), byEmail = new Map(), byName = new Map(), ever = await everyName(q, req.user.orgId, rows), merged = await foldedNames(q, req.user.orgId, rows.map(r => r.id));
     for (const r of rows) {
       const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
       const who = { id: r.id, names: [nameOf(r), ...(merged.get(r.id) || [])], email: r.e, kin: [r.spouse_name] };
-      for (const k of new Set(ids.map(donorIdKey).filter(Boolean))) byExt.has(k) ? byExt.get(k).push(who) : byExt.set(k, [who]);
+      for (const k of new Set(ids.map(donorIdKey).filter(Boolean))) { const h = { ...who, ...ever.get(r.id) }; byExt.has(k) ? byExt.get(k).push(h) : byExt.set(k, [h]); }
       if (r.e) { if (!byEmail.has(r.e)) byEmail.set(r.e, []); byEmail.get(r.e).push(who); }
       if (r.n && !byName.has(r.n)) byName.set(r.n, r.id);
     }
@@ -197,6 +197,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   let matchedByExternalId = 0, matchedByEmail = 0, matchedByName = 0;
   const matchedExtIdFills = [];   // matched donors whose source id we did not hold yet
   const matchedBirthdayFills = []; // PARITY-3 6a: matched people with no birthday on file yet
+  let twinsUsed = [];              // IMPORT-15: the saved gifts this file's rows are
   let spousesSaid = null;          // FIX-316: what the file's Spouse column filled for people already here
   const { partnerIn } = await import("../../shared/partnerName.js");
   const matchedAboutFills = [];    // DATES-1: matched people with no "About them" yet
@@ -413,7 +414,9 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     if (emailLower && !identityResolved) seenEmails.set(emailLower, id);
     if (extKey) seenExtIds.set(extKey, id);
     indexToId[idx] = id;
-    donorsToInsert.push({ ...d, _id: id, _cfValidated: donorCfById.get(idx) || null });
+    // an ID somebody here has stays theirs alone: a second person with it would leave every later row with only the ID to nobody (IMPORT-15)
+    const free = x => !existingByExtId.has(donorIdKey(x));
+    donorsToInsert.push({ ...d, externalDonorId: free(d.externalDonorId) ? d.externalDonorId : null, externalDonorIds: Array.isArray(d.externalDonorIds) ? d.externalDonorIds.filter(free) : d.externalDonorIds, _id: id, _cfValidated: donorCfById.get(idx) || null });
     if (d._stageExplicit) explicitStageIds.push(id);
   });
 
@@ -742,8 +745,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
 
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
   const SGF = require("../connections/sameGiftFile"), txq = (sql, p) => queryTx(txc, sql, p);
-  const twins = await require("./earlierTwins").takeOut(txq, { orgId, importId: runId, gifts: giftsToInsert, ledger });   // IMPORT-15: one an earlier file brought in
-  ppOther.here += twins.filter(g => g.pledgePayment).length; for (const run of twins.runs || []) waitingRuns.add(run);
+  const twins = await require("./earlierTwins").takeOut(txq, { orgId, importId: runId, gifts: giftsToInsert, ledger, prior, said: req.body.fundMatches || {} });   // IMPORT-15: one an earlier file brought in
+  twinsUsed = twins.used; ppOther.here += twins.filter(g => g.pledgePayment).length; for (const run of twins.runs || []) waitingRuns.add(run);
   const before = giftsToInsert.filter(g => g.pledgePayment);
   const asked = await SGF.takeOut(txq, { orgId, importId: runId, gifts: giftsToInsert, day: importToday, ledger });
   { const kept = new Set(giftsToInsert); ppOther.waiting = before.filter(g => !kept.has(g)).length; }
@@ -1019,7 +1022,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   // FIX-237: the run, and what is left to do once this commits, saved with the file.
   await RS.saveRun(onTx, { orgId, importId: runId, prior, part, who: actor(req), run: req.body.run, sourceName: req.body.sourceName || req.body.sourceFileName, thanks: thanksAnswer,
     shape: identityResolved ? "workbook" : linkToExisting ? "gifts" : gifts.length ? "gift_file_with_donors" : "donors", people: !linkToExisting, spouses: spousesSaid,
-    ledger: ledger.report(), created, matched: matchedIds.size, duplicates, externalIdDupes, left: await leftOver(onTx) });
+    ledger: ledger.report(), created, matched: matchedIds.size, duplicates, externalIdDupes, twins: twinsUsed, left: await leftOver(onTx) });
   await SEM.saveFileStats(onTx, orgId, (req.body.semantics || {}).fileStats);
   await require("../db/query").lockKept();   // FIX-197: without its lock a second import may have read the org meanwhile, so nothing is kept
   }); // end the transaction — nothing above has committed until here

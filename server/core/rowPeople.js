@@ -6,7 +6,7 @@
 // their id beside the rows (import_finish.left_over.settled), and now() says where that id is today. From
 // server/imports/semantics.js: giftsPerson says whose gift an outside gift ID is, and extKey when two outside IDs are one.
 "use strict";
-const { placeNow } = require("./whoNow"), { nameOf: asWritten } = require("./asWritten");
+const { placeNow } = require("./whoNow");
 const list = v => (Array.isArray(v) ? v : []);
 const emailOf = v => { const e = String(v || "").trim().toLowerCase(); return e.includes("@") ? e : ""; };
 const nameOf = v => String(v || "").trim();
@@ -25,9 +25,10 @@ async function finders(q, orgId, { extKey, whoseId }) {
       const rows = await q(
         "SELECT id, name, salutation, middle_name, suffix, file_name_as_written, email, spouse_name, external_donor_id, external_donor_ids FROM donors WHERE org_id=? AND deleted_at IS NULL AND (external_donor_id IS NOT NULL OR external_donor_ids IS NOT NULL) ORDER BY created_at, id",
         [orgId]);
+      const ever = await require("./everyName").everyName(q, orgId, rows);
       for (const r of rows) {
         const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
-        const h = { id: r.id, name: r.name, names: [asWritten(r)], email: r.email, kin: [r.spouse_name] };
+        const h = { id: r.id, name: r.name, ...ever.get(r.id), email: r.email, kin: [r.spouse_name] };
         for (const k of new Set(ids.map(extKey).filter(Boolean))) extIdMap.has(k) ? extIdMap.get(k).push(h) : extIdMap.set(k, [h]);
       }
     }

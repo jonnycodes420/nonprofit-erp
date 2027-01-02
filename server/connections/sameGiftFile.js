@@ -15,19 +15,21 @@ const { newId } = require("../shared/newId");
 const PREFIX = "file:";
 const ALREADY = { open: "already asked about: answer it under Connections, Statement imports", same_gift: "already here: you said it is the same gift" };
 
+const twinOf = g => (g.twin ? { twin: g.twin.saved, place: g.twin.place } : {});
 // A row's lasting name: its own gift ID, or who, when, how much, and which of several equal ones.
 // `mine`: the keys this same import asked about already (a big file arrives in parts), so a twin in a later part is its own row.
 function keysOf(rows, mine = []) {
   const seen = new Map();
   return rows.map(r => {
     const base = r.externalId ? `${PREFIX}${String(r.externalId).slice(0, 120)}`
-      : `${PREFIX}${String(r.donorId || r.donorEmail || r.donorName || "").trim().toLowerCase()}|${r.fileDay || r.occurredAt}|${r.amountCents}`;
+      : `${PREFIX}${String(r.donorId || r.donorEmail || r.donorName || "").trim().toLowerCase()}|${r.fileDay || r.occurredAt}|${r.amountCents}${r.twin ? `~${r.place.toLowerCase().slice(0, 80)}` : ""}`;
     const n = (seen.has(base) ? seen.get(base) : mine.filter(k => k === base || k.startsWith(`${base}|`)).length) + 1; seen.set(base, n);
     return n === 1 ? base : `${base}|${n}`;
   });
 }
 
 // rows: [{ donorId, donorEmail, donorName, amountCents, occurredAt, externalId }]
+// twin: the gift an earlier file brought in that is the same but for its fund or campaign (server/imports/giftTwins.js); place: this row's own
 // -> Map of index -> { key, gift, sentence } to ask about, or { key, settled: "open" | "same_gift" } answered or asked before.
 async function matchFileRows(query, orgId, rows, { day, importId = null }) {
   const out = new Map();
@@ -41,8 +43,9 @@ async function matchFileRows(query, orgId, rows, { day, importId = null }) {
     if (st === "open" || st === "same_gift") out.set(i, { key: keys[i], settled: st, reason: ALREADY[st] });
     else if (st !== "kept_both") ask.push(i);   // she said two gifts: it comes in
   });
-  const found = await findSameGifts(query, orgId, ask.map(i => rows[i]), { keyPrefix: PREFIX, arrived: "notFile" });
-  for (const [n, gift] of found) { const i = ask[n]; out.set(i, { key: keys[i], gift, sentence: sameGiftSentence(rows[i].amountCents, gift, day) }); }
+  for (const i of ask) if (rows[i].twin) out.set(i, { key: keys[i], gift: rows[i].twin, sentence: `${sameGiftSentence(rows[i].amountCents, rows[i].twin, day).replace(/\.$/, "")}, but this row says ${rows[i].place || "another fund"}.` });
+  const rest = ask.filter(i => !rows[i].twin), found = await findSameGifts(query, orgId, rest.map(i => rows[i]), { keyPrefix: PREFIX, arrived: "notFile" });
+  for (const [n, gift] of found) { const i = rest[n]; out.set(i, { key: keys[i], gift, sentence: sameGiftSentence(rows[i].amountCents, gift, day) }); }
   return out;
 }
 
@@ -65,7 +68,7 @@ async function askInPlan({ query, moveAside }, { orgId, u, idOf, day }) {
   const people = new Map(u.people.map(p => [p.key, p]));
   const gifts = u.gifts.filter(g => g.kind === "gift" && !g.alreadyHere && g.date && g.cents > 0);
   const rows = gifts.map(g => ({ donorId: idOf(g.personKey), donorEmail: (people.get(g.personKey) || {}).email || null, donorName: g.who,
-    amountCents: g.cents, occurredAt: String(g.date).slice(0, 10), fileDay: g.fileDay || null, externalId: g.externalId || null }));
+    amountCents: g.cents, occurredAt: String(g.date).slice(0, 10), fileDay: g.fileDay || null, externalId: g.externalId || null, ...twinOf(g) }));
   const found = await matchFileRows(query, orgId, rows, { day });
   u.sameGift = [];
   if (!found.size) return;
@@ -113,10 +116,11 @@ async function writePlan({ run }, { orgId, u, importId, who, argsOf, personId, p
 // `look`: the preview, which has no import yet and writes no question.
 async function takeOut(query, { orgId, importId, gifts, day, ledger, look = false }) {
   if (!(importId || look) || !gifts.length) return [];
-  const rows = gifts.map(g => ({ donorId: g.donorId, donorEmail: null, donorName: null, amountCents: Math.round(g.amount * 100), occurredAt: g.date, externalId: g.externalId || null }));
+  const rows = gifts.map(g => ({ donorId: g.donorId, donorEmail: null, donorName: null, amountCents: Math.round(g.amount * 100), occurredAt: g.date, externalId: g.externalId || null, ...twinOf(g) }));
   const found = await matchFileRows(query, orgId, rows, { day, importId }), asked = [], keep = [];
   gifts.forEach((g, i) => {
     const m = found.get(i);
+    delete g.twin;
     if (!m) return keep.push(g);
     ledger.skipped(m.settled === "same_gift" ? "same_gift_answered" : "same_gift_asked", g.amount);
     if (!m.settled) asked.push({ ...m, row: g, amountCents: rows[i].amountCents, occurredAt: g.date });

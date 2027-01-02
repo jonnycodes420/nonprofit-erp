@@ -46,7 +46,7 @@ function moveAside(u, rows, why) {
   for (const g of rows) { const a = { sheet: g.sheet, line: g.line, ...(g.part ? { part: g.part } : {}), who: g.who, cents: g.cents, ...why(g) }; u.aside.push(a); (L.setAside || (L.setAside = [])).push(a); }
 }
 
-async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answers = {}, timeZone = null }) {
+async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answers = {}, timeZone = null, typeOf = () => null }) {
   const out = { changed: [], alreadyHere: 0, twinsHeld: 0, refundsMatched: 0 };
   const gifts = u.gifts.filter(g => g.kind === "gift");
   // ── 1. gift IDs the org already holds
@@ -126,21 +126,24 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
   const noId = u.gifts.filter(g => g.kind === "gift" && !g.externalId && g.date && idOf(g.personKey));
   if (noId.length) {
     const donors = [...new Set(noId.map(g => idOf(g.personKey)))];
-    const rows = await query(`SELECT id, donor_id, amount::text AS amount, date::text AS date, import_id FROM gifts
-                               WHERE org_id=? AND donor_id = ANY(?::text[]) AND external_id IS NULL AND import_id IS NOT NULL AND amount > 0 AND date IS NOT NULL ORDER BY id`, [orgId, donors]);
+    const T = require("./giftTwins"), saved = (await query(`SELECT id, donor_id, amount::text AS amount, date::text AS date, type, payment_method, fund_id, campaign, campaign_id, import_id, idempotency_key FROM gifts
+                               WHERE org_id=? AND donor_id = ANY(?::text[]) AND external_id IS NULL AND import_id IS NOT NULL AND amount > 0 AND date IS NOT NULL ORDER BY id`, [orgId, donors]))
+      .map(r => ({ ...r, cents: toCents(r.amount), kind: T.kindOf(r.type, r.payment_method) }));
     // FIX-210: a saved gift is on the organization's day or on the one its file wrote, and its import says which (server/imports/savedDays.js)
-    const marked = await SD.orgDayImports(query, orgId, rows), right = await SD.putRight(query, orgId, rows), hold = new Map(), byKey = new Map(), saved = new Map();
-    for (const r of rows) {
-      const k = `${r.donor_id}|${toCents(r.amount)}`, h = hold.get(k) || { org: new Map(), file: new Map() }, own = marked.has(r.import_id) || right.has(r.id), m = own ? h.org : h.file;
-      m.set(day(r.date), (m.get(day(r.date)) || 0) + 1); hold.set(k, h);
-      if (!own) { const at = `${k}|${day(r.date)}`; saved.has(at) ? saved.get(at).push(r.id) : saved.set(at, [r.id]); }
-    }
-    for (const g of noId) { const k = `${idOf(g.personKey)}|${g.cents}`; if (hold.has(k)) byKey.has(k) ? byKey.get(k).push(g) : byKey.set(k, [g]); }
-    for (const [k, mine] of byKey) {
-      const wrong = new Map();   // FIX-212: the rows on each saved day it was not paid on
-      for (const [g, on] of SD.matchRows(mine, hold.get(k).org, hold.get(k).file)) { g.alreadyHere = true; asSaved(g, on); out.twinsHeld++; if (g.paidDay) wrong.has(on) ? wrong.get(on).push(g) : wrong.set(on, [g]); }
+    const rows = noId.map(g => ({ g, donorId: idOf(g.personKey), cents: g.cents, date: g.date, fileDay: g.fileDay, kind: T.kindOf(g.method, g.methodOriginal, typeOf([g.methodOriginal, g.note].filter(Boolean).join(" "))), fund: g.fund, campaign: g.campaign }));
+    const { here: twins, ask } = await T.match(query, orgId, rows, saved, { said: answers.newFunds && typeof answers.newFunds === "object" ? answers.newFunds : {} });
+    for (const [r, x] of ask) r.g.twin = x;   // IMPORT-15: the same but for its fund or campaign. askInPlan asks
+    // A row's key says who, when and how much, not the fund. Where the gift with that key is another row's, or is the one she is
+    // asked about, this row is a gift of its own and needs a key of its own, or the write takes it for that gift.
+    const spoken = new Set([...twins.values(), ...[...ask.values()].map(x => x.saved)].map(s => s.id)), keyed = new Map(saved.filter(s => s.idempotency_key).map(s => [s.idempotency_key, s.id]));
+    for (const r of rows) if (!twins.has(r) && spoken.has(keyed.get(`sheet:${r.g.rowId}`))) { let k = 2; while (keyed.has(`sheet:${r.g.rowId}~${k}`)) k++; r.g.ownKey = `${r.g.rowId}~${k}`; }
+    const wrong = new Map();   // FIX-212: the rows on each saved day it was not paid on
+    for (const [{ g, donorId }, s] of twins) { g.alreadyHere = true; g.savedId = s.id; asSaved(g, day(s.date)); out.twinsHeld++; if (g.paidDay) { const k = `${donorId}|${g.cents}|${day(s.date)}`; wrong.has(k) ? wrong.get(k).push(g) : wrong.set(k, [g]); } }
+    if (wrong.size) {
+      const marked = await SD.orgDayImports(query, orgId, saved), right = await SD.putRight(query, orgId, saved), onWrong = new Map();
+      for (const s of saved) if (!marked.has(s.import_id) && !right.has(s.id)) { const k = `${s.donor_id}|${s.cents}|${day(s.date)}`; onWrong.has(k) ? onWrong.get(k).push(s.id) : onWrong.set(k, [s.id]); }
       // as many rows as saved gifts, every one of them late: a gift each, whichever is which. Otherwise nobody can tell them apart.
-      for (const [on, gs] of wrong) { const ids = saved.get(`${k}|${on}`) || []; if (ids.length === gs.length) gs.forEach((g, i) => late(u, ids[i], g)); else (u.lateUnsure || (u.lateUnsure = [])).push(...gs.map(g => ({ g, donorId: idOf(g.personKey) }))); }
+      for (const [k, gs] of wrong) { const ids = onWrong.get(k) || []; if (ids.length === gs.length) gs.forEach((g, i) => late(u, ids[i], g)); else (u.lateUnsure || (u.lateUnsure = [])).push(...gs.map(g => ({ g, donorId: idOf(g.personKey) }))); }
     }
   }
   // ── 3. refunds the file could not match, against the org's own gifts

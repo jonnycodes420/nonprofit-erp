@@ -905,7 +905,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   const SGF = require("../connections/sameGiftFile");
   // FIX-139: before the look, not after it: a gift that lands in between is asked about when the recent ones are written.
   const [{ at: askedAt }] = await query("SELECT clock_timestamp()::text AS at");
-  const askedKeys = new Set((await require("./earlierTwins").takeOut(query, { orgId, importId: runId, gifts: toInsert, ledger })).map(g => g.rowKey));   // IMPORT-15: one an earlier file brought in
+  const twins = await require("./earlierTwins").takeOut(query, { orgId, importId: runId, gifts: toInsert, ledger, prior }), askedKeys = new Set(twins.map(g => g.rowKey));   // IMPORT-15: one an earlier file brought in
   const asked = await SGF.takeOut(query, { orgId, importId: runId, gifts: toInsert, day: importToday, ledger });
   await require("../shared/raceHold").at(`gift-gap:history:${orgId}`);
   for (const x of asked) askedKeys.add(x.row.rowKey);
@@ -1060,7 +1060,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   // THE ASSERTION — before commit. A throw rolls the whole import back.
   ledger.assertBalanced();
   const got = [...new Set([...affectedDonorIds, ...recentToRecord.map(g => g.donorId)])];
-  await RS.saveRun(onTx, { orgId, importId: runId, prior, part, who: actor(req), shape: "gifts", people: false, thanks: thanksAnswer, ledger: ledger.report(), created: 0, matched: 0, duplicates: externalIdDupes, externalIdDupes,
+  await RS.saveRun(onTx, { orgId, importId: runId, prior, part, who: actor(req), shape: "gifts", people: false, thanks: thanksAnswer, ledger: ledger.report(), created: 0, matched: 0, duplicates: externalIdDupes, externalIdDupes, twins: twins.used,
     left: { affected: got, explicit: [], stages: "unplaced", dated: [], fields: [], semantics: null } });   // FIX-237: on the list with its gifts
   }); // end the transaction
 

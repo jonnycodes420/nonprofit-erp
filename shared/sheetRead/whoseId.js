@@ -13,7 +13,7 @@ const lc = v => String(v || "").trim().toLowerCase();
 const text = x => lc(x && typeof x === "object" ? x.name : x);
 const surname = x => { const t = text(x); return t.includes(",") ? t.split(",")[0].trim().split(/\s+/).at(-1) : t.split(/\s+/).at(-1); };
 
-// holders: everybody with the ID, oldest first, [{ names: [own, ...merged], email, kin: [spouse, household] }]
+// holders: everybody with the ID, oldest first, [{ names: [own, ...merged, ...former], email, pastEmails, kin: [spouse, household] }]
 // row: { name, email }, the name as text or { name, title, middle, suffix } -> { is, who }
 export function whoseId(holders, row) {
   if (!holders.length) return { is: "different", who: null };
@@ -24,7 +24,7 @@ export function whoseId(holders, row) {
   if (same) return { is: "same", who: same };   // the ID and the email both say so
   if (said.is === "ask") {
     // Only the first name agrees, and the emails don't: John Moss's number on John Lark's row
-    const h = said.who, apart = e && lc(h.email) && h.names.every(n => surname(n) !== surname(row.name));
+    const h = said.who, apart = e && lc(h.email) && !(h.pastEmails || []).includes(e) && h.names.every(n => surname(n) !== surname(row.name));
     return apart ? { is: "different", who: null } : said;
   }
   const kin = holders.find(h => (h.kin || []).some(k => k && whoAtEmail([{ names: [k] }], row.name).is === "same"));

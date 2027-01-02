@@ -6,7 +6,7 @@
 // (existingByName) is new: a row with no email and no ID, or one whose only
 // namesake here has no email, is that person when exactly one person in the
 // org has the name (on 4 Nov a 6,424-row workbook would have duplicated 1,701).
-const { nameOf } = require("../core/asWritten"), { foldedNames } = require("../core/atOneEmail"), HERE = require("../core/peopleHere");
+const { nameOf } = require("../core/asWritten"), { foldedNames } = require("../core/atOneEmail"), { everyName } = require("../core/everyName"), HERE = require("../core/peopleHere");
 const nameInFile = d => ({ name: d.name, title: d.salutation, middle: d.middleName, suffix: d.suffix });
 async function loadExistingPeople(q, orgId) {
   const { donorIdKey } = await import("../../shared/importShape.js");
@@ -38,10 +38,10 @@ async function loadExistingPeople(q, orgId) {
   // stay exactly as they were behind it. IMPORT-15: everybody with the ID is kept, and the row's own name says whether it is one of them.
   const existingByExtId = new Map();   // id key → [{ id, names, email, kin }], oldest first
   const extIdRows = await HERE.withFileId(q, orgId);
-  const mergedIds = await foldedNames(q, orgId, extIdRows.map(r => r.id));
+  const ever = await everyName(q, orgId, extIdRows);
   for (const r of extIdRows) {
     const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
-    const who = { id: r.id, names: [nameOf(r), ...(mergedIds.get(r.id) || [])], email: r.email, kin: [r.spouse_name, r.hh_name] };
+    const who = { id: r.id, ...ever.get(r.id), email: r.email, kin: [r.spouse_name, r.hh_name] };
     for (const k of new Set(ids.map(donorIdKey).filter(Boolean))) existingByExtId.has(k) ? existingByExtId.get(k).push(who) : existingByExtId.set(k, [who]);
   }
   const existingMatch = (emailLower, d, extKey) => {

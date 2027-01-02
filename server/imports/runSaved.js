@@ -146,6 +146,7 @@ async function saveRun(q, x) {
   const f = await figures(addLedger(old && old.reconciliation, x.ledger), { people: x.people, created: add("created"), matched: add("matched"), duplicates: add("duplicates"), externalIdDupes: add("externalIdDupes") });
   const summary = { ...(old || {}), ...f, unfinished: true, parts: [...((old && old.parts) || []), x.part] };
   if (x.spouses) summary.spouses = x.spouses;   // FIX-316
+  if (x.twins && x.twins.length && !x.run) summary.twins = x.twins;   // IMPORT-15: the saved gifts these parts are, for the next part (earlierTwins.js)
   if (!old) Object.assign(summary, { written: null, semantics: null, moveFile: R.moveFile || null, fileKey: keyOr(R.fileKey) });
   const cols = [f.rowsIn, f.giftsCreated, f.donorsCreated, f.rowsSetAside, f.rowsErrored, f.dollarsIn, f.dollarsCreated, json(summary)];
   if (prior) await q(`UPDATE imports SET rows_in=?, gifts_created=?, donors_created=?, rows_set_aside=?, rows_errored=?, dollars_in=?, dollars_created=?, summary_json=? WHERE id=? AND org_id=?`, [...cols, importId, orgId]);
@@ -185,7 +186,7 @@ async function completeRun(orgId, importId, who, b = null) {
     const [r] = await DB.query("SELECT * FROM imports WHERE id=? AND org_id=? FOR UPDATE", [importId, orgId]);
     const s = r ? parse(r.summary_json) : {};
     if (!r || !s.unfinished || r.reversed_at || r.undo_state) return null;
-    const { unfinished, ...kept } = s;
+    const { unfinished, twins, ...kept } = s;
     if (!b) await DB.run("UPDATE imports SET summary_json=? WHERE id=?", [json(kept), importId]);
     else {
       // `parts` goes: from here the screen's figures stand. The parts themselves are remembered, so one that comes again is still known.

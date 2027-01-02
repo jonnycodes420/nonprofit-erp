@@ -562,7 +562,7 @@ async function buildUnderstanding(req, body, opts = {}) {
   await MARKS.placeDeaths({ query }, { orgId, u, matches, answers: body.answers || {}, fileName: body.fileName });   // FIX-144: once it is known who is already here
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
   const setAsideFor = await SE.heldElsewhere({ query }, { orgId, u, idOf, matches });   // FIX-152: a gift an earlier import put on somebody else at the email
-  await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone });
+  await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone, typeOf: giftTypeOf });
   await NAMELESS.sayWhere(query, { orgId, u, matches });
   await LATE.ask({ query }, { orgId, u, answers: body.answers || {}, privacy });   // FIX-212: gifts already here, a day late
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
@@ -834,7 +834,7 @@ async function writePlan({ req, body, importId, who, report }) {
       const id = newId("d");
       const spouse = p.people[i] && p.people[i].spouse ? p.people[i].spouse : (i === 0 && p.spouseName ? p.spouseName : null);
       newRows.push([id, orgId, x.name || p.name, i === 0 ? p.email : null, i === 0 ? p.phone : null, p.address, p.address2, p.city, p.state, p.zip, p.country || null,
-        i === 0 ? p.externalId : null, p.kind === "organization" ? "organisation" : (p.kind === "anonymous" ? "anonymous" : "person"), spouse,
+        i === 0 ? p.freeIds[0] || null : null, p.kind === "organization" ? "organisation" : (p.kind === "anonymous" ? "anonymous" : "person"), spouse,
         stageForRoles(p.roles), "active", JSON.stringify(p.tags || []), JSON.stringify(p.personTypes || ["other"]), !!(c.optOut || c.doNotEmail), !!c.doNotContact, !!c.doNotSolicit, !!c.doNotMail,
         !!c.doNotCall, !!c.deceased, who.id, who.name, importId,
         // IMPORT-5 (7d): a note on the row said the phone is wrong, or the mail came back
@@ -842,7 +842,7 @@ async function writePlan({ req, body, importId, who, report }) {
         !!(p.addressBad && p.address), p.addressBad && p.address ? badWhy(p.addressBad, body.fileName) : null, p.addressBad && p.address ? new Date().toISOString() : null,
         p.aboutThem || null,
         // IMPORT-12: a person exported twice under two IDs answers to both (TRANS-1 reads every id)
-        i === 0 && p.otherIds && p.otherIds.length ? JSON.stringify([p.externalId, ...p.otherIds].filter(Boolean)) : null, AW.forNew(p, x)]);
+        i === 0 && p.freeIds.length > 1 ? JSON.stringify(p.freeIds) : null, AW.forNew(p, x)]);
       ids.push(id);
     }
     personId.set(p.key, ids[0]);
@@ -1031,7 +1031,7 @@ async function writePlan({ req, body, importId, who, report }) {
       // GIFTS-1: with no event for the whole file, a gift whose Event or
       // Campaign column names an existing event exactly is that event's.
       fundId: await fundIdFor(g.fund), importId, eventId: eventId || eventIdOf(g.campaign), history: true, post: false,
-      idempotencyKey: "sheet:" + g.rowId, conflict: "idempotency", source: "sheet_import", externalId: g.kind === "gift" ? g.externalId || null : null,
+      idempotencyKey: "sheet:" + (g.ownKey || g.rowId), conflict: "idempotency", source: "sheet_import", externalId: g.kind === "gift" ? g.externalId || null : null,
       actorId: who.id, actorName: who.name, applyInstallment: OP.modeOf(g, a),
       // the after-change step runs once for everyone, after the commit
       afterChange: false,

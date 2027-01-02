@@ -4,16 +4,18 @@
 // An ID that is not the row's: the row goes by its email and its name, as if it had none. Nobody found: they come in as someone
 // new, and she is asked, since a person or a company can also have changed its whole name.
 "use strict";
-const AT = require("../core/atOneEmail"), AW = require("../core/asWritten"), ME = require("./matchEvidence");
+const { everyName } = require("../core/everyName"), ME = require("./matchEvidence");
 
 // -> { of(p): null | { is, rec, at }, idFor(externalId, p), settle(p, members, answers) }   at: which name on the row the ID goes with
 async function read({ query }, { orgId, u, snap }) {
   const { whoseId } = await import("../../shared/sheetRead/whoseId.js");
   const held = new Map();
   for (const p of u.people) if (p.externalId) { const l = snap.byExternalId(p.externalId, 50); if (l.length) held.set(p, l); }
-  const folded = await AT.foldedNames(query, orgId, [...new Set([...held.values()].flat().map(d => d.id))]), said = new Map();
+  // a new person is not given an ID somebody here has: two people with it, and a later row with only the ID is nobody's
+  for (const p of u.people) p.freeIds = [p.externalId, ...(p.otherIds || [])].filter(x => x && !snap.byExternalId(x, 1).length);
+  const ever = await everyName(query, orgId, [...new Map([...held.values()].flat().map(d => [d.id, d])).values()]), said = new Map();
   for (const [p, l] of held) {
-    const holders = l.map(d => ({ d, names: [AW.nameOf(d), ...(folded.get(d.id) || [])], email: d.email, kin: [d.spouse_name, d.hh_name] }));
+    const holders = l.map(d => ({ d, ...ever.get(d.id), email: d.email, kin: [d.spouse_name, d.hh_name] }));
     const names = p.people.length ? p.people.map(x => x.name) : [p.name], written = p.writtenNames && p.writtenNames.length ? p.writtenNames : p.written ? [p.written] : [];
     // a couple's row: the ID goes with whichever of them it is
     const tries = names.length > 1 ? names.map((name, at) => ({ name, at })) : [...written, names[0]].map(name => ({ name, at: 0 }));
@@ -44,6 +46,6 @@ async function read({ query }, { orgId, u, snap }) {
 // Does a row fit one record with its ID? For the people in the Trash, who are looked up one by one.
 async function fits() {
   const { whoseId } = await import("../../shared/sheetRead/whoseId.js");
-  return (d, names, row) => whoseId([{ names, email: d.email }], row).is !== "different";
+  return (d, had, row) => whoseId([{ ...had, email: d.email }], row).is !== "different";   // had: everyName.js
 }
 module.exports = { read, fits };

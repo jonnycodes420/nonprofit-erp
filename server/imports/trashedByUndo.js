@@ -22,7 +22,7 @@ async function undoneIndex(query, orgId) {
                       AND r.restored_at IS NULL AND (r.row_data ->> '__created') = 'true' AND (r.row_data ->> '__importUndo') IS NOT NULL)
         AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id=d.org_id AND m.merged_id=d.id AND m.undone_at IS NULL)
       ORDER BY d.created_at ASC NULLS LAST, d.id`, [orgId]);
-  const byExt = new Map(), byEmail = new Map(), merged = await require("../core/atOneEmail").foldedNames(query, orgId, rows.map(r => r.id));
+  const byExt = new Map(), byEmail = new Map(), merged = await require("../core/atOneEmail").foldedNames(query, orgId, rows.map(r => r.id)), ever = await require("../core/everyName").everyName(query, orgId, rows);
   for (const r of rows) {
     let more = r.exts;
     if (typeof more === "string") { try { more = JSON.parse(more); } catch { more = []; } }
@@ -37,7 +37,7 @@ async function undoneIndex(query, orgId) {
       if (!rows.length) return [];
       const { placeAtEmail } = await import("../../shared/sheetRead/oneEmail.js"), out = [], taken = new Set(), at = new Map();
       for (const p of people) {
-        const x = p.externalId && byExt.get(String(p.externalId).toLowerCase()), a = x && fits(x, [require("../core/asWritten").nameOf(x), ...(merged.get(x.id) || [])], { name: (p.people[0] || p).name, email: p.email }) ? x : null, e = String(p.email || "").trim().toLowerCase();
+        const x = p.externalId && byExt.get(String(p.externalId).toLowerCase()), a = x && fits(x, ever.get(x.id), { name: (p.people[0] || p).name, email: p.email }) ? x : null, e = String(p.email || "").trim().toLowerCase();
         if (a && !taken.has(a.id)) { taken.add(a.id); out.push([p, { id: a.id, name: a.name, by: "the ID in your file" }]); }
         else if (byEmail.has(e)) at.set(e, [...(at.get(e) || []), p]);
       }

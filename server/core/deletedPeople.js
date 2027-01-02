@@ -15,14 +15,14 @@
 // fits: whether an ID's person is the row's (IMPORT-15, server/imports/fileIds.js fits). An ID under another name is not hers.
 async function deletedPeopleIndex(query, orgId, fits) {
   const rows = await query(
-    `SELECT d.id, d.name, LOWER(TRIM(COALESCE(d.name,''))) AS lname, LOWER(TRIM(COALESCE(d.email,''))) AS email,
+    `SELECT d.id, d.name, d.salutation, d.middle_name, d.suffix, d.file_name_as_written, LOWER(TRIM(COALESCE(d.name,''))) AS lname, LOWER(TRIM(COALESCE(d.email,''))) AS email,
             LOWER(COALESCE(d.external_donor_id,'')) AS ext, d.external_donor_ids AS exts
        FROM donors d
       WHERE d.org_id=? AND d.deleted_at IS NOT NULL AND d.staged_import_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id=d.org_id AND m.merged_id=d.id AND m.undone_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM deleted_records r WHERE r.org_id=d.org_id AND r.table_name='donors' AND r.record_id=d.id
                           AND r.restored_at IS NULL AND (r.row_data ->> '__created') = 'true')`, [orgId]);
-  const byExt = new Map(), byEmail = new Map(), byName = new Map();
+  const byExt = new Map(), byEmail = new Map(), byName = new Map(), ever = await require("./everyName").everyName(query, orgId, rows.filter(r => r.ext || (r.exts && r.exts.length)));
   for (const r of rows) {
     let more = r.exts;
     if (typeof more === "string") { try { more = JSON.parse(more); } catch { more = []; } }
@@ -33,7 +33,7 @@ async function deletedPeopleIndex(query, orgId, fits) {
   return {
     find({ externalId, email, name }) {
       const ext = externalId && byExt.get(String(externalId).toLowerCase());
-      if (ext && fits(ext, [ext.name], { name, email })) return { id: ext.id, name: ext.name, by: "the ID in your file" };
+      if (ext && fits(ext, ever.get(ext.id), { name, email })) return { id: ext.id, name: ext.name, by: "the ID in your file" };
       const em = email && byEmail.get(String(email).trim().toLowerCase());
       if (em) return { id: em.id, name: em.name, by: "email" };
       const nm = name && byName.get(String(name).trim().toLowerCase());

@@ -357,6 +357,49 @@ async function again() {
     ["teach", async x => { await people(x, A, B); await x.sheet([I, ["1001", "Bo Moss", "bo@example.test", ago(40), 30]]); same("IMPORT-15 Bo is not given Ann's ID", (await q("SELECT external_donor_id AS e FROM donors WHERE org_id=$1 ORDER BY name", [x.id])).map(r => r.e), ["1001", null]); }],
     ["eligible", async x => { await x.sheet([T, [...ann(40), "Match Eligible"], ["Bramble Tools Inc", "", ago(40), 50, "Match Eligible"]]); same("IMPORT-15 \"Match Eligible\" on a person is their own money, and on a company a match nobody has paid", await x.money(), "Ann Lark 40"); }],
     ["eligible_b", async x => { await x.book([], { donors: [{ name: "Ann Lark", email: "ann@example.test" }, { name: "Bramble Tools Inc" }], gifts: [g(40, 60, { type: "Match Eligible" }), { ...g(50, 60, { type: "Match Eligible" }), donorIndex: 1 }] }); same("IMPORT-15 and in a workbook", (await x.money()).split(" | ")[0], "Ann Lark 40; Bramble Tools Inc 0"); }],
+    // Staff change the record, and the file goes on saying what it said
+    ...[["wed", "a new name and email", { name: "Ann Reed", email: "reed@example.test" }], ["whole", "a whole new name", { name: "Theo Park", email: "theo@example.test" }]].flatMap(([tag, what, put]) => [["s", "one sheet"], ["b", "workbook"]].map(([door, by]) =>
+      [`${door}_ch_${tag}`, async x => {
+        const rows = [I, [...A, ago(60), 40]], more = [...rows, [...A, ago(40), 41]];
+        await x.sheet(rows); const [d] = await q("SELECT id FROM donors WHERE org_id=$1", [x.id]), r = await api("PUT", `/donors/${d.id}`, x.tok, put);
+        if (door === "s") await x.sheet(more); else await x.book([[60, 40], [40, 41]], { donors: [{ externalDonorId: A[0], name: A[1], email: A[2] }] });
+        await x.sheet([[...I, "Type"], [...A, ago(30), 100, "Pledge"]]);
+        same(`IMPORT-15 ${by}, ${what} given in Steward: the next file finds them, and so does its pledge`, [r.status, await who(x), (await q("SELECT donor_id FROM pledges WHERE org_id=$1", [x.id])).map(p => p.donor_id === d.id)], [200, `${put.name} 2`, [true]]);
+      }])),
+    ...[["s", "one sheet"], ["b", "workbook"]].map(([door, by]) => [`${door}_free`, async x => {
+      await people(x, A);
+      if (door === "s") await x.sheet([I, ["1001", "Bo Moss", "", ago(40), 30]]); else await x.book([], { donors: [{ externalDonorId: "1001", externalDonorIds: ["1001", "77"], name: "Bo Moss", email: "" }], gifts: [g(30, 40)] });
+      await x.book([], { donors: [], linkToExisting: true, gifts: [{ donorExternalId: "1001", amount: 31, date: ago(40), type: "cash" }] });
+      same(`IMPORT-15 ${by}, somebody new is not given an ID somebody here has, so a row with that ID alone is still Ann's`, await who(x), "Ann Lark 1; Bo Moss 1");
+    }]),
+    ...[["s", "one sheet"], ["b", "workbook"]].flatMap(([door, by]) => {
+      const F = [...HD, "Fund"], C = [...HD, "Campaign"], next = (x, h, v, key) => (door === "s" ? x.sheet([h, ann(60, 40, v)]) : x.book([], { gifts: [g(40, 60, key ? { [key]: v } : {})] }));
+      const fundsOf = async x => (await q("SELECT f.name FROM gifts g LEFT JOIN fin_funds f ON f.id=g.fund_id WHERE g.org_id=$1 ORDER BY 1", [x.id])).map(r => r.name);
+      return [
+        [`${door}_goods`, async x => { await x.sheet([[...HD, "Type"], ann(60, 40, "In-Kind")]); await next(x, [...HD, "Type"], "Cash"); same(`IMPORT-15 ${by}, $40 of goods and $40 in cash are two gifts`, await n(x), "2 here, 0 asked"); }],
+        [`${door}_goods2`, async x => { const l = [g(40, 60, { type: "In-Kind" })]; await x.sheet([[...HD, "Type"], ann(60, 40, "In-Kind")]); if (door === "s") await next(x, [...HD, "Type"], "In-Kind"); else await x.book([], { gifts: l }); same(`IMPORT-15 ${by}, the same goods twice are one`, await n(x), "1 here, 0 asked"); }],
+        [`${door}_fund`, async x => {
+          await x.sheet([F, ann(60, 40, "Roof")]); await next(x, F, "Garden", "fund");
+          const asked = await n(x); await next(x, F, "Garden", "fund"); const again = await n(x);
+          await x.answer("keep-both"); await next(x, F, "Garden", "fund"); await next(x, F, "roof", "fund");
+          same(`IMPORT-15 ${by}, the same gift to another fund is asked about once, "Two gifts" brings it in to its own fund, and both files are known after that`, [asked, again, await n(x), await fundsOf(x)], ["1 here, 1 asked", "1 here, 1 asked", "2 here, 0 asked", ["Garden", "Roof"]]);
+        }],
+        [`${door}_camp`, async x => { await x.sheet([C, ann(60, 40, "Spring Drive")]); await next(x, C, "Fall Gala", "campaign"); same(`IMPORT-15 ${by}, and to another campaign`, await n(x), "1 here, 1 asked"); }],
+        [`${door}_nofund`, async x => { await x.sheet([F, ann(60, 40, "Roof")]); if (door === "s") await x.sheet([HD, ann(60)]); else await next(x); same(`IMPORT-15 ${by}, a row that names no fund is the gift that is here`, await n(x), "1 here, 0 asked"); }],
+        [`${door}_renamed`, async x => {
+          await x.sheet([F, ann(60, 40, "Roof")]); const [f] = await q("SELECT fund_id AS id FROM gifts WHERE org_id=$1", [x.id]), r = await api("PUT", `/finance/funds/${f.id}`, x.tok, { name: "Building" });
+          await next(x, F, "Roof", "fund"); same(`IMPORT-15 ${by}, a fund renamed in Steward is the same fund`, [r.status, (await q("SELECT name FROM fin_funds WHERE id=$1", [f.id]))[0].name, await n(x)], [200, "Building", "1 here, 0 asked"]);
+        }],
+        [`${door}_more`, async x => { await x.sheet([F, ann(60, 40, "Roof")]); if (door === "s") await x.sheet([F, ann(60, 40, "Garden"), ann(60, 40, "Roof")]); else await x.book([], { gifts: [g(40, 60, { fund: "Garden" }), g(40, 60, { fund: "Roof" })] }); same(`IMPORT-15 ${by}, one gift more, to another fund and written first, comes in`, [await n(x), await fundsOf(x)], ["2 here, 0 asked", ["Garden", "Roof"]]); }],
+        [`${door}_swap`, async x => { await x.sheet([F, ann(60, 40, "Roof"), ann(60, 40, "Garden")]); if (door === "s") await x.sheet([F, ann(60, 40, "Garden"), ann(60, 40, "Roof")]); else await x.book([], { gifts: [g(40, 60, { fund: "Garden" }), g(40, 60, { fund: "Roof" })] }); same(`IMPORT-15 ${by}, two gifts to two funds, in the other order`, await n(x), "2 here, 0 asked"); }],
+      ];
+    }),
+    ...[["donors/import-combined", "workbook"], ["gifts/import-history", "gift history"]].map(([path, by], k) => [`parts${k}`, async x => {
+      await x.sheet([HD, ann(60)]); const [d] = await q("SELECT id FROM donors WHERE org_id=$1", [x.id]), importId = `imp_${x.id}_part0001`, sent = [];
+      const part = line => api("POST", `/${path}`, x.tok, k ? { importId, gifts: [{ donorId: d.id, amount: 40, date: ago(60), line }] } : { importId, identityResolved: true, donors: [{ name: A[1], email: A[2] }], gifts: [g(40, 60, { line })] });
+      for (const line of [2, 3, 4, 4]) sent.push((await part(line)).status);
+      await x.settle(); same(`IMPORT-15 ${by} sent in parts: three equal rows when one is here add two, and a part that comes twice adds nothing`, [sent, await n(x)], [[200, 200, 200, 200], "3 here, 0 asked"]);
+    }]),
   ]);
 }
 

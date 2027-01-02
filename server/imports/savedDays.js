@@ -47,27 +47,5 @@ async function savedDays(query, orgId, held) {
   return (row, h) => (h.import_id ? [marked.has(h.import_id) || right.has(h.id) ? day(row.date) : written(row)] : [...new Set([day(row.date), written(row)])]);
 }
 
-// Rows with no ID against the saved gifts of one person and amount. A row can be a gift of a marked import on its own day, or one of
-// an unmarked import on its written day, and each saved gift is one row. Taking the first that fits can leave a later row
-// with nothing, and it would come in twice, so a row already placed makes room when it has another place (a maximum matching).
-//   rows: [row]   org, file: Map(day -> how many are saved)   -> Map(row -> the day it is saved on)
-function matchRows(rows, org, file) {
-  const slots = new Map(), slot = (kind, d, n) => { const k = kind + d; if (!slots.has(k)) slots.set(k, { day: d, n: n || 0, rows: [] }); return slots.get(k); };
-  const places = new Map(rows.map(r => [r, [slot("f", written(r), file.get(written(r))), slot("o", day(r.date), org.get(day(r.date)))]]));
-  const place = (r, seen) => {
-    for (const x of places.get(r)) {
-      if (!x.n || seen.has(x)) continue;
-      seen.add(x);
-      if (x.rows.length < x.n) { x.rows.push(r); return true; }
-      const i = x.rows.findIndex(other => place(other, seen));
-      if (i >= 0) { x.rows[i] = r; return true; }
-    }
-    return false;
-  };
-  // a row whose two days are one goes first: where two rows fit one saved gift, it is the one with no other day to give
-  for (const r of [...rows].sort((a, b) => !!a.fileDay - !!b.fileDay)) place(r, new Set());
-  return new Map([...slots.values()].flatMap(x => x.rows.map(r => [r, x.day])));
-}
-
 require("../core/savedGiftFacts").register({ days: { dayChanged } });   // FIX-212: moving a gift tells its import
-module.exports = { ORG_DAYS, orgDayImports, putRight, dayChanged, savedDays, matchRows };
+module.exports = { ORG_DAYS, orgDayImports, putRight, dayChanged, savedDays };
