@@ -26,4 +26,11 @@ const putOnPledge = ({ run }, orgId, giftId, pledgeId) => run(
 const givenBack = async ({ query }, orgId, giftId, pledgeId) => (await query(
   "UPDATE gifts SET pledge_id=? WHERE org_id=? AND refund_of=? AND pledge_id IS NULL RETURNING id", [pledgeId, orgId, giftId])).length;
 
-module.exports = { register, payInstallment, paidBy, stands, putOnPledge, givenBack };
+// FIX-269: many saved gifts at once, each onto the open pledge it pays (server/pledges/openPledges.js)
+const putMany = ({ run }, orgId, giftIds, pledgeIds) => (giftIds.length ? run(
+  "UPDATE gifts g SET pledge_id=COALESCE(g.pledge_id, v.pledge), type=CASE WHEN g.type='cash' THEN 'pledge payment' ELSE g.type END FROM unnest(?::text[], ?::text[]) AS v(gift, pledge) WHERE g.id=v.gift AND g.org_id=?", [giftIds, pledgeIds, orgId]) : null);
+const payOpen = (x, o) => it().payOpen(x, { ...o, putOnPledge: putMany });
+const finished = (x, orgId, pledgeIds) => it().finished(x, orgId, pledgeIds);   // which of them are paid in full by it
+const relay = (orgId, pledgeId) => it().relay(orgId, pledgeId);   // every payment a file put on a pledge, onto its parts, oldest due first
+
+module.exports = { relay, payOpen, finished, register, payInstallment, paidBy, stands, putOnPledge, givenBack };

@@ -161,6 +161,8 @@ async function connections(deps, orgId) {
     const at = c.lastSyncedAt || (c.checks && c.checks[0] && c.checks[0].at) || null;
     // HONEST-5 item 2: the rail's last-read line is the card's own proof line ("Last gift read Nov 26,
     // 2:14 PM", or "Example data: …"), the words the Connections page shows, never a sync stamp of its own.
+    // FIX-260: a gift from a file that waits for "Same gift?" is asked about here until it is answered
+    if (files(c) && c.questions) return { id: c.id, label: "Files you brought in", state: "attention", words: `Needs you · ${c.questions.toLocaleString("en-US")} ${c.questions === 1 ? "question" : "questions"}`, reason: null, at, last: null, bucket: "needs_you", focus: "file-questions" };
     return { id: c.id, label: files(c) ? "Files you brought in" : c.label, state: c.badge ? c.badge.state : null, words: c.badge ? c.badge.words : null, reason: c.badge ? c.badge.reason : null, at,
       last: c.word ? c.word.last : null, bucket: c.word ? c.word.bucket : null };
   });

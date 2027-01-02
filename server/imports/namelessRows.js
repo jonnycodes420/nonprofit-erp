@@ -48,10 +48,29 @@ async function peopleAt(query, orgId, emails) {
   return new Map([...whose].map(([e, l]) => [e, l.map(id => who.get(id)).filter(d => d && (d.e1 === e || d.e2 === e))]));
 }
 
+// FIX-269: an ID that came with an email and no name, lent to the person who has the email. Somebody else's in Steward, it is never theirs.
+function keepLent(people, idFor, snap) {
+  for (const p of people) if (p.lentIds) {
+    const not = new Set(p.lentIds.filter(x => { const d = idFor(x), r = d && snap.byId(d); return r && lc(r.email) !== lc(p.email); }).map(lc));
+    if (!not.size) continue;
+    const ids = [p.externalId, ...(p.otherIds || [])].filter(x => x && !not.has(lc(x)));
+    p.externalId = ids[0] || null; p.otherIds = ids.length > 1 ? ids.slice(1) : null;
+  }
+}
+// Map old ID -> the living person in Steward who has it
+async function idsHere(query, orgId, rows) {
+  const ids = [...new Set(rows.map(g => lc(g.oldId)).filter(Boolean))];
+  if (!ids.length) return new Map();
+  const had = await WHO.byFileIds(query, orgId, ids);
+  const who = new Map((await WHO.living(query, orgId, [...new Set(had.map(r => r.id))])).map(d => [d.id, d]));
+  return new Map(had.filter(r => who.has(r.id)).map(r => [r.v, who.get(r.id)]));
+}
+
 async function place(query, { orgId, u, matches, answers = {}, privacy = { on: false } }) {
   const rows = [...u.gifts.filter(g => g.kind !== "installment"), ...u.pledges].filter(g => g.onlyEmail);
   if (!rows.length) return;
   const people = new Map(u.people.map(p => [p.key, p])), held = await alreadyOn(query, orgId, rows), here = await peopleAt(query, orgId, [...new Set(rows.map(g => lc(g.onlyEmail)))]);
+  const byOldId = await idsHere(query, orgId, rows);
   const on = new Map(), to = new Map(), shared = new Map(), nobody = [];   // on: donor -> the person of the file who is them
   for (const p of u.people) if (!p.emailNamed) for (const m of matches.get(p.key).members) if (m.id && !on.has(m.id)) on.set(m.id, p.key);
   const client = d => !!(privacy.on && (d.is_client || (privacy.clientIds && privacy.clientIds.has(d.id))));
@@ -67,6 +86,7 @@ async function place(query, { orgId, u, matches, answers = {}, privacy = { on: f
   };
   for (const g of rows) {
     if (held.has(g)) { theirs(g, held.get(g), "a payment already here"); continue; }
+    if (g.oldId && byOldId.has(lc(g.oldId))) { theirs(g, byOldId.get(lc(g.oldId)), "the ID in your file"); continue; }   // the ID before the email, as a row with a name is read
     const p = people.get(g.personKey), m = matches.get(p.key), at = here.get(lc(g.onlyEmail)) || [];
     if (p.emailNamed && p.theirs) { if (at.length === 1) theirs(g, at[0], "same email"); else (at.length ? shared.set(g, { file: p.sharedBy || [], at }) : nobody.push(g)); continue; }
     if (m.client || m.members.some(x => x.status === "ambiguous" || x.status === "deleted")) continue;
@@ -129,7 +149,7 @@ async function sayWhere(query, { orgId, u, matches }) {
   // where each was found: the person in Steward has the email; the file's own row does; or only the Stripe customer number is theirs
   const foundBy = g => { const d = at.get(idOf(g)), e = lc(g.onlyEmail); return d && (d.e1 === e || d.e2 === e) ? "Steward" : g.byNumber || people.get(g.personKey).emailNamed ? "number" : "file"; };
   const say = (l, by) => { if (!l.length) return ""; const k = new Set(l.map(g => idOf(g) || g.personKey)).size, w = many(l), mails = new Set(l.map(g => lc(g.onlyEmail))).size;
-    const has = by === "number" ? `the same Stripe customer ${k === 1 ? "number" : "numbers"}` : mails === 1 ? "that email" : "those emails", inSteward = l.filter(idOf).length, where = by === "Steward" || inSteward === l.length ? " in Steward" : inSteward ? "" : " in this file";
+    const has = by === "number" ? l.every(g => /^cus_/i.test(g.oldId || "cus_")) ? `the same Stripe customer ${k === 1 ? "number" : "numbers"}` : `the same ${k === 1 ? "ID" : "IDs"}` : mails === 1 ? "that email" : "those emails", inSteward = l.filter(idOf).length, where = by === "Steward" || inSteward === l.length ? " in Steward" : inSteward ? "" : " in this file";
     return `${l.length.toLocaleString("en-US")} ${w}, ${usd(l.reduce((c, g) => c + centsOf(g), 0))}, had an email and no name. ${n(k, "person", "people")}${where} ${k === 1 ? "has" : "have"} ${has}, so the ${w} ${l.length === 1 ? "goes" : "go"} to them.`; };
   u.emailRows = { count: rows.length, cents: rows.reduce((c, g) => c + centsOf(g), 0), sentence: ["Steward", "file", "number"].map(by => say(rows.filter(g => foundBy(g) === by), by)).filter(Boolean).join(" "),
     rows: rows.slice(0, SHOW).map(g => ({ ...rowOf(g), donorId: idOf(g), who: name.get(idOf(g)) || people.get(g.personKey).name })), more: Math.max(0, rows.length - SHOW) };
@@ -149,4 +169,4 @@ async function takeNamesBack(query, orgId, filled) {
 // Who these people are now that a later file names them -> the name to write, or null. A name a person typed is never replaced.
 const nameFor = (p, donor, first) => (first && !p.emailNamed && p.name && !p.name.includes("@") && String(donor.name || "").includes("@") && lc(donor.name) === lc(donor.email) && WHO.tagsOf(donor).includes(NEEDS_NAME) ? (p.people.length > 1 ? p.people[0].name : p.name) : null);
 
-module.exports = { place, sayWhere, fillName, takeNamesBack };
+module.exports = { keepLent, place, sayWhere, fillName, takeNamesBack };

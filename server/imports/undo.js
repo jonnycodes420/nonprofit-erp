@@ -249,6 +249,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     const [made] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND created_import_id=?", [orgId, id]);
     onSizes({ gifts: giftIds.length, put: changed.ids.length, people: Number(made.n) || 0, totals: donorIds.length });
   }
+  const OWES = require("../pledges/openPledges"), paidOnOthers = st.paidOnOthers || await OWES.paidByImport(query, orgId, id);   // FIX-269
+  if (!st.paidOnOthers) await saveCarry(orgId, id, { paidOnOthers });
   for (let k = 0; k < giftIds.length; k += UNDO_CHUNK) {
     await step("removing gifts", k, giftIds.length);
     const chunk = giftIds.slice(k, k + UNDO_CHUNK);
@@ -461,6 +463,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     await TOTALS.recomputeStoredTotals(run, orgId, recompute.slice(k, k + RECOMPUTE_PART)).catch(() => {});
   }
   await require("../core/giftsGone").afterGone({ query, run, recalcPledgePayment }, orgId, { pledges: pledgeIds });
+  await OWES.waitAWeek(run, orgId, paidOnOthers);   // FIX-269
   // FIX-95: the totals are what is left now, so a stage Steward moved because of this file goes back when they don't call for
   // it, and the suggested stage is worked out again from them.
   await step("putting stages back");
@@ -506,6 +509,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     : ` ${removed.people === 1 ? "is" : "are"} in the trash, restorable for 30 days`;
   const movedSaid = removed.movedToo ? `; ${n(removed.movedToo, "person", "people")} with activity since moved to the trash too, as you chose` : "";
   const backSaid = removed.backToTrash ? `${n(removed.backToTrash, "person", "people")} it brought back from the trash ${removed.backToTrash === 1 ? "is" : "are"} back in the trash` : "";
+  const owedSaid = OWES.owedWords(paidOnOthers);   // FIX-269
   const what = (money ? ` ${money} removed${ppl ? `; ${ppl}${pplTo}` : ""}` : ppl ? ` ${ppl}${pplTo}` : backSaid ? "" : " Nothing it wrote was left to remove")
     + (backSaid ? `${money || ppl ? ";" : ""} ${backSaid}` : "");   // IMPORT-9
   const already = (k, back) => (k ? `${n(k, "gift", "gifts")} already on file ${k === 1 ? "is" : "are"} back ${back}` : "");
@@ -530,9 +534,9 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
       + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
-      + markedSaid + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
+      + owedSaid + markedSaid + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
       + SAYS.termsBack(removed.terms, removed.termsKept) + SAYS.emailsGone(started.emailed, removed.gifts)
-      + (started.emailed.length ? " Undo sent nothing." : " Nothing was sent.") + (goesOn || (stayed.length || keptSaid ? "" : " Nothing else was touched.")) });
+      + (started.emailed.length ? " Undo sent nothing." : " Nothing was sent.") + (goesOn || (stayed.length || keptSaid || owedSaid ? "" : " Nothing else was touched.")) });
 }
 }
 

@@ -172,6 +172,7 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
   // the preview of a 650-name file was 38 seconds of one-at-a-time questions
   const snap = await DM.orgSnapshot(orgId);
   const sq = DM.snapshotQuery(snap);
+  require("../server/imports/namelessRows").keepLent(u.people, idx.idFor, snap);
   const shared = await SE.place({ query }, { orgId, u, snap, answers, idFor: idx.idFor });   // FIX-152: at one email, the names decide
   const living = id => { const d = id && snap.byId(id); return d ? { id: d.id, name: d.name, isClient: d.is_client === true } : null; };
   for (const p of u.people) {
@@ -567,12 +568,14 @@ async function buildUnderstanding(req, body, opts = {}) {
   await NAMELESS.sayWhere(query, { orgId, u, matches });
   await LATE.ask({ query }, { orgId, u, answers: body.answers || {}, privacy });   // FIX-212: gifts already here, a day late
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
+  await require("../server/pledges/openPledges").preview(query, { orgId, u, idOf, today, answers: body.answers || {} });   // FIX-269
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
   SE.nobodyEmpty(u, setAsideFor, matches);   // FIX-152
   const softOnly = require("../server/imports/softCreditLines").softCreditLines({ u, matches });   // FIX-66 item 3: a line under its gift, not a new person
   // TRUST-3 item 5: the deposit question asks about the gifts that will be written, read after every step that
   // holds gifts back (someone deleted, a gift Steward already has), and is not asked when none are left.
   require("../shared/importDepositQuestion.js").syncDepositQuestion(u);
+  u.waiting = (await import("../shared/importEnd.js")).waitingOf(u);   // FIX-260
   u.countLines = Rm.countLines(u);
   u.undoSentence = await undoPreviewOf(orgId);   // IMPORT-13: the preview's undo date, in the org's zone
   const nDel = new Set(deletedMatches.map(x => x.id)).size;
@@ -615,7 +618,10 @@ async function buildUnderstanding(req, body, opts = {}) {
   u.ready = u.questions.filter(q => !q.optional).length === 0;
   const button = Rm.importButtonSentence(u, { matched: matchedPeople, waiting: waitingPeople });
   for (const k of ["text", "importText"]) if (button[k]) button[k] += LATE.buttonWords(u);
-  if (u.refused) { u.ready = false; button.text = u.refused.sentence; }   // HONOR-1: not people or gifts, said in one sentence
+  // FIX-260: every row is set aside, and there is no day to move and no address to mark: nothing to press Import for. An open question comes first.
+  if (!u.gifts.length && !u.pledges.length && !u.people.length && !u.moveCount && !(u.addressMarks || []).length && !u.refused && u.ready) {
+    u.ready = false; u.nothingToImport = u.aside.length ? (await import("../shared/importEnd.js")).NOTHING : "Nothing in this file is a person or a gift."; Object.assign(button, { review: 0, importText: null, text: "Nothing to import" });
+  } else if (u.refused) { u.ready = false; button.text = u.refused.sentence; }   // HONOR-1: not people or gifts, said in one sentence
   else if (!u.ready) button.text = `Answer ${u.questions.filter(q => !q.optional).length === 1 ? "1 question" : u.questions.filter(q => !q.optional).length + " questions"} first`;
   return { u, matches, model, orgDonors, newPeople, matchedPeople, events, today, button };
 }
@@ -779,6 +785,7 @@ async function writePlan({ req, body, importId, who, report }) {
   const { u, matches } = out;
   const Rm = await R();
   if (u.refused) return { status: 422, body: { error: "not_people_or_gifts", message: u.refused.sentence, sentence: u.refused.sentence } };   // HONOR-1
+  if (u.nothingToImport) return { status: 400, body: { error: "nothing", message: u.nothingToImport } };   // FIX-260: only when no question is open
   if (!u.ready) return { status: 409, body: { error: "questions_open", message: `${u.questions.length} ${u.questions.length === 1 ? "question needs" : "questions need"} an answer first.`, questions: u.questions } };
   const byAddress = u.addressMarks || [];   // FIX-189
   if (!u.gifts.length && !u.pledges.length && !u.people.length && !byAddress.length) return { status: 400, body: { error: "nothing", message: "Nothing in this file is a person or a gift." } };
@@ -1025,7 +1032,7 @@ async function writePlan({ req, body, importId, who, report }) {
       // Campaign column names an existing event exactly is that event's.
       fundId: await fundIdFor(g.fund), importId, eventId: eventId || eventIdOf(g.campaign), history: true, post: false,
       idempotencyKey: "sheet:" + g.rowId, conflict: "idempotency", source: "sheet_import", externalId: g.kind === "gift" ? g.externalId || null : null,
-      actorId: who.id, actorName: who.name, applyInstallment: false,
+      actorId: who.id, actorName: who.name, applyInstallment: require("../server/pledges/openPledges").modeOf(g, a),
       // the after-change step runs once for everyone, after the commit
       afterChange: false,
       // INSIGHTS-1: the gift type the file's method or memo names
@@ -1136,6 +1143,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // SAFE-3 item 2: lines the parser swallowed (an unclosed quote), imported without on her word: not read, so errored.
   const lostN = (u.lostLines && u.lostLines.count) || 0;
   summary.lostLines = u.lostLines || null;
+  summary.pledgesPaid = await require("../server/pledges/openPledges").paidByImport(query, orgId, importId);   // FIX-269
   summary.eventId = eventId;
   summary.notesSheets = u.notesSheets;
   summary.figureChecks = u.figureChecks;
@@ -1155,6 +1163,8 @@ async function writePlan({ req, body, importId, who, report }) {
   // ONBOARD-1: "Preview first" hides the batch in this same transaction; if it cannot be held back whole, nothing is written.
   const staged = req.body && req.body.preview === true ? await require("../server/onboard/staging").stageImport({ query, run }, orgId, importId, { rollback: true }) : null;
   if (staged && !staged.staged) return { status: 409, body: { error: "preview_not_possible", message: staged.sentence, sentence: staged.sentence } };
+  const IE = await import("../shared/importEnd.js"), waiting = u.waiting || null;   // FIX-260
+  const WHO = require("../server/core/importPeople"), updatedPeople = giftsCreated || pledgesCreated || donorsCreated ? 0 : (await WHO.look(query, orgId, await WHO.source(query, orgId, { id: importId, keeps_people: true }))).changed;
   const parts = [];
   if (giftsCreated - refundsMade) parts.push(`${(giftsCreated - refundsMade).toLocaleString("en-US")} ${giftsCreated - refundsMade === 1 ? "gift" : "gifts"} (${money(giftCents - refundCentsMade)})`);
   if (refundsMade) parts.push(`${refundsMade.toLocaleString("en-US")} ${refundsMade === 1 ? "refund" : "refunds"} against ${refundsMade === 1 ? "its gift" : "their gifts"} (${money(refundCentsMade)})`);
@@ -1163,12 +1173,14 @@ async function writePlan({ req, body, importId, who, report }) {
   if (donorsCreated) parts.push(`${donorsCreated.toLocaleString("en-US")} new ${donorsCreated === 1 ? "person" : "people"}`);
   if (summary.monthly && summary.monthly.words) parts.push(summary.monthly.words);
   const sentence = parts.length ? `Imported ${parts.join(", ")}.` + (duplicates ? ` ${duplicates} ${receipt.two ? "gifts were" : duplicates === 1 ? "row was" : "rows were"} already here.` : "")
-    : summary.movedDays && summary.movedDays.count ? summary.movedDays.sentence : summary.monthly && summary.monthly.charged + summary.monthly.notMarked ? "Nothing new was added. What happened to each monthly giver is below." : byAddress.length ? "" : SP.nothingNew({ aside: receipt.parts.aside, rows: rowsIn, spouses: summary.spouses });
+    : summary.movedDays && summary.movedDays.count ? summary.movedDays.sentence : summary.monthly && summary.monthly.charged + summary.monthly.notMarked ? "Nothing new was added. What happened to each monthly giver is below." : byAddress.length ? ""
+    : summary.spouses && summary.spouses.added && !receipt.parts.aside ? "No new people or gifts."
+    : IE.nothingAdded({ already: receipt.parts.already + u.aside.filter(a => a.here).length + Math.max(0, receipt.parts.person - updatedPeople), waiting: waiting ? waiting.count : 0, aside: receipt.parts.aside - u.aside.filter(a => a.here).length, updated: updatedPeople });
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
   return { status: 201, touched: [...touched], filled, moved: moved.done.map(x => x.giftId), days: moved.days, body: { importId, movedDays: summary.movedDays, emailRows: summary.emailRows, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
-    aside: u.aside.length, receipt: summary.receipt, fileTotal: summary.fileTotal, sentence: [sentence, summary.spouses && summary.spouses.sentence, ADDR.doneSentence(byAddress)].filter(Boolean).join(" "), headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
-    undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
+    aside: u.aside.length, receipt: summary.receipt, fileTotal: summary.fileTotal, sentence: [sentence, summary.spouses && summary.spouses.sentence, ADDR.doneSentence(byAddress)].filter(Boolean).join(" "), waiting, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
+    undatedGifts: summary.undatedGiftIds.length, pledgesPaidSentence: require("../server/pledges/openPledges").paidWords(summary.pledgesPaid), pledgesPaidRows: (summary.pledgesPaid || {}).rows, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
     columnAccount: u.columnAccount, button: summary.button, reconciled: true, giftLine: summary.giftLine,
     givenCents: summary.givenCents, pledgedOpenCents: summary.pledgedOpenCents, sheetRows: summary.sheetRows, connections: summary.connections, rowChecks: summary.rowChecks, lostLines: summary.lostLines, monthly: summary.monthly } };
@@ -1418,7 +1430,7 @@ app.get("/sheet-import/jobs", requireAuth, wrap(async (req, res) => {
   res.json({ jobs });
 }));
 
-require("../server/imports/setAsideFix").mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, recordGift, orgToday: ctx.orgToday, orgTz: ctx.orgTz });   // ATLAS-14: set-aside rows fixed
+require("../server/imports/setAsideFix").mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, recordGift, orgToday: ctx.orgToday, orgTz: ctx.orgTz, recalcPledgePayment: ctx.recalcPledgePayment });   // ATLAS-14: set-aside rows fixed
 // IMPORT-4 · "Use the event date for these 106 gifts": one click dates every
 // gift this run brought in with no date, and the event too when the file never
 // gave its day. Optional, never required; once dated they count in This year,

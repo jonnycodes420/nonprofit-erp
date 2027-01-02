@@ -9,7 +9,7 @@
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
 const __share = __boot.share;
-let GR, OUTBOX, actor, app, backgroundTicksDisabled, bootGate, computeDriftForDonors, crypto, dpaViewer, enrollInSequences, healthBody, ipKeyGenerator, maybeStartJourneyFromServer, newId, noteServerError, openGiftThread, orgToday, orgTz, query, queueThankYouDraft, rateLimit, rateLimitDisabled, rateLimitHandler, recomputeScoresForOrg, refreshStoredDrift, requireAuth, requireSuperAdminJwt, run, runVolunteerRemindersTick, signInternalToken, statusCheckOnce, unlapseHeldByPledge;
+let GR, OUTBOX, actor, app, backgroundTicksDisabled, bootGate, computeDriftForDonors, crypto, dpaViewer, enrollInSequences, healthBody, ipKeyGenerator, maybeStartJourneyFromServer, newId, noteServerError, onPledgeSettled, openGiftThread, orgToday, orgTz, query, queueThankYouDraft, rateLimit, rateLimitDisabled, rateLimitHandler, recomputeScoresForOrg, refreshStoredDrift, requireAuth, requireSuperAdminJwt, run, runVolunteerRemindersTick, signInternalToken, statusCheckOnce, unlapseHeldByPledge;
 __boot.register(c => {
   if ("GR" in c) GR = c.GR;
   if ("OUTBOX" in c) OUTBOX = c.OUTBOX;
@@ -30,6 +30,7 @@ __boot.register(c => {
   if ("orgToday" in c) orgToday = c.orgToday;
   if ("orgTz" in c) orgTz = c.orgTz;
   if ("query" in c) query = c.query;
+  if ("onPledgeSettled" in c) onPledgeSettled = c.onPledgeSettled;
   if ("queueThankYouDraft" in c) queueThankYouDraft = c.queueThankYouDraft;
   if ("rateLimit" in c) rateLimit = c.rateLimit;
   if ("rateLimitDisabled" in c) rateLimitDisabled = c.rateLimitDisabled;
@@ -327,7 +328,7 @@ AFTER.configure({ query, run, GR, orgToday, orgTz, scheduleScores, computeDriftF
 // SPLIT-2 end
 // SPLIT-2 server.js piece 196
 // JOBS-1 — what the handlers call, handed over once; then the handlers, one file each.
-OUTBOX.configure({ query, queueThankYouDraft, enrollInSequences, maybeStartJourneyFromServer, recomputeScoresForOrg, openGiftThread,
+OUTBOX.configure({ query, queueThankYouDraft, onPledgeSettled, enrollInSequences, maybeStartJourneyFromServer, recomputeScoresForOrg, openGiftThread,
   tellGift: require("../connections/webhooksOut").tellGift,   // FIX-109: a new gift, to the tools that asked
   afterChangeNow: AFTER.afterChangeNow, orgToday, orgTz });   // INPUT-1: giftDay.js reads the org's day
 // SPLIT-2 end

@@ -125,7 +125,7 @@ async function twoFromFile(ctx, { orgId, q, row, who }) {
 }
 async function addFromFile(ctx, { orgId, q, row, who }) {
   const [p] = await ctx.query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [(row.args || {}).donorId || "", orgId]);
-  const { stands, said, finish } = DOORS.get("file") || {};   // the import's own (server/imports/helpers.js)
+  const { stands, said, finish, received } = DOORS.get("file") || {};   // the import's own (server/imports/helpers.js)
   const args = row.args || {}, key = args.idempotencyKey || `same-gift:${q.id}`, importId = stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null;
   const w = await gate(orgId, q.amount_cents, async leave => ctx.recordGift({ ...args, idempotencyKey: key, conflict: args.conflict || "idempotency", onSaved: leave, orgId, donorId: p ? p.id : q.donor_id, importId,
     afterChange: undefined, actorId: who.id, actorName: who.name, ...(row.anonymous ? { anonymous: true } : {}) }));
@@ -137,6 +137,7 @@ async function addFromFile(ctx, { orgId, q, row, who }) {
     if (wrong.length) throw new Error(wrong.join(" "));
   }
   if (giftId) await said(ctx, { orgId, q, row, giftId, importId, who });
+  if (giftId && importId && received) await received({ orgId, importId, existingGiftId: q.existing_gift_id, cents: q.amount_cents, giftId, late: !!row.workId });
   if (giftId) await ctx.recalcDonorSummary(p ? p.id : q.donor_id, orgId);
   return { giftId, duplicate: w?.duplicate };
 }

@@ -74,8 +74,8 @@ async function askInPlan({ query, moveAside }, { orgId, u, idOf, day }) {
     why.set(gifts[i], m);
     if (!m.settled) u.sameGift.push({ ...m, row: gifts[i], amountCents: gifts[i].cents, occurredAt: rows[i].occurredAt, donorEmail: rows[i].donorEmail });
   }
-  moveAside(u, [...why.keys()], g => { const m = why.get(g); return m.settled ? { reason: m.reason }
-    : { reason: `${m.sentence.replace(/\.$/, "")}. Steward asks before adding it`, sameGift: { giftId: m.gift.id, sentence: m.sentence } }; });
+  moveAside(u, [...why.keys()], g => { const m = why.get(g); return m.settled ? { reason: m.reason, ...(m.settled === "open" ? { waits: true } : { here: true }) }
+    : { waits: true, reason: `${m.sentence.replace(/\.$/, "")}. Steward asks before adding it`, sameGift: { giftId: m.gift.id, sentence: m.sentence } }; });
   const asked = new Map([...why.keys()].map(g => [g.rowId, g]));
   const going = (u.refunds || []).filter(r => asked.has(r.refundOf));
   if (!going.length) return;

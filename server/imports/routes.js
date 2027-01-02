@@ -58,9 +58,9 @@ function recentProgressSentence(j) {
   const total = Number(j.total) || 0, done = Math.min(Number(j.done) || 0, total);
   const thanks = IT.cleanAnswer(typeof j.thanks === "string" ? JSON.parse(j.thanks) : j.thanks);
   const verb = thanks && thanks.mode === "none" ? "Checking" : "Thanking and checking";
-  if (recentJobStatus(j) === "done") return `Done: ${total.toLocaleString("en-US")} recent ${total === 1 ? "gift" : "gifts"} checked.`;
+  if (recentJobStatus(j) === "done") return `Done: ${total.toLocaleString("en-US")} ${total === 1 ? "gift" : "gifts"} checked.`;
   if (j.status === "cancelled") return "Stopped: this import was undone.";
-  return `${verb} ${total.toLocaleString("en-US")} recent ${total === 1 ? "gift" : "gifts"}: ${done.toLocaleString("en-US")} done`;
+  return `${verb} ${total.toLocaleString("en-US")} ${total === 1 ? "gift" : "gifts"}: ${done.toLocaleString("en-US")} done`;
 }
 let app = routers.r1;
 
@@ -606,7 +606,7 @@ function peopleLine(r, summary) {
   const moneyRows = rc ? rc.gift + rc.pledge_payment + rc.refund + rc.pledge + rc.soft_credit + rc.already : rowsIn;
   // FIX-138: an undone file of notes has no footing, and the receipt fell back to "2 gift rows in the file = 0 written ✓". It keeps its own line, without the tick.
   if (r.reversed_at && r.shape === "history") return { peopleRowsIn: rowsIn, peopleSentence: importFootingOf(r, summary).rowsSentence.replace(/ [✓✗]$/, ""), ...counted };
-  if (moneyRows || gifts || !(made + matchedAll)) return { peopleRowsIn: null, peopleSentence: null, ...counted };
+  if (moneyRows || gifts || summary.dollarsSetAside > 0 || !(made + matchedAll)) return { peopleRowsIn: null, peopleSentence: null, ...counted };
   const rowsP = summary.personRowsInFile != null ? Number(summary.personRowsInFile) || 0 : null;
   const folded = rowsP != null ? Math.max(0, rowsP - made - matchedAll) : 0;
   const n = (k, w) => `${k.toLocaleString("en-US")} ${k === 1 ? w : w + "s"}`;
@@ -652,6 +652,8 @@ async function importDetail(req) {
       // IMPORT-7: each sheet's rows, each count named (routes/sheetImport.js sheetAccount)
       sheetRows: summary.sheetRows || null,
       lostLines: summary.lostLines || null,   // SAFE-3 item 2
+      waiting: r.reversed_at ? null : await require("../core/askedGifts").waitingFor(query, req.user.orgId, r.id),   // FIX-260
+      ...(r.reversed_at ? {} : await require("../pledges/openPledges").paidByImport(query, req.user.orgId, r.id).then(x => ({ pledgesPaidSentence: require("../pledges/openPledges").paidWords(x), pledgesPaidRows: x.rows }))),   // FIX-269, as the rows stand
       spousesSentence: (summary.spouses && summary.spouses.sentence) || null,   // FIX-316
       // FIX-52: the pledges it made are part of what it brought in, and every
       // receipt that reverses as a whole offers Undo for its window, whether
@@ -1087,6 +1089,7 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
   const stops = SAYS.willStop({ journeys: starts.plans.length + dated, sequences: starts.enrollments.length, terms: terms.back, by: dated ? "it" : SAYS.its(counts.gifts) });
   const older = SAYS.goesOn(starts.resumes.map(r => r.donorId)), after = SAYS.emailsGone(starts.emailed, counts.gifts) + SAYS.keptTerms(terms.kept.map(k => k.name))
     + (older ? ` It sends nothing.${older}` : " It sends nothing and starts nothing.");
+  const OP = require("../pledges/openPledges"), owed = imp.reversed_at ? null : await OP.paidByImport(query, orgId, id);   // FIX-269: the pledges its gifts paid are owed again
   const sentenceFor = kept => {   // said twice: as the undo goes if she keeps them, and if she moves them too
     const stays = kept.filter(p => !p.restored), parts = [];
     const add = (k, one, many, less = 0) => { const c = counts[k] - less; if (c > 0) parts.push(`${c.toLocaleString("en-US")} ${c === 1 ? one : many}`); };
@@ -1103,7 +1106,7 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
           if (m > r) return `, and puts back as they were the ${rs} of the ${m.toLocaleString("en-US")} people already here that this import changed (it changed nothing on the other ${(m - r).toLocaleString("en-US")})`;
           return `, and puts ${rs} ${r === 1 ? "person who was already here" : "people who were already here"} back as they were`;
         })() : "")
-      + "." + SAYS.keeps(kept) + SAYS.staysMarked(stayMarked.filter(m => kept.some(p => p.id === m.id))) + keeps + after + takes;
+      + "." + SAYS.keeps(kept) + SAYS.staysMarked(stayMarked.filter(m => kept.some(p => p.id === m.id))) + keeps + OP.owedWords(owed) + after + takes;
     return sentence;
   };
   const sentence = sentenceFor(activitySince), sentenceIfMoved = sentenceFor(activitySince.filter(p => p.movable === false));

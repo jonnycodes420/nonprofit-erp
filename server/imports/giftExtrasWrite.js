@@ -43,11 +43,14 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
     out.refunds = ref.length; out.refundCents = ref.reduce((t, r) => t + r[2].cents, 0); out.refundedInFull = full.length;
   }
   // soft credits: recognition on the person thanked
-  const sc = [], held = new Set();
+  const sc = [], held = new Set(), byPair = new Map();
   for (const c of u.softCredits || []) {
     // HONOR-1: a soft-credit row whose gift was already in Steward credits that gift (server/imports/softCreditsHeld.js)
     const giftId = c.existingGiftId || giftIdByRow.get(c.giftRowId), donorId = personId.get(c.personKey);
-    if (giftId && donorId && c.cents > 0) { const id = newId("gsc"); sc.push([id, giftId, donorId, c.cents / 100, c.role || "other"]); if (c.existingGiftId) held.add(id); }
+    const pair = giftId && donorId ? `${giftId}|${donorId}` : null, had = pair && c.fromRow ? byPair.get(pair) : null;
+    if (had) { had.row[3] = Math.min(had.row[3] * 100 + c.cents, had.top) / 100; continue; }   // FIX-268: never more than the gift
+    if (giftId && donorId && c.cents > 0) { const id = newId("gsc"); sc.push([id, giftId, donorId, c.cents / 100, c.role || "other"]); if (c.existingGiftId) held.add(id);
+      if (c.fromRow) byPair.set(pair, { row: sc[sc.length - 1], top: (byRow.get(c.giftRowId) || {}).cents || Infinity }); }
   }
   out.heldSoftCreditIds = [];   // Undo takes these away: the gifts they stand on were not this file's
   for (let k = 0; k < sc.length; k += 1000) {
@@ -80,9 +83,9 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
   const pp = [];
   for (const g of u.gifts) if (g.pledgeOf && giftIdByRow.has(g.rowId) && pledgeIdByRow.has(g.pledgeOf)) pp.push([giftIdByRow.get(g.rowId), pledgeIdByRow.get(g.pledgeOf)]);
   if (pp.length) {
-    await run(`UPDATE gifts g SET pledge_id = v.pledge FROM unnest(?::text[], ?::text[]) AS v(id, pledge) WHERE g.id = v.id AND g.org_id = ? AND g.pledge_id IS NULL`,
+    await run(`UPDATE gifts g SET pledge_id = v.pledge, type = CASE WHEN g.type = 'cash' THEN 'pledge payment' ELSE g.type END FROM unnest(?::text[], ?::text[]) AS v(id, pledge) WHERE g.id = v.id AND g.org_id = ? AND g.pledge_id IS NULL`,
       [pp.map(x => x[0]), pp.map(x => x[1]), orgId]);
-    for (const pid of new Set(pp.map(x => x[1]))) await recalcPledgePayment(pid, orgId);
+    for (const pid of new Set(pp.map(x => x[1]))) { await require("../core/pledgePaid").relay(orgId, pid); await recalcPledgePayment(pid, orgId); }
     out.pledgePayments = pp.length;
   }
   // FIX-112: the company's match arrived, and pays the match Steward was expecting from it (server/core/matchesPaid.js)

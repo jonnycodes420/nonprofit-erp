@@ -890,7 +890,7 @@ async function processPledgeInstallmentReminders(opts = {}) {
 // FIX-270 · `gifts`: the payments of it a bank slip is saving at this moment, in the slip's order. One letter covers them all, and a
 // fault here stops the slip, because it is inside the slip's own transaction.
 // `waiting`: a refund was undone and the pledge may be finished again. Only a letter still waiting gets its words back; no new one is written.
-async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false } = {}) {
+async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false, thank = true } = {}) {
   const [p] = await query("SELECT id, donor_id, amount, status FROM pledges WHERE id=? AND org_id=?", [pledgeId, orgId]);
   if (!p || p.status !== "fulfilled") return null;
   // Its open instalments close with it: a pledge that is paid cannot be late.
@@ -900,7 +900,7 @@ async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false 
     [orgId, pledgeId, pledgeId]);
   const [last] = gifts ? [{ id: gifts[gifts.length - 1] }] : await query(
     "SELECT id FROM gifts WHERE org_id=? AND pledge_id=? AND refund_of IS NULL ORDER BY date DESC NULLS LAST, created_at DESC, id DESC LIMIT 1", [orgId, pledgeId]);   // FIX-270: the payment that finished it, never a refund's own row
-  if (!last) return null;
+  if (!last || !thank) return null;   // FIX-269: an import told they were thanked, or an old gift, drafts nothing
   const covers = waiting ? await require("../core/takeBack").part("letterWaits")(query, orgId, last.id) : gifts && gifts.slice(0, -1);   // the letter's other gifts
   if (waiting && !covers) return { pledgeId, closed: true, thankYou: null };
   // ONE DRAFT PER GIFT is the queue's rule, so this does not add a second

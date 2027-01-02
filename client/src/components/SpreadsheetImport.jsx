@@ -47,6 +47,9 @@ import { usePreviewChoice, PreviewToggle, StagedNotice } from "./import/ImportPr
 import { previewHeadline } from "../../../shared/importHeadline.js";   // NUMBERS-10: the headline foots the file
 import { RemindersToday } from "./import/RemindersToday";   // FIX-116
 import { ImportReceiptExtras } from "./settings/ImportReceiptExtras";   // DATA-1 items 2 and 3
+import { FileWaiting, WAITING_HREF } from "./import/FileWaiting";   // FIX-260
+import { PledgePays, PledgesPaid } from "./import/PledgePays";   // FIX-269
+import { willWaitSentence } from "../../../shared/importEnd.js";
 import { quietly } from "../lib/chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
 const box = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, padding: "12px 14px" };
@@ -59,6 +62,8 @@ const chip = { display: "inline-block", fontSize: 11, fontWeight: 700, padding: 
 const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink,
   border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 9, padding: "9px 14px", fontWeight: 800, fontSize: 13,
   cursor: "pointer", fontFamily: "inherit" });
+// FIX-260: the file holds no gift at all, not in, not already here, not waiting and not set aside.
+const noGiftsInFile = r => !r.waiting && !(r.receipt && (r.receipt.parts.already || r.receipt.cents.aside));
 const STD_ROLES = SHEET_ROLES.filter(r => r.key !== "ignore");
 const money = c => (c < 0 ? "-$" : "$") + (Math.abs(Math.round(c)) / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const n = (k, one, many) => `${Number(k).toLocaleString("en-US")} ${k === 1 ? one : (many || one + "s")}`;
@@ -864,6 +869,8 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                           c.monthly ? `${n(c.monthly, "monthly giver")} flagged for you to confirm, never charged.` : null,
                           ...u.pledges.slice(0, 3).map(p => `Row ${p.line}: ${p.who}, ${money(p.pledgeCents)}${p.openCents !== p.pledgeCents ? `, ${money(p.openCents)} to go` : ""}. ${p.why}.`)].filter(Boolean)} />
               )}
+              {/* FIX-269: gifts of the file that pay pledges already in Steward, and the ones given just before the pledge was added */}
+              {u.pledgePays && <PledgePays p={u.pledgePays} onCount={setAnswer} />}
               {u.softAsideSentence && <div data-testid="sheet-soft-aside" role="note" style={{ ...small, color: T.ink, margin: "-4px 0 6px 32px" }}>{u.softAsideSentence}</div>}
               {/* FIX-66 item 3: each soft credit is a line under its gift, never a new person */}
               {(u.softCreditLines || []).length > 0 && (
@@ -934,6 +941,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             </details>
 
             {(() => { const h = previewHeadline(u); return h && <div data-testid="sheet-headline" style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{h.sentence}</div>; })()}
+            {u.waiting && <div data-testid="sheet-will-wait" style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, borderLeft: "3px solid " + T.gold500, paddingLeft: 10 }}>{willWaitSentence(u.waiting.count)}</div>}
             <PreviewToggle choice={previewChoice} />
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               {/* FIX-55: the button is this preview's, and waits while the preview catches up with an answer */}
@@ -942,7 +950,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                 style={{ ...btn(true), opacity: u.ready && !rereading ? 1 : 0.45, cursor: u.ready && !rereading ? "pointer" : "not-allowed", textAlign: "left", lineHeight: 1.4, maxWidth: "100%" }}>
                 {busy === "commit" ? "Importing…" : rereading ? "Updating the preview…" : u.button ? (u.button.review && !asideOpen ? u.button.text : (u.button.importText ? u.button.importText + (intoOrg ? (/^Mark /.test(u.button.importText) ? " in " : " into ") + intoOrg : "") : u.button.text)) : "Import"}
               </button>
-              <span style={small} data-testid="sheet-import-why">{rereading ? "One moment: Steward is reading the file again with your answer." : u.ready ? `Undo removes the whole import, from its receipt here or in Settings, Imports. ${u.undoSentence || undoWords(undoUntil("sheet", new Date()), { shape: "sheet" })}` : `Answer ${n(u.questions.filter(q => !q.optional).length, "question")} above first.`}</span>
+              <span style={small} data-testid="sheet-import-why">{rereading ? "One moment: Steward is reading the file again with your answer." : u.nothingToImport ? u.nothingToImport : u.ready ? `Undo removes the whole import, from its receipt here or in Settings, Imports. ${u.undoSentence || undoWords(undoUntil("sheet", new Date()), { shape: "sheet" })}` : `Answer ${n(u.questions.filter(q => !q.optional).length, "question")} above first.`}</span>
             </div>
           </>
         )}
@@ -953,7 +961,9 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             {/* IMPORT-8: once undone, Undo's own sentence (who stayed, and Remove them too) is the receipt */}
             {!undone && result.headline && <div data-testid="sheet-result-headline" style={{ fontSize: 15, fontWeight: 700 }}>{result.headline.sentence}</div>}
             {!undone && !(result.movedDays && result.movedDays.sentence === result.sentence) && <div style={result.headline ? { ...small, color: T.ink } : { fontSize: 15, fontWeight: 700 }}>{result.sentence}</div>}
+            {!undone && <FileWaiting waiting={result.waiting} go={() => { finish(); navigate(WAITING_HREF); }} />}
             {!undone && result.note && <div data-testid="sheet-result-note" role="status" style={{ ...small, color: T.ink, borderLeft: `2px solid ${T.gold500}`, paddingLeft: 10, margin: "6px 0" }}>{result.note}</div>}
+            {!undone && result.pledgesPaidSentence && <div data-testid="sheet-result-pledges" style={{ ...small, color: T.ink, marginTop: 4 }}><PledgesPaid sentence={result.pledgesPaidSentence} rows={result.pledgesPaidRows} /></div>}
             {!undone && <RemindersToday list={result.remindersToday} style={{ margin: "4px 0 0" }} />}
             {!undone && result.lostLines && <div data-testid="sheet-result-lost-lines" style={{ ...small, color: T.terraText }}>{`Not imported: ${result.lostLines.sentence}`}</div>}
             {!undone && result.staged && <StagedNotice staged={{ ...result.staged, verifyUrl: `/imports/${encodeURIComponent(result.importId)}/verify` }} />}
@@ -1022,13 +1032,13 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             </div>
             {/* INSIGHTS-1: what the file says, before Home */}
             {/* IMPORT-6: a file with no gifts gets one line and the next step, never a ladder of zeros */}
-            {!undone && result.movedDays && result.movedDays.count > 0 && !result.giftsCreated && !result.pledgesCreated ? null : !undone && !(result.giftsCreated || result.pledgesCreated || (result.giftLine && result.giftLine.gifts)) ? (
+            {!undone && result.movedDays && result.movedDays.count > 0 && !result.giftsCreated && !result.pledgesCreated ? null : !undone && noGiftsInFile(result) && !(result.giftsCreated || result.pledgesCreated || (result.giftLine && result.giftLine.gifts)) ? (
               <div data-testid="sheet-no-gifts" style={{ marginTop: 14, borderTop: "1px solid " + T.hair, paddingTop: 12 }}>
                 <div style={{ fontSize: 14, color: T.ink }}>No gifts in this file yet. When you bring in gifts, Steward shows who to thank, keep and grow here.</div>
                 <button type="button" data-testid="sheet-import-gifts" style={{ ...btn(false), marginTop: 8 }}
                   onClick={() => { told({ import: result.importId }); setResult(null); setUndone(""); setJob(null); setFailed(null); setU(null); setSheets(null); setFile(null); setAnswers({}); setOverrides({}); fileKeyRef.current = ""; }}>Import gifts</button>
               </div>
-            ) : !undone && <div style={{ marginTop: 14 }}><FirstLook isReadOnly={false} /></div>}
+            ) : !undone && (result.giftsCreated > 0 || result.pledgesCreated > 0 || (result.giftLine && result.giftLine.gifts > 0)) && <div style={{ marginTop: 14 }}><FirstLook isReadOnly={false} /></div>}
           </div>
         )}
       </div>

@@ -868,6 +868,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
     // TYPES-1: a soft credit or a pledge is never money received; this door writes gifts only, so it sets them aside by name
     const rowKind = kindOfWords(g.type).kind;
     if (rowKind === "soft_credit") { invalid++; ledger.skipped("soft_credit_not_money", amt); continue; }
+    if (rowKind === "match_unpaid") { invalid++; ledger.skipped("match_unpaid", amt); continue; }   // FIX-268: nobody has paid it
     if (rowKind === "pledge") { invalid++; ledger.skipped("pledge_not_money", amt); continue; }
     if (amt < 0) { invalid++; ledger.skipped("refund_without_gift", amt); continue; }
     const date = normalizeGiftDate(g.date);
@@ -893,7 +894,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
       fileFpCounts.set(rowKey, (fileFpCounts.get(rowKey) || 0) + 1);
     }
     const paymentMethod = valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null;   // the method as it is stored: her saved answer for the file's own spelling, which the type follows too (FIX-130)
-    toInsert.push({ donorId:g.donorId, amount:amt, date, type: storedGiftType(rowKind === "pledge_payment" ? "cash" : g.type, paymentMethod), campaign:g.campaign||"", fund_id:g.fund_id||null, notes:g.notes||"", externalId, rowKey,
+    toInsert.push({ fileType: g.type, pledgePayment: rowKind === "pledge_payment", donorId:g.donorId, amount:amt, date, type: storedGiftType(rowKind === "pledge_payment" ? "cash" : g.type, paymentMethod), campaign:g.campaign||"", fund_id:g.fund_id||null, notes:g.notes||"", externalId, rowKey,
       paymentMethod });
   }
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
@@ -953,8 +954,9 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   const HG = require("../money/historyGifts");
   const histToday = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   const recentToRecord = [];
+  await require("./pledgePays").mark(query, { orgId, gifts: toInsert, today: histToday, answers: req.body });   // FIX-269: one that pays an open pledge goes with the recent ones
   for (let i = toInsert.length - 1; i >= 0; i--) {
-    if (!HG.isOldHistory(toInsert[i].date, histToday)) { recentToRecord.unshift(toInsert[i]); toInsert.splice(i, 1); }
+    if (!HG.isOldHistory(toInsert[i].date, histToday) || toInsert[i].pays) { recentToRecord.unshift(toInsert[i]); toInsert.splice(i, 1); }
   }
   let recentQueued = 0;
   const jobRunId = runId || importId("imp_");

@@ -27,17 +27,18 @@ function softCreditLines({ u, matches }) {
   const names = { get: id => { const d = snap && snap.byId ? snap.byId(id) : null; return d ? d.name : null; } };
   const byRow = new Map((u.gifts || []).map(g => [g.rowId, g]));
   const byKey = new Map((u.people || []).map(p => [p.key, p]));
+  const asked = new Map((u.sameGift || []).map(q => [q.row.rowId, q.row]));   // FIX-269: this file's own gift, waiting for an answer
   const lines = [];
   for (const c of u.softCredits || []) {
-    const g = c.giftRowId ? byRow.get(c.giftRowId) : null;
+    const wait = c.giftRowId && !c.existingGiftId && !byRow.get(c.giftRowId) ? asked.get(c.giftRowId) : null, g = wait || (c.giftRowId ? byRow.get(c.giftRowId) : null);
     const p = byKey.get(c.personKey), x = memberOf(c.personKey);
     const status = x ? x.status : "new";
     const who = (x && x.status === "matched" && names.get(x.id)) || (p && p.name) || "someone";
     const where = status === "matched" ? "already in Steward" : status === "ambiguous" ? "waiting on your answer" : "new to Steward: added as a contact to hold the credit";
-    const head = g ? `Row ${g.line}: ${usd(g.cents)} from ${g.who}` : `Row ${c.line}: a gift already in Steward`;
+    const head = g ? `Row ${g.line}: ${usd(g.cents)} from ${g.who}${wait ? ", if you say it's a second gift" : ""}` : `${c.line ? `Row ${c.line}: a` : "A"} gift already in Steward`;
     lines.push({ giftRowId: c.giftRowId || null, existingGiftId: c.existingGiftId || null, line: g ? g.line : c.line, giver: g ? g.who : null, cents: c.cents,
       personKey: c.personKey, credited: who, email: (p && p.email) || null, status, donorId: x && x.status === "matched" ? x.id : null,
-      sentence: `${head}, soft credit to ${who} (${where})` });
+      sentence: `${head}, soft credit${g && c.cents < g.cents ? ` of ${usd(c.cents)}` : ""} to ${who} (${where})` });
   }
   u.softCreditLines = lines;
   u.softCreditSentence = lines.length
