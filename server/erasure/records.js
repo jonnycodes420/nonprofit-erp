@@ -187,6 +187,7 @@ function certificate(rec, org) {
   const paras = [
     `At their request, this person's personal information was erased from Steward on ${rec.dayWords}.`,
     `Removed: their name, contact details and every other detail that could identify them. ${rec.removed.replace(/^Removed: /, "This included ")}${rec.takenOut ? " " + rec.takenOut : ""}`,
+    "Steward can't read names inside scans or photos, and doesn't look in files attached to other people's emails. One of those may still name this person.",
     rec.kept + (rec.cents ? " A gift record keeps its amount, date and fund, and no name." : ""),
     `Erased by: ${who || "Steward"}. Requested by: ${rec.askedWords}.`,
     `${org.legal} can confirm this record in Steward under Settings, Privacy, "Erased at a person's request", record ${rec.number}.`,
