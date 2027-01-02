@@ -47,6 +47,8 @@ Object.assign(AUTO_SKIP_WORDS, { do_not_ask: "they are marked do not ask for mon
 Object.assign(AUTO_SKIP_WORDS, { address_touched_this_week: "someone at the same address had a journey email this week" });   // FIX-132
 Object.assign(AUTO_SKIP_WORDS, { blocked_address: "the address is on Steward's never-mail list", sample_donor: "they are sample data" });
 Object.assign(AUTO_SKIP_WORDS, { unfilled: "the email has a field nobody filled in it" });   // FIX-277
+Object.assign(AUTO_SKIP_WORDS, { gave_after_all: "they gave after all" });   // FIX-273
+const MISSED = require("../core/missedStep");
 const crypto_ = require("crypto");
 const wordsHash = t => crypto_.createHash("sha256").update(String(t.subject || "") + "\u0000" + JSON.stringify(t.blocks || [])).digest("hex").slice(0, 32);
 const inAutoWindow = c => !!c && AUTO_WINDOW.days.includes(c.weekday) && c.hour >= AUTO_WINDOW.startHour && c.hour < AUTO_WINDOW.endHour;
@@ -75,7 +77,9 @@ const unfilledSentence = (t, left) => `This email has ${UNFILLED.andList(left)} 
 
 // The person's own reasons not to send, in the order the brief names them. `t` is the email itself:
 // one that asks for a gift is not sent to someone marked do not ask for money (FIX-125).
-async function autoSkipReason(orgId, donor, priv, today, t) {
+// FIX-273: `silent.plan` is the plan the email belongs to. One that began because somebody stopped giving waits while Steward
+// can't read where they give (`silent.waits` says so), and is skipped when they gave after all.
+async function autoSkipReason(orgId, donor, priv, today, t, silent = {}) {
   if (!donor) return "step_closed";
   if (priv.on && (priv.clientIds.has(donor.id) || (donor.email && priv.clientEmails && priv.clientEmails.has(String(donor.email).toLowerCase())))) return "client";
   if (donor.deceased === true) return "deceased";
@@ -88,6 +92,8 @@ async function autoSkipReason(orgId, donor, priv, today, t) {
     if (AUTO_ORG_REASONS.has(d.reason)) return "org_wait";
     return AUTO_SKIP_WORDS[d.reason] ? d.reason : /bounc|unreach|complain/.test(String(d.reason)) ? "bounced" : "unsubscribed";
   }
+  const held = await MISSED.heldBySilence(query, orgId, donor.id, silent.plan, (await orgTz(orgId)).timezone);
+  if (held) { if (held.name) silent.waits = `Waits until Steward can read ${held.name} again`; return held.why; }
   // FIX-258: one that may have gone counts as one that went.
   // FIX-132: one a week to an inbox, not to each person in it.
   const touched = (await query(`SELECT DISTINCT donor_id FROM journey_sends WHERE org_id=? AND ${require("./sendStates").WENT()} AND COALESCE(sent_at, updated_at) > NOW() - INTERVAL '${AUTO_TOUCH_DAYS} days'`, [orgId])).map(r => r.donor_id);
@@ -101,8 +107,11 @@ async function autoSkipReason(orgId, donor, priv, today, t) {
 
 // SEND-GATE-2: Going out asks the same question about a step that is due
 // in the next 7 days, so what it lists is what this runner would send.
-require("../mail/goingOut").setJourneySkip(async (orgId, donor, day, templateId) =>
-  autoSkipReason(orgId, donor, await require("../shared/clientSafe").privacyFor(orgId), day, templateId ? await emailCompose.templateFor(orgId, templateId) : null));
+require("../mail/goingOut").setJourneySkip(async (orgId, donor, day, templateId, planId) => {
+  const silent = { plan: planId };
+  const why = await autoSkipReason(orgId, donor, await require("../shared/clientSafe").privacyFor(orgId), day, templateId ? await emailCompose.templateFor(orgId, templateId) : null, silent);
+  return { why, waits: silent.waits || null };
+});
 
 async function skipAutoSend(orgId, send, reason, byName = null) {
   return DBQ.inOneSave(async () => {   // FIX-258: the skip and its line
@@ -239,8 +248,8 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           continue;
         }
         const [donor] = await query(`SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [send.donor_id, oid]);
-        const why = await autoSkipReason(oid, donor, priv, clock.date, t);
-        if (why === "org_wait") { out.waited++; continue; }
+        const why = await autoSkipReason(oid, donor, priv, clock.date, t, { plan: send.plan_id });
+        if (why === "org_wait" || why === "source_wait") { out.waited++; continue; }
         if (why === "unfilled") {   // back to a draft a person finishes, and one task for the email, not one for each person
           await skipToDraft(oid, send, step, why); out.skipped++;
           if (openAdminTask) await openAdminTask(oid, { title: `Fix the "${t.name}" email: "${step.template_name}" stopped sending it`,

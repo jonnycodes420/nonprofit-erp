@@ -298,3 +298,6 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
 - **Every question to Stripe has a limit.** The donation client gives 10 seconds and one more try. A job that reads a long list asks
   for 30 by name (`timeout: 30000` on the call). A door that asks more than one while it holds a lock wraps them in `within`
   (`server/orgs/oneTurn.js`). No answer, a 500 or a 429 is `noWord`: never kept as a refusal, never closes a page.
+- **A gift is missing only on the word of a whole, good read (FIX-273).** A silence Steward couldn't read is never a reason to call or write to
+  somebody. `server/core/missedStep.js` decides who may be called late, when the step closes itself, and who can't be judged.
+  A failure the company reports is news, not silence. A new screen or email that reads "they didn't give" asks it first.

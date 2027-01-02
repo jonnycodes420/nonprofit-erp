@@ -12,6 +12,8 @@ require("../shared/stagingEnv").install();
 const __boot = require("./share");
 const __share = __boot.share;
 const KEPT = require("../core/keptFund");   // FIX-170
+const MISSED = require("../core/missedStep");   // FIX-273
+const QUIET = require("../connections/quietTask");   // FIX-273
 let DB_READY, DONOR_SUMMARY_UPDATE, GC, GC_READY, GIFT_METHOD_UNKNOWN, GREET, GREET_READY, HISTORY, ItemRefs, OUTBOX, PW, SYS_AUTO, SYS_SOURCE, Sentry, TZ_CACHE_MS, _journeyEngine, _journeyNudge, _scoreRuns, _tzCache, _volunteerReminders, applyGiftAsMembershipRenewal, assetHealth, computeDriftForDonors, computeGuardsOk, dbReady, donorFacingOrgName, engagementMod, google, guardBootAt, ledgerChartSelfHeals, newId, notifyFailedPending, notifyUserOnce, onPledgeSettled, openAdminTask, openThreadTx, orgTime, orgToday, publicAppUrl, query, recalcPledgePayment, reconcileAccountsWithStripe, reconciliation, round2, run, scheduleScores, seedOrgData, testMode, threadShapeMod, webhookSubStatus, withAdvisoryLock, withTransaction, withTryAdvisoryLock;
 __boot.register(c => {
   if ("DB_READY" in c) DB_READY = c.DB_READY;
@@ -1030,10 +1032,19 @@ async function openMissedRecurringThread(orgId, donorId, { amountCents, provider
 // SPLIT-2 end
 // SPLIT-2 server.js piece 229
 
+// The month that was missed is paid once the plan expects a later one. An older payment that turns up late leaves it missed.
+const PAID_NOW = `status = CASE WHEN missed_for IS NULL OR ?::text > missed_for THEN 'active' ELSE status END,
+  missed_told = CASE WHEN missed_for IS NULL OR ?::text > missed_for THEN FALSE ELSE missed_told END,
+  missed_for = CASE WHEN ?::text > missed_for THEN NULL ELSE missed_for END`;
+
 // RECOGNISING A COMMITMENT.
 // Runs over the donors a sync actually touched, never the whole org: the
 // pattern can only have changed for somebody who just received a gift.
-async function refreshRecurringForDonors(orgId, sourceId, provider, donorIds, today) {
+//
+// FIX-273: `seen` is every payment this read met that is a gift already, [{ donorId, ref, cents, on }]. It keeps a plan
+// that is here, and never makes one: a payment matched to a typed gift may be another source's plan. And a plan only
+// ever moves forward, so reading an old month again can't make this month late.
+async function refreshRecurringForDonors(orgId, sourceId, provider, donorIds, today, seen = []) {
   if (!donorIds.length) return { created: 0, updated: 0 };
   const { detectCommitments } = await givingSourcesMod();
   let created = 0, updated = 0;
@@ -1057,18 +1068,17 @@ async function refreshRecurringForDonors(orgId, sourceId, provider, donorIds, to
                       [orgId, sourceId, c.recurringRef])
         : await query(`SELECT * FROM giving_recurring WHERE org_id=? AND source_id=? AND donor_id=? AND amount_cents=? AND recurring_ref IS NULL`,
                       [orgId, sourceId, donorId, c.amountCents]);
+      if (existing.length && existing[0].last_gift_on && c.lastGiftOn <= existing[0].last_gift_on) continue;
       if (existing.length) {
         // A commitment that was 'missed' and has just been paid is active
         // again, and `missed_for` clears so a LATER miss raises a new Thread.
         await run(
           `UPDATE giving_recurring
               SET gift_count=?, first_gift_on=?, last_gift_on=?, expected_next=?,
-                  amount_cents=?, status='active',
-                  missed_for = CASE WHEN ? > COALESCE(missed_for,'') THEN NULL ELSE missed_for END,
-                  updated_at=NOW()
+                  amount_cents=?, ${PAID_NOW}, updated_at=NOW()
             WHERE id=? AND org_id=?`,
           [c.giftCount, c.firstGiftOn, c.lastGiftOn, c.expectedNext, c.amountCents,
-           c.lastGiftOn, existing[0].id, orgId]);
+           c.expectedNext, c.expectedNext, c.expectedNext, existing[0].id, orgId]);
         updated++;
       } else {
         await run(
@@ -1100,6 +1110,8 @@ async function refreshRecurringForDonors(orgId, sourceId, provider, donorIds, to
   // same source satisfies it WHENEVER it lands, and the expectation moves on
   // from there. `missed_for` clears, so a genuinely missed payment next month
   // raises a new Thread.
+  const met = new Map();
+  for (const s of seen) { if (!met.has(s.donorId)) met.set(s.donorId, []); met.get(s.donorId).push(s); }
   for (const donorId of donorIds) {
     const open = await query(
       `SELECT id, amount_cents, recurring_ref, last_gift_on FROM giving_recurring
@@ -1112,15 +1124,15 @@ async function refreshRecurringForDonors(orgId, sourceId, provider, donorIds, to
             AND round(amount::numeric * 100)::bigint = ?
             AND (?::text IS NULL OR provider_recurring_ref = ?)`,
         [orgId, donorId, sourceId, r.amount_cents, r.recurring_ref, r.recurring_ref]);
-      const on = latest?.on_date ? String(latest.on_date).slice(0, 10) : null;
+      const kept = latest?.on_date ? String(latest.on_date).slice(0, 10) : null;
+      const seenOn = MISSED.paidOn(met.get(donorId) || [], r), on = seenOn && (!kept || seenOn > kept) ? seenOn : kept;
       if (!on || !r.last_gift_on || on <= r.last_gift_on) continue;
-      const { addCivilMonths } = await givingSourcesMod();
+      const { addCivilMonths } = await givingSourcesMod(), next = addCivilMonths(on, 1);
       await run(
         `UPDATE giving_recurring
-            SET last_gift_on=?, expected_next=?, gift_count=?, status='active',
-                missed_for=NULL, updated_at=NOW()
+            SET last_gift_on=?, expected_next=?, gift_count=GREATEST(gift_count, ?), ${PAID_NOW}, updated_at=NOW()
           WHERE id=? AND org_id=?`,
-        [on, addCivilMonths(on, 1), latest.n, r.id, orgId]);
+        [on, next, latest.n, next, next, next, r.id, orgId]);
       updated++;
     }
   }
@@ -1135,23 +1147,25 @@ async function refreshRecurringForDonors(orgId, sourceId, provider, donorIds, to
 // expected date already raised, so the second pass over the same unpaid month
 // finds nothing to do - which is a property of the data, not of how often the
 // sweep happens to run.
-async function sweepMissedRecurring(orgId, { today = null, sourceId = null } = {}) {
+//
+// FIX-273: and it says so only where Steward could have seen the gift (server/core/missedStep.js judged). `justRead`: a
+// whole read of `sourceId` has just gone through.
+async function sweepMissedRecurring(orgId, { today = null, sourceId = null, justRead = false } = {}) {
   const { isMissed } = await givingSourcesMod();
   const org = await orgTz(orgId);
   const day = today || orgToday(org);                  // ORG_TZ_SEAM_OK
   const rows = await query(
-    `SELECT r.*, s.display_name, s.status AS source_status
+    `SELECT r.*, s.display_name, s.status AS source_status, s.config, (s.credentials_sealed IS NOT NULL) AS sealed, d.name AS donor_name
        FROM giving_recurring r
        JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
+       JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id
       WHERE r.org_id=? AND r.status='active' AND r.expected_next IS NOT NULL
         AND (?::text IS NULL OR r.source_id = ?)`,
     [orgId, sourceId, sourceId]);
   let opened = 0;
-  for (const r of rows) {
-    // A disconnected source stops producing work. She switched it off.
-    if (r.source_status === "disconnected") continue;
-    if (!isMissed(r.expected_next, day)) continue;
-    if (r.missed_for === r.expected_next) continue;    // already raised, exactly once
+  // Already raised, exactly once: a plan whose missed day is this one or later.
+  const late = rows.filter(r => isMissed(r.expected_next, day) && !(r.missed_for && r.missed_for >= r.expected_next));
+  for (const r of await MISSED.judged(query, orgId, late, { justRead, tz: org.timezone })) {
     const thread = await openMissedRecurringThread(orgId, r.donor_id, { sourceName: r.display_name,
       amountCents: Number(r.amount_cents), provider: r.provider,
       expectedNext: r.expected_next, interval: r.interval, day,
@@ -1160,7 +1174,7 @@ async function sweepMissedRecurring(orgId, { today = null, sourceId = null } = {
     // donor may already have an open thread (the one-open-per-donor rule), and
     // re-attempting every six hours forever would be the loop this column
     // exists to prevent.
-    await run(`UPDATE giving_recurring SET status='missed', missed_for=?, missed_thread_id=?, updated_at=NOW()
+    await run(`UPDATE giving_recurring SET status='missed', missed_for=?, missed_told=FALSE, missed_thread_id=?, updated_at=NOW()
                 WHERE id=? AND org_id=?`,
               [r.expected_next, thread?.id || null, r.id, orgId]);
     if (thread) opened++;
@@ -1190,13 +1204,14 @@ async function raiseToldFailures(orgId, source, failures, day) {
     // who stopped giving.
     if (!r) continue;
     if (r.status === 'ended') continue;
+    if (!f.plan && f.on && r.last_gift_on >= f.on) continue;   // FIX-273: tried again and paid since, in this same read
     const key = r.expected_next || f.on || day;
     if (r.missed_for === key) continue;
     const thread = await openMissedRecurringThread(orgId, r.donor_id, { sourceName: source.display_name,
       amountCents: Number(r.amount_cents) || f.amountCents,
       provider: source.provider, expectedNext: key, interval: r.interval,
     });
-    await run(`UPDATE giving_recurring SET status='missed', missed_for=?, missed_thread_id=?, updated_at=NOW()
+    await run(`UPDATE giving_recurring SET status='missed', missed_for=?, missed_told=TRUE, missed_thread_id=?, updated_at=NOW()
                 WHERE id=? AND org_id=?`, [key, thread?.id || null, r.id, orgId]);
     if (thread) opened++;
   }
@@ -1362,13 +1377,19 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
     // its own incident with its own email rather than a permanently-set flag.
     if (a.status === "healthy") {
       if (s.quiet_notified_at) {
-        await run(`UPDATE giving_sources SET quiet_notified_at=NULL, quiet_incident=NULL, updated_at=NOW()
-                    WHERE id=?`, [s.id]);
+        await QUIET.isOver(s, { label: sourceLabel(s), actor: SYS_SOURCE });
         out.recovered++; out.orgs.push(s.org_id);
       }
       continue;
     }
-    if (!["quiet", "broken", "unreadable"].includes(a.status)) continue;
+    if (!["quiet", "broken", "unreadable"].includes(a.status)) {
+      // FIX-273: it can be read, and nothing has come through it to judge by. What was broken is over all the same.
+      if (s.quiet_incident && QUIET.kindOf(s.quiet_incident) !== "quiet") {
+        await QUIET.isOver(s, { label: sourceLabel(s), actor: SYS_SOURCE });
+        out.recovered++; out.orgs.push(s.org_id);
+      }
+      continue;
+    }
     out.quiet++;
 
     // The incident's identity: what went wrong, and the day it started. A
@@ -1382,6 +1403,11 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
       : a.status === "unreadable" ? `Steward can't read ${label}'s gifts. ${a.sentence}`
       : quietSentence({ label, silentDays: a.silentDays, rhythm: a.rhythm, lastDate: last, stored: true });   // HONEST-4 item 6: a task keeps a date, not a count
 
+    // FIX-273: the last thing wrong with it is over, and this is another. Its task says what isn't so any more.
+    const moved = !!s.quiet_incident && QUIET.kindOf(s.quiet_incident) !== a.status;
+    if (moved) await QUIET.closeQuietTask(s, { label, actor: SYS_SOURCE });
+    let taskId = moved ? null : s.quiet_task_id || null;
+
     // The next step, as a task for whoever runs this office.
     const [admin] = await query(
       `SELECT id, name, email FROM users WHERE org_id=? AND role='admin' AND deactivated_at IS NULL
@@ -1394,7 +1420,11 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
       const reach = await require("../connections/alertReach").alertReach(query, s.org_id).catch(() => null);
       const made = await openAdminTask(s.org_id, { title: line, due: today || orgToday(org), priority: "high",   // ORG_TZ_SEAM_OK
         assignee: admin, actorId: SYS_SOURCE.id, actorName: SYS_SOURCE.name, notes: reach });
-      if (made) out.tasksOpened++;
+      if (made) {
+        out.tasksOpened++;
+        if (!moved && s.quiet_incident) await QUIET.closeQuietTask(s, { label, actor: SYS_SOURCE, words: `Closed by a newer task about ${label}.` });
+        taskId = made;
+      }
       if (notify) {
         const r = await notifyUserOnce({
           org: { id: s.org_id }, userId: admin.id, email: admin.email,
@@ -1405,8 +1435,8 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
         if (r && r.sent) out.emailed++;
       }
     }
-    await run(`UPDATE giving_sources SET quiet_notified_at=NOW(), quiet_incident=?, updated_at=NOW() WHERE id=?`,
-      [incident, s.id]);
+    await run(`UPDATE giving_sources SET quiet_notified_at=NOW(), quiet_incident=?, quiet_task_id=?, updated_at=NOW() WHERE id=?`,
+      [incident, taskId, s.id]);
     out.orgs.push(s.org_id);
   }
   out.orgs = [...new Set(out.orgs)];
@@ -1414,4 +1444,5 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
 }
 // SPLIT-2 end
 
+MISSED.registerRefresh(refreshRecurringForDonors);
 __share({ giftFactsNow, _logOutboundEmail, orgTz, orgTzName, actor, makeOAuth2Client, retryWords, rateLimitHandler, registerJourneyNudge, refreshReconcileDenominator, reconciliationHealth, guardState, guardsOk, webhookSubHealth, ensureOrgLedger, orgUnrestrictedFundId, registerJourneyEngine, runVolunteerRemindersTick, maybeStartJourneyFromServer, recordGift, recomputeScoresForOrg, signInternalToken, refreshStoredDrift, recomputeAllScores, greetFor, openingLine, orgDonorIds, checkGiftExtras, writeGiftExtras, givingSourcesMod, sourceConfig, secretBoxMod, openSourceCredentials, firstNameOfDonor, openMissedRecurringThread, refreshRecurringForDonors, sweepMissedRecurring, raiseToldFailures, ingestPosSale, sweepQuietConnections });

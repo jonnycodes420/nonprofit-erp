@@ -89,6 +89,7 @@ function start(world, port) {
     if (!key) return send(404, {});
     const w = world[key];
     w.hits.push(`${req.method} ${path}?${url.searchParams}`);
+    if (w.down) return send(w.down, { error: "stand-in is down" });   // FIX-273: 401 a refused key, 500 a company that is out
     let body = P[key].answer(path, url.searchParams, w.list, w);
     if (body && w.newKey && P[key].list in body && !path.endsWith("/plans")) { const { [P[key].list]: rows, ...rest } = body; body = { ...rest, [w.newKey]: rows }; }
     return body ? send(200, body) : send(404, { errors: [{ code: "NOT_FOUND" }] });

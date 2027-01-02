@@ -195,6 +195,7 @@ const idsOf = async (tok, path) => new Set((((await api("GET", `${path}&limit=20
   const F = require("./lib/fix261Checks");
   const R = await F.refundsAreNotGifts({ ok, q, api, tok, ORG, P, today });
   await R.close();
+  await require("./lib/fix280Checks").silenceOnlyWhereItCanSee({ ok, q, api, login, today });   // §10 FIX-280
 
   await summary();
   await closeDb();

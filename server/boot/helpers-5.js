@@ -8,6 +8,7 @@
 // eslint-disable-next-line no-var, no-global-assign
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
+const MISSED = require("../core/missedStep");   // FIX-280
 const __share = __boot.share;
 const SENDS_OFF = require("../outreach/sendsOff");   // SENDS-1: Off means nothing goes out
 const DRAFT_KEYS = require("../../shared/numbers/draftRender");   // TRUTH-3: a draft stores figure keys, never numbers
@@ -1025,11 +1026,11 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
     query(`SELECT d.id, d.name, d.total_giving, d.deceased, d.do_not_contact, d.do_not_solicit,
                   d.imported_sustainer, d.tags, d.kind,
                   d.assigned_to, d.assigned_to_name, d.stripe_subscription_status,
-                  d.created_at::date::text AS created_date
+                  d.created_at::date::text AS created_date, ${MISSED.HAS_SOURCES} AS has_sources
              FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL   -- TRUTH-2: an erased person has no rhythm to read
                                 AND ${donorOnly("d")}${idFilter}
             -- the whole org, always in one order: Drift, the first few on Home and Atlas keep it for people who usually give the same
-            ${donorIds ? "" : `ORDER BY d.name COLLATE "C", d.id`}`, [orgId, ...idParams]),
+            ${donorIds ? "" : `ORDER BY d.name COLLATE "C", d.id`}`, [orgId, orgId, ...idParams]),
     // Every status that means "this donor is ON a subscription": active,
     // failing (past_due/recovering — the failed-payment path owns those),
     // recovered (billing again), and paused (a deliberate, known state with
@@ -1102,6 +1103,9 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
     a.handled = !!(lc && orgTime.compareCivil(lc, handledCutoff) >= 0);
     map.set(d.id, a);
   }
+  // FIX-280: silence is counted up to the last day Steward could hear. Here, so every screen that asks agrees.
+  if (donors.length && donors[0].has_sources) await MISSED.leaveOutUnseen(query, orgId, map, { tz: org.timezone,
+    asOf: (day, ids) => driftGiftAnswers(orgId, day, ids, new Map(ids.map(id => [id, refusedById.get(id) || 0])), { store: false }) });
   return { map, today };
 }
 // SPLIT-2 end

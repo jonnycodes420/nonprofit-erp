@@ -9,6 +9,7 @@
 // gift another tool sent with an API key (apiSameGift.js).
 // FIX-139: "Two gifts" always writes, and writes at the gate (giftGate.js), so the next door to ask sees it.
 "use strict";
+const MISSED = require("../core/missedStep");
 const { refundGift } = require("./sourceRefunds");
 const { gate, fileTurn, GateBusy, WAIT_MS } = require("./giftGate");
 const { giftsByKey } = require("../core/giftsByKey");
@@ -69,6 +70,8 @@ async function answer(ctx, { orgId, id, how, who }) {
     const status = how === "same" ? "same_gift" : "kept_both";
     await ctx.run("UPDATE gift_duplicate_questions SET status=?, resolved_at=NOW(), resolved_by=?, resolved_by_name=? WHERE id=? AND org_id=?",
       [status, who.id, who.name, q.id, orgId]);
+    // FIX-273: it may be the monthly gift a step says didn't arrive.
+    if (source && done.giftId) await planPaid(ctx, { orgId, q, row, source, giftId: done.giftId });
     // What was given back while the question waited, on the one gift it turned out to be.
     let refunded = null;
     if (row.refund && done.giftId)
@@ -76,6 +79,11 @@ async function answer(ctx, { orgId, id, how, who }) {
         label: source ? source.display_name || source.provider : DOOR[q.door].label, who, day: ctx.orgToday(await ctx.orgTz(orgId)) });   // ORG_TZ_SEAM_OK
     return { status: 200, body: { ok: true, status, giftId: done.giftId, ...(how === "two" ? { duplicate: !!done.duplicate } : {}), ...(refunded && refunded.recorded.length ? { refundedCents: refunded.cents } : {}) } };
   });
+}
+
+async function planPaid(ctx, { orgId, q, row, source, giftId }) {
+  const seen = await MISSED.tie(ctx.query, orgId, source.id, [{ giftId, ref: row.recurringRef || null, cents: q.amount_cents, on: String(q.occurred_at).slice(0, 10) }]);
+  await MISSED.planPaid(ctx.query, orgId, source, seen, ctx.orgToday(await ctx.orgTz(orgId)));   // ORG_TZ_SEAM_OK
 }
 
 // SQUARE-1: the payment's id goes onto the gift she typed, which keeps its fund, note and pledge. A gift with no id of
