@@ -228,7 +228,8 @@ const ADDRESS = {
   notification_failures: ["recipient_email", null, "delete", "no: an email to staff that didn't go"],
   mailbox_never_log: ["pattern", null, "delete", "no: a rule of one of the staff about their own mailbox"],
   email_suppressions: ["email", null, "keep: the \"do not email\" list has to outlast them, or they would be emailed again", "optOuts"],
-  kept_address_marks: ["email", null, "keep: what a \"do not\" list said about the address, for the same reason", "optOuts"],   // FIX-189
+  // FIX-189: what a "do not" list said about an address. One that said no email, or no contact at all, has to outlast them for the same reason, and only that (keepNo in family.js).
+  kept_address_marks: ["email", null, "delete", "optOuts", "do_not_email IS NOT TRUE AND do_not_contact IS NOT TRUE"],
   email_tool_tags: ["email", null, "own: server/finance/emailTags.js", "no: a group's name, kept to send it to the email tool"],
   gift_starts: ["email", null, "delete", "giftsStarted"],
   stripe_unrecorded: ["payer_email", "payer_name", "clear: payer_name = NULL, payer_email = NULL", "no: a payment that is on nobody's record"],

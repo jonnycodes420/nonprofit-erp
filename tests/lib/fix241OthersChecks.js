@@ -97,6 +97,10 @@ async function run({ ok, api, q, login, c }) {
   const quiet = (await one("interactions", "fo_mail2")).body_sealed;
 
   await put("kept_address_marks", { id: "fo_km", email: at("ann"), do_not_email: true, import_id: "fo_imp", file_name: "Ann Lee no mail.csv" });
+  // One address each: only no calls; no contact at all; and no calls again, for an address a colleague of theirs staying has too.
+  await person("fo_dee", "Dee Farrant", at("dee")); await person("fo_con", "Con Farrant", at("con")); await person("fo_hal", "Hal Farrant", at("desk")); await person("fo_ivo", "Ivo Farrant", at("desk"));
+  const said = [["fo_km_call", "dee", { do_not_call: true, do_not_mail: true, do_not_solicit: true }], ["fo_km_none", "con", { do_not_contact: true }], ["fo_km_desk", "desk", { do_not_call: true }]];
+  for (const [id, who, marks] of said) await put("kept_address_marks", { id, email: at(who), ...marks, import_id: "fo_imp", file_name: "No list.csv" });
   const lists = ((await api("GET", "/donors/fo_ann/export-data", tok)).body.optOuts || {}).listsThatSaidDoNot;
   const before = await theirRows(), er = await erase("fo_ann"), joann = await one("donors", "fo_joann");
   ok("FIX-241 names: living people with the same name or a longer one are as they were, in every place that says who they are", er.status === 200 && await theirRows() === before, { er: er.status, now: er.status === 200 ? await theirRows() : er.body });
@@ -120,6 +124,10 @@ async function run({ ok, api, q, login, c }) {
 
   const km = await one("kept_address_marks", "fo_km");
   ok("FIX-241 list: what a do not list said about their address is in their copy, and lasts without their name", lists.length === 1 && lists[0].do_not_email === true && !!km && km.email === at("ann") && km.do_not_email === true && km.file_name === "an erased person no mail.csv", { lists, km });
+  const stay = async () => (await q("SELECT id FROM kept_address_marks WHERE org_id = $1 AND id LIKE 'fo\\_km\\_%' ORDER BY id", [ORG])).map(r => r.id).join(), had = await stay();
+  for (const id of ["fo_dee", "fo_con", "fo_hal"]) await erase(id);
+  const left = await stay(); await erase("fo_ivo");
+  ok("FIX-241 list: a list that said only no calls, mail or asks keeps no address of theirs; one that said no contact does, and so does one somebody staying has too, until they go", had === "fo_km_call,fo_km_desk,fo_km_none" && left === "fo_km_desk,fo_km_none" && await stay() === "fo_km_none", { had, left, now: await stay() });
 
   // ── short ───────────────────────────────────────────────────────────────
   await person("fo_bo", "Bo Li", null); await put("tasks", { id: "fo_task2", title: "Ask Bo Li about the Bo Lightfoot fund", donor_id: "fo_joann" });
