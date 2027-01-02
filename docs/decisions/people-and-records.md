@@ -897,6 +897,10 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   `/report-builder/run`, which answer for themselves. A route that sends to a person by name and email only must also
   send the person's id (the payment link does since SAFE-7).
   A bulk change's `ids` count too (FIX-241): name a new list of people in a body with a key the guard reads (`BODY_MANY`).
+- **Whoever changes a gift holds its person first and then the gift,** and from there uses the person the held gift names (`holdWithPeople`, FIX-249). A row written
+  after a merge for somebody it took away joins that merge (`join`, `server/dataHealth/mergeGiftRows.js`), or its Undo leaves the row behind.
+- **What is added to somebody who was merged goes on the record that was kept; a change to that record is refused (FIX-251).** `middleware/mergedGuard.js` decides, not the
+  route. A new route is refused by default: put it in `ADDS` only if it adds and changes nothing. In the Trash, both are refused.
 - **A new table that names a person goes on the erase list with its rule (FIX-283):** `server/erasure/everyTable.js`, and its trigger in
   `server/db/changes/`. A check is red until it does. A press on several people counts the rows the database gave back, never the ids sent.
 - **A new table that can name a person goes on the one list in the same pull request (FIX-241):** `server/erasure/personTables.js`, with what an erasure does there and its part of the person's copy. A check names the table until it does.

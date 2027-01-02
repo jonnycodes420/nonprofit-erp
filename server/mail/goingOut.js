@@ -51,18 +51,20 @@ async function plannedEmails(ctx, orgId, days) {
   const [paused] = await query(`SELECT auto_send_paused_at FROM orgs WHERE id = ?`, [orgId]);
   if (!(paused && paused.auto_send_paused_at)) {
     for (const r of await query(
-      `SELECT j.donor_id, d.name, d.email, j.send_on, j.subject, j.email_template_id FROM journey_sends j JOIN donors d ON d.id = j.donor_id AND d.org_id = j.org_id
+      `SELECT j.donor_id, d.name, d.email, j.send_on, j.subject, j.email_template_id, j.plan_id FROM journey_sends j JOIN donors d ON d.id = j.donor_id AND d.org_id = j.org_id
         WHERE j.org_id = ? AND j.status IN ('scheduled','failed') AND j.attempts < 3 AND j.send_on <= ?
           AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE
           AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = j.template_id AND t.org_id = j.org_id AND ${require("../shared/journeyPaused").PAUSED("t")})
         ORDER BY j.send_on, j.created_at, j.id`, [orgId, lastDay]).catch(() => [])) {
       const day = r.send_on < today ? today : r.send_on;
+      let waits = null;   // FIX-273: what it waits for, said in place of its day
       if (journeySkip) {
         const [donor] = await query(`SELECT * FROM donors WHERE id = ? AND org_id = ?`, [r.donor_id, orgId]);
-        const why = await journeySkip(orgId, donor, day, r.email_template_id).catch(() => null);
-        if (why && why !== "org_wait") continue;
+        const { why, ...said } = await journeySkip(orgId, donor, day, r.email_template_id, r.plan_id).catch(() => ({}));
+        if (why && why !== "org_wait" && why !== "source_wait") continue;
+        waits = said.waits || null;
       }
-      out.push({ typeKey: "journey_steps", donorId: r.donor_id, name: r.name, day, what: r.subject || "Journey step", inbox: emailKey(r.email) });
+      out.push({ typeKey: "journey_steps", donorId: r.donor_id, name: r.name, day, what: r.subject || "Journey step", ...(waits ? { waits } : {}), inbox: emailKey(r.email) });
     }
   }
   // Sequence steps (processTrackedSequences).
@@ -123,7 +125,7 @@ async function modes(query, orgId, donorIds) {
 function onceAWeek() {
   const last = new Map();
   return o => {
-    if (!o.inbox) return true;
+    if (!o.inbox || o.waits) return true;
     const at = Date.parse(o.day + "T12:00:00Z"), before = last.get(o.inbox);
     if (before != null && at - before < AUTO_TOUCH_DAYS * DAY) return false;
     last.set(o.inbox, at);

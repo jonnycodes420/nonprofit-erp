@@ -557,7 +557,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
              FROM recurring_subscriptions
             WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered','paused')
             ORDER BY (status IN ('past_due','recovering')) DESC, amount DESC LIMIT 1`, [orgId, id])),
-    require("../core/personHas").read("money.sourcePlans", orgId, id, () => query(`SELECT r.id, r.amount_cents, r.interval, r.expected_next, r.status, s.provider, s.display_name
+    require("../core/personHas").read("money.sourcePlans", orgId, id, () => query(`SELECT r.id, r.source_id, r.amount_cents, r.interval, r.expected_next, r.status, r.missed_for, r.missed_told, r.missed_charge, s.provider, s.display_name
              FROM giving_recurring r JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
             WHERE r.org_id = ? AND r.donor_id = ? AND r.status <> 'ended' AND s.status <> 'disconnected'
             ORDER BY r.amount_cents DESC LIMIT 1`, [orgId, id])),
@@ -599,12 +599,15 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   // closeness sentence, the Lapsing tag and Drift give one answer. The rhythm's
   // name is still the one afterChange.js stored (donor_rhythm), which is the
   // same rule (drift.rhythmOf).
+  const MISSED = require("../core/missedStep");
+  const unread = await safe("connected", async () => { const b = (await MISSED.blind(query, orgId, orgZone.timezone)).filter(s => s.since);
+    return b.length ? (await MISSED.blindFor(query, orgId, [id], b)).get(id) || [] : []; }, []);
   let rhythm = null;
   const r = rhy[0];
   const DR = require("../../shared/numbers/drift");
   await safe("rhythm", async () => {
   const gsR = await query(`SELECT LEFT(g.date,10) AS date, g.amount::text AS amount FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) <= ? AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, id, today]);
-  const aR = DR.assessDrift(gsR.map(g => ({ date: g.date, amount: Number(g.amount) })), today);
+  const givenR = gsR.map(g => ({ date: g.date, amount: Number(g.amount) })), aR = DR.assessDrift(givenR, today);
   const name = aR && aR.basis ? DR.rhythmOf(aR) : (r ? r.rhythm : "none");
   const exp = aR && aR.expectedNext ? String(aR.expectedNext).slice(0, 10) : null;
   if (name !== "none" || exp) {
@@ -615,6 +618,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     // the usual gap (rhythm.js nextGift), "Due now" once that day has passed.
     const nextGift = aR && aR.nextGift ? String(aR.nextGift).slice(0, 10) : exp;
     rhythm = { sentence: said, expectedNext: nextGift, dueNow: !!(aR && aR.dueNow), late: !!aR.late, source: lifetimeSrc };
+    rhythm = require("./rhythmUnit").rhythmSeen(rhythm, givenR, unread);   // FIX-273
     rhythm = await require("./rhythmUnit").rhythmForUnit(query, orgId, id, rhythm, today, req.user);   // FLOWS-6: the tag's giving unit
   }
   }, null);
@@ -635,9 +639,13 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     const s = srcRec[0], amount = Number(s.amount_cents) / 100;
     const source = { key: "donor-gifts-from", params: { donor: id, origin: "recurring", ref: s.id } };
     const via = RAIL_PROVIDER_WORD[s.provider] || s.display_name;
-    recurring = { amount, interval: s.interval || "month", nextCharge: s.expected_next ? String(s.expected_next).slice(0, 10) : null,
-      failed: s.status === "missed", paused: false,
-      sentence: s.status === "missed" ? `A ${via} gift they give on a schedule did not come in` : `Gives ${railMoney(amount)} ${s.interval === "year" ? "yearly" : "monthly"} through ${via}`,
+    // FIX-273: "did not come in" is said on the word of a read. While the company can't be read, one that fell due since isn't late.
+    const cant = unread.find(u => u.id === s.source_id && u.kind !== "silent") || null, { isMissed } = await givingSourcesMod();
+    const missed = s.status === "missed" && (s.missed_told || !cant || cant.kind === "unread" || isMissed(s.missed_for, cant.since));
+    recurring = { amount, interval: s.interval || "month", nextCharge: s.expected_next && !cant ? String(s.expected_next).slice(0, 10) : null,
+      failed: missed && s.missed_told === true && s.missed_charge === true, expected: missed && !(s.missed_told && s.missed_charge) && s.missed_for ? String(s.missed_for).slice(0, 10) : null, paused: false,
+      cantRead: cant ? { name: via, since: cant.since } : null,
+      sentence: missed ? `A ${via} gift they give on a schedule did not come in` : `Gives ${railMoney(amount)} ${s.interval === "year" ? "yearly" : "monthly"} through ${via}`,
       source, given: await val(source) };
   }
   if (recurring && recurring.given) recurring.given = { value: recurring.given.value, count: recurring.given.totalRows };
