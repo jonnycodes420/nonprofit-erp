@@ -348,9 +348,13 @@ async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, 
   const byOrg = new Map();
   for (const e of due) { if (!byOrg.has(e.org_id)) byOrg.set(e.org_id, []); byOrg.get(e.org_id).push(e); }
 
-  for (const [oid, list] of byOrg) {
+  for (const [oid, all] of byOrg) {
+    let list = all;
     // SENDS-1: with the org's email Off, a due step is a draft she sends herself, never a send.
     if (!(await SENDS_OFF.master(oid)).on) { out.drafted = (out.drafted || 0) + await draftWhileOff(oid, list); continue; }
+    const away = await SEQ_PLACES.lateDrafts(oid, all, { stopFor: sequenceStopFor, draft: draftStep, advance: advanceEnrollment });   // FIX-272
+    list = away.rest; out.drafted = (out.drafted || 0) + away.n;
+    if (!list.length) continue;
     const gate = await sequenceTimezoneGate(oid);
     if (!gate.ok) { out.skipped += list.length; continue; }
     // BUILD-94 Part 4 — NO ADDRESS, NO SEND, for sequences too. Nothing is
@@ -396,6 +400,7 @@ async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, 
           await advanceEnrollment(enr, steps); out.skipped++; continue;
         }
         if (stop) { await closeEnrollment(enr.id, "stopped", stop); out.stopped++; continue; }
+        if (SEQ_PLACES.isLate(enr, step)) { out.waited++; continue; }   // what stopped it is gone: a draft on the next run
 
         // ── THE CLAIM. Before the provider call, never after. ─────────────
         const claim = await SEQ_PLACES.takeEmail(newId("ss"), oid, enr, step);
@@ -456,6 +461,13 @@ async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, 
 // SPLIT-2 end
 // SPLIT-2 server.js piece 546
 
+async function draftStep(oid, enr, step, donor, { away = false } = {}) {
+  await require("../core/livingSpouse").greetable(oid, [donor]);   // FIX-302
+  const values = await sequenceMergeValues(donor, oid);
+  const hasGift = Number(donor.total_giving) > 0 || Number(donor.last_gift_amount) > 0 || Number(donor.gift_count) > 0;
+  const body = SEQ.renderMerge((await import("../../shared/giftSentence.js")).withoutGivenBefore(step.body, { hasGift, orgName: values.org_name }), values).text;
+  return SENDS_OFF.sequenceStepDraft({ orgId: oid, enrollmentId: enr.id, donorId: donor.id, stepOrder: step.step_order, subject: SEQ.renderMerge(step.subject, values).text, body, away });
+}
 // SENDS-1: each due step of an org whose email is Off, written once as a draft; the enrollment moves on.
 async function draftWhileOff(oid, list) {
   let n = 0;
@@ -466,13 +478,7 @@ async function draftWhileOff(oid, list) {
       const step = steps[enr.current_step];
       if (!step) { await closeEnrollment(enr.id, "completed", null); continue; }
       const [donor] = await query(`SELECT * FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [enr.donor_id, oid]);
-      if (donor) { await require("../core/livingSpouse").greetable(oid, [donor]);   // FIX-302
-        const values = await sequenceMergeValues(donor, oid);
-        const hasGift = Number(donor.total_giving) > 0 || Number(donor.last_gift_amount) > 0 || Number(donor.gift_count) > 0;
-        const body = SEQ.renderMerge((await import("../../shared/giftSentence.js")).withoutGivenBefore(step.body, { hasGift, orgName: values.org_name }), values).text;
-        if (await SENDS_OFF.sequenceStepDraft({ orgId: oid, enrollmentId: enr.id, donorId: donor.id, stepOrder: step.step_order,
-          subject: SEQ.renderMerge(step.subject, values).text, body })) n++;
-      }
+      if (donor && await draftStep(oid, enr, step, donor)) n++;
       await advanceEnrollment(enr, steps);
     } catch (e) { console.error("[seq] draft while off", enr.id, e.message); }
   }

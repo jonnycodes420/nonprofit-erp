@@ -125,7 +125,8 @@ const noError = enr => run("UPDATE sequence_enrollments SET last_error = NULL, l
 
 // An Earlier sequence keeps no row for each send, so the person's place is what is taken: a second worker with the same list leaves
 // it, and a run that dies is tried again in a day.
-const takePlace = async enr => (await run(`UPDATE sequence_enrollments SET next_send_at = NOW() + INTERVAL '1 day'
+const takePlace = async enr => (await run(`UPDATE sequence_enrollments SET next_send_at = NOW() + INTERVAL '1 day',
+     late_until = CASE WHEN next_send_at <= late_until THEN NOW() + INTERVAL '1 day' ELSE late_until END   -- FIX-272: one that is late stays so until it is a draft
    WHERE id = ? AND status = 'active' AND current_step = ? AND next_send_at <= NOW() AND ${orgOpenSql("sequence_enrollments.org_id")}`, [enr.id, enr.current_step])).changes > 0;
 
 // THE CLAIM, before the mail company is asked. One worker gets the row; a refused email's own row is taken again. Only while the
@@ -161,4 +162,31 @@ async function letGoByHand(enr, orgId, subject) {
   return !!r;
 }
 
-module.exports = { MAY_HAVE_GONE, mayHaveGone, settlePlaces, cutOff, dueAfter, stepsOf, tomorrow, noError, takePlace, takeEmail, letGoByHand, noAnswer };
+// FIX-272 · An email that came due while the gift that started the sequence was deleted (dueWhileAway.js) is a draft a person sends.
+// isLate: this email of a builder's sequence. nowLate: the one an older sequence is at, until it moves on (helpers-5.js clears it).
+const isLate = (enr, step) => !!enr.late_until && new Date(enr.enrolled_at).getTime() + (parseInt(step.delay_days, 10) || 0) * 86400000 <= new Date(enr.late_until).getTime();
+const nowLate = enr => !!enr.late_until && new Date(enr.next_send_at) <= new Date(enr.late_until);
+
+// All of a person's late ones at once. One the sequence would not write to them at all is left to the sender, which says why and never
+// sends a late one itself. `stopFor`, `draft` and `advance` are the sequence job's own (server/boot/helpers-6.js).
+async function lateDrafts(orgId, list, { stopFor, draft, advance }) {
+  const rest = list.filter(e => !e.late_until);
+  let n = 0;
+  for (const enr of list.filter(e => e.late_until)) {
+    try {
+      for (let e = enr; e; [e] = await query("SELECT se.*, s.name AS seq_name, s.trigger AS seq_trigger FROM sequence_enrollments se JOIN sequences s ON s.id = se.sequence_id WHERE se.id = ? AND se.org_id = ? AND se.status = 'active'", [enr.id, orgId])) {
+        const steps = await stepsOf(e), step = steps && steps[e.current_step];
+        if (!step || !isLate(e, step)) { if (e === enr) rest.push(e); break; }
+        const donor = await PERSON.onFile(query, orgId, e.donor_id);
+        if (await stopFor(e, donor, step)) { if (e === enr) rest.push(e); break; }
+        const went = await query(`SELECT 1 FROM sequence_sends WHERE sequence_id = ? AND donor_id = ? AND step_order = ? AND (status IN ('sent','claimed') OR ${MAY_HAVE_GONE})`, [e.sequence_id, e.donor_id, step.step_order]);
+        if (!went.length && await draft(orgId, e, step, donor, { away: true })) n++;
+        await advance(e, steps);
+      }
+    } catch (err) { console.error("[seq] due while its gift was away", enr.id, err.message); }   // still late, so the next run does it
+  }
+  return { rest, n };
+}
+
+
+module.exports = { isLate, nowLate, lateDrafts, MAY_HAVE_GONE, mayHaveGone, settlePlaces, cutOff, dueAfter, stepsOf, tomorrow, noError, takePlace, takeEmail, letGoByHand, noAnswer };

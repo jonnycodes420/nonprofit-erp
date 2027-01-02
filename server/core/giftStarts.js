@@ -31,6 +31,11 @@ const FIRST_ONLY = e => `(EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = ${e}.or
 const FIRST_OF = x => `(SELECT g.id FROM gifts g WHERE g.org_id = ${x}.org_id AND g.donor_id = ${x}.donor_id AND g.id = ANY(?::text[]) ORDER BY g.created_at, g.id LIMIT 1)`;
 const NO_OTHER = x => `(EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = ${x}.org_id AND g.donor_id = ${x}.donor_id AND g.id = ANY(?::text[]))
     AND NOT EXISTS (SELECT 1 FROM gifts og WHERE og.org_id = ${x}.org_id AND og.donor_id = ${x}.donor_id AND og.id <> ALL(?::text[]) AND og.refund_of IS NULL AND og.type IS DISTINCT FROM 'refund'))`;
+// SQL. Whoever gave gift `id`, when that isn't the person row `x` (org_id, donor_id) is about, and else null; GIVER_BACK: only when they were
+// one record with that person and are two again, because a merge was undone.
+const GIVER = (x, id) => `(SELECT g.donor_id FROM gifts g WHERE g.org_id = ${x}.org_id AND g.id = ${id} AND g.donor_id <> ${x}.donor_id)`;
+const GIVER_BACK = (x, id) => `(SELECT g.donor_id FROM gifts g JOIN donor_merges m ON m.org_id = g.org_id AND m.kept_id = ${x}.donor_id AND m.merged_id = g.donor_id AND m.undone_at IS NOT NULL
+    WHERE g.org_id = ${x}.org_id AND g.id = ${id} LIMIT 1)`;
 const lineOf = async (query, orgId, giftId) => (await query("SELECT id FROM interactions WHERE org_id=? AND gift_id=?", [orgId, giftId])).map(r => r.id);
 const SKIPPED = "Skipped, the gift was removed";
 
@@ -51,7 +56,8 @@ const WORDS = {
     return n ? [`${both(j && count(j, "journey"), s && count(s, "email sequence"))} they started ${n > 1 ? "are" : "is"} stopped.`, went(emailed).replace("it started", "they started")].filter(Boolean).join(" ") : "";
   },
   // Put back: "Its journey and email sequence go on." What didn't come back isn't named.
-  goOnWords({ journeys = 0, sequences = 0, stays = [] } = {}, many = false) {
+  goOnWords({ journeys = 0, sequences = 0, stays = [], late = 0 } = {}, many = false) {
+    if (late) return [WORDS.goOnWords({ journeys, sequences, stays }, many), `${count(late, "email")} came due while the ${many ? "gifts were" : "gift was"} away, so ${late > 1 ? "they wait as drafts" : "it waits as a draft"} for you to send.`].filter(Boolean).join(" ");
     const n = journeys + sequences, other = !stays.length ? "" : stays.length === 1 ? `The ${stays[0].name || "older"} journey stays stopped, because they are in ${stays[0].other || "another journey"} now.`
       : `${count(stays.length, "journey")} stay stopped, because those people are in another one now.`;
     if (other) return [WORDS.goOnWords({ journeys, sequences }, many), other].filter(Boolean).join(" ");
@@ -79,5 +85,5 @@ const KEPT_STEP = "A newer next step is open, so the one this gift started stays
 let S = null;
 const register = f => { S = f; };
 const it = () => { if (!S) require("../boot/signalReaders"); return S; };
-module.exports = { GIFT_HERE, FIRST_ONLY, FIRST_OF, NO_OTHER, ofImport, isHere, hold, lineOf, register, find: (...a) => it().find(...a), takeOut: (...a) => it().takeOut(...a),
-  SKIPPED, stop: (...a) => it().stop(...a), putBack: (...a) => it().putBack(...a), EMPTY_PLAN: () => it().emptyPlan(), CLEAR_PLAN: () => it().clearPlan(), CLEAR_PLACE: () => it().clearPlace(), KEPT_STEP, together, ...WORDS };
+module.exports = { GIFT_HERE, FIRST_ONLY, FIRST_OF, NO_OTHER, GIVER, GIVER_BACK, ofImport, isHere, hold, lineOf, register, find: (...a) => it().find(...a), takeOut: (...a) => it().takeOut(...a),
+  SKIPPED, stop: (...a) => it().stop(...a), putBack: (...a) => it().putBack(...a), thanksToGiver: (...a) => it().thanksToGiver(...a), EMPTY_PLAN: () => it().emptyPlan(), CLEAR_PLAN: () => it().clearPlan(), CLEAR_PLACE: () => it().clearPlace(), KEPT_STEP, together, ...WORDS };

@@ -114,6 +114,17 @@ const goOnForGift = async (query, orgId, ids) => (ids.length ? query(`UPDATE cul
   WHERE p.org_id = ? AND p.id = ANY(?::text[]) AND p.end_reason = 'gift_deleted' AND p.status = 'abandoned'
     AND NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id = p.org_id AND x.donor_id = p.donor_id AND x.id <> p.id AND (COALESCE(x.template_id, '') = COALESCE(p.template_id, '') OR ${ALONE("p", "x")})
                       AND (x.status = 'active' OR (x.id = ANY(?::text[]) AND x.end_reason = 'gift_deleted' AND (x.created_at, x.id) > (p.created_at, p.id)))) RETURNING p.id`, [orgId, ids, ids]) : []);
+// Away since before that morning (server/outreach/dueWhileAway.js): `day` is the last one that went by, `at` when it ended.
+const plansLate = (run, orgId, ids, day, at) => run("UPDATE cultivation_plans SET late_until = ? WHERE org_id = ? AND id = ANY(?::text[]) AND status = 'abandoned' AND end_reason = 'gift_deleted' AND closed_at < ?::timestamptz", [day, orgId, ids, at]);
+const sendsLate = async (query, orgId, sends) => { const until = new Map((await query("SELECT id, late_until FROM cultivation_plans WHERE org_id = ? AND id = ANY(?::text[]) AND late_until IS NOT NULL", [orgId, [...new Set(sends.map(s => s.plan_id))]])).map(p => [p.id, p.late_until]));
+  return new Set(sends.filter(s => until.has(s.plan_id) && String(s.send_on).slice(0, 10) <= until.get(s.plan_id)).map(s => s.id)); };
+// Stopped on somebody who isn't whoever the gift is on now: a merge was undone while the gift was away. `on_it`: that person is on the journey already, or was.
+const plansElsewhere = (query, orgId, ids) => query(`SELECT p.*, EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id = p.org_id AND x.donor_id = p."to" AND COALESCE(x.template_id, '') = COALESCE(p.template_id, '')
+      AND (x.status = 'active' OR x.trigger_event = p.trigger_event)) AS on_it,
+    ARRAY(SELECT c.id FROM cultivation_plan_steps c WHERE c.plan_id = p.id AND c.org_id = p.org_id) AS steps, ARRAY(SELECT c.thread_id FROM cultivation_plan_steps c WHERE c.plan_id = p.id AND c.org_id = p.org_id AND c.thread_id IS NOT NULL) AS threads
+  FROM (SELECT w.id, w.org_id, w.template_id, w.trigger_event, ${GIFTS.GIVER("w", "COALESCE(w.source_gift_id, CASE WHEN starts_with(w.trigger_event, 'gift:') THEN substr(w.trigger_event, 6) END)")} AS "to"
+    FROM cultivation_plans w WHERE w.org_id = ? AND w.id = ANY(?::text[]) AND w.status = 'abandoned' AND w.end_reason = 'gift_deleted' ORDER BY w.id FOR UPDATE OF w) p WHERE p."to" IS NOT NULL`, [orgId, ids]);
+const draftsGone = (run, orgId, ids, { keys = [], enrollments = [], by }) => run("DELETE FROM milestone_drafts WHERE org_id = ? AND id = ANY(?::text[]) AND status = 'archived' AND archived_by = ? AND (milestone_key = ANY(?::text[]) OR sequence_enrollment_id = ANY(?::text[]))", [orgId, ids, by, keys, enrollments]);
 // The ones that stayed stopped because they are in another journey now, and which.
 const inAnother = async (query, orgId, ids) => (ids.length ? query(`SELECT p.template_name AS name, x.template_name AS other FROM cultivation_plans p
     JOIN cultivation_plans x ON x.org_id = p.org_id AND x.donor_id = p.donor_id AND x.id <> p.id AND x.status = 'active' AND x.template_id IS DISTINCT FROM p.template_id AND ${ALONE("p", "x")}
@@ -132,6 +143,6 @@ const emptyPlan = went => `p.status = 'abandoned' AND p.end_reason = 'gift_delet
 const clearPlan = went => `DELETE FROM cultivation_plans p WHERE p.org_id = ?::text AND p.donor_id = ?::text AND p.template_id = ?::text AND p.trigger_event = ?::text
     AND ?::text IS NOT NULL AND ${GIFTS.GIFT_HERE} AND ${emptyPlan(went)} RETURNING p.id`;
 
-require("../core/takeBack").wire({ parts: { holdStarted, stepsLeft, skipSteps, endForGift, goOnForGift, inAnother, stepsSkipped, stepsAgain, draftSent, emptyPlan, clearPlan,
+require("../core/takeBack").wire({ parts: { holdStarted, stepsLeft, skipSteps, endForGift, goOnForGift, plansLate, sendsLate, plansElsewhere, draftsGone, inAnother, stepsSkipped, stepsAgain, draftSent, emptyPlan, clearPlan,
   startedPlans, plansById, replacedInstead, inJourney, giftPlans, goesOnAgain, running, stepWent, datedPlans, draftsOff, draftsSent, draftsAside, draftsAgain,
   mergedPlans, plansMove, plansEnd, stepWaits, placeBack, placeGone } });

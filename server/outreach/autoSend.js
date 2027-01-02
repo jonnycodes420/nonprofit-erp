@@ -17,6 +17,7 @@ const emailCompose = require("../mail/emailCompose");
 const UNFILLED = require("../../shared/numbers/unfilled"), LEFT = require("../shared/emailLeft");   // FIX-277
 const SENDS_OFF = require("./sendsOff");   // SENDS-1: Off means nothing goes out
 const { beingUndone } = require("./journeys").ADD_SQL;   // FIX-206: an add somebody pressed Undo on sends nothing
+const AWAY = require("./dueWhileAway");   // FIX-272
 const JP = require("../shared/journeyPaused");   // FLOWS-19 item 3: a paused journey never acts
 
 const routers = {
@@ -48,6 +49,7 @@ Object.assign(AUTO_SKIP_WORDS, { do_not_ask: "they are marked do not ask for mon
 Object.assign(AUTO_SKIP_WORDS, { address_touched_this_week: "someone at the same address had a journey email this week" });   // FIX-132
 Object.assign(AUTO_SKIP_WORDS, { blocked_address: "the address is on Steward's never-mail list", sample_donor: "they are sample data" });
 Object.assign(AUTO_SKIP_WORDS, { unfilled: "the email has a field nobody filled in it" });   // FIX-277
+Object.assign(AUTO_SKIP_WORDS, { gift_back: "it came due while the gift that started it was away, so it waits as a draft for you to send" });   // FIX-272
 Object.assign(AUTO_SKIP_WORDS, { gave_after_all: "they gave after all" });   // FIX-273
 const MISSED = require("../core/missedStep");
 const crypto_ = require("crypto");
@@ -224,19 +226,21 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
 async function sendPage(due, { out, now, cap, waiting }) {
   const byOrg = new Map();
   for (const r of due) { if (!byOrg.has(r.org_id)) byOrg.set(r.org_id, []); byOrg.get(r.org_id).push(r); }
-  for (const [oid, list] of byOrg) {
+  for (const [oid, all] of byOrg) {
     // SENDS-1: with the org's email Off, a due step goes back to a draft she sends herself. Nothing sends.
-    if (!(await SENDS_OFF.master(oid)).on) {
+    // FIX-272: with it on, so does one that came due while the gift that started it was deleted.
+    const off = !(await SENDS_OFF.master(oid)).on, late = off ? null : await AWAY.ofSends(query, oid, all), list = off ? all : all.filter(s => !late.has(s.id));
+    if (off || late.size) {
       const today = (await orgSendClock(oid, now)).date;
-      const held = await JP.pausedJourneyIds(query, oid, list.map(s => s.template_id));
-      for (const send of list.filter(s => String(s.send_on) <= today && !held.has(s.template_id))) {
+      const back = off ? all : all.filter(s => late.has(s.id)), held = await JP.pausedJourneyIds(query, oid, back.map(s => s.template_id));
+      for (const send of back.filter(s => String(s.send_on) <= today && !held.has(s.template_id))) {
         try {
           const step = await stepOf(oid, send);
           if (await notWaiting(oid, send, step, today)) { out.skipped++; continue; }
-          if (await skipToDraft(oid, send, step, "email_off")) out.drafted = (out.drafted || 0) + 1;
+          if (await skipToDraft(oid, send, step, off ? "email_off" : "gift_back")) out.drafted = (out.drafted || 0) + 1;
         } catch (e) { console.error("[auto-send]", send.id, e.message); out.failed++; }
       }
-      continue;
+      if (off || !list.length) continue;
     }
     if (list[0].auto_send_paused_at || !list[0].timezone_confirmed_at) { out.waited += list.length; waiting.add(oid); continue; }
     const clock = await orgSendClock(oid, now);

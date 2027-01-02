@@ -22,7 +22,7 @@ const { inOneStep } = require("../db/query");
 const { apart } = require("../effects/writeEffects");
 const { withPersonLock } = require("../shared/personLock");
 const { MAY_HAVE_GONE } = require("./sequencePlaces");
-const GIFTS = require("../core/giftStarts"), { namesOf } = require("../core/orgRow");
+const LATE = require("./dueWhileAway"), GIFTS = require("../core/giftStarts"), { namesOf } = require("../core/orgRow");
 const J = name => require("../core/takeBack").part(name);   // the journeys' own rows (server/majorGifts/takeBack.js)
 
 let takeOutPlans = null, advance = null, sender = null;
@@ -130,10 +130,11 @@ async function takeOut(db, orgId, giftIds, who = {}, { between = null } = {}) {
 //
 //   stop      → { journeys: [name], sequences: [name], emailed, tasks, threads, openSteps, kept, byGift: Map gift → its part of kept }
 //   kept      { plans, steps: [{ id, status }], threads, tasks, sends: [{ id, status, reason }], enrollments, drafts }, what an Undo needs
-//   putBack   → { keptThreads, journeys, sequences, stays: [{ name, other }] }: only what still carries the reason goes on. What staff changed since stays.
+//   putBack   → { keptThreads, journeys, sequences, late, stays: [{ name, other }] }: only what still carries the reason goes on. What staff changed since stays.
+//             `late`: the emails that came due while the gift was away, which wait as drafts (dueWhileAway.js). Called once the gift is back on its person.
 const AWAY = "system:gift-gone";   // who put a waiting draft away
 const NOTHING = () => ({ journeys: [], sequences: [], emailed: 0, tasks: 0, threads: [], openSteps: [], kept: null, byGift: new Map() });
-const PARTS = ["plans", "steps", "threads", "tasks", "sends", "enrollments", "drafts"];
+const PARTS = ["plans", "steps", "threads", "tasks", "sends", "enrollments", "over", "drafts"];   // `over`: a place in a sequence whose last email was a draft nobody has sent
 const ids = rows => rows.map(r => r.id);
 
 async function stop(db, orgId, giftIds, who = {}, { sequences = true } = {}) {
@@ -145,10 +146,14 @@ async function stop(db, orgId, giftIds, who = {}, { sequences = true } = {}) {
     (k[part] = k[part] || []).push(as(r)); (all[part] = all[part] || []).push(as(r));
   } };
   const plans = await J("holdStarted")(db.query, orgId, giftIds);
-  const enrolledNow = !sequences ? [] : await db.query(`SELECT e.id, e.donor_id, e.sequence_id, q.name,
+  const places = !sequences ? [] : await db.query(`SELECT e.id, e.donor_id, e.sequence_id, e.status, q.name,
         COALESCE(e.source_gift_id, ${GIFTS.FIRST_OF("e")}) AS gift_id
-      FROM sequence_enrollments e JOIN sequences q ON q.id = e.sequence_id WHERE e.org_id = ? AND ${MINE} AND e.status = 'active' ORDER BY e.id FOR UPDATE OF e`, [giftIds, orgId, giftIds, giftIds, giftIds]);
-  if (!plans.length && !enrolledNow.length) return out;
+      FROM sequence_enrollments e JOIN sequences q ON q.id = e.sequence_id WHERE e.org_id = ? AND ${MINE} AND e.status IN ('active','completed') ORDER BY e.id FOR UPDATE OF e`, [giftIds, orgId, giftIds, giftIds, giftIds]);
+  const enrolledNow = places.filter(e => e.status === "active"), placeOf = new Map(places.map(e => [e.id, e.gift_id]));
+  const waiting = places.length ? await J("draftsAside")(db.query, orgId, { enrollments: ids(places), by: AWAY }) : [], ended = new Set(ids(places.filter(e => e.status !== "active")));
+  put("drafts", waiting, d => placeOf.get(d.sequence_enrollment_id));
+  put("over", waiting.filter(d => ended.has(d.sequence_enrollment_id)), d => placeOf.get(d.sequence_enrollment_id), d => d.sequence_enrollment_id);
+  if (!plans.length && !enrolledNow.length && !waiting.length) return out;
   out.journeys = plans.map(p => p.template_name || "a journey");
   out.sequences = enrolledNow.map(e => e.name || "an email sequence");
 
@@ -191,9 +196,7 @@ async function stop(db, orgId, giftIds, who = {}, { sequences = true } = {}) {
     await J("endForGift")(db.run, orgId, planIds);
   }
   if (enrolledNow.length) {
-    const giftOf = new Map(enrolledNow.map(e => [e.id, e.gift_id]));
     put("enrollments", enrolledNow, e => e.gift_id);
-    put("drafts", await J("draftsAside")(db.query, orgId, { enrollments: ids(enrolledNow), by: AWAY }), d => giftOf.get(d.sequence_enrollment_id));
     await db.run("UPDATE sequence_enrollments SET status = 'stopped', stop_reason = 'gift_gone', completed_at = NOW() WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids(enrolledNow)]);
   }
   // Every email they started, of a journey or a sequence that is over already too.
@@ -219,8 +222,10 @@ const clearPlace = () => `DELETE FROM sequence_enrollments e WHERE e.org_id = ?:
     AND NOT (${J("draftSent")("e")}) RETURNING e.id`;
 
 async function putBack(db, orgId, kept) {
-  const k = { ...Object.fromEntries(PARTS.map(p => [p, []])), ...(kept || {}) }, out = { keptThreads: 0, journeys: 0, sequences: 0, stays: [] };
+  const k = { ...Object.fromEntries(PARTS.map(p => [p, []])), ...(kept || {}) }, out = { keptThreads: 0, journeys: 0, sequences: 0, late: 0, stays: [] };
   if (k.nowFor) await db.run("UPDATE sequence_enrollments SET source_gift_id = ? WHERE org_id = ? AND id = ANY(?::text[]) AND source_gift_id = ?", [k.nowFor.from, orgId, k.nowFor.ids, k.nowFor.to]);
+  await toGiver(db, orgId, k);
+  if (k.plans.length || k.enrollments.length) await LATE.mark(db, orgId, k.plans, k.enrollments);
   // A journey they were put in again since goes on instead of this one.
   const back = await J("goOnForGift")(db.query, orgId, k.plans);
   out.journeys = back.length;
@@ -242,8 +247,49 @@ async function putBack(db, orgId, kept) {
   if (waiting.length) await db.run("DELETE FROM journey_sends WHERE org_id = ? AND step_id = ANY(?::text[]) AND status IN ('scheduled','failed') AND sent_at IS NULL AND attempts = 0", [orgId, waiting]);
   const places = k.enrollments.length ? await db.query("UPDATE sequence_enrollments SET status = 'active', stop_reason = NULL, completed_at = NULL WHERE org_id = ? AND id = ANY(?::text[]) AND status = 'stopped' AND stop_reason = 'gift_gone' RETURNING id", [orgId, k.enrollments]) : [];
   out.sequences = places.length;
-  if (k.drafts.length) await J("draftsAgain")(db.run, orgId, k.drafts, { by: AWAY, enrollments: ids(places), keys: goes.map(s => `journey-step:${s.id}`) });
+  if (k.drafts.length) await J("draftsAgain")(db.run, orgId, k.drafts, { by: AWAY, enrollments: [...ids(places), ...k.over], keys: goes.map(s => `journey-step:${s.id}`) });
+  if (back.length || places.length) out.late = await LATE.count(db, orgId, ids(back), ids(places));
   return out;
+}
+// A merge was undone while the gift was away, so the gift came back on whoever gave it and what it had started is still on the person
+// who was kept. It goes on for whoever gave it, or stays stopped: never for the other one. The rules are the merge's own Undo's
+// (handlers/mergedThanks.js startedGoesBack). A draft written to the other person goes; the step is theirs to write again.
+const OWN = { threads: GIFTS.GIVER_BACK("t", "t.opening_gift_id"), tasks: GIFTS.GIVER_BACK("t", "COALESCE(t.source_gift_id, t.thanks_gift_id)") };
+// A refund puts the gift's own thank-you away itself (server/donors/refundThanks.js), so its Undo asks this before it brings that back.
+async function thanksToGiver(db, orgId, giftId) {
+  const moved = await db.query(`UPDATE threads t SET donor_id = ${OWN.threads} WHERE t.org_id = ? AND t.opening_gift_id = ? AND t.close_reason = 'gift_refunded' AND ${OWN.threads} IS NOT NULL RETURNING t.id, t.donor_id`, [orgId, giftId]);
+  for (const t of moved) await db.run("UPDATE tasks SET donor_id = ?, updated_at = NOW() WHERE org_id = ? AND thread_id = ? AND voided_reason = 'gift_refunded'", [t.donor_id, orgId, t.id]);
+  await db.run(`UPDATE tasks t SET donor_id = ${OWN.tasks}, updated_at = NOW() WHERE t.org_id = ? AND (t.source_gift_id = ? OR t.thanks_gift_id = ?) AND t.voided_reason = 'gift_refunded' AND ${OWN.tasks} IS NOT NULL`, [orgId, giftId, giftId]);
+}
+async function toGiver(db, orgId, k) {
+  // The gift's own thank-you step and task too, but not one that was always for somebody else, as a notice to a family is.
+  if (k.threads.length) await db.run(`UPDATE threads t SET donor_id = ${OWN.threads} WHERE t.org_id = ? AND t.id = ANY(?::text[]) AND t.close_reason = 'gift_deleted' AND ${OWN.threads} IS NOT NULL`, [orgId, k.threads]);
+  if (k.tasks.length) await db.run(`UPDATE tasks t SET donor_id = ${OWN.tasks}, updated_at = NOW() WHERE t.org_id = ? AND t.id = ANY(?::text[]) AND t.voided_reason = 'gift_deleted' AND ${OWN.tasks} IS NOT NULL`, [orgId, k.tasks]);
+  if (k.over.length) {   // written to the other person, and their sequence is over: nobody sends it
+    const other = ids(await db.query(`SELECT e.id FROM sequence_enrollments e WHERE e.org_id = ? AND e.id = ANY(?::text[]) AND ${GIFTS.GIVER("e", "e.source_gift_id")} IS NOT NULL`, [orgId, k.over]));
+    k.over = k.over.filter(id => !other.includes(id));
+    await J("draftsGone")(db.run, orgId, k.drafts, { by: AWAY, enrollments: other });
+  }
+  const plans = k.plans.length ? await J("plansElsewhere")(db.query, orgId, k.plans) : [];
+  const places = k.enrollments.length ? await db.query(`SELECT e.id, e."to", (e.current_step > 0 OR ${J("draftSent")("e")}
+        OR EXISTS (SELECT 1 FROM sequence_sends s WHERE s.org_id = e.org_id AND s.sequence_id = e.sequence_id AND s.donor_id = e.donor_id AND ${SEQ_WENT})
+        OR EXISTS (SELECT 1 FROM sequence_enrollments x WHERE x.sequence_id = e.sequence_id AND x.donor_id = e."to")) AS over
+      FROM (SELECT w.*, ${GIFTS.GIVER("w", "w.source_gift_id")} AS "to" FROM sequence_enrollments w WHERE w.org_id = ? AND w.id = ANY(?::text[]) AND w.status = 'stopped' AND w.stop_reason = 'gift_gone' ORDER BY w.id FOR UPDATE OF w) e
+     WHERE e."to" IS NOT NULL`, [orgId, k.enrollments]) : [];
+  if (!plans.length && !places.length) return;
+  const not = new Set([...plans.filter(p => p.on_it), ...places.filter(e => e.over)].map(x => x.id));
+  k.plans = k.plans.filter(id => !not.has(id)); k.enrollments = k.enrollments.filter(id => !not.has(id));
+  for (const to of new Set([...plans, ...places].map(x => x.to))) {
+    const go = plans.filter(p => p.to === to && !p.on_it), threads = go.flatMap(p => p.threads).filter(t => k.threads.includes(t)), mine = places.filter(e => e.to === to && !e.over);
+    if (go.length) {
+      await J("plansMove")(db.run, orgId, ids(go), to);
+      await db.run("UPDATE journey_sends SET donor_id = ?, updated_at = NOW() WHERE org_id = ? AND plan_id = ANY(?::text[]) AND status = 'skipped' AND reason = 'gift_gone'", [to, orgId, ids(go)]);
+      await db.run("UPDATE threads SET donor_id = ? WHERE org_id = ? AND id = ANY(?::text[]) AND close_reason = 'gift_deleted'", [to, orgId, threads]);
+      await db.run("UPDATE tasks SET donor_id = ?, updated_at = NOW() WHERE org_id = ? AND id = ANY(?::text[]) AND thread_id = ANY(?::text[]) AND voided_reason = 'gift_deleted'", [to, orgId, k.tasks, threads]);
+    }
+    if (mine.length) await db.run("UPDATE sequence_enrollments SET donor_id = ? WHERE org_id = ? AND id = ANY(?::text[])", [to, orgId, ids(mine)]);
+  }
+  if (k.drafts.length) await J("draftsGone")(db.run, orgId, k.drafts, { by: AWAY, enrollments: ids(places), keys: plans.flatMap(p => p.steps).map(s => `journey-step:${s}`) });
 }
 // A person has one open step at a time, and the database refuses a second (threads_one_open). So each goes back only where there is
 // none, all of them in one statement; if one opens in that same moment, one by one, each on a savepoint, because the refusal ends the
@@ -258,5 +304,5 @@ async function threadsAgain(db, orgId, threads) {
   return ids(await db.query("SELECT id FROM threads WHERE org_id = ? AND id = ANY(?::text[]) AND close_reason = 'gift_deleted' AND closed_at IS NOT NULL", [orgId, threads]));
 }
 
-GIFTS.register({ find, takeOut, stop, putBack, emptyPlan, clearPlan, clearPlace });
+GIFTS.register({ find, takeOut, stop, putBack, thanksToGiver, emptyPlan, clearPlan, clearPlace });
 module.exports = { wire, find, takeOut, stop, putBack, nowFor };
