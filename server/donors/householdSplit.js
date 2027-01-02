@@ -102,7 +102,7 @@ app.post("/donors/:id/split-to-household", requireAuth, checkWriteAccess, wrap(a
       metadata: { via: "household", household_id: out.householdId, change: "joined" } });
   if (out.said && req.audit && req.audit.summary) req.audit.summary(`Split a merged record back into two people. ${out.said}`);   // FIX-137: the marks the Undo kept
   req.audit = { ...(req.audit || {}), record: { donor_id: out.keptId, merged_id: out.mergedId, merge_id: mergeId, household_id: out.householdId } };
-  require("../../routes/dataHealth").recheckSoon && require("../../routes/dataHealth").recheckSoon(orgId, "merge_undo");
+  await require("../../routes/dataHealth").recheckSoon(orgId, "merge_undo");
   res.json({ ...out, sentence: `${out.keptName} and ${out.mergedName} are two people again, in ${out.householdName}. Each has their own email, phone, photo and gifts.` });
 }));
 }

@@ -1515,6 +1515,7 @@
     ],
     "imports": [
       "import_field_mappings",
+      "import_column_answers",
       "import_file_rows",
       "import_finish",
       "import_gift_ids",

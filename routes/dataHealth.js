@@ -466,6 +466,8 @@ async function runDataHealth(orgId, { trigger, importId = null, actorId = "syste
   }
   return { id, counts: publicCounts(c), newDuplicates: fresh, taskId };
 }
+const JOBS = require("../server/jobs/jobQueue"), { afterCommit } = require("../server/db/query");
+const RECHECK_MS = 500, RECHECK = "dataHealthRecheck";
 // Called by every import path once its run is recorded. Never blocks the
 // import and never fails it: a health count is a read.
 function afterImport(orgId, importId) {
@@ -475,30 +477,29 @@ function afterImport(orgId, importId) {
   // ONBOARD-3: a new org's first donor file makes "Does this match your old system?" due.
   require("../server/onboard/totals").markDue(query, orgId, importId)
     .catch(e => console.error("[onboard3] totals due:", e.message));
-  setImmediate(() => runDataHealth(orgId, { trigger: "import", importId }).catch(e => console.error("[data-health] after import:", e.message)));
+  // FIX-305: a job of its own, so what she does next never takes this import's check away.
+  return afterCommit(`${RECHECK}:import:${importId}`, () => JOBS.enqueue({ name: RECHECK, orgId, key: `${RECHECK}:${orgId}:import:${importId}`, payload: { trigger: "import", importId }, priority: JOBS.PRIORITY.PERSON }));
 }
 // FIX-59 · DATA HEALTH IS CURRENT. After an import, its undo, a merge, a
 // merge's undo and a bulk delete, the checks run again in the background and
 // the page says when ("Checked 5:24 PM, after your import"). Calls close
 // together are one run: a bulk merge of forty pairs checks once.
-const RECHECK_MS = 500;
-const rechecks = new Map();
-const rechecking = new Map();   // FIX-90 item 1: org → checks running now; GET /changes/marks counts them, so the page waits for the re-check's own answer
-function recheckSoon(orgId, trigger, { importId = null } = {}) {
+// FIX-305: it is a job on the queue, one waiting for each organization, so every web server knows one is coming (the page waits
+// for the re-check's own answer, GET /changes/marks) and the check's own work is the background server's.
+JOBS.handle(RECHECK, (p, job) => runDataHealth(job.org_id, { trigger: p.trigger, importId: p.importId || null }));
+// Resolves once it is on the queue, never with an error: what she did is done. So wait for it before answering her.
+async function recheckSoon(orgId, trigger) {
   if (!orgId) return;
-  const prev = rechecks.get(orgId);
-  if (prev) clearTimeout(prev.timer);
-  // only an import's own re-check speaks for an import: an undo, a merge or a
-  // delete that supersedes it never inherits the run (it may be the run undone)
-  const ask = { trigger, importId: trigger === "import" ? (importId || (prev && prev.importId) || null) : null };
-  const timer = setTimeout(() => {
-    rechecks.delete(orgId);
-    rechecking.set(orgId, (rechecking.get(orgId) || 0) + 1);
-    runDataHealth(orgId, ask).catch(e => console.error("[data-health] recheck:", e.message))
-      .finally(() => { const n = (rechecking.get(orgId) || 1) - 1; if (n > 0) rechecking.set(orgId, n); else rechecking.delete(orgId); });
-  }, RECHECK_MS);
-  if (timer.unref) timer.unref();
-  rechecks.set(orgId, { timer, importId: ask.importId });
+  if (!require("../server/dataHealth/triggers").isTrigger(trigger)) return console.error(`[data-health] recheck: "${trigger}" is not a trigger`);
+  const key = `${RECHECK}:${orgId}`;
+  // After the commit, so a check never reads what isn't saved yet and its row holds nobody up.
+  await afterCommit(key, async () => {
+    for (let i = 0; i < 3; i++) {
+      if (await JOBS.enqueue({ name: RECHECK, orgId, key, payload: { trigger }, runAfterMs: RECHECK_MS, priority: JOBS.PRIORITY.PERSON })) return;
+      // One is waiting: it becomes this one, and waits again. Nothing to write when it has just started: then a new one goes in.
+      if ((await query(`UPDATE job_queue SET run_after = NOW() + (?::int * INTERVAL '1 millisecond'), payload = ?::jsonb WHERE key = ? AND status = 'waiting' RETURNING id`, [RECHECK_MS, JSON.stringify({ trigger }), key])).length) return;
+    }
+  });
 }
 async function runDataHealthNightly() {
   // SCALE-5: live orgs only (server/orgs/liveOrgs.js).
@@ -686,7 +687,7 @@ const giftCentsTx = async (client, orgId, id) => {
 async function mergePeople(orgId, keptId, mergedId, { choices = null, me, confidence = null, reasons = null, bulk = false, oneGift = null, unseen = false, fromTrash = false }) {   // fromTrash: FIX-137, only the Merge screen, and only an admin
   if (!keptId || !mergedId || keptId === mergedId) throw new MergeRefused("Choose two different people.");
   const merged = await mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, fromTrash: fromTrash && me.admin === true, since: await require("./crm").reportHooks.thanksSince(orgId) });
-  recheckSoon(orgId, "merge");   // FIX-59
+  await recheckSoon(orgId, "merge");   // FIX-59
   return merged;
 }
 function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, fromTrash, since }) {
@@ -1042,7 +1043,7 @@ app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(asy
     await TRASH.afterUndo(orgId, out);
     await settleGroups(orgId, [out.keptId, out.mergedId]);
     if (req.audit) { req.audit.entity("donor", out.keptId); req.audit.summary(TRASH.undoWords(out)); req.audit.after({ merged_id: out.mergedId, merge_id: req.params.id }); }
-    recheckSoon(orgId, "merge_undo");   // FIX-59
+    await recheckSoon(orgId, "merge_undo");   // FIX-59
     res.json(out);
   } catch (e) { sendRefusal(res, e); }
 }));
@@ -1462,7 +1463,7 @@ require("../server/atlas/sameName").readPairsWith(async orgId =>   // ATLAS-26: 
   (await pairsAndFamilies(orgId, await livePeople(orgId), { sure: true })).pairs.filter(p => p.confidence === "high"));   // one that only shares a name may be two people
 module.exports.afterImport = afterImport;
 module.exports.recheckSoon = recheckSoon;
-module.exports.recheckPending = orgId => (rechecks.has(orgId) || rechecking.has(orgId) ? 1 : 0);
+module.exports.recheckPending = async orgId => (await query("SELECT COUNT(*)::int AS n FROM job_queue WHERE org_id=? AND name=? AND status IN ('waiting','running')", [orgId, RECHECK]))[0].n;
 module.exports.runDataHealth = runDataHealth;
 module.exports.mergePeople = mergePeople;
 module.exports.undoMergeIn = undoMergeIn;   // HOUSEHOLD-1: split a merged couple back into a household
