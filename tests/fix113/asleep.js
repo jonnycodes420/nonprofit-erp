@@ -270,7 +270,7 @@ const cents = b => JSON.parse(b).Line.reduce((n, l) => n + Math.round(l.Amount *
     const tasks = async () => (await q("SELECT 1 FROM tasks WHERE org_id=$1 AND title='A pledge is due soon'", [o.o])).length, D = require("../../db");
     const night = () => require("../../server/smartMoves").nightly({ query: D.query, run: D.run, autoLapseOrg: C.autoLapseOrg, orgClock: require("../../shared/numbers/orgTime").orgClock }, { force: true, onlyOrgs: [o.o] });
     // A company people connected themselves sends its gifts, so the clock looks for a late one.
-    await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,created_by,created_by_name) VALUES ($1,$2,'custom-f203','Own tool','active',${by})`, [o.id("gc"), o.o]); await q("INSERT INTO giving_recurring (id,org_id,source_id,donor_id,provider,confidence,amount_cents,expected_next,status) VALUES ($1,$2,$3,$4,'custom-f203','inferred',3000,$5,'active')", [o.id("gr"), o.o, o.id("gc"), o.id("nia"), day(20)]);
+    await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,config,created_by,created_by_name) VALUES ($1,$2,'custom-f203','Own tool','active',$3,${by})`, [o.id("gc"), o.o, JSON.stringify({ onAt: ts(200) })]); await q("INSERT INTO giving_recurring (id,org_id,source_id,donor_id,provider,confidence,amount_cents,expected_next,status) VALUES ($1,$2,$3,$4,'custom-f203','inferred',3000,$5,'active')", [o.id("gr"), o.o, o.id("gc"), o.id("nia"), day(20)]);
     const looked = async () => (await require("../../server/core/missedStep").sendTheirOwn(o.o)).length; ok("archived: no look for a late gift from a company that sends its own", await looked() === 0);
     await C.processWorkflowSweeps(); ok("archived: a recipe writes no task for staff", await tasks() === 0);
     await restore(o); await hour(o); await night(); await o.settle(); await hour(o);
@@ -279,6 +279,9 @@ const cents = b => JSON.parse(b).Line.reduce((n, l) => n + Math.round(l.Amount *
     ok("restored: who lapsed meanwhile, and who gave again, are moved, and no stage journey starts", await st("gil") === "lapsed" && await st("pp1") === "steward" && (await started("cl")).length === 0, [await st("gil"), await st("pp1"), await started("cl")]);
     ok("and no email goes for any of it", o.mailed().length === 0, o.mailed());
     await C.processWorkflowSweeps(); ok("restored: the recipe works again, and so does that look", await tasks() === 1 && await looked() === 1, [await tasks(), await looked()]);
+    // That company writes again, without the gift that is late. Nothing is ever fetched from it, so it has no "read since Restore".
+    await q(`INSERT INTO source_messages (id,org_id,source_id,body,body_hash,state,received_at,created_by,created_by_name) VALUES ($1,$2,$3,'{}',$1,'done',NOW(),${by})`, [o.id("m1"), o.o, o.id("gc")]); await C.processGivingSources({ orgId: o.o }); await C.processGivingSources({ orgId: o.o });
+    const plan = (await o.one("SELECT status FROM giving_recurring WHERE org_id=$1 AND id=$2", o.id("gr"))).status; ok("and a monthly gift that is late there is raised", plan === "missed", plan);
     await gave("una", 366, "steward"); await q("UPDATE org_sleeps SET last_day=$2, woke_at=$3 WHERE org_id=$1", [o.o, day(3), ts(2)]);
     PAYS.news.push(o.pay("new", "Payer Dee", 5000, 0)); await C.processGivingSources({ orgId: o.o }); await o.settle(); await night(); await o.settle(); await hour(o);
     ok("what comes after Restore starts both, once: a new giver, somebody new in the group, and somebody who lapses now", (await started("cg")).length === 2 && same(await started("cl"), ["una in cl"]), await o.journeys());
@@ -289,7 +292,9 @@ const cents = b => JSON.parse(b).Line.reduce((n, l) => n + Math.round(l.Amount *
     // Two gifts that cross a milestone: one on the last day archived, one since.
     await q(`INSERT INTO sequences (id,org_id,name,trigger,status,turned_on_at,created_by,created_by_name) VALUES ($1,$2,'Milestone','milestone','active',$3,${by})`, [o.id("sqm"), o.o, ts(400)]);
     for (const [k, n] of [["nia", 1], ["pim", 0]]) { await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) VALUES ($1,$2,$3,600,$4,'check','check',${by})`, [o.id("gm" + k), o.o, o.id(k), day(n)]); await q("UPDATE donors SET last_gift_date=$2, gift_count=2, total_giving=650 WHERE id=$1", [o.id(k), day(n)]); }
+    const quiet = async () => (await C.sweepQuietConnections({ orgId: o.o, live: true, notify: false })).checked; const before = await quiet();
     await require("../../server/orgs/comeBack").comeBack(o.o, { processGivingSources: a => C.processGivingSources(a), processQboAutoRead: (...a) => F.processQboAutoRead(...a), processEmailMarketing: (...a) => F.processEmailMarketing(...a), autoEnroll: a => C.autoEnroll(a), autoLapseOrg: (...a) => C.autoLapseOrg(...a), openSustainerLapseThread: (...a) => C.openSustainerLapseThread(...a) });
+    ok("no connection is called quiet until the catch-up ends", before === 0 && await quiet() > 0, [before, await quiet()]);
     await hour(o); await hour(o); const j = await o.journeys();
     ok("a card that fails after Restore, before the catch-up ends, starts its journey, and the old one doesn't", j.includes("joy in cf") && !j.includes("rae in cf"), j);
     const m = (await o.places()).filter(x => x.includes("Milestone"));

@@ -30,11 +30,12 @@ const isCaughtUp = async (query, orgId) => (await query(`SELECT 1 AS x FROM orgs
 const dayOf = v => (v == null || v === "" ? null : require("../../shared/numbers/orgTime").civilOf(v) || String(v).slice(0, 10));
 
 // Of these days, which were before the organization came back from a long sleep: day => boolean. Asleep now: all of them, and one
-// with no day. What such a gift may start is decided once, when it is saved, and travels on its own event.
+// with no day. What such a gift may start is decided once, when it is saved, and travels on its own event. `.posts`: whether the
+// organization posts to its books, off the same row, so saving a gift asks the organization once and not twice.
 async function asleepOn(query, orgId) {
-  const [r] = await query(`SELECT o.archived_at IS NOT NULL AS now, (SELECT MAX(z.last_day)::text FROM org_sleeps z WHERE z.org_id = o.id AND z.long) AS last FROM orgs o WHERE o.id=?`, [orgId]);
-  if (!r || (!r.now && !r.last)) return () => false;
-  return day => r.now || (!!dayOf(day) && dayOf(day) <= r.last);
+  const [r] = await query(`SELECT o.archived_at IS NOT NULL AS now, o.ledger_posting_enabled AS posts, (SELECT MAX(z.last_day)::text FROM org_sleeps z WHERE z.org_id = o.id AND z.long) AS last FROM orgs o WHERE o.id=?`, [orgId]);
+  const asleep = day => !!r && (r.now || (!!r.last && !!dayOf(day) && dayOf(day) <= r.last));
+  return Object.assign(asleep, { posts: !r || r.posts !== false });
 }
 // Of these people, the ones whose newest gift is from before the organization came back from a long sleep (or who have none): what
 // a later read of an old gift does for them starts nothing. Nobody, for an organization that never slept.

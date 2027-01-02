@@ -1284,7 +1284,7 @@ async function unlapseHeldByPledge(orgId, ids = null, { quiet = false } = {}) {
       LIMIT 200`,
     [orgId, ...(ids ? [ids] : []), ...lapsedNow.args]);
   let moved = 0;
-  const once = new Set(), asleep = await require("../orgs/asleep").asleepOn(query, orgId);   // FIX-203: by an old gift read late, it starts nothing
+  const once = new Set(), asleep = unitRows.length || ownRows.length ? await require("../orgs/asleep").asleepOn(query, orgId) : null;   // FIX-203: by an old gift read late, it starts nothing
   for (const [d, why] of [...rows.map(r => [r, "Auto: they made a pledge"]), ...unitRows.map(r => [r, "Auto: someone they give with gave"]), ...ownRows.map(r => [r, "Auto: a gift in the last 12 months"])]) {
     if (once.has(d.id)) continue;
     once.add(d.id);

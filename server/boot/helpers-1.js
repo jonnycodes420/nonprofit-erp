@@ -398,7 +398,7 @@ async function recordGift(o) {
   // sequence, no thank-you draft. A live gift never sets `history`.
   // An undated gift is history by definition: its day is not known, so it starts nothing.
   // FIX-113: `startsNothing`: one the look back found, whatever its day.
-  const asleep = (await require("../orgs/asleep").asleepOn(query, orgId))(date);   // FIX-203: recorded while the organization was archived, or made before it came back
+  const sleeps = await require("../orgs/asleep").asleepOn(query, orgId), asleep = sleeps(date);   // FIX-203: recorded while the organization was archived, or made before it came back
   const oldHistory = undated || o.startsNothing === true || (o.history === true || asleep)
     && HISTORY.isOldHistory(date, o.today || orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
   // FIX-37: an imported gift the organisation says was ALREADY THANKED in the
@@ -593,8 +593,7 @@ async function recordGift(o) {
   let posted = false, bookFund = null;
   if (o.post !== false && !undated) {
     try {
-      const [orgRow] = slip ? [{ ledger_posting_enabled: slip.posts }] : await query("SELECT ledger_posting_enabled FROM orgs WHERE id=?", [orgId]);
-      if (!orgRow || orgRow.ledger_posting_enabled !== false) {
+      if ((slip ? slip.posts : sleeps.posts) !== false) {
         const ledgerIds = slip ? slip.books : await ensureOrgLedger(orgId, { heal: true });
         const [dn] = slip ? [{ name: slip.names.get(o.donorId) }] : await query("SELECT name FROM donors WHERE id=?", [o.donorId]);
         // LEDGER-3: the one ledger write, shared with Finance's Post to the books.
@@ -1164,7 +1163,7 @@ async function sweepMissedRecurring(orgId, { today = null, sourceId = null, just
        JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
        JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id
       WHERE r.org_id=? AND r.status='active' AND r.expected_next IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM org_sleeps zz WHERE zz.org_id=r.org_id AND (s.last_synced_at IS NULL OR s.last_synced_at < zz.woke_at))   -- FIX-203: nothing is missing until this company has been read since Restore
+        AND (s.provider LIKE 'custom-%' OR NOT EXISTS (SELECT 1 FROM org_sleeps zz WHERE zz.org_id=r.org_id AND (s.last_synced_at IS NULL OR s.last_synced_at < zz.woke_at)))   -- FIX-203: nothing is missing until this company has been read since Restore. One that sends its own gifts is never read: judged() waits for it to have sent something since
         AND (?::text IS NULL OR r.source_id = ?)`,
     [orgId, sourceId, sourceId]);
   let opened = 0;
@@ -1357,7 +1356,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
   // HONEST-1 item 2: the scheduled sweep reads live orgs only (SCALE-5's liveOrgs).
   const liveIds = live ? await require("../orgs/liveOrgs").liveOrgIds(query) : null;
   const sources = await query(
-    `SELECT * FROM giving_sources WHERE status <> 'disconnected'${orgId ? " AND org_id=?" : ""}${liveIds ? " AND org_id = ANY(?::text[])" : ""}`,
+    `SELECT * FROM giving_sources WHERE status <> 'disconnected'${orgId ? " AND org_id=?" : ""}${liveIds ? " AND org_id = ANY(?::text[]) AND " + require("../orgs/asleep").CAUGHT_UP_ORG("org_id") : ""}`,   // FIX-203: the silence of an archive isn't theirs
     [...(orgId ? [orgId] : []), ...(liveIds ? [liveIds] : [])]);
   for (const s of sources) {
     if (isCustom(s.provider) && (!configOf(s).onAt || configOf(s).paused)) continue;   // FIX-111: not on, so nothing is late
