@@ -140,7 +140,7 @@ async function partsFor(query, orgId, giftIds) {
   if (!ids.length) return out;
   const rows = await query(
     `SELECT g.id, fl.fund_id, f.name AS fund_name, ROUND(fl.amount * 100)::bigint AS weight, ROUND(${AMOUNT_OF("g")} * 100)::bigint AS cents
-       FROM gifts g JOIN gift_fund_lines fl ON fl.gift_id = ${HOLDS("g")} AND fl.org_id = g.org_id
+       FROM gifts g JOIN gift_fund_lines fl ON fl.gift_id = ${HOLDS("g")} AND fl.org_id IS NOT DISTINCT FROM g.org_id
        LEFT JOIN fin_funds f ON f.id = fl.fund_id AND f.org_id = fl.org_id
       WHERE g.org_id = ? AND g.id = ANY(?::text[])
       ORDER BY g.id, fl.amount DESC, fl.fund_id`, [orgId, ids]);

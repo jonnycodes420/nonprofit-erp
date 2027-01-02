@@ -284,12 +284,13 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
       one.push({ n, ...(asks.filter(r => r.status === 200).sort((x, y) => x.ms - y.ms)[0] || asks[0]) });
     }
     const fin = [];
-    for (const path of ["/finance/funds-detail?basis=calendar", `/finance/funds-detail/rows?fund=${F(1)}`, `/reports/by-group?groupBy=funds&from=${yr}-01-01&to=${yr}-12-31`]) fin.push({ path, ...(await get(bigTok, path)) });
+    for (const path of ["/finance/funds-detail?basis=calendar", `/finance/funds-detail/rows?fund=${F(1)}`, `/reports/by-group?groupBy=funds&from=${yr}-01-01&to=${yr}-12-31`,
+      `/reports/bookkeeper?from=${yr}-01-01&to=${yr}-12-31`, `/reports/bookkeeper?from=${yr}-01-01&to=${yr}-12-31&fundId=${F(1)}`]) fin.push({ path, ...(await get(bigTok, path)) });
     const books = { [F(1)]: 0, [F(2)]: 0 };
     for (const g of await q(`SELECT id, fund_id, amount FROM gifts WHERE org_id = $1`, [BIG.id])) for (const r of lines.get(g.id) || [g]) if (r.fund_id in books) books[r.fund_id] += Math.round(Number(r.amount) * 100);
     await cut(); await q("ALTER TABLE gift_fund_lines RESET (autovacuum_enabled)");
     console.log(`   Finance and Gifts by fund, the same moment: ${fin.map(r => `${r.path.split("?")[0]} ${r.status} in ${r.ms} ms`).join(", ")}`);
-    ok("§2 Finance's fund cards, a fund's window and Gifts by fund answer under 5,000 ms in that same moment", fin.every(r => r.status === 200 && r.ms < 5000), fin.map(r => ({ path: r.path, status: r.status, ms: r.ms })));
+    ok("§2 Finance's fund cards, a fund's window, Gifts by fund and the bookkeeper's report answer under 5,000 ms in that same moment", fin.every(r => r.status === 200 && r.ms < 5000), fin.map(r => ({ path: r.path, status: r.status, ms: r.ms })));
     const cards = fin[0].status === 200 ? JSON.parse(fin[0].body).funds : [], held = [1, 2].map(n => (cards.find(f => f.id === F(n)) || {}).balanceCents);
     ok("§2 and the cards hold those funds' lines and whole gifts, to the cent", held[0] === books[F(1)] && held[1] === books[F(2)], { held, books });
     console.log(`   one fund, ${SPLIT} gifts just split: ${one.map(r => `Fund ${r.n} ${r.status} in ${r.ms} ms`).join(", ")}`);
