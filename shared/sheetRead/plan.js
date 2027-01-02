@@ -136,7 +136,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   for (const t of tables) if (!t.shape && isBankStatement(t.header)) t.kind = "bank";   // FIX-112: whatever its columns were called
   const join = linkGiftSheetsById(tables, { roleOf, dataRows, cellOf, isNamed }); markPledgeSheets(tables, answers);   // SAFE-2 item 5: a Pledges sheet's rows are promises
   // IMPORT-8 · A GIFT IS COUNTED ONCE (shared/sheetReadLines.js)
-  const planAsks = readPlanSheets(tables, answers, { dataRows, cellOf });   // FIX-292: what people give each month is never a gift
+  const planAsks = readPlanSheets(tables, answers, { dataRows, cellOf }, fileName);   // FIX-292: what people give each month is never a gift
   demotePeopleSheetAmounts(tables, { cellOf, dataRows });
   // HARDEN-1: does a column hold more than one value for one person's rows?
   // The person is read off the table's own name, email and ID cells.

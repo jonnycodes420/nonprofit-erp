@@ -857,7 +857,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 
 - **A sheet of monthly givers is a list of people, and never makes a gift** (`shared/monthlyGivers.js`). It says how often, has nearly one row a
   person, and has a plan's own day or a name that says so. The day of the gift itself makes it gifts. A name alone, a check number or transaction ID, or any other day
-  is asked, and Import waits. Never pick gifts, or monthly givers, without saying so.
+  is asked, and Import waits. Never pick gifts, or monthly givers, without saying so. A CSV has no sheet name, so its file name counts as one, but only to ask, until the rows say how often.
 - **`monthlyFact` is the one rule** for who gets the mark and the two tags (`card-failed`, 60 to 200 days; `stale-frequency`, 100 days). `keepMarks` is the one save.
   A mark already there is left alone. A row that marks nobody is on the receipt with its line and what the file said.
 - **A workbook's Recurring row finds its person by ID, then email, then a full name only one person in the file has** (`shared/importShape/workbookRecurring.js`), by

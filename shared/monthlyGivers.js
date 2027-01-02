@@ -82,8 +82,8 @@ const everyCol = (t, rows, cellOf) => role(t, "frequency") || t.cols.find(c => E
 
 // "monthly", "gifts" or "ask" for one sheet of amounts. Once a sheet says it is monthly givers, only a day a gift was given, or rows
 // that mostly say one-time, make it gifts without a question. A sign that money came in, or any other day, asks.
-function kindOfSheet(t, { dataRows, cellOf }) {
-  const rows = dataRows(t), amt = role(t, "amount"), every = everyCol(t, rows, cellOf), named = PLAN_NAME.test(words(t.sheet));
+function kindOfSheet(t, { dataRows, cellOf, nameOf }) {
+  const rows = dataRows(t), amt = role(t, "amount"), every = everyCol(t, rows, cellOf), named = PLAN_NAME.test(words(nameOf(t)));
   const pledge = ["pledgeTotal", "pledgedOn", "paid"].filter(r => role(t, r) && !isPlanDay(words(role(t, r).header)));
   if (pledge.includes("pledgeTotal")) return "gifts";
   const often = every ? rows.map(b => howOften(cellOf(t, b, every), words(every.header))).filter(k => k !== "blank") : [];
@@ -110,23 +110,28 @@ function kindOfSheet(t, { dataRows, cellOf }) {
   if (!keys.length) return "gifts";
   // Everybody there twice or more, on days of their own or with only the sheet's name to go by, is a list of gifts.
   if (each <= 0.5 && (otherDay || !(plan || says))) return "gifts";
-  return (plan || (named && says)) && !unclear && !otherDay && each >= (keys.length < 20 ? 0.6 : 0.8) ? "monthly" : "ask";
+  // "Monthly report.csv" is often a report made every month: a file's name can only ask, until the rows say how often.
+  const sure = says || PLAN_NAME.test(words(t.sheet));
+  return sure && (plan || (named && says)) && !unclear && !otherDay && each >= (keys.length < 20 ? 0.6 : 0.8) ? "monthly" : "ask";
 }
 
 // After the sheets are read, joined and called pledges or not (shared/sheetWorkbook.js). Her answer wins. A sheet that is monthly
 // givers is a list of people from here on: its money columns are kept beside each person and none of them is a gift.
-export function readPlanSheets(tables, answers, tools) {
+// A CSV's one sheet has no name of its own, so the file's name says what it is: "Monthly givers.csv" is asked about like a sheet of that name.
+const UNNAMED = /^(sheet ?1)?$/i;
+export function readPlanSheets(tables, answers, tools, fileName = "") {
+  const nameOf = t => (tables.length === 1 && UNNAMED.test(String(t.sheet || "").trim()) ? String(fileName || "").replace(/\.[a-z]+$/i, "") : t.sheet);
   const want = (answers && answers.sheetKinds) || {}, asks = [];
   for (const t of tables) {
     if (t.kind !== "gifts" || t.shape || t.pledgeSheet || !role(t, "amount")) continue;
     const k = want[t.sheet];
     if (k && k !== "monthly") continue;
-    const read = kindOfSheet(t, tools);
+    const read = kindOfSheet(t, { ...tools, nameOf });
     if (!k && read === "ask") asks.push(t);
     if (k !== "monthly" && read !== "monthly") continue;
     const find = re => t.cols.find(c => re.test(words(c.header)));
     t.kind = "people";
-    t.monthly = { chosen: k === "monthly" && read !== "monthly", amount: role(t, "amount"), every: everyCol(t, tools.dataRows(t), tools.cellOf) || null, last: find(LAST_DAY) || null, ends: find(END_DAY) || null,
+    t.monthly = { chosen: k === "monthly" && read !== "monthly", named: PLAN_NAME.test(words(nameOf(t))), amount: role(t, "amount"), every: everyCol(t, tools.dataRows(t), tools.cellOf) || null, last: find(LAST_DAY) || null, ends: find(END_DAY) || null,
       status: role(t, "status") || find(/\bstatus\b/i) || null };
     for (const c of t.cols) if (MONEY_ROLES.has(c.role)) { c.role = "keep"; c.by = "rule"; c.reason = "about what they give each month, never money received"; }
     // "Amount: 25" on a person says nothing. These two are kept under a name that does.
@@ -153,7 +158,7 @@ export function monthlyMarks({ cellOf, moneyOf, cents, dayIn, today }) {
   const note = (t, b, person) => {
     const m = t.monthly, get = c => (c ? cellOf(t, b, c) : null), v = moneyOf(get(m.amount));
     // a list of everybody with a "Monthly amount" column: a row with nothing in it says nothing about monthly giving
-    if (v == null && !low(get(m.every)) && !PLAN_NAME.test(words(t.sheet))) return void rows.push({ sheet: t.sheet, line: b.line });
+    if (v == null && !low(get(m.every)) && !m.named) return void rows.push({ sheet: t.sheet, line: b.line });
     const at = { sheet: t.sheet, line: b.line, personKey: person.key, who: person.name, cents: v == null ? null : cents(v) };
     rows.push({ sheet: t.sheet, line: b.line });
     const last = m.last ? dayIn(t, m.last, get(m.last)) : null;

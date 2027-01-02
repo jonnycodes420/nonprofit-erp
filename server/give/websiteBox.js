@@ -21,7 +21,7 @@ const PF = require("../shared/publicFacts");
 
 const until = (said, what = "it is") => `This page isn't open yet, so your website will show "${said.replace(/\.$/, "")}" until ${what}.`;
 const DEMO = "This is a demonstration organization, so your website will show the form and it will take no gifts.";
-const frame = (src, title, height) => `<iframe src="${src}" width="100%" height="${height}" style="border:0" title="${title}" loading="lazy"></iframe>`;
+const frame = (src, title, height) => `<iframe src="${src}" width="100%" height="${height}" style="border:0;color-scheme:light" title="${title}" loading="lazy"></iframe>`;
 
 // What a form framed on somebody's website says when its organization can't take a gift: the same words its own page
 // uses (server/org/publicPages.js). null when it can. A demo's form is drawn whole, as its page is.
