@@ -51,7 +51,8 @@ function question(m) {
   };
 }
 
-async function cancel({ query, run }, { orgId, id, when, who }) {
+async function cancel(db, { orgId, id, when, who }) {
+  const { query, run } = db;
   const m = await load(query, orgId, id);
   if (!m) return { status: 404, body: { error: "not_found", sentence: "That membership is no longer on file." } };
   if (!["active", "grace"].includes(m.status)) return { status: 409, body: { error: "not_current", sentence: `This membership is ${m.status}, so there is nothing to cancel.` } };
@@ -68,7 +69,8 @@ async function cancel({ query, run }, { orgId, id, when, who }) {
   const opId = newId("mcx");
   const stopped = await SR.stop({ query, run }, { orgId, membership: m, opId, who });
   const note = atEnd ? `${level} set to end on ${dayWords(m.expires_text)}; it won't renew.` : `${level} canceled.`;
-  const line = await TL.timelineLine({ orgId, donorId: m.donor_id, note, actorId: who.id, actorName: who.name,
+  // In a caller's own transaction the line is part of it, and its failure is theirs (FIX-272).
+  const line = await (db.client ? TL.writeTimelineLine : TL.timelineLine)({ on: db, orgId, donorId: m.donor_id, note, actorId: who.id, actorName: who.name,
     key: `membership_cancelled:${id}:${opId}`, metadata: { via: "membership", membership_id: id } });
   const sentence = atEnd ? `${m.donor_name || "Their"}'s ${level} ends on ${dayWords(m.expires_text)} and won't renew.` : `Canceled ${m.donor_name ? `${m.donor_name}'s ` : "the "}${level}.`;
   const undo = { label: "Undo", path: `/memberships/${encodeURIComponent(id)}/uncancel`, body: { op: opId, lineId: line && line.id || null, ...(stopped.planIds.length ? { planIds: stopped.planIds } : {}) } };

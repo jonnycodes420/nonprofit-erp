@@ -23,7 +23,7 @@
 const I = require("./insights");
 const { query } = require("../../db");
 const { newId } = require("../shared/newId");
-const DECIDE = require("./reviewDecide");
+const DECIDE = require("./reviewDecide"), STARTS = require("../core/giftStarts");
 const NG = require("../../shared/numbers/notGiftGroups");
 const { afterChange } = require("../effects/afterChange");
 const { sumCents } = require("../../shared/numbers/money");
@@ -50,12 +50,16 @@ async function rowsOf(orgId, groupKey, giftIds) {
 }
 const valueCentsOf = v => { const n = Number(String(v == null ? "" : v).replace(/[$,\s]/g, "")); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
 const countWords = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const said = words => (words ? ` ${words}` : "");
+// FIX-272: people who have a newer next step keep it, and the one the gift had started stays closed.
+const stayed = b => (!b || !b.keptThreads ? "" : b.keptThreads === 1 ? STARTS.KEPT_STEP : `${b.keptThreads.toLocaleString("en-US")} people have a newer next step open, so the ones these gifts started stay closed.`);
 // The rows a decision leaves alone, by why (reviewDecide.js WHY), one sentence each. `will`: the preview, before the click.
 function leftWords(left, valueCents, will = false) {
   const of = k => left.filter(l => l.kind === k).length, were = n => (will ? "would be" : n === 1 ? "was" : "were");
   const say = (k, one, many, end) => { const n = of(k); return n ? ` ${countWords(n, one, many)} ${end(n)}` : ""; };
   return (will ? say("attached", "row has", "rows have", () => "a receipt, a payment, a pledge or a thank-you attached and would be left for you to change from the gift itself.")
     : say("attached", "row has", "rows have", n => `something attached and ${were(n)} left for you to change from the gift itself.`))
+    + say("membership", "row", "rows", n => `paid for a membership and ${were(n)} left for you to change from the gift itself.`)
     + say("value", "row is", "rows are", n => `for ${I.money(valueCents)} or less and ${were(n)} left as ${n === 1 ? "it is" : "they are"}.`)
     + say("split", "row says", "rows say", n => `what was received already and ${were(n)} left as ${n === 1 ? "it is" : "they are"}.`)
     + say("undated", "row has", "rows have", n => `no date and ${were(n)} left. Finance needs one, so add it from the person's profile first.`)
@@ -102,7 +106,7 @@ function mount(app, { wrap, requireAuth, checkWriteAccess, actor }) {
     const changed = `Lifetime giving went from ${usd(before.lifetimeBeforeCents)} to ${usd(now.lifetimeBeforeCents)}${contacts ? `; ${countWords(contacts, "person has", "people have")} no gifts left and ${contacts === 1 ? "is a contact" : "are contacts"} now` : ""}.`;
     res.json({ ok: true, batchId, decision: b.decision, done, cents: sumCents(r.done), skipped: r.left.map(l => ({ giftId: l.giftId, sentence: l.sentence })), outside: elsewhere, contacts,
       undo: done ? `/insights/review-group/${batchId}/undo` : null,
-      sentence: `${countWords(done, "row", "rows")} ${what}.${b.decision === "keep" || !done ? "" : ` ${changed}`}${leftWords(r.left, valueCents)}${elsewhere ? ` ${countWords(elsewhere, "row was", "rows were")} not in this group and ${elsewhere === 1 ? "was" : "were"} left as ${elsewhere === 1 ? "it was" : "they were"}.` : ""}` });
+      sentence: `${countWords(done, "row", "rows")} ${what}.${b.decision === "keep" || !done ? "" : ` ${changed}`}${said(STARTS.stoppedByMany(r.stopped || {}))}${leftWords(r.left, valueCents)}${elsewhere ? ` ${countWords(elsewhere, "row was", "rows were")} not in this group and ${elsewhere === 1 ? "was" : "were"} left as ${elsewhere === 1 ? "it was" : "they were"}.` : ""}` });
   }));
 
   app.post("/insights/review-group/:batchId/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -113,8 +117,8 @@ function mount(app, { wrap, requireAuth, checkWriteAccess, actor }) {
     const undone = r.undone.length, why = [...new Set(r.left.map(l => l.sentence))].map(w => ({ w, n: r.left.filter(l => l.sentence === w).length }));
     if (req.audit) { req.audit.entity("insight_review_batch", batchId); req.audit.after({ undone, giftIds: r.undone.map(x => x.gift_id), left: r.left.map(l => l.giftId) }); }
     res.json({ ok: true, undone, failed: r.left.map(l => ({ giftId: l.giftId, sentence: l.sentence })),
-      sentence: r.left.length ? `${countWords(undone, "row", "rows")} put back.${why.map(({ w, n }) => ` ${countWords(n, "row stays", "rows stay")} as ${n === 1 ? "it is" : "they are"}. ${w}`).join("")}`
-        : `Put back as ${undone === 1 ? "it was" : "they were"}: ${countWords(undone, "row", "rows")}.` });
+      sentence: (r.left.length ? `${countWords(undone, "row", "rows")} put back.${why.map(({ w, n }) => ` ${countWords(n, "row stays", "rows stay")} as ${n === 1 ? "it is" : "they are"}. ${w}`).join("")}`
+        : `Put back as ${undone === 1 ? "it was" : "they were"}: ${countWords(undone, "row", "rows")}.`) + said(STARTS.goOnWords(r.goesOn || {}, true)) + said(stayed(r.goesOn)) });
   }));
 }
 

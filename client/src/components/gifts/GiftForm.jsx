@@ -33,7 +33,7 @@ const TYPES = ["cash", "check", "card", "stock", "in_kind", "matching", "other"]
 const UNCONFIRMED_SAYS = "For a gift that arrived from a sync and needs checking. It is saved on file and in no total until someone presses The amount is right.";
 
 export default function GiftForm({ mode = "create", form: f, setForm, pledges = [], giftCfDefs = [], pledgeCoverWords = null,
-  saving = false, error = "", onEdit = () => {}, onSave, onCancel, moreOpen = false, setMoreOpen = () => {}, testid }) {
+  saving = false, error = "", onEdit = () => {}, onSave, onCancel, moreOpen = false, setMoreOpen = () => {}, testid, creditNow = "" }) {
   const edit = mode === "edit";
   const tid = testid || (edit ? "gift-edit" : "dp-gift");
   const set = patch => { if (error) onEdit(); setForm(p => ({ ...p, ...patch })); };   // FIX-92: what the last Save said is about the form as it was
@@ -112,7 +112,8 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
       {(moreOpen || hasExtras) && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
           <PersonField label="Soft credit to" value={f.sc || null} onChange={pickPerson("sc")} onTyped={typed("sc")} compact={edit} testid={edit ? "gift-edit-sc" : "gift-sc-name"} />
-          <AmountInput value={f.scAmount || ""} onChange={e => set({ scAmount: e.target.value })} placeholder="Soft credit amount (blank = whole gift)" style={inp} />
+          <div><AmountInput value={f.scAmount || ""} onChange={e => set({ scAmount: e.target.value })} placeholder="Soft credit amount (blank = whole gift)" style={inp} />{creditNow ? <div data-testid="gift-edit-credit-now" style={{ fontSize: 12, color: T.ink2, marginTop: 4, lineHeight: 1.4 }}>{creditNow}</div> : null}
+            {(f.scOthers || []).length > 0 && <div data-testid="gift-edit-credit-others" style={{ fontSize: 12, color: T.ink2, marginTop: 4, lineHeight: 1.4 }}>{`Also credited: ${f.scOthers.map(x => `${x.name}, ${x.pct != null ? `${x.pct}%` : fmtFull(x.amount)}`).join("; ")}.`}</div>}</div>
           <TributeFields form={f} set={set} pickPerson={pickPerson} typed={typed} inp={inp} compact={edit} testid={edit ? "gift-edit-trib" : "gift-trib"} />   {/* THANKS-1: one piece with Record a gift */}
           <PersonField label="Employer that will match it" value={f.match || null} onChange={pickPerson("match")} onTyped={typed("match")} compact={edit} testid={edit ? "gift-edit-match" : "gift-match-employer"} />
           <AmountInput value={f.matchAmount || ""} onChange={e => set({ matchAmount: e.target.value })} placeholder="Expected match (blank = same amount)" style={inp} />

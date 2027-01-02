@@ -252,9 +252,9 @@ async function publicPage(pageSlug) {
     ok("FIX-299: on the last day it still stands", m.state === "open" && m.sentence === OPEN, m);
     const met = await save({ matchCents: 20000, sponsor: "Meridian Bank" }); m = await matchNow();
     ok("FIX-299: met, it says so and promises nothing more", m.state === "met" && m.sentence === "Gifts to this campaign have reached the $200 Meridian Bank promised to match. Your gift still counts." && met.body.sentence === m.sentence, { m, staff: met.body });
-    await save({ matchCents: 20000 }); m = await matchNow();
+    await save({ matchCents: 20000, sponsor: "" }); m = await matchNow();
     ok("FIX-299: met, with nobody named", m.sentence === "Gifts to this campaign have reached the $200 that was promised as a match. Your gift still counts.", m);
-    await save({ matchCents: 500000 }); m = await matchNow();
+    await save({ matchCents: 500000, sponsor: "" }); m = await matchNow();
     ok("FIX-299: open, with nobody named", m.sentence === "Every gift is doubled up to $5,000. $4,800 of the match is left.", m);
     await endOn(civilPlusDays(-1)); m = await matchNow();
     ok("FIX-299: the day after the campaign ends there is no sentence at all", m.state === "ended" && m.sentence === null, m);
@@ -271,11 +271,21 @@ async function publicPage(pageSlug) {
     await q("UPDATE campaigns SET start_date=$2::date WHERE id=$1", [campaignId, from.s]);
     await endOn(had.e);
 
+    // FIX-320: editing the campaign keeps who is matching. The boxes are filled from what is saved, and a sponsor not sent stays.
+    const planMatch = async () => (await api("GET", `/campaigns/${campaignId}/plan`, tok)).body.match;
+    await save({ matchCents: 500000, sponsor: "Meridian Bank" });
+    ok("FIX-320: the campaign reads its saved match back", JSON.stringify(await planMatch()) === JSON.stringify({ matchCents: 500000, sponsor: "Meridian Bank" }), await planMatch());
+    const kept = await save({ matchCents: 600000 });
+    ok("FIX-320: saving the amount alone keeps the sponsor", kept.body.match.sponsor === "Meridian Bank" && (await planMatch()).sponsor === "Meridian Bank", kept.body);
+    await save({ matchCents: 600000, sponsor: "" });
+    ok("FIX-320: an emptied sponsor box clears it", (await planMatch()).sponsor === "", await planMatch());
+
     const off = await api("PUT", `/campaigns/${campaignId}/match`, tok, { matchCents: null });
     ok("turning it off takes it off the page", off.status === 200 && off.body.match === null, off.body);
     p = await publicPage(pageSlug);
     ok("…and the page stops mentioning it",
       ((p.body.givingPage.page || []).find(w => w.type === "matchchallenge") || {}).match === null, null);
+    ok("FIX-320: off, there is nothing to fill the boxes with", (await planMatch()) === null, await planMatch());
   }
 
   // ════════════════════════════════════════════════════════════════════════
@@ -300,6 +310,9 @@ async function publicPage(pageSlug) {
     ok("and no email is anywhere in the public payload",
       !/@example\.org/.test(JSON.stringify(p.body)), null);
   }
+
+  console.log("\n§7 a refund comes off the campaign its gift is in (FIX-215)");
+  await require("./lib/fix215Checks").campaigns({ ORG, SLUG, tok, ok, api, q });
 
   await closeDb();
   summary();

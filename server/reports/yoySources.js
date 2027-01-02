@@ -29,7 +29,7 @@ module.exports = function yoySources({ FigureParamError }) {
       label: "Soft credit in the year",
       measure: () => "sum",
       params: { donor: "id:required", from: "date:required", to: "date:required" },
-      sentence: (p, dd) => `Gifts dated ${dd(p.from)} to ${dd(p.to)} this person is credited with but did not give themselves: someone else's gift credited to them, and soft or matching credit records. Never added to the year's total.`,
+      sentence: (p, dd) => `Gifts dated ${dd(p.from)} to ${dd(p.to)} this person is credited with but did not give themselves: someone else's gift credited to them, and soft or matching credit records, less anything given back. Never added to the year's total.`,
       sql: (orgId, p) => BY.donorSoftYearSql(orgId, p),
     },
     // The org's largest single gift in a span (the `gifts` source's rows, the top one).

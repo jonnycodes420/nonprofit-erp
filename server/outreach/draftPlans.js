@@ -14,7 +14,9 @@
 // through sendMilestoneDraft, so every mail rule is asked at the press.
 const SEND_PLAN = require("../mail/sendPlan");
 const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
-const { IN_TRASH } = require("../core/whyNotSent");   // FIX-169
+const { IN_TRASH, whyNotSent } = require("../core/whyNotSent");   // FIX-169
+const { kindOf } = require("../core/draftText");
+const ASKS = require("./surveyAsks");   // FIX-311
 
 function mount(ctx) {
   const { query, sendMilestoneDraft } = ctx;
@@ -23,7 +25,7 @@ function mount(ctx) {
   // looked", are about those.
   const read = async (orgId, ids) => require("../core/draftText").readDrafts(orgId, await rowsOf(orgId, ids));
   const rowsOf = (orgId, ids) => ids.length ? query(
-    `SELECT md.*, d.name AS donor_name, d.email AS donor_email, d.deleted_at AS donor_deleted_at, ${ONE.LISTED("md", "milestone_drafts")} AS listed
+    `SELECT md.*, d.name AS donor_name, d.email AS donor_email, d.deleted_at AS donor_deleted_at, ${ONE.LISTED("md", "milestone_drafts")} AS listed, ${ASKS.SENT_BEFORE("md", "milestone_drafts")} AS survey_sent
        FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
       WHERE md.org_id = ? AND md.id = ANY(?) ORDER BY md.created_at, md.id`, [orgId, ids]) : Promise.resolve([]);
   const fp = d => SEND_PLAN.fingerprint(d.subject, d.body, d.status, d.donor_id, d.donor_email, d.reviewed_at ? 1 : 0);
@@ -43,6 +45,21 @@ function mount(ctx) {
   // FIX-231: a winner's email that asks for a payment that already came. Map(id → sentence).
   const alreadyPaid = (orgId, drafts) => require("../core/itemPaid").notSent(orgId, drafts);
 
+  // FIX-311: a survey that closed, or that this person answered or was sent already. Map(id → { why }).
+  const surveys = (orgId, drafts) => ASKS.notSent(orgId, drafts);
+
+  // FIX-311: what the mail rules will refuse at the press, asked for the whole list before she confirms it, each draft as the kind
+  // it is sent as: a shift reminder and a winner's pay link still go to somebody who unsubscribed. Map(id → sentence).
+  async function mailRules(orgId, drafts) {
+    const out = new Map(), asked = drafts.filter(d => d.donor_email && !d.donor_deleted_at && d.status === "pending_review");
+    for (const k of new Set(asked.map(kindOf))) {
+      const mine = asked.filter(d => kindOf(d) === k);
+      const said = await require("../boot/share").ctx.donorMailDecisions(k, mine.map(d => ({ id: d.donor_id, email: d.donor_email })), orgId, { personOnly: true });
+      for (const d of mine) if (!said.get(d.donor_id).send) out.set(d.id, whyNotSent({ reason: said.get(d.donor_id).reason }).why);
+    }
+    return out;
+  }
+
   function kind(reviewedOnly) {
     return {
       admin: true,
@@ -56,7 +73,7 @@ function mount(ctx) {
           drafts = await read(orgId, pick.map(r => r.id));
         } else drafts = await read(orgId, ids);
         const held = reviewedOnly ? await linkHeld(orgId, drafts) : new Map();
-        const items = [], refused = [], asks = await noAsk(orgId, drafts), paid = await alreadyPaid(orgId, drafts);
+        const items = [], refused = [], asks = await noAsk(orgId, drafts), paid = await alreadyPaid(orgId, drafts), rules = await mailRules(orgId, drafts), survey = await surveys(orgId, drafts);
         for (const d of drafts) {
           const who = { ref: d.id, name: d.donor_name, email: d.donor_email || null };
           if (d.status !== "pending_review") refused.push({ ...who, why: "Already sent or dismissed." });
@@ -67,6 +84,8 @@ function mount(ctx) {
           else if (held.get(d.id)) refused.push({ ...who, why: held.get(d.id) });
           else if (asks.get(d.id)) refused.push({ ...who, why: asks.get(d.id).why });
           else if (paid.get(d.id)) refused.push({ ...who, why: paid.get(d.id) });
+          else if (rules.get(d.id)) refused.push({ ...who, why: rules.get(d.id) });
+          else if (survey.get(d.id)) refused.push({ ...who, why: survey.get(d.id).why });
           else items.push({ ...who, donorId: d.donor_id, subject: d.subject, fp: fp(d) });
         }
         return { items, refused };

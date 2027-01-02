@@ -136,6 +136,9 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   the print file and "Email it" all ask it. A new name or address isn't a reason. A paper from before lines said what they
   are is asked only for its totals. The page names each one that is out of date, why, and whether the donor already has it.
   Nothing is made again or sent until a person presses.
+- **A year-end paper is held when mail came back from its address, or the address was corrected since (FIX-183).** It is made like
+  any other, and named with what to do. `noPrint` in statementSend.js is the one answer, for both print files and "I mailed the
+  paper ones". One mark on a household's paper holds it. A statement opened from one profile still prints.
 - **A list never opens the papers (FIX-70).** It reads `receipts.facts` (name, members, legal fields, property lines), which a
   trigger keeps whenever a snapshot is written, so an erasure changes both. Read it with `FACTS(r)`. A run's statements come a
   page at a time (`/runs/:id/statements`). The year's count and runs are stored answers (`OS.cached`, `stale: false`).

@@ -123,8 +123,9 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
       const ex=extrasBody(giftEditForm),was2=giftEditForm.extrasWas?extrasBody(giftEditForm.extrasWas):{};
       if(JSON.stringify(ex)!==JSON.stringify(was2)){
         // A soft credit taken off is sent as an empty set; a match stays until changed.
+        // FIX-213: one she didn't touch isn't sent, and one she did names the credit it replaces, so the gift's other credits stay.
         // SAFE-2 item 2: a tribute taken off is sent as null, so the server takes it off (it used to stay).
-        await apiFetch(`/gifts/${giftId}/extras`,{method:"PUT",body:JSON.stringify({softCredits:ex.softCredits||[],...(ex.tribute?{tribute:ex.tribute}:was2.tribute?{tribute:null}:{}),...(ex.match&&!was2.match?{match:ex.match}:{})})});
+        await apiFetch(`/gifts/${giftId}/extras`,{method:"PUT",body:JSON.stringify({...(JSON.stringify(ex.softCredits)!==JSON.stringify(was2.softCredits)?{softCredits:ex.softCredits||[],replacesCredit:(giftEditForm.extrasWas||{}).scRow||null}:{}),...(ex.tribute?{tribute:ex.tribute}:was2.tribute?{tribute:null}:{}),...(ex.match&&!was2.match?{match:ex.match}:{})})});
       }
       if(giftEditForm.customFields&&giftCfDefs.length){
         // through the ONE seam — a refused value names its reason
@@ -142,20 +143,27 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   const deleteGift=async(giftId)=>{
     // LAG-1 (W-1107-Finance-04X): a refusal is said on the page, never in a browser alert.
     const say=(e,why)=>askConfirm({title:"The gift was not deleted",body:errorMessage(e,why),yes:"OK",no:"Close"});
-    let mship="";   // SAFE-4 item 2: her answer when the gift paid for a current membership ("cancel" or "keep")
-    const del=(pair=false)=>apiFetch(`/gifts/${giftId}?${[pair?"withRefunds=1":"",mship?`membership=${mship}`:""].filter(Boolean).join("&")}`,{method:"DELETE"}).then(()=>{told({donorId:donor.id,gift:true});loadPledges();});   // LEDGER-1: the rail and its thank-you too
-    const askMembership=async m=>{const a=await askConfirm({title:"This gift paid for a membership",body:m.message,yes:m.cancelLabel,alt:m.keepLabel,no:"Don't delete",danger:true});if(!a)return false;mship=a==="alt"?"keep":"cancel";return true;};
+    let mship="",asked="";   // SAFE-4 item 2: her answer when the gift paid for a current membership ("cancel" or "keep")
+    const del=(pair=false)=>apiFetch(`/gifts/${giftId}?${[pair?"withRefunds=1":"",mship?`membership=${mship}&asked=${encodeURIComponent(asked)}`:""].filter(Boolean).join("&")}`,{method:"DELETE"}).then(()=>{told({donorId:donor.id,gift:true});loadPledges();});   // LEDGER-1: the rail and its thank-you too
+    const askMembership=async m=>{const a=await askConfirm({title:m.title||"This gift paid for a membership",body:m.message,yes:m.cancelLabel,alt:m.keepLabel,no:"Don't delete",danger:true});if(!a)return false;mship=a==="alt"?"keep":"cancel";asked=m.asked||"";return true;};
     const receipts=await apiFetch(`/donors/${encodeURIComponent(donor.id)}/receipts`).then(rs=>(Array.isArray(rs)?rs:[]).filter(r=>r.gift_id===giftId&&r.type==="gift"&&!r.voided_at)).catch(()=>[]);
     const refunds=(giftsFull||[]).filter(x=>(x.refund_of||x.refundOf)===giftId).length;   // FLOWS-14: a refunded gift goes only with its refund
     if(!(await askConfirm({...giftDeleteDialog({receipts,refunds}),danger:true})))return;
     const paid=await apiFetch(`/donors/${encodeURIComponent(donor.id)}/memberships`).then(r=>(r.memberships||[]).find(m=>m.gift_id===giftId&&(m.status==="active"||m.status==="grace"))).catch(()=>null);
-    if(paid&&!(await askMembership({message:`This gift paid for the ${paid.level_name} membership. Cancel the membership too, or keep it?`,cancelLabel:"Delete and cancel the membership",keepLabel:"Delete, keep the membership"})))return;
     const voidAll=async ids=>{for(const id of ids)await apiFetch(`/receipts/${encodeURIComponent(id)}/void`,{method:"POST",body:JSON.stringify({reason:"Voided to delete the gift."})});};
     try{
+      // FIX-272: the question is the server's, in its words (a renewal's isn't a first payment's), and it is asked before a receipt is voided.
+      if(paid){
+        try{await del(refunds>0);return;}
+        catch(e){if(e?.error!=="membership_paid")throw e;if(!(await askMembership(e)))return;}
+      }
       if(receipts.length)await voidAll(receipts.map(r=>r.id));
       await del(refunds>0);
     }catch(e){
-      if(e?.error==="membership_paid"){if(!(await askMembership(e)))return;try{await del(refunds>0);}catch(e2){say(e2,"The gift is still here.");}return;}
+      if(e?.error==="membership_paid"){
+        // Somebody changed the membership while she was reading: asked again, in the words that fit it now.
+        for(let q=e;q;){if(!(await askMembership(q)))return;try{await del(refunds>0);return;}catch(e2){if(e2?.error!=="membership_paid"){say(e2,"The gift is still here.");return;}q=e2;}}
+      }
       // The server is the guard: a receipt or refund that appeared since the dialog is asked about once more, in the same words.
       if(e?.error==="has_refunds"||(e?.error==="receipt_active"&&Array.isArray(e.receiptIds))){
         const again=e.error==="has_refunds"?giftDeleteDialog({refunds:e.refunds||1,pairButton:e.pairButton})
@@ -277,9 +285,10 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   const savePledgeEdit=async()=>{
     if (!amountsOk(pledgeEdit && pledgeEdit.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if(!pledgeEdit)return;
+    const saveId=pledgeEdit.saveId||(pledgeEdit.saveId=crypto.randomUUID());   // FIX-150: one Save, one line on the timeline
     try{
-      await apiFetch(`/pledges/${pledgeEdit.id}`,{method:"PUT",body:JSON.stringify({amount:Number(pledgeEdit.amount),dueDate:pledgeEdit.dueDate,notes:pledgeEdit.notes})});
-      if(pledgeEdit.sched)await savePledgeSchedule(pledgeEdit.id,pledgeEdit.sched);   // GIFTS-1: the schedule, its payments kept
+      await apiFetch(`/pledges/${pledgeEdit.id}`,{method:"PUT",body:JSON.stringify({amount:Number(pledgeEdit.amount),dueDate:pledgeEdit.dueDate,notes:pledgeEdit.notes,saveId})});
+      if(pledgeEdit.sched)await savePledgeSchedule(pledgeEdit.id,pledgeEdit.sched,saveId);   // GIFTS-1: the schedule, its payments kept
       setPledgeEdit(null);loadPledges();
     }catch(e){alert(errorMessage(e,"The pledge could not be saved."));}
   };

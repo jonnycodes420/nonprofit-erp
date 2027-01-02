@@ -12,7 +12,8 @@
 // Made again: the one before is voided and the new one says which it replaces. `keepSame` (the run) keeps the one on
 // file when the new one would say exactly the same thing, so a second run doesn't renumber papers that didn't change.
 // `leaveRight` (FIX-202, the out of date list's button) also leaves one that has gone out and is right line by line, whatever
-// else is new (the organization's address, a donor's name), and keeps each paper's own choice about volunteer hours.
+// else is new (the organization's address, a donor's name), and keeps each paper's own choice about volunteer hours. Except one
+// that went by mail and has an old address on it (FIX-183): it came back, and this is the button her list names.
 "use strict";
 const { toDollars } = require("../money/cents");
 const PLAN = require("./statementPlan");
@@ -113,7 +114,7 @@ function make(ctx) {
     const ids = entry.people.map(p => p.id);
     // A statement a family asked for with someone who has died on it is theirs: a run's own paper for the survivor doesn't replace it.
     // FIX-70: each half by its own index. Asked as one OR, every statement made read every other one of the year.
-    const COLS = "SELECT r.id, r.receipt_number, r.type, r.household_id, r.snapshot, r.sent_at, r.mailed_at, r.sent_to, r.replaces_id, r.created_at FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL";
+    const COLS = "SELECT r.id, r.donor_id, r.receipt_number, r.type, r.household_id, r.snapshot, r.sent_at, r.mailed_at, r.sent_to, r.replaces_id, r.created_at FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL";
     const own = `${COLS} AND r.type = 'year_end' AND r.donor_id = ANY(?::text[])`, house = `${COLS} AND r.type = 'household_year_end'`;
     const hh = entry.household ? entry.household.id : null;
     const covered = () => query(`${house} AND r.household_id IS DISTINCT FROM ? AND (r.donor_id = ANY(?::text[]) OR jsonb_exists_any(${FACTS("r")} -> 'memberIds', ?::text[]))
@@ -148,6 +149,12 @@ function make(ctx) {
     return snapshotOf(org, entry, year, { number: `${year}-PREVIEW`, includeHours, ...(await replacing(org.id, before, year)) });
   }
 
+  async function mailedToOld(orgId, r) {
+    if (r.sent_at || !r.mailed_at) return false;
+    const [d] = await require("../core/peopleById").peopleById(query, orgId, "d.address, d.address2, d.city, d.state, d.zip", [r.donor_id]);
+    return !!d && require("../donors/addressMark").movedSince(snapOf(r).donorAddress, d);
+  }
+
   // Make one statement. `find(today)` reads the entry fresh, under the lock. Returns { receipt, created, change } or { skipped, sentence }.
   function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false, leaveRight = false, runLine = null, inRunAlready = null } = {}) {
     // FIX-149: a run makes four at a time, so each keeps ONE connection, the lock's, and does its work on it. The same key
@@ -163,7 +170,7 @@ function make(ctx) {
       const before = await standing(org.id, entry, year, swap);
       const own = before.filter(b => b.type === entry.type && (!entry.household || b.household_id === entry.household.id));   // another household's is never left standing as this one's
       if (leaveRight && own.length) includeHours = require("./statementHours").includedOn(own[0]);
-      if (leaveRight && before.length === 1 && own.length === 1 && OUT.gone(own[0]) && !paperFieldsMissing(snapOf(own[0])).length
+      if (leaveRight && before.length === 1 && own.length === 1 && OUT.gone(own[0]) && !(await mailedToOld(org.id, own[0])) && !paperFieldsMissing(snapOf(own[0])).length
         && await require("./statementOutOfDate").saysNow(query, org.id, own[0], entry, year)) return { receipt: own[0], created: false, change: "same", entry };
       if (keepSame && before.length === 1 && own.length === 1) {
         const would = await snapshotOf(org, entry, year, { number: "", includeHours, shared });

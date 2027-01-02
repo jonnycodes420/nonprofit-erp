@@ -228,6 +228,7 @@ Read this when you touch anything a model or an automation does: drafts, the Ant
   grow without a deliberate decision.** Pinned in `workflows-e2e` §B76. (BUILD-75, BUILD-76)
 - **Reserve the run row first (`ON CONFLICT (workflow_id, dedup_key) DO NOTHING`), keyed on the event's
   natural cycle id, and wrap each action so one failure does not abort the rest.** (BUILD-13)
+- **A pass with a limit counts what it did, not what it looked at (FIX-310).** `server/mail/sweepPass.js`.
 - **Fire workflows fire-and-forget from webhooks; `recurring_failed` fires only on a new failure cycle.**
   Recipe #1 now drafts rather than sends (FIX-12), so dunning's own day-0 email always goes. (BUILD-13)
 - **When automation gives up, hand over to a human with a thread, never silence.**
@@ -532,6 +533,8 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
 - **The box makes the add's id before it sends** and looks it up when the answer is lost. The same id with another journey, other
   people or another choice is refused (409).
 - **What a gift started is found and taken out by `giftStarts.js`; a start for a gift that is gone is refused (FIX-270).** Ask `server/core/giftStarts.js`.
+- **A door that takes a gift away calls `stop`, and its Undo calls `putBack`** (FIX-272), in its own transaction and before the gift goes. `takeOut` is only
+  for undoing the act that brought the gift in. A gift that paid for a membership is asked about through `server/core/renewalBack.js`.
 - **A journey moves in one save, and an automatic email asks whether its Thread is still open just before it goes** (FIX-258:
   `oneSave` in `effects/planEffects.js`, `notWaiting` in `outreach/autoSend.js`). A door answers after that save, never inside it.
 

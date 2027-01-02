@@ -799,7 +799,7 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   if (out.planLeft) return res.status(409).json({ error: "active_plan", message: require("./trashHolds").eraseSentence(out.planLeft) });
   const rec = out.record || {};
   res.json({ ok: true, record: rec.number || null,
-    sentence: `Erased. Their gifts are kept on the books as anonymous gifts, on Finance's erased line and in no total. ${out.plansLeft ? `Their recurring ${out.plansLeft === 1 ? "plan runs" : "plans run"} on, with no name on ${out.plansLeft === 1 ? "it" : "them"}. ` : ""}Nothing else about them is left.${rec.number ? ` The record of it is ${rec.number}, in Settings, Privacy.` : ""}` });
+    sentence: `Erased. Their gifts are kept on the books as anonymous gifts, on Finance's erased line and in no total. ${out.plansLeft ? `Their recurring ${out.plansLeft === 1 ? "plan runs" : "plans run"} on, with no name on ${out.plansLeft === 1 ? "it" : "them"}. ` : ""}Everything else Steward can find about them is gone. It can't read names inside scans or photos, and doesn't look in files attached to other people's emails, so check those yourself.${rec.number ? ` The record of it is ${rec.number}, in Settings, Privacy.` : ""}` });
 }));
 }
 

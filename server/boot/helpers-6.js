@@ -254,7 +254,7 @@ async function orgSendClock(orgId, at = new Date()) {
 // ENROLLMENT IS NEVER RETROACTIVE. Every call site passes the event that just
 // happened; nothing here looks backwards.
 async function enrollInSequences(orgId, donorId, triggerKey, context = {}, actor = null) {
-  await SEQ_READY;
+  await SEQ_READY; const GS = require("../core/giftStarts");
   const gate = await sequenceTimezoneGate(orgId);
   if (!gate.ok) return { enrolled: 0, reason: gate.reason };
   const seqs = await query(
@@ -271,18 +271,18 @@ async function enrollInSequences(orgId, donorId, triggerKey, context = {}, actor
       // that rule — it is a refusal to enroll, logged, never a silent pass.
       if (!track) { console.error(`[seq] ${seq.id}: nobody's track matched — not enrolling ${donorId}`); continue; }
       const steps = await query(
-        `SELECT * FROM sequence_steps WHERE sequence_id = ? AND track_key = ? ORDER BY step_order ASC`,
-        [seq.id, track.key]);
+        `SELECT * FROM sequence_steps WHERE sequence_id = ? AND track_key = ? ORDER BY step_order ASC`, [seq.id, track.key]);
       if (!steps.length) { console.error(`[seq] ${seq.id}: track ${track.key} has no steps`); continue; }
       const [d] = await query(`SELECT gift_count FROM donors WHERE id = ? AND org_id = ?`, [donorId, orgId]);
       const firstDelay = parseInt(steps[0].delay_days, 10) || 0;
+      // FIX-272: a place a gift that went left behind, with nothing sent, makes way for the new gift's in the one statement.
       const r = await run(
-        `INSERT INTO sequence_enrollments
-           (id, sequence_id, org_id, donor_id, current_step, status, next_send_at, track_key,
+        `WITH gone AS (${GS.CLEAR_PLACE()})
+         INSERT INTO sequence_enrollments (id, sequence_id, org_id, donor_id, current_step, status, next_send_at, track_key,
             enrolled_by, enrolled_by_name, gift_count_at_enroll, source_gift_id)
-         SELECT ?::text,?::text,?::text,?::text,0,'active', NOW() + (?::int * INTERVAL '1 day'), ?::text,?::text,?::text,?::int,?::text WHERE ${require("../core/giftStarts").GIFT_HERE}
+         SELECT ?::text,?::text,?::text,?::text,0,'active', NOW() + (?::int * INTERVAL '1 day'), ?::text,?::text,?::text,?::int,?::text WHERE (SELECT COUNT(*) FROM gone) >= 0 AND ${GS.GIFT_HERE}
          ON CONFLICT (sequence_id, donor_id) DO NOTHING`,
-        [newId("se"), seq.id, orgId, donorId, firstDelay, track.key,   // REDTEAM-1: the delay is a parameter
+        [orgId, seq.id, donorId, ...Array(3).fill(context.giftId || null), orgId, newId("se"), seq.id, orgId, donorId, firstDelay, track.key,   // REDTEAM-1: the delay is a parameter
          actor?.id || "system:sequence", actor?.name || null, d ? Number(d.gift_count || 0) : null, ...Array(3).fill(context.giftId || null), orgId]);   // FIX-270: the gift, and only while it is here
       if (r.changes) enrolled++;
     } catch (e) { console.error(`[seq] enroll ${seq.id}/${donorId}:`, e.message); errors.push(`${seq.id}: ${e.message}`); }
@@ -1353,7 +1353,7 @@ async function fireWorkflows(orgId, trigger, ctx) {
 async function processWorkflowSweeps(onlyOrgId = null) {
   // FIX-49 · a recipe switched on since the last pass becomes its journey
   // first, so a converted recipe never fires again from here.
-  const WORKFLOWS = require("../mail/workflowsToJourneys"); await WORKFLOWS.convertWorkflows(onlyOrgId).catch(e => console.error("[workflows-to-journeys]", e.message));
+  const WORKFLOWS = require("../mail/workflowsToJourneys"), SWEEP = WORKFLOWS.sweep; await WORKFLOWS.convertWorkflows(onlyOrgId).catch(e => console.error("[workflows-to-journeys]", e.message));
   const orgRows = onlyOrgId
     ? await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id=?", [onlyOrgId])
     : await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id = ANY(?::text[])", [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only
@@ -1379,15 +1379,13 @@ async function processWorkflowSweeps(onlyOrgId = null) {
             AND ${solicitableSql("d")} AND ${donorOnly("d")} AND d.imported_sustainer IS NOT TRUE
             AND last_gift_date IS NOT NULL AND last_gift_date <> '' AND last_gift_date < ?
             AND created_at::date <= (last_gift_date::date + INTERVAL '${parseInt(lapseDays, 10)} days')
-          LIMIT 200`,
+            AND ${SWEEP.STILL_TO_RUN("d.org_id", "donor_lapsed", "'lapsed:' || d.id || ':' || d.last_gift_date")}
+          ORDER BY d.last_gift_amount DESC NULLS LAST, d.id`,
         [orgId, cutoff]
       );
-      for (const d of lapsing) {
-        await fireWorkflows(orgId, "donor_lapsed", {
-          dedupKey: `lapsed:${d.id}:${d.last_gift_date}`,
-          donorId: d.id, entityType: "donor", entityId: d.id,
-        });
-      }
+      await SWEEP.upTo200(lapsing, d => fireWorkflows(orgId, "donor_lapsed", {
+        dedupKey: `lapsed:${d.id}:${d.last_gift_date}`, donorId: d.id, entityType: "donor", entityId: d.id,
+      }));
     } catch (e) { console.error("[workflow-sweep] org", orgId, e.message); }
   }
 
@@ -1405,19 +1403,16 @@ async function processWorkflowSweeps(onlyOrgId = null) {
   for (const { org_id: orgId } of driftOrgRows) {
     try {
       const { map } = await computeDriftForDonors(orgId), spell = await WORKFLOWS.quietSpells(orgId);   // FIX-261
-      let fired = 0;
-      for (const a of map.values()) {
-        if (fired >= 200) break;   // same per-sweep cap as the lapse sweep
-        if (a.state !== "drifting" || a.confidence !== "high") continue;
-        if (!a.driftStartDate || !a.donorCreatedDate) continue;
-        if (orgTime.compareCivil(a.driftStartDate, a.donorCreatedDate) < 0) continue; // drifted before we ever knew them — history, not an event
-        await fireWorkflows(orgId, "donor_drifting", {
-          dedupKey: spell(a),
-          donorId: a.donorId, entityType: "donor", entityId: a.donorId,
-          reason: a.reason,
+      const ran = await SWEEP.alreadyRan(orgId, "donor_drifting");   // FIX-310: 200 NEW tasks a pass, the largest usual gift first
+      await SWEEP.upTo200(SWEEP.largestFirst(map.values()), a => {
+        if (a.state !== "drifting" || a.confidence !== "high") return null;
+        if (!a.driftStartDate || !a.donorCreatedDate) return null;
+        if (orgTime.compareCivil(a.driftStartDate, a.donorCreatedDate) < 0) return null; // drifted before we ever knew them — history, not an event
+        const dedupKey = spell(a);
+        return ran.has(dedupKey) ? null : fireWorkflows(orgId, "donor_drifting", {
+          dedupKey, donorId: a.donorId, entityType: "donor", entityId: a.donorId, reason: a.reason,
         });
-        fired++;
-      }
+      });
     } catch (e) { console.error("[workflow-sweep drift] org", orgId, e.message); }
   }
 
@@ -1442,17 +1437,16 @@ async function processWorkflowSweeps(onlyOrgId = null) {
           WHERE p.org_id = ? AND p.status = 'open'
             AND p.due_date >= ? AND p.due_date <= ?
             AND p.import_id IS NULL   -- SEND-GATE-1: an import fires no trigger
-          LIMIT 200`,
+            AND ${SWEEP.STILL_TO_RUN("p.org_id", "pledge_due", "'pledgedue:' || p.id || ':' || p.due_date")}
+          ORDER BY p.due_date, p.amount DESC, p.id`,
         [orgId, todayStr, horizon]);
-      for (const p of due) {
+      await SWEEP.upTo200(due, p => {
         const remaining = Math.max(0, (parseFloat(p.amount) || 0) - (parseFloat(p.paid) || 0));
-        if (remaining <= 0) continue;
-        await fireWorkflows(orgId, "pledge_due", {
-          dedupKey: `pledgedue:${p.id}:${p.due_date}`,
-          donorId: p.donor_id, entityType: "pledge", entityId: p.id,
+        return remaining <= 0 ? null : fireWorkflows(orgId, "pledge_due", {
+          dedupKey: `pledgedue:${p.id}:${p.due_date}`, donorId: p.donor_id, entityType: "pledge", entityId: p.id,
           amount: remaining, dueDate: String(p.due_date).slice(0, 10),
         });
-      }
+      });
     } catch (e) { console.error("[workflow-sweep pledge] org", orgId, e.message); }
   }
 }

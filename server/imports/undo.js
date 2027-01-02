@@ -279,6 +279,13 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     });
     Object.assign(removed, gone);
   }
+  // FIX-272: a gift that was already here and that this file refunded in full stands again, and so does what it had started.
+  const fileStopped = ((typeof imp.summary_json === "string" ? JSON.parse(imp.summary_json) : imp.summary_json || {}).giftExtras || {}).startsStopped;
+  if (fileStopped && !removed.goOn) await require("../../db").withTransaction(async client => {
+    const back = await require("../donors/refundedInFile").goOn(client, orgId, fileStopped);
+    removed.goOn = back ? [STARTS.goOnWords(back, true), back.keptThreads ? "A newer next step is open for somebody, so the older one stays closed." : ""].filter(Boolean).join(" ") : "";
+    await saveState(orgId, id, { removed }, (sql, args) => require("../../db").runTx(client, sql, args));
+  });
   if (itsGifts.length) await startsOut();   // FIX-270: once more, for one that was starting as they went
   await step("removing the rest of the file");
   // FIX-86 item 5: the gifts on file a slip put on its deposit stay; each goes back to what it said before
@@ -535,7 +542,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
       + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
       + owedSaid + markedSaid + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
-      + SAYS.termsBack(removed.terms, removed.termsKept) + SAYS.emailsGone(started.emailed, removed.gifts)
+      + (removed.goOn ? ` ${removed.goOn}` : "") + SAYS.termsBack(removed.terms, removed.termsKept) + SAYS.emailsGone(started.emailed, removed.gifts)
       + (started.emailed.length ? " Undo sent nothing." : " Nothing was sent.") + (goesOn || (stayed.length || keptSaid || owedSaid ? "" : " Nothing else was touched.")) });
 }
 }

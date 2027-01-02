@@ -523,10 +523,11 @@ app.get("/events/:id/page/preview", requireAuth, wrap(async (req, res) => {
 const EVENT_ROW_SQL = {
   // SWEEP-4: a deleted person is in no figure (the truth check), so none of
   // these three counts them: First-time givers said 63 with a deleted giver in it.
-  raised: `SELECT g.id, g.amount::float AS amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "d.id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name
-             FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
-            WHERE g.org_id=? AND g.event_id=? AND ${require("../../shared/numbers/money").MONEY("g")}
-            ORDER BY g.amount DESC`,
+  // FIX-215: what was given back is its own row, so the list adds up to what the event kept; a gift given back in full is listed and not counted.
+  raised: `SELECT r.id, r.amount::float AS amount, r.date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "d.id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, (r.id = g.id AND ${require("../../shared/numbers/money").GIFT("g")}) AS counted
+             FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
+            WHERE g.org_id=? AND g.event_id=? AND ${require("../../shared/numbers/refunds").GIVEN("g")} AND ${require("../../shared/numbers/money").MONEY("g")}
+            ORDER BY r.amount DESC, r.id`,
   // EVENTS-3: First-time givers and Sponsors are figure sources now
   // (event-first-time, event-sponsors); this is their one SQL.
   firstTime: figureSources.EVENT_FIRST_TIME_SQL,
@@ -578,7 +579,7 @@ app.get("/events/:id/report", requireAuth, wrap(async (req, res) => {
     story,
     figures: [
       { key: "raised", label: "Raised", value: raisedCents / 100, money: true,
-        count: counts.raised.length, sentence: EV.EVENT_FIGURES.raised + " " + progress.sentence, source: evSrc("event-raised") },
+        count: counts.raised.filter((r) => r.counted).length, sentence: EV.EVENT_FIGURES.raised + " " + progress.sentence, source: evSrc("event-raised") },
       guestFig("invited", "Invited", "invited"),
       guestFig("registered", "Registered", "registered"),
       guestFig("attended", "Came", "came", evSrc("event-attended"), G.definitions.came + " " + attendance.sentence),
@@ -622,7 +623,7 @@ app.get("/events/:id/rows", requireAuth, wrap(async (req, res) => {
   if (!sql) return res.status(400).json({ error: "unknown_rows",
     message: `There is no set of rows called "${key}". Ask for one of: ${["attended", ...EVF.LIST_KEYS, ...Object.keys(EVENT_ROW_SQL)].join(", ")}.` });
   const rows = await query(sql, [orgId, event.id]);
-  res.json({ eventId: event.id, rows: key, count: rows.length, donors: rows.slice(0, 1000) });
+  res.json({ eventId: event.id, rows: key, count: rows.filter((r) => r.counted !== false).length, donors: rows.slice(0, 1000) });
 }));
 
 // ── EVENTS-1 item 6 · A THANK-YOU PER SPONSOR, FOR A PERSON TO SEND ──────
@@ -1281,7 +1282,7 @@ app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, as
       // one attendee, one gift.
       const written = await recordGift({
         orgId, donorId: att.donor_id, amount: newGift, date: today, type: "cash",
-        campaign: evt?.name || "Event", notes: `Gift at ${evt?.name || "event"}`,
+        campaign: evt?.name || "Event", eventId: evt?.id || null, notes: `Gift at ${evt?.name || "event"}`,
         paymentMethod: req.body.paymentMethod, idempotencyKey: `event_attendee:${att.id}`,
         conflict: "idempotency",
         actorId: actor(req).id, actorName: actor(req).name,

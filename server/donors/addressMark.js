@@ -7,6 +7,7 @@
 //   isMove(before, after)   is it another address
 //   isTheirs(file, d)       a file's address is the one on this record
 //   held(d)                 nothing is printed to this address
+//   movedSince(text, d)     a paper made earlier has another address printed on it than theirs is now
 //   clear(run, org, id)     the mark comes off (after the address is written; `run` is the caller's, so a transaction holds it)
 //   MARK                    the three columns. An Undo puts back all three beside the address, so it needs them as they were
 //   setByHand(...)          the profile's Contact tab: "Mail came back from here" and "This address is right"
@@ -61,6 +62,14 @@ const isMove = (before, after) => (street(before) !== street(after) || line(befo
 // A file's address, on somebody already here: what the file leaves blank is theirs. With no street in it, it is no address.
 const isTheirs = (file, d) => !!String(file.address || "").trim() && !isMove(Object.fromEntries(ADDRESS.map(k => [k, String(file[k] || "").trim() ? file[k] : d[k]])), d);
 
+// The block a paper prints ("12 Elm St, Apt 4\nLexington, KY 40502", shared/mailingAddress.js), read back. None printed is no other address.
+// The same block as today's is the same address, whatever is in it: a postcode from abroad, or a town and no street, can't be read back.
+function movedSince(text, d) {
+  if (String(text || "").trim() === require("../../shared/mailingAddress").mailingAddress(d)) return false;
+  const [first, place = ""] = String(text || "").trim().split("\n"), m = place.match(/^(.*?)\s*(\d{4,5}(?:-?\d{4})?)?$/), at = m[1].lastIndexOf(",");
+  return !!first && isMove({ address: first, city: at < 0 ? m[1] : m[1].slice(0, at), state: at < 0 ? "" : m[1].slice(at + 1), zip: m[2] }, d);
+}
+
 const held = d => d.address_unmailable === true && !!String(d.address || "").trim();
 const clear = (write, orgId, id, and = "", args = []) => write(`UPDATE donors SET ${MARK[0]} = false, ${MARK[1]} = NULL, ${MARK[2]} = NULL WHERE id = ? AND org_id = ?${and}`, [id, orgId, ...args]);
 
@@ -87,4 +96,4 @@ async function setByHand(orgId, id, { on, seen }, who) {
   return { id: d.id, on, sentence: on ? `Letters, labels and mailing lists leave ${d.name} out until the address changes.` : `${d.name} gets letters and labels at this address again.` };
 }
 
-module.exports = { WHY, MARK, CLEARED, isMove, isTheirs, held, clear, setByHand };
+module.exports = { WHY, MARK, CLEARED, isMove, isTheirs, movedSince, held, clear, setByHand };

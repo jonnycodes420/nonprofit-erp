@@ -2131,7 +2131,7 @@
    "link": "/help/export-or-erase-a-donor",
    "route": null,
    "screen": null,
-   "text": "Removed for good: their name, contact details, notes, tags, photo, custom fields, and every logged email, meeting and conversation, along with their tasks, drafts and journey steps. Their name is scrubbed from gift notes and from receipts already made.\nKept: their gifts, as anonymous gifts, on the books and on Finance's named erased line, but in no total. Lists, counts and Atlas leave the person out. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. The audit log notes that an erasure happened, not what was erased.\nThis cannot be undone. Export first if the person asked for a copy."
+   "text": "Removed for good: their name, contact details, notes, tags, photo, custom fields, and every logged email, meeting and conversation, along with their tasks, drafts and journey steps. Their name is scrubbed from gift notes and from receipts already made.\nKept: their gifts, as anonymous gifts, on the books and on Finance's named erased line, but in no total. Lists, counts and Atlas leave the person out. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. The audit log notes that an erasure happened, not what was erased.\nTo check yourself: Steward can't read names inside scans or photos, and doesn't look in files attached to other people's emails, so one of those may still name them.\nThis cannot be undone. Export first if the person asked for a copy."
   },
   {
    "id": "help:export-or-erase-a-donor:5",

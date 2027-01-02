@@ -109,12 +109,12 @@ async function statementsCheck({ query, deps, org, today }) {
   const made = `The run would make ${n(all.length, "statement")} for ${year}, ${usd(totalCents)} in all.`;
   const missing = R.statementFieldsMissing(org);
   const rows = cant.map(e => ({ id: e.people[0].id, type: "donor", name: e.name, date: null, cents: e.totalCents,
-    detail: e.emailTo ? `Email can't be used (${(decision(e) || {}).reason || "refused"}), and no postal address` : "No email and no postal address" }));
+    detail: e.emailTo ? `Email can't be used (${(decision(e) || {}).reason || "refused"}), and ${e.returned ? "mail to their address came back" : "no postal address"}` : e.returned ? "No email, and mail to their address came back" : "No email and no postal address" }));
   const bits = [];
   // The fields the run refuses on (statementRuns.js refusal), each with its own reason.
   if (missing.length) bits.push(`The run would refuse: ${missing.map(m => m.why).join(" ")}`);
   if (!org.receipts_enabled) bits.push("Tax receipts are not turned on, so no statement can be made.");
-  if (cant.length) bits.push(`${n(cant.length, "donor")} of ${all.length.toLocaleString("en-US")} ${cant.length === 1 ? "has" : "have"} neither an email nor an address.`);
+  if (cant.length) bits.push(`${n(cant.length, "donor")} of ${all.length.toLocaleString("en-US")} ${cant.length === 1 ? "has" : "have"} neither an email nor an address mail reaches.`);
   return check("statements", bits.length ? "red" : "green", `${bits.join(" ")}${bits.length ? " " : ""}${made}`, rows);
 }
 

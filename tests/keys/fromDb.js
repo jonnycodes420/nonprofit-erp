@@ -30,7 +30,7 @@ async function orgRows(q, orgId, { today } = {}) {
     q(`SELECT id, household_id, deleted_at IS NOT NULL AS deleted, COALESCE(is_sample, false) AS sample,
               erased_at IS NOT NULL AS erased, archived_at IS NOT NULL AS archived, imported_last_gift_date, imported_first_gift_date,
               (imported_total IS NOT NULL OR imported_gift_count IS NOT NULL) AS imported FROM donors WHERE org_id = $1`, [orgId]),
-    q(`SELECT g.id, g.donor_id, ROUND(g.amount * 100)::bigint AS cents, g.date, g.type, g.payment_method, g.event_id, g.campaign_id, g.giving_page_id,
+    q(`SELECT g.id, g.donor_id, ROUND(g.amount * 100)::bigint AS cents, g.date, g.type, g.payment_method, g.event_id, g.campaign_id, CASE WHEN g.campaign_id IS NULL THEN NULLIF(g.campaign,'') END AS says, g.giving_page_id,
               g.deposited_on, g.deposit_ref, COALESCE(g.is_sample, false) AS sample, g.scheduled_on,
               (g.amount_asked_at IS NOT NULL AND g.amount_confirmed_at IS NULL) AS unconfirmed,   -- FIX-66: nobody confirmed it
               COALESCE(g.refunded_in_full, false) AS rif,   -- FLOWS-11: a gift refunded in full is not a gift (FLOWS-9's rule)
@@ -52,7 +52,7 @@ async function orgRows(q, orgId, { today } = {}) {
     people: people.map(p => ({ id: p.id, household: p.household_id || null, deleted: p.deleted, sample: p.sample, erased: p.erased, archived: p.archived,
       importedLastGift: p.imported_last_gift_date || null, importedFirstGift: p.imported_first_gift_date || null, imported: p.imported })),
     gifts: gifts.map(g => ({ id: g.id, person: g.donor_id, cents: Number(g.cents), rif: g.rif === true, date: g.date, type: g.type, method: g.payment_method,
-      event: g.event_id, campaign: g.campaign_id, page: g.giving_page_id, sample: g.sample, depositRun: g.on_run, depositedOn: g.deposited_on, depositRef: g.deposit_ref, scheduledOn: g.scheduled_on || null, unconfirmed: g.unconfirmed === true })),
+      event: g.event_id, campaign: g.campaign_id, campaignSays: g.says || null, page: g.giving_page_id, sample: g.sample, depositRun: g.on_run, depositedOn: g.deposited_on, depositRef: g.deposit_ref, scheduledOn: g.scheduled_on || null, unconfirmed: g.unconfirmed === true })),
     softCredits: soft.map(s => ({ gift: s.gift_id, person: s.donor_id, cents: Number(s.cents) })),
     pledges: pledges.map(p => ({ id: p.id, person: p.donor_id, cents: Number(p.cents), status: p.status, due: p.due_date,
       event: p.event_id, made: p.made, installments: byPledge.get(p.id) || [] })),

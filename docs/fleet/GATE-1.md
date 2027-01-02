@@ -20,7 +20,7 @@ each with its key in the folder's README). Undo each import when you are done.
 - org_stagewalk: a second person, the officer (staff, without Major Gifts).
 
 ## Checks
-- **GATE-1-F1** · Read-only, as the officer (`officer@walk.staging.invalid`, staff without Major Gifts, once Jonathan has set her password). Home draws with no error. Major Gifts opened by its address shows no one's stage or ask. Settings → Billing shows her no invoices. A donor's profile shows no Giving strength. (The staging walk checks the same at the API on every merge, step 8.)
+- **GATE-1-F1** · Read-only, as the officer (`officer@walk.staging.invalid`, staff without Major Gifts). Home draws with no error. Major Gifts opened by its address shows no one's stage or ask. Settings → Billing shows her no invoices. A donor's profile shows no Giving strength. (The staging walk checks the same at the API on every merge, step 8.)
 - **GATE-1-F2** · Needs a write (org_stagewalk). As the walker, import `tests/fleet/fixtures/messy/14-amounts-as-text.csv`: the preview reads 5 gifts, $3,575.50 ("1k" is $1,000, never $1). Import it, then Undo: the five people (Alma Arnold, Theo Bennett, Priya Castillo, Jonah Dawson, Omar Ellison) are gone and Everyone is back to its count before.
 - **GATE-1-F3** · Needs a write (org_stagewalk). Import `20-pledge-list.csv` from the same folder: 5 pledges, $2,500.00 promised, no gifts; Tamsin Holloway's profile shows her $2,000 pledge and Lifetime $0. Undo it.
 - **GATE-1-F4** · Off the happy path. Import `15-excel-serial-dates.csv`: six gifts dated 2026-02-03 to 2026-02-08, never a year like 46056. Undo it, then try to undo the same import again: it is not offered, or it says the import was already undone, and nothing else changes.

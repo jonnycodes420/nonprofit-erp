@@ -506,6 +506,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     if (linesOut !== undefined) await GFL.writeLines(run, req.user.orgId, req.params.id, linesOut, actor(req));
     // FIX-227: its refunds go where it went, and only when it went somewhere: its fund, or its parts
     if (now && ((fund_id !== undefined && (fund_id || null) !== (held.fund_id || null)) || (linesOut !== undefined && await GFL.partsOf(query, req.user.orgId, req.params.id) !== parts))) await SPLITS.refundsFollow(query, run, req.user.orgId, [req.params.id]);
+    if (now && (now.campaign_id !== held.campaign_id || now.campaign !== held.campaign)) await require("../money/campaignByName").refundsWith(run, req.user.orgId, [req.params.id]);   // FIX-124
     await MOVE.pledges(req.user.orgId, [g.pledge_id]);
     // SAFE-2 item 2: a "Gift edited" line naming what moved; a save that moved nothing leaves no audit row.
     await GE.recordEdit(req, editedFrom, await GE.snapshot(req.user.orgId, req.params.id));
@@ -578,16 +579,22 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // BUILD-27 concurrency: serialize the whole delete → donor-recalc under the
   // SAME per-gift advisory lock PUT /gifts/:id takes, so a concurrent edit and
   // delete of the SAME gift can't tear the donor total apart from the ledger.
-  let gone = false;
+  let gone = false, asks = null;
+  const TERM = require("../core/renewalBack"), STARTS = require("../core/giftStarts"), answered = String(req.query.membership || ""), asked = String(req.query.asked || "");   // FIX-272
   await withAdvisoryLock(`gift:${req.params.id}`, async () => {
   await withTransaction(async (client) => {
     const _db = require("../../db"), _fx = require("../effects/writeEffects").onClient(client, _db.queryTx, _db.runTx);
+    await TERM.turn(_fx, req.user.orgId, { giftId: req.params.id });
     // FIX-309: the person, then the gift, as a refund does. What goes is the gift as it is now, on the person it is on now (a merge).
     const { gifts: [held] } = await require("./manyGifts").holdWithPeople(_fx.query, req.user.orgId, [req.params.id]);
     // FIX-209: marked Not a gift since it was read, it has its own Undo; a second one here would bring the money back twice
     if (!held) { gone = true; return; }
     Object.assign(g, held, { thanked: await require("../core/thanksOwed").isThanked(_fx.query, req.user.orgId, held.id) });   // FIX-212: whoever has it now is recounted, as is the pledge it pays now
     const snap = await GDU.snapshot(_fx, req.user.orgId, req.params.id);   // THANKS-1: before anything is detached
+    // FIX-272: the membership it paid for, as she answered; a question that has come up since she was asked is asked now.
+    if ((asks = await TERM.ask(_fx, req.user.orgId, req.params.id, "delete", { answer: answered, asked }))) return;
+    const term = answered === "cancel" ? await TERM.settle(_fx, req.user.orgId, req.params.id, actor(req), asked) : { kept: null, words: "" };
+    if (snap && term.kept) snap.membership = term.kept;
     // Clear the fulfilled_gift_id FK before the gift row goes (F-5: whether
     // the pledge actually reopens is decided AFTER the delete by
     // recalcPledgePayment — remaining payments may still cover it).
@@ -636,7 +643,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     await GSIG.changed(req.user.orgId, "deleted", g, null, actor(req), { on: client });   // SIGNALS-1
     const [_dn] = g.donor_id ? await _fx.query("SELECT name FROM donors WHERE id=? AND org_id=?", [g.donor_id, req.user.orgId]) : [];
     removedLine = await GDU.recordDelete(_fx, { orgId: req.user.orgId, g, donorName: _dn && _dn.name, snap, who: actor(req),
-      cancelled: require("./giftThanks").cancelledWords(voidedTaskCount, stoppedJourneys), withRefunds: refundsRemoved > 0,
+      cancelled: [require("./giftThanks").cancelledWords(voidedTaskCount, stoppedJourneys), STARTS.outOfWords(stopped), term.words].filter(Boolean).join(" "), withRefunds: refundsRemoved > 0,
       guestListChanged: Array.isArray(guest) && guest.length > 0 });
     // FLOWS-9: a refund row taken back un-marks its gift when the gift is no longer netted to $0,
     // so the counts (giftCount.js, which read the mark) count it again.
@@ -645,12 +652,13 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     // with the delete, since nobody would try it again.
     if (g.donor_id) await require("../../shared/numbers/donorTotals").recomputeStoredTotals((s, a) => runTx(client, s, a), req.user.orgId, [g.donor_id]);
   });
-  if (gone) return;
+  if (gone || asks) return;
   // F-5: this gift may have been paying down a pledge — recompute honestly
   // (reopens only if remaining payments no longer cover the pledge amount).
   if (g.pledge_id) await recalcPledgePayment(g.pledge_id, req.user.orgId);
   }); // end withAdvisoryLock(gift:…) — delete + recalc serialized per gift
   if (gone) return res.status(404).json({ error: "Gift not found" });
+  if (asks) return res.status(409).json({ error: "membership_paid", ...asks });
   // LEDGER-1: the one after-change step, as every gift door runs it (the
   // totals were just written above, so recalc is off).
   if (g.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false, starts: false })
@@ -894,8 +902,11 @@ app.put("/pledges/:id/installments", requireAuth, checkWriteAccess, wrap(async (
   // for a pledge being made, not for an edit that said nothing.
   if (!(Array.isArray(req.body.installments) && req.body.installments.length) && !(req.body.frequency && req.body.installmentCount))
     return res.status(400).json({ error: "no_schedule", message: "Give a schedule, or a frequency and a number of installments." });
+  // FIX-150: what the pledge was, for its timeline line (pledgeLine.js).
+  const PL = require("../core/pledgeLines").pledgeLines(), was = await PL.one(req.user.orgId, req.params.id);
   try {
-    const out = await writePledgeInstallments(req.user.orgId, req.params.id, {
+    // A Save that asks for the schedule as it is (only the note changed) leaves its rows as they are.
+    const out = PL.asShown(was, req.body) ? { installments: was.rows.length } : await writePledgeInstallments(req.user.orgId, req.params.id, {
       amountCents: money.toCents(p.amount) ?? 0,
       schedule: req.body.installments, frequency: req.body.frequency,
       count: req.body.installmentCount, firstDue: req.body.firstDue,
@@ -907,6 +918,7 @@ app.put("/pledges/:id/installments", requireAuth, checkWriteAccess, wrap(async (
     if (e.code === "schedule_does_not_sum") return res.status(400).json({ error: e.code, message: e.message });
     throw e;
   }
+  await PL.record({ orgId: req.user.orgId, pledgeId: req.params.id, before: was, actorId: req.user.userId, saveId: req.body.saveId, hand: Array.isArray(req.body.installments) && req.body.installments.length > 0 });
   const rows = await query("SELECT id, seq, due_date, amount::float AS amount, paid_gift_id FROM pledge_installments WHERE pledge_id=? ORDER BY seq", [req.params.id]);
   res.json({ installments: rows });
 }));
@@ -972,6 +984,7 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
   }
 
+  const PL = require("../core/pledgeLines").pledgeLines(), was = await PL.one(req.user.orgId, req.params.id);   // FIX-150
   await SIG.together(async () => { await run(
     `UPDATE pledges SET amount=?, due_date=?, notes=?, status=?, campaign_id=?,
        next_reminder_at = CASE WHEN ? THEN NULL ELSE next_reminder_at END,
@@ -1000,6 +1013,7 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   // A changed amount, or a write-off being lifted, re-derives open/fulfilled and
   // the surplus from the gifts actually linked to this pledge.
   const recomputed = await recalcPledgePayment(req.params.id, req.user.orgId);
+  await PL.record({ orgId: req.user.orgId, pledgeId: req.params.id, before: was, actorId: req.user.userId, saveId: req.body.saveId });
   // FRESH-5: the one after-change step, as the pledge's create runs it (its scores, its Suggested ask, its stage).
   if (p.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [p.donor_id], { door: "pledge", recalc: false }).catch(e => console.error("[pledge-edit] after-change:", e.message));
   const rows = await query("SELECT * FROM pledges WHERE id=?", [req.params.id]);
@@ -1239,24 +1253,24 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   // does not move their lifetime total, their last gift, their drift, their
   // LYBUNT or their retention, and every one of those reads `gifts` alone.
   const scRows = await require("../core/personHas").read("core.credits", req.user.orgId, req.params.id, () => query(
-    `SELECT sc.id, sc.amount, sc.pct, sc.role, g.id AS gift_id, g.date, g.amount AS gift_amount,
+    `SELECT sc.id, ${require("../../shared/numbers/creditKept").CREDIT_AMOUNT()} AS amount, sc.pct, sc.role, g.id AS gift_id, g.date, g.amount AS gift_amount,
             ${require("../../shared/numbers/giftPerson").PERSON_ID("dg", "dg.id")} AS giver_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("dg")} AS giver_name, dg.id AS real,
             gp.id AS page_id, gp.title AS page_title
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors dg ON dg.id = g.donor_id AND dg.org_id = g.org_id
        LEFT JOIN giving_pages gp ON gp.id = g.giving_page_id AND gp.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [req.user.orgId, req.params.id]));
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/creditKept").CREDIT_CENTS()} > 0 ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [req.user.orgId, req.params.id]));
   // NUMBERS-2: the totals are added up over EVERY soft credit, not the 200
   // newest the list shows (a busy peer-to-peer fundraiser has more).
   const scAgg = await require("../core/personHas").read("core.credits", req.user.orgId, req.params.id, () => query(
     `SELECT sc.role, gp.id AS page_id, gp.title AS page_title, MAX(g.date) AS newest,
-            COALESCE(SUM(ROUND(sc.amount * 100)), 0)::bigint AS cents, COUNT(*)::int AS n
+            COALESCE(SUM(${require("../../shared/numbers/creditKept").CREDIT_CENTS()}), 0)::bigint AS cents, COUNT(*)::int AS n
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors dg ON dg.id = g.donor_id AND dg.org_id = g.org_id
        LEFT JOIN giving_pages gp ON gp.id = g.giving_page_id AND gp.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} GROUP BY sc.role, gp.id, gp.title`, [req.user.orgId, req.params.id]));
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} AND ${require("../../shared/numbers/creditKept").CREDIT_CENTS()} > 0 GROUP BY sc.role, gp.id, gp.title`, [req.user.orgId, req.params.id]));
   // FIX-51: the census lines read donorCreditTotals, the header's own two
   // figures: their own giving is Lifetime (no credit rows), and soft credit
   // is the one Soft credit figure (others' gifts and their own credit rows).
@@ -1272,7 +1286,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
     ownGiving: credit.hardCents / 100,
     hardPlusGiftSoft: credit.hardPlusSoftCents / 100,
     raisedFor,
-    raisedForSentence: "Money other people gave through their fundraiser page. It is recognition, not their own giving, and it changes nothing about their record.",
+    raisedForSentence: "Money other people gave through their fundraiser page, less anything given back. It is recognition, not their own giving, and it changes nothing about their record.",
     giftSoftCredits: scRows.map(r => ({ id: r.id, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role,
       ...(hid.has(r.real) ? { giftId: null, date: r.date, giftAmount: null, giverId: null, giverName: null } : { giftId: r.gift_id, date: r.date, giftAmount: Number(r.gift_amount), giverId: r.giver_id, giverName: r.giver_name }),
       pageId: r.page_id || null, pageTitle: r.page_title || null })) });
@@ -1283,7 +1297,7 @@ app.get("/gifts/:id/extras", requireAuth, wrap(async (req, res) => {
   const [g] = await query("SELECT id, donor_id, amount, tribute_type, tribute_donor_id, tribute_name, match_employer_id, match_pledge_id FROM gifts WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Gift not found" });
   const [soft, notice, match] = await Promise.all([
-    query(`SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, sc.amount, sc.pct, sc.role, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, d.id AS real FROM gift_soft_credits sc
+    query(`SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, sc.id, sc.amount, sc.pct, sc.role, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, d.id AS real FROM gift_soft_credits sc
              JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id
             WHERE sc.gift_id=? AND sc.org_id=? ORDER BY name`, [g.id, orgId]),
     query("SELECT id, status, notify_name, notify_email, notify_address, body FROM tribute_notices WHERE gift_id=? AND org_id=?", [g.id, orgId]),
@@ -1295,7 +1309,7 @@ app.get("/gifts/:id/extras", requireAuth, wrap(async (req, res) => {
   ]);
   const hid = await require("./theirView").hiddenSet(req.user, orgId, [...soft.map(r => r.real), g.tribute_donor_id, g.match_employer_id]);   // FIX-232
   res.json({
-    softCredits: soft.filter(r => !hid.has(r.real)).map(r => ({ donorId: r.donor_id, name: r.name, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role })),
+    softCredits: soft.filter(r => !hid.has(r.real)).map(r => ({ id: r.id, donorId: r.donor_id, name: r.name, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role })),
     tribute: g.tribute_type ? { type: g.tribute_type, donorId: hid.has(g.tribute_donor_id) ? null : g.tribute_donor_id, name: g.tribute_name } : null,
     tributeNotice: notice[0] || null,
     match: match[0] && !hid.has(g.match_employer_id) ? { pledgeId: match[0].id, employerId: g.match_employer_id, employerName: match[0].employer_name,
@@ -1319,9 +1333,16 @@ app.put("/gifts/:id/extras", requireAuth, checkWriteAccess, wrap(async (req, res
   // SAFE-2 item 2: `tribute: null` takes the tribute off; nobody to tell drops the unsent notice.
   if (req.body && req.body.tribute === null) delete extras.tribute;
   // FIX-232: a credit or a tribute's person that this account isn't shown is not in what it sends back, so it stays as it was.
-  const credited = (await query("SELECT donor_id FROM gift_soft_credits WHERE gift_id=? AND org_id=?", [g.id, orgId])).map(r => r.donor_id);
+  const onIt = await query("SELECT id, donor_id, role FROM gift_soft_credits WHERE gift_id=? AND org_id=?", [g.id, orgId]), credited = onIt.map(r => r.donor_id);
   const hid = await require("./theirView").hiddenSet(req.user, orgId, [...credited, g.tribute_donor_id]);
   if (extras.softCredits) extras.keepCredits = credited.filter(id => hid.has(id));
+  // FIX-213: the form shows one credit, so it says which one its own replaces (null: it opened with none). Every other credit stays
+  // the row it was, a share still a share; the one she changed keeps its role while it is the same person.
+  if (extras.softCredits && req.body.replacesCredit !== undefined) {
+    const old = onIt.find(r => r.id === req.body.replacesCredit), now = new Set(extras.softCredits.map(s => s.donorId));
+    extras.keepCredits.push(...onIt.filter(r => r !== old && !now.has(r.donor_id)).map(r => r.donor_id));
+    if (old) for (const s of extras.softCredits) if (s.donorId === old.donor_id) s.role = old.role;
+  }
   if (extras.tribute && !extras.tribute.donorId && hid.has(g.tribute_donor_id) && extras.tribute.name === g.tribute_name) extras.tribute.donorId = g.tribute_donor_id;
   const before = await GE.snapshot(orgId, g.id);
   const result = await writeGiftExtras(orgId, g, extras, { actorId: actor(req).id, actorName: actor(req).name });

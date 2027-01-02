@@ -22,16 +22,17 @@ const termsOf = (db, orgId, giftIds, source, only = null) => db.query(`SELECT n.
     FROM memberships n
    WHERE n.org_id = ? AND n.gift_id = ANY(?::text[]) AND n.renewed_from IS NOT NULL AND (?::text IS NULL OR n.source = ?)
      AND (?::text[] IS NULL OR n.id = ANY(?::text[])) ORDER BY n.id`, [orgId, giftIds, source, source, only, only]);
-const changed = t => !LIVE.includes(t.status) || t.renewed_since || t.ends_at_term === true || !!t.auto_renew_subscription_id;
+// `ending`: a term set to end at its date is still taken back, and the term before it is then set to end at its own.
+const changed = (t, ending = false) => !LIVE.includes(t.status) || t.renewed_since || (t.ends_at_term === true && !ending) || !!t.auto_renew_subscription_id;
 // Named in the order of their names, for the sentence.
 const named = async (query, orgId, terms) => { const m = await namesOf(query, orgId, terms.map(t => t.donor_id)); return terms.map(t => ({ donorId: t.donor_id, name: m.get(t.donor_id) || "Somebody" })).sort((a, b) => a.name.localeCompare(b.name)); };
 
-async function find(db, orgId, giftIds, { source = null } = {}) {
+async function find(db, orgId, giftIds, { source = null, ending = false } = {}) {
   const terms = giftIds.length ? await termsOf(db, orgId, giftIds, source) : [];
-  return { back: terms.filter(t => !changed(t)).length, kept: await named(db.query, orgId, terms.filter(changed)) };
+  return { back: terms.filter(t => !changed(t, ending)).length, kept: await named(db.query, orgId, terms.filter(t => changed(t, ending))) };
 }
 
-async function giveBack(db, orgId, giftIds, { source = null } = {}) {
+async function giveBack(db, orgId, giftIds, { source = null, ending = false } = {}) {
   const { query, run } = db, out = { back: [], kept: [] }, kept = [];
   const first = giftIds.length ? await termsOf(db, orgId, giftIds, source) : [];
   if (!first.length) return out;
@@ -42,24 +43,25 @@ async function giveBack(db, orgId, giftIds, { source = null } = {}) {
   const { org, today } = await orgRow(query, orgId), graceDays = org.membership_grace_days == null ? MB.DEFAULT_GRACE_DAYS : Number(org.membership_grace_days);
 
   for (const t of await termsOf(db, orgId, giftIds, source, first.map(x => x.id))) {
-    if (changed(t)) { kept.push(t); continue; }
+    if (changed(t, ending)) { kept.push(t); continue; }
     const { renewed_since: _r, ...removed } = t;
     const [old] = await query("SELECT * FROM memberships WHERE id = ? AND org_id = ? FOR UPDATE", [t.renewed_from, orgId]);
     // Two records of theirs were joined since, and the other holds a membership too: theirs to settle, never two at once.
     if (old && (await query("SELECT 1 FROM memberships WHERE org_id = ? AND donor_id = ? AND status IN ('active','grace') AND id <> ALL(?::text[]) LIMIT 1", [orgId, old.donor_id, [old.id, t.id]])).length) { kept.push(t); continue; }
     await run("DELETE FROM memberships WHERE id = ? AND org_id = ?", [t.id, orgId]);
-    const row = { removed, changed: null, thread: null };
+    const row = { removed, changed: null, thread: null }, ends = t.ends_at_term === true;
     if (old && old.status === "renewed") {
       row.changed = old;
       const status = MB.statusOn({ expiresOn: old.expires_on, today, graceDays });
       // The day it went into grace is the day after it ended; one lapsed by now lapses today, so its step for a person still opens.
       const since = status === "active" ? null : status === "grace" ? MB.addDaysCivil(old.expires_on, 1) : today;
-      await run("UPDATE memberships SET status = ?, status_changed_on = ?, updated_at = NOW() WHERE id = ? AND org_id = ?", [status, since, old.id, orgId]);
+      await run("UPDATE memberships SET status = ?, status_changed_on = ?, ends_at_term = CASE WHEN ? THEN TRUE ELSE ends_at_term END, updated_at = NOW() WHERE id = ? AND org_id = ?", [status, since, ends, old.id, orgId]);
     }
     const thread = old && old.renewal_thread_id ? await STEPS("closedBy")(query, orgId, old.renewal_thread_id, await GIFTS.lineOf(query, orgId, t.gift_id)) : null;
     if (thread) {
       row.thread = thread;
-      if (!await STEPS("openAgain")(db, orgId, thread)) await run("UPDATE memberships SET renewal_thread_id = NULL, renewal_thread_for = NULL WHERE id = ? AND org_id = ?", [old.id, orgId]);
+      if (ends || !await STEPS("openAgain")(db, orgId, thread))   // nobody is asked to renew one that won't be renewed
+        await run("UPDATE memberships SET renewal_thread_id = NULL, renewal_thread_for = NULL WHERE id = ? AND org_id = ?", [old.id, orgId]);
     }
     out.back.push(row);
   }

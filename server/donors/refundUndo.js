@@ -16,6 +16,8 @@
 //     voided one is live again, UNLESS a receipt for this gift went to the
 //     donor since the refund. Then both stay as they are and the answer says
 //     so: the donor holds that receipt, and a corrected one is issued by hand.
+//   · when another refund of the gift came after it, the receipt has moved on: putting the old one back would leave two, or
+//     one for the wrong amount. Then one is made for what is left now, as recording a refund does (FIX-207 item 5).
 //   · a card refund made in Stripe is never offered: that money went back to
 //     the card, and Steward can't take it back from here.
 //   · the audit row is one sentence with her reason (req.audit.summary).
@@ -23,6 +25,7 @@
 
 const express = require("express");
 const WE = require("../effects/writeEffects");
+const STARTS = require("../core/giftStarts"), TERM = require("../core/renewalBack");
 const PAIRS = require("./refundPairs");
 const RF = require("../../shared/numbers/refunds");
 const UNDO_STATE = require("../../shared/numbers/refundUndoState");
@@ -43,8 +46,18 @@ async function recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voide
   if (reissued) await WE.record(db, parent, { kind: "receipt_issued", table: "receipts", rowId: reissued.id, before: null });
 }
 
+// FIX-272: what the refund stopped goes on, and the membership it gave back or canceled is as it was before the refund.
+WE.takeBack({
+  starts_stopped: async (db, e) => {
+    for (const id of (e.after && e.after.lines) || []) await db.run("DELETE FROM interactions WHERE id = ? AND org_id = ?", [id, e.org_id]);
+    const b = await STARTS.putBack(db, e.org_id, e.after);
+    return { ok: !b.keptThreads, newer: b.keptThreads > 0, why: "a newer next step is already open", goOn: STARTS.goOnWords(b) };
+  },
+  membership_back: async (db, e, who) => ({ ok: true, goOn: (await TERM.forward(db, e.org_id, e.after, who)).words }),
+});
+
 function mount(ctx) {
-  const { query, run, requireAuth, checkWriteAccess, wrap, actor, recalcPledgePayment, onPledgeSettled, recalcDonorSummary,
+  const { query, run, requireAuth, checkWriteAccess, wrap, actor, recalcPledgePayment, onPledgeSettled, recalcDonorSummary, issueGiftReceipt, orgToday, orgTz,
     withAdvisoryLock, withTransaction, queryTx, runTx } = ctx;
   const app = routers.r1;
 
@@ -82,9 +95,11 @@ function mount(ctx) {
       const [sent] = await query(
         `SELECT receipt_number, sent_at FROM receipts WHERE org_id=? AND gift_id=? AND type='gift' AND sent_at IS NOT NULL AND sent_at > ?
           ORDER BY sent_at DESC LIMIT 1`, [orgId, giftId, r.recorded_at || r.created_at]);
-      let receiptWords = "", gone = false;
+      let receiptWords = "", gone = false, movedOn = false;
       await withTransaction(async client => {
         const db = WE.onClient(client, queryTx, runTx);
+        const [mb] = await db.query("SELECT after FROM write_effects WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind='membership_back' AND undone_at IS NULL", [orgId, r.id]);
+        if (mb) await TERM.turn(db, orgId, { kept: mb.after });   // FIX-272: the member's turn, before anybody is held
         // FIX-249: the person first, then the gift, as a merge does, and from here on whoever the held gift is from
         const held = (await require("./manyGifts").holdWithPeople(db.query, orgId, [giftId, r.id])).gifts, gift = held.find(g => g.id === giftId);
         if (!gift || held.length < 2) { gone = true; return; }
@@ -94,24 +109,38 @@ function mount(ctx) {
                          WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind IN ('receipt_voided','receipt_issued') AND undone_at IS NULL`,
             [who.id, who.name, `kept: receipt #${sent.receipt_number} went to the donor`, orgId, r.id]);
           // SAFE-4 item 5: the receipts stay, but the thank-you task the refund cancelled or noted comes back
-          await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason, kinds: ["task_voided", "task_noted", "step_closed"] });
-          receiptWords = ` Receipt #${sent.receipt_number} already went to ${r.donor_name || "the donor"}, so the receipts stay as they are: issue a corrected one from the gift.`;
+          const back = await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason, kinds: ["task_voided", "task_noted", "step_closed", "starts_stopped", "membership_back"] });
+          receiptWords = ` Receipt #${sent.receipt_number} already went to ${r.donor_name || "the donor"}, so the receipts stay as they are: issue a corrected one from the gift.${[...back.map(x => x.goOn), WE.keptSentence(back.filter(x => x.newer))].filter(Boolean).map(w => ` ${w}`).join("")}`;
         } else {
+          // Is the gift's live receipt still the one this refund left? If not, another refund has been at it since.
+          const now = await require("./refundCore").liveReceipt(db.query, orgId, giftId);
+          const did = await db.query(`SELECT kind, row_id FROM write_effects WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind IN ('receipt_voided','receipt_issued') AND undone_at IS NULL`, [orgId, r.id]);
+          movedOn = ((now && now.id) || null) !== ((did.find(x => x.kind === "receipt_issued") || {}).row_id || null);
+          if (movedOn) await db.run(`UPDATE write_effects SET undone_at=NOW(), undone_by=?, undone_by_name=?, undo_reason='kept: the receipt is made again for what is left'
+                                      WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind IN ('receipt_voided','receipt_issued') AND undone_at IS NULL`, [who.id, who.name, orgId, r.id]);
           const back = await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason });
           const restored = back.find(x => x.kind === "receipt_voided" && x.ok);
           if (restored) {
             const [rc] = await db.query("SELECT receipt_number FROM receipts WHERE id=? AND org_id=?", [restored.rowId, orgId]);
             receiptWords = rc ? ` Receipt #${rc.receipt_number} is live again.` : "";
           }
-          const kept = WE.keptSentence(back);
-          if (kept) receiptWords += " " + kept;
+          for (const w of [...back.map(x => x.goOn), WE.keptSentence(back)]) if (w) receiptWords += " " + w;
         }
         await PAIRS.removeRefundRows(PAIRS.onClient(client), orgId, [{ id: r.id, amount: r.amount }]);
         await runTx(client, RF.REMARK_IN_FULL_SQL, [giftId, orgId]);
+        // FIX-272: another refund of it, still standing, was the one that stopped what the gift started.
+        const [other] = await db.query(`SELECT 1 FROM write_effects e JOIN gifts x ON x.org_id = e.org_id AND x.id = e.parent_id AND x.refund_of = ?
+           WHERE e.org_id = ? AND e.parent_kind = 'refund' AND e.kind = 'starts_stopped' AND e.undone_at IS NULL AND (e.after->'plans' IS NOT NULL OR e.after->'enrollments' IS NOT NULL) LIMIT 1`, [giftId, orgId]);
+        if (other) receiptWords += " What the gift started stays stopped until its other refund is undone too.";
         await require("./giftSignals").changed(orgId, "refund_undone", null, { id: giftId, donor_id: r.gift_donor_id, amount: r.gift_amount, date: r.gift_date }, who, { on: client });   // SIGNALS-1
         await WE.finish(db, orgId, "refund", r.id, who, reason);
       });
       if (gone) return { status: 404, body: { error: "not_found", sentence: "That refund was already undone." } };
+      if (movedOn) {
+        const day = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+        const rc = await require("./refundCore").settleReceipt({ query, run, issueGiftReceipt }, { orgId, g: { id: giftId, donor_name: r.donor_name }, cents, full: false, day, reason, who, undone: true });
+        if (rc.words) receiptWords = ` ${rc.reissued ? `Receipt #${rc.reissued.number} for ${usd(rc.reissued.cents)} is ready.` : rc.words}` + receiptWords;
+      }
       if (r.gift_pledge_id) {
         await recalcPledgePayment(r.gift_pledge_id, orgId).catch(() => {});
         await onPledgeSettled(orgId, r.gift_pledge_id, { waiting: true }).catch(e => console.error("[refund-undo] pledge settle:", e.message));   // FIX-270: finished again, so its waiting letter says so again

@@ -148,6 +148,7 @@ const WITH = {
   audiences: require("../server/groups/groupTrash"),
   campaigns: {
     take: async (tx, ctx, row, orgId) => ({
+      gone: await nobodyGave(tx, ctx, row, orgId),
       recipients: await ctx.queryTx(tx, `SELECT * FROM campaign_recipients WHERE campaign_id=? AND org_id=?`, [row.id, orgId]),
     }),
     give: async (tx, ctx, w) => {
@@ -156,11 +157,22 @@ const WITH = {
   },
 };
 
+// FIX-124: a gift that came in after she was asked. Answered as a row something still points at, which is retired instead (removeOne).
+async function nobodyGave(tx, ctx, row, orgId) {
+  if (await require("../server/money/campaignByName").hasGifts((s, a) => ctx.queryTx(tx, s, a), orgId, row.id)) throw Object.assign(new Error("a gift counts toward this campaign"), { code: "23503" });
+  return undefined;
+}
+
 // EVENTS-4 item 4: what a soft removal does to the rows under it, and how Undo
 // puts them back. A shift retired with people on it cancels their sign-ups
 // (the confirm named them); each one's status and cancelled_at before is kept
 // on the trash row, and Undo sets them back exactly, only where still cancelled.
 const SOFT_WITH = {
+  // FIX-124: the gifts that only say its name are given its ID first, so they stay counted to it whatever it is called next. They
+  // keep it after an Undo: it is the same campaign.
+  campaigns: {
+    take: async (tx, ctx, row, orgId) => { await require("../server/money/campaignByName").tie({ query: (s, a) => ctx.queryTx(tx, s, a), run: (s, a) => ctx.runTx(tx, s, a) }, orgId, row.id, row.name); return null; },
+  },
   volunteer_slots: {
     take: async (tx, ctx, row, orgId) => ({
       signups: await ctx.queryTx(tx, `WITH was AS (SELECT id, status, cancelled_at FROM volunteer_signups
@@ -234,6 +246,7 @@ function mount(ctx) {
   // ONE ROW OUT. Inside the caller's transaction. Returns the trash id. FIX-181: what a product adds is on `p.said` and `p.left`.
   async function applyOne(tx, req, p, K) {
     const q = (s, a) => queryTx(tx, s, a);
+    if (K.hold && p.mode === "delete") await K.hold(q, req.user.orgId);
     const left = await ownRules.ask(K.table, "leaving", q, { orgId: req.user.orgId, row: p.row, mode: p.mode, admin: await sayYes(req, K.table) });
     if (left && left.refuse) { const e = new Error(left.refuse); e.refuse = left.refuse; throw e; }
     const after = await ownRules.ask(K.table, "changing", q, req, p.id);

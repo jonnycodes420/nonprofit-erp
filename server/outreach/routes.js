@@ -16,6 +16,7 @@ const { clockAsked } = require("../shared/clockAsked");   // FIX-222: the one re
 const emailCompose = require("../mail/emailCompose");
 const VER = require("./campaignVersion");   // FIX-164: which version of the email a save started from
 const { sql } = require("../db/sql");
+const BY_NAME = require("../money/campaignByName");   // FIX-124: the gifts that only say a campaign's name
 const YES = require("./campaignYes");   // FIX-135: whose yes sends a campaign
 const PEOPLE = require("./campaignPeople");   // FIX-181: and who that yes covers
 const SEND = require("./campaignSend");   // FIX-201: a campaign on its way
@@ -836,13 +837,16 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
     const ask = YES.asked({ was, status: next.status, by: actor(req) });
     if (was.retired_at && status === "scheduled" && next.status !== "draft") return { retired: true };
     if (code) return { code };
-    const [row] = await queryTx(client,
+    const write = () => queryTx(client,
       sql`UPDATE campaigns SET name=${after.name},type=${after.type},subject=${after.subject},body=${after.body},segment=${after.segment},status=${next.status},scheduled_at=${at},
          email_blocks=${after.email_blocks == null ? null : JSON.stringify(after.email_blocks)}::jsonb,template_id=${after.template_id},preheader=${after.preheader},
          updated_at=NOW()${next.yesGone ? YES_GONE : sql.empty}${ask}
        WHERE id=${req.params.id} AND org_id=${req.user.orgId} RETURNING *`);
+    // FIX-124: a new name keeps every gift that only says the old one (server/money/campaignByName.js)
+    const io = { query: (s, p) => queryTx(client, s, p), run: (s, p) => runTx(client, s, p) };
+    const kept = await BY_NAME.renamed(io, req.user.orgId, was.id, after.name, write), [row] = kept.result;
     if (admin) await PEOPLE.keepYes(inside(client), req.user.orgId, row);
-    return { row };   // as this save left it: read after the lock, it could be somebody else's, and carry their version
+    return { row, kept };   // as this save left it: read after the lock, it could be somebody else's, and carry their version
   });
   if (saved.deleted) return version ? VER.refuseDeleted(req, res) : res.status(404).json({ error: "Campaign not found" });
   if (saved.notNow && version && VER.hasGone(saved.notNow)) return VER.refuseGone(req, res);
@@ -851,7 +855,8 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
   if (saved.retired) return res.status(409).json(RETIRED);
   if (saved.code) return res.status(saved.code.status).json({ error: saved.code.error, sentence: saved.code.sentence });
   await markStarterReviewed(req, req.body.starterKey, body, req.params.id).catch(e => console.error("[campaigns] starter review:", e.message));
-  res.json({ ...await VER.withVersion(saved.row), ...(await missedNote(saved.row)) });
+  await BY_NAME.onAudit(req, query, saved.row.id, saved.kept);
+  res.json({ ...await VER.withVersion(saved.row), ...(await missedNote(saved.row)), ...(saved.kept.sentence ? { giftsSentence: saved.kept.sentence } : {}) });
 }));
 
 // HONEST-10 item 6 (fleet: "The orphaned mailing draft ... has no delete path"). Anyone who can write can start a mailing
@@ -867,7 +872,9 @@ app.delete("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res
   // FIX-322: whoever may send one may delete one that is scheduled or waiting.
   if (ex.status !== "draft" && req.user.role !== "admin" && !(["scheduled", "awaiting_approval"].includes(ex.status) && await YES.mayYes(req)))
     return res.status(403).json({ error: "admin_only", message: "Only an admin can delete a campaign that is past its draft. A draft can be deleted by anyone who can write." });
-  const undoId = await trashRow("campaigns", req.params.id, req);
+  // FIX-124: one that a gift counts toward is retired, never deleted, by the same answer Remove gives (server/removal/removal.js).
+  const undoId = await BY_NAME.hasGifts(query, req.user.orgId, req.params.id) ? null : await trashRow("campaigns", req.params.id, req).catch(e => { if (e.code !== "HAS_GIFTS") throw e; return null; });
+  if (!undoId && await BY_NAME.hasGifts(query, req.user.orgId, req.params.id)) return require("../../routes/removal").removeThrough(req, res, "campaign", req.params.id, { success: true, deleted: 0 });
   if (!undoId) return res.status(404).json({ error: "Not found" });
   if (ex?.hero_image_url) {
     await pruneCampaignAssets(req.user.orgId);
@@ -897,7 +904,7 @@ app.get("/campaigns/:id/progress", requireAuth, wrap(async (req, res) => {
   // are a SEPARATE pledged figure, never summed into raised.
   const [giftSum, pledgeSum, grantSum] = await Promise.all([
     query(
-      `SELECT COALESCE(SUM(g.amount),0) as total, COUNT(DISTINCT g.donor_id) FILTER (WHERE g.amount > 0 AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("g.donor_id")}) as donor_count
+      `SELECT COALESCE(SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}),0) as total, COUNT(DISTINCT g.donor_id) FILTER (WHERE ${require("../../shared/numbers/money").GIFT("g")} AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("g.donor_id")}) as donor_count
          FROM campaigns c JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}
         WHERE c.org_id=? AND c.id=?`,
       [req.user.orgId, c.id]

@@ -10,7 +10,7 @@
 const express = require("express");
 const { storedCentsOr0 } = require("../money/cents");   // IMPORT-11: a stored amount, read exactly; none is 0
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
-const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
+const { CAMPAIGN_GIFT_MATCH, CAMPAIGN_GIFT_OWN, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const TAP = require("./oneTap");   // FIX-247: one opening of a one-tap link is one payment
 const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
@@ -733,7 +733,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
       `SELECT c.id, COALESCE(c.donor_facing_name, c.name) AS name, c.donor_description, c.donor_story,
               c.hero_image_url, c.hero_crop, c.hero_focal_x, c.hero_focal_y, c.goal_progress_public, c.goal_amount,
               CASE WHEN c.goal_progress_public THEN
-                COALESCE((SELECT SUM(g2.amount) FROM gifts g2
+                COALESCE((SELECT SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g2")}) FROM gifts g2
                           WHERE g2.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g2", "c")}), 0)
               + ${PUBLIC_BAR_GRANTS("c")}
               END AS raised
@@ -741,7 +741,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
        WHERE c.org_id = ?
          AND (c.donor_description IS NOT NULL OR c.donor_story IS NOT NULL OR c.hero_image_url IS NOT NULL)
          AND EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = c.org_id AND g.donor_id = ANY(?)
-                     AND (g.campaign_id = c.id OR g.campaign = c.name) AND ${require("../../shared/numbers/money").GIFT("g")}
+                     AND ${CAMPAIGN_GIFT_OWN("g", "c")} AND ${require("../../shared/numbers/money").GIFT("g")}
                      AND g.date >= ?)
        ORDER BY c.created_at DESC LIMIT 6`,
       [org.id, donorIds, orgTime.addDays(_portalToday, -730)]),   // ORG_TZ_SEAM_OK
@@ -750,7 +750,7 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
     // copy (no content → the gift shows the campaign name and nothing more).
     query(
       `SELECT g.amount, g.date, COALESCE(c.donor_facing_name, c.name) AS campaign_name, c.donor_description
-       FROM gifts g JOIN campaigns c ON c.org_id = g.org_id AND (g.campaign_id = c.id OR g.campaign = c.name)
+       FROM gifts g JOIN campaigns c ON c.org_id = g.org_id AND ${CAMPAIGN_GIFT_OWN("g", "c")}
        WHERE g.org_id = ? AND g.donor_id = ANY(?) AND c.donor_description IS NOT NULL AND ${require("../../shared/numbers/money").GIFT("g")}
          AND g.date >= ?
        ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 1`,

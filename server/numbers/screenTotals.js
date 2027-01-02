@@ -25,6 +25,7 @@ const FS = require("../figures");
 const orgTime = require("../../shared/numbers/orgTime");
 const money = require("../money/cents");
 const { query } = require("../../db");
+const RF = require("../../shared/numbers/refunds");
 const EVF = require("../../shared/numbers/events");   // EVENTS-3: an event's guests, by party
 
 const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, inWindow, campaignWindowRefusal } = require("../money/campaignMatch");
@@ -108,7 +109,7 @@ function importedWords(imp) {
 function campaignGiftTotals(query, orgId) {
   return query(
     `SELECT c.id AS cid,
-            COALESCE(SUM(g.amount), 0) AS raised,
+            COALESCE(SUM(${RF.KEPT_AMOUNT("g")}), 0) AS raised,
             ${require("../../shared/numbers/pageProgress").GIVERS("g")} AS donor_count
        FROM campaigns c
        LEFT JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}
@@ -129,7 +130,7 @@ function campaignGiftTotals(query, orgId) {
 function goalRollupGiftTotals(query, orgId) {
   return query(
     `WITH matched AS MATERIALIZED (
-            SELECT c.id AS cid, c.parent_goal_id AS parent, g.id AS gid, g.amount
+            SELECT c.id AS cid, c.parent_goal_id AS parent, g.id AS gid, ${RF.KEPT_AMOUNT("g")} AS amount
               FROM campaigns c JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}
              WHERE c.org_id = ? AND c.goal_amount > 0),
           pairs AS (
@@ -233,7 +234,7 @@ async function eventsRaised(orgId, { ids = null, from = null, to = null, withMon
       WHERE p.org_id = e.org_id AND p.event_id = e.id AND ${FS.EVENT_PLEDGE_OPEN("i", "p", "e", later)})::text`;
   const rows = await query(
     `SELECT e.id, e.name, LEFT(e.date::text, 10) AS date, e.date_unknown,
-            (SELECT COALESCE(SUM(g.amount), 0) FROM gifts g WHERE g.org_id = e.org_id AND ${FS.EVENT_GIFT_MATCH("g", "e")})::text AS received,
+            (SELECT COALESCE(SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}), 0) FROM gifts g WHERE g.org_id = e.org_id AND ${FS.EVENT_GIFT_MATCH("g", "e")})::text AS received,
             ${pledgeSum(false)} AS pledged, ${pledgeSum(true)} AS later
        FROM events e WHERE e.org_id = ?${where}
       ORDER BY e.date DESC, e.id`, args);

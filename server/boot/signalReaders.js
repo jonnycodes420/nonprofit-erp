@@ -14,6 +14,7 @@ require("../grants/signals");
 require("../outreach/signals");
 require("../thanks/giftCloses");   // FIX-70: what a thanked gift closes (server/donors/giftSignals.js onThanks)
 require("../pledges/heldByKey");   // FIX-152: the pledges an earlier import wrote (server/core/atOneEmail.js)
+require("../pledges/pledgeLine");   // FIX-150: the line a changed pledge leaves (server/core/pledgeLines.js)
 require("../pledges/healthDates");   // FIX-291: the dates Data health moved, and their Undo (server/core/pledgeDateFixes.js)
 require("../imports/titlesReader");   // FIX-294: what a name was written with (server/dataHealth/writtenApart.js)
 require("../events/auctionPlaced");   // FIX-163: the item an auction gift bought (server/core/auctionPlaced.js)
@@ -59,6 +60,7 @@ require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and th
 require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
 require("../atlas/erase");   // FIX-241: and what was told to Steward about them, their copies for the books, their household, the trash, files
 require("../qbo/erase");
+require("../qbo/changed");   // FIX-124: a sent gift whose campaign was given its ID (server/money/campaignByName.js)
 require("../erasure/home");
 require("../erasure/ownRows");
 require("../erasure/uploads");
@@ -83,6 +85,7 @@ require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it tak
 require("../outreach/takeBack");
 require("../outreach/giftStarts");   // FIX-270: what a gift started (server/core/giftStarts.js)
 require("../memberships/renewalBack");   // FIX-270: the term a gift renewed (server/core/renewalBack.js)
+require("../memberships/giftPaid");   // FIX-272: the question before such a gift is deleted or refunded
 require("../events/takeBack");
 require("../volunteers/takeBack");
 require("../groups/takeBack");

@@ -331,6 +331,9 @@ const gift = async (tok, donor, amount, extra = {}) => {
     ok("FLOWS-11 §3 one address, so the household's statement is the default", choice.defaultChoice === "household", choice);
   }
 
+  // ── §6b FIX-272: every way a gift can go stops what it started and gives the membership back, and its Undo puts both back ──
+  await require("./lib/fix272Checks").fix272Checks();
+
   // ── §B the browser: cover fees toggle in the preview; the lines on screen ──
   const pw = optional(PW);
   const why = !pw ? "playwright not installed" : !require("fs").existsSync(path.join(DIST, "index.html")) ? "no client dist" : null;
