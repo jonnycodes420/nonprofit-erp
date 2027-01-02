@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const auditMw = require("../../middleware/auditTrail");
+const TRASH_WHOSE = require("./trashWhose");   // FIX-232: who may Undo what they deleted
 const DTAGS = require("./donorTags");   // FIX-33: internal flags never reach a screen as tags
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
@@ -182,7 +183,7 @@ app.get("/donors/export/csv", requireAuth, wrap(async (req, res) => {
   // rows are, from the file's own rows (shared/numbers/exportFooting.js): people on more than one record, and household
   // members the households option brought in. Encoded: a header is ASCII.
   res.setHeader("X-Steward-Export-Sentence", encodeURIComponent(require("../../shared/numbers/exportFooting")
-    .donorFileFooting(donors, { broughtIn: (ids => donors.filter(d => !ids.has(d.id)).length)(new Set(listed.map(d => d.id))) }).sentence));
+    .donorFileFooting(donors, { broughtIn: (ids => donors.filter(d => !ids.has(d.id)).length)(new Set(listed.map(d => d.id))) }).sentence + (HX.leftWords ? ` ${HX.leftWords}` : "")));   // FIX-183: and who the list leaves out
   res.setHeader("Access-Control-Expose-Headers", "X-Steward-Export-Count, X-Steward-Export-Filename, X-Steward-Export-Sentence, X-Steward-Changed");
   res.send(toCsv(columns, donors));
 }));
@@ -602,12 +603,13 @@ const RESTORE_WITH = {
     }
   },
   // A member who joined another household since is left where they are.
-  households: async (client, x, recordId, orgId) => {
+  households: async (client, x, recordId, orgId, trashId) => {
     if (x && Array.isArray(x.member_ids) && x.member_ids.length) {
       await require("./donorSummary").lockPeople(client, orgId, x.member_ids);
       await runTx(client, "UPDATE donors SET household_id = ? WHERE id = ANY(?) AND org_id = ? AND household_id IS NULL AND erased_at IS NULL",
         [recordId, x.member_ids, orgId]);
     }
+    if (x) await require("./keepMine").giveBack(client, orgId, trashId, x.kept);   // FIX-232
   },
 };
 const TRASH_ENTITY = { interactions: "interaction", threads: "next step", tasks: "task", donor_relationships: "relationship",
@@ -645,7 +647,8 @@ app.post("/deleted-records/restore-people", requireAuth, wrap(async (req, res) =
 // or an admin, and only once.
 app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
   const [t] = await query("SELECT * FROM deleted_records WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
-  if (!t) return res.status(404).json({ error: "Not found" });
+  // FIX-232: staff who see only their own people read one answer, whether it isn't there, isn't theirs or has moved to somebody else.
+  if (!t) return res.status(404).json({ error: "Not found", ...(require("../auth/portfolio").isScoped(req.user) ? { sentence: TRASH_WHOSE.SENTENCE } : {}) });
   if (t.restored_at) return res.status(409).json({ error: "already_restored", sentence: "That is already back." });
   if (t.created_by !== req.user.userId && !(await mayEditLogged(req, {}))) return res.status(403).json(NOT_YOURS);
   if (!(await ERASED_ROWS.mayReturn(query, req.user.orgId, [t]))) return res.status(410).json({ error: "person_erased", sentence: ERASED_ROWS.GONE });   // FIX-241

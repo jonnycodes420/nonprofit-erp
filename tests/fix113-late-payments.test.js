@@ -24,7 +24,7 @@ const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const back = n => dayOffset(-n, testNow(), "UTC");   // every org here keeps UTC
 const world = Object.fromEntries(Object.keys(PROVIDERS).map(k => [k, { list: [], newKey: null, hits: [] }]));
 const orgs = [];
-const TABLES = ["source_waiting", "mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
+const TABLES = ["source_messages", "source_addresses", "source_mappings", "source_waiting", "mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
   "interactions", "connection_checks", "thank_you_drafts", "journey_enrollments", "fin_transactions", "gifts", "giving_sources", "write_effects", "gifts_taken_out", "insight_reviews", "donor_merges", "erasure_records", "deleted_records", "donors", "budgets", "accounts", "fin_funds", "users"];
 async function wipe(org) {
   let why = "";
@@ -36,10 +36,10 @@ async function wipe(org) {
   ok(`${org} is cleared away`, false, why);
 }
 // A fresh organization with one source, its history (one gift, 90 days ago) brought in on day `from`.
-async function fresh(key, tag, { from = 70 } = {}) {
+async function fresh(key, tag, { from = 70, seed = null } = {}) {
   const P = PROVIDERS[key], t = `${key}${tag}`, org = `org_f113_${t}`, S = world[key];
   orgs.push(org); await wipe(org);
-  S.list = []; S.newKey = null; S.refunds = []; S.gap = 0;
+  S.list = []; S.newKey = null; S.refunds = []; S.gap = 0; S.down = 0;
   await q("INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$2,$3,1,'active','team','UTC')", [org, `Late ${t}`, `late-${t}`]);
   await q("INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Rosa Admin','admin')", [`u_${org}`, org, `admin@${t}.f113-fixture.org`, bcrypt.hashSync("loadtest1234", 4)]);
   await q("INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ($1,$2,'General',false)", [`ff_${org}`, org]);
@@ -68,6 +68,7 @@ async function fresh(key, tag, { from = 70 } = {}) {
     async held(id) { return ((await api("GET", `/connections/${encodeURIComponent(id)}/waiting`, tok)).body) || {}; },
     row: async id => (await q("SELECT * FROM source_waiting WHERE org_id=$1 AND external_id=$2", [org, `${t}_${id}`]).catch(() => []))[0] || null,
   };
+  if (seed) seed(o);   // what else was already there on that first day
   await o.first(from);
   return o;
 }
@@ -389,6 +390,11 @@ async function apart() {
     for (const key of Object.keys(PROVIDERS)) await part(key, () => everySource(key));
     await part("apart", apart);
     await part("rest", theRest);
+    // FIX-273: a monthly gift "did not arrive" only on the word of a good, whole read (tests/lib/fix273Checks.js)
+    const F273 = require("./lib/fix273Checks")({ ok, api, q, fresh, back });
+    for (const key of Object.keys(PROVIDERS)) await part(`late-${key}`, () => F273.everySource(key));
+    await part("late-rest", F273.theRest);
+    await part("late-held", F273.held);
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));
     for (const o of orgs) await wipe(o);

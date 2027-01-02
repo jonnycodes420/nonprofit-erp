@@ -183,7 +183,7 @@ export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCar
           // HONEST-5 item 2: the line is the card's own proof line from the server, the Connections page's words.
           <div key={c.id} data-testid="home-connection" data-state={c.state || ""} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", fontSize: 13.5, borderTop: "1px solid " + T.hair, ...(att ? { borderLeft: "3px solid " + T.gold, paddingLeft: 8 } : {}) }}>
             <span style={{ fontWeight: 600, color: T.ink }}>{c.label}</span>
-            <span style={{ color: att ? T.ink : T.ink3, textAlign: "right" }}>{att ? <button type="button" style={{ ...LNK, fontSize: 13 }} onClick={() => onNavigate && onNavigate("settings", { section: "connections" })}>{c.words}</button> : c.last || c.words}</span>
+            <span style={{ color: att ? T.ink : T.ink3, textAlign: "right" }}>{att ? <button type="button" style={{ ...LNK, fontSize: 13 }} onClick={() => onNavigate && onNavigate("settings", { section: "connections", ...(c.focus ? { focus: c.focus } : {}) })}>{c.words}</button> : c.last || c.words}</span>
           </div>
         );
       })}

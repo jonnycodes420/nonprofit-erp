@@ -119,6 +119,7 @@ function undoSentence(t, marks) {
     : t && t.why ? `Both records are on file. The one that came from the Trash stays, because ${t.why}.`
       : marks.changed ? "Both records are back." : "Both records are back as they were.";
   return ["Undone.", where, marks.both.length && `Both are now marked ${listed(marks.both)}, because that was set while they were one record.`,
+    marks.mailBack && "The address mail came back from is still marked.",
     marks.deceased && "The record you kept is still marked deceased."].filter(Boolean).join(" ");
 }
 

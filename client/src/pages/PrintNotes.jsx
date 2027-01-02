@@ -58,7 +58,7 @@ export default function PrintNotes() {
                   <strong style={{ fontSize: 15 }}>{p.name}</strong>
                   <span style={{ color: C.muted, fontSize: 12 }}>{p.step}, due {day(p.due)}</span>
                 </div>
-                <div>{p.address ? p.address.join(", ") : p.noMail ? "Marked do not mail: hand it over or skip." : "No mailing address on file."}</div>
+                <div>{p.address ? p.address.join(", ") : p.noMail ? "Marked do not mail: hand it over or skip." : p.mailBack ? "Mail to their address came back: find the new one first, or hand it over." : "No mailing address on file."}</div>
                 <div>{p.lastGift ? `Last gift ${usd(p.lastGift.cents)} on ${day(p.lastGift.date)}` : "No gift on file"}</div>
                 {p.about ? <div><em>About them:</em> {p.about}</div> : null}
                 <div style={{ marginTop: 4 }}><em>A first line:</em> “{p.firstLine}”</div>

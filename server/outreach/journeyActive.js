@@ -11,16 +11,22 @@ async function journeyStateOf(query, J, orgId, t) {
   return J.journeyState({ enabled: !!t.journey_enabled, everEnabled: !!t.ever_enabled, archived: !!t.archived_at, everIn });
 }
 
-// Sends the 409 and returns true when `t` can't start people.
-async function refuseNotActive(res, query, J, orgId, t) {
+// Why `t` can't start people, or null when it can. One sentence, for the refusal and for the count before it (FIX-324).
+async function notActiveSentence(query, J, orgId, t) {
   const JR = await import("../../shared/journeyStartRule.js");
   const state = await journeyStateOf(query, J, orgId, t);
-  if (JR.canStartState(state)) return false;
+  if (JR.canStartState(state)) return null;
   // "Kestrel paused" is Paused. Turn it back on in Journeys before anyone can start it.
   const [word, rest] = JR.notActiveWhy(state).split(/:\s*/);
   const sentence = `"${t.name}" is ${word}.${rest ? ` ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.` : ""}`;
-  res.status(409).json({ error: "journey_not_active", state, sentence, message: sentence });
+  return { state, sentence };
+}
+// Sends the 409 and returns true when `t` can't start people.
+async function refuseNotActive(res, query, J, orgId, t) {
+  const no = await notActiveSentence(query, J, orgId, t);
+  if (!no) return false;
+  res.status(409).json({ error: "journey_not_active", state: no.state, sentence: no.sentence, message: no.sentence });
   return true;
 }
 
-module.exports = { journeyStateOf, refuseNotActive };
+module.exports = { journeyStateOf, notActiveSentence, refuseNotActive };

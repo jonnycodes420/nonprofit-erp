@@ -7,6 +7,16 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../core/personHas"));
+const scoresPending = lazy(() => require("./scoresPending"));
+const portfolio = lazy(() => require("../auth/portfolio"));
+const lastGift = lazy(() => require("../../shared/numbers/lastGift"));
+const meetings = lazy(() => require("./meetings"));
+const personAsk = lazy(() => require("../insights/personAsk"));
+const prospect = lazy(() => require("../wealth/prospect"));
+const isDonor = lazy(() => require("../../shared/numbers/isDonor"));
+const trashTwin = lazy(() => require("./trashTwin"));
 const express = require("express");
 const TL = require("./timelineLine");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
@@ -53,11 +63,11 @@ let app = routers.r1;
 // writes a score row.
 app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const d = await require("../core/personHas").live(orgId, req.params.id);
+  const d = await personHas().live(orgId, req.params.id);
   if (!d || d.erased_at != null) return res.status(404).json({ error: "Not found" });
-  let row = await require("../core/personHas").scores(orgId, d.id);
+  let row = await personHas().scores(orgId, d.id);
   // FRESH-4 item 3: a row the queue is about to rewrite for this person is scored on the fly too
-  const pending = row ? await require("./scoresPending").rescorePending(orgId, d.id).catch(() => false) : false;
+  const pending = row ? await scoresPending().rescorePending(orgId, d.id).catch(() => false) : false;
   if (pending) {
     const [s] = (await engagementMod.scorePeople(query, orgId, orgToday(await orgTz(orgId)), [d.id])).scores;   // ORG_TZ_SEAM_OK
     if (s) row = { ...row, engagement: s.engagement, generosity: s.generosity, band: s.band, reason: s.reason, last_touch: s.lastTouch, parts: s.parts };
@@ -76,7 +86,7 @@ app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   const cl = await engagementMod.closenessNow(query, orgId, d.id, today, band0.key);
   const band = cl.key === band0.key ? band0 : { key: cl.key, label: W.CLOSENESS.find(c => c.key === cl.key).label };
-  const apart = await require("../auth/portfolio").apart(req.user, orgId, [d.id]);   // FIX-232
+  const apart = await portfolio().apart(req.user, orgId, [d.id]);   // FIX-232
   res.json({
     donorId: d.id,
     engagement: row ? row.engagement : 0, generosity: row ? row.generosity : 0,
@@ -85,10 +95,10 @@ app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
     // knows nothing about cold.
     noHistory: !(await hasHistory(orgId, d.id)),
     // ATLAS-10 item 3: Engagement counts touches, not gifts; the card names the last gift beside it.
-    lastGiftDate: ((await require("../../shared/numbers/lastGift").lastGifts(query, orgId, [d.id]).catch(() => new Map())).get(d.id) || {}).date || null,
+    lastGiftDate: ((await lastGift().lastGifts(query, orgId, [d.id]).catch(() => new Map())).get(d.id) || {}).date || null,
     // FIX-24 2b: "the most recent touch N days ago" said for today, not for the day the scores ran.
     band: band.key, bandLabel: band.label, reason: row ? engagementMod.reasonFor(row, orgToday(await orgTz(orgId)),   // ORG_TZ_SEAM_OK
-      ((await require("./meetings").lastContactWith(orgId, d.id)) || {}).date || null) : null,   // COUNTS-1: the one Last contact
+      ((await meetings().lastContactWith(orgId, d.id)) || {}).date || null) : null,   // COUNTS-1: the one Last contact
     computedFor: row ? row.computed_for : null, computedAt: row ? row.computed_at : null,
     parts: {
       engagement: parts.engagement.map(x => ({ ...x, label: W.TOUCH_POINTS[x.key].label, how: W.TOUCH_POINTS[x.key].how, one: W.TOUCH_POINTS[x.key].one, many: W.TOUCH_POINTS[x.key].many,
@@ -101,8 +111,8 @@ app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
     bands: W.BANDS,
     // PROSPECT-1 — screening results move the ask only for someone who may see them.
     // ONE-MOVE-1: the ask is the person's one move's (Home's); engagement's only when there is no move
-    suggestedAsk: (await require("../insights/personAsk").askFor(query, orgId, d.id, orgToday(await orgTz(orgId)), async () => engagementMod.suggestedAsk(query, orgId, d.id, { apart, ...(   // ORG_TZ_SEAM_OK
-      (await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId)) ? { screening: (await require("../wealth/prospect").latestScreening(orgId, [d.id])).get(d.id) || null } : {}) }), apart)).ask,
+    suggestedAsk: (await personAsk().askFor(query, orgId, d.id, orgToday(await orgTz(orgId)), async () => engagementMod.suggestedAsk(query, orgId, d.id, { apart, ...(   // ORG_TZ_SEAM_OK
+      (await prospect().canSee(req.user.userId, req.user.orgId)) ? { screening: (await prospect().latestScreening(orgId, [d.id])).get(d.id) || null } : {}) }), apart)).ask,
   });
 }));
 
@@ -134,7 +144,7 @@ app.get("/donors/:id/fund-affinity", requireAuth, wrap(async (req, res) => {
   const MA = require("../../shared/numbers/mayAsk");
   const [who] = await query("SELECT deceased, do_not_contact, do_not_solicit FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
   const quiet = !!who && (who.deceased === true || who.do_not_contact === true);   // FIX-159: do not ask for money is a hold now, with its own words
-  const W = require("../../shared/numbers/holdWords"), holds = await MA.holdsFor(query, orgId, [req.params.id], null, await require("../auth/portfolio").apart(req.user, orgId, [req.params.id])), hold = holds.get(req.params.id) || null;
+  const W = require("../../shared/numbers/holdWords"), holds = await MA.holdsFor(query, orgId, [req.params.id], null, await portfolio().apart(req.user, orgId, [req.params.id])), hold = holds.get(req.params.id) || null;
   res.json({
     ask: { may: !quiet && !hold, sentence: quiet || !hold ? null : W.holdWords(hold, W.markOf(holds, req.params.id)) },
     affinity: s.funds.map(f => ({ fundId: f.fundId, fundName: f.fundName, restricted: f.restricted, imported: !!f.imported,
@@ -351,7 +361,7 @@ app.get("/people", requireAuth, wrap(async (req, res) => {
     sql`SELECT d.id, d.name, d.email, d.phone, d.kind, d.person_types, d.gift_count, d.total_giving, d.last_gift_date
        FROM donors d
       WHERE d.org_id=${req.user.orgId} AND d.deleted_at IS NULL AND d.erased_at IS NULL
-        AND ${sql.pick(role, Object.fromEntries(PEOPLE_ROLES.map(r => [r, r === "donor" ? require("../../shared/numbers/isDonor").IS_DONOR("d") : PT.typeSql(r, "d")])))}   /* FLOWS-18 */
+        AND ${sql.pick(role, Object.fromEntries(PEOPLE_ROLES.map(r => [r, r === "donor" ? isDonor().IS_DONOR("d") : PT.typeSql(r, "d")])))}   /* FLOWS-18 */
       ORDER BY lower(d.name), d.id
       LIMIT 5000`);   // TRUTH-2: an erased person is on no list
   res.json({
@@ -387,13 +397,13 @@ app.get("/people/:id", requireAuth, wrap(async (req, res) => {
   res.json({ ...personOut(row, await donorLock(req.user.orgId, row)),
              volunteer_status: PT.typesOf(row).includes("volunteer")
                ? { status: volRec ? volRec.status : "active", statusWord: volRec ? volRec.statusWord : "Active", undoUntil: volRec ? volRec.undoUntil : null } : null,   // POLISH-11: Undo on return
-             inTrash: await require("./trashTwin").twinOf(req.user.orgId, row.id),   // FIX-93: their email is on somebody in the Trash, or null
+             inTrash: await trashTwin().twinOf(req.user.orgId, row.id),   // FIX-93: their email is on somebody in the Trash, or null
              first_gift_date: row.first_gift_date || null,
              // IMPORT-4: gifts on file but none dated reads "Donor since: unknown".
              gift_count: Number(row.gift_count) || 0,
              // LIST-6 item 6: the roles the line SHOWS, by the one donor rule (shared/numbers/isDonor.js);
              // person_types above stays the stored roles the toggles change.
-             shown_types: require("../../shared/numbers/isDonor").typesOnRead({ person_types: PT.typesOf(row), total_giving: row.total_giving, gift_count: row.gift_count, imported_total: row.imported_total }) });
+             shown_types: isDonor().typesOnRead({ person_types: PT.typesOf(row), total_giving: row.total_giving, gift_count: row.gift_count, imported_total: row.imported_total }) });
 }));
 
 // One chip, one write: the person's own row, person_types, nothing else. Adding

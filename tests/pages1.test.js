@@ -317,7 +317,13 @@ async function wipe(org) {
     await looked.route(/youtube/, r => r.fulfill({ contentType: "text/html", body: "" }));
     for (const kind of ["volunteer", "membership"]) {
       const made = (await make(`Blocks ${kind}`, kind, kind === "volunteer" ? "group_day" : "campaign")).body;
-      const t0 = (await page(made.id)).draft, blocks = [...OWN, ...(kind === "volunteer" ? VOL : [])];
+      let t0 = (await page(made.id)).draft;
+      // FIX-320: a starter carries no member goal nobody typed; this check types one, then reads it on the page.
+      if (kind === "membership") {
+        ok("§6 membership: the starter has no goal until staff type one", t0.some(b => b.type === "goalbar") && t0.every(b => b.type !== "goalbar" || !b.target), t0);
+        t0 = t0.map(b => (b.type === "goalbar" ? { ...b, target: 100 } : b));
+      }
+      const blocks = [...OWN, ...(kind === "volunteer" ? VOL : [])];
       const put = await api("PUT", `/giving-pages/${made.id}/page/draft`, TOK, { widgets: [...t0.slice(0, -1), ...blocks, t0[t0.length - 1]] });
       ok(`§6 ${kind}: a video and a question save`, put.status === 200, put.body);
       const url = urlOf({ kind, slug: made.slug });

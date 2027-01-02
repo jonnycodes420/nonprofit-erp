@@ -38,6 +38,10 @@
 // amount, detail }. `date` stays ISO for a machine; `dateLabel` is what a
 // person reads ("Jan 14, 2026", shared/displayDate.js).
 "use strict";
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../core/personHas"));
+const giftRows = lazy(() => require("../reports/giftRows"));
+const giftPerson = lazy(() => require("../../shared/numbers/giftPerson"));
 const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
 // FIX-243: a report taken off Reports takes its totals with it, and Undo of that brings both back. The rows stay, so nothing is lost.
@@ -681,7 +685,7 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
   // FIX-96: `has` names the kind of row a person's figure is made of. On their own page, somebody with none of them has a
   // figure of no rows, and nothing is asked (server/core/personHas.js).
   const own = def.has && def.has(p);
-  if (own && await require("../core/personHas").none(own[0], orgId, own[1])) {
+  if (own && await personHas().none(own[0], orgId, own[1])) {
     agg = { n: 0, g: 0, cn: 0, s: "0", a: null, m: null };
     pageRows = [];
   } else if (def.js) {
@@ -721,11 +725,11 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
     // LOAD-2: the value alone (figureValue) needs only how many gifts page, which the total's own pass counted;
     // the refunds and not-counted rows are a second pass over the same gifts, read when the rows are.
     if (countsGifts && valueOnly) agg.pagedRows = a.cn;
-    else if (countsGifts) pageRows = await require("../reports/giftRows").pageInto(query, agg, { sql, args }, { page, pageSize, order: orderClause(order), wantRows, restMax: pageSize >= PAGE_MAX ? 1000000 : undefined });
+    else if (countsGifts) pageRows = await giftRows().pageInto(query, agg, { sql, args }, { page, pageSize, order: orderClause(order), wantRows, restMax: pageSize >= PAGE_MAX ? 1000000 : undefined });
     if (zeroOnFile && !valueOnly) agg.zero = Number(((await query(zeroOnFile.sql, zeroOnFile.args))[0] || {}).n) || 0;
   }
   const { value, cents } = valueOf(measure, agg);
-  const shaped = pageRows.map(r => shapeRow(r, dd)), extras = require("../reports/giftRows").answerExtras(agg, r => shapeRow(r, dd));   // FLOWS-11: listedRows, notCounted
+  const shaped = pageRows.map(r => shapeRow(r, dd)), extras = giftRows().answerExtras(agg, r => shapeRow(r, dd));   // FLOWS-11: listedRows, notCounted
   await hideErased(orgId, shaped, extras);   // SAFE-8: an erased person's gift is an anonymous gift, their shift an erased volunteer's
   return {
     key, params: p, measure, amountKind: def.amountKind || "money", label: def.label, sentence: def.sentence(p, dd),
@@ -744,10 +748,10 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
 const MONEY_MEASURES = new Set(["sum", "per_gift", "mean", "median"]);
 function peopleOnly(orgId, measure, built) {
   if (MONEY_MEASURES.has(measure) || built.countsGifts) return built;
-  return { ...built, sql: require("../../shared/numbers/giftPerson").WITHOUT_ERASED(built.sql), args: [...built.args, orgId] };
+  return { ...built, sql: giftPerson().WITHOUT_ERASED(built.sql), args: [...built.args, orgId] };
 }
 async function withoutErased(orgId, measure, rows) {
-  const GP = require("../../shared/numbers/giftPerson");
+  const GP = giftPerson();
   if (MONEY_MEASURES.has(measure) || !(rows || []).some(r => r && (r.people || (r.donor_id && !GP.keepsRow(r.type))))) return rows;
   const erased = new Set((await query(`SELECT id FROM donors WHERE org_id = ? AND erased_at IS NOT NULL`, [orgId])).map(r => r.id));
   return GP.dropErased(rows, erased);
@@ -757,11 +761,11 @@ async function withoutErased(orgId, measure, rows) {
 // drawer, Atlas's lists, each figure's CSV) pass here: a row naming an erased person keeps its amount and loses its
 // name and its link (shared/numbers/giftPerson.js). One indexed read by id, and none when no row names a person.
 async function hideErased(orgId, rows, extras) {
-  const GP = require("../../shared/numbers/giftPerson");
+  const GP = giftPerson();
   const lists = [rows, extras && extras.notCounted && extras.notCounted.rows].filter(Array.isArray);
   const ids = new Set(); for (const l of lists) GP.personIdsOf(l, ids);
   if (!ids.size) return;
-  const erased = await require("../core/personHas").erased(orgId, [...ids]);
+  const erased = await personHas().erased(orgId, [...ids]);
   for (const l of lists) GP.hideErasedRows(l, erased);
 }
 
@@ -785,7 +789,7 @@ async function allRows(orgId, source, deps = {}) {
     if (!f) return null;
     if (f.parts) return allRows(orgId, f.parts[0].source, deps);
     // FLOWS-11: every row, each gift's refunds after it and the not-counted rows once (giftRows.js).
-    seen += require("../reports/giftRows").flattenInto(f, page, out, rest);
+    seen += giftRows().flattenInto(f, page, out, rest);
     if (seen >= f.totalRows || !f.rows.length) break;
   }
   out.push(...rest);
@@ -857,13 +861,14 @@ async function figure(orgId, source, deps = {}, opts = {}) {
   }
   return {
     key, params: p, measure, formula: def.ratio || null, label: def.label, sentence: def.sentence(p, dd),
-    value, cents, blank, blankShort: blankShortOf(blank), rows: [], page: 1, pageSize, totalRows: 0, parts,
+    value, cents, blank, blankShort: blankShortOf(blank), blankWords: blank && def.blankWords ? await def.blankWords(orgId, deps) : null, rows: [], page: 1, pageSize, totalRows: 0, parts,
   };
 }
 
 // The few words a tile has room for; the whole sentence is in the panel.
 function blankShortOf(blank) {
   if (!blank) return null;
+  if (/^\d[\d,]* of \d[\d,]* people who gave/.test(blank)) return /fewer than/.test(blank) ? "Too few for a rate yet." : "Not 18 months of giving yet.";
   const m = /appears on ([A-Z][a-z]{2} \d{1,2}, \d{4})/.exec(blank);
   return m ? `Appears on ${m[1]}.` : "Not enough history yet.";
 }
@@ -877,7 +882,7 @@ async function figureValue(orgId, source, deps = {}) {
   // "there and it is zero" (a record with no gifts at all, against one whose
   // gift and its refund cancel) needs the count, and the count is already in
   // hand — asking for it separately would be a second computation.
-  return { value: f.value, cents: f.cents, blank: f.blank || null, blankShort: f.blankShort || null, totalRows: f.totalRows || 0 };
+  return { value: f.value, cents: f.cents, blank: f.blank || null, blankShort: f.blankShort || null, ...(f.blankWords ? { blankWords: f.blankWords } : {}), totalRows: f.totalRows || 0 };
 }
 
 // FIX-21 · A GROUP'S PAGE IN ONE READ. The group page shows five figures and

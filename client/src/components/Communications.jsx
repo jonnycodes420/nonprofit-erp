@@ -48,7 +48,7 @@ import { SkeletonPage } from "./Skeleton";   // FIX-74 item 1
 import { takeCampaign } from "../lib/openCampaign";
 import { useApprove } from "./communications/useApprove";
 import { SegmentPicker, segLabel, asGroup } from "./communications/SegmentPicker";   // CAMPAIGN-2: moved out whole
-import { askSchedule, askAndSend } from "./communications/whoGetsIt";   // FIX-154: the box before it goes
+import { askSchedule, askAndSend, sayNo } from "./communications/whoGetsIt";   // FIX-154: the box before it goes
 import { useCampaignSave, readToOpen } from "./communications/useCampaignSave";   // FIX-164: one save, and it names its version
 import { isElsewhere } from "./communications/changedElsewhere";
 import { displayOrgDate } from "../lib/orgDay";
@@ -280,11 +280,11 @@ function TrackedSequences() {
   };
   const doTurnOn = async () => {
     try { await apiFetch(`/sequences/tracked/${turnOn.id}/turn-on`, { method: "POST" }); setTurnOn(null); reload(); }
-    catch (e) { alert(errorMessage(e, "Could not turn this on")); }
+    catch (e) { sayNo("Not turned on", errorMessage(e, "Could not turn this on")); }
   };
   const turnOff = async (id) => {
     try { await apiFetch(`/sequences/tracked/${id}/turn-off`, { method: "POST" }); reload(); }
-    catch (e) { alert(errorMessage(e, "Could not turn this off")); }
+    catch (e) { sayNo("Not turned off", errorMessage(e, "Could not turn this off")); }
   };
   const showPreview = async (id) => {
     const p = await apiFetch(`/sequences/tracked/${id}/preview`).catch(() => null);
@@ -515,14 +515,14 @@ function SequencesPanel({ data }) {
       else await apiFetch("/sequences", { method: "POST", body: JSON.stringify(payload) });
       await loadSeqs();
       setView("list"); setEditing(null);
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo("Not saved", errorMessage(e)); }
     setSaveLoading(false);
   };
 
   const deleteSeq = async (id) => {
     if (!(await askConfirm({ title: "Delete this sequence?", body: "The sequence and every enrollment in it go for good. Nobody in it gets another step. This cannot be undone.", yes: "Delete sequence", danger: true }))) return;
     try { await apiFetch(`/sequences/${id}`, { method: "DELETE" }); await loadSeqs(); }
-    catch (e) { alert(errorMessage(e)); }
+    catch (e) { sayNo("Not removed", errorMessage(e)); }
   };
 
   const toggleStatus = async (seq) => {
@@ -530,7 +530,7 @@ function SequencesPanel({ data }) {
     try {
       await apiFetch(`/sequences/${seq.id}/status`, { method: "PATCH", body: JSON.stringify({ status: newStatus }) });
       setSeqList(prev => prev.map(s => s.id === seq.id ? { ...s, status: newStatus } : s));
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo(newStatus === "active" ? "Not turned on" : "Not turned off", errorMessage(e)); }
   };
 
   const viewEnrollments = async (seqId) => {
@@ -546,7 +546,7 @@ function SequencesPanel({ data }) {
     try {
       await apiFetch(`/sequences/${seqId}/unenroll`, { method: "POST", body: JSON.stringify({ donorId }) });
       setEnrollmentsMap(prev => ({ ...prev, [seqId]: (prev[seqId] || []).map(e => e.donor_id === donorId ? { ...e, status: "unsubscribed" } : e) }));
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo("Not removed", errorMessage(e)); }
   };
 
   const addStep = () => setForm(f => ({ ...f, steps: [...f.steps, { delayDays: 3, subject: "", body: "" }] }));
@@ -576,7 +576,7 @@ function SequencesPanel({ data }) {
           tries: prev[i] && prev[i].why === (wn.reason || "set_aside") ? (prev[i].tries || 1) + 1 : 1 } }));
       }
     } catch (e) {
-      setStepAiNote(prev => ({ ...prev, [i]: { sentence: errorMessage(e, "The draft could not be written just now."), what: "Try again in a minute, or write the words yourself.", why: "error" } }));
+      setStepAiNote(prev => ({ ...prev, [i]: { sentence: errorMessage(e, "The draft could not be written just now."), what: e && e.aiOff ? "Write the words yourself." : "Try again in a minute, or write the words yourself.", why: "error" } }));
     }
     setStepAiLoading(prev => ({ ...prev, [i]: false }));
   };
@@ -765,7 +765,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
       const saved = await apiFetch(`/milestone-drafts/${id}`, { method: "PUT", body: JSON.stringify(editForm) });
       setDrafts(prev => prev.map(d => d.id === id ? { ...d, ...saved } : d));
       setEditingId(null);
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo("Not saved", errorMessage(e)); }
     setBusyId(null);
   };
 
@@ -777,7 +777,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
       setDrafts(prev => prev.filter(d => d.id !== id));
     } catch (e) {
       if (e.code === "already_sent") setDrafts(prev => prev.filter(d => d.id !== id));   // FIX-308: it went, so it leaves the list
-      alert(errorMessage(e));
+      sayNo("Not sent", errorMessage(e));
     }
     setBusyId(null);
   };
@@ -789,7 +789,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
     try {
       await apiFetch(`/milestone-drafts/${id}/reviewed`, { method: "POST" });
       setDrafts(prev => prev.map(d => d.id === id ? { ...d, reviewed_at: new Date().toISOString() } : d));
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo("Not saved", errorMessage(e)); }
     setBusyId(null);
   };
   const reviewedCount = drafts.filter(d => d.reviewed_at && !(d.linkCheck && !d.linkCheck.ok)).length;   // FLOWS-9: a draft with a broken link is never ready
@@ -798,9 +798,9 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
     setBusyId("all");
     try {
       const r = await askSendPlan({ kind: "milestone_reviewed", ids: drafts.filter(d => d.reviewed_at).map(d => d.id) });
-      if (r && ((r.failed && r.failed.length) || (r.skipped && r.skipped.length))) alert(r.message);
+      if (r && ((r.failed && r.failed.length) || (r.skipped && r.skipped.length))) sayNo(r.sent > 0 ? "Sent, except for some" : "Not sent", r.message);
       if (r) await load();
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo("Not sent", errorMessage(e)); }
     setBusyId(null);
   };
 
@@ -816,7 +816,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
         setDrafts(prev => prev.map(x => x.id === d.id ? { ...x, ...y.draft } : x));
         return y;
       } }, "draft");
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo("That didn't go through", errorMessage(e)); }
     setBusyId(null);
   };
 
@@ -825,7 +825,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
     setBusyId(id);
     try {
       if (await dismissDrafts([{ kind: "milestone", id }], { onRestored: () => load() })) setDrafts(prev => prev.filter(d => d.id !== id));
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo("Not removed", errorMessage(e)); }
     setBusyId(null);
   };
   const sel = useSelection();
@@ -837,7 +837,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
         setDrafts(prev => prev.filter(d => !gone.has(d.id)));
         sel.setSelecting(false);
       }
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo("Not removed", errorMessage(e)); }
   };
   const draftRev = useChangeRev(["draft"]);
   useEffect(() => { if (draftRev) load(); }, [draftRev]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -1191,9 +1191,10 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // FIX-164: the id and the version of the email that is open, and the one save every button uses.
   const viewNow = useRef(view); viewNow.current = view;   // FIX-164: asked by an answer that comes late
   useEffect(() => () => { viewNow.current = null; }, []);
-  const { editingId, opens, here, still, save: saveCampaign, elsewhere } = useCampaignSave({ inEditor: () => viewNow.current === "builder", onNewer: c => openBuilder(c), onCopied: () => setView("list"), say: m => alert(m) });
+  const { editingId, opens, here, still, save: saveCampaign, elsewhere } = useCampaignSave({ inEditor: () => viewNow.current === "builder", onNewer: c => openBuilder(c), onCopied: () => setView("list"), say: m => sayNo("Not saved", m) });
   const { mayYes, approvalFirst, campaignsOn } = useCampaignYes(isAdmin, (view === "builder" || sendingOpen) && `${view} ${editingId || ""}`);   // FIX-322
   const [sending, setSending]         = useState(false);
+  const [fieldAsk, setFieldAsk] = useState(null), missing = (field, words = "Give this campaign a name first. Donors don't see it.") => setFieldAsk({ field, words });   // FIX-287: said at the box (CampaignEditor)
   // EDITOR-1: the blocks a builder session opens on, and its key, so each
   // campaign opened is a fresh editor.
   const [cInit, setCInit]             = useState([]);
@@ -1343,7 +1344,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // FIX-164: from a list, it opens as it is saved now. A press on another one while this is read wins.
   const openSaved = async (c, gone, said = null) => {
     if (!c || !c.id) return openBuilder(c);
-    const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m), gone);
+    const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => sayNo("That didn't go through", m), gone);
     if (now && opening.current === mine) showBuilder(now, said, null);
   };
 
@@ -1384,7 +1385,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         ? await apiFetch("/campaigns/from-template", { method: "POST", body: JSON.stringify({ templateId: c.template_id, name: "Copy of " + c.name, segment: raw }) })   // FIX-125: to the same people, with her answer
         : await apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) });
       return copy;
-    } catch (e) { alert(errorMessage(e)); return null; }
+    } catch (e) { sayNo("That didn't go through", errorMessage(e)); return null; }
   };
 
   // EDITOR-1 · ONE PAYLOAD for every save: the blocks are the campaign's words,
@@ -1412,7 +1413,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // Approval: somebody who is not an admin asks; an admin approves. Each has
   // its Undo.
   const requestApproval = async (email) => {
-    if (!form.name.trim()) return alert("Campaign name is required.");
+    if (!form.name.trim()) return missing("name");
     const mine = here(); let saved = false;   // FIX-154: this, Send and a test answer true once the campaign is saved, for the editor's "unsaved changes"
     try {
       const payload = payloadOf(email, "draft", { ...timeOf(form), asking: true });
@@ -1425,29 +1426,28 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       if (!r) return false;
       offerUndo({ message: r.sentence, undoAction: async () => { const x = await apiFetch(`/campaigns/${id}/withdraw-approval`, { method: "POST", body: "{}" }); return x; } }, "approval request");
       if (still(mine)) setView("list");
-    } catch (e) { if (still(mine)) setApprovalNote(errorMessage(e)); else alert(errorMessage(e)); }
+    } catch (e) { if (still(mine)) setApprovalNote(errorMessage(e)); else sayNo("That didn't go through", errorMessage(e)); }
     return saved;
   };
   const readWho = id => apiFetch(`/campaigns/${id}/who`);   // who the saved email goes to now, asked at the press
   // FIX-134: Approve, in the list and in the editor.
-  const { approveCampaign, approveHere } = useApprove({ readWho, openRow: view === "list" ? campaigns.find(c => c.id === expandedId) : null, editingId, here, still, save: saveCampaign, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift,
+  const { approveCampaign, approveHere } = useApprove({ readWho, openRow: view === "list" ? campaigns.find(c => c.id === expandedId) : null, editingId, here, still, save: saveCampaign, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift, missing,
     onDone: () => setView("list"), onStale: () => { setExpandedId(null); sendingRead.reload(); loadCampaigns(); } });
 
   // FIX-277: "This didn't go out at its time" is as true as the last save, not as the email was when it opened.
   const noteOf = (f, sv) => (f.source ? { source: { ...f.source, missedTime: sv.missedTime } } : {});
 
   const saveDraft = async (email) => {
-    if (!form.name.trim()) return alert("Campaign name is required.");
+    if (!form.name.trim()) return missing("name");
     const mine = here(), payload = payloadOf(email, "draft", timeOf(form));   // FIX-135: a draft keeps its time
     try {
       if (await saveCampaign(payload, timeOf(form)) && still(mine)) setView("list");
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { sayNo("Not saved", errorMessage(e)); }
   };
 
   const scheduleIt = async (email) => {
-    if (!form.scheduledAt) return alert("Select a date and time to schedule.");
-    if (badTime(form)) return alert(badTime(form));
-    if (!form.name.trim()) return alert("Campaign name is required.");
+    if (!form.scheduledAt || badTime(form)) return missing("time", form.scheduledAt ? badTime(form) : "Pick a date and time first.");
+    if (!form.name.trim()) return missing("name");
     // FIX-154: asked before anything is saved, so Cancel leaves the campaign as it was.
     const yes = await askSchedule({ segment: form.seg, donorOnlyCopy, asksForGift, at: form.scheduledAt, zone: boxZone(form), id: editingId });
     if (!yes) return;
@@ -1455,24 +1455,24 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     try {
       const sv = await saveCampaign(payload, timeOf(form));
       if (!sv) return false;
-      if (sv.status === "scheduled") { await yes.finish(sv.id).catch(e => alert(e.message)); if (still(mine)) setView("list"); return true; }
+      if (sv.status === "scheduled") { await yes.finish(sv.id).catch(e => sayNo("Not turned on", e.message)); if (still(mine)) setView("list"); return true; }
       // FIX-134: a Schedule that didn't schedule never closes as if it had.
       if (still(mine)) setForm(f => ({ ...f, status: sv.status, ...noteOf(f, sv) }));
-      alert(`${still(mine) ? "This email" : payload.name} isn't scheduled. ${sv.status === "awaiting_approval" ? "It is still waiting for approval." : "It was saved as a draft."}`);
+      sayNo("Not scheduled", `${still(mine) ? "This email" : payload.name} isn't scheduled. ${sv.status === "awaiting_approval" ? "It is still waiting for approval." : "It was saved as a draft."}`);
       return true;
-    } catch (e) { alert(errorMessage(e)); return false; }
+    } catch (e) { sayNo("Not scheduled", errorMessage(e)); return false; }
   };
 
   const sendNow = async (directId, email = null) => {
     const mine = here(); let id = directId, version;
     if (!id) {
-      if (!form.name.trim()) return alert("Campaign name is required.");
+      if (!form.name.trim()) return missing("name");
       const payload = payloadOf(email, "draft");
       try {
         const sv = await saveCampaign(payload, timeOf(form));
         if (!sv || !still(mine)) return;   // she went on to something else: nothing asks her to send this one there
         id = sv.id; version = sv.version; setForm(f => ({ ...f, ...noteOf(f, sv) }));
-      } catch (e) { alert(errorMessage(e)); return; }
+      } catch (e) { sayNo("Not sent", errorMessage(e)); return; }
     }
     setSendResult(null);
     try {
@@ -1480,7 +1480,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       if (!r) return true;
       track("campaign_sent", { via: "communications", recipients: Number(r.sent ?? r.queued ?? r.recipients) || 0 });
       setSendResult(r); if (!directId && still(mine)) setView("list");
-    } catch (e) { if (!email || !isElsewhere(e)) alert(errorMessage(e)); else { await elsewhere(e, payloadOf(email, "draft"), timeOf(form), mine); return false; } }   // hers isn't saved, so leaving asks
+    } catch (e) { if (!email || !isElsewhere(e)) sayNo("Not sent", errorMessage(e)); else { await elsewhere(e, payloadOf(email, "draft"), timeOf(form), mine); return false; } }   // hers isn't saved, so leaving asks
     return true;
   };
 
@@ -1521,7 +1521,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     const id = c.id;
     if (!(await askConfirm({ title: `Delete "${c.name}"?`, body: c.sent_at ? "The campaign and its counts leave this list. Nothing already sent is recalled." : "The draft and its words are deleted. You can undo it straight after.", yes: "Delete campaign", danger: true }))) return;
     try { const r = await apiFetch(`/campaigns/${id}`, { method: "DELETE" }); offerUndo(r, "campaign"); }
-    catch (e) { alert(errorMessage(e)); }
+    catch (e) { sayNo("Not removed", errorMessage(e)); }
   };
 
   // FIX-27 Part 7: the server writes the draft and checks every claim in it
@@ -1647,7 +1647,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
           )}
         </>}
         onBack={() => { if (toTemplates && toTemplates === editingId) onNavigate("communications", { subtab: "templates" }); else setView("list"); }} onSaveDraft={saveDraft} onSend={email => sendNow(null, email)} onSchedule={scheduleIt} onApprove={approveHere} me={auth?.user?.id}
-        onRequestApproval={requestApproval} onTest={sendTest} onDuplicate={duplicateToEdit} />
+        onRequestApproval={requestApproval} onTest={sendTest} onDuplicate={duplicateToEdit} fieldAsk={fieldAsk} />
     );
   }
 

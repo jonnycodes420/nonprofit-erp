@@ -9,6 +9,17 @@
 // Every number here is a figure with a source (figureSources.js), so each tag,
 // fact and highlight opens the rows it came from. Nothing is stored: the tags
 // are computed from the gifts every time (donorStatus.js).
+const { lazy } = require("../server/shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../server/core/personHas"));
+const giftCount = lazy(() => require("../shared/numbers/giftCount"));
+const moneyFile = lazy(() => require("../shared/numbers/money"));
+const fiscalYear = lazy(() => require("../shared/numbers/fiscalYear"));
+const screenTotals = lazy(() => require("../server/numbers/screenTotals"));
+const whoAsks = lazy(() => require("../server/auth/whoAsks"));
+const meetingEffects = lazy(() => require("../server/donors/meetingEffects"));
+const prospect = lazy(() => require("../server/wealth/prospect"));
+const statusStep = lazy(() => require("../server/insights/statusStep"));
+const outbox = lazy(() => require("../server/shared/outbox"));
 const express = require("express");
 const DS = require("../server/donors/donorStatus");
 const FS = require("../server/figures");
@@ -43,7 +54,7 @@ const weights = async () => (W = W || await import("../shared/engagementWeights.
 // The closeness word and the facts that put them there. The word comes from
 // the stored ENGAGE-1 band (closenessFor), the facts each from a source.
 async function closeness(orgId, d, today, w) {
-  const score = await require("../server/core/personHas").scores(orgId, d.id);
+  const score = await personHas().scores(orgId, d.id);
   // FIX-34: their pattern is read from the gifts now (engagement.closenessNow,
   // drift.js's rule), never the stored nightly column, so this word and the
   // drift badge computed on read cannot disagree.
@@ -60,8 +71,8 @@ async function closeness(orgId, d, today, w) {
   const valueFact = async (source, text) => { const v = await FS.figureValue(orgId, source); const t = text(v); return t ? { text: t, source, value: v.value } : null; };
   const rhythmFact = async () => {
     if (key !== "on_track" && key !== "cooling") return null;
-    const gs = await query(`SELECT LEFT(g.date,10) AS date, g.amount::text AS amount FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../shared/numbers/giftCount").KEPT("g")}
-      AND LEFT(g.date,10) <= ? AND ${require("../shared/numbers/money").MONEY("g")}`, [orgId, d.id, today]);   // money only, as closenessNow
+    const gs = await query(`SELECT LEFT(g.date,10) AS date, g.amount::text AS amount FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${giftCount().KEPT("g")}
+      AND LEFT(g.date,10) <= ? AND ${moneyFile().MONEY("g")}`, [orgId, d.id, today]);   // money only, as closenessNow
     const a = drift.assessDrift(gs.map(g => ({ date: g.date, amount: Number(g.amount) })), today);
     const rhythm = drift.rhythmPhrase(a);   // DEFINE-1: the rail's Giving rhythm says the same phrase
     const src = a.firstGiftDate ? { key: "donor-gifts-between", params: { donor: d.id, from: a.firstGiftDate, to: today } } : null;
@@ -88,7 +99,7 @@ async function closeness(orgId, d, today, w) {
   };
   const [rhythmF, [ytdRows], ...rest] = await Promise.all([
     rhythmFact(),
-    query(`SELECT COUNT(*)::int AS n FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../shared/numbers/giftCount").COUNTED("g")} AND LEFT(g.date,10) BETWEEN ? AND ?`, [orgId, d.id, w.cyFrom, today]),
+    query(`SELECT COUNT(*)::int AS n FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${giftCount().COUNTED("g")} AND LEFT(g.date,10) BETWEEN ? AND ?`, [orgId, d.id, w.cyFrom, today]),
     valueFact({ key: "volunteer-hours", params: { from: w.w0From, to: today, donor: d.id } },
       v => (v.value > 0 ? `${Number(v.value).toLocaleString("en-US")} volunteer hours in the last 12 months` : null)),
     eventFact(),
@@ -113,7 +124,7 @@ async function closeness(orgId, d, today, w) {
 // Plain facts from the record. Each is true from the data and opens its rows.
 async function highlights(orgId, d, today, w) {
   const gifts = await query(`SELECT id, LEFT(date,10) AS date, amount::text AS amount, campaign_id, event_id
-      FROM gifts WHERE org_id = ? AND donor_id = ? AND LEFT(date,10) <= ? AND ${require("../shared/numbers/money").MONEY("gifts")} ORDER BY date ASC, id ASC`, [orgId, d.id, today]);
+      FROM gifts WHERE org_id = ? AND donor_id = ? AND LEFT(date,10) <= ? AND ${moneyFile().MONEY("gifts")} ORDER BY date ASC, id ASC`, [orgId, d.id, today]);
   const pos = gifts.filter(g => Number(g.amount) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(g.date));
   if (!pos.length) return [];
   const out = [];
@@ -123,7 +134,7 @@ async function highlights(orgId, d, today, w) {
   // start that is the calendar year, as before.
   const sm = Number(w.cyFrom.slice(5, 7));
   // NUMBERS-3: the year a gift is in, and its days, from shared/numbers/fiscalYear.js.
-  const FYN = require("../shared/numbers/fiscalYear");
+  const FYN = fiscalYear();
   const yearOf = date => FYN.startYearOf(date, sm) || 0;
   const fyFrom = y => FYN.yearStarting(y, sm).start, fyTo = y => FYN.yearStarting(y, sm).end;
   const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -180,7 +191,7 @@ async function highlights(orgId, d, today, w) {
 
 app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const d = await require("../server/core/personHas").live(orgId, req.params.id);
+  const d = await personHas().live(orgId, req.params.id);
   if (!d) {
     // FLOWS-1 item 6: say where the person went, so the open profile stops
     // reading this id and shows the kept record (a merge) instead.
@@ -198,13 +209,13 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   // At a glance. Each value is the figure's own, from its source. NUMBERS-1:
   // the one builder GET /donors/:id also uses, so the header and this read
   // can never hold two different averages.
-  const pGlance = require("../server/numbers/screenTotals").donorGlance(query, orgId, d.id);
-  const pVh = require("../server/core/personHas").read("programs.shifts", orgId, d.id, () => query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::bigint AS h, MIN(date) AS first, MAX(date) AS last
+  const pGlance = screenTotals().donorGlance(query, orgId, d.id);
+  const pVh = personHas().read("programs.shifts", orgId, d.id, () => query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::bigint AS h, MIN(date) AS first, MAX(date) AS last
                        FROM volunteer_shifts WHERE org_id=? AND person_id=? AND ${require("../shared/numbers/served").SERVED(null, today)}`, [orgId, d.id]));
-  const pMe = require("../server/auth/whoAsks").whoAsks(req.user.userId).then(u => (u && u.org_id === orgId ? u : null));
+  const pMe = whoAsks().whoAsks(req.user.userId).then(u => (u && u.org_id === orgId ? u : null));
   const pTags = [{ tags: d.tags }];
-  const pMeeting = require("../server/donors/meetingEffects").meetingSetFor(orgId, [d.id]);
-  const pCanSee = require("../server/wealth/prospect").canSee(req.user.userId, req.user.orgId);
+  const pMeeting = meetingEffects().meetingSetFor(orgId, [d.id]);
+  const pCanSee = prospect().canSee(req.user.userId, req.user.orgId);
   const src = k => ({ key: k, params: { donor: d.id } });
   const pPair = Promise.all(["donor-lifetime", "donor-last-gift"].map(async key => {
     const f = await FS.figure(orgId, src(key), {}, { pageSize: 1 });
@@ -217,10 +228,10 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   const [hl, close, next, updating] = await Promise.all([
     highlights(orgId, d, today, w),
     closeness(orgId, d, today, w),
-    require("../server/insights/statusStep").nextAction(query, orgId, d, today, status, latest.value, { viewer: req.user, viewerMaySee: canSee }),
+    statusStep().nextAction(query, orgId, d, today, status, latest.value, { viewer: req.user, viewerMaySee: canSee }),
     // JOBS-1: the closeness word reads the stored scores; while a change of
     // theirs (or the org's scores) is still being recomputed it says so.
-    require("../server/shared/outbox").pending(orgId, [d.id]).catch(() => false),
+    outbox().pending(orgId, [d.id]).catch(() => false),
   ]);
   // PARITY-3 — one plain line for a volunteer: "44 hours since 2023, last
   // served May 22", opening the shifts it adds up.

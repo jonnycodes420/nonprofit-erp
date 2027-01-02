@@ -587,6 +587,10 @@ const PROD_READONLY = [
   "fix210-file-gifts-readonly",
   // FIX-212: lists, by org, gifts whose amount or day differs from their line in the books; ids, days and dollars, READ ONLY session, no --apply.
   "fix212-gift-and-books-readonly",
+  // FIX-268: lists, by org and import, imported gifts that may be a credit counted as money; ids, counts and dollars, READ ONLY session, no --apply.
+  "fix268-credits-readonly",
+  // FIX-269: lists, by org, open pledges an imported gift looks to have paid, and pledges paid by a gift from before them; ids, days and dollars, READ ONLY session, no --apply.
+  "fix269-unpaid-pledges-readonly",
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
   "fix243-old-years-readonly",
@@ -620,6 +624,8 @@ const PROD_READONLY = [
   "fix152-joined-readonly",
   // FIX-294: lists, by org and record id, merges whose two names carried different titles or suffixes; no names, READ ONLY session, no --apply.
   "fix294-joined-readonly",
+  // FIX-273: counts, by org, open "did not arrive" steps whose gift has come in since; no names, no amounts, READ ONLY session, no --apply.
+  "fix273-late-steps-readonly",
   // FIX-307: lists, by org and record id, merges whose two first or middle names may be two people's; no names, READ ONLY session, no --apply.
   "fix307-joined-readonly",
   // FIX-227: counts, by org, split gifts with a refund, split gifts lowered by Stripe, and refunds left behind by a moved gift; no names, no amounts, READ ONLY transaction, no --apply.

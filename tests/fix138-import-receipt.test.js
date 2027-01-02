@@ -383,10 +383,13 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   // what a run with no gift and nobody new says
   o = await org(); await add(o, "Desmond Vale", "des@example.com"); const F7 = [["Name", "Email", "Spouse"], ["Desmond Vale", "des@example.com", "Ruth Vale"]];
   const s1 = await bySheet(o, F7), s2 = await bySheet(o, [F7[0].map(h => (h === "Name" ? "Full Name" : h)), F7[1]], "b.csv"), s3 = await bySheet(o, [["Name", "Email", "Notes"], ["Desmond Vale", "des@example.com", ""], ["", "x1@example.com", "likes tea"], ["", "x2@example.com", ""]], "c.csv");
-  ok("§7 \"every row was already here\" is said only when it is so", s1.body.sentence === "No new people or gifts. Added a spouse or partner's name for 1 person already here." && s2.body.sentence === "Nothing new: every row in this file was already here." && s3.body.sentence === "Nothing new was added. 2 rows were set aside, and the rest were already here.", [s1.body, s2.body.sentence, s3.body.sentence].map(x => x.sentence || x));
+  ok("§7 \"every row was already here\" is said only when it is so", s1.body.sentence === "No new people or gifts. Added a spouse or partner's name for 1 person already here." && s2.body.sentence === "Nothing new: every row in this file was already here." && s3.body.sentence === "No new gifts or people were added: 1 row was already here and 2 rows were set aside.", [s1.body, s2.body.sentence, s3.body.sentence].map(x => x.sentence || x));
   // a cleared name through a merge, and through the Undo of a couple's split
   const DH = require("../server/dataHealth/dataHealth"), pickOf = (k, x) => [DH.defaultChoices, DH.keptFirstChoices].map(f => { const c = f({ id: "k", ...k }, { id: "o", ...x }); return ({ kept: k, other: x }[c.spouse_name] || {}).spouse_name; });
   ok("§7 in a merge a cleared name never beats a real one, and outlasts a blank", JSON.stringify([pickOf({ spouse_name: "" }, { spouse_name: "Ruth" }), pickOf({ spouse_name: null }, { spouse_name: "" }), pickOf({ spouse_name: "" }, { spouse_name: null })]) === JSON.stringify([["Ruth", "Ruth"], ["", ""], ["", ""]]), "");
+
+  // §8 FIX-260: a gift that waits for an answer says so, and "Nothing new" only when it's true (tests/lib/importedGiftChecks.js).
+  await require("./lib/importedGiftChecks").waiting();
 
   await wipe();
   await closeDb();

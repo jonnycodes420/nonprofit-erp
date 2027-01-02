@@ -82,6 +82,10 @@ const line = (c, key) => c.lines.find(l => l.key === key);
   const L = TEN.AFTER_A_GIFT_MS;
   ok("§1 FIX-303: what follows a gift starting late fails the forty, by name", TEN.AFTER_A_GIFT.length === 3 && L <= 8000 && TEN.AFTER_A_GIFT.every(k => late(k, L - 1).pass && !late(k, L).pass && late(k, L).misses[0].startsWith(`${k} started ${L} ms late`)), late("handler:scores", L).misses);
   ok("§1 FIX-303: Insights' own wait has no limit, nor have nine jobs, nor the twenty-person run", late("handler:insights", 60000).pass && late("handler:scores", 60000, 9).pass && late("handler:scores", 60000, 30, false).pass);
+  const dear = (ms, bad = 0) => TEN.report({ stats: new Map(), fivexx: new Map(), slowest: { ms: 0 }, profileOpens: [], checkoutTimeouts: 0, USERS: 40, DURATION: 60000, forty: true,
+    openCost: { donors: 5000, n: 100, rounds: [ms, ms], ms, bad } });
+  const C = TEN.OPEN_COST_MS;
+  ok("§1 FIX-304: a donor's page that costs the server too much fails the night, and so does one that was refused", C > 0 && C <= 84 && dear(C - 1).pass && !dear(C).pass && /^one donor's page costs the web server 84 ms/.test(dear(C).misses[0]) && !dear(C - 1, 1).pass, dear(C).misses);
   const said = TEN.issueLines(two40).join("\n");
   ok("§1 FIX-96: the issue says which answer, how slow, its limit and the night before", /GET \/donors\/:id\/profile p95 1300 ms \(limit 1000 ms\), n=40, the night before 1240 ms/.test(said), said);
   ok("§1 FIX-96: a machine half as fast again as usual is said, and excuses nothing", /took 300 ms .*Usual: 200 ms, so it is 50% slower than usual\. No limit moves with it\./.test(said) && !two40.pass, said);

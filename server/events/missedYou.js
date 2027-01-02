@@ -122,8 +122,10 @@ async function refresh(orgId, eventId, who, { make = true } = {}) {
 async function retireForArchive(orgId, eventId) {
   const drafts = await query(
     `UPDATE milestone_drafts SET status='archived', archived_at=NOW(), archived_by='system:event-archive', archived_by_name=?
-      WHERE org_id=? AND milestone_key=? AND status='pending_review' AND sent_at IS NULL RETURNING id`,
-    [ARCHIVED_NOTE, orgId, KEY(eventId)]);
+      WHERE org_id=? AND status='pending_review' AND sent_at IS NULL
+        AND (milestone_key=? OR milestone_key IN (SELECT 'auction-closing:' || a.id FROM auctions a WHERE a.org_id=? AND a.event_id=?))   -- FIX-216: bidding is shut
+      RETURNING id`,
+    [ARCHIVED_NOTE, orgId, KEY(eventId), orgId, eventId]);
   const tasks = await query(
     `UPDATE tasks SET voided_at=NOW(), voided_reason=?, updated_at=NOW()
       WHERE org_id=? AND event_id=? AND COALESCE(done,0)=0 AND voided_at IS NULL RETURNING id`,
