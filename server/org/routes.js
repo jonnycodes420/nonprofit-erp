@@ -988,8 +988,10 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   // Soft-detach + revoke every session (sessions_valid_after is the BUILD-38
   // revocation clock requireAuth checks; worst-case lag is the session-cache
   // TTL, same as a password reset).
-  await run("UPDATE users SET deactivated_at=NOW(), sessions_valid_after=NOW() WHERE id=? AND org_id=?", [target.id, orgId]);
-  await require("../auth/signInsEnded").forget({ userId: target.id });   // FIX-305: their account is off on every web server
+  await TF.inTurn(target.id, async () => {   // FIX-305: one step, so their account is off on every web server or on none
+    await run("UPDATE users SET deactivated_at=NOW(), sessions_valid_after=NOW() WHERE id=? AND org_id=?", [target.id, orgId]);
+    await require("../auth/signInsEnded").forget({ userId: target.id });
+  });
   await require("../auth/twoFactor").endSessions(target.id, { by: req.user.userId }).catch(e => console.error("[sign-ins] ending a removed person's failed; their account is off all the same:", e.message));   // SEC-1
   const mailboxLine = await require("../core/mailboxDoors").closeRemoved({ query }, { userId: target.id, orgId });   // FIX-186
   req.audit.action("removed from the team"); req.audit.after({ removed: true });

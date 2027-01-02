@@ -160,6 +160,26 @@ async function main() {
   ok("§3 Resume on the other server starts nothing beside it", held.resume.status === 202 && held.waiting === 1, { resume: held.resume.status, waiting: held.waiting });
   const done = await until(async () => { const r = await one("SELECT status, error, steps FROM setup_runs WHERE id=$1", [r1.id]); return r.status !== "running" && r; });
   ok("§3 let go, it finishes", done && done.status === "done", done);
+  // One server, as today: its beats stop landing while the step is still at work. What that server has in hand it knows by itself.
+  const r2 = await plan();
+  const alone = await holding("audiences", async () => {
+    await call(A, "POST", `/setup/runs/${r2.id}/start`, t3, {}); await waitingFor("audiences");
+    await q("UPDATE setup_runs SET heartbeat_at = NOW() - INTERVAL '90 seconds' WHERE id=$1", [r2.id]);
+    const resume = (await call(A, "POST", `/setup/runs/${r2.id}/resume`, t3, {})).status, undo = (await call(A, "POST", `/setup/runs/${r2.id}/undo`, t3, {})).status;
+    await sleep(500);
+    return { resume, undo, atWork: (await one(`SELECT COUNT(*)::int n FROM pg_locks WHERE NOT granted AND relation='audiences'::regclass`)).n };
+  });
+  ok("§3 on one server, a heartbeat gone quiet while the step is at work: Resume starts nothing beside it, Undo waits", alone.resume === 202 && alone.undo === 409 && alone.atWork === 1, alone);
+  await until(async () => (await one("SELECT status FROM setup_runs WHERE id=$1", [r2.id])).status !== "running");
+  // Undo under way on A, of one that failed: Resume on B gets nothing until it is done.
+  await q("UPDATE setup_runs SET status='failed' WHERE id=$1", [r2.id]);
+  const [undoing, during] = await holding("agent_writes", async () => {
+    const undoing = call(A, "POST", `/setup/runs/${r2.id}/undo`, t3, {}); await waitingFor("agent_writes");
+    const resume = await call(B, "POST", `/setup/runs/${r2.id}/resume`, t3, {}), undo = await call(B, "POST", `/setup/runs/${r2.id}/undo`, t3, {});
+    return [undoing, { resume: resume.status, undo: undo.status, is: (await one("SELECT status FROM setup_runs WHERE id=$1", [r2.id])).status }];
+  });
+  const undone = await undoing;
+  ok("§3 Undo under way on A: Resume and Undo on B start nothing beside it, and it ends undone", during.is === "failed" && during.undo === 409 && undone.status === 200 && (await one("SELECT status, runner FROM setup_runs WHERE id=$1", [r2.id])).status === "undone", { during, undone });
   const undo = await call(B, "POST", `/setup/runs/${r1.id}/undo`, t3, {});
   ok("§3 then Undo on B puts it back", undo.status === 200 && (await one("SELECT status FROM setup_runs WHERE id=$1", [r1.id])).status === "undone", undo);
 

@@ -609,18 +609,32 @@ async function thankYouWords(orgId, { voice, orgName }) {
 const BEAT_MS = 15 * 1000, STALE_MS = 60 * 1000;
 const QUIET = `(heartbeat_at IS NULL OR heartbeat_at < clock_timestamp() - INTERVAL '${STALE_MS} milliseconds')`;
 const newRunner = () => newId("sur");
+// Undo holds the run the same way while it takes things back, so "held" is a name there and a heartbeat under a minute old. Whoever
+// is finished takes its name off.
+// And what THIS server has in hand is known here whatever the row says: a minute without a heartbeat (the database was slow, the
+// step kept the server busy) must never start a second one beside it.
+const RUNNING = new Set();
+const FREE = `(runner IS NULL OR ${QUIET})`;
+function beating(orgId, runId, runner) {
+  const t = setInterval(() => {
+    run(`UPDATE setup_runs SET heartbeat_at=clock_timestamp() WHERE id=? AND org_id=? AND runner=?`, [runId, orgId, runner]).catch(e => console.error("[setup] heartbeat:", e.message));
+  }, BEAT_MS);
+  if (t.unref) t.unref();
+  return t;
+}
 // The plan's Start: `steps` and the agent run go in with it. The runner's name, or null: it has started already.
 async function claimStart(orgId, runId, { agentRunId, steps }) {
   const runner = newRunner();
   const rows = await query(`UPDATE setup_runs SET status='running', runner=?, agent_run_id=?, steps=?, started_at=NOW(), heartbeat_at=clock_timestamp(), updated_at=NOW()
-                             WHERE id=? AND org_id=? AND status='planned' RETURNING id`, [runner, agentRunId, JSON.stringify(steps), runId, orgId]);
+                             WHERE id=? AND org_id=? AND status='planned' AND ${FREE} RETURNING id`, [runner, agentRunId, JSON.stringify(steps), runId, orgId]);
   return rows.length ? runner : null;
 }
-// Resume: one that failed, or one whose server has gone quiet. Null: it is going, here or on another server.
+// Resume: one that failed, or one whose server has gone quiet. Null: it is going, or being undone, here or on another server.
 async function claimResume(orgId, runId, steps) {
+  if (RUNNING.has(runId)) return null;
   const runner = newRunner();
   const rows = await query(`UPDATE setup_runs SET status='running', error=NULL, runner=?, steps=?, heartbeat_at=clock_timestamp(), updated_at=NOW()
-                             WHERE id=? AND org_id=? AND (status='failed' OR (status='running' AND ${QUIET})) RETURNING id`, [runner, JSON.stringify(steps), runId, orgId]);
+                             WHERE id=? AND org_id=? AND ((status='failed' AND ${FREE}) OR (status='running' AND ${QUIET})) RETURNING id`, [runner, JSON.stringify(steps), runId, orgId]);
   return rows.length ? runner : null;
 }
 class TakenOver extends Error {}
@@ -640,10 +654,9 @@ async function saveSteps(orgId, runId, steps, runner) {
 // Do every step not yet done, in order. Called after Start and on resume.
 // `runner` is what claimStart or claimResume gave.
 async function execute(orgId, runId, call, runner) {
-  const beat = setInterval(() => {
-    run(`UPDATE setup_runs SET heartbeat_at=clock_timestamp() WHERE id=? AND org_id=? AND status='running' AND runner=?`, [runId, orgId, runner]).catch(e => console.error("[setup] heartbeat:", e.message));
-  }, BEAT_MS);
-  if (beat.unref) beat.unref();
+  if (RUNNING.has(runId)) return;
+  RUNNING.add(runId);
+  const beat = beating(orgId, runId, runner);
   try {
     const r = await loadRun(orgId, runId);
     if (!r || r.status !== "running" || r.runner !== runner) return;
@@ -661,23 +674,24 @@ async function execute(orgId, runId, call, runner) {
       } catch (e) {
         r.steps[key] = { ...r.steps[key], status: "failed", error: String(e && e.message || e).slice(0, 400) };
         await saveSteps(orgId, runId, r.steps, runner);
-        await run(`UPDATE setup_runs SET status='failed', error=? WHERE id=? AND org_id=?`, [r.steps[key].error, runId, orgId]);
+        await run(`UPDATE setup_runs SET status='failed', runner=NULL, error=? WHERE id=? AND org_id=? AND runner=?`, [r.steps[key].error, runId, orgId, runner]);
         await run(`UPDATE agent_runs SET status='failed', finished_at=NOW(), error=? WHERE id=? AND org_id=?`, [r.steps[key].error, r.agent_run_id, orgId]).catch(() => {});
         return;
       }
       await saveSteps(orgId, runId, r.steps, runner);
     }
     const readout = await finishReadout(orgId, r, ctx.call, ctx.today);
+    await saveSteps(orgId, runId, r.steps, runner);   // still its own, or nothing below is written
     await run(`UPDATE orgs SET setup_completed_at=NOW() WHERE id=?`, [orgId]);
     await run(`UPDATE agent_runs SET status='done', finished_at=NOW(), read_summary=?, actions=? WHERE id=? AND org_id=?`,
       [readout.headline, JSON.stringify(readout.did.map(d => d.sentence)), r.agent_run_id, orgId]).catch(() => {});
     await run(`UPDATE agent_instructions SET status='done', updated_at=NOW() WHERE id=? AND org_id=?`, [r.instruction_id, orgId]).catch(() => {});
     // Last: whoever sees "done" finds the organization's finish time stored too.
-    await run(`UPDATE setup_runs SET status='done', completed_at=NOW(), readout=?, updated_at=NOW() WHERE id=? AND org_id=?`, [JSON.stringify(readout), runId, orgId]);
+    await run(`UPDATE setup_runs SET status='done', runner=NULL, completed_at=NOW(), readout=?, updated_at=NOW() WHERE id=? AND org_id=? AND runner=?`, [JSON.stringify(readout), runId, orgId, runner]);
   } catch (e) {
     if (!(e instanceof TakenOver)) throw e;
     console.error(`[setup] ${runId}: another server has this run now, so this one stopped`);
-  } finally { clearInterval(beat); }
+  } finally { clearInterval(beat); RUNNING.delete(runId); }
 }
 
 // "Steward is ready." Every line from a step's own result; the minutes from
@@ -746,14 +760,34 @@ async function undoAll(orgId, runId, call) {
   const r = await loadRun(orgId, runId);
   if (!r) return { ok: false, reason: "not_found" };
   if (r.status === "undone") return { ok: false, reason: "already_undone" };
-  // Running, whichever server runs it. One whose server stopped is taken off it here, in one statement, so a Resume pressed at the
-  // same moment gets it or this does, never both.
-  if (r.status === "running" && !(await query(`UPDATE setup_runs SET status='failed', runner=NULL, error='Undone before it finished.' WHERE id=? AND org_id=? AND status='running' AND ${QUIET} RETURNING id`, [runId, orgId])).length) return { ok: false, reason: "still_running" };
+  if (RUNNING.has(runId)) return { ok: false, reason: "still_running" };
+  RUNNING.add(runId);
+  const runner = newRunner();
+  let beat = null;
+  try {
+    // Held until it is all taken back, in one statement, from a run that failed, finished or whose server stopped. So a Resume pressed
+    // at the same moment gets it or this does, never both, on whichever server.
+    const mine = await query(`UPDATE setup_runs SET runner=?, heartbeat_at=clock_timestamp(), error=CASE WHEN status='running' THEN 'Undone before it finished.' ELSE error END,
+        status=CASE WHEN status='running' THEN 'failed' ELSE status END
+      WHERE id=? AND org_id=? AND status<>'undone' AND (CASE WHEN status='running' THEN ${QUIET} ELSE ${FREE} END) RETURNING id`, [runner, runId, orgId]);
+    if (!mine.length) return { ok: false, reason: ((await loadRun(orgId, runId)) || {}).status === "undone" ? "already_undone" : "still_running" };
+    beat = beating(orgId, runId, runner);
+    return await takeBack(orgId, runId, r, call, runner);
+  } catch (e) {
+    if (!(e instanceof TakenOver)) throw e;
+    return { ok: false, reason: "still_running" };
+  } finally {
+    clearInterval(beat); RUNNING.delete(runId);
+    await run(`UPDATE setup_runs SET runner=NULL WHERE id=? AND org_id=? AND runner=?`, [runId, orgId, runner]).catch(e => console.error("[setup] let go:", e.message));
+  }
+}
+async function takeBack(orgId, runId, r, call, runner) {
   const writes = await query(`SELECT * FROM agent_writes WHERE org_id=? AND run_id=? AND undone_at IS NULL ORDER BY created_at DESC, id DESC`, [orgId, r.agent_run_id]);
   const done = [], kept = [];
   // Imports first: their gifts hold the funds the import created.
   const order = [...writes.filter(w => w.entity_table === "imports"), ...writes.filter(w => w.entity_table !== "imports")];
   for (const w of order) {
+    if (!(await query(`UPDATE setup_runs SET heartbeat_at=clock_timestamp() WHERE id=? AND org_id=? AND runner=? RETURNING id`, [runId, orgId, runner])).length) throw new TakenOver("another server has this run");
     const t = w.entity_table;
     let ok = false;
     try {
@@ -799,7 +833,7 @@ async function undoAll(orgId, runId, call) {
       done.push(t);
     }
   }
-  await run(`UPDATE setup_runs SET status='undone', undone_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=?`, [runId, orgId]);
+  await run(`UPDATE setup_runs SET status='undone', runner=NULL, undone_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=? AND runner=?`, [runId, orgId, runner]);
   await run(`UPDATE orgs SET setup_started_at=NULL, setup_completed_at=NULL WHERE id=?`, [orgId]);
   const counts = done.reduce((m, t) => (m[t] = (m[t] || 0) + 1, m), {});
   return { ok: kept.length === 0, undone: done.length, counts, kept,
@@ -809,7 +843,7 @@ async function undoAll(orgId, runId, call) {
 
 // A run marked running whose heartbeat has gone quiet: the server running it stopped.
 function isOrphaned(r) {
-  return !!r && r.status === "running"
+  return !!r && r.status === "running" && !RUNNING.has(r.id)
     && (!r.heartbeat_at || Date.now() - new Date(r.heartbeat_at).getTime() > STALE_MS);
 }
 
