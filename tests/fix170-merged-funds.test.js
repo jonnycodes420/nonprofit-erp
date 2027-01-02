@@ -227,11 +227,13 @@ const SECTIONS = {
     const send = async () => {
       const pid = `HG-${++sent}`, said = { donation_id: pid, amount: "25.00", date: `${TODAY.slice(5, 7)}/${TODAY.slice(8)}/${TODAY.slice(0, 4)}`, donor_name: "Dana Whitlow", donor_email: `dana-${z.key}@f170.invalid`, designation: C, status: "paid" };
       const r = await fetch(`${BASE}/in/${co.address.split("/in/")[1]}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(said) });
-      if (sent === 1) { await pause(300); const o = await z.call("POST", `${R}/on`, { mapping: (await z.call("GET", R)).body.mapping }); if (o.status !== 200) return `${o.status} ${o.text}`; }
+      if (sent === 1) { await pause(300); const o = await z.call("POST", `${R}/on`, { mapping: { ...(await z.call("GET", R)).body.mapping, dateOrder: "mdy" } }); if (o.status !== 200) return `${o.status} ${o.text}`; }
       for (let i = 0; i < 60; i++) { const [g] = await q("SELECT id FROM gifts WHERE org_id=$1 AND external_id LIKE $2", [z.O, `%${pid}`]); if (g) { await pause(600); return z.fundOf(g.id); } await pause(250); }
       return [r.status, "no gift", ((await z.call("GET", R)).body.waiting || []).map(w => w.title)].join();
     };
-    await send();   // the sample she matched the fields on, before it was turned on: history, with no books line
+    // The sample she matched the fields on, before it was turned on: history, with no books line. It says 01/02/2027 on January 2, which
+    // Steward never guesses at, so she says the month comes first, as its screen asks her to.
+    const sample = await send();
     const first = await send(), zm = await z.merge(G, C), second = await send(); await z.undo(zm);
     // "Finish your gift" opens the form at the fund they had picked (FIX-289), also one picked on a page opened before the merge.
     const fin = await org(), picked = async n => { const gs = `gs_${fin.key}_${n}`; await q("INSERT INTO gift_starts (id,org_id,email,amount,frequency,picked_amount,picked_fund_id,created_by) VALUES ($1,$2,$3,40,'once',40,$4,'t')", [gs, fin.O, `lee${n}@f170.invalid`, fin.id[C]]); return gs; };
@@ -239,7 +241,7 @@ const SECTIONS = {
     const s1 = await picked(1), o1 = await opens(s1), sm = await fin.merge(G, C), s2 = await picked(2), o2 = [await opens(s1), await opens(s2)]; await fin.undo(sm);
     const o3 = [await opens(s1), await opens(s2)];
     ok("§1 the link in a finish your gift note opens at Youth choir before, at Garden beds after the merge, and at Youth choir after Undo", o1 === C && o2.join() === `${G},${G}` && o3.join() === `${C},${C}`, [o1, o2, o3]);
-    ok("§1 a connected company's gifts say Youth choir: on it before, on Garden beds after the merge, on it again after Undo", first === C && second === G && await send() === C, [first, second]);
+    ok("§1 a connected company's gifts say Youth choir: on it before, on Garden beds after the merge, on it again after Undo", sample === `${C}, books no fund` && first === C && second === G && await send() === C, [sample, first, second]);
   },
 
   // ── §2 ─────────────────────────────────────────────────────────────────
