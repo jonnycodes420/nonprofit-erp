@@ -21,16 +21,16 @@ const CLEARED = { address_unmailable: false, address_unmailable_reason: null, ad
 
 // ── Is it the same address? ──
 // One short way of writing each word, whichever of them was typed.
-const WORDS = Object.fromEntries(Object.entries({
+const WORDS = Object.assign({ centre: "ctr" }, Object.fromEntries(Object.entries({
   st: "street str saint", ave: "avenue av aven", rd: "road", dr: "drive drv", ln: "lane", blvd: "boulevard boul", ct: "court crt", pl: "place", ter: "terrace terr",
   cir: "circle circ", hwy: "highway hiway", pkwy: "parkway pky pkway parkwy", sq: "square", trl: "trail", tpke: "turnpike trnpk", xing: "crossing", rte: "route rt", pt: "point",
   hts: "heights ht", cv: "cove", rdg: "ridge", mtn: "mountain", aly: "alley", plz: "plaza", expy: "expressway expwy", ext: "extension", cswy: "causeway", lndg: "landing",
-  trce: "trace", fwy: "freeway", crk: "creek", ctr: "center centre", jct: "junction", hl: "hill", hls: "hills", vly: "valley", vlg: "village", vw: "view", lk: "lake",
+  trce: "trace", fwy: "freeway", crk: "creek", ctr: "center", jct: "junction", hl: "hill", hls: "hills", vly: "valley", vlg: "village", vw: "view", lk: "lake",
   spg: "spring", spgs: "springs", est: "estate", ests: "estates", grv: "grove", gdn: "garden", gdns: "gardens", mdw: "meadow", mdws: "meadows", hbr: "harbor harbour", is: "island",
   cres: "crescent", brg: "bridge", mnr: "manor", riv: "river", n: "north", s: "south", e: "east", w: "west", ne: "northeast", nw: "northwest", se: "southeast", sw: "southwest",
   mt: "mount", ft: "fort", bldg: "building", fl: "floor flr", rm: "room", co: "county cnty", trlr: "trailer", ph: "penthouse",
   "1st": "first", "2nd": "second", "3rd": "third", "4th": "fourth", "5th": "fifth", "6th": "sixth", "7th": "seventh", "8th": "eighth", "9th": "ninth", "10th": "tenth", "11th": "eleventh", "12th": "twelfth",
-}).flatMap(([short, long]) => long.split(" ").map(w => [w, short])));
+}).flatMap(([short, long]) => long.split(" ").map(w => [w, short]))));
 // Apt 4, Unit 4 and #4 are one door.
 const DOOR = new Set(["apt", "apartment", "unit", "ste", "suite", "no", "number"]);
 const HALF = { "½": " 1/2", "¼": " 1/4", "¾": " 3/4" };
