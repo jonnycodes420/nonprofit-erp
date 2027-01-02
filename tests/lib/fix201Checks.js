@@ -1,5 +1,5 @@
 // tests/lib/fix201Checks.js · FIX-201. A CAMPAIGN SOMEBODY SENT REACHES ITS WHOLE LIST ONCE, EVEN WHEN STEWARD RESTARTS PARTWAY.
-// Run by tests/fix132-one-per-address.test.js (§7 to §12), last, because it stops this process's own queue for good: from
+// Run by tests/fix201-campaign-restart.test.js (§7 to §12), because it stops this process's own queue for good: from
 // then on this process is the web server, and worker.js runs beside it and is stopped the way a deploy or a crash stops it.
 //
 // HOW IT GOES RED: on main nothing carries on, so §7 to §11 fail. §12 is red on this build as it was before its review. Planted, each seen red: a new key each time an email is
@@ -190,7 +190,7 @@ async function server({ ok, api, login, q, wait, mailTypesOn, MAIL, KEYS, ASKED,
 
   await part("§11 three sizes, each in several turns", async () => {
     const SIZES = [["forty", 40, 0], ["two", 2000, 1940], ["twenty", 20000, 19940]], P = [];
-    for (const [k, n, done] of SIZES) { const o = await place(k, n); if (done) await had(o, 0, done - 1); P.push([o, n, done]); }
+    for (const [k, n, done] of SIZES) { const o = await place(k, n); await q("ANALYZE donors"); if (done) await had(o, 0, done - 1); P.push([o, n, done]); }   // ANALYZE: or a new table's plan takes up to a minute to save 20,000 rows
     setHook(slowly(60));
     K = await worker({ CAMPAIGN_TURN_MS: "800" });
     for (const [o, n, done] of P) {
