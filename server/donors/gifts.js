@@ -749,7 +749,7 @@ app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
       openSource: { key: "pledges-open", params: { donor: r.donor_id } },
       deleteRefusal: PD.deleteRefusal(r, paysBy.get(r.id)),   // NUMBERS-10 item 6: said before the confirm, never after it
       reminderWords: reminderWords({ step: r.reminder_step, enabled: remOrg ? remOrg.pledge_reminder_enabled !== false : true, mailOff: remMail.send ? null : remMail.reason,
-        failedAt: r.reminder_failed_at, error: r.reminder_error, imported: !!r.import_id, isMatch: !!r.is_match,
+        failedAt: r.reminder_failed_at, error: r.reminder_error, imported: !!r.import_id, isMatch: !!r.is_match, asleep: !!r.reminders_put_away_at && !r.next_reminder_at,
         ...(FR.waits(r, remOrg || {}, pledgeToday) ? { recorded: FR.recordedOn(r.created_at, remOrg || {}), goes: FR.firstDay(r.created_at, remOrg || {}) } : {}) }),   // FIX-246
     };
   }));

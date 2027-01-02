@@ -1221,6 +1221,7 @@
       "org_memberships",
       "org_onboarding",
       "org_record_months",
+      "org_sleeps",
       "org_summary",
       "org_touch_types",
       "org_yearly_events",

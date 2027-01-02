@@ -354,6 +354,7 @@ async function runVolunteerRemindersTick() {
 
 async function maybeStartJourneyFromServer(orgId, donorId, trigger, opts) {
   if (typeof _journeyEngine !== "function") return { started: false, reason: "engine_not_mounted" };
+  if (await require("../orgs/asleep").isAsleep(query, orgId)) return { started: false, reason: "org_archived" };   // FIX-203
   // LIVE-1 — a caller writing many gifts read once which triggers have a
   // journey switched on; a trigger with none cannot start anything, so it is
   // not asked again for every gift.
@@ -555,6 +556,12 @@ async function recordGift(o) {
     armedJourneys: o.armed && o.armed.journeys ? [...o.armed.journeys] : null,
   }, { donorIds: [o.donorId], ready: false, actor: actorId ? { id: actorId, name: actorName } : null });
   const n = cols.length;
+  // FIX-203: recorded while the organization was archived, or made before it came back. Asked inside the save, not before it. Such
+  // a gift, when it is also old, starts nothing, like a history read's.
+  const asleep = require("../orgs/asleep").GIFT_ASLEEP(`$${n + 2}`, orgTime.civilOf(date));
+  // Old is asked in the organization's own day, which is a read, so only when it is old by the latest day there is anywhere.
+  const past = !oldHistory && HISTORY.isOldHistory(date, o.today || orgTime.addDays(new Date().toISOString().slice(0, 10), 1))
+    && HISTORY.isOldHistory(date, o.today || orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
   // SIGNALS-1: and its signal, in the same statement (server/core/signals.js).
   const sig = require("../core/signals").statement(orgId, { personId: o.donorId, kind: "gift.recorded", sourceId: giftId, importId: o.importId || null,
     facts: { cents: Math.round(amount * 100), date: orgTime.civilOf(date) || null, fundId, refundOf: o.refundOf || null } }, { id: actorId || ev.by, name: actorName || ev.byName }, { from: "g", n: n + 7 });
@@ -578,7 +585,7 @@ async function recordGift(o) {
       `WITH g AS (INSERT INTO gifts (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")}) ${conflict} RETURNING id),
           told AS (${sig.sql})${t}${L.sql},
           ev AS (INSERT INTO events_outbox (id, org_id, type, payload, donor_ids, ready, created_by, created_by_name)
-     SELECT $${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}::jsonb || jsonb_build_object('ledgerOwed', ${L.owed}, 'timelineOwed', ${!!entry && !timeline}), $${n + 5}::text[], FALSE, $${n + 6}, $${n + 7} FROM g RETURNING id, payload)
+     SELECT $${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}::jsonb || jsonb_build_object('ledgerOwed', ${L.owed}, 'timelineOwed', ${!!entry && !timeline}, 'asleep', ${asleep}, 'oldHistory', ${past ? asleep : oldHistory}), $${n + 5}::text[], FALSE, $${n + 6}, $${n + 7} FROM g RETURNING id, payload)
      SELECT ev.id, ${L.booked} AS booked, ${L.fund} AS book_fund, (ev.payload->>'ledgerOwed')::boolean AS owed, (ev.payload->>'timelineOwed')::boolean AS untold,
             EXISTS (SELECT 1 FROM orgs WHERE id = $${n + 2} AND default_fund_id IS NULL) AS unstamped FROM ev`,
       [...vals, ev.id, ev.orgId, ev.type, ev.payload, ev.donorIds, ev.by, ev.byName, ...sig.params, ...(timeline ? entry : []), ...L.params]);
@@ -1177,6 +1184,8 @@ async function refreshRecurringForDonors(orgId, sourceId, provider, donorIds, to
 //
 // FIX-273: and it says so only where Steward could have seen the gift (server/core/missedStep.js judged). `justRead`: a
 // whole read of `sourceId` has just gone through.
+// FIX-203: after Restore nothing is missing until the company has been read again. One that sends its own gifts (custom-) is
+// never read, so judged() holds it instead, until it has sent something since.
 async function sweepMissedRecurring(orgId, { today = null, sourceId = null, justRead = false } = {}) {
   const { isMissed } = await givingSourcesMod();
   const org = await orgTz(orgId);
@@ -1187,6 +1196,7 @@ async function sweepMissedRecurring(orgId, { today = null, sourceId = null, just
        JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
        JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id
       WHERE r.org_id=? AND r.status='active' AND r.expected_next IS NOT NULL
+        AND (s.provider LIKE 'custom-%' OR NOT EXISTS (SELECT 1 FROM org_sleeps zz WHERE zz.org_id=r.org_id AND (s.last_synced_at IS NULL OR s.last_synced_at < zz.woke_at)))
         AND (?::text IS NULL OR r.source_id = ?)`,
     [orgId, sourceId, sourceId]);
   let opened = 0;
@@ -1379,7 +1389,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
   // HONEST-1 item 2: the scheduled sweep reads live orgs only (SCALE-5's liveOrgs).
   const liveIds = live ? await require("../orgs/liveOrgs").liveOrgIds(query) : null;
   const sources = await query(
-    `SELECT * FROM giving_sources WHERE status <> 'disconnected'${orgId ? " AND org_id=?" : ""}${liveIds ? " AND org_id = ANY(?::text[])" : ""}`,
+    `SELECT * FROM giving_sources WHERE status <> 'disconnected'${orgId ? " AND org_id=?" : ""}${liveIds ? " AND org_id = ANY(?::text[]) AND " + require("../orgs/asleep").CAUGHT_UP_ORG("org_id") : ""}`,   // FIX-203: the silence of an archive isn't theirs
     [...(orgId ? [orgId] : []), ...(liveIds ? [liveIds] : [])]);
   for (const s of sources) {
     if (isCustom(s.provider) && (!configOf(s).onAt || configOf(s).paused)) continue;   // FIX-111: not on, so nothing is late

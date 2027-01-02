@@ -605,7 +605,7 @@ async function processAuctionUnpaid(onlyOrgId = null) {
   const out = { auctions: 0, opened: 0, waiting: 0, orgs: [] };
   const auctions = await query(
     `SELECT a.id, a.org_id, a.title, a.closes_at FROM auctions a
-      WHERE (?::text IS NULL OR a.org_id = ?)
+      WHERE (?::text IS NULL OR a.org_id = ?) AND ${require("../orgs/asleep").AWAKE_ORG("a.org_id")}
         AND a.closes_at > NOW() - INTERVAL '90 days'
         AND (a.closes_at <= NOW() - INTERVAL '2 days'
              OR EXISTS (SELECT 1 FROM auction_items i WHERE i.org_id = a.org_id AND i.auction_id = a.id AND i.closed_at <= NOW() - INTERVAL '2 days'))`,
@@ -656,7 +656,7 @@ async function processUnansweredMail(onlyOrgId = null, { now = new Date() } = {}
             d.name, d.assigned_to, d.assigned_to_name
        FROM interactions i
        JOIN donors d ON d.erased_at IS NULL AND d.id = i.donor_id AND d.org_id = i.org_id
-      WHERE (?::text IS NULL OR i.org_id = ?)
+      WHERE (?::text IS NULL OR i.org_id = ?) AND ${require("../orgs/asleep").AWAKE_ORG("i.org_id")}
         AND i.type = 'email' AND i.metadata->>'direction' = 'inbound' AND i.metadata->>'mail_kind' = 'personal'
         AND i.created_at > ?::timestamptz - (? || ' days')::interval
         AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE AND d.deceased IS NOT TRUE
@@ -714,7 +714,7 @@ async function processMembershipRenewals(opts = {}) {
   const orgs = opts.orgId
     ? await query("SELECT id, name, timezone, voice_samples FROM orgs WHERE id=?", [opts.orgId])
     : await query(`SELECT DISTINCT o.id, o.name, o.timezone, o.voice_samples FROM orgs o JOIN memberships m ON m.org_id=o.id
-                    WHERE o.onboarding_complete=1 AND m.status IN ('active','grace') AND o.id = ANY(?::text[])`, [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only
+                    WHERE o.onboarding_complete=1 AND m.status IN ('active','grace') AND ${require("../orgs/asleep").CAUGHT_UP()} AND o.id = ANY(?::text[])`, [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only
   const draftMod = await import("../../shared/draftNote.js");
   for (const org of orgs) {
     out.orgs++;

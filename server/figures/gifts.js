@@ -345,14 +345,14 @@ module.exports = [
   "qbo-pending": {
     label: "Waiting to go to QuickBooks",
     measure: p => (p.measure === "count" ? "count" : "sum"),   // FIX-151: the older gifts are a count on the line
-    params: { since: "date:required", before: "date", measure: "measure" },
-    sentence: (p, dd) => `Every gift ${p.before ? `dated ${p.since === "1900-01-01" ? "" : `from ${dd(p.since)} and `}before ${dd(p.before)}` : p.since === "1900-01-01" ? "on file, whatever its date," : `dated on or after ${dd(p.since)}`} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
+    params: { since: "date:required", before: "date", slept: "bool", measure: "measure" },   // FIX-203: `slept`, only those from before the organization was restored
+    sentence: (p, dd) => `Every gift ${p.slept ? "made before your organization came back to Steward and " : ""}${p.before ? `dated ${p.since === "1900-01-01" ? "" : `from ${dd(p.since)} and `}before ${dd(p.before)}` : p.since === "1900-01-01" ? "on file, whatever its date," : `dated on or after ${dd(p.since)}`} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
     sql: (orgId, p) => {
       const w = require("../qbo/qboSync").pendingWhere(orgId, p.since, { before: p.before });
       return {
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")}::numeric, 2) AS amount,
                      COALESCE(f.name, '${NO_FUND}') AS detail
-                FROM ${w.from} WHERE ${w.where}`,
+                FROM ${w.from} WHERE ${w.where}${p.slept ? ` AND ${require("../orgs/asleep").SLEPT_ON("g.org_id", "g.date")}` : ""}`,
         args: w.args,
       };
     },

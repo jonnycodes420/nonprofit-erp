@@ -260,7 +260,7 @@ async function processGivingSources({ orgId = null } = {}) {
   try {
     const sources = await query(
       `SELECT id, org_id FROM giving_sources
-        WHERE status <> 'disconnected' AND credentials_sealed IS NOT NULL
+        WHERE ${require("../orgs/asleep").AWAKE_ORG("org_id")} AND status <> 'disconnected' AND credentials_sealed IS NOT NULL
           AND (?::text IS NULL OR org_id = ?)
         ORDER BY COALESCE(last_synced_at, '1970-01-01'::timestamptz) ASC`, [orgId, orgId]);
     // FIX-273: each read says what is late on its own source. There is no second pass over an organization: that one judged
@@ -758,7 +758,7 @@ async function openSustainerLapseThread(orgId, donorId, { amount = null, interva
     const amt = amount != null && Number(amount) > 0
       ? "$" + Number(amount).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " " : "";
     const per = interval === "year" ? "yearly" : "monthly";
-    const label = sanitizeStepLabel(`Call about their ${amt}${per} gift: the card failed and our emails did not reach them`)
+    const label = sanitizeStepLabel(`Call about their ${amt}${per} gift: the card failed${reason === "org_archived" ? " while your organization was archived" : " and our emails did not reach them"}`)
       || "Call about their recurring gift";
     // Due TODAY: by the time this fires the gift has already been failing for
     // a fortnight. A +N-day default would be the automation stalling twice.

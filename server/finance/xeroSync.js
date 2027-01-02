@@ -156,7 +156,7 @@ function pendingRowsSql(orgId, since, { giftIds = null, before = null, otherAmou
   if (giftIds) { where += ` AND g.id = ANY(?)`; args.push(giftIds); }
   if (before) { where += ` AND ${require("../../shared/numbers/money").DATED_BEFORE("g")}`; args.push(before); }   // FIX-151, as QuickBooks (qboSync.js)
   return {
-    sql: `SELECT g.id, g.donor_id, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.name")} AS donor_name, g.date,
+    sql: `SELECT g.id, ${require("../orgs/asleep").SLEPT_ON("g.org_id", "g.date")} AS slept, g.donor_id, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.name")} AS donor_name, g.date,
                  ROUND(g.amount::numeric, 2) AS amount, ROUND(g.amount::numeric * 100)::bigint AS cents,
                  ROUND(COALESCE(g.processor_fee_amount, 0)::numeric * 100)::bigint AS fee_cents,
                  g.fund_id, f.name AS fund_name,
@@ -452,7 +452,7 @@ async function connection(orgId) {
     `SELECT * FROM bookkeeping_connections WHERE org_id=? AND vendor=? AND status <> 'disconnected'`, [orgId, VENDOR]);
   return c || null;
 }
-async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, limit = RUN_LIMIT, everyFundMapped = false }) {
+async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, limit = RUN_LIMIT, everyFundMapped = false, notSlept = false }) {
   const refuse = (error, sentence, status = 409) => ({ ok: false, status, error, sentence });
   const [org] = await query(`SELECT id, org_kind FROM orgs WHERE id=?`, [orgId]);
   if (!org) return refuse("not_found", "Steward has no such organisation.", 404);
@@ -484,6 +484,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, who, tokenFor, li
     const q = pendingRowsSql(orgId, since, { giftIds: wanted });
     const cap = Math.max(1, Math.min(Number(limit) || RUN_LIMIT, 500));
     let pending = await query(q.sql, q.args);
+    if (notSlept) pending = pending.filter(g => !g.slept);   // FIX-203: as QuickBooks (qboSync.js)
     remaining = Math.max(0, pending.length - cap);
     pending = pending.slice(0, cap);
     if (wanted) {
