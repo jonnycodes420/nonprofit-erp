@@ -22,8 +22,8 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
   const at = async (o, email) => (await q("SELECT * FROM donors WHERE org_id=$1 AND LOWER(email)=$2 AND deleted_at IS NULL ORDER BY name", [o.id, email])).map(d => `${d.name}: ${marks(d)}`).join(" | ");
   const kept = async o => (await q("SELECT email FROM kept_address_marks WHERE org_id=$1 ORDER BY 1", [o.id]).catch(() => [])).map(r => r.email);
   const people = async o => Number((await one("SELECT COUNT(*) AS n FROM donors WHERE org_id=$1", [o.id])).n);
-  const bring = async (o, rows, answers, fileName) => {
-    const body = file(rows, answers, fileName), u = await read(o, body), importId = `imp_h1e_${o.what}_${++n}`;
+  const bring = async (o, rows, answers, fileName, as) => {
+    const body = file(rows, answers, fileName), u = await read(o, body), importId = as || `imp_h1e_${o.what}_${++n}`;
     const r = await api("POST", "/sheet-import/commit", o.tok, { ...body, importId });
     return { u, status: r.status, c: r.body || {}, id: (r.body && r.body.importId) || importId, rows: ((r.body && r.body.sheetRows) || { sheets: [] }).sheets.map(x => x.sentence).join(" ") };
   };
@@ -218,13 +218,17 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
     const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } }); await c.connect();
     let r;
     try {
-      // the import waits here to write what it remembers
-      await c.query("BEGIN"); await c.query("LOCK TABLE kept_address_marks IN SHARE MODE");
-      const going = bring(o, DNC(E("new"), E("off"), E("client"), E("second"), E("later"), E("laterclient"), E("later2")));
-      for (let i = 0; i < 200 && !(await q("SELECT 1 FROM pg_locks WHERE relation = 'kept_address_marks'::regclass AND NOT granted")).length; i++) await new Promise(f => setTimeout(f, 50));
+      // the import waits here to write what it remembers: this one and no other, behind a row with its own key. A lock on the whole table
+      // also stopped the import of the part beside this one, and the wait below took that one for this, before this one had looked.
+      const as = `imp_h1e_${o.what}_held`, [{ pid }] = (await c.query("SELECT pg_backend_pid() AS pid")).rows;
+      const held = async () => (await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))", [pid])).length > 0;
+      await c.query("BEGIN"); await c.query("INSERT INTO kept_address_marks (id, org_id, email, import_id, created_by) VALUES ($1, $2, $3, $4, 'u_test')", [`kam_${as}`, o.id, E("new"), as]);
+      const going = bring(o, DNC(E("new"), E("off"), E("client"), E("second"), E("later"), E("laterclient"), E("later2")), undefined, undefined, as);
+      let there = false; for (let i = 0; i < 600 && !(there = await held()); i++) await new Promise(f => setTimeout(f, 50));
+      ok("§8 the import is stopped between looking for them and writing what it remembers", there);
       await byHand(o, "Nell New", E("new")); await add(o, "Cass Client", E("client"), { is_client: true }); await add(o, "Nell Second", E("first"), { email2: E("second") });
       const off = await add(o, "Nell Off", E("off"), { do_not_contact: true }); await q("UPDATE donors SET do_not_contact=false WHERE id=$1", [off]);
-      await c.query("COMMIT"); r = await going;
+      await c.query("ROLLBACK"); r = await going;
     } finally { await c.end(); }
     is("somebody added while the list was being saved is marked, by either of their emails; a client isn't, nor somebody whose mark was taken off meanwhile",
       [r.status, await at(o, E("new")), await at(o, E("first")), await at(o, E("client")), await at(o, E("off"))], [201, "Nell New: contact", "Nell Second: contact", "Cass Client: -", "Nell Off: -"]);
@@ -235,6 +239,25 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
     await undo(o.tok, r.id);
     is("Undo takes it off all of them", [await at(o, E("new")), await at(o, E("first")), await at(o, E("home")), await kept(o)], ["Nell New: -", "Nell Second: -", "Nell Two: -", []]);
     await agree(o.id, o.tok, "§8 after somebody was added during an import");
+  });
+
+  // FIX-269's first item: a row with no name, one person's ID and another's email. The ID says whose gift it is, in any order of the rows.
+  part(async () => {
+    const o = await org("ids"), H = ["Donor ID", "Name", "Email", "Do Not Contact", "Amount", "Date"], money = async k => (await q("SELECT d.name, g.amount::float AS a FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND d.name LIKE $2 ORDER BY 1,2", [o.id, `% ${k}`])).map(r => `${r.name} ${r.a}`).join(" | ");
+    for (const k of ["A", "B", "C"]) {
+      const bo = [`2${k}`, `Bo Hill ${k}`, `bo${k}@ids.example.org`, "", "10", "2026-01-03"], stray = [`7${k}`, "", `bo${k}@ids.example.org`, "DNC", "25", "2026-01-01"], ivy = [`7${k}`, `Ivy Reed ${k}`, `ivy${k}@ids.example.org`, "", "5", "2026-01-02"];
+      await bring(o, [H, ...{ A: [bo, stray, ivy], B: [stray, bo, ivy], C: [bo, ivy, stray] }[k]], { emailGifts: "email" }, `${k}.csv`);
+      is(`a nameless row with Ivy's ID and Bo's email, order ${k}: both people are added, the gift and the mark are Ivy's`, [await money(k), await at(o, `bo${k.toLowerCase()}@ids.example.org`), await at(o, `ivy${k.toLowerCase()}@ids.example.org`)],
+        [`Bo Hill ${k} 10 | Ivy Reed ${k} 5 | Ivy Reed ${k} 25`, `Bo Hill ${k}: -`, `Ivy Reed ${k}: contact`]);
+    }
+    // The same when only Steward knows the ID.
+    await add(o, "Uma Vale", "uma@ids.example.org", { external_donor_id: "U-9" }); await add(o, "Wes Vale", "wes@ids.example.org");
+    await bring(o, [H, ["U-9", "", "wes@ids.example.org", "", "30", "2026-01-04"], ["9", "Nan Vale", "nan@ids.example.org", "", "1", "2026-01-04"]], { emailGifts: "email" }, "u.csv");
+    is("an ID only Steward has says whose the gift is too", await money("Vale"), "Nan Vale 1 | Uma Vale 30");
+    // Two people in Steward have one ID: the email says which of them, and when neither has it the ID says nothing.
+    await add(o, "Kit Dale", "kit@ids.example.org", { external_donor_id: "K-1" }); await add(o, "Lou Dale", "lou@ids.example.org", { external_donor_id: "K-1" }); await add(o, "Moe Dale", "moe@ids.example.org");
+    await bring(o, [H, ["K-1", "", "kit@ids.example.org", "", "11", "2026-01-05"], ["K-1", "", "lou@ids.example.org", "", "12", "2026-01-05"], ["K-1", "", "moe@ids.example.org", "", "13", "2026-01-05"]], { emailGifts: "email" }, "k.csv");
+    is("an ID two people share: each gift goes to the one with the row's email", await money("Dale"), "Kit Dale 11 | Lou Dale 12 | Moe Dale 13");
   });
 
   for (let i = 0; i < parts.length; i += 2) await Promise.all(parts.slice(i, i + 2).map(p => p()));

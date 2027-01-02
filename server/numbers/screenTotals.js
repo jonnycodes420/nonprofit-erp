@@ -17,6 +17,10 @@
 //     window keeps its attribution on the row and counts toward nothing.
 //   · campaignWindowRefusal: the sentence a write gets when it tries to credit
 //     a campaign with a gift dated outside the window.
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const refundsFile = lazy(() => require("../../shared/numbers/refunds"));
+const moneyFile = lazy(() => require("../../shared/numbers/money"));
+const personHas = lazy(() => require("../core/personHas"));
 const FS = require("../figures");
 const orgTime = require("../../shared/numbers/orgTime");
 const money = require("../money/cents");
@@ -43,22 +47,22 @@ async function donorGlance(query, orgId, donorId) {
         cents: count ? f.cents : null, date: f.rows[0] ? f.rows[0].date : null, count }];
     })),
     query(
-      `SELECT ${require("../../shared/numbers/refunds").GIFTS_AFFECTED("g")} AS refunds,
-              ${require("../../shared/numbers/refunds").RETURNED_CENTS("g")}::text AS refunded_cents,   -- DEFINE-1: refunds.js, gifts affected and money returned
+      `SELECT ${refundsFile().GIFTS_AFFECTED("g")} AS refunds,
+              ${refundsFile().RETURNED_CENTS("g")}::text AS refunded_cents,   -- DEFINE-1: refunds.js, gifts affected and money returned
               COALESCE(SUM(g.amount), 0)::text AS itemized
          FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-        WHERE g.org_id = ? AND g.donor_id = ? AND d.deleted_at IS NULL AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, donorId]),   // NUMBERS-4: money only
+        WHERE g.org_id = ? AND g.donor_id = ? AND d.deleted_at IS NULL AND ${moneyFile().MONEY("g")}`, [orgId, donorId]),   // NUMBERS-4: money only
     FS.figureValue(orgId, src("donor-lifetime"), {}),
   ]);
   // NUMBERS-2: the imported total, its source and the last day it covers.
-  const own = await require("../core/personHas").row(orgId, donorId);
+  const own = await personHas().row(orgId, donorId);
   const imp = own && own.imported_total != null ? { ...own, t: String(own.imported_total) } : null;
   const out = Object.fromEntries(figs);
   const lifetimeCents = lifetime.totalRows ? lifetime.cents : null;
   Object.assign(out.average, {
     refunds: r.refunds,   // DEFINE-1: gifts affected (refunds.js GIFTS_AFFECTED), not refund rows
     refundCents: Number(r.refunded_cents) || 0,
-    refundWords: r.refunds > 0 ? require("../../shared/numbers/refunds").refundWords({ cents: Number(r.refunded_cents) || 0, gifts: r.refunds }) : null,
+    refundWords: r.refunds > 0 ? refundsFile().refundWords({ cents: Number(r.refunded_cents) || 0, gifts: r.refunds }) : null,
     importedCents: imp ? (money.toCents(imp.t) ?? 0) : 0,
   });
   // IMPORT-4: gifts with no date count in Lifetime and the average and in no
@@ -66,7 +70,7 @@ async function donorGlance(query, orgId, donorId) {
   const [ud] = await query(
     `SELECT COUNT(*)::int AS n, COALESCE(SUM(g.amount), 0)::text AS t
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND g.donor_id = ? AND d.deleted_at IS NULL AND g.date IS NULL AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, donorId]);   // NUMBERS-4: money only
+      WHERE g.org_id = ? AND g.donor_id = ? AND d.deleted_at IS NULL AND g.date IS NULL AND ${moneyFile().MONEY("g")}`, [orgId, donorId]);   // NUMBERS-4: money only
   out.undated = ud && ud.n ? { count: ud.n, cents: money.toCents(ud.t) ?? 0, source: src("donor-undated-gifts"), words: undatedWords(ud.n) } : null;
   out.imported = imp ? { cents: money.toCents(imp.t) ?? 0, through: imp.imported_through, source: imp.imported_source || "your old system",
                          on: imp.imported_on || null, words: importedWords(imp) } : null;

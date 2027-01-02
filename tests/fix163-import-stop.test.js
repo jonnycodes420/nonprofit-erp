@@ -276,11 +276,11 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
     // ── §11 · the stop lands inside a match: its pledge is saved and its installment isn't ──
     await kill(w);
     // The worker is killed while the first `write` on `table` waits: what it had saved before stays, and that write is gone.
-    // A caller that needs the other lanes further along than that says so with `ready`; on a busy machine no fixed wait is enough.
-    async function stoppedAt(write, table, start, ready) {
+    // `only`: which of those writes. A caller that needs the other lanes further along than that says so with `ready`; on a busy machine no fixed wait is enough.
+    async function stoppedAt(write, table, start, ready, only = "TRUE") {
       const h = await hold("f163-write"), lock = "hashtext('test-hold:f163-write')";
       const waiting = `SELECT pid FROM pg_locks WHERE locktype='advisory' AND NOT granted AND objid::text::bigint = (${lock}::bigint & 4294967295) AND database = (SELECT oid FROM pg_database WHERE datname=current_database())`;
-      await q(`CREATE FUNCTION f163_wait() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_advisory_xact_lock(${lock}); RETURN NEW; END $f$`);
+      await q(`CREATE FUNCTION f163_wait() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF ${only} THEN PERFORM pg_advisory_xact_lock(${lock}); END IF; RETURN NEW; END $f$`);
       await q(`CREATE TRIGGER f163_wait BEFORE ${write} ON ${table} FOR EACH ROW EXECUTE FUNCTION f163_wait()`);
       await start();
       const doomed = await worker(), there = await until(async () => (await q(waiting)).length > 0, 60000, 25) && (!ready || await until(ready, 60000, 25));
@@ -334,6 +334,8 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
         (SELECT jsonb_agg(jsonb_build_array(t.close_kind, t.closing_interaction_id IS NOT NULL)) FROM threads t WHERE t.donor_id=d.id) AS step,
         (SELECT COUNT(*)::int FROM thank_you_drafts y WHERE y.donor_id=d.id) AS drafts
       FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL ORDER BY d.name`, [o.id]);
+    // The first write after a gift is saved: its person is a donor too. (FIX-97: its timeline line, which used to be the first, is saved with it.)
+    const afterItsGift = (o, start) => stoppedAt("UPDATE", "donors", start, fiveIn(o), `EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id = NEW.id AND g.org_id = '${o.id}')`);
     const fiveIn = o => async () => (await one("SELECT COUNT(DISTINCT donor_id)::int AS n FROM gifts WHERE org_id=$1 AND amount>0", [o.id])).n === 5;
     const eachStep = [
       ["as each gift was saved", async o => { await o.send(); let codes = []; while ((await facts(o)).gifts < 5 && codes.length < 6) codes.push(await dying()); if (codes.some(c => c !== 86)) console.log("  how each worker ended:", codes.join()); return codes.length > 0 && codes.every(c => c === 86); }],
@@ -362,7 +364,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
     {
       // What a person did while Steward was stopped stands, and a gift that was finished isn't looked at again.
       const x = await doers();
-      ok("§12 it stopped with all five gifts in, and none past its totals", await stoppedAt("INSERT", "interactions", x.send, fiveIn(x)));
+      ok("§12 it stopped with all five gifts in, and none past its totals", await afterItsGift(x, x.send));
       await q("UPDATE pledges SET status='cancelled' WHERE org_id=$1 AND donor_id LIKE 'paul%'", [x.id]);
       const h = await hold(`import-facts:${x.run}`);
       w = await worker(); await until(async () => (await q("SELECT 1 FROM events_outbox WHERE org_id=$1 AND type='gift.recorded' AND NOT ready", [x.id])).length === 0, 60000, 25);
@@ -389,7 +391,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
         await q("INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_by,created_by_name) VALUES ($1,$2,$3,25,$4,'open','system:test','test')", [`pl_vera_${x.id}`, x.id, `vera_${x.id}`, back(9)]);
         await q("INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,1,$4,25)", [`pi_vera_${x.id}`, x.id, `pl_vera_${x.id}`, back(9)]);
         let did_;
-        if (stop) { ok("§12 it stopped with all five gifts in", await stoppedAt("INSERT", "interactions", x.send, fiveIn(x))); did_ = await act(); }
+        if (stop) { ok("§12 it stopped with all five gifts in", await afterItsGift(x, x.send)); did_ = await act(); }
         else { await x.send(); w = await worker(); await finished(x.run); await settle(x); await kill(w); did_ = await act(); }
         w = await worker(); await finished(x.run); await settle(x); await kill(w);
         return { did: did_, people: (await did(x)).filter(r => r.name !== "Mo Member" && r.name !== "Nell New") };
@@ -493,15 +495,17 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       },
     };
     await kill(w);   // so nothing but the press itself puts her totals right
+    askedBy["a file with no gift IDs, and a pledge promised after its gift"] = askedBy["a file with no gift IDs"];
     for (const [what, bringIt] of Object.entries(askedBy)) {
-      const o = await org();
+      const o = await org(), late = /promised after/.test(what);
       const made = (await api("POST", "/donors", o.tok, { name: "Lu Recent", email: o.mail("lu") })).body, lu = (made.donor || made).id;
       await api("POST", `/donors/${lu}/gifts`, o.tok, { amount: 211, date: back(60), type: "cash" });
       const im = await bringIt(o);
       const asked = await until(async () => (await one("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [o.id])), 30000);
       const x = await one("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [o.id]);
       if (!asked) { ok(`§7 ${what}: it is asked about`, false, [im.status, im.text.slice(0, 400)]); continue; }
-      await api("POST", `/donors/${lu}/pledges`, o.tok, { amount: 211, dueDate: back(1) });   // the second gift pays it, and an overdue pledge reminds by itself
+      // The second gift pays it, and an overdue pledge reminds by itself. FIX-269: it was due before that gift was given; one promised since stays open.
+      await api("POST", `/donors/${lu}/pledges`, o.tok, { amount: 211, dueDate: back(late ? 1 : 70) });
       const press = base => fetch(`${base}/giving-sources/duplicates/${x.id}/keep-both`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + o.tok }, body: "{}" })
         .then(async r => ({ status: r.status, body: await r.json() }), () => ({ status: "no answer" }));
       const doomed = await boot("web", await freePort(), { JOBS_TEST_CRASH_AFTER_OUTBOX: "1" });
@@ -513,7 +517,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       same(`§7 ${what}: pressed again, there are two gifts and the question is answered`, r, { gifts: 2, dollars: 422, lifetime: 422, counted: 2, question: "kept_both" });
       const rest = await one(`SELECT (SELECT string_agg(p.amount::float || ' ' || p.status || ' ' || (SELECT COALESCE(SUM(x.amount), 0)::float FROM gifts x WHERE x.pledge_id=p.id), ', ' ORDER BY p.amount) FROM pledges p WHERE p.org_id=$1) AS pledges,
         (SELECT COUNT(*)::int FROM interactions WHERE org_id=$1 AND gift_id=$2) AS lines, (SELECT bool_and(ready) FROM events_outbox WHERE org_id=$1 AND type='gift.recorded' AND payload->>'giftId'=$2) AS finished`, [o.id, again.body.giftId || ""]);
-      same(`§7 ${what}: …paid onto the pledge an answer nobody stopped pays, and one line on the timeline`, rest, { pledges: what === "the spreadsheet reader" ? "211 open 0, 844 open 211" : "211 fulfilled 211", lines: 1, finished: true });
+      same(`§7 ${what}: …paid onto the pledge an answer nobody stopped pays, and one line on the timeline`, rest, { pledges: what === "the spreadsheet reader" ? "211 open 0, 844 open 211" : late ? "211 open 0" : "211 fulfilled 211", lines: 1, finished: true });
       ok(`§7 ${what}: …and the answer names the second gift`, again.status === 200 && !!again.body.giftId && (await one("SELECT COUNT(*)::int AS n FROM gifts WHERE id=$1 AND org_id=$2", [again.body.giftId, o.id])).n === 1, again);
     }
   } catch (e) { if (e) ok("the suite ran to its end", false, e.stack); }

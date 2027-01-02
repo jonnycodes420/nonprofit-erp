@@ -1376,7 +1376,7 @@ function FundsView({ data, onNavigate }) {
         <div style={{ flex: "1 1 260px" }}>
           <div style={{ fontSize: 13.5, color: T.ink2, lineHeight: 1.6 }}>Funds live in <strong>Finance</strong> they're the accounting home for restricted and unrestricted money. Manage balances, targets, and restrictions there so there's one source of truth.</div>
         </div>
-        <button onClick={() => onNavigate && onNavigate("finance")} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 16px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>Open Finance → Funds</button>
+        <button onClick={() => onNavigate && onNavigate("finance", { subtab: "funds" })} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 16px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>Open Finance → Funds</button>
       </div>
       {funds.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 12 }}>

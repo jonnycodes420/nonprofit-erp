@@ -36,7 +36,7 @@ async function run(st, { query, orgId }) {
     link: { tab: "communications" },
     answer: { type: "list", question: st.words, count: k, unit: "people", more: 0, reason: "No email address on the record (Communications: By mail, and neither)",
       // ATLAS-20c: what matched the question first (why they are listed), Lifetime after it, once.
-      people: rows.map(r => { const why = r.part === "mail" ? "No email; a postal address to write to" : "No email and no full postal address";
+      people: rows.map(r => { const why = r.part === "mail" ? "No email; a postal address to write to" : r.mail_back ? "No email, and mail to their address came back" : "No email and no full postal address";
         return { donorId: r.id, name: r.name, reason: why, amount: why, lifetime: `Lifetime ${formatCentsPlain(storedCentsOr0(r.life))}` }; }) },
   };
 }

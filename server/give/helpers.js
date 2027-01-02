@@ -177,8 +177,8 @@ async function validateWidget(raw, orgId) {
         break;
       }
       case "campaign":
-        if (!raw.campaignId || !(await orgOwns("campaigns", raw.campaignId, orgId))) return { error: "Pick one of your own campaigns." };
-        w.campaignId = raw.campaignId;
+        w.campaignId = await require("../core/keptFund").keptCampaign(query, orgId, raw.campaignId);   // FIX-170
+        if (!w.campaignId || !(await orgOwns("campaigns", w.campaignId, orgId))) return { error: "Pick one of your own campaigns." };
         break;
       case "impact":
         w.heading = wStr(raw.heading, 120);

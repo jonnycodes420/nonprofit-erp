@@ -148,7 +148,7 @@ function mount(ctx) {
       const rows = await query(
         `SELECT g.id FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
           WHERE g.org_id=? AND ${GIFT("g")} AND ${IN_SPAN("g")} AND g.is_sample IS NOT TRUE AND d.is_sample IS NOT TRUE
-            AND ${require("../../shared/numbers/everyone").EVERYONE("d")} AND ${require("../../shared/numbers/isDonor").IS_DONOR("d")} AND ${R.PART_SQL("d")} = 'mail'
+            AND ${require("../../shared/numbers/everyone").EVERYONE("d")} AND ${require("../../shared/numbers/isDonor").IS_DONOR("d")} AND NOT ${R.HAS_EMAIL("d")} AND ${R.HAS_POSTAL("d")}
           ORDER BY g.date, g.id LIMIT 5001`, [orgId, from, to]);
       if (rows.length > 5000) return { error: "That is more than 5,000 gifts. Choose a shorter date range." };
       return { what: { kind: "group", id: group, name: "your mail-only donors" }, from: b?.from && DAY.test(b.from) ? from : null, to, today, giftIds: rows.map(r => r.id) };

@@ -50,7 +50,10 @@ async function withPersonLock(kind, orgId, donorId, fn) {
   }
   // PROFILE-SPEED-1: the lock's connection holds one of the request's places, and what fn asks for is nested (requestLimits).
   // FIX-149: in a job that already keeps a connection, the lock goes on that one (server/db/query.js).
-  return Q.withAdvisoryLock(key, async () => {
+  // FIX-258: a journey's turn and what it saves are on ONE connection. With one for the turn and another for the save, as many
+  // people finishing steps at once as the pool has connections each waited for the others, and all were told Steward is busy.
+  const turn = kind === "journey" ? Q.withLockAndWork : Q.withAdvisoryLock;
+  return turn(key, async () => {
     try { return await held.run(next, fn); } finally { hold.open = false; }
   }, { giveUpMs: GIVE_UP_MS });
 }

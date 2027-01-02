@@ -10,6 +10,7 @@
 //   deadline PUT   /grants/milestones/:id      { dueDate }  (its follow-up moves too)
 // so each move is that route's one audit write. Undo is the same route with
 // the values the item had before: exactly back, and audited like any write.
+// FIX-315: each carries `was`, what the screen showed; a row that moved since is refused (server/core/calendarSaw.js).
 //
 // A move is a DELTA (whole days and minutes) applied to what the item holds,
 // on the clock the calendar shows: 9 AM dragged a week on is 9 AM, over a clock
@@ -49,20 +50,22 @@ export function moveRequest(item, d, zone) {
     const t = addMinutes(timeOf(item.start), mins);
     const start = days || mins ? { date: addDaysCivil(dayOf(item.start), days + t.days), time: t.time, zone } : { startsAt: r.startsAt };
     const path = `/calendar/events/${encodeURIComponent(r.calendarEventId)}/move`;
-    return { method: "POST", path, body: { ...start, minutes }, undo: { method: "POST", path, body: { startsAt: r.startsAt, endsAt: r.endsAt } } };
+    return { method: "POST", path, body: { ...start, minutes, was: { startsAt: r.startsAt, endsAt: r.endsAt } },
+      undo: { method: "POST", path, body: { startsAt: r.startsAt, endsAt: r.endsAt, was: { ...start, minutes } } } };
   }
   if (item.type === "step") {
     if (item.ref && item.ref.taskId && !item.ref.threadId) {
       // FIX-31: a task moves by its day, through PATCH /tasks/:id/due.
       const path = `/tasks/${encodeURIComponent(item.ref.taskId)}/due`, was = dayOf(item.start);
-      return { method: "PATCH", path, body: { due: addDaysCivil(was, days) }, undo: { method: "PATCH", path, body: { due: was } } };
+      const due = addDaysCivil(was, days);
+      return { method: "PATCH", path, body: { due, was: { due: was } }, undo: { method: "PATCH", path, body: { due: was, was: { due } } } };
     }
     if (!item.ref || !item.ref.threadId) return { refused: "A task is moved from Tasks." };
     const was = { due: dayOf(item.start), time: timeOf(item.start) || "" };
     let due = addDaysCivil(was.due, days), time = was.time;
     if (time && mins) { const t = addMinutes(time, mins); time = t.time; due = addDaysCivil(due, t.days); }
-    return { method: "PUT", path: `/threads/${encodeURIComponent(item.ref.threadId)}`, body: { due, time },
-      undo: { method: "PUT", path: `/threads/${encodeURIComponent(item.ref.threadId)}`, body: was } };
+    const path = `/threads/${encodeURIComponent(item.ref.threadId)}`;
+    return { method: "PUT", path, body: { due, time, was }, undo: { method: "PUT", path, body: { ...was, was: { due, time } } } };
   }
   if (item.type === "shift" || item.type === "event") {
     const was = { date: dayOf(item.start), startTime: timeOf(item.start), endTime: timeOf(item.end) };
@@ -73,14 +76,17 @@ export function moveRequest(item, d, zone) {
       startTime = s.time; endTime = e.time;
     }
     const path = item.type === "shift" ? `/volunteer-hub/slots/${encodeURIComponent(item.ref.slotId)}` : `/events/${encodeURIComponent(item.ref.eventId)}/schedule`;
-    const body = { date, ...(startTime ? { startTime, endTime } : {}) };
-    return { method: "PATCH", path, body, undo: { method: "PATCH", path, body: { date: was.date, ...(was.startTime ? { startTime: was.startTime, endTime: was.endTime } : {}) } } };
+    // FIX-315: a drag of the day alone sends no time, so it can never change one.
+    const times = (s, e) => (s && (mins || endMins) ? { startTime: s, endTime: e } : {});
+    return { method: "PATCH", path, body: { date, ...times(startTime, endTime), was },
+      undo: { method: "PATCH", path, body: { date: was.date, ...times(was.startTime, was.endTime), was: { date, startTime, endTime } } } };
   }
   if (item.type === "deadline") {
     if (!item.ref || !item.ref.milestoneId) return { refused: "That deadline is moved from its grant." };
     const path = `/grants/milestones/${encodeURIComponent(item.ref.milestoneId)}`;
     const was = dayOf(item.start);
-    return { method: "PUT", path, body: { dueDate: addDaysCivil(was, days) }, undo: { method: "PUT", path, body: { dueDate: was } } };
+    const dueDate = addDaysCivil(was, days);
+    return { method: "PUT", path, body: { dueDate, was: { dueDate: was } }, undo: { method: "PUT", path, body: { dueDate: was, was: { dueDate } } } };
   }
   return { refused: "That item is moved where it lives, not here." };
 }
@@ -89,7 +95,7 @@ export function moveRequest(item, d, zone) {
 export function movedWords(item, req) {
   const b = req.body || {};
   const when = b.startsAt ? null : b.date || b.due || b.dueDate;
-  const t = b.startTime || b.time || null;
+  const t = b.startTime || (b.date && b.was && b.was.startTime) || b.time || null;
   const day = w => { const [y, m, d] = w.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }); };
   const clock = hhmm => { const [h, m] = hhmm.split(":").map(Number); return `${h % 12 || 12}${m ? ":" + pad(m) : ""}${h >= 12 ? "pm" : "am"}`; };
   return `Moved ${item.title}${when ? ` to ${day(when)}${t ? `, ${clock(t)}` : ""}` : ""}.`;
