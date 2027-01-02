@@ -118,7 +118,8 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   A web request whose statement has waited `CONNECTION_WAIT_MS` (3 s) on the pool itself answers
   503 `{ code: "busy" }`, "Steward is busy, try again.", with `Retry-After: 1`; the browser asks a
   read again once and never resends a write (`client/src/lib/busyRetry.js`), since a busy answer
-  can come after some of a write's statements ran. A wait on the request's own places (its
+  can come after some of a write's statements ran. Seconds in which the process itself was busy and read no
+  answers don't count. A wait on the request's own places (its
   `PER_REQUEST` cap) is not a busy pool and keeps the scope's limit. In the web process,
   work outside a request (a tick, an after-change pass after the answer, boot) takes a main-pool
   connection only while `WEB_RESERVED_CONNECTIONS` (2) stay free and no request waits; work
