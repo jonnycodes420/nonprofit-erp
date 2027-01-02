@@ -264,6 +264,9 @@ async function putGiftsBack(orgId, rows, who) {
   await MANY.putBackWith(query, orgId, rows.filter(r => r.row_data._with).map(r => ({ giftId: r.gift_id, donorId: r.donor_id, with: r.row_data._with })), { people });
   // undoing that merge takes them back with the rest
   await MERGES.join(query, run, orgId, MERGES.CAMPAIGN, "gifts", was.map(w => [w.id, w.campaign_id]));
+  const away = new Map();   // FIX-249: and the merge of two people, for a gift that came back on the one it kept
+  for (const r of rows) if (r.row_data.donor_id && r.row_data.donor_id !== r.donor_id) away.set(r.row_data.donor_id, [...(away.get(r.row_data.donor_id) || []), r.gift_id]);
+  for (const [from, ids] of [...away].sort()) await require("../dataHealth/mergeGiftRows").join(query, run, orgId, from, "gifts", ids);
   await GSIG.changedMany(orgId, "restored", rows.map((r, i) => [null, { ...r.row_data, ...now[i].v }]), who);
   await run(`UPDATE fin_transactions f SET gift_id = r.fin_prev->>'gift_id', fund_id = r.fin_prev->>'fund_id', account_id = r.fin_prev->>'account_id', description = r.fin_prev->>'description', donor_id = r.donor_id, source = r.fin_prev->>'source'
                FROM ${R} AND jsonb_typeof(r.fin_prev) = 'object' AND f.id = r.fin_prev->>'id' AND f.org_id = r.org_id`, args);

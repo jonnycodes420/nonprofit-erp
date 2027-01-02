@@ -153,6 +153,7 @@ async function putBack(db, orgId, s, who, client) {
 }
 
 function mount(app, ctx) {
+  const PUT_ON = require("./giftPutBackOn");   // FIX-249: here, not at the top: it reads manyGifts.js, which reads this file
   const { query, requireAuth, checkWriteAccess, wrap, actor, withAdvisoryLock, withTransaction, queryTx, runTx,
     recalcDonorSummary, recalcPledgePayment } = ctx;
 
@@ -169,22 +170,27 @@ function mount(app, ctx) {
       return res.status(409).json({ error: "too_old", sentence: `A removed gift can be put back for ${WE.UNDO_DAYS} days. This one is older.` });
     const out = await withAdvisoryLock(`gift:${giftId}`, () => withTransaction(async (client) => {
       const db = WE.onClient(client, queryTx, runTx);
+      const copy = h0.after && (typeof h0.after === "string" ? JSON.parse(h0.after) : h0.after);
+      const held = copy && copy.gift ? await PUT_ON.hold(db, orgId, copy) : null;   // FIX-249: the people first, as a merge does, each as they are now
       const [h] = await db.query("SELECT * FROM write_effects WHERE id = ? AND org_id = ? AND undone_at IS NULL FOR UPDATE", [h0.id, orgId]);
       if (!h) return { status: 409, body: { error: "already_undone", sentence: "That gift was already put back." } };
       const s = typeof h.after === "string" ? JSON.parse(h.after) : h.after;
       if (!s || !s.gift || s.gift.org_id !== orgId) return { status: 409, body: { error: "no_snapshot", sentence: "Steward has no copy of that gift to put back." } };
       const [still] = await db.query("SELECT 1 FROM gifts WHERE id = ?", [giftId]);
       if (still) return { status: 409, body: { error: "exists", sentence: "That gift is already on file." } };
+      const on = await PUT_ON.rewrite(db, orgId, s, held.now), person = held.people.get(s.gift.donor_id);
+      if (on.moved && person && person.erased_at) return { status: 410, body: require("../erasure/refused").answer(person.erased_at, require("../erasure/erased").REFUSAL(person.erased_at)) };
       if (s.gift.donor_id) {
         const [d] = await db.query("SELECT deleted_at FROM donors WHERE id = ? AND org_id = ?", [s.gift.donor_id, orgId]);
         if (!d || d.deleted_at) return { status: 409, body: { error: "donor_gone", sentence: "The person this gift was from is in the trash. Restore them first." } };
       }
       const keptThreads = await putBack(db, orgId, s, who, client);
+      await PUT_ON.joined(db, orgId, giftId, on);
       await WE.finish(db, orgId, KIND, giftId, who, "Undo");
       const kept = [keptThreads ? "A newer next step is open, so the one this gift started stays closed." : "",
         s.guestListChanged ? "The guest list stays as it is." : ""].filter(Boolean).join(" ");
-      return { status: 200, body: { ok: true, giftId, donorId: s.gift.donor_id, pledgeId: s.gift.pledge_id || null,
-        sentence: `The ${usd(toC(s.gift.amount))} gift is back.${kept ? " " + kept : ""}` } };
+      return { status: 200, letter: on.moved, body: { ok: true, giftId, donorId: s.gift.donor_id, pledgeId: s.gift.pledge_id || null,
+        sentence: `The ${usd(toC(s.gift.amount))} gift is back${on.moved && person ? `, on ${person.name}'s record` : ""}.${kept ? " " + kept : ""}` } };
     }));
     if (out.status === 200) {
       const b = out.body;
@@ -192,6 +198,7 @@ function mount(app, ctx) {
       if (b.pledgeId) await recalcPledgePayment(b.pledgeId, orgId);
       if (b.donorId) await require("../effects/afterChange").afterChange(orgId, [b.donorId], { door: "gift_form", recalc: false , starts: false })
         .catch(e => console.error("[gift-restore] after-change:", e.message));
+      if (out.letter) await require("../dataHealth/mergeGiftRows").lettersAgain(orgId, [giftId]);
       if (req.audit) { req.audit.entity("gift", giftId); req.audit.summary(`Put back a removed gift. ${b.sentence}`); }
     }
     res.status(out.status).json(out.body);

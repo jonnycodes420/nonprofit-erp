@@ -257,6 +257,30 @@ const must = (r, what, codes = [200, 201]) => { if (!codes.includes(r.status)) t
   ok("…and a stale stored total left in it fails the check", red.rc === 1 && /FAIL\s+org_n6stored: 1 donor-stored/.test(red.out), red.out.slice(-300));
   await q(`UPDATE donors SET total_giving = total_giving - 1 WHERE id=$1 AND org_id=$2`, [P("ada"), ORG]);
 
+  // ── FIX-249 item 4: a gift refunded in full is no longer a gift, to the profile and to this check ────────────────────
+  {
+    const run = Date.now().toString(36), O = `${ORG}_r${run}`, mail = `n6r${run}@n6.test`;
+    await q("INSERT INTO orgs (id,name,org_slug,onboarding_complete) VALUES ($1,'Numbers refunds (test)',$1,1)", [O]);
+    await q("INSERT INTO users (id,org_id,email,password_hash,name,role) SELECT $1,$2,$3,password_hash,'Rae','admin' FROM users WHERE email=$4", ["u_" + O, O, mail, ADMIN]);
+    const t = await login(mail), people = [];
+    for (const [who, day, beside] of [["dated, alone", "2026-05-05", 0], ["dated, beside another", "2026-05-05", 20], ["undated, alone", null, 0], ["undated, beside another", null, 20]]) {
+      const d = `d_n6r_${people.length}_${Date.now()}`; people.push(d);
+      await q("INSERT INTO donors (id,org_id,name,stage,created_by,created_by_name) VALUES ($1,$2,$3,'cultivate','system:test','test')", [d, O, `Refunded ${who}`]);
+      for (const [i, amount] of [30, beside].entries()) if (amount) await q("INSERT INTO gifts (id,org_id,donor_id,amount,type,date,created_by,created_by_name) VALUES ($1,$2,$3,$4,'check',$5,'system:test','test')", [`g_${d}_${i}`, O, d, amount, day]);
+      must(await api("POST", `/gifts/g_${d}_0/refund`, t, { amount: 30, reason: "asked back" }), "refund in full");
+      const r = (await checkOrg(O, {})).problems.filter(x => JSON.stringify(x.examples).includes(d));
+      ok(`a gift refunded in full, ${who}: the nightly check has nothing to report`, !r.length, r.map(x => [x.rule, x.examples.slice(0, 1)]));
+    }
+    const all = (await checkOrg(O, {})).problems;   // a year with refunds and no gift in it yet, as any January can be: "-$120" is right
+    ok("… and nothing about the year, whose only rows so far are the refunds", !all.length, all.map(x => [x.rule, x.examples]));
+    const ST = require("../server/numbers/screenTotals"), was = ST.donorGlance;
+    let said;
+    try { ST.donorGlance = async (...a) => { const g = await was(...a); return g.average && g.average.count ? { ...g, average: { ...g.average, cents: g.average.cents + 1 } } : g; }; said = (await checkOrg(O, {})).problems; }
+    finally { ST.donorGlance = was; }
+    const avg = said.find(x => x.rule === "donor-count-average");
+    ok("… and an average that is a cent out is still reported, for each of the two who have one", !!avg && avg.count === 2, said.map(x => [x.rule, x.count, x.examples.slice(0, 1)]));
+  }
+
   // ── item 4: the recompute refuses without --org ─────────────────────────
   let refused = null;
   try { execFileSync("node", ["scripts/ops/numbers6-recompute.js"], { cwd: path.join(__dirname, ".."), env: process.env, encoding: "utf8", stdio: "pipe" }); refused = { rc: 0 }; }

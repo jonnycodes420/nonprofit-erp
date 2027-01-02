@@ -211,4 +211,4 @@ function erasedGuard({ pledgeJustMade, told }) {
   };
 }
 
-module.exports = { erasedGuard, personIdsOf, isOpen, PATH_PERSON, OPEN, BOOKS };
+module.exports = { erasedGuard, personIdsOf, namedIn, idOf, isOpen, PATH_PERSON, OPEN, BOOKS, BODY_ONE, BODY_MANY };
