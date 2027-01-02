@@ -646,6 +646,8 @@ function auditTrail(opts = {}) {
           return;
         }
 
+        // FIX-311: what follows "?" can name a person (a survey's own link), so a request that is to name nobody keeps none of it.
+        const address = extra.noIp ? String(req.originalUrl || req.path).split("?")[0] : req.originalUrl || req.path;
         if (perRecordRows && status < 400) {
           // INTEGRITY-3: one statement per 500 rows (an undo of 5,000 people)
           await insertAuditRows(perRecordRows.map(r => ({
@@ -654,7 +656,7 @@ function auditTrail(opts = {}) {
             changes: r.before && r.after ? A.diffFields(r.before, r.after) || {} : {},
             before: r.before || null, after: r.after || null,
             summary: r.summary || (bulk ? bulk.text : null), recordCount: r.recordCount != null ? r.recordCount : 1,
-            method, path: req.originalUrl || req.path, status, ip: extra.noIp ? null : req.ip,
+            method, path: address, status, ip: extra.noIp ? null : req.ip,
           })));
           return;
         }
@@ -674,10 +676,10 @@ function auditTrail(opts = {}) {
           summary: bulk ? (req.auditAgent && req.auditAgent.via === "atlas" ? `system:atlas, approved by the person: ${bulk.text}` : bulk.text) : (req.auditAgent && req.auditAgent.via === "atlas" ? `system:atlas, approved by the person: "${req.auditAgent.reason}"`   // ATLAS-14
             : req.auditAgent && req.auditAgent.reason ? `On the instruction "${req.auditAgent.reason}"` : null),
           recordCount: extra.recordCount,
-          method, path: req.originalUrl || req.path, status, ip: extra.noIp ? null : req.ip,
+          method, path: address, status, ip: extra.noIp ? null : req.ip,
         });
       } catch (e) {
-        console.error("[audit] CRITICAL: a change was not recorded:", req.method, req.originalUrl, e.message);
+        console.error("[audit] CRITICAL: a change was not recorded:", req.method, extra.noIp ? String(req.originalUrl).split("?")[0] : req.originalUrl, e.message);
       }
     };
 

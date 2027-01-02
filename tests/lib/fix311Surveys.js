@@ -8,6 +8,10 @@
 //   race      two presses at one moment make one draft a person
 //   many      252 people: 200, then the last 50, and the sentence says how many are left
 //   kinds     a shift reminder and a winner's pay link still go to somebody who unsubscribed; the rest say why before she confirms
+//   together  two old drafts of one survey for one person, pressed 0.5 s apart while the mail service is slow, are one email
+//   promise   named stays named once its drafts exist, and the log of an anonymous answer never holds a person's link
+//   before    somebody who answered with their email before they were on file isn't asked once they are
+//   crowded   16 surveys pressed at one moment are all answered (the lock asks the pool for nothing more)
 //   lists     a group's and the volunteers' lists are read the same way
 //
 // PLANTED before it was trusted, each red: see docs/history/FIX-311.md.
@@ -19,9 +23,10 @@ const SECTIONS = [{ id: "s1", title: "", questions: [{ id: "why", type: "short",
 
 module.exports = async function run({ ok, api, q, login, civilPlusDays, mailTypesOn, SINK_PORT, BASE }) {
   console.log("\n§FIX-311 each person once");
-  const ORG = `org_f311_${T}`, slug = `f311-${T}`, mail = [];
+  const ORG = `org_f311_${T}`, slug = `f311-${T}`, mail = [], pause = { ms: 0 };
   const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", c => (b += c)); rq.on("end", () => {
-    try { mail.push(...[JSON.parse(b)].flat()); } catch { /* not an email */ } rs.setHeader("Content-Type", "application/json"); rs.end(`{"id":"em_${mail.length}"}`); }); });
+    try { mail.push(...[JSON.parse(b)].flat()); } catch { /* not an email */ }
+    setTimeout(() => { rs.setHeader("Content-Type", "application/json"); rs.end(`{"id":"em_${mail.length}"}`); }, pause.ms); }); });
   await new Promise((y, n) => sink.on("error", n).listen(SINK_PORT, y));
   try {
     await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,emails_enabled,onboarded_at,receipt_address)
@@ -93,6 +98,38 @@ module.exports = async function run({ ok, api, q, login, civilPlusDays, mailType
     const an = await press(a);
     ok("an anonymous survey never uses an answer: everybody is asked, and no count hints at one", (await draftOf(a, "wren")) && an.body.drafts === 4 && !/answered/.test(an.body.sentence), an.body);
 
+    await fetch(`${BASE}/survey/${slug}/${a.slug}?t=${encodeURIComponent(SL.personalToken(a.id, id("gil")))}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "why=Quietly" });
+    let log = [];
+    for (let i = 0; i < 50 && log.length < 2; i++) { log = await q(`SELECT request_path FROM fin_audit_log WHERE org_id=$1 AND request_path LIKE $2`, [ORG, `/survey/%/${a.slug}%`]); if (log.length < 2) await new Promise(r => setTimeout(r, 100)); }
+    ok("an anonymous answer opened from a person's own link is logged without that link", log.length === 2 && log.every(l => !l.request_path.includes("?") && !l.request_path.includes(id("gil"))), log);
+
+    // ── promise ──
+    const pr = await survey("Named for good"), edit = (x, mode) => api("PUT", `/surveys/${x.id}`, tok, { title: x.title, mode, audience: "donors", sections: SECTIONS });
+    ok("before any draft, named can become anonymous and back", (await edit(pr, "anonymous")).status === 200 && (await edit(pr, "named")).status === 200);
+    await press(pr);
+    const flip = await edit(pr, "anonymous");
+    ok("once its drafts say it is named, it stays named, with the reason", flip.status === 409 && flip.body.sentence === "Emails for this survey already say it is named. Make a new survey to ask it the other way."
+      && (await q(`SELECT mode FROM surveys WHERE id=$1`, [pr.id]))[0].mode === "named", flip.body);
+    ok("its words can still change", (await edit({ ...pr, title: "Named for good, again" }, "named")).status === 200);
+
+    // ── together ──
+    const tw = await draftOf(pr, "wren"), had = mailed("wren");
+    await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name) VALUES ($1,$2,$3,$4,'Named for good','Hello','pending_review','survey','system:test','test')`, [`md_${T}_3`, ORG, id("wren"), `survey:${pr.id}`]);
+    pause.ms = 1500;
+    const pair = await Promise.all([send(tw), new Promise(r => setTimeout(r, 500)).then(() => send({ id: `md_${T}_3` }))]);
+    pause.ms = 0;
+    ok("two old drafts of one survey for one person, pressed together, are one email", mailed("wren") === had + 1 && pair.map(x => x.status).join() === "200,409", { mails: mailed("wren") - had, answers: pair.map(x => [x.status, x.body.error]) });
+
+    // ── before ──
+    const be = await survey("Before they were on file");
+    await fetch(`${BASE}/survey/${slug}/${be.slug}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ __name: "Lou Finch", __email: addr("lou"), why: "Because" }).toString() });
+    await person("lou", "Lou Finch");
+    const lou = await press(be, { donorIds: [id("lou")] });
+    ok("somebody who answered before they were on file isn't asked again", lou.body.sentence === "Nobody is left to ask. Left out: 1 has answered.", lou.body);
+    await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name) VALUES ($1,$2,$3,$4,'Before','Hello','pending_review','survey','system:test','test')`, [`md_${T}_4`, ORG, id("lou"), `survey:${be.id}`]);
+    const lp = await plan([`md_${T}_4`]), ls = await send({ id: `md_${T}_4` });
+    ok("nor sent a draft that was waiting, on the list or at the press", lp.body.refused?.[0]?.why === "They have already answered this survey." && ls.status === 409 && mailed("lou") === 0, [lp.body, ls.body]);
+
     // ── kinds ──
     const K = [["a", "wren", "milestone:x", "task"], ["b", "ida", "milestone:x", "task"], ["c", "nell", "milestone:y", "task"], ["d", "otis", `shift:${T}`, "volunteer_reminder"], ["e", "nell", `auction-winner:${T}`, "task"], ["f", "una", "milestone:z", "task"]];
     for (const [k, who, key, src] of K) await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'Hello there','pending_review',$6,'system:test','test')`, [`md_${T}_${k}`, ORG, id(who), key, `Hello ${k}`, src]);
@@ -131,6 +168,9 @@ module.exports = async function run({ ok, api, q, login, civilPlusDays, mailType
     const m2 = await press(m), md = await drafts(m);
     ok("pressed again, the last 50", m2.body.drafts === 50 && m2.body.sentence === "50 drafts are waiting in Communications for you to read. Nothing goes out until you send them. Left out: 200 have a draft waiting and 2 were sent it.", m2.body);
     ok("everybody has one, and nobody two", md.length === 252 && new Set(md.map(d => d.donor_id)).size === 252, md.length);
+    const many = []; for (let i = 0; i < 16; i++) many.push(await survey(`Rush ${i}`));
+    const rush = await Promise.all(many.map(x => press(x, { donorIds: [id("p1"), id("p2")] })));
+    ok("16 surveys pressed at the same moment are all answered", rush.every(x => x.status === 201 && x.body.drafts === 2), rush.map(x => x.status));
   } finally {
     await new Promise(y => { sink.close(y); sink.closeAllConnections && sink.closeAllConnections(); });
     for (let i = 0; i < 3; i++) for (const t of ["send_confirms", "milestone_drafts", "interactions", "survey_responses", "surveys", "volunteer_shifts", "group_members", "groups", "gifts", "email_suppressions", "fin_audit_log", "donors", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});

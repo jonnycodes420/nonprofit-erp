@@ -19,7 +19,9 @@ const ONCE = require("../core/oneSend");   // FIX-308: one press, one email
 const WNS = require("../core/whyNotSent");   // FIX-190: "it may have gone" in the words every send uses
 
 // FIX-308: which email a draft is. A task's Send writes its words down as a new draft each time, so it is named by the task.
+// FIX-311: a survey asks a person once, so two drafts of it for one person are one email, whichever is pressed.
 function aboutOf(draft) {
+  if (SURVEY.surveyOf(draft)) return `${draft.milestone_key}:${draft.donor_id}`;
   const m = /^task-(thanks|email):(.+):\d+$/.exec(String(draft.milestone_key || ""));
   return m ? `task:${m[2]}:${m[1]}` : `draft:${draft.id}`;
 }
@@ -58,7 +60,7 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   // they made, so it is asked as transactional too. A bounce or a complaint
   // still refuses it, and the auction screen offers its Copy link instead.
   const kind = DRAFT_RENDERER.kindOf(draft);
-  const survey = (await SURVEY.notSent(req.user.orgId, [{ ...draft, survey_sent: !!one && one.survey_sent }])).get(draft.id);   // FIX-311: closed, answered, or sent already
+  const survey = (await SURVEY.notSent(req.user.orgId, [{ ...draft, donor_email: donor.email, survey_sent: !!one && one.survey_sent }])).get(draft.id);   // FIX-311: closed, answered, or sent already
   if (survey) return { status: 409, error: survey.sentence, code: survey.code };
   // TRUTH-2: a draft Steward wrote (a milestone thank-you, a check-in, a
   // recipe's words) is checked again at the press of Send: its words were made

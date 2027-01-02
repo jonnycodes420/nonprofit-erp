@@ -12,17 +12,25 @@ const KEY = "survey:", MOST = 200;
 const keyOf = id => KEY + id;
 const surveyOf = draft => { const k = String(draft.milestone_key || ""); return k.startsWith(KEY) ? k.slice(KEY.length) : null; };
 
+// The named answers of these surveys: who(survey, person, email) says whether that person gave one. Somebody who answered before
+// they were on file left their address and no person, so the address is asked too. An anonymous survey's answers are never read.
+async function answersOf(orgId, surveys) {
+  const rows = await query(`SELECT DISTINCT r.survey_id, r.donor_id, CASE WHEN r.donor_id IS NULL THEN LOWER(TRIM(r.respondent_email)) END AS email
+     FROM survey_responses r JOIN surveys s ON s.id = r.survey_id AND s.mode = 'named' WHERE r.org_id=? AND r.survey_id = ANY(?::text[])`, [orgId, surveys]);
+  const by = new Set(rows.map(r => (r.donor_id ? `${r.survey_id}\nid\n${r.donor_id}` : `${r.survey_id}\nmail\n${r.email}`)));
+  return (survey, person, email) => by.has(`${survey}\nid\n${person}`) || (!!email && by.has(`${survey}\nmail\n${String(email).trim().toLowerCase()}`));
+}
+
 // Call it with the survey's lock held until the drafts are written. `drafts`: every draft of this survey, { donor_id, status }. `mayMail(people)` is donorMailDecisions, asked as a milestone.
 async function stillToAsk(survey, drafts, people, mayMail) {
   const had = new Map();   // the state that counts when somebody has two: waiting, then sent, then dismissed
   const rank = s => (s === "pending_review" ? 0 : s === "sent" ? 1 : 2);
   for (const d of drafts)
     if (!had.has(d.donor_id) || rank(d.status) < rank(had.get(d.donor_id))) had.set(d.donor_id, d.status);
-  const answered = survey.mode !== "named" ? new Set()
-    : new Set((await query("SELECT DISTINCT donor_id FROM survey_responses WHERE org_id=? AND survey_id=? AND donor_id IS NOT NULL", [survey.org_id, survey.id])).map(r => r.donor_id));
+  const answered = await answersOf(survey.org_id, [survey.id]);
   const out = { waiting: 0, sent: 0, answered: 0, dismissed: 0, cantEmail: 0 }, fresh = [];
   for (const p of people) {
-    if (answered.has(p.id)) out.answered++;
+    if (answered(survey.id, p.id, p.email)) out.answered++;
     else if (had.has(p.id)) out[["waiting", "sent", "dismissed"][rank(had.get(p.id))]]++;
     else fresh.push(p);
   }
@@ -53,7 +61,7 @@ const ASKED = { code: "survey_asked", why: "They were already sent this survey."
   sentence: "They were already sent this survey. Dismiss this draft. Nothing was sent." };
 const TWICE = { code: "survey_asked", why: "They have another draft of this survey on this list.", sentence: ASKED.sentence };
 
-// SQL: whether that person was sent this same survey by another draft. Each draft given to notSent carries it as `survey_sent`.
+// SQL: whether that person was sent this same survey by another draft. Each draft given to notSent carries it as `survey_sent`, and the person's address as `donor_email`.
 const SENT_BEFORE = (md, table) => `(${md}.source = 'survey' AND EXISTS (SELECT 1 FROM ${table} was WHERE was.org_id = ${md}.org_id
   AND was.donor_id = ${md}.donor_id AND was.milestone_key = ${md}.milestone_key AND was.status = 'sent' AND was.id <> ${md}.id))`;
 
@@ -61,18 +69,17 @@ const SENT_BEFORE = (md, table) => `(${md}.source = 'survey' AND EXISTS (SELECT 
 async function notSent(orgId, drafts) {
   const out = new Map(), mine = drafts.filter(d => surveyOf(d) && d.status === "pending_review");
   if (!mine.length) return out;
-  const ids = [...new Set(mine.map(surveyOf))], people = [...new Set(mine.map(d => d.donor_id))];
+  const ids = [...new Set(mine.map(surveyOf))];
   const pair = (survey, donor) => `${survey}\n${donor}`;
   const open = new Set((await query("SELECT id FROM surveys WHERE org_id=? AND id = ANY(?::text[]) AND status='open'", [orgId, ids])).map(s => s.id));
-  const answered = new Set((await query(`SELECT DISTINCT r.survey_id, r.donor_id FROM survey_responses r JOIN surveys s ON s.id = r.survey_id AND s.mode = 'named'
-     WHERE r.org_id=? AND r.survey_id = ANY(?::text[]) AND r.donor_id = ANY(?::text[])`, [orgId, ids, people])).map(r => pair(r.survey_id, r.donor_id)));
+  const answered = await answersOf(orgId, ids);
   const seen = new Set();
   for (const d of mine) {
     const who = pair(surveyOf(d), d.donor_id);
-    const no = !open.has(surveyOf(d)) ? SHUT : answered.has(who) ? ANSWERED : d.survey_sent ? ASKED : seen.has(who) ? TWICE : null;
+    const no = !open.has(surveyOf(d)) ? SHUT : answered(surveyOf(d), d.donor_id, d.donor_email) ? ANSWERED : d.survey_sent ? ASKED : seen.has(who) ? TWICE : null;
     if (no) out.set(d.id, no); else seen.add(who);
   }
   return out;
 }
 
-module.exports = { keyOf, stillToAsk, sentence, SENT_BEFORE, notSent };
+module.exports = { keyOf, surveyOf, stillToAsk, sentence, SENT_BEFORE, notSent };

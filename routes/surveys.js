@@ -18,7 +18,7 @@
 const express = require("express");
 const SIG = require("../server/core/signals");   // SIGNALS-1
 const SL = require("../server/mail/surveyLinks");
-const { withAdvisoryLock } = require("../db");
+const { withPinnedLock } = require("../server/db/query");   // the work runs on the lock's own connection, so presses can't use up the pool
 const ASKS = require("../server/outreach/surveyAsks");   // FIX-311: each person once
 const GR = require("../server/groups/groups");   // PARITY-1 Part D: a survey can be for a Group
 const orgTime = require("../shared/numbers/orgTime");   // CLOCK-1: a look-back counts the org's days
@@ -60,6 +60,8 @@ async function ownSurvey(req) {
   return r || null;
 }
 
+const draftsOf = r => query("SELECT donor_id, status FROM milestone_drafts WHERE org_id=? AND milestone_key=?", [r.org_id, ASKS.keyOf(r.id)]);   // every draft of it, in any state
+
 // ── STAFF ───────────────────────────────────────────────────────────────────
 app.get("/surveys", requireAuth, wrap(async (req, res) => {
   await READY;
@@ -89,6 +91,9 @@ app.post("/surveys", requireAuth, checkWriteAccess, wrap(async (req, res) => {
 
 app.put("/surveys/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await READY;
+  if (!(await ownSurvey(req))) return res.status(404).json({ error: "Not found" });
+  // FIX-311: in turn with the press that makes its drafts, so the survey can't change its promise while they are written.
+  await withPinnedLock(`survey-drafts:${req.params.id}`, async () => {
   const r = await ownSurvey(req);
   if (!r) return res.status(404).json({ error: "Not found" });
   const b = req.body || {};
@@ -106,10 +111,14 @@ app.put("/surveys/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   const [{ c }] = await query("SELECT COUNT(*)::int AS c FROM survey_responses WHERE survey_id=?", [r.id]);
   if (c > 0 && n.mode !== r.mode) return res.status(409).json({ error: "mode_locked",
     sentence: `${c} ${c === 1 ? "person has" : "people have"} already answered this survey as ${r.mode}. Make a new survey to ask it the other way.` });
+  // FIX-311: nor under the people it was written to. Each draft says which it is, and a named one's link holds its person.
+  if (n.mode !== r.mode && (await draftsOf(r)).length)
+    return res.status(409).json({ error: "mode_locked", sentence: `Emails for this survey already say it is ${r.mode}. Make a new survey to ask it the other way.` });
   await run(`UPDATE surveys SET title=?, intro=?, thank_you=?, mode=?, audience=?, sections=?::jsonb, updated_at=NOW() WHERE id=? AND org_id=?`,
     [n.title, n.intro, n.thankYou, n.mode, n.audience, JSON.stringify(n.sections), r.id, req.user.orgId]);
   const [out] = await query("SELECT * FROM surveys WHERE id=?", [r.id]);
   res.json(shape(out));
+  });
 }));
 
 // Which survey rides on the volunteer hours thank-you draft (or none).
@@ -183,7 +192,7 @@ app.get("/surveys/:id/export.csv", requireAuth, wrap(async (req, res) => {
 app.post("/surveys/:id/drafts", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await READY;
   if (!(await ownSurvey(req))) return res.status(404).json({ error: "Not found" });
-  await withAdvisoryLock(`survey-drafts:${req.params.id}`, async () => {
+  await withPinnedLock(`survey-drafts:${req.params.id}`, async () => {
   const r = await ownSurvey(req);   // as it is now that it is this press's turn
   if (!r || r.status !== "open") return res.status(409).json({ error: "survey_closed", sentence: "This survey is closed, so there is nothing to ask. Reopen it first. No drafts were made." });
   const orgId = req.user.orgId, o = await orgRow(orgId), who = actor(req);
@@ -206,7 +215,7 @@ app.post("/surveys/:id/drafts", requireAuth, checkWriteAccess, wrap(async (req, 
        ORDER BY d.last_gift_date DESC NULLS LAST, d.id`, [orgId]);
   }
   // `personOnly`: whether the PERSON can be emailed. An organization whose email is off still gets its drafts.
-  const had = await query("SELECT donor_id, status FROM milestone_drafts WHERE org_id=? AND milestone_key=?", [orgId, ASKS.keyOf(r.id)]);
+  const had = await draftsOf(r);
   const { now, left, out } = await ASKS.stillToAsk(r, had, people, list => require("../server/boot/share").ctx.donorMailDecisions("milestone", list, orgId, { personOnly: true }));
   const { greetingLine } = await import("../shared/greeting.js");
   let made = 0;
