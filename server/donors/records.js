@@ -786,7 +786,9 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   const asked = req.body?.asked == null || req.body.asked === "" ? "not_recorded" : String(req.body.asked);
   if (!RECORDS.ASKED_KEYS.includes(asked)) return res.status(400).json({ error: "asked_unknown", message: "Pick who asked from the list.", choices: RECORDS.ASKED });
   const who = { ...actor(req), role: req.user.support ? "support" : req.user.role };
-  const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked, planStays: req.body?.planStays === true });
+  const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked, planStays: req.body?.planStays === true })
+    .catch(e => { if (e.code === "asset_store_unavailable") return { unread: true }; throw e; });   // FIX-241: a stored file couldn't be looked in, so nothing was changed
+  if (out && out.unread) return res.status(503).json({ error: "file_unread", message: "Steward couldn't open one of your stored files just now, so nothing was erased. Please try again in a few minutes." });
   if (!out) return res.status(404).json({ error: "Not found" });
   if (out.already) return res.status(409).json({ error: "already_erased", message: "This person was already erased." });
   if (out.mergedAway) return res.status(409).json(MERGED_AWAY);

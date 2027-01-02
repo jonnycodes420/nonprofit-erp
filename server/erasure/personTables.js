@@ -12,6 +12,8 @@
 //     column   "a|b" either of two; "x[]" a list of people; "x{}" a list kept as JSON; "x:table" only on rows about a person
 //     the copy the group it is in (personCopy.js), or "no: " and the reason
 //   ADDRESS  tables that know somebody by an address and not by an id: their rows go by it
+//   STAY     rows of a "delete" table that stay without a word of theirs, and why
+//   UNDER    tables with no organization of their own, known by the row above them, with words in them
 //   WORDS    where somebody else's row may name them in words: the name and the addresses become "an erased person" (eraseWords.js)
 //   NOBODY   tables with an email, a phone or a name that isn't a donor's, and whose it is
 //   OURS     columns of the tables above whose words are Steward's or the organization's own, never the person's
@@ -238,11 +240,12 @@ const ADDRESS = {
   portal_audit_log: ["email", null, "delete", "no: not tied to them", "donor_id IS NULL"],
 };
 
-// table: [columns of text, columns of JSON]. The donors line is first: changing it writes History, which comes after it.
+// table: [columns of text, columns of JSON, whose]. `whose` names a column that says who the row's own person is, and the column that points at
+// that person: it is never changed on the row of somebody staying (eraseWords.js write()). The donors line is first: changing it writes History, which comes after it.
 const WORDS = {
-  donors: [["notes", "about_them", "contact_name", "salutation", "deceased_note", "funder_notes"], []],
-  person_changes: [[], ["before", "after"]],
-  import_person_changes: [[], ["before", "after", "theirs"]],
+  donors: [["notes", "about_them", "contact_name", "salutation", "deceased_note", "funder_notes"], [], { salutation: "id|id" }],
+  person_changes: [[], ["before", "after"], { before: "donor_id", after: "donor_id" }],
+  import_person_changes: [[], ["before", "after", "theirs"], { before: "donor_id", after: "donor_id" }],
   tasks: [["title", "notes", "outcome", "snooze_reason", "reassign_note", "closed_reason", "voided_reason"], ["checklist"]],
   threads: [["next_step_label", "draft_note", "followon_label", "close_reason"], []],
   interactions: [["note"], ["metadata"]],
@@ -252,7 +255,7 @@ const WORDS = {
   custom_field_events: [[], ["detail"]],
   donor_relationships: [["notes"], []],
   donor_materials: [["file_name", "notes"], []],
-  name_fixes: [["before_name", "after_name", "before_spouse_name", "before_notes"], []],
+  name_fixes: [["before_name", "after_name", "before_spouse_name", "before_notes"], [], { before_name: "donor_id|created_donor_id", after_name: "donor_id|created_donor_id" }],
   opportunities: [["name", "notes", "decline_reason"], []],
   planned_gifts: [["notes"], []],
   moves: [["description"], []],
@@ -265,18 +268,18 @@ const WORDS = {
   households: [["name"], []],
   // money
   gifts: [["notes", "memo", "tribute_name", "quid_pro_quo_desc", "refund_reason", "property_description"], ["custom_fields"]],
-  fin_transactions: [["description", "vendor_donor", "notes"], []],
+  fin_transactions: [["description", "vendor_donor", "notes"], [], { vendor_donor: "donor_id" }],
   pledges: [["notes", "reminder_error"], []],
   offline_recurring_plans: [["notes"], []],
-  pos_sales: [["buyer_name"], ["lines"]],
+  pos_sales: [["buyer_name"], ["lines"], { buyer_name: "person_id" }],
   stripe_unrecorded: [["payer_name"], []],
   gift_duplicate_questions: [["sentence"], ["candidate"]],
-  gift_bookkeeping_syncs: [["error", "sent_customer", "sent_body"], ["sent_lines", "change_try", "ask_customer"]],
+  gift_bookkeeping_syncs: [["error", "sent_customer", "sent_body"], ["sent_lines", "change_try", "ask_customer"], { sent_customer: "sent_donor_id" }],
   bookkeeping_entries: [["error", "sent_body"], ["sent_lines", "ask_customer"]],
   bookkeeping_deposits: [["refusal", "last_error"], ["lines"]],
-  bookkeeping_customers: [["customer_name"], []],
+  bookkeeping_customers: [["customer_name"], [], { customer_name: "donor_id" }],
   books_check_rows: [["name", "memo", "reason"], []],
-  qbo_read_lines: [["customer_name", "memo", "reason"], ["candidates"]],
+  qbo_read_lines: [["customer_name", "memo", "reason"], ["candidates"], { customer_name: "donor_id" }],
   processor_payouts: [[], ["lines"]],
   insight_reviews: [[], ["row_data", "fin_prev"]],
   // events, volunteers, grants
@@ -286,18 +289,18 @@ const WORDS = {
   volunteer_slots: [["notes"], []],
   campaigns: [["briefing", "approval_asked_why"], []],
   auction_items: [["title", "description"], []],
-  auction_bidders: [["name"], []],
-  auction_refund_flags: [["payer_name"], []],
+  auction_bidders: [["name"], [], { name: "donor_id" }],
+  auction_refund_flags: [["payer_name"], [], { payer_name: "donor_id" }],
   p2p_teams: [["name"], []],
-  peer_fundraisers: [["name", "story"], []],
+  peer_fundraisers: [["name", "story"], [], { name: "person_id" }],
   volunteer_groups: [["name"], []],
   volunteer_notes: [["body"], []],
   volunteer_shifts: [["note"], []],
   volunteer_signups: [["note"], []],
   volunteer_applications: [[], ["answers"]],
   volunteer_page_signups: [[], ["answers"]],
-  survey_responses: [["respondent_name"], ["answers"]],
-  grants: [["funder", "officer", "notes", "history", "description", "requirements", "outcomes", "decline_reason"], []],
+  survey_responses: [["respondent_name"], ["answers"], { respondent_name: "donor_id" }],
+  grants: [["funder", "officer", "notes", "history", "description", "requirements", "outcomes", "decline_reason"], [], { funder: "funder_donor_id" }],
   grant_interactions: [["note"], []],
   grant_milestones: [["notes", "label"], []],
   grant_reports: [["title", "asked_for", "submitted_to_name", "submitted_to_email"], ["sections"]],
@@ -328,7 +331,7 @@ const WORDS = {
   import_owed_credits: [[], ["credit"]],
   import_recent_work: [[], ["gift"]],
   import_recent_jobs: [[], ["thanks", "errors", "touched"]],
-  import_file_rows: [["who", "words", "reason"], []],
+  import_file_rows: [["who", "words", "reason"], [], { who: "donor_id" }],
   import_merges: [[], ["folded"]],
   source_message_gifts: [["reason", "problem", "who"], ["detail", "answer"]],
   source_waiting: [["donor_name"], []],
@@ -355,6 +358,18 @@ const WORDS = {
   events_outbox: [[], ["payload"]],
   job_queue: [["last_error"], ["payload"]],
 };
+
+// Under a row of the organization's, with no organization written on them: [the table above, the column that points at it, columns of text, columns of JSON].
+const UNDER = {
+  support_ticket_messages: ["support_tickets", "ticket_id", ["body"], []],
+  sequence_steps: ["sequences", "sequence_id", ["subject", "body"], []],
+};
+// Rows of a table that is "delete" which stay: [which, what becomes of them]. That somebody took a gift off by hand is how the payment behind it is known to be
+// accounted for (server/core/unrecordedCharges.js, server/core/giftsByKey.js, server/connections/takenOut.js). The gift's ids, amount and day stay; no word does, and no Undo.
+const STAY = {
+  write_effects: ["parent_kind = 'gift_delete' AND kind = 'write' AND undone_at IS NULL", "before = NULL, after = jsonb_build_object('gift', steward_without_words(after -> 'gift')), undo = NULL, sentence = NULL"],
+};
+const gone = t => (STAY[t] ? ` AND NOT (${STAY[t][0]})` : "");
 
 // Kept, and where what is theirs in them is dealt with.
 const ELSEWHERE = {
@@ -428,23 +443,28 @@ async function missing(q, moved = []) {
     const named = [...cs.values()].filter(c => text(c) && NAMES.test(c.col)).map(c => c.col);
     if (named.length) out.push(`${t} may name a person (${named.join(", ")}) and is not on ${where}. If it never holds a donor's, put it in NOBODY with whose it is`);
   }
+  const off = (t, cs, which) => { if (!has.has(t)) out.push(`${t} is on ${which} and is not in the database any more`); else for (const c of cs) if (!has.get(t).has(c)) out.push(`${t}.${c} is on ${which} and is not in the database any more`); };
+  // A table under one of the organization's, with words in it and no organization on it, would be passed over by everything above.
+  const under = await q(`SELECT k.conrelid::regclass::text AS t, k.confrelid::regclass::text AS up FROM pg_constraint k WHERE k.contype = 'f' AND k.connamespace = 'public'::regnamespace`);
+  for (const { t, up } of under) if (has.has(t) && !has.get(t).has("org_id") && has.has(up) && has.get(up).has("org_id") && !/^sales_/.test(up) && !UNDER[t] && !nobody.has(t)
+    && [...has.get(t).values()].some(c => text(c) && !/(^|_)(id|by|kind|type|key|status)$|_by_name$/.test(c.col))) out.push(`${t} is under ${up}, has words in it and is not on ${where} (UNDER)`);
+  for (const [t, [up, by, a, b]] of Object.entries(UNDER)) { off(t, [by, ...a, ...b], "UNDER"); off(up, [], "UNDER"); }
   const record = new Set([...DONOR_BLANK, ...Object.values(DONOR_KEPT).flat()]);
   for (const c of (has.get("donors") || new Map()).keys()) if (!record.has(c)) out.push(`donors.${c} is neither emptied nor kept with a reason on ${where}`);
-  const gone = (t, cs, which) => { if (!has.has(t)) out.push(`${t} is on ${which} and is not in the database any more`); else for (const c of cs) if (!has.get(t).has(c)) out.push(`${t}.${c} is on ${which} and is not in the database any more`); };
   const COPY = require("./personCopy");
   for (const [t, [rule, by, copy, why]] of Object.entries(PEOPLE)) {
-    gone(t, listOf(by), "PEOPLE");
+    off(t, listOf(by), "PEOPLE");
     if (["keep", "own"].includes(rule) && !why) out.push(`${t} is on PEOPLE as "${rule}" with no reason`);
     if (!copy || /^no: *$/.test(copy)) out.push(`${t} doesn't say which part of a person's copy it is in, or why it is in none`);
     if (!/^no: /.test(copy) && !COPY.COPY[t] && !COPY.BY_HAND.includes(t)) out.push(`${t} belongs in a person's copy and has no columns in server/erasure/personCopy.js`);
   }
-  for (const k of Object.keys(SECOND)) gone(k.split(".")[0], [k.split(".")[1]], "SECOND");
-  for (const [t, [col, name]] of Object.entries(ADDRESS)) gone(t, [col, name].filter(Boolean), "ADDRESS");
-  for (const [t, [a, b]] of Object.entries(WORDS)) gone(t, [...a, ...b], "WORDS");
-  for (const [t, cs] of Object.entries(OURS)) gone(t, list(cs), "OURS");
-  for (const t of [...Object.keys(ELSEWHERE), ...nobody.keys()]) gone(t, [], "ELSEWHERE or NOBODY");
-  gone("donors", [...record], "DONOR_BLANK or DONOR_KEPT");
+  for (const k of Object.keys(SECOND)) off(k.split(".")[0], [k.split(".")[1]], "SECOND");
+  for (const [t, [col, name]] of Object.entries(ADDRESS)) off(t, [col, name].filter(Boolean), "ADDRESS");
+  for (const [t, [a, b]] of Object.entries(WORDS)) off(t, [...a, ...b], "WORDS");
+  for (const [t, cs] of Object.entries(OURS)) off(t, list(cs), "OURS");
+  for (const t of [...Object.keys(ELSEWHERE), ...nobody.keys()]) off(t, [], "ELSEWHERE or NOBODY");
+  off("donors", [...record], "DONOR_BLANK or DONOR_KEPT");
   return out;
 }
 
-module.exports = { missing, idsIn, FILES, SECOND, PEOPLE, ALSO, ADDRESS, WORDS, ELSEWHERE, NOBODY, OURS, DONOR_BLANK, DONOR_KEPT, theirs, listOf, touch };
+module.exports = { missing, UNDER, STAY, gone, idsIn, FILES, SECOND, PEOPLE, ALSO, ADDRESS, WORDS, ELSEWHERE, NOBODY, OURS, DONOR_BLANK, DONOR_KEPT, theirs, listOf, touch };

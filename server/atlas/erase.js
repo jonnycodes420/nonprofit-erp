@@ -20,7 +20,7 @@ ALSO.onFamily("told-steward", async ({ step, orgId, about, whole }) => {
     const theirs = new Set((await require("../erasure/family").namesOf(step, orgId, others)).flatMap(part));
     const words = whole ? [...new Set(named.flatMap(part))].filter(w => !theirs.has(w)) : [];
     const one = words.length ? new RegExp(`(?<![\\p{L}\\p{N}])(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}])`, "gu") : null;
-    const who = W.finder({ names: about.names, emails: about.emails });
+    const who = W.finder(about);
     const say = s => (one ? who.swap(s).replace(one, W.WORDS) : who.swap(s));
     const about1 = v => v && typeof v === "object" && [v.donorId, v.donor_id, v.personId].some(i => ids.includes(i));
     const clean = v => (typeof v === "string" ? say(v) : Array.isArray(v) ? v.filter(x => !about1(x) && !ids.includes(x)).map(clean)
@@ -32,7 +32,7 @@ ALSO.onFamily("told-steward", async ({ step, orgId, about, whole }) => {
 
   // Each of these holds the words of one ask. Their id, their name or their address in it says it was about them.
   const runs = memos.flatMap(m => open(m.run_ids) || []), asked = memos.map(m => m.instruction_id).filter(Boolean);
-  const p = W.pattern({ names: about.names, emails: about.emails }), n = W.needles({ names: about.names, emails: about.emails });
+  const p = W.pattern(about), n = W.needles(about);
   const about2 = expr => `(${inside(expr, 3)}${p ? ` OR (${inside(`lower(${expr})`, 4)} AND ${expr} ~* $5)` : ""})`, args = more => [orgId, more, ids, ...(p ? [n, p] : [])];
   const made = (await step(`UPDATE agent_instructions SET text = '', plan = '{"steps":[]}'::jsonb
      WHERE org_id = $1 AND kind = 'task' AND (id = ANY($2::text[]) OR ${about2("concat_ws(' ', text, plan::text)")}) RETURNING id`, args(asked))).rows.map(r => r.id);

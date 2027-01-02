@@ -67,7 +67,25 @@ async function take(client, orgId, donorId) {
   const old = (await WHOSE.everyAddress(q, orgId, ids)).filter(e => !now.has(e)), owners = await WHOSE.whose(q, orgId, old);
   const theirs = new Set([...now, ...old.filter(e => owners.has(e) && owners.get(e).every(id => ids.includes(id)))]);
   const emails = [...new Set([...theirs, ...people.flatMap(p => [p.email, p.email2]).filter(Boolean).map(e => String(e).toLowerCase())])];
-  return { ids, people, known, names, emails, theirs };
+  return { ids, people, known, names, emails, theirs, ...(await others(q, orgId, ids, names, emails)) };
+}
+
+// Who stays and could be taken for them: `shared`, addresses of theirs somebody staying has too; `near`, longer names with one of theirs inside ("Mary
+// Ann Lee"); `living`, every name with a word of theirs in it; `namesakes`, the addresses of whoever has the same name or one of those longer ones.
+async function others(q, orgId, ids, names, emails) {
+  const has = await WHOSE.whose(q, orgId, [...new Set(emails.map(low))]), shared = new Set([...has].filter(([, who]) => who.some(id => !ids.includes(id))).map(([e]) => e));
+  const words = [...new Set(names.flatMap(n => n.toLowerCase().split(/[^\p{L}\p{N}]+/u)).filter(Boolean))], out = { shared, near: [], living: new Set(), namesakes: new Set() };
+  if (!words.length) return out;
+  const find = require("./eraseWords").finder({ names });
+  for (const r of await q(`SELECT name, email, email2 FROM donors WHERE org_id = ? AND id <> ALL(?::text[]) AND erased_at IS NULL AND name ~* ?
+       AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id = donors.org_id AND m.merged_id = donors.id AND m.undone_at IS NULL)`, [orgId, ids, `\\m(${words.join("|")})\\M`])) {
+    const name = String(r.name).trim().replace(/\s+/g, " ");
+    out.living.add(name.toLowerCase());
+    if (!find.whole(name)) continue;
+    out.near.push(name);
+    for (const e of [r.email, r.email2].map(low)) if (e && !emails.includes(e)) out.namesakes.add(e);
+  }
+  return out;
 }
 
 async function keepNo(client, orgId, { people, theirs }) {

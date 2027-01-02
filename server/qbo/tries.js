@@ -85,13 +85,19 @@ async function post(ctx, txn, bodyText, rid) {
 // on every row before anything leaves.
 async function sendNew(ctx, { txn, rid, body, claims, words = {}, known = false }) {
   const bodyText = JSON.stringify(body);
-  await withTransaction(async tx => {
+  const erased = Symbol("erased"), went = await withTransaction(async tx => {
+    const held = [];
+    for (const t of ["gift", "entry"]) held.push(...await queryTx(tx, `SELECT s.gift_id, s.updated_at, ${t === "entry" ? "(SELECT p.person_id FROM pos_sales p WHERE p.org_id = s.org_id AND p.id = s.source_key)" : "NULL"} AS person FROM ${TABLE[t]} s WHERE s.id = ANY(?)`, [claims.filter(c => c.table === t).map(c => c.id)]));
     for (const [i, c] of claims.entries()) {
       const got = await queryTx(tx, `UPDATE ${TABLE[c.table]} SET send_step='posted', request_id=?, sent_body=?, sent_on=?, txn_type=?, customer_id=?, tried_at=NOW(), updated_at=NOW()${c.table === "gift" ? ", reached_vendor=true" : ""}
         WHERE id=? AND status='sending' AND send_step='claimed' RETURNING id`, [rid, i ? null : bodyText, body.TxnDate || null, txn, c.customerId || null, c.id]);
       if (!got.length) throw new Error("a row of this entry was taken by somebody else before it went, so nothing was sent");
     }
-  });
+    // FIX-241: somebody in it was erased while it was being made, so the words in hand still name them. Asked once the rows are held: an
+    // erasure holds them too, so it is either done and seen here, or comes after and finds the entry. The next run makes it again.
+    if (await require("../erasure/erased").sinceThen((s, a) => queryTx(tx, s, a), ctx.orgId, held)) throw erased;
+  }).catch(e => { if (e === erased) return erased; throw e; });
+  if (went === erased) { await release(claims); return { state: "notsent", res: null }; }
   const out = await post(ctx, txn, bodyText, rid);
   if (["synced", "refused"].includes(out.state)) ctx.trouble = null;
   if (out.state === "synced") await done(claims, out.id);

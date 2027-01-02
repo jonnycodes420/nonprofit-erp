@@ -47,12 +47,12 @@ async function textOf(buffer) {
   if (buffer.readUInt32LE(0) === 0x04034b50) return zipText(buffer);
   if (buffer.subarray(0, 5).toString("latin1") === "%PDF-") { const pdf = await require("../reports/oldReports").readPdf(buffer); return pdf.scanned ? null : pdf.text; }
   // Text, or an old workbook, which keeps its words in one byte a letter or in two.
-  return [buffer.toString("utf8"), buffer.toString("latin1"), buffer.toString("utf16le"), buffer.subarray(1).toString("utf16le")].join("\n");
+  return [buffer.toString("utf8"), buffer.toString("latin1"), buffer.toString("utf16le"), buffer.subarray(1).toString("utf16le")];
 }
 
-// true, false, or null when it can't be read. `who` is eraseWords.finder()'s answer.
+// true, false, or null when it can't be read. `who` is fileLines.js reader()'s answer. A workbook's cells are parted by tabs here (zipText).
 async function inFile(buffer, who) {
   const text = buffer && buffer.length < 4 ? "" : await textOf(buffer).catch(() => null);
-  return text === null ? null : who.names(text) || text.split("\n").some(l => who.line([l]));
+  return text === null ? null : [].concat(text).some(t => who.hit(t, buffer.length > 3 && buffer.readUInt32LE(0) === 0x04034b50 ? "\t" : undefined));
 }
 module.exports = { inFile, textOf };

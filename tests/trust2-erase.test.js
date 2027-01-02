@@ -143,6 +143,7 @@ async function findAnywhere(needle) {
 
   // FIX-241: one list for erasing and exporting, whole, with a made-up person in every table on it. An organization of its own.
   await require("./lib/fix241ListChecks").checks({ ok, api, q, login });
+  await require("./lib/fix241OthersChecks").checks({ ok, api, q, login });
 
   await closeDb();
   summary();

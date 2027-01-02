@@ -17,29 +17,56 @@
 const WORDS = "an erased person";
 const MIN_NAME = 3;   // a stored name shorter than this would match inside ordinary words
 
-// Postgres ARE: \m and \M are the start and end of a word. Everything a name could hold that means something in a regex
-// is escaped.
+// Everything a name could hold that means something in a regex is escaped.
 const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // `names`: every name they went by, when records merged into them are erased with them (FIX-241). One pass over the rows does all.
 const called = ({ name, names }) => [...new Set((names || [name]).map(n => String(n || "").trim().replace(/\s+/g, " ")))].filter(n => n.length >= MIN_NAME && !/^erased person$/i.test(n));
 // FIX-241: as a list writes it too ("Vane, Orla"). A quote in a name has a backslash before it where the words are kept as JSON.
 const ways = n => { const w = n.split(" "); return w.length > 1 ? [n, `${w[w.length - 1]}, ${w.slice(0, -1).join(" ")}`] : [n]; };
-function pattern(who = {}) {
-  const parts = [], { emails = [] } = who;
-  // a word boundary only where the name starts or ends with a letter or digit ("O'Neil (Jr.)" ends in a bracket)
-  for (const n of called(who).flatMap(ways)) parts.push(`${/^\w/.test(n) ? "\\m" : ""}${esc(n).replace(/"/g, '\\\\?"').replace(/ /g, "\\s+")}${/\w$/.test(n) ? "\\M" : ""}`);
-  for (const e of emails) if (e && String(e).includes("@")) parts.push(esc(String(e).trim()));
+const mails = list => [...new Set((list || []).filter(e => e && String(e).includes("@")).map(e => String(e).trim().toLowerCase()))];
+// An address somebody staying has too is theirs as well, so it isn't taken out of other people's words (`shared`, family.js).
+const own = ({ emails, shared }) => mails(emails).filter(e => !(shared && shared.has(e)));
+
+// A letter or digit, as the database writes it and as JavaScript does; the rest of a pattern is the same in both.
+const PG = { word: "[[:alnum:]_]", letter: "[[:alpha:]]" }, JS = { word: "[\\p{L}\\p{N}_]", letter: "\\p{L}" };
+const JOINS = new Set(["and", "or", "the", "mr", "mrs", "ms", "miss", "dr", "rev", "for", "from", "with", "by"]);
+// The word right before and right after one name inside the longer names of people staying ("Mary" Ann Lee, Ann Lee "Porter"): where one of
+// them stands beside the name, it is that other person's. Two names joined by "and" are two people.
+function beside(way, near) {
+  const before = new Set(), after = new Set(), at = new RegExp(`(?<![\\p{L}\\p{N}_])${esc(way)}(?![\\p{L}\\p{N}_])`, "iu");
+  for (const l of (near || []).flatMap(n => ways(String(n || "").trim().replace(/\s+/g, " ")))) {
+    const m = at.exec(l); if (!m) continue;
+    const b = /([\p{L}\p{N}_'.]+)[\s-]+$/u.exec(l.slice(0, m.index)), a = /^,?[\s-]+([\p{L}\p{N}_']+)/u.exec(l.slice(m.index + m[0].length));
+    if (b && !JOINS.has(b[1].toLowerCase().replace(/\./g, ""))) before.add(esc(b[1]));
+    if (a && !JOINS.has(a[1].toLowerCase())) after.add(esc(a[1]));
+  }
+  return { before: [...before], after: [...after] };
+}
+// What finds them in words. A name only whole, and never as a part of somebody else's longer one; an address only whole: ann@x.org is not
+// joann@x.org, nor ann@x.org.au. `as`: "name" for a column that holds one name and nothing else, where another word beside it makes it another
+// name; "joined" for their name beside somebody else's ("Bea and Orla Vane").
+const GAP = "(?:\\s|\\\\[nrt])+";   // a line break inside JSON is a backslash and a letter
+function pattern(who = {}, { as = "words", js = false } = {}) {
+  const { word, letter } = js ? JS : PG, parts = [], escaped = "(?<=\\\\[nrtbf])";
+  for (const n of called(who).flatMap(ways)) {
+    const { before, after } = beside(n, who.near), body = esc(n).replace(/"/g, "\\\\?\"").replace(/ /g, GAP);
+    const left = /^[\p{L}\p{N}_]/u.test(n) ? `(?:(?<!${word})|${escaped})` : "", right = /[\p{L}\p{N}_]$/u.test(n) ? `(?!${word})(?!-${letter})` : "";
+    const other = `${before.length ? `(?<!(?<!${word})(?:${before.join("|")})[\\s-]+)` : ""}`, more = after.length ? `(?!,?[\\s-]+(?:${after.join("|")})(?!${word}))` : "";
+    const whole = `${left}${other}${body}${right}${more}`;
+    if (as === "words") parts.push(whole);
+    if (as === "name") parts.push(`(?<=(?:^|[,;&/(+]|(?<!${word})(?:${[...JOINS].join("|")})[.]?)\\s*)${whole}(?=\\s*(?:$|[,;&/)(+]|(?:and|or|family|household)(?!${word})))`);
+    if (as === "joined") parts.push(`(?<=(?:[&/+]|(?<!${word})(?:and|or))\\s*)${whole}`, `${whole}(?=\\s*(?:[&/+]|(?:and|or)(?!${word})))`);
+  }
+  for (const e of own(who)) parts.push(`(?:(?<!${word})(?<!${word}[.'+%-])|${escaped})${esc(e)}(?!${word})(?!-${word})(?![.]${word})`);
   return parts.length ? `(${parts.join("|")})` : null;
 }
 
 // What a row has to hold before the pattern is tried on it: the name's longest word and each address, lowercased. A
 // plain substring test over the row's words is a third of the regex's cost, and the regex then runs on almost nothing
-// (an org of 30,000 donors with a million audit rows: about three seconds, inside the erasure).
+// (an org of 30,000 donors with a million audit rows: about three seconds, inside the erasure). "Bo Li" has no longer word than "bo".
 function needles(who = {}) {
-  const { emails = [] } = who;
-  const longest = n => n.toLowerCase().split(/[\s"\\]+/).filter(w => w.length >= MIN_NAME).sort((a, b) => b.length - a.length)[0];
-  const out = [...new Set(called(who).map(longest).filter(Boolean)), ...emails.filter(e => e && String(e).includes("@")).map(e => String(e).trim().toLowerCase())];
-  return out;
+  const longest = n => n.toLowerCase().split(/[\s"\\]+/).filter(Boolean).sort((a, b) => b.length - a.length)[0];
+  return [...new Set([...called(who).map(longest).filter(Boolean), ...own(who)])];
 }
 // SQL true when any needle is in the row's words ($3, text[], as like() makes them), and only then when `named`, the pattern, is too. The
 // CASE keeps that order: left to itself the database tries the pattern first, on every row.
@@ -47,10 +74,22 @@ const like = n => n.map(x => `%${x.replace(/[\\%_]/g, "\\$&")}%`);
 const holds = (exprs, named) => `CASE WHEN lower(concat_ws(' ', ${exprs.join(", ")})) LIKE ANY ($3::text[]) THEN (${named}) ELSE FALSE END`;
 
 // Where somebody else's rows hold free text: [table, text columns, jsonb columns], from the one list (FIX-241).
-const TEXT = Object.entries(require("./personTables").WORDS).map(([table, [text, json]]) => [table, text, json]);
-const swap = (col, json) => json ? `${col} = regexp_replace(${col}::text, $2, '${WORDS}', 'gi')::jsonb`
-  : `${col} = regexp_replace(${col}, $2, '${WORDS}', 'gi')`;
+const LIST = require("./personTables");
+const TEXT = Object.entries(LIST.WORDS).map(([table, [text, json]]) => [table, text, json]);
+const swap = (col, json, n = "$2") => json ? `regexp_replace(${col}::text, ${n}, '${WORDS}', 'gi')::jsonb` : `regexp_replace(${col}, ${n}, '${WORDS}', 'gi')`;
 const names = (col, json) => (json ? `${col}::text` : col) + " ~* $2";
+// A column that says who the row's OWN person is ("whose", the third part of WORDS) is that person's name, whoever else has the same one: it
+// changes on a row that is theirs, on a row tied to nobody only when the name is all there is, and on nobody else's. The name somebody
+// staying had before, on their own History or on the split of a couple's record, still loses the other half of "Bea and Orla Vane".
+const LIVING = by => `${by} IS NOT NULL AND ${by} <> ALL($4::text[])`;
+function write(col, json, whose = {}) {
+  const by = whose[col];
+  if (!by) return swap(col, json);
+  if (json) return `CASE WHEN ${LIVING(by)} AND ${col} ? 'name' THEN ${swap(`(${col} - 'name')`, true)} || jsonb_build_object('name', CASE WHEN jsonb_typeof(${col} -> 'name') = 'string'
+      THEN to_jsonb(${swap(`(${col} ->> 'name')`, false, "$6")}) ELSE ${col} -> 'name' END) ELSE ${swap(col, true)} END`;
+  const [owner, made] = by.split("|");   // `made`: the other half of a couple, when their record was split
+  return `CASE WHEN ${owner} = ANY($4::text[])${made ? ` OR ${made} = ANY($4::text[])` : ""} THEN ${swap(col)} WHEN ${owner} IS NULL THEN ${swap(col, false, "$5")} ELSE ${made ? swap(col, false, "$6") : col} END`;
+}
 
 // The audit columns a redacted copy holds. Text, then jsonb.
 const AUDIT_TEXT = ["entity_label", "summary"], AUDIT_JSON = ["changes", "before_fields", "after_fields"];
@@ -60,16 +99,21 @@ const auditSwap = (alias, c, json) => json ? `regexp_replace(${alias}.${c}::text
 // `step(sql, args)` is the erasure's own (a savepoint each; a table not on this database is passed over). Returns the
 // rows it changed, by table. Runs after the erasure's deletes, so only somebody else's rows are left to change.
 async function takeOut(step, orgId, who) {
-  const p = pattern(who), n = needles(who);
+  const p = pattern(who), n = needles(who), ids = [].concat(who.id || []);
   if (!p || !n.length) return {};
-  const out = {};
-  for (const [table, cols, json] of TEXT) {
-    const all = [...cols.map(c => [c, false]), ...json.map(c => [c, true])];
-    const r = await step(`UPDATE ${table} SET ${all.map(([c, j]) => swap(c, j)).join(", ")}
-       WHERE org_id = $1 AND ${holds(all.map(([c, j]) => j ? `${c}::text` : c), all.map(([c, j]) => names(c, j)).join(" OR "))}`, [orgId, p, like(n)]);
-    out[table] = r.rowCount || 0;
-  }
-  out.audit = await redactAudit(step, orgId, p, n);
+  const out = {}, whole = { $5: pattern(who, { as: "name" }), $6: pattern(who, { as: "joined" }) };
+  const change = async (table, cols, json, whose, ofOrg) => {
+    const all = [...cols.map(c => [c, false]), ...json.map(c => [c, true])], sets = all.map(([c, j]) => `${c} = ${write(c, j, whose)}`).join(", ");
+    // Only the values this statement speaks of, and in its own numbers.
+    const args = [orgId, p, like(n)]; let sql = `UPDATE ${table} SET ${sets} WHERE ${ofOrg} AND ${holds(all.map(([c, j]) => j ? `${c}::text` : c), all.map(([c, j]) => names(c, j)).join(" OR "))}`;
+    for (const [mark, v] of [["$4", ids], ["$5", whole.$5], ["$6", whole.$6]]) if (sql.includes(mark)) sql = sql.replaceAll(mark, `$${args.push(v)}`);
+    out[table] = (await step(sql, args)).rowCount || 0;
+  };
+  for (const [table, [cols, json, whose]] of Object.entries(LIST.WORDS)) await change(table, cols, json, whose, "org_id = $1");
+  for (const [table, [up, by, cols, json]] of Object.entries(LIST.UNDER)) await change(table, cols, json, {}, `${by} IN (SELECT id FROM ${up} WHERE org_id = $1)`);
+  // The log's rows about them say an address of theirs wherever it stands, also one somebody else has.
+  const log = { ...who, shared: null };
+  out.audit = await redactAudit(step, orgId, pattern(log), needles(log));
   if (who.id) await privateOff(step, orgId, who.id);
   return out;
 }
@@ -118,20 +162,13 @@ async function overlay(query, rows, orgId) {
   });
 }
 
-// FIX-241: the same question of words in hand: does this text, or this line of cells, name them? A line may have the name in two cells, and
-// one with somebody else's address on it is somebody else's.
+// FIX-241: the same question of words in hand. Whose line it is in a file is fileLines.js's to say.
 function finder(who = {}) {
-  const p = pattern(who), re = p && new RegExp(p.replace(/\\m|\\M/g, "\\b"), "i"), emails = new Set((who.emails || []).map(e => String(e).trim().toLowerCase()).filter(e => e.includes("@")));
-  const full = called(who).map(n => n.toLowerCase().split(" ")).filter(w => w.length > 1);
-  const names = text => !!re && re.test(String(text == null ? "" : text));
-  const line = cells => {
-    const text = cells.map(c => String(c == null ? "" : c)).join(" "), at = text.toLowerCase().match(/[^\s@,;<>"']+@[^\s@,;<>"']+/g) || [];
-    if (at.some(e => emails.has(e))) return true;
-    if (at.length) return false;
-    const has = new Set(text.toLowerCase().split(/[\s,;"()]+/));
-    return names(text) || full.some(w => w.every(x => has.has(x)));
-  };
-  return { names, line, swap: text => (re ? String(text).replace(new RegExp(re.source, "gi"), WORDS) : text) };
+  const p = pattern(who, { js: true }), re = p && new RegExp(p, "iu"), all = p && new RegExp(p, "giu"), n = needles(who);
+  const inside = called(who).flatMap(ways).map(w => new RegExp(`(?<!${JS.word})${esc(w)}(?!${JS.word})`, "iu"));
+  return { whole: name => inside.some(r => r.test(name)),   // is one of their names a part of this one, hyphens too
+    emails: own(who), near: text => { const t = String(text).toLowerCase(); return n.some(x => t.includes(x)); },   // worth a closer look
+    names: text => !!re && re.test(String(text == null ? "" : text)), swap: text => (all ? String(text).replace(all, WORDS) : text) };
 }
 
 module.exports = { WORDS, finder, pattern, needles, takeOut, redactAudit, privateOff, overlay, TEXT };

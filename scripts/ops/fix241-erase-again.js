@@ -37,7 +37,8 @@ async function left(client, orgId, ids) {
     .map(r => { const a = r.a.split("\\000"); return [r.t, { alone: a[2], among: a[3] || a[2] }]; }));
   const out = {}, count = async (t, where) => { const n = (await client.query(`SELECT COUNT(*)::int AS n FROM ${t} t WHERE org_id = $1 AND ${where}`, [orgId, ids])).rows[0].n; if (n) out[t] = n; };
   for (const [t, [rule, by]] of Object.entries(T.PEOPLE)) {
-    if (rule === "delete") await count(t, T.theirs(by));
+    if (rule === "delete") await count(t, T.theirs(by) + T.gone(t));
+    if (T.STAY[t]) await count(t, `${T.theirs(by)} AND ${T.STAY[t][0]} AND concat(before::text, undo::text, sentence) <> ''`);
     if (rule !== "clear") continue;
     // What the database itself would take out of the row if it were saved now: nothing, once it is clean (server/db/changes/*fix283*).
     const w = words.get(t), list = by.endsWith("[]") && `t.${T.listOf(by)[0]} <@ $2::text[]`, clean = x => `to_jsonb(t) || steward_erased_words(to_jsonb(t), '${x.replace(/'/g, "''")}'::jsonb)`;

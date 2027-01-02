@@ -135,6 +135,15 @@ if (process.argv[2] === "run") {   // the run that gets killed: the hourly job's
         [er.status, there().length, (await rows()).map(r => r.status), kept, await named()], [200, 1, [own ? "failed" : "synced"], 0, 0]);
     }
 
+    // FIX-241: erased while the entry was being made, before it went. Nothing goes, and a gift of somebody erased waits for nobody (FIX-81).
+    {
+      const id = "p296_during", g = "g296_during"; await person(id, "Isolde Farrant-Weir", `${id}@f296once-fixture.org`); await start(); await gift(g, 100, { donor_id: id });
+      const h = Q.holdOn("Customer"), run = sync(), at = await soon(h.reached), er = await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE" }); h.go(); await run;
+      const kept = (await q("SELECT COUNT(*)::int AS n FROM gift_bookkeeping_syncs t WHERE org_id=$1 AND t::text ILIKE '%Farrant%'", [ORG]))[0].n, first = there().length;
+      await q("UPDATE donors SET erased_at = erased_at - INTERVAL '5 minutes' WHERE id=$1", [id]); await later(); await sync();
+      is("§2 the donor is erased while their entry is being made: nothing of it is kept or sent, then or on the next run", [at, er.status, kept, first, there().length, JSON.stringify(Q.books.SalesReceipt).includes("Farrant")], [true, 200, 0, 0, 0, false]);
+    }
+
     // ── §3 · A SERVER THAT STOPPED ─────────────────────────────────────────
     const child = () => { const c = spawn(process.execPath, [__filename, "run"], { cwd: ROOT, env, stdio: ["ignore", "ignore", process.env.FIX296_DEBUG ? "inherit" : "ignore"] }); c.over = new Promise(r => c.on("exit", r)); return c; };
     const kill = async c => { c.kill("SIGKILL"); await c.over; };

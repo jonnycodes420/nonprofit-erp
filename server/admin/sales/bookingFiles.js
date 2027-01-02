@@ -28,11 +28,13 @@ async function fileFor(query, orgId, bookingId) {
   return b || null;
 }
 
-// FIX-241: the file this organization sent ahead, or the copy of one it has loaded, goes when it names somebody it erased.
+// FIX-241: the file this organization sent ahead, or the copy of one it has loaded, goes when it names somebody it erased. An admin's address
+// on a booking says it is theirs only while it is nobody else's: never one tied to another organization, or loaded by one.
+const ONLY_THEIRS = p => `NOT EXISTS (SELECT 1 FROM sales_orgs o WHERE o.id = b.sales_org_id AND o.steward_org_id <> ${p}) AND NOT ${LOADED} AND j.org_id <> ${p})`;
 require("../../erasure/alsoErase").onFamily("files-sent-ahead", async ({ step, orgId, about, whole }) => {
   if (!whole) return;
-  const { inFile } = require("../../erasure/fileWords"), who = require("../../erasure/eraseWords").finder({ names: about.names, emails: about.emails });
-  const { rows } = await step(`SELECT b.id, b.file_data FROM sales_bookings b WHERE b.file_data IS NOT NULL AND (${THEIRS("$1")} OR ${LOADED} AND j.org_id = $1))`, [orgId]);
+  const { inFile } = require("../../erasure/fileWords"), who = require("../../erasure/fileLines").reader(about);
+  const { rows } = await step(`SELECT b.id, b.file_data FROM sales_bookings b WHERE b.file_data IS NOT NULL AND (${THEIRS("$1")} OR ${LOADED} AND j.org_id = $1)) AND ${ONLY_THEIRS("$1")}`, [orgId]);
   for (const b of rows) if (await inFile(b.file_data, who)) await step("UPDATE sales_bookings SET file_data = NULL, file_size = 0 WHERE id = $1", [b.id]);
 });
 

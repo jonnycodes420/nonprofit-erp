@@ -89,7 +89,7 @@ const COPY = {
   gift_soft_credits: `id, role, amount, pct, (SELECT g.date FROM gifts g WHERE g.id = t.gift_id AND g.org_id = t.org_id) AS gift_date, ${ours}`,
   insight_outcomes: `id, kind, state, CASE WHEN cardinality(donor_ids) = 1 THEN reason END AS reason, ${ours}`,
   email_log: "id, kind, subject, status, created_at",
-  import_person_changes: "before, after, created_at",
+  import_person_changes: "before, after, created_at, donor_id, import_id",
   person_signals: "id, kind, occurred_at",
   voice_memos: `id, CASE WHEN donor_ids <@ ~ids THEN text ELSE 'This one is also about somebody else, so its words are not here.' END AS text, status, ${ours}`,
 };
@@ -104,7 +104,8 @@ const BY_HAND = ["donors", "donor_merges", "gifts", "pledges", "receipts", "inte
 const NOT_OF_THE_RECORD = ["org_id", "express_pm_id", "stripe_customer_id", "stripe_subscription_id", "photo_asset_id", "geocode_key"];
 
 // { group: rows } for these people. `rows(sql, args)` reads with $1..; a table not on this database is an empty part.
-async function copyOf(rows, orgId, ids, emails) {
+// `lent`: what an undone merge wrote in their history of somebody else (lent.js told()).
+async function copyOf(rows, orgId, ids, emails, lent = new Map()) {
   const T = require("./personTables"), out = {};
   const put = (group, table, list) => { (out[group] = out[group] || []).push(...list.map(r => (groups.get(group) > 1 ? { from: table, ...r } : r))); };
   const groups = new Map();
@@ -112,7 +113,7 @@ async function copyOf(rows, orgId, ids, emails) {
   for (const [t, [, by, group]] of Object.entries(T.PEOPLE)) {
     if (!COPY[t]) continue;
     const list = await rows(`SELECT ${COPY[t].replace("~ids", "to_jsonb($2::text[])")} FROM ${t} t WHERE t.org_id = $1 AND ${T.theirs(by, 2, "t")}`, [orgId, ids]);
-    put(group, t, list.map(({ org_id, donor_id, ...r }) => r));
+    put(group, t, list.map(({ org_id, donor_id, import_id, ...r }) => ({ ...r, ...(import_id ? lent.get(`${t} ${import_id} ${donor_id}`) : {}) })));
   }
   for (const [t, cols] of Object.entries(BY_ADDRESS)) {
     const [col, , , group] = T.ADDRESS[t];

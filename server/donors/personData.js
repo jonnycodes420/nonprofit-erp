@@ -30,7 +30,7 @@ const { query, withTransaction, queryTx } = require("../../db");
 const SEALED_MAIL = require("../mail/sealedMail");
 
 const ERASED_NAME = require("../../shared/numbers/giftPerson").STORED_ERASED_NAME;
-const T = require("../erasure/personTables"), FAMILY = require("../erasure/family"), WHOSE = require("../core/whoseAddress");
+const T = require("../erasure/personTables"), FAMILY = require("../erasure/family"), WHOSE = require("../core/whoseAddress"), EW = require("../erasure/eraseWords");
 
 // FIX-241: the parts written here, and every other table of the list (server/erasure/personTables.js), each with the columns
 // server/erasure/personCopy.js says. For the person and every record merged into them, which is the same person.
@@ -49,7 +49,8 @@ async function exportPerson(orgId, donorId) {
   const emails = [...new Set([donor, ...merged].flatMap(d => [d.email, d.email2]).filter(Boolean).map(e => String(e).trim()))];
   const owners = emails.length ? await WHOSE.whose(query, orgId, emails.map(e => e.toLowerCase())) : new Map();
   const alone = emails.filter(e => !(owners.get(e.toLowerCase()) || []).some(id => !ids.includes(id)));   // an address two people share finds the other one's rows too
-  const listed = await COPY.copyOf(rows, orgId, ids, alone);
+  const lent = await require("../erasure/lent").told(one, orgId, ids);   // somebody else's details, from a merge that was undone
+  const listed = await COPY.copyOf(rows, orgId, ids, alone, lent);
   const [home] = donor.household_id ? await one(`SELECT name FROM households WHERE id=? AND org_id=?`, [donor.household_id, orgId]) : [];
   const out = {
     exportedAt: new Date().toISOString(),
@@ -66,7 +67,7 @@ async function exportPerson(orgId, donorId) {
     meetingsFromCalendars: await one(`SELECT id, title, starts_at, ends_at, location, note FROM calendar_events WHERE org_id=? AND person_ids && ?::text[]`, on),
     volunteerHours: await one(`SELECT id, date, hours, role, note FROM volunteer_shifts WHERE org_id=? AND person_id = ANY(?::text[])`, on),
     customFields: await one(`SELECT v.field_id, d.label AS field, v.value FROM custom_field_values v LEFT JOIN custom_field_defs d ON d.id=v.field_id AND d.org_id=v.org_id WHERE v.org_id=? AND v.donor_id = ANY(?::text[])`, on),
-    changesToTheRecord: await one(`SELECT created_at, created_by_name, before, after FROM person_changes WHERE org_id=? AND donor_id = ANY(?::text[]) ORDER BY created_at`, on),   // FIX-71
+    changesToTheRecord: (await one(`SELECT id, created_at, created_by_name, before, after FROM person_changes WHERE org_id=? AND donor_id = ANY(?::text[]) ORDER BY created_at`, on)).map(({ id, ...r }) => ({ ...r, ...lent.get(`person_changes ${id}`) })).filter(r => !r.gone),   // FIX-71
     // PROSPECT-1: what a screening provider returned about them, with the provider and the date, so a request for their data covers it.
     screeningResults: await one(`SELECT provider, screened_on, capacity_low_cents, capacity_high_cents, real_estate_low_cents, real_estate_high_cents,
                                    other_gifts, foundation_ties, business_affiliations, created_at FROM screening_results WHERE org_id=? AND donor_id = ANY(?::text[]) ORDER BY screened_on`, on),
@@ -127,10 +128,13 @@ async function eraseRows(client, step, orgId, about, { whole = true } = {}) {
   files.push(...more.files);
 
   const gone = {};   // ERASE-3: what each delete took, for the record
-  for (const [t, by] of which("delete")) gone[t] = (await step(`DELETE FROM ${t} WHERE org_id=$1 AND ${T.theirs(by)}`, [orgId, ids])).rowCount || 0;
+  for (const [t, by] of which("delete")) gone[t] = (await step(`DELETE FROM ${t} WHERE org_id=$1 AND ${T.theirs(by)}${T.gone(t)}`, [orgId, ids])).rowCount || 0;
+  for (const [t, [these, without]] of Object.entries(T.STAY)) await step(`UPDATE ${t} SET ${without} WHERE org_id=$1 AND ${T.theirs(T.PEOPLE[t][1])} AND ${these}`, [orgId, ids]);
+  const who = { ...about, names: [...names, ...more.names], id: ids };
   // FIX-65 item 1: their name, typed into somebody else's row, and into the audit log (through a redacted copy: the log itself is
   // append-only), reads "an erased person". Done while the name is known.
-  await require("../erasure/eraseWords").takeOut(step, orgId, { names: [...names, ...more.names], emails, id: ids });
+  await EW.takeOut(step, orgId, who);
+  await require("../erasure/sealedWords").swapSealed(step, orgId, ids, EW.finder(who), SEALED_MAIL);   // and in somebody else's synced email, which is sealed
   // VOL-3 item 3: every application that is theirs, or nobody's and sent from one of their addresses.
   await step(`DELETE FROM volunteer_applications WHERE org_id=$1 AND (person_id = ANY($2::text[]) OR (person_id IS NULL AND lower(email) = ANY($3::text[])))`, [orgId, ids, emails]);
   await FAMILY.clear(client, orgId, ids, ERASED_NAME);   // what each merge kept for its Undo: the records as they were, a gift's notes
@@ -159,11 +163,11 @@ async function eraseRows(client, step, orgId, about, { whole = true } = {}) {
 // Rows that know them by an address. One that somebody else here has too takes only what is surely theirs: a row with their name on it, and
 // what a payment or a bounced email left (ALWAYS), as the erasure always did.
 const ALWAYS = new Set(["inbound_email_unmatched", "notification_failures", "gift_starts", "stripe_unrecorded"]);
-async function byAddress(client, step, orgId, { ids, names, emails }) {
+async function byAddress(client, step, orgId, { ids, names, emails, near }) {
   if (!emails.length) return;
   const owners = await WHOSE.whose((s, a) => queryTx(client, s, a), orgId, emails);
   const alone = emails.filter(e => !(owners.get(e.trim()) || owners.get(e) || []).some(id => !ids.includes(id)));
-  const p = require("../erasure/eraseWords").pattern({ names });
+  const p = EW.pattern({ names, near }, { as: "name" });
   for (const [t, [col, name, rule, , also]] of Object.entries(T.ADDRESS)) {
     if (/^(keep|own)/.test(rule)) continue;
     const args = [orgId, emails, ALWAYS.has(t) ? emails : alone, ...(name && p ? [p] : [])];

@@ -2,10 +2,11 @@
 //
 // A row somebody deleted waits in deleted_records as a copy, so it can be put back. An erased person's copies go: their notes, tasks,
 // pledges and their own record. A deleted GIFT keeps its copy without a word of theirs, because its key is what stops the same payment
-// coming in again (server/core/giftsByKey.js). Nothing that is theirs can be put back (mayReturn).
+// coming in again (server/core/giftsByKey.js). What went with somebody else's row (`__with`: a shift's sign-ups, a campaign's recipients, a
+// group's people) loses theirs, and the rest comes back with it. Nothing that is theirs can be put back (mayReturn).
 "use strict";
 const ALSO = require("./alsoErase");
-const ONE = ["donor_id", "person_id", "donor_id_a", "donor_id_b", "funder_donor_id", "tribute_donor_id", "contact_person_id"], MANY = ["person_ids", "donor_ids"];
+const ONE = ["donor_id", "person_id", "donor_id_a", "donor_id_b", "funder_donor_id"], MANY = ["person_ids", "donor_ids"];
 const GONE = "This person was erased, so it can't come back.";
 
 const whose = `(${ONE.map(k => `row_data ->> '${k}' = ANY($2::text[])`).join(" OR ")})`;
@@ -16,9 +17,24 @@ ALSO.onFamily("trash", async ({ step, orgId, about }) => {
   await step(`DELETE FROM deleted_records WHERE org_id = $1 AND table_name <> 'gifts'
      AND ((table_name = 'donors' AND record_id = ANY($2::text[])) OR ${whose} OR ${MANY.map(only).join(" OR ")})`, [orgId, ids]);
   await step(`UPDATE deleted_records SET row_data = steward_without_words(row_data) WHERE org_id = $1 AND table_name = 'gifts' AND row_data ->> 'donor_id' = ANY($2::text[])`, [orgId, ids]);
+  for (const r of (await step(`SELECT id, row_data FROM deleted_records WHERE org_id = $1 AND table_name <> 'gifts' AND EXISTS (SELECT 1 FROM unnest($2::text[]) i WHERE strpos(row_data::text, i) > 0)`, [orgId, ids])).rows) {
+    const now = without(r.row_data, new Set(ids));
+    if (JSON.stringify(now) !== JSON.stringify(r.row_data)) await step("UPDATE deleted_records SET row_data = $3::jsonb WHERE org_id = $1 AND id = $2", [orgId, r.id, JSON.stringify(now)]);
+  }
   // A gift dated ahead keeps what follows on its day.
   await step(`UPDATE gift_day_holds h SET payload = steward_without_words(h.payload) FROM gifts g WHERE h.org_id = $1 AND g.org_id = $1 AND g.id = h.gift_id AND g.donor_id = ANY($2::text[])`, [orgId, ids]);
 });
+
+// Their rows and their ids, out of every list inside a row that is somebody else's. A gift in one keeps what the books and its payment are known by.
+const BOOKS = ["id", "org_id", "donor_id", "amount", "date", "type", "fund_id", "external_id", "stripe_payment_id", "idempotency_key", "import_id", "created_at"];
+function without(v, ids) {
+  if (Array.isArray(v)) return v.flatMap(x => {
+    if (typeof x === "string") return ids.has(x) ? [] : [x];
+    const mine = x && typeof x === "object" && !Array.isArray(x) && (ONE.some(k => ids.has(x[k])) || MANY.some(k => Array.isArray(x[k]) && x[k].length > 0 && x[k].every(i => ids.has(i))));
+    return !mine ? [without(x, ids)] : "stripe_payment_id" in x ? [Object.fromEntries(BOOKS.filter(k => k in x).map(k => [k, x[k]]))] : [];
+  });
+  return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "contact_person_id" && ids.has(x) ? null : without(x, ids)])) : v;
+}
 
 // For Undo: false when somebody the deleted row is about was erased. A meeting with somebody else in it may come back; the database takes
 // the erased out of it.
