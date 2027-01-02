@@ -280,6 +280,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/atRisk.js": "the money at risk when someone stops giving",
   "shared/numbers/attach.js": "how a figure's source is attached",
   "shared/numbers/audienceReasons.js": "who in an audience can't get it, and why",
+  "shared/numbers/bankDay.js": "the day the deposits file puts a gift on, and why that file differs from the gift file",
   "shared/numbers/booksGifts.js": "the deposited gifts the QuickBooks morning check compares",
   "shared/numbers/broughtIn.js": "what the people someone brought in have given",
   "shared/numbers/bunt.js": "LYBUNT and SYBUNT",

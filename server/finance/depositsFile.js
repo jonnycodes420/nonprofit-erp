@@ -32,6 +32,7 @@
 // records, and neither belongs in a bank deposit. Matched on the gift's type,
 // lower-cased, so "Stock", "stock" and "STOCK" are one case.
 const { depositName } = require("../../shared/numbers/deposited");
+const { propertyDescription } = require("../receipts/receiptParts");   // FIX-314
 const NON_CASH_TYPES = new Set([
   "stock", "securities", "shares", "in kind", "in-kind", "in_kind", "inkind",
   "gift in kind", "gik", "crypto", "cryptocurrency", "property", "vehicle",
@@ -64,7 +65,12 @@ function depositKey(row) {
 //
 // rows: [{ cents, feeCents, type, fund, paymentMethod, date, depositedOn,
 //          depositRef, depositAccount }]
-function depositGroups(rows = []) {
+//
+// FIX-314 · payouts: what Stripe says reached the bank, [{ ref, day, bankCents, feeByGift }] (reports/bankDays.js). A payout's
+// fees are Stripe's own, and what is left between its gifts less their fees and what reached the bank is `otherCents`, a
+// line of its own: a refund, or a charge Steward doesn't know. A payout with none of the gifts is still a line on the statement.
+const OTHER = "Refunds and other changes, from Stripe";
+function depositGroups(rows = [], { payouts = [], account = null } = {}) {
   const cash = [], nonCash = [];
   for (const r of rows) (isNonCash(r) ? nonCash : cash).push(r);
 
@@ -80,7 +86,7 @@ function depositGroups(rows = []) {
         matched: (k.split("|").slice(1).join("|")) !== UNMATCHED_REF,
         byFund: new Map(),
         grossCents: 0, feeCents: 0, giftCount: 0, giftIds: new Set(),
-        methods: new Set(),
+        methods: new Set(), fees: new Map(),
       });
     }
     const g = byKey.get(k);
@@ -90,6 +96,7 @@ function depositGroups(rows = []) {
     g.byFund.set(fund, (g.byFund.get(fund) || 0) + cents);
     g.grossCents += cents;
     g.feeCents += fee;
+    if (r.giftId) g.fees.set(r.giftId, (g.fees.get(r.giftId) || 0) + fee);
     // MOPUP-2: a split gift arrives as one row per fund line; it is one gift.
     if (r.giftId) { if (!g.giftIds.has(r.giftId)) { g.giftIds.add(r.giftId); g.giftCount += 1; } }
     else g.giftCount += 1;
@@ -97,7 +104,18 @@ function depositGroups(rows = []) {
     if (!g.account && r.depositAccount) g.account = String(r.depositAccount);
   }
 
+  for (const p of payouts) {
+    const k = p.day + "|" + p.ref, g = byKey.get(k);
+    if (!g) byKey.set(k, { key: k, depositedOn: p.day, ref: p.ref, account, matched: true, byFund: new Map(), grossCents: 0, feeCents: 0, giftCount: 0, giftIds: new Set(), methods: new Set(), bankCents: p.bankCents });
+    else {
+      g.bankCents = p.bankCents;
+      const known = [...g.giftIds].filter(id => p.feeByGift.has(id));
+      g.feeCents += known.reduce((n, id) => n + p.feeByGift.get(id) - (g.fees.get(id) || 0), 0);
+    }
+  }
+
   const groups = [...byKey.values()]
+    .map(g => ({ ...g, otherCents: g.bankCents === undefined ? 0 : g.bankCents - (g.grossCents - g.feeCents) }))
     .sort((a, b) => (a.depositedOn < b.depositedOn ? -1 : a.depositedOn > b.depositedOn ? 1
       : String(a.ref).localeCompare(String(b.ref))))
     .map(g => ({
@@ -113,11 +131,13 @@ function depositGroups(rows = []) {
         .map(([fund, cents]) => ({ fund, cents })),
       grossCents: g.grossCents,
       feeCents: g.feeCents,
-      // NET IS GROSS MINUS FEES, and it is what hit the bank. A positive fee
+      // NET IS GROSS MINUS FEES (and, for a Stripe payout, its other changes), and it is what hit the bank. A positive fee
       // is written as a NEGATIVE line, because that is what it does to the
       // deposit and because a bookkeeper importing a positive fee books
       // income twice.
-      netCents: g.grossCents - g.feeCents,
+      otherCents: g.otherCents,
+      ...(g.bankCents === undefined ? {} : { bankCents: g.bankCents }),
+      netCents: g.grossCents - g.feeCents + g.otherCents,
     }));
 
   return {
@@ -126,12 +146,14 @@ function depositGroups(rows = []) {
       date: String(r.date || "").slice(0, 10),
       donorName: r.donorName || "",
       type: String(r.type || ""),
-      description: r.description || r.notes || "",
+      // FIX-314: what was given, in the receipt's own words (the description, else the notes, else the shares).
+      description: (r.property && propertyDescription({ ...r.property, type: r.type })) || r.description || r.notes || "",
       cents: Math.round(Number(r.cents) || 0),
       fund: String(r.fund || "").trim() || "(no fund)",
     })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
     grossCents: groups_total(groups, "grossCents"),
     feeCents: groups_total(groups, "feeCents"),
+    otherCents: groups_total(groups, "otherCents"),
     netCents: groups_total(groups, "netCents"),
     nonCashCents: nonCash.reduce((s, r) => s + Math.round(Number(r.cents) || 0), 0),
     unmatchedCents: groups.filter(g => !g.matched).reduce((s, g) => s + g.grossCents, 0),
@@ -170,7 +192,8 @@ function fmtMoney(cents) {
 //   1. every group's lines add up to its gross — a fund bucket that lost a
 //      gift leaves the group's own arithmetic wrong
 //   2. every group's net is exactly gross minus fees — the one number the
-//      bank statement is compared against
+//      bank statement is compared against — and a Stripe payout's is what
+//      Stripe paid out
 //   3. the file's gross plus its non-cash equals the gross Steward was asked
 //      for — a gift that fell out of both lists would otherwise be silent
 //   4. no non-cash gift is inside a deposit
@@ -181,8 +204,12 @@ function depositsRefusals(built, expectedCashCents, expectedNonCashCents) {
     if (lineSum !== g.grossCents) {
       out.push(`${g.ref} on ${g.depositedOn}: the fund lines add up to ${fmtMoney(lineSum)} and the deposit is ${fmtMoney(g.grossCents)}.`);
     }
-    if (g.netCents !== g.grossCents - g.feeCents) {
-      out.push(`${g.ref} on ${g.depositedOn}: the net is ${fmtMoney(g.netCents)} and gross minus fees is ${fmtMoney(g.grossCents - g.feeCents)}.`);
+    const comes = g.grossCents - g.feeCents + (g.otherCents || 0);
+    if (g.netCents !== comes) {
+      out.push(`${g.ref} on ${g.depositedOn}: the net is ${fmtMoney(g.netCents)} and gross minus fees is ${fmtMoney(comes)}.`);
+    }
+    if (g.bankCents !== undefined && g.netCents !== g.bankCents) {
+      out.push(`${g.ref} on ${g.depositedOn}: the net is ${fmtMoney(g.netCents)} and Stripe paid out ${fmtMoney(g.bankCents)}.`);
     }
   }
   if (expectedCashCents !== undefined && built.grossCents !== Math.round(Number(expectedCashCents) || 0)) {
@@ -226,6 +253,7 @@ const DEPOSIT_FLAVOURS = {
     rows: built => built.groups.flatMap(g => [
       ...g.lines.map(l => [g.depositedOn, g.ref, g.account || "", "Gift income", l.fund, amt(l.cents), "", ""]),
       ...(g.feeCents ? [[g.depositedOn, g.ref, g.account || "", "Processing fees", "Processing fees", amt(-g.feeCents), "", ""]] : []),
+      ...(g.otherCents ? [[g.depositedOn, g.ref, g.account || "", OTHER, OTHER, amt(g.otherCents), "", ""]] : []),
       [g.depositedOn, g.ref, g.account || "", "Deposit total (net)", "", amt(g.netCents), String(g.giftCount), amt(g.netCents)],
     ]),
   },
@@ -236,6 +264,7 @@ const DEPOSIT_FLAVOURS = {
     rows: built => built.groups.flatMap(g => [
       ...g.lines.map(l => [g.depositedOn, g.account || "", "", l.fund, "Gift income", amt(l.cents), g.ref]),
       ...(g.feeCents ? [[g.depositedOn, g.account || "", "", "Processing fees", "Payment processing fees", amt(-g.feeCents), g.ref]] : []),
+      ...(g.otherCents ? [[g.depositedOn, g.account || "", "", OTHER, OTHER, amt(g.otherCents), g.ref]] : []),
     ]),
   },
   xero: {
@@ -245,6 +274,7 @@ const DEPOSIT_FLAVOURS = {
     rows: built => built.groups.flatMap(g => [
       ...g.lines.map(l => [g.depositedOn, amt(l.cents), "", "Gift income · " + l.fund, g.ref, l.fund, g.account || ""]),
       ...(g.feeCents ? [[g.depositedOn, amt(-g.feeCents), "", "Payment processing fees", g.ref, "Processing fees", g.account || ""]] : []),
+      ...(g.otherCents ? [[g.depositedOn, amt(g.otherCents), "", OTHER, g.ref, OTHER, g.account || ""]] : []),
     ]),
   },
 };
@@ -267,14 +297,15 @@ const countWords = (n, one, many) => `${n < 10 ? SMALL[n] : n.toLocaleString("en
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 function depositsSentence(built) {
-  if (!built.groups.length && !built.nonCash.length) return "No money arrived in this month, so there is nothing to deposit.";
+  if (!built.groups.length && !built.nonCash.length) return "Nothing reached the bank in this month.";
   const parts = [];
   const sum = (gs, k) => gs.reduce((s, g) => s + (Number(g[k]) || 0), 0);
   const fees = gs => (sum(gs, "feeCents") ? ` less ${fmtMoney(sum(gs, "feeCents"))} in fees` : "");
+  const other = gs => { const c = sum(gs, "otherCents"); return c ? `, ${c < 0 ? "less" : "plus"} ${fmtMoney(Math.abs(c))} in refunds and other changes from Stripe` : ""; };
   const matched = built.groups.filter(g => g.matched), waiting = built.groups.filter(g => !g.matched);
   if (matched.length) {
     parts.push(`${cap(countWords(matched.length, "deposit", "deposits"))}, ${fmtMoney(sum(matched, "grossCents"))} gross`
-      + `${fees(matched)}, ${fmtMoney(sum(matched, "netCents"))} to the bank.`);
+      + `${fees(matched)}${other(matched)}, ${fmtMoney(sum(matched, "netCents"))} to the bank.`);
   }
   if (waiting.length) {
     parts.push(`${cap(countWords(waiting.length, "day", "days"))} of gifts not yet on a deposit, ${fmtMoney(sum(waiting, "grossCents"))}${fees(waiting)}. `
@@ -288,7 +319,7 @@ function depositsSentence(built) {
 }
 
 module.exports = {
-  NON_CASH_TYPES, UNMATCHED_REF, DEPOSIT_FLAVOURS, NON_CASH_HEADERS,
+  NON_CASH_TYPES, UNMATCHED_REF, OTHER, DEPOSIT_FLAVOURS, NON_CASH_HEADERS,
   isNonCash, depositKey, depositGroups, depositsRefusals, depositsRefusalMessage, amt,
   nonCashRows, depositsSentence, fmtMoney,
 };

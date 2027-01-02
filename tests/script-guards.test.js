@@ -93,6 +93,10 @@ const GUARDED_WRITERS = [
   // name). Dry run by default (READ ONLY); --apply writes them through writerDbUrl, by system:erase-3. Skips org_creo and
   // the demo. Jonathan runs it on staging then prod; never at deploy.
   "erase3-backfill",
+  // FIX-241: the same erasure again for people erased before the one list (org ids, tables and counts only). Dry run by default (READ
+  // ONLY); --apply writes through writerDbUrl, by system:fix-241, and leaves whoever came back alone. Skips org_creo and the demo. It
+  // deletes data: only on Jonathan's own yes; never at deploy.
+  "fix241-erase-again",
   // FIX-257: imported gifts whose note keeps the file's own "anonymous: yes" (org ids and counts only). Dry run by default
   // (READ ONLY); --apply marks them through writerDbUrl, by system:fix257. Skips org_creo and the demo. Jonathan runs it; never at deploy.
   "fix257-mark-anonymous",
