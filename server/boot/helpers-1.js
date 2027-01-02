@@ -795,6 +795,7 @@ async function recomputeAllScores() {
 // SPLIT-2 server.js piece 214
 async function greetFor(person, fallback = "there") {
   await GREET_READY;
+  if (person && person.org_id) person = await require("../core/livingSpouse").oneGreetable(person.org_id, person);   // FIX-302
   return GREET.greetingName(person || {}) || fallback;
 }
 // SPLIT-2 end

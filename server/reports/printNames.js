@@ -251,8 +251,12 @@ async function forget(step, orgId, ids) { for (const sql of FORGET) await step(s
 require("../erasure/alsoErase").on("print-names", async ({ step, orgId, donorId, name }) => {
   await forget(step, orgId, [donorId]);
   if (!squeeze(name)) return;
-  const { rows } = await step("SELECT id, print_as FROM print_names WHERE org_id = $1 AND print_as IS NOT NULL", [orgId]), org = isOrganization({ name });
-  const holding = rows.filter(r => hasName(r.print_as, { name, org })).map(r => r.id);
+  const { rows } = await step("SELECT id, print_as, person_ids FROM print_names WHERE org_id = $1 AND print_as IS NOT NULL", [orgId]), org = isOrganization({ name });
+  const holding = [];   // the line of somebody staying who has the same name is their own
+  for (const r of rows.filter(x => hasName(x.print_as, { name, org }))) {
+    const on = (await require("../erasure/family").namesOf(step, orgId, r.person_ids)).map(squeeze);
+    if (!(on.length === 1 && on[0] === squeeze(r.print_as))) holding.push(r.id);
+  }
   if (holding.length) await step("DELETE FROM print_names WHERE org_id = $1 AND id = ANY($2::text[])", [orgId, holding]);
 });
 

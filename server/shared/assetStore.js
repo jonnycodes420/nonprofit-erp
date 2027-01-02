@@ -189,7 +189,8 @@ async function putThemeAsset({ orgId, kind, buffer, contentType, width, height, 
   return { id, path: assetPath(id) };
 }
 
-async function getThemeAsset(id) {
+// `mustRead` (FIX-241): a file that is there and can't be fetched now is an error, and not the same answer as one that is gone.
+async function getThemeAsset(id, { mustRead = false } = {}) {
   if (!ASSET_ID_RE.test(String(id || ""))) return null;
   // BUILD-56 — a soft-deleted object 404s like a destroyed one: a removed
   // image must disappear from the public URL; restore is the only way back.
@@ -199,8 +200,8 @@ async function getThemeAsset(id) {
   if (row.storage === "s3") {
     const cfg = s3Config();
     if (cfg) {
-      try { buffer = await s3Get(cfg, row.s3_key); } catch (e) { console.error("[assetStore] S3 get failed:", e.message); }
-    }
+      try { buffer = await s3Get(cfg, row.s3_key); } catch (e) { console.error("[assetStore] S3 get failed:", e.message); if (mustRead && !row.data) throw new AssetStoreUnavailable(); }
+    } else if (mustRead && !row.data) throw new AssetStoreUnavailable();
     if (!buffer && row.data) buffer = Buffer.from(row.data, "base64");
     if (!buffer) return null;
   } else {

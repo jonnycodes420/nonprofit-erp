@@ -64,6 +64,7 @@ async function getJson(url, timeoutMs = 10000) {
 // Returns { ok, line }; `line` says what it last saw.
 async function waitForDeploy({ backend = BACKEND, sha, worker = false, tries = 60, everyMs = 5000 } = {}) {
   let seen = "";
+  const every = require("./wait-live").everyServer();   // FIX-305: all of them, when there is more than one web server
   for (let i = 1; i <= tries; i++) {
     const [ready, health] = await Promise.all([getJson(`${backend}/ready`), getJson(`${backend}/health`)]);
     const h = health.body || {}, w = h.worker || null;
@@ -71,7 +72,9 @@ async function waitForDeploy({ backend = BACKEND, sha, worker = false, tries = 6
     const workerOk = !worker || (w && w.buildSha === sha && w.role === "worker");
     seen = `ready ${ready.status || "unreachable"} · web ${String(h.buildSha || "none").slice(0, 7)}`
       + (worker ? ` · worker ${w ? `${String(w.buildSha || "none").slice(0, 7)} (${w.role}, seen ${w.seenSecondsAgo}s ago)` : "none"}` : "");
-    if (webOk && workerOk) return { ok: true, line: `deploy in after ${i} look(s): ${seen}` };
+    const servers = every({ good: webOk && workerOk, name: h.server && h.server.name, of: h.server && h.server.of });
+    if (servers.want > 1) seen += ` · ${servers.names} of ${servers.want} web servers`;
+    if (servers.all) return { ok: true, line: `deploy in after ${i} look(s): ${seen}` };
     console.log(`  [${i}/${tries}] ${seen}`);
     if (i < tries) await sleep(everyMs);
   }

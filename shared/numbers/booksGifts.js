@@ -10,6 +10,10 @@ const { PERSON_NAME } = require("./giftPerson");
 
 // The day it reached the bank: the recorded day, else the day its deposit run was saved (deposited.js's own run).
 const RUN_DAY = g => ON_RUN(g).replace("EXISTS (SELECT 1", `(SELECT to_char(${T.orgDateOfSql("COALESCE(im.committed_at, im.started_at)", T.orgTzSql(`${g}.org_id`))}, 'YYYY-MM-DD')`);
+// The day the bank shows a gift's money: the recorded day, else the day its slip says it was deposited (QuickBooks is sent that one
+// too), else the day the slip was saved. Empty on no deposit. The deposits file goes by it (FIX-314).
+const SLIP_DAY = g => ON_RUN(g).replace("EXISTS (SELECT 1", () => "(SELECT SUBSTRING(im.summary_json->>'depositDate' FROM '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')");
+const BANK_DAY = g => `COALESCE(NULLIF(LEFT(${g}.deposited_on, 10), ''), ${SLIP_DAY(g)}, ${RUN_DAY(g)})`;
 const COLS = `g.id, g.donor_id, LEFT(g.date, 10) AS date, ROUND(g.amount::numeric * 100)::bigint AS cents,
     ROUND(COALESCE(g.processor_fee_amount, 0)::numeric * 100)::bigint AS fee_cents, ${DEPOSIT_NAME("g")} AS deposit,
     COALESCE(NULLIF(LEFT(g.deposited_on, 10), ''), ${RUN_DAY("g")}) AS deposit_day`;
@@ -48,4 +52,4 @@ const total = (rows, f = r => r.cents) => rows.reduce((n, r) => n + whole(f(r)),
 // The people behind these Stripe payments, for the lines of a payout. Args: org, payment ids.
 const BY_PAYMENT = `SELECT g.stripe_payment_id AS pi, ${require("./giftPerson").PERSON_ID("d")} AS donor_id, ${PERSON_NAME("d")} AS name ${FROM} WHERE g.org_id = ? AND g.stripe_payment_id = ANY(?)`;
 
-module.exports = { FROM, BY_PAYMENT, scopeSql, BY_ID, NEARBY, LIKE_ID, PERSON, toGift, toPerson, toLivePerson, nameOr, STILL, whole, asGift, total };
+module.exports = { BANK_DAY, FROM, BY_PAYMENT, scopeSql, BY_ID, NEARBY, LIKE_ID, PERSON, toGift, toPerson, toLivePerson, nameOr, STILL, whole, asGift, total };

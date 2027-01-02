@@ -459,6 +459,9 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
     } }
   d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id, req.user);   // SAFE-2 item 2: gifts given in their honor or memory
   d.credited_to = await require("./giftEdit").creditedTo(req.user.orgId, d.id, req.user);   // FIX-87 item 6: gifts soft-credited to them
+  // FIX-302: what an email written from here calls them, when somebody their record names has died. The record is as it was.
+  const living = await require("../core/livingSpouse").oneGreetable(req.user.orgId, d);
+  if (living.spouse_name !== d.spouse_name || living.salutation !== d.salutation) d.greetAs = { spouseName: living.spouse_name || "", spouse_name: living.spouse_name || "", salutation: living.salutation || "" };
   d.matching_gift = lookupMatchingGift(d.employer);
   // BUILD-76 — the donor record shows the drift reason inline; same
   // computation as the list and every badge.
@@ -929,12 +932,13 @@ app.put("/donors/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // BUILD-58 Part 2 — the deceased / do-not-contact flags (only touched when
   // the request carries them, so older callers never clobber a stored flag).
   if (req.body.deceased !== undefined || req.body.doNotContact !== undefined) {
-    await run(
+    const AD = require("../core/afterDeath");   // FIX-302: a waiting draft follows the mark, either way
+    await AD.around(req.user.orgId, () => run(
       `UPDATE donors SET deceased = COALESCE(?, deceased), do_not_contact = COALESCE(?, do_not_contact) WHERE id=? AND org_id=?`,
       [req.body.deceased === undefined ? null : !!req.body.deceased,
        req.body.doNotContact === undefined ? null : !!req.body.doNotContact,
        req.params.id, req.user.orgId]
-    );
+    ));
     // FIX-73 item 2: the gift's open thank-you step and task close with the mark, and open again when it comes off
     if (req.body.doNotContact !== undefined) await require("./doNotContact").onMark({ run }, { orgId: req.user.orgId, donorId: req.params.id, on: !!req.body.doNotContact, who: actor(req) });
   }
