@@ -1007,20 +1007,20 @@ app.get("/volunteer/me", donateLimiter, wrap(async (req, res) => {
 // addresses keep working for a page left open.
 PLACE.use({ openAdminTask: ctx.openAdminTask });
 OWN.use({ cancelSignUp, insertShift, noteMilestone, volunteerSummary, credentialsFor });
-const ownLink = (path, handle) => app.post(path, donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
+const ownForm = express.urlencoded({ extended: false }), ownLink = handle => wrap(async (req, res) => {
   await READY;
   const link = await readMagicLink(String(req.body?.t || ""));
   if (!link) return res.redirect(303, "/volunteer/me");
   await handle(link, req, res, encodeURIComponent(String(req.body.t)));
-}));
-ownLink("/volunteer/me/cancel", async (link, req, res, t) => {
+});
+app.post("/volunteer/me/cancel", donateLimiter, ownForm, ownLink(async (link, req, res, t) => {
   await OWN.giveUp(link.org_id, link.person_id, req.body?.signup);
   res.redirect(303, `/volunteer/me?t=${t}&cancelled=1`);
-});
-ownLink("/volunteer/me/hours", async (link, req, res, t) => {
+}));
+app.post("/volunteer/me/hours", donateLimiter, ownForm, ownLink(async (link, req, res, t) => {
   await OWN.addHours(link.org_id, link.person_id, req.body);
   res.redirect(303, `/volunteer/me?t=${t}&done=1`);
-});
+}));
 
 app.get("/volunteer/me/waiver", donateLimiter, wrap(async (req, res) => {
   const link = await readMagicLink(String(req.query.t || ""));
@@ -1031,10 +1031,10 @@ app.get("/volunteer/me/waiver", donateLimiter, wrap(async (req, res) => {
   res.send(publicPage({ title: "Waiver", brand: await brandOf(link.org_id), body: await OWN.waiverCard(link.org_id,
     { esc: escapeHtml, action: "/volunteer/me/waiver", hidden: `<input type="hidden" name="t" value="${escapeHtml(String(req.query.t))}">` }) }));
 }));
-ownLink("/volunteer/me/waiver", async (link, req, res, t) => {
+app.post("/volunteer/me/waiver", donateLimiter, ownForm, ownLink(async (link, req, res, t) => {
   const signed = await OWN.signWaiver(link.org_id, link.person_id, req.body?.signature, req.ip);
   res.redirect(303, signed ? `/volunteer/me?t=${t}&done=1` : `/volunteer/me/waiver?t=${t}`);
-});
+}));
 
 // Send a volunteer their own link. Staff action, and the ONE mail this file
 // sends without the org turning reminders on, because it is a link somebody
