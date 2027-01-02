@@ -13,7 +13,7 @@ const ok = (c, m) => { if (c) { pass++; console.log("  ok  " + m); } else { fail
 
 (async () => {
   const P = await import("../shared/planShape.js"), A = await import("../shared/agentShape.js");
-  for (const f of ["client/src/components/Communications.jsx", "client/src/components/communications/whoGetsIt.js", "client/src/components/communications/SendingPanel.jsx"])
+  for (const f of ["client/src/components/Communications.jsx", "client/src/components/communications/whoGetsIt.js", "client/src/components/communications/SendingPanel.jsx", "client/src/components/communications/useApprove.js"])
     ok(!/\b(?:window\.)?alert\(/.test(read(f)), `FIX-287: ${path.basename(f)} never uses the browser's own box`);
   ok(/finished, its 1 step\./.test(P.planSentence({ total: 1, done: 1, skipped: 0 }, "A plan")), "FIX-324: one step is said as one step");
   ok(/of 1 step$/.test(A.runProgress([]).word), "FIX-324: a one-step run says step");
