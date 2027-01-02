@@ -16,6 +16,8 @@
 // (classifyColumns in importShape.js; DonorImport renders it). Every skipped
 // ROW is counted with its reason (buildGiftItemsFromLedger's rowReport).
 //
+// FIX-189 (§10): six systems' own files with a company in them. On origin/main the company is set aside or the file refused, 7 checks red.
+//
 // Verify-first: committed RED against the pre-BUILD-58 code.
 
 const { ok, summary, api, q, closeDb, BASE } = require("./helpers");
@@ -211,6 +213,26 @@ const uniq = () => Math.random().toString(36).slice(2, 8);
     await api("POST", "/onboarding/complete", reg.token, {});
     return { tok: reg.token, orgId: reg.org.id };
   } });
+
+  // ── §10 FIX-189 item 6: a company named only in an export's whole-name column comes in with its gift ──
+  console.log("\n§10 a company whose name is only in the whole-name column");
+  {
+    const R = await import("../shared/sheetRead.js"), L = "LGL Constituent ID,LGL Gift ID,Constituent Name,First Name,Last Name,Email,Gift Type,Gift Date,Gift Amount,Payment Type,Fund\n";
+    const FILES = {
+      "Little Green Light gifts": [L + "11,9001,Ann Lark,Ann,Lark,ann@example.test,Gift,2026-03-02,50,Check,General\n12,9002,Bramble Tools Inc,,,,Gift,2026-04-10,500,Check,General\n13,9003,,,,,Gift,2026-04-11,5,Check,General", "Ann Lark:person, Bramble Tools Inc:organization", 55000, 1],
+      "Little Green Light, Sort Name": [L.replace("Constituent Name", "Sort Name") + "11,9001,\"Lark, Ann\",Ann,Lark,ann@example.test,Gift,2026-03-02,50,Check,General\n12,9002,Bramble Tools Inc,,,,Gift,2026-04-10,500,Check,General", "Ann Lark:person, Bramble Tools Inc:organization", 55000, 0],
+      "Little Green Light with only that column": ["LGL Constituent ID,LGL Gift ID,Constituent Name,Gift Type,Gift Date,Gift Amount,Payment Type,Fund\n11,9001,Ann Lark,Gift,2026-03-02,50,Check,General\n12,9002,Bramble Tools Inc,Gift,2026-04-10,500,Check,General", "Ann Lark:person, Bramble Tools Inc:organization", 55000, 0],
+      "eTapestry journal": ["Account Number,Account Name,First Name,Last Name,Email,Journal Entry Date,Journal Entry Type,Received,Fund,Campaign,Approach,Letter\n5510,Delia Ormond,Delia,Ormond,delia@example.test,1/9/2026,Gift,$125.00,General,Annual,Direct Mail,X\n5511,Bramble Tools Inc,,,,3/30/2026,Gift,$400.00,Programs,Annual,Online,X", "Delia Ormond:person, Bramble Tools Inc:organization", 52500, 0],
+      "Bloomerang transactions": ["Account Number,Transaction Number,Name,First Name,Last Name,Email Address,Date,Type,Amount,Method,Fund,Campaign,Appeal\n5510,1,Delia Ormond,Delia,Ormond,delia@example.test,1/9/2026,Donation,$125.00,Check,General,Annual,Mail\n5511,2,Bramble Tools Inc,,,,3/30/2026,Donation,$400.00,Check,Programs,Annual,Mail", "Delia Ormond:person, Bramble Tools Inc:organization", 52500, 0],
+      "Bloomerang constituents, the company marked": ["Account Number,Name,First Name,Last Name,Primary Email,Type,Communication Restrictions,Email Interest Type,Household Name\n5510,Delia Ormond,Delia,Ormond,delia@example.test,Individual,,All,\n5511,Bramble Tools Inc,,,giving@bramble.example,Organization,Do Not Mail,All,", "Delia Ormond:person, Bramble Tools Inc:organization:mail", 0, 0],
+      "Donorbox donations": ["Donor First Name,Donor Last Name,Donor Email,Name,Donation Date,Amount,Donation Type,Processing Fee,Platform Fee,Net Amount,Designation,Make Donation Anonymous\nAnn,Lark,ann@example.test,Annie L,2026-03-02,50,card,1,1,48,General,No\n,,,Bramble Tools Inc,2026-03-03,500,card,1,1,498,General,No", "Ann Lark:person, Bramble Tools Inc:organization", 55000, 0],
+    };
+    for (const [what, [text, people, cents, aside]] of Object.entries(FILES)) {
+      const u = R.understand({ fileName: "export.csv", today: "2026-12-29", answers: {}, sheets: [{ name: "Sheet1", grid: R.gridFromText(text) }] });
+      const got = [u.people.map(p => `${p.name}:${p.kind}${p.comms.doNotMail ? ":mail" : ""}`).join(", "), u.gifts.reduce((a, g) => a + g.cents, 0), u.aside.length];
+      ok(`${what}: the company comes in with its gift, a person keeps their own first and last name, and only a row with no name anywhere is set aside`, JSON.stringify(got) === JSON.stringify([people, cents, aside]), got);
+    }
+  }
 
   await closeDb();
   summary();

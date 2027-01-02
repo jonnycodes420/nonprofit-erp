@@ -22,6 +22,8 @@ export const PERSON_FLAGS = ["deceased", "doNotContact", "doNotSolicit", "doNotM
 const WORDS = { deceased: "deceased", doNotContact: "do not contact", doNotSolicit: "do not ask for money", doNotMail: "do not mail", doNotEmail: "do not email" };
 const MARK = { deceased: "Mark them deceased", doNotContact: "Mark them Do not contact", doNotSolicit: "Mark them Do not ask for money", doNotMail: "Mark them Do not mail", doNotEmail: "Mark them Do not email" };
 const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+// FIX-189: a question about nothing but emails says emails
+export const personFlagText = (f, count, onlyEmails) => `${onlyEmails ? plural(count, "email is", "emails are") : plural(count, "person is", "people are")} marked ${WORDS[f]} in this file. ${f === "deceased" ? "Mark them deceased in Steward?" : `Mark them ${WORDS[f].replace(/^do/, "Do")} in Steward?`}`;
 export const flagQuestionId = f => `personFlag:${f}`;
 
 // Each person's flags by where they came from, then the questions; the answers are applied to p.comms.
@@ -42,7 +44,7 @@ export function personFlagQuestions(peopleList, answers = {}, file = "your file"
         note = (p.prefNotes || []).find(n => noteFlagsOf(n.value).includes(f));
       }
       if (!col && !note) continue;
-      rows.push({ p, name, sheet: (note && note.sheet) || (col && col.sheet) || p.firstSheet || null, line: note ? note.line : (col.line || String(p.lines && p.lines[0] || "").split(":")[1] || null),
+      rows.push({ p, name, key: p.key, ...(p.addressOnly ? { address: p.email } : {}), sheet: (note && note.sheet) || (col && col.sheet) || p.firstSheet || null, line: note ? note.line : (col.line || String(p.lines && p.lines[0] || "").split(":")[1] || null),
         header: col ? col.header : note.header, note: note ? note.value.slice(0, 200) : `${col.header}: ${col.value != null ? col.value : "yes"}`, fromNote: !col, flags: [f] });
     }
     if (!rows.length) continue;
@@ -56,10 +58,9 @@ export function personFlagQuestions(peopleList, answers = {}, file = "your file"
       if (yes(r)) { if (!r.p.comms[f]) r.p.comms[f] = { header: `${r.header || "Notes"} (the note)`, value: r.note, sheet: r.sheet, file, fromNote: true }; }
       else if (r.p.comms[f]) delete r.p.comms[f];
     }
-    const n = new Set(rows.map(r => r.p)).size;
     out.push({ id, kind: "personFlag", flag: f, optional: true, default: "yes", answer: said || "yes", chosen: !!said, count: rows.length,
       rows: rows.slice(0, 50).map(({ p, ...r }) => r),
-      text: `${plural(n, "person is", "people are")} marked ${WORDS[f]} in this file. ${f === "deceased" ? "Mark them deceased in Steward?" : `Mark them ${WORDS[f].replace(/^do/, "Do")} in Steward?`}`,
+      onlyEmails: rows.every(r => r.p.addressOnly), text: personFlagText(f, rows.length, rows.every(r => r.p.addressOnly)),
       hint: f === "deceased" || f === "doNotContact"
         ? "Yes takes them out of every send, campaign and automatic email. An import only ever adds this flag; it never clears one."
         : f === "doNotSolicit"

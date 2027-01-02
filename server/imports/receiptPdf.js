@@ -46,6 +46,7 @@ function receiptFacts(imp, verify, tz) {
   const footing = (imp.footing ? [imp.footing.rowsSentence, imp.footing.dollarsSentence].filter(Boolean)
     : imp.sheetRows && imp.sheetRows.sheets ? imp.sheetRows.sheets.map(x => String(x.sentence || "").replace(/ [✓✗]$/, "")).filter(Boolean)
     : imp.peopleSentence ? [imp.peopleSentence] : []).map(plain);
+  if (imp.spousesSentence) footing.push(imp.spousesSentence);   // FIX-316
 
   // the check page's answer: agree, or each line that differs
   let check = null;

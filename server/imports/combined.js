@@ -277,6 +277,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   let matchedByExternalId = 0, matchedByEmail = 0, matchedByName = 0;
   const matchedExtIdFills = [];   // matched donors whose source id we did not hold yet
   const matchedBirthdayFills = []; // PARITY-3 6a: matched people with no birthday on file yet
+  let spousesSaid = null;          // FIX-316: what the file's Spouse column filled for people already here
+  const { partnerIn } = await import("../../shared/partnerName.js");
   const matchedAboutFills = [];    // DATES-1: matched people with no "About them" yet
   const matchedWealthFills = [];   // WEALTH-1: matched people with no Wealth Score yet
   let giftsInserted = 0, financeSynced = 0, fundsCreated = 0;
@@ -540,7 +542,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
         // BUILD-84 P0-2 — the person on an organization's row.
         d.contactName || null,
         // BUILD-82 — the standard list is complete; these arrive whole.
-        d.middleName || null, d.suffix || null, d.salutation || null, d.spouse || null,
+        d.middleName || null, d.suffix || null, d.salutation || null, (partnerIn(d.spouse, d.name) || {}).name || null,   // FIX-316: "None" is nobody
+       
         d.email2 || null, d.mobile || null, d.address2 || null, d.country || null,
         d.donorType || null, d.board === true,
         d.householdId || null,
@@ -663,6 +666,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     const a = String(f.text || "").trim().slice(0, 500);
     if (a) await runTx(txc, `UPDATE donors SET about_them=? WHERE id=? AND org_id=? AND (about_them IS NULL OR about_them='')`, [a, f.donorId, orgId]);
   }
+  spousesSaid = await require("../core/spouseFill").fillRows({ query: onTx, run: onTx }, { orgId, importId: jobRunId, rows: donors, idOf: i => indexToId[i], matched: matchedIds, who: actor(req), today: orgToday(await orgTz(orgId)),   // FIX-316 (ORG_TZ_SEAM_OK)
+    newId, fileName: req.body.sourceFileName || (req.body.run && req.body.run.sourceFilename), from: prior && (typeof prior.summary_json === "string" ? JSON.parse(prior.summary_json) : prior.summary_json || {}).spouses });
   if (matchedBirthdayFills.length) {
     const _B = await birthdayMod();
     for (const f of matchedBirthdayFills) {
@@ -1090,7 +1095,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   ledger.assertBalanced();
   // FIX-237: the run, and what is left to do once this commits, saved with the file.
   await RS.saveRun(onTx, { orgId, importId: runId, prior, part, who: actor(req), run: req.body.run, sourceName: req.body.sourceName || req.body.sourceFileName, thanks: thanksAnswer,
-    shape: identityResolved ? "workbook" : linkToExisting ? "gifts" : gifts.length ? "gift_file_with_donors" : "donors", people: !linkToExisting,
+    shape: identityResolved ? "workbook" : linkToExisting ? "gifts" : gifts.length ? "gift_file_with_donors" : "donors", people: !linkToExisting, spouses: spousesSaid,
     ledger: ledger.report(), created, matched: matchedIds.size, duplicates, externalIdDupes, left: await leftOver(onTx) });
   await SEM.saveFileStats(onTx, orgId, (req.body.semantics || {}).fileStats);
   await require("../db/query").lockKept();   // FIX-197: without its lock a second import may have read the org meanwhile, so nothing is kept
@@ -1254,6 +1259,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
              recentQueued, importId: jobRunId, thanks: thanksAnswer,
              memberships: membershipsImported, // BUILD-101 Part 6
              written: writtenReadback,   // BUILD-83 Part 2.1 — read from the DB after commit
+             spouses: spousesSaid,       // FIX-316
              giftCredit,                 // BUILD-98 Part 1 — soft credits / tributes / matches written
              proposals: proposalsImported, // BUILD-99 Part 6 — open asks, routed off the cash total
              duplicateCandidates, externalIdDupes,
