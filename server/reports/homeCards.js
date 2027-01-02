@@ -212,4 +212,4 @@ function mount(app, deps) {
   }));
 }
 
-module.exports = { mount, yearEndSpan, majorOn, recentGifts };
+module.exports = { mount, yearEndSpan, majorOn, recentGifts, todayMeetings };

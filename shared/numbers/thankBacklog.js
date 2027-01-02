@@ -109,6 +109,12 @@ async function backlog(query, orgId, since) {
     before: { n: Number(r && r.before && r.before.n) || 0, cents: Number(r && r.before && r.before.cents) || 0 } };
 }
 
+// How many gifts wait, of the people one person may see: `visible` is server/auth/portfolio.js visibleSql over "d" (FIX-232).
+async function waitingCount(query, orgId, since, visible) {
+  const [r] = await query(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE g.org_id = ? AND ${WAITING("g", "d")}${visible.sql}`, [orgId, since, ...visible.args]);
+  return Number(r.n) || 0;
+}
+
 // Acknowledgments' backlog: the waiting gifts dated on or before `cutoff` (her N days), oldest first,
 // the first 500 listed, and how many there are in all.
 async function waitingOlderThan(query, orgId, since, cutoff) {
@@ -303,4 +309,4 @@ async function lettersFor(query, orgId, giftIds, { since, floorCents }) {
   return out;
 }
 
-module.exports = { lettersFor, draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, UNSENT, READY, BEFORE, HELD_DRAFTS, IS_HELD, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, OWED, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };
+module.exports = { waitingCount, lettersFor, draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, UNSENT, READY, BEFORE, HELD_DRAFTS, IS_HELD, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, OWED, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };

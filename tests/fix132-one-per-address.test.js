@@ -10,80 +10,24 @@
 //   §4 who the email greets, in the send, the preview, the held copy and the "as sent" page
 //   §5 the true reason somebody was left out, and every reason the send can write has its own words
 //   §6 a journey writes to an inbox once a week, and Going out lists one
-//   §7 to §12 FIX-201: a send that a deploy or a crash cuts off is finished, once each (tests/lib/fix201Checks.js)
+// A send that a deploy or a crash cuts off is fix201-campaign-restart.
 //
 // HOW IT GOES RED: on main the send walks everybody, so §1 mails people twice and §2 sends three where the button
 // said two. Planted: the send walking everybody again while the count stays right (§2, §3).
 "use strict";
 
-const http = require("http");
-const path = require("path");
-
-const PORT = Number(process.env.MATRIX_PORT || 5698);
-const SINK = Number(process.env.SINK_PORT || 5617);
-process.env.PORT = String(PORT);
-process.env.BASE = `http://localhost:${PORT}`;
-process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
-// FIX-201: a database of its own. §7 to §12 stop and start the only worker there is, and the battery's shared server works the
-// queue of the shared one.
-const ADMIN_URL = process.env.DATABASE_URL, DB = `steward_f132_${require("crypto").randomBytes(4).toString("hex")}`;
-process.env.DATABASE_URL = ADMIN_URL.replace(/\/[^/?]+(\?|$)/, `/${DB}$1`);
-const admin = async sql => { const c = new (require("pg").Client)({ connectionString: ADMIN_URL, ssl: false }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
-const dropped = () => admin(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(e => console.error("drop", e.message));
-if (/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)) process.env.DB_SSL = "disable";
-process.env.DISABLE_BACKGROUND_TICKS = "1";
-process.env.DISABLE_RATE_LIMIT = "1";
-process.env.SESSION_CACHE_TTL_MS = "0";
-process.env.TEST_MODE = "1";
-process.env.JWT_SECRET = process.env.JWT_SECRET || "local-test-secret";
-process.env.RESEND_API_KEY = "re_dummy_local";
-process.env.RESEND_BASE_URL = `http://localhost:${SINK}`;
-process.env.DEMO_SMTP_FROM = process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
-process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "sk_test_dummy";
-process.env.STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
-process.env.STEWARD_CREDENTIAL_KEY = process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789";
-
+const T = require("./lib/campaignServer")("f132");   // before anything else: it sets the environment
 const bcrypt = require("bcryptjs");
-const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
-const ROOT = path.join(__dirname, "..");
-const run = require("crypto").randomBytes(4).toString("hex");
-const sys = "'system:test','test'";
-const PW = "loadtest1234";
-
-const MAIL = [];
-let onMail = null;   // §3: something that happens while the send is running
-// FIX-201: like Resend. The same key with the same words is the first answer again, and nothing is sent; with other words it is
-// refused. MAIL is what the service took. ASKED is every time it was asked.
-const KEYS = new Map(), ASKED = [];
-const sink = http.createServer((req, res) => {
-  let b = ""; req.on("data", d => { b += d; });
-  req.on("end", async () => { let j = {}; try { j = JSON.parse(b); } catch { /* not json */ }
-    const m = { to: [].concat(j.to || []).join(",").trim().toLowerCase(), subject: j.subject || "", html: j.html || "" };
-    const k = req.headers["idempotency-key"], had = k && KEYS.get(k), asked = { to: m.to, k, answer: !had ? "new" : had.b === b ? "the same" : "refused" }; ASKED.push(asked);
-    const answer = (code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
-    if (had) return had.b === b ? answer(200, { id: had.id }) : answer(409, { statusCode: 409, name: "invalid_idempotent_request", message: "Same idempotency key used with a different request payload." });
-    const r = onMail && await onMail(m); if (r && r.status) return answer(r.status, r.body);
-    MAIL.push(m); const id = "re_sink_" + MAIL.length; if (k) KEYS.set(k, { to: m.to, b, id });
-    if (typeof r === "function") await r();   // taken, and the answer is late
-    answer(200, { id }); });
-});
+const path = require("path");
+const { ok, login, api, q, mailTypesOn, run, sys, PW, MAIL, ASKED, words, frame, NEWS, wait } = T;
 const sentTo = (addr, from = 0) => MAIL.slice(from).filter(m => m.to === addr.toLowerCase());
-const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // ── the emails ───────────────────────────────────────────────────────────────
-const words = (...t) => ({ type: "richtext", blocks: t.map(text => ({ type: "p", text })) });
-const frame = (...b) => [{ type: "header" }, ...b, { type: "signature", name: "Wren Halloway", title: "Director" }, { type: "footer" }];
-const NEWS = frame(words("Hello {{first_name}},", "The garden opens in April."));
 const APPEAL = frame(words("Hello {{first_name}},", "The garden opens in April."), { type: "button", action: "give", label: "Give a spring gift", url: "" });
 const THANKS = frame(words("Hello {{first_name}},", "Thank you for your gift last year. The garden opens in April."));
 const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body || "").replace(/<[^>]+>/g, " ")) || [])[1] || "").trim();
 
-(async () => {
-  await admin(`CREATE DATABASE ${DB}`);
-  console.log("fix132-one-per-address (FIX-132)");
-  await new Promise(r => sink.listen(SINK, r));
-  require("../server.js");
-  await require("./helpers").untilReady();
+T.during("fix132-one-per-address (FIX-132)", async () => {
   const ORG = `org_fix132_${run}`;
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,emails_enabled,onboarded_at,receipt_address,legal_name,ein,receipt_signature_name,receipt_signature_title)
            VALUES ($1,'Fix One Three Two Arts',$1,1,'active','team','America/New_York',NOW(),true,NOW(),'12 Quay Street, Saltmarsh, ME 04101','Saltmarsh Arts Inc','12-3456782','Wren Halloway','Director')`, [ORG]);
@@ -148,19 +92,23 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   // with the key it was first asked for with, and after that never again.
   const keysOf = (who, from) => ASKED.slice(from).filter(a => a.to === mail(who)).map(a => a.k);
   const thrice = k => k.length === 3 && new Set(k).size === 1 && !!k[0];
-  let a0 = ASKED.length;
+  // Three that go wrong, pressed together: each is asked for again 5 and then 30 seconds later. An error with a name and no status
+  // isn't a refusal; one with a status in the 400s is, and may go later.
+  const a0 = ASKED.length;
   const lost = await make("Garden news, a lost answer", NEWS, people("finn", "gia"));
-  onMail = async m => (m.to === mail("finn") ? { status: 500, body: { name: "application_error", message: "Internal server error" } } : null);
-  await send(lost.id); onMail = null;
+  const WRONG = [["a named error with no status", "dev", 503, { name: "service_unavailable", message: "Service unavailable" }, 0], ["a refusal", "cleo", 422, { name: "validation_error", statusCode: 422, message: "Not now" }, 1]];
+  const errored = []; for (const [what, who] of WRONG) errored.push(await make("Garden news, " + what, NEWS, people(who)));
+  const answers = new Map([[mail("finn"), { status: 500, body: { name: "application_error", message: "Internal server error" } }], ...WRONG.map(([, who, status, body]) => [mail(who), { status, body }])]);
+  T.onMail = async m => answers.get(m.to) || null;
+  await Promise.all([lost, ...errored].map(c => send(c.id))); T.onMail = null;
   await cutOff(lost.id);
   const s1c = await send(lost.id);
   ok("§1 an email the provider never answered for was asked for three times with one key", thrice(keysOf("finn", a0)), keysOf("finn", a0));
   ok("§1 an email the provider never answered for may have gone, so it isn't sent again", s1c.emails === 0 && (await result(lost.id)).reasons.some(r => /^May have gone/.test(r.reason)), { emails: s1c.emails, rows: [...s1c.rows.values()].flat().map(r => r.failure_reason) });
-  // An error with a name and no status isn't a refusal; one with a status in the 400s is, and may go later.
-  for (const [what, status, body, again] of [["a named error with no status", 503, { name: "service_unavailable", message: "Service unavailable" }, 0], ["a refusal", 422, { name: "validation_error", statusCode: 422, message: "Not now" }, 1]]) {
-    a0 = ASKED.length; const e = await make("Garden news, " + what, NEWS, people("gia")); onMail = async () => ({ status, body }); await send(e.id); onMail = null; await cutOff(e.id);
-    const r = await send(e.id); ok(`§1 ${what}: pressed again, ${again} go`, r.emails === again, r.emails);
-    ok(`§1 ${what}: ${again ? "asked for again with a new key, because it surely didn't go" : "asked for with one key only"}`, again ? new Set(keysOf("gia", a0)).size === 2 : thrice(keysOf("gia", a0)), keysOf("gia", a0));
+  for (const [i, [what, who, , , again]] of WRONG.entries()) {
+    await cutOff(errored[i].id); const r = await send(errored[i].id);
+    ok(`§1 ${what}: pressed again, ${again} go`, r.emails === again, r.emails);
+    ok(`§1 ${what}: ${again ? "asked for again with a new key, because it surely didn't go" : "asked for with one key only"}`, again ? new Set(keysOf(who, a0)).size === 2 : thrice(keysOf(who, a0)), keysOf(who, a0));
   }
   // Cut off before this build, pressed after it: the count and the list under it give one reason.
   await person("ola", "Ola Dean", { email: mail("dean") }); await person("oz", "Oz Dean", { email: mail("dean") });
@@ -178,10 +126,10 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   // A long send says it is still running.
   const long = await make("Garden news, slowly", NEWS, people("ada", "ben"));
   let fresh = null;
-  onMail = async m => { if (m.to === mail("ada")) await q(`UPDATE campaigns SET updated_at=NOW() - INTERVAL '14 minutes' WHERE id=$1`, [long.id]);
+  T.onMail = async m => { if (m.to === mail("ada")) await q(`UPDATE campaigns SET updated_at=NOW() - INTERVAL '14 minutes' WHERE id=$1`, [long.id]);
     else [fresh] = await q(`SELECT updated_at > NOW() - INTERVAL '1 minute' AS yes FROM campaigns WHERE id=$1`, [long.id]); return null; };
   const { BEAT } = require("../server/outreach/onePerAddress"), beat = BEAT.everyMs; BEAT.everyMs = 0;
-  await send(long.id); onMail = null; BEAT.everyMs = beat;
+  await send(long.id); T.onMail = null; BEAT.everyMs = beat;
   ok("§1 a send that is still running keeps saying so, so it isn't taken for a dead one", !!fresh && fresh.yes === true, fresh);
 
   // ── §2 one address, one email ──────────────────────────────────────────────
@@ -248,8 +196,8 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   await person("ivy", "Ivy Cole", { email: mail("cole"), house: "Cole" }); await person("jon", "Jon Cole", { email: mail("cole"), house: "Cole" });
   for (const [what, set, n] of [["one of them unsubscribes", "do_not_email", 0], ["the one it goes to dies", "deceased", 1]]) {
     const mid = await make("Mid-send: " + what, NEWS, people("ada", "ivy", "jon"));
-    onMail = async m => { if (m.to === mail("ada")) await q(`UPDATE donors SET ${set}=true WHERE id=$1`, [D("ivy")]); return null; };
-    const r = await send(mid.id); onMail = null;
+    T.onMail = async m => { if (m.to === mail("ada")) await q(`UPDATE donors SET ${set}=true WHERE id=$1`, [D("ivy")]); return null; };
+    const r = await send(mid.id); T.onMail = null;
     const got = sentTo(mail("cole"), r.from);
     ok(`§3 after the send starts, ${what}: ${n} to that address${n ? ", and it greets the other" : ""}`, sentTo(mail("ada"), r.from).length === 1 && got.length === n && (!n || hello(got[0]) === "Jon"), { got: got.map(hello), ivy: why(r, "ivy"), jon: why(r, "jon") });
     await q(`UPDATE donors SET ${set}=false WHERE id=$1`, [D("ivy")]);
@@ -259,8 +207,8 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   await person("w1", "Fay Reed", { email: mail("reed"), house: "Reed" }); await person("w2", "Gil Reed", { email: mail("reed"), house: "Reed" }); await person("w3", "Hal Voss"); await person("w4", "Ida Voss");
   for (const [who, gone] of [["the one who shares the address", "w2"], ["the one it was going to", "w1"], ["somebody on their own", "w3"]]) {
     const e = await make("Removed: " + who, NEWS, people("ada", "w1", "w2", "w3", "w4")), kept = await q(`SELECT * FROM donors WHERE id=$1`, [D(gone)]);
-    onMail = async m => { if (m.to === mail("ada")) { for (const t of ["gifts", "interactions", "campaign_recipients"]) await q(`DELETE FROM ${t} WHERE donor_id=$1`, [D(gone)]); await q(`DELETE FROM donors WHERE id=$1`, [D(gone)]); } return null; };
-    const r = await send(e.id); onMail = null;
+    T.onMail = async m => { if (m.to === mail("ada")) { for (const t of ["gifts", "interactions", "campaign_recipients"]) await q(`DELETE FROM ${t} WHERE donor_id=$1`, [D(gone)]); await q(`DELETE FROM donors WHERE id=$1`, [D(gone)]); } return null; };
+    const r = await send(e.id); T.onMail = null;
     const want = ["ada", "reed", "w3", "w4"].filter(w => w !== gone);
     ok(`§3 ${who} is removed for good mid-send: everybody else still gets theirs, once`, want.every(w => sentTo(mail(w), r.from).length === 1) && r.emails === want.length, { got: MAIL.slice(r.from).map(m => m.to), rows: [...r.rows.values()].flat().map(x => x.failure_reason) });
     const k = kept[0]; await person(gone, k.name, { email: k.email, house: k.household_id ? "Reed" : null });
@@ -368,11 +316,4 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   ok("§6 and Going out agrees afterwards", !((((later.body.next || {}).groups || []).find(g => g.typeKey === "journey_steps") || { people: [] }).people.length), later.body.next && later.body.next.groups);
 
   await q(`DELETE FROM org_mail_types WHERE org_id=$1`, [ORG]);
-  // ── §7 to §12 a send that was cut off (FIX-201). Last: it stops this process's own queue.
-  await require("./lib/fix201Checks").server({ ok, api, login, q, wait, mailTypesOn, MAIL, KEYS, ASKED, setHook: fn => { onMail = fn; }, NEWS, run, sys, PW });
-  sink.close();
-  await closeDb();
-  await dropped();
-  summary();
-  process.exit(process.exitCode || 0);
-})().catch(async e => { console.error(e); await dropped(); process.exit(1); });
+});

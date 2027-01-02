@@ -206,12 +206,12 @@ async function quickWins(query, org, u, five, cards) {
 }
 
 // Last week (Monday to Sunday before this one, in the org's days): her calls, and the org's gifts and dollars.
-async function lastWeek(query, org, u, today) {
+async function lastWeek(query, org, u, today, mail) {
   const W = require("../insights/weekFive");
   const from = addDays(W.weekStartOf(today), -7), to = addDays(from, 6);
   const [c, g] = await Promise.all([
     require("../../shared/numbers/contacted").callsBy(query, org.id, u.id, { from, to }),
-    volunteersOnly(u) ? null : require("../../shared/numbers/givingBetween").givingBetween(query, org.id, { from, to, today }),
+    volunteersOnly(u) ? null : require("../../shared/numbers/givingBetween").givingBetween(query, org.id, { from, to, today, visible: mail.visible("d") }),
   ]);
   return { from, to, calls: c.calls, gifts: g ? g.gifts || 0 : null, cents: g ? g.cents || 0 : null };
 }
@@ -224,11 +224,20 @@ async function tasksWaiting(u) {
   return c ? (Number(c.today) || 0) + (Number(c.overdue) || 0) : 0;
 }
 
+// Their calendar today, as Home's Today reads it: a meeting with nobody of theirs is its title and time.
+async function ownDay(query, org, u, today, mail) {
+  const rows = await require("../reports/homeCards").todayMeetings(query, org.id, u.id, await S().orgTz(org.id), today);   // ORG_TZ_SEAM_OK
+  return { meetings: (await mail.meetings(rows)).filter(m => m.people.length || m.title) };
+}
+
 // Everything one person's email carries today.
 async function composeToday(org, u, today) {
   const c = S(), query = c.query;
   const b = c.briefSettings(u);
-  const [five, cards] = await Promise.all([homeFive(org, u, today), readAs(u.id, "/home/cards")]);
+  // FIX-232: what this person may see, read before a word is written. Somebody who sees only their own people has no Home
+  // cards to read, so their calendar is read here, with only their people named, and nothing is said about everybody's giving.
+  const mail = await require("../auth/portfolioMail").mailFor(org.id, u.id).catch(e => { e.tryAgain = true; throw e; });
+  const [five, cards] = await Promise.all([homeFive(org, u, today), mail.limited ? ownDay(query, org, u, today, mail) : readAs(u.id, "/home/cards")]);
   const open = (five.open || []).slice(0, 5);
   // An organisation is named in full on its button; a person by first name (the mockup's "Open Margaret's profile").
   const ids = open.map(r => r.donorId).filter(Boolean);
@@ -238,9 +247,9 @@ async function composeToday(org, u, today) {
   const [photo, day, notice, wins, week, older] = await Promise.all([
     photoFor(org),
     b.sections.meetings ? yourDay(query, org, (cards && cards.meetings) || []) : [],
-    volunteersOnly(u) ? null : noticed(query, org, u, today, cards),
+    volunteersOnly(u) || mail.limited ? null : noticed(query, org, u, today, cards),
     quickWins(query, org, u, open, cards),
-    lastWeek(query, org, u, today),
+    lastWeek(query, org, u, today, mail),
     tasksWaiting(u),
   ]);
   const ye = require("../reports/homeCards").yearEndSpan(today);

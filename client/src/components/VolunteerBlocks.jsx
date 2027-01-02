@@ -193,6 +193,19 @@ export async function postVolunteerSignup(orgSlug, pageSlug, body) {
   return { ok: true, j };
 }
 
+// FIX-320: WHAT A SIGN-UP ASKS, AND HOW THE ANSWERS ARE SAVED, ONCE. The plain page and the page with a look both use these.
+export function whatToAsk(w, data) {
+  const questions = (Array.isArray(w.questions) && w.questions.length ? w.questions : (data.questions || []))
+    .map(q => (typeof q === "string" ? q : q && (q.label || q.q))).filter(Boolean).slice(0, 5);
+  return { availability: w.askAvailability !== false, interests: w.askInterests !== false && (data.opportunities || []).length > 0, questions };
+}
+export const askedAnswers = (asks, f, alsoInterest = null) => ({
+  availability: asks.availability ? f.availability.join(", ") : "",
+  interests: [...new Set([...(asks.interests ? f.interests : []), ...(alsoInterest ? [alsoInterest] : [])])],
+  answers: asks.questions.map(q => ({ q, a: String(f.answers[q] || "").trim() })).filter(x => x.a),
+});
+export { AVAILABILITY };
+
 // ── Sign-up form ────────────────────────────────────────────────────────────
 function SignupForm({ w, ctx }) {
   const v = useVol(ctx);
@@ -207,8 +220,7 @@ function SignupForm({ w, ctx }) {
   const shifts = (v.data.shifts || []).filter(s => !v.pickOpp || s.opportunityId === v.pickOpp);
   const slot = (v.data.shifts || []).find(s => s.slotId === v.pickSlot) || null;
   const roles = slot && Array.isArray(slot.roles) ? slot.roles : [];
-  const questions = (Array.isArray(w.questions) && w.questions.length ? w.questions : (v.data.questions || []))
-    .map(q => (typeof q === "string" ? q : q && (q.label || q.q))).filter(Boolean).slice(0, 5);
+  const asked = whatToAsk(w, v.data), questions = asked.questions;
   const group = v.hasGroup && v.groupMode;
 
   const submit = async e => {
@@ -221,8 +233,7 @@ function SignupForm({ w, ctx }) {
     try {
       const body = {
         name: f.name.trim(), email: f.email.trim(), phone: f.phone.trim(),
-        availability: f.availability.join(", "), interests: f.interests,
-        answers: questions.map(q => ({ q, a: String(f.answers[q] || "").trim() })).filter(x => x.a),
+        ...askedAnswers(asked, f),
         slotId: v.pickSlot || "", roleId: f.roleId || undefined, website: f.website,
         ...(group ? { group: { name: f.group.name.trim(), kind: f.group.kind, size: Math.max(1, parseInt(f.group.size, 10) || 1), leaderPhone: f.group.leaderPhone.trim() || undefined } } : {}),
       };
@@ -287,7 +298,7 @@ function SignupForm({ w, ctx }) {
           {roles.map(r => <option key={r.id} value={r.id}>{r.name}{r.full ? " (waiting list)" : ""}</option>)}
         </select>
       </>}
-      {w.askAvailability !== false && <>
+      {asked.availability && <>
         <style>{CHIP_CSS}</style>
         <div style={lbl}>When can you usually help?</div>
         <div style={{ marginBottom: 8 }}>
@@ -298,7 +309,7 @@ function SignupForm({ w, ctx }) {
           ))}
         </div>
       </>}
-      {w.askInterests !== false && opps.length > 0 && <>
+      {asked.interests && <>
         <style>{CHIP_CSS}</style>
         <div style={lbl}>What would you like to help with?</div>
         <div style={{ marginBottom: 8 }}>
