@@ -16,6 +16,7 @@ const SEND_PLAN = require("../mail/sendPlan");
 const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 const { IN_TRASH, whyNotSent } = require("../core/whyNotSent");   // FIX-169
 const { kindOf } = require("../core/draftText");
+const ASKS = require("./surveyAsks");   // FIX-311
 
 function mount(ctx) {
   const { query, sendMilestoneDraft } = ctx;
@@ -24,7 +25,7 @@ function mount(ctx) {
   // looked", are about those.
   const read = async (orgId, ids) => require("../core/draftText").readDrafts(orgId, await rowsOf(orgId, ids));
   const rowsOf = (orgId, ids) => ids.length ? query(
-    `SELECT md.*, d.name AS donor_name, d.email AS donor_email, d.deleted_at AS donor_deleted_at, ${ONE.LISTED("md", "milestone_drafts")} AS listed
+    `SELECT md.*, d.name AS donor_name, d.email AS donor_email, d.deleted_at AS donor_deleted_at, ${ONE.LISTED("md", "milestone_drafts")} AS listed, ${ASKS.SENT_BEFORE("md", "milestone_drafts")} AS survey_sent
        FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
       WHERE md.org_id = ? AND md.id = ANY(?) ORDER BY md.created_at, md.id`, [orgId, ids]) : Promise.resolve([]);
   const fp = d => SEND_PLAN.fingerprint(d.subject, d.body, d.status, d.donor_id, d.donor_email, d.reviewed_at ? 1 : 0);
@@ -45,7 +46,7 @@ function mount(ctx) {
   const alreadyPaid = (orgId, drafts) => require("../core/itemPaid").notSent(orgId, drafts);
 
   // FIX-311: a survey that closed, or that this person answered or was sent already. Map(id → { why }).
-  const surveys = (orgId, drafts) => require("./surveyAsks").notSent(orgId, drafts);
+  const surveys = (orgId, drafts) => ASKS.notSent(orgId, drafts);
 
   // FIX-311: what the mail rules will refuse at the press, asked for the whole list before she confirms it, each draft as the kind
   // it is sent as: a shift reminder and a winner's pay link still go to somebody who unsubscribed. Map(id → sentence).

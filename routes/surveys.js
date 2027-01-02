@@ -206,7 +206,8 @@ app.post("/surveys/:id/drafts", requireAuth, checkWriteAccess, wrap(async (req, 
        ORDER BY d.last_gift_date DESC NULLS LAST, d.id`, [orgId]);
   }
   // `personOnly`: whether the PERSON can be emailed. An organization whose email is off still gets its drafts.
-  const { now, left, out } = await ASKS.stillToAsk(r, people, list => require("../server/boot/share").ctx.donorMailDecisions("milestone", list, orgId, { personOnly: true }));
+  const had = await query("SELECT donor_id, status FROM milestone_drafts WHERE org_id=? AND milestone_key=?", [orgId, ASKS.keyOf(r.id)]);
+  const { now, left, out } = await ASKS.stillToAsk(r, had, people, list => require("../server/boot/share").ctx.donorMailDecisions("milestone", list, orgId, { personOnly: true }));
   const { greetingLine } = await import("../shared/greeting.js");
   let made = 0;
   for (const p of now) {
