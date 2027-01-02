@@ -144,6 +144,7 @@ function portalSession(opts = {}) { return (req, res, next) => {
     } else {
       return res.status(401).json({ error: "portal_auth" });
     }
+    require("../db/orgScope").name(org.id);   // FIX-99
     run(`UPDATE portal_sessions SET last_seen_at = NOW() WHERE id = ?`, [sess.id]).catch(() => {});
     next();
   })().catch(next);

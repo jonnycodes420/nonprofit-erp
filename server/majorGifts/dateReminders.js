@@ -67,6 +67,25 @@ const neverOpened = async (query, orgId, paused, only = null) => (await query(
       AND NOT EXISTS (SELECT 1 FROM cultivation_plan_steps s WHERE s.plan_id = p.id AND s.status <> 'pending')
       AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = p.template_id AND ${paused})`, only ? [orgId, only] : [orgId])).map(r => r.donor_id);
 
-const ROWS = { asItIs, heldFor, holding, letGo, neverOpened, orgsRunning, plansBeside, putDraftsAway, running, sayWhy, skipSteps, stepsOf, templateRow, turnOff, using };
+// FIX-258: whose journey a stop left half moved, with the Thread that closed: the open step's own Thread was closed, or a step was
+// finished, none is open and some still wait. The same two days and the same minute as above, and paused ones wait too. `shut` is
+// Outreach's own list: the Threads closed in that time (firstSteps.js).
+const HALF = `p.status = 'active' AND (
+        (s.status = 'open' AND s.thread_id = ANY(?::text[]))
+     OR (s.status IN ('done','skipped') AND s.closed_at BETWEEN NOW() - INTERVAL '2 days' AND NOW() - INTERVAL '1 minute'
+         AND NOT EXISTS (SELECT 1 FROM cultivation_plan_steps o WHERE o.plan_id = p.id AND o.status = 'open')
+         AND EXISTS (SELECT 1 FROM cultivation_plan_steps w WHERE w.plan_id = p.id AND w.status = 'pending')))`;
+const halfMoved = (query, orgId, paused, shut) => query(
+  `SELECT DISTINCT ON (p.donor_id) p.donor_id, s.thread_id FROM cultivation_plans p JOIN cultivation_plan_steps s ON s.plan_id = p.id
+    WHERE p.org_id = ? AND ${HALF}
+      AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = p.template_id AND ${paused})
+    ORDER BY p.donor_id, (s.status = 'open') DESC, s.closed_at DESC NULLS LAST, s.id`, [orgId, shut]);
+// The hourly check goes round organizations with something to look for. These have: somebody a stop left, whatever starts their journeys.
+const orgsLeft = async (query, orgIds, shut) => (await query(
+  `SELECT DISTINCT p.org_id FROM cultivation_plans p JOIN cultivation_plan_steps s ON s.plan_id = p.id
+    WHERE p.org_id = ANY(?::text[]) AND (${HALF} OR (p.status = 'active' AND p.created_by = 'system:journey' AND p.created_at > NOW() - INTERVAL '2 days'
+      AND NOT EXISTS (SELECT 1 FROM cultivation_plan_steps b WHERE b.plan_id = p.id AND b.status <> 'pending')))`, [orgIds, shut])).map(r => r.org_id);
+
+const ROWS = { asItIs, halfMoved, orgsLeft, heldFor, holding, letGo, neverOpened, orgsRunning, plansBeside, putDraftsAway, running, sayWhy, skipSteps, stepsOf, templateRow, turnOff, using };
 require("../core/ownDates").wire(ROWS);
 module.exports = ROWS;

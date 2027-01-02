@@ -85,4 +85,7 @@ const GIVERS = require("./donorCount").GIVERS;
 // SQL: dated before a day (bind it). FIX-151: the gifts from before the day sending to the books starts.
 const DATED_BEFORE = (g = "g") => `${g}.date < ?`;
 
-module.exports = { GAVE, DATED_BEFORE, GIVERS, GIVER, MONEY, GIFT, KEPT, NOT_REFUNDED, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };
+// FIX-313: of these gift ids, the ones that still count as a gift (not deleted, not refunded in full).
+const countingGiftIds = async (query, orgId, ids) => (ids.length ? await query(`SELECT g.id FROM gifts g WHERE g.org_id=? AND g.id = ANY(?) AND ${GIFT("g")}`, [orgId, ids]) : []).map(r => r.id);
+
+module.exports = { countingGiftIds, GAVE, DATED_BEFORE, GIVERS, GIVER, MONEY, GIFT, KEPT, NOT_REFUNDED, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };
