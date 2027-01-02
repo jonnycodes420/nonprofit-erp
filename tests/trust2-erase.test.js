@@ -141,6 +141,9 @@ async function findAnywhere(needle) {
   // FIX-283: a save that lands during an erasure keeps nothing.
   await require("./lib/fix283Checks").checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals });
 
+  // FIX-241: one list for erasing and exporting, whole, with a made-up person in every table on it. An organization of its own.
+  await require("./lib/fix241ListChecks").checks({ ok, api, q, login });
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

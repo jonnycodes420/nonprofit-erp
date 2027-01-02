@@ -125,6 +125,8 @@ async function openTries({ orgId, realmId }) {
       gone: txn !== "Deposit" && first.gone, known: g.some(r => r.trouble_since), code: first.error_code, sig: crypto.createHash("sha256").update(JSON.stringify(["open try", first.request_id || first.id])).digest("hex").slice(0, 24) };
   }).sort((a, b) => new Date(a.triedAt) - new Date(b.triedAt));
 }
+// FIX-241: somebody in it was erased since, so its words aren't the ones that went. It is looked for before it goes again, and not by its words.
+const unnamed = t => !!t.bodyText && t.bodyText.includes(require("../erasure/eraseWords").WORDS);
 const bodyCents = body => BG.total(body.Line, l => cents(l.Amount));
 
 // ── LOOKING FOR IT IN QUICKBOOKS ──────────────────────────────────────────
@@ -162,7 +164,7 @@ async function lookFor(ctx, t) {
   // can't put down to another gift, might be it.
   const day = await ask(`TxnDate = '${t.body.TxnDate}'`);
   if (day.no) return cant(day.no);
-  const like = day.list.some(x => cents(x.TotalAmt) === bodyCents(t.body) && String((x.CustomerRef || {}).value) === t.body.CustomerRef.value && String(x.PrivateNote || "") === t.body.PrivateNote);
+  const like = day.list.some(x => cents(x.TotalAmt) === bodyCents(t.body) && String((x.CustomerRef || {}).value) === t.body.CustomerRef.value && (unnamed(t) || String(x.PrivateNote || "") === t.body.PrivateNote));
   return like ? { cantTell: true } : { none: true };
 }
 // Entries Steward already has down as something else are not this one.
@@ -214,7 +216,7 @@ async function finish(ctx, t) {
     return all("synced", t.txn === "Deposit" ? "In QuickBooks, in the deposit it was first sent in." : "In QuickBooks, exactly as it was first sent.",
       (r, i) => ({ qboId: String(id), link, cents: t.txn === "Deposit" ? (i ? 0 : total) : (r.what === "refund" ? -1 : 1) * BG.whole(r.amount_cents) }));
   };
-  if (!t.body || t.gone || Date.now() - new Date(t.triedAt).getTime() > LOOK_FIRST_MS) {
+  if (!t.body || t.gone || unnamed(t) || Date.now() - new Date(t.triedAt).getTime() > LOOK_FIRST_MS) {
     const seen = await lookFor(ctx, t);
     if (seen.no) return stillOpen(seen.no);
     ctx.trouble = null;

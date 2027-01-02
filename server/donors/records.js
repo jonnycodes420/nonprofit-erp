@@ -568,6 +568,7 @@ app.post("/donors/merge", requireAuth, checkWriteAccess, wrap(async (req, res) =
   const reassigned = Object.fromEntries(out.moved.map(m => [m.table, m.rows]));
   res.json({ merged: true, primaryId, secondaryId, reassigned, mergeId: out.mergeId });
 }));
+const ERASED_ROWS = require("../erasure/ownRows");
 const RESTORE_WITH = {
   // STALE-2: a guest's timeline lines come back with the guest.
   event_attendees: (client, x) => require("../events/attendanceLines").giveLines(client, x),
@@ -603,7 +604,7 @@ const RESTORE_WITH = {
   households: async (client, x, recordId, orgId) => {
     if (x && Array.isArray(x.member_ids) && x.member_ids.length) {
       await require("./donorSummary").lockPeople(client, orgId, x.member_ids);
-      await runTx(client, "UPDATE donors SET household_id = ? WHERE id = ANY(?) AND org_id = ? AND household_id IS NULL",
+      await runTx(client, "UPDATE donors SET household_id = ? WHERE id = ANY(?) AND org_id = ? AND household_id IS NULL AND erased_at IS NULL",
         [recordId, x.member_ids, orgId]);
     }
   },
@@ -623,9 +624,10 @@ app.post("/deleted-records/restore-people", requireAuth, wrap(async (req, res) =
   const ids = Array.isArray(req.body && req.body.ids) ? [...new Set(req.body.ids.map(String))] : [];
   if (!ids.length || ids.length > 100000) return res.status(400).json({ error: "ids array required" });
   const orgId = req.user.orgId;
-  const rows = await query("SELECT id, record_id, restored_at, created_by FROM deleted_records WHERE org_id = ? AND table_name = 'donors' AND id = ANY(?)", [orgId, ids]);
+  const rows = await query("SELECT id, table_name, record_id, restored_at, created_by FROM deleted_records WHERE org_id = ? AND table_name = 'donors' AND id = ANY(?)", [orgId, ids]);
   if (rows.length !== ids.length) return res.status(404).json({ error: "not_found", sentence: "Some of these are no longer in Recent changes. Nobody was put back." });
   if (rows.some(t => t.created_by !== req.user.userId) && !(await mayEditLogged(req, {}))) return res.status(403).json(NOT_YOURS);
+  if (!(await ERASED_ROWS.mayReturn(query, orgId, rows))) return res.status(410).json({ error: "person_erased", sentence: ERASED_ROWS.GONE });   // FIX-241
   const waiting = rows.filter(t => !t.restored_at);
   await withTransaction(async client => {
     if (!waiting.length) return;
@@ -645,6 +647,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
   if (!t) return res.status(404).json({ error: "Not found" });
   if (t.restored_at) return res.status(409).json({ error: "already_restored", sentence: "That is already back." });
   if (t.created_by !== req.user.userId && !(await mayEditLogged(req, {}))) return res.status(403).json(NOT_YOURS);
+  if (!(await ERASED_ROWS.mayReturn(query, req.user.orgId, [t]))) return res.status(410).json({ error: "person_erased", sentence: ERASED_ROWS.GONE });   // FIX-241
   // A soft-deleted donor comes back by clearing deleted_at (FIX-22).
   if (t.table_name === "donors") {
     // HARDEN-2: one door back for a person; it closes every open deletion record of theirs.

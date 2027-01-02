@@ -49,6 +49,14 @@ require("../outreach/askedToStop");
 require("../outreach/bellWaiting");   // FIX-134: the emails that wait for an admin's yes (server/core/bellWaiting.js)
 require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)
 require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
+require("../atlas/erase");   // FIX-241: and what was told to Steward about them, their copies for the books, their household, the trash, files
+require("../qbo/erase");
+require("../erasure/home");
+require("../erasure/ownRows");
+require("../erasure/uploads");
+require("../imports/eraseJobs");
+require("../admin/sales/bookingFiles");
+require("../finance/disputeErase");
 require("../volunteers/stillOne");
 require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)
 require("../majorGifts/fundAsks");   // FIX-264: who has an open ask for two funds (server/core/fundClash.js)

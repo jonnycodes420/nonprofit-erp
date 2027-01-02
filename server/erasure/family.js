@@ -87,11 +87,16 @@ async function clear(client, orgId, ids, erasedName) {
     WHERE org_id = ? AND (${mine("kept")} OR ${mine("merged")})`, [ids, erasedName, ids, ids, erasedName, ids, orgId, ids, ids]);
 }
 
-// One file added to two people's notes is stored once, so it goes when the last note that has it does.
+// One file added to two people's notes is stored once, so it goes when the last row that has it does. Read before the rows lose it.
+const FILES = () => Object.fromEntries(Object.entries(require("./personTables").FILES).filter(([, f]) => f[0]));
 const filesOf = async (client, orgId, { ids, people }) => [...new Set([...people.map(p => p.photo_asset_id),
-  ...(await queryTx(client, "SELECT asset_id FROM interaction_attachments WHERE org_id = ? AND donor_id = ANY(?::text[])", [orgId, ids])).map(r => r.asset_id)].filter(Boolean))];
+  ...(await queryTx(client, Object.entries(FILES()).map(([t, [who, file]]) => `SELECT ${file} AS f FROM ${t} WHERE org_id = ? AND ${who} = ANY(?::text[])`).join(" UNION "),
+    Object.keys(FILES()).flatMap(() => [orgId, ids]))).map(r => r.f)].filter(Boolean))];
 const dropFiles = async (client, orgId, files) => files.length ? (await runTx(client, `UPDATE portal_assets a SET deleted_at = NOW() - INTERVAL '${ASSET_RETENTION_DAYS + 1} days'
-    WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND NOT EXISTS (SELECT 1 FROM interaction_attachments i WHERE i.asset_id = a.id)
-      AND NOT EXISTS (SELECT 1 FROM donors d WHERE d.org_id = a.org_id AND d.photo_asset_id = a.id)`, [orgId, files])).changes : 0;
+    WHERE a.org_id = ? AND a.id = ANY(?::text[])
+      AND NOT EXISTS (SELECT 1 FROM donors d WHERE d.org_id = a.org_id AND d.photo_asset_id = a.id)
+      ${Object.entries(require("./personTables").FILES).map(([t, f]) => `AND NOT EXISTS (SELECT 1 FROM ${t} x WHERE x.org_id = a.org_id AND ${f[1]} = a.id)`).join(" ")}`, [orgId, files])).changes : 0;
 
-module.exports = { UNDO_DAYS, under, said, mergedAway, take, keepNo, clear, filesOf, dropFiles };
+const namesOf = async (step, orgId, ids) => (await step("SELECT name FROM donors WHERE org_id = $1 AND id = ANY($2::text[])", [orgId, ids])).rows.map(r => r.name);
+
+module.exports = { UNDO_DAYS, namesOf, under, said, mergedAway, take, keepNo, clear, filesOf, dropFiles };
