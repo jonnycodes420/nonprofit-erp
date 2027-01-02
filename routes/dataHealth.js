@@ -1289,7 +1289,7 @@ app.post("/data-health/pledge-dates/apply", requireAuth, checkWriteAccess, wrap(
   if (ids && !ids.length) return res.status(400).json({ error: "Choose at least one pledge." });
   const orgId = req.user.orgId, me = await who(req);
   const batchId = newId("pdf");
-  const touched = new Set(), PL = require("../server/donors/pledgeLine");
+  const touched = new Set(), PL = require("../server/core/pledgeLines").pledgeLines();
   let n = 0, befores = new Map();
   // one click at a time per org, so two clicks cannot move one pledge twice
   await withAdvisoryLock(`pledge-dates:${orgId}`, () => withTransaction(async (client) => {
@@ -1317,7 +1317,7 @@ app.post("/data-health/pledge-dates/apply", requireAuth, checkWriteAccess, wrap(
 app.post("/data-health/pledge-dates/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, batchId = String(req.body?.batchId || "");
   // FIX-150: Undo writes its own line, so the timeline keeps what happened.
-  const PL = require("../server/donors/pledgeLine");
+  const PL = require("../server/core/pledgeLines").pledgeLines();
   const moved = (await query("SELECT DISTINCT pledge_id FROM pledge_date_fixes WHERE org_id=? AND batch_id=?", [orgId, batchId])).map(r => r.pledge_id);
   const befores = await PL.snapshot(orgId, moved);
   const out = await withAdvisoryLock(`pledge-dates:${orgId}`, () => require("../server/core/pledgeDateFixes").undo(orgId, batchId, req.body?.confirm === true));

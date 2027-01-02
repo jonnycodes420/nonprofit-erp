@@ -278,6 +278,30 @@ async function fire(evt) {
     ok("§2d Undo puts the earlier note back", undo.status === 200 && (await draft())[0].amount_note === both, [undo.status, undo.body, (await draft())[0].amount_note]);
   }
 
+  // ── §2e · FIX-324 item 6: EVERY RUNNING GIFT ON A SCHEDULE, AND WHAT CAME THROUGH EACH ──
+  {
+    const DEE = await person("d_m4t_dee", "Dee Harrow");
+    await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,created_by) VALUES ($1,$2,'paypal','PayPal','active',$3)`, ["src_m4", ORG, "u_" + ORG]);
+    const plan = async (id, amount, status) => q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status) VALUES ($1,$2,$3,$4,$5,'month',$6)`, [id, ORG, DEE, "sub_" + id, amount, status]);
+    await plan("rs_m4_small", 25, "past_due");
+    await plan("rs_m4_big", 50, "active");
+    // A gift Steward only saw as a pattern: the source names no schedule. One older $20 and one $35 are not part of it.
+    const fromSource = (id, amount, days) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,giving_source_id,external_id,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'online','src_m4',$1,$6,$7)`,
+      ["g_m4_" + id, ORG, DEE, amount, dayOffset(-days), ...ACT]);
+    for (const [id, amt, days] of [["old", 20, 200], ["a", 20, 90], ["b", 20, 60], ["c", 20, 30], ["odd", 35, 45]]) await fromSource(id, amt, days);
+    await q(`INSERT INTO giving_recurring (id,org_id,donor_id,source_id,provider,amount_cents,interval,confidence,recurring_ref,gift_count,first_gift_on,last_gift_on,expected_next,status)
+             VALUES ('gr_m4',$1,$2,'src_m4','paypal',2000,'month','inferred',NULL,3,$3,$4,$5,'active')`, [ORG, DEE, dayOffset(-90), dayOffset(-30), dayOffset(1)]);
+    const rail = (await api("GET", `/donors/${DEE}/rail`, tok)).body || {};
+    const all = rail.recurringAll || [];
+    ok("§2e every running gift is there, the failing one first, then the largest", all.map(r => `${r.amount}${r.failed ? "!" : ""}`).join() === "25!,50,20" && rail.recurring && rail.recurring.amount === 25, all.map(r => [r.amount, r.failed, r.sentence]));
+    ok("§2e with more than one, the failing one says which by its amount", /\$25 monthly gift is failing/.test((all[0] || {}).sentence || ""), all[0] && all[0].sentence);
+    const third = all[2] || {};
+    ok("§2e a gift known only by its pattern says what came through it, not $0", third.given && third.given.value === 60 && third.given.count === 3, third.given);
+    // Taken away again, so the counts of §3 and §6 are of their own fixtures.
+    for (const t of ["giving_recurring", "gifts", "recurring_subscriptions"]) await q(`DELETE FROM ${t} WHERE org_id=$1 AND donor_id=$2`, [ORG, DEE]);
+    await q(`DELETE FROM giving_sources WHERE org_id=$1 AND id='src_m4'`, [ORG]);
+  }
+
   // ── §3 · RECURRING GIVING ──────────────────────────────────────────────
   console.log("\n— §3 · offline plans on Recurring giving —");
   const ROW = await person("d_m4t_rowan", "Rowan Fairweather");

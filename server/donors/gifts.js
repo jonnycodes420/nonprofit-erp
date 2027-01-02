@@ -894,7 +894,7 @@ app.put("/pledges/:id/installments", requireAuth, checkWriteAccess, wrap(async (
   if (!(Array.isArray(req.body.installments) && req.body.installments.length) && !(req.body.frequency && req.body.installmentCount))
     return res.status(400).json({ error: "no_schedule", message: "Give a schedule, or a frequency and a number of installments." });
   // FIX-150: what the pledge was, for its timeline line (pledgeLine.js).
-  const PL = require("./pledgeLine"), was = await PL.one(req.user.orgId, req.params.id);
+  const PL = require("../core/pledgeLines").pledgeLines(), was = await PL.one(req.user.orgId, req.params.id);
   try {
     const out = await writePledgeInstallments(req.user.orgId, req.params.id, {
       amountCents: money.toCents(p.amount) ?? 0,
@@ -975,7 +975,7 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
   }
 
-  const PL = require("./pledgeLine"), was = await PL.one(req.user.orgId, req.params.id);   // FIX-150
+  const PL = require("../core/pledgeLines").pledgeLines(), was = await PL.one(req.user.orgId, req.params.id);   // FIX-150
   await SIG.together(async () => { await run(
     `UPDATE pledges SET amount=?, due_date=?, notes=?, status=?, campaign_id=?,
        next_reminder_at = CASE WHEN ? THEN NULL ELSE next_reminder_at END,

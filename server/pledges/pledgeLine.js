@@ -1,10 +1,10 @@
-// server/donors/pledgeLine.js · FIX-150 item 3. A CHANGED PLEDGE LEAVES A LINE ON THE DONOR'S TIMELINE.
+// server/pledges/pledgeLine.js · FIX-150 item 3. A CHANGED PLEDGE LEAVES A LINE ON THE DONOR'S TIMELINE.
 // Read the pledge before the change (snapshot), change it, then record(): the line says what changed, compared with what the
 // person saw (the first payment's day). One Save sends two requests (the pledge, then its schedule); they share a `saveId`,
 // so the second rewrites the first's line from the same starting point. It is a record, not a contact (type 'activity').
 "use strict";
-const { query, run, withAdvisoryLock } = require("../../db");
-const TL = require("./timelineLine");
+const { query, withAdvisoryLock } = require("../../db");
+const TL = require("../donors/timelineLine");
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : "no date"; };
@@ -51,13 +51,12 @@ async function record({ orgId, pledgeId, before, actorId, saveId = null, hand = 
     await withAdvisoryLock(`pledge-line:${pledgeId}`, async () => {
       const after = await one(orgId, pledgeId);
       if (!after) return;
-      const had = key ? (await query("SELECT id, metadata FROM interactions WHERE org_id=? AND donor_id=? AND metadata->>'line_key' = ? LIMIT 1", [orgId, before.donorId, key]))[0] : null;
-      const meta = had ? (typeof had.metadata === "string" ? JSON.parse(had.metadata) : had.metadata) : {};
+      const had = key ? await TL.lineWith(orgId, before.donorId, key) : null;
+      const meta = had ? had.metadata : {};
       const from = meta.before || before, typed = hand || meta.hand === true;
       const note = words(from, after, typed);
       if (had) {
-        if (!note) return void await run("DELETE FROM interactions WHERE id=? AND org_id=?", [had.id, orgId]);
-        return void await run("UPDATE interactions SET note=?, metadata=? WHERE id=? AND org_id=?", [note, JSON.stringify({ ...meta, hand: typed }), had.id, orgId]);
+        return void await TL.rewriteLine(orgId, had.id, note, { ...meta, hand: typed });
       }
       if (note) await TL.writeTimelineLine({ orgId, donorId: before.donorId, note, actorId, key,
         metadata: { via: "pledge_edit", pledge_id: pledgeId, ...(key ? { before: from, hand: typed } : {}) } });
@@ -71,3 +70,4 @@ async function recordMany({ orgId, befores, actorId }) {
 }
 
 module.exports = { snapshot, one, words, record, recordMany };
+require("../core/pledgeLines").onPledgeLines(module.exports);
