@@ -115,7 +115,7 @@ factsForImpl = async (orgId, donorId, signerUserId, kind = null) => {
   return factsFor(org, donorId, signer || null, kind);
 };
 async function factsFor(org, donorId, signer = null, kind = null) {
-  const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, org.id]);
+  const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, org.id]); if (d) await require("../server/core/livingSpouse").greetable(org.id, [d]);
   if (!d) return null;
   const year = yearSaid(kind, orgTime.orgToday(org));
   // TRUTH-6 (W-1110-Fundraising-19): first, last and largest from

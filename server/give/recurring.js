@@ -687,7 +687,7 @@ app.post("/recurring/subs/:subId/resume", requireAuth, checkWriteAccess, wrap(as
 app.post("/recurring/subs/:subId/cancel", requireAuth, wrap(async (req, res) => {
   const sub = await staffOwnedSub(req, res);
   if (sub) await staffChange(req, res, sub, { action: "stop", from: [...PLANS.RUNNING, ...PLANS.LATE, "paused"], cannot: { error: "not_cancelable", message: "This gift can't be canceled in its current state." },
-    note: r => `Canceled their ${planAmount(r)} recurring gift${sub.erased ? " after they were erased" : sub.in_trash ? " while they were in the Trash" : ""}` });   // FIX-271: nobody recorded that the donor asked
+    note: r => `Canceled their ${planAmount(r)} recurring gift${sub.erased ? " after they were erased" : sub.deceased ? " after they died" : sub.in_trash ? " while they were in the Trash" : ""}` });   // FIX-271: nobody recorded that the donor asked
 }));
 
 app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async (req, res) => {

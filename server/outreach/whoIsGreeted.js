@@ -7,6 +7,7 @@
 const { emailKey } = require("../../shared/numbers/onePerson");
 const { neverGave } = require("../../shared/numbers/neverGave");
 const PEOPLE = require("../core/atAddress");
+const LIVING = require("../core/livingSpouse");
 const S = () => require("../boot/share").ctx;
 
 // THE RULE. The other person the email to `person` greets, or null for one name. Both are greeted only when they are
@@ -25,6 +26,7 @@ const firstOf = s => String(s || "").trim().split(/\s+/)[0].toLowerCase();
 // they never have. With no record of their own, nothing says so and they are named, as always.
 async function typedSpouseIsOut(orgId, person, { at = [], able = [], thanks = false } = {}) {
   if (!firstOf(person.spouse_name)) return false;
+  if ((await LIVING.oneGreetable(orgId, person)).spouse_name == null) return true;   // FIX-302: they have died
   const leftOut = new Set(at.filter(p => !able.some(a => a.id === p.id)).map(p => p.id));
   const them = await PEOPLE.typedSpouse(orgId, person);
   return them.length > 0 && them.every(p => p.deceased === true || leftOut.has(p.id) || (thanks && neverGave(p)));
@@ -32,7 +34,9 @@ async function typedSpouseIsOut(orgId, person, { at = [], able = [], thanks = fa
 
 // The person as the email greets them, and what the recipient's row keeps of it: { person, greeted: { donorId, spouse } }.
 // `here`: { at, able, thanks }, who is at the address, who could each get this email, and whether it thanks givers.
-async function greetedAs(orgId, person, other = null, here = {}) {
+async function greetedAs(orgId, asked, other = null, here = {}) {
+  // FIX-302: a saved greeting that names somebody who has died is not used.
+  const saved = (await LIVING.oneGreetable(orgId, asked)).salutation, person = saved === asked.salutation ? asked : { ...asked, salutation: saved };
   const G = await import("../../shared/greeting.js");
   const first = other ? G.firstNames({ name: S().displayNameCase(other.name || ""), kind: other.kind }) : "";
   // "Dr. Lane" or "Ann and Bo" is not one first name to put after another.

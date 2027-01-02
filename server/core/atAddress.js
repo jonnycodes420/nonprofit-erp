@@ -31,9 +31,10 @@ async function typedSpouse(orgId, person) {
 async function spousesOnPaper(orgId, ids) {
   const { partnerIn } = await import("../../shared/partnerName.js"), out = new Map();
   const people = ids.length ? await query(`SELECT id, name, email, household_id, spouse_name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND COALESCE(spouse_name, '') <> '' AND ${ON_FILE}`, [orgId, ids]) : [];
+  await require("./livingSpouse").greetable(orgId, people);   // FIX-302: the one rule for who has died
   for (const p of people) {
-    const said = partnerIn(p.spouse_name, p.name), them = said && said.name ? await typedSpouse(orgId, p) : [];
-    if (said && said.name && !(them.length && them.every(t => t.deceased === true))) out.set(p.id, said.name);
+    const said = partnerIn(p.spouse_name, p.name);
+    if (said && said.name) out.set(p.id, said.name);
   }
   return out;
 }

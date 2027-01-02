@@ -459,6 +459,9 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
     } }
   d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id, req.user);   // SAFE-2 item 2: gifts given in their honor or memory
   d.credited_to = await require("./giftEdit").creditedTo(req.user.orgId, d.id, req.user);   // FIX-87 item 6: gifts soft-credited to them
+  // FIX-302: what an email written from here calls them, when somebody their record names has died. The record is as it was.
+  const living = await require("../core/livingSpouse").oneGreetable(req.user.orgId, d);
+  if (living.spouse_name !== d.spouse_name || living.salutation !== d.salutation) d.greetAs = { spouseName: living.spouse_name || "", spouse_name: living.spouse_name || "", salutation: living.salutation || "" };
   d.matching_gift = lookupMatchingGift(d.employer);
   // BUILD-76 — the donor record shows the drift reason inline; same
   // computation as the list and every badge.

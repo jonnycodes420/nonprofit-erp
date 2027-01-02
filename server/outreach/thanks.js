@@ -59,6 +59,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
       WHERE t.org_id = ? AND ${only ? `t.id = ? AND ${TB_LIST.OPEN_DRAFT("t", "g", "d")}` : TB_LIST.OPEN_DRAFT("t", "g", "d", TB_LIST.IS_HELD("t", "g"))}   -- IMPORT-14: the backlog's own rule (PEOPLE-1's deleted and deceased stay out)
       ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC, t.id`, [orgId, only || orgId]);
+  await require("../core/livingSpouse").greetable(orgId, open, { spouse: "donor_spouse", salutation: "donor_salutation", id: "donor_id" });   // FIX-302
   // FIX-63 item 5: newest gift first; a gift from before the org's first day with Steward is never ready (READY and BEFORE, split here).
   const isBefore = r => String(r.gift_date || "").slice(0, 10) < String(since).slice(0, 10);
   const rows = open.filter(r => !isBefore(r)), old = open.filter(isBefore);
