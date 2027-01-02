@@ -291,7 +291,7 @@ const MAIL_KINDS = (() => {
   ok("§5 the box is told the amount and the next charge", running.length === 1 && running[0].gift === "$50 monthly gift" && /^The next charge is .+\.$/.test(running[0].nextSentence), running);
   // a stand-in for Stripe, so every call to it is counted
   const stripe = [], stub = require("http").createServer((r, s) => { stripe.push(r.method + " " + r.url); s.setHeader("content-type", "application/json"); s.end(JSON.stringify({ id: P("sub"), object: "subscription", status: "canceled" })); });
-  await new Promise(done => stub.listen(Number(new URL(process.env.STRIPE_API_BASE || "http://localhost:5603").port), done));
+  await new Promise(done => stub.listen(Number(require("./helpers").STRIPE_MOCK_PORT), done));
   await q(`UPDATE orgs SET stripe_account_id='acct_people1', stripe_connected=true, stripe_charges_enabled=true WHERE id=$1`, [ORG]);
   const mkW = await api("POST", `/donors/${P("walter")}/deceased`, tok, {});
   ok("§5 the sentence after says it is still running", /Their \$50 monthly gift is still running, and a task says so\.$/.test(mkW.body.sentence || ""), mkW.body);
