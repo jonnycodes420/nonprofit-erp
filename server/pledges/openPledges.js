@@ -28,14 +28,14 @@ function choose(gifts, parts, { today }) {
   const byDonor = new Map();
   for (const p of parts) (byDonor.get(p.donor_id) || byDonor.set(p.donor_id, []).get(p.donor_id)).push(p);
   const can = gifts.filter(g => g.donorId && g.date && g.cents > 0 && String(g.date).slice(0, 10) <= today && byDonor.has(g.donorId));
-  const take = (g, into, ok) => {
+  const take = (g, ok) => {
     const p = byDonor.get(g.donorId).find(x => !used.has(x.id) && x.cents === g.cents && left.get(x.pledge_id) >= g.cents && ok(x));
-    if (!p) return;
-    used.add(p.id); left.set(p.pledge_id, left.get(p.pledge_id) - g.cents); into.set(g.key, p);
+    if (!p) return null;
+    used.add(p.id); left.set(p.pledge_id, left.get(p.pledge_id) - g.cents); return p;
   };
   const day = g => String(g.date).slice(0, 10);
-  for (const g of [...can].sort((a, b) => day(a).localeCompare(day(b)))) take(g, pays, p => day(g) >= p.since);
-  for (const g of [...can].sort((a, b) => day(b).localeCompare(day(a)))) if (!pays.has(g.key)) take(g, near, p => day(g) < p.since && day(g) >= back(p.since, HISTORY_DAYS));
+  for (const g of [...can].sort((a, b) => day(a).localeCompare(day(b)))) { const p = take(g, x => day(g) >= x.since); if (p) pays.set(g.key, p); }
+  for (const g of [...can].sort((a, b) => day(b).localeCompare(day(a)))) if (!pays.has(g.key)) { const p = take(g, x => day(g) < x.since && day(g) >= back(x.since, HISTORY_DAYS)); if (p) near.set(g.key, p); }
   return { pays, near };
 }
 
