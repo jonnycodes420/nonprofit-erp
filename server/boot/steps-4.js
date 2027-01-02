@@ -1126,6 +1126,7 @@ require("../../routes/crm").mount({ buildSha: BUILD_SHA, notifyUserOnce,
 DB_READY.then(() => {
   const JQ = require("../jobs/jobQueue");
   JQ.start({ scheduler: !backgroundTicksDisabled(), build: BUILD_SHA });
+  require("../auth/signInsEnded").start();   // FIX-305: with more than one web server, hear whose sign-in another one ended
   const refresh = () => require("../perf/holders").as("tick queue health", () => JQ.refreshHealth()).catch(() => {});   // SCALE-4: named on the card
   setTimeout(refresh, 5000).unref();
   setInterval(refresh, 15000).unref();

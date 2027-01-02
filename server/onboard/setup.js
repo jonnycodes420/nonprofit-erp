@@ -602,7 +602,28 @@ async function thankYouWords(orgId, { voice, orgName }) {
 }
 
 // ── THE RUN ─────────────────────────────────────────────────────────────────
-const RUNNING = new Set();
+// FIX-305 · ONE SERVER RUNS IT, AND THE DATABASE SAYS WHICH. Start and Resume take the run in one statement (claimStart, claimResume):
+// `runner` is a name made for that press. While it runs, that server writes heartbeat_at every 15 seconds, also in the middle of
+// a long step, so any server can tell a run that is going from one whose server stopped. A server that was held up for a
+// minute and lost its run to a Resume elsewhere finds another name there, and stops before its next step.
+const BEAT_MS = 15 * 1000, STALE_MS = 60 * 1000;
+const QUIET = `(heartbeat_at IS NULL OR heartbeat_at < clock_timestamp() - INTERVAL '${STALE_MS} milliseconds')`;
+const newRunner = () => newId("sur");
+// The plan's Start: `steps` and the agent run go in with it. The runner's name, or null: it has started already.
+async function claimStart(orgId, runId, { agentRunId, steps }) {
+  const runner = newRunner();
+  const rows = await query(`UPDATE setup_runs SET status='running', runner=?, agent_run_id=?, steps=?, started_at=NOW(), heartbeat_at=clock_timestamp(), updated_at=NOW()
+                             WHERE id=? AND org_id=? AND status='planned' RETURNING id`, [runner, agentRunId, JSON.stringify(steps), runId, orgId]);
+  return rows.length ? runner : null;
+}
+// Resume: one that failed, or one whose server has gone quiet. Null: it is going, here or on another server.
+async function claimResume(orgId, runId, steps) {
+  const runner = newRunner();
+  const rows = await query(`UPDATE setup_runs SET status='running', error=NULL, runner=?, steps=?, heartbeat_at=clock_timestamp(), updated_at=NOW()
+                             WHERE id=? AND org_id=? AND (status='failed' OR (status='running' AND ${QUIET})) RETURNING id`, [runner, JSON.stringify(steps), runId, orgId]);
+  return rows.length ? runner : null;
+}
+class TakenOver extends Error {}
 
 async function loadRun(orgId, runId) {
   const [r] = await query(`SELECT * FROM setup_runs WHERE id=? AND org_id=?`, [runId, orgId]);
@@ -611,17 +632,21 @@ async function loadRun(orgId, runId) {
   return r;
 }
 
-async function saveSteps(orgId, runId, steps) {
-  await run(`UPDATE setup_runs SET steps=?, heartbeat_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=?`, [JSON.stringify(steps), runId, orgId]);
+async function saveSteps(orgId, runId, steps, runner) {
+  const r = await query(`UPDATE setup_runs SET steps=?, heartbeat_at=clock_timestamp(), updated_at=NOW() WHERE id=? AND org_id=? AND status='running' AND runner=? RETURNING id`, [JSON.stringify(steps), runId, orgId, runner]);
+  if (!r.length) throw new TakenOver("setup went on elsewhere");
 }
 
 // Do every step not yet done, in order. Called after Start and on resume.
-async function execute(orgId, runId, call) {
-  if (RUNNING.has(runId)) return;
-  RUNNING.add(runId);
+// `runner` is what claimStart or claimResume gave.
+async function execute(orgId, runId, call, runner) {
+  const beat = setInterval(() => {
+    run(`UPDATE setup_runs SET heartbeat_at=clock_timestamp() WHERE id=? AND org_id=? AND status='running' AND runner=?`, [runId, orgId, runner]).catch(e => console.error("[setup] heartbeat:", e.message));
+  }, BEAT_MS);
+  if (beat.unref) beat.unref();
   try {
     const r = await loadRun(orgId, runId);
-    if (!r || r.status !== "running") return;
+    if (!r || r.status !== "running" || r.runner !== runner) return;
     const today = deps.orgToday && deps.orgTz ? deps.orgToday(await deps.orgTz(orgId)) : new Date().toISOString().slice(0, 10);   // ORG_TZ_SEAM_OK
     const ctx = { orgId, runId, run: r, call: { ...call, instructionId: r.instruction_id, instructionText: "Set up Steward for me" },
       agentRunId: r.agent_run_id, instructionId: r.instruction_id, today, files: await sortFiles(orgId, runId) };
@@ -629,18 +654,18 @@ async function execute(orgId, runId, call) {
       const st = r.steps[key] || {};
       if (st.status === "done" || st.status === "skipped") continue;
       r.steps[key] = { ...st, status: "running", startedAt: st.startedAt || new Date().toISOString() };
-      await saveSteps(orgId, runId, r.steps);
+      await saveSteps(orgId, runId, r.steps, runner);
       try {
         const result = await STEPS[key](ctx);
         r.steps[key] = { ...r.steps[key], status: result && result.skipped ? "skipped" : "done", result, finishedAt: new Date().toISOString() };
       } catch (e) {
         r.steps[key] = { ...r.steps[key], status: "failed", error: String(e && e.message || e).slice(0, 400) };
-        await saveSteps(orgId, runId, r.steps);
+        await saveSteps(orgId, runId, r.steps, runner);
         await run(`UPDATE setup_runs SET status='failed', error=? WHERE id=? AND org_id=?`, [r.steps[key].error, runId, orgId]);
         await run(`UPDATE agent_runs SET status='failed', finished_at=NOW(), error=? WHERE id=? AND org_id=?`, [r.steps[key].error, r.agent_run_id, orgId]).catch(() => {});
         return;
       }
-      await saveSteps(orgId, runId, r.steps);
+      await saveSteps(orgId, runId, r.steps, runner);
     }
     const readout = await finishReadout(orgId, r, ctx.call, ctx.today);
     await run(`UPDATE orgs SET setup_completed_at=NOW() WHERE id=?`, [orgId]);
@@ -649,7 +674,10 @@ async function execute(orgId, runId, call) {
     await run(`UPDATE agent_instructions SET status='done', updated_at=NOW() WHERE id=? AND org_id=?`, [r.instruction_id, orgId]).catch(() => {});
     // Last: whoever sees "done" finds the organization's finish time stored too.
     await run(`UPDATE setup_runs SET status='done', completed_at=NOW(), readout=?, updated_at=NOW() WHERE id=? AND org_id=?`, [JSON.stringify(readout), runId, orgId]);
-  } finally { RUNNING.delete(runId); }
+  } catch (e) {
+    if (!(e instanceof TakenOver)) throw e;
+    console.error(`[setup] ${runId}: another server has this run now, so this one stopped`);
+  } finally { clearInterval(beat); }
 }
 
 // "Steward is ready." Every line from a step's own result; the minutes from
@@ -718,7 +746,9 @@ async function undoAll(orgId, runId, call) {
   const r = await loadRun(orgId, runId);
   if (!r) return { ok: false, reason: "not_found" };
   if (r.status === "undone") return { ok: false, reason: "already_undone" };
-  if (RUNNING.has(runId)) return { ok: false, reason: "still_running" };
+  // Running, whichever server runs it. One whose server stopped is taken off it here, in one statement, so a Resume pressed at the
+  // same moment gets it or this does, never both.
+  if (r.status === "running" && !(await query(`UPDATE setup_runs SET status='failed', runner=NULL, error='Undone before it finished.' WHERE id=? AND org_id=? AND status='running' AND ${QUIET} RETURNING id`, [runId, orgId])).length) return { ok: false, reason: "still_running" };
   const writes = await query(`SELECT * FROM agent_writes WHERE org_id=? AND run_id=? AND undone_at IS NULL ORDER BY created_at DESC, id DESC`, [orgId, r.agent_run_id]);
   const done = [], kept = [];
   // Imports first: their gifts hold the funds the import created.
@@ -777,13 +807,11 @@ async function undoAll(orgId, runId, call) {
       : `Undid all of setup: ${plural(done.length, "change", "changes")} put back. Your organization is as it was before setup.` };
 }
 
-// A run marked running that no process is working on (the server restarted
-// mid-step) and whose heartbeat has gone quiet.
-const STALE_MS = 60 * 1000;
+// A run marked running whose heartbeat has gone quiet: the server running it stopped.
 function isOrphaned(r) {
-  return !!r && r.status === "running" && !RUNNING.has(r.id)
+  return !!r && r.status === "running"
     && (!r.heartbeat_at || Date.now() - new Date(r.heartbeat_at).getTime() > STALE_MS);
 }
 
-module.exports = { configure, ensureSchema, planRun, readSheets, fileFor, chosenSteps, CHOOSABLE, execute, undoAll, loadRun, isOrphaned, STEP_KEYS, TOOL_CARDS, TOOL_KEYS, ACTOR,
+module.exports = { configure, ensureSchema, planRun, readSheets, fileFor, chosenSteps, CHOOSABLE, claimStart, claimResume, execute, undoAll, loadRun, isOrphaned, STEP_KEYS, TOOL_CARDS, TOOL_KEYS, ACTOR,
   buildQuestions, planSentences, TEMPLATE_THANKS, thankYouWords, fetchLogo };

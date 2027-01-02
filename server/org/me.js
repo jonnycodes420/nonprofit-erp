@@ -140,7 +140,6 @@ app.post("/me/mfa/enable", requireAuth, wrap(async (req, res) => {
   const isSuperAdmin = !!u.is_super_admin;
   // FIX-172: they stay in the organization they are in, with the role they hold there.
   const role = await A.liveRoleIn(u.id, req.user.orgId);
-  require("../auth/sessionCache").sessionCache.evict(u.id);
   const [org] = await query(`SELECT * FROM orgs WHERE id=?`, [req.user.orgId]);
   res.json({ enabled: true, token, recoveryCodes,
     recoverySentence: "Keep these somewhere safe. Each works once, instead of a code, if you lose your phone. They will not be shown again.",
@@ -222,7 +221,6 @@ app.post("/me/sessions/sign-out-others", requireAuth, wrap(async (req, res) => {
   const on = await goOnAlone(u, req);
   if (!on) return signedOut(req, res);
   const { n, token } = on;
-  require("../auth/sessionCache").sessionCache.evict(u.id);
   req.audit.action("signed out everywhere else"); req.audit.entity("user", u.id, u.email);
   res.json({ ok: true, ended: n, token });
 }));
@@ -240,7 +238,6 @@ app.post("/me/password", requireAuth, wrap(async (req, res) => {
   if (!on) return signedOut(req, res);
   if (on.refused) return res.status(400).json(on.refused);
   const { n, token } = on;
-  require("../auth/sessionCache").sessionCache.evict(u.id);
   req.audit.action("password changed"); req.audit.entity("user", u.id, u.email);
   res.json({ ok: true, ended: n, token, sentence: n ? `Password changed. ${n} other ${n === 1 ? "session was" : "sessions were"} signed out.` : "Password changed." });
 }));

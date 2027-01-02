@@ -64,7 +64,6 @@ function trimCache(m, max = 200) {
   for (const [k, v] of m) if (now - v.at > PREVIEW_TTL_MS) m.delete(k);
   while (m.size > max) m.delete(m.keys().next().value);
 }
-const MODEL_SEEN = new Map();   // org|file|columns → the model's proposal, for PREVIEW_TTL_MS
 
 const LL = require("../server/imports/lostLines");   // SAFE-3 item 2
 const FIN = require("../server/imports/sheetFinish"), { RUNNING, RESTARTED, readJob } = FIN;   // FIX-237: what a job really is, and what is left once its file is saved
@@ -91,12 +90,10 @@ function readBody(b) {
 async function modelOverrides(orgId, sheets, u, Rm) {
   const unplaced = (u.help || []).filter(h => h.kind === "column");
   if (!unplaced.length) return { overrides: {}, used: false };
-  const seenKey = `${orgId}|${fileFingerprint({ sheets })}|${unplaced.map(h => h.key).sort().join(",")}`;
-  const seen = MODEL_SEEN.get(seenKey);
-  if (seen && Date.now() - seen.at < PREVIEW_TTL_MS) return seen.out;
-  const out0 = await askModel(orgId, sheets, unplaced, Rm);
-  if (!out0.off) { MODEL_SEEN.set(seenKey, { at: Date.now(), out: out0 }); trimCache(MODEL_SEEN); }
-  return out0;
+  // FIX-305: kept in the database, so whichever server she reaches says the same.
+  return require("../server/imports/columnAnswers").answerFor({ query, run }, orgId,
+    { file: fileFingerprint({ sheets }), columns: unplaced.map(h => h.key), roles: new Set(Rm.MAPPING_TOOL.input_schema.properties.columns.items.properties.role.enum) },
+    () => askModel(orgId, sheets, unplaced, Rm));
 }
 async function askModel(orgId, sheets, unplaced, Rm) {
   const gate = await aiGate(orgId).catch(() => ({ ok: false }));

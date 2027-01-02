@@ -256,7 +256,6 @@ app.post("/org/users/:id/mfa/reset", requireAuth, requireAdmin, wrap(async (req,
     await run(`DELETE FROM mfa_trusted_browsers WHERE user_id=?`, [t.id]);
     await TF.endSessions(t.id, { by: req.user.userId, cutOff: true });
   });
-  require("../auth/sessionCache").sessionCache.evict(t.id);
   const when = new Date().toUTCString();
   const mailed = await TF.mailUser(t, resend, "Your Steward two-factor was reset",
     `${me?.name || me?.email || "An owner"} reset two-factor on your Steward account on ${when}. You will be asked to set it up again the next time you sign in. If you did not expect this, reply to your team's owner.`);
@@ -271,7 +270,6 @@ app.post("/org/users/:id/sign-out-everywhere", requireAuth, requireAdmin, wrap(a
   const [t] = await query(`SELECT id, name, email FROM users WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!t) return res.status(404).json({ error: "That person is not on your team." });
   const n = await TF.endSessions(t.id, { by: req.user.userId, cutOff: true });
-  require("../auth/sessionCache").sessionCache.evict(t.id);
   req.audit.action("signed a teammate out everywhere"); req.audit.entity("user", t.id, t.email);
   res.json({ ok: true, ended: n, sentence: `${t.name || t.email} is signed out of every browser.` });
 }));
@@ -991,6 +989,7 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   // revocation clock requireAuth checks; worst-case lag is the session-cache
   // TTL, same as a password reset).
   await run("UPDATE users SET deactivated_at=NOW(), sessions_valid_after=NOW() WHERE id=? AND org_id=?", [target.id, orgId]);
+  await require("../auth/signInsEnded").forget({ userId: target.id });   // FIX-305: their account is off on every web server
   await require("../auth/twoFactor").endSessions(target.id, { by: req.user.userId }).catch(e => console.error("[sign-ins] ending a removed person's failed; their account is off all the same:", e.message));   // SEC-1
   const mailboxLine = await require("../core/mailboxDoors").closeRemoved({ query }, { userId: target.id, orgId });   // FIX-186
   req.audit.action("removed from the team"); req.audit.after({ removed: true });
