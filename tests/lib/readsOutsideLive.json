@@ -88,7 +88,6 @@
   "components/onboarding/GuidedSetup.jsx",
   "components/onboarding/useOnboarding.js",
   "components/profile/ContactTab.jsx",
-  "components/profile/DeceasedDialog.jsx",
   "components/profile/GivingTab.jsx",
   "components/profile/ProfileTaskSheet.jsx",
   "components/profile/RailJourneys.jsx",

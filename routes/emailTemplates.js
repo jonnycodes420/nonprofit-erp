@@ -532,7 +532,7 @@ async function previewHtml(req, row, { as = null, editable = false, audienceNoGi
   if (!as) as = await defaultPreviewDonorId(orgId);
   if (as === "me") as = null;
   if (as) {
-    const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(as), orgId]);
+    const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(as), orgId]); if (d) await require("../server/core/livingSpouse").greetable(orgId, [d]);
     if (d) {
       shownAs = { id: d.id, name: d.name, email: d.email || "" };
       // NUMBERS-8 item 6: a real person's gift fields are theirs or empty, never the sample's $250.
@@ -676,7 +676,7 @@ app.post("/email-export", requireAuth, wrap(async (req, res) => {
   fields = { ...fields, greeting: fields.first_name, org_name: ectx.orgName || fields.org_name, give_link: ectx.giveLink || fields.give_link };
   let shownAs = null;
   if (b.as) {
-    const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(b.as), orgId]);
+    const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(b.as), orgId]); if (d) await require("../server/core/livingSpouse").greetable(orgId, [d]);
     if (!d) return res.status(404).json({ error: "not_found", sentence: "That person is not in your records." });
     shownAs = { id: d.id, name: d.name };
     fields = { ...fields, ...(await donorFields(orgId, d, ectx)) };

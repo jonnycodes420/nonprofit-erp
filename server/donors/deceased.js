@@ -22,6 +22,7 @@ const express = require("express");
 const SIG = require("../core/signals");   // SIGNALS-1
 const { newId } = require("../shared/newId");
 const TP = require("../thanks/thankPair");   // MONEY-3 item 6: a thank-you's task and its draft move together
+const AD = require("../core/afterDeath");   // FIX-302: the greeting on a waiting draft, the gift still running, and its task
 
 const routers = { r1: express.Router() };
 
@@ -98,7 +99,7 @@ function mount(ctx) {
     if (!(await orgOwns("donors", req.params.id, orgId))) return res.status(404).json({ error: "Donor not found" });
     const [d] = await query(`SELECT id, name, deceased, deceased_date, deceased_note, deceased_remind FROM donors WHERE id = ? AND org_id = ?`, [req.params.id, orgId]);
     const partners = await partnersOf(query, orgId, d.id, req.user);
-    res.json({ deceased: d.deceased === true, diedOn: d.deceased_date || null, diedWords: diedWords(d.deceased_date),
+    res.json({ stillCharging: await AD.chargingPlans(orgId, d.id), deceased: d.deceased === true, diedOn: d.deceased_date || null, diedWords: diedWords(d.deceased_date),
       note: d.deceased_note || null, remind: d.deceased_remind === true,
       banner: d.deceased === true ? bannerText(d.deceased_date) : null,
       partners: partners.map(p => ({ id: p.id, name: p.name })) });
@@ -130,8 +131,9 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
   const remind = body.remind === true;
   const partners = await partnersOf(query, orgId, donorId, req && req.user);
   if (req && req.audit) req.audit.before({ deceased: false, deceased_date: d.deceased_date || null });
+  const running = await AD.chargingPlans(orgId, donorId);
 
-  const result = await withTransaction(async client => {
+  const result = await AD.around(orgId, () => withTransaction(async client => {
     await runTx(client, `UPDATE donors SET deceased = true, deceased_date = ?, deceased_note = ?, deceased_remind = ?,
         deceased_marked_at = NOW(), deceased_marked_by = ?, deceased_marked_by_name = ?, updated_at = NOW() WHERE id = ? AND org_id = ?`,
       [died.value, note, remind, who.id, who.name, donorId, orgId]);
@@ -196,6 +198,7 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
           JSON.stringify({ every: "year", month: mm, day: dd }),
           "A reminder to write to them yourself. Steward never sends this.", who.id, who.name]);
     }
+    await AD.openTasks(client, orgId, { ...d, id: donorId }, running, who, today);   // FIX-302
     const markId = newId("dmark");
     await runTx(client, `INSERT INTO deceased_marks (id, org_id, donor_id, died_on, before_date, closed_task_ids, closed_thread_ids, ended_plan_ids,
         ended_enrollment_ids, memorial_task_id, retired_draft_ids, before_auto_email, created_by, created_by_name)
@@ -205,7 +208,7 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
         beforeAuto ? JSON.stringify(beforeAuto) : null, who.id, who.name]);
     await SIG.signal(donorId, "person.deceased", { deceased: true, date: today }, who, { orgId, sourceId: markId, on: client });
     return { markId, planIds, enrollmentIds: enr.map(e => e.id), askTaskIds, closedThreads, memorialId, retiredDraftIds, autoNever: !!beforeAuto && !beforeAuto.auto_email_never };
-  });
+  }));
 
   if (req && req.audit) {
     req.audit.after({ deceased: true, deceased_date: died.value });
@@ -213,6 +216,7 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
       { journeysEnded: result.planIds.length, tasksClosed: result.askTaskIds.length, reminder: !!result.memorialId });
   }
   await require("../effects/afterChange").afterChange(orgId, [donorId], { door: "person_flag", recalc: false }).catch(e => console.error("[people-1] after change:", e.message));
+  const still = running.map(g => ` Their ${g.gift} ${g.state}, and a task says so.`).join("");
   const parts = [];
   if (result.planIds.length) parts.push(`${result.planIds.length} journey${result.planIds.length === 1 ? "" : "s"} ended`);
   if (result.enrollmentIds.length) parts.push(`${result.enrollmentIds.length} sequence${result.enrollmentIds.length === 1 ? "" : "s"} stopped`);
@@ -225,7 +229,7 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
   return { body: { ok: true, deceased: true, diedOn: died.value, banner: bannerText(died.value),
     journeysEnded: result.planIds.length, sequencesStopped: result.enrollmentIds.length, tasksClosed: result.askTaskIds.length,
     memorialTaskId: result.memorialId,
-    sentence: `${d.name} is marked deceased. They won't be asked, suggested or sent anything${parts.length ? `; ${parts.join(", ")}` : ""}. Their giving history stays.` } };
+    sentence: `${d.name} is marked deceased. They won't be asked, suggested or sent anything${parts.length ? `; ${parts.join(", ")}` : ""}. Their giving history stays.${still}` } };
 }
 
 async function unmarkDeceased(orgId, donorId, who, req = null) {
@@ -234,12 +238,13 @@ async function unmarkDeceased(orgId, donorId, who, req = null) {
   if (!d) return { status: 404, body: { error: "Donor not found" } };
   if (d.deceased !== true) return { status: 409, body: { error: "not_deceased", sentence: `${d.name} is not marked deceased.` } };
   if (req && req.audit) req.audit.before({ deceased: true, deceased_date: d.deceased_date || null });
-  const out = await withTransaction(async client => {
+  const out = await AD.around(orgId, () => withTransaction(async client => {
     const [mark] = await queryTx(client, `SELECT * FROM deceased_marks WHERE org_id = ? AND donor_id = ? AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1`, [orgId, donorId]);
     await runTx(client, `UPDATE donors SET deceased = false, deceased_date = ?, deceased_note = NULL, deceased_remind = false,
         deceased_marked_at = NULL, deceased_marked_by = NULL, deceased_marked_by_name = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?`,
       [mark ? mark.before_date : null, donorId, orgId]);
     let reopened = 0, threadsBack = 0, ended = 0, drafts = 0;
+    await AD.voidTasks(client, orgId, donorId);   // FIX-302
     if (mark) {
       const taskIds = mark.closed_task_ids || [];
       if (taskIds.length) reopened = (await runTx(client, `UPDATE tasks SET done = 0, completed_at = NULL, completed_by_name = NULL, closed_reason = NULL, updated_at = NOW()
@@ -263,7 +268,7 @@ async function unmarkDeceased(orgId, donorId, who, req = null) {
     }
     await SIG.signal(donorId, "person.deceased", { deceased: false }, who, { orgId, sourceId: mark ? mark.id : null, key: `off:${mark ? mark.id : newId("dmark")}`, on: client });
     return { reopened, threadsBack, ended, drafts };
-  });
+  }));
   if (req && req.audit) { req.audit.after({ deceased: false }); req.audit.summary(`Undid marking ${d.name} deceased.`, out); }
   await require("../effects/afterChange").afterChange(orgId, [donorId], { door: "person_flag", recalc: false }).catch(e => console.error("[people-1] after change:", e.message));
   return { body: { ok: true, deceased: false, journeysStillEnded: out.ended,
