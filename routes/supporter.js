@@ -37,6 +37,8 @@ const { IN_IMPORT } = require("../shared/numbers/lifetime");
 const { withTransaction, queryTx, runTx } = require("../db");
 const PERSON = require("../server/core/personHas");
 const { DONOR_MAY_SEE } = require("../server/receipts/statementOut");
+const OWN = require("../server/volunteers/ownPage");   // FIX-216: cancel, waiver and hours
+const { SHIFT_EVENT_OPEN } = require("../server/volunteers/eventClosed");
 
 const routers = {
   r0: express.Router(),
@@ -59,6 +61,7 @@ const READY = Promise.all([
   import("../shared/publicPage.js").then(m => { PPG = m; }),
   import("../shared/supporterPage.js").then(m => { SP = m; }),
   import("../shared/passCode.js").then(m => { PASS = m; }),
+  require("../server/volunteers/ownPage").ready,   // FIX-216
 ]);
 
 const { buildMemberCard } = require("../server/memberships/memberCard");
@@ -149,7 +152,7 @@ async function whatTheyHave(orgId, personId, email) {
         AND e.status <> 'cancelled' AND e.date >= ?
       ORDER BY e.date`, [orgId, personId, today]);
   const shifts = await query(
-    `SELECT su.id AS signup_id, su.status, su.position, su.checked_in_at,
+    `SELECT su.id AS signup_id, su.status, su.position, su.checked_in_at, o.requires_waiver,
             s.date, s.start_time, s.end_time, o.name AS opp_name, o.location
        FROM volunteer_signups su
        JOIN volunteer_slots s ON s.id=su.slot_id
@@ -181,7 +184,7 @@ async function whatTheyHave(orgId, personId, email) {
             (SELECT COALESCE(SUM(r.needed),0) FROM volunteer_slot_roles r WHERE r.slot_id=s.id)::int AS role_places,
             (SELECT COUNT(*) FROM volunteer_slot_roles r WHERE r.slot_id=s.id)::int AS role_count
        FROM volunteer_slots s JOIN volunteer_opportunities o ON o.id=s.opportunity_id AND o.org_id=s.org_id
-      WHERE s.org_id=? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND o.is_public = TRUE AND o.archived_at IS NULL
+      WHERE s.org_id=? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND o.is_public = TRUE AND o.archived_at IS NULL AND ${SHIFT_EVENT_OPEN("s")}
         AND s.date >= ? AND s.date <= to_char(?::date + 35, 'YYYY-MM-DD')
         AND NOT EXISTS (SELECT 1 FROM volunteer_signups su WHERE su.slot_id=s.id AND su.person_id=? AND su.status <> 'cancelled')
       ORDER BY s.date, s.start_time LIMIT 12`, [orgId, today, today, personId]).catch(() => []) : [];
@@ -338,32 +341,52 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   }
 
   // ── Your shifts (the volunteer page, folded in) ───────────────────────
+  // FIX-216: what the last press did. Somebody who gave up their only shift still reads it.
+  const SHIFT_SAID = { off: ["ok", "You're off that shift. Thank you for saying so."], in: ["card", "You're already checked in for that shift."],
+    hours: ["ok", "Your hours are added. Thank you."], nohours: ["card", "Those hours weren't added. Check the date and the hours."], waiver: ["ok", "Your waiver is signed. Thank you."] }[String(req.query.shift || "")];
+  const shiftSaid = SHIFT_SAID ? `<div class="${SHIFT_SAID[0]}">${esc(SHIFT_SAID[1])}</div>` : "";
   if (have.shifts.length || (have.vol && have.vol.totalHours)) {
     const cards = have.shifts.map(s => `<div class="card">
       <div class="row"><h2>${esc(s.opp_name)}</h2>${s.status === "waitlisted"
         ? `<span class="pill full">Waiting list${s.position ? ", number " + s.position : ""}</span>`
         : `<span class="pill open">Confirmed</span>`}</div>
-      <p class="muted">${esc(SP.dayWordsFull(s.date instanceof Date ? require("../shared/numbers/orgTime").civilOf(s.date) : s.date))}${s.start_time ? " · " + esc(String(s.start_time).slice(0, 5)) : ""}</p>
+      <p class="muted">${esc(OWN.whenWords(s.date instanceof Date ? require("../shared/numbers/orgTime").civilOf(s.date) : s.date, s.start_time, s.end_time))}</p>
       ${s.location ? `<p class="small">${esc(s.location)}</p>` : ""}
+      ${s.checked_in_at ? "" : `<details style="margin-top:6px"><summary class="small" style="cursor:pointer;padding:12px 0;font-weight:600">I can't make this one</summary>
+        <p class="small">${s.status === "waitlisted" ? "This takes you off the waiting list." : `This gives up your place, and somebody else may take it. ${esc(brand.displayName || "The organization")} will see that you can't come.`}</p>
+        <form method="post" action="/you/${esc(org.org_slug)}/shift-cancel"><input type="hidden" name="signup" value="${esc(s.signup_id)}">
+        <button class="btn quiet" type="submit">Take me off this shift</button></form></details>`}
     </div>`).join("");
     const notes = (have.volNotes || []).map(n => `<p class="small">${esc(n.body)}<br><span class="muted">${esc(n.created_by_name || "")}</span></p>`).join("");
-    sections.push(`<h2 style="margin:22px 2px 10px">Your shifts</h2>
+    const waiver = await OWN.needsWaiver(org.id, sess.person.id, have.shifts, have.today) ? `<div class="card"><h2>One thing before your shift</h2>
+      <p class="small">${esc(brand.displayName || "The organization")} needs a signed waiver first. It takes a minute.</p>
+      <a class="btn" href="/you/${esc(org.org_slug)}/waiver">Read and sign the waiver</a></div>` : "";
+    const hours = `<div class="card"><details><summary style="cursor:pointer;padding:10px 0;font-weight:600">Add hours you gave</summary>
+      <p class="small">If you helped and nobody checked you in, add it here.</p>
+      <form method="post" action="/you/${esc(org.org_slug)}/hours">
+        <label for="d">Date</label><input id="d" name="date" type="date" required>
+        <label for="h">Hours</label><input id="h" name="hours" type="number" step="0.25" min="0.25" max="24" required>
+        <label for="r">What you did (optional)</label><input id="r" name="role" maxlength="120">
+        <button class="btn" type="submit">Add my hours</button>
+      </form></details></div>`;
+    sections.push(`<h2 style="margin:22px 2px 10px">Your shifts</h2>${shiftSaid}${waiver}
       ${have.vol && have.vol.totalHours ? `<div class="card"><p class="muted">You have given ${esc(String(have.vol.totalHours))} hours to ${esc(brand.displayName || "us")}.</p></div>` : ""}
       ${notes ? `<div class="card"><h2>A note for you</h2>${notes}</div>` : ""}
-      ${cards}`);
-  }
+      ${cards}${hours}`);
+  } else if (shiftSaid) sections.push(shiftSaid);
   // PARITY-3 — shifts they can join, one tap each. The same sign-up path as
   // the public page and the coordinator's screen, so a full shift puts them
   // on the waiting list here exactly as it would there.
   if (have.openShifts && have.openShifts.length) {
     const flash = req.query.joined === "1" ? `<div class="ok">You are on it. Thank you.</div>`
+      : req.query.joined === "full" ? `<div class="card">That shift is full.</div>` : req.query.joined === "closed" ? `<div class="card">That shift isn't open any more.</div>`
       : req.query.joined === "w" ? `<div class="ok">That one is full, so you are on the waiting list. If a place frees, the first person waiting takes it.</div>` : "";
     const cards = have.openShifts.map(s => {
       const places = s.role_count ? s.role_places : s.capacity;
       const left = places == null ? null : Math.max(0, Number(places) - Number(s.taken));
       return `<div class="card">
       <div class="row"><h2>${esc(s.name)}</h2><span class="pill ${left === 0 ? "full" : "open"}">${left == null ? "Open" : left === 0 ? "Full" : left + " left"}</span></div>
-      <p class="muted">${esc(SP.dayWordsFull(s.date))} · ${esc(String(s.start_time).slice(0, 5))} to ${esc(String(s.end_time).slice(0, 5))}</p>
+      <p class="muted">${esc(OWN.whenWords(s.date, s.start_time, s.end_time))}</p>
       ${s.venue ? `<p class="small">${esc(s.venue)}</p>` : ""}
       <form method="post" action="/you/${esc(org.org_slug)}/shift-signup">
         <input type="hidden" name="slot" value="${esc(s.id)}">
@@ -371,6 +394,9 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
       </form>
     </div>`; }).join("");
     sections.push(`<h2 style="margin:22px 2px 10px">Shifts you can join</h2>${flash}${cards}`);
+  } else if (req.query.joined === "full" || req.query.joined === "closed") {
+    // FIX-216: the only shift there was has filled or closed, and the press is still answered.
+    sections.push(`<div class="card">${req.query.joined === "full" ? "That shift is full." : "That shift isn't open any more."}</div>`);
   }
 
   // ── Your fundraising ──────────────────────────────────────────────────
@@ -634,12 +660,46 @@ app.post("/you/:orgSlug/shift-signup", donateLimiter, express.urlencoded({ exten
   if (!sess) return res.redirect(303, back);
   const [slot] = await query(
     `SELECT s.id FROM volunteer_slots s JOIN volunteer_opportunities o ON o.id=s.opportunity_id AND o.org_id=s.org_id
-      WHERE s.id=? AND s.org_id=? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND o.is_public = TRUE AND o.archived_at IS NULL`,
+      WHERE s.id=? AND s.org_id=? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND o.is_public = TRUE AND o.archived_at IS NULL AND ${SHIFT_EVENT_OPEN("s")}`,
     [String(req.body?.slot || ""), org.id]);
-  if (!slot) return res.redirect(303, back);
+  if (!slot) return res.redirect(303, `${back}?joined=closed#shifts`);
   const r = await volunteerSignUp(org.id, slot.id, sess.person.id,
     { source: "self", who: { id: "system:your-page", name: "The volunteer, from Your page" } });
-  res.redirect(303, `${back}?joined=${r && r.status === "waitlisted" ? "w" : "1"}#shifts`);
+  // FIX-216: "You are on it" only when they are.
+  const joined = r && r.status === "waitlisted" ? "w" : r && r.status ? "1" : r && r.error === "full" ? "full" : "closed";
+  res.redirect(303, `${back}?joined=${joined}#shifts`);
+}));
+
+// FIX-216 item 1 — the three things /volunteer/me did, on Your page. The session says who; the form never does.
+const ownForm = express.urlencoded({ extended: false });
+const ownPost = handle => wrap(async (req, res) => {
+  await READY;
+  const org = await orgBySlug(req.params.orgSlug);
+  if (!org) return res.status(404).send("Not found");
+  const sess = await youSession(req, org);
+  const back = `/you/${encodeURIComponent(req.params.orgSlug)}`;
+  if (!sess) return res.redirect(303, back);
+  await handle({ req, res, org, sess, back });
+});
+app.post("/you/:orgSlug/shift-cancel", donateLimiter, ownForm, ownPost(async ({ req, res, org, sess, back }) => {
+  const did = await OWN.giveUp(org.id, sess.person.id, req.body?.signup);
+  res.redirect(303, did ? `${back}?shift=${did === "off" ? "off" : "in"}` : back);
+}));
+app.post("/you/:orgSlug/hours", donateLimiter, ownForm, ownPost(async ({ req, res, org, sess, back }) => {
+  res.redirect(303, `${back}?shift=${await OWN.addHours(org.id, sess.person.id, req.body) ? "hours" : "nohours"}`);
+}));
+app.get("/you/:orgSlug/waiver", donateLimiter, wrap(async (req, res) => {
+  await READY;
+  const org = await orgBySlug(req.params.orgSlug);
+  if (!org) return res.status(404).send("Not found");
+  const back = `/you/${encodeURIComponent(req.params.orgSlug)}`;
+  if (!(await youSession(req, org))) return res.redirect(303, back);
+  res.setHeader("Cache-Control", "no-store");
+  res.send(youPage({ title: "Waiver", brand: await brandOf(org.id, org.name),
+    body: await OWN.waiverCard(org.id, { esc: PPG.escapeHtml, action: `/you/${org.org_slug}/waiver` }) }));
+}));
+app.post("/you/:orgSlug/waiver", donateLimiter, ownForm, ownPost(async ({ req, res, org, sess, back }) => {
+  res.redirect(303, await OWN.signWaiver(org.id, sess.person.id, req.body?.signature, req.ip) ? `${back}?shift=waiver` : `${back}/waiver`);
 }));
 
 app.post("/you/:orgSlug/fundraiser-link", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
