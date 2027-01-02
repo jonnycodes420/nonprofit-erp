@@ -1706,6 +1706,7 @@ async function saveRolesTx(tx, orgId, slotId, roles, who) {
 // Change one shift: its settings, its times and its roles. A date or time
 // change keeps everybody on it; a role whose number goes up takes people
 // from its waiting list at once.
+const SAW = require("../server/core/calendarSaw");
 app.patch("/volunteer-hub/slots/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await READY;
   const orgId = req.user.orgId, who = actor(req);
@@ -1727,7 +1728,8 @@ app.patch("/volunteer-hub/slots/:id", requireAuth, checkWriteAccess, wrap(async 
   if (ps.errors.length) return res.status(400).json({ error: "invalid", errors: ps.errors, message: ps.errors[0].message });
   if (req.audit) req.audit.before({ date: cur.date, startTime: cur.start_time, endTime: cur.end_time, name: cur.name, published: cur.published, ...Object.fromEntries(Object.keys(ps.out).map(c => [c, cur[c]])) });
   const out = await withTransaction(async tx => {
-    await queryTx(tx, "SELECT id FROM volunteer_slots WHERE id=? FOR UPDATE", [cur.id]);
+    const [held] = await queryTx(tx, "SELECT date, start_time, end_time FROM volunteer_slots WHERE id=? FOR UPDATE", [cur.id]);
+    if (SAW.moved(b.was, { date: String(held.date).slice(0, 10), ...SAW.shiftTimes(held) })) return SAW.changed("shift");   // FIX-315
     await runTx(tx, `UPDATE volunteer_slots SET date=?, start_time=?, end_time=?, capacity=?, notes=?, name=?, color=?, venue=?,
                        location_detail=?, published=?, end_date=? WHERE id=? AND org_id=?`,
       [v.slot.date, v.slot.startTime, v.slot.endTime, v.slot.capacity, v.slot.notes, v.slot.name, v.slot.color, v.slot.venue,
@@ -1743,6 +1745,7 @@ app.patch("/volunteer-hub/slots/:id", requireAuth, checkWriteAccess, wrap(async 
     }
     return { promoted };
   });
+  if (out.sentence) return res.status(409).json(out);
   if (out.error) return res.status(409).json({ error: "role_in_use", message: out.error });
   if (req.audit) req.audit.after({ date: v.slot.date, startTime: v.slot.startTime, endTime: v.slot.endTime, name: v.slot.name, published: v.slot.published, ...ps.out });
   const { shifts } = await scheduleRows(orgId, { slotIds: [cur.id] });

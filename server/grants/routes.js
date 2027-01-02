@@ -495,6 +495,8 @@ app.put("/grants/milestones/:msId", requireAuth, requireCrm, checkWriteAccess, w
   const orgId = req.user.orgId;
   const [ms] = await query("SELECT * FROM grant_milestones WHERE id=? AND org_id=?", [req.params.msId, orgId]);
   if (!ms) return res.status(404).json({ error: "Milestone not found" });
+  const saw = require("../core/calendarSaw"), was = req.body.was;   // FIX-315
+  if (saw.moved(was, { dueDate: String(ms.due_date || "").slice(0, 10) })) return res.status(409).json(saw.changed("deadline"));
   const due = req.body.dueDate === undefined ? ms.due_date : String(req.body.dueDate || "");
   if (!M.isCivilDate(due)) return res.status(400).json({ code: "bad_due_date", error: "The date must be YYYY-MM-DD." });
   // FIX-28: the kind and a custom name are editable too.
@@ -512,9 +514,10 @@ app.put("/grants/milestones/:msId", requireAuth, requireCrm, checkWriteAccess, w
   const today = orgToday(org);                                  // ORG_TZ_SEAM_OK
   const leadDays = await orgLeadDays(orgId);
 
-  await run(`UPDATE grant_milestones SET due_date=?, kind=?, label=?, notes=COALESCE(?, notes), updated_at=NOW()
-              WHERE id=? AND org_id=?`,
-    [due, kind, label || null, req.body.notes === undefined ? null : String(req.body.notes).slice(0, 2000), ms.id, orgId]);
+  const saved = await query(`UPDATE grant_milestones SET due_date=?, kind=?, label=?, notes=COALESCE(?, notes), updated_at=NOW()
+              WHERE id=? AND org_id=? AND (NOT ?::boolean OR due_date IS NOT DISTINCT FROM ?) RETURNING id`,
+    [due, kind, label || null, req.body.notes === undefined ? null : String(req.body.notes).slice(0, 2000), ms.id, orgId, !!was, ms.due_date]);
+  if (!saved.length) return res.status(409).json(saw.changed("deadline"));
 
   if (due !== ms.due_date && ms.thread_id) {
     // The thread's own due date follows, through the threads table the Thread

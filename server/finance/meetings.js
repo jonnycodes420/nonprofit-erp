@@ -555,12 +555,28 @@ app.post("/donors/:id/book-visit", requireAuth, checkWriteAccess, wrap(async (re
     : `On your calendar, with ${d.name}. No invitation was sent; you can send one from your calendar if you want to.` });   // FLOWS-3 (W-1108-Volunteers-19X)
 }));
 
+const SAW = require("../core/calendarSaw");
 app.post("/calendar/events/:id/move", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await ownMeeting(req, res); if (!c) return;
   if (c.owner_user_id !== req.user.userId) return res.status(403).json({ error: "not_yours", sentence: "Only the person whose calendar it is can move it." });
   const { startsAt, endsAt, refuse } = await whenAsked(req.user.orgId, req.body);
   if (refuse) return res.status(400).json(refuse);
-  if (c.provider === SM.PROVIDER || await SM.keptInSteward(query, req.user.orgId)) return SM.move({ query, run, actor }, req, res, c, { startsAt, endsAt });   // FLOWS-1, FLOWS-10 item 9: kept in Steward
+  // FIX-315: a drag sends the two moments it showed; its Undo sends the move it made, read back here the same way.
+  const { was } = req.body || {};
+  if (was) {
+    const w = was.date ? await whenAsked(req.user.orgId, was) : was, sec = v => Math.floor(Date.parse(v) / 1000) || 0;
+    if (SAW.moved({ startsAt: sec(w.startsAt), endsAt: sec(w.endsAt) }, { startsAt: sec(c.starts_at), endsAt: sec(c.ends_at) })) return res.status(409).json(SAW.changed("meeting"));
+  }
+  const kept = c.provider === SM.PROVIDER || await SM.keptInSteward(query, req.user.orgId);
+  // The connected calendar moves first only for a request with no `was`. With it the row is taken first, so two drags at once
+  // cannot both reach Google; a refusal puts it back.
+  const take = async (toS, toE, fromS, fromE) => (await query(`UPDATE calendar_events SET starts_at=?, ends_at=?, updated_at=NOW() WHERE id=? AND org_id=?
+      AND date_trunc('milliseconds', starts_at)=date_trunc('milliseconds', ?::timestamptz) AND date_trunc('milliseconds', ends_at)=date_trunc('milliseconds', ?::timestamptz) RETURNING id`,
+    [toS, toE, c.id, req.user.orgId, fromS, fromE])).length > 0;
+  if (kept) {
+    if (was && !(await take(startsAt, endsAt, c.starts_at, c.ends_at))) return res.status(409).json(SAW.changed("meeting"));
+    return SM.move({ query, run, actor }, req, res, c, { startsAt, endsAt });   // FLOWS-1, FLOWS-10 item 9: kept in Steward
+  }
   const got = await myCalendarConn(req, res, { provider: c.provider }); if (!got) return;
   const google = c.provider === "google";
   const url = google
@@ -568,7 +584,9 @@ app.post("/calendar/events/:id/move", requireAuth, checkWriteAccess, wrap(async 
     : `${process.env.GRAPH_API_BASE || "https://graph.microsoft.com"}/v1.0/me/events/${encodeURIComponent(c.provider_event_id)}`;
   const CLm = await calendarMod();
   const body = CLm.timeBlock(c.provider, startsAt, endsAt, (await orgTz(req.user.orgId)).timezone || "America/New_York");
+  if (was && !(await take(startsAt, endsAt, c.starts_at, c.ends_at))) return res.status(409).json(SAW.changed("meeting"));
   const r = await fetch(url, { method: "PATCH", headers: { Authorization: "Bearer " + got.token, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  if (was && (!r || !r.ok)) await take(c.starts_at, c.ends_at, startsAt, endsAt);
   if (!r || !r.ok) return res.status(502).json({ error: "calendar_refused", sentence: "Your calendar did not accept the change. Nothing moved." });
   await run(`UPDATE calendar_events SET starts_at=?, ends_at=?, updated_at=NOW() WHERE id=?`, [startsAt, endsAt, c.id]);
   const whoM = actor(req);
@@ -691,12 +709,16 @@ app.patch("/events/:id/schedule", requireAuth, checkWriteAccess, wrap(async (req
   const [e] = await query(`SELECT id, date::text AS date, start_time, end_time FROM events WHERE id = ? AND org_id = ?`, [req.params.id, orgId]);
   if (!e) return res.status(404).json({ error: "Not found" });
   const b = req.body || {};
+  if (SAW.moved(b.was, { date: String(e.date).slice(0, 10), ...SAW.eventTimes(e) })) return res.status(409).json(SAW.changed("event"));   // FIX-315
   const T = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ""))) return res.status(400).json({ error: "bad_date", sentence: "An event needs a date." });
   const st = b.startTime === undefined ? e.start_time : (b.startTime || null), en = b.endTime === undefined ? e.end_time : (b.endTime || null);
   if ((st && !T.test(st)) || (en && !T.test(en)) || (st && en && en <= st)) return res.status(400).json({ error: "bad_time", sentence: "An event ends after it starts, on the same day." });
   req.audit = { ...(req.audit || {}), before: { date: String(e.date).slice(0, 10), startTime: e.start_time, endTime: e.end_time }, after: { date: b.date, startTime: st, endTime: en } };
-  await run(`UPDATE events SET date = ?, start_time = ?, end_time = ? WHERE id = ? AND org_id = ?`, [b.date, st, en, e.id, orgId]);
+  const saved = await query(`UPDATE events SET date = ?, start_time = ?, end_time = ? WHERE id = ? AND org_id = ?
+      AND (NOT ?::boolean OR (date::text IS NOT DISTINCT FROM ? AND start_time IS NOT DISTINCT FROM ? AND end_time IS NOT DISTINCT FROM ?)) RETURNING id`,
+    [b.date, st, en, e.id, orgId, !!b.was, e.date, e.start_time, e.end_time]);
+  if (!saved.length) return res.status(409).json(SAW.changed("event"));
   res.json({ ok: true, date: b.date, startTime: st, endTime: en });
 }));
 

@@ -44,6 +44,8 @@ app.put("/threads/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   if (t.owner_id !== userId && !(await mayEditLogged(req, t))) return res.status(403).json(NOT_YOURS);
   const shape = await threadShapeMod();
   const b = req.body || {};
+  const saw = require("../core/calendarSaw");   // FIX-315
+  if (saw.moved(b.was, { due: String(t.due_date || "").slice(0, 10), time: saw.hm(t.due_time) })) return res.status(409).json(saw.changed("step"));
   const sets = [], vals = [];
   if (b.label !== undefined) {
     const label = shape.sanitizeStepLabel(b.label);
@@ -64,7 +66,10 @@ app.put("/threads/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   const [u] = await query("SELECT name FROM users WHERE id=?", [userId]);
   sets.push("edited_at=NOW()", "edited_by=?", "edited_by_name=?");
   vals.push(userId, u?.name || req.user.email || "");
-  await run(`UPDATE threads SET ${sets.join(", ")} WHERE id = ? AND org_id = ?`, [...vals, req.params.id, orgId]);
+  const saved = await query(`UPDATE threads SET ${sets.join(", ")} WHERE id = ? AND org_id = ?
+      AND (NOT ?::boolean OR (due_date::text IS NOT DISTINCT FROM ? AND due_time::text IS NOT DISTINCT FROM ?)) RETURNING id`,
+    [...vals, req.params.id, orgId, !!b.was, t.due_date, t.due_time]);
+  if (!saved.length) return res.status(409).json(saw.changed("step"));
   const [out] = await query("SELECT * FROM threads WHERE id = ?", [req.params.id]);
   res.json({ thread: out });
 }));
@@ -725,10 +730,13 @@ app.patch("/tasks/:id/due", requireAuth, checkWriteAccess, wrap(async (req, res)
   if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) return res.status(400).json({ error: "bad_due_date", sentence: "The date must be a day." });
   const [t] = await query("SELECT id, due FROM tasks WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!t) return res.status(404).json({ error: "Task not found" });
+  const saw = require("../core/calendarSaw"), was = req.body && req.body.was;   // FIX-315
+  if (saw.moved(was, { due: String(t.due || "").slice(0, 10) })) return res.status(409).json(saw.changed("task"));
   req.audit = { ...(req.audit || {}), before: { due: t.due || "" }, after: { due } };
   const linked = await linkedTaskChange(req, t.id, { due });
   if (linked && linked.refused) return res.status(409).json(linked.refused);
-  if (!linked) await run("UPDATE tasks SET due=?, updated_at=NOW() WHERE id=? AND org_id=?", [due, t.id, req.user.orgId]);
+  if (!linked && !(await query("UPDATE tasks SET due=?, updated_at=NOW() WHERE id=? AND org_id=? AND (NOT ?::boolean OR due IS NOT DISTINCT FROM ?) RETURNING id",
+    [due, t.id, req.user.orgId, !!was, t.due])).length) return res.status(409).json(saw.changed("task"));
   const [row] = await query(`SELECT t.*, d.name AS donor_name FROM tasks t
        LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id WHERE t.id = ? AND t.org_id = ?`, [t.id, req.user.orgId]);
   res.json({ ...row, previousDue: t.due || "" });

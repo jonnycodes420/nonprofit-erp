@@ -5,7 +5,7 @@
 // Not a ticketing system: the public page sells tickets through the giving
 // page, and everything a ticket is (a gift with a fair-market split) is the
 // server's to decide.
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { apiFetch } from "../api";
 import { useLive } from "../lib/liveRead";   // STALE-2, FRESH-3: the census holds these
 import { personNamed } from "../lib/people";
@@ -188,11 +188,12 @@ export function EventsDesk({ orgSlug, donors = [], isReadOnly }) {
   const goUrl = useUrlWriter();
   const hrefOf = e => tabHref("fundraising", { frSection: "events", eventId: e ? e.id : null });
   const setOpen = e => { setOpenRaw(e); goUrl(hrefOf(e)); };
-  const [wantId] = useState(() => urlParam("fundraising", "event"));
+  const wantId = useRef(urlParam("fundraising", "event"));   // FIX-315: used once, so "All events" stays on all events
   const load = () => apiFetch("/events").then(r => {
     const list = (Array.isArray(r) ? r : r.events || []).filter(e => !e.is_sample);
     setEvents(list);
-    setOpenRaw(o => list.find(e => e.id === (o ? o.id : wantId)) || o);   // FIX-168: the event on screen is the one just read
+    const want = wantId.current; wantId.current = null;
+    setOpenRaw(o => list.find(e => e.id === (o ? o.id : want)) || o);   // FIX-168: the event on screen is the one just read
   }).catch(e => setMsg(errorMessage(e, "Could not load your events.")));
   useEffect(() => { load(); }, []);
   useLive("events.desk-cards", ["event", "gift"], load);   // STALE-2: each card's counts move with any event's guests

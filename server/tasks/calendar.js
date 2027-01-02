@@ -29,8 +29,7 @@ const pad = n => String(n).padStart(2, "0");
 // The labels shared/grantMilestones.js gives each kind (an ES module, so the
 // words are repeated here rather than imported into this CommonJS read).
 const DEADLINE_LABEL = { loi_due: "LOI due", proposal_due: "Proposal due", decision: "Decision expected", report_due: "Report due", renewal_opens: "Renewal window opens" };
-const addMin = (hhmm, m) => { const [h, mm] = String(hhmm).split(":").map(Number); const t = Math.min(23 * 60 + 59, h * 60 + mm + m); return `${pad(Math.floor(t / 60))}:${pad(t % 60)}`; };
-const hm = v => (v ? String(v).slice(0, 5) : null);
+const { hm, addMin, eventTimes, shiftTimes } = require("../core/calendarSaw");   // FIX-315: a drag is checked against these
 
 async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", staff = null, isAdmin = false, types = DEFAULT_ON }) {
   const want = new Set(types.filter(t => TYPES.includes(t)));
@@ -161,7 +160,7 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
         const needed = r.footer.needed || null, filled = r.footer.scheduled;
         const short = needed ? r.footer.short : 0;
         // FLOWS-5 (W-1110-Volunteers-08X): a draft is never shown as an ordinary upcoming shift.
-        out.push({ id: `shift:${r.id}`, type: "shift", title: `${r.published === false ? "Draft: " : ""}${r.name || "Shift"}`, start: `${r.date}T${hm(r.startTime) || "09:00"}`, end: `${r.date}T${hm(r.endTime) || "12:00"}`,
+        out.push({ id: `shift:${r.id}`, type: "shift", title: `${r.published === false ? "Draft: " : ""}${r.name || "Shift"}`, start: `${r.date}T${shiftTimes({ start_time: r.startTime }).startTime}`, end: `${r.date}T${shiftTimes({ end_time: r.endTime }).endTime}`,
           allDay: false, draft: r.published === false, detail: `${r.published === false ? "Draft, volunteers cannot see it · " : ""}${needed ? `${filled} of ${needed} filled` : `${filled} signed up`}`, filled, needed,
           short, editable: { move: true, resize: true }, ref: { slotId: r.id }, ...shiftMarks(short, r.conflicts) });
       })));
@@ -172,8 +171,8 @@ async function calendarItems(orgId, { from, to, tz, userId, scope = "everyone", 
         WHERE e.org_id = ? AND e.date IS NOT NULL AND LEFT(e.date::text, 10) >= ? AND LEFT(e.date::text, 10) <= ?
           AND e.archived_at IS NULL   -- FLOWS-4 (W-1109-Volunteers-06X): an archived event leaves the Calendar; it stays in history`,
       [orgId, from, to]).then(rows => rows.forEach(r => {
-        const day = String(r.date).slice(0, 10), st = hm(r.start_time), en = hm(r.end_time);
-        out.push({ id: `event:${r.id}`, type: "event", title: r.name, start: st ? `${day}T${st}` : day, end: st ? `${day}T${en || addMin(st, 120)}` : day,
+        const day = String(r.date).slice(0, 10), { startTime: st, endTime: en } = eventTimes(r);
+        out.push({ id: `event:${r.id}`, type: "event", title: r.name, start: st ? `${day}T${st}` : day, end: st ? `${day}T${en}` : day,
           allDay: !st, detail: r.location || "", editable: { move: true, resize: !!st }, ref: { eventId: r.id } });
       })));
   }
