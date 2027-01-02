@@ -46,7 +46,7 @@ function moveAside(u, rows, why) {
   for (const g of rows) { const a = { sheet: g.sheet, line: g.line, ...(g.part ? { part: g.part } : {}), who: g.who, cents: g.cents, ...why(g) }; u.aside.push(a); (L.setAside || (L.setAside = [])).push(a); }
 }
 
-async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answers = {}, timeZone = null, typeOf = () => null }) {
+async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answers = {}, timeZone = null }) {
   const out = { changed: [], alreadyHere: 0, twinsHeld: 0, refundsMatched: 0 };
   const gifts = u.gifts.filter(g => g.kind === "gift");
   // ── 1. gift IDs the org already holds
@@ -126,11 +126,11 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
   const noId = u.gifts.filter(g => g.kind === "gift" && !g.externalId && g.date && idOf(g.personKey));
   if (noId.length) {
     const donors = [...new Set(noId.map(g => idOf(g.personKey)))];
-    const T = require("./giftTwins"), saved = (await query(`SELECT id, donor_id, amount::text AS amount, date::text AS date, type, payment_method, fund_id, campaign, campaign_id, import_id, idempotency_key FROM gifts
+    const T = require("./giftTwins"), saved = (await query(`SELECT id, donor_id, amount::text AS amount, date::text AS date, type, payment_method, notes, fund_id, campaign, campaign_id, import_id, idempotency_key FROM gifts
                                WHERE org_id=? AND donor_id = ANY(?::text[]) AND external_id IS NULL AND import_id IS NOT NULL AND amount > 0 AND date IS NOT NULL ORDER BY id`, [orgId, donors]))
-      .map(r => ({ ...r, cents: toCents(r.amount), kind: T.kindOf(r.type, r.payment_method) }));
+      .map(r => ({ ...r, cents: toCents(r.amount), kind: T.ofSaved(r) }));
     // FIX-210: a saved gift is on the organization's day or on the one its file wrote, and its import says which (server/imports/savedDays.js)
-    const rows = noId.map(g => ({ g, donorId: idOf(g.personKey), cents: g.cents, date: g.date, fileDay: g.fileDay, kind: T.kindOf(g.method, g.methodOriginal, typeOf([g.methodOriginal, g.note].filter(Boolean).join(" "))), fund: g.fund, campaign: g.campaign }));
+    const rows = noId.map(g => ({ g, donorId: idOf(g.personKey), cents: g.cents, date: g.date, fileDay: g.fileDay, kind: T.kindOf({ types: [g.methodOriginal, g.inKind ? "in kind" : ""], method: g.method, note: g.note }), fund: g.fund, campaign: g.campaign, key: `sheet:${g.rowId}` }));
     const { here: twins, ask } = await T.match(query, orgId, rows, saved, { said: answers.newFunds && typeof answers.newFunds === "object" ? answers.newFunds : {} });
     for (const [r, x] of ask) r.g.twin = x;   // IMPORT-15: the same but for its fund or campaign. askInPlan asks
     // A row's key says who, when and how much, not the fund. Where the gift with that key is another row's, or is the one she is

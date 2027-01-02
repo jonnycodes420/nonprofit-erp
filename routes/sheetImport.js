@@ -562,7 +562,7 @@ async function buildUnderstanding(req, body, opts = {}) {
   await MARKS.placeDeaths({ query }, { orgId, u, matches, answers: body.answers || {}, fileName: body.fileName });   // FIX-144: once it is known who is already here
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
   const setAsideFor = await SE.heldElsewhere({ query }, { orgId, u, idOf, matches });   // FIX-152: a gift an earlier import put on somebody else at the email
-  await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone, typeOf: giftTypeOf });
+  await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone });
   await NAMELESS.sayWhere(query, { orgId, u, matches });
   await LATE.ask({ query }, { orgId, u, answers: body.answers || {}, privacy });   // FIX-212: gifts already here, a day late
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about

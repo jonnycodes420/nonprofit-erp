@@ -373,10 +373,21 @@ async function again() {
       same(`IMPORT-15 ${by}, somebody new is not given an ID somebody here has, so a row with that ID alone is still Ann's`, await who(x), "Ann Lark 1; Bo Moss 1");
     }]),
     ...[["s", "one sheet"], ["b", "workbook"]].flatMap(([door, by]) => {
-      const F = [...HD, "Fund"], C = [...HD, "Campaign"], next = (x, h, v, key) => (door === "s" ? x.sheet([h, ann(60, 40, v)]) : x.book([], { gifts: [g(40, 60, key ? { [key]: v } : {})] }));
+      const F = [...HD, "Fund"], C = [...HD, "Campaign"], next = (x, h, v, key) => (door === "s" ? x.sheet([h, ann(60, 40, ...(v ? [v] : []))]) : x.book([], { gifts: [g(40, 60, key ? { [key]: v } : {})] }));
       const fundsOf = async x => (await q("SELECT f.name FROM gifts g LEFT JOIN fin_funds f ON f.id=g.fund_id WHERE g.org_id=$1 ORDER BY 1", [x.id])).map(r => r.name);
       return [
-        [`${door}_goods`, async x => { await x.sheet([[...HD, "Type"], ann(60, 40, "In-Kind")]); await next(x, [...HD, "Type"], "Cash"); same(`IMPORT-15 ${by}, $40 of goods and $40 in cash are two gifts`, await n(x), "2 here, 0 asked"); }],
+        [`${door}_goods`, async x => { await x.sheet([[...HD, "Type"], ann(60, 40, "In-Kind")]); await next(x, [...HD, "Method"], "Check", "paymentMethod"); same(`IMPORT-15 ${by}, $40 of goods and a $40 check are two gifts`, await n(x), "2 here, 0 asked"); }],
+        // The type in one column and the method in another, left blank or "Other": one door saves it as goods, the other as "Other" with a note
+        [`${door}_kinds`, async x => {
+          const M = [...HD, "Payment Method", "Gift Type"], rows = [["", "In-Kind"], ["Check", "Donation"], ["", "Stock"], ["Other", "In-Kind"]], s = () => x.sheet([M, ...rows.map(([m, t], i) => ann(60 + i, 50 + i, m, t))]), b = () => x.book([], { gifts: rows.map(([m, t], i) => g(50 + i, 60 + i, { type: t, ...(m ? { paymentMethod: m } : {}) })) });
+          await (door === "s" ? b : s)(); await (door === "s" ? s : b)(); const other = await n(x); await (door === "s" ? s : b)();
+          same(`IMPORT-15 ${by}, the same goods, stock and money brought in by the other way first are here`, [other, await n(x)], ["4 here, 0 asked", "4 here, 0 asked"]);
+        }],
+        [`${door}_bare`, async x => { await x.sheet([[...HD, "Type"], ann(60, 40, "In-Kind")]); await next(x, HD); same(`IMPORT-15 ${by}, goods here and a row that doesn't say what it was: asked`, await n(x), "1 here, 1 asked"); }],
+        [`${door}_moved`, async x => {
+          await x.sheet([F, ann(60, 40, "Roof"), ann(61, 40, "Garden")]); const [r, k] = await q("SELECT id, fund_id AS f FROM gifts WHERE org_id=$1 ORDER BY date DESC", [x.id]), put = await api("PUT", `/gifts/${r.id}`, x.tok, { fundId: k.f }); await sleep(300);
+          await next(x, F, "Roof", "fund"); same(`IMPORT-15 ${by}, a gift moved to another fund in Steward is still the file's gift`, [put.status, await n(x), await fundsOf(x)], [200, "2 here, 0 asked", ["Garden", "Garden"]]);
+        }],
         [`${door}_goods2`, async x => { const l = [g(40, 60, { type: "In-Kind" })]; await x.sheet([[...HD, "Type"], ann(60, 40, "In-Kind")]); if (door === "s") await next(x, [...HD, "Type"], "In-Kind"); else await x.book([], { gifts: l }); same(`IMPORT-15 ${by}, the same goods twice are one`, await n(x), "1 here, 0 asked"); }],
         [`${door}_fund`, async x => {
           await x.sheet([F, ann(60, 40, "Roof")]); await next(x, F, "Garden", "fund");

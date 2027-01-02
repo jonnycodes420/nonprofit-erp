@@ -173,7 +173,7 @@ async function fix237bChecks({ ok, same, q, one, org, boot, kill, freePort, unti
   const ask = async (o, file) => (await post(B, o, "/donors/import-combined", { donors: who(o).map((x, i) => ({ ...x, _line: i })), gifts: [], dryRun: true, matchPeople: true, identityResolved: true, file })).body?.importedBefore || null;
   await q("UPDATE imports SET summary_json = summary_json || jsonb_build_object('fileKey', $2::text) WHERE id=$1 AND summary_json->>'fileKey' IS NULL", [wb.id, about.fileKey]).catch(() => {});
   const hit = await ask(wb.o, { key: about.fileKey, name: "renamed.xlsx" }), miss = await ask(wb.o, { key: "cd".repeat(32), name: "shelter.xlsx" });
-  ok("§24 the same workbook opened again, whatever it is called: she is asked first", !!hit && hit.importId === wb.id && /^You imported this file on .+ \(8 gifts\)\. Import again anyway\?$/.test(hit.text) && !/skipped/.test(JSON.stringify(hit)), hit);
+  ok("§24 the same workbook opened again, whatever it is called: she is asked first", !!hit && hit.importId === wb.id && /^You imported this file on .+ \(8 gifts\)\. Import again anyway\?$/.test(hit.text) && /^Gifts already here are skipped\./.test(hit.hint), hit);   // true of both doors since IMPORT-15
   ok("§24 a different workbook with the same name is not asked about", miss === null, miss);
   const look = (o, rows) => post(B, o, "/history-import/preview", { fileName: "other.csv", headers, rows }).then(r => r.body?.importedBefore || null);
   const nHit = await look(nt.o, lines(nt.o)), nMiss = await look(nt.o, lines(nt.o).slice(1));

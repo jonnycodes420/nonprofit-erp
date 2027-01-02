@@ -17,7 +17,7 @@ file without gift IDs, has to be typed in. A married name at the same email, a n
 
 **Not changed.** Gifts already doubled are left alone; Data Health and Undo are the ways to take them out. The notes and history import still goes by the ID alone.
 
-**The check.** `tests/trans1-reimport.test.js` section 5 (`again` in `tests/lib/importedGiftChecks.js`), 58 checks through every door. 20 of the first 34 fail on main.
+**The check.** `tests/trans1-reimport.test.js` section 5 (`again` in `tests/lib/importedGiftChecks.js`), 64 checks through every door. 20 of the first 34 fail on main.
 
 **What the separate review found,** all in this build's first version and all repaired:
 - Somebody renamed in Steward came in again as a stranger, because their file still says the old name. Every name and email the record has had
@@ -29,3 +29,7 @@ file without gift IDs, has to be typed in. A married name at the same email, a n
   (`server/core/namesOfPlaces.js`), and a row that names none is the gift that is here. A gift an earlier import has still to write can't be
   asked about, so the row comes in.
 - A file sent in parts used one saved gift once in each part. The run remembers which ones it has used.
+- Second look: a file with the type in one column and the method in another lost "In-Kind" and "Stock" at the one-sheet door, so the workbook
+  doubled them. The word is kept in the gift's note. Where one side says goods and the other doesn't say, it is asked about; the same row
+  of the same file, saved before this, is still here. A gift moved to another fund in Steward is found by the fund the log says it left
+  (`beforeChanges`, `server/core/importedGifts.js`); a move made outside Steward's own screens leaves no such line, and is asked about.

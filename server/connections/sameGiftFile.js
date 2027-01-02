@@ -15,14 +15,14 @@ const { newId } = require("../shared/newId");
 const PREFIX = "file:";
 const ALREADY = { open: "already asked about: answer it under Connections, Statement imports", same_gift: "already here: you said it is the same gift" };
 
-const twinOf = g => (g.twin ? { twin: g.twin.saved, place: g.twin.place } : {});
+const twinOf = g => (g.twin ? { twin: g.twin.saved, place: g.twin.place, goods: g.twin.goods } : {});
 // A row's lasting name: its own gift ID, or who, when, how much, and which of several equal ones.
 // `mine`: the keys this same import asked about already (a big file arrives in parts), so a twin in a later part is its own row.
 function keysOf(rows, mine = []) {
   const seen = new Map();
   return rows.map(r => {
     const base = r.externalId ? `${PREFIX}${String(r.externalId).slice(0, 120)}`
-      : `${PREFIX}${String(r.donorId || r.donorEmail || r.donorName || "").trim().toLowerCase()}|${r.fileDay || r.occurredAt}|${r.amountCents}${r.twin ? `~${r.place.toLowerCase().slice(0, 80)}` : ""}`;
+      : `${PREFIX}${String(r.donorId || r.donorEmail || r.donorName || "").trim().toLowerCase()}|${r.fileDay || r.occurredAt}|${r.amountCents}${r.twin ? `~${r.goods ? "goods" : r.place.toLowerCase().slice(0, 80)}` : ""}`;
     const n = (seen.has(base) ? seen.get(base) : mine.filter(k => k === base || k.startsWith(`${base}|`)).length) + 1; seen.set(base, n);
     return n === 1 ? base : `${base}|${n}`;
   });
@@ -43,7 +43,7 @@ async function matchFileRows(query, orgId, rows, { day, importId = null }) {
     if (st === "open" || st === "same_gift") out.set(i, { key: keys[i], settled: st, reason: ALREADY[st] });
     else if (st !== "kept_both") ask.push(i);   // she said two gifts: it comes in
   });
-  for (const i of ask) if (rows[i].twin) out.set(i, { key: keys[i], gift: rows[i].twin, sentence: `${sameGiftSentence(rows[i].amountCents, rows[i].twin, day).replace(/\.$/, "")}, but this row says ${rows[i].place || "another fund"}.` });
+  for (const i of ask) if (rows[i].twin) out.set(i, { key: keys[i], gift: rows[i].twin, sentence: `${sameGiftSentence(rows[i].amountCents, rows[i].twin, day).replace(/\.$/, "")}, but ${rows[i].goods ? `${rows[i].goods === "row" ? "this row" : "that one"} was given in goods or stock, not money` : `this row says ${rows[i].place || "another fund"}`}.` });
   const rest = ask.filter(i => !rows[i].twin), found = await findSameGifts(query, orgId, rest.map(i => rows[i]), { keyPrefix: PREFIX, arrived: "notFile" });
   for (const [n, gift] of found) { const i = rest[n]; out.set(i, { key: keys[i], gift, sentence: sameGiftSentence(rows[i].amountCents, gift, day) }); }
   return out;

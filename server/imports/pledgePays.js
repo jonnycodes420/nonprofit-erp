@@ -45,7 +45,7 @@ async function preview(query, { orgId, donors, gifts, today, normalizeGiftDate, 
   const owes = new Set((await OP().openParts(query, orgId, list.map(g => g.donorId))).map(p => p.donor_id));
   list = list.filter(g => owes.has(g.donorId));
   if (!list.length) return null;
-  await require("./earlierTwins").takeOut(query, { orgId, gifts: list, look: true });
+  await require("./earlierTwins").takeOut(query, { orgId, gifts: list });
   await require("../connections/sameGiftFile").takeOut(query, { orgId, importId: null, look: true, gifts: list, day: today, ledger: { skipped() {}, errored() {} } });
   return OP().lines(await choose(query, { orgId, gifts: list, today, own }), g => ({ rowId: g.i, line: g.line || g._line || null, who: (donors[g.donorIndex] || g).name || "someone", cents: centsOf(g), date: g.date }), body);
 }
