@@ -81,7 +81,7 @@ export async function parseFileToSheets(file, { onSingle, onMulti, onWorkbook, o
         return { name:s.name, ...a, rowCount:a.records, meta:s.meta, formulaCellRatio:s.formulaCellRatio };
       });
       const roled = classifyWorkbookSheets(sheets);
-      if (onAdaptive && (preferAdaptive || wantsAdaptiveReading(gridsFromWorkbook(XLSX.read(new Uint8Array(buf), { type:"array", cellDates:true }), XLSX), roled))) { onAdaptive(file); return; }
+      if (onAdaptive && (preferAdaptive || wantsAdaptiveReading(gridsFromWorkbook(XLSX.read(new Uint8Array(buf), { type:"array", cellDates:true }), XLSX), roled, file.name))) { onAdaptive(file); return; }
       if (!roled.some(s => s.rowCount > 0)) { onError("No data rows found in this file."); return; }
       onWorkbook({ roled });
     } catch(ex) { onError(isProgrammerError(ex) ? errorMessage(ex) : "Could not read Excel file: " + ex.message); }
@@ -95,7 +95,7 @@ export async function parseFileToSheets(file, { onSingle, onMulti, onWorkbook, o
     try {
       const buf = await file.arrayBuffer();
       const dec = decodeSpreadsheetBytesDetailed(new Uint8Array(buf));
-      if (onAdaptive && (preferAdaptive || wantsAdaptiveReading([{ name:"Sheet1", grid:gridFromText(dec.text) }]))) { onAdaptive(file); return; }
+      if (onAdaptive && (preferAdaptive || wantsAdaptiveReading([{ name:"Sheet1", grid:gridFromText(dec.text) }], null, file.name))) { onAdaptive(file); return; }
       const analysis = analyzeCsvText(dec.text);
       if (!analysis.rows.length) { onError("No rows found."); return; }
       onSingle(analysis.headers, analysis.rows, analysis.physical, { ...reportFromAnalysis(analysis), cp1252Lines: dec.cp1252Lines, mojibakeRepaired: dec.mojibakeRepaired || 0, mojibakeRepairs: dec.mojibakeRepairs || [] });
