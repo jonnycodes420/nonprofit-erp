@@ -42,9 +42,8 @@ function mount({ query, requireAuth, wrap }) {
     const tables = { ...marks.tables };
     const built = await insightsMark(query, orgId).catch(() => null);
     if (built) tables.stored_insights = built;
-    // FIX-90 item 1: Data health's re-check runs in this process half a second after a change, not on the queue, so nothing
-    // waited for it: its heading and counts stood still when it took longer than the page's one fixed second.
-    const pending = await pendingFor(query, orgId).catch(() => 0) + require("./dataHealth").recheckPending(orgId);
+    // FIX-90 item 1: and Data health's re-check, half a second after a change. FIX-305: on the queue too, so any server knows.
+    const pending = await pendingFor(query, orgId).catch(() => 0) + await require("./dataHealth").recheckPending(orgId).catch(() => 0);
     res.json({ tables, pending });
   }));
 }

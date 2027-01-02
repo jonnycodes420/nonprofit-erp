@@ -590,7 +590,7 @@ async function recordSourceRun(orgId, source, summary, { actorId, actorName, day
      summary.rowsRead, summary.giftsCreated, summary.donorsCreated, setAside,
      summary.centsCreated / 100, summary.centsCreated / 100,
      actorId, actorName, JSON.stringify(summary)]);
-  require("../../routes/dataHealth").afterImport(orgId, id);   // CLEAN-1: Data health runs after every import
+  await require("../../routes/dataHealth").afterImport(orgId, id);   // CLEAN-1: Data health runs after every import
   return id;
 }
 // SPLIT-2 end
@@ -915,6 +915,7 @@ async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false,
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 261
+const SERVER_NAME = require("crypto").randomBytes(3).toString("hex");
 // DEVBOARD-1: /ops reads the same object in-process, so the page and /health never differ.
 function healthBody() {
   // billing.ok is the cached mode-consistency result (booleans/mode only — no
@@ -933,6 +934,8 @@ function healthBody() {
     product: PRODUCT_ID, database: DB_NAME,
     // STAGE-1: "staging" or "production" (server/shared/stagingEnv.js).
     env: require("../shared/stagingEnv").envName(),
+    // FIX-305: which web server answered (a random word made as it started) and how many there should be: a deploy is checked on each.
+    server: { name: SERVER_NAME, of: require("../auth/signInsEnded").replicas() },
     status: "ok", version: "1.1.0", buildSha: BUILD_SHA, db: dbReady, sentry: !!process.env.SENTRY_DSN,
     // FIX-100: the last database change this copy took, how many have run, how many wait, and one fingerprint of the real layout. No table names.
     schema: require("../db/changeRecord").healthNow(),

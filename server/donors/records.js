@@ -354,7 +354,7 @@ app.post("/donors/bulk-delete", requireAuth, requireAdmin, wrap(async (req, res)
   const gone = await require("./personTrash").trashPeople(req.user.orgId, trashIds, who, { why, voidReceipts });
   const changes = gone.length, undoIds = gone.map(g => g.undoId);
   await require("./personTrash").afterTrashMove(req.user.orgId, gone.map(g => g.id), { door: "person_trash" });   // FIX-66 item 6
-  require("../../routes/dataHealth").recheckSoon(req.user.orgId, "delete");   // FIX-59: Data health is current
+  await require("../../routes/dataHealth").recheckSoon(req.user.orgId, "delete");   // FIX-59: Data health is current
   if (req.audit && skippedWithGifts) req.audit.label(`Moved ${changes} ${changes === 1 ? "person" : "people"} to trash; left ${skippedWithGifts} with gifts.`);
   res.json({ deleted: changes, skippedWithGifts, undoIds, undoSeconds: UNDO_SECONDS, voidedReceipts: gone.voidedReceipts || 0 });
 }));
