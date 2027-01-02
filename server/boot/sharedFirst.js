@@ -24,6 +24,11 @@ function modulesIn(dir, esm = false) {
 }
 
 const FILES = modulesIn(SHARED);
-for (const f of FILES) require(f);
+// A test may load pieces of the server before server.js, and with them an import() of some of these may be on its way. Asking for
+// those now would be the very fault above, so nothing is loaded ahead and the order is what it was before this file. The server
+// itself never comes here that way: tests/script-guards.test.js reads that server.js and worker.js load every one.
+const ROOT = path.join(__dirname, "../.."), OURS = new Set([__filename, path.join(__dirname, "share.js")]);
+const begun = Object.keys(require.cache).some(f => !OURS.has(f) && /^(server|routes|middleware|shared)[\\/]/.test(path.relative(ROOT, f)));
+if (!begun) for (const f of FILES) require(f);
 
 module.exports = { FILES };
