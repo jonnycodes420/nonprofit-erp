@@ -1,4 +1,5 @@
 // tests/fix73-one-thank-you.test.js: FIX-73's one new suite. Guards what a donor is sent, and that a gift is thanked once.
+// guards: INV-26 (docs/INVARIANTS.md)
 //
 //   §1 ONE GIFT, ONE THANK-YOU. A gift another draft already covers (folded into its day) can't get a second draft, from
 //      the queue builder, the pledge letter or Undo of a skip. Three records of one person (the same name, no email) with

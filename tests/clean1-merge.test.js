@@ -1,4 +1,5 @@
 // tests/clean1-merge.test.js · CLEAN-1, Test 1. A MERGE MOVES EVERYTHING,
+// guards: INV-24 (docs/INVARIANTS.md)
 // FOOTS TO THE CENT, AND UNDOES EXACTLY.
 //
 // The July merge moved a hand-kept list of about twenty tables, and every

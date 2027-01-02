@@ -1,4 +1,5 @@
 // GIVE-3 — THE ONE TEST. The giving page a donor opens is the page the editor
+// guards: INV-25 (docs/INVARIANTS.md)
 // showed, it takes a real (test-mode) gift through the one gift path in every
 // layout, and the two numbers a stranger reads on it are true: the goal bar
 // is the campaign's own total, and the trust panel states only what the org's
