@@ -9,7 +9,7 @@
 //     the questions, the portfolio check and the change history are all about them. Its answer says where it went (savedOn).
 //   · every other write, one added tomorrow included: refused, 409, in plain words, with nothing saved. An old Edit form holds the old
 //     record's facts, and would write over newer ones. Sends are refused too.
-//   · in the Trash: refused everywhere.
+//   · in the Trash: refused everywhere, but for ASKED_IN_TRASH below.
 // Left as they were: what erasedGuard leaves open (restore, delete for good, undoing a delete); the books' rows by their own id; a list
 // of people picked together, unless its route is in ADDS; the public API, which answers its own 404; a deposit slip, which is read again
 // (FIX-255). Somebody erased, or merged into somebody erased, is erasedGuard's.
@@ -32,6 +32,9 @@ const ADDS = [
   ["PUT", /^\/interactions\/[^/]+$/i],               // a note moved to them
   ["POST", /^\/groups\/[^/]+\/members$/i],
 ];
+// Pressed on purpose for somebody in the Trash, and nothing is saved on them. The first finds the plan that can still charge their card, so
+// it can be canceled from there (FIX-161). The second refuses by itself, and says the notice didn't go (FIX-169).
+const ASKED_IN_TRASH = [/^\/donors\/[^/]+\/find-plan$/i, /^\/recurring\/[^/]+\/resend$/i];
 const isAdd = (method, path) => ADDS.some(([m, re]) => m === method && re.test(path));
 
 const pathPerson = path => { for (const re of E.PATH_PERSON) { const m = path.match(re); if (m) { try { return decodeURIComponent(m[1]); } catch { return null; } } } return null; };
@@ -89,7 +92,10 @@ function mergedGuard() {
       const add = isAdd(req.method, path), main = about(req.method, path, req.body), ids = new Set(main);
       if (add) eachIn(req.body, id => { ids.add(id); return id; });
       if (!ids.size) return next();
-      const away = await query(`${PEOPLE} WHERE id = ANY(?::text[]) AND deleted_at IS NOT NULL AND erased_at IS NULL`, [[...ids]]);
+      const gone = await query(`${PEOPLE} WHERE id = ANY(?::text[]) AND (deleted_at IS NOT NULL OR erased_at IS NOT NULL)`, [[...ids]]);
+      // Nobody gone at all, as on nearly every save: erasedGuard, next in line, takes this answer instead of reading the same people again.
+      if (!gone.length) { req.noneGone = ids; return next(); }
+      const away = gone.filter(d => d.deleted_at && !d.erased_at);
       if (!away.length) return next();
       const A = require("../server/auth/auth"), orgId = await A.sessionOrgOf(req).catch(() => null);
       const ours = away.filter(d => orgId && d.org_id === orgId), me = ours.length ? await A.sessionPersonOf(req).catch(() => null) : null;
@@ -103,6 +109,7 @@ function mergedGuard() {
         const is = kept.get(now.get(was.id));
         if (!is || is.erased_at) continue;   // erasedGuard answers, once it reads who was kept
         if (!theirs.has(was.id) && (add || is.deleted_at)) return next();   // not theirs before the merge either: the route answers, as for anybody who isn't there
+        if (is.deleted_at && is.id === was.id && ASKED_IN_TRASH.some(re => re.test(path))) return next();
         if (is.deleted_at) return refuse(req, res, "in_trash", theirs.has(is.id) ? WORDS.trash(is.name) : WORDS.trashUnnamed);
         if (!theirs.has(was.id)) return next();
         if (!theirs.has(is.id)) return refuse(req, res, "merged_away", WORDS.mergedUnnamed);
