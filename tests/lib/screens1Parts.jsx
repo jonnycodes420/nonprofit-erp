@@ -73,6 +73,7 @@ import * as QuestionsEmail from "../../client/src/components/settings/QuestionsE
 import * as TimezoneCard from "../../client/src/components/settings/TimezoneCard.jsx";
 import * as IssuedReceipts from "../../client/src/components/settings/IssuedReceipts.jsx";   // TRUTH-3
 
+import * as WorkbookPeople from "../../client/src/components/import/WorkbookPeople.jsx";
 import * as DateQuestions from "../../client/src/components/import/DateQuestions.jsx";
 import * as fields from "../../client/src/components/import/fields.js";
 import * as GiftHistoryImport from "../../client/src/components/import/GiftHistoryImport.jsx";
@@ -236,6 +237,11 @@ export const CASES = [
     <EmailAndLate.LateDays q={{ id: "lateDays", text: "1 gift is here on the wrong day.", hint: "Nothing is sent.", sentHead: "A receipt went out", rows: [{ giftId: "g_fake", donorId: "d_fake", who: "Marisol Quentin", cents: 10000, day: "Jan 1, 2027 here, Dec 31, 2026 in the file", papers: [{ kind: "receipt", number: "R-1", text: "Receipt R-1 says Jan 1, 2027." }] }], more: 0, foot: "Undo puts them back.", giftIds: ["g_fake"], options: [{ key: "fix", label: "Use the file's days" }] }} answers={{}} setAnswer={noop}/>
     <EmailAndLate.MovedDays m={{ sentence: "1 gift moved to the file's day.", rows: [{ giftId: "g_fake", donorId: "d_fake", who: "Marisol Quentin", cents: 10000, now: "Now on Dec 31, 2026", papers: [{ kind: "receipt", number: "R-1", text: "Receipt R-1 says Jan 1, 2027." }] }], more: 0 }}/>
   </div>, /marisol@example\.test[\s\S]*\$250\.00 on Oct 1, 2026, row 2[\s\S]*Leave them out[\s\S]*and 2 more[\s\S]*Receipt R-1 says[\s\S]*Use the file's days[\s\S]*Open the receipt to reissue it/],
+  ["import/WorkbookPeople", () => <div>
+    <WorkbookPeople.AddedPeople here={1} sub={{ people: { sheet: "People", added: [{ name: "Marisol Quentin", email: "marisol@example.test", sheet: "Gifts", line: 4, gifts: 1, cents: 25000, pledges: 0 }] } }}/>
+    <WorkbookPeople.EmailMarks whose={{}} sub={{ people: { sheet: "People" }, emailMarks: [{ email: "odessa@example.test", line: 6, marks: ["doNotContact"], inFile: [], came: false }] }}/>
+    <WorkbookPeople.SecondSheet of={{ sheet: "Board", text: "Steward reads one Donors sheet from a workbook, and it will read People." }}/>
+  </div>, /1 person is on your Gifts sheet but not on your People sheet[\s\S]*with 1 gift, \$250\.00\. They are already in Steward\.\s+See the 1 person[\s\S]*row 6: odessa@example\.test, do not contact[\s\S]*it will read People/],
   ["import/ImportDone", () => <ImportDone.ImportDone result={{ batchErrors: [], created: 3, updated: 1, gifts: 4 }} hasBatchErrors={false} onClose={noop} onImported={noop} setResult={noop} setErr={noop} setFlaggedPage={noop} setUndoBusy={noop} flaggedPage={0} undoBusy={false}/>, /Import complete\.[\s\S]*3 donors added/],
   ["import/ImportPreview", () => <ImportPreview.StagedNotice staged={{ staged: true, sentence: "Staged: 3 people are in Steward but hidden from every count and list until the file is checked and made live.", verifyUrl: "/imports/imp_x/verify" }}/>, /Staged: 3 people[\s\S]*Check the file and make it live/],
   ["import/ImportHeader", () => <ImportHeader.ImportHeader onClose={noop}/>, /Import Donors/],
