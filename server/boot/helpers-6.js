@@ -860,8 +860,8 @@ async function retryFailedNotifications({ force = false } = {}) {
     const org = orgRows[0];
     // FIX-172: it was written for the role they had then. Asked again, and if it isn't theirs to hear now it goes to the first
     // admin, once, unless that admin has it already or turned these off. Another person's task is nobody else's email.
-    const A = require("../auth/access"), giving = GIVING_CHANNELS.has(f.channel);   // FIX-318: any other kind is dropped once they have left
-    if (giving ? !(await A.mayHearGiving(f.recipient_user_id, f.org_id)) : (await A.leftTheTeam(f.org_id, [f.recipient_email])).size) {
+    const A = require("../auth/access"), giving = GIVING_CHANNELS.has(f.channel);   /* FIX-318: any other kind is dropped once they have left */ const theirs = !giving || (await require("../auth/portfolioMail").stillTheirs(f));   /* FIX-232: is what it is about still theirs? null: not read, so it waits */ if (theirs === null && await A.mayHearGiving(f.recipient_user_id, f.org_id)) { stillFailing++; continue; }
+    if (giving ? !theirs || !(await A.mayHearGiving(f.recipient_user_id, f.org_id)) : (await A.leftTheTeam(f.org_id, [f.recipient_email])).size) {
       await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]);
       const a = !giving || f.channel === "task_assignment" ? null : await A.firstAdmin(f.org_id), [waits] = a ? await query("SELECT id FROM notification_failures WHERE org_id=? AND event_key=? AND recipient_user_id=?", [f.org_id, f.event_key, a.id]) : [];
       if (!a || waits) continue;
@@ -1088,7 +1088,7 @@ async function notifyTaskAssignment(task, { org, actorUserId = null, eventKey = 
   if (actorUserId && assigneeId === actorUserId) return { sent: false, reason: "self_assigned" };
   const urows = await query("SELECT id, name, email FROM users WHERE id=? AND org_id=?", [assigneeId, org.id]);
   if (!urows.length || !urows[0].email) return { sent: false, reason: "no_recipient" };
-  const assignee = urows[0];
+  const assignee = urows[0]; if (!(await require("../auth/portfolioMail").taskOpens(org.id, assignee.id, task))) return { sent: false, reason: "not_theirs_to_open" };
   const L = await ItemRefs.links(), base = publicAppUrl();
   const donorRow = task.donor_id
     ? (await query("SELECT name, email FROM donors WHERE id=? AND org_id=?", [task.donor_id, org.id]))[0] || null

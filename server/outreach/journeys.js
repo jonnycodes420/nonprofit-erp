@@ -642,7 +642,8 @@ app.get("/journeys/:id/qualifying", requireAuth, wrap(async (req, res) => {
   catch { audience = {}; }
   const joinOthers = String(req.query.joinOthers || "true") !== "false";
   const split = await applySplit(req.user.orgId, t, days, audience, joinOthers);
-  res.json({ journeyId: t.id, name: t.name, days, audience, joinOthers,
+  const no = await JA.notActiveSentence(query, J, req.user.orgId, t);   // FIX-324: said with the count, before the press is offered
+  res.json({ journeyId: t.id, name: t.name, days, audience, joinOthers, notActive: no ? no.sentence : null,
     count: split.qualify, willJoin: split.willJoin.length,
     donorIds: split.willJoin.map(r => r.id).slice(0, 2000),
     alreadyIn: split.alreadyIn.slice(0, 200), blocked: split.blocked.slice(0, 200), inOthers: split.inOthers.slice(0, 200),

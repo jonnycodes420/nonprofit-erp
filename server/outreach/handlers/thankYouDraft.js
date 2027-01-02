@@ -19,6 +19,8 @@ OUTBOX.on("gift.recorded", "thankYouDraft", async (p, deps) => {
   if (await require("../giftDay").held(p, deps, "thankYouDraft")) return;   // INPUT-1: a future gift is thanked on its day
   const [g] = await deps.query(`SELECT ${PAID_AN_INSTALLMENT("g")} AS installment FROM gifts g WHERE g.id = ? AND g.org_id = ?`, [p.giftId, p.orgId]);
   if (!g) return;
+  // FIX-269: an imported gift that finished a pledge is thanked for finishing it, in one letter
+  if (p.finishesPledge) { const s = await deps.onPledgeSettled(p.orgId, p.finishesPledge); if (s && s.thankYou) return; }
   const installment = p.ready ? p.appliedInstallment : g.installment;
   await deps.queueThankYouDraft(p.orgId, { giftId: p.giftId, donorId: p.donorId, cents: p.cents, fundId: p.fundId,
     type: installment ? "pledge payment" : (p.type || "cash"), tribute: p.tribute || null });

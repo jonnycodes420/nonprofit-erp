@@ -719,18 +719,18 @@ export function HomeMoves({ onNavigate, isReadOnly, noDonors = false, sample = f
   );
 }
 
-// THE FIRST LOOK: "What your file says", after an import and on demand from Home.
+// THE FIRST LOOK: "What your data says" (FIX-260: it is all of the organization's giving, never one file's), after an import and on demand from Home.
 export function FirstLook({ onNavigate, isReadOnly, onClose }) {
   const [data, load, err] = useInsights("first");
   useSeen(data && data.cards);
   return (
-    <section data-testid="first-look" aria-label="What your file says" style={{ background: T.ground || T.bg, borderRadius: 16, padding: "18px 18px 8px", maxWidth: 880, margin: "0 auto" }}>
+    <section data-testid="first-look" aria-label="What your data says" style={{ background: T.ground || T.bg, borderRadius: 16, padding: "18px 18px 8px", maxWidth: 880, margin: "0 auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-        <h2 style={{ fontFamily: SERIF, fontSize: 26, color: T.ink, margin: 0, fontWeight: 400 }}>What your file says</h2>
+        <h2 style={{ fontFamily: SERIF, fontSize: 26, color: T.ink, margin: 0, fontWeight: 400 }}>What your data says</h2>
         {onClose && <button type="button" style={B2} onClick={onClose}>Go to Home</button>}
       </div>
       {err && <p style={{ fontSize: 14, color: T.ink }}>{err}</p>}
-      {!data && !err && <p style={{ fontSize: 14, color: T.ink3 }}>Reading the file…</p>}
+      {!data && !err && <p style={{ fontSize: 14, color: T.ink3 }}>Reading your giving…</p>}
       {data && <>
         <p data-testid="first-look-coverage" style={{ fontSize: 14, color: T.ink, margin: "6px 0 12px" }}>{data.coverage.sentence}</p>
         {/* HOME-3: what each recent event raised, the way she says it. */}

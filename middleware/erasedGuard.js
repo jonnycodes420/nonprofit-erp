@@ -202,7 +202,8 @@ function erasedGuard({ pledgeJustMade, told }) {
       const named = namedIn(req.method, path, req.body), ids = [...named.one, ...named.many];
       named.rows = ids.length ? [] : await rowsPeople(req, path);
       if (!ids.length) { askAgain(req, res, path, named); return next(); }
-      const { found, ours } = await erasedHere(req, ids);
+      const justRead = req.noneGone && ids.every(id => req.noneGone.has(id));   // mergedGuard.js read these people a moment ago, and none was erased
+      const { found, ours } = justRead ? { ours: [] } : await erasedHere(req, ids);
       if (!ours.length) { askAgain(req, res, path, named); return next(); }
       const at = found.get(ours[0]);
       if (req.audit) req.audit.skip("erased");   // nothing was written
@@ -211,4 +212,4 @@ function erasedGuard({ pledgeJustMade, told }) {
   };
 }
 
-module.exports = { erasedGuard, personIdsOf, isOpen, PATH_PERSON, OPEN, BOOKS };
+module.exports = { erasedGuard, personIdsOf, namedIn, idOf, isOpen, PATH_PERSON, OPEN, BOOKS, BODY_ONE, BODY_MANY };

@@ -172,6 +172,7 @@ const REASON_WORDS = {
   future_date: "the date is in the future",
   no_amount: "no amount",
   zero_amount: "the amount is zero",
+  match_unpaid: "it is a match the company hasn't paid",
 };
 export function ImportRefusalsLine({ status }) {
   const r = status && status.importRefusals;

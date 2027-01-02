@@ -141,7 +141,7 @@ async function screens({ h, b, ORG, NEWS, gid, tok, admin, D, run }) {
   const row = async c => (await q(`SELECT status, subject, approved_at, scheduled_at, segment FROM campaigns WHERE id=$1`, [c.id]))[0];
   const T = (p, id) => p.locator(`[data-testid="${id}"]`), clean = s => String(s).replace(/\s+/g, " ").trim();
   const NY = "America/New_York", wren = (await b.signedIn(admin, undefined, NY)).ctx, sam = (await b.signedIn(mail("sam"), undefined, NY)).ctx, staff = (await b.signedIn(mail("kit"), undefined, NY)).ctx, la = (await b.signedIn(mail("sam"), undefined, "America/Los_Angeles")).ctx;
-  const page = async (ctx, path) => { const p = await ctx.newPage(); p.alerts = []; p.on("dialog", d => { p.alerts.push(d.message()); d.accept(); });
+  const page = async (ctx, path) => { const p = await ctx.newPage(); p.alerts = []; p.on("dialog", d => { p.alerts.push(d.message()); d.accept(); }); await require("./saidNo").hear(p);
     await p.goto(b.APP + path, { waitUntil: "domcontentloaded", timeout: 45000 }); await p.locator('[data-testid="atlas-bell"]:visible').waitFor({ timeout: 30000 }); return p; };
   const bell = async p => { await p.locator('[data-testid="atlas-bell"]:visible').click(); await T(p, "atlas-bell-list").waitFor({ timeout: 15000 }); await p.waitForTimeout(700); };
   const count = async p => Number(await p.locator('[data-testid="atlas-bell-count"]:visible').innerText({ timeout: 1500 }).catch(() => "0"));

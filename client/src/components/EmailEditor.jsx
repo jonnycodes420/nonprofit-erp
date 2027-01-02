@@ -322,7 +322,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
       // Nothing drafted and nothing to offer: the reason beside the button is the whole answer.
       if (r.whyNot && !changed.length) { setAi(null); return; }
       setAi({ loading: false, proposals: changed, sentence: r.sentence, source: r.source, chosen: new Set(changed.map(p => p.id)) });
-    } catch (e) { setAi(null); setMoreMsg({ sentence: say(e, "Drafting could not be reached just now."), what: "Try again in a minute, or write the words yourself." }); }
+    } catch (e) { setAi(null); setMoreMsg({ sentence: say(e, "Drafting could not be reached just now."), what: e && e.aiOff ? "Write the words yourself." : "Try again in a minute, or write the words yourself." }); }
   };
   const saveThen = async what => { if (!(await save())) return; if (what === "ai") draftAi(true); else startCampaign(true); };
   const applyAi = () => {

@@ -9,6 +9,11 @@
 //   merging(client, { orgId, keptId, mergedId })  before anything moves: settle what would refuse the merge; answers as `merged` does
 //   merged(client, { orgId, keptId, since })  → { undo, words } or null            the two people are one now
 //   unmerged(client, { orgId, undo })         the merge was undone: `undo` is what `merged` answered
+//   goesBack(client, { orgId, keptId, mergedId, giftIds })  → ids   FIX-249, on the Undo: what was written about these gifts since goes
+//                                             with them; answers with the gifts whose waiting words need a new greeting
+//   stepsBack(client, { orgId, mergedId, goneIds })  FIX-249, on the Undo: a step that came back for a gift deleted since is closed
+//   copiesBack(client, { orgId, keptId, mergedId, gifts, asideGifts, fix })  → Finance line ids   FIX-249, on the Undo: the copies a
+//                                             product keeps of gifts that are off file (server/dataHealth/mergeGiftCopies.js); linesBack then takes those Finance lines along
 "use strict";
 const parts = new Map();
 const on = (name, part) => { parts.set(name, part); };
@@ -36,5 +41,13 @@ const merging = each("merging"), merged = each("merged");
 async function unmerged(client, { orgId, undo }) {
   for (const [name, p] of parts) if (p.unmerged && undo && undo[name]) await p.unmerged(client, { orgId, undo: undo[name] });
 }
+const gather = step => async (client, ctx) => {
+  const out = [];
+  for (const p of parts.values()) if (p[step]) out.push(...await p[step](client, ctx));
+  return out;
+};
+const goesBack = gather("goesBack"), copiesBack = gather("copiesBack");
+const all = step => async (client, ctx) => { for (const p of parts.values()) if (p[step]) await p[step](client, ctx); };
+const stepsBack = all("stepsBack"), linesBack = all("linesBack");
 
-module.exports = { on, about, sourceNames, copyGoing, merging, merged, unmerged };
+module.exports = { on, about, sourceNames, copyGoing, merging, merged, goesBack, copiesBack, linesBack, stepsBack, unmerged };

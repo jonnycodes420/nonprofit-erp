@@ -17,6 +17,7 @@ import { orgTodayCivil } from "../lib/orgToday";
 import { displayOrgDateShort } from "../lib/orgDay";   // POLISH-14 item 2: a charge is a moment, read on the org's day
 import { MEETING_ACTION } from "./MeetingPanels";
 import { ClientFlag } from "./PrivacyPanel";
+import { SeeConnection } from "./SeeConnection";   // FIX-273
 import { FieldTools } from "./profile/FieldTools";   // DATA-1 item 4
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 
@@ -89,7 +90,7 @@ export function RhythmCard({ rhythm, deceased = false }) {
   );
 }
 
-export function RecurringCard({ recurring }) {
+export function RecurringCard({ recurring, isAdmin = false, onNavigate }) {
   if (!recurring) return null;
   const r = recurring;
   return (
@@ -102,7 +103,13 @@ export function RecurringCard({ recurring }) {
       {r.failed
         ? <div data-testid="dp-rail-recurring-failed" style={{ fontSize: 12.5, color: T.brassText, fontWeight: 700, marginTop: 6 }}>The last charge failed.</div>
         : r.paused ? <div style={{ fontSize: 12.5, ...DIM, marginTop: 6 }}>Paused.</div>
+        : r.expected ? <div data-testid="dp-rail-recurring-expected" style={{ ...ROW, marginTop: 6 }}><span style={DIM}>Expected</span><span style={{ color: T.brassText, fontWeight: 700 }}>{displayDate(r.expected)}</span></div>
         : r.nextCharge ? <div style={{ ...ROW, marginTop: 6 }}><span style={DIM}>Next charge</span><span>{displayOrgDateShort(r.nextCharge, orgTodayCivil())}</span></div> : null}
+      {/* FIX-273: a silence Steward couldn't hear is said as one. */}
+      {r.cantRead && <div data-testid="dp-rail-recurring-cant-read" style={{ fontSize: 12.5, lineHeight: 1.45, marginTop: 8, paddingTop: 8, borderTop: "1px solid " + T.bg3 }}>
+        Steward can't read {r.cantRead.name} right now. It last could on {displayDateShort(r.cantRead.since, orgTodayCivil())}, so this month's gift may already be there.
+        <SeeConnection isAdmin={isAdmin} onNavigate={onNavigate} style={{ display: "block", marginTop: 6 }} />
+      </div>}
     </RailSection>
   );
 }

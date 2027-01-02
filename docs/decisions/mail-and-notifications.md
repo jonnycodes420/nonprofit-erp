@@ -475,6 +475,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   from the same one. A campaign that came due goes back to a draft. Receipts, links somebody asked for and the trial reminder go.
 - **A list she confirms asks the mail rules first (FIX-311),** each draft as the kind it is sent as (`draftText.kindOf`), so the number she
   confirms is the number that goes. A survey asks each person once: `server/outreach/surveyAsks.js`, asked by the list and the press.
+- **A staff email asks who its reader is before it is written (FIX-232).** `mailFor(orgId, userId)` in `server/auth/portfolioMail.js`, before
+  the day or week is reserved. It throws when that can't be read: send nothing, reserve nothing, try again. Never a line saying something was left out.
 - **A scheduled report to named people is staff mail with its own Unsubscribe (REPORTS-6).** Kind `report_schedule`; its
   link is a staff token on `/unsubscribe` (`staff: "report_schedule"`, the schedule and the address): GET and HEAD render
   and write nothing, the POST stops that one schedule for that one address (`report_schedule_unsubs`). Nothing else changes.

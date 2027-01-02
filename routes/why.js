@@ -113,7 +113,7 @@ async function writeSentence(orgId, questionText, a, Sx) {
     return { sentence: template, source: "template", template, aiOff: false, refused };
   } catch (e) {
     recordAiFallback(orgId, "ask.sentence", e);
-    return { sentence: template, source: "template", template, aiOff: e && e.code === "ai_off" };
+    return { sentence: template, source: "template", template, aiOff: e && e.code === "ai_off" && e.reason !== "ai_limit" };
   }
 }
 
@@ -225,7 +225,7 @@ async function showMe(req, res, typed, preset = null) {
     } catch (e) {
       // FIX-29: the templates read it instead, and the failure is logged (a
       // rejected schema hid here for two days).
-      spec = null; aiOff = !!(e && e.code === "ai_off");
+      spec = null; aiOff = !!(e && e.code === "ai_off" && e.reason !== "ai_limit");
       recordAiFallback(orgId, "ask.show_me", e);
     }
   } else aiOff = gate.reason === "ai_disabled";
@@ -610,6 +610,7 @@ async function tryQuery(req, typed, previousQuery = null) {
   } catch (e) {
     recordAiFallback(orgId, "ask.query_layer", e);
     req.askLookFailed = true;   // FIX-61
+    if (e && e.reason === "ai_limit") req.askBudget = BD.limitOf(e);   // FIX-150: the limit's sentence and when to ask again
     return null;
   }
 }

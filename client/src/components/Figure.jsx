@@ -73,7 +73,7 @@ export function FigureWhy({ definition, label, source, tile = false }) {
   );
 }
 
-export function Figure({ value, kind = "count", label, definition, source, blank, blankShort, variant = "tile",
+export function Figure({ value, kind = "count", label, definition, source, blank, blankShort, blankWords, variant = "tile",
                          figureKey, abs = false, suffix = "", ago = false, unit, sub, cx, cy, r = 5, color, why = true, whole = false, cents = false, words }) {
   const [open, setOpen] = useState(false);
   const { openPerson, panelZ } = useContext(FigureContext);
@@ -92,7 +92,7 @@ export function Figure({ value, kind = "count", label, definition, source, blank
     "data-cents": kind === "money" && !isBlank ? String(centsOf(value)) : undefined,
     "data-value": isBlank ? "" : String(value),
   };
-  const text = isBlank ? "None yet"   // SWEEP-5: a blank figure says so in words; its reason stays under it
+  const text = isBlank ? blankWords || "None yet"   // SWEEP-5: a blank figure says so in words; its reason stays under it. FIX-324: retention under the floor says its counts
     : kind === "money" ? (cents ? fmtCents(shown) : whole ? fmtTotal(shown) : fmtFull(shown))   // FUNDRAISING-2: `whole` drops cents on a big total
     : kind === "percent" ? `${shown}%`
     : kind === "date" ? displayDate(shown)   // FLOWS-15 item 3: a date answer reads as a date, never a number

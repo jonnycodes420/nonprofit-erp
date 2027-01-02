@@ -14,7 +14,9 @@
 
 // items: actionOut() shapes, plus `at`. Returns them with undoable gated by the
 // window, undoUntil on each that can be undone, and undoAll on a saved proposal.
-async function withUndo(query, orgId, items, undoDays) {
+// `user`: FIX-232, somebody whose gifts an admin removes isn't offered Undo all for one.
+async function withUndo(query, orgId, items, undoDays, user = null) {
+  const gifts = require("./undo").GIFT_STAYS(user, "gift") ? " AND kind <> 'gift'" : "";
   const ms = Number(undoDays) * 86400000;
   const now = Date.now();
   const until = at => new Date(new Date(at).getTime() + ms);
@@ -26,7 +28,7 @@ async function withUndo(query, orgId, items, undoDays) {
     const rows = await query(`SELECT request_id, MIN(created_at) FILTER (WHERE state='done' AND undoable=true) AS at,
                                      COUNT(*) FILTER (WHERE state='undone')::int AS undone
                                 FROM atlas_actions
-                               WHERE org_id=? AND request_id = ANY(?::text[]) AND kind <> 'proposal'
+                               WHERE org_id=? AND request_id = ANY(?::text[]) AND kind <> 'proposal'${gifts}
                                GROUP BY request_id`, [orgId, [...new Set(saved.map(s => s.requestId))]]);
     for (const r of rows) {
       if (r.at && open(r.at)) lastDay.set(r.request_id, until(r.at).toISOString());

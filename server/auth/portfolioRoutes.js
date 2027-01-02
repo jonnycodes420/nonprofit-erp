@@ -82,6 +82,12 @@ const DECLARATIONS = [
   D(ANY, /^\/atlas\/:id(\/|$)/, "scoped", { params: { id: "atlasrequest" } }),
   D(ANY, /^\/atlas(\/|$)/, "scoped", { params: { key: null } }),
 
+  // FIX-232: Undo of one thing they deleted, while it is about somebody of theirs (server/donors/trashWhose.js). The Trash, Recent
+  // changes and putting people back stay closed.
+  D("POST", "/deleted-records/:id/restore", "param", { params: { id: "deletedrecord" } }),
+  // FIX-232: Yes, No and Do all on what they asked Atlas for themselves. Every other recording route stays closed.
+  D("POST", /^\/voice\/memos\/:id\/(cards\/:cardId\/(yes|no)|all)$/, "scoped", { params: { id: "atlasrequest", cardId: null } }),
+
   // ── CLOSED inside the person's routes: someone else's mail, merges, ─────
   // imports, wealth and the owner (an admin's job).
   D(ANY, /^\/donors\/:id\/(blocked-mail|emails-received|auto-email|wealth-score|room-to-give|screening|public-filing|prospect-brief|export-data|erase|refused-rows|assign|archive|unarchive)/, "closed"),

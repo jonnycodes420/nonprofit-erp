@@ -16,6 +16,9 @@ const { storedCents } = require("../money/cents");
 const { namesOf, notesOnFile, linkOnFile } = require("../core/orgRow");
 const { WAYS, OTHER, Stays, withRules } = require("./undoWays");
 const RECEIPT = "A gift with a receipt can't be removed until the receipt is voided, on the person's profile.";
+// FIX-232: a gift somebody who sees only their own people told Steward about is removed by an admin, so its line offers no Undo.
+const ADMIN_REMOVES = "The gift is still on file. An admin can remove it.";
+const GIFT_STAYS = (user, kind) => kind === "gift" && require("../auth/portfolio").isScoped(user);
 const ALONE_MS = 60000;   // a change with no run has no start of its own: what it did is no older than this before its row
 const LEASE_MINUTES = 5;   // a press that died part way stops blocking the next one after this
 const SHOWN = 5;
@@ -63,7 +66,7 @@ function openSentence(open, names = new Map()) {
     list(open.filter(a => a.said === "yes" && a.old), s => `Steward can't tell whether ${s} was recorded. Look on the person's profile.`),
     list(open.filter(a => a.said !== "yes"), s => `${cap(s)} couldn't be let go just now. Undo this again.`)].filter(Boolean).join(" ") || null;
 }
-const lineStayed = ({ reason, own, part }) => (own ? `${part ? "Part of it came off, and the rest couldn't be undone." : "That couldn't be undone."} ${andStop(reason)}`
+const lineStayed = ({ reason, own, part, plain }) => (plain ? reason : own ? `${part ? "Part of it came off, and the rest couldn't be undone." : "That couldn't be undone."} ${andStop(reason)}`
   : `That couldn't be undone, so it is still on file. ${reason ? andStop(reason) : "Remove it from the person's profile."}`);
 // Emails a journey had sent before it came off, by who they went to: [{ who, subject }] → a sentence, or null.
 function goneSentence(all) {
@@ -141,7 +144,8 @@ function make({ query, run, parse, actor, asHer, syncFromCards }) {
   async function undoAction(req, a) {
     const orgId = req.user.orgId, who = actor(req);
     let undone = 0, stayed = null, gone = [], notes = [];
-    if (GA.GROUP_KINDS.has(a.kind)) {   // ATLAS-7: a group plan's own actions
+    if (GIFT_STAYS(req.user, a.kind)) stayed = { reason: ADMIN_REMOVES, own: true, plain: true };
+    else if (GA.GROUP_KINDS.has(a.kind)) {   // ATLAS-7: a group plan's own actions
       ({ undone, stayed } = await GA.undoLine({ query, orgId, asHer: (method, path, body) => asHer(req, method, path, body) }, a));
     } else if (a.run_id) {
       const writes = await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id=? AND undone_at IS NULL", [orgId, a.run_id]);
@@ -236,7 +240,8 @@ function make({ query, run, parse, actor, asHer, syncFromCards }) {
                                    AND NOT EXISTS (SELECT 1 FROM atlas_actions u WHERE u.org_id=m.org_id AND u.request_id=m.id AND u.kind='undo' AND u.state='refused'
                                      AND NOT EXISTS (SELECT 1 FROM atlas_actions o WHERE o.org_id=m.org_id AND o.request_id=m.id AND o.kind <> 'undo'
                                        AND (o.state='waiting' OR (o.state='done' AND (o.undoable OR o.kind='held_back' OR (o.kind='linked' AND o.line LIKE 'Linked %')))))) ORDER BY m.created_at DESC LIMIT 1`, [orgId, actor(req).id, notId]);
-    if (!prev) return { state: "refused", line: "There's nothing of mine to undo." };
+    // FIX-232: the button's own door, asked as she types it.
+    if (!prev || !(await require("./whose").requestOpen(req, prev.id))) return { state: "refused", line: "There's nothing of mine to undo." };
     const r = await oneAtATime(orgId, prev.id, () => undoRequest(req, prev.id));
     if (r.busy) return { state: "refused", line: BUSY.sentence };
     const u = r.value, did = `Undid ${u.undone} ${u.undone === 1 ? "change" : "changes"} from "${String(prev.text).slice(0, 60)}".`;
@@ -252,4 +257,4 @@ const BUSY = { error: "undoing", sentence: "This is already being undone. Give i
 // What a line's Undo says when it worked and there is something to add, or null.
 const doneSentence = ({ gone, notes }) => { const s = [goneSentence(gone || []), ...(notes || [])].filter(Boolean).join(" "); return s ? `Undone. ${s}` : null; };
 
-module.exports = { make, takeBack, WAYS, reasonOf, centsOnFile, stayedSentence, lineStayed, goneSentence, doneSentence, BUSY };
+module.exports = { GIFT_STAYS, make, takeBack, WAYS, reasonOf, centsOnFile, stayedSentence, lineStayed, goneSentence, doneSentence, BUSY };

@@ -18,6 +18,7 @@
 //     and Appeal made inline;
 //   · Save and add another, with the date, method, fund, campaign, appeal and
 //     fundraiser carried as "Same as last" (lib/stickyGift.js).
+import { savedWords } from "../../../../shared/savedGiftWords.js";   // FIX-251
 import { ANON_PROMISE } from "../../../../shared/anonymousWords.js";   // SAFE-3 item 3
 import { useEffect, useRef, useState } from "react";
 import { useCursorTo } from "../../lib/cursorTo";
@@ -104,7 +105,7 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
     savedHere.current.push(savedFrom(r, p));
     onSaved && onSaved(r, p);
     if (!another) { onClose(); return; }
-    setSaved(`Saved ${fmtFull(Number(f.amount) || 0)} from ${p.name}.`);
+    setSaved(r && r.savedOn ? savedWords(`Saved ${fmtFull(Number(f.amount) || 0)}`, { ...r.savedOn, was: r.savedOn.was || p.name }) : `Saved ${fmtFull(Number(f.amount) || 0)} from ${p.name}.`);   // FIX-251
     setWho(""); setPicked(null); setNp(null); setDup(null); setTribOpen(false);
     setForm(startForm(eventId, true)); cursorTo(() => fromBox.current);
   };

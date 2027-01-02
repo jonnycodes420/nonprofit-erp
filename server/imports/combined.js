@@ -206,6 +206,12 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     }
     return res.json({ dryRun: true, fundCheck: true, fundQuestions });
   }
+  // FIX-269: the file's gifts that match open pledges, said before anything is written. Reads only.
+  if (req.body.dryRun === true && req.body.pledgePays === true) return res.json({ dryRun: true, pledgePays: await (async () => {
+    const E = linkToExisting ? null : await loadExistingPeople(query, req.user.orgId), at = E ? donors.map(d => (existingFor(E, d || {}, { identityResolved: req.body.identityResolved === true, donorIdKey }) || {}).id || null) : null;
+    const who = E ? g => at[g.donorIndex] : await buildExistingResolver(query);
+    return require("./pledgePays").preview(query, { orgId: req.user.orgId, donors, gifts: gifts.map(g => ({ ...g, donorId: who(g) })), today: orgToday(await orgTz(req.user.orgId)), normalizeGiftDate, body: req.body });   // ORG_TZ_SEAM_OK
+  })() });
   // Dry run: resolve and report BEFORE anything is written — the pre-write
   // summary for a gift-sheet-alone import states its link counts honestly.
   if (linkToExisting && req.body.dryRun === true) {
@@ -382,7 +388,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   const recentGiftsToRecord = [];   // LIVE-1 — gifts from the last 30 days, written by recordGift after commit
   let recentQueued = 0;
   // FIX-138: what this request wrote, by id, for the receipt it reads back after the commit
-  const SAVED = require("../core/importSaved"), names = await import("../../shared/importShape.js");
+  const SAVED = require("../core/importSaved"), names = await import("../../shared/importShape.js"), { kindOfWords } = await import("../../shared/importRowKind.js"), { isCredit } = require("../money/creditTypes");
   const wroteGifts = { ids: [], pledgePayments: [] }, queued = { ids: [], pledgePayments: [] }, ppOther = { here: 0, waiting: 0 };
   let marks = { ids: [], notMarked: [] };
   const waitingRuns = new Set();   // older imports whose queue still holds a gift of this file
@@ -755,6 +761,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     // TRUTH-6 (W-1109-Finance-15): a row dated after today is a postdated gift.
     // It comes in, stored as scheduled (recordGift, shared/numbers/scheduled.js),
     // the same as one typed in by hand, so the file foots: it is no longer set aside.
+    const rowKind = kindOfWords(g.type).kind;
+    if (rowKind === "match_unpaid") { ledger.skipped("match_unpaid", amt); continue; }   // FIX-268
     const rowKey = `${donorId}|${date}|${amt}`;
     // The user's explicit deselection from the pre-commit review — the ONLY way
     // a row is dropped on purpose, and it is counted as such.
@@ -781,9 +789,9 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     }
     // TYPES-1: this door writes no pledge_id, so a "Pledge Payment" here is money whose pledge is linked afterwards
     // (import-semantics); stored as cash until then, never a payment pointing at nothing (server/db/ddl/types1.js)
-    const storedType = PLEDGE_PAYMENT_WORDS.test(String(g.type || "").replace(/[_-]+/g, " ")) ? "cash" : g.type;
+    const storedType = PLEDGE_PAYMENT_WORDS.test(String(g.type || "").replace(/[_-]+/g, " ")) ? "cash" : rowKind === "soft_credit" && !isCredit(g.type) ? "soft credit" : g.type;   // FIX-268: every credit is saved as one the totals leave out
     const paymentMethod = valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null;   // the method as it is stored: her saved answer for the file's own spelling, which the type follows too (FIX-130)
-    giftsToInsert.push({ pledgePayment: names.isPledgePaymentType(g.type), donorId, amount:amt, date, type: storedGiftType(storedType, paymentMethod), campaign:g.campaign||"", notes:g.notes||"", externalId, rowKey,
+    giftsToInsert.push({ donorIndex: g.donorIndex ?? null, fileType: g.type, pledgePayment: names.isPledgePaymentType(g.type), donorId, amount:amt, date, type: storedGiftType(storedType, paymentMethod), campaign:g.campaign||"", notes:g.notes||"", externalId, rowKey,
       // BUILD-88a A.7 — the fund the gift is restricted to and the method the
       // money arrived by. Both columns were detected by the mapper and then
       // hardcoded to NULL here, which is why every imported gift in every org
@@ -917,6 +925,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   // (13 before A.7 added payment_method), interactions 8, so 2,000 rows/batch
   // is 28,000 and 16,000 — comfortably
   // inside it — and takes the trip count from ~1,800 to ~185.
+  const PAYS = require("./pledgePays"), ownPledge = PAYS.ownPledges(req.body.semantics, donors);
+  await PAYS.allow(asked.map(x => x.row), { own: ownPledge, answers: req.body });
   await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => (g.fund && fundIdByKey.get(fundKey(g.fund))) || null });
   const GIFT_BATCH = IMPORT_GIFT_BATCH;   // 16 params/row (WIRE-1 added campaign_id) → 32,000 of the 65,535 cap
   const campaignIdOf = await campaignIdResolver(orgId);
@@ -942,9 +952,10 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     if (theirs && g.pledgePayment) ppOther.here++;
     if (theirs && onFile && onFile.run) waitingRuns.add(onFile.run);
   };
+  await PAYS.mark(onTx, { orgId, gifts: giftsToInsert.filter(g => !(g.externalId && existingByExternalId.has(g.externalId))), today: importToday, own: ownPledge, answers: req.body });   // FIX-269: an older gift that pays an open pledge goes with the recent ones, so a restart can't leave it half done
   for (let i = giftsToInsert.length - 1; i >= 0; i--) {
     const g = giftsToInsert[i];
-    if (!HG.isOldHistory(g.date, importToday)) {
+    if (!HG.isOldHistory(g.date, importToday) || g.pays) {
       if (g.externalId && existingByExternalId.has(g.externalId)) { giftsToInsert.splice(i, 1); alreadyHere(g); continue; }   // FIX-138: the job would have dropped it after it was counted as saved
       recentGiftsToRecord.unshift({ ...g, fundId: (g.fund && fundIdByKey.get(fundKey(g.fund))) || null,
                                     campaignId: campaignIdOf(g.campaign), eventId: eventIdOf(g.campaign) });
@@ -1068,7 +1079,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   await PEOPLE.snapshot(onTx, orgId, jobRunId, [...affectedDonorIds, ...recentGiftsToRecord.map(g => g.donorId)]);   // FIX-95: a gift can move their stage
   if (recentGiftsToRecord.length || created || affectedDonorIds.size || marks.ids.length) {
     queued.ids = await queueRecentWork((sql, params) => queryTx(txc, sql, params), orgId, jobRunId,
-      recentGiftsToRecord.map(({ credit, pledgePayment, ...g }) => ({ ...g, credit: credit || null })),
+      recentGiftsToRecord.map(({ credit, pledgePayment, donorIndex, fileType, ...g }) => ({ ...g, credit: credit || null })),
       { actorId: importerId, actorName: importerName, thanks: thanksAnswer,
         touched: [...new Set([...affectedDonorIds, ...marks.ids, ...donorsToInsert.map(d => d._id).filter(id => !failedIds.has(id))])] });
     recentQueued = recentGiftsToRecord.length;
