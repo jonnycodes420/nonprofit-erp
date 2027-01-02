@@ -49,6 +49,7 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
   let fired = 0;
   for (const orgId of due) {
     try {
+      if (!(await require("../orgs/asleep").isCaughtUp(query, orgId))) continue;   // FIX-203: archived, or just restored and still reading what it missed
       // FLAKE-2: one sweep of an org at a time. The hourly job and a person's
       // run of the sweep at the same moment both found a person due and both
       // enrolled them: the second hit cultivation_plans_one_active_per_journey,
@@ -134,7 +135,9 @@ function sweepOutsideRequest(...a) {
 // fortnight, so a missed hour never loses one; the offer uses its own days).
 // Everybody is a live record who may be contacted.
 const LIVE_PERSON = `d.deleted_at IS NULL AND d.erased_at IS NULL AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE`;
-async function lifecycleRows(orgId, key, today, windowDays = 14) {
+async function lifecycleRows(orgId, key, today, windowDays = 14, { before = null } = {}) {
+  // FIX-203 · `before`: only what had happened by that instant, `today` being its day (putAway.js). The ordinary look has no upper end.
+  const upto = before && new Date(before).toISOString(), UPTO = col => (upto ? ` AND ${col} < '${upto}'::timestamptz` : ""), BY = day => (upto ? ` AND ${day} <= '${today}'::date` : "");
   const J = await journeyMod();
   const w = Math.max(1, Math.min(365, Number(windowDays) || 14));
   const P = (sql, params) => query(sql, params).catch(e => { console.error(`[journey] ${key}:`, e.message); return []; });
@@ -175,13 +178,13 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
     return P(`SELECT rs.donor_id, 'recurring_failed:' || rs.id || ':' || COALESCE(to_char(rs.first_failed_at, 'YYYY-MM-DD'), '') AS event_key
                 FROM recurring_subscriptions rs JOIN donors d ON d.id=rs.donor_id AND d.org_id=rs.org_id AND ${LIVE_PERSON}
                WHERE rs.org_id=? AND rs.status IN ('past_due','failed','unpaid','recovering')
-                 AND rs.last_failed_at IS NOT NULL AND ${SINCE("rs.last_failed_at", "rs.org_id")}`, [orgId, today, w]);
+                 AND rs.last_failed_at IS NOT NULL AND ${SINCE("rs.last_failed_at", "rs.org_id")}${UPTO("COALESCE(rs.first_failed_at, rs.last_failed_at)")}`, [orgId, today, w]);
   }
   if (key === "recurring_cancelled") {
     return P(`SELECT rs.donor_id, 'recurring_cancelled:' || rs.id AS event_key
                 FROM recurring_subscriptions rs JOIN donors d ON d.id=rs.donor_id AND d.org_id=rs.org_id AND ${LIVE_PERSON}
                WHERE rs.org_id=? AND rs.status IN ('canceled','cancelled')
-                 AND rs.canceled_at IS NOT NULL AND ${SINCE("rs.canceled_at", "rs.org_id")}`, [orgId, today, w]);
+                 AND rs.canceled_at IS NOT NULL AND ${SINCE("rs.canceled_at", "rs.org_id")}${UPTO("rs.canceled_at")}`, [orgId, today, w]);
   }
   if (key === "card_expiring") {
     // "Next month" in the org's own calendar.
@@ -211,22 +214,22 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
                 JOIN donors d ON d.id=ea.donor_id AND d.org_id=ea.org_id AND ${LIVE_PERSON}
                WHERE ea.org_id=? AND lower(coalesce(ea.status,'')) = 'attended'
                GROUP BY ea.donor_id
-              HAVING MIN(COALESCE(e.date::date, ${DAY_OF("ea.created_at", "ea.org_id")})) >= ?::date - ?::int`, [orgId, today, w]);
+              HAVING MIN(COALESCE(e.date::date, ${DAY_OF("ea.created_at", "ea.org_id")})) >= ?::date - ?::int${BY(`MIN(COALESCE(e.date::date, ${DAY_OF("ea.created_at", "ea.org_id")}))`)}`, [orgId, today, w]);
   }
   if (key === "grant_awarded") {
     return P(`SELECT g.funder_donor_id AS donor_id, 'grant:' || g.id AS event_key
                 FROM grants g JOIN donors d ON d.id=g.funder_donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
                WHERE g.org_id=? AND g.status='awarded' AND g.awarded_at IS NOT NULL
-                 AND ${SINCE("g.awarded_at", "g.org_id")}`, [orgId, today, w]);
+                 AND ${SINCE("g.awarded_at", "g.org_id")}${UPTO("g.awarded_at")}`, [orgId, today, w]);
   }
   if (key === "p2p_goal") {
     return P(`SELECT f.person_id AS donor_id, 'p2p_goal:' || f.id AS event_key
                 FROM peer_fundraisers f JOIN donors d ON d.id=f.person_id AND d.org_id=f.org_id AND ${LIVE_PERSON}
                WHERE f.org_id=? AND COALESCE(f.personal_goal_amount, 0) > 0
-                 AND (SELECT COALESCE(SUM(x.amount),0) FROM gifts x
-                       WHERE x.org_id=f.org_id AND x.peer_fundraiser_id=f.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("x")}) >= f.personal_goal_amount
+                 AND (SELECT COALESCE(SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("x")}),0) FROM gifts x
+                       WHERE x.org_id=f.org_id AND x.peer_fundraiser_id=f.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("x")}${BY("NULLIF(x.date, '')::date")}) >= f.personal_goal_amount
                  AND EXISTS (SELECT 1 FROM gifts x WHERE x.org_id=f.org_id AND x.peer_fundraiser_id=f.id AND ${require("../../shared/numbers/money").GIFT("x")}
-                               AND COALESCE(x.date,'') <> '' AND x.date::date >= ?::date - ?::int)`, [orgId, today, w]);
+                               AND COALESCE(x.date,'') <> '' AND x.date::date >= ?::date - ?::int${BY("NULLIF(x.date, '')::date")})`, [orgId, today, w]);
   }
   // ── JOURNEYS-4 · EVERYTHING ELSE A DONOR DOES ────────────────────────────
   // Each one a row Steward already keeps, its date inside the window, and the
@@ -235,7 +238,7 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
     return P(`SELECT p.donor_id, 'pledge:' || p.id AS event_key
                 FROM pledges p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id AND ${LIVE_PERSON}
                WHERE p.org_id=? AND COALESCE(p.status,'open') NOT IN ('cancelled','canceled','written_off')
-                 AND p.is_shell IS NOT TRUE AND ${SINCE("p.created_at", "p.org_id")}`, [orgId, today, w]);
+                 AND p.is_shell IS NOT TRUE AND ${SINCE("p.created_at", "p.org_id")}${UPTO("p.created_at")}`, [orgId, today, w]);
   }
   if (key === "pledge_late") {
     // FIX-246: and the pledge itself was recorded at least 14 days ago, the same wait as the reminders (firstReminder.js).
@@ -250,18 +253,18 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
     return P(`SELECT p.donor_id, 'pledge_paid:' || p.id AS event_key
                 FROM pledges p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id AND ${LIVE_PERSON}
                WHERE p.org_id=? AND p.status='fulfilled' AND p.fulfilled_at IS NOT NULL
-                 AND ${SINCE("p.fulfilled_at", "p.org_id")}`, [orgId, today, w]);
+                 AND ${SINCE("p.fulfilled_at", "p.org_id")}${UPTO("p.fulfilled_at")}`, [orgId, today, w]);
   }
   if (key === "page_first_gift") {
     return P(`SELECT g.donor_id, 'page_first_gift' AS event_key
                 FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND ${LIVE_PERSON}
                WHERE g.org_id=? AND g.giving_page_id IS NOT NULL AND ${require("../../shared/numbers/money").GIFT("g")} AND COALESCE(g.date,'') <> ''
-               GROUP BY g.donor_id HAVING MIN(LEFT(g.date,10))::date >= ?::date - ?::int`, [orgId, today, w]);
+               GROUP BY g.donor_id HAVING MIN(LEFT(g.date,10))::date >= ?::date - ?::int${BY("MIN(LEFT(g.date,10))::date")}`, [orgId, today, w]);
   }
   if (key === "p2p_created") {
     return P(`SELECT f.person_id AS donor_id, 'p2p_created:' || f.id AS event_key
                 FROM peer_fundraisers f JOIN donors d ON d.id=f.person_id AND d.org_id=f.org_id AND ${LIVE_PERSON}
-               WHERE f.org_id=? AND ${SINCE("f.created_at", "f.org_id")}`, [orgId, today, w]);
+               WHERE f.org_id=? AND ${SINCE("f.created_at", "f.org_id")}${UPTO("f.created_at")}`, [orgId, today, w]);
   }
   // The winner is the top bid by the one ordering (auctionCore TOP_BIDS_SQL),
   // and an item is closed when its own close or the auction's has passed.
@@ -273,14 +276,14 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
                                ORDER BY b.amount DESC, b.created_at ASC, b.id ASC LIMIT 1) tb ON true
                 JOIN auction_bidders bw ON bw.id=tb.bidder_id AND bw.org_id=ai.org_id
                 JOIN donors d ON d.id=bw.donor_id AND d.org_id=ai.org_id AND ${LIVE_PERSON}
-               WHERE ai.org_id=? AND ${AUCTION_CLOSE} <= NOW() AND ${SINCE(AUCTION_CLOSE, "ai.org_id")}`, [orgId, today, w]);
+               WHERE ai.org_id=? AND ${AUCTION_CLOSE} <= NOW() AND ${SINCE(AUCTION_CLOSE, "ai.org_id")}${UPTO(AUCTION_CLOSE)}`, [orgId, today, w]);
   }
   if (key === "auction_lost") {
     return P(`SELECT DISTINCT bd.donor_id, 'auction_lost:' || au.id AS event_key
                 FROM auctions au JOIN auction_bids b ON b.auction_id=au.id AND b.org_id=au.org_id
                 JOIN auction_bidders bd ON bd.id=b.bidder_id AND bd.org_id=au.org_id
                 JOIN donors d ON d.id=bd.donor_id AND d.org_id=au.org_id AND ${LIVE_PERSON}
-               WHERE au.org_id=? AND au.closes_at <= NOW() AND ${SINCE("au.closes_at", "au.org_id")}
+               WHERE au.org_id=? AND au.closes_at <= NOW() AND ${SINCE("au.closes_at", "au.org_id")}${UPTO("au.closes_at")}
                  AND NOT EXISTS (SELECT 1 FROM auction_items ai
                                    JOIN LATERAL (SELECT b2.bidder_id FROM auction_bids b2 WHERE b2.org_id=ai.org_id AND b2.item_id=ai.id
                                                   ORDER BY b2.amount DESC, b2.created_at ASC, b2.id ASC LIMIT 1) tb ON true
@@ -289,33 +292,33 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
   if (key === "auction_donated") {
     return P(`SELECT ai.donor_id, 'auction_donated:' || ai.id AS event_key
                 FROM auction_items ai JOIN donors d ON d.id=ai.donor_id AND d.org_id=ai.org_id AND ${LIVE_PERSON}
-               WHERE ai.org_id=? AND ${SINCE("ai.created_at", "ai.org_id")}`, [orgId, today, w]);
+               WHERE ai.org_id=? AND ${SINCE("ai.created_at", "ai.org_id")}${UPTO("ai.created_at")}`, [orgId, today, w]);
   }
   if (key === "event_registered") {
     return P(`SELECT DISTINCT ea.donor_id, 'event_registered:' || ea.event_id AS event_key
                 FROM event_attendees ea JOIN donors d ON d.id=ea.donor_id AND d.org_id=ea.org_id AND ${LIVE_PERSON}
                WHERE ea.org_id=? AND lower(coalesce(ea.status,'')) NOT IN ('cancelled','invited','declined')
-                 AND ${SINCE("ea.created_at", "ea.org_id")}`, [orgId, today, w]);
+                 AND ${SINCE("ea.created_at", "ea.org_id")}${UPTO("ea.created_at")}`, [orgId, today, w]);
   }
   if (key === "attended_event") {
     return P(`SELECT DISTINCT ea.donor_id, 'event:' || ea.event_id AS event_key
                 FROM event_attendees ea JOIN events e ON e.id=ea.event_id
                 JOIN donors d ON d.id=ea.donor_id AND d.org_id=ea.org_id AND ${LIVE_PERSON}
                WHERE ea.org_id=? AND (lower(coalesce(ea.status,'')) = 'attended' OR ea.checked_in_at IS NOT NULL)
-                 AND COALESCE(${DAY_OF("ea.checked_in_at", "ea.org_id")}, e.date::date, ${DAY_OF("ea.created_at", "ea.org_id")}) >= ?::date - ?::int`, [orgId, today, w]);
+                 AND COALESCE(${DAY_OF("ea.checked_in_at", "ea.org_id")}, e.date::date, ${DAY_OF("ea.created_at", "ea.org_id")}) >= ?::date - ?::int${BY(`COALESCE(${DAY_OF("ea.checked_in_at", "ea.org_id")}, e.date::date, ${DAY_OF("ea.created_at", "ea.org_id")})`)}`, [orgId, today, w]);
   }
   if (key === "event_no_show") {
     return P(`SELECT DISTINCT ea.donor_id, 'event_no_show:' || ea.event_id AS event_key
                 FROM event_attendees ea JOIN events e ON e.id=ea.event_id AND e.org_id=ea.org_id
                 JOIN donors d ON d.id=ea.donor_id AND d.org_id=ea.org_id AND ${LIVE_PERSON}
                WHERE ea.org_id=? AND ${EVENT_NO_SHOW_SQL("ea", "e", "?::date")}
-                 AND e.date::date >= ?::date - ?::int`, [orgId, today, today, w]);
+                 AND e.date::date >= ?::date - ?::int${BY("e.date::date")}`, [orgId, today, today, w]);
   }
   if (key === "task_outcome") {
     return P(`SELECT t.donor_id, 'task_outcome:' || t.id AS event_key, t.outcome
                 FROM tasks t JOIN donors d ON d.id=t.donor_id AND d.org_id=t.org_id AND ${LIVE_PERSON}
                WHERE t.org_id=? AND t.done=1 AND t.outcome IS NOT NULL AND t.voided_at IS NULL
-                 AND ${SINCE("t.completed_at", "t.org_id")}`, [orgId, today, w]);
+                 AND ${SINCE("t.completed_at", "t.org_id")}${UPTO("t.completed_at")}`, [orgId, today, w]);
   }
   if (key === "email_engaged_no_gift") {
     // Opened or clicked, 14 days ago or more (inside the window), and not a
@@ -409,6 +412,7 @@ async function runYearlyDates(orgId, today) {
   return fired;
 }
 async function runLifecycleTriggers(orgId, today) {
+  if (!(await require("../orgs/asleep").isCaughtUp(query, orgId))) return 0;   // FIX-203
   const J = await journeyMod();
   const armed = await query(
     `SELECT DISTINCT trigger_key FROM cultivation_templates
@@ -416,7 +420,7 @@ async function runLifecycleTriggers(orgId, today) {
     [orgId, J.SWEEP_TRIGGER_KEYS]);
   let fired = 0;
   for (const { trigger_key: key } of armed) {
-    const rows = await lifecycleRows(orgId, key, today);
+    const rows = await require("./putAway").sinceRestore(orgId, await lifecycleRows(orgId, key, today));   // FIX-203: what happened before a long sleep ended isn't news
     // FIX-261: lapsing because Steward put a stored day right is not news
     for (const r of key === "lapsing" ? await require("./lapsingKnown").newsStarts(orgId, rows) : rows) {
       const out = await maybeStartJourney(orgId, r.donor_id, key, { today, eventKey: r.event_key, crossed: r.crossed, outcome: r.outcome })
@@ -426,6 +430,7 @@ async function runLifecycleTriggers(orgId, today) {
   }
   return fired;
 }
+require("./putAway").registerRows(lifecycleRows);   // FIX-203
 require("./lapsingKnown");   // FIX-261: hands its part to server/effects/lapsingKnown.js
 require("./handlers/customFieldUse").mount({ fieldDates, firstSteps, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
 return { fieldDates, firstSteps, lifecycleRows, runJourneySweep: sweepOutsideRequest, runLifecycleTriggers };

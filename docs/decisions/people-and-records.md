@@ -289,6 +289,8 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **A loose reading of a name is offered in the top bar only, and never decides who a list, a gift or an import means
   (FIX-101).** `closeSpelling.js`, read only for `GET /search?close=1` and only when the exact rule found nobody. Enter never
   opens one. `personMatch.js` stays exact: lists, select-all, pickers, groups, the Trash and imports act on whom it names.
+- **Undo takes back only what the merge put there (FIX-275).** Newer merges are taken off and made again in the same step; an edit goes to the person
+  whose detail it replaced. What a gift started since the merge goes back with the gift (FIX-282). A new `donors` column is named in `mergeUndoKeeps.js`.
 - **A merge asks about a gift both records hold (FIX-63).** `shared/numbers/sameGifts.js` is the one rule: the same
   payment id, or the same day, amount, fund and source unless each carries its own payment id. Compare lists each pair as
   "Same gift?", starting on Same gift; one copy goes, kept whole in `donor_merges.gift_undo` for Undo. A copy with a

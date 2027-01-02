@@ -26,11 +26,12 @@ const BATCH = 200;            // autoLapseOrg's LIMIT
 const NIGHT_FROM = 2, NIGHT_TO = 6;
 const NIGHT_MAX_ROUNDS = 100; // 20,000 people in one night, then the next night or tick goes on
 
-// The live, onboarded orgs (the old sweep's onboarding_complete=1, narrowed).
+// The live, onboarded orgs (the old sweep's onboarding_complete=1, narrowed). FIX-203: one just restored moves nobody until its
+// catch-up has: that moves whoever lapsed meanwhile, and starts nothing (server/outreach/putAway.js).
 async function liveOnboarded(query) {
   const ids = await LIVE.liveOrgIds(query);
   if (!ids.length) return [];
-  return query(`SELECT id, timezone FROM orgs WHERE onboarding_complete=1 AND id = ANY(?::text[]) ORDER BY id`, [ids]);
+  return query(`SELECT id, timezone FROM orgs WHERE onboarding_complete=1 AND id = ANY(?::text[]) AND ${require("../orgs/asleep").CAUGHT_UP_ORG("id")} ORDER BY id`, [ids]);
 }
 
 // One org, one connection.

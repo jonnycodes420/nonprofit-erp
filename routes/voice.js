@@ -534,12 +534,18 @@ async function giftFollowOn(req, m, card, gift, today) {
 // (a transactional send, the org's own setting), and the drafted thank-you
 // through a thank-you task's own Send (the one draft sender: every mail rule
 // applied at the press). The task closes as it sends.
+// One card at a time for a person's gifts of one day, and none for a gift already thanked (server/atlas/cardThanks.js).
 async function sendThanks(req, m, card) {
   const orgId = req.user.orgId;
   if (!card.giftId) return { status: 409, error: "gift_first", sentence: "Record the gift first, then the receipt and thank-you can go." };
-  const [g] = await query("SELECT id, donor_id, amount, date FROM gifts WHERE id=? AND org_id=?", [card.giftId, orgId]);
+  const [g] = await query("SELECT id, donor_id, amount, date, date::text AS day FROM gifts WHERE id=? AND org_id=?", [card.giftId, orgId]);
   if (!g) return { status: 404, error: "gift_gone", sentence: "That gift is no longer on the record." };
   if (!(await require("../server/auth/portfolio").mayOpen(req, g.donor_id))) return { status: 404, error: "gift_gone", sentence: "That gift is no longer on the record." };
+  const zone = (await orgTz(orgId)).timezone || "America/New_York";
+  return require("../server/atlas/cardThanks").once({ orgId, gift: g, by: actor(req), zone }, { send: () => thankAndReceipt(req, g), receipt: () => cardReceipt(req, g) });
+}
+async function thankAndReceipt(req, g) {
+  const orgId = req.user.orgId;
   const draft = await require("./crm").reportHooks.letterFor(orgId, g.id);   // FIX-232: the gift's own letter, or nothing goes
   if (draft && draft.error) return { status: 409, error: "letter_unread", sentence: draft.error };
   let [task] = await query(`SELECT id FROM tasks WHERE org_id=? AND source_gift_id=? AND done=0 AND voided_at IS NULL ORDER BY created_at LIMIT 1`, [orgId, g.id]);
@@ -557,17 +563,19 @@ async function sendThanks(req, m, card) {
   const sent = await asHer(req, "POST", `/tasks/${task.id}/thank`, { mode: "send", giftId: g.id, subject: first ? `Thank you, ${first}` : "Thank you", body, ownLetter: !!draft });
   if (sent.status >= 300) return { status: sent.status, error: "thanks_failed", sentence: (sent.body && (sent.body.sentence || sent.body.error)) || "The thank-you could not be sent." };
   // The thank-you went, so the receipt goes with it (never one without the other's chance).
-  const [org] = await query("SELECT receipts_enabled FROM orgs WHERE id=?", [orgId]);
-  let receiptSent = false, receiptId = null;
-  if (org && org.receipts_enabled) {
-    const r = await asHer(req, "POST", `/gifts/${g.id}/receipt`, {});
-    if (r.status >= 300) return { status: r.status, error: "receipt_failed", sentence: `The thank-you was sent; the receipt was not: ${(r.body && (r.body.sentence || r.body.error)) || "it could not be issued"}.` };
-    // The route answers with the receipt row itself (or { receipt } on a resend).
-    const rec = r.body && (r.body.receipt || (r.body.receipt_number ? r.body : null));
-    receiptSent = !!(rec && (rec.sent_to || r.body.emailSent));
-    receiptId = rec ? rec.id : null;
-  }
-  return { receiptSent, receiptId, thankYouSent: true, taskId: task.id };
+  const r = (await cardReceipt(req, g)) || { receiptSent: false, receiptId: null };
+  if (r.error) return { status: r.status, error: "receipt_failed", sentence: `The thank-you was sent; the receipt was not: ${r.why}.` };
+  return { ...r, thankYouSent: true, taskId: task.id };
+}
+// The gift's receipt, through its own route: null when the organization makes none.
+async function cardReceipt(req, g) {
+  const [org] = await query("SELECT receipts_enabled FROM orgs WHERE id=?", [req.user.orgId]);
+  if (!org || !org.receipts_enabled) return null;
+  const r = await asHer(req, "POST", `/gifts/${g.id}/receipt`, {});
+  if (r.status >= 300) return { error: true, status: r.status, onFile: !!(r.body && r.body.receipt), why: String((r.body && (r.body.sentence || r.body.message || r.body.error)) || "it could not be issued").replace(/\.$/, "") };
+  // The route answers with the receipt row itself (or { receipt } on a resend).
+  const rec = r.body && (r.body.receipt || (r.body.receipt_number ? r.body : null));
+  return { receiptSent: !!(rec && (rec.sent_to || r.body.emailSent)), receiptId: rec ? rec.id : null };
 }
 
 // Two things the Agent has no tool for, done on her tap and undone exactly.
@@ -667,7 +675,7 @@ async function cardYes(req, res, m, card) {
   } else if (card.kind === "thanks") {
     const r = await sendThanks(req, m, card);
     if (r.error) return res.status(r.status || 409).json({ error: r.error, sentence: r.sentence });
-    await setCard(orgId, await memoRow(orgId, m.id), card.id, { state: "saved", by: actor(req).name, receiptSent: r.receiptSent, receiptId: r.receiptId, thankYouSent: r.thankYouSent, taskId: r.taskId });
+    await setCard(orgId, await memoRow(orgId, m.id), card.id, { state: "saved", by: actor(req).name, receiptSent: r.receiptSent, receiptId: r.receiptId, thankYouSent: r.thankYouSent, taskId: r.taskId, ...(r.said ? { said: r.said } : {}) });
   } else if (card.kind === "flag" || card.kind === "ask") {
     const r = await applyDirect(req, card);
     if (r.error) return res.status(r.status || 409).json({ error: r.error, sentence: r.sentence });

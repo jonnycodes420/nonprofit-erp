@@ -163,6 +163,63 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
   ok("once it is thanked, the profile is told why nothing is due (the second gift, thanked)",
      !mv3.move && mv3.after && mv3.after.awaiting === false && mv3.after.nth === 2, mv3.after);
 
+  // ── §3b · FIX-150: A CHANGED PLEDGE LEAVES ONE LINE ON THE TIMELINE ───────
+  console.log("\n— §3b · changing a pledge —");
+  const ELKE = await person("d_pl2_elke", "Elke Marrable");
+  const edits = () => q(`SELECT note, type, metadata->>'via' AS via, created_by FROM interactions WHERE org_id=$1 AND donor_id=$2 AND metadata->>'pledge_id' IS NOT NULL AND note NOT LIKE 'Pledge%' ORDER BY created_at`, [ORG, ELKE]);
+  const PLE = (await api("POST", `/donors/${ELKE}/pledges`, tok, { amount: 5, dueDate: plusDays(12) })).body.id;
+  const touch = async () => JSON.stringify(await q(`SELECT wealth_score, score_last_updated, (SELECT COUNT(*)::int FROM tasks t WHERE t.donor_id=d.id) AS tasks, (SELECT COUNT(*)::int FROM interactions i WHERE i.donor_id=d.id AND i.type <> 'activity') AS contacts FROM donors d WHERE id=$1`, [ELKE]));
+  const beforeE = await touch();
+  // The profile's Save: the pledge, then its schedule, under one saveId.
+  const save = async (amount, dueDate, notes) => {
+    const saveId = crypto.randomUUID();
+    await api("PUT", `/pledges/${PLE}`, tok, { amount, dueDate, notes, saveId });
+    return { saveId, body: { installments: [{ dueDate, amount }], saveId } };
+  };
+  await save(5, plusDays(12), "a note only");
+  ok("§3b a note-only Save writes no line", (await edits()).length === 0, await edits());
+  const s1 = await save(5, plusDays(22), "a note only");
+  await api("PUT", `/pledges/${PLE}/installments`, tok, s1.body);
+  await api("PUT", `/pledges/${PLE}/installments`, tok, s1.body);   // a retry
+  const one1 = await edits();
+  ok("§3b one Save (sent twice) writes one line, with both dates and who", one1.length === 1 && /^\$5 pledge: due date changed from \w{3} \d+, \d{4} to \w{3} \d+, \d{4}\.$/.test(one1[0].note)
+     && one1[0].via === "pledge_edit" && one1[0].type === "activity" && one1[0].created_by === "u_" + ORG, one1);
+  ok("§3b the saved pledge is the one asked for", (await instRows(PLE)).map(r => `${r.cents}@${r.due}`).join() === `500@${plusDays(22)}`, await instRows(PLE));
+  await api("PUT", `/pledges/${PLE}`, tok, { status: "written_off", confirmed: true });
+  await api("PUT", `/pledges/${PLE}`, tok, { status: "open" });
+  const three = await edits();
+  ok("§3b written off, then put back: one line each", three.length === 3 && /written off: \$5 was still owed\./.test(three[1].note) && /put back: \$5 is still owed\./.test(three[2].note), three.map(l => l.note));
+  ok("§3b no contact date or task moved", (await touch()) === beforeE, [beforeE, await touch()]);
+  const delE = await api("DELETE", `/pledges/${PLE}`, tok);
+  ok("§3b deleting the pledge takes its change lines", (await edits()).length === 0, await edits());
+  await api("POST", `/deleted-records/${delE.body.undoId}/restore`, tok);
+  ok("§3b Undo brings them back", (await edits()).length === 3, await edits());
+
+  // A pledge part paid: the payment is a row of its own, and a Save of the note alone changes neither it nor the line.
+  const FAY = await person("d_pl2_fay", "Fay Ostrander");
+  const PLF = (await api("POST", `/donors/${FAY}/pledges`, tok, { amount: 500, dueDate: plusDays(20) })).body.id;
+  await api("POST", `/donors/${FAY}/gifts`, tok, { amount: 200, date: TODAY, pledgeId: PLF, idempotencyKey: crypto.randomUUID() });
+  const fayLines = async () => (await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND metadata->>'via'='pledge_edit' ORDER BY created_at`, [ORG, FAY])).map(r => r.note);
+  // What the edit form sends: every row counted, from the first row's day.
+  const asForm = async (count, firstDue, notes, dueDate = plusDays(20)) => {   // the pledge's own date, until the schedule is touched
+    const saveId = crypto.randomUUID();
+    await api("PUT", `/pledges/${PLF}`, tok, { amount: 500, dueDate, notes, saveId });
+    await api("PUT", `/pledges/${PLF}/installments`, tok, { frequency: "monthly", installmentCount: count, firstDue, saveId });
+  };
+  const opened = await instRows(PLF);
+  await asForm(opened.length, opened[0].due, "the note only");
+  ok("§3b part paid, a note-only Save writes no line", (await fayLines()).length === 0, await fayLines());
+  // Now the payment is a row of its own, and the form shows it first.
+  const rowsWas = await instRows(PLF);
+  ok("fixture: the payment is a row of its own, $300 still to come", rowsWas.length === 2 && !!rowsWas[0].paid_gift_id && rowsWas[1].cents === 30000, rowsWas);
+  await asForm(rowsWas.length, rowsWas[0].due, "the note again");
+  ok("§3b …saved again, the rows are left as they were", JSON.stringify(await instRows(PLF)) === JSON.stringify(rowsWas), [rowsWas, await instRows(PLF)]);
+  ok("§3b …and still no line", (await fayLines()).length === 0, await fayLines());
+  const words = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  await asForm(1, plusDays(30), "one payment, later", plusDays(30));
+  const moved = await fayLines();
+  ok("§3b part paid, moving it says from the day still to come, as one payment", moved.length === 1 && moved[0] === `$500 pledge: due date changed from ${words(plusDays(20))} to ${words(plusDays(30))}.`, moved);
+
   // ── §3 · DELETE LEAVES NOTHING BEHIND ─────────────────────────────────────
   console.log("\n— §3 · deleting a pledge —");
   const DELL = await person("d_pl2_dell", "Delphine Ashgrove");

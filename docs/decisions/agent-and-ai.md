@@ -533,6 +533,8 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
 - **The box makes the add's id before it sends** and looks it up when the answer is lost. The same id with another journey, other
   people or another choice is refused (409).
 - **What a gift started is found and taken out by `giftStarts.js`; a start for a gift that is gone is refused (FIX-270).** Ask `server/core/giftStarts.js`.
+- **A door that takes a gift away calls `stop`, and its Undo calls `putBack`** (FIX-272), in its own transaction and before the gift goes. `takeOut` is only
+  for undoing the act that brought the gift in. A gift that paid for a membership is asked about through `server/core/renewalBack.js`.
 - **A journey moves in one save, and an automatic email asks whether its Thread is still open just before it goes** (FIX-258:
   `oneSave` in `effects/planEffects.js`, `notWaiting` in `outreach/autoSend.js`). A door answers after that save, never inside it.
 

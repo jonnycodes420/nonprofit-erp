@@ -35,6 +35,9 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
                 WHERE g.id = v.id AND g.org_id = ?`, [ref.map(r => r[0]), ref.map(r => r[1]), orgId]);
     const full = ref.filter(r => r[2].full).map(r => r[1]);
     if (full.length) {
+      // FIX-272: a gift already here, now refunded in full, stops what it started, as "Record a refund" does. Held first, so nothing starts meanwhile.
+      const held = [...new Set(ref.filter(r => r[2].full && r[2].refundOfGiftId).map(r => r[1]))];
+      if (held.length) out.startsStopped = await require("../donors/refundedInFile").stop({ query, run }, orgId, held, who);
       await run(`UPDATE gifts SET refunded_in_full = TRUE WHERE org_id = ? AND id = ANY(?::text[])`, [orgId, full]);
       // a gift refunded in full is no longer a gift (money.js GIFT): its person's last gift and count are worked out again
       const ids = [...new Set(ref.filter(r => r[2].full).map(r => personId.get(r[2].personKey)).filter(Boolean))];

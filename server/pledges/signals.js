@@ -53,3 +53,4 @@ HAS.register("money.sourcePlans", "giving_recurring", ["donor_id"]);
 HAS.register("money.fundraisers", "peer_fundraisers", ["person_id"]);
 HAS.register("money.failedCharges", "payment_recovery_events", ["donor_id"]);
 HAS.register("money.unfinished", "gift_starts", ["donor_id"]);
+require("./putAway");   // FIX-203: what piled up while the organization was archived

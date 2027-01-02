@@ -62,6 +62,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **A person's Send asks for one yes, by name, before it goes (FIX-308).** `recordStaffConfirm({ …, about })`, or `recordPress` when the
   person's own switches still decide: `about` names the email (`draft:<id>`), and `server/mail/oneSend.js` gives one yes at a time for
   it. A 409 carries its own sentence. A new Send button needs an `about` (`send-plan-scan.js`) and a row in `tests/lib/fix308Once.js`.
+- **A gift's thank-you card sends once, whoever holds it (FIX-232, part 3).** Cards are named by the person and the gift's day, and a gift
+  already marked thanked gets only the receipt it lacks, or a refusal with who and when (`server/atlas/cardThanks.js`). One written by hand on a task is never held to it.
 - **A volunteer reminder is only a reminder while its shift is tomorrow (SENDS-2).** The list hides one whose shift
   (its slot, or its sign-up's) is not tomorrow in org time, a send refuses it by id ("Ana's shift was Nov 14, so this
   reminder is out of date."), and the hourly volunteer sweep sets it `expired`. Any other volunteer draft older than
@@ -530,6 +532,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   writes on their calendar. It throws, so nothing after it runs, and `leftWhile` keeps that from being recorded as a
   failed read. A refreshed token is saved through `keepToken`. An admin still can't see,
   pause or disconnect a colleague's mailbox.
+- **A new background job asks `server/orgs/asleep.js` before it lists an organization (FIX-203).** AWAKE to read, or to write for
+  staff; CAUGHT_UP to email a donor or start a sequence or a journey. After a week or more archived, what came due before Restore is put
+  away (`server/outreach/putAway.js`) and never sent by itself. A person still can.
 - **An archived organization's mailboxes sleep (FIX-195).** Nothing is read and nothing is closed: Restore carries on from the same
   place. Every door asks `mayRead` (on the team, active, organization not archived), not `closeLeft` alone, and `stillOpen` asks it
   again during the work. A route a person presses calls `refuseAsleep`, which says why. The notices are forgotten, never renewed.

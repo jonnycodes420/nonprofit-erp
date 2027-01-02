@@ -260,7 +260,7 @@ async function processGivingSources({ orgId = null } = {}) {
   try {
     const sources = await query(
       `SELECT id, org_id FROM giving_sources
-        WHERE status <> 'disconnected' AND credentials_sealed IS NOT NULL
+        WHERE ${require("../orgs/asleep").AWAKE_ORG("org_id")} AND status <> 'disconnected' AND credentials_sealed IS NOT NULL
           AND (?::text IS NULL OR org_id = ?)
         ORDER BY COALESCE(last_synced_at, '1970-01-01'::timestamptz) ASC`, [orgId, orgId]);
     // FIX-273: each read says what is late on its own source. There is no second pass over an organization: that one judged
@@ -655,7 +655,9 @@ async function openGiftThread(orgId, donorId, { giftId, giftDate, actorId, actor
     const [gd] = giftId ? await query("SELECT LEFT(date::text, 10) AS day FROM gifts WHERE id = ? AND org_id = ?", [giftId, orgId]) : [];
     const giftDay = (gd && gd.day) || (giftDate ? String(giftDate).slice(0, 10) : null);
     const step = nextStepSuggestion("gift", require("../../shared/numbers/thankDue").thankFrom(giftDay, today));
-    const opened = await withTransaction(client => openThreadTx(client, {
+    // FIX-272: the gift is still here, and can't go until its step is saved. One deleted as this was written left "Send thank-you note" behind.
+    const G = require("../core/giftStarts");
+    const opened = await withTransaction(async client => !(await queryTx(client, `SELECT 1 WHERE ${G.GIFT_HERE}`, [giftId || null, giftId || null, orgId])).length ? null : openThreadTx(client, {
       orgId, donorId, step: { type: step.type, label: step.label, due: step.due },
       openedOn: today, openingGiftId: giftId || null,
       ownerId: d.assigned_to || null, ownerName: d.assigned_to_name || null,
@@ -756,7 +758,7 @@ async function openSustainerLapseThread(orgId, donorId, { amount = null, interva
     const amt = amount != null && Number(amount) > 0
       ? "$" + Number(amount).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " " : "";
     const per = interval === "year" ? "yearly" : "monthly";
-    const label = sanitizeStepLabel(`Call about their ${amt}${per} gift: the card failed and our emails did not reach them`)
+    const label = sanitizeStepLabel(`Call about their ${amt}${per} gift: the card failed${reason === "org_archived" ? " while your organization was archived" : " and our emails did not reach them"}`)
       || "Call about their recurring gift";
     // Due TODAY: by the time this fires the gift has already been failing for
     // a fortnight. A +N-day default would be the automation stalling twice.

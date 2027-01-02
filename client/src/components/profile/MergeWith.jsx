@@ -6,9 +6,9 @@
 // stay), then Merge, with Undo for 30 days (POST /data-health/merges/:id/undo).
 import { useState } from "react";
 import { Modal, T, fmtFull } from "../shared";
-import { apiFetch } from "../../api";
 import { usePeoplePicker } from "../../lib/people";
 import { CompareModal } from "../DataHealth";
+import { UndoMergeModal, undoAtOnce } from "../merge/UndoMerge";   // FIX-275
 import { donorBack } from "../ProfileStatus";
 
 export function MergeWithModal({ donor, other = null, onClose, onMerged }) {
@@ -17,19 +17,22 @@ export function MergeWithModal({ donor, other = null, onClose, onMerged }) {
   const [done, setDone] = useState(null);
   const [undoing, setUndoing] = useState(false);
   const [msg, setMsg] = useState("");
+  const [ask, setAsk] = useState(null);   // something changed since the merge, or a newer one stands: it is said before the press
   const [found, searching] = usePeoplePicker(q, { match: "name", limit: 9 });   // STALE-2: the answer to what is typed now
   const results = q.trim() ? found.filter(d => d.id !== donor.id).slice(0, 8) : [];
+  const undone = r => {
+    setMsg(r.sentence);   // what it really did, written by the server (server/dataHealth/mergeFromTrash.js)
+    setDone(null); setAsk(null);
+    donorBack(donor.id); donorBack(picked.id);   // FIX-146: the page behind this window can read them again
+    onMerged && onMerged(null);
+  };
   const undo = async () => {
     setUndoing(true);
-    try {
-      const r = await apiFetch(`/data-health/merges/${done.mergeId}/undo`, { method: "POST" });
-      setMsg(r.sentence);   // what it really did, written by the server (server/dataHealth/mergeFromTrash.js)
-      setDone(null);
-      donorBack(donor.id); donorBack(picked.id);   // FIX-146: the page behind this window can read them again
-      onMerged && onMerged(null);
-    } catch (e) { setMsg(e.sentence || e.message); }
+    try { const r = await undoAtOnce(done.mergeId); if (r.ask) setAsk(r.ask); else undone(r.done); }
+    catch (e) { setMsg(e.sentence || e.message); }
     setUndoing(false);
   };
+  if (ask) return <UndoMergeModal mergeId={done.mergeId} merged={ask.names ? ask.names.merged : ""} kept={ask.names ? ask.names.kept : ""} seen={ask} onClose={() => setAsk(null)} onUndone={undone}/>;
   if (done || msg) return (
     <Modal onClose={onClose} title="Merge" width={560}
       footer={<div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>

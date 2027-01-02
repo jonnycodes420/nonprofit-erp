@@ -301,6 +301,8 @@ const orgTotal = async () => {
   ok("FIX-7: …and it is labelled as recognition, not their own giving",
      /not their own giving/i.test(String(scView.body?.raisedForSentence || "")), scView.body?.raisedForSentence);
 
+  // FIX-213: a soft credit follows what was kept of its gift, everywhere one shows, and the gift form keeps every credit.
+  await require("./lib/fix213Checks").fix213Checks({ ORG, tok, ok, api, q });
   // FIX-268: a credit in a file is never money, and a row that could be either is asked about (tests/lib/importedGiftChecks.js).
   await require("./lib/importedGiftChecks").credits();
 

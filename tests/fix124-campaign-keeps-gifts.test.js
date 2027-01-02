@@ -284,10 +284,14 @@ const SECTIONS = {
       await k.call("POST", `/donors/${tam}/gifts`, { amount: 12, date: TODAY, confirmOnFile: true, campaignId: id }); await k.call("POST", "/journeys/run-sweep", {}); const b = await begun(tam);
       ok("§11 …and somebody who gives after it still starts each one", same([...b].sort(), ["did not give", "gave", "report", "the list's own filter"]) && (await begun(k.D)).length === 0, [b, await begun(k.D)]);
     }
-    { // What a merge says about dates: only a refund outside them, and a gift the merged campaign's own dates left out.
+    { // What a merge does about dates: only a refund outside them, and a gift the merged campaign's own dates left out.
       const k = await org(), keep = await k.goal("Spring appeal"), gone = await k.goal(W), old = `${YEAR - 1}-06-01`, g = await k.said(100, W, old); await k.call("POST", `/gifts/${g}/refund`, { amount: 40, reason: "asked" });
       await q("UPDATE campaigns SET start_date=$2, end_date=$3 WHERE id=$1", [keep, `${YEAR - 1}-01-01`, `${YEAR - 1}-06-30`]); const no = await merge(k, keep, gone);
-      ok("§11 when only a refund is outside the dates, it says a refund", no.status === 409 && no.body.sentence.includes(", and 1 refund ($40.00) is dated outside that, so a merge would stop it counting."), no.body);
+      // FIX-215: a campaign counts what was kept of its gift, whenever the refund was made. So a refund outside the dates stops nothing.
+      const put = no.status === 200 ? await k.raised(keep) : null; if (no.status === 200) await undo(k, no);
+      ok("§11 when only a refund is outside the dates, the merge goes through and the gift counts at what was kept", put === 60, [no.status, put, no.body]);
+      await q("UPDATE campaigns SET start_date=$2, end_date=$3 WHERE id=$1", [keep, `${YEAR}-01-01`, `${YEAR}-12-31`]); const out = await merge(k, keep, gone);
+      ok("§11 when the gift is outside them, it says what was kept of it", out.status === 409 && out.body.sentence.includes(", and 1 gift ($60.00) is dated outside that"), out.body);
       await q("UPDATE campaigns SET start_date=NULL, end_date=NULL WHERE id=$1", [keep]); await q("UPDATE campaigns SET start_date=$2 WHERE id=$1", [gone, `${YEAR - 1}-01-01`]); await k.said(77, W, `${YEAR - 2}-01-05`);
       const a = await k.raised(gone), m = await merge(k, keep, gone);
       ok("§11 a gift the merged campaign's dates left out is named when it starts to count", a === 60 && m.status === 200 && await k.raised(keep) === 137 && m.body.sentence.includes(' 1 gift ($77.00) that earlier dates left out now counts toward "Spring appeal".'), [a, m.body.sentence, await k.raised(keep)]);

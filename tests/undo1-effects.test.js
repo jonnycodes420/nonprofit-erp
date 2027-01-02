@@ -158,7 +158,12 @@ const surfaces = async (tok, label) => { const r = await assertSurfacesAgree(ORG
   const tamTick = api("POST", `/tasks/${it.id}/complete`, tok, { done: true });
   const atMoved = await until(async () => (await waiters(q, hm.key)) >= 1, 30000);
   const behind = async () => (await one(`SELECT a.ctid > b.ctid AS yes FROM cultivation_plan_steps a, cultivation_plan_steps b WHERE a.id=$1 AND b.id=$2`, (await tam()).map(s => s.id))).yes === true;
-  for (let i = 0; i < 50 && !(await behind()); i++) await q(`UPDATE cultivation_plan_steps SET label=label WHERE id=$1`, [(await tam())[0].id]);
+  // All in one transaction: one update at a time, Postgres clears the old copies as it goes and can keep the row on its own page for good.
+  const [first, second] = (await tam()).map(s => s.id);
+  await q(`DO $$ BEGIN FOR i IN 1..5000 LOOP
+      EXIT WHEN (SELECT a.ctid > b.ctid FROM cultivation_plan_steps a, cultivation_plan_steps b WHERE a.id='${first}' AND b.id='${second}');
+      UPDATE cultivation_plan_steps SET label=label WHERE id='${first}';
+    END LOOP; END $$`);
   await q(`ANALYZE cultivation_plan_steps`);   // with statistics Postgres scans the small table in row order; with none it used the (plan_id, seq) index, which hid this
   const moved = await behind();
   await hm.release();

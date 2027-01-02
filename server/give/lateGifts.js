@@ -17,7 +17,7 @@ const hasPlan = async (orgId, sourceId, donorIds) => (await query("SELECT 1 FROM
 // The connections that send their own gifts and hold a plan that could be late: nothing fetches them, so the clock asks.
 const sendTheirOwn = orgId => query(
   `SELECT DISTINCT s.org_id, s.id FROM giving_sources s JOIN giving_recurring r ON r.source_id = s.id AND r.status='active'
-    WHERE s.status='active' AND s.provider LIKE 'custom-%' AND (?::text IS NULL OR s.org_id = ?)`, [orgId, orgId]);
+    WHERE ${require("../orgs/asleep").CAUGHT_UP_ORG("s.org_id")} AND s.status='active' AND s.provider LIKE 'custom-%' AND (?::text IS NULL OR s.org_id = ?)`, [orgId, orgId]);
 
 // Every connection that is on, with what says whether it can be read (server/core/missedStep.js blind).
 // One somebody disconnected isn't here.

@@ -172,7 +172,7 @@ async function readFacts(req, nowMs) {
       // comparison every screen reads (numbers.vsLastYear).
       const [[r], vs, [lyAll]] = await Promise.all([
         // NUMBERS-4: money (shared/numbers/money.js): credit rows out, refunds off.
-        query(`SELECT COALESCE(SUM(amount),0) AS n FROM gifts g WHERE g.org_id=? AND ${NOT_DELETED("g")} AND ${require("../shared/numbers/money").MONEY("g")} AND campaign_id=? AND date <= ?`, [orgId, c.id, today]),
+        query(`SELECT COALESCE(SUM(${require("../shared/numbers/refunds").KEPT_AMOUNT("g")}),0) AS n FROM gifts g WHERE g.org_id=? AND ${NOT_DELETED("g")} AND ${require("../shared/numbers/money").MONEY("g")} AND campaign_id=? AND date <= ?`, [orgId, c.id, today]),
         require("../server/numbers/screenTotals").vsLastYear(orgId, start, end, today),
         query(`SELECT COALESCE(SUM(amount),0) AS n FROM gifts g WHERE g.org_id=? AND ${NOT_DELETED("g")} AND ${require("../shared/numbers/money").MONEY("g")} AND date >= ? AND date <= ?`, [orgId, lastYear(start), lastYear(end)]),
       ]);

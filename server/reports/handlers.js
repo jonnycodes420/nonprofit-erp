@@ -290,7 +290,7 @@ async function reportByGroup(orgId, p) {
     // SPEED-6: the same rows joined, not LATERAL (fundLines.FUND_LINE_JOIN), so the period's gifts are read once.
     funds: { join: `${NUMBERS.fundLines.FUND_LINE_JOIN("g")} LEFT JOIN fin_funds x ON x.id = ${NUMBERS.fundLines.FUND_OF("g")} AND x.org_id = g.org_id`, name: `COALESCE(${NUMBERS.fundScope.DISPLAY_NAME_SQL("x")}, 'Unrestricted (no fund)')`, amount: NUMBERS.fundLines.AMOUNT_OF("g") },   // SCOPE-1 item 3: one name per fund
     campaigns: { join: "LEFT JOIN campaigns x ON x.id = g.campaign_id AND x.org_id = g.org_id", name: "COALESCE(x.name, NULLIF(g.campaign, ''), 'No campaign')" },
-    giving_pages: { join: "LEFT JOIN giving_pages x ON x.id = g.giving_page_id AND x.org_id = g.org_id", name: "COALESCE(x.title, 'No giving page')" },
+    giving_pages: { join: "LEFT JOIN giving_pages x ON x.id = " + require("../../shared/numbers/refunds").PLACE_OF("g", "giving_page_id") + " AND x.org_id = g.org_id", name: "COALESCE(x.title, 'No giving page')" },
   };
   const cfg = JOINS[p.groupBy];
   const params = [];
@@ -442,7 +442,7 @@ async function reportTopDonors(orgId, p) {
     let soft = new Map();
     if (p.credit === "soft" && rows.length) {
       const sr = await query(
-        `SELECT sc.donor_id, COALESCE(SUM(sc.amount),0) AS soft FROM gift_soft_credits sc
+        `SELECT sc.donor_id, COALESCE(SUM(${require("../../shared/numbers/creditKept").CREDIT_AMOUNT()}),0) AS soft FROM gift_soft_credits sc
            JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
           WHERE sc.org_id=? AND sc.donor_id = ANY(?) AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} GROUP BY sc.donor_id`, [orgId, rows.map(r => r.id)]);
       soft = new Map(sr.map(r => [r.donor_id, Number(r.soft)]));
@@ -1325,8 +1325,8 @@ async function reportP2PFundraisers(orgId) {
   const rows = await query(
     `SELECT gp.title AS campaign, t.name AS team, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.status,
             pf.personal_goal_amount AS goal,
-            COALESCE((SELECT SUM(g.amount) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::float AS raised,
-            COALESCE((SELECT COUNT(*) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND g.amount > 0 AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::int AS gifts
+            COALESCE((SELECT SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::float AS raised,
+            COALESCE((SELECT COUNT(*) FROM gifts g WHERE g.peer_fundraiser_id=pf.id AND ${NUMBERS.money.GIFT("g")} AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::int AS gifts
        FROM peer_fundraisers pf
        JOIN giving_pages gp ON gp.id=pf.giving_page_id
        LEFT JOIN p2p_teams t ON t.id=pf.team_id
@@ -1343,7 +1343,7 @@ async function reportP2PTeams(orgId) {
   const rows = await query(
     `SELECT gp.title AS campaign, t.name, t.status, t.goal_amount AS goal,
             (SELECT COUNT(*)::int FROM peer_fundraisers pf WHERE pf.team_id=t.id AND pf.status='active') AS members,
-            COALESCE((SELECT SUM(g.amount) FROM gifts g JOIN peer_fundraisers pf ON pf.id=g.peer_fundraiser_id
+            COALESCE((SELECT SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}) FROM gifts g JOIN peer_fundraisers pf ON pf.id=g.peer_fundraiser_id
                        WHERE pf.team_id=t.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),0)::float AS raised
        FROM p2p_teams t JOIN giving_pages gp ON gp.id=t.giving_page_id
       WHERE t.org_id=? ORDER BY gp.title, raised DESC, t.name`, [orgId]);

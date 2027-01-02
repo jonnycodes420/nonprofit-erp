@@ -164,7 +164,8 @@ function mount(ctx) {
   app.post("/staging/walk-order/:id/card", requireAuth, requireAdmin, door, wrap(async (req, res) => {
     const [row] = await query(`SELECT * FROM staging_walk_orders WHERE id = ? AND org_id = ? AND made_org_id IS NOT NULL AND cleaned_at IS NULL`, [req.params.id, req.user.orgId]);
     if (!row) return res.status(404).json({ error: "not_found" });
-    const r = await require("./walkNewOrg").card(ctx, row);
+    // FIX-99: the walk is signed in to its own organization, and this finishes the signup of the one it made.
+    const r = await require("../db/orgScope").forOrg(row.made_org_id, () => require("./walkNewOrg").card(ctx, row));
     if (r.ok) await run(`UPDATE staging_walk_orders SET subscription_id = COALESCE(subscription_id, ?), customer_id = COALESCE(customer_id, ?) WHERE id = ?`, [r.subscriptionId || null, r.customerId || null, row.id]);
     res.status(r.ok ? 200 : 409).json(r);
   }));

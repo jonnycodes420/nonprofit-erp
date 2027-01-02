@@ -217,7 +217,7 @@ export function useProfileFiles({ givingOpen, loadPlannedGifts, reloadOnce, load
   const tagEl=k=>{const i=stTags.findIndex(t=>t.key===k);return i>=0?headStatusEls[i]:null;};
   const levelKey=(stTags.find(t=>t.kind==="level")||{}).key;
   const lifeKey=(stTags.find(t=>t.kind==="lifecycle")||{}).key;
-  const monthlyOn=!!(railData&&railData.recurring&&railData.recurring.interval==="month"&&railData.recurring.nextCharge);
+  const monthlyOn=!!(railData&&(railData.recurringAll||[]).some(x=>x.interval==="month"&&x.nextCharge));
   const flagEl=(donor.deceased||donor.doNotContact||donor.doNotSolicit)?<span data-testid="dp-head-flag" style={{display:"contents"}}><>{donor.deceased&&<span title="No mail of any kind is sent to this donor" style={{fontSize:10,fontWeight:800,padding:"3px 9px",borderRadius:99,background:T.terra100,color:T.terraText,border:`1px solid ${T.terra200}`}}>Deceased</span>}
                 {!donor.deceased&&donor.doNotContact&&<span title="Excluded from campaigns, sequences, and workflow emails" style={{fontSize:10,fontWeight:800,padding:"3px 9px",borderRadius:99,background:T.gold100,color:T.brassText,border:`1px solid ${T.gold300}`}}>Do not contact</span>}
                 {!donor.deceased&&!donor.doNotContact&&donor.doNotSolicit&&<span title="No asks. Excluded from the drift list, re-engage, suggested outreach and ask automations. Stewardship thank-yous continue." style={{fontSize:10,fontWeight:800,padding:"3px 9px",borderRadius:99,background:T.gold100,color:T.brassText,border:`1px solid ${T.gold300}`}}>Do not solicit</span>}</></span>:null;

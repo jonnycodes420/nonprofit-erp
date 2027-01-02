@@ -23,10 +23,10 @@ module.exports = [
     params: { gpage: "id:required" },
     sentence: () => "Every gift given through this page, at the full amount the donor paid (a processing fee they chose to cover is part of the gift), refunds taken off.",
     sql: (orgId, p) => ({
-      sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(d.name, 'Someone no longer in Steward') AS name, g.date,
-                   ROUND(g.amount::numeric, 2) AS amount,
+      sql: `SELECT r.id, 'gift' AS type, g.donor_id, COALESCE(d.name, 'Someone no longer in Steward') AS name, r.date,
+                   ROUND(r.amount::numeric, 2) AS amount,
                    CASE WHEN COALESCE(g.cover_fee_amount, 0) > 0 THEN 'Gift, fee covered' ELSE 'Gift' END AS detail
-              FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+              FROM gifts g ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")} LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE g.org_id = ? AND ${PROG.PAGE_GIFT_MATCH("g")}`,
       args: [orgId, p.gpage],
     }),
@@ -40,7 +40,7 @@ module.exports = [
     sentence: () => "Each gift given through this page, one row per gift, including gifts through a supporter's own fundraising page under it.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(d.name, 'Someone no longer in Steward') AS name, g.date,
-                   ROUND(g.amount::numeric, 2) AS amount, 'Gift' AS detail
+                   ROUND(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}::numeric, 2) AS amount, 'Gift' AS detail
               FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE g.org_id = ? AND ${PROG.PAGE_GIFT_MATCH("g")} AND ${GIFT("g")}`,
       args: [orgId, p.gpage],
@@ -140,11 +140,11 @@ module.exports = [
     params: { fundraiser: "id:required" },
     sentence: () => "Every gift given through this fundraiser's own page, refunds taken off, added up to the cent. Hard credit stays with each donor.",
     sql: (orgId, p) => ({
-      sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(gd.name, 'A supporter') AS name, g.date,
-                   ROUND(g.amount::numeric, 2) AS amount, 'Peer-to-peer page: ' || ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS detail
-              FROM gifts g JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id
+      sql: `SELECT r.id, 'gift' AS type, g.donor_id, COALESCE(gd.name, 'A supporter') AS name, r.date,
+                   ROUND(r.amount::numeric, 2) AS amount, 'Peer-to-peer page: ' || ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS detail
+              FROM gifts g JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id AND g.refund_of IS NULL AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")} ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
               LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
-             WHERE g.org_id = ? AND pf.id = ? AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}`,
+             WHERE g.org_id = ? AND pf.id = ?`,
       args: [orgId, p.fundraiser], order: "date DESC NULLS LAST, id",
     }),
   },
@@ -160,10 +160,10 @@ module.exports = [
     label: "Raised",
     measure: () => "sum",
     params: { auction: "id:required" },
-    sentence: () => "Every payment a winner has made for an item in this auction, at the amount charged: the gift their payment recorded.",
+    sentence: () => "Every payment a winner has made for an item in this auction, at the amount charged, refunds taken off.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount, i.title AS detail
-              FROM auction_items i JOIN gifts g ON g.id = i.paid_gift_id AND g.org_id = i.org_id
+              FROM auction_items i JOIN gifts g ON g.org_id = i.org_id AND (g.id = i.paid_gift_id OR g.refund_of = i.paid_gift_id)
               LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE i.org_id = ? AND i.auction_id = ?`,
       args: [orgId, p.auction],
@@ -237,8 +237,8 @@ module.exports = [
     params: { event: "id:required" },
     sentence: () => "Every gift attributed to this event, at its full amount, from a person still on file. Soft and matching credits are not counted. A refund comes off.",
     sql: (orgId, p) => ({
-      sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount, 'Received' AS detail
-              FROM events e JOIN gifts g ON g.org_id = e.org_id AND ${EVENT_GIFT_MATCH("g", "e")}
+      sql: `SELECT r.id, 'gift' AS type, g.donor_id, d.name, r.date, ROUND(r.amount::numeric, 2) AS amount, 'Received' AS detail
+              FROM events e JOIN gifts g ON g.org_id = e.org_id AND ${EVENT_GIFT_MATCH("g", "e")} ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
               LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE e.org_id = ? AND e.id = ?`,
       args: [orgId, p.event],
@@ -287,8 +287,8 @@ module.exports = [
     params: { event: "id:required" },
     sentence: () => "What this event raised: every gift received for it, and every unpaid installment pledged at it that falls due within a year of it. Installments due in later years are counted apart.",
     sql: (orgId, p) => ({
-      sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount, 'Received' AS detail
-              FROM events e JOIN gifts g ON g.org_id = e.org_id AND ${EVENT_GIFT_MATCH("g", "e")}
+      sql: `SELECT r.id, 'gift' AS type, g.donor_id, d.name, r.date, ROUND(r.amount::numeric, 2) AS amount, 'Received' AS detail
+              FROM events e JOIN gifts g ON g.org_id = e.org_id AND ${EVENT_GIFT_MATCH("g", "e")} ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
               LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE e.org_id = ? AND e.id = ?
             UNION ALL
@@ -400,8 +400,8 @@ module.exports = [
     params: { from: "date:required", to: "date:required" },
     sentence: (p, dd) => `Every gift received for an event dated ${dd(p.from)} to ${dd(p.to)}, at its full amount: the figure each event's page calls Received. Pledges are not in it, soft and matching credits are not counted, and a refund comes off.`,
     sql: (orgId, p) => ({
-      sql: `SELECT e.id || ':' || g.id AS id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount, e.name AS detail
-              FROM events e JOIN gifts g ON g.org_id = e.org_id AND ${EVENT_GIFT_MATCH("g", "e")}
+      sql: `SELECT e.id || ':' || r.id AS id, 'gift' AS type, g.donor_id, d.name, r.date, ROUND(r.amount::numeric, 2) AS amount, e.name AS detail
+              FROM events e JOIN gifts g ON g.org_id = e.org_id AND ${EVENT_GIFT_MATCH("g", "e")} ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
               LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE e.org_id = ? AND LEFT(e.date::text, 10) BETWEEN ? AND ?`,
       args: [orgId, p.from, p.to],

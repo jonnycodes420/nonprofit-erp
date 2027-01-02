@@ -2,7 +2,7 @@
 // Every row Atlas would write, before and after, in plain words, and the totals
 // that follow. Nothing is written before Approve (POST /atlas/fixes/:id/approve,
 // which runs the same route a person's click uses). Undo takes it back the same
-// way. A person who can only view never gets this card: the server sends words.
+// way; undoing a merge somebody has worked on since says what goes where first (FIX-275). A person who can only view never gets this card: the server sends words.
 import { T } from "../shared";
 import { Figure } from "../Figure";   // a total's "Now" opens the rows behind it, as every figure does
 
@@ -28,7 +28,7 @@ function Rows({ rows, testid }) {
   );
 }
 
-export default function FixCard({ fix, busy, onApprove, onUndo, onDiscard }) {
+export default function FixCard({ fix, busy, onApprove, onUndo, onKeep, onDiscard }) {
   if (!fix || !fix.card) return null;
   const c = fix.card, st = fix.state;
   return (
@@ -49,7 +49,14 @@ export default function FixCard({ fix, busy, onApprove, onUndo, onDiscard }) {
         </div>
         <div style={{ fontSize: 12, color: T.ink3 }}>Nothing is written until you approve. Nothing is sent.</div>
       </>}
-      {st === "done" && <div style={{ display: "flex", justifyContent: "flex-end" }}>
+      {st === "done" && fix.ask && <div data-testid="atlas-fix-ask" style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13.5, lineHeight: 1.45, color: T.ink }}>
+        {fix.ask.map((w, i) => <div key={i}>{w}</div>)}
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <button type="button" data-testid="atlas-fix-undo-no" disabled={busy} onClick={() => onKeep(fix.id)} style={btn(false)}>Cancel</button>
+          <button type="button" data-testid="atlas-fix-undo-yes" disabled={busy} onClick={() => onUndo(fix.id, true)} style={btn(true)}>Undo merge</button>
+        </div>
+      </div>}
+      {st === "done" && !fix.ask && <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <button type="button" data-testid="atlas-fix-undo" disabled={busy} onClick={() => onUndo(fix.id)} style={btn(false)}>Undo</button>
       </div>}
     </section>

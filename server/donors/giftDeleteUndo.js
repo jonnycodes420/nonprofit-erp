@@ -23,7 +23,7 @@
 
 const WE = require("../effects/writeEffects");
 const FUNDS = require("../core/splitFunds");
-const { STARTED_BY, SKIPPED } = require("./giftThanks");
+const GIFTS = require("../core/giftStarts");
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const toC = v => Math.round((Number(v) || 0) * 100);
@@ -64,23 +64,8 @@ async function snapshot(db, orgId, giftId) {
   }
   snap.tasks = (await db.query("SELECT id FROM tasks WHERE org_id = ? AND source_gift_id = ? AND voided_at IS NULL", [orgId, giftId])).map(r => r.id);
   snap.threads = (await db.query("SELECT id FROM threads WHERE org_id = ? AND opening_gift_id = ? AND closed_at IS NULL", [orgId, giftId])).map(r => r.id);
-  const donorId = g.row.donor_id;
-  if (donorId) {
-    const plans = await db.query(STARTED_BY, [orgId, donorId, giftId, giftId, giftId]);
-    snap.plans = plans.map(p => p.id);
-    if (plans.length) {
-      const steps = await db.query(`SELECT id, status, thread_id FROM cultivation_plan_steps
-                                     WHERE org_id = ? AND plan_id = ANY(?::text[]) AND status IN ('open','pending')`, [orgId, snap.plans]);
-      snap.steps = steps.map(s => ({ id: s.id, status: s.status }));
-      const th = steps.filter(s => s.status === "open" && s.thread_id).map(s => s.thread_id);
-      if (th.length) {
-        snap.threads.push(...th);
-        snap.tasks.push(...(await db.query(`SELECT id FROM tasks WHERE org_id = ? AND thread_id = ANY(?::text[]) AND voided_at IS NULL AND COALESCE(done, 0) = 0`,
-          [orgId, th])).map(r => r.id));
-      }
-    }
-  }
-  snap.tasks = [...new Set(snap.tasks)]; snap.threads = [...new Set(snap.threads)];
+  // With the task of a step this gift opened. The journeys and email sequences it started are added as they stop (giftThanks.js, FIX-272).
+  if (snap.threads.length) snap.tasks = [...new Set([...snap.tasks, ...(await db.query("SELECT id FROM tasks WHERE org_id = ? AND thread_id = ANY(?::text[]) AND voided_at IS NULL AND COALESCE(done, 0) = 0", [orgId, snap.threads])).map(r => r.id)])];
   // POLISH-13 item 2 (W-1126-Finance-03): the gift's own timeline line (interactions.type 'gift', its
   // gift_id this gift) is what the gift write MADE (UNDO-1's effects rule), so the delete takes it
   // (TIMELINE_SQL below) and the Undo puts it back as it was.
@@ -105,29 +90,8 @@ async function recordDelete(db, { orgId, g, donorName, snap, who, cancelled, wit
   return text;
 }
 
-// The task, thread, step and plan lines the delete wrote, put back where they still carry its reason.
-async function reopenWhatItStopped(db, orgId, s) {
-  if (s.tasks.length) await db.run(`UPDATE tasks SET voided_at = NULL, voided_reason = NULL, updated_at = NOW()
-                                     WHERE org_id = ? AND id = ANY(?::text[]) AND voided_reason = 'gift_deleted'`, [orgId, s.tasks]);
-  let kept = 0;
-  for (const t of s.threads) {
-    // FIX-231: a person has one open step at a time, and the database refuses a second. Refused inside a savepoint, because
-    // the refusal ends the whole transaction otherwise: a gift with a newer step open could not be put back at all.
-    await db.run("SAVEPOINT step_back");
-    try {
-      await db.run(`UPDATE threads SET closed_at = NULL, close_kind = NULL, close_reason = NULL
-                     WHERE org_id = ? AND id = ? AND close_reason = 'gift_deleted'`, [orgId, t]);
-    } catch (e) { if (/threads_one_open|unique/i.test(e.message)) { kept++; await db.run("ROLLBACK TO SAVEPOINT step_back"); } else throw e; }
-  }
-  for (const st of s.steps) await db.run(`UPDATE cultivation_plan_steps SET status = ?, closed_at = NULL, closed_by = NULL, closed_by_name = NULL, skip_reason = NULL
-                                           WHERE org_id = ? AND id = ? AND skip_reason = ?`, [st.status, orgId, st.id, SKIPPED]);
-  if (s.plans.length) await db.run(`UPDATE cultivation_plans SET status = 'active', closed_at = NULL, end_reason = NULL
-                                     WHERE org_id = ? AND id = ANY(?::text[]) AND end_reason = 'gift_deleted'`, [orgId, s.plans]);
-  return kept;
-}
-
 // Every row a removed gift took with it, back as the snapshot has it (the delete's Undo here, a merge's Undo in
-// server/dataHealth/mergeGifts.js). Answers how many next steps stayed closed because a newer one is open.
+// server/dataHealth/mergeGifts.js). Answers what goes on (core/giftStarts.js putBack), with how many next steps stayed closed because a newer one is open.
 async function putBack(db, orgId, s, who, client) {
   const giftId = s.gift.id;
   await FUNDS.noMergeNow(db.query, orgId);   // FIX-170: before the gift, as a merge does
@@ -144,12 +108,12 @@ async function putBack(db, orgId, s, who, client) {
     await db.run(`UPDATE ${r.table} SET ${r.col} = ? WHERE org_id = ? AND id = ANY(?::text[]) AND ${r.col} IS NULL`, [giftId, orgId, r.ids]);
   }
   for (const row of s.timeline || []) await db.run("INSERT INTO interactions SELECT * FROM jsonb_populate_record(NULL::interactions, ?::jsonb) ON CONFLICT DO NOTHING", [JSON.stringify(row)]);
-  const keptThreads = await reopenWhatItStopped(db, orgId, s);
+  const back = await GIFTS.putBack(db, orgId, s);
   await require("../thanks/thankPair").restoreAfterDelete(db, orgId, s);   // MONEY-3 item 6: the drafts it changed or retired, as they were
   // NUMBERS-10 item 6: the line that said its thank-you was cancelled goes, as the thank-you comes back.
   // SAFE-3 item 6: the "Gift deleted" line and, when one was pending, "Thank-you cancelled" (cancelLineId: before SAFE-3)
   for (const lineId of [].concat(s.cancelLineIds || [], s.cancelLineId || [])) await db.run("DELETE FROM interactions WHERE org_id = ? AND id = ?", [orgId, lineId]);
-  return keptThreads;
+  return back;
 }
 
 function mount(app, ctx) {
@@ -172,6 +136,8 @@ function mount(app, ctx) {
     const out = await withAdvisoryLock(`gift:${giftId}`, () => withTransaction(async (client) => {
       const db = WE.onClient(client, queryTx, runTx);
       const copy = async () => ((await db.query("SELECT after FROM write_effects WHERE id = ? AND org_id = ?", [h0.id, orgId]))[0] || {}).after;
+      const TERM = require("../core/renewalBack"), was = (await copy()) || {};
+      if (was.membership) await TERM.turn(db, orgId, { kept: was.membership });   // FIX-272: the member's turn, before anybody is held
       const held = ((await copy()) || {}).gift ? await PUT_ON.hold(db, orgId, copy) : null;   // FIX-249: the people first, as a merge does, each as they are now
       const [h] = await db.query("SELECT * FROM write_effects WHERE id = ? AND org_id = ? AND undone_at IS NULL FOR UPDATE", [h0.id, orgId]);
       if (!h) return { status: 409, body: { error: "already_undone", sentence: "That gift was already put back." } };
@@ -185,11 +151,12 @@ function mount(app, ctx) {
         const [d] = await db.query("SELECT deleted_at FROM donors WHERE id = ? AND org_id = ?", [s.gift.donor_id, orgId]);
         if (!d || d.deleted_at) return { status: 409, body: { error: "donor_gone", sentence: "The person this gift was from is in the trash. Restore them first." } };
       }
-      const keptThreads = await putBack(db, orgId, s, who, client);
+      const back = await putBack(db, orgId, s, who, client);
       await PUT_ON.joined(db, orgId, giftId, on);
       if (s.resize) for (const sql of require("./donorSummary").SOFT_CREDIT_RESIZE) await client.query(sql, [giftId, orgId]);   // FIX-249: a credit that waited on a merge, sized as the gift is now
       await WE.finish(db, orgId, KIND, giftId, who, "Undo");
-      const kept = [keptThreads ? "A newer next step is open, so the one this gift started stays closed." : "",
+      const term = s.membership ? await TERM.forward(db, orgId, s.membership, who) : { words: "" };
+      const kept = [term.words, GIFTS.goOnWords(back), back.keptThreads ? GIFTS.KEPT_STEP : "",
         s.guestListChanged ? "The guest list stays as it is." : ""].filter(Boolean).join(" ");
       return { status: 200, letter: on.moved, body: { ok: true, giftId, donorId: s.gift.donor_id, pledgeId: s.gift.pledge_id || null,
         sentence: `The ${usd(toC(s.gift.amount))} gift is back${on.moved && person ? `, on ${person.name}'s record` : ""}.${kept ? " " + kept : ""}` } };

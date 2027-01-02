@@ -67,7 +67,7 @@ app.post("/donors/:id/split-to-household", requireAuth, checkWriteAccess, wrap(a
     out = await withAdvisoryLock(`merge:${orgId}`, () => againIfStuck(() => withTransaction(async client => {   // FIX-249
       const [m] = await queryTx(client, "SELECT kept_id FROM donor_merges WHERE id = ? AND org_id = ?", [mergeId, orgId]);
       if (!m || m.kept_id !== keptId) { const e = new (DH().MergeRefused)("That merge isn't on file for this person."); e.status = 404; throw e; }
-      const undone = await DH().undoMergeIn(client, orgId, mergeId, me, { bothLive: true });
+      const undone = await DH().undoMergeIn(client, orgId, mergeId, me, { bothLive: true, hides: async ids => new Set(await require("../auth/portfolio").hiddenOf(req.user, orgId, ids)) });
       const both = await queryTx(client, "SELECT id, name, household_id FROM donors WHERE org_id = ? AND id = ANY(?::text[])", [orgId, [undone.keptId, undone.mergedId]]);
       const kept = both.find(d => d.id === undone.keptId), merged = both.find(d => d.id === undone.mergedId);
       const hh = [...new Set(both.map(d => d.household_id).filter(Boolean))];
@@ -92,9 +92,8 @@ app.post("/donors/:id/split-to-household", requireAuth, checkWriteAccess, wrap(a
     if (e instanceof DH().MergeRefused) return res.status(e.status || 409).json({ error: "split_refused", sentence: e.sentence });
     throw e;
   }
-  await require("../dataHealth/mergeGiftRows").lettersAgain(orgId, out.letters);   // FIX-249
+  await DH().afterMergeUndo(orgId, out);   // FIX-249, FIX-265, FIX-275: what follows any merge's Undo
   delete out.letters;
-  await require("../groups/groups").settle(orgId, [out.keptId, out.mergedId]).catch(e => console.error("[split] groups:", e.message));   // FIX-265: two people again, as they were: no journey starts
   // WIRE-1: joining a household is a line on the person (as POST /households writes it).
   const who = await staffWho(req);
   for (const donorId of out.joined)
@@ -102,8 +101,7 @@ app.post("/donors/:id/split-to-household", requireAuth, checkWriteAccess, wrap(a
       metadata: { via: "household", household_id: out.householdId, change: "joined" } });
   if (out.said && req.audit && req.audit.summary) req.audit.summary(`Split a merged record back into two people. ${out.said}`);   // FIX-137: the marks the Undo kept
   req.audit = { ...(req.audit || {}), record: { donor_id: out.keptId, merged_id: out.mergedId, merge_id: mergeId, household_id: out.householdId } };
-  await require("../../routes/dataHealth").recheckSoon(orgId, "merge_undo");
-  res.json({ ...out, sentence: `${out.keptName} and ${out.mergedName} are two people again, in ${out.householdName}. Each has their own email, phone, photo and gifts.` });
+  res.json({ ...out, sentence: `${out.keptName} and ${out.mergedName} are two people again, in ${out.householdName}. Each has their own email, phone, photo and gifts.${out.lines.said ? ` ${out.lines.said}` : ""}` });
 }));
 }
 

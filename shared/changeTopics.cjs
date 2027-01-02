@@ -56,6 +56,8 @@ const SILENT = [
   /^kept_address_marks$/,   // FIX-189: written by an import and read by the database as somebody is added; no screen lists it
   // ERASE-3: an erasure's record, written in the erasure's own transaction beside the write to donors, which announces it.
   /^erasure_records$/,
+  // FIX-203: when an organization was archived and restored. In no figure; the gifts its catch-up reads announce themselves.
+  /^org_sleeps$/,
   // FIX-113: payments a giving source hasn't cleared or that can't be read; they are in no figure, and the card re-reads them.
   /^source_waiting$/,
   // FIX-111: the messages a connected company sends, their fields and its address. In no figure, and the card re-reads them;

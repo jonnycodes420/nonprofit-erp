@@ -51,6 +51,7 @@ import { profileColumn, mapColumns,  applyShape, wholeNameColumn, applyOverrides
 import { methodOf, frequencyOf } from "./giftWords.js";
 import { isColumnWord, markFootLines, BANK_STATEMENT, isBankStatement, headerQuestion, headerLineFor, reportSentences } from "./reports.js";
 import { eventNameFromFile, eventNameFromTitles } from "./events.js";
+const GOODS_CELL = /^(?:(?:gift )?in[- _]?kind|gik|(?:gift of |donated )?(?:stock|securities|shares)|donated goods)(?: (?:gift|donation|transfer))?$/i;   // as server/imports/giftTwins.js reads the note
 
 // IMPORT-5: two files from one system that go together (a Salesforce Contacts
 // export and its Donations export) are one import. files: [{ id, name, sheets }]
@@ -886,6 +887,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const catCell = s(get(b, "category"));
       const catCampaign = catCell && EVENT_APPEAL_WORDS.test(catCell) ? catCell : null;
       if (catCell && !catCampaign) noteParts.push(`${role("category").header || "Category"}: ${catCell}`);
+      // IMPORT-15: goods or stock, said in a column other than the method's, is kept on the gift, or the saved gift looks like money
+      for (const c of [role("type"), ...kindCells(t)]) { const v = c && c !== methodCol && s(cellOf(t, b, c)); if (v && GOODS_CELL.test(v) && !noteParts.some(n => n.startsWith(`${c.header}: `))) noteParts.push(`${c.header}: ${v}`); }
       if (methodCol && !m.known && m.original && !/^pledge$/i.test(m.original)) noteParts.push(`Method in your file: ${m.original}`);
       if (methodCol && !m.original && !inKind) noteParts.push("Method in your file: blank");
       if (methodCol && m.known && /pledge|dist|stock|transfer/i.test(m.original) && m.original.toLowerCase() !== m.method.toLowerCase()) noteParts.push(`Method in your file: ${m.original}`);

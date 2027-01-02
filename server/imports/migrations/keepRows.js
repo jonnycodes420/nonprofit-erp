@@ -69,7 +69,7 @@ async function heldGifts(query, orgId, { u, personId, giftIdByRow, dupLines }) {
   const used = new Set();
   for (const g of mine) {
     const same = (byFacts.get(`${personId.get(g.personKey)}|${g.date || ""}|${g.cents}`) || []).filter(id => !used.has(id));
-    const id = byKey.get("sheet:" + g.rowId) || (g.externalId && byExt.get(String(g.externalId))) || same[0] || null;
+    const id = g.savedId || byKey.get("sheet:" + g.rowId) || (g.externalId && byExt.get(String(g.externalId))) || same[0] || null;
     if (id) { used.add(id); out.set(g, id); }
   }
   return out;

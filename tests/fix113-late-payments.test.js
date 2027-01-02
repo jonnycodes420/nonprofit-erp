@@ -12,6 +12,7 @@
 // Then: what a check that reads further back must leave alone (`apart`: a gift a person took out, an old failed payment, a
 // Square location off and on, a look back longer than one check, another gift's refund). And a location taken off, a source disconnected and connected again, the alert, who may see the list, the
 // thank-you that never starts, and every surface agreeing on the money.
+// Last, FIX-203 (tests/fix113/asleep.js, a process of its own): an organization that was archived, and what Restore does.
 //
 // HOW IT GOES RED (run against main): docs/history/FIX-113.md has the count per section and source.
 "use strict";
@@ -382,6 +383,42 @@ async function apart() {
   }
 }
 
+// FIX-324: a monthly gift seen only by its pattern, stopped and started again. The longer run takes over the plan's
+// counts; what has been given through it never goes down for a new gift.
+async function longerRun() {
+  const pay = (o, n) => o.S.list.push(o.pay(`m${n}`, "Pat Tern", 2000, back(n)));
+  const o = await fresh("zeffy", "run", { from: 30, seed: o => [500, 470, 440, 410, 380, 170, 140, 110, 80, 50].forEach(n => pay(o, n)) });
+  const given = async () => {
+    const [d] = await q("SELECT donor_id FROM giving_recurring WHERE org_id=$1", [o.org]);
+    return d ? ((await api("GET", `/donors/${d.donor_id}/rail`, o.tok)).body.recurringAll || [])[0]?.given?.value : null;
+  };
+  const before = await given();
+  pay(o, 20); await o.check(0);
+  const after = await given();
+  ok("a sixth gift in the newer run adds to what was given through it", before === 200 && after === 220, { before, after });
+}
+
+// FIX-203. Every check it makes is counted here, and a part that stops early is a check that fails.
+// It runs whole hours of every background job, for every organization there is, so it has a database of its own: in a shard's, the
+// organizations thirty suites left behind would be worked through too.
+async function asleep() {
+  const url = new URL(process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest"), main = new URL(url), own = `${url.pathname.slice(1)}_asleep`;
+  url.pathname = "/" + own; main.pathname = "/postgres";
+  const admin = async sql => { const c = new (require("pg").Client)({ connectionString: main.toString() }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
+  const drop = () => admin(`DROP DATABASE IF EXISTS "${own}" WITH (FORCE)`);
+  await drop(); await admin(`CREATE DATABASE "${own}"`);
+  try { await archived(url.toString()); } finally { await drop(); }
+}
+function archived(DATABASE_URL) {
+  return new Promise(done => {
+    const c = require("child_process").spawn(process.execPath, [require("path").join(__dirname, "fix113/asleep.js")], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, DATABASE_URL } });
+    let buf = "", tail = "", n = 0;
+    const line = l => { if (!l.startsWith("@@")) { tail = (tail + l + "\n").slice(-1500); return; } const r = JSON.parse(l.slice(2)); n++; ok(r.name, r.pass, r.detail); };
+    c.stdout.on("data", d => { const a = (buf + d).split("\n"); buf = a.pop(); a.forEach(line); }); c.stderr.on("data", d => { tail = (tail + d).slice(-1500); });
+    c.on("close", code => { ok("an archived organization: every part ran", code === 0 && n >= 40, { code, n, tail }); done(); });
+  });
+}
+
 (async () => {
   const ports = [...new Set([Number(process.env.CALENDAR_MOCK_PORT || 5618), Number(process.env.STRIPE_MOCK_PORT || 5603)])], servers = [];
   for (const p of ports) servers.push(await start(world, p));
@@ -390,6 +427,7 @@ async function apart() {
     for (const key of Object.keys(PROVIDERS)) await part(key, () => everySource(key));
     await part("apart", apart);
     await part("rest", theRest);
+    await part("run", longerRun);
     // FIX-273: a monthly gift "did not arrive" only on the word of a good, whole read (tests/lib/fix273Checks.js)
     const F273 = require("./lib/fix273Checks")({ ok, api, q, fresh, back });
     for (const key of Object.keys(PROVIDERS)) await part(`late-${key}`, () => F273.everySource(key));
@@ -397,6 +435,7 @@ async function apart() {
     await part("late-held", F273.held);
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));
+    await part("asleep", asleep);   // it needs these ports for stand-ins of its own
     for (const o of orgs) await wipe(o);
     await closeDb();
   }

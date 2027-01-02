@@ -84,7 +84,7 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false, b
   // fundraiser. Live every call, never cached, same rule as raised_amount.
   const fundraiserRows = await query(
     `SELECT pf.id, ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS name, pf.slug,
-       COALESCE((SELECT SUM(amount) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}), 0) AS raised_amount
+       COALESCE((SELECT SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("gifts")}) FROM gifts WHERE peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("gifts")}), 0) AS raised_amount
      FROM peer_fundraisers pf
      WHERE pf.giving_page_id = ? AND pf.status = 'active'
      ORDER BY raised_amount DESC, pf.created_at ASC`,
@@ -250,7 +250,7 @@ async function p2pTeamBoard(orgId, pageId) {
   const rows = await query(
     `SELECT t.id, t.name, t.slug, t.goal_amount,
             (SELECT COUNT(*)::int FROM peer_fundraisers pf WHERE pf.team_id = t.id AND pf.org_id = t.org_id AND pf.status = 'active') AS members,
-            COALESCE((SELECT SUM(g.amount) FROM gifts g
+            COALESCE((SELECT SUM(${require("../../shared/numbers/refunds").KEPT_AMOUNT("g")}) FROM gifts g
                         JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id
                        WHERE pf.team_id = t.id AND g.org_id = t.org_id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}), 0)::float AS raised
        FROM p2p_teams t

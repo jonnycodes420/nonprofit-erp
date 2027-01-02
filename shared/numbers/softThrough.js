@@ -46,10 +46,10 @@ const CREDIT_LINKS = () => `(
 // derived table, read by the person's Gives through, the organization's Given through it, its line and the
 // `gives-through` figure source, so all four foot to the cent. A row is (person_id, through_id, gift_id,
 // cents, how), over the organization's own gifts that are money above $0 (money.js MONEY), both records live:
-//   soft_credit          an explicit soft credit on the gift (gift_soft_credits), at its amount;
+//   soft_credit          an explicit soft credit on the gift (gift_soft_credits), at what it is worth now (creditKept.js);
 //   gives_through_link   the person is linked to the organization as Owner ("gives through", HOUSEHOLD-1 and
 //                        POLISH-4: person first, donor_id_a) and holds no explicit soft credit on that gift:
-//                        the whole gift is credited to them, softly.
+//                        what was kept of the gift is credited to them, softly.
 //   officer_link         NUMBERS-10 item 3 (W-1125-Finance-37, third night): the same, for a person linked as the
 //                        organization's program officer (stored organization first). The fleet read a foundation's
 //                        $25,000 beside its officer's empty record; the gifts came through him, so he is credited.
@@ -57,21 +57,21 @@ const CREDIT_LINKS = () => `(
 // `$1`-free: binds (org, org) once per use, in that order. Callers narrow it with WHERE on its columns.
 const CREDITED_THROUGH = () => `(
     SELECT sc.donor_id AS person_id, g.donor_id AS through_id, g.id AS gift_id, g.date,
-           ROUND(sc.amount * 100)::bigint AS cents, 'soft_credit'::text AS how
+           ${require("./creditKept").CREDIT_CENTS()} AS cents, 'soft_credit'::text AS how
       FROM gift_soft_credits sc
       JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
       JOIN donors o ON o.id = g.donor_id AND o.org_id = g.org_id AND o.deleted_at IS NULL
       JOIN donors p ON p.id = sc.donor_id AND p.org_id = sc.org_id AND p.deleted_at IS NULL
-     WHERE sc.org_id = ? AND g.donor_id <> sc.donor_id AND ${MONEY("g")} AND g.amount > 0
+     WHERE sc.org_id = ? AND g.donor_id <> sc.donor_id AND ${MONEY("g")} AND g.amount > 0 AND ${require("./creditKept").KEPT_CENTS()} > 0
     UNION ALL
-    SELECT lk.person_id, g.donor_id, g.id, g.date, ROUND(g.amount * 100)::bigint, lk.how
+    SELECT lk.person_id, g.donor_id, g.id, g.date, ${require("./creditKept").KEPT_CENTS()}, lk.how
       FROM (SELECT DISTINCT ON (l.org_id, l.person_id, l.through_id) l.* FROM ${CREDIT_LINKS()} l
              ORDER BY l.org_id, l.person_id, l.through_id, l.how) lk   -- linked twice (Owner and officer): each gift once
       JOIN gifts g ON g.org_id = lk.org_id AND g.donor_id = lk.through_id
       JOIN donors o ON o.id = lk.through_id AND o.org_id = lk.org_id AND o.deleted_at IS NULL
       JOIN donors p ON p.id = lk.person_id AND p.org_id = lk.org_id AND p.deleted_at IS NULL
      WHERE lk.org_id = ? AND lk.person_id <> lk.through_id
-       AND ${MONEY("g")} AND g.amount > 0 AND ${ORG_SQL("o")}
+       AND ${MONEY("g")} AND g.amount > 0 AND ${require("./creditKept").KEPT_CENTS()} > 0 AND ${ORG_SQL("o")}
        AND NOT EXISTS (SELECT 1 FROM gift_soft_credits x WHERE x.org_id = g.org_id AND x.gift_id = g.id AND x.donor_id = lk.person_id)
   )`;
 
@@ -88,7 +88,7 @@ async function throughByPerson(query, orgId, orgDonorId, personIds = null) {
 async function throughSummary(query, orgId, orgDonorId) {
   const [r] = await query(
     `WITH ct AS (SELECT * FROM ${CREDITED_THROUGH()} c WHERE c.through_id = ?)
-     SELECT COALESCE((SELECT SUM(ROUND(g.amount * 100)) FROM gifts g WHERE g.org_id = ? AND g.id IN (SELECT ct.gift_id FROM ct)), 0)::bigint AS cents,
+     SELECT COALESCE((SELECT SUM(${require("./creditKept").KEPT_CENTS()}) FROM gifts g WHERE g.org_id = ? AND g.id IN (SELECT ct.gift_id FROM ct)), 0)::bigint AS cents,
             (SELECT COUNT(DISTINCT ct.person_id) FROM ct WHERE ${require("./giftPerson").NOT_ERASED_ID("ct.person_id")})::int AS people`,
     [orgId, orgId, orgDonorId, orgId]);
   return { cents: Number(r && r.cents) || 0, people: Number(r && r.people) || 0 };
@@ -111,14 +111,14 @@ async function givesThroughOf(query, orgId, personId) {
     howWords: howWordsOf(r.hows),
     source: ATTACH.givesThrough(personId, r.through_id) }));
 }
-const GIVEN_THROUGH_SENTENCE = "Given through it: the part of this organization's own gifts credited to each person, softly: a soft credit on a gift, or every gift when the person is linked as Owner or as its program officer (gives through it). Each is the same figure that person's Gives through shows, and none is added to this organization's lifetime.";
-const GIVES_THROUGH_SENTENCE = "Gives through: the part of each organization's own gifts credited to this person, softly: a soft credit on a gift, or every gift when they are linked as its Owner or its program officer. It is the same figure the organization shows beside their name, and it is never added to their own lifetime.";
+const GIVEN_THROUGH_SENTENCE = "Given through it: the part of this organization's own gifts credited to each person, softly: a soft credit on a gift, or every gift when the person is linked as Owner or as its program officer (gives through it), less anything given back. Each is the same figure that person's Gives through shows, and none is added to this organization's lifetime.";
+const GIVES_THROUGH_SENTENCE = "Gives through: the part of each organization's own gifts credited to this person, softly: a soft credit on a gift, or every gift when they are linked as its Owner or its program officer, less anything given back. It is the same figure the organization shows beside their name, and it is never added to their own lifetime.";
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const summaryWords = (s, name = "this record") => (s.people
   ? `${usd(s.cents)} given through ${name}, by ${s.people} ${s.people === 1 ? "person" : "people"}`
   : `Nothing given through ${name} is soft-credited to anyone yet`);
 
-const SENTENCE = "Given through: the part of this record's own gifts credited to each person, softly: a soft credit on a gift, or every gift when the person is linked as Owner or as its program officer (gives through it). A person's lifetime giving is theirs, never added in here.";
+const SENTENCE = "Given through: the part of this record's own gifts credited to each person, softly: a soft credit on a gift, or every gift when the person is linked as Owner or as its program officer (gives through it), less anything given back. A person's lifetime giving is theirs, never added in here.";
 
 module.exports = { CREDITED_THROUGH, CREDIT_LINKS, HOW_WORDS, howWordsOf, throughByPerson, throughSummary, summaryWords, SENTENCE, givesThroughOf, GIVES_THROUGH_SENTENCE, GIVEN_THROUGH_SENTENCE };

@@ -57,7 +57,7 @@ const { demoHolds, recipientsOf } = require("../core/demoMail");   // FIX-252: r
 // sample person, which the sweep filters itself) never becomes a send to
 // refuse. `o` is the alias of the orgs row; it must be joined.
 function orgSendsSql(o = "o") {
-  return `(NOT ${ORG_KIND.demoOrgSql(o)} AND ${o}.archived_at IS NULL)`;   // FIX-190: an archived organization is passed over, and its places wait
+  return `(NOT ${ORG_KIND.demoOrgSql(o)} AND ${require("../orgs/asleep").CAUGHT_UP(o)})`;   // FIX-190, FIX-203: an archived organization is passed over, and one just restored until it has read what it missed
 }
 
 const CATEGORY = {

@@ -42,7 +42,7 @@
 // offer "Create this person". A business customer becomes an organisation.
 "use strict";
 
-const { query, run, uuid, withTransaction, withAdvisoryLock, runTx } = require("../../db");
+const { query, run, uuid, withTransaction, withAdvisoryLock, queryTx, runTx } = require("../../db");
 const PEOPLE = require("../core/importPeople");   // FIX-95
 const QS = require("./qboSync");
 const { matchPerson } = require("../shared/personMatch");
@@ -679,6 +679,11 @@ async function reverseGift(orgId, giftId, { cents = null, note, today, recalcDon
     const full = cents == null || cents >= had;
     await withTransaction(async client => {
       if (full) {
+        // FIX-272: as for a gift Stripe took back, its thank-you, journeys and email sequences stop with it, in one timeline line.
+        // A membership it paid for, which nobody was asked about, stays, and the line says so. Held first, so nothing starts meanwhile.
+        await require("../donors/manyGifts").holdWithPeople((q, a) => queryTx(client, q, a), orgId, [g.id]);
+        await require("../donors/giftRemoved").removing(client, orgId, g.id, { who: { id: "system:qbo/read", name: "Steward (QuickBooks read)" }, via: "quickbooks",
+          why: cents == null ? "the gift was taken back in QuickBooks" : "the gift was refunded in QuickBooks" });
         await runTx(client, `UPDATE receipts SET voided_at=NOW(), void_reason=$1, gift_id=NULL
                               WHERE gift_id=$2 AND org_id=$3 AND type='gift' AND voided_at IS NULL`, [note, g.id, orgId]);
         await runTx(client, "UPDATE receipts SET gift_id=NULL WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
@@ -721,10 +726,12 @@ async function undoRun({ orgId, runId, who, today, deps }) {
     await run(`UPDATE qbo_read_runs SET status='discarded', undone_at=NOW() WHERE id=? AND org_id=?`, [runId, orgId]);
     return { ok: true, gifts: 0, donorsRemoved: 0, sentence: "Closed. Nothing from this read had been saved." };
   }
-  const flip = await query(`UPDATE qbo_read_runs SET undone_at=NOW() WHERE id=? AND org_id=? AND undone_at IS NULL RETURNING id`, [runId, orgId]);
-  if (!flip.length) return { ok: false, status: 409, error: "already_undone", sentence: "This read was already undone." };
   const gifts = await query(`SELECT id, donor_id, pledge_id FROM gifts WHERE org_id=? AND import_id=?`, [orgId, r.import_id]);
   const ids = gifts.map(g => g.id);
+  // FIX-272: what these gifts started is out first, as if the read never was: cut off here, the next press goes on from it.
+  const STARTS = require("../core/giftStarts"), outOf = () => STARTS.takeOut({ query, run }, orgId, ids, who || {}), out = await outOf();
+  const flip = await query(`UPDATE qbo_read_runs SET undone_at=NOW() WHERE id=? AND org_id=? AND undone_at IS NULL RETURNING id`, [runId, orgId]);
+  if (!flip.length) return { ok: false, status: 409, error: "already_undone", sentence: "This read was already undone." };
   const donorIds = [...new Set(gifts.map(g => g.donor_id))];
   if (ids.length) {
     await run(`UPDATE pledge_installments SET paid_gift_id=NULL, paid_at=NULL WHERE org_id=? AND paid_gift_id = ANY(?)`, [orgId, ids]);
@@ -734,6 +741,8 @@ async function undoRun({ orgId, runId, who, today, deps }) {
     await run(`UPDATE receipts SET voided_at=COALESCE(voided_at, NOW()), void_reason=COALESCE(void_reason, 'The QuickBooks read was undone'), gift_id=NULL
                 WHERE org_id=? AND gift_id = ANY(?)`, [orgId, ids]);
     await run(`DELETE FROM gifts WHERE org_id=? AND id = ANY(?)`, [orgId, ids]);
+    const late = await outOf();   // one that began between the two
+    for (const k of ["plans", "enrollments"]) out[k].push(...late[k]);
   }
   await run(`DELETE FROM qbo_read_gifts WHERE org_id=? AND run_id=? AND status='recorded'`, [orgId, runId]);
   // INTEGRITY-3: the people this read created go to the trash (restorable
@@ -752,7 +761,7 @@ async function undoRun({ orgId, runId, who, today, deps }) {
     moved: trashedPeople.map(t => ({ id: t.id, from: "active", to: "trash", how: "created" })),
     sentence: `Undone. ${ids.length} ${ids.length === 1 ? "gift" : "gifts"} read from QuickBooks removed`
       + (orphans.length ? `; ${orphans.length} ${orphans.length === 1 ? "person" : "people"} this read created ${orphans.length === 1 ? "is" : "are"} in the trash, restorable for 30 days` : "")
-      + ". Nothing in QuickBooks was touched." };
+      + `.${[STARTS.stoppedByMany({ journeys: out.plans, sequences: out.enrollments, emailed: out.emailed.length })].filter(Boolean).map(w => ` ${w}`).join("")} Nothing in QuickBooks was touched.` };
 }
 
 module.exports = {

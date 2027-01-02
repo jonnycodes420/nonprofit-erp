@@ -633,8 +633,13 @@ const PROD_READONLY = [
   "fix227-split-refunds-readonly",
   // FIX-249: counts, by org, refunds on another person than their gift, gifts on a merged-away record, and totals that differ after a merge; READ ONLY, no --apply.
   "fix249-merged-gifts-readonly",
+  // FIX-213, FIX-215: count, by org, soft credits and public totals that still held money given back; one READ ONLY transaction each, no --apply.
+  "fix213-soft-credits-readonly",
+  "fix215-public-totals-readonly",
   // FIX-251: counts, by org, what was saved on somebody after they were merged away or put in the Trash, and merges whose Undo would fail; READ ONLY, no --apply.
   "fix251-saved-on-merged-readonly",
+  // FIX-275: counts, by org, merges undone out of order before the fix, and edits an Undo lost; no names, no amounts, READ ONLY transaction, no --apply.
+  "fix275-merges-undone-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.
@@ -799,7 +804,8 @@ const EXEMPT = {
   "root-ratchet": "HOUSE-1 — the root ratchet. Reads the tracked tree (git ls-files) and docs/architecture/baseline/root-js.json; --update rewrites only that baseline. No BASE, no DB, no network",
   "route-map": "HOUSE-1 — the route map. Reads the tracked source and writes only .generated/route-map.md (--check and --print write nothing). No BASE, no DB, no network",
   "products": "PRODUCTS-1 — the product map. Reads the tracked source and docs/architecture/products.json and writes only .generated/products.md (--check and --list write nothing). Its text names SQL only as the pattern it looks for. No BASE, no DB, no network",
-  "stagingWalkNeeds": "a module, not a command: exports walkNeeds, called only by staging-seed.js, which resolves its target with writerBase --staging. Opens no connection and has no main; it links only a Stripe TEST account",
+  "stagingWalkPeople": "FIX-171 — a module, not a command: exports ensurePerson, practiceVolunteer, secondSeats and longIdle, called only by staging-seed.js and staging-walk.js. It writes only through the API it is handed, and each refuses by itself unless /health says env \"staging\" and the account is a walk account at home in its own organization (stage1-staging §8c). No require.main entry; reads no BASE, DATABASE_URL or network",
+  "stagingWalkNeeds": "a module, not a command: exports walkNeeds, called only by staging-seed.js, which resolves its target with writerBase --staging, and practiceCampaign (FIX-171), which staging-walk.js calls too and which refuses anything but staging by itself. Opens no connection and has no main; it links only a Stripe TEST account",
   "staging-qbo": "QBO-2 — staging-seed.js's module for the walk org's QuickBooks. Opens no connection and has no main: it writes only through the query and the API the guarded seed hands it, and refuses any QuickBooks but Intuit's sandbox",
   "products-page": "PRODUCTS-1 — products.js's module for the text of .generated/products.md. Pure; reads the source, writes nothing. No BASE, no DB, no network",
   "schema-changes": "FIX-100 — refuses an edited, renamed or deleted database change. Reads the tree and git's copy of main (CI fetches that one commit), writes nothing; its text names SQL only as the pattern it looks for. No BASE, no DB",
@@ -1423,6 +1429,21 @@ function runReadableTitlesGuard() {
 
   // FIX-97 item 4: the list of gifts that were never finished finds one of each, leaves out every gift that owes nothing, and can't write.
   { const H = require("./helpers"); try { await require("./lib/fix97Checks").unfinishedGifts({ ok, root, q: H.q }); } finally { await H.closeDb(); } }
+
+  // Every ES module in shared/ is finished before the server loads a line of its own (server/boot/sharedFirst.js). Node 26, which
+  // Railway runs, ends the process otherwise; the Node these tests run on lets it pass, so the order is read here, not the crash.
+  // Red when: server.js or worker.js stops loading them first (server/boot/share.js), or a shared file is missed.
+  for (const entry of ["server.js", "worker.js"]) {
+    const look = `const M = require("module"), fs = require("fs"), path = require("path"), load = M._load, root = process.cwd();
+      M._load = function (what, from) {
+        if (!/boot\\/helpers-1(\\.js)?$/.test(what)) return load.apply(this, arguments);
+        const all = fs.readdirSync("shared").filter(f => f.endsWith(".js")).map(f => path.join(root, "shared", f));
+        console.log("left " + JSON.stringify([all.length, all.filter(f => !(require.cache[f] && require.cache[f].loaded)).map(f => path.basename(f)).slice(0, 5)])); process.exit(0);
+      }; require("./${entry}");`;
+    let out = ""; try { out = execFileSync("node", ["-e", look], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); } catch (e) { out = String(e.stdout || "") + String(e.stderr || "").slice(-600); }
+    const [n, missing] = JSON.parse((out.match(/^left (.*)$/m) || [0, '[0,["it never got there"]]'])[1]);
+    ok(n > 100 && !missing.length, `${entry} loads every shared file before its own` + (missing.length ? `: not ${missing.join(", ")}` : ""));
+  }
 
   for (const run of [1, 2]) {
     let out = "", code = 0;

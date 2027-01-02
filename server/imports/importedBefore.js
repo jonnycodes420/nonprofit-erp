@@ -26,8 +26,8 @@ const SQL = `
 const localDay = (at, tz) => new Date(at).toLocaleDateString("en-CA", { timeZone: tz || "UTC" });
 const localWhen = (at, tz) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz || "UTC" });
 
-// FIX-237 item 5 · THE SAME QUESTION AT THE WORKBOOK'S AND THE NOTES' DOORS, on the preview only. There a gift with no ID in the file, a
-// line and a task all come in again, so nothing here says they are skipped. A run from before its cells were kept is known by its name.
+// FIX-237 item 5 · THE SAME QUESTION AT THE WORKBOOK'S AND THE NOTES' DOORS, on the preview only. There a line
+// and a task come in again, and a gift already here is skipped (IMPORT-15). A run from before its cells were kept is known by its name.
 async function sameFileAgain({ query, orgId, shapes, fileKey, fileName, timeZone }) {
   const [row] = await query(`
     SELECT id, shape, gifts_created, donors_created, committed_at, summary_json->'written' AS written FROM imports
@@ -41,7 +41,7 @@ async function sameFileAgain({ query, orgId, shapes, fileKey, fileName, timeZone
   const what = row.shape === "history" ? [Number(w.interactions) && n(w.interactions, "line", "lines"), Number(w.tasks) && n(w.tasks, "open task", "open tasks")].filter(Boolean).join(" and ") || "no lines"
     : gifts ? n(gifts, "gift", "gifts") : n(people, "person", "people");
   return { importId: row.id, text: `You imported this file on ${localWhen(row.committed_at, timeZone)} (${what}). Import again anyway?`,
-    hint: `${row.shape === "history" ? "Every line and task in it would be added a second time." : "Gifts without an ID in the file would be added a second time."} To replace the earlier import instead, undo it from Settings, Imports first.` };
+    hint: `${row.shape === "history" ? "Every line and task in it would be added a second time." : "Gifts already here are skipped."} To replace the earlier import instead, undo it from Settings, Imports first.` };
 }
 
 async function importedBefore({ query, orgId, fileKey, fileName, u, answers, timeZone }) {

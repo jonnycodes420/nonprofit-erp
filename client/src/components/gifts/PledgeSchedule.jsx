@@ -31,10 +31,10 @@ export function scheduleBody(s) {
 // An edit's schedule: the pledge's installments laid again from this plan,
 // the payments already applied kept (PUT /pledges/:id/installments). One
 // payment is one installment of the whole on its due date.
-export function savePledgeSchedule(pledgeId, s) {
+export function savePledgeSchedule(pledgeId, s, saveId) {
   const many = s.plan === "many";
   return apiFetch(`/pledges/${pledgeId}/installments`, { method: "PUT", body: JSON.stringify({
-    frequency: many ? s.frequency : "monthly", installmentCount: many ? Math.max(2, Number(s.count) || 2) : 1, firstDue: s.firstDue }) });
+    frequency: many ? s.frequency : "monthly", installmentCount: many ? Math.max(2, Number(s.count) || 2) : 1, firstDue: s.firstDue, saveId }) });
 }
 // The rows the server will write, for the preview and the edit's schedule PUT.
 export function schedulePlan(s, amount) {

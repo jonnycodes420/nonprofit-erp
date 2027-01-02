@@ -90,11 +90,23 @@ export function RhythmCard({ rhythm, deceased = false }) {
   );
 }
 
-export function RecurringCard({ recurring, isAdmin = false, onNavigate }) {
+// FIX-324: every running gift on a schedule, each drawn the same way with a line between. No total.
+export function RecurringCard({ recurring, all, isAdmin = false, onNavigate }) {
   if (!recurring) return null;
-  const r = recurring;
   return (
     <RailSection title="Recurring" testid="dp-rail-recurring">
+      {(all && all.length ? all : [recurring]).map((r, i) => (
+        <div key={i} data-testid="dp-rail-recurring-one" style={i ? { marginTop: 12, paddingTop: 12, borderTop: "1px solid " + RAIL.line } : undefined}>
+          <OneRecurring r={r} isAdmin={isAdmin} onNavigate={onNavigate} />
+        </div>
+      ))}
+    </RailSection>
+  );
+}
+
+function OneRecurring({ r, isAdmin, onNavigate }) {
+  return (
+    <>
       <div style={{ fontSize: 14, fontWeight: 700, color: RAIL.strong }}>{r.sentence}</div>
       {r.given && <div style={{ ...ROW, marginTop: 6 }}>
         <span style={DIM}>Given through it</span>
@@ -110,7 +122,7 @@ export function RecurringCard({ recurring, isAdmin = false, onNavigate }) {
         Steward can't read {r.cantRead.name} right now. It last could on {displayDateShort(r.cantRead.since, orgTodayCivil())}, so this month's gift may already be there.
         <SeeConnection isAdmin={isAdmin} onNavigate={onNavigate} style={{ display: "block", marginTop: 6 }} />
       </div>}
-    </RailSection>
+    </>
   );
 }
 
