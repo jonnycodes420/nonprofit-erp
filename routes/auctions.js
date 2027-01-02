@@ -80,6 +80,7 @@ const MESSAGES = {
   pay_open_elsewhere: ["err", "A payment page for this item was just opened somewhere else. Finish it there, or try again in a minute."],   // FIX-205
   missing: ["err", "A name, an email and a phone number, so the organization can reach you if you win."],
   no_item: ["err", "That item is not in this auction."],
+  shut: ["err", "This auction is closed to new bids."],   // FIX-216: its event is archived
 };
 
 function mount(ctx) {
@@ -142,7 +143,9 @@ async function bidderFor(req, auction) {
   return b || null;
 }
 async function publicAuction(slug) {
-  const [a] = await query(`SELECT * FROM auctions WHERE public_slug=? AND status='active'`, [String(slug || "")]);
+  // FIX-216: `shut` says its event is archived: the page still opens and takes nobody new. An auction with no event never is.
+  const [a] = await query(`SELECT a.*, (e.archived_at IS NOT NULL) AS shut FROM auctions a
+    LEFT JOIN events e ON e.id=a.event_id AND e.org_id=a.org_id WHERE a.public_slug=? AND a.status='active'`, [String(slug || "")]);
   return a || null;
 }
 const fmt = c => AC.fmtMoney(c);
@@ -733,7 +736,7 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
   const cats = [...new Set(states.map(s => s.category).filter(Boolean))].sort();
   const cat = cats.includes(String(req.query.c || "")) ? String(req.query.c) : "";
   const shown = cat ? states.filter(s => s.category === cat) : states;
-  const msg = MESSAGES[String(req.query.m || "")];
+  const msg = a.shut ? MESSAGES.shut : MESSAGES[String(req.query.m || "")];
   const self = `/auction/${encodeURIComponent(a.public_slug)}`;
   const shareUrl = `${publicAppUrl()}/auction/${a.public_slug}`;
   const [ev] = a.event_id ? await query(`SELECT name FROM events WHERE id=? AND org_id=?`, [a.event_id, a.org_id]) : [null];
@@ -743,7 +746,7 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
     const buyNowC = AC.cents(st.buy_now);
     const you = youOf(st, bidder && bidder.id, mine);
     const photos = PIC.readPhotos(st.photos);
-    const canBid = bidder && !st.closed && !st.not_open;
+    const canBid = bidder && !a.shut && !st.closed && !st.not_open;
     return `<div class="card" id="i-${esc(st.id)}" data-item="${esc(st.id)}">
       ${photos[0] ? `<div style="margin:0 0 10px" data-item-photo>${PIC.pictureHtml({ ...photos[0], alt: photos[0].alt || st.title }, { ratio: "4 / 3", radius: 10, sizes: "(max-width: 760px) 100vw, 640px" })}</div>` : ""}
       ${photos.length > 1 ? `<div style="display:flex;gap:6px;overflow-x:auto;margin:0 0 10px">${photos.slice(1).map(p => `<img src="${esc(p.url)}" alt="${esc(p.alt || st.title)}" style="width:64px;height:64px;object-fit:cover;object-position:${PIC.focusCss(p)};border-radius:8px;flex:none">`).join("")}</div>` : ""}
@@ -769,7 +772,7 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
     </div>`;
   };
 
-  const registerCard = !bidder && !allClosed ? `
+  const registerCard = !bidder && !allClosed && !a.shut ? `
     <div class="card" id="register">
       <h2>Register to bid</h2>
       <p class="small">Your name, email and phone, so ${esc(brand.displayName || "the organization")} can reach you if you win. Nothing is charged until you win and choose to pay.</p>
@@ -808,8 +811,8 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
       <h1>${esc(a.title)}</h1>
       ${ev ? `<p class="muted">Part of ${esc(ev.name)}</p>` : ""}
       ${a.description ? `<p style="white-space:pre-line">${esc(a.description)}</p>` : ""}
-      <p class="small">${notOpen ? `Bidding opens ${esc(whenWords(a.opens_at, tz))}` : (allClosed && new Date(a.closes_at) > now ? "Every item has closed." : `Bidding ${allClosed ? "closed" : "closes"} ${esc(whenWords(a.closes_at, tz))}`)}</p>
-      <p style="font-size:20px;font-weight:700;margin:4px 0 0" data-countdown data-to="${allClosed ? "" : esc(new Date(notOpen ? a.opens_at : a.closes_at).toISOString())}" data-label="${notOpen ? "Opens in" : "Closes in"}">${allClosed ? "Bidding has closed." : ""}</p>
+      <p class="small">${a.shut && !allClosed ? "" : notOpen ? `Bidding opens ${esc(whenWords(a.opens_at, tz))}` : (allClosed && new Date(a.closes_at) > now ? "Every item has closed." : `Bidding ${allClosed ? "closed" : "closes"} ${esc(whenWords(a.closes_at, tz))}`)}</p>
+      <p style="font-size:20px;font-weight:700;margin:4px 0 0" data-countdown data-to="${allClosed || a.shut ? "" : esc(new Date(notOpen ? a.opens_at : a.closes_at).toISOString())}" data-label="${notOpen ? "Opens in" : "Closes in"}">${allClosed ? "Bidding has closed." : ""}</p>
       ${bidder ? `<p class="small" style="margin-top:8px">You are bidder #${esc(bidder.bidder_number)}, ${esc(bidder.name)}.</p>` : ""}
     </div>
     ${registerCard}
@@ -873,6 +876,7 @@ app.post("/auction/:slug/register", donateLimiter, express.urlencoded({ extended
   const self = `/auction/${encodeURIComponent(a.public_slug)}`;
   const back = code => res.redirect(303, `${self}?m=${code}${code === "registered" ? "" : code === "already" ? "#signin" : "#register"}`);
   if (String(req.body?.website || "").trim()) return back("registered");   // the honeypot
+  if (a.shut) return back("shut");
   if (new Date(a.closes_at) <= new Date()) return back("closed");
   const name = cleanText(req.body?.name, 200), email = cleanText(req.body?.email, 320).toLowerCase(), phone = cleanText(req.body?.phone, 40);
   if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || phone.replace(/\D/g, "").length < 7) return back("missing");
@@ -1008,6 +1012,7 @@ app.post("/auction/:slug/bid", donateLimiter, express.urlencoded({ extended: fal
   const itemId = String(req.body?.itemId || "");
   const self = `/auction/${encodeURIComponent(a.public_slug)}`;
   const back = code => res.redirect(303, `${self}?m=${code}#i-${encodeURIComponent(itemId)}`);
+  if (a.shut) return back("shut");
   const bidder = await bidderFor(req, a);
   if (!bidder) return back("register_first");
   const buyNow = String(req.body?.buyNow || "") === "1";
@@ -1025,6 +1030,9 @@ app.post("/auction/:slug/bid", donateLimiter, express.urlencoded({ extended: fal
          FROM auction_items i JOIN auctions au ON au.id=i.auction_id AND au.org_id=i.org_id
         WHERE i.id=? AND i.auction_id=? AND i.org_id=? AND i.retired_at IS NULL FOR UPDATE OF i`, [itemId, a.id, a.org_id]);
     if (!it) return "no_item";
+    // FIX-216: asked again under the event's row, so a bid pressed in the same second as Archive is one or the other.
+    const [ev] = a.event_id ? await queryTx(c, `SELECT archived_at FROM events WHERE id=? AND org_id=? FOR SHARE`, [a.event_id, a.org_id]) : [];
+    if (ev && ev.archived_at) return "shut";
     if (it.not_open) return "not_open";
     if (it.closed) return "closed";
     const [top] = await queryTx(c,

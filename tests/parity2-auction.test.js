@@ -63,10 +63,10 @@ async function fire(evt) {
 const settle = (ms = 1200) => new Promise(r => setTimeout(r, ms));
 
 async function reset() {
-  for (const t of ["auction_bids", "auction_bidders", "auction_items", "auctions", "milestone_drafts", "receipts",
-    "fin_audit_log", "fin_transactions", "gift_soft_credits", "gifts", "interactions", "tasks", "threads", "workflow_runs", "notification_sends"])
+  for (const t of ["auction_bidder_devices", "auction_bids", "auction_bidders", "auction_items", "auctions", "milestone_drafts", "receipts",
+    "mail_blocked", "ledger_post_batches", "fin_audit_log", "fin_transactions", "gift_soft_credits", "gifts", "interactions", "tasks", "threads", "workflow_runs", "notification_sends"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
-  for (const t of ["donors", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+  for (const t of ["events", "donors", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
 }
 async function seed() {
@@ -181,7 +181,58 @@ const bidsOn = itemId => q(`SELECT id, bidder_id, amount::text AS amount FROM au
   const [paid] = await q(`SELECT paid_gift_id FROM auction_items WHERE id=$1`, [ITEM]);
   ok("the item is marked paid by that gift", paid && g && paid.paid_gift_id === g.id, paid);
 
+  // ── 4. FIX-216: AN ARCHIVED EVENT'S AUCTION TAKES NOBODY NEW ──────────────
+  // Goes red: drop either `a.shut` refusal, or the event's row read inside the bid.
+  const ev = await api("POST", "/events", tok, { name: "Lake gala", eventType: "gala", date: "2099-05-01" });
+  const evId = ev.body.id || (ev.body.event || {}).id;
+  const mk2 = await api("POST", "/auctions", tok, { title: "Gala auction", opensLocal: "2026-01-01T09:00", closesLocal: "2026-01-02T09:00", eventId: evId });
+  const AUC2 = mk2.body.id, SLUG2 = mk2.body.publicSlug;
+  await q(`UPDATE auctions SET opens_at = NOW() - INTERVAL '1 hour', closes_at = NOW() + INTERVAL '1 hour' WHERE id=$1`, [AUC2]);
+  const IT2 = (await api("POST", `/auctions/${AUC2}/items`, tok, { title: "Dinner for four", fmv: "40", startingBid: "50", bidIncrement: "10", buyNow: "500" })).body.id;
+  const r1 = await formPost(`/auction/${SLUG2}/register`, { name: "Cy Penhallow", email: "cy@par2auc.test", phone: "555-010-2000" });
+  const C = (r1.headers.get("set-cookie") || "").split(";")[0];
+  const pageOf = async () => (await (await fetch(`${BASE}/auction/${SLUG2}`, { headers: { Cookie: C } })).text());
+  ok("control: before archiving the event, the bid form is there and a $50 bid is taken",
+    /<form[^>]*data-bidform/.test(await pageOf()) && codeOf(await formPost(`/auction/${SLUG2}/bid`, { itemId: IT2, amount: "50" }, C)) === "bid");
+  const arch = await api("POST", `/events/${evId}/archive`, tok, {});
+  ok("Archive's answer says its auction takes nobody new", /Its auction takes nobody new\./.test(arch.body.message || ""), arch.body);
+  const shutPage = await pageOf();
+  const visitor = await (await fetch(`${BASE}/auction/${SLUG2}`)).text();
+  ok("the page still opens, says it is closed to new bids, and offers no bid, buy-now or register form",
+    /This auction is closed to new bids\./.test(shutPage) && !/<form[^>]*data-(bidform|buynow)/.test(shutPage) && !/id="register"/.test(visitor));
+  const [x, y] = await Promise.all([
+    formPost(`/auction/${SLUG2}/bid`, { itemId: IT2, amount: "70" }, C),
+    formPost(`/auction/${SLUG2}/bid`, { itemId: IT2, buyNow: "1" }, C),
+  ]);
+  ok("a form left open, pressed twice at once: both are told it is closed and nothing is saved",
+    codeOf(x) === "shut" && codeOf(y) === "shut" && (await bidsOn(IT2)).length === 1, [codeOf(x), codeOf(y)]);
+  // THE SAME SECOND. Archive is held open, not yet saved, while a bid goes in: the bid waits for it and is refused.
+  await q(`UPDATE events SET archived_at = NULL WHERE id=$1`, [evId]);
+  const { Client } = require("pg");
+  const other = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
+  await other.connect();
+  await other.query("BEGIN");
+  await other.query("UPDATE events SET archived_at = NOW() WHERE id=$1", [evId]);
+  const waiting = formPost(`/auction/${SLUG2}/bid`, { itemId: IT2, amount: "80" }, C);
+  await settle(700);
+  await other.query("COMMIT");
+  await other.end();
+  const held = await waiting;
+  ok("a bid pressed in the same second as Archive is refused and not saved", codeOf(held) === "shut" && (await bidsOn(IT2)).length === 1, codeOf(held));
+  const r2 = await formPost(`/auction/${SLUG2}/register`, { name: "Di Orwell", email: "di@par2auc.test", phone: "555-010-2000" });
+  ok("a registration left open is refused and saves no bidder and no person", codeOf(r2) === "shut" &&
+    (await q(`SELECT id FROM donors WHERE org_id=$1 AND LOWER(email)='di@par2auc.test'`, [ORG])).length === 0);
+  await q(`UPDATE auctions SET closes_at = NOW() - INTERVAL '1 second' WHERE id=$1`, [AUC2]);
+  const v2 = await api("GET", `/auctions/${AUC2}`, tok);
+  const won = (v2.body.items || []).find(i => i.id === IT2);
+  ok("bids stay and the winner can still pay", won && won.winner && won.winner.amount === 50 &&
+    /Pay \$50\b/.test(await (await fetch(BASE + new URL(won.winner.payUrl).pathname)).text()), won && won.winner);
+  await q(`UPDATE auctions SET closes_at = NOW() + INTERVAL '1 hour' WHERE id=$1`, [AUC2]);
+  await api("POST", `/events/${evId}/unarchive`, tok, {});
+  ok("restoring the event opens bidding again", codeOf(await formPost(`/auction/${SLUG2}/bid`, { itemId: IT2, amount: "60" }, C)) === "bid");
+
   await reset();
+  await q(`DELETE FROM events WHERE org_id=$1`, [ORG]).catch(() => {});
   if (mock) mock.close();
   await closeDb();
   summary();
