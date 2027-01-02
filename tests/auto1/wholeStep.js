@@ -131,9 +131,9 @@ async function world(tag, { auto = true, people = 1, server = null } = {}) {
   };
   // The server is gone: another one starts, a quarter of an hour passes, and the hourly check comes round.
   w.restart = async () => { const died = await w.s.died(); await w.s.end(); w.s = await boot(); await w.login(); return died; };
-  w.later = async (min = 15) => {
+  w.later = async (min = 15, run = q) => {
     for (const [t, c] of [["cultivation_plans", "created_at"], ["threads", "closed_at"], ["cultivation_plan_steps", "closed_at"], ["journey_sends", "updated_at"], ["journey_sends", "sent_at"]])
-      await q(`UPDATE ${t} SET ${c} = ${c} - $2 * INTERVAL '1 minute' WHERE org_id=$1`, [org, min]);
+      await run(`UPDATE ${t} SET ${c} = ${c} - $2 * INTERVAL '1 minute' WHERE org_id=$1`, [org, min]);
   };
   w.check = async () => { await w.later(); return w.api("POST", "/journeys/run-sweep", {}); };
   // The next `n` weekday mornings at 9:30 in New York, each with its send run and its check.
@@ -383,16 +383,24 @@ it("§12 bulk Done", async name => {
 it("§12 who the check leaves alone", async name => {
   const w = await world(name, { people: 6 }), ids = [1, 2, 3, 4, 5, 6].map(i => `${w.org}_p${i}`);
   await w.add("jA", ids);
-  await q("UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='done' WHERE org_id=$1", [w.org]);   // as an older version left it
-  await q("UPDATE journey_sends SET send_on='2999-01-01' WHERE org_id=$1", [w.org]);
-  await w.later();
-  await q("UPDATE threads SET closed_at=NOW() - INTERVAL '3 days' WHERE donor_id=$1", [ids[1]]);
-  await q("UPDATE donors SET deleted_at=NOW() WHERE id=$1", [ids[2]]);
-  await q("UPDATE threads SET closed_at=NOW() WHERE donor_id=$1", [ids[3]]);
-  await q("INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by,created_by_name) VALUES ($1,$2,$3,'follow_up','Her own plan','2999-01-01','2026-01-01','system:test','t')", [`th_${w.org}`, w.org, ids[4]]);
-  await q("UPDATE threads SET close_reason='no_longer_prospect' WHERE donor_id=$1", [ids[5]]);
+  // In one save, the pause too: adding them asks for a check of its own a moment later, and on a slow machine that check came
+  // while these were half written and the journey still ran, and rightly moved people on.
+  const c = await db.connect(), put = (sql, args) => c.query(sql, args);
+  try {
+    await put("BEGIN");
+    await put("UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='done' WHERE org_id=$1", [w.org]);   // as an older version left it
+    await put("UPDATE journey_sends SET send_on='2999-01-01' WHERE org_id=$1", [w.org]);
+    await w.later(15, put);
+    await put("UPDATE threads SET closed_at=NOW() - INTERVAL '3 days' WHERE donor_id=$1", [ids[1]]);
+    await put("UPDATE donors SET deleted_at=NOW() WHERE id=$1", [ids[2]]);
+    await put("UPDATE threads SET closed_at=NOW() WHERE donor_id=$1", [ids[3]]);
+    await put("INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by,created_by_name) VALUES ($1,$2,$3,'follow_up','Her own plan','2999-01-01','2026-01-01','system:test','t')", [`th_${w.org}`, w.org, ids[4]]);
+    await put("UPDATE threads SET close_reason='no_longer_prospect' WHERE donor_id=$1", [ids[5]]);
+    await put("UPDATE cultivation_templates SET journey_enabled=false WHERE id=$1", [`jA_${w.org}`]);
+    await put("COMMIT");
+  } finally { c.release(true); }
   const sweep = () => w.api("POST", "/journeys/run-sweep", {}), is = async i => (await w.now(ids[i])).is;
-  await q("UPDATE cultivation_templates SET journey_enabled=false WHERE id=$1", [`jA_${w.org}`]); await sweep();
+  await sweep();
   ok(`${name}: nobody in a paused journey is moved`, (await is(0))[SPRING] === "open", await is(0));
   await q("UPDATE cultivation_templates SET journey_enabled=true WHERE id=$1", [`jA_${w.org}`]); await sweep();
   const got = await Promise.all(ids.map((_, i) => is(i)));
