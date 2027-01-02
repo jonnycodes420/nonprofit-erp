@@ -742,10 +742,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     if (other.email_unreachable && vals.email && String(vals.email).toLowerCase() === String(other.email || "").toLowerCase()) {
       vals.email_unreachable = true; vals.email_unreachable_at = other.email_unreachable_at; vals.email_unreachable_reason = other.email_unreachable_reason;
     }
-    const addrFrom = pick.address === "other" ? other : kept;
-    vals.address_unmailable = !!addrFrom.address_unmailable;
-    vals.address_unmailable_reason = addrFrom.address_unmailable_reason || null;
-    vals.address_unmailable_at = addrFrom.address_unmailable_at || null;
+    Object.assign(vals, MARKS.addressMark(kept, other, vals));   // FIX-183: either record's mark, when it is on the address kept
     if (pick.assigned_to === "other") vals.assigned_to_name = other.assigned_to_name || null;
     const firsts = [kept.first_gift_date, other.first_gift_date].filter(Boolean).sort();
     if (firsts.length) vals.first_gift_date = firsts[0];

@@ -139,6 +139,35 @@ async function file(method, p, tok, body) {
   ok("§2 what is the same address", same.every(x => !M.isMove(at(), x)) && !M.isMove({ address: "P.O. Box 9", zip: "4101" }, { address: "PO Box 9", zip: "04101" }), same.filter(x => M.isMove(at(), x)));
   ok("§2 and what is another", not.every(x => M.isMove(at(), x)), not.filter(x => !M.isMove(at(), x)));
 
+  const pairs = [["22 Rt 9", "22 Route 9"], ["9 Elm St Apt 4B", "9 Elm St #4-B"], ["9 Elm St Unit 4 B", "9 Elm St Apt 4B"], ["9 1st St", "9 First Street"], ["9 N E Oak St", "9 NE Oak St"], ["9 Co Rd 12", "9 County Road 12"],
+    ["9 Oak Pky", "9 Oak Parkway"], ["9 Oak Trace", "9 Oak Trce"], ["14½ Elm St", "14 1/2 Elm St"]], box = { address: "14 Elm St", address2: "Apt 4", city: "Portland", state: "ME", zip: "04101" };
+  const wrong = pairs.filter(([a, b]) => M.isMove(at({ address: a }), at({ address: b })));
+  ok("§2 nor do the other short ways to write a street", !wrong.length, wrong);
+  ok("§2 one line, then split into its boxes, is the same; another town on one line is not", !M.isMove({ address: "14 Elm Street, Apt 4, Portland, Maine 04101-2210" }, box) && M.isMove({ address: "14 Elm St, Apt 4, Bangor, ME 04401" }, box));
+
+  // The review's: a merge, its Undo, a household's address, and a file's note.
+  const merge = async (a, b, choices) => (await api("POST", "/data-health/merge", tok, { keptId: a, mergedId: b, choices })).body || {};
+  const ka = await person("ma", "Mo Twice", MARK), kb = await person("mb", "Mo Twice", { address: "14 Elm Street", created_at: "2026-06-05" }), kc = await person("mc", "Mo Thrice"), kd = await person("md", "Mo Thrice", MARK);
+  const m1 = await merge(ka, kb), m2 = await merge(kc, kd);
+  ok("§2 a merge keeps either record's mark when it is on the address kept", m1.mergeId && m2.mergeId && kept(await row(ka)) && kept(await row(kc)), { a: await row(ka), c: await row(kc), m1, m2 });
+  const ua = await person("ua", "Una Merged"), ub = await person("ub", "Una Merged", { address: "99 New Rd" }), m3 = await merge(ua, ub, { address: "kept" });
+  await api("POST", `/donors/${ua}/mail-came-back`, tok, { on: true });
+  const unm = await api("POST", `/data-health/merges/${m3.mergeId}/undo`, tok, {}), ra = await row(ua), rb = await row(ub);
+  ok("§2 its Undo keeps a mark put on since, only on the copy with that address, and says so", unm.status === 200 && ra.on === true && /^Marked by /.test(ra.why) && off(rb) && /mail came back from is still marked/.test(JSON.stringify(unm.body)), { unm: unm.body, ra, rb });
+  const hh = D("hh"); await q(`INSERT INTO households (id,org_id,name) VALUES ($1,$2,'The Made Ups')`, [hh, ORG]);
+  await person("h1", "Holt Madeup", { ...MARK, household_id: hh }); const h2 = await person("h2", "Hope Madeup", { household_id: hh, address: null, city: null, state: null, zip: null });
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,20,$4,'cash',${sys})`, [D("gh2"), ORG, h2, given]);
+  const offered = async () => { const s = (await api("GET", "/data-health/suggestions?kind=gifts_no_address", tok)).body || {}; return (s.rows || s.items || s.suggestions || []).find(x => x.donorId === h2) || {}; };
+  const o1 = await offered(); await person("h3", "Hart Madeup", { household_id: hh, address: "5 Good Ln" }); const o2 = await offered();
+  ok("§2 Data Health never offers a household's address that mail came back from, and offers another member's", o1.canAccept === false && !/14 Elm/.test(JSON.stringify(o1)) && /5 Good Ln/.test(o2.fix || ""), { o1, o2 });
+  const inFile = [["i1", "14 Elm Street", "Portland", "04101"], ["i2", "14 Elm St", "Bangor", "04401"], ["i3", "14 Elm St", "", ""]];
+  for (const [i] of inFile) await person(i, "Filed " + i, { email: mail(i) });
+  const book = { fileName: `returned ${run}.xlsx`, sheets: [{ name: "Donors", grid: [["Name", "Email", "Address", "City", "State", "Zip", "Notes"], ...inFile.map(([i, a, c, z]) => ["Filed " + i, mail(i), a, c, c && "ME", z, "mail returned, bad address"])] }] };
+  const read = (await api("POST", "/sheet-import/understand", tok, book)).body || {}; let put1 = (await api("POST", "/sheet-import/commit", tok, { ...book, fileKey: read.fileKey, answers: {} })).body || {};
+  for (let i = 0; put1.jobId && i < 100; i++) { await new Promise(z => setTimeout(z, 200)); const j = (await api("GET", `/sheet-import/jobs/${put1.jobId}`, tok)).body || {}; if (j.status === "done" || j.status === "failed" || j.result) break; }
+  const got = []; for (const [i] of inFile) got.push((await row(D(i))).on === true);
+  ok("§2 a file's returned mail marks the address it was written beside, however it is typed, and never another town's", got.join() === "true,false,true", { got, put1 });
+
   // Whatever writes a donor's address asks the helper, or is here with why it needn't. `writes` is how many such writes are known.
   const FINE = {
     "routes/dataHealth.js": "tidies the same address; the mailing house's new address, which takes the mark off itself; a merge, which carries the kept address's mark (mergeMarks.js)",
@@ -164,6 +193,13 @@ async function file(method, p, tok, body) {
   const undo = await mark(tok, { on: false, seen }); ok("§3 this address is right: off", undo.status === 200 && off(await row(p)), undo);
   await patch(p, NEW); const late = await mark(tok, { on: true, seen });
   ok("§3 an address corrected since she opened the page isn't marked", late.status === 409 && /changed since you opened this/.test(late.body.sentence) && off(await row(p)), late);
+  // Corrected while her press is on its way: the press read the old address, and waits behind the correction to write.
+  const race = await person("race", "Race Corrected"), { Client } = require("pg"), other1 = new Client({ connectionString: process.env.DATABASE_URL });
+  await other1.connect(); await other1.query("BEGIN"); await other1.query("UPDATE donors SET address='99 New Rd' WHERE id=$1", [race]);
+  const pressed = mark(tok, { on: true, seen }, race);
+  for (let i = 0; i < 100 && !(await q("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query ILIKE '%UPDATE donors SET address_unmailable%'")).length; i++) await new Promise(z => setTimeout(z, 50));
+  await other1.query("COMMIT"); await other1.end(); const lost = await pressed;
+  ok("§3 nor one corrected while she pressed it", lost.status === 409 && /changed since you opened this/.test(lost.body.sentence) && off(await row(race)), { lost, now: await row(race) });
   const none = await mark(tok, { on: true }, D("nan")); ok("§3 nor one that isn't there", none.status === 409 && /no address on file/.test(none.body.sentence), none);
 
   await closeDb();
