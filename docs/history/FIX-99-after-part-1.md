@@ -11,3 +11,7 @@ only for a person's first organization (FIX-172). Checks: `tests/scale2-same-num
 **A person's columns on the Donors list, in no fixed order.** `cellsFor` wrote each cell when its read finished, so the same
 answer could come back with its columns in another order, and `access2-portfolio`, which compares two answers whole, went red by
 chance. They now come in the order asked for. Check: `tests/list1-columns-filters.test.js` §3, red before.
+
+**A test that was red just after midnight.** `gifts1-money` §6 P (19 checks, both tries on GitHub, Jan 2) dated its meeting ten
+minutes ago, which from midnight to 12:10 AM New York is yesterday, before the gift it answers. Steward was right to leave that
+gift's thank-you alone. The meeting is never dated before today began now. With the clock at 12:00 AM: 19 red before, none after.
