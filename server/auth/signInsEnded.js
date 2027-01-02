@@ -56,13 +56,14 @@ async function heardByAll(id) {
   if (!listens()) return;   // one web server, or the worker
   const w = waiting.get(id) || { by: new Set() };
   const { query } = require("../db/query");
-  let done; const all = new Promise(r => { done = r; });
-  const last = setTimeout(done, LOST_MS + 50);
-  let need = Infinity;
-  w.check = () => { if (w.by.size >= need) done(); };
-  query("SELECT COUNT(DISTINCT pid)::int AS n FROM pg_locks WHERE locktype='advisory' AND granted AND classid=? AND objid=? AND objsubid=2 AND database=(SELECT oid FROM pg_database WHERE datname=current_database())", LISTENER)
-    .then(([r]) => { need = Math.max(replicas(), r.n); w.check(); }, () => {});   // not known: the whole time
-  await all; clearTimeout(last); waiting.delete(id);
+  await new Promise(resolve => {
+    const last = setTimeout(resolve, LOST_MS + 50);
+    let need = Infinity;
+    w.check = () => { if (w.by.size >= need) { clearTimeout(last); resolve(); } };
+    query("SELECT COUNT(DISTINCT pid)::int AS n FROM pg_locks WHERE locktype='advisory' AND granted AND classid=? AND objid=? AND objsubid=2 AND database=(SELECT oid FROM pg_database WHERE datname=current_database())", LISTENER)
+      .then(([r]) => { need = Math.max(replicas(), r.n); w.check(); }, () => {});   // not known: the whole time
+  });
+  waiting.delete(id);
 }
 
 // ── THE LISTENER ───────────────────────────────────────────────────────────
