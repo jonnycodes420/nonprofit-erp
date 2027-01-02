@@ -42,7 +42,9 @@ async function tools({ api, q, login }, tag) {
   const tables = [...real].filter(t => t !== "user_sessions").sort();   // (a session writes when it was last used, whatever is pressed)
   const everything = async () => { const o = {}; for (let i = 0; i < tables.length; i += 20) await Promise.all(tables.slice(i, i + 20).map(async t => { const [r] = await q(`SELECT COUNT(*)::int n, md5(COALESCE(string_agg(h, '' ORDER BY h), '')) h FROM (SELECT md5(to_jsonb(x.*)::text) h FROM ${t} x WHERE x.org_id=$1) z`, [w.O]); if (r.n) o[t] = `${r.n} ${r.h}`; })); return o; };
   // once Steward's own jobs are through: two readings a moment apart are the same
-  const quiet = async () => { let was = await everything(); for (let i = 0; i < 60; i++) { await settled(true); await new Promise(r => setTimeout(r, 300)); const now = await everything(); if (!t_diff(was, now)) return; was = now; } throw new Error("the organization never came to rest: " + t_diff(was, await everything())); };
+  // (a merge asks for Data Health's check, which runs by itself half a second later or more: it is waited for, not guessed at)
+  const checked = async () => { for (let i = 0; i < 300; i++) { const [r] = await q("SELECT COUNT(*)::int n FROM job_queue WHERE org_id=$1 AND name='dataHealthRecheck' AND status IN ('waiting','running')", [w.O]); if (!r.n) return; await new Promise(z => setTimeout(z, 100)); } };
+  const quiet = async () => { let was = await everything(); for (let i = 0; i < 60; i++) { await settled(true); await checked(); await new Promise(r => setTimeout(r, 300)); const now = await everything(); if (!t_diff(was, now)) return; was = now; } throw new Error("the organization never came to rest: " + t_diff(was, await everything())); };
   return { ...w, quiet, whole, diff, merge, undo, look, settled, everything };
 }
 const t_diff = (a, b) => Object.keys({ ...a, ...b }).filter(k => a[k] !== b[k]).join(", ");
