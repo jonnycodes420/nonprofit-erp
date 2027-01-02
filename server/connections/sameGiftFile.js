@@ -74,8 +74,8 @@ async function askInPlan({ query, moveAside }, { orgId, u, idOf, day }) {
     why.set(gifts[i], m);
     if (!m.settled) u.sameGift.push({ ...m, row: gifts[i], amountCents: gifts[i].cents, occurredAt: rows[i].occurredAt, donorEmail: rows[i].donorEmail });
   }
-  moveAside(u, [...why.keys()], g => { const m = why.get(g); return m.settled ? { reason: m.reason }
-    : { reason: `${m.sentence.replace(/\.$/, "")}. Steward asks before adding it`, sameGift: { giftId: m.gift.id, sentence: m.sentence } }; });
+  moveAside(u, [...why.keys()], g => { const m = why.get(g); return m.settled ? { reason: m.reason, ...(m.settled === "open" ? { waits: true } : { here: true }) }
+    : { waits: true, reason: `${m.sentence.replace(/\.$/, "")}. Steward asks before adding it`, sameGift: { giftId: m.gift.id, sentence: m.sentence } }; });
   const asked = new Map([...why.keys()].map(g => [g.rowId, g]));
   const going = (u.refunds || []).filter(r => asked.has(r.refundOf));
   if (!going.length) return;
@@ -110,8 +110,9 @@ async function writePlan({ run }, { orgId, u, importId, who, argsOf, personId, p
 // ── THE COLUMN-MAPPED DOORS (server/imports/combined.js, server/imports/gifts.js) ────────────────────────────────
 // `gifts` is the door's own list, changed in place: a row that looks like a gift already here leaves it, counted on the
 // import's ledger as "same_gift_asked" (or "same_gift_answered" when she has said so before). -> what to ask, for writeRows.
-async function takeOut(query, { orgId, importId, gifts, day, ledger }) {
-  if (!importId || !gifts.length) return [];
+// `look`: the preview, which has no import yet and writes no question.
+async function takeOut(query, { orgId, importId, gifts, day, ledger, look = false }) {
+  if (!(importId || look) || !gifts.length) return [];
   const rows = gifts.map(g => ({ donorId: g.donorId, donorEmail: null, donorName: null, amountCents: Math.round(g.amount * 100), occurredAt: g.date, externalId: g.externalId || null }));
   const found = await matchFileRows(query, orgId, rows, { day, importId }), asked = [], keep = [];
   gifts.forEach((g, i) => {
@@ -129,7 +130,7 @@ const writeRows = (run, { orgId, importId, who, asked, fundOf }) => writeFileQue
   candidate: { donorName: x.who, ...(x.row._workId ? { workId: x.row._workId } : {}), ...(x.row.credit ? { credit: x.row.credit } : {}), ...(x.row.customFields ? { customFields: x.row.customFields } : {}), args: { donorId: x.row.donorId, amount: x.row.amount, date: x.row.date, type: x.row.type || "cash", campaign: x.row.campaign || "", notes: x.row.notes || "",
     ...(x.row.campaignId ? { campaignId: x.row.campaignId } : {}), ...(x.row.eventId ? { eventId: x.row.eventId } : {}),
     fundId: fundOf(x.row), paymentMethod: x.row.paymentMethod || undefined, importId, externalId: x.row.externalId || null, conflict: x.row.externalId ? "external" : undefined,
-    history: true, post: false, source: "file_import" } } })));
+    history: true, post: false, source: "file_import", applyInstallment: x.row.mayPay } } })));   // mayPay: what her two boxes let it pay (pledgePays.js)
 
 // FIX-139 · A RECENT GIFT OF A FILE IS WRITTEN AFTER THE FILE IS SAVED (server/imports/recentGifts.js), and a source or a
 // donation can bring the same gift in meanwhile. Asked again as it is written, about gifts that came since the file asked

@@ -222,9 +222,9 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
   const seen = new Set();
   const add = (g, personKey, how, row = null, role = null) => {
     const k = `${g.rowId}|${personKey}`;
-    if (seen.has(k) || personKey === g.personKey) return;
+    if (personKey === g.personKey || (seen.has(k) && !row)) return;   // FIX-268: two credit rows for one person on one gift add up when they are written
     // TYPES-1: a soft-credit ROW keeps its own line, so it is typed once (shared/importRowKind.js typedRows)
-    seen.add(k); out.push({ giftRowId: g.rowId, personKey, cents: g.cents, how, ...(role ? { role } : {}), ...(row ? { sheet: row.sheet, line: row.line, fromRow: true } : {}) });
+    seen.add(k); out.push({ giftRowId: g.rowId, personKey, cents: row && row.cents > 0 ? Math.min(row.cents, g.cents) : g.cents, how, ...(role ? { role } : {}), ...(row ? { sheet: row.sheet, line: row.line, fromRow: true } : {}) });
   };
   for (const c of columnCredits) {
     const g = gifts.find(x => x.rowId === c.giftRowId);

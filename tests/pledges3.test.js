@@ -18,6 +18,10 @@
 //      one click voids it (note kept) and issues $150. A $0 gift: the click
 //      voids and issues nothing, and a $0 gift can't be receipted.
 //   §5 (browser, production build) the same, by clicks.
+//   §6 FIX-269: a gift in a file pays the open pledge it was given for, as one sheet and as a workbook, and the preview,
+//      the receipt and Undo say so (tests/lib/importedGiftChecks.js). Red on main: the one sheet pays nothing, and the
+//      workbook's gift pays a pledge made after it. PLANTED: the pledge's-day check dropped from server/pledges/
+//      openPledges.js choose(), and the preview given a copy of the rule of its own: each red here.
 // HOW IT GOES RED ON MAIN: no `summary` on either pledge read, figure rows dated
 // by the pledge's date / a paid installment and saying "Due", the Calendar
 // drawing installments by stale paid flags at face value (§1); no cover words,
@@ -170,6 +174,9 @@ const gift = async (tok, donor, body) => { const r = await api("POST", `/donors/
   ok("§4 for a $0 gift the click voids it and makes nothing", re0.status === 200 && re0.body.receipt === null && left0[0].n === 0, re0.body);
   const try0 = await api("POST", `/gifts/${g200.id}/receipt`, tok, { send: false });
   ok("§4 a $0 gift can't be receipted", try0.status === 409 && try0.body.error === "zero_gift", try0.body);
+
+  // ── §6 · A FILE'S GIFT PAYS THE PLEDGE IT WAS GIVEN FOR (FIX-269) ───────
+  await require("./lib/importedGiftChecks").pledges();
 
   // ── §5 · THE BROWSER (production build) ────────────────────────────────
   const why = (() => {
