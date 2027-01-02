@@ -116,6 +116,12 @@ async function fix249({ api, q, ok, login, BASE, STRIPE_MOCK_PORT, surfacesAgree
       }
       good(`${name} ${when}`, r, await wrong(want));
     }
+    // A reason is cut at 300 characters, and half an emoji on the cut must not stop the save: by then Stripe has paid the money back.
+    for (const [what, i] of [["by hand", 0], ["on the card", 1]]) {
+      const x = await w.pair([70], [100, 50]); await q("UPDATE gifts SET stripe_payment_id='pi_'||id WHERE id=$1", [x.g[1]]);
+      const r = await call("POST", `/gifts/${x.g[i]}/refund`, { amount: 10, reason: "x".repeat(299) + "\u{1F600} more", ...(i ? { confirmStripe: true, confirmAmount: 10 } : {}) });
+      good(`a refund ${what} whose reason is cut in the middle of an emoji`, [r], await wrong({ [x.m]: 14000 }));
+    }
     // Nobody waits for anybody: Stripe's message and the merge start together, a little apart each time.
     for (const gap of [0, 8, 16, 24, 32, 48]) {
       const x = await w.pair([70], [100, 50]), d = DOORS["a refund made in Stripe"]; await q("UPDATE gifts SET stripe_payment_id='pi_'||id WHERE id=$1", [x.g[1]]);

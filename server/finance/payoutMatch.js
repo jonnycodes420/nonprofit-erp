@@ -52,7 +52,7 @@ function mount(ctx) {
     const giftId = written && written.gift && written.gift.id;
     if (!giftId) return res.status(409).json({ error: "already_a_gift", sentence: "This charge became a gift a moment ago. Reload the payout to see whose." });
     const amt = "$" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    res.json({ giftId, donorId: d.id, sentence: `Recorded the ${amt} charge as a gift from ${d.name}, dated ${date}.` });
+    res.json({ giftId, donorId: written.donorId || d.id, sentence: `Recorded the ${amt} charge as a gift from ${d.name}, dated ${date}.` });
   }));
 }
 

@@ -222,8 +222,9 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
                                   guests = [], dietary = null, notify = false }) {
   await EV_READY;
   const split = EV.ticketSplit({ priceCents: rbCentsEv(level.price), fmvCents: rbCentsEv(level.fmv), qty });
-  const [donor] = await query("SELECT id, name, email FROM donors WHERE id=? AND org_id=?", [donorId, orgId]);
+  let [donor] = await query("SELECT id, name, email FROM donors WHERE id=? AND org_id=?", [donorId, orgId]);
   if (!donor) throw Object.assign(new Error("Donor not found"), { status: 404 });
+  const follow = async saved => { const d = await require("../dataHealth/mergedMeanwhile").nowOn(orgId, donorId, saved); if (d) { donor = d; donorId = d.id; } };   // FIX-251: merged meanwhile
   if (level.capacity != null && !giftId) {
     // EVENTS-2 — a seat somebody is paying for right now is a seat taken. The
     // office adding a walk-in must not be handed the same chair as the person
@@ -256,6 +257,7 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
       const [g] = await query("SELECT id FROM gifts WHERE org_id=? AND idempotency_key=?", [orgId, idemKey]);
       giftId = g?.id || null;
     } else giftId = written.gift.id;
+    await follow(written);
   } else if (!giftId && !free) {
     // An unpaid sponsorship is a promise: a pledge due on the event day,
     // attributed to nothing but itself. It is NOT money until it arrives.
@@ -264,9 +266,11 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
     const evDay = orgTime.civilOf(event.date);
     const dueOn = evDay && evDay > day ? evDay : day;
     // FIX-60: the one pledge writer, one installment of the whole sponsorship
-    ({ id: pledgeId } = await PW.writePledge({ orgId, donorId, amountCents: split.totalCents, dueDate: dueOn,
+    const wrote = await PW.writePledge({ orgId, donorId, amountCents: split.totalCents, dueDate: dueOn,
       notes: `Sponsorship: ${level.name}, ${event.name}`, createdBy: who.id, createdByName: who.name,
-      plan: { firstDue: dueOn } }, { door: "event_checkin" }));
+      plan: { firstDue: dueOn } }, { door: "event_checkin" });
+    pledgeId = wrote.id;
+    await follow(wrote);
   }
   // EVENTS-1 — stamp WHICH EVENT this gift is, so "raised" is a sum over an
   // id rather than a match on a name that somebody may rename tonight.
