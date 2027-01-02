@@ -976,7 +976,7 @@ require("../../routes/volunteerScheduling").mount({
   actor, checkWriteAccess, crypto, donateLimiter, displayNameCase, donorFacingOrgName, escapeHtml,
   insertShift, markVolunteer, maybeStartJourneyFromServer, orgMaySendEmail, donorMailDecision, orgToday, orgTz,
   publicAppUrl, query, queryTx, requireAdmin, requireAuth, resend, resolveOrgBrandTheme, run, runTx, uuid,
-  volunteerSummary, withTransaction, wrap, openCareThread,   // WIRE-1: a no-show opens a step
+  volunteerSummary, withTransaction, wrap, openCareThread, openAdminTask,   // WIRE-1: a no-show opens a step; FIX-216: a place given up
   // The reminder sweep registers itself here so the background tick can call
   // it without this file importing the router's internals.
   registerVolunteerReminders: fn => { _volunteerReminders = fn; __share({ _volunteerReminders }); },

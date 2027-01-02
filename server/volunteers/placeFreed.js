@@ -10,10 +10,14 @@
 "use strict";
 const { query, run } = require("../db/query");
 const { newId } = require("../shared/newId");
-const orgTime = require("../../shared/numbers/orgTime");
+const { answersFor } = require("../core/orgRow");
+const { peopleById } = require("../core/peopleById");
 const { spokenFirst } = require("../../shared/spokenName.cjs");
 
 const KEY_PREFIX = "vol:place:";
+// Tasks are another product's: its one opener for a thing that needs a person, given at mount.
+let deps = null;
+const use = d => { deps = d; };
 // SQL: the person the draft is for still has the place, on a shift that has not passed. One `?`: today.
 const PLACE_LIVE = md => `(${md}.milestone_key NOT LIKE '${KEY_PREFIX}%' OR EXISTS (SELECT 1 FROM volunteer_signups psu
    JOIN volunteer_slots ps ON ps.id = psu.slot_id AND ps.org_id = psu.org_id
@@ -24,15 +28,16 @@ const dayWords = iso => new Date(`${String(iso).slice(0, 10)}T12:00:00Z`).toLoca
 
 async function signupRow(orgId, signupId) {
   const [r] = await query(
-    `SELECT su.id, su.person_id, su.slot_id, d.name, d.email, s.date, s.start_time, s.end_time, s.created_by,
+    `SELECT su.id, su.person_id, su.slot_id, s.date, s.start_time, s.end_time, s.created_by,
             COALESCE(s.name, o.name) AS shift_name, COALESCE(s.venue, o.location) AS venue, s.location_detail, vr.name AS role_name
        FROM volunteer_signups su
-       JOIN donors d ON d.id = su.person_id AND d.org_id = su.org_id
        JOIN volunteer_slots s ON s.id = su.slot_id AND s.org_id = su.org_id
        JOIN volunteer_opportunities o ON o.id = s.opportunity_id AND o.org_id = s.org_id
        LEFT JOIN volunteer_slot_roles vr ON vr.id = su.role_id
       WHERE su.id = ? AND su.org_id = ?`, [signupId, orgId]);
-  return r || null;
+  if (!r) return null;
+  const [d] = await peopleById(query, orgId, "d.name, d.email, d.erased_at", [r.person_id]);
+  return d && !d.erased_at ? { ...r, name: d.name, email: d.email } : null;
 }
 
 async function draftFor(orgId, p, who) {
@@ -47,27 +52,13 @@ async function draftFor(orgId, p, who) {
     [newId("md"), orgId, p.person_id, KEY_PREFIX + p.id, `You have a place on ${p.shift_name}`, body, p.slot_id, who.id, who.name]);
 }
 
-// Who answers for the shift today: whoever made it, while they are staff who have Tasks; else the first admin.
-async function ownerOf(orgId, createdBy) {
-  const [u] = await query(
-    `SELECT id, name, email FROM users WHERE org_id = ? AND deactivated_at IS NULL
-        AND (role = 'admin' OR (id = ? AND COALESCE(role, '') NOT IN ('volunteer_coordinator', 'viewer')))
-      ORDER BY (id = ?) DESC, created_at LIMIT 1`, [orgId, createdBy || "", createdBy || ""]);
-  return u || null;
-}
-
 async function taskFor(orgId, gone, next, who) {
   const what = gone.role_name ? `${gone.shift_name} (${gone.role_name})` : gone.shift_name;
   let title = `${gone.name} can't make ${what} on ${dayWords(gone.date)}.`;
   if (next) title += next.email ? ` ${next.name} came off the waiting list into the place and hasn't been told.`
     : ` ${next.name} came off the waiting list into the place. ${next.name} has no email on file.`;
-  const [o] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]);
-  const owner = await ownerOf(orgId, gone.created_by);
-  await run(
-    `INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,assigned_to,assigned_to_name,created_by,created_by_name)
-     VALUES (?,?,?,?,'medium','volunteer',0,?,?,?,?,?)`,
-    [newId("t"), orgId, title, orgTime.orgToday(o || {}), gone.person_id, owner ? owner.id : null,   // ORG_TZ_SEAM_OK
-     owner ? owner.name || owner.email || "" : null, who.id, who.name]);
+  // Who answers for the shift today: whoever made it, else the first admin.
+  await deps.openAdminTask(orgId, { title, donorId: gone.person_id, assignee: await answersFor(query, orgId, gone.created_by), actorId: who.id, actorName: who.name });
 }
 
 // `cancelled` is cancelSignUp's answer. `task` is true only for a volunteer giving up a confirmed place.
@@ -90,4 +81,4 @@ const staffWords = (who, promoted, next) => `${who} is off this shift. ${promote
     : next && !next.email ? `${promoted.name} has no email on file, so telling them is yours.`
     : "Steward has not written to them: telling them is yours.");
 
-module.exports = { afterCancel, staffWords, PLACE_LIVE, KEY_PREFIX, signupRow };
+module.exports = { use, afterCancel, staffWords, PLACE_LIVE, KEY_PREFIX, signupRow };

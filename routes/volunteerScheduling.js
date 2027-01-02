@@ -1005,6 +1005,7 @@ app.get("/volunteer/me", donateLimiter, wrap(async (req, res) => {
 
 // FIX-216: the work of these forms is server/volunteers/ownPage.js, which Your page calls too. These
 // addresses keep working for a page left open.
+PLACE.use({ openAdminTask: ctx.openAdminTask });
 OWN.use({ cancelSignUp, insertShift, noteMilestone, volunteerSummary, credentialsFor });
 const ownLink = (path, handle) => app.post(path, donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
   await READY;

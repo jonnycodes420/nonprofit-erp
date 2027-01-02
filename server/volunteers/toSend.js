@@ -52,7 +52,7 @@ function reminderWhy(d, tomorrow, today) {
 // Drafts by id, with the person and (for a reminder) the shift date.
 async function readDrafts(ctx, orgId, ids) {
   if (!ids.length) return [];
-  const today = ctx.orgToday ? ctx.orgToday(await ctx.orgTz(orgId)) : require("../../shared/numbers/orgTime").orgToday((await ctx.query("SELECT timezone FROM orgs WHERE id=?", [orgId]))[0] || {});   // ORG_TZ_SEAM_OK
+  const { today } = await require("../core/orgRow").orgRow(ctx.query, orgId);
   // FIX-279: as the list shows them and as they go out.
   return require("../core/draftText").readDrafts(orgId, await ctx.query(
     `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.status, md.created_at, md.template_id, md.reviewed_at, md.words_rule, d.name, d.email, d.deleted_at,

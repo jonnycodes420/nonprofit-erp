@@ -7,7 +7,7 @@
 const crypto = require("crypto");
 const { query, run } = require("../db/query");
 const { newId } = require("../shared/newId");
-const orgTime = require("../../shared/numbers/orgTime");
+const { orgRow } = require("../core/orgRow");
 const PLACE = require("./placeFreed");
 
 // What only routes/volunteerScheduling.js holds, given at mount.
@@ -27,7 +27,7 @@ function whenWords(date, start, end) {
   return time ? `${day} · ${time}` : day;
 }
 
-const todayOf = async orgId => orgTime.orgToday((await query("SELECT timezone FROM orgs WHERE id=?", [orgId]))[0] || {});   // ORG_TZ_SEAM_OK
+const todayOf = async orgId => (await orgRow(query, orgId)).today;
 
 // "off", "checked_in" or null (not theirs, already off, or the shift has passed).
 async function giveUp(orgId, personId, signupId) {
@@ -54,8 +54,7 @@ async function addHours(orgId, personId, body) {
 }
 
 async function waiverText(orgId) {
-  const [o] = await query("SELECT volunteer_waiver_text FROM orgs WHERE id=?", [orgId]);
-  return (o && o.volunteer_waiver_text) || DEFAULT_WAIVER;
+  return (await orgRow(query, orgId)).org.volunteer_waiver_text || DEFAULT_WAIVER;
 }
 
 async function needsWaiver(orgId, personId, shifts, today) {
