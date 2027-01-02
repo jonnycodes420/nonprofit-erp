@@ -63,7 +63,7 @@ const ONE_WAY = {
 const good = s => s === 200 || s === 201, says = (words, want) => (want instanceof RegExp ? want.test(words || "") : String(words || "").includes(want));
 
 async function doorChecks(w, mail) {
-  const { journey, world, has, mornings } = emailKit(w, mail);
+  const { journey, world, has, emails, mornings } = emailKit(w, mail);
   const running = async o => { const { journeys, sequences, steps, open } = await has(o); return { journeys, sequences, steps, open }; };
   const NO = { journeys: "", sequences: 0, steps: 0, open: 0 }, { gifts: _g, ...YES } = STARTED;
   const undoable = async (name, tag) => {
@@ -174,11 +174,14 @@ async function doorChecks(w, mail) {
     same(`${name}, undone ten days later: what came due meanwhile is a draft, nobody is emailed it, and the one not due yet still goes by itself`, [(await mornings(o), await mornings(o)), await drafts(o)], ["The third week", [["From the journey", o.person], ["From the sequence", o.person]]]);
   };
   // The older kind of sequence, and a journey whose second email came due too: the first is a draft, and so is the next when its turn comes.
-  const older = async () => {
-    const o = await world("7q"), id = await typed(o), key = `_${o.id}`;
+  const olderOn = async (o, id) => {
+    const key = `_${o.id}`;
     await q("INSERT INTO sequences (id,org_id,name,trigger,status) VALUES ($1,$2,'Older emails','manual','active')", ["sqo" + key, o.id]);
     await q("INSERT INTO sequence_steps (id,sequence_id,step_order,subject,body,delay_days) VALUES ($1,$2,0,'From the older sequence','Hi',0)", ["sto" + key, "sqo" + key]);
     await q("INSERT INTO sequence_enrollments (id,org_id,donor_id,sequence_id,status,current_step,next_send_at,enrolled_by,source_gift_id) VALUES ($1,$2,$3,$4,'active',0,NOW()+INTERVAL '1 day','system:sequence',$5)", ["eno" + key, o.id, o.person, "sqo" + key, id]);
+  };
+  const older = async () => {
+    const o = await world("7q"), id = await typed(o); await olderOn(o, id);
     const [t] = await q("SELECT id, steps FROM cultivation_templates WHERE org_id=$1", [o.id]), steps = [].concat(t.steps); steps.splice(1, 0, { ...steps[0], label: "Second note", offsetDays: 3 });
     await q("UPDATE cultivation_templates SET steps=$2 WHERE id=$1", [t.id, JSON.stringify(steps)]); await api("POST", `/journeys/${t.id}/steps/1/auto`, o.tok, { on: true, confirm: true });
     await q("UPDATE cultivation_plan_steps SET seq=3 WHERE org_id=$1 AND seq=2", [o.id]);
@@ -189,22 +192,42 @@ async function doorChecks(w, mail) {
     const [s] = await q("SELECT thread_id FROM cultivation_plan_steps WHERE org_id=$1 AND status='open'", [o.id]); await post(o, `/threads/${s.thread_id}/done`, { note: "Sent it myself", thanks: "elsewhere" });
     same("…and when she is done with the first, the journey's next one that came due is a draft as well", [await mornings(o), (await drafts(o)).filter(d => d[0] === "From the journey").length], ["", 2]);
   };
+  // The draft is refused once, as when the server stops there: the next day it is still a draft, and the email after it goes as usual.
+  const tryAgain = async () => {
+    const o = await world("7z2"), run = () => w.post("/sequences/process", {}, o.token), id = await typed(o), fn = `fix272_${o.id}`; await olderOn(o, id);
+    await q("INSERT INTO sequence_steps (id,sequence_id,step_order,subject,body,delay_days) VALUES ($1,$2,1,'The older one after it','Hi',0)", [`stp_${o.id}`, `sqo_${o.id}`]);
+    await DOORS.delete.go(o, id); await ago(o); await DOORS.delete.back(o, id);
+    await q(`CREATE FUNCTION ${fn}() RETURNS trigger AS $f$ BEGIN IF NEW.org_id = '${o.id}' THEN RAISE EXCEPTION 'made up'; END IF; RETURN NEW; END $f$ LANGUAGE plpgsql`); await q(`CREATE TRIGGER ${fn} BEFORE INSERT ON milestone_drafts FOR EACH ROW EXECUTE FUNCTION ${fn}()`);
+    await run(); await q(`DROP TRIGGER ${fn} ON milestone_drafts`); await q(`DROP FUNCTION ${fn}`);
+    const none = (await drafts(o)).length, day = () => q("UPDATE sequence_enrollments SET next_send_at = next_send_at - INTERVAL '1 day 1 minute', late_until = late_until - INTERVAL '1 day 1 minute' WHERE id=$1", [`eno_${o.id}`]);
+    await day(); await run(); await sleep(150); const first = [emails(o), (await drafts(o)).map(d => d[0])];
+    await run(); await sleep(150);
+    same("an older sequence's late email whose draft failed once is a draft the next day, and the one after it goes by itself", [none, first, emails(o)], [0, ["", ["From the older sequence"]], "The older one after it"]);
+  };
+  // The sequence's only email became a draft, which ends the sequence. The gift goes again: the draft is put away, and back with it.
+  const goneAgain = async () => {
+    const o = await world("7z3"), id = await typed(o), n = async () => (await drafts(o)).map(d => d[0]), BOTH_WAIT = ["From the journey", "From the sequence"];
+    await DOORS.delete.go(o, id); await ago(o); await DOORS.delete.back(o, id); await mornings(o);
+    const was = await n(); await DOORS.delete.go(o, id); const gone = await n(); await DOORS.delete.back(o, id);
+    same("deleted again after its emails became drafts: they are put away, and back with the gift", [was, gone, await n(), await mornings(o)], [BOTH_WAIT, [], BOTH_WAIT, ""]);
+  };
   const { lastMorning } = require("../../server/outreach/dueWhileAway"), at = d => lastMorning("America/New_York", new Date(d));
   same("the last sending morning: today's once it is over, and never a weekend", [at("2027-03-03T15:59:00Z"), at("2027-03-03T16:00:00Z"), at("2027-03-06T20:00:00Z"), at("2027-03-08T13:00:00Z")], ["2027-03-02", "2027-03-03", "2027-03-05", "2027-03-05"]);
   // A merge is undone while the gift is away: its journey and emails go on for whoever gave it, never the other person.
-  const unmerged = async () => {
-    const o = await world("7v"), ada = o.person, bea = await person(o.tok, "Bea Moss", { email: "bea7v@camp.test" }), on = async () => [await running(o), (await q(`SELECT donor_id FROM cultivation_plans WHERE org_id=$1 AND status='active' UNION SELECT donor_id FROM sequence_enrollments WHERE org_id=$1 AND status='active'
+  const unmerged = async (name, tag) => {
+    const o = await world(tag), ada = o.person, bea = await person(o.tok, "Bea Moss", { email: `bea${tag}@camp.test` }), on = async () => [await running(o), (await q(`SELECT donor_id FROM cultivation_plans WHERE org_id=$1 AND status='active' UNION SELECT donor_id FROM sequence_enrollments WHERE org_id=$1 AND status='active'
       UNION SELECT donor_id FROM threads WHERE org_id=$1 AND closed_at IS NULL UNION SELECT donor_id FROM tasks WHERE org_id=$1 AND voided_at IS NULL AND COALESCE(done,0)=0 UNION SELECT donor_id FROM journey_sends WHERE org_id=$1`, [o.id])).map(r => r.donor_id === ada ? "Ada" : "Bea")];
     await api("PUT", "/settings/gift-check", o.tok, { over: "10000" });   // a gift over this waits for a yes, so it starts what it starts after the merge
     const id = await give(o.tok, ada, { amount: 60000, date: dayOffset(0), paymentMethod: "Check", fundId: o.fund, confirmFarOutside: true }); await settle(o);
     const m = await post(o, "/data-health/merge", { keptId: bea, mergedId: ada, choices: {} });
-    await post(o, `/gifts/${id}/confirm-amount`); const was = await on(), d = await DOORS.delete.go(o, id), u = await post(o, `/data-health/merges/${m.body.mergeId}/undo`), b = await DOORS.delete.back(o, id);
-    same("deleted, its person's merge undone, then put back: its journey and emails go on for whoever gave it", [m.status, was, d.status < 300, u.status, b.status, await on()], [201, [YES, ["Bea"]], true, 200, 200, [YES, ["Ada"]]]);
-    same("…and only they are emailed", [await mornings(o), mail.filter(x => String(x.to).includes("bea7v")).length], [BOTH, 0]);
-    await agree(o, "a gift put back after its person's merge was undone");
+    await post(o, `/gifts/${id}/confirm-amount`); const was = await on(), d = name === "refund" ? await post(o, `/gifts/${id}/refund`, { amount: 60000, reason: "Asked for it back" }) : await DOORS.delete.go(o, id), u = await post(o, `/data-health/merges/${m.body.mergeId}/undo`), b = await DOORS[name].back(o, id);
+    same(`${name}, its person's merge undone, then put back: its journey and emails go on for whoever gave it`, [m.status, was, d.status < 300, u.status, b.status, await on()], [201, [YES, ["Bea"]], true, 200, 200, [YES, ["Ada"]]]);
+    same(`${name}, and only they are emailed`, [await mornings(o), mail.filter(x => String(x.to).includes(`bea${tag}`)).length], [BOTH, 0]);
+    await agree(o, `${name}, put back after its person's merge was undone`);
   };
   const tried = f => f.catch(e => ok("threw " + String(e.stack || e).slice(0, 300), false));
-  await Promise.all([...Object.keys(DOORS).flatMap((n, i) => [undoable(n, `7u${i}`), again(n, `7a${i}`), newerStep(n, `7n${i}`)]), leftAlone(), changedSince(), alone(), inParts(), inAFile(), ...Object.keys(DOORS).map((n, i) => later(n, `7r${i}`)), older(), unmerged()].map(tried));
+  await Promise.all([...Object.keys(DOORS).flatMap((n, i) => [undoable(n, `7u${i}`), again(n, `7a${i}`), newerStep(n, `7n${i}`)]), leftAlone(), changedSince(), alone(), inParts(), inAFile(), ...Object.keys(DOORS).map((n, i) => later(n, `7r${i}`)), older(), unmerged("delete", "7v")].map(tried));
+  await Promise.all([unmerged("refund", "7y2"), tryAgain(), goneAgain()].map(tried));
   await tried(cant());
   await Promise.all(Object.keys(ONE_WAY).map((n, i) => tried(oneWay(n, `7w${i}`))));
 }

@@ -47,6 +47,7 @@ async function takeBack(ctx, { orgId, refundId, who, reason, why = null }) {
     const held = (await require("./manyGifts").holdWithPeople(db.query, orgId, [giftId, r.id])).gifts, gift = held.find(g => g.id === giftId);
     if (!gift || held.length < 2) { gone = true; return; }
     if (gift.donor_id !== r.gift_donor_id) Object.assign(r, await refundOf(db.query, orgId, r.id));
+    await require("../core/giftStarts").thanksToGiver(db, orgId, giftId);   // FIX-272: a merge was undone since the refund
     if (sent) {
       await leave(`kept: receipt #${sent.receipt_number} went to the donor`);
       // SAFE-4 item 5: the receipts stay, but the thank-you task the refund cancelled or noted comes back

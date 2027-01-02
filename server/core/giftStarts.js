@@ -86,4 +86,4 @@ let S = null;
 const register = f => { S = f; };
 const it = () => { if (!S) require("../boot/signalReaders"); return S; };
 module.exports = { GIFT_HERE, FIRST_ONLY, FIRST_OF, NO_OTHER, GIVER, GIVER_BACK, ofImport, isHere, hold, lineOf, register, find: (...a) => it().find(...a), takeOut: (...a) => it().takeOut(...a),
-  SKIPPED, stop: (...a) => it().stop(...a), putBack: (...a) => it().putBack(...a), EMPTY_PLAN: () => it().emptyPlan(), CLEAR_PLAN: () => it().clearPlan(), CLEAR_PLACE: () => it().clearPlace(), KEPT_STEP, together, ...WORDS };
+  SKIPPED, stop: (...a) => it().stop(...a), putBack: (...a) => it().putBack(...a), thanksToGiver: (...a) => it().thanksToGiver(...a), EMPTY_PLAN: () => it().emptyPlan(), CLEAR_PLAN: () => it().clearPlan(), CLEAR_PLACE: () => it().clearPlace(), KEPT_STEP, together, ...WORDS };
