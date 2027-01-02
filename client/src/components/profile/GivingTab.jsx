@@ -26,7 +26,7 @@ import { censusById } from "../../../../shared/numberCensus.js";
 import { openCheckSnap } from "../CheckSnap";
 import { countLabel } from "../../../../shared/countWords.js";
 import { showCustomValue } from "../../../../shared/customFieldShape";
-import { thankState, REFUNDED_WORDS } from "../../../../shared/thankState.js";   // FLOWS-14, THANKS-1
+import { thankState } from "../../../../shared/thankState.js";   // FLOWS-14, THANKS-1
 import { MailTypeSwitches } from "../MailTypes";
 import { pledgeMoneyWords } from "../../../../shared/pledgeWords.js";
 import { pledgeCoverWords } from "../../../../shared/pledgeCover.js";   // PLEDGES-3: what a payment covers, before Save
@@ -69,17 +69,25 @@ const notCountedWords=rows=>NOT_COUNTED.map(([k,one,many])=>{const n=rows.filter
 const undoRefundOpen=r=>!!(r&&r.undo_refund&&r.undo_refund.open);
 // FIX-213: who a gift is soft-credited to, each with what the credit is worth now when that isn't the whole gift (server: creditKept.js).
 const backCents=(gifts,id)=>-gifts.filter(x=>x.refund_of===id).reduce((n,x)=>n+Math.round(x.amount*100),0);   // what has been given back of a gift
-const creditedWords=g=>{
+const bankTook=(gifts,id)=>{const r=gifts.filter(x=>x.refund_of===id);return r.length>0&&r.every(x=>x.dispute_loss);};   // FIX-207: all of it in lost disputes, none of it a refund
+const backWords=(g,gifts)=>{
+  const c=backCents(gifts,g.id),bank=bankTook(gifts,g.id);
+  if(!(c>0))return "";
+  if(g.refunded_in_full)return bank?"Taken back by the bank":"Refunded in full";
+  return `${bank?`The bank took back ${fmtFull(c/100)}`:`Refunded ${fmtFull(c/100)}`}, net ${fmtFull(Math.round(g.amount*100-c)/100)}`;
+};
+const creditedWords=(g,gifts)=>{
   const part=g.softCreditTo.some(x=>AMOUNT_READER.centsOf(x.amount)!==AMOUNT_READER.centsOf(g.amount))&&!g.refunded_in_full;
   const names=g.softCreditTo.map(x=>x.name+(part?`, ${fmtFull(x.amount)}`:"")).join(part?"; ":", ");
-  return `Soft credit to ${names} ${g.refunded_in_full?"taken off by the refund":"(recognition, not in their Lifetime)"}`;
+  return `Soft credit to ${names} ${g.refunded_in_full?bankTook(gifts,g.id)?"taken off by the lost dispute":"taken off by the refund":"(recognition, not in their Lifetime)"}`;
 };
 // Under the credit's amount in Edit gift: the box holds what she typed, this says what shows while part of the gift is refunded.
 const creditNowWords=(g,gifts,f)=>{
   const was=f.extrasWas||{},back=backCents(gifts,g.id);
   const now=back>0&&was.sc&&f.sc&&f.sc.id===was.sc.id&&f.scAmount===was.scAmount?(g.softCreditTo||[]).find(x=>x.donorId===f.sc.id):null;
   if(!now||AMOUNT_READER.centsOf(now.amount)>=AMOUNT_READER.centsOf(was.scAmount))return "";
-  return now.amount>0?`Shows as ${fmtFull(now.amount)} while ${fmtFull(back/100)} of this gift is refunded.`:"Not shown while this gift is refunded in full.";
+  const gone=bankTook(gifts,g.id)?"taken back by the bank":"refunded";
+  return now.amount>0?`Shows as ${fmtFull(now.amount)} while ${fmtFull(back/100)} of this gift is ${gone}.`:bankTook(gifts,g.id)?"Not shown while the bank has all of this gift.":"Not shown while this gift is refunded in full.";
 };
 function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,addGiftOpen,addPgOpen,addPlannedGift,addPledge,addPledgeOpen,addToPipeline,askAmt,askName,askOpen,campaigns,closeAsk,deleteGift,deletePlannedGift,deletePledge,dismissSuggestion,dismissedSug,donor,downloadReceiptPdf,dpItems,dpTab,exportGiftsCSV,figs,fundAffinity,fundLoading,giftCfDefs,giftCfEditStr,giftCountReal,giftEditForm,giftEditId,giftErr,giftLoading,giftMoreOpen,giftPeopleQ,giftReadErr,giftSaving,gifts,giftsFull,hasDesignation,household,isAdmin,isReadOnly,isTeam,loadGiftsFull,lockMajor,moveSuggestions,moves,onNavigate,onStageChange,openProposals,opps,pgForm,pgOpen,pgSaving,pipelineAdded,plannedGifts,pledgeEdit,pledgeForm,pledgeResendBusyId,pledgeResentIds,pledgeSaving,pledges,propData,proposalsKnown,receiptBusyId,receiptForGift,receiptsEnabled,recurResendBusy,recurResendSent,recurringSub,refundRows,reloadProps,resendPledgeReminder,resendRecurringLink,saveGiftEdit,savePledgeEdit,sc,scores,sendReceipt,sendYearEndStatement,seqId,seqLoading,seqOpen,seqToast,sequences,setAddGiftForm,setAddGiftOpen,setAddPgOpen,setAddPledgeOpen,setAskAmt,setAskName,setAskOpen,setDpTab,setGiftEditForm,setGiftEditId,setGiftLoading,setGiftMoreOpen,setHhModalOpen,setPgForm,setPgOpen,setPledgeEdit,setPledgeForm,setPledgeStatus,setRelatedOpen,setSeqId,setSeqLoading,setSeqOpen,setSeqToast,setShowYearEnd,setYearDrill,setYearEndYear,showYearEnd,softCredit,status,toggleDesignation,yearDrill,yearEndBusy,yearEndErr,yearEndYear}){
   const [refunding,setRefunding]=useState(null);   // MONEY-4: { gift, leftCents } while Record a refund is open
@@ -432,17 +440,17 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {(g.fund_lines||[]).length>(g.refund_of?0:1)&&<div data-testid="dp-gift-fund-lines" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{g.refund_of?"Comes off":"Split"}: {/* FIX-227 */}{g.fund_lines.map(l=>`${fmtFull(Math.abs(Number(l.amount)))} ${l.fundName||"a fund that is gone"}`).join(" · ")}</div>}
                               {g.anonymous&&<div data-testid="dp-gift-anonymous" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{ANON_ROW}</div>}{/* SAFE-3 item 3 */}
                               {tributeLine(g.tribute_type,g.tribute_name)&&<div data-testid="dp-gift-tribute" style={{whiteSpace:"normal",maxWidth:150,fontSize:11,fontWeight:400,color:T.ink3}}>{tributeLine(g.tribute_type,g.tribute_name)}{g.tribute_tell?`. Tell: ${g.tribute_tell}`:""}</div>}{/* SAFE-2 item 2 */}
-                              {(g.softCreditTo||[]).length>0&&<div data-testid="dp-gift-softcredit" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{creditedWords(g)}</div>}
+                              {(g.softCreditTo||[]).length>0&&<div data-testid="dp-gift-softcredit" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{creditedWords(g,giftsFull)}</div>}
                               {/* MONEY-4: a refunded gift says so beside its amount; a refund row names the gift it refunds. */}
-                              {(()=>{const rc=backCents(giftsFull,g.id);return rc>0?<div data-testid="dp-gift-refunded" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.refunded_in_full?"Refunded in full":`Refunded ${fmtFull(rc/100)}, net ${fmtFull(Math.round(g.amount*100-rc)/100)}`}</div>:null;})()}
-                              {g.refund_of&&<div data-testid="dp-gift-refund-of" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Refund{(()=>{const o=giftsFull.find(x=>x.id===g.refund_of);return o?` of the ${fmtFull(o.amount)} gift of ${o.date?displayDate(o.date):"no date"}`:"";})()}{g.refund_reason?`: ${g.refund_reason}`:""}</div>}
+                              {backWords(g,giftsFull)&&<div data-testid="dp-gift-refunded" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{backWords(g,giftsFull)}</div>}
+                              {g.refund_of&&<div data-testid="dp-gift-refund-of" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{g.dispute_loss?"Dispute lost: the bank took this back":"Refund"}{(()=>{const o=giftsFull.find(x=>x.id===g.refund_of);return o?` ${g.dispute_loss?"from":"of"} the ${fmtFull(o.amount)} gift of ${o.date?displayDate(o.date):"no date"}`:"";})()}{g.refund_reason&&!g.dispute_loss?`: ${g.refund_reason}`:""}</div>}
                               {(()=>{const fl=feeLine({amountCents:g.cents,feeCents:Math.round(g.fee*100),feeSource:g.fee_source,online:!!g.stripe_payment_id&&!g.refund_of});return fl?<div data-testid="dp-gift-fee-net" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{fl}</div>:null;})()}{/* FIX-90 item 4 */}
                               {/* MONEY-5 item 1: the Stripe charge behind the gift, to tie a payout to it without leaving the record */}
                               {g.stripe_payment_id&&!g.refund_of&&<div data-testid="dp-gift-stripe-payment" title="Stripe payment id" style={{fontSize:11,fontWeight:400,color:T.ink3,wordBreak:"break-all"}}>Stripe {g.stripe_payment_id}</div>}</td>
-                            <td data-testid="dp-gift-kind" style={{padding:"9px 12px",color:T.ink3}}>{giftKindLabel(g.type)}</td>
+                            <td data-testid="dp-gift-kind" style={{padding:"9px 12px",color:T.ink3}}>{g.dispute_loss?"Dispute":giftKindLabel(g.type)}</td>
                             <td data-testid="dp-gift-frequency" style={{padding:"9px 12px",color:T.ink3}}>{giftFrequencyLabel(g)}</td>
                             <td data-testid="dp-gift-method" style={{padding:"9px 12px",color:T.ink3}}>{methodLabel(g.payment_method)}</td>
-                            <td style={{padding:"9px 12px",textAlign:"center"}}>{/* FLOWS-14: shared/thankState.js, the lists' rule */}{g.amount<0?<span style={{color:T.ink3,fontSize:12}}>Not a gift</span>:thankState(g)?.key==="refunded"?<span data-testid="dp-gift-refunded-thanks" style={{color:T.ink3,fontSize:12}}>{REFUNDED_WORDS}</span>:thankState(g)?.key==="thanked"?<span style={{display:"inline-flex",flexDirection:"column",alignItems:"center",gap:2}}><span data-testid="dp-gift-thanked" style={{color:T.greenText,fontSize:13}}>✓</span>{/* NUMBERS-11 item 1 */}{!isReadOnly&&<MarkNotThanked giftId={g.id} onDone={()=>loadGiftsFull()}/>}</span>:<span data-testid="dp-gift-not-thanked" style={{color:T.ink3,fontSize:12}}>Not yet</span>}</td>
+                            <td style={{padding:"9px 12px",textAlign:"center"}}>{/* FLOWS-14: shared/thankState.js, the lists' rule */}{g.amount<0?<span style={{color:T.ink3,fontSize:12}}>Not a gift</span>:thankState(g)?.key==="refunded"?<span data-testid="dp-gift-refunded-thanks" style={{color:T.ink3,fontSize:12}}>{thankState(g).words}</span>:thankState(g)?.key==="thanked"?<span style={{display:"inline-flex",flexDirection:"column",alignItems:"center",gap:2}}><span data-testid="dp-gift-thanked" style={{color:T.greenText,fontSize:13}}>✓</span>{/* NUMBERS-11 item 1 */}{!isReadOnly&&<MarkNotThanked giftId={g.id} onDone={()=>loadGiftsFull()}/>}</span>:<span data-testid="dp-gift-not-thanked" style={{color:T.ink3,fontSize:12}}>Not yet</span>}</td>
                             <td style={{padding:"9px 12px",whiteSpace:"nowrap"}}>
                               <ReceiptCell g={g} rc={rc} isReadOnly={isReadOnly}/>
                             </td>
@@ -453,7 +461,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {/* MONEY-4: a refund row is kept as written (append-only, like the ledger); a mistaken one is refunded back by its gift's own edit. */}
                               {!g.refund_of&&<button onClick={()=>openGiftEdit(g)} style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Edit</button>}
                               {!g.refund_of&&<button onClick={()=>deleteGift(g.id)} style={{background:"none",border:"none",color:T.terraText,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Delete</button>}
-                              {g.refund_of&&g.undo_refund&&!g.undo_refund.open&&g.undo_refund.reason==="stripe_refund"&&<span data-testid="dp-gift-refund-stripe" style={{display:"block",maxWidth:260,whiteSpace:"normal",color:T.ink3,fontSize:12,lineHeight:1.4}}>{g.undo_refund.words}</span>}
+                              {g.refund_of&&g.undo_refund&&!g.undo_refund.open&&["stripe_refund","dispute"].includes(g.undo_refund.reason)&&<span data-testid="dp-gift-refund-stripe" style={{display:"block",maxWidth:260,whiteSpace:"normal",color:T.ink3,fontSize:12,lineHeight:1.4}}>{g.undo_refund.words}</span>}
                               {!isReadOnly&&g.refund_of&&undoRefundOpen(g)&&<button data-testid="dp-gift-undo-refund" onClick={()=>setUnrefunding(g)} style={{background:"none",border:"none",color:T.greenText,fontSize:12,fontWeight:700,cursor:"pointer",padding:"2px 6px"}}>Undo refund</button>}
                               {/* IMPORT-11: a scheduled gift has not come in, so no Refund until its day */}{!isReadOnly&&g.amount>0&&!g.refund_of&&!g.refunded_in_full&&!g.scheduled&&<button data-testid="dp-gift-refund" onClick={()=>setRefunding({gift:g,leftCents:Math.round(g.amount*100)+giftsFull.filter(x=>x.refund_of===g.id).reduce((n,x)=>n+Math.round(x.amount*100),0)})} style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Refund</button>}
                             </td>

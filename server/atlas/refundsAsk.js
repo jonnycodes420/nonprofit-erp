@@ -43,7 +43,7 @@ async function run(st, { query, orgId }) {
   const SHOWN = 10;
   const list = r.rows ? await RF.refundRowsIn(query, orgId, s.from, s.to, SHOWN) : [];
   const day = d => require("../../shared/numbers/orgTime").formatCivil(d);
-  const each = list.map(x => `${day(x.date)}, ${x.name}, ${usd(x.cents)}${x.of ? ` back on the ${usd(x.of.cents)} gift of ${day(x.of.date)}` : ""}`).join("; ");
+  const each = list.map(x => `${day(x.date)}, ${x.name}, ${usd(x.cents)}${x.lost ? " taken by the bank" : ""}${x.of ? ` back on the ${usd(x.of.cents)} gift of ${day(x.of.date)}` : ""}`).join("; ");
   const rowsLine = list.length ? ` The ${r.rows > list.length ? `${list.length} newest` : r.rows === 1 ? "row" : "rows"}: ${each}${r.rows > list.length ? `; and ${r.rows - list.length} more` : ""}.` : "";
   const line = r.rows
     ? `${rowsW} ${s.words}, ${usd(r.cents)} returned, on ${RF.affectedWords(r.gifts)}.${rowsLine} Counted: each refund row is a gift's money going back out (a full refund or a part of one), the rows Finance lists; it comes off every total, and a refund is never a gift itself.`

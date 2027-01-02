@@ -68,7 +68,7 @@ async function giftLines(c) {
 }
 async function refundLines(c) {
   const { rows, total } = await bellGifts(c.query, c.orgId, { kind: "refund", tz: c.org.timezone, days: c.days, limit: c.limit, people: c.people });
-  const out = rows.map(g => line("refund", g.at, `${usd(g.cents)} was refunded to ${g.name || "somebody"}`, { tab: "donor", donorId: g.donorId, anchor: `gift-${g.giftId}` }, g.rowId,
+  const out = rows.map(g => line("refund", g.at, g.lost ? `The bank took back ${usd(g.cents)} from ${g.name ? `${g.name}’s` : "a"} gift` : `${usd(g.cents)} was refunded to ${g.name || "somebody"}`, { tab: "donor", donorId: g.donorId, anchor: `gift-${g.giftId}` }, g.rowId,
     { detail: parts([g.source ? `from ${g.source}` : g.byId === c.me ? "by you" : g.byId && !isSystem(g.byId) && g.byName ? `by ${g.byName}` : null]), own: g.byId === c.me, facts: g }));
   if (total > rows.length) out.push(moreLine("refund", total - rows.length, total - rows.length === 1 ? "refund" : "refunds", giftRows("refund", c.scoped), rows[rows.length - 1].at));
   return out;

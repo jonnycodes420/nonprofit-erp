@@ -23,7 +23,11 @@ A refund is money that went back to the donor. Steward keeps the gift as it was 
 A refund can be undone for 30 days after it was recorded. A refund that went back to a card through Stripe can't be undone from Steward, because the money already left; the row says so. To correct it, record a new gift.
 
 ## Chargebacks (disputes)
-When a donor's bank disputes a card gift, Stripe tells Steward. The gift is flagged as disputed and a task is made for your team, but nothing is taken off yet, because the money is only held while the bank decides. If the dispute is lost, the gift comes off the same way a full refund does and its receipt is voided. If it is won, the flag clears and the gift stays.
+When a donor's bank disputes a card gift, Stripe tells Steward. The gift is flagged as disputed and a task is made for your team, but nothing is taken off yet, because the money is only held while the bank decides. 
+
+If the dispute is lost, the gift stays on file. What the bank took shows as a row under it, "Dispute lost", with a minus amount, and comes off the totals. The bank can take only part of a gift, and then the rest still counts. The receipt is voided, and a new one is made for what is left, if anything is. Nothing is sent.
+
+If the dispute is won, the gift counts in full. A bank can also change its mind weeks later and return the money. Then the row goes and the gift counts again, by itself. That row can't be undone or deleted by hand, because only the bank can give the money back.
 
 ## What Steward doesn't do here
 Steward doesn't answer a dispute for you: evidence goes to the bank through your Stripe account. It doesn't email the donor about a refund on its own.

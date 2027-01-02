@@ -39,14 +39,14 @@ const STARTED_BY = `SELECT p.id, p.template_name FROM cultivation_plans p
 //   · one person has one open step, so the step may have stood for another gift that came in while it was open. It stays then,
 //     for that gift. And a step another gift opened, kept only for this one because that other is thanked, closes.
 // Answers { tasks, journeys, openSteps, drafts }; `snap` is the delete's snapshot, so its Undo puts all of it back.
-async function cancelThanks(client, { orgId, donorId, giftId, who, snap = null }) {
+async function cancelThanks(client, { orgId, donorId, giftId, who, snap = null, why = null }) {
   const db = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
   const TP = require("../thanks/thankPair");
   // The person's gifts still owed thanks, held in id order before any step is touched: one being thanked right now is waited for.
   const owed = await OWED.holdOwed(db.query, orgId, donorId, giftId), others = owed.filter(g => g.id !== giftId);
   const opened = (await db.query(`SELECT ${STEP} FROM threads WHERE org_id = ? AND opening_gift_id = ? AND closed_at IS NULL`, [orgId, giftId])).filter(TP.isThankThread);
   let tasks = await closeSteps(db, orgId, opened.map(t => t.id), giftId);
-  const stopped = await stopJourneysOfGift(client, orgId, donorId, giftId, who, snap);
+  const stopped = await stopJourneysOfGift(client, orgId, donorId, giftId, who, snap, why);
   tasks += stopped.tasks;
   if (donorId && others.length) tasks -= await handOver(db, orgId, { donorId, ids: [...opened.map(t => t.id), ...(stopped.threads || [])], others, snap });
   else if (donorId && owed.length) tasks += await closeKept(db, orgId, { donorId, giftId, snap });
@@ -100,17 +100,17 @@ function takenBackWords(g, { tasks = 0, journeys = [] }, why) {
 async function takenBack(client, { orgId, giftId, who, why }) {
   const g = await OWED.theGift((s, a) => queryTx(client, s, a), orgId, giftId);
   if (!g) return;
-  const note = takenBackWords(g, await cancelThanks(client, { orgId, donorId: g.donor_id, giftId, who }), why);
+  const note = takenBackWords(g, await cancelThanks(client, { orgId, donorId: g.donor_id, giftId, who, why }), why);
   if (note && g.donor_id) await writeLine(client, { orgId, g, who, note, metadata: { via: "stripe", removed_gift_id: g.id, line_key: `thanks-cancelled:${g.id}` } });
 }
 
 // In the delete's transaction, before the gift row goes. Answers { tasks, journeys: [names] }.
 // MONEY-3 item 6: then the gift's thank-you drafts follow the steps the delete closed (thanks/thankPair.js);
 // `snap` is the delete's snapshot, so its Undo puts them back.
-async function stopJourneysOfGift(client, orgId, donorId, giftId, who, snap = null) {
+async function stopJourneysOfGift(client, orgId, donorId, giftId, who, snap = null, why = null) {
   const out = await stopPlans(client, orgId, donorId, giftId, who);
   const db = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
-  out.drafts = await require("../thanks/thankPair").onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds: out.threads || [] });
+  out.drafts = await require("../thanks/thankPair").onGiftDelete(db, { orgId, giftId, who, snap, why, closedThreadIds: out.threads || [] });
   out.tasks -= out.drafts.reopened || 0;   // a thank-you step kept for the day's other gifts was not cancelled, so the sentences don't say it was
   return out;
 }

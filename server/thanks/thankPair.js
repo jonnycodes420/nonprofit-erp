@@ -173,7 +173,7 @@ async function retireDraft(db, { orgId, d, reason, who, parent = null }) {
 //     next gift when the removed one was its own). Those gifts still wait for thanks, so their thank-you step
 //     stays too: when the delete closed it (it was opened by the removed gift, fleet W150 "removes the Next step
 //     while its draft remains"), it opens again for the gift the draft now names.
-async function onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds = [] }) {
+async function onGiftDelete(db, { orgId, giftId, who, snap, why = null, closedThreadIds = [] }) {
   const drafts = await db.query(`SELECT * FROM thank_you_drafts WHERE org_id=? AND (gift_id=? OR ? = ANY(COALESCE(also_gift_ids, ARRAY[]::text[]))) AND ${DRAFT_OPEN}`,
     [orgId, giftId, giftId]);
   if (!drafts.length) return { changed: 0, reopened: 0 };
@@ -200,7 +200,8 @@ async function onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds = []
       rest = also.filter(id => id !== own);
     }
     if (snap) (snap.thankDrafts = snap.thankDrafts || []).push({ id: d.id, before: DRAFT_GIFTS(d) });
-    const note = gone ? `Changed after a gift was removed: the ${GT_USD(toC(gone.amount))} gift${gone.date ? ` of ${dayWords(gone.date)}` : ""} is no longer on file, so this no longer thanks for it.` : null;
+    const bank = why === require("../donors/giftRemoved").BANK_TOOK;   // FIX-207: that gift is still on file, with nothing left of it
+    const note = gone ? `Changed after ${bank ? "a lost dispute" : "a gift was removed"}: the ${GT_USD(toC(gone.amount))} gift${gone.date ? ` of ${dayWords(gone.date)}` : ""} ${bank ? "was taken back by the bank" : "is no longer on file"}, so this no longer thanks for it.` : null;
     await db.run(`UPDATE thank_you_drafts SET gift_id=?, also_gift_ids=?::text[], amount_note=COALESCE(?, amount_note), amount_note_kind=COALESCE(?, amount_note_kind)
                    WHERE id=? AND org_id=? AND ${DRAFT_OPEN}`, [own, rest, note, note ? "restated" : null, d.id, orgId]);
     changed++;

@@ -349,7 +349,7 @@ async function donorProfileFigures(orgId, donorId, today) {
   // Last gift is the date of the gift that number is.
   const UNDER = {
     // NUMBERS-9 item 3: the amount is the gift less its refund; the refund is named under it.
-    lastGift: r => r.date ? { date: String(r.date).slice(0, 10), refundWords: /^Less a refund/.test(String(r.detail || "")) ? String(r.detail) : null } : null,
+    lastGift: r => r.date ? { date: String(r.date).slice(0, 10), refundWords: /^Less (a refund|\$)/.test(String(r.detail || "")) ? String(r.detail) : null } : null,
     lastMet: r => ({ date: String(r.date || "").slice(0, 10) || null, what: meetingPhrase(r.name) }),
     // POLISH-4: an email from them is "from them", not "replied": nothing says
     // it answered one of hers ("Email replied Oct 30" for a first message).
@@ -446,7 +446,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
     d.gift_history_head = GH.giftHistoryHead(d.gifts); }
   // MONEY-2 item 7: each refund row says whether its Undo is open, by the route's own rule (refundUndoState.js),
   // so a refund that went back through Stripe never offers a button the server will refuse.
-  { const US = require("../../shared/numbers/refundUndoState"); const byId = new Map(d.gifts.map(g => [g.id, g]));
+  { const US = require("../../shared/numbers/refundUndoState"), { isLoss } = require("../../shared/numbers/disputeRows"); const byId = new Map(d.gifts.map(g => [g.id, g]));
     const refunds = d.gifts.filter(g => g.refund_of);
     const heads = refunds.length ? await query(
       `SELECT parent_id, created_at FROM write_effects WHERE org_id = ? AND parent_kind = 'refund' AND kind = 'write' AND parent_id = ANY(?::text[])`,
@@ -455,7 +455,8 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
     for (const g of refunds) {
       const o = byId.get(g.refund_of);
       const stripe = o ? !!o.stripe_payment_id : !!(await query("SELECT stripe_payment_id FROM gifts WHERE id = ? AND org_id = ?", [g.refund_of, req.user.orgId]))[0]?.stripe_payment_id;
-      g.undo_refund = US.refundUndoState({ stripe, day: g.date ? String(g.date).slice(0, 10) : null, at: recorded.get(g.id) || g.created_at });
+      g.dispute_loss = isLoss(g);   // FIX-207: the row says the bank took it
+      g.undo_refund = US.refundUndoState({ dispute: isLoss(g), stripe, day: g.date ? String(g.date).slice(0, 10) : null, at: recorded.get(g.id) || g.created_at });
     } }
   d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id, req.user);   // SAFE-2 item 2: gifts given in their honor or memory
   d.credited_to = await require("./giftEdit").creditedTo(req.user.orgId, d.id, req.user);   // FIX-87 item 6: gifts soft-credited to them

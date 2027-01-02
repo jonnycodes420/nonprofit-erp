@@ -576,6 +576,7 @@ const PROD_READONLY = [
   "fix312-misspelled-papers-readonly",
   // FIX-205: counts, by org, refunds that may be written down twice; counts and (with --ids) gift ids, one READ ONLY transaction, no --apply.
   "fix205-doubled-refunds-readonly",
+  "fix207-disputes-readonly",
   // FIX-261: counts, by org, the people Drift stops or starts listing once a refund, a returned gift and a credit row are no gifts; counts only, READ ONLY session, no --apply.
   "fix261-who-moves-readonly",
   // FIX-204: reads every connected giving source's payments again and counts gifts saved a day out; provider ids, counts and dollars, READ ONLY session, no --apply.

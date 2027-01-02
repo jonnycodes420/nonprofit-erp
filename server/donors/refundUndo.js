@@ -21,12 +21,14 @@
 //   · a card refund made in Stripe is never offered: that money went back to
 //     the card, and Steward can't take it back from here.
 //   · the audit row is one sentence with her reason (req.audit.summary).
+// Its steps are refundTakeBack.js (FIX-207), which a dispute the bank gives back goes through too.
 "use strict";
 
 const express = require("express");
 const WE = require("../effects/writeEffects");
-const PAIRS = require("./refundPairs");
+const BACK = require("./refundTakeBack");
 const RF = require("../../shared/numbers/refunds");
+const { isLoss } = require("../../shared/numbers/disputeRows");
 const UNDO_STATE = require("../../shared/numbers/refundUndoState");
 
 const routers = { r1: express.Router() };
@@ -34,37 +36,26 @@ const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits
 const toC = v => Math.round((Number(v) || 0) * 100);
 
 // Called by POST /gifts/:id/refund once the refund row and its receipt work are written.
-async function recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voided, reissued, usd: money }) {
+async function recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voided, reissued, usd: money, dispute = false }) {
   if (!refundId) return;
   const db = { query: ctx.query, run: ctx.run };
   const parent = { orgId, kind: "refund", id: refundId, donorId: g.donor_id, who };
   await WE.begin(db, { ...parent,
-    sentence: `Refunded ${money(cents)} of ${g.donor_name || "a donor"}'s ${money(toC(g.amount))} gift. Reason: ${reason}`,
+    sentence: dispute ? `The bank took back ${money(cents)} of ${g.donor_name || "a donor"}'s ${money(toC(g.amount))} gift.` : `Refunded ${money(cents)} of ${g.donor_name || "a donor"}'s ${money(toC(g.amount))} gift. Reason: ${reason}`,
     undo: g.stripe_payment_id ? null : { label: "Undo refund", ask: "reason", path: `/refunds/${encodeURIComponent(refundId)}/undo` } });
   if (voided) await WE.record(db, parent, { kind: "receipt_voided", table: "receipts", rowId: voided.id, before: { voided_at: null, void_reason: null } });
   if (reissued) await WE.record(db, parent, { kind: "receipt_issued", table: "receipts", rowId: reissued.id, before: null });
 }
 
 function mount(ctx) {
-  const { query, run, requireAuth, checkWriteAccess, wrap, actor, recalcPledgePayment, onPledgeSettled, recalcDonorSummary, issueGiftReceipt, orgToday, orgTz,
-    withAdvisoryLock, withTransaction, queryTx, runTx } = ctx;
+  const { query, requireAuth, checkWriteAccess, wrap, actor, withAdvisoryLock } = ctx;
   const app = routers.r1;
 
-  // The refund with its gift, and whether its Undo has been used.
-  async function refundOf(orgId, id, q = query) {
-    const [r] = await q(
-      `SELECT r.*, g.amount AS gift_amount, g.date AS gift_date, g.donor_id AS gift_donor_id, g.stripe_payment_id AS gift_stripe, g.pledge_id AS gift_pledge_id,
-              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, h.created_at AS recorded_at, h.undone_at AS header_undone
-         FROM gifts r JOIN gifts g ON g.id = r.refund_of AND g.org_id = r.org_id
-         LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-         LEFT JOIN write_effects h ON h.org_id = r.org_id AND h.parent_kind = 'refund' AND h.parent_id = r.id AND h.kind = 'write'
-        WHERE r.id = ? AND r.org_id = ? AND r.refund_of IS NOT NULL`, [id, orgId]);
-    return r || null;
-  }
+  const refundOf = (orgId, id) => BACK.refundOf(query, orgId, id);
   // MONEY-2 item 7: the one rule (shared/numbers/refundUndoState.js), also what the profile's row shows.
   function refusal(r) {
     if (!r) return { status: 404, body: { error: "not_found", sentence: "That refund is no longer on file." } };
-    const st = UNDO_STATE.refundUndoState({ stripe: !!r.gift_stripe, day: r.date, at: r.recorded_at || r.created_at });
+    const st = UNDO_STATE.refundUndoState({ dispute: isLoss(r), stripe: !!r.gift_stripe, day: r.date, at: r.recorded_at || r.created_at });
     return st.open ? null : { status: 409, body: { error: st.reason, sentence: st.words } };
   }
 
@@ -80,64 +71,15 @@ function mount(ctx) {
       const r = await refundOf(orgId, req.params.id);   // read again under the lock: a second click finds it gone
       if (!r) return { status: 404, body: { error: "not_found", sentence: "That refund was already undone." } };
       const cents = -toC(r.amount);
-      // Did a receipt for this gift go to the donor after the refund? Then the receipts stay.
-      const [sent] = await query(
-        `SELECT receipt_number, sent_at FROM receipts WHERE org_id=? AND gift_id=? AND type='gift' AND sent_at IS NOT NULL AND sent_at > ?
-          ORDER BY sent_at DESC LIMIT 1`, [orgId, giftId, r.recorded_at || r.created_at]);
-      let receiptWords = "", gone = false, movedOn = false;
-      await withTransaction(async client => {
-        const db = WE.onClient(client, queryTx, runTx);
-        // FIX-249: the person first, then the gift, as a merge does, and from here on whoever the held gift is from
-        const held = (await require("./manyGifts").holdWithPeople(db.query, orgId, [giftId, r.id])).gifts, gift = held.find(g => g.id === giftId);
-        if (!gift || held.length < 2) { gone = true; return; }
-        if (gift.donor_id !== r.gift_donor_id) Object.assign(r, await refundOf(orgId, r.id, db.query));
-        if (sent) {
-          await db.run(`UPDATE write_effects SET undone_at=NOW(), undone_by=?, undone_by_name=?, undo_reason=?
-                         WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind IN ('receipt_voided','receipt_issued') AND undone_at IS NULL`,
-            [who.id, who.name, `kept: receipt #${sent.receipt_number} went to the donor`, orgId, r.id]);
-          // SAFE-4 item 5: the receipts stay, but the thank-you task the refund cancelled or noted comes back
-          await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason, kinds: ["task_voided", "task_noted", "step_closed"] });
-          receiptWords = ` Receipt #${sent.receipt_number} already went to ${r.donor_name || "the donor"}, so the receipts stay as they are: issue a corrected one from the gift.`;
-        } else {
-          // Is the gift's live receipt still the one this refund left? If not, another refund has been at it since.
-          const now = await require("./refundCore").liveReceipt(db.query, orgId, giftId);
-          const did = await db.query(`SELECT kind, row_id FROM write_effects WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind IN ('receipt_voided','receipt_issued') AND undone_at IS NULL`, [orgId, r.id]);
-          movedOn = ((now && now.id) || null) !== ((did.find(x => x.kind === "receipt_issued") || {}).row_id || null);
-          if (movedOn) await db.run(`UPDATE write_effects SET undone_at=NOW(), undone_by=?, undone_by_name=?, undo_reason='kept: the receipt is made again for what is left'
-                                      WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind IN ('receipt_voided','receipt_issued') AND undone_at IS NULL`, [who.id, who.name, orgId, r.id]);
-          const back = await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason });
-          const restored = back.find(x => x.kind === "receipt_voided" && x.ok);
-          if (restored) {
-            const [rc] = await db.query("SELECT receipt_number FROM receipts WHERE id=? AND org_id=?", [restored.rowId, orgId]);
-            receiptWords = rc ? ` Receipt #${rc.receipt_number} is live again.` : "";
-          }
-          const kept = WE.keptSentence(back);
-          if (kept) receiptWords += " " + kept;
-        }
-        await PAIRS.removeRefundRows(PAIRS.onClient(client), orgId, [{ id: r.id, amount: r.amount }]);
-        await runTx(client, RF.REMARK_IN_FULL_SQL, [giftId, orgId]);
-        await require("./giftSignals").changed(orgId, "refund_undone", null, { id: giftId, donor_id: r.gift_donor_id, amount: r.gift_amount, date: r.gift_date }, who, { on: client });   // SIGNALS-1
-        await WE.finish(db, orgId, "refund", r.id, who, reason);
-      });
-      if (gone) return { status: 404, body: { error: "not_found", sentence: "That refund was already undone." } };
-      if (movedOn) {
-        const day = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
-        const rc = await require("./refundCore").settleReceipt({ query, run, issueGiftReceipt }, { orgId, g: { id: giftId, donor_name: r.donor_name }, cents, full: false, day, reason, who, undone: true });
-        if (rc.words) receiptWords = ` ${rc.reissued ? `Receipt #${rc.reissued.number} for ${usd(rc.reissued.cents)} is ready.` : rc.words}` + receiptWords;
-      }
-      if (r.gift_pledge_id) {
-        await recalcPledgePayment(r.gift_pledge_id, orgId).catch(() => {});
-        await onPledgeSettled(orgId, r.gift_pledge_id, { waiting: true }).catch(e => console.error("[refund-undo] pledge settle:", e.message));   // FIX-270: finished again, so its waiting letter says so again
-      }
-      await recalcDonorSummary(r.gift_donor_id, orgId).catch(() => {});
-      await require("../effects/afterChange").afterChange(orgId, [r.gift_donor_id], { door: "gift_form", recalc: false , starts: false })
-        .catch(e => console.error("[refund-undo] after-change:", e.message));
+      const back = await BACK.takeBack(ctx, { orgId, refundId: r.id, who, reason });
+      if (back.gone) return { status: 404, body: { error: "not_found", sentence: "That refund was already undone." } };
+      r.donor_name = back.donorName;
       if (req.audit) { req.audit.entity("gift", giftId, r.donor_name || null); req.audit.action("refund undone");
         req.audit.summary(`Undid the ${usd(cents)} refund of ${r.donor_name || "a donor"}'s ${usd(toC(r.gift_amount))} gift. Reason: ${reason}`); }
       const [left] = await query(RF.REFUNDED_CENTS_SQL, [orgId, giftId]);
       const still = Number(left && left.c) || 0;
       return { status: 200, body: { ok: true, giftId, refundId: r.id, cents, stillRefundedCents: still,
-        sentence: `The ${usd(cents)} refund is undone. ${still > 0 ? `${usd(still)} of the ${usd(toC(r.gift_amount))} gift is still refunded.` : `The ${usd(toC(r.gift_amount))} gift counts in full again.`}${receiptWords}` } };
+        sentence: `The ${usd(cents)} refund is undone. ${still > 0 ? `${usd(still)} of the ${usd(toC(r.gift_amount))} gift is still refunded.` : `The ${usd(toC(r.gift_amount))} gift counts in full again.`}${back.words}` } };
     });
     res.status(out.status).json(out.body);
   }));

@@ -12,31 +12,35 @@
 //
 // { orgId, g, cents, was, day, reason, who } and, from a giving source: externalId (the provider's own id for the
 // refund), post (false when the gift itself was never posted to the books), today. g is the gift row with donor_name;
-// was is the onFile() (refundOnce.js) the amount was checked against.
+// was is the onFile() (refundOnce.js) the amount was checked against. dispute: a bank took it (disputeLoss.js, FIX-207), so nothing
+// says staff refunded it, and its line on the timeline is the dispute's own.
 "use strict";
+const { BANK_TOOK } = require("./giftRemoved");
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const toC = v => require("../money/cents").storedCentsOr0(v);
 const { newId } = require("../shared/newId");
 const { onFile, saveOnce } = require("./refundOnce");
 const { again, step } = require("./refundAfter");
 
-async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, externalId = null, post = true, today = null }) {
+async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, externalId = null, post = true, today = null, dispute = false }) {
   const { query, run, recordGift, recalcPledgePayment } = ctx;
   const netC = was.left - cents, full = netC === 0, refundId = newId("g");
   if (!(cents > 0) || netC < 0) throw new Error("a refund is more than $0 and never more than what is left of the gift");
   const saved = await saveOnce({ orgId, giftId: g.id, was, refundId }, async (books, row) => {
+    // A gift the bank took all of asks for no thank-you, and starts nothing more (FIX-309), all of it in this one save.
+    if (dispute && full) await require("./giftRemoved").removing(require("../db/query").ambientClient(), orgId, g.id, { who, why: BANK_TOOK });
     const w = await recordGift({
       giftId: refundId, orgId, donorId: row.donor_id, amount: -cents / 100, date: day, type: "refund", fundId: row.fund_id || null,
       paymentMethod: g.payment_method || null, pledgeId: g.pledge_id || null, campaign: row.campaign || "", campaignId: row.campaign_id || null,
-      notes: `Refund: ${reason}`,
+      notes: dispute ? reason : `Refund: ${reason}`, ...(dispute ? { timeline: false } : {}),
       refundOf: g.id, refundReason: reason, applyInstallment: false, membershipRenewal: false,
       thankYou: false, alreadyThanked: true, defaultFund: false, door: "refund", source: "refund",
-      ledgerDescription: `Refund: ${g.donor_name || "gift"}`, actorId: who.id, actorName: who.name,
+      ledgerDescription: `${dispute ? "Dispute lost" : "Refund"}: ${g.donor_name || "gift"}`, actorId: who.id, actorName: who.name,
       ...(externalId ? { externalId, conflict: "external" } : {}), ...(post && books ? {} : { post: false }), ...(today ? { today } : {}),
       deferTriggers: true,   // what follows a refund starts once it is saved, below
     });
     if (w.duplicate) return w;
-    await run("UPDATE gifts SET refunded_in_full=? WHERE id=? AND org_id=?", [full, g.id, orgId]);
+    await run(require("../../shared/numbers/refunds").REMARK_IN_FULL_SQL, [g.id, orgId]);
     await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [row.donor_id]);   // the count reads the mark
     return w;
   });
@@ -48,21 +52,21 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
 
   // Saved: from here nothing throws (refundAfter.js). What can't be done now is said in the words.
   const offFunds = await comesOff(query, orgId, refundId);
-  const rc = await settleReceipt(ctx, { orgId, g, refundId, cents, full, day, reason, who }), { voided, reissued } = rc;
+  const rc = await settleReceipt(ctx, { orgId, g, refundId, cents, full, day, reason, who, ...(dispute ? { why: `The donor's bank took back ${usd(cents)} on ${day} (dispute lost). Voided by ${who.name}.` } : {}) }), { voided, reissued } = rc;
   const db = { query, run }, parent = { orgId, kind: "refund", id: refundId, donorId: g.donor_id, who };
   // UNDO-1 item 2: the refund is a write with an Undo, and what it did to the receipt is recorded.
   const kept = await step("its Undo", g.id, async go => {
     if (go > 1 && (await query("SELECT 1 FROM write_effects WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind='write'", [orgId, refundId])).length) return true;
-    await require("./refundUndo").recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voided, reissued, usd });
+    await require("./refundUndo").recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voided, reissued, usd, dispute });
     return true;
   });
   // SAFE-4 item 5: a full refund cancels the gift's waiting thank-you task, a partial one notes it; Undo refund reverses either
   // MONEY-2 item 3: the unsent draft thanks for what is left (or is marked, when the words are hers); Undo refund puts it back
   // Both are kept with the refund's Undo, so when that couldn't be written the thank-you is left for her too.
-  const thanks = kept && await step("its thank-you", g.id, async () => [
-    (await require("./refundThanks").onRefund(db, { orgId, g, refundId, cents, full, leftCents: netC, day, who })).sentence,
-    full ? "" : (await require("./refundDraft").onPartialRefund(db, { orgId, giftId: g.id, cents, giftC: toC(g.amount), day, parent })).sentence]);
-  return { moved: false, duplicate: false, refundId, voided, reissued, receiptLeft: !!rc.left, netC, full, words: [offFunds, rc.words,
+  const thanks = dispute && full ? [] : kept && await step("its thank-you", g.id, async () => [
+    (await require("./refundThanks").onRefund(db, { orgId, g, refundId, cents, full, leftCents: netC, day, who, dispute })).sentence,
+    full ? "" : (await require("./refundDraft").onPartialRefund(db, { orgId, giftId: g.id, cents, giftC: toC(g.amount), day, parent, dispute })).sentence]);
+  return { moved: false, duplicate: false, refundId, voided, reissued, receiptLeft: !!rc.left, netC, full, thanksSaid: (thanks || []).filter(Boolean).join(" "), words: [offFunds, rc.words,
     kept ? null : "It could not be added to Recent changes.",
     ...(thanks || ["If a thank-you for it is waiting, look at it before it goes: it could not be updated just now."])].filter(Boolean) };
 }
@@ -88,7 +92,7 @@ const liveReceipt = async (query, orgId, giftId, refundId = null) => (await quer
 // Undo refund uses it too (FIX-207 item 5), with its own `why` and `undone`: there is no refund row any more, so a receipt that
 // already says what is left stands, and a gift whose receipt a later refund only voided is given one again.
 // { voided, reissued, words, left }: what became of the receipt, and whether it is left for a person to put right.
-async function settleReceipt(ctx, { orgId, g, refundId = null, cents, full, day, reason, who, undone = false }) {
+async function settleReceipt(ctx, { orgId, g, refundId = null, cents, full, day, reason, who, undone = false, why: given = null }) {
   const { query, run, issueGiftReceipt } = ctx;
   let old = null;
   const named = r => ({ id: r.id, number: r.receipt_number });
@@ -102,7 +106,7 @@ async function settleReceipt(ctx, { orgId, g, refundId = null, cents, full, day,
       // Already made for what is left: by a try before this one whose answer was lost, or by the other refund.
       if (rc && (rc.since || undone) && toC(rc.amount) === now.left) return old && old.id !== rc.id ? said(old, rc) : { voided: null, reissued: null, words: null };
       old = rc;
-      const why = undone ? `The ${usd(cents)} refund was undone on ${day} (${reason}) by ${who.name}.` : `Refunded ${usd(cents)} on ${day} (${reason}). Voided by ${who.name}.`;
+      const why = given ? given : undone ? `The ${usd(cents)} refund was undone on ${day} (${reason}) by ${who.name}.` : `Refunded ${usd(cents)} on ${day} (${reason}). Voided by ${who.name}.`;
       const letGo = words => run("UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE id=? AND org_id=? AND voided_at IS NULL", [words, rc.id, orgId]);
       if (now.left > 0) {
         const [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);

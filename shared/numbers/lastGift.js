@@ -40,7 +40,7 @@ function lastGiftWords({ cents, refundedCents = 0 }) {
 const LAST_GIFT_ROW = (order = LAST_GIFT_ORDER) => `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(f.name, '${NO_FUND}') AS name, g.date,
        ROUND(${NET_OF("g")}::numeric, 2) AS amount,
        CASE WHEN ${REFUNDED_ON("g")} > 0
-            THEN 'Less a refund of ' || TO_CHAR(${REFUNDED_ON("g")}, 'FM$999,999,990.00') || ' on ' || TO_CHAR(g.amount, 'FM$999,999,990.00')
+            THEN CASE WHEN g.dispute_status = 'part_lost' THEN 'Less ' ELSE 'Less a refund of ' END || TO_CHAR(${REFUNDED_ON("g")}, 'FM$999,999,990.00') || CASE WHEN g.dispute_status = 'part_lost' THEN ' taken back on ' ELSE ' on ' END || TO_CHAR(g.amount, 'FM$999,999,990.00')
             ELSE COALESCE(NULLIF(g.payment_method, ''), INITCAP(NULLIF(g.type, ''))) END AS detail
   FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
   LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
