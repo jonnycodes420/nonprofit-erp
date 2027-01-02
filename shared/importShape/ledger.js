@@ -16,7 +16,7 @@ import {
 } from "./people.js";
 import { fundNameFromCell, classifyGiftStage, classifyGiftType, parseAttributionNote, giftCreditFromRow } from "./giftWords.js";
 import { donorIdKey } from "./workbookCells.js";
-import { isOrgName } from "../sheetRead/names.js";
+import { isOrgName } from "../sheetRead/orgName.js";
 
 // ── BUILD-58 Part 2 — the ONE gift-ledger row builder (used by Import-both) ─
 // Extracted from Donors.jsx's buildBothPayload so it is pure and testable.

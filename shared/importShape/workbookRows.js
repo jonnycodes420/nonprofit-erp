@@ -13,7 +13,7 @@ import { detectNoteMarkers, noteSaysDonorDied, resolveDonorIdentity } from "./pe
 import { fundNameFromCell, classifyGiftType } from "./giftWords.js";
 import { donorIdKey, normalizeIdCell, normalizeMoneyCell, normalizeDateCell, inferDateConventionCells } from "./workbookCells.js";
 import { buildStandardMapping } from "./workbookFields.js";
-import { isOrgName } from "../sheetRead/names.js";
+import { isOrgName } from "../sheetRead/orgName.js";
 
 // ── Part 2 — THE JOIN ──────────────────────────────────────────────────────
 // linkWorkbookGifts(donors, giftItems, opts) — the workbook-wide link.
