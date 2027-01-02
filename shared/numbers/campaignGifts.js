@@ -6,7 +6,8 @@
 const { GIFT } = require("./money");
 
 // The gifts `which` picks that count toward the campaign: { n, cents }. Args: campaign id, org, then `which`'s own.
-const THESE = (campaigns, which, counts) => `SELECT COUNT(*) FILTER (WHERE ${GIFT("g")})::int AS n, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents
+// `rows`: every row among them, for when only a refund is.
+const THESE = (campaigns, which, counts) => `SELECT COUNT(*) FILTER (WHERE ${GIFT("g")})::int AS n, COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS cents, COUNT(*)::int AS rows
       FROM gifts g JOIN ${campaigns} c ON c.id = ? AND c.org_id = g.org_id WHERE g.org_id = ? AND ${which} AND ${counts}`;
 // Every row that is the campaign's at all, a refund or one outside its dates too: what keeps it from being deleted. Args: campaign id, org.
 const ANY_OF = (campaigns, own) => `SELECT COUNT(*)::int AS n FROM gifts g JOIN ${campaigns} c ON c.id = ? AND c.org_id = g.org_id WHERE g.org_id = ? AND ${own}`;

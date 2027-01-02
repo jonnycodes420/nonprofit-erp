@@ -66,6 +66,7 @@ async function tie({ query, run }, orgId, id, name, { unless = TAKES_GIFTS("o") 
   const ids = (await query(`SELECT g.id FROM gifts g WHERE ${ONLY_SAYS} ORDER BY g.id FOR UPDATE`, [orgId, name])).map(r => r.id);
   if (!ids.length) return { ids };
   await run("UPDATE gifts SET campaign_id = ? WHERE org_id = ? AND id = ANY(?::text[]) AND campaign_id IS NULL", [id, orgId, ids]);
+  await refundsWith(run, orgId, ids);   // one saved while these were waited for
   await inBooks(run, orgId, ids, null, { id });
   // A group kept by campaign may gain them, and they did nothing today: no journey starts for it (fundPlaces.js).
   await require("../core/fundPlaces").freshLines(null, orgId, { runTx: (_, s, p) => run(s, p) }, [id]);
@@ -81,6 +82,8 @@ async function counted(query, orgId, id, name, ids = null) {
   const [r] = await query(SUMS.THESE(CAMPAIGN.things, which, CAMPAIGN_GIFT_MATCH("g", "c")), [id, orgId, ids || name]);
   return { n: r.n, cents: +r.cents };
 }
+// The same when there may be no gift among them: only a refund (the sum is below $0), or a gift refunded since.
+const rowWords = (r, one, many) => { const c = +r.cents; return r.n ? sumWords({ n: r.n, cents: c }, one, many) : `${r.rows} ${c < 0 ? "refund" : "refunded gift"}${r.rows === 1 ? "" : "s"} (${formatCents(Math.abs(c))}) ${r.rows === 1 ? one : many}`; };
 const sumWords = (c, one, many) => `${c.n === 1 ? "1 gift" : `${c.n} gifts`} (${formatCents(c.cents)}) ${c.n === 1 ? one : many}`;
 
 // Another campaign that isn't only an email has the name, live or put away: its gifts count toward both today, and go on doing so.
@@ -124,6 +127,10 @@ const refundsWith = (run, orgId, giftIds, from = null) => run(`UPDATE gifts r SE
 async function holdMerging(q, { orgId, keepId, mergeIds, merged }) {
   const taken = (await q(`SELECT DISTINCT o.name FROM ${CAMPAIGN.things} o WHERE o.org_id = ? AND NOT (o.id = ANY(?::text[])) AND ${TAKES_GIFTS("o")}`, [orgId, [keepId, ...mergeIds]])).map(r => r.name);
   const says = new Map(merged.filter(c => c.name && !taken.includes(c.name)).map(c => [c.name, c.id]).reverse()), split = {}, named = {}, words = new Map();
+  // An event's gifts that only say its name are given the event first: the merge writes over those words. As in eventSave.js, never a guess
+  // between two events with one name.
+  for (const e of await require("../core/eventName").byWords(q, orgId, merged.map(c => c.name)))
+    await tieEvent({ query: q, run: q }, orgId, e.id, e.name);
   const held = await q(`SELECT id, campaign_id AS c, campaign AS says FROM gifts WHERE org_id = ? AND (campaign_id = ANY(?::text[]) OR (campaign_id IS NULL AND campaign = ANY(?::text[]))) ORDER BY id FOR UPDATE`,
     [orgId, mergeIds, [...says.keys()]]);
   for (const g of held) {
@@ -141,7 +148,15 @@ async function lostToDates(query, orgId, keepId, mergeIds, ids) {
   const counts = `g.id = ANY(?::text[]) AND EXISTS (SELECT 1 FROM ${CAMPAIGN.things} w WHERE w.org_id = g.org_id AND w.id = ANY(?::text[]) AND ${CAMPAIGN_GIFT_MATCH("g", "w")})`;
   const [r] = await query(SUMS.THESE(CAMPAIGN.things, counts, `NOT (${IN_ITS_DATES("g", "c")})`), [keepId, orgId, ids, mergeIds]);
   if (!r.n && !+r.cents) return null;
-  return `${k.name} ${itsDates(k)}, and ${sumWords({ n: r.n, cents: +r.cents }, "is", "are")} dated outside that, so a merge would stop ${r.n === 1 ? "it" : "them"} counting. Change the dates of ${k.name} to take ${r.n === 1 ? "it" : "them"} in, then merge again. Nothing was changed.`;
+  const one = (r.n || r.rows) === 1, them = one ? "it" : "them";
+  return `${k.name} ${itsDates(k)}, and ${rowWords(r, "is", "are")} dated outside that, so a merge would stop ${them} counting. Change the dates of ${k.name} to take ${them} in, then merge again. Nothing was changed.`;
+}
+// The other way round: what a merged campaign's own dates left out, and the kept one's take in. The merge says so. Asked before the gifts move.
+async function newlyCounted(query, orgId, keep, mergeIds, ids) {
+  if (!ids.length) return "";
+  const left = `g.id = ANY(?::text[]) AND NOT EXISTS (SELECT 1 FROM ${CAMPAIGN.things} w WHERE w.org_id = g.org_id AND w.id = ANY(?::text[]) AND ${CAMPAIGN_GIFT_MATCH("g", "w")})`;
+  const [r] = await query(SUMS.THESE(CAMPAIGN.things, left, IN_ITS_DATES("g", "c")), [keep.id, orgId, ids, mergeIds]);
+  return r.n || +r.cents ? ` ${rowWords(r, "that earlier dates left out now counts", "that earlier dates left out now count")} toward "${keep.name}".` : "";
 }
 // The campaign's name travels with a gift that moved. One that was the kept campaign's already keeps its words.
 async function mergeGifts(run, orgId, keep, { all, named }) {
@@ -166,7 +181,7 @@ async function unmergeGifts({ query, run }, orgId, { keepId, ids, detail, later 
     for (const [was, ks] of by) await run("UPDATE gifts SET campaign = ? WHERE org_id = ? AND id = ANY(?::text[]) AND campaign_id = ? AND campaign = ?", [was, orgId, ks, c.id, wrote]);
     // Only words again, as it was, as long as those words still mean this campaign and no other. If not, it keeps the ID.
     await run(`UPDATE gifts g SET campaign_id = NULL FROM ${CAMPAIGN.things} c WHERE c.id = ? AND c.org_id = g.org_id AND g.org_id = ? AND g.id = ANY(?::text[]) AND g.campaign_id = c.id AND g.campaign = c.name AND c.name = ?
-      AND NOT EXISTS (SELECT 1 FROM ${CAMPAIGN.things} o WHERE o.org_id = c.org_id AND o.id <> c.id AND o.name = c.name AND NOT (o.id = ANY(?::text[])))`, [c.id, orgId, only, c.name, [keepId, ...ids]]);
+      AND NOT EXISTS (SELECT 1 FROM ${CAMPAIGN.things} o WHERE o.org_id = c.org_id AND o.id <> c.id AND o.name = c.name AND NOT (o.id = ANY(?::text[])))`, [c.id, orgId, only, c.name, [...(c.name === wrote ? [keepId] : []), ...ids]]);
     const now = only.length ? await query("SELECT id, campaign_id AS c FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, only]) : [];
     await refundsWith(run, orgId, keys, keepId);   // FIX-170: one made while the two were one
     for (const to of [null, c]) await inBooks(run, orgId, now.filter(x => x.c === (to && to.id)).map(x => x.id), { id: keepId }, to);
@@ -182,4 +197,4 @@ async function tieEvent({ query, run }, orgId, eventId, name) {
   if (ids.length) await run("UPDATE gifts SET event_id = ? WHERE org_id = ? AND id = ANY(?::text[]) AND event_id IS NULL", [eventId, orgId, ids]);
 }
 
-module.exports = { campaignKey, KEY_SQL, EMAIL_ONLY, TAKES_GIFTS, campaignNamed, resolver, tie, renamed, made, giftsIn, hasGifts, forLog, onAudit, holdMerging, lostToDates, mergeGifts, unmergeGifts, refundsWith, tieEvent, whenTied };
+module.exports = { campaignKey, KEY_SQL, EMAIL_ONLY, TAKES_GIFTS, campaignNamed, resolver, tie, renamed, made, giftsIn, hasGifts, forLog, onAudit, holdMerging, lostToDates, newlyCounted, mergeGifts, unmergeGifts, refundsWith, tieEvent, whenTied };

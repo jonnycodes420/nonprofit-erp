@@ -63,6 +63,7 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
   const held = await BY_NAME.holdMerging(q, L);
   const lost = await BY_NAME.lostToDates(q, L.orgId, L.keepId, L.mergeIds, held.all);
   if (lost) throw Object.assign(new Error("gifts outside the kept campaign's dates"), { code: "OUTSIDE_DATES", sentence: lost });
+  const more = await BY_NAME.newlyCounted(q, L.orgId, L.keep, L.mergeIds, held.all);
   if (Object.keys(held.split).length) split.gifts = held.split;
   for (const r of REFS) {
     if (r.table === "gifts") continue;
@@ -100,7 +101,7 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
      JSON.stringify(moved), who.id, who.name]);
   // FIX-181: a retired email doesn't go out. It keeps its words, people and time, as a draft, and Undo leaves it one.
   const stopped = await require("./campaignPeople").toDrafts((s, a) => queryTx(client, s, a), L.orgId, L.mergeIds);
-  return { moved, stopped };
+  return { moved, stopped, more };
 }
 
 // Answers what was changed since and so stays as it is, [[n, [one, many]]], or null when somebody else's Undo was first.
@@ -175,10 +176,10 @@ async function mergeCampaigns({ query, withTransaction, queryTx, runTx }, orgId,
     .catch(e => { if (e.code === "CAMPAIGNS_CHANGED") return null; if (e.code === "OUTSIDE_DATES") return { no: e.sentence }; throw e; });
   if (!done) return gone;
   if (done.no) return { status: 409, body: { error: "outside_dates", sentence: done.no } };
-  const { moved, stopped } = done;
+  const { moved, stopped, more } = done;
   const giftsMoved = moved.gifts || 0;
   return { status: 200, body: { mergeId: id, keep: { id: keep.id, name: keep.name }, merged: merged.map(c => ({ id: c.id, name: c.name })), moved,
-    sentence: `Merged ${merged.map(c => `"${c.name}"`).join(", ")} into "${keep.name}". ${giftsMoved} ${giftsMoved === 1 ? "gift" : "gifts"} moved; the merged ${merged.length === 1 ? "campaign is" : "campaigns are"} retired, kept on past reports.${stopped.length ? ` ${stopped.map(c => c.name).join(", ")} ${stopped.length === 1 ? "was scheduled, so it" : "were scheduled, so they"} won't go out.` : ""}`,
+    sentence: `Merged ${merged.map(c => `"${c.name}"`).join(", ")} into "${keep.name}". ${giftsMoved} ${giftsMoved === 1 ? "gift" : "gifts"} moved; the merged ${merged.length === 1 ? "campaign is" : "campaigns are"} retired, kept on past reports.${more}${stopped.length ? ` ${stopped.map(c => c.name).join(", ")} ${stopped.length === 1 ? "was scheduled, so it" : "were scheduled, so they"} won't go out.` : ""}`,
     undo: { method: "POST", path: `/campaign-tidy/merge/${id}/undo` } } };
 }
 

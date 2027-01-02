@@ -9,6 +9,8 @@
 //   §6  two campaigns with one name, one that is only an email, another organization, a new name already on gifts
 //   §7  an event renamed
 //   §8  a gift already sent to QuickBooks
+//   §10 a merge and the kept campaign's dates, and refunds that follow their gift
+//   §11 what the review found: an event of that name, a refund at the moment of a rename, two of one name after an Undo, the ship, dates
 //   §9  a rename, a merge and a removal while a file is being added; nothing is sent or started by any of it
 //
 // HOW IT GOES RED (each planted, see docs/history/FIX-124.md): campaign_id out of recordGifts.js COLS; tie() returning at once;
@@ -236,6 +238,60 @@ const SECTIONS = {
     const roof = await k.goal("Roof fund"); await k.call("POST", `/gifts/${id}/refund`, { amount: 30, reason: "asked" }); const e = await k.call("PUT", `/gifts/${id}`, { campaignId: roof });
     ok("§10 a refunded gift moved to another campaign by hand takes its refund along", e.status === 200 && await k.raised(roof) === 70 && await k.raised(gone) === 25, [e.status, await k.raised(roof), await k.raised(gone)]);
     await k.agree("§10");
+  },
+
+  async "§11"() {
+    const merge = (k, keep, gone) => k.call("POST", "/campaign-tidy/merge", { keepId: keep, mergeIds: [gone] }), undo = (k, m) => k.call("POST", `/campaign-tidy/merge/${m.body.mergeId}/undo`, {});
+    // An event with the merged campaign's name.
+    for (const how of ["only say the name", "have the campaign's ID"]) {
+      const k = await org(), keep = await k.goal("Spring appeal"), gone = await k.goal("Gala"), e = await k.call("POST", "/events", { name: "Gala", date: TODAY, eventType: "other" }), E = e.body.id || e.body.event.id, g = await k.said(501, "Gala");
+      if (how !== "only say the name") await q("UPDATE gifts SET campaign_id=$2 WHERE id=$1", [g, gone]);
+      const at = async () => { const b = (await k.call("GET", `/events/${E}/report`)).body, f = (b.figures || b.cards || []).find(x => x.key === "raised") || {}; return Number(String(f.value).replace(/[$,]/g, "")); };
+      const a = await at(), m = await merge(k, keep, gone), b = await at(), r = await k.raised(keep), u = await undo(k, m), c = await at();
+      ok(`§11 an event with a merged campaign's name keeps its money, when its gifts ${how}`, m.status === 200 && u.status === 200 && same([a, b, r, c, await k.raised(gone)], [501, 501, 501, 501, 501]), [a, b, r, c, await k.raised(gone)]);
+    }
+    { // A refund saved while the campaign gets a new name: the gift's row is held here, so the rename is waiting when the refund is saved.
+      const k = await org(), id = await k.goal(W), g = await k.said(20, W), hold = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL });
+      const before = await k.row(g);
+      await hold.connect(); await hold.query("BEGIN"); await hold.query("SELECT 1 FROM gifts WHERE id=$1 FOR UPDATE", [g]);
+      const a = k.call("POST", `/gifts/${g}/refund`, { amount: 2, reason: "asked" }); await pause(400);
+      const b = k.call("POST", `/campaigns/${id}/rename`, { name: "Warm Nights" }); await pause(400); await hold.query("COMMIT"); await hold.end();
+      const r = await Promise.all([a, b]), [rf] = await q("SELECT campaign_id FROM gifts WHERE refund_of=$1", [g]);
+      ok("§11 a refund saved at the moment of a rename comes off the campaign", r.every(x => x.status < 300) && rf && rf.campaign_id === id && await k.raised(id) === 18, [r.map(x => x.status), rf, await k.raised(id)]);
+      // By card the gift was read before Stripe was asked, and the rename may be saved while Stripe answers. What would be saved is caught here.
+      const was = await require("../server/donors/refundOnce").onFile(require("../server/db/query").query, k.O, g), saved = []; let no = null;
+      await require("../server/donors/refundCore").writeRefund({ recordGift: async o => { saved.push(o); throw Object.assign(new Error("only looking"), { code: "22000" }); } }, { orgId: k.O, g: before, cents: 100, was, day: TODAY, reason: "asked", who: { id: k.U, name: "Wren Hale" } }).catch(e => { no = e.message; });
+      ok("§11 …and one whose gift was read before the rename is saved on the campaign the gift has now", before.campaign_id === null && no === "only looking" && saved.length > 0 && saved.every(o => o.campaignId === id), [no, saved.map(o => o.campaignId)]);
+    }
+    { // The kept campaign has the merged one's name by the time of the Undo.
+      const k = await org(), keep = await k.goal("Spring appeal"), gone = await k.goal(W); await k.said(100, W); await k.call("POST", `/donors/${k.D}/gifts`, { amount: 7, date: TODAY, confirmOnFile: true, campaignId: keep });
+      const m = await merge(k, keep, gone), r = await k.call("POST", `/campaigns/${keep}/rename`, { name: W }), u = await undo(k, m);
+      ok("§11 after an Undo no gift counts toward two campaigns, though both have one name now", r.status === 200 && u.status === 200 && same([await k.raised(gone), await k.raised(keep)], [100, 7]), [await k.raised(gone), await k.raised(keep)]);
+    }
+    { // The ship itself. Dana is in each group by this code, and the line on file was taken by the code before it, without Dana.
+      const k = await org(), id = await k.goal(W), other = await k.goal("Roof fund"), g = await k.said(30, W), js = []; await q("UPDATE gifts SET campaign_id=$2 WHERE id=$1", [g, id]);
+      const report = JSON.stringify({ kind: "builder", def: { entity: "gifts", columns: ["donor", "amount"], filter: { op: "and", rules: [{ field: "campaign", cmp: "contains", value: "Winter" }] } }, label: "r", by: k.U });
+      for (const [name, rules, mark] of [["gave", { gaveCampaign: id }, "__baseline__"], ["did not give", { notGaveCampaign: other }, "__baseline__"], ["report", { report }, "__baseline_4__"]]) {
+        const gid = (await k.call("POST", "/groups", { name, kind: "dynamic", rules })).body.id, b = (await k.call("GET", `/groups/${gid}`)).body;
+        const j = (await k.call("POST", "/journeys", { name, trigger: "joined_group", triggerFilters: { groupId: gid }, enabled: true, steps: [{ label: "Call them", type: "follow_up", channel: "call", offsetDays: 1, daysAfter: 1, dayOffset: 1 }] })).body, jid = (j.journey || j).id;
+        await k.call("PATCH", `/journeys/${jid}`, { enabled: true }); js.push([jid, Number(b.count ?? b.memberCount ?? (b.members || []).length), (await q("SELECT journey_enabled AS x FROM cultivation_templates WHERE id=$1", [jid]))[0]]);
+        await q("DELETE FROM group_sweep_seen WHERE group_id=$1", [gid]); await q("INSERT INTO group_sweep_seen (org_id,group_id,donor_id,seen_on) VALUES ($1,$2,$3,$4)", [k.O, gid, mark, TODAY]);
+      }
+      const begun = async who => (await q("SELECT t.name FROM cultivation_plans p JOIN cultivation_templates t ON t.id=p.template_id WHERE p.org_id=$1 AND p.donor_id=$2 ORDER BY 1", [k.O, who])).map(x => x.name);
+      await k.call("POST", "/journeys/run-sweep", {}); const a = await begun(k.D);
+      ok("§11 the first look after the ship starts a journey for nobody", js.every(([, n, x]) => n === 1 && x && x.x) && a.length === 0, [js, a]);
+      const p = (await k.call("POST", "/donors", { name: "Tam Birchwood", email: `tam-${k.key}@f124.invalid` })).body, tam = p.id || p.donor.id;
+      await k.call("POST", `/donors/${tam}/gifts`, { amount: 12, date: TODAY, confirmOnFile: true, campaignId: id }); await k.call("POST", "/journeys/run-sweep", {}); const b = await begun(tam);
+      ok("§11 …and somebody who gives after it still starts each one", same(b, ["did not give", "gave", "report"]) && (await begun(k.D)).length === 0, [b, await begun(k.D)]);
+    }
+    { // What a merge says about dates: only a refund outside them, and a gift the merged campaign's own dates left out.
+      const k = await org(), keep = await k.goal("Spring appeal"), gone = await k.goal(W), old = `${YEAR - 1}-06-01`, g = await k.said(100, W, old); await k.call("POST", `/gifts/${g}/refund`, { amount: 40, reason: "asked" });
+      await q("UPDATE campaigns SET start_date=$2, end_date=$3 WHERE id=$1", [keep, `${YEAR - 1}-01-01`, `${YEAR - 1}-06-30`]); const no = await merge(k, keep, gone);
+      ok("§11 when only a refund is outside the dates, it says a refund", no.status === 409 && no.body.sentence.includes(", and 1 refund ($40.00) is dated outside that, so a merge would stop it counting."), no.body);
+      await q("UPDATE campaigns SET start_date=NULL, end_date=NULL WHERE id=$1", [keep]); await q("UPDATE campaigns SET start_date=$2 WHERE id=$1", [gone, `${YEAR - 1}-01-01`]); await k.said(77, W, `${YEAR - 2}-01-05`);
+      const a = await k.raised(gone), m = await merge(k, keep, gone);
+      ok("§11 a gift the merged campaign's dates left out is named when it starts to count", a === 60 && m.status === 200 && await k.raised(keep) === 137 && m.body.sentence.includes(' 1 gift ($77.00) that earlier dates left out now counts toward "Spring appeal".'), [a, m.body.sentence, await k.raised(keep)]);
+    }
   },
 
   async "§9"() {

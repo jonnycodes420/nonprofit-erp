@@ -949,8 +949,10 @@ const BASELINE = "__baseline__";
 // and not two rules compared with each other. Change this word whenever what a report's rule means changes.
 // FIX-156 changed it, and gave it to the two rules about thanks: a gift whose tax letter was marked sent waits for its thank-you again.
 // FIX-227 changed it: a report on one fund now reads a refund of a split gift off each of its funds.
-const BASELINE_REPORT = "__baseline_4__";
-const baselineMark = g => (g.rules && (g.rules.report || g.rules.groupId || g.rules.awaitingThanks || g.rules.unthankedOver !== undefined) ? BASELINE_REPORT : BASELINE);   // or a group inside another, which can be one of those
+// FIX-124 changed it, and gave it to the two rules about a campaign: a gift that only says a campaign's name counts for that campaign alone,
+// and one renamed earlier keeps its gifts, so who gave and who did not reads differently the day it ships.
+const BASELINE_REPORT = "__baseline_5__";
+const baselineMark = g => (g.rules && (g.rules.report || g.rules.groupId || g.rules.awaitingThanks || g.rules.gaveCampaign || g.rules.notGaveCampaign || g.rules.unthankedOver !== undefined) ? BASELINE_REPORT : BASELINE);   // or a group inside another, which can be one of those
 const hasBaseline = async g => (await query(`SELECT 1 FROM group_sweep_seen WHERE group_id=? AND donor_id=?`, [g.id, baselineMark(g)])).length > 0;
 async function baselineGroup(orgId, group, today = "") {
   const ids = await memberIds(orgId, group);
