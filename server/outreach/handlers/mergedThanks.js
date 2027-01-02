@@ -121,9 +121,7 @@ async function startedGoesBack(client, { orgId, keptId, mergedId, giftIds, m }) 
     } else {
       await closeUnsaid(client, orgId, [th.id]);
       if (of && !ends) await PART("stepWaits")(run, orgId, of.id);
-      if (!of) await run(`INSERT INTO tasks (id, org_id, title, priority, done, due, donor_id, type, thanks_gift_id, source_gift_id, assigned_to, assigned_to_name, created_at, updated_at, created_by, created_by_name)
-          SELECT ?, ?, ?, 'medium', 0, ?, ?, 'donor', ?, ?, t.assigned_to, t.assigned_to_name, NOW(), NOW(), ?, ? FROM (SELECT 1) one LEFT JOIN tasks t ON t.thread_id = ? AND t.org_id = ? ON CONFLICT DO NOTHING`,
-        [require("../../shared/newId").newId("t"), orgId, th.next_step_label, th.due_date, mergedId, isThankThread(th) ? th.opening_gift_id : null, th.opening_gift_id, th.created_by || "system:thread", th.created_by_name || "Steward", th.id, orgId]);
+      if (!of) await require("../../shared/thankYouOnce").stepAsTask(run, { orgId, step: th, donorId: mergedId, thanks: isThankThread(th) });
     }
     // The step may have stood for a gift of the kept person's own, which came in while it was open.
     if (isThankThread(th)) await require("../../donors/giftThanks").standsForAnother(client, orgId, { donorId: keptId, step: th });

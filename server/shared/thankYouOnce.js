@@ -71,4 +71,12 @@ async function settleThankYous(orgId, donorId, giftId) {
   });
 }
 
-module.exports = { thankYouTaskOnce, settleThankYous, openThankStep, THANK_TYPES };
+// FIX-275: an open step for a gift, as a task of `donorId`'s, who has a step open already (one person, one open step). `step`: the threads row,
+// closed by now and its own task voided, in the caller's transaction, which holds the person. The one-per-gift index still decides.
+async function stepAsTask(run, { orgId, step, donorId, thanks }) {
+  await run(`INSERT INTO tasks (id, org_id, title, priority, done, due, donor_id, type, thanks_gift_id, source_gift_id, assigned_to, assigned_to_name, created_at, updated_at, created_by, created_by_name)
+      SELECT ?, ?, ?, 'medium', 0, ?, ?, 'donor', ?, ?, t.assigned_to, t.assigned_to_name, NOW(), NOW(), ?, ? FROM (SELECT 1) one LEFT JOIN tasks t ON t.thread_id = ? AND t.org_id = ? ON CONFLICT DO NOTHING`,
+    [newId("t"), orgId, step.next_step_label, step.due_date, donorId, thanks ? step.opening_gift_id : null, step.opening_gift_id, step.created_by || "system:thread", step.created_by_name || "Steward", step.id, orgId]);
+}
+
+module.exports = { stepAsTask, thankYouTaskOnce, settleThankYous, openThankStep, THANK_TYPES };

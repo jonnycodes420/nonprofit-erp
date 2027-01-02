@@ -1,5 +1,6 @@
 // tests/clean1-merge.test.js · CLEAN-1, Test 1. A MERGE MOVES EVERYTHING,
 // FOOTS TO THE CENT, AND UNDOES EXACTLY.
+// battery: parts CLEAN1_PART=merges,undos
 //
 // The July merge moved a hand-kept list of about twenty tables, and every
 // table added since had to remember to join it. Most didn't. So this suite
@@ -188,7 +189,12 @@ async function reset() {
   } finally { c.release(); }
 }
 
+// In two parts: what FIX-275 checks (undone in any order) has organizations of its own, and together they outgrew the five minutes a suite has.
+const PART = process.env.CLEAN1_PART || "";
+const undos = () => require("./lib/fix275Checks")({ api, q, ok, login: signIn, surfacesAgree });
+
 (async () => {
+  if (PART === "undos") { await undos(); await planter.end(); await closeDb(); summary(); return; }
   console.log("CLEAN-1 Test 1: a merge moves every row, foots to the cent, and undoes exactly\n");
 
   // §1 ─────────────────────────────────────────────────────────────────────
@@ -376,7 +382,7 @@ async function reset() {
   await Promise.all([
     require("./lib/fix249Checks").fix249({ api, q, ok, login: signIn, BASE, STRIPE_MOCK_PORT, surfacesAgree }),
     require("./lib/fix251Checks")({ api, q, ok, login: signIn, surfacesAgree }),
-    require("./lib/fix275Checks")({ api, q, ok, login: signIn, surfacesAgree }),
+    PART ? null : undos(),
   ]);
 
   // Leave nothing behind for the next suite or the demo seed to trip on.
