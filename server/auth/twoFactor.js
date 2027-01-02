@@ -20,7 +20,7 @@
 "use strict";
 const crypto = require("crypto");
 const { query, run } = require("../../db");
-const { inOneStep, afterCommit } = require("../db/query");
+const { inOneStep } = require("../db/query");
 const { isBlockedAddress } = require("../mail/mailBlock");
 
 const LOCK_AFTER = 5;
@@ -95,7 +95,9 @@ function describeAgent(ua) {
 }
 
 // ── SESSIONS ───────────────────────────────────────────────────────────────
-const alive = new Map();      // sid -> { ok, expires }
+const alive = new Map();      // sid -> { ok, idle, at }
+const ENDED = require("./signInsEnded");   // FIX-305: forgotten on every web server, through one function
+ENDED.onForget(({ sids, all }) => { if (all) alive.clear(); else for (const s of sids || []) alive.delete(s); });
 const touched = new Map();    // sid -> last touch ms
 const cacheTtl = () => { const n = Number(process.env.SESSION_CACHE_TTL_MS); return Number.isFinite(n) ? n : 30000; };
 
@@ -122,7 +124,8 @@ async function issueSession(user, req, signToken) {
 async function sessionState(sid, userId) {
   const now = Date.now();
   const hit = alive.get(sid);
-  if (hit && hit.expires > now) return { ok: hit.ok, idle: !!hit.idle };
+  if (hit && hit.at + ENDED.keepMs(cacheTtl()) > now) return { ok: hit.ok, idle: !!hit.idle };
+  const round = ENDED.round();
   const [row] = await query(
     `SELECT s.user_id, s.revoked_at, s.revoked_by, s.last_active_at, COALESCE(o.idle_minutes, ${IDLE_DEFAULT}) AS idle_minutes
        FROM user_sessions s LEFT JOIN orgs o ON o.id = s.org_id WHERE s.id=?`, [sid]);
@@ -132,21 +135,21 @@ async function sessionState(sid, userId) {
     const mins = Math.min(IDLE_MAX, Math.max(IDLE_MIN, Number(row.idle_minutes) || IDLE_DEFAULT));
     if (now - new Date(row.last_active_at).getTime() > mins * 60 * 1000) {
       await run(`UPDATE user_sessions SET revoked_at=NOW(), revoked_by='system:idle' WHERE id=? AND revoked_at IS NULL`, [sid]).catch(() => {});
+      await ENDED.forget({ sids: [sid] }).catch(() => {});
       ok = false; idle = true;
     }
   }
-  alive.set(sid, { ok, idle, expires: now + cacheTtl() });
+  if (round === ENDED.round()) alive.set(sid, { ok, idle, at: now });   // not when somebody was forgotten while this was read
   if (ok && (now - (touched.get(sid) || 0)) > TOUCH_EVERY_MS) {
     touched.set(sid, now);
     run(`UPDATE user_sessions SET last_active_at=NOW() WHERE id=?`, [sid]).catch(() => {});
   }
   return { ok, idle };
 }
-async function revokeSessions(where, args, by) {
+async function revokeSessions(where, args, by, { userId = null } = {}) {
   const rows = await query(
     `UPDATE user_sessions SET revoked_at=NOW(), revoked_by=? WHERE revoked_at IS NULL AND ${where} RETURNING id`, [by || null, ...args]);
-  // Forgotten once it is saved, never before.
-  for (const r of rows) await afterCommit("sign-in ended:" + r.id, () => { alive.delete(r.id); });
+  if (rows.length || userId) await ENDED.forget({ userId, sids: rows.map(r => r.id) });   // once it is saved, never before. `userId`: their own row with it, as one notice
   return rows.length;
 }
 
@@ -198,8 +201,9 @@ const moveSession = (from, user, req, signToken) => whileSignedIn(from, async ()
 // before which nothing counts, for sign-ins with no row. clock_timestamp, because a turn may have waited.
 const endSessions = (userId, { keep = "", orgId = null, by, cutOff = false } = {}) => inTurn(userId, async () => {
   if (cutOff) await run("UPDATE users SET sessions_valid_after=clock_timestamp() WHERE id=?", [userId]);
-  if (orgId) return revokeSessions("user_id=? AND org_id=?", [userId, orgId], by);
-  const n = await revokeSessions("user_id=? AND id <> ?", [userId, keep || ""], by);
+  const row = { userId };   // their row is forgotten too: every door that ends sign-ins passes here
+  if (orgId) return revokeSessions("user_id=? AND org_id=?", [userId, orgId], by, row);
+  const n = await revokeSessions("user_id=? AND id <> ?", [userId, keep || ""], by, row);
   await run("UPDATE support_sessions SET ended_at=NOW() WHERE user_id=? AND ended_at IS NULL", [userId]);
   return n;
 });

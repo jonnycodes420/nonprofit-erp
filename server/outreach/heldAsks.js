@@ -15,7 +15,7 @@ async function heldAsks(query, orgId, payload) {
 async function heldNamesTheDead(query, orgId, payload) {
   const m = rowIn(payload);
   const [r] = m ? await query("SELECT donor_id, greeted_donor_id, greeted_spouse FROM campaign_recipients WHERE id = ? AND org_id = ?", [m[1], orgId]) : [];
-  return r ? require("./whoIsGreeted").heldNamesTheDead(orgId, r) : null;
+  return r ? require("./whoIsGreeted").heldNamesTheDead(orgId, r, payload) : null;
 }
 
 module.exports = { heldAsks, heldNamesTheDead };

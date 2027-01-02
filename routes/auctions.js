@@ -912,7 +912,7 @@ app.post("/auction/:slug/register", donateLimiter, express.urlencoded({ extended
       return "registered";
     });
   } catch (e) {
-    if (/uq_auction_bidders_email|unique/i.test(e.message)) return back("already");
+    if (/uq_auction_bidders|unique/i.test(e.message)) return back("already");
     throw e;
   }
   if (saved === "shut") return back("shut");
