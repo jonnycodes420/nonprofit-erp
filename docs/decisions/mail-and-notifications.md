@@ -226,6 +226,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
   statement carries its tax lines as a locked block a save cannot drop or change. `emailCompose.templateFor`
   never returns a `person_` template, so it cannot become a campaign or another draft's words. Printed
   letters keep their own editor.
+  `/templates/:kind/draft` takes Steward's unchanged words (FIX-322): the draft waits unreviewed for a person. `letter.pdf` needs saved words.
 - **The thank-yous are emails too (FIX-56).** The four thank-you kinds print as letters and fill the
   thank-you task's email, so they are in `PERSON_KINDS` and open in the EMAIL-1 editor; their card keeps
   "Quick edit and print" for the letter form. A card says "Edit in editor" only when it opens that editor; a
