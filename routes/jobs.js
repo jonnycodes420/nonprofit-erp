@@ -423,6 +423,11 @@ if (!backgroundTicksDisabled()) {
   // FIX-47: both answer /health from this process's memory, so each boot runs them (perBoot).
   every("reconcileStripeVsGifts", RECONCILE_INTERVAL_MIN * 60 * 1000, () => reconcileStripeVsGifts(), 90000, { perBoot: true });
 }
+// FIX-314: which Stripe payout each card gift reached the bank in, for every organization with one waiting. Its own job, not
+// part of the check above: that one runs in every process, and this one writes, so it leaves an audit row.
+if (!backgroundTicksDisabled()) {
+  every("readStripePayouts", 60 * 60 * 1000, () => recordTick("readStripePayouts", () => require("../server/connections/stripePayouts").readWaiting()), 3 * 60 * 1000);
+}
 // BUILD-65 Part 6 — surface the accountsChecked DENOMINATOR even before the
 // first sweep (and even when background ticks are disabled), so /health can
 // show "checked 1 of 6". Refreshed on boot + on the 5-min asset tick below.
