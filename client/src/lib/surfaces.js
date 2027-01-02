@@ -40,6 +40,7 @@ export const SURFACES = [
   { name: "finance.month-close", file: "components/Finance.jsx", read: "Finance: the month-close list and its counts", shows: ["gifts", "funds"] },
   { name: "finance.fund-foot", file: "components/finance/TxnSplit.jsx", read: "Finance: a fund's balance under its transactions", shows: ["gifts", "funds"] },
   { name: "finance.fund-twins", file: "components/finance/MergeFunds.jsx", read: "Finance: funds that look alike", shows: ["funds"] },
+  { name: "profile.deceased-plans", file: "components/profile/DeceasedDialog.jsx", read: "The In memory line: a monthly gift still running", shows: ["recurring_subscriptions", "donors"] },
   { name: "profile.funder", file: "components/FunderPanel.jsx", read: "A funder's grants, totals and documents", shows: ["grants", "donors"] },
   { name: "finance.unrecorded", file: "components/finance/UnrecordedCharges.jsx", read: "Stripe charges that are no gift yet", shows: ["stripe_unrecorded", "gifts"] },
   { name: "finance.deposits-open", file: "components/finance/DepositParts.jsx", read: "Record a deposit: the gifts not yet on one", shows: ["gifts", "deposit_marks", "imports"] },

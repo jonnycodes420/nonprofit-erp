@@ -8,6 +8,7 @@
 // eslint-disable-next-line no-var, no-global-assign
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
+const MISSED = require("../core/missedStep");   // FIX-280
 const __share = __boot.share;
 const SENDS_OFF = require("../outreach/sendsOff");   // SENDS-1: Off means nothing goes out
 const DRAFT_KEYS = require("../../shared/numbers/draftRender");   // TRUTH-3: a draft stores figure keys, never numbers
@@ -660,6 +661,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
           continue;
         }
         const [recipient] = await query("SELECT id, name, email, salutation, spouse_name, kind, total_giving, last_gift_amount FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [enr.donor_id, enr.org_id]);
+        if (recipient) await require("../core/livingSpouse").greetable(enr.org_id, [recipient]);   // FIX-302
         // FIX-169: in the Trash the place is closed, as the builder's job does it, before a draft or a note reminder is written.
         const removed = () => closeEnrollment(enr.id, "stopped", "removed");
         if (!recipient) { await removed(); continue; }
@@ -1025,11 +1027,11 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
     query(`SELECT d.id, d.name, d.total_giving, d.deceased, d.do_not_contact, d.do_not_solicit,
                   d.imported_sustainer, d.tags, d.kind,
                   d.assigned_to, d.assigned_to_name, d.stripe_subscription_status,
-                  d.created_at::date::text AS created_date
+                  d.created_at::date::text AS created_date, ${MISSED.hasSources()} AS has_sources
              FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL   -- TRUTH-2: an erased person has no rhythm to read
                                 AND ${donorOnly("d")}${idFilter}
             -- the whole org, always in one order: Drift, the first few on Home and Atlas keep it for people who usually give the same
-            ${donorIds ? "" : `ORDER BY d.name COLLATE "C", d.id`}`, [orgId, ...idParams]),
+            ${donorIds ? "" : `ORDER BY d.name COLLATE "C", d.id`}`, [orgId, orgId, ...idParams]),
     // Every status that means "this donor is ON a subscription": active,
     // failing (past_due/recovering — the failed-payment path owns those),
     // recovered (billing again), and paused (a deliberate, known state with
@@ -1102,6 +1104,9 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
     a.handled = !!(lc && orgTime.compareCivil(lc, handledCutoff) >= 0);
     map.set(d.id, a);
   }
+  // FIX-280: silence is counted up to the last day Steward could hear. Here, so every screen that asks agrees.
+  if (donors.length && donors[0].has_sources) await MISSED.leaveOutUnseen(query, orgId, map, { tz: org.timezone,
+    asOf: (day, ids) => driftGiftAnswers(orgId, day, ids, new Map(ids.map(id => [id, refusedById.get(id) || 0])), { store: false }) });
   return { map, today };
 }
 // SPLIT-2 end
@@ -1166,6 +1171,7 @@ async function computeNoteTalkingPoints(donorId, orgId, meta) {
   const donorRows = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [donorId, orgId]);
   const donor = donorRows[0];
   if (!donor) return null;
+  await require("../core/livingSpouse").greetable(orgId, [donor]);   // FIX-302
   const F = await figuresForDraft(orgId, donorId);   // TRUTH-2
   const totalGiving = F.lifetime;
   const lastLine = F.lastGift ? `$${F.lastGift.amount.toLocaleString()} on ${orgTime.civilLocale(F.lastGift.date, { month: "long", day: "numeric", year: "numeric" })}` : null;
@@ -1238,6 +1244,7 @@ async function generateMilestoneDraft(recipient, orgId, meta) {
   const donorRows = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [recipient.id, orgId]);
   const donor = donorRows[0];
   if (!donor) return null;
+  await require("../core/livingSpouse").greetable(orgId, [donor]);   // FIX-302
   const orgRows = await query("SELECT name FROM orgs WHERE id = ?", [orgId]);
   const orgName = displayNameCase(orgRows[0]?.name) || "";
   const F = await figuresForDraft(orgId, donor.id);   // TRUTH-2: never donors.total_giving
@@ -1324,6 +1331,7 @@ async function generateAtRiskDraft(recipient, orgId) {
   const donorRows = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [recipient.id, orgId]);
   const donor = donorRows[0];
   if (!donor) return null;
+  await require("../core/livingSpouse").greetable(orgId, [donor]);   // FIX-302
   const orgRows = await query("SELECT name FROM orgs WHERE id = ?", [orgId]);
   const orgName = displayNameCase(orgRows[0]?.name) || "";
   const F = await figuresForDraft(orgId, donor.id);   // TRUTH-2

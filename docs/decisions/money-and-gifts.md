@@ -287,6 +287,12 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   first and last gift, retained, deposited and a face's totals are `shared/numbers/` (ARCHITECTURE.md, "One home
   per number"). A soft or matching credit row is in no total and no list of gifts; the first and last gift are
   gifts (money above zero), never a refund or a credit row; a span stops at the org's today.
+- **The deposits file goes by the day money reached the bank; the gift file goes by the gift's date** (FIX-314, `server/reports/bankDays.js`).
+  The bank day is `deposited_on`, else the slip's own deposit date, else the day the slip was saved. A gift on no deposit, or no money, keeps its own day.
+  In this file alone a card gift, and a refund out of a payout, sit on the payout Stripe says, whatever day or name a person gave it. What a payout holds
+  beyond our gifts less Stripe's fees is its line "Refunds and other changes, from Stripe", so its net is always what Stripe paid out.
+- **A payout the bank sent back is not a deposit** (`processor_payouts.returned_by`, asked once a day for 14 days). Its gifts come off it, and the later
+  payout that carries the money again holds its lines. A refund of a card gift, and a card gift a person put on a day, wait for their payout too. `stored()` is the one reader, for the file, the match and QuickBooks.
 - **A card gift's payout is read for everyone with their own Stripe account** (`server/connections/stripePayouts.js`, hourly, FIX-314). It
   fills `deposit_ref` and `deposited_on` only where both are empty, and never on an imported gift.
 - **A cheque read proposes and cannot post; a cheque photo never costs the deposit.** Only box and line

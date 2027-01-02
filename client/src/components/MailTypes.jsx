@@ -271,7 +271,7 @@ export function GoingOut({ onNavigate, isReadOnly, data: given, orgPath = "" }) 
               <div key={p.donorId + i} style={{ ...rowStyle, paddingLeft: 2 }}>
                 <span style={{ flex: "1 1 160px", fontWeight: 600 }}>{p.name}</span>
                 <span style={{ color: T.ink3, flex: "1 1 160px" }}>{p.what}</span>
-                <span style={{ color: T.ink3 }}>{dayLong(p.day)}</span>
+                <span data-testid={p.waits ? "going-out-waits" : undefined} style={{ color: p.waits ? T.ink2 : T.ink3 }}>{p.waits || dayLong(p.day)}</span>
                 {!readOnly && <button type="button" style={linkBtn} data-testid="going-out-skip" onClick={() => skip(g, p)}>Skip this person</button>}
               </div>
             ))}

@@ -1,5 +1,5 @@
 {
   "what": "server/db/ddl/ is closed (FIX-100). This is its fingerprint; a repair of the old script changes it here in the same PR, with the reason",
-  "fingerprint": "267dac12d0e8bc9cc02b7c18d2511ae117afcecd82918cce28d5285865f0aea3",
-  "reason": "FIX-147: steward_gift_summary_refresh makes or locks a person's summary row in one step, so a row another save deletes in between is made again. FIX-140: a change to only a gift's notes or pledge_id also moves the person's mark (steward_gift_summary_trigger, DRIFT_ONLY), because Drift reads both to know a pledge payment. FIX-100: the folder as it stood when the record began"
+  "fingerprint": "766c8df371ad0f6a94db29305b4e0bee432b0b7621a45ececcf7effa54935f2c",
+  "reason": "FIX-241: the old script no longer makes uq_auction_bidders_email. The same rule, for bidders who have an address, is uq_auction_bidders_one_address in server/db/changes/2027-01-02-fix241.js, so a second erased bidder in one auction isn't refused. FIX-147: steward_gift_summary_refresh makes or locks a person's summary row in one step, so a row another save deletes in between is made again. FIX-140: a change to only a gift's notes or pledge_id also moves the person's mark (steward_gift_summary_trigger, DRIFT_ONLY), because Drift reads both to know a pledge payment. FIX-100: the folder as it stood when the record began"
 }
