@@ -19,6 +19,9 @@ const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the on
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
 const GOAL_TABLES = { goal: "fundraising_goals", campaign: "campaigns" };   // REDTEAM-2: the tables a goal's setting lives in
 
+const { withAmbientTransaction } = require("../../db");
+const BY_NAME = require("../money/campaignByName");   // FIX-124
+
 const routers = {
   r1: express.Router(),
 };
@@ -575,7 +578,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-9"
     require("../numbers/screenTotals").vsLastYear(orgId, cur.start, cur.end, today),
     periodGiving({ from: wk.start, to: wk.end }),
     query(
-      `SELECT g.id, g.amount, g.date, g.stripe_payment_id, g.giving_page_id, g.payment_method, g.campaign, ${NUMBERS.giftPerson.PERSON_ID("d", "g.donor_id")} AS donor_id, ${NUMBERS.giftPerson.PERSON_NAME("d")} AS donor_name,   -- SAFE-8
+      `SELECT g.id, g.amount, g.date, g.stripe_payment_id, g.giving_page_id, g.payment_method, COALESCE(${require("../core/campaignName").nameSql("g")}, g.campaign) AS campaign, ${NUMBERS.giftPerson.PERSON_ID("d", "g.donor_id")} AS donor_id, ${NUMBERS.giftPerson.PERSON_NAME("d")} AS donor_name,   -- SAFE-8
               ev.name AS event_name
          FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id
          LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id
@@ -906,11 +909,15 @@ app.post("/fundraising/campaigns", requireAuth, checkWriteAccess, wrap(async (re
   const df = await parseDonorFacingCampaignFields(req.body, req.user.orgId);
   if (df.status) return res.status(df.status).json(df.body);
   const id = newId("cmp");
+  // FIX-124: a file imported before its campaign was made. The gifts that say this name are this campaign's, by its ID.
+  await withAmbientTransaction(async () => {
   await run(
     `INSERT INTO campaigns (id,org_id,name,type,subject,body,status,segment,goal_amount,start_date,end_date,goal_category,parent_goal_id,recipient_count,open_count,created_by,created_by_name)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?,?)`,
     [id, req.user.orgId, name.trim(), "appeal", "", "", "draft", JSON.stringify({}), goal, startDate || null, endDate || null, category, parent, actor(req).id, actor(req).name]
   );
+  await BY_NAME.made({ query, run }, req.user.orgId, id, name.trim());
+  });
   if (df.sets.length) {
     await run(sql`UPDATE campaigns SET ${sql.join(df.sets)} WHERE id = ${id} AND org_id = ${req.user.orgId}`);
   }
@@ -944,10 +951,11 @@ app.put("/fundraising/campaigns/:id", requireAuth, checkWriteAccess, wrap(async 
   const df = await parseDonorFacingCampaignFields(req.body, req.user.orgId);
   if (df.status) return res.status(df.status).json(df.body);
   const admin = name ? await require("../core/ownRules").ask("campaigns", "mayYes", req) : false;
-  await withTransaction(async client => {
+  const kept = await withTransaction(async client => {
   // FIX-135: where the campaign's email says its name, a new one is new words, and an admin's yes covers the words.
   if (name) await require("../core/ownRules").ask("campaigns", "renaming", queryTx, runTx, client, req.params.id, req.user.orgId, name, admin, actor(req));
-  await runTx(client,
+  const io = { query: (s, p) => queryTx(client, s, p), run: (s, p) => runTx(client, s, p) };
+  const write = () => runTx(client,
     `UPDATE campaigns SET name=COALESCE(?,name), goal_amount=COALESCE(?,goal_amount),
        start_date=?, end_date=?, goal_category=COALESCE(?,goal_category),
        parent_goal_id=CASE WHEN ? THEN ? ELSE parent_goal_id END, updated_at=NOW() WHERE id=? AND org_id=?`,
@@ -955,6 +963,8 @@ app.put("/fundraising/campaigns/:id", requireAuth, checkWriteAccess, wrap(async 
      startDate || null, endDate || null, goalCategory || null,
      parentProvided, parentUpdate, req.params.id, req.user.orgId]
   );
+  // FIX-124: a new name keeps every gift that only says the old one (server/money/campaignByName.js)
+  return BY_NAME.renamed(io, req.user.orgId, req.params.id, name || null, write);
   });
   if (df.sets.length) {
     await run(sql`UPDATE campaigns SET ${sql.join(df.sets)} WHERE id = ${req.params.id} AND org_id = ${req.user.orgId}`);
@@ -968,8 +978,9 @@ app.put("/fundraising/campaigns/:id", requireAuth, checkWriteAccess, wrap(async 
         existing[0].hero_image_url || null, c?.hero_image_url || null, req.user);
     }
   }
+  await BY_NAME.onAudit(req, query, req.params.id, kept);
   const rows = await fundraisingCampaignRows(req.user.orgId);
-  res.json(rows.find(r => r.id === req.params.id) || { id: req.params.id });
+  res.json({ ...(rows.find(r => r.id === req.params.id) || { id: req.params.id }), ...(kept.sentence ? { giftsSentence: kept.sentence } : {}) });
 }));
 
 // ── Annual Fund ────────────────────────────────────────────────────────────

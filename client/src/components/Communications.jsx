@@ -17,7 +17,7 @@ import { useAuth } from "../main";
 import { T, alpha, Spin, fmtFull, interactive, PersonMark, Modal } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import { askSendPlan } from "./SendPlanDialog";   // SENDS-2: more than one person, the list first
-import { offerUndo } from "./EditHistory";
+import { offerUndo } from "./EditHistory"; import { offerRemovalUndo } from "../lib/removeThrough";
 import { TemplateStart } from "./TemplateStart";
 import { errorMessage } from "../lib/domainError";
 // EDITOR-1: a campaign is edited in the one editor (CampaignEditor, on StewardEditor).
@@ -1520,7 +1520,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   const deleteCampaign = async (c) => {
     const id = c.id;
     if (!(await askConfirm({ title: `Delete "${c.name}"?`, body: c.sent_at ? "The campaign and its counts leave this list. Nothing already sent is recalled." : "The draft and its words are deleted. You can undo it straight after.", yes: "Delete campaign", danger: true }))) return;
-    try { const r = await apiFetch(`/campaigns/${id}`, { method: "DELETE" }); offerUndo(r, "campaign"); }
+    try { const r = await apiFetch(`/campaigns/${id}`, { method: "DELETE" }); if (r.undoIds) offerRemovalUndo(r, "campaign", loadCampaigns); else offerUndo(r, "campaign"); }   // FIX-124: one with gifts is retired, and says so
     catch (e) { sayNo("Not removed", errorMessage(e)); }
   };
 

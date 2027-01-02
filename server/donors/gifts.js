@@ -506,6 +506,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     if (linesOut !== undefined) await GFL.writeLines(run, req.user.orgId, req.params.id, linesOut, actor(req));
     // FIX-227: its refunds go where it went, and only when it went somewhere: its fund, or its parts
     if (now && ((fund_id !== undefined && (fund_id || null) !== (held.fund_id || null)) || (linesOut !== undefined && await GFL.partsOf(query, req.user.orgId, req.params.id) !== parts))) await SPLITS.refundsFollow(query, run, req.user.orgId, [req.params.id]);
+    if (now && (now.campaign_id !== held.campaign_id || now.campaign !== held.campaign)) await require("../money/campaignByName").refundsWith(run, req.user.orgId, [req.params.id]);   // FIX-124
     await MOVE.pledges(req.user.orgId, [g.pledge_id]);
     // SAFE-2 item 2: a "Gift edited" line naming what moved; a save that moved nothing leaves no audit row.
     await GE.recordEdit(req, editedFrom, await GE.snapshot(req.user.orgId, req.params.id));

@@ -7,6 +7,7 @@
 "use strict";
 const { withAmbientTransaction } = require("../../db");
 const { checks } = require("../forms/refuse");
+const { tieEvent } = require("../money/campaignByName");
 
 const text = v => v || null, dollars = v => parseFloat(v) || 0;
 // the name in the request: [the column, what is written for it]
@@ -21,7 +22,7 @@ async function saveEvent({ query, run, savePageFields }, orgId, id, body) {
   const { eventDatesProblem } = await checks();
   const no = (status, error, code) => ({ status, body: { error, code } });
   return withAmbientTransaction(async () => {
-    const [cur] = await query("SELECT date::text AS date, end_date::text AS end_date FROM events WHERE id=? AND org_id=? FOR UPDATE", [id, orgId]);
+    const [cur] = await query("SELECT name, campaign_id, date::text AS date, end_date::text AS end_date FROM events WHERE id=? AND org_id=? FOR UPDATE", [id, orgId]);
     if (!cur) return no(404, "Event not found");
     if (body.date !== undefined && !body.date) return no(400, "An event needs a date.", "bad_date");
     // SAFE-5 item 6: the dates as they will stand after this save, end on or after start. A save that names neither is not held up by them.
@@ -34,6 +35,10 @@ async function saveEvent({ query, run, savePageFields }, orgId, id, body) {
     if (page) return no(page.status || 400, page.error, page.code);
     // A blank status says nothing about the event, so it is left as it is: it used to put a canceled event back on.
     const named = Object.keys(FIELDS).filter(k => body[k] !== undefined && (k !== "status" || body[k]));
+    // FIX-124: its gifts that only say its name keep counting for it (server/money/campaignByName.js). Only while no other event has the name,
+    // and while it has no campaign of its own, which is when the name is read at all.
+    if (named.includes("name") && cur.name && body.name !== cur.name && !cur.campaign_id
+      && !(await query("SELECT 1 FROM events WHERE org_id=? AND id<>? AND name=? LIMIT 1", [orgId, id, cur.name])).length) await tieEvent({ query, run }, orgId, id, cur.name);
     if (named.length) await run(`UPDATE events SET ${named.map(k => `${FIELDS[k][0]}=?`).join(", ")} WHERE id=? AND org_id=?`,
       [...named.map(k => FIELDS[k][1](body[k])), id, orgId]);
     return null;

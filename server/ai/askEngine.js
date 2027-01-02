@@ -54,7 +54,7 @@ async function giftSet(orgId, plan, span) {
   const EVENT_OF = require("../../shared/numbers/refunds").PLACE_OF("g", "event_id");   // FIX-215: a refund comes off its gift's event, on its own day
   let where = "";
   if (f.fund) { where += " AND g.fund_id = ?"; args.push(f.fund); }
-  if (f.campaign) { where += " AND (g.campaign_id = ? OR g.campaign = (SELECT name FROM campaigns WHERE org_id = g.org_id AND id = ?))"; args.push(f.campaign, f.campaign); }
+  if (f.campaign) { where += " AND (g.campaign_id = ? OR (g.campaign_id IS NULL AND g.campaign = (SELECT name FROM campaigns WHERE org_id = g.org_id AND id = ?)))"; args.push(f.campaign, f.campaign); }
   if (f.event) { where += ` AND ${EVENT_OF} = ?`; args.push(f.event); }
   if (f.payment_method) { where += " AND lower(COALESCE(g.payment_method,'')) = lower(?)"; args.push(f.payment_method); }
   if (f.donor) { where += " AND g.donor_id = ?"; args.push(f.donor); }
