@@ -129,7 +129,7 @@ function reportGiftWhere(p, orgId, params, fund = "gf.fund_id") {
   // TRUTH-1: a report's rows are money, so a soft or matching credit row is
   // never in them (the same rule as the gifts source their figures open).
   let sql = ` g.org_id = ? AND ${PERSON_COUNTS("d")} AND ${p.bankDays ? `${BANK.FILE_DAY("g")} BETWEEN ? AND ?` : "g.date >= ? AND g.date <= ?"} AND ${COUNTS_ROW("g")}`;
-  params.push(orgId, ...(p.bankDays ? [p.bankDays.days] : []), p.from, p.to);
+  params.push(orgId, ...(p.bankDays ? p.bankDays.days : []), p.from, p.to);
   // FIX-211: with a fund picked, the rows are the gift's parts by fund (REPORT_FROM), so a split gift is its part in that fund.
   if (p.fundId === "none") sql += ` AND NOT EXISTS (SELECT 1 FROM fin_funds nf WHERE nf.id = ${fund} AND nf.org_id = g.org_id)`;
   else if (p.fundId) { sql += ` AND ${fund} = ?`; params.push(p.fundId); }
@@ -909,7 +909,7 @@ async function reportBookkeeper(orgId, p) {
 // date. So a deposit is whole, in one month, and when that makes the two files
 // add to different totals, `crossing` says by how much and opens the gifts.
 async function reportDeposits(orgId, p) {
-  const stripe = await BANK.stripeDays(orgId), days = BANK.daysOf(stripe.moved), part = !!(p.fundId || p.campaignId);
+  const stripe = await BANK.stripeDays(orgId), days = BANK.dayArgs(stripe.moved, DEP.NON_CASH_TYPES), part = !!(p.fundId || p.campaignId);
   const ownDay = [], ownWhere = reportGiftWhere({ ...p, fundId: null }, orgId, ownDay);
   // One fund's or one campaign's gifts are part of a deposit, so neither what Stripe paid out nor the other file is compared.
   const [detail, payouts] = await Promise.all([reportBookkeeper(orgId, { ...p, bankDays: { days, moved: stripe.moved } }),
