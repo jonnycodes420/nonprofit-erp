@@ -3,11 +3,12 @@
 //
 // What would make it fail: a card gift left "not matched to a deposit" after its payout came (main, for everyone without
 // QuickBooks deposits); a day or a deposit name a person set, or an imported gift, changed; Stripe asked when nobody waits;
-// one payout Stripe won't answer about, or hasn't finished listing, costing any gift its match.
+// one payout Stripe won't answer about, or hasn't finished listing, costing any gift its match; a payout's line in the
+// deposits file not adding up to what Stripe paid out (items 1 and 4); a gift left on a payout the bank sent back.
 "use strict";
 const bcrypt = require("bcryptjs");
 const Stripe = require("stripe");
-const { ok, login, api, q, STRIPE_MOCK_PORT } = require("../helpers");
+const { ok, login, api, q, BASE, STRIPE_MOCK_PORT } = require("../helpers");
 const SP = require("../../server/connections/stripePayouts");
 const { tick } = require("../../server/jobs/jobTick");
 
@@ -57,13 +58,16 @@ async function run({ stripeSays, asked }) {
     is("§5 the first hour asks two questions: the payouts, and what the new one was made of", await hour("2026-12-10"), { asked: 2, orgs: [ORG] });
     const at = ["po_f314_1", "2026-12-04"];
     is("§5 the card gifts are on their payout, the refunded one too. A person's day, a person's deposit name and a gift from a file are as they were", await marks(), { ...before, a: at, b: at, back: at });
-    is("§5 a gift still waiting costs one question an hour", await hour("2026-12-10"), { asked: 1, orgs: [] });
+    is("§5 a gift still waiting costs one question an hour, and once a day one more: did the bank send a payout back?", [await hour("2026-12-10"), await hour("2026-12-10")], [{ asked: 2, orgs: [] }, { asked: 1, orgs: [] }]);
     const audit = await q("SELECT user_name, summary FROM fin_audit_log WHERE org_id=$1 AND request_path='job:readStripePayouts'", [ORG]);
     is("§5 the history says what the job did, once", audit.map(r => [/background job/.test(r.user_name), r.summary]), [[true, "Matched 3 card gifts to the Stripe payouts they reached the bank in."]]);
 
     const tok = await login("admin@f314-fixture.org");
     const file = (await api("GET", "/reports/deposits?from=2026-12-01&to=2026-12-31", tok)).body, g = (file.groups || []).find(x => x.ref === "po_f314_1") || {};
-    is("§5 the deposits file names the payout, whole, on the bank's day, with Stripe's fees", [g.matched, g.depositedOn, g.giftCount, g.grossCents, g.feeCents], [true, "2026-12-04", 3, 17000, 538]);
+    // FIX-314 items 1 and 4: every gift Stripe lists in the payout, whatever day or name a person gave it, and the refund that came out of it.
+    is("§5 the deposits file holds the payout whole, on the bank's day, and its net is what Stripe paid out", [g.matched, g.depositedOn, g.giftCount, g.grossCents, g.feeCents, g.otherCents, g.netCents], [true, "2026-12-04", 7, 24300, 538, 0, one[0].amount]);
+    is("§5 …once: nothing else in the file holds those gifts", [file.groups.filter(x => x.ref === "The gala envelope" || x.depositedOn === "2026-12-03").length, file.balanced, file.crossing], [0, true, []]);
+    is("§5 …and what a person set is still on the gifts", [(await marks()).day, (await marks()).named], [["", "2026-12-03"], ["The gala envelope", ""]]);
     is("§5 a check waits for its own deposit: a payout is none of its business", (await marks()).check, ["", ""]);
 
     // Waited over 14 days: once a day, and the younger ones still every hour.
@@ -101,7 +105,63 @@ async function run({ stripeSays, asked }) {
     // Three in a row without an answer: it stops there, and the next hour starts with the ones it hasn't tried.
     const bad = ["b1", "b2", "b3"].map((x, i) => payout("po_f314_" + x, 1000, "2026-10-0" + (6 + i)));
     stripeSays(ACCT, { payouts: [...bad, payout("po_f314_s3", 1000, "2026-10-09")], parts: { po_f314_s3: of(4, "s3") }, silent: bad.map(x => x.id) });
-    is("§5 three payouts in a row without an answer: the rest wait an hour, not for ever", [(await hour("2026-10-21")).asked, (await marks()).s3, (await hour("2026-10-21")).orgs, (await marks()).s3], [4, ["", ""], [ORG], ["po_f314_s3", "2026-10-09"]]);
+    // Five questions: that day's one about payouts sent back, the list, and the three.
+    is("§5 three payouts in a row without an answer: the rest wait an hour, not for ever", [(await hour("2026-10-21")).asked, (await marks()).s3, (await hour("2026-10-21")).orgs, (await marks()).s3], [5, ["", ""], [ORG], ["po_f314_s3", "2026-10-09"]]);
+
+    // ── ITEM 4 · A REFUND STEWARD HAS NO ROW FOR, AND A PAYOUT OF NOTHING BUT REFUNDS ──
+    const deposits = async (from, to, x = "") => (await api("GET", `/reports/deposits?from=${from}&to=${to}${x}`, tok)).body;
+    const csv = async (from, to, flavour) => (await fetch(`${BASE}/reports/deposits?from=${from}&to=${to}&format=csv&flavour=${flavour}`, { headers: { Authorization: "Bearer " + tok } })).text();
+    await gift("v1", 50, "2026-08-30", { processor_fee_amount: 1.5, created_at: "2026-08-30T15:00:00Z" }); await gift("v2", 20, "2026-09-01", { created_at: "2026-09-01T15:00:00Z" });
+    stripeSays(ACCT, { payouts: [payout("po_f314_v", 5000 - 150 + 2000 - 88 - 1000 - 35, "2026-09-02"), payout("po_f314_w", -700, "2026-09-10"), payout("po_f314_x", 900, "2026-09-11")], parts: {
+      po_f314_v: [bt("v1", "charge", 5000, 150, "pi_f314_v1"), bt("v2", "charge", 2000, 88, "pi_f314_v2"), bt("v3", "refund", -1000, 0, "pi_f314_v1"), bt("v4", "stripe_fee", -35, 0)],
+      po_f314_w: [bt("w1", "refund", -700, 0, "pi_f314_v2")], po_f314_x: [bt("x1", "charge", 900, 0, "pi_of_a_shop")] } });
+    await hour("2026-09-12");
+    const sept = await deposits("2026-09-01", "2026-09-30"), line = x => [x.ref, x.depositedOn, x.grossCents, x.feeCents, x.otherCents, x.netCents];
+    is("§5 a payout that took out a refund and a charge Steward has no row for: they are its own line, and the net is the bank's. One of nothing but a refund is there. One of none of our gifts isn't",
+      sept.groups.filter(x => x.matched).map(line), [["po_f314_v", "2026-09-02", 7000, 238, -1035, 5727], ["po_f314_w", "2026-09-10", 0, 0, -700, -700]]);
+    for (const [flavour, col] of [["steward", 5], ["quickbooks", 5], ["xero", 1]]) {
+      const rows = (await csv("2026-09-01", "2026-09-30", flavour)).split(/\r?\n/).filter(r => /Refunds and other changes/.test(r)).map(r => r.match(/(?:"[^"]*"|[^,]*)(?:,|$)/g).map(c => c.replace(/,$/, "").replace(/^"|"$/g, ""))[col]);
+      is(`§5 …in the ${flavour} file as "Refunds and other changes, from Stripe"`, rows, ["-10.35", "-7.00"]);
+    }
+    ok("§5 …and the sentence says so", /less \$17\.35 in refunds and other changes from Stripe, \$50\.27 to the bank/.test(sept.sentence), sept.sentence);
+    is("§5 …which gift is dated before the month is said, and opens", (sept.crossing || []).map(c => [c.key, c.cents, c.gifts.map(x => x.giftId)]), [["dated_before", 5000, ["g_f314_v1"]]]);
+    const [fund] = await q("INSERT INTO fin_funds (id,org_id,name) VALUES ('ff_f314',$1,'Boats') RETURNING id", [ORG]);
+    await q("UPDATE gifts SET fund_id=$1 WHERE id='g_f314_v2'", [fund.id]);
+    const onlyBoats = await deposits("2026-09-01", "2026-09-30", `&fundId=${fund.id}`);
+    is("§5 one fund's file is that fund's gifts alone: no refund of somebody else's, no comparing", [onlyBoats.groups.map(line), onlyBoats.crossing, onlyBoats.balanced], [[["po_f314_v", "2026-09-02", 2000, 0, 0, 2000]], [], true]);
+
+    // ── A PAYOUT THE BANK SENT BACK ────────────────────────────────────────
+    // Stripe said paid, then failed; the money went out again with another gift's. What would make it fail: main, where the gift
+    // stays on a deposit the bank never got and the later payout doesn't add up.
+    for (const named of [true, false]) {
+      const n = named ? "n" : "u", m = named ? "2026-04" : "2026-03", first = payout(`po_f314_${n}1`, 4850, `${m}-04`), born = { created_at: `${m}-01T15:00:00Z` }, says = `a payout the bank sent back${named ? "" : " (Stripe not naming the entry)"}`;
+      await gift(n + "1", 50, `${m}-01`, { ...born, processor_fee_amount: 1.5 }); await gift(n + "2", 20, `${m}-07`, { ...born, created_at: `${m}-07T15:00:00Z`, processor_fee_amount: 0.88 });
+      const lists2 = { [first.id]: [bt(n + "a", "charge", 5000, 150, `pi_f314_${n}1`)], [`po_f314_${n}2`]: [{ ...bt(n + "b", "payout_failure", 4850, 0), source: null }, bt(n + "c", "charge", 2000, 88, `pi_f314_${n}2`)] };
+      stripeSays(ACCT, { payouts: [first], parts: lists2 });
+      await hour(`${m}-05`);
+      is(`§5 ${says}: first it is an ordinary deposit`, (await marks())[n + "1"], [first.id, `${m}-04`]);
+      const failed = { ...first, status: "failed", failure_balance_transaction: named ? n + "b" : null };
+      stripeSays(ACCT, { payouts: [failed], parts: lists2 });
+      await hour(`${m}-08`);
+      const between = await deposits(`${m}-01`, `${m}-28`);
+      is(`§5 ${says}: once Stripe says so, its gift is on no deposit, and the file has no line for it`, [(await marks())[n + "1"], between.groups.some(x => x.matched), between.balanced], [["", ""], false, true]);
+      stripeSays(ACCT, { payouts: [failed, payout(`po_f314_${n}2`, 4850 + 1912, `${m}-10`)], parts: lists2 });
+      await hour(`${m}-11`); await hour(`${m}-12`);
+      is(`§5 ${says}: both gifts are on the payout that did bring the money, which adds up`, [(await marks())[n + "1"], (await marks())[n + "2"], (await deposits(`${m}-01`, `${m}-28`)).groups.map(line)],
+        [[`po_f314_${n}2`, `${m}-10`], [`po_f314_${n}2`, `${m}-10`], [[`po_f314_${n}2`, `${m}-10`, 7000, 238, 0, 6762]]]);
+    }
+    // Sent back and paid again on a day already checked: the payout that brings the money says so itself.
+    {
+      const born = { created_at: "2026-02-01T15:00:00Z" }, one2 = payout("po_f314_h1", 4850, "2026-02-04"), lists3 = { po_f314_h1: [bt("ha", "charge", 5000, 150, "pi_f314_h1")], po_f314_h2: [{ ...bt("hb", "payout_failure", 4850, 0), source: null }, bt("hc", "charge", 2000, 88, "pi_f314_h2")] };
+      await gift("h1", 50, "2026-02-01", born); await gift("h2", 20, "2026-02-03", { created_at: "2026-02-03T15:00:00Z" });
+      stripeSays(ACCT, { payouts: [one2], parts: lists3 });
+      await hour("2026-02-10"); await hour("2026-02-10");
+      stripeSays(ACCT, { payouts: [{ ...one2, status: "failed", failure_balance_transaction: "hb" }, payout("po_f314_h2", 4850 + 1912, "2026-02-10")], parts: lists3 });
+      await hour("2026-02-10");
+      is("§5 …the same on a day already checked", [(await marks()).h1, (await marks()).h2, (await deposits("2026-02-01", "2026-02-28")).groups.map(line)], [["po_f314_h2", "2026-02-10"], ["po_f314_h2", "2026-02-10"], [["po_f314_h2", "2026-02-10", 7000, 238, 0, 6762]]]);
+    }
+    const said = await q("SELECT summary FROM fin_audit_log WHERE org_id=$1 AND request_path='job:readStripePayouts' AND summary LIKE 'Took%'", [ORG]);
+    is("§5 the history says a gift came off", said.map(r => r.summary), Array(2).fill("Took 1 card gift off a Stripe payout the bank sent back. It goes on the payout that brings the money."));
 
     await gift("gone", 10, "2026-12-09"); await q("UPDATE orgs SET archived_at=NOW() WHERE id=$1", [ORG]);
     is("§5 an archived organization is left alone", await hour("2026-12-10"), { asked: 0, orgs: [] });

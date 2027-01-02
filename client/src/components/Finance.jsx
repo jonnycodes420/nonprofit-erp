@@ -38,6 +38,7 @@ import { Figure } from "./Figure";   // TRUTH-3: the ledger's three figures open
 import UnrecordedCharges from "./finance/UnrecordedCharges";   // FIX-86 item 4
 import PayoutLineWho from "./finance/PayoutLineWho";   // HONEST-11 item 4: an unmatched charge records as a gift
 import BooksMorning from "./finance/BooksMorning";   // BOOKS-1: QuickBooks this morning
+import CloseCrossing, { CloseGiftRows } from "./finance/CloseCrossing";   // FIX-314
 import LedgerFoot from "./finance/LedgerFoot";   // NUMBERS-11 item 3: the gifts in no bucket, so the three foot
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST-1, HONEST-2
@@ -625,6 +626,8 @@ function MonthlyClose() {
 
   const flavourLabel = { steward: "Steward", quickbooks: "QuickBooks", xero: "Xero" }[flavour] || "Steward";
   const blocked = !d || !d.balanced || d.giftCount === 0;
+  // FIX-314: the deposits file goes by the bank's day, so a month can have deposits and no gifts of its own, or the other way round.
+  const noDeposits = !dep || !dep.balanced || !(dep.groups || []).length;
   // `btn` takes (background, foreground); the deposits file is the primary
   // action (emerald, the one action colour) and the other two are quiet.
   const quiet = { ...btn(T.white, T.ink), border:"1px solid " + T.bg3 };
@@ -650,7 +653,7 @@ function MonthlyClose() {
       {d && <>
         <div data-testid="close-sentence" style={{ fontSize:14, color:d.balanced ? T.ink : T.terraText, marginBottom:12, lineHeight:1.55 }}>
           {d.giftCount === 0
-            ? `No gifts were received in ${monthName}, so there is nothing to send the bookkeeper.`
+            ? (noDeposits ? `No gifts were received in ${monthName}, so there is nothing to send the bookkeeper.` : `No gifts are dated in ${monthName}. What reached the bank is in the deposits file.`)
             : d.balanced
               // HONEST-7 item 3: the file's rows said for what they are (the server's footing, the month close's own words)
               ? (d.footing ? `${d.footing.sentence} Together ${fmtFull(d.totalCents / 100)}` : `${countLabel(d.giftCount, "gift")} totalling ${fmtFull(d.totalCents / 100)}`)
@@ -685,19 +688,7 @@ function MonthlyClose() {
               return (
                 <div data-testid="close-issue-rows" style={{ marginTop:10, maxHeight:220, overflowY:"auto", background:T.white, border:"1px solid "+T.bg3, borderRadius:8 }}>
                   <div style={{ fontSize:11.5, color:T.ink3, padding:"8px 10px" }}>{i.fix}</div>
-                  <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
-                    <tbody>
-                      {rows.map(r => (
-                        <tr key={r.giftId} style={{ borderTop:"1px solid "+T.bg3 }}>
-                          <td style={{ padding:"6px 10px" }}>{r.date}</td>
-                          <td style={{ padding:"6px 10px" }}>{r.donorName}</td>
-                          <td style={{ padding:"6px 10px", fontWeight:700, textAlign:"right" }}>{fmtFull(r.cents / 100)}</td>
-                          <td style={{ padding:"6px 10px", color:T.ink3 }}>{r.paymentMethod || "no method"}</td>
-                          <td style={{ padding:"6px 10px", color:T.ink3 }}>{r.fund || "no fund"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <CloseGiftRows rows={rows}/>
                 </div>
               );
             })()}
@@ -722,9 +713,9 @@ function MonthlyClose() {
         {/* TWO FILES, each one named for the format that is selected. */}
         <div style={{ display:"flex", gap:10, flexWrap:"wrap", marginTop:14 }}>
           <button data-testid="close-download-deposits" onClick={() => download("deposits", "deposits")}
-            disabled={!!busy || blocked || !dep || !dep.balanced}
+            disabled={!!busy || noDeposits}
             title={dep && !dep.balanced ? dep.exportRefused : undefined}
-            style={{ ...btn(), ...((!!busy || blocked || !dep || !dep.balanced) ? { opacity:0.5, cursor:"not-allowed" } : {}) }}>
+            style={{ ...btn(), ...((!!busy || noDeposits) ? { opacity:0.5, cursor:"not-allowed" } : {}) }}>
             {busy === "deposits" ? "Preparing…" : `Download ${monthName} deposits for ${flavourLabel}`}
           </button>
           <button data-testid="close-download-detail" onClick={() => download("bookkeeper", "gift-detail")}
@@ -748,6 +739,7 @@ function MonthlyClose() {
             {dep.groups && dep.groups.some(g => !g.account) && (
               <> Your deposit account is not mapped yet, so that column comes out blank: set it in Settings, Connections.</>
             )}
+            <CloseCrossing parts={dep.crossing}/>
           </div>
         )}
       </>}

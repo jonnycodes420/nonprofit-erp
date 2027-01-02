@@ -70,8 +70,9 @@ const PEOPLE_EXCEPT = ["wealth_score", "capacity_tier", "score_confidence", "sco
 const BOOKKEEPER = ["gifts", "orgs", "donors.people", "fin_funds", "gift_fund_lines", "receipts", "imports"];
 const DEPS_OF = {
   "bookkeeper": BOOKKEEPER,
-  "deposits": [...BOOKKEEPER, "bookkeeping_connections"],
-  "non-cash": [...BOOKKEEPER, "bookkeeping_connections"],
+  // FIX-314: and what Stripe paid out, and what it gave back.
+  "deposits": [...BOOKKEEPER, "bookkeeping_connections", "processor_payouts", "gift_refund_facts"],
+  "non-cash": [...BOOKKEEPER, "bookkeeping_connections", "processor_payouts", "gift_refund_facts"],
   // SPEED-5: Gifts by fund, campaign or giving page: the gifts and their fund lines, the people, and the names.
   "by-group": ["gifts", "orgs", "donors.people", "gift_fund_lines", "fin_funds", "campaigns", "giving_pages"],
   "three-year": ["gifts", "orgs", "donors.people", "fin_funds", "historical_totals", "stored_sheets"],
@@ -81,7 +82,7 @@ const DEPS_OF = {
 };
 // Raise a report's version whenever its answer's shape or rule changes: a kept answer of the build before is then never read.
 // A report that isn't here has never changed since answers were kept.
-const VERSION = { "giving-summary": "v3", annual: "v2", bookkeeper: "v2", deposits: "v2", "non-cash": "v2", "by-group": "v2" };
+const VERSION = { "giving-summary": "v3", annual: "v2", bookkeeper: "v2", deposits: "v3", "non-cash": "v3", "by-group": "v2" };
 const depsFor = (key) => (KEYS.has(key) ? DEPS_OF[key] || DEPS : DEPS_OF[key] || null);
 const ALLOWED_QUERY = new Set(["yearMode", "year"]);
 // SPEED-5 · NEVER SERVED OUT OF DATE. The other stored reports may be read a moment old, said to be, while they refresh
