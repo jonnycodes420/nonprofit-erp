@@ -111,8 +111,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   person chose is not a choice: the deposit sheet's and the gift import's blank memo read `CHOSEN_SQL`, which
   ignores a `system:` stamp (BUILD-88b's rule stands). Never pick "the first unrestricted fund" by name or
   with no order; the demo seed reads the same fragment (`DEFAULT_FUND_SQL`).
-- **A waiting gift posts through one write (LEDGER-3).** `server/finance/ledgerPost.js` `postGiftRow(s)` is
-  the only insert of a gift's ledger row: recordGift's Rule 3 and Finance's Post to the books both call it.
+- **A waiting gift posts through one write (LEDGER-3).** `server/finance/ledgerPost.js` is the only file that
+  inserts a gift's ledger row: `statement` inside the gift's own save (FIX-97, below), `postGiftRow(s)` for
+  Finance's Post to the books and for a line still owed.
   Post to the books lists `ledgerStatus.js` `waiting` gifts by deposit (`deposit_ref`, else the deposited
   day, else no deposit), posts the deposits she ticks (refused whole if one changed since she looked), and
   stamps every row with its batch (`fin_transactions.post_batch_id`, `ledger_post_batches`), so Undo removes
@@ -231,6 +232,15 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   interaction points at `interactions.gift_id` and holds no copy of the amount. (BUILD-88a)
 - **Every gift stamps `fin_transactions` exactly once.** Set `gift_id` and use `ON CONFLICT (gift_id)
   WHERE gift_id IS NOT NULL DO NOTHING`; `uq_fin_txns_gift` enforces it. Never add a second client call. (BUILD-21)
+- **A gift, its ledger line and its timeline line are saved together.** `recordGift` writes them, its event and its
+  signal in ONE statement, so a server that stops can't leave a gift the books never heard of. The rules it keeps
+  (`server/money/giftSave.js`): no new read goes before that statement, because gifts of the same amount wait at the
+  gate for it (`giftGate.js`) and `onSaved` opens the gate right after it. The books never cost anybody a gift: when
+  POSTGRES refuses a line, the gift is saved without it, the line is tried once more, and a line that still can't be
+  written waits under Waiting to post, with `ledgerOwed` or `timelineOwed` on the gift's event. After a lost connection or a
+  timeout nothing is sent again, because the gift may already be in. On a bank slip a
+  refused line stops the deposit instead: all of it or none (FIX-255). A dispute won back (`putGiftBack`) keeps the
+  same rules. The rest of a gift (pledge, split, credits, totals) is still written after it. (FIX-97)
 - **Deleting or fully refunding a gift reverses everything in one transaction.** Ledger stamp deleted,
   fulfilled pledge reopened, donor totals recomputed (never decremented). (BUILD-33, FIX attribution)
 - **Imported history never stamps the ledger or raises work; only a current-period gift posts.** The
