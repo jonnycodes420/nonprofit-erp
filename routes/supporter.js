@@ -671,7 +671,8 @@ app.post("/you/:orgSlug/shift-signup", donateLimiter, express.urlencoded({ exten
 }));
 
 // FIX-216 item 1 — the three things /volunteer/me did, on Your page. The session says who; the form never does.
-const ownPost = (path, handle) => app.post(`/you/:orgSlug/${path}`, donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
+const ownForm = express.urlencoded({ extended: false });
+const ownPost = handle => wrap(async (req, res) => {
   await READY;
   const org = await orgBySlug(req.params.orgSlug);
   if (!org) return res.status(404).send("Not found");
@@ -679,14 +680,14 @@ const ownPost = (path, handle) => app.post(`/you/:orgSlug/${path}`, donateLimite
   const back = `/you/${encodeURIComponent(req.params.orgSlug)}`;
   if (!sess) return res.redirect(303, back);
   await handle({ req, res, org, sess, back });
-}));
-ownPost("shift-cancel", async ({ req, res, org, sess, back }) => {
+});
+app.post("/you/:orgSlug/shift-cancel", donateLimiter, ownForm, ownPost(async ({ req, res, org, sess, back }) => {
   const did = await OWN.giveUp(org.id, sess.person.id, req.body?.signup);
   res.redirect(303, did ? `${back}?shift=${did === "off" ? "off" : "in"}` : back);
-});
-ownPost("hours", async ({ req, res, org, sess, back }) => {
+}));
+app.post("/you/:orgSlug/hours", donateLimiter, ownForm, ownPost(async ({ req, res, org, sess, back }) => {
   res.redirect(303, `${back}?shift=${await OWN.addHours(org.id, sess.person.id, req.body) ? "hours" : "nohours"}`);
-});
+}));
 app.get("/you/:orgSlug/waiver", donateLimiter, wrap(async (req, res) => {
   await READY;
   const org = await orgBySlug(req.params.orgSlug);
@@ -697,9 +698,9 @@ app.get("/you/:orgSlug/waiver", donateLimiter, wrap(async (req, res) => {
   res.send(youPage({ title: "Waiver", brand: await brandOf(org.id, org.name),
     body: await OWN.waiverCard(org.id, { esc: PPG.escapeHtml, action: `/you/${org.org_slug}/waiver` }) }));
 }));
-ownPost("waiver", async ({ req, res, org, sess, back }) => {
+app.post("/you/:orgSlug/waiver", donateLimiter, ownForm, ownPost(async ({ req, res, org, sess, back }) => {
   res.redirect(303, await OWN.signWaiver(org.id, sess.person.id, req.body?.signature, req.ip) ? `${back}?shift=waiver` : `${back}/waiver`);
-});
+}));
 
 app.post("/you/:orgSlug/fundraiser-link", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
   await READY;
