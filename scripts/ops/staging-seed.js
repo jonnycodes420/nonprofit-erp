@@ -7,10 +7,10 @@
 //                      seed's own (SHAPE and DRIFTED in seed-demo.js).
 //   org_stagewalk      "Staging walk": twelve made-up people with a gift each,
 //                      and the walk account (scripts/ci/staging-walk.js writes here
-//                      after every merge, so Muse's org stays still). GATE-1: and a
-//                      second person, the officer (staff, without Major Gifts), whose
-//                      password is STAGING_WALK_OFFICER_PASSWORD, read the same way and
-//                      never printed; the walk runs its role checks as her. The fleet's
+//                      after every merge, so Muse's org stays still). FIX-171: and a
+//                      staff person and a volunteer coordinator (stagingWalkPeople.js),
+//                      with the Walk Account's own password; the walk makes them too when
+//                      they are missing, and runs its role checks as both. The fleet's
 //                      messy files (tests/fleet/fixtures/messy/) are checked to read
 //                      there without a question, so the walker can import and undo them
 //   org_stagefixtures  "Real-shaped fixtures": the scrubbed real-shaped files
@@ -76,7 +76,7 @@ const KNOWN_ORGS = new Set([DEMO, WALK, FIX, CREO, "org_riverbend_demo", "org_me
 const WALK_EMAIL = "walker@walk.staging.invalid";
 const { dressWalkOrg, tidyWalkTitles, IDENTITY } = require("./stagingWalkOrg");
 const CI_WALK_EMAIL = "ci-walker@walk.staging.invalid";   // CI's staging-walk signs in as this one (.github/workflows/ci.yml)
-const OFFICER_EMAIL = "officer@walk.staging.invalid";   // GATE-1 item 7
+const PEOPLE = require("./stagingWalkPeople");   // FIX-171: the staff person and the volunteer coordinator
 const MESSY = path.join(ROOT, "tests", "fleet", "fixtures", "messy");
 const FIX_EMAIL = "fixtures@walk.staging.invalid";
 const FX = path.join(ROOT, "tests", "fixtures", "import", "real-shaped");
@@ -241,6 +241,8 @@ async function main() {
   // The walk org's is "wheat-field-low-sun" by Dean Vallance; the fixtures org's "golden-rolling-hills" by Spencer DeMera.
   const freshOrg = async (id, name, email, userName, landscape) => {
     await q(`DELETE FROM users WHERE lower(email) = lower($1) AND org_id <> $2`, [email, id]);
+    // FIX-171: a seat one of its people holds in another org points at them, and would stop the teardown. The walk makes it again.
+    await q(`DELETE FROM org_memberships WHERE user_id IN (SELECT id FROM users WHERE org_id = $1)`, [id]);
     if ((await q(`SELECT 1 FROM orgs WHERE id=$1`, [id])).length) await teardownOrg(q, id);
     await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,emails_enabled)
              VALUES ($1,$2,$3,1,'active','team','America/New_York',NOW(),false)`, [id, name, id.replace(/_/g, "-")]);
@@ -281,16 +283,12 @@ async function main() {
 
   console.log(`[staging] ${WALK}: ${(await qbo.seedQbo({ q, api, token: wt, org: WALK })).sentence}`);
 
-  // 2b. GATE-1 item 7: the officer, staff without Major Gifts, for the walk's role checks
-  const OFFICER_PASSWORD = env.STAGING_WALK_OFFICER_PASSWORD || "";
-  if (OFFICER_PASSWORD.length >= 12) {
-    await q(`DELETE FROM users WHERE lower(email) = lower($1)`, [OFFICER_EMAIL]);
-    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,can_major_gifts) VALUES ($1,$2,$3,$4,$5,'staff',false)`,
-      ["u_" + WALK + "_officer", WALK, OFFICER_EMAIL, bcrypt.hashSync(OFFICER_PASSWORD, 10), "Walk Officer"]);
-    const ol = await api("POST", "/auth/login", null, { email: OFFICER_EMAIL, password: OFFICER_PASSWORD });
-    if (ol.status !== 200 || !ol.body.user || ol.body.user.role !== "staff") throw new Error(`the officer could not sign in as staff (${ol.status})`);
-    console.log(`[staging] ${WALK}: the officer ${OFFICER_EMAIL}, staff without Major Gifts`);
-  } else console.log(`[staging] ${WALK}: no officer yet: STAGING_WALK_OFFICER_PASSWORD is not set (12 characters or more; docs/needs-jonathan/GATE-1.md)`);
+  // 2b. FIX-171: what the walk also makes for itself after every merge, made now so a rebuilt staging is whole at once
+  const practice = await NEEDS.practiceCampaign({ api, token: wt });
+  const staffPerson = await PEOPLE.ensurePerson({ api, token: wt, password: PASSWORD, who: PEOPLE.STAFF });
+  const coordinator = await PEOPLE.ensurePerson({ api, token: wt, password: PASSWORD, who: PEOPLE.COORDINATOR });
+  const people171 = [practice, staffPerson, coordinator, await PEOPLE.practiceVolunteer({ api, token: wt }), await PEOPLE.longIdle({ api, token: wt })];
+  for (const x of people171) console[x.ok ? "log" : "error"](`[staging] ${WALK}: ${x.ok ? x.sentence : x.why}`);
 
   // 2c. GATE-1 item 7: the fleet's messy files read in the walk org without a question (nothing is written)
   for (const file of fs.readdirSync(MESSY).filter(f => f.endsWith(".csv")).sort()) {
@@ -321,6 +319,9 @@ async function main() {
   }
 
   await seat();   // FIX-92: both orgs are new, so the seat is too
+  // FIX-171 item 5: and the two seats in the fixtures org, for the fleet to switch to
+  const seats = await PEOPLE.secondSeats({ api, password: PASSWORD, coordinator: coordinator.ok ? coordinator : null });
+  for (const l of [...seats.lines, ...seats.trouble.map(t => `${t.name} wasn't made: ${t.why}`)]) console.log(`[staging] ${FIX}: ${l}`);
 
   // 3b. ORDER-5 item 6: the founder's super-admin in Steward's internal org (a missing FOUNDER_EMAIL is said, not fatal)
   await founder(q);
@@ -332,7 +333,7 @@ async function main() {
   const customerNames = String(env.STAGING_REAL_NAMES || "").split(",").map(s => s.trim()).filter(Boolean);
   const hits = scanNames(people, { creoNames, customerNames, strayOrgs, fiction: bootSeedFiction() });
   for (const org of [DEMO, WALK, FIX]) {
-    const seeded = org === DEMO ? require("../ci/seed-demo").SEEDED_USER_EMAILS : org === WALK ? [WALK_EMAIL, CI_WALK_EMAIL, OFFICER_EMAIL] : [FIX_EMAIL];
+    const seeded = org === DEMO ? require("../ci/seed-demo").SEEDED_USER_EMAILS : org === WALK ? [WALK_EMAIL, CI_WALK_EMAIL, ...PEOPLE.addressesOf(PEOPLE.STAFF), ...PEOPLE.addressesOf(PEOPLE.COORDINATOR)] : [FIX_EMAIL];
     for (const h of await findRealPeople(q, org, { seededUserEmails: seeded })) hits.push({ org_id: org, name: h.name, reason: h.reason });
   }
 
@@ -354,9 +355,9 @@ async function main() {
     for (const h of hits.slice(0, 20)) console.error(`  ${h.org_id || h.org || "?"} · ${h.name} · ${h.reason}`);
     process.exit(1);
   }
-  if (!needs.ok) { console.error(`\n[staging] ${WALK} is missing something the staging walk needs (above), so the walk will fail.`); process.exit(1); }
+  if (!needs.ok || people171.some(x => !x.ok)) { console.error(`\n[staging] ${WALK} is missing something the staging walk needs (above), so the walk will fail.`); process.exit(1); }
   console.log("[staging] the scan found no real name and no stray org. Staging is rebuilt.");
 }
 
 if (require.main === module) main().catch(e => { console.error(`[staging] ${e.message}`); process.exit(1); });
-module.exports = { scanNames, bootSeedFiction, WALK_PEOPLE, KNOWN_ORGS, WALK_EMAIL, CI_WALK_EMAIL, OFFICER_EMAIL, FIXTURE_FILES };
+module.exports = { scanNames, bootSeedFiction, WALK_PEOPLE, KNOWN_ORGS, WALK_EMAIL, CI_WALK_EMAIL, FIXTURE_FILES };

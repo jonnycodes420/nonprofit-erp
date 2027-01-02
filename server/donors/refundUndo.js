@@ -27,6 +27,7 @@
 const express = require("express");
 const WE = require("../effects/writeEffects");
 const BACK = require("./refundTakeBack");
+const STARTS = require("../core/giftStarts"), TERM = require("../core/renewalBack");
 const RF = require("../../shared/numbers/refunds");
 const { isLoss } = require("../../shared/numbers/disputeRows");
 const UNDO_STATE = require("../../shared/numbers/refundUndoState");
@@ -46,6 +47,16 @@ async function recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voide
   if (voided) await WE.record(db, parent, { kind: "receipt_voided", table: "receipts", rowId: voided.id, before: { voided_at: null, void_reason: null } });
   if (reissued) await WE.record(db, parent, { kind: "receipt_issued", table: "receipts", rowId: reissued.id, before: null });
 }
+
+// FIX-272: what the refund stopped goes on, and the membership it gave back or canceled is as it was before the refund.
+WE.takeBack({
+  starts_stopped: async (db, e) => {
+    for (const id of (e.after && e.after.lines) || []) await db.run("DELETE FROM interactions WHERE id = ? AND org_id = ?", [id, e.org_id]);
+    const b = await STARTS.putBack(db, e.org_id, e.after);
+    return { ok: !b.keptThreads, newer: b.keptThreads > 0, why: "a newer next step is already open", goOn: STARTS.goOnWords(b) };
+  },
+  membership_back: async (db, e, who) => ({ ok: true, goOn: (await TERM.forward(db, e.org_id, e.after, who)).words }),
+});
 
 function mount(ctx) {
   const { query, requireAuth, checkWriteAccess, wrap, actor, withAdvisoryLock } = ctx;

@@ -10,6 +10,7 @@
 const { withTransaction, queryTx, runTx } = require("../db/query");
 const WE = require("../effects/writeEffects");
 const PAIRS = require("./refundPairs");
+const TERM = require("../core/renewalBack");
 const RF = require("../../shared/numbers/refunds");
 const { PERSON_NAME } = require("../../shared/numbers/giftPerson");
 const { liveReceipt, settleReceipt, usd, toC } = require("./refundCore");
@@ -40,6 +41,8 @@ async function takeBack(ctx, { orgId, refundId, who, reason, why = null }) {
     const db = WE.onClient(client, queryTx, runTx), parent = { parentKind: "refund", parentId: r.id };
     const leave = note => db.run(`UPDATE write_effects SET undone_at=NOW(), undone_by=?, undone_by_name=?, undo_reason=?
         WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND ${RECEIPT_KINDS} AND undone_at IS NULL`, [who.id, who.name, note, orgId, r.id]);
+    const [mb] = await db.query("SELECT after FROM write_effects WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind='membership_back' AND undone_at IS NULL", [orgId, r.id]);
+    if (mb) await TERM.turn(db, orgId, { kept: mb.after });   // FIX-272: the member's turn, before anybody is held
     // FIX-249: the person first, then the gift, as a merge does, and from here on whoever the held gift is from
     const held = (await require("./manyGifts").holdWithPeople(db.query, orgId, [giftId, r.id])).gifts, gift = held.find(g => g.id === giftId);
     if (!gift || held.length < 2) { gone = true; return; }
@@ -47,8 +50,8 @@ async function takeBack(ctx, { orgId, refundId, who, reason, why = null }) {
     if (sent) {
       await leave(`kept: receipt #${sent.receipt_number} went to the donor`);
       // SAFE-4 item 5: the receipts stay, but the thank-you task the refund cancelled or noted comes back
-      await WE.reverse(db, orgId, parent, who, { reason, kinds: ["task_voided", "task_noted", "step_closed"] });
-      words = ` Receipt #${sent.receipt_number} already went to ${r.donor_name || "the donor"}, so the receipts stay as they are: issue a corrected one from the gift.`;
+      const back = await WE.reverse(db, orgId, parent, who, { reason, kinds: ["task_voided", "task_noted", "step_closed", "starts_stopped", "membership_back"] });
+      words = ` Receipt #${sent.receipt_number} already went to ${r.donor_name || "the donor"}, so the receipts stay as they are: issue a corrected one from the gift.${[...back.map(x => x.goOn), WE.keptSentence(back.filter(x => x.newer))].filter(Boolean).map(w => ` ${w}`).join("")}`;
     } else {
       // Is the gift's live receipt still the one this refund left? If not, another refund has been at it since.
       const now = await liveReceipt(db.query, orgId, giftId);
@@ -61,11 +64,14 @@ async function takeBack(ctx, { orgId, refundId, who, reason, why = null }) {
         const [rc] = await db.query("SELECT receipt_number FROM receipts WHERE id=? AND org_id=?", [restored.rowId, orgId]);
         words = rc ? ` Receipt #${rc.receipt_number} is live again.` : "";
       }
-      const kept = WE.keptSentence(back);
-      if (kept) words += " " + kept;
+      for (const w of [...back.map(x => x.goOn), WE.keptSentence(back)]) if (w) words += " " + w;
     }
     await PAIRS.removeRefundRows(PAIRS.onClient(client), orgId, [{ id: r.id, amount: r.amount }]);
     await runTx(client, RF.REMARK_IN_FULL_SQL, [giftId, orgId]);
+    // FIX-272: another refund of it, still standing, was the one that stopped what the gift started.
+    const [other] = await db.query(`SELECT 1 FROM write_effects e JOIN gifts x ON x.org_id = e.org_id AND x.id = e.parent_id AND x.refund_of = ?
+       WHERE e.org_id = ? AND e.parent_kind = 'refund' AND e.kind = 'starts_stopped' AND e.undone_at IS NULL AND (e.after->'plans' IS NOT NULL OR e.after->'enrollments' IS NOT NULL) LIMIT 1`, [giftId, orgId]);
+    if (other) words += " What the gift started stays stopped until its other refund is undone too.";
     await require("./giftSignals").changed(orgId, "refund_undone", null, { id: giftId, donor_id: r.gift_donor_id, amount: r.gift_amount, date: r.gift_date }, who, { on: client });   // SIGNALS-1
     await WE.finish(db, orgId, "refund", r.id, who, reason);
   });

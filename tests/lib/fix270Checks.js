@@ -29,7 +29,8 @@ async function org(tag) {
 }
 
 // ── What a gift starts ──────────────────────────────────────────────────────
-async function emailChecks(w, mail) {
+// FIX-272 starts from the same organizations (fix272Checks.js). `w`: the server whose mornings run; `mail`: what its stand-in mail service was given.
+function emailKit(w, mail) {
   const journey = (o, key, name, trigger, steps, x = {}) => q(`INSERT INTO cultivation_templates (id,org_id,name,trigger_key,trigger_filters,trigger_amount_cents,steps,journey_enabled,ever_enabled,exclusive,priority,created_by,created_by_name)
     VALUES ($1,$2,$3,$4,'{}',$5,$6,true,true,$7,$8,'system:test','t')`, [`${key}_${o.id}`, o.id, name, trigger, x.cents || null, JSON.stringify(steps), !!x.exclusive, x.priority || 20]);
   // An organization whose journey and (for a first gift) sequence each send one email of their own, the next morning.
@@ -68,8 +69,12 @@ async function emailChecks(w, mail) {
     await sleep(150);
     return emails(o);
   };
-  const NONE = { gifts: 0, journeys: "", sequences: 0, steps: 0, open: 0 }, BOTH = "From the journey, From the sequence";
-  const STARTED = { gifts: 1, journeys: "New donor welcome active", sequences: 1, steps: 2, open: 1 };
+  return { journey, world, has, emails, mornings };
+}
+const NONE = { gifts: 0, journeys: "", sequences: 0, steps: 0, open: 0 }, BOTH = "From the journey, From the sequence";
+const STARTED = { gifts: 1, journeys: "New donor welcome active", sequences: 1, steps: 2, open: 1 };
+async function emailChecks(w, mail) {
+  const { journey, world, has, mornings } = emailKit(w, mail);
   const UNDONE = "Undone. 1 gift removed, 1 journey and 1 email sequence it started stopped. Nothing was sent. Nothing else was touched.";
   const BOX = "Undo removes 1 gift, 1 timeline line, and stops 1 journey and 1 email sequence its gift started. It sends nothing and starts nothing.";
 
@@ -138,7 +143,7 @@ async function emailChecks(w, mail) {
       await hold.query("INSERT INTO cultivation_plans (id,org_id,donor_id,template_id,template_name,applied_on,status) VALUES ('cp_f270hold',$1,$2,$3,'x','2026-01-01','active')", [o.id, o.person, `jn_${o.id}`]);
       await hold.query("INSERT INTO sequence_enrollments (id,org_id,donor_id,sequence_id) VALUES ('se_f270hold',$1,$2,$3)", [o.id, o.person, s.id]);
       const r = await w.post("/deposits/commit", slip(o, [["Ada Lane", 50]]), o.token);
-      const waiting = async () => (await q("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query ~ 'INSERT INTO (cultivation_plans|sequence_enrollments)'"))[0].n;
+      const waiting = async () => (await q("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query ~ '^\\s*(WITH gone AS .DELETE FROM|INSERT INTO) (cultivation_plans|sequence_enrollments)'"))[0].n;
       let stood = 0; for (let n = 0; stood < 2 && n < 200; n++) { await sleep(25); stood = Math.max(stood, await waiting()); }
       const pressed = w.post(`/imports/${r.body.id}/reverse`, {}, o.token); await sleep(700);
       await hold.query("ROLLBACK");
@@ -276,18 +281,18 @@ async function pledgeChecks() {
 }
 
 // ── A membership a slip renewed ─────────────────────────────────────────────
+const member = async (tag, ends, sweep = true) => {
+  const o = await org("m" + tag), l = await api("POST", "/membership-levels", o.tok, { name: "Friend", price: 100, fmv: 30, term: "12_months", benefits: ["Two tickets"] });
+  o.person = await person(o.tok, "Ada Lane", { email: `adam${tag}@camp.test` });
+  await api("POST", `/donors/${o.person}/memberships`, o.tok, { levelId: l.body.id || l.body.level.id, startsOn: dayOffset(-300), paid: false });
+  await q("UPDATE memberships SET starts_on=$2, joined_on=$2, expires_on=$3 WHERE org_id=$1", [o.id, dayOffset(ends - 365), dayOffset(ends)]);
+  if (sweep) await api("POST", "/memberships/run-sweep", o.tok, {});
+  if (ends < 0) await q("UPDATE memberships SET status_changed_on=$2 WHERE org_id=$1", [o.id, dayOffset(ends + 1)]);   // the check runs daily, so it saw them the day after
+  await settle(o); return o;
+};
+const rows = async o => ({ terms: (await q("SELECT to_jsonb(m) - 'updated_at' AS r FROM memberships m WHERE org_id=$1 ORDER BY starts_on", [o.id])).map(x => x.r), reminders: (await q("SELECT id, closed_at IS NULL AS open FROM threads WHERE org_id=$1 ORDER BY id", [o.id])) });
+const dates = async o => (await q("SELECT status || ' to ' || expires_on::text AS t FROM memberships WHERE org_id=$1 ORDER BY starts_on", [o.id])).map(x => x.t).join(", ");
 async function memberChecks() {
-  const member = async (tag, ends, sweep = true) => {
-    const o = await org("m" + tag), l = await api("POST", "/membership-levels", o.tok, { name: "Friend", price: 100, fmv: 30, term: "12_months", benefits: ["Two tickets"] });
-    o.person = await person(o.tok, "Ada Lane", { email: `adam${tag}@camp.test` });
-    await api("POST", `/donors/${o.person}/memberships`, o.tok, { levelId: l.body.id || l.body.level.id, startsOn: dayOffset(-300), paid: false });
-    await q("UPDATE memberships SET starts_on=$2, joined_on=$2, expires_on=$3 WHERE org_id=$1", [o.id, dayOffset(ends - 365), dayOffset(ends)]);
-    if (sweep) await api("POST", "/memberships/run-sweep", o.tok, {});
-    if (ends < 0) await q("UPDATE memberships SET status_changed_on=$2 WHERE org_id=$1", [o.id, dayOffset(ends + 1)]);   // the check runs daily, so it saw them the day after
-    await settle(o); return o;
-  };
-  const rows = async o => ({ terms: (await q("SELECT to_jsonb(m) - 'updated_at' AS r FROM memberships m WHERE org_id=$1 ORDER BY starts_on", [o.id])).map(x => x.r), reminders: (await q("SELECT id, closed_at IS NULL AS open FROM threads WHERE org_id=$1 ORDER BY id", [o.id])) });
-  const dates = async o => (await q("SELECT status || ' to ' || expires_on::text AS t FROM memberships WHERE org_id=$1 ORDER BY starts_on", [o.id])).map(x => x.t).join(", ");
   const LINE = [["Ada Lane", 100]], renewed = async o => (await q("SELECT quid_pro_quo_value::float AS v FROM gifts WHERE org_id=$1", [o.id])).map(g => g.v);
   const back = async (tag, what, ends, sweep) => {
     const o = await member(tag, ends, sweep), before = await rows(o), r = await press(o, slip(o, LINE));
@@ -331,14 +336,17 @@ async function memberChecks() {
     changed("e", "a new term renewed again since", (o, id) => api("POST", `/memberships/${id}/renew`, o.tok, { paymentMethod: "Check" }))]);
 }
 
-async function fix270Checks() {
-  const only = process.env.FIX270_ONLY, mail = [];   // emails, pledges or members, while working on it
+// A server of this file's own, its emails read at a stand-in mail service: fn(w, mail).
+async function withMail(tag, fn) {
+  const mail = [];
   const sink = http.createServer((req, res) => { let b = ""; req.on("data", c => { b += c; }); req.on("end", () => { try { mail.push(...[].concat(JSON.parse(b))); } catch { /* not mail */ } res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ id: "m" + mail.length })); }); });
   await new Promise(r => sink.listen(0, r));
-  try {
-    if (!only || only === "emails") { const w = await breakable("mail270", `http://localhost:${sink.address().port}`); try { await emailChecks(w, mail); } finally { await w.end(); } }
-    if (!only || only === "pledges") await pledgeChecks();
-    if (!only || only === "members") await memberChecks();
-  } finally { sink.closeAllConnections(); sink.close(); }
+  try { const w = await breakable(tag, `http://localhost:${sink.address().port}`); try { return await fn(w, mail); } finally { await w.end(); } } finally { sink.closeAllConnections(); sink.close(); }
 }
-module.exports = { fix270Checks };
+async function fix270Checks() {
+  const only = process.env.FIX270_ONLY;   // emails, pledges or members, while working on it
+  if (!only || only === "emails") await withMail("mail270", emailChecks);
+  if (!only || only === "pledges") await pledgeChecks();
+  if (!only || only === "members") await memberChecks();
+}
+module.exports = { fix270Checks, emailKit, withMail, org, member, rows, dates, settle, said, same, slip, press, NONE, STARTED, BOTH };

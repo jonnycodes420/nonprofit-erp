@@ -11,6 +11,7 @@
 //     facts  what Stripe took off the gift itself, or took it away for (gift_refund_facts)
 //     known  every refund on file: both, without what a bank took. It is what Stripe's own refund total is held against. left: what of the gift can still be given back
 //   saveOnce({ orgId, giftId, was, refundId }, save)   save(books, row) writes; `was` is the onFile the caller decided on
+//     `first` runs at the start of that transaction and only holds things
 //     → { moved: true, now } or { moved: false, row, w: what save answered }. Throws with notSaved when nothing could be saved.
 //
 // Nothing in here asks anybody outside the database, so the row is held for a few statements and no longer.
@@ -32,11 +33,12 @@ async function onFile(query, orgId, giftId, { hold = false } = {}) {
 }
 const asItWas = (was, now) => !now.gone && now.giftC === was.giftC && now.rows === was.rows && now.facts === was.facts;
 
-async function saveOnce({ orgId, giftId, was, refundId }, save) {
+async function saveOnce({ orgId, giftId, was, refundId, first = null }, save) {
   let books = true, last;
   for (let go = 1; go <= 4; go++) {
     try {
       return await Q.withAmbientTransaction(async () => {
+        if (first) await first();   // FIX-272: what has to be held before the person is
         const now = await onFile(Q.query, orgId, giftId, { hold: true });
         if (!asItWas(was, now)) {
           // A try before this one may have been saved, and only its answer lost: then this is that refund.

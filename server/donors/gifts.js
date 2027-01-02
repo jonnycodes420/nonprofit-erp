@@ -582,16 +582,22 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // BUILD-27 concurrency: serialize the whole delete → donor-recalc under the
   // SAME per-gift advisory lock PUT /gifts/:id takes, so a concurrent edit and
   // delete of the SAME gift can't tear the donor total apart from the ledger.
-  let gone = false;
+  let gone = false, asks = null;
+  const TERM = require("../core/renewalBack"), STARTS = require("../core/giftStarts"), answered = String(req.query.membership || ""), asked = String(req.query.asked || "");   // FIX-272
   await withAdvisoryLock(`gift:${req.params.id}`, async () => {
   await withTransaction(async (client) => {
     const _db = require("../../db"), _fx = require("../effects/writeEffects").onClient(client, _db.queryTx, _db.runTx);
+    await TERM.turn(_fx, req.user.orgId, { giftId: req.params.id });
     // FIX-309: the person, then the gift, as a refund does. What goes is the gift as it is now, on the person it is on now (a merge).
     const { gifts: [held] } = await require("./manyGifts").holdWithPeople(_fx.query, req.user.orgId, [req.params.id]);
     // FIX-209: marked Not a gift since it was read, it has its own Undo; a second one here would bring the money back twice
     if (!held) { gone = true; return; }
     Object.assign(g, held, { thanked: await require("../core/thanksOwed").isThanked(_fx.query, req.user.orgId, held.id) });   // FIX-212: whoever has it now is recounted, as is the pledge it pays now
     const snap = await GDU.snapshot(_fx, req.user.orgId, req.params.id);   // THANKS-1: before anything is detached
+    // FIX-272: the membership it paid for, as she answered; a question that has come up since she was asked is asked now.
+    if ((asks = await TERM.ask(_fx, req.user.orgId, req.params.id, "delete", { answer: answered, asked }))) return;
+    const term = answered === "cancel" ? await TERM.settle(_fx, req.user.orgId, req.params.id, actor(req), asked) : { kept: null, words: "" };
+    if (snap && term.kept) snap.membership = term.kept;
     // Clear the fulfilled_gift_id FK before the gift row goes (F-5: whether
     // the pledge actually reopens is decided AFTER the delete by
     // recalcPledgePayment — remaining payments may still cover it).
@@ -640,7 +646,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     await GSIG.changed(req.user.orgId, "deleted", g, null, actor(req), { on: client });   // SIGNALS-1
     const [_dn] = g.donor_id ? await _fx.query("SELECT name FROM donors WHERE id=? AND org_id=?", [g.donor_id, req.user.orgId]) : [];
     removedLine = await GDU.recordDelete(_fx, { orgId: req.user.orgId, g, donorName: _dn && _dn.name, snap, who: actor(req),
-      cancelled: require("./giftThanks").cancelledWords(voidedTaskCount, stoppedJourneys), withRefunds: refundsRemoved > 0,
+      cancelled: [require("./giftThanks").cancelledWords(voidedTaskCount, stoppedJourneys), STARTS.outOfWords(stopped), term.words].filter(Boolean).join(" "), withRefunds: refundsRemoved > 0,
       guestListChanged: Array.isArray(guest) && guest.length > 0 });
     // FLOWS-9: a refund row taken back un-marks its gift when the gift is no longer netted to $0,
     // so the counts (giftCount.js, which read the mark) count it again.
@@ -649,12 +655,13 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     // with the delete, since nobody would try it again.
     if (g.donor_id) await require("../../shared/numbers/donorTotals").recomputeStoredTotals((s, a) => runTx(client, s, a), req.user.orgId, [g.donor_id]);
   });
-  if (gone) return;
+  if (gone || asks) return;
   // F-5: this gift may have been paying down a pledge — recompute honestly
   // (reopens only if remaining payments no longer cover the pledge amount).
   if (g.pledge_id) await recalcPledgePayment(g.pledge_id, req.user.orgId);
   }); // end withAdvisoryLock(gift:…) — delete + recalc serialized per gift
   if (gone) return res.status(404).json({ error: "Gift not found" });
+  if (asks) return res.status(409).json({ error: "membership_paid", ...asks });
   // LEDGER-1: the one after-change step, as every gift door runs it (the
   // totals were just written above, so recalc is off).
   if (g.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false, starts: false })

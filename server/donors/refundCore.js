@@ -22,12 +22,15 @@ const { newId } = require("../shared/newId");
 const { onFile, saveOnce } = require("./refundOnce");
 const { again, step } = require("./refundAfter");
 
-async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, externalId = null, post = true, today = null, dispute = false }) {
+async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, externalId = null, post = true, today = null, membership = null, asked = null, dispute = false }) {
   const { query, run, recordGift, recalcPledgePayment } = ctx;
   const netC = was.left - cents, full = netC === 0, refundId = newId("g");
   if (!(cents > 0) || netC < 0) throw new Error("a refund is more than $0 and never more than what is left of the gift");
-  const saved = await saveOnce({ orgId, giftId: g.id, was, refundId }, async (books, row) => {
-    // A gift the bank took all of asks for no thank-you, and starts nothing more (FIX-309), all of it in this one save.
+  const STARTS = require("../core/giftStarts"), TERM = require("../core/renewalBack"), amb = { query, run }, parentOf = row => ({ orgId, kind: "refund", id: refundId, donorId: row.donor_id, who });
+  let stopped = {}, term = { kept: null, words: "" };   // FIX-272: what it started, and the membership it paid for
+  const saved = await saveOnce({ orgId, giftId: g.id, was, refundId, first: full && !dispute ? () => TERM.turn(amb, orgId, { giftId: g.id }) : null }, async (books, row) => {
+    stopped = {}; term = { kept: null, words: "" };
+    // A gift the bank took all of asks for no thank-you, and what it started stops (FIX-309, FIX-272), all of it in this one save.
     if (dispute && full) await require("./giftRemoved").removing(require("../db/query").ambientClient(), orgId, g.id, { who, why: BANK_TOOK });
     const w = await recordGift({
       giftId: refundId, orgId, donorId: row.donor_id, amount: -cents / 100, date: day, type: "refund", fundId: row.fund_id || null,
@@ -42,6 +45,7 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
     if (w.duplicate) return w;
     await run(require("../../shared/numbers/refunds").REMARK_IN_FULL_SQL, [g.id, orgId]);
     await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [row.donor_id]);   // the count reads the mark
+    if (full && !dispute) ({ stopped, term } = await goes(amb, { orgId, g, row, who, membership, asked, parent: parentOf(row), staff: !externalId && !String(who.id).startsWith("system:"), day }));
     return w;
   });
   if (saved.moved) return { moved: true, now: saved.now, duplicate: false, refundId: null, voided: null, reissued: null, netC: saved.now.left, full: false, words: [] };
@@ -66,9 +70,49 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
   const thanks = dispute && full ? [] : kept && await step("its thank-you", g.id, async () => [
     (await require("./refundThanks").onRefund(db, { orgId, g, refundId, cents, full, leftCents: netC, day, who, dispute })).sentence,
     full ? "" : (await require("./refundDraft").onPartialRefund(db, { orgId, giftId: g.id, cents, giftC: toC(g.amount), day, parent, dispute })).sentence]);
-  return { moved: false, duplicate: false, refundId, voided, reissued, receiptLeft: !!rc.left, receiptSaid: rc.left ? rc.words : "", netC, full, thanksSaid: (thanks || []).filter(Boolean).join(" "), words: [offFunds, rc.words,
+  return { moved: false, duplicate: false, refundId, voided, reissued, receiptLeft: !!rc.left, receiptSaid: rc.left ? rc.words : "", netC, full, thanksSaid: (thanks || []).filter(Boolean).join(" "),
+    words: [offFunds, STARTS.stoppedWords(stopped), term.words, rc.words,
     kept ? null : "It could not be added to Recent changes.",
     ...(thanks || ["If a thank-you for it is waiting, look at it before it goes: it could not be updated just now."])].filter(Boolean) };
+}
+
+// FIX-272: in the refund's own transaction, a gift refunded in full stops what it started, and the membership it paid for goes back as she
+// answered. What was stopped is kept with the refund, for its Undo (refundUndo.js). Nobody here was asked when the refund came from Stripe or a
+// connected company: then the membership stays, and the timeline says so beside what was stopped.
+const mayPass = e => /^(40|08|57|55)/.test(e.code || "");   // a busy moment: the whole save is tried again
+async function goes(db, { orgId, g, row, who, membership, asked, parent, staff, day }) {
+  const STARTS = require("../core/giftStarts"), TERM = require("../core/renewalBack"), WE = require("../effects/writeEffects"), DBQ = require("../db/query");
+  let term = { kept: null, words: "" };
+  if (membership === "cancel") {
+    // The card may be refunded already, so a membership that can't be changed just now never keeps the refund from being saved.
+    try { term = await DBQ.aside(() => TERM.settle(db, orgId, g.id, who, asked)); }
+    catch (e) {
+      if (mayPass(e)) throw e;
+      console.error(`[refund] gift ${g.id}: its membership:`, e.message);
+      term.words = "The membership it paid for could not be changed just now. Look at it on the person's profile.";
+    }
+    if (term.kept) await WE.recordKept(db, parent, "membership_back", term.kept);
+  } else if (staff && !membership) term.words = await TERM.stillRuns(db, orgId, g.id);   // a membership she wasn't asked about
+  // On a savepoint, for the same reason: what can't be stopped just now is said, and the refund is saved.
+  let stopped = {};
+  try { stopped = await DBQ.aside(() => emailsStop(db, { orgId, g, row, who, parent, staff, day })); }
+  catch (e) {
+    if (mayPass(e)) throw e;
+    console.error(`[refund] gift ${g.id}: what it started:`, e.message);
+    stopped = { failed: true };
+  }
+  return { stopped, term };
+}
+async function emailsStop(db, { orgId, g, row, who, parent, staff, day }) {
+  const STARTS = require("../core/giftStarts"), TERM = require("../core/renewalBack"), WE = require("../effects/writeEffects");
+  const stopped = await STARTS.stop(db, orgId, [g.id], who), lines = [];
+  if (!staff && row.donor_id) {
+    const note = [STARTS.timelineWords(stopped), await TERM.stillRuns(db, orgId, g.id)].filter(Boolean).join(" ");
+    const line = note && await require("./timelineLine").writeTimelineLine({ on: db, orgId, donorId: row.donor_id, note, date: day, actorId: who.id, actorName: who.name, metadata: { via: "refund", removed_gift_id: g.id } });
+    if (line) lines.push(line.id);
+  }
+  if (stopped.kept || lines.length) await WE.recordKept(db, parent, "starts_stopped", { ...(stopped.kept || {}), lines });
+  return stopped;
 }
 
 // FIX-227: "It takes $24 off Meals and $16 off Music.", for a gift split between funds. The parts every report reads; null for
