@@ -327,7 +327,8 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   re-check (a job) and which press runs setup (`setup_runs.runner`) (FIX-305). Pure caches of
   data that is the same everywhere are fine. **Who is signed in is kept for 30 seconds only because every
   server is told when it ends:** whatever ends a sign-in or changes a person's row calls `forget` in
-  `server/auth/signInsEnded.js`, in its own transaction, and never clears a cache by hand. "Is it still
+  `server/auth/signInsEnded.js`, in its own transaction, and never clears a cache by hand. `forget` is over
+  only when every listening server says it has heard, or after two seconds, when none can still hold the old answer. "Is it still
   running?" is asked of the row or the queue, never of a Set in memory. The two general per-request ceilings stay in memory on
   purpose and each replica takes `1/WEB_REPLICAS` of them. (SCALE-1)
 - **Every model call is counted against the org's daily AI budget** in `aiClient.requireAi`

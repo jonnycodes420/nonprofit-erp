@@ -146,10 +146,10 @@ async function sessionState(sid, userId) {
   }
   return { ok, idle };
 }
-async function revokeSessions(where, args, by) {
+async function revokeSessions(where, args, by, { userId = null } = {}) {
   const rows = await query(
     `UPDATE user_sessions SET revoked_at=NOW(), revoked_by=? WHERE revoked_at IS NULL AND ${where} RETURNING id`, [by || null, ...args]);
-  if (rows.length) await ENDED.forget({ sids: rows.map(r => r.id) });   // once it is saved, never before
+  if (rows.length || userId) await ENDED.forget({ userId, sids: rows.map(r => r.id) });   // once it is saved, never before. `userId`: their own row with it, as one notice
   return rows.length;
 }
 
@@ -201,9 +201,9 @@ const moveSession = (from, user, req, signToken) => whileSignedIn(from, async ()
 // before which nothing counts, for sign-ins with no row. clock_timestamp, because a turn may have waited.
 const endSessions = (userId, { keep = "", orgId = null, by, cutOff = false } = {}) => inTurn(userId, async () => {
   if (cutOff) await run("UPDATE users SET sessions_valid_after=clock_timestamp() WHERE id=?", [userId]);
-  await ENDED.forget({ userId });   // their row too: every door that ends sign-ins passes here
-  if (orgId) return revokeSessions("user_id=? AND org_id=?", [userId, orgId], by);
-  const n = await revokeSessions("user_id=? AND id <> ?", [userId, keep || ""], by);
+  const row = { userId };   // their row is forgotten too: every door that ends sign-ins passes here
+  if (orgId) return revokeSessions("user_id=? AND org_id=?", [userId, orgId], by, row);
+  const n = await revokeSessions("user_id=? AND id <> ?", [userId, keep || ""], by, row);
   await run("UPDATE support_sessions SET ended_at=NOW() WHERE user_id=? AND ended_at IS NULL", [userId]);
   return n;
 });
