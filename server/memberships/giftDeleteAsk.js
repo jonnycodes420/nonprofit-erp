@@ -8,6 +8,7 @@
 //                        canceling took away the days already paid for before it). In the delete's own transaction
 //                        (server/donors/gifts.js, core/renewalBack.js settle), so a delete that fails changes no membership;
 //   ?membership=keep     the gift is deleted and the membership stays, as she chose;
+//   asked=…              what the question was about, as it said. A yes to something else is asked again;
 //   neither              409 membership_paid with the question, and nothing is written.
 // It runs ahead of server/donors/gifts.js's DELETE (routes/crm.js mounts it first) and only ever asks or hands on.
 "use strict";
@@ -29,8 +30,7 @@ function mount(ctx) {
   // Middleware on the path, not a second DELETE route: the route inventory (tenant-matrix, the route map)
   // holds one DELETE /gifts/:id, the real one, which this only ever hands on to.
   const ask = wrap(async (req, res, next) => {
-    if (["cancel", "keep"].includes(String(req.query.membership || ""))) return next();
-    const q = await question({ query }, req.user.orgId, req.params.id, "delete");
+    const q = await question({ query }, req.user.orgId, req.params.id, "delete", { answer: String(req.query.membership || ""), asked: String(req.query.asked || "") });
     return q ? res.status(409).json({ error: "membership_paid", ...q }) : next();
   });
   // Only the DELETE of the gift itself; anything else leaves this router at once ("router").

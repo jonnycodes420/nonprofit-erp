@@ -117,8 +117,43 @@ async function doorChecks(w, mail) {
     const b = await D.back(o, id);
     same(`${name}, undone with a newer step open: it works, and says the older one stays closed`, [b.status, /A newer next step is open, so the one this gift started stays closed\./.test(said(b) || ""), (await q("SELECT next_step_label AS l FROM threads WHERE org_id=$1 AND closed_at IS NULL", [o.id])).map(x => x.l)], [200, true, ["Call about the gala"]]);
   };
+  // Two journeys that can't run together: the one she was put in since goes on, and she is told why the other doesn't.
+  const alone = async () => {
+    const o = await world("7j", { older: true }), id = await typed(o); await DOORS.delete.go(o, id);
+    await post(o, `/journeys/jo_${o.id}/apply`, { donorIds: [o.person] });
+    const b = await DOORS.delete.back(o, id);
+    same("put in another journey since, and neither may run beside another: the first stays stopped, and she is told", [(await running(o)).journeys, says(said(b), "The New donor welcome journey stays stopped, because they are in Older journey now.") || said(b)], ["Older journey active", true]);
+  };
+  // A refund made in two parts: the second stops the emails, so undoing the first says they stay stopped.
+  const inParts = async () => {
+    const o = await world("7i"), id = await typed(o), part = async a => { const r = await post(o, `/gifts/${id}/refund`, { amount: a, reason: "Part" }); return r.body.refundId; };
+    const one = await part(20), two = await part(30), undo = r => post(o, `/refunds/${r}/undo`, { reason: "A mistake" }), a = await undo(one), mid = await running(o), b = await undo(two);
+    same("the first part of a refund undone: what it started stays stopped, and she is told; the second undone, it goes on", [a.status, mid, says(said(a), "What the gift started stays stopped until its other refund is undone too."), await running(o), await mornings(o)], [200, NO, true, YES, BOTH]);
+  };
+  // What it started can't be stopped: the refund is saved all the same (a card may be refunded already), and she is told.
+  const cant = async () => {
+    const o = await world("7q"), id = await typed(o);
+    await q("CREATE OR REPLACE FUNCTION f272_no() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''planted''; END'");
+    await q(`CREATE TRIGGER f272_no BEFORE UPDATE ON sequence_enrollments FOR EACH ROW WHEN (NEW.org_id = '${o.id}') EXECUTE FUNCTION f272_no()`);
+    let r; try { r = await post(o, `/gifts/${id}/refund`, { amount: 50, reason: "Back" }); } finally { await q("DROP TRIGGER f272_no ON sequence_enrollments"); await q("DROP FUNCTION f272_no()"); }
+    same("what it started can't be stopped: the refund is saved, and she is told to stop it", [r.status, r.body.full, says(said(r), "could not be stopped just now")], [201, true, true]);
+  };
+  // A file brings the whole refund of a gift already here. The import's Undo puts back what that stopped.
+  const inAFile = async () => {
+    const o = await world("7g"), d = dayOffset(0), { gridFromText } = await import("../../shared/sheetRead.js"); await typed(o);
+    const row = `Name,Email,Amount,Date,Gift ID,Refund of\nAda Lane,${o.ada},50,${d},T-1,\n`, load = (at, name, text) => post(at, "/sheet-import/commit", { fileName: name, sheets: [{ name: "Sheet1", grid: gridFromText(text) }], answers: {} });
+    // The gift on file carries the file's own ID for it, as one that came in by an earlier file does. Read off the same file in another organization.
+    const t = await org("7h"); await load(t, "june.csv", row); const [{ e }] = await q("SELECT external_id AS e FROM gifts WHERE org_id=$1", [t.id]); await q("UPDATE gifts SET also_external_ids=$2::jsonb WHERE org_id=$1", [o.id, JSON.stringify([e])]);
+    const was = await running(o), r = await load(o, "july.csv", `${row}Ada Lane,${o.ada},-50,${d},T-2,T-1\n`), [g] = await q("SELECT refunded_in_full AS f FROM gifts WHERE org_id=$1 AND refund_of IS NULL", [o.id]);
+    same("refunded in full by an imported file: what it started stops, and its timeline says so", [was, r.status < 300 || r.body, g.f, await running(o), await line(o, "Stopped the%")], [YES, true, true, NO, "Stopped the journey and email sequence this gift started, because an imported file says it was refunded in full."]);
+    same("refunded in full by an imported file: nobody is emailed", await mornings(o), "");
+    const [imp] = await q("SELECT id FROM imports WHERE org_id=$1 ORDER BY created_at DESC LIMIT 1", [o.id]), u = await post(o, `/imports/${imp.id}/reverse`);
+    same("that import undone: both go on, she is told, and each email goes once", [u.status, await running(o), /1 journey and 1 email sequence go on\./.test(said(u) || "") || u.body, await line(o, "Stopped the%"), await mornings(o), await mornings(o)], [200, YES, true, null, BOTH, BOTH]);
+    await agree(o, "that import undone");
+  };
   const tried = f => f.catch(e => ok("threw " + String(e.stack || e).slice(0, 300), false));
-  await Promise.all([...Object.keys(DOORS).flatMap((n, i) => [undoable(n, `7u${i}`), again(n, `7a${i}`), newerStep(n, `7n${i}`)]), leftAlone(), changedSince()].map(tried));
+  await Promise.all([...Object.keys(DOORS).flatMap((n, i) => [undoable(n, `7u${i}`), again(n, `7a${i}`), newerStep(n, `7n${i}`)]), leftAlone(), changedSince(), alone(), inParts(), inAFile()].map(tried));
+  await tried(cant());
   await Promise.all(Object.keys(ONE_WAY).map((n, i) => tried(oneWay(n, `7w${i}`))));
 }
 
@@ -172,8 +207,8 @@ const day = n => require("../../server/memberships/cancel").dayWords(dayOffset(n
 async function memberChecks() {
   const now = async o => (await q("SELECT id, gift_id FROM memberships WHERE org_id=$1 AND status IN ('active','grace')", [o.id]))[0] || {};
   const renew = async o => { const r = await post(o, `/memberships/${(await now(o)).id}/renew`, { paymentMethod: "Check", paid: true }); return { status: r.status, gift: (await now(o)).gift_id, body: r.body }; };
-  const del = async (o, id, answer) => { const r = await api("DELETE", `/gifts/${id}${answer ? `?membership=${answer}` : ""}`, o.tok); await settle(o); return r; };
-  const refund = (o, id, membership, amount = 100) => post(o, `/gifts/${id}/refund`, { amount, reason: "Asked for it back", ...(membership ? { membership } : {}) });
+  const del = async (o, id, answer, asked) => { const r = await api("DELETE", `/gifts/${id}${answer ? `?membership=${answer}${asked ? `&asked=${encodeURIComponent(asked)}` : ""}` : ""}`, o.tok); await settle(o); return r; };
+  const refund = (o, id, membership, asked, amount = 100) => post(o, `/gifts/${id}/refund`, { amount, reason: "Asked for it back", ...(membership ? { membership, asked } : {}) });
   const DOOR = { delete: { take: del, back: (o, id) => post(o, `/gifts/${id}/restore`), buttons: ["Delete and undo the renewal", "Delete, keep the new date"], first: ["Delete and cancel the membership", "Delete, keep the membership"] },
     refund: { take: refund, back: async (o, id) => post(o, `/refunds/${await refundOf(o, id)}/undo`, { reason: "A mistake" }), buttons: ["Refund and undo the renewal", "Refund, keep the new date"], first: ["Refund and cancel the membership", "Refund, keep the membership"] } };
   // A renewal: asked first, undone with the gift, back with it, and typed again it renews once.
@@ -202,8 +237,31 @@ async function memberChecks() {
     const r = await D.take(o, gift, "cancel"), gone = (await now(o)).id || null, u = await D.back(o, gift);
     same(`a first payment, ${name} and cancel it, then undone: canceled, and running again`, [r.status < 300, gone, u.status, (await now(o)).id], [true, null, 200, id]);
   };
+  // Somebody changes the membership between the question and her answer. What she paid for before is never lost, and a yes is only to what she was asked.
+  const between = async (name, tag) => {
+    const D = DOOR[name], o = await member(tag, 10), { gift } = await renew(o), a = await D.take(o, gift), old = day(10), to = day(375);
+    await post(o, `/memberships/${(await now(o)).id}/cancel`, { when: "term_end" }); const had = await terms(o);
+    const b = await D.take(o, gift, "cancel", a.body.asked);
+    same(`${name}, set to end at its term since she was asked: she is asked again, and nothing has changed`, [b.status, b.body.error, b.body.cancelLabel, / It stays set not to renew\.$/.test(b.body.message || ""), await terms(o)], [409, "membership_paid", D.buttons[0], true, had]);
+    const r = await D.take(o, gift, "cancel", b.body.asked), t = (await terms(o)).terms.map(x => [x.status, day(Math.round((new Date(x.expires_on) - new Date(dayOffset(0))) / 864e5)), x.ends_at_term]);
+    same(`${name} and undo the renewal: the days paid before it are kept, and it still won't renew`, [r.status < 300, t], [true, [["active", old, true]]]);
+    const u = await D.back(o, gift);
+    same(`${name} undone: the new date is back, and it still won't renew`, [u.status, await terms(o), says(said(u), `runs to ${to} again.`) || said(u)], [200, had, true]);
+    // Charged by card, a renewal can't be undone by itself: she is asked about the whole, and an older yes isn't one to that.
+    await q("UPDATE memberships SET ends_at_term=NULL, auto_renew_subscription_id='sub_made_up' WHERE org_id=$1 AND status='active'", [o.id]); const card = await terms(o);
+    const c = await D.take(o, gift, "cancel", a.body.asked), bare = await D.take(o, gift, "cancel");
+    same(`${name}, now renewed by card: she is asked about all of it, in words that say what is lost`, [c.status, bare.status, c.body.message, await terms(o)], [409, 409, `This gift renewed Ada Lane's Friend membership to ${to} by card, so the renewal can't be undone by itself. Canceling it takes away the days before this gift too, which were paid to ${old}. Cancel all of it, or keep it?`, card]);
+    const all = await D.take(o, gift, "cancel", c.body.asked); same(`${name} and cancel all of it: canceled`, [all.status < 300, (await now(o)).id || null], [true, null]);
+  };
+  // A first payment set to end at its term, canceled with its gift: the Undo keeps "won't renew".
+  const ending = async () => {
+    const o = await member("7e", 10), { gift_id: gift, id } = await now(o);
+    if (!gift) await q("UPDATE memberships SET gift_id=$2 WHERE id=$1", [id, await typed(o)]);
+    const paid = (await now(o)).gift_id; await post(o, `/memberships/${id}/cancel`, { when: "term_end" }); await del(o, paid, "cancel"); await post(o, `/gifts/${paid}/restore`);
+    same("a first payment that won't renew, deleted and canceled, then undone: it still won't renew", (await q("SELECT status, ends_at_term AS e FROM memberships WHERE id=$1", [id]))[0], { status: "active", e: true });
+  };
   const others = async () => {
-    const o = await member("7x", 10), { gift } = await renew(o), after = await terms(o), p = await refund(o, gift, null, 40);
+    const o = await member("7x", 10), { gift } = await renew(o), after = await terms(o), p = await refund(o, gift, null, null, 40);
     same("part of a renewal's gift refunded asks nothing and changes nothing", [p.status, await terms(o)], [201, after]);
     const c = await member("7y", 10), g = (await renew(c)).gift; await q("UPDATE gifts SET stripe_payment_id='pi_7y' WHERE id=$1", [g]);
     const q1 = await refund(c, g), q2 = await refund(c, g, "cancel");
@@ -221,7 +279,7 @@ async function memberChecks() {
     await post(s, `/memberships/${(await now(s)).id}/cancel`, { when: "today" }); const had = await terms(s), u = await post(s, `/gifts/${sg}/restore`);
     same("canceled by staff since: the gift comes back, the membership stays as it is, and she is told", [u.status, await terms(s), says(said(u), "Ada Lane's membership was changed since, so it stays as it is.") || said(u)], [200, had, true]);
   };
-  await Promise.all([...Object.keys(DOOR).flatMap((n, i) => [renewal(n, `7a${i}`, "a member due in ten days, with a reminder open", 10), renewal(n, `7b${i}`, "a member due in ten days, no reminder yet", 10, false), renewal(n, `7c${i}`, "a member five days into grace", -5), first(n, `7f${i}`)]), others()]);
+  await Promise.all([...Object.keys(DOOR).flatMap((n, i) => [renewal(n, `7a${i}`, "a member due in ten days, with a reminder open", 10), renewal(n, `7b${i}`, "a member due in ten days, no reminder yet", 10, false), renewal(n, `7c${i}`, "a member five days into grace", -5), first(n, `7f${i}`), between(n, `7d${i}`)]), others(), ending()]);
 }
 
 // ── Two leftovers of FIX-270's review ───────────────────────────────────────

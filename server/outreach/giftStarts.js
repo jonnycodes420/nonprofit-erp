@@ -130,7 +130,7 @@ async function takeOut(db, orgId, giftIds, who = {}, { between = null } = {}) {
 //
 //   stop      → { journeys: [name], sequences: [name], emailed, tasks, threads, openSteps, kept, byGift: Map gift → its part of kept }
 //   kept      { plans, steps: [{ id, status }], threads, tasks, sends: [{ id, status, reason }], enrollments, drafts }, what an Undo needs
-//   putBack   → { keptThreads, journeys, sequences }: only what still carries the reason goes on. What staff changed since stays.
+//   putBack   → { keptThreads, journeys, sequences, stays: [{ name, other }] }: only what still carries the reason goes on. What staff changed since stays.
 const AWAY = "system:gift-gone";   // who put a waiting draft away
 const NOTHING = () => ({ journeys: [], sequences: [], emailed: 0, tasks: 0, threads: [], openSteps: [], kept: null, byGift: new Map() });
 const PARTS = ["plans", "steps", "threads", "tasks", "sends", "enrollments", "drafts"];
@@ -219,11 +219,12 @@ const clearPlace = () => `DELETE FROM sequence_enrollments e WHERE e.org_id = ?:
     AND NOT (${J("draftSent")("e")}) RETURNING e.id`;
 
 async function putBack(db, orgId, kept) {
-  const k = { ...Object.fromEntries(PARTS.map(p => [p, []])), ...(kept || {}) }, out = { keptThreads: 0, journeys: 0, sequences: 0 };
+  const k = { ...Object.fromEntries(PARTS.map(p => [p, []])), ...(kept || {}) }, out = { keptThreads: 0, journeys: 0, sequences: 0, stays: [] };
   if (k.nowFor) await db.run("UPDATE sequence_enrollments SET source_gift_id = ? WHERE org_id = ? AND id = ANY(?::text[]) AND source_gift_id = ?", [k.nowFor.from, orgId, k.nowFor.ids, k.nowFor.to]);
   // A journey they were put in again since goes on instead of this one.
   const back = await J("goOnForGift")(db.query, orgId, k.plans);
   out.journeys = back.length;
+  if (back.length < k.plans.length) out.stays = await J("inAnother")(db.query, orgId, k.plans);
   // The steps of a journey that stays stopped stay as they are, and so do their threads and tasks.
   const steps = await J("stepsSkipped")(db.query, orgId, ids(k.steps), ids(back), GIFTS.SKIPPED);
   const stays = new Set(steps.filter(s => !s.goes).map(s => s.thread_id).filter(Boolean)), threads = k.threads.filter(t => !stays.has(t));

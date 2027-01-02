@@ -73,11 +73,17 @@ const stepsLeft = (query, orgId, planIds) => query(`SELECT id, plan_id, thread_i
 const skipSteps = (run, orgId, ids, who, why) => run(`UPDATE cultivation_plan_steps SET status = 'skipped', closed_at = NOW(), closed_by = ?, closed_by_name = ?, skip_reason = ?
   WHERE org_id = ? AND id = ANY(?::text[])`, [...who, why, orgId, ids]);
 const endForGift = (run, orgId, ids) => run("UPDATE cultivation_plans SET status = 'abandoned', closed_at = NOW(), end_reason = 'gift_deleted' WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids]);
-// They go on, unless a journey they were put in again since goes on instead.
+// They go on, unless a journey they were put in again since goes on instead, or they are in another one and neither may run beside another.
+const ALONE = (p, x) => `EXISTS (SELECT 1 FROM cultivation_templates a JOIN cultivation_templates b ON b.org_id = a.org_id AND b.id = ${x}.template_id AND b.exclusive
+    WHERE a.org_id = ${p}.org_id AND a.id = ${p}.template_id AND a.exclusive)`;
 const goOnForGift = async (query, orgId, ids) => (ids.length ? query(`UPDATE cultivation_plans p SET status = 'active', closed_at = NULL, end_reason = NULL
   WHERE p.org_id = ? AND p.id = ANY(?::text[]) AND p.end_reason = 'gift_deleted' AND p.status = 'abandoned'
-    AND NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id = p.org_id AND x.donor_id = p.donor_id AND COALESCE(x.template_id, '') = COALESCE(p.template_id, '') AND x.id <> p.id
+    AND NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id = p.org_id AND x.donor_id = p.donor_id AND x.id <> p.id AND (COALESCE(x.template_id, '') = COALESCE(p.template_id, '') OR ${ALONE("p", "x")})
                       AND (x.status = 'active' OR (x.id = ANY(?::text[]) AND x.end_reason = 'gift_deleted' AND (x.created_at, x.id) > (p.created_at, p.id)))) RETURNING p.id`, [orgId, ids, ids]) : []);
+// The ones that stayed stopped because they are in another journey now, and which.
+const inAnother = async (query, orgId, ids) => (ids.length ? query(`SELECT p.template_name AS name, x.template_name AS other FROM cultivation_plans p
+    JOIN cultivation_plans x ON x.org_id = p.org_id AND x.donor_id = p.donor_id AND x.id <> p.id AND x.status = 'active' AND x.template_id IS DISTINCT FROM p.template_id AND ${ALONE("p", "x")}
+   WHERE p.org_id = ? AND p.id = ANY(?::text[]) AND p.status = 'abandoned' AND p.end_reason = 'gift_deleted' ORDER BY p.id`, [orgId, ids]) : []);
 // The steps still skipped for this reason; `goes`: of a journey that goes on.
 const stepsSkipped = async (query, orgId, ids, planIds, why) => (ids.length ? query("SELECT id, thread_id, plan_id = ANY(?::text[]) AS goes FROM cultivation_plan_steps WHERE org_id = ? AND id = ANY(?::text[]) AND skip_reason = ?", [planIds, orgId, ids, why]) : []);
 const stepsAgain = (run, orgId, rows) => run(`UPDATE cultivation_plan_steps c SET status = x.status, thread_id = CASE WHEN x.waits THEN NULL ELSE c.thread_id END, closed_at = NULL, closed_by = NULL, closed_by_name = NULL, skip_reason = NULL
@@ -92,5 +98,5 @@ const emptyPlan = went => `p.status = 'abandoned' AND p.end_reason = 'gift_delet
 const clearPlan = went => `DELETE FROM cultivation_plans p WHERE p.org_id = ?::text AND p.donor_id = ?::text AND p.template_id = ?::text AND p.trigger_event = ?::text
     AND ?::text IS NOT NULL AND ${GIFTS.GIFT_HERE} AND ${emptyPlan(went)} RETURNING p.id`;
 
-require("../core/takeBack").wire({ parts: { holdStarted, stepsLeft, skipSteps, endForGift, goOnForGift, stepsSkipped, stepsAgain, draftSent, emptyPlan, clearPlan,
+require("../core/takeBack").wire({ parts: { holdStarted, stepsLeft, skipSteps, endForGift, goOnForGift, inAnother, stepsSkipped, stepsAgain, draftSent, emptyPlan, clearPlan,
   startedPlans, plansById, replacedInstead, inJourney, giftPlans, goesOnAgain, running, stepWent, datedPlans, draftsOff, draftsSent, draftsAside, draftsAgain } });

@@ -579,7 +579,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // SAME per-gift advisory lock PUT /gifts/:id takes, so a concurrent edit and
   // delete of the SAME gift can't tear the donor total apart from the ledger.
   let gone = false, asks = null;
-  const TERM = require("../core/renewalBack"), STARTS = require("../core/giftStarts"), answered = String(req.query.membership || "");   // FIX-272
+  const TERM = require("../core/renewalBack"), STARTS = require("../core/giftStarts"), answered = String(req.query.membership || ""), asked = String(req.query.asked || "");   // FIX-272
   await withAdvisoryLock(`gift:${req.params.id}`, async () => {
   await withTransaction(async (client) => {
     const _db = require("../../db"), _fx = require("../effects/writeEffects").onClient(client, _db.queryTx, _db.runTx);
@@ -591,8 +591,8 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     Object.assign(g, held, { thanked: await require("../core/thanksOwed").isThanked(_fx.query, req.user.orgId, held.id) });   // FIX-212: whoever has it now is recounted, as is the pledge it pays now
     const snap = await GDU.snapshot(_fx, req.user.orgId, req.params.id);   // THANKS-1: before anything is detached
     // FIX-272: the membership it paid for, as she answered; a question that has come up since she was asked is asked now.
-    if (!["cancel", "keep"].includes(answered) && (asks = await TERM.ask(_fx, req.user.orgId, req.params.id, "delete"))) return;
-    const term = answered === "cancel" ? await TERM.settle(_fx, req.user.orgId, req.params.id, actor(req)) : { kept: null, words: "" };
+    if ((asks = await TERM.ask(_fx, req.user.orgId, req.params.id, "delete", { answer: answered, asked }))) return;
+    const term = answered === "cancel" ? await TERM.settle(_fx, req.user.orgId, req.params.id, actor(req), asked) : { kept: null, words: "" };
     if (snap && term.kept) snap.membership = term.kept;
     // Clear the fulfilled_gift_id FK before the gift row goes (F-5: whether
     // the pledge actually reopens is decided AFTER the delete by

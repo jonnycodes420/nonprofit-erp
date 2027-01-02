@@ -39,7 +39,8 @@ const count = (n, one) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "
 const went = n => (n ? `${n === 1 ? "1 email" : `${n.toLocaleString("en-US")} emails`} it started already went.` : "");
 const WORDS = {
   // One gift: "The journey and email sequence it started are stopped. 1 email it started already went."
-  stoppedWords({ journeys = [], sequences = [], emailed = 0 } = {}) {
+  stoppedWords({ journeys = [], sequences = [], emailed = 0, failed = false } = {}) {
+    if (failed) return "The journey or emails it started could not be stopped just now. Stop them on the person's profile.";
     const j = journeys.length, s = sequences.length, n = j + s;
     if (!n) return "";
     return [`The ${both(j && (j > 1 ? count(j, "journey") : "journey"), s && (s > 1 ? count(s, "email sequence") : "email sequence"))} it started ${n > 1 ? "are" : "is"} stopped.`, went(emailed)].filter(Boolean).join(" ");
@@ -50,8 +51,10 @@ const WORDS = {
     return n ? [`${both(j && count(j, "journey"), s && count(s, "email sequence"))} they started ${n > 1 ? "are" : "is"} stopped.`, went(emailed).replace("it started", "they started")].filter(Boolean).join(" ") : "";
   },
   // Put back: "Its journey and email sequence go on." What didn't come back isn't named.
-  goOnWords({ journeys = 0, sequences = 0 } = {}, many = false) {
-    const n = journeys + sequences;
+  goOnWords({ journeys = 0, sequences = 0, stays = [] } = {}, many = false) {
+    const n = journeys + sequences, other = !stays.length ? "" : stays.length === 1 ? `The ${stays[0].name || "older"} journey stays stopped, because they are in ${stays[0].other || "another journey"} now.`
+      : `${count(stays.length, "journey")} stay stopped, because those people are in another one now.`;
+    if (other) return [WORDS.goOnWords({ journeys, sequences }, many), other].filter(Boolean).join(" ");
     if (!n) return "";
     if (many) return `${both(journeys && count(journeys, "journey"), sequences && count(sequences, "email sequence"))} ${n > 1 ? "go" : "goes"} on.`;
     return `Its ${both(journeys && (journeys > 1 ? count(journeys, "journey") : "journey"), sequences && (sequences > 1 ? count(sequences, "email sequence") : "email sequence"))} ${n > 1 ? "go" : "goes"} on.`;

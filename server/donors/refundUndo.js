@@ -120,6 +120,10 @@ function mount(ctx) {
         }
         await PAIRS.removeRefundRows(PAIRS.onClient(client), orgId, [{ id: r.id, amount: r.amount }]);
         await runTx(client, RF.REMARK_IN_FULL_SQL, [giftId, orgId]);
+        // FIX-272: another refund of it, still standing, was the one that stopped what the gift started.
+        const [other] = await db.query(`SELECT 1 FROM write_effects e JOIN gifts x ON x.org_id = e.org_id AND x.id = e.parent_id AND x.refund_of = ?
+           WHERE e.org_id = ? AND e.parent_kind = 'refund' AND e.kind = 'starts_stopped' AND e.undone_at IS NULL AND (e.after->'plans' IS NOT NULL OR e.after->'enrollments' IS NOT NULL) LIMIT 1`, [giftId, orgId]);
+        if (other) receiptWords += " What the gift started stays stopped until its other refund is undone too.";
         await require("./giftSignals").changed(orgId, "refund_undone", null, { id: giftId, donor_id: r.gift_donor_id, amount: r.gift_amount, date: r.gift_date }, who, { on: client });   // SIGNALS-1
         await WE.finish(db, orgId, "refund", r.id, who, reason);
       });
