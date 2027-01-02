@@ -991,3 +991,4 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   the caller names the tables it reads, the change log says whether one has changed, and the log is asked once per open. In
   TEST_MODE the plan is read, and a table left unnamed is an error. A table outside the change log can't be kept.
 - **Never keep a permission.** Who is asking is read live, once per request (`server/auth/whoAsks.js`).
+- **One rule for who is greeted after a death** (`server/core/livingSpouse.js`, FIX-302). Every greeting built from `spouse_name` or `salutation` passes its rows through `greetable`; the record itself is never changed. The closest record decides (linked, then household or address, then name and last name), a saved greeting is never judged by the last name, and a waiting draft is rewritten whichever way the death came (`server/core/afterDeath.js`: `sweep` from the after-change step and merges, `around` for every Undo).
