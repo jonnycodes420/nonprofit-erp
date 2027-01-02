@@ -29,6 +29,14 @@
 //
 // askHold is pure: the caller passes the org's own today. heldFor, holdsFor and owedFor below are the reads.
 "use strict";
+const { lazy } = require("../../server/shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const thankBacklog = lazy(() => require("./thankBacklog"));
+const orgTime = lazy(() => require("./orgTime"));
+const scheduled = lazy(() => require("./scheduled"));
+const money = lazy(() => require("./money"));
+const giftCount = lazy(() => require("./giftCount"));
+const giftCheck = lazy(() => require("./giftCheck"));
+const stewardStart = lazy(() => require("./stewardStart"));
 const W = require("./holdWords"), { SECOND_ASK_DAYS, HOLD_WORDS } = W;   // FIX-290: every sentence about a held person
 
 const dayNo = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 : null; };
@@ -64,7 +72,7 @@ const noAskYet = (hold, mark = null) => ({ askCents: null, noAsk: true, hold, ma
 // ── THE ONE READ ───────────────────────────────────────────────────────────
 // SQL: gift `g` of person `d` is owed a thank-you. Two bound values: the start day (WAITING's `since`), then the org id.
 function OWED(g = "g", d = "d") {
-  const { WAITING, DRAFTED_IDS, EVER } = require("./thankBacklog");
+  const { WAITING, DRAFTED_IDS, EVER } = thankBacklog();
   return `(${WAITING(g, d)} OR (${g}.id IN (${DRAFTED_IDS}) AND ${WAITING(g, d, `'${EVER}'`)}))`;
 }
 
@@ -87,12 +95,12 @@ async function askedWhy(query, orgId, ids, today) {
   const [r] = await query(`SELECT MAX(a.on_day) AS on_day FROM ${ASKS} a WHERE a.on_day <= ? AND a.id = ANY(?::text[])`, [orgId, orgId, String(today).slice(0, 10), ids]);
   const day = r && r.on_day, say = d => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
   if (!day) return HOLD_WORDS.asked;
-  return `An ask is on record from ${say(day)}. Follow up on that one; Steward suggests no new ask before ${say(require("./orgTime").addDays(day, SECOND_ASK_DAYS))}.`;
+  return `An ask is on record from ${say(day)}. Follow up on that one; Steward suggests no new ask before ${say(orgTime().addDays(day, SECOND_ASK_DAYS))}.`;
 }
 
 // FIX-92 item 3. SQL: gift `g` is on its way: kept money (money.js KEPT) whose day has not come.
-const COMING_ON = (g = "g") => require("./scheduled").RECEIVED_ON(g);
-const COMING = (g = "g") => `(${require("./money").KEPT(g)} AND ${require("./scheduled").SCHEDULED(g)})`;
+const COMING_ON = (g = "g") => scheduled().RECEIVED_ON(g);
+const COMING = (g = "g") => `(${money().KEPT(g)} AND ${scheduled().SCHEDULED(g)})`;
 // donorId -> the day of their soonest gift on its way, for every person in the org who has one (the worker's build).
 async function comingGifts(query, orgId) {
   const rows = await query(`SELECT g.donor_id AS id, MIN(${COMING_ON("g")}) AS on_day FROM gifts g
@@ -121,7 +129,7 @@ async function heldAs(query, orgId, donorIds, today, since, alone) {
   const ids = [...new Set((donorIds || []).filter(Boolean).map(String))];
   const out = Object.assign(new Map(), { marks: new Map() });
   if (!ids.length) return out;
-  const { COUNTED } = require("./giftCount"), { UNCONFIRMED } = require("./giftCheck");
+  const { COUNTED } = giftCount(), { UNCONFIRMED } = giftCheck();
   const rows = await query(
     `WITH asked AS (SELECT id, ${alone ? "NULL::text" : "NULLIF(household_id, '')"} AS hh FROM donors WHERE org_id = ? AND id = ANY(?::text[])),
           unit AS (SELECT a.id AS asked_id, d.id, d.deceased, d.imported_import_id, d.imported_total, d.do_not_solicit
@@ -153,10 +161,10 @@ async function heldAs(query, orgId, donorIds, today, since, alone) {
 // The stored Insights answer can be minutes old. A thank-you marked or a gift that came in since then changes who may
 // be asked, so every read that shows an ask checks the rows themselves, with the day the org started with Steward as
 // the first day a gift waits for thanks (reportHooks.thanksSince, Home's own).
-const sinceOf = (query, orgId) => require("./stewardStart").stewardStartFor(query, orgId);   // reportHooks.thanksSince reads the same function
+const sinceOf = (query, orgId) => stewardStart().stewardStartFor(query, orgId);   // reportHooks.thanksSince reads the same function
 async function dayOf(query, orgId) {
   const [o] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]);
-  return require("./orgTime").orgToday(o || {});   // ORG_TZ_SEAM_OK
+  return orgTime().orgToday(o || {});   // ORG_TZ_SEAM_OK
 }
 
 // donorId -> why they are held (askHold above)
@@ -175,7 +183,7 @@ async function owedFor(query, orgId, donorIds, today = null, apart = null) {
   const out = new Map([...held].map(([id, hold]) => [id, { hold, mark: W.markOf(held, id), since, gifts: [] }]));   // gifts: only for "thank"
   const ids = [...held].filter(([, h]) => h === "thank").map(([id]) => id);
   if (!ids.length) return out;
-  const { AMOUNT } = require("./thankBacklog"), PW = require("../../server/core/propertyWords");   // FIX-301: `given`, what stock or goods are called
+  const { AMOUNT } = thankBacklog(), PW = require("../../server/core/propertyWords");   // FIX-301: `given`, what stock or goods are called
   const G = await import("../greeting.js");
   const rows = await query(
     `SELECT a.id AS asked_id, g.id, g.donor_id, d.name, d.kind, d.salutation, d.contact_name, d.spouse_name, d.email, d.do_not_solicit AS marked, LEFT(g.date::text, 10) AS date, ROUND(${AMOUNT("g")} * 100)::float8 AS cents, ${PW.PROPERTY("g")} AS property
@@ -205,7 +213,7 @@ async function newestOwed(query, orgId, donorIds) {
 async function allOwed(query, orgId, donorIds) {
   const ids = [...new Set([].concat(donorIds || []).filter(Boolean))];
   if (!ids.length) return [];
-  const { AMOUNT } = require("./thankBacklog");
+  const { AMOUNT } = thankBacklog();
   return query(
     `SELECT g.id, g.donor_id AS "donorId", LEFT(g.date::text, 10) AS date, g.created_at::text AS at, ROUND(${AMOUNT("g")} * 100)::float8 AS cents, g.import_id IS NOT NULL AS imported, g.recurring_subscription_id IS NOT NULL AS renewal
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
@@ -214,7 +222,7 @@ async function allOwed(query, orgId, donorIds) {
 
 // { cents: gift id -> what it is worth after refunds, since }, for every gift in the org that waits to be thanked (the worker's build).
 async function waitingGifts(query, orgId) {
-  const { AMOUNT } = require("./thankBacklog"), since = await sinceOf(query, orgId);
+  const { AMOUNT } = thankBacklog(), since = await sinceOf(query, orgId);
   const rows = await query(
     `SELECT g.id, ROUND(${AMOUNT("g")} * 100)::float8 AS cents FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND COALESCE(g.is_sample, false) = false AND ${OWED("g", "d")}`, [orgId, since, orgId]);

@@ -1,3 +1,7 @@
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const tabOrg = lazy(() => require("./tabOrg"));
+const twoFactor = lazy(() => require("./twoFactor"));
+const roleRules = lazy(() => require("./roleRules"));
 const jwt = require("jsonwebtoken");
 const { query } = require("../../db");
 const { sessionCache } = require("./sessionCache");
@@ -103,7 +107,7 @@ async function sessionOrgOf(req) {
     orgId = String(m.org_id);
   }
   // FRESH-3 item 4: the same person's tab keeps the org it was opened in (server/auth/tabOrg.js).
-  const tab = await require("./tabOrg").tabOrgFor(req, p, info, orgId).catch(() => null);
+  const tab = await tabOrg().tabOrgFor(req, p, info, orgId).catch(() => null);
   return tab ? String(tab.orgId) : orgId;
 }
 
@@ -118,7 +122,7 @@ async function sessionPersonOf(req) {
   const info = await sessionCache.get(p.userId, loadUserSession);
   if (!info || info.deactivated_at) return null;
   if (typeof p.iat === "number" && p.iat < Math.floor(new Date(info.sessions_valid_after).getTime() / 1000) - 1) return null;
-  if (p.sid && !(await require("./twoFactor").sessionState(p.sid, p.userId)).ok) return null;
+  if (p.sid && !(await twoFactor().sessionState(p.sid, p.userId)).ok) return null;
   if (p.supportSid && (await require("./supportAccess").liveSupportSession(p.supportSid, p.userId)).dead) return null;
   return { id: String(p.userId), name: String(info.name || "").trim() };
 }
@@ -184,7 +188,7 @@ async function requireAuth(req, res, next) {
     // its very next request. A token minted before SEC-1 has no sid and is
     // ended by sessions_valid_after, as before.
     if (payload.sid) {
-      const st = await require("./twoFactor").sessionState(payload.sid, payload.userId);
+      const st = await twoFactor().sessionState(payload.sid, payload.userId);
       if (!st.ok && st.idle) return res.status(401).json({ error: "session_idle", message: "You were signed out after a while with no activity. Sign in again to pick up where you left off." });
       if (!st.ok) return res.status(401).json({ error: "session_revoked", message: "This session was signed out. Please sign in again." });
     }
@@ -226,7 +230,7 @@ async function requireAuth(req, res, next) {
       orgId = m.org_id; role = m.role;
     }
     // FRESH-3 item 4: a tab keeps the org it was opened in (server/auth/tabOrg.js).
-    const tab = await require("./tabOrg").tabOrgFor(req, payload, info, orgId);
+    const tab = await tabOrg().tabOrgFor(req, payload, info, orgId);
     if (tab) { orgId = tab.orgId; role = tab.role; }
     // FIX-57: her name as set, so what she does is signed with it, not her email.
     req.user = { ...payload, role, orgId, name: String(info.name || "").trim() || null };
@@ -295,7 +299,7 @@ async function requireAuth(req, res, next) {
     // the route that matched (server/auth/roleRules.js), so a new route is under
     // the rule the day it is added.
     {
-      const RR = require("./roleRules");
+      const RR = roleRules();
       req.user.majorGifts = req.user.role === "admin" || !!(req.user.portfolio && req.user.portfolio.canMajorGifts);
       const refusal = RR.refusalFor(req);
       if (refusal) {

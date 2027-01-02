@@ -4,6 +4,10 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 
 ## Rules
 
+- **FIX-304 (2027-01-02): a file held back from the top is looked up once, with `lazy()`** (`server/shared/lazy.js`). A `require()` inside a
+  function that runs on every request costs about 0.1 ms each time; a donor's page made 600 of them.
+- **FIX-304: a page's own parts take a short list of routes** (`server/shared/shortWalk.js`), and only they do: a request from outside always
+  takes the whole list. The short list leaves out a route only when its first word is written out and different. Never leave out a check.
 - **FIX-254 (2026-12-30): a new way to connect a company asks the one demo rule**, `refuseDemo` in `server/orgs/mayConnect.js`, before
   anything leaves Steward. Whether a card can be taken is `orgLinked`, in the same file.
 - **FIX-80 (2026-12-22): a person's work goes first on the queue, and bulk work keeps moving.** A job's priority says

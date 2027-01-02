@@ -6,6 +6,10 @@
 // server.js name it reads (bind), and __boot.share() after a declaration or a write, which
 // refreshes every module's copy.
 // eslint-disable-next-line no-var, no-global-assign
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const driftKeptSql = lazy(() => require("../../shared/numbers/driftKeptSql"));
+const personHas = lazy(() => require("../core/personHas"));
+const money = lazy(() => require("../../shared/numbers/money"));
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
 const __share = __boot.share;
@@ -966,7 +970,7 @@ function driftJsonExact(v) {
 // the store where it is current and from the gifts where it is not.
 const DRIFT_YIELD_EVERY = Number(process.env.DRIFT_YIELD_EVERY) || 500;   // a large number turns it off (the before, measured)
 async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true } = {}) {
-  const KEPT = require("../../shared/numbers/driftKeptSql");   // FIX-140: a kept answer is used only if it saw the person's last gift change
+  const KEPT = driftKeptSql();   // FIX-140: a kept answer is used only if it saw the person's last gift change
   const stored = DRIFT_STORE_OFF() ? [] : await query(KEPT.KEPT_READ(!!ids), [orgId, today, ...(ids ? [ids] : [])]);
   const out = new Map();
   for (const r of stored) {
@@ -1037,10 +1041,10 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
     // return a donor to voluntary cadence.
     // SCALE-2: asked about some people (a page of the donors list, one
     // profile, the after-change step), these three read only those people.
-    require("../core/personHas").read("money.plans", orgId, donorIds, () => query(`SELECT DISTINCT donor_id FROM recurring_subscriptions
+    personHas().read("money.plans", orgId, donorIds, () => query(`SELECT DISTINCT donor_id FROM recurring_subscriptions
             WHERE org_id = ? AND status IN ('active','past_due','recovering','recovered','paused')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
           [orgId, ...idParams])),
-    require("../core/personHas").read("money.pledges", orgId, donorIds, () => query(`SELECT DISTINCT donor_id FROM pledges WHERE org_id = ? AND status = 'open'${donorIds ? " AND donor_id = ANY(?)" : ""}`, [orgId, ...idParams])),
+    personHas().read("money.pledges", orgId, donorIds, () => query(`SELECT DISTINCT donor_id FROM pledges WHERE org_id = ? AND status = 'open'${donorIds ? " AND donor_id = ANY(?)" : ""}`, [orgId, ...idParams])),
     // Last meaningful contact — powers HANDLED (the list stops resurfacing
     // someone already called; the badge is untouched, they are still drifting).
     query(`SELECT donor_id, MAX(date) AS last_contact FROM interactions
@@ -1050,7 +1054,7 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
   const onPledge = new Set(pledgeRows.map(r => r.donor_id));
   // INSIGHTS-1: a person with an undated gift is never called gone quiet; we
   // can't see when they last gave. Their card asks for the date instead.
-  const undatedGift = new Set((await query(`SELECT DISTINCT donor_id FROM gifts WHERE org_id = ? AND ${require("../../shared/numbers/money").GAVE("gifts")} AND (date IS NULL OR date = '')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
+  const undatedGift = new Set((await query(`SELECT DISTINCT donor_id FROM gifts WHERE org_id = ? AND ${money().GAVE("gifts")} AND (date IS NULL OR date = '')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
     [orgId, ...idParams])).map(r => r.donor_id));
   const lastContact = new Map(contactRows.map(r => [r.donor_id, String(r.last_contact).slice(0, 10)]));
   const handledCutoff = orgTime.addDays(today, -driftEngine.DRIFT.HANDLED_SNOOZE_DAYS);
