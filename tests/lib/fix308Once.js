@@ -209,5 +209,5 @@ module.exports = async function once({ ok, api, q, tok, tokB, ORG, RUN, state, t
   { const p = await person(); state.how.set(p.e, "no"); const a = await post(`/donors/${p.id}/your-page-link`)(); state.how.delete(p.e); const b = await post(`/donors/${p.id}/your-page-link`)();
     const queued = await q(`SELECT id FROM notification_failures WHERE recipient_email=$1`, [p.e]);
     ok("§8 a press that was refused isn't also tried again later by Steward, so the next press is the only one", a.body.sent === false && !/few minutes/.test(said(a)) && b.body.sent === true && queued.length === 0, [a.body, b.body, queued.length]); }
-  await require("./cardThanksOnce")({ ok, q, tok, tokB, ORG, RUN, state, yesterday, person, mail, post, said, gift, task, lines });
+  await require("./cardThanksOnce")({ ok, api, q, tok, tokB, ORG, RUN, state, yesterday, person, mail, post, said, gift, task, lines });
 };

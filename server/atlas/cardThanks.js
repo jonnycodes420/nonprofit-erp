@@ -24,16 +24,26 @@ async function already(orgId, giftId, zone) {
   if (!g) return null;
   const at = o => new Date(g.at).toLocaleString("en-US", { timeZone: zone, ...o });
   const when = g.at ? ` on ${at({ month: "long", day: "numeric" })} at ${at({ hour: "numeric", minute: "2-digit" })}` : "";
-  return no("already_thanked", `${g.who ? `${g.who} already thanked them for this gift` : "This gift was already thanked"}${when}, so nothing was sent.`);
+  return `${g.who ? `${g.who} already thanked them for this gift` : "This gift was already thanked"}${when}`;
 }
 
-// send() runs for one card at a time; the answer is its own, or the refusal above.
-async function once({ orgId, gift, by, zone }, send) {
+// The card is for two things, and only the thank-you is done: a gift with no receipt yet still gets its receipt.
+async function receiptAlone(thanked, receipt) {
+  const r = await receipt();
+  if (!r || r.onFile) return no("already_thanked", `${thanked}, so nothing was sent.`);
+  if (r.error) return { status: r.status, error: "receipt_failed", sentence: `${thanked}, and the receipt was not sent: ${r.why}.` };
+  return { ...r, thankYouSent: false, taskId: null, said: `${r.receiptSent ? "Sent the receipt." : "Made the receipt, but it was not emailed."} ${thanked}, so no second thank-you went.` };
+}
+
+// One card at a time: send() is the thank-you and the receipt, receipt() the receipt alone. The answer is theirs, or a refusal.
+async function once({ orgId, gift, by, zone }, { send, receipt }) {
   let press;
   try { press = await ONCE.recordPress({ orgId, to: "", what: "Thank-you card", by, about: `thanks-card:${gift.donor_id}:${gift.day || gift.id}` }); }
   catch (e) { return goingNow(orgId, e, by); }
-  try { return (await already(orgId, gift.id, zone)) || (await send()); }
-  finally { await ONCE.letGo(press); }
+  try {
+    const thanked = await already(orgId, gift.id, zone);
+    return thanked ? await receiptAlone(thanked, receipt) : await send();
+  } finally { await ONCE.letGo(press); }
 }
 
 module.exports = { once };

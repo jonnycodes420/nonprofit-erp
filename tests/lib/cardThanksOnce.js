@@ -4,7 +4,7 @@
 "use strict";
 const crypto = require("crypto");
 
-module.exports = async function cards({ ok, q, tok, tokB, ORG, RUN, state, yesterday, person, mail, post, said, gift, task, lines }) {
+module.exports = async function cards({ ok, api, q, tok, tokB, ORG, RUN, state, yesterday, person, mail, post, said, gift, task, lines }) {
   console.log("\n§9 two people with a thank-you card for one gift: the donor is thanked once");
   const seen = s => String(s).replace(/\d{1,2}:\d\d [AP]M/, "TIME").replace(/ on [A-Z][a-z]+ \d+ at/, " on DAY at");
   const idOf = t => JSON.parse(Buffer.from(t.split(".")[1], "base64url").toString()).userId;
@@ -48,7 +48,20 @@ module.exports = async function cards({ ok, q, tok, tokB, ORG, RUN, state, yeste
   { const p = await person(), g = await gid(p); state.how.set(p.e, "no"); const c1 = await card(p, g, tok), c2 = await card(p, g, tokB), a = await c1(); state.how.delete(p.e); const b = await c2();
     ok("§9 a thank-you the email service refused: the other person's card still sends it", a.status >= 400 && b.status === 200 && thanks(p).length === 2,   // the refused one, and the one that went
       [a.status, said(a), b.status, said(b), thanks(p).length]); }
+  const receipts = g => q(`SELECT sent_to FROM receipts WHERE gift_id=$1 AND voided_at IS NULL`, [g]);
+  const cardOf = async c => { const s = await c.state(); return (typeof s === "string" ? JSON.parse(s) : s)[0]; };
+  const byPhone = g => q(`UPDATE gifts SET acknowledgement_sent=true, acknowledged_via='call', acknowledgement_sent_at=NOW(), thanked_at=NOW(), acknowledged_by_name=$2 WHERE id=$1`, [g, A]);
+  { const p = await person(), g = await gid(p); await byPhone(g); const c = await card(p, g, tokB), r = await c(), rc = await receipts(g), k = await cardOf(c);
+    ok("§9 thanked by phone, no receipt yet: the card sends the receipt alone, and says so", r.status === 200 && thanks(p).length === 0 && mail(p.e).length === 1 && rc.length === 1 && rc[0].sent_to === p.e
+      && seen(k.said) === `Sent the receipt. ${A} already thanked them for this gift on DAY at TIME, so no second thank-you went.` && k.state === "saved" && k.thankYouSent === false, [r.status, said(r), mail(p.e).map(m => m.subject), rc, k]);
+    const again = await (await card(p, g, tok))();
+    ok("§9 …and with the receipt on file too, nothing more goes", again.status === 409 && seen(said(again)) === `${A} already thanked them for this gift on DAY at TIME, so nothing was sent.` && mail(p.e).length === 1, [said(again), mail(p.e).length]); }
+  { const p = await person(), g = await gid(p); await byPhone(g); await q(`UPDATE gifts SET amount=0 WHERE id=$1`, [g]); const c = await card(p, g, tokB), r = await c();
+    ok("§9 …and when the receipt can't be made, it says why and the card waits", r.status === 409 && /already thanked them .+, and the receipt was not sent: This gift is \$0/.test(said(r)) && mail(p.e).length === 0 && await waits(c) === "waiting", [r.status, said(r)]); }
+  { const p = await person(), g = await gid(p); await byPhone(g); await q(`UPDATE orgs SET receipts_enabled=false WHERE id=$1`, [ORG]); const r = await (await card(p, g, tokB))(); await q(`UPDATE orgs SET receipts_enabled=true WHERE id=$1`, [ORG]);
+    ok("§9 …and an organization that makes no receipts is told nothing was sent", r.status === 409 && /so nothing was sent\.$/.test(said(r)) && mail(p.e).length === 0, said(r)); }
   { const p = await person(), g = await gid(p); await q(`UPDATE gifts SET acknowledgement_sent=true, acknowledged_via='letter', acknowledgement_sent_at=NULL, thanked_at=NOW(), acknowledged_by_name=NULL WHERE id=$1`, [g]);
+    await api("POST", `/gifts/${g}/receipt`, tok, {});
     const r = await (await card(p, g, tok))();
-    ok("§9 thanked by nobody Steward can name: it says so without a name", r.status === 409 && /^This gift was already thanked on .+, so nothing was sent\.$/.test(said(r)) && mail(p.e).length === 0, said(r)); }
+    ok("§9 thanked by nobody Steward can name: it says so without a name", r.status === 409 && /^This gift was already thanked on .+, so nothing was sent\.$/.test(said(r)) && mail(p.e).length === 1, said(r)); }
 };
