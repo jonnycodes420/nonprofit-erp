@@ -24,12 +24,8 @@ const close = (orgId, planId) => run(`UPDATE tasks SET done = 1, completed_at = 
 // Drafts still waiting here: a thank-you nobody has sent or skipped, and the reminder kept on an open next step.
 const waiting = (table, column, still) => ({
   ids: async orgId => (await query(`SELECT DISTINCT donor_id FROM ${table} WHERE org_id = ? AND ${column} IS NOT NULL AND ${still}`, [orgId])).map(r => r.donor_id),
-  swap: async (orgId, donorId, fn) => {
-    for (const r of await query(`SELECT id, ${column} AS body FROM ${table} WHERE org_id = ? AND donor_id = ? AND ${column} IS NOT NULL AND ${still}`, [orgId, donorId])) {
-      const body = fn(r.body);
-      if (body != null) await run(`UPDATE ${table} SET ${column} = ? WHERE id = ? AND org_id = ?`, [body, r.id, orgId]);
-    }
-  },
+  read: (orgId, donorId) => query(`SELECT id, ${column} AS body FROM ${table} WHERE org_id = ? AND donor_id = ? AND ${column} IS NOT NULL AND ${still}`, [orgId, donorId]),
+  write: (orgId, id, body, was) => run(`UPDATE ${table} SET ${column} = ? WHERE id = ? AND org_id = ? AND ${column} = ? AND ${still}`, [body, id, orgId, was]),
 });
 
 require("../core/afterDeath").on({ openTasks: open, voidTasks: voidOpen, drafts: {

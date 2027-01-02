@@ -10,7 +10,7 @@ const { greetable } = require("./livingSpouse");
 const parts = { drafts: {} };
 const on = ({ drafts, ...rest }) => { Object.assign(parts, rest); Object.assign(parts.drafts, drafts); };
 const ready = () => { require("../boot/signalReaders"); return parts; };
-const writers = () => Object.values(ready().drafts);   // each: { ids(orgId), swap(orgId, donorId, fn) }
+const writers = () => Object.values(ready().drafts);   // each: { ids(orgId), read(orgId, donorId), write(orgId, id, body, was) }
 
 // Map donor id -> { raw, live }: how a draft to them opens by the record, and how it opens without the dead. Only
 // people with a draft waiting and a name to lose are read.
@@ -42,7 +42,19 @@ function swapGreeting(body, from, to) {
 }
 async function apply(orgId, id, from, to) {
   if (from.every((f, i) => f === to[i])) return;
-  for (const w of writers()) await w.swap(orgId, id, body => swapGreeting(body, from, to));
+  for (const w of writers()) await rewriteOne(w, orgId, id, body => swapGreeting(body, from, to));
+}
+// A write lands only on the draft as it was read and while it still waits: words saved, or a send, in between are never
+// written over. When one misses, it is read again once.
+async function rewriteOne(w, orgId, donorId, fn) {
+  for (let again = 0; again < 2; again++) {
+    let missed = false;
+    for (const r of await w.read(orgId, donorId)) {
+      const body = fn(r.body);
+      if (body != null && !(await w.write(orgId, r.id, body, r.body)).changes) missed = true;
+    }
+    if (!missed) return;
+  }
 }
 
 // A death that arrived by any door (the mark, a file, a merge, a link): every waiting draft that still greets them is

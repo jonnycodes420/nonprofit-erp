@@ -312,6 +312,22 @@ const MAIL_KINDS = (() => {
   await api("POST", `/donors/${P("own_d")}/not-deceased`, tok, {});
   ok("§5 Undo writes Hello and the reminder to both again", (await firstLine("own_r")) === "Hello Ruth and Desmond," && (await note()) === "Dear Ruth and Desmond,", [await firstLine("own_r"), await note()]);
 
+  // A held copy is judged by what it says, and a rewrite never lands on words saved in between.
+  const HELD = require("../server/outreach/whoIsGreeted"), shareCtx = require("../server/boot/share").ctx;
+  shareCtx.displayNameCase = shareCtx.displayNameCase || (v => v);
+  const copy = line => ({ html: `<p>${line}</p><p>A note.</p>` }), asRow = { donor_id: P("both_r"), greeted_donor_id: null, greeted_spouse: false };
+  ok("§5 a held copy that greets her alone can be let go", (await HELD.heldNamesTheDead(ORG, asRow, copy("Dear Ruth,"))) === null);
+  ok("§5 a held copy that names him cannot", /marked deceased/.test(await HELD.heldNamesTheDead(ORG, asRow, copy("Dear Mr. and Mrs. Tindall,")) || ""));
+  await pair("race", "Elm");
+  const ADm = require("../server/core/afterDeath"); require("../server/boot/signalReaders");
+  const pg = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL }); await pg.connect();
+  await q(`UPDATE donors SET deceased=true WHERE id=$1`, [P("race_d")]);
+  await pg.query("BEGIN");
+  await pg.query(`UPDATE thank_you_drafts SET body = E'Dear Ruth and Desmond,\n\nHER NEW WORDS' WHERE donor_id=$1`, [P("race_r")]);
+  const sweeping = ADm.sweep(ORG); await new Promise(r => setTimeout(r, 600)); await pg.query("COMMIT"); await sweeping; await pg.end();
+  const raced = (await q(`SELECT body FROM thank_you_drafts WHERE donor_id=$1`, [P("race_r")]))[0].body;
+  ok("§5 words saved while a draft is being rewritten are kept, and the greeting still follows", raced === "Dear Ruth,\n\nHER NEW WORDS", raced);
+
   // A monthly gift on a card.
   await person("walter", "Walter Finch", "walter@people1.test");
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status,failure_count,dunning_step,created_at,updated_at,current_period_end)

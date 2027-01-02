@@ -43,37 +43,65 @@ async function lossesOf(orgId, ids) {
       AND (donor_id_a = ANY(?::text[]) OR donor_id_b = ANY(?::text[]))`, [orgId, ids, ids]);
   const linked = new Map();
   for (const l of links) for (const [x, y] of [[l.a, l.b], [l.b, l.a]]) linked.set(x, (linked.get(x) || new Set()).add(y));
-  const near = (p, s) => !!((p.household_id && s.household_id === p.household_id) || (mail(p) && mail(s) === mail(p)));
+
+  // EACH NAME IS TAKEN APART ONCE, and the dead and the living are looked up, never walked: an organization of 20,000 with
+  // 1,000 marked would otherwise hold the whole server for seconds.
+  const seen = new Map();
+  const of = r => { let v = seen.get(r); if (!v) seen.set(r, v = { last: lastOf(r), firsts: firstsOf(r), mail: mail(r) }); return v; };
+  const put = (m, k, r) => { const list = m.get(k); if (list) list.push(r); else m.set(k, [r]); };
+  const index = rows => {
+    const by = { id: new Map(), home: new Map(), mail: new Map(), name: new Map() };
+    for (const r of rows) {
+      const v = of(r);
+      by.id.set(r.id, r);
+      if (r.household_id) put(by.home, r.household_id, r);
+      if (v.mail) put(by.mail, v.mail, r);
+      for (const f of v.firsts) put(by.name, `${v.last}|${f}`, r);
+    }
+    return by;
+  };
+  const closeTo = (by, p, mine) => new Set([...[...mine].map(id => by.id.get(id)).filter(Boolean),
+    ...((p.household_id && by.home.get(p.household_id)) || []), ...((of(p).mail && by.mail.get(of(p).mail)) || [])]);
+  const deadBy = index(dead);
   const suspects = [];
   for (const p of people) {
-    const mine = linked.get(p.id) || new Set(), typed = named(p.spouse_name)[0] || "", own = firstsOf(p)[0] || "";
-    // A linked record answers to a short form too.
-    const isTyped = s => !!typed && (firstsOf(s).includes(typed) || (mine.has(s.id) && firstsOf(s).some(f => short(f, typed))));
-    const theirs = dead.filter(s => s.id !== p.id && (near(p, s) || mine.has(s.id) || (isTyped(s) && lastOf(s) === lastOf(p))));
-    if (theirs.length) suspects.push({ p, mine, typed, own, isTyped, theirs });
+    const mine = linked.get(p.id) || new Set(), typed = named(p.spouse_name)[0] || "", own = of(p).firsts[0] || "";
+    const theirs = closeTo(deadBy, p, mine);
+    if (typed) for (const s of deadBy.name.get(`${of(p).last}|${typed}`) || []) theirs.add(s);
+    theirs.delete(deadBy.id.get(p.id));
+    if (theirs.size) suspects.push({ p, mine, typed, own, theirs: [...theirs] });
   }
   if (!suspects.length) return out;
-  const firsts = [...new Set(suspects.flatMap(x => [x.typed, ...x.theirs.flatMap(firstsOf)]).filter(Boolean))];
+  const firsts = [...new Set(suspects.flatMap(x => [x.typed, ...x.theirs.flatMap(s => of(s).firsts)]).filter(Boolean))];
   const linkedIds = [...new Set(suspects.flatMap(x => [...x.mine]))];
   const living = await query(`${PEOPLE} AND deceased IS NOT TRUE AND deleted_at IS NULL
       AND (id = ANY(?::text[]) OR LOWER(name) LIKE ANY(?::text[]))`, [orgId, linkedIds, firsts.map(f => `%${f}%`)]);
-  for (const { p, mine, typed, own, isTyped, theirs } of suspects) {
-    const step = s => (mine.has(s.id) ? 3 : near(p, s) ? 2 : lastOf(s) === lastOf(p) ? 1 : 0);
-    const closest = list => list.reduce((best, s) => (s.id !== p.id && isTyped(s) ? Math.max(best, step(s)) : best), 0);
-    const diedAt = closest(theirs), spouse = !!typed && diedAt > 0 && closest(living) < diedAt;
-    const gone = new Set(), partner = new Set(), lasts = new Set([lastOf(p)]);
+  const liveBy = index(living);
+  let n = 0;
+  for (const { p, mine, typed, own, theirs } of suspects) {
+    if (++n % 200 === 0) await new Promise(setImmediate);   // others' requests are answered in between
+    const me = of(p);
+    const near = s => !!((p.household_id && s.household_id === p.household_id) || (me.mail && of(s).mail === me.mail));
+    // A linked record answers to a short form too.
+    const isTyped = s => !!typed && (of(s).firsts.includes(typed) || (mine.has(s.id) && of(s).firsts.some(f => short(f, typed))));
+    const step = s => (mine.has(s.id) ? 3 : near(s) ? 2 : of(s).last === me.last ? 1 : 0);
+    const closest = list => { let best = 0; for (const s of list) if (s.id !== p.id && isTyped(s)) best = Math.max(best, step(s)); return best; };
+    const diedAt = closest(theirs);
+    const liveNear = closeTo(liveBy, p, mine);
+    const spouse = !!typed && diedAt > 0 && closest(liveNear) < diedAt && (diedAt > 1 || !(liveBy.name.get(`${me.last}|${typed}`) || []).some(s => s.id !== p.id));
+    const gone = new Set(), partner = new Set(), lasts = new Set([me.last]);
     if (spouse) { gone.add(typed); partner.add(typed); }
     let pair = spouse;
     for (const s of theirs) {
       const at = step(s), matched = spouse && isTyped(s) && at === diedAt;
       if (at < 2 && !matched) continue;
-      for (const f of firstsOf(s)) {
-        if (f.length < 2 || f === own || living.some(l => l.id !== p.id && step(l) >= Math.max(at, 2) && firstsOf(l).includes(f))) continue;
+      for (const f of of(s).firsts) {
+        if (f.length < 2 || f === own || [...liveNear].some(l => l.id !== p.id && step(l) >= Math.max(at, 2) && of(l).firsts.includes(f))) continue;
         gone.add(f);
-        if (at === 3 || matched) { partner.add(f); lasts.add(lastOf(s)); }
+        if (at === 3 || matched) { partner.add(f); lasts.add(of(s).last); }
       }
       // Linked, or nobody typed and a dead one of their last name at home: when unsure, one person.
-      if (at === 3 || (!typed && at === 2 && lastOf(s) === lastOf(p))) { pair = true; lasts.add(lastOf(s)); }
+      if (at === 3 || (!typed && at === 2 && of(s).last === me.last)) { pair = true; lasts.add(of(s).last); }
     }
     if (spouse || gone.size || pair) out.set(p.id, { spouse, gone: [...gone], partner: [...partner], lasts: [...lasts], own, pair });
   }

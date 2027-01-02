@@ -78,8 +78,23 @@ async function greetedThen(orgId, person, row) {
   return row && row.greeted_spouse === false ? { ...person, spouse_name: null } : person;
 }
 
+// The words of a held copy, tags and escapes aside.
+const copyWords = p => String((p && (p.html || p.text)) || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&#0?39;/g, "'").replace(/\s+/g, " ").toLowerCase();
+const holds = (words, said) => new RegExp(`(^|[^\\p{L}])${said.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "u").test(words);
+
+// FIX-302: does this copy itself greet somebody who has died since? The names her record would greet with, less the ones
+// it may still use, looked for in the copy. A copy written after the death already greets her alone and goes.
+async function copyNamesTheDead(orgId, to, payload) {
+  const live = await LIVING.oneGreetable(orgId, to);
+  if (live.salutation === to.salutation && live.spouse_name === to.spouse_name) return false;
+  const G = await import("../../shared/greeting.js");
+  const said = p => { const q = { name: S().displayNameCase(p.name), kind: p.kind, salutation: p.salutation, spouseName: p.spouse_name }; return [G.greetingName(q), G.firstNames(q)]; };
+  const may = said(live), words = copyWords(payload);
+  return said(to).some(n => n && !may.includes(n) && holds(words, n));
+}
+
 // A copy that was held, let go now: the sentence when it names somebody who has died since, or was erased. Else null.
-async function heldNamesTheDead(orgId, row) {
+async function heldNamesTheDead(orgId, row, payload) {
   if (!row) return null;
   const to = await PEOPLE.namedOn(orgId, row.donor_id), again = `Nothing was sent. Write a new one to ${to ? S().displayNameCase(to.name) : "the other person"} alone.`;
   if (row.greeted_donor_id) {
@@ -87,10 +102,9 @@ async function heldNamesTheDead(orgId, row) {
     if (!other) return `This email also greets somebody whose record was erased. ${again}`;
     return other.deceased === true ? `This email also greets ${S().displayNameCase(other.name)}, who is marked deceased. ${again}` : null;
   }
-  // FIX-302: a saved greeting can name them with no spouse typed.
-  if (to && to.salutation && (await LIVING.oneGreetable(orgId, to)).salutation == null)
-    return `This email also greets somebody who is marked deceased. ${again}`;
-  return row.greeted_spouse && to && await typedSpouseIsOut(orgId, to) ? `This email also greets ${S().displayNameCase(to.spouse_name)}, who is marked deceased. ${again}` : null;
+  if (!to || !await copyNamesTheDead(orgId, to, payload)) return null;
+  const who = to.spouse_name && await typedSpouseIsOut(orgId, to) ? `${S().displayNameCase(to.spouse_name)}, who is marked deceased` : "somebody who is marked deceased";
+  return `This email also greets ${who}. ${again}`;
 }
 
 module.exports = { otherOf, greetedAs, greetedIn, thanksGivers, previewedAs, greetedThen, heldNamesTheDead };
