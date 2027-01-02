@@ -17,7 +17,7 @@ const viewOnly = async () => (VO = VO || await import("../../shared/viewOnly.js"
 async function membershipFor(userId, orgId) {
   if (!userId || !orgId) return null;
   const [m] = await query(
-    `SELECT m.org_id, m.role FROM org_memberships m JOIN users u ON u.id = m.user_id
+    `SELECT m.user_id, m.org_id, m.role FROM org_memberships m JOIN users u ON u.id = m.user_id
       WHERE m.user_id = ? AND m.org_id = ? AND m.revoked_at IS NULL AND u.deactivated_at IS NULL`,
     [String(userId), String(orgId)]);
   return m || null;
@@ -27,7 +27,8 @@ async function membershipFor(userId, orgId) {
 // null when they are not in that org. This is the only place a role is read
 // for an org; requireAdmin and every other role check go through it.
 async function liveRoleIn(userId, orgId) {
-  const [u] = await query("SELECT org_id, role, deactivated_at FROM users WHERE id = ?", [String(userId)]);
+  const [u] = await require("../db/orgScope").acrossOrgs("a login stays in the first organization its person joined",   // FIX-99
+    () => query("SELECT org_id, role, deactivated_at FROM users WHERE id = ?", [String(userId)]));
   if (!u || u.deactivated_at) return null;
   if (!orgId || String(u.org_id) === String(orgId)) return u.role || "staff";
   const m = await membershipFor(userId, orgId);

@@ -198,6 +198,25 @@ function ConnectionAsks({ asks, now }) {
   </section>;
 }
 
+// FIX-99: places in the code that read a customer's records without naming the organization. Watching only.
+function Unnamed({ u, now }) {
+  if (!u) return null;
+  const rows = list => <table style={{ borderCollapse: "collapse", width: "100%" }}><tbody>
+    {list.map(p => <tr key={`${p.place} ${p.table}`}><td style={{ ...cell, fontFamily: "ui-monospace, monospace", fontSize: 12, overflowWrap: "anywhere" }}>{p.place}</td>
+      <td style={cell}>{p.table}</td><td style={cell}>{countLabel(p.n, "time")}</td>
+      <td style={cell}>{p.build ? `build ${p.build}, ` : ""}last {ago(p.at, now)} ago</td></tr>)}
+  </tbody></table>;
+  return <section style={card} data-testid="ops-unnamed">
+    <h2 style={h2}>Places that name no organization</h2>
+    {!u.ok ? <Down error={u.error} /> : <>
+      <p style={says}>{u.on ? u.note : "Turned off on this server (DB_WALLS=off)."}</p>
+      {u.crossed.length > 0 && <><p style={{ ...says, opacity: 1 }}><span style={pill(false)}>look today</span> An answer held another organization's rows here:</p>{rows(u.crossed)}</>}
+      {u.unnamed.length > 0 ? <details><summary style={{ fontSize: 13, cursor: "pointer" }}>{countLabel(u.unnamed.length, "place")}</summary>{rows(u.unnamed)}</details> : <p style={says}>None counted yet.</p>}
+      {u.errors > 0 && <p style={says}>The watch itself went wrong {countLabel(u.errors, "time")} in this process, and nothing else was affected.</p>}
+    </>}
+  </section>;
+}
+
 export default function OpsView({ data, error, now = Date.now(), tabs = null, onShot = null, ship = null, importer = null, numbers = null }) {
   if (error) return <div style={page}><div style={sheet}><h1 style={{ fontSize: 24 }}>Ops</h1>{tabs}<Down error={error} /></div></div>;
   if (!data) return <div style={page}><div style={sheet}><h1 style={{ fontSize: 24 }}>Ops</h1>{tabs}<p style={says}>Loading…</p></div></div>;
@@ -218,5 +237,6 @@ export default function OpsView({ data, error, now = Date.now(), tabs = null, on
     <PageTiming t={data.pageTiming} />
     <Customers customers={data.customers} now={now} />
     <ConnectionAsks asks={data.connectionAsks} now={now} />
+    <Unnamed u={data.unnamed} now={now} />
   </div></div>;
 }
