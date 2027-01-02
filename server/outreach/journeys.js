@@ -71,6 +71,7 @@ async function journeyRefsRefused(orgId, v, cur = null) {
   }
   if (tf.fundId) tf.fundId = await require("../core/keptFund").keptFund(query, orgId, tf.fundId);   // FIX-170
   if (tf.fundId && !(await orgOwns("fin_funds", tf.fundId, orgId))) return { error: "fund_not_found", message: "That fund is not one of yours." };
+  if (tf.campaignId) tf.campaignId = await require("../core/keptFund").keptCampaign(query, orgId, tf.campaignId);
   if (tf.campaignId && !(await orgOwns("campaigns", tf.campaignId, orgId)))
     return { error: "campaign_not_found", message: "That campaign is not one of yours." };
   // EMAIL-1 — a step's draft that names a template names one of THIS org's.

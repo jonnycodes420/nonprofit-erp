@@ -33,6 +33,9 @@ const {
   toDollars, uuid, validateWidget, validateWidgets, widgetMod, widgetPathsOrNull, withSmartAmounts, wrap,
 } = ctx;
 const onKept = async (orgId, sent) => KEPT.remap(await KEPT.awayMap(query, orgId), sent).doc;   // FIX-170: saved from a screen opened before a merge
+// A campaign has one page of its own. A page given a campaign that has one already is an ordinary page that counts toward it, never a save
+// the database refuses: two campaigns merged since a draft was written, above all. One `?`: the campaign it is given.
+const OWN_PAGE = `is_campaign_page = (is_campaign_page AND NOT EXISTS (SELECT 1 FROM giving_pages o WHERE o.org_id = giving_pages.org_id AND o.campaign_id = ? AND o.is_campaign_page AND o.id <> giving_pages.id))`;
 async function uniqueGivingPageSlug(orgId, base, excludeId) {
   let slug = base, n = 1;
   while (true) {
@@ -136,8 +139,8 @@ app.post("/giving-pages", requireAuth, requireAdmin, checkWriteAccess, wrap(asyn
   // FIX-7 Part 4 — `p2pEnabled` on the way IN. Creating a campaign with
   // "let supporters fundraise for this" ticked comes through HERE, the one
   // page-creation path, rather than through a second one written beside it.
-  const { goalAmount, story, imageUrl, slug, campaignId, p2pEnabled } = req.body;
-  const fundId = await onKept(req.user.orgId, req.body.fundId);
+  const { goalAmount, story, imageUrl, slug, p2pEnabled } = req.body;
+  const { fundId, campaignId } = await onKept(req.user.orgId, { fundId: req.body.fundId, campaignId: req.body.campaignId });
   let { title } = req.body;
   // GIVE-EDIT-1: "New giving page" starts from a template, in its own words,
   // and opens in the editor. A title she typed wins over the template's.
@@ -237,8 +240,8 @@ app.get("/giving-page-templates", requireAuth, requireAdmin, wrap(async (req, re
 app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const seen = await givingPageOr404(req.params.id, req.user.orgId);
   if (!seen) return res.status(404).json({ error: "Not found" });
-  const { title, goalAmount, story, imageUrl, slug, status, campaignId } = req.body;
-  const fundId = await onKept(req.user.orgId, req.body.fundId);
+  const { title, goalAmount, story, imageUrl, slug, status } = req.body;
+  const { fundId, campaignId } = await onKept(req.user.orgId, { fundId: req.body.fundId, campaignId: req.body.campaignId });
   const validationErr = validateGivingPageFields(title, story, imageUrl, goalAmount);
   if (validationErr) return res.status(400).json({ error: validationErr });
   if (fundId) {
@@ -269,6 +272,9 @@ app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(a
   }
   // FIX-165: the save and what it puts into the waiting draft are one change, read and written with the row locked.
   const found = await withAmbientTransaction(async () => {
+    // FIX-170: no campaign or fund is merged until this is saved, and one merged since the look above is read as the one kept.
+    await require("../core/keptFund").holdFor(query, req.user.orgId);
+    const { fundId, campaignId } = await onKept(req.user.orgId, { fundId: req.body.fundId, campaignId: req.body.campaignId });
     const existing = await PD.lockedPage(query, req.params.id, req.user.orgId);
     if (!existing) return false;
     let finalSlug = existing.slug;
@@ -285,7 +291,7 @@ app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(a
       // PARITY-2 Part 2: `p2p_requires_approval` and `ends_on` move the same
       // way: only when the request names them.
       `UPDATE giving_pages SET title=?, goal_amount=?, story=?, image_url=?, fund_id=?, slug=?, status=?, campaign_id=?, p2p_enabled=?,
-              p2p_requires_approval=?, ends_on=?::date, updated_at=NOW()
+              p2p_requires_approval=?, ends_on=?::date, ${OWN_PAGE}, updated_at=NOW()
        WHERE id=? AND org_id=?`,
       [
         title?.trim() || existing.title,
@@ -299,6 +305,7 @@ app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(a
         req.body.p2pEnabled !== undefined ? !!req.body.p2pEnabled : existing.p2p_enabled,
         req.body.p2pRequiresApproval !== undefined ? !!req.body.p2pRequiresApproval : existing.p2p_requires_approval === true,
         req.body.endsOn !== undefined ? endsOnValue : existing.ends_on_text,
+        campaignId !== undefined ? (campaignId || null) : existing.campaign_id,
         req.params.id, req.user.orgId,
       ]
     );
@@ -1036,12 +1043,12 @@ app.post("/giving-pages/:id/page/history/:vid/restore", requireAuth, requireAdmi
     const campaignId = st.campaignId && ids.orgCampaignIds.includes(String(st.campaignId)) ? st.campaignId : null;
     await run(`UPDATE giving_pages SET published = ?, draft = ?, form_position = COALESCE(?, form_position),
                  title = ?, story = ?, image_url = ?, image_meta = ?::jsonb, show_goal = ?, goal_amount = ?, fund_id = ?, campaign_id = ?, form_config = ?,
-                 design = COALESCE(?::jsonb, design), draft_settings = NULL, published_at = NOW(), draft_updated_at = NOW(), updated_at = NOW()
+                 design = COALESCE(?::jsonb, design), ${OWN_PAGE}, draft_settings = NULL, published_at = NOW(), draft_updated_at = NOW(), updated_at = NOW()
                WHERE id = ? AND org_id = ?`,
       [widgets ? JSON.stringify(widgets) : null, widgets ? JSON.stringify(widgets) : null, snap.formPosition || null,
        st.title || now.title, st.story || "", st.imageUrl || "", JSON.stringify(GPE.readImageMeta(st.imageMeta)), st.showGoal !== false, st.goalAmount != null ? st.goalAmount : null,
        fundId, campaignId, st.formConfig ? JSON.stringify(st.formConfig) : null,
-       st.design ? JSON.stringify(ids.L.withLook(ids.D.normalizeDesign(st.design), st.design)) : null, pg.id, req.user.orgId]);
+       st.design ? JSON.stringify(ids.L.withLook(ids.D.normalizeDesign(st.design), st.design)) : null, campaignId, pg.id, req.user.orgId]);
     await recordAssetPointerHistory(req.user.orgId, "giving_page.published", pg.id,
       widgetPathsOrNull(now.published), widgetPathsOrNull(widgets), req.user);
     return addPageVersion(req.user.orgId, pg.id, snap, actor(req), ver.number);
@@ -1179,11 +1186,11 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
       // form set up keeps the form it always had after a headline edit.
       const formChanged = !GPE.sameJson(live.form, next.form) || waiting.formSet === true;   // GIFTS-3: a form she set is written
       await run(`UPDATE giving_pages SET title = ?, story = ?, image_url = ?, image_meta = ?::jsonb, show_goal = ?, goal_amount = ?, fund_id = ?, campaign_id = ?,
-                   form_config = CASE WHEN ? THEN ?::jsonb ELSE form_config END, design = ?::jsonb,
+                   form_config = CASE WHEN ? THEN ?::jsonb ELSE form_config END, design = ?::jsonb, ${OWN_PAGE},
                    draft_settings = NULL, published_at = NOW(), updated_at = NOW()
                  WHERE id = ? AND org_id = ?`,
         [next.title, next.story, next.imageUrl, JSON.stringify(GPE.readImageMeta(next.imageMeta)), next.showGoal !== false, next.goalAmount, next.fundId, next.campaignId,
-         formChanged, JSON.stringify(next.form), JSON.stringify(ids.L.withLook(ids.D.normalizeDesign(next.design), next.design)), pg.id, req.user.orgId]);
+         formChanged, JSON.stringify(next.form), JSON.stringify(ids.L.withLook(ids.D.normalizeDesign(next.design), next.design)), next.campaignId, pg.id, req.user.orgId]);
       if (live.imageUrl !== next.imageUrl) await recordAssetPointerHistory(req.user.orgId, "giving_page.image", pg.id, live.imageUrl || null, next.imageUrl || null, req.user);
     }
     await PLACES.wentLive(run, merged, { settings: waiting, blocks: Array.isArray(now.draft) && now.draft.length ? now.draft : null });
