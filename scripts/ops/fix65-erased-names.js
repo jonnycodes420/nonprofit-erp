@@ -25,6 +25,7 @@
 const crypto = require("crypto");
 const { Pool } = require("pg");
 const EW = require("../../server/erasure/eraseWords");
+const TEXT = EW.TEXT.filter(([t]) => ["tasks", "threads", "interactions", "imports"].includes(t));   // the tables this was for (FIX-241 made the list longer)
 
 const SKIP_ORGS = ["org_creo", "org_b72demo"];
 const ACTOR = { id: "system:fix-65", name: "Steward (erased names)" };
@@ -50,7 +51,7 @@ const LINKED = `SELECT a.org_id, a.id, a.entity_type FROM fin_audit_log a
 // What each name is still in: rows by table, and audit rows with no redacted copy that name it.
 async function rowsNaming(client, orgId, p) {
   const found = [];
-  for (const [table, cols, json] of EW.TEXT) {
+  for (const [table, cols, json] of TEXT) {
     const where = [...cols.map(c => `${c} ~* $2`), ...json.map(c => `${c}::text ~* $2`)].join(" OR ");
     const r = await client.query(`SELECT id FROM ${table} WHERE org_id = $1 AND (${where}) ORDER BY id`, [orgId, p]);
     for (const x of r.rows) found.push({ table, id: x.id });
@@ -95,7 +96,7 @@ async function apply(client, found) {
   for (const n of found.named) {
     let changed = 0;
     const step = async (sql, args) => { const r = await client.query(sql, args); changed += r.rowCount || 0; return r; };
-    for (const [table, cols, json] of EW.TEXT) {
+    for (const [table, cols, json] of TEXT) {
       const all = [...cols.map(c => [c, false]), ...json.map(c => [c, true])];
       await step(`UPDATE ${table} SET ${all.map(([c, j]) => j ? `${c} = regexp_replace(${c}::text, $2, '${EW.WORDS}', 'gi')::jsonb` : `${c} = regexp_replace(${c}, $2, '${EW.WORDS}', 'gi')`).join(", ")}
          WHERE org_id = $1 AND (${all.map(([c, j]) => (j ? `${c}::text` : c) + " ~* $2").join(" OR ")})`, [n.org_id, n.pattern]);

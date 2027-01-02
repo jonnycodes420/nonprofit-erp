@@ -468,7 +468,7 @@ async function draftWhileOff(oid, list) {
       const step = steps[enr.current_step];
       if (!step) { await closeEnrollment(enr.id, "completed", null); continue; }
       const [donor] = await query(`SELECT * FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [enr.donor_id, oid]);
-      if (donor) {
+      if (donor) { await require("../core/livingSpouse").greetable(oid, [donor]);   // FIX-302
         const values = await sequenceMergeValues(donor, oid);
         const hasGift = Number(donor.total_giving) > 0 || Number(donor.last_gift_amount) > 0 || Number(donor.gift_count) > 0;
         const body = SEQ.renderMerge((await import("../../shared/giftSentence.js")).withoutGivenBefore(step.body, { hasGift, orgName: values.org_name }), values).text;
@@ -1307,6 +1307,7 @@ async function fireWorkflows(orgId, trigger, ctx) {
   if (!org) return { ran };
   const donorRows = ctx.donorId ? await query("SELECT * FROM donors WHERE id=? AND org_id=?", [ctx.donorId, orgId]) : [];
   const donor = donorRows[0] || null;
+  if (donor && !donor.erased_at) await require("../core/livingSpouse").greetable(orgId, [donor]);   // FIX-302
   if (donor && donor.erased_at) return { ran };   // SAFE-7 item 5: no workflow acts on an erased person (no task, no mail)
 
   for (const wf of wfs) {

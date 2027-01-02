@@ -473,7 +473,7 @@ orgs for task changes when the job hands none.
 | processSmartMoves, processSmartMovesNightly | donors.stage, moves, interactions | moves "Steward (automatic)" (officer_id null); interactions name only | array | **gap:** no `created_by` on its interactions |
 | runConnectionChecks | connection_checks | `system:connections/checks` | array | |
 | processQboAutoSync | gift_bookkeeping_syncs | `system:qbo/auto-sync` | array | |
-| readStripePayouts | gifts (the payout and its day, only where both are empty), processor_payouts | `system:stripe/payouts` | array | its own sentence per org (FIX-314) |
+| readStripePayouts | gifts (the payout and its day, only where both are empty; taken off again when the bank sent that payout back), processor_payouts | `system:stripe/payouts` | array | its own sentence per org (FIX-314) |
 | processReportSchedules | report sends; sends | `system:report-schedules` | array | |
 | processRecordBands | org_record_months; clears old `orgs.tier_notice_*` | none | array (orgs whose notice it took down) | **gap:** no actor on the orgs row. Never a price (FIX-293) |
 | expireAtlasGroups | deletes audiences | (delete) | array | |

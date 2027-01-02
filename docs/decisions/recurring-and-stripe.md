@@ -298,3 +298,4 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
 - **Every question to Stripe has a limit.** The donation client gives 10 seconds and one more try. A job that reads a long list asks
   for 30 by name (`timeout: 30000` on the call). A door that asks more than one while it holds a lock wraps them in `within`
   (`server/orgs/oneTurn.js`). No answer, a 500 or a 429 is `noWord`: never kept as a refusal, never closes a page.
+- **A death never stops a gift; Steward says it is running** (`server/give/chargingPlans.js`, FIX-302): in the box, the sentence, one task and the profile.

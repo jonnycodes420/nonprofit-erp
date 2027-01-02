@@ -93,6 +93,10 @@ const GUARDED_WRITERS = [
   // name). Dry run by default (READ ONLY); --apply writes them through writerDbUrl, by system:erase-3. Skips org_creo and
   // the demo. Jonathan runs it on staging then prod; never at deploy.
   "erase3-backfill",
+  // FIX-241: the same erasure again for people erased before the one list (org ids, tables and counts only). Dry run by default (READ
+  // ONLY); --apply writes through writerDbUrl, by system:fix-241, and leaves whoever came back alone. Skips org_creo and the demo. It
+  // deletes data: only on Jonathan's own yes; never at deploy.
+  "fix241-erase-again",
   // FIX-257: imported gifts whose note keeps the file's own "anonymous: yes" (org ids and counts only). Dry run by default
   // (READ ONLY); --apply marks them through writerDbUrl, by system:fix257. Skips org_creo and the demo. Jonathan runs it; never at deploy.
   "fix257-mark-anonymous",
@@ -602,6 +606,8 @@ const PROD_READONLY = [
   "fix238-standard-letters-readonly",
   // FIX-262: counts year-end statements a run withdrew while the person was in the Trash; counts only, READ ONLY transaction, no --apply.
   "fix262-withdrawn-in-trash-readonly",
+  // FIX-302: counts, by org, people marked deceased whose monthly or yearly card gift still runs; ids only, READ ONLY transaction, no --apply.
+  "fix302-still-charging-readonly",
   // FIX-309: counts, by org, open thank-you steps and tasks whose gift is gone; ids and counts, READ ONLY transaction, no --apply.
   "fix309-steps-without-gifts-readonly",
   // FIX-323: counts, by org, payments through links Steward made that are no gift, and where each stands; ids, counts, dollars and days, READ ONLY session, Stripe only listed, no --apply.

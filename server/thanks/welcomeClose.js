@@ -8,6 +8,8 @@
 const { run } = require("../db/query");
 const AT = "EXTRACT(EPOCH FROM created_at)::float8";
 require("../donors/planHistory").on({
+  // FIX-302: the task that says a gift of somebody who died still charges is done once the gift is stopped.
+  closeAfterDeath: ({ orgId, planId }) => require("./afterDeathTasks").close(orgId, planId),
   closeWelcome: ({ orgId, donorId, name, at }) => run(
     `UPDATE tasks SET voided_at = NOW(), voided_reason = 'plan_canceled', updated_at = NOW()
       WHERE id = (SELECT id FROM tasks WHERE org_id = ? AND created_by = 'system:stripe-webhook' AND voided_at IS NULL AND COALESCE(done, 0) = 0

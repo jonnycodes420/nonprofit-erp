@@ -19,6 +19,6 @@ async function readLedger(query, orgId, importIds) {
 
 // An erased person's name on a row that never matched them. A matched row keeps no name: the person's record is the name.
 require("../../erasure/alsoErase").on("import-file-rows", ({ step, orgId, donorId, name }) =>
-  step("UPDATE import_file_rows SET who = NULL WHERE org_id = $1 AND (donor_id = $2 OR LOWER(who) = LOWER($3))", [orgId, donorId, name]));
+  step("UPDATE import_file_rows SET who = NULL WHERE org_id = $1 AND (donor_id = $2 OR (donor_id IS NULL AND LOWER(who) = LOWER($3)))", [orgId, donorId, name]));
 
 module.exports = { readLedger };
