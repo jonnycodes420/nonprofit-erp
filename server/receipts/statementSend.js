@@ -133,11 +133,15 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
   }
 
   // FIX-183: the paper has an address printed on it. Once that is corrected, the paper made before still goes to the old one,
-  // so it waits to be made again. Only people changed since theirs was made are asked about: the whole paper holds the logo too.
+  // so it waits to be made again. Every paper is asked, by what it prints: an import's Undo changes an address and leaves no
+  // date behind. Each is looked up by its own id (the LATERAL holds that, as RUN_STANDING does), a part at a time.
   async function movedAway(orgId, who, people) {
-    const since = new Map(who.filter(w => w.same && !w.returned).map(w => [w.r.id, [w.r, people.get(w.r.donor_id)]]).filter(([, [r, d]]) => d && new Date(d.updated_at) >= new Date(r.created_at)));
-    const rows = !since.size ? [] : await query("SELECT id, snapshot ->> 'donorAddress' AS printed FROM receipts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, [...since.keys()]]);
-    return new Set(rows.filter(r => movedSince(r.printed, since.get(r.id)[1])).map(r => r.id));
+    const ask = new Map(who.filter(w => w.same && !w.returned && people.has(w.r.donor_id)).map(w => [w.r.id, people.get(w.r.donor_id)])), ids = [...ask.keys()], moved = new Set();
+    for (let i = 0; i < ids.length; i += 1000) {
+      const rows = await query(`SELECT x.id, r.printed FROM unnest(?::text[]) x(id) CROSS JOIN LATERAL (SELECT org_id, snapshot ->> 'donorAddress' AS printed FROM receipts WHERE id = x.id OFFSET 0) r WHERE r.org_id = ?`, [ids.slice(i, i + 1000), orgId]);
+      for (const r of rows) if (movedSince(r.printed, ask.get(r.id))) moved.add(r.id);
+    }
+    return moved;
   }
 
   // Every statement in the run, sorted by how it can go out. One read of the year's gifts; one of the people's mail flags.

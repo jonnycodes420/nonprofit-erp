@@ -326,6 +326,22 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     const hb = await api("POST", "/households/h_ye1fell/year-end-statement", tok, { year: Y });
     ok("17. a household's own statement waits for the description too, and names whose gift it is", hb.status >= 400 && /Maud Tressel/.test(hb.body?.sentence || "") && /Description of property/.test(hb.body?.sentence || ""), { s: hb.status, b: hb.body?.sentence || hb.body?.amount });
     ok("16. a partly refunded seat's own receipt takes the dinner off what is left", !!vr && c(vr.a) === 7000 && c(vr.d) === 2000, { vr, rf: rf.body });
+    // 18 ── FIX-183, its review. What is asked is the address on the paper, not when the person was last touched or what can be read back.
+    for (const [id, name, street, city, state, zip] of [["y_f18back", "Hollis Marrow", "4 Wharf Lane", "Rockport", "MA", "01966"], ["y_f18north", "Cleo Ashdown", "9 Canal Row", "Ottawa", "ON", "K1A 0B1"], ["y_f18town", "Dov Lindell", null, "Rockport", "MA", "01966"]]) {
+      await q(`INSERT INTO donors (id,org_id,name,stage,address,city,state,zip,created_by,created_by_name) VALUES ($1,$2,$3,'active',$4,$5,$6,$7,'system:test','test')`, [id, ORG, name, street, city, state, zip]); await gift(id, 21, `${Y}-04-04`); }
+    const five = await runIt({}), seen = async id => { const v = (await api("GET", `/receipts/year-end/runs/${id}`, tok)).body || {}; return n => (v.paper || []).find(p => p.name === n)?.why || "not on the list"; };
+    const sheet = async (id, who) => { const r = await rawPdf(`/receipts/year-end/runs/${id}/print.pdf?who=${who}`); return r.status === 200 ? pdfRuns(r.buf).join(" ") : `status ${r.status}`; };
+    await api("PATCH", "/donors/y_f18north/contact", tok, { phone: "555-010-2000" }); await api("PATCH", "/donors/y_f18town/contact", tok, { phone: "555-010-2001" });
+    const w5 = await seen(five.id), s5 = await sheet(five.id, "paper");
+    ok("18. a phone number changed for someone in Canada, or with a town and no street: their paper still prints", w5("Cleo Ashdown") === "No email on file. Print theirs." && !/address has changed/.test(w5("Dov Lindell")) && /Cleo Ashdown/.test(s5), [w5("Cleo Ashdown"), w5("Dov Lindell")]);
+    // As an import's Undo leaves it: another address, and the day she was last changed as it was.
+    await q(`UPDATE receipts SET mailed_at=NOW() WHERE org_id=$1 AND donor_id='y_f18back'`, [ORG]);
+    await q(`UPDATE donors SET address='31 Orchard Hill Road', updated_at='2025-01-01' WHERE id='y_f18back'`);
+    const w6 = await seen(five.id), s6 = await sheet(five.id, "all");
+    ok("18. an address put back with no date of its own holds the paper made before", /address has changed since this was made\. Make the statements again/.test(w6("Hollis Marrow")) && !/Hollis Marrow/.test(s6), w6("Hollis Marrow"));
+    const keep = (await rows()).find(r => r.donor_id === "y_f18north").id; await q(`UPDATE receipts SET mailed_at=NOW() WHERE id=$1`, [keep]);
+    const six = await runIt({ again: true }), back = (await rows()).find(r => r.donor_id === "y_f18back"), w7 = await seen(six.id);
+    ok("18. the button that says so makes a mailed one again with the new address, and leaves a mailed one whose address is the same", /31 Orchard Hill Road/.test(snap(back).donorAddress) && w7("Hollis Marrow") === "No email on file. Print theirs." && /Hollis Marrow/.test(await sheet(six.id, "paper")) && (await rows()).find(r => r.donor_id === "y_f18north").id === keep, { at: snap(back).donorAddress, why: w7("Hollis Marrow") });
   } finally {
     await new Promise(r => sink.close(r));
     await clear();

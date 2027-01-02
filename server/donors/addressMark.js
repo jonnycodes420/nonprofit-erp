@@ -63,7 +63,9 @@ const isMove = (before, after) => (street(before) !== street(after) || line(befo
 const isTheirs = (file, d) => !!String(file.address || "").trim() && !isMove(Object.fromEntries(ADDRESS.map(k => [k, String(file[k] || "").trim() ? file[k] : d[k]])), d);
 
 // The block a paper prints ("12 Elm St, Apt 4\nLexington, KY 40502", shared/mailingAddress.js), read back. None printed is no other address.
+// The same block as today's is the same address, whatever is in it: a postcode from abroad, or a town and no street, can't be read back.
 function movedSince(text, d) {
+  if (String(text || "").trim() === require("../../shared/mailingAddress").mailingAddress(d)) return false;
   const [first, place = ""] = String(text || "").trim().split("\n"), m = place.match(/^(.*?)\s*(\d{4,5}(?:-?\d{4})?)?$/), at = m[1].lastIndexOf(",");
   return !!first && isMove({ address: first, city: at < 0 ? m[1] : m[1].slice(0, at), state: at < 0 ? "" : m[1].slice(at + 1), zip: m[2] }, d);
 }
