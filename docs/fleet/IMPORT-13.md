@@ -11,7 +11,7 @@ all", each part opening its rows), its row footing ("… 6 written + 15 already 
 reason, the unreadable-dates / twins / changed-gifts lines, its undo date. The import check page (`/imports/<id>/verify`,
 the same lines). Undo's confirm and its result ("Undone, except 1 person you kept: … (a note was added Nov 27)").
 Settings → Imports (one undo window sentence). The workbook screen (multi-sheet .xlsx with names on the gifts sheet): the
-Pledges role, the "Not imported yet: …" stop when a sheet reads UNBALANCED, and the "Not finished: …" receipt headline.
+Pledges role, the "Not imported, and nothing was saved." stop when a sheet doesn't add up (FIX-194), and the "Not finished: …" receipt headline.
 
 **Clicks to try for the next three nights** (made-up files; the generator is `tests/fixtures/import/gauntlet/make.cjs`,
 run `node tests/fixtures/import/gauntlet/make.cjs` and use its pass files):

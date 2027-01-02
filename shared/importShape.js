@@ -58,10 +58,10 @@ export {
   STANDARD_DONOR_FIELDS, STANDARD_GIFT_FIELDS, STANDARD_RECURRING_FIELDS, guessStandardField, buildStandardMapping,
 } from "./importShape/workbookFields.js";
 export {
-  linkWorkbookGifts, resolveDonorSheetDuplicates, buildWorkbookGiftRows, extractWorkbookPledges,
-  reconcileWorkbook,
+  resolveDonorSheetDuplicates, buildWorkbookGiftRows, extractWorkbookPledges,
+  reconcileWorkbook, buildWorkbookDonors,
 } from "./importShape/workbookRows.js";
-export { buildWorkbookDonors } from "./importShape/workbookRows.js";
+export { linkWorkbookGifts } from "./importShape/workbookPeople.js";
 export {
   IMPORT_PROMISE_FIELDS, importPromisedRefusalsByReason, buildImportPromise, importReceiptValue,
   buildWorkbookSubmission, isPledgePaymentType,

@@ -6,7 +6,7 @@ import { readDoNot } from "../doNotWords.js";
 import { parseBirthday } from "../birthday.js";
 import { normalizeName } from "./headers.js";
 import { isDueHeader, isPledgedOnHeader, pledgedOnLine } from "../pledgeDates.js";
-import { whoAtEmail, atOneEmail } from "../sheetRead/oneEmail.js";   // FIX-152
+import { atOneEmail } from "../sheetRead/oneEmail.js";   // FIX-152
 import { normalizeEmail, emailIdentity, matchNameKey, matchNamesCompatible, surelySamePerson } from "./cells.js";
 import { wealthScoreOf, wealthScreenOf, parseBoolFlag } from "./flags.js";
 import { detectNoteMarkers, noteSaysDonorDied, resolveDonorIdentity } from "./people.js";
@@ -15,87 +15,7 @@ import { donorIdKey, normalizeIdCell, normalizeMoneyCell, normalizeDateCell, inf
 import { buildStandardMapping } from "./workbookFields.js";
 import { isOrgName } from "../sheetRead/orgName.js";
 
-// ── Part 2 — THE JOIN ──────────────────────────────────────────────────────
-// linkWorkbookGifts(donors, giftItems, opts) — the workbook-wide link.
-//  * The donors sheet is the source of record: EVERY donor row is a donor,
-//    gifts or none (prospects get records).
-//  * Donor ID first, then email, then name — per GIFT ROW, so a legacy sheet
-//    with only an ID column still links, and a gift sheet with emails links
-//    the rows an ID typo orphaned.
-//  * An orphan (matches nothing, and the row carries no name/email of its
-//    own) is REFUSED with its sheet, row and id — never a donor named after
-//    an ID, never silently dropped.
-export function linkWorkbookGifts(donors = [], giftItems = [], opts = {}) {
-  const byId = new Map(), byEmail = new Map(), byName = new Map();
-  donors.forEach((d, i) => {
-    // a folded duplicate's id must land its gifts on the SURVIVING record —
-    // index every id the row carries (externalDonorIds after a dedup pass).
-    const ids = Array.isArray(d.externalDonorIds) && d.externalDonorIds.length
-      ? d.externalDonorIds : [d.externalDonorId ?? d._donorId];
-    for (const one of ids) {
-      const idk = donorIdKey(one);
-      if (idk && !byId.has(idk)) byId.set(idk, i);
-    }
-    const em = String(d.email || "").toLowerCase().trim();
-    if (em) { if (!byEmail.has(em)) byEmail.set(em, []); byEmail.get(em).push({ names: [nameAt(d)], i }); }
-    const nk = matchNameKey(d.name || "");
-    if (nk.key && !byName.has(nk.key)) byName.set(nk.key, i);
-  });
-  const outDonors = donors.slice();
-  const gifts = [];
-  const refusedOrphans = [];
-  const minimalByKey = new Map(), madeAt = new Map();   // madeAt: the people made from gift rows, by email
-  let matchedById = 0, matchedByEmail = 0, matchedByName = 0, newDonors = 0, skippedNoGift = 0;
-  for (const item of giftItems) {
-    if (!item || !item.gift) { skippedNoGift++; continue; }
-    let di;
-    const idk = donorIdKey(item.donorId);
-    if (idk !== "" && byId.has(idk)) { di = byId.get(idk); matchedById++; }
-    if (di === undefined) {
-      // FIX-152: the person at the email the row's name fits. A close name is theirs too: this screen asks nothing
-      const em = String(item.email || "").toLowerCase().trim(), at = byEmail.get(em), w = at && whoAtEmail(at, item.name || "");
-      if (w && w.who) { di = w.who.i; matchedByEmail++; }
-      else if (w && w.is === "nobody") {
-        refusedOrphans.push({ sheet: item.sheet || "", line: item.line || null, id: item.donorId || "",
-          dollars: item.gift.amount, reason: `only an email, and ${at.length} people in this file share it: ${at.map(x => donors[x.i].name).join(" and ")}` });
-        continue;
-      }
-    }
-    if (di === undefined) {
-      const nk = matchNameKey(item.name || ""), em = String(item.email || "").toLowerCase().trim(), i = nk.key ? byName.get(nk.key) : undefined;
-      // ruled out at the email ("Mr. John Vale" beside "Mrs. John Vale") is never let back in by the name
-      if (i !== undefined && !(em && String(donors[i].email || "").toLowerCase().trim() === em)) { di = i; matchedByName++; }
-    }
-    if (di === undefined) {
-      const em = String(item.email || "").toLowerCase().trim(), alone = em && madeAt.get(em) ? whoAtEmail(madeAt.get(em), item.name || "") : null;
-      const minKey = alone && alone.who ? alone.who.key : em ? `${em}|${gifts.length}` : matchNameKey(item.name || "").key;
-      if (alone && alone.is === "nobody") {
-        refusedOrphans.push({ sheet: item.sheet || "", line: item.line || null, id: item.donorId || "",
-          dollars: item.gift.amount, reason: `only an email, and ${madeAt.get(em).length} people in this file share it: ${madeAt.get(em).map(x => x.names[0]).join(" and ")}` });
-        continue;
-      }
-      if (!minKey) {
-        refusedOrphans.push({ sheet: item.sheet || "", line: item.line || null, id: item.donorId || "",
-          dollars: item.gift.amount, reason: "no matching donor — the id matches nothing on any sheet and the row carries no name or email" });
-        continue;
-      }
-      if (minimalByKey.has(minKey)) di = minimalByKey.get(minKey);
-      else {
-        di = outDonors.length;
-        const md = { name: item.name || "", email: item.email || "", stage: "prospect" };
-        if (!md.name) { md.name = `Unnamed donor (${item.sheet || "gifts"} line ${item.line || "?"})`; md.tags = ["needs-name"]; }
-        outDonors.push(md);
-        minimalByKey.set(minKey, di);
-        if (em) madeAt.set(em, [...(madeAt.get(em) || []), { names: [item.name || ""], key: minKey }]);
-        newDonors++;
-      }
-    }
-    gifts.push({ ...item.gift, donorIndex: di });
-  }
-  return { donors: outDonors, gifts, refusedOrphans,
-           matchedById, matchedByEmail, matchedByName, newDonors, skippedNoGift,
-           matchedGifts: matchedById + matchedByEmail + matchedByName };
-}
+// The join (linkWorkbookGifts) is in workbookPeople.js since FIX-194.
 
 // ── Part 2 / verification 3 — duplicate PEOPLE on the donors sheet fold
 // through a review list. BUILD-80's identity order, applied to one-row-per-
@@ -243,6 +163,8 @@ export function buildWorkbookGiftRows(sheet, opts = {}) {
     const email = emailCol ? String(row[emailCol] || "").trim() : "";
     const dname = nameCol ? String(row[nameCol] || "").trim() : "";
     const base = { sheet: sheetName, line, donorId, email, name: dname };
+    const skipped = (opts.skipLines || new Map()).get(line);   // FIX-194: "Skip these rows" on this sheet
+    if (skipped) { const v = normalizeMoneyCell(cellOf(amountCol), opts).value; refusals.push({ ...base, reason: skipped, ...(v == null ? {} : { dollars: v }) }); return; }
 
     const m = normalizeMoneyCell(cellOf(amountCol), opts);
     if (m.refuse) {
@@ -326,11 +248,14 @@ export function extractWorkbookPledges(sheet, opts = {}) {
     const typed = typedRows[i] || {};
     const cellOf = h => (typed[h] !== undefined ? typed[h] : row[h]);
     const line = rowLines[i] || i + 2;
+    const skipped = (opts.skipLines || new Map()).get(line);   // FIX-194
+    if (skipped) { refusals.push({ sheet: sheet.name, line, reason: skipped }); return; }
     const total = normalizeMoneyCell(cellOf(totalCol), opts);
     if (total.value == null || total.value <= 0) { refusals.push({ sheet: sheet.name, line, reason: "unreadable_amount", detail: total.warn || "no pledged amount" }); return; }
     const paid = normalizeMoneyCell(cellOf(paidCol), opts);
     const d = normalizeDateCell(cellOf(dateCol), opts);
     pledges.push({
+      _line: line,
       externalId: String(row[idCol] || "").trim() || undefined,
       donorExternalId: donorCol ? normalizeIdCell(cellOf(donorCol)).value || "" : "",
       donorName: nameCol ? String(row[nameCol] || "").trim() : "",
@@ -427,7 +352,11 @@ export function buildWorkbookDonors(sheet, mapping, opts = {}) {
 
     // rows the user chose to SKIP — counted, listed, gone
     if (skipRows.has(line)) {
-      skippedByChoice.push({ line, reason: skipReason.get(line) || "skipped_by_choice" });
+      // who they are goes with them, so their gifts and pledges are known to be theirs (FIX-194)
+      const d = { line, reason: skipReason.get(line) || "skipped_by_choice", externalDonorId: get("donorId"),
+        name: normalizeName([get("_firstName"), get("_lastName")].filter(Boolean).join(" ") || get("name")) || get("organization") || "" };
+      for (const k of ["email", "salutation", "middleName", "suffix", "phone", "mobile"]) d[k] = get(k);
+      skippedByChoice.push(d);
       return;
     }
 
@@ -437,6 +366,10 @@ export function buildWorkbookDonors(sheet, mapping, opts = {}) {
     const _person = normalizeName([get("_firstName"), get("_lastName")].filter(Boolean).join(" ") || get("name")) || "";
     const _ident = resolveDonorIdentity({ name: _person, organization: get("organization"), email: get("email") });
     d.name = _ident.hasName ? _ident.displayName : "";
+    if (!d.name) {   // FIX-194: the server never writes a person with no name, so the row is set aside here, or placed by its email (placeEmailOnly)
+      if (!emailIdentity(get("email"))) { skippedByChoice.push({ line, reason: "person_no_name" }); return; }
+      d._emailOnly = true;
+    }
     if (_ident.contactName) d.contactName = _ident.contactName;
     if (_ident.nameable) d.kind = _ident.kind === "person" ? "person" : _ident.kind;
     for (const k of ["middleName", "suffix", "salutation", "spouse", "householdId", "email", "email2",

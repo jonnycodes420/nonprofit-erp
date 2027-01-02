@@ -49,7 +49,7 @@ const _CORP_SUFFIX = /^(inc|llc|l\.l\.c|llp|ltd|co|corp|company|foundation|fdn|t
 function normalizeName(raw) {
   if (raw == null) return raw;
   let s = String(raw).replace(/\s+/g, " ").trim();
-  if (!s) return s;
+  if (!s || /^\S+@\S+$/.test(s)) return s;   // FIX-194: an email used as a name stays as typed
   const parts = s.split(",");
   if (parts.length === 2 && parts[0].trim() && parts[1].trim() && !_CORP_SUFFIX.test(parts[1].trim()))
     s = parts[1].trim() + " " + parts[0].trim();

@@ -43,13 +43,19 @@ const person = async id => (await q("SELECT * FROM donors WHERE id=$1", [id]))[0
 const marksOf = d => MARKS.filter(m => d[m] === true).join(",");
 
 // A workbook, read and built the way the workbook screen does it.
-function build(sheets, opts = {}) {
+// `hide`: { sheet: [row numbers] }, rows she hid in Excel. `answers`: what she says to each kind of question about them.
+function build(sheets, { hide = {}, answers = {}, ...opts } = {}) {
   const wb = XLSX.utils.book_new();
-  for (const [name, rows] of Object.entries(sheets)) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
+  for (const [name, rows] of Object.entries(sheets)) {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    for (const line of hide[name] || []) (ws["!rows"] = ws["!rows"] || [])[line - 1] = { hidden: true };
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  }
   const read = XLSX.read(XLSX.write(wb, { type: "buffer", bookType: "xlsx" }), { type: "buffer", cellNF: true, cellFormula: true, cellStyles: true });
   const roled = S.classifyWorkbookSheets(S.extractWorkbookFromSheetJS(read, XLSX).map(sh => { const a = S.analyzeWorkbookSheet(sh.records); return { name: sh.name, ...a, rowCount: a.records, meta: sh.meta, formulaCellRatio: sh.formulaCellRatio }; }));
   for (const s of roled) if (s.name === "Pledges") s.role = "pledges";   // her choice on the screen
-  return S.buildWorkbookSubmission(roled, { currentYear: Number(RECENT.slice(0, 4)), ...opts });
+  const signals = S.buildWorkbookSignals(roled, S.extractWorkbookLegend(roled)), signalAnswers = Object.fromEntries(signals.filter(s => answers[s.kind]).map(s => [s.id, answers[s.kind]]));
+  return Object.assign(S.buildWorkbookSubmission(roled, { currentYear: Number(RECENT.slice(0, 4)), signals, signalAnswers, ...opts }), { roled });
 }
 const fig = (x, v) => (x.money ? "$" + Number(v).toFixed(2) : String(v));
 const leadOf = (sub, res, sem, end) => IS.importLeadSentence({ decisions: IS.decisionsFromSubmission(sub, { ...res, semantics: sem }), totals: end.totals });
@@ -63,7 +69,7 @@ async function imp(o, sheets, { opts, lose } = {}) {
     gifts: sub.giftAloneItems.map(i => ({ donorExternalId: i.donorId, email: i.email || "", name: i.name || "", line: i.line, ...i.gift })) });
   else {
     const donors = sub.donors.map(({ _line, _freqMonthlyClaim, _staleChargeClaim, staleFrequency, address1, ...d }) => d);
-    c = await api("POST", "/donors/import-combined", o.tok, { donors, gifts: lose ? sub.gifts.slice(lose) : sub.gifts, identityResolved: true, importId: runId });
+    c = await api("POST", "/donors/import-combined", o.tok, { donors, gifts: lose ? sub.gifts.slice(lose) : sub.gifts, emailMarks: sub.emailMarks, identityResolved: true, importId: runId });
     sem = await api("POST", "/donors/import-semantics", o.tok, { importId: runId, fileStats: sub.fileStats,
       pledges: sub.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, donorName: p.donorName, donorEmail: p.donorEmail, amount: p.amount, date: p.date, dueDate: p.dueDate, dueStated: p.dueStated, pledgedOn: p.pledgedOn, externalId: p.externalId, status: p.status })),
       merges: sub.merges.map(m => ({ surviving: m.surviving, survivingEmail: m.survivingEmail || "", folded: m.folded })) });
@@ -165,8 +171,8 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   ok("§2 ...and it compares only gifts, dollars and rows", r.checks.map(x => x.key).join() === "gifts,cash,giftRowsAccounted" && r.c.reconciliation.erroredReasons.no_donor_match.rows === 1, r.checks.map(x => x.key));
 
   o = await org();
-  r = await imp(o, { People: people, Gifts: GI(["G1", "W1", "Ada Seven", "2024-03-01", 10]), Pledges: PL(["Someone Unknown", "2025-09-01", 900, "Open"]) });
-  ok("§2 a pledge for nobody in the file or in Steward still says Not finished, and only that line is wrong", /^Not finished.*pledges recorded as commitments: we showed you 1, and 0 were written/.test(r.headline) && r.wrong.length === 1, [r.headline, r.wrong]);
+  r = await imp(o, { People: people, Gifts: GI(["G1", "W1", "Ada Seven", "2024-03-01", 10]), Pledges: [["Constituent ID", "Pledge Date", "Pledge Amount", "Status"], ["W99", "2025-09-01", 900, "Open"]] });
+  ok("§2 a pledge with only an ID nobody has, in the file or in Steward, still says Not finished, and only that line is wrong", /^Not finished.*pledges recorded as commitments: we showed you 1, and 0 were written/.test(r.headline) && r.wrong.length === 1, [r.headline, r.wrong]);
   r = await imp(o, { People: people, Gifts: GI(["G5", "W1", "Ada Seven", "2024-08-01", 10]), Pledges: PL(["Ada Seven", "2025-09-01", 900, "Open"], ["Ada Seven", "2025-09-01", 900, "Open"]) });
   ok("§2 the same pledge on two rows is saved once, and that is a difference, not \"already here\"", r.at("pledges").written === 1 && r.at("pledges").here === 0 && r.at("pledges").ok === false, r.at("pledges"));
   r = await imp(o, { People: people, Gifts: GI(["G8", "W1", "Ada Seven", "2024-05-01", 10], ["G9", "W2", "Ben Eight", RECENT, 20]) }, { lose: 1 });
@@ -346,7 +352,7 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   const seven = W.workbookEnd(r.sub, r.c, r.sem, Array.from({ length: 7 }, (_, i) => ({ amount: 1000 + i, name: i ? `Ada ${i}` : null }))).late;
   ok("§6 ...and seven of them name five", seven === "7 recent gifts couldn't be saved: somebody no longer in Steward, $1,000.00; Ada 1, $1,001.00; Ada 2, $1,002.00; Ada 3, $1,003.00; Ada 4, $1,004.00; and 2 more.", seven);
   o = await org();
-  r = await imp(o, { People: people, Gifts: GI(["G1", "W1", "Ada Seven", "2024-03-01", 10]), Pledges: PL(["Someone Unknown", "2025-09-01", 900, "Open"]) });
+  r = await imp(o, { People: people, Gifts: GI(["G1", "W1", "Ada Seven", "2024-03-01", 10]), Pledges: [["Constituent ID", "Pledge Date", "Pledge Amount", "Status"], ["W99", "2025-09-01", 900, "Open"]] });
   says("§6 what really wasn't saved still says Not finished, with both numbers", r, { headline: "Not finished: what we showed you and what was written differ. pledges recorded as commitments: we showed you 1, and 0 were written. Undo puts everything back." });
   ok("§6 ...on its own line too, and the sentence at the top doesn't say it's all accounted for", r.line("pledges") === "shown 1 · written 0" && !/accounted for/.test(r.lead), [r.line("pledges"), r.lead]);
   const unread6 = W.workbookEnd(r.sub, { ...r.c, written: { error: "no answer" } }, { error: "no answer" });
@@ -390,6 +396,9 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
 
   // §8 FIX-260: a gift that waits for an answer says so, and "Nothing new" only when it's true (tests/lib/importedGiftChecks.js).
   await require("./lib/importedGiftChecks").waiting();
+
+  // §9 FIX-194: who a workbook brings in, and who it leaves out.
+  await require("./lib/fix194Checks").checks({ org, add, build, imp, undo, GR, W });
 
   await wipe();
   await closeDb();

@@ -8,6 +8,7 @@
 //   · markLate: whoever was added with one of them while the file was being saved. The import asks straight after its commit.
 //   · peopleAt: the records an address may belong to, as the import's preview needs them.
 //   · keptFlags: what donorMailDecision asks for an address nobody on file has. A read that fails is thrown, and nothing is sent.
+//   · marksHeld, keptBy: what these people, and this import's kept emails, hold now.
 //   · askedAgain: they asked for email again (FIX-123), so what a list said about their addresses is over.
 "use strict";
 const { newId } = require("../shared/newId");
@@ -52,4 +53,7 @@ async function keptFlags(query, orgId, emails) {
   return new Map(rows.map(({ email, ...f }) => [email, f]));
 }
 const askedAgain = (q, orgId, emails) => q("UPDATE kept_address_marks SET do_not_email = false WHERE org_id = ? AND email = ANY(?::text[]) AND do_not_email RETURNING id", [orgId, emails.map(lc)]);
-module.exports = { MARKS, peopleAt, keepAddresses, forget, holdBack, markLate, acceptKept, keptFlags, askedAgain };
+// FIX-194: a workbook's receipt counts from what was saved.
+const marksHeld = async (q, orgId, ids) => (ids.length ? q(`SELECT id, ${MARKS.join(", ")} FROM donors WHERE org_id = ? AND id = ANY(?::text[])`, [orgId, ids]) : []);
+const keptBy = (q, orgId, importId) => q(`SELECT email, ${MARKS.join(", ")} FROM kept_address_marks WHERE org_id = ? AND import_id = ?`, [orgId, importId]);
+module.exports = { MARKS, marksHeld, keptBy, peopleAt, keepAddresses, forget, holdBack, markLate, acceptKept, keptFlags, askedAgain };
