@@ -881,8 +881,10 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
               ? <>{oldOnly}{orgHasGifts === false
                 ? <EmptyState title="No gifts in Steward yet" message="Bring in your giving history from a spreadsheet and every report here fills in from it."
                     action="Import a spreadsheet" onAction={() => onNavigate && onNavigate("donors", { openImport: true })} />
-                : !oldTotal && <EmptyState icon="▤" title={active === "lybunt" || active === "sybunt" ? "No one, that's good news" : "No gifts in this period yet"}
-                  message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />}</>
+                : !oldTotal && (active === "retention" && d.finishedYears != null
+                  ? <EmptyState icon="▤" title="Not two years to compare yet" message={`Retention compares two finished years of gifts. You have ${d.finishedYears ? "one" : "none"} so far.`} />
+                  : <EmptyState icon="▤" title={active === "lybunt" || active === "sybunt" ? "No one, that's good news" : "No gifts in this period yet"}
+                  message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)}</>
               : d ? <>
                   {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>{staleSentence(d.storedAnswer)}</div>}
                   {answered && <AnswerSentence open={opened} />}

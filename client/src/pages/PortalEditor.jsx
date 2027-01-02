@@ -942,7 +942,7 @@ ${INLINE_CSS}`;
     <Suspense fallback={null}><LazyStockPicker onClose={() => setStockOpen(null)} onPick={p => { const f = stockOpen.onPick; setStockOpen(null); f(p); }} /></Suspense>
   );
   const status = V.held ? "Not saved" : saveState === "saving" || dsSave === "saving" ? "Saving draft…" : saveState === "dirty" || dsSave === "dirty" ? "Unsaved edits…"
-    : saveState === "error" || dsSave === "error" ? "Save failed" : meta?.publishedAt ? "Draft autosaves · publish when ready" : "Draft autosaves";
+    : saveState === "error" || dsSave === "error" ? "Save failed" : meta?.publishedAt || meta?.pageState?.status === "live" ? "Draft autosaves · publish when ready" : "Draft autosaves";
   if (layersOn) {
     // ── DONOR-2 · THE THREE-PART EDITOR ────────────────────────────────────
     const railBy = Object.fromEntries(sections.filter(Boolean).map(el => [el.key, el]));
@@ -1005,7 +1005,7 @@ ${INLINE_CSS}`;
     const blocked = !!(check && check.blocked);
     const lookKey = lookKeyNow;   // DONOR-4: Classic is drawn in the one form's look
     const lookLabel = LOOKS[lookKey].label;
-    const stateWord = meta?.status === "archived" ? "Archived" : meta?.status === "draft" || !meta?.publishedAt ? "Draft" : meta?.takesGifts === false && !isVolunteer ? "Not open yet" : "Live";   // DONOR-4 item 6: Live only when it can take money
+    const stateWord = meta?.pageState?.statusWords || "Draft";   // FIX-150: the server's word, the same as the list's
     return (
       <div data-page-root="giving-page-editor" style={PAGE_SHELL}>
         <style>{blockCss}</style>
@@ -1028,7 +1028,9 @@ ${PAGE_DARK_CSS}`}</style>
             } },
             { id: "preview", testid: "editor-preview", label: previewOnly ? "Back to editing" : "Preview", active: previewOnly, onClick: () => { if (previewOnly) setPreviewLook(""); setPreviewOnly(p => !p); selectLayer(null); } },
             { id: "history", label: "History", active: historyOpen, more: true, onClick: () => setHistoryOpen(o => !o) },
-            (meta?.publishedAt || meta?.draftSettings) && { id: "revert", label: "Revert to published", more: true, onClick: revert },
+            // FIX-150: only where there is a copy to go back to. A live page made from its card has a date and no published
+            // blocks, so Revert is not offered there over blocks she has not published.
+            (meta?.published || meta?.draftSettings || (meta?.publishedAt && !meta?.draft?.length)) && { id: "revert", label: "Revert to published", more: true, onClick: revert },
           ].filter(Boolean)}
           primary={{ label: publishing ? "Publishing…" : "Publish", onClick: publish, disabled: publishing || blocked, testid: "editor-publish",
             reason: blocked ? blockedSentence(check) : null }}

@@ -300,7 +300,7 @@ async function readSteps(orgId, text, { today, onPage, gateP = null }) {
   // ATLAS-5: a known shape skips the model's read (each clause read in code, all of them known).
   const inCode = AT_.readInCode(text);
   if (inCode.length && inCode.every(x => CODE_SHAPES.has(x.kind) && (x.kind === "question" || x.who))) return { ai: gate.ok ? "on" : "off", steps: inCode, code: true };
-  let late = false;   // FIX-61: the read ran past its time, said in those words
+  let late = false, limit = null;   // FIX-61: the read ran past its time, said in those words. FIX-150: or the account is at its limit
   if (gate.ok) {
     const prompt = AT_.buildAtlasPrompt(text, { today, onPage });
     try {
@@ -325,10 +325,10 @@ async function readSteps(orgId, text, { today, onPage, gateP = null }) {
       }
     } catch (e) {
       console.error("[atlas] read failed:", e && e.status ? e.status : "", String(e && e.message || e).slice(0, 160));
-      late = CL.isLate(e);
+      late = CL.isLate(e); limit = BD.limitOf(e);
       await recordAiFallback(orgId, "atlas", e).catch(() => {});
     }
-    return { ai: "failed", late, steps: CN.read(text) || AT_.readInCode(text) };   // ATLAS-12 item 4: a call she reports, read in code
+    return { ai: "failed", late, limit, steps: CN.read(text) || AT_.readInCode(text) };   // ATLAS-12 item 4: a call she reports, read in code
   }
   return { ai: "off", steps: CN.read(text) || AT_.readInCode(text) };
 }
@@ -1035,6 +1035,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     : early ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: early, code: true }
     : await readSteps(orgId, text, { today, onPage: onPage ? onPage.name : null, gateP: req.atlasCtx.gate });
   if (read.late) req.atlasLate = true;
+  if (read.limit) req.atlasBudget = read.limit;
   // TRUTH-3: "how much did Marlowe and Renee give together" is one question
   // about each named person, answered in code (server/atlas/givingTotal.js),
   // whatever the read made of it. Never /ask with the names run together.
@@ -1064,7 +1065,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   if (looked && looked.usage) await AG.keepUsage(query, orgId, id, looked.usage);
   PG.lap(req, "run");
   await finishRequest(orgId, id, steps, { readMs: t1 - t0, totalMs: Date.now() - t0, laps: req.atlasLaps || [] });
-  if (req.audit) req.audit.summary(`${atlasName()}: ${steps.length} steps`, { count: steps.length });
+  if (req.audit) req.audit.summary(`${atlasName()}: ${steps.length} ${steps.length === 1 ? "step" : "steps"}`, { count: steps.length });
   res.status(201).json({ request: await requestOut(orgId, id, req) });
 }));
 
@@ -1425,7 +1426,7 @@ app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res)
 app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const mine = await WH.linesSql(req);   // FIX-230: staff who see only their own people read their own lines
-  const recent = await query(`SELECT * FROM (SELECT * FROM atlas_actions WHERE org_id=? ORDER BY created_at DESC, id DESC OFFSET 0) atlas_actions WHERE TRUE${mine.sql} ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId, ...mine.args]);   // newest first, asked line by line until there are sixty
+  const recent = await query(`SELECT * FROM (SELECT * FROM atlas_actions WHERE org_id=? AND NOT (kind='answer' AND state='done' AND undoable IS NOT TRUE) ORDER BY created_at DESC, id DESC OFFSET 0) atlas_actions WHERE TRUE${mine.sql} ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId, ...mine.args]);   // newest first, asked line by line until there are sixty
   const waitingRows = await query(`SELECT * FROM atlas_actions WHERE org_id=? AND waits=true AND state='waiting'${mine.sql}`, [orgId, ...mine.args]);
   // ATLAS-15 item 2: the count and the list are one set: every waiting line is listed, however old.
   const seenIds = new Set(recent.map(r => r.id));
