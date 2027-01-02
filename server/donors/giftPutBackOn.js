@@ -5,19 +5,20 @@
 //   rewrite(...)  the copy, about the people and the campaign as they are now
 //   joined(...)   once it is back, the rows join those merges, so undoing one takes them back to their own person
 "use strict";
-const MANY = require("./manyGifts"), MERGES = require("../shared/followMerges"), ROWS = require("../dataHealth/mergeGiftRows");
+const MANY = require("./manyGifts"), MERGES = require("../shared/followMerges"), ROWS = require("../dataHealth/mergeGiftRows"), CAMPAIGN = require("../core/campaignName");
 
 const credits = s => (s.cascade || []).filter(c => c.table === "gift_soft_credits").flatMap(c => c.rows);
 const named = s => [s.gift.donor_id, s.gift.tribute_donor_id, s.gift.match_employer_id, ...credits(s).map(r => r.donor_id)].filter(Boolean);
 
 // -> { now: Map id -> the one kept, people: Map id -> person }
-async function hold(db, orgId, s) {
-  const ids = named(s), people = new Map();
-  let now = await MANY.keptPeople(db.query, orgId, ids);
+// `read`: the copy as it is now. The Undo of a merge corrects it while it holds the same people, so it is read again once we do.
+async function hold(db, orgId, read) {
+  const people = new Map();
+  let ids = named(await read()), now = await MANY.keptPeople(db.query, orgId, ids);
   for (let turn = 0; ids.length && turn < 5; turn++) {
     for (const d of await MANY.holdPeople(db.query, orgId, [...ids, ...now.values()])) people.set(d.id, d);
-    const again = await MANY.keptPeople(db.query, orgId, ids), same = ids.every(id => again.get(id) === now.get(id));
-    now = again;
+    const next = named(await read()), again = await MANY.keptPeople(db.query, orgId, next), same = next.every(id => people.has(id) && again.get(id) === now.get(id));
+    ids = next; now = again;
     if (same) break;
   }
   return { now, people };
@@ -44,8 +45,8 @@ async function rewrite(db, orgId, s, now) {
   });
   const camp = s.gift.campaign_id, at = camp ? (await MERGES.follow(db.query, orgId, MERGES.CAMPAIGN, [camp])).get(String(camp)) : null;
   if (at && at !== camp) {
-    const [c] = await db.query("SELECT name FROM campaigns WHERE id = ? AND org_id = ?", [at, orgId]);
-    if (c) { s.gift.campaign_id = at; s.gift.campaign = c.name; }
+    const [c] = await db.query(`SELECT ${CAMPAIGN.nameSql("g")} AS name FROM (SELECT ?::text AS campaign_id, ?::text AS org_id) g`, [at, orgId]);
+    if (c && c.name) { s.gift.campaign_id = at; s.gift.campaign = c.name; }
   }
   return { moves, aside, camp: at !== camp ? camp : null, to, moved: to !== from };
 }

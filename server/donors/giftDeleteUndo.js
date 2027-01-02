@@ -170,8 +170,8 @@ function mount(app, ctx) {
       return res.status(409).json({ error: "too_old", sentence: `A removed gift can be put back for ${WE.UNDO_DAYS} days. This one is older.` });
     const out = await withAdvisoryLock(`gift:${giftId}`, () => withTransaction(async (client) => {
       const db = WE.onClient(client, queryTx, runTx);
-      const copy = h0.after && (typeof h0.after === "string" ? JSON.parse(h0.after) : h0.after);
-      const held = copy && copy.gift ? await PUT_ON.hold(db, orgId, copy) : null;   // FIX-249: the people first, as a merge does, each as they are now
+      const copy = async () => ((await db.query("SELECT after FROM write_effects WHERE id = ? AND org_id = ?", [h0.id, orgId]))[0] || {}).after;
+      const held = ((await copy()) || {}).gift ? await PUT_ON.hold(db, orgId, copy) : null;   // FIX-249: the people first, as a merge does, each as they are now
       const [h] = await db.query("SELECT * FROM write_effects WHERE id = ? AND org_id = ? AND undone_at IS NULL FOR UPDATE", [h0.id, orgId]);
       if (!h) return { status: 409, body: { error: "already_undone", sentence: "That gift was already put back." } };
       const s = typeof h.after === "string" ? JSON.parse(h.after) : h.after;
@@ -186,6 +186,7 @@ function mount(app, ctx) {
       }
       const keptThreads = await putBack(db, orgId, s, who, client);
       await PUT_ON.joined(db, orgId, giftId, on);
+      if (s.resize) for (const sql of require("./donorSummary").SOFT_CREDIT_RESIZE) await client.query(sql, [giftId, orgId]);   // FIX-249: a credit that waited on a merge, sized as the gift is now
       await WE.finish(db, orgId, KIND, giftId, who, "Undo");
       const kept = [keptThreads ? "A newer next step is open, so the one this gift started stays closed." : "",
         s.guestListChanged ? "The guest list stays as it is." : ""].filter(Boolean).join(" ");

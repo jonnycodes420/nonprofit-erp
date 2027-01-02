@@ -259,12 +259,12 @@ const must = (r, what, codes = [200, 201]) => { if (!codes.includes(r.status)) t
 
   // ── FIX-249 item 4: a gift refunded in full is no longer a gift, to the profile and to this check ────────────────────
   {
-    const run = Date.now().toString(36), O = `${ORG}_r${run}`, mail = `n6r${run}@n6.test`;
+    const run = require("crypto").randomBytes(4).toString("hex"), O = `${ORG}_r${run}`, mail = `n6r${run}@n6.test`;
     await q("INSERT INTO orgs (id,name,org_slug,onboarding_complete) VALUES ($1,'Numbers refunds (test)',$1,1)", [O]);
     await q("INSERT INTO users (id,org_id,email,password_hash,name,role) SELECT $1,$2,$3,password_hash,'Rae','admin' FROM users WHERE email=$4", ["u_" + O, O, mail, ADMIN]);
     const t = await login(mail), people = [];
     for (const [who, day, beside] of [["dated, alone", "2026-05-05", 0], ["dated, beside another", "2026-05-05", 20], ["undated, alone", null, 0], ["undated, beside another", null, 20]]) {
-      const d = `d_n6r_${people.length}_${Date.now()}`; people.push(d);
+      const d = `d_n6r_${run}_${people.length}`; people.push(d);
       await q("INSERT INTO donors (id,org_id,name,stage,created_by,created_by_name) VALUES ($1,$2,$3,'cultivate','system:test','test')", [d, O, `Refunded ${who}`]);
       for (const [i, amount] of [30, beside].entries()) if (amount) await q("INSERT INTO gifts (id,org_id,donor_id,amount,type,date,created_by,created_by_name) VALUES ($1,$2,$3,$4,'check',$5,'system:test','test')", [`g_${d}_${i}`, O, d, amount, day]);
       must(await api("POST", `/gifts/g_${d}_0/refund`, t, { amount: 30, reason: "asked back" }), "refund in full");

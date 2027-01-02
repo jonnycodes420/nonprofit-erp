@@ -982,7 +982,7 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
           }
         }
       }
-      const letters = await GIFT_ROWS.follow((q, a) => queryTx(client, q, a), orgId, m);   // FIX-249: and what was written since about the gifts that went back
+      const letters = await GIFT_ROWS.follow(client, orgId, m);   // FIX-249: and what was written since about the gifts that went back
       // Every row set aside comes back whole.
       // FIX-48: unless what it hung from has gone since. A soft credit set
       // aside on a gift that was then deleted would have gone with that gift
@@ -1017,7 +1017,7 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
       // back exactly as they were (the random test: merge, split, undo; merge,
       // edit a date, undo).
       await MG.putBack(client, orgId, m.gift_undo, me);   // FIX-63 item 4: the copies the merge took off, and each thank-you as it was
-      await GIFT_ROWS.stepsOfGone((q, a) => runTx(client, q, a), orgId, m);   // FIX-249
+      await GIFT_ROWS.stepsOfGone(client, orgId, m);   // FIX-249
       for (const id of [m.kept_id, m.merged_id]) {
         {
           // NUMBERS-1: the whole summary, by the one statement. This set the

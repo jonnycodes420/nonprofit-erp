@@ -262,6 +262,8 @@ async function putGiftsBack(orgId, rows, who) {
   await run(`INSERT INTO gifts SELECT (jsonb_populate_record(NULL::gifts, r.row_data || n.v)).*
                FROM jsonb_to_recordset(?::jsonb) AS n(gift_id text, v jsonb) JOIN insight_reviews r ON r.gift_id = n.gift_id WHERE r.org_id = ?`, [JSON.stringify(now), orgId]);
   await MANY.putBackWith(query, orgId, rows.filter(r => r.row_data._with).map(r => ({ giftId: r.gift_id, donorId: r.donor_id, with: r.row_data._with })), { people });
+  const resize = rows.filter(r => r.row_data._resize).map(r => r.gift_id);   // FIX-249: a credit that waited on a merge, sized as the gift is now
+  if (resize.length) for (const sql of SOFT_CREDIT_RESIZE_MANY) await run(sql, [resize, orgId]);
   // undoing that merge takes them back with the rest
   await MERGES.join(query, run, orgId, MERGES.CAMPAIGN, "gifts", was.map(w => [w.id, w.campaign_id]));
   const away = new Map();   // FIX-249: and the merge of two people, for a gift that came back on the one it kept

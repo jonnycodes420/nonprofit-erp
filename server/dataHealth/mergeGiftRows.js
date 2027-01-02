@@ -8,11 +8,14 @@
 //                still open). It joins the list of every merge between them and the one kept, so undoing those takes it back too.
 // Both run inside the caller's transaction, with the people held.
 "use strict";
+const PARTS = require("../donors/mergeParts"), { queryTx } = require("../db/query");
 
 const ABOUT_GIFT = ["fin_transactions", "interactions", "receipts", "tribute_notices"];
 
 // After the moved rows went back. `m` is the merge. -> gifts whose waiting thank-you moved with them, for lettersAgain().
-async function follow(q, orgId, m) {
+async function follow(client, orgId, m) {
+  const q = (sql, a) => queryTx(client, sql, a);
+  await require("./mergeGiftCopies").copiesBack(client, orgId, m);   // and the copies of those that are off file now
   const mv = (m.moved || []).find(x => x.table === "gifts" && x.column === "donor_id");
   if (!mv || !mv.ids || !mv.ids.length) return [];
   const back = (await q("SELECT id FROM gifts WHERE org_id = ? AND donor_id = ? AND id = ANY(?::text[])", [orgId, m.merged_id, mv.ids])).map(r => r.id);
@@ -20,18 +23,14 @@ async function follow(q, orgId, m) {
   const refunds = (await q("UPDATE gifts SET donor_id = ? WHERE org_id = ? AND donor_id = ? AND refund_of = ANY(?::text[]) RETURNING id", [m.merged_id, orgId, m.kept_id, back])).map(r => r.id);
   const ids = [...back, ...refunds];
   for (const t of ABOUT_GIFT) await q(`UPDATE ${t} SET donor_id = ? WHERE org_id = ? AND donor_id = ? AND gift_id = ANY(?::text[])`, [m.merged_id, orgId, m.kept_id, ids]);
-  // A letter that also thanks for a gift the kept person gave stays with them.
-  const letters = await q(`UPDATE thank_you_drafts SET donor_id = ? WHERE org_id = ? AND donor_id = ? AND gift_id = ANY(?::text[]) AND COALESCE(also_gift_ids, '{}') <@ ?::text[]
-      RETURNING gift_id, sent_at, skipped_at`, [m.merged_id, orgId, m.kept_id, ids, ids]);
-  return letters.filter(l => !l.sent_at && !l.skipped_at).map(l => l.gift_id);
+  return PARTS.goesBack(client, { orgId, keptId: m.kept_id, mergedId: m.merged_id, giftIds: ids });
 }
 // A thank-you step the merge had set aside, for a gift deleted since: the delete could not close it, so it is closed as it comes back.
-async function stepsOfGone(run, orgId, m) {
+async function stepsOfGone(client, orgId, m) {
   const mv = (m.moved || []).find(x => x.table === "gifts" && x.column === "donor_id"), ids = (mv && mv.ids) || [];
   if (!ids.length) return;
-  const gone = "= ANY(?::text[]) AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.id =";
-  await run(`UPDATE tasks t SET voided_at = NOW(), voided_reason = 'gift_deleted', updated_at = NOW() WHERE t.org_id = ? AND t.donor_id = ? AND t.voided_at IS NULL AND COALESCE(t.done, 0) = 0 AND t.source_gift_id ${gone} t.source_gift_id)`, [orgId, m.merged_id, ids]);
-  await run(`UPDATE threads t SET closed_at = NOW(), close_kind = 'dismissed', close_reason = 'gift_deleted' WHERE t.org_id = ? AND t.donor_id = ? AND t.closed_at IS NULL AND t.opening_gift_id ${gone} t.opening_gift_id)`, [orgId, m.merged_id, ids]);
+  const here = new Set((await queryTx(client, "SELECT id FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids])).map(r => r.id)), gone = ids.filter(id => !here.has(id));
+  if (gone.length) await PARTS.stepsBack(client, { orgId, mergedId: m.merged_id, goneIds: gone });
 }
 // Once it is saved: a thank-you that waits greets whoever it is from now.
 const lettersAgain = (orgId, giftIds) => require("../donors/moveGift").redraft(orgId, giftIds || []).catch(e => console.error("[merge] letters:", e.message));

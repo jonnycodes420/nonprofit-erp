@@ -11,6 +11,7 @@
 // HOW IT GOES RED (planted, see the PR): the old donor_id used after the wait in PUT or DELETE /gifts/:id, the refund, or refundUndo;
 // follow() moving nothing; a deleted gift put back on the copy's own person; join() listing nothing; setAside() keeping nothing.
 "use strict";
+const { testNow, civilDay } = require("../clock");
 const crypto = require("crypto"), http = require("http"), bcrypt = require("bcryptjs"), { Client } = require("pg");
 const M = require("../../shared/numbers/money");
 const C = v => Math.round(Number(v) * 100), sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -20,7 +21,7 @@ const id = p => p + crypto.randomBytes(7).toString("hex"), letters = () => crypt
 async function world({ api, q, login }, tag) {
   const O = id(`org_${tag}_`), tok = {};
   const ins = (t, c) => { const k = Object.keys(c); return q(`INSERT INTO ${t} (${k}) VALUES (${k.map((_, i) => "$" + (i + 1))})`, Object.values(c)); };
-  await ins("orgs", { id: O, name: "Fernhill Commons", org_slug: O.replace(/_/g, "-"), onboarding_complete: 1, timezone: "America/New_York", timezone_confirmed_at: new Date(), plan: "team", subscription_status: "active",
+  await ins("orgs", { id: O, name: "Fernhill Commons", org_slug: O.replace(/_/g, "-"), onboarding_complete: 1, timezone: "America/New_York", timezone_confirmed_at: new Date(testNow()), plan: "team", subscription_status: "active",
     stripe_account_id: "acct_" + O, receipts_enabled: true, legal_name: "Fernhill Commons", ein: "82-4331907", receipt_address: "1 Test St" });
   const user = async (name, role, more = {}) => {
     const u = id("u_"), email = `${u}@${tag}.invalid`;
@@ -29,7 +30,7 @@ async function world({ api, q, login }, tag) {
     return u;
   };
   await user("Wren", "admin");
-  const call = (m, p, b, who = "Wren") => api(m, p, tok[who], b), today = (await call("GET", "/me")).body.orgToday || new Date().toISOString().slice(0, 10);
+  const call = (m, p, b, who = "Wren") => api(m, p, tok[who], b), today = (await call("GET", "/me")).body.orgToday || civilDay();
   const person = async (name, more = {}) => { const d = id("d_"); await ins("donors", { id: d, org_id: O, name, email: `${d}@${tag}.invalid`, stage: "prospect", status: "active", tags: "[]", created_by: "system:test", created_by_name: "test", ...more }); return d; };
   const give = async (d, amount, more = {}) => { const r = await call("POST", `/donors/${d}/gifts`, { amount, date: today, type: "check", confirmDuplicate: true, ...more }); if (r.status !== 201) throw new Error(`gift: ${r.status} ${r.text.slice(0, 200)}`); return r.body.gift.id; };
   const pair = async (kept = [70, 30], away = [100, 50]) => {
@@ -85,7 +86,7 @@ async function fix249({ api, q, ok, login, BASE, STRIPE_MOCK_PORT, surfacesAgree
     go();
   }); });
   await new Promise((y, n) => stripe.once("error", n).listen(STRIPE_MOCK_PORT, y));
-  const hook = (type, object) => { const p = JSON.stringify({ id: id("evt_"), type, account: "acct_" + w.O, data: { object } }), t = Math.floor(Date.now() / 1000);
+  const hook = (type, object) => { const p = JSON.stringify({ id: id("evt_"), type, account: "acct_" + w.O, data: { object } }), t = Math.floor(testNow() / 1000);
     return fetch(BASE + "/stripe/webhook", { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": `t=${t},v1=${crypto.createHmac("sha256", process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest").update(t + "." + p).digest("hex")}` }, body: p }).then(async r => ({ status: r.status, body: await r.text() })); };
   const good = (label, r, bad) => ok(`FIX-249 ${label}`, !r.some(x => x.status >= 400) && !bad.length, { answers: r.map(x => x.status + (x.status >= 400 ? " " + JSON.stringify(x.body).slice(0, 160) : "")), bad });
   try {
@@ -217,6 +218,62 @@ async function fix249({ api, q, ok, login, BASE, STRIPE_MOCK_PORT, surfacesAgree
       const no = await call("POST", `/insights/review/${x.g[0]}`, { decision: "not_gift", as: "other" }), a = await merge(x.k, x.m), back = await call("POST", `/insights/review/${x.g[0]}/undo`, {}), on = await wrong({ [x.k]: 22000, [x.m]: null }), u = await unmerge(a.body.mergeId);
       good("a row marked Not a gift before the merge, put back after it, goes back when the merge is undone", [no, a, back, u], [...on, ...await wrong({ [x.k]: 7000, [x.m]: 15000 })]);
     }
+    // ── Off file when the merge is undone: the kept copy goes back to its own person too ────────────────────────────────
+    const quiet = async g => { for (const [t, c] of [["thank_you_drafts", "gift_id"], ["tasks", "source_gift_id"], ["threads", "opening_gift_id"]]) await q(`DELETE FROM ${t} WHERE org_id=$1 AND ${c}=$2`, [w.O, g]); };
+    const del = g => call("DELETE", `/gifts/${g}`), put = g => call("POST", `/gifts/${g}/restore`, {}), not = g => call("POST", `/insights/review/${g}`, { decision: "not_gift", as: "other" }), unnot = g => call("POST", `/insights/review/${g}/undo`, {});
+    const creditsOn = async g => (await q("SELECT donor_id, amount FROM gift_soft_credits WHERE gift_id=$1 ORDER BY donor_id", [g])).map(r => `${r.donor_id} ${C(r.amount)}`).join();
+    const mine = { k: 7000, m: 15000 }, each = x => ({ [x.k]: mine.k, [x.m]: mine.m });
+    {   // the put-back and the merge's Undo in the same moment (alone: it holds donor_merges)
+      const x = await w.pair([70], [100, 50]), a = await merge(x.k, x.m); await del(x.g[0]);
+      const [u, b] = await w.during(() => unmerge(a.body.mergeId), () => put(x.g[0]), x.k);
+      good("a deleted gift put back in the same moment its merge is undone is its own person's", [u, b], await wrong(each(x)));
+    }
+    await Promise.all([
+      (async () => {
+        const x = await w.pair([70], [100, 50]), a = await merge(x.k, x.m), d = await del(x.g[0]), u = await unmerge(a.body.mergeId), b = await put(x.g[0]);
+        good("a gift deleted while two people were one goes back to its own person once the merge is undone", [a, d, u, b], await wrong(each(x)));
+        ok("FIX-249 … and the answer names nobody else", b.body.sentence === "The $100 gift is back.", b.body.sentence);
+      })(),
+      (async () => {
+        const x = await w.pair([70], [100, 50]), a = await merge(x.k, x.m), d = await del(x.g[0]), s = await call("POST", `/donors/${x.k}/split-to-household`, { mergeId: a.body.mergeId }), b = await put(x.g[0]);
+        good("… the same when a couple is split", [a, d, s, b], await wrong(each(x)));
+      })(),
+      (async () => {
+        const x = await w.pair([70], [100, 50]), d = await del(x.g[0]), a = await merge(x.k, x.m), b = await put(x.g[0]), d2 = await del(x.g[0]), u = await unmerge(a.body.mergeId), b2 = await put(x.g[0]);
+        good("… and when it was deleted, put back and deleted again", [d, a, b, d2, u, b2], await wrong(each(x)));
+      })(),
+      (async () => {   // three records: deleted after both merges; each undone; and a new merge before it is put back
+        const x = await w.pair([70], [100, 50]), y = await w.person(`Cal ${x.z}`), z = await w.person(`Dee ${x.z}`), a = await merge(x.k, x.m), b = await merge(y, x.k), d = await del(x.g[0]);
+        const u1 = await unmerge(b.body.mergeId), p1 = await put(x.g[0]), mid = await wrong({ [y]: 0, [x.k]: 22000, [x.m]: null }), d2 = await del(x.g[0]), u2 = await unmerge(a.body.mergeId), c = await merge(z, x.m), p2 = await put(x.g[0]);
+        const on = await wrong({ [z]: 15000, [x.m]: null, [x.k]: 7000 }), u3 = await unmerge(c.body.mergeId);
+        good("… and through three records, a step at a time", [a, b, d, u1, p1, d2, u2, c, p2, u3], [...mid, ...on, ...await wrong({ ...each(x), [y]: 0, [z]: 0 })]);
+      })(),
+      (async () => {
+        const x = await w.pair([70], [100, 50]); await quiet(x.g[0]);
+        const a = await merge(x.k, x.m), n = await not(x.g[0]), u = await unmerge(a.body.mergeId), [f] = await q("SELECT donor_id FROM fin_transactions WHERE org_id=$1 AND donor_id=ANY($2) AND source='not_a_gift'", [w.O, [x.k, x.m]]), b = await unnot(x.g[0]);
+        good("a row marked Not a gift while two people were one: its Finance line, and its Undo, are its own person's", [a, n, u, b], [...(f && f.donor_id === x.m ? [] : ["Finance line on " + (f && f.donor_id)]), ...await wrong(each(x))]);
+      })(),
+      (async () => {
+        const x = await w.pair([70], [100, 50]), y = await w.person(`Cal ${x.z}`); await quiet(x.g[0]);
+        const a = await merge(x.k, x.m), n = await not(x.g[0]), b = await merge(y, x.k), u1 = await unmerge(b.body.mergeId), u2 = await unmerge(a.body.mergeId), p = await unnot(x.g[0]);
+        good("… the same through three records", [a, n, b, u1, u2, p], await wrong({ ...each(x), [y]: 0 }));
+      })(),
+      ...[["deleted", del, put], ["marked Not a gift", not, unnot]].map(([how, off, back]) => (async () => {
+        // the person credited is merged into somebody, the gift goes, the merge is undone: the credit is theirs
+        const x = await w.pair([70], []), c = await w.person(`Cal ${x.z}`), g = await w.give(x.m, 100, { softCredits: [{ donorId: c, role: "influencer", pct: 100 }] }); await quiet(g);
+        const a = await merge(x.k, c), d = await off(g), u = await unmerge(a.body.mergeId), b = await back(g), on = await creditsOn(g);
+        good(`a credit whose person was merged, on a gift ${how} meanwhile, is theirs again`, [a, d, u, b], on === `${c} 10000` ? [] : [`${on} for ${c}`]);
+        // the giver is merged into the person credited: the credit waits on the merge, and is back with the gift
+        const y = await w.pair([70], []), h = await w.give(y.m, 100, { softCredits: [{ donorId: y.k, role: "influencer", pct: 100 }] }); await quiet(h);
+        const a2 = await merge(y.k, y.m), cut = await call("PUT", `/gifts/${h}`, { amount: 60 }), d2 = await off(h), u2 = await unmerge(a2.body.mergeId), b2 = await back(h), on2 = await creditsOn(h);
+        good(`… and one the merge had set aside is back with the gift, at the gift's own amount`, [a2, cut, d2, u2, b2], [...(on2 === `${y.k} 6000` ? [] : [`${on2} for ${y.k}`]), ...await wrong({ [y.k]: 7000, [y.m]: 6000 })]);
+      })()),
+      (async () => {
+        const x = await w.pair([70], [100]), r = await call("POST", `/gifts/${x.g[0]}/refund`, { amount: 100, reason: "test" }); await w.give(x.m, 40);
+        const b = await call("POST", `/refunds/${r.body.refundId}/undo`, { reason: "test" });
+        good("a refund in full can be undone when a newer next step is open", [r, b], await wrong({ [x.m]: 14000 }));
+      })(),
+    ]);
     await surfacesAgree("after every FIX-249 case", w.O, w.tok.Wren);
   } finally { hold = false; waiting.splice(0).forEach(f => f()); await new Promise(r => stripe.close(r)); }
 }
