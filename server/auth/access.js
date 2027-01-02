@@ -27,7 +27,8 @@ async function membershipFor(userId, orgId) {
 // null when they are not in that org. This is the only place a role is read
 // for an org; requireAdmin and every other role check go through it.
 async function liveRoleIn(userId, orgId) {
-  const [u] = await query("SELECT id, org_id, role, deactivated_at FROM users WHERE id = ?", [String(userId)]);
+  const [u] = await require("../db/orgScope").acrossOrgs("a login stays in the first organization its person joined",   // FIX-99
+    () => query("SELECT org_id, role, deactivated_at FROM users WHERE id = ?", [String(userId)]));
   if (!u || u.deactivated_at) return null;
   if (!orgId || String(u.org_id) === String(orgId)) return u.role || "staff";
   const m = await membershipFor(userId, orgId);
