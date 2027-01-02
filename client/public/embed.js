@@ -107,6 +107,8 @@
   frame.style.width = "100%";
   frame.style.border = "0";
   frame.style.display = "block";
+  // The form is a light page. Without this, a website in dark mode gets a white band the full width behind it (FIX-322).
+  frame.style.colorScheme = "light";
   // A height before the first measurement arrives, so the host page does not jump.
   frame.style.height = "720px";
   frame.setAttribute("data-steward-form", formId);

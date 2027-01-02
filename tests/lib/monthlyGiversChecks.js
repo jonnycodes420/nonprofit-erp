@@ -90,6 +90,16 @@ module.exports = async function monthlyGivers({ ok, api, q, BASE, freshOrg }) {
     ...["Billing Date", "Charge Date", "Date Enrolled", "Effective Date", "Signup Date", "Date Started", "Date Created", "Setup Date", "Commitment Date", "Renewal Date", "First Gift Date", "Last Transaction Date"].map(d => ["Recurring", ["Frequency", "Amount", d, "Status"], { [d]: ago(400) }])])
     if (!now(name, [...N, ...cols], () => extra || {}).asks) silent.push([name, ...cols]);
   ok("a name alone, a sign money came in, or a day that isn't the gift's: it asks, and never picks gifts or monthly givers unsaid", !silent.length, silent);
+  // staging test, Jan 1: a CSV's one sheet is "Sheet1", so the file's name has to count. Red at bd9a7112: all three were gifts, and Import was ready.
+  const csv = (fileName, cols, name = "Sheet1") => { const u = S.understand({ fileName, sheets: [planSheet([...N, ...cols], { name, cell: () => ({ "Check Number": 1041 }) })], answers: {} }); return [u.gifts.length, u.ready, u.counts.monthlyGivers || 0].join(); };
+  const files = [csv("Monthly givers.csv", ["Amount"]), csv("Monthly donations.csv", ["Amount", "Check Number"]), csv("sustainers_2026.csv", ["Amount", "Frequency"])];
+  ok("a CSV is known by its file's name: a name alone asks, and with how often they are monthly givers", files.join(" ") === "16,false,0 16,false,0 0,true,16", files);
+  // the money review: red at de2e3cf1, where a file's name and a plan-like day made 16 monthly givers of real gifts, unasked
+  const report = ["Last Payment Date", "First Payment Date", "Start Date"].map(d => csv("Monthly report Dec 2026.csv", ["Amount", d]));
+  const said = S.understand({ fileName: "Monthly report Dec 2026.csv", sheets: [planSheet([...N, "Amount", "Last Payment Date"], { name: "Sheet1", cell: () => ({ "Last Payment Date": ago(20) }) })], answers: { sheetKinds: { Sheet1: "gifts" } } });
+  ok("a file's name and a plan's day still ask, and answering gifts keeps all 16", report.every(r => r.endsWith("false,0")) && said.gifts.length === 16 && !said.monthlyGivers, [report, said.gifts.length]);
+  const real = [csv("Monthly donations.csv", ["Gift Date", "Amount"]), csv("Monthly report.xlsx", ["Date", "Amount"], "Gifts"), csv("Spring gifts.csv", ["Amount", "Check Number"])];
+  ok("...and real gifts stay gifts, whatever the file is called", real.every(r => r === "16,true,0"), real);
   const since = now("Recurring", [...N, "Frequency", "Amount", "Donor since", "Status"], () => ({ "Donor since": ago(900) })), typed = now("Sheet1", [...N, "Type", "Amount", "Next Charge"], () => ({ Type: "Monthly" }));
   ok("\"Donor since\" is the person's day, and Type: Monthly with a next charge is a monthly giver", since.m && since.u.counts.monthlyGivers === 16 && typed.m && typed.u.counts.monthlyGivers === 16, [since.u.gifts.length, typed.u.gifts.length]);
   {

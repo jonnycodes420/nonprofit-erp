@@ -225,10 +225,12 @@ app.post("/templates/:kind/preview", requireAuth, wrap(async (req, res) => {
     signatureFromBrand: B.senderSignature(org, signer).fromBrand, signatureFrom: B.senderSignature(org, signer).from });
 }));
 
-async function usable(req, res) {
+// FIX-322: paper leaves as it prints, so a letter's words are saved by a person first (`saved`). An email's draft waits, unreviewed, for
+// somebody to read and send, so Steward's starting words are fine in one: nobody has to change a word to get on.
+async function usable(req, res, saved = true) {
   const t = await templateOf(req.user.orgId, req.params.kind);
   if (!t) { res.status(404).json({ error: "Not found" }); return null; }
-  if (!t.reviewed) { res.status(409).json({ error: "not_reviewed", sentence: "This template is still in Steward's starting words. Read it, change what you like and save it, then use it." }); return null; }
+  if (saved && !t.reviewed) { res.status(409).json({ error: "not_reviewed", sentence: "This template is still in Steward's starting words. Read it, change what you like and save it, then use it." }); return null; }
   const TL = require("../server/shared/templateLeft"), left = await TL.leftInTemplate(t.subject, t.body);   // FIX-277: saved before it was refused
   if (left.length) { res.status(409).json({ error: "unfilled_fields", sentence: TL.refuseUse(left) }); return null; }
   const org = await orgOf(req.user.orgId);
@@ -247,7 +249,7 @@ async function usable(req, res) {
 // AN EMAIL becomes a draft for a person to read and send.
 app.post("/templates/:kind/draft", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await READY;
-  const u = await usable(req, res); if (!u) return;
+  const u = await usable(req, res, false); if (!u) return;
   if (!u.f.donor.email) return res.status(409).json({ error: "no_email", sentence: `${u.f.donor.name} has no email address on file. Print it as a letter instead.` });
   // FLOWS-12 item 6 (W-1114-Fundraising-19X): "Make a draft for Margaret Chen"
   // did nothing visible. A person who already has a draft of this kind waiting
