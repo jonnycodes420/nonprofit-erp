@@ -76,11 +76,14 @@ async function writeDown({ orgId, giftId, ch }) {
     throw new Error(`gift ${giftId} kept changing while its refund was written down`);
   });
 }
-// The gift's row held, and still as it was read; or nothing is written and the caller reads again.
-const onHeldRow = (orgId, k, fn) => withTransaction(async client => {
-  const tx = (sql, params) => queryTx(client, sql, params);
-  if (!asItWas(k, await onFile(tx, orgId, k.row.id, { hold: true }))) return false;
-  await fn(client);
+// The gift's row held, and still as it was read; or nothing is written and the caller reads again. `line` is its timeline line.
+// FIX-249: from here on it is the held gift, on the person it is on now: a merge can finish between the two reads.
+const onHeldRow = (orgId, k, { day, line }, fn) => withTransaction(async client => {
+  const tx = (sql, params) => queryTx(client, sql, params), now = await onFile(tx, orgId, k.row.id, { hold: true });
+  if (!asItWas(k, now)) return false;
+  k.row = now.row;
+  await fn(client, k.row);
+  if (k.row.donor_id) await runTx(client, "INSERT INTO interactions (id,org_id,donor_id,type,note,date) VALUES ($1,$2,$3,'note',$4,$5)", [newId("i"), orgId, k.row.donor_id, line, day]);
   if (k.row.donor_id) await require("../../../shared/numbers/donorTotals").recomputeStoredTotals((sql, params) => runTx(client, sql, params), orgId, [k.row.donor_id]);
   return true;
 });
@@ -90,16 +93,13 @@ async function ownRow({ orgId, k, cents, today }) {
     reason: "Given back in Stripe", who: SYS_STRIPE });
   return !w.moved;
 }
-async function told(orgId, g, today, note) {
-  // F-5: a pledge this gift was paying down may no longer be covered.
-  if (g.pledge_id) await recalcPledgePayment(g.pledge_id, orgId).catch(() => {});
-  if (g.donor_id) await run("INSERT INTO interactions (id,org_id,donor_id,type,note,date) VALUES ($1,$2,$3,'note',$4,$5)", [newId("i"), orgId, g.donor_id, note, today]).catch(() => {});
-}
+// F-5: a pledge this gift was paying down may no longer be covered.
+const pledgeAgain = (orgId, g) => (g.pledge_id ? recalcPledgePayment(g.pledge_id, orgId).catch(() => {}) : null);
 // All of it went back: the gift goes, exactly once. A refund is a fact about the money, so an active receipt is voided (it
 // no longer describes a real gift), never left active; the voided record survives.
 async function takeAway({ orgId, k, ch, today }) {
-  const g = k.row;
-  const done = await onHeldRow(orgId, k, async client => {
+  const line = `Refund: ${usd(whole(ch.amount_refunded))} online gift fully refunded via Stripe, gift reversed`;
+  const done = await onHeldRow(orgId, k, { day: today, line }, async (client, g) => {
     await noteRefund(client, orgId, g, ch, today);
     // FIX-61, FIX-309: its thank-you goes with it, first: whether it was thanked is read with its receipt still on it.
     await require("../../donors/giftRemoved").removing(client, orgId, g.id, { who: SYS_STRIPE, why: "the gift was given back" });
@@ -115,15 +115,16 @@ async function takeAway({ orgId, k, ch, today }) {
     await runTx(client, "DELETE FROM fin_transactions WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
     await runTx(client, "DELETE FROM gifts WHERE id=$1 AND org_id=$2", [g.id, orgId]);
   });
-  if (done) await told(orgId, g, today, `Refund: ${usd(whole(ch.amount_refunded))} online gift fully refunded via Stripe, gift reversed`);
+  if (done) await pledgeAgain(orgId, k.row);
   return done;
 }
 // Part of it went back: the gift shrinks to what the org actually kept, and its single ledger stamp with it. The cover-fee
 // portion is capped at the new amount so net attribution never goes negative. An issued receipt is deliberately NOT edited
 // (a receipt is a legal record of what was sent): the receipt_mismatch queue surfaces it for a human, as for a manual edit.
 async function makeSmaller({ orgId, k, cents, ch, today }) {
-  const g = k.row, left = (k.giftC - cents) / 100;
-  const done = await onHeldRow(orgId, k, async client => {
+  const left = (k.giftC - cents) / 100;
+  const line = `Refund: ${usd(whole(ch.amount_refunded))} of an online gift refunded via Stripe, gift adjusted to ${usd(k.giftC - cents)}`;
+  const done = await onHeldRow(orgId, k, { day: today, line }, async (client, g) => {
     await noteRefund(client, orgId, g, ch, today);
     await runTx(client,
       "UPDATE gifts SET amount=$1, cover_fee_amount=LEAST(COALESCE(cover_fee_amount,0), $1) WHERE id=$2 AND org_id=$3",
@@ -133,9 +134,9 @@ async function makeSmaller({ orgId, k, cents, ch, today }) {
     for (const sql of require("../../donors/donorSummary").SOFT_CREDIT_RESIZE) await runTx(client, sql, [g.id, orgId]);
   });
   if (!done) return false;
-  await told(orgId, g, today, `Refund: ${usd(whole(ch.amount_refunded))} of an online gift refunded via Stripe, gift adjusted to ${usd(k.giftC - cents)}`);
+  await pledgeAgain(orgId, k.row);
   // MONEY-2 item 3: the unsent thank-you thanks for what the org kept (server/donors/refundDraft.js)
-  await require("../../donors/refundDraft").onPartialRefund({ query, run }, { orgId, giftId: g.id,
+  await require("../../donors/refundDraft").onPartialRefund({ query, run }, { orgId, giftId: k.row.id,
     cents: whole(ch.amount_refunded), giftC: whole(ch.amount), day: today }).catch(e => console.error("[stripe] refund draft:", e.message));
   return true;
 }
