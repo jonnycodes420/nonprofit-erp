@@ -328,7 +328,10 @@ const MIX = [["home", 3], ["donors", 3], ["filter", 2], ["search", 2], ["profile
 // front of them; this says how much of the server one open of a donor's page uses, so a change that makes every open dearer shows
 // before the queue does. A hundred people of one organization, one at a time with nobody else asking, twice; the lower counts.
 // The time is the server's own (/health.loop.busyMs, the event loop's working time), so Postgres and this script aren't in it.
-const OPEN_COST_ORG = 5000, OPEN_COST_MS = null;
+// The limit is halfway between main (107 ms) and FIX-304 (61 ms), each read on GitHub on Jan 2, 2027. Main's machine was more than twice
+// as slow that night, so this catches an open that got much dearer, on any machine. A small step back is caught on every pull request
+// by profile-speed1, which counts the work and doesn't time it.
+const OPEN_COST_ORG = 5000, OPEN_COST_MS = 84;
 async function openCostOf(signedIn) {
   const o = ORGS.find(x => x.donors === OPEN_COST_ORG && signedIn.has(x.id));
   const busy = async () => { const h = await (await fetch(`${BASE}/health`)).json(); return h.loop && h.loop.upMs ? h.loop.busyMs : null; };
@@ -604,7 +607,7 @@ function issueLines(out) {
     ...list("Over tonight:", out.misses), ...list("Over for the first night, a warning:", out.firstNight), ...(out.machine ? ["", machineLine(out.machine)] : [])];
 }
 
-module.exports = { AFTER_A_GIFT, AFTER_A_GIFT_MS, BUDGETS, ROOM_SIZES, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, issueLines, extras };
+module.exports = { AFTER_A_GIFT, AFTER_A_GIFT_MS, OPEN_COST_MS, BUDGETS, ROOM_SIZES, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, issueLines, extras };
 if (require.main === module) {
   (MODE === "staging" ? stagingBudgets().then(() => process.exit(0)) : MODE === "seed" ? seed() : MODE === "warm" ? (async () => { const { pool } = require("./seed-many"); await warmRooms(pool); await pool.end(); })() : MODE === "run" || MODE === "forty" || MODE === "budgets" ? (MODE === "budgets" ? budgetsOnly() : run({ forty: MODE === "forty" })).then(o => process.exit(o.pass ? 0 : 1)) : Promise.reject(new Error("usage: ten-orgs.js seed|warm|run|forty|budgets|staging")))
     .catch(e => { console.error(e.stack || e.message); process.exit(1); });
