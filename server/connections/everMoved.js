@@ -6,7 +6,7 @@
 //   · a gift came through it and was removed since (the delete's own line, write_effects 'gift_delete')
 //   · Stripe took a charge that is no gift here (stripe_unrecorded)
 //   · the organization is marked with it (orgs.connections_moved): the Trash was emptied of a person whose gifts came
-//     through it (server/donors/records.js), Stripe paid out (server/qbo/payouts.js) or a register sale was read
+//     through it (server/donors/records.js), Stripe paid out (stripePayouts.js) or a register sale was read
 //     through it (ingestPosSale). Whoever writes the row marks it, so this reads no other product's table.
 // A sample gift never counts. Keys are giving_source ids, plus "own_stripe" for the org's own Stripe, as in proof.js.
 "use strict";

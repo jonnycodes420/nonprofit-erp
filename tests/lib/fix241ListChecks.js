@@ -40,7 +40,7 @@ async function wipe(c) {
 // a value the rule allows; every other column of words holds "fxw~table.column~" and their name.
 async function plantAll(c) {
   const all = new Set([...Object.keys(T.PEOPLE), ...Object.keys(T.WORDS), ...Object.keys(T.ADDRESS), ...Object.keys(T.ELSEWHERE)]);
-  const own = new Set(["donors", "stored_sheets", "setup_files", "onboard_concierge_jobs", "erasure_records", "donor_merges", "voice_memos", "deleted_records", "email_suppressions"]);   // planted below, or by another part
+  const own = new Set(["donors", "stored_sheets", "setup_files", "onboard_concierge_jobs", "erasure_records", "donor_merges", "voice_memos", "deleted_records", "email_suppressions", "kept_address_marks"]);   // planted below, or by another part
   const cols = (await c.query(`SELECT table_name t, column_name c, data_type ty, udt_name u, is_nullable n, is_generated g, is_identity i, column_default d FROM information_schema.columns WHERE table_schema = 'public' ORDER BY 1, ordinal_position`)).rows;
   const by = {}; for (const r of cols) (by[r.t] ||= []).push(r);
   const rules = (await c.query(`SELECT conrelid::regclass::text t, contype k, pg_get_constraintdef(oid) def, confrelid::regclass::text parent, (SELECT array_agg(a.attname::text) FROM pg_attribute a WHERE a.attrelid = conrelid AND a.attnum = ANY(conkey)) cols

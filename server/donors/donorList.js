@@ -621,6 +621,8 @@ async function cellsFor(orgId, rows, columns, user = null) {
         cell[k] = x ?? null;
       }
     }
+    // In the order she chose, not the order the reads above finished.
+    out.set(r.id, Object.fromEntries([...want].filter(k => k in cell).map(k => [k, cell[k]])));
   }
   return out;
 }

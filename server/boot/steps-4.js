@@ -976,7 +976,7 @@ require("../../routes/volunteerScheduling").mount({
   actor, checkWriteAccess, crypto, donateLimiter, displayNameCase, donorFacingOrgName, escapeHtml,
   insertShift, markVolunteer, maybeStartJourneyFromServer, orgMaySendEmail, donorMailDecision, orgToday, orgTz,
   publicAppUrl, query, queryTx, requireAdmin, requireAuth, resend, resolveOrgBrandTheme, run, runTx, uuid,
-  volunteerSummary, withTransaction, wrap, openCareThread,   // WIRE-1: a no-show opens a step
+  volunteerSummary, withTransaction, wrap, openCareThread, openAdminTask,   // WIRE-1: a no-show opens a step; FIX-216: a place given up
   // The reminder sweep registers itself here so the background tick can call
   // it without this file importing the router's internals.
   registerVolunteerReminders: fn => { _volunteerReminders = fn; __share({ _volunteerReminders }); },
@@ -1124,8 +1124,11 @@ require("../../routes/crm").mount({ buildSha: BUILD_SHA, notifyUserOnce,
 // timer; the worker lanes still run, because an import's recent gifts are
 // queued work, not a tick. STEWARD_PROCESS=web runs no lanes at all.
 DB_READY.then(() => {
+  require("../outreach/campaignSend").wire({ campaignAudience, runCampaignSend, bulkSendAddressGate, getOrgAccessState, orgMaySendEmail, openAdminTask,
+    forgetMailGate: orgId => orgMailGateCache.delete(orgId) });   // FIX-201
   const JQ = require("../jobs/jobQueue");
   JQ.start({ scheduler: !backgroundTicksDisabled(), build: BUILD_SHA });
+  require("../auth/signInsEnded").start();   // FIX-305: with more than one web server, hear whose sign-in another one ended
   const refresh = () => require("../perf/holders").as("tick queue health", () => JQ.refreshHealth()).catch(() => {});   // SCALE-4: named on the card
   setTimeout(refresh, 5000).unref();
   setInterval(refresh, 15000).unref();

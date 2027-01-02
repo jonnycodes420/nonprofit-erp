@@ -10,12 +10,12 @@
 // A name is text, or { name, title, middle, suffix } when the title, middle name or suffix sits in a column of its own. A title in a
 // column on one side only contradicts nothing (FIX-144's rule); one written in the name counts.
 // Pure: no database.
-import { isNickname, editDistance } from "../nearNames.js";
+import { isNickname, editDistance, hisAndHers } from "../nearNames.js";
 import { isOrgName } from "./names.js";
 import { fold, titleOf } from "./deaths.js";
 
 const TITLES = new Set(["mr", "mrs", "ms", "miss", "mx", "dr", "prof", "rev", "revd", "fr", "sr", "hon", "rabbi", "pastor"]), SHE = ["mrs", "ms", "miss"];
-const GEN = { jr: "jr", sr: "sr", ii: "ii", "2nd": "ii", iii: "iii", "3rd": "iii", iv: "iv", "4th": "iv" };
+const GEN = { jr: "jr", sr: "sr", junior: "jr", senior: "sr", ii: "ii", "2nd": "ii", iii: "iii", "3rd": "iii", iv: "iv", "4th": "iv" };
 const LETTERS_AFTER = /[\s,]+(?:md|phd|esq|cpa|rn|dds|dvm|jd|edd)$/i, LEGAL = /\b(?:inc|incorporated|llc|ltd|limited|co|corp|corporation|company|lp|llp|pllc|the)\b/g;
 // "Unknown" and "-" name nobody: such a row goes where it always did
 const PLACEHOLDER = /^(?:\S+@\S+|[-?.\s]+|n\/?a|none|unknown|no name|anon|anonymous)$/i;
@@ -28,7 +28,7 @@ const bare = t => fold(t).toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").
 // "Lane, Cora" is Cora Lane; "Cora Lane, Jr." and "Cora Lane, MD" are not "Last, First"; "Tom Shore, Mary Shore" is two people
 function inOrder(raw) {
   let s = bare(raw).replace(LETTERS_AFTER, "").replace(AND_FAMILY, ""), gen = "";
-  const g = s.match(/^(.*?)[\s,]+(jr|sr|ii|iii|iv|2nd|3rd|4th)$/); if (g) { s = g[1]; gen = GEN[g[2]]; }
+  const g = s.match(/^(.*?)[\s,]+(jr|sr|junior|senior|ii|iii|iv|2nd|3rd|4th)$/); if (g) { s = g[1]; gen = GEN[g[2]]; }
   const c = s.match(/^([^,]+),\s*([^,]+)$/);
   if (c) { const [a, b] = [words(c[1]), words(c[2])]; s = a.length > 1 && b.length > 1 && a.at(-1) === b.at(-1) ? `${c[1]} and ${c[2]}` : `${c[2]} ${c[1]}`; }
   return { s: s.replace(/,/g, " ").replace(/\s+/g, " ").trim(), gen };
@@ -79,6 +79,7 @@ function people(ca, cb, A, B) {
   if (ca || cb) return inCouple(ca || cb, ca ? B : A) ? "same" : "different";
   const he = p => p.titles.has("mr"), she = p => SHE.some(t => p.titles.has(t)), wife = (p, q) => p.titles.has("mrs") && !she(q);
   if ((A.gen && B.gen && A.gen !== B.gen) || (he(A) && she(B)) || (she(A) && he(B))) return "different";
+  if (hisAndHers(A.first, B.first)) return "different";   // FIX-307
   const same = A.gen !== B.gen || (A.mid && B.mid && A.mid !== B.mid && (A.mid[0] !== B.mid[0] || (A.mid.length > 1 && B.mid.length > 1))) || wife(A, B) || wife(B, A) ? "ask" : "same";
   if (A.key === B.key || (A.w.length > 1 && B.w.length > 1 && A.last === B.last && A.key.replace(/ /g, "") === B.key.replace(/ /g, ""))) return same;   // Ann-Marie, Annmarie
   if (A.w.length === 1 || B.w.length === 1) {   // one word: "Cora" fits Cora Lane, and so does "Lane"

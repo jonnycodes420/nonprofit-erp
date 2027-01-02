@@ -364,7 +364,8 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     const campId = camp.body?.id || camp.body?.campaign?.id;
     state.mode = "fail";
     await api("POST", `/campaigns/${campId}/send`, tok, {});
-    await settle(2500);
+    // FIX-201: an email with no clear answer is asked for twice more, with its own key, before the campaign says how it ended.
+    for (let i = 0; i < 120 && (await q("SELECT status FROM campaigns WHERE id=$1", [campId]))[0].status === "sending"; i++) await settle(500);
     state.mode = "ok";
     const [c] = await q("SELECT status, recipient_count FROM campaigns WHERE id=$1", [campId]);
     ok("§8a a campaign where every recipient failed is Failed, with nobody counted", c.status === "failed" && c.recipient_count === 0, c);

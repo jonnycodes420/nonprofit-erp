@@ -99,7 +99,7 @@ const BY_ADDRESS = {
   inbound_email_unmatched: "id, from_email, subject, body, message_date, created_at",
 };
 const BY_HAND = ["donors", "donor_merges", "gifts", "pledges", "receipts", "interactions", "calendar_events", "volunteer_shifts", "custom_field_values", "person_changes", "screening_results",
-  "donor_relationships", "print_names", "email_said_no", "email_asked_again", "survey_responses", "households", "email_suppressions"];
+  "donor_relationships", "print_names", "email_said_no", "email_asked_again", "survey_responses", "households", "email_suppressions", "kept_address_marks"];
 // Of the record itself: pointers at a card or a plan at Stripe, and at a stored picture.
 const NOT_OF_THE_RECORD = ["org_id", "express_pm_id", "stripe_customer_id", "stripe_subscription_id", "photo_asset_id", "geocode_key"];
 

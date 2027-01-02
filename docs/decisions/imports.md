@@ -424,7 +424,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     (`refund_of`). An unmatched one is "a refund with no gift to match" by name, set aside.
   · **Only people become people.** A total line ("TOTAL CONTACTS: 3", no email, phone or address) is set aside on any
     sheet. A person's row with an email and no name asks once, "3 people have only an email. Use the email as their name, or set
-    them aside?", set aside by default (`answers.emailOnly = "name"`). A GIFT with an email and no name has its own rule (FIX-212, at the end of this file). HONOR-1 replaced "Mark them as the notes say,
+    them aside?", set aside by default (`answers.emailOnly = "name"`). A row that carries a "do not" is not part of that question: it marks (FIX-189, below). A GIFT with an email and no name has its own rule (FIX-212, at the end of this file). HONOR-1 replaced "Mark them as the notes say,
     never ticked" on the one reader: see "What a file says about a person" below.
   · **On gifts joined by ID, the ID names the person**, so a row equal to the rows above it is a gift, never a "total row".
   · **A workbook's Pledges sheet keyed by name writes its pledges** (the name and email ride with the ID), through the
@@ -789,7 +789,22 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   (`server/imports/giftIdLedger.js`, read by `knownGifts.js`).
 - **A file that isn't people or gifts is refused in one sentence.** No column readable as a name, email, amount or date:
   "This file doesn't have any columns Steward can read as people or gifts." No mapping question; the commit answers 422.
-- **A row with only an email is asked about**, whether the email is in the Email column, the Name column or alone on the
+- **A row with only an email and a "do not" marks everybody with that email (FIX-189).** Same question per flag, same default. Each person is named
+  beside the email, except a client, who is left alone and never counted or named. Nobody is added. An inbox many people share marks nobody.
+  A list of nothing but emails is asked about first and holds the import (`answers.emailList`; `emailList:<sheet>` for each, when a workbook has more
+  than one); its title is not an answer. A row's ID says whose it is before its email does. "NC" is a mark only in a column about contact
+  (`shared/sheetRead/addressMarks.js`, `server/imports/addressMarks.js`; what is kept, `server/core/keptAddresses.js`).
+- **An email nobody has is remembered (FIX-189).** `kept_address_marks`, one row per email and import, written only when the import is real ("Preview
+  first" writes none until it is accepted). A trigger on `donors` marks whoever turns up with it, by any door, as `system:kept-marks`, with a line naming
+  the file. Never add the look-up to a door. The send gate refuses the address, and refuses when it can't read the marks. A mark staff took off
+  stays off. Undo takes the marks and the remembered emails, and a mark a second file also gave stays until that one is undone too.
+- **A company in a second name column is read (FIX-189).** Little Green Light's Constituent Name, eTapestry's, Bloomerang's and Donorbox's, only when the row has no person's name.
+- **A greeting column tells two people at one email apart (FIX-307).** Salutation, Greeting or Dear: a single title goes with the name as written and is
+  compared by FIX-152's rule. It is never saved as their greeting and never read for who died.
+- **A Spouse column fills only a blank (FIX-316).** `spouse_name` NULL is a blank; "" is a name somebody cleared and stays. `partnerIn`
+  (`shared/partnerName.js`) reads the cell on both import screens: "None" is nobody, "(deceased)" is a timeline line. `server/core/spouseFill.js` is the
+  one writer. It skips an organization, a partner already linked, and a partner with a row of their own, and counts a name it kept.
+- **A row with only an email and nothing else is asked about**, whether the email is in the Email column, the Name column or alone on the
   row; with no readable amount it is a person with no gift. With an amount it is a gift, and FIX-212 (at the end) says whose. Only a row wider than its header "reads shifted".
 - **The receipt foots to the file.** It starts from the file's own Amount column and names each part not counted: "File
   total $4,310 · total row $2,155 not counted · 1 email-only row with no amount" (`server/imports/fileTotal.js`).

@@ -652,6 +652,7 @@ async function importDetail(req) {
       // IMPORT-7: each sheet's rows, each count named (routes/sheetImport.js sheetAccount)
       sheetRows: summary.sheetRows || null,
       lostLines: summary.lostLines || null,   // SAFE-3 item 2
+      spousesSentence: (summary.spouses && summary.spouses.sentence) || null,   // FIX-316
       // FIX-52: the pledges it made are part of what it brought in, and every
       // receipt that reverses as a whole offers Undo for its window, whether
       // or not it reconciles: an import that went wrong is when undo matters.

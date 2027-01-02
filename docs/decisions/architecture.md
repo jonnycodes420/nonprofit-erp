@@ -285,6 +285,11 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   (`queue.stopped`), `npm run status` and the Admin console's failed jobs. A screen whose figure
   waits on a handler asks `OUTBOX.pending()` and says "Updating…". Tests wait with
   `tests/lib/drainQueue.js`, never a fixed time. (JOBS-1)
+- **A job that reads a whole organization takes turns with the others (FIX-303).** `handle(name, fn, { turns: true })`: one runs
+  at a time in a worker, over every org, and the next waits as long as that one took (a minute at most), the oldest first. A limit
+  per org is not one over all of them: three busy orgs' Insights filled the worker, and what follows a gift waited behind them.
+  One at `PRIORITY.NOW` has somebody waiting for it: it is never held and takes no turn, so one may run beside it. Use it only for that. A suite that waits for a build after
+  a write waits for its turn too. The nightly load run fails when what follows a gift starts 8 s late at p95 with forty people.
 - **Nothing on the queue waits forever (DEPLOY-1).** A row going back to waiting goes through
   `jobQueue.giveBack`, which closes it into a waiting row of the same key instead of breaking the
   one-waiting-per-key index (that broke the reaper for 15 days on prod). A run has a lease (an hour;
@@ -318,8 +323,12 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **Nothing a request reads may live only in one process's memory** when a second replica would read
   it differently: rate limits (`rateLimitStore.js`, Postgres), OAuth state (`oauth_states`), an
   import in flight (`import_in_flight`), an alert's hourly mark (`ops_alert_marks`), Atlas's status
-  line (`atlas_progress`, SCALE-3). Pure caches of
-  data that is the same everywhere are fine. The two general per-request ceilings stay in memory on
+  line (`atlas_progress`, SCALE-3), an import's column answers (`import_column_answers`), Data health's
+  re-check (a job) and which press runs setup (`setup_runs.runner`) (FIX-305). Pure caches of
+  data that is the same everywhere are fine. **Who is signed in is kept for 30 seconds only because every
+  server is told when it ends:** whatever ends a sign-in or changes a person's row calls `forget` in
+  `server/auth/signInsEnded.js`, in its own transaction, and never clears a cache by hand. "Is it still
+  running?" is asked of the row or the queue, never of a Set in memory. The two general per-request ceilings stay in memory on
   purpose and each replica takes `1/WEB_REPLICAS` of them. (SCALE-1)
 - **Every model call is counted against the org's daily AI budget** in `aiClient.requireAi`
   (`AI_DAILY_CALLS_PER_ORG`, default 2,000; `server/org/aiBudget.js`, FIX-63). Past it the call is refused like AI off (`ai_budget`, 429),

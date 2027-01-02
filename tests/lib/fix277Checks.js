@@ -36,13 +36,14 @@ async function pure({ ok }) {
   ok(`§9 none of Steward's own starter words are held (${own.length} read)`, own.length > 400 && !caught.length, [own.length, caught]);
 }
 
-// The scheduler, run once in a server of its own on the same database, as the worker runs it.
+// The scheduler, run once in a server of its own on the same database, as the worker runs it. It stops as soon as it has,
+// so it takes no job itself (FIX-201): the battery's server sends the email.
 function tick() {
   const src = `const s = require("http").createServer().listen(0, () => { const port = s.address().port; s.close(() => { process.env.PORT = String(port); process.env.BASE = "http://localhost:" + port;
     require("./server.js"); require("./tests/helpers").untilReady({ base: process.env.BASE }).then(() => require("./routes/jobs").processScheduledCampaigns()).then(() => process.exit(0), e => { console.error(e); process.exit(1); }); }); });`;
   const { SINK_PORT } = require("../helpers");
   return new Promise((yes, no) => require("child_process").execFile(process.execPath, ["-e", src], { cwd: require("path").join(__dirname, "../.."), timeout: 90000,
-    env: { ...process.env, DISABLE_BACKGROUND_TICKS: "1", TEST_MODE: "1", JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${SINK_PORT}`,
+    env: { ...process.env, WORKER: "off", DISABLE_BACKGROUND_TICKS: "1", TEST_MODE: "1", JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${SINK_PORT}`,
       DEMO_SMTP_FROM: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || "sk_test_dummy", STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest",
       STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789" } }, (e, out, err) => (e ? no(new Error(`the scheduler didn't run: ${err || e.message}`)) : yes(out))));
 }
@@ -140,6 +141,7 @@ async function server({ ok, api, q, waitFor, captured, tok, org, giver, never })
   }
   const before = captured.length;
   await tick();
+  for (let i = 0; i < 300 && (await row(waiting["the right spelling"])).status !== "sent"; i++) await new Promise(r => setTimeout(r, 100));   // FIX-201: the worker sends it, just after
   for (const what of ["blocks", "plain"]) {
     const id = waiting[what], open = (await api("GET", `/campaigns/${id}`, tok)).body;
     ok(`§9 ${what}: it is a draft again, and nobody has a row`, open.status === "draft" && !open.recipients.length, [open.status, open.recipients]);

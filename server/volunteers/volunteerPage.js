@@ -105,7 +105,7 @@ async function pageData(orgId, widgets = []) {
                             AND w.date IN (to_char(s.date::date + 7, 'YYYY-MM-DD'), to_char(s.date::date - 7, 'YYYY-MM-DD'))) AS weekly,
                   COALESCE(s.name, o.name) AS opp_name
              FROM volunteer_slots s JOIN volunteer_opportunities o ON o.id = s.opportunity_id AND o.org_id = s.org_id
-            WHERE s.org_id = ? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE
+            WHERE s.org_id = ? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND ${require("./eventClosed").SHIFT_EVENT_OPEN("s")}
               AND o.archived_at IS NULL AND o.is_public = TRUE AND s.date >= ? AND s.date <= ?
             ORDER BY s.date, s.start_time, s.id LIMIT ${SHIFT_MAX}`, [orgId, today, until]),
   ]);

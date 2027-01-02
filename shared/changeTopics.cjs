@@ -40,7 +40,7 @@ const RULES = [
   [/^person_signals$/, ["person"]],   // SIGNALS-1: what their timeline says; the row it came from is heard through its own table
   [/^volunteer_notes$/, ["note", "volunteer", "person"]],   // LIVE-2 item 3: a note from the Volunteers hub is a note
   [/^(volunteer|shift|hours)/, ["volunteer", "person"]],
-  [/^(funds|fin_funds|fund_merges|campaign_merges|financials|budgets|annual_fund_goals|fundraising_goals|campaigns|appeals|campaign_recipients|impact_metrics|impact_updates)$/, ["fund", "totals"]],
+  [/^(funds|fin_funds|fund_merges|campaign_merges|financials|budgets|annual_fund_goals|fundraising_goals|campaigns|appeals|campaign_recipients|campaign_sends|campaign_used|impact_metrics|impact_updates)$/, ["fund", "totals"]],
   [/^(interactions|interaction_attachments|threads|notes|voice_memos|inbound_email_drops|inbound_email_unmatched|conversations|meeting_effects|calendar_events|email_log|attachments|donor_materials|survey_responses)$/, ["note", "person"]],
   [/^(donors|donor_|households|relationships|person|deceased_marks|name_fixes|merge_proposals|deleted_records|privacy_holds|custom_field_values|custom_field_events|opportunities|memberships|ncoa_moves|portfolio_|peer_fundraisers|p2p_teams|matching_employers|supporter_links|board_members|screening_results)/, ["person", "totals"]],
   [/^(orgs|org_price_terms|users|invites|org_memberships|org_onboarding|org_mail_types|org_touch_types|brand_kits?|portal_settings|portal_pages|giving_pages|giving_page_versions|giving_sources|membership_levels|custom_field_defs|custom_fields|email_templates|media_items|email_saved_blocks|message_templates|ack_letter_templates|api_keys|webhook_endpoints|workflows|accounts|surveys)$/, ["org"]],
@@ -53,6 +53,7 @@ const SILENT = [
   /^person_changes$/,
   // FIX-95: what an import changed on a person, written by the database beside that same write.
   /^import_person_changes$/,
+  /^kept_address_marks$/,   // FIX-189: written by an import and read by the database as somebody is added; no screen lists it
   // ERASE-3: an erasure's record, written in the erasure's own transaction beside the write to donors, which announces it.
   /^erasure_records$/,
   // FIX-113: payments a giving source hasn't cleared or that can't be read; they are in no figure, and the card re-reads them.

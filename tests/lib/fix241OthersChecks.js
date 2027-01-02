@@ -8,6 +8,7 @@
 //   inside   what went to the Trash inside somebody else's row, a street beside a name, a message on a support ticket
 //   payment  a gift a person took off by hand stays accounted for, with no word on it
 //   booking  a file another organization sent is theirs
+//   list     a do not that came with a list outlasts them, as the do not email list does
 //   copy     what an undone merge wrote in one history of somebody else is in no copy of it
 //   unread   a stored file that can't be fetched stops the erasure, which changes nothing and can be tried again
 "use strict";
@@ -95,6 +96,8 @@ async function run({ ok, api, q, login, c }) {
   await put("interactions", seal("fo_mail1", `Ann Lee is very ill, ${at("ann")}. Call Mary Ann Lee.`)); await put("interactions", seal("fo_mail2", "The roof report is ready."));
   const quiet = (await one("interactions", "fo_mail2")).body_sealed;
 
+  await put("kept_address_marks", { id: "fo_km", email: at("ann"), do_not_email: true, import_id: "fo_imp", file_name: "Ann Lee no mail.csv" });
+  const lists = ((await api("GET", "/donors/fo_ann/export-data", tok)).body.optOuts || {}).listsThatSaidDoNot;
   const before = await theirRows(), er = await erase("fo_ann"), joann = await one("donors", "fo_joann");
   ok("FIX-241 names: living people with the same name or a longer one are as they were, in every place that says who they are", er.status === 200 && await theirRows() === before, { er: er.status, now: er.status === 200 ? await theirRows() : er.body });
   ok("FIX-241 names: an address inside another address isn't theirs", joann.notes === `write to ${at("joann")}, ${at("ann")}.au or an erased person` && ((r => r && r.notify_email === at("joann") && r.notify_address === "9 Elm Street")(await one("tribute_notices", "fo_tn1"))), joann.notes);
@@ -114,6 +117,9 @@ async function run({ ok, api, q, login, c }) {
   ok("FIX-241 sealed: somebody else's synced email loses the name and opens; one that doesn't name them is the same bytes", await open("fo_mail1") === "an erased person is very ill, an erased person. Call Mary Ann Lee." && (await one("interactions", "fo_mail2")).body_sealed === quiet, await open("fo_mail1"));
   const may = await require("../../server/erasure/ownRows").mayReturn(async (sql, a) => { let n = 0; return q(sql.replace(/\?/g, () => `$${++n}`), a); }, ORG, [{ table_name: "volunteer_slots", record_id: "fo_slot", row_data: { donor_id: "fo_joann", contact_person_id: "fo_ann", tribute_donor_id: "fo_ann" } }]);
   ok("FIX-241 inside: a row of somebody else's that only points at them may come back", may === true, may);
+
+  const km = await one("kept_address_marks", "fo_km");
+  ok("FIX-241 list: what a do not list said about their address is in their copy, and lasts without their name", lists.length === 1 && lists[0].do_not_email === true && !!km && km.email === at("ann") && km.do_not_email === true && km.file_name === "an erased person no mail.csv", { lists, km });
 
   // ── short ───────────────────────────────────────────────────────────────
   await person("fo_bo", "Bo Li", null); await put("tasks", { id: "fo_task2", title: "Ask Bo Li about the Bo Lightfoot fund", donor_id: "fo_joann" });

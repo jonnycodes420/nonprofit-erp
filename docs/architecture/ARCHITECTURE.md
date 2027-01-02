@@ -68,6 +68,7 @@ Three patterns, each where it fits:
   sweeps, big imports, digests) is a job on the queue (`jobQueue.js`), started by an event or a
   schedule, never inside a request. Adding people to a journey is one (`journeyBatch`, saved with the add; FIX-206): the
   request works a few seconds on a short list, and the job finishes it, or starts it if the request died.
+  Sending a campaign is another (`campaignSend`, saved with the press; FIX-201): only the worker mails it, in turns.
   An event is a row in `events_outbox`, written with the change it follows, and each reaction to it is a handler (`server/<domain>/handlers/`, JOBS-1).
 
 ## One core, many faces
@@ -255,7 +256,7 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
 - Each process opens at most `DB_POOL_MAX` plus the set-wise pool's `min(3, max(1, floor(DB_POOL_MAX / 3)))`: web 10 + 3 = 13 (the default), worker 5 + 1 = 6.
 - A deploy runs the old web, the new web and the worker at once.
 - The rule: **2 × web + worker ≤ pooler size** (today 2 × 13 + 6 = 32 of 40). `npm run status`'s `db pool` line checks it.
-- With more than one web replica the rule is **replicas × web × 2 + worker ≤ the smaller of the pooler size and Postgres's `max_connections`** (SCALE-4, `server/perf/connectionBudget.js`); two replicas at today's pool are 58, so the Capacity card does not advise one until `docs/needs-jonathan/SCALE-4.md` is done.
+- With more than one web replica the rule is **replicas × web × 2 + worker ≤ the smaller of the pooler size and Postgres's `max_connections`** (SCALE-4, `server/perf/connectionBudget.js`), and `web` and `worker` there count everything a process may open (FIX-305): a web 10 + 3, its cancel and its gift locks, 15, and one more to hear the others' sign-outs when there is more than one; the worker 5 + 1, its cancel, its gift locks and its wake listener, 9. One web is 1 × 15 × 2 + 9 = 39 of 40. Two are 2 × 16 × 2 + 9 = 73, so the Capacity card does not advise one until the first two steps of `docs/needs-jonathan/FIX-305.md` are done. A new connection of any kind is added to that file's sum.
 - Background work holds one connection where it can: a whole-org pass runs on `withPinnedClient` (`server/db/query.js`), as the nightly number check does (SCALE-4).
 - **A background job holds one connection and asks for at most one more, and the worker runs one job fewer than it has connections** (FIX-149), whatever `WORKER_CONCURRENCY` says. So one connection is always free or in use by work that needs no other, and something always finishes. Two held while a third is asked for froze all background work until a restart. How: `docs/decisions/architecture.md`; the number it really runs is `/health` → `worker.pool.jobs`.
 - LOAD-1: a process may also open one connection to cancel an abandoned read (`requestLimits.cancelPool`), only while it cancels, closed after 10 s idle. Keep one spare per process under the pooler for it.

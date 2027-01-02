@@ -20,6 +20,10 @@
 //   §5 /groups/starters on the 25,000-person org: under 1 s (10 s, the default
 //      statement guard, on CI's shared runner; main: 2.1 to 2.3 s locally, over 10 s on CI), and every
 //      card's count is its group's own People figure (the member query)
+//   §6 FIX-303, whole-org builds take turns: with one org's build held open for 60 s, three more wait behind it and a fifth
+//      org's gift gets everything that follows it; that donor's page shows the gift and asks for nothing while their org's
+//      build waits; a build somebody waits for (a button) goes at once; one that fails gives its turn back; all finish,
+//      oldest first. Red on main (5a5f278): four builds ran together and the gift's work had not started after 20 s.
 // FIX-65: the seed waits for the web's background indexes (tests/lib/bootIndexes.js); its ANALYZE deadlocked with one.
 // Planted (INSIGHTS-2 report): insightsFor computing in the request again
 // turns §2 red; starterList back on memberCounts turns §5's timing red (locally on a machine not busier than its cores).
@@ -57,7 +61,117 @@ async function untilUp(base, what, log) {
   throw new Error(`${what} never became ready: ${log().slice(-600)}`);
 }
 
+// §6 · FIX-303. `orgs`: five small ones; the first four ask for a build, the fifth is where somebody works meanwhile.
+async function takeTurns({ url, call, orgs, toks }) {
+  console.log("\n§6 whole-organization builds take turns (FIX-303)");
+  const { Client } = require("pg");
+  const RH = require("./lib/raceHold");   // after DATABASE_URL moved: it holds in this suite's own database
+  const c = new Client({ connectionString: url }); await c.connect();
+  const rows = async (sql, p = []) => (await c.query(sql, p)).rows;
+  const [A, B, C, D, E] = orgs.map(o => o.id), [, , cTok, , eTok] = toks;
+  const holds = {};
+  try {
+    // Each org's first answer, then nothing waiting.
+    for (const t of toks) await call(t, "GET", "/insights");
+    const quiet = () => RH.until(async () => !(await rows(`SELECT 1 FROM job_queue WHERE status IN ('waiting','running') LIMIT 1`)).length, 60000, 200);
+    await quiet();
+    const all = (await rows(`SELECT COUNT(DISTINCT org_id)::int AS n FROM stored_insights WHERE org_id = ANY($1)`, [[A, B, C, D, E]]))[0].n;
+    ok("five small orgs have their first answer", all === 5, all);
+    // Somebody in the fifth whose page suggests an ask today, and who is owed no thank-you.
+    const onHome = async id => ((await call(eTok, "GET", "/home/five")).body.open || []).filter(f => !id || f.donorId === id);
+    const ids = (await onHome()).filter(f => f.kind !== "thank").map(f => f.donorId);   // Home's own five, so both screens have an ask to drop
+    const askIn = b => { const a = b && b.move && b.move.item && b.move.item.how && b.move.item.how.ask; return a && a.cents > 0 ? a.cents : null; };
+    let who = null, card = null;
+    for (const id of ids) { const r = await call(eTok, "GET", `/insights/donor/${id}`); if (askIn(r.body)) { who = id; break; } }
+    for (const k of ((await call(cTok, "GET", "/insights")).body.cards || [])) if (k.kind !== "review" && k.kind !== "family" && k.items && k.items.length) { card = k; break; }
+    ok("a donor on Home's five whose page suggests an ask, and a card to press Done on", !!(who && card), { who, card: card && card.kind });
+
+    for (const o of [A, B, C, D]) holds[o] = await RH.hold(`insights-store:${o}`);
+    const ins = (id, org, prio, payload, key, ago, max = 5) => rows(`INSERT INTO job_queue (id, name, org_id, key, payload, status, priority, run_after, max_attempts, created_by, created_by_name)
+      VALUES ($1, 'handler:insights', $2, $3, $4::jsonb, 'waiting', $5, NOW() - make_interval(secs => $6), $7, 'system:test', 'test')`, [id, org, key, JSON.stringify(payload), prio, ago, max]);
+    await c.query("BEGIN");
+    for (const [i, o] of [A, B, C, D].entries()) await ins(`i2turn_${i}`, o, 1, { orgId: o, asOf: null }, `insights:${o}`, 4 - i);
+    // One that fails, oldest but for the first. It has one try, so it is stopped, and its turn has to come back.
+    await ins("i2turn_bad", B, 1, { orgId: B, asOf: "no such day" }, `insights:${B}:bad`, 3.5, 1);
+    await c.query("COMMIT");
+    const heldAt = performance.now();
+    const running = async () => (await rows(`SELECT org_id FROM job_queue WHERE name = 'handler:insights' AND status = 'running'`)).map(r => r.org_id);
+    await RH.until(async () => (await running()).length > 0, 10000, 50);
+    await sleep(1500);
+    const now1 = await running();
+    ok("four orgs ask at once: one build runs, the oldest asked for", now1.length === 1 && now1[0] === A, now1);
+
+    // The fifth org's gift, and what follows it, while that build is held.
+    const today = (await call(eTok, "GET", `/insights/donor/${who}`)).body.asOf;
+    const gift = await call(eTok, "POST", `/donors/${who}/gifts`, { amount: 26, date: today, type: "cash", payment_method: "check" });
+    const giftAt = performance.now();
+    const FOLLOWS = ["handler:afterChange", "handler:thankYouDraft", "handler:scores", "handler:journeys"];
+    const followed = async () => (await rows(`SELECT DISTINCT name FROM job_queue WHERE org_id = $1 AND status = 'done' AND name = ANY($2) AND created_at > NOW() - INTERVAL '2 minutes' AND payload IS NOT NULL
+       AND created_at >= (SELECT MAX(created_at) FROM events_outbox WHERE org_id = $1 AND type = 'gift.recorded')`, [E, FOLLOWS])).map(r => r.name);
+    const ran = await RH.until(async () => (await followed()).length === FOLLOWS.length, 20000, 100);
+    const tookMs = Math.round(performance.now() - giftAt);
+    ok(`another org's gift gets its draft, scores and journeys meanwhile (${tookMs} ms)`, (gift.status === 200 || gift.status === 201) && ran && (await running()).join() === A, { gift: gift.status, done: await followed(), running: await running() });
+
+    // Right while it waits: their page for the whole minute.
+    const eWaits = async () => (await rows(`SELECT 1 FROM job_queue WHERE key = $1 AND status = 'waiting'`, [`insights:${E}`])).length === 1;
+    const waits = await eWaits(), wrong = [];
+    let looks = 0;
+    const look = async () => {
+      looks++;
+      const p = (await call(eTok, "GET", `/donors/${who}`)).body, i = (await call(eTok, "GET", `/insights/donor/${who}`)).body, mine = await onHome(who);
+      if (Number(p.last_gift_amount ?? p.lastGiftAmount) !== 26 || askIn(i) || mine.some(f => f.kind !== "thank")) wrong.push({ last: p.last_gift_amount ?? p.lastGiftAmount, ask: askIn(i), home: mine.map(f => f.kind) });
+    };
+    await look();
+
+    // A button in the third org waits for its own build: it is next to start, though a build is running and two are ahead.
+    const press = call(cTok, "POST", "/insights/outcome", { kind: card.kind, itemKeys: [card.items[0].key], donorIds: card.items[0].ids, state: "done" });
+    const jumped = await RH.until(async () => (await running()).includes(C), 10000, 50);
+    const now2 = (await running()).sort();
+    ok("a build somebody waits for starts at once; the others still wait", jumped && now2.join() === [A, C].sort().join(), now2);
+    await holds[C].release();
+    const pressed = await press;
+    ok(`and the button answers (${pressed.ms} ms)`, pressed.status === 200 && pressed.ms < 20000, pressed.body);
+
+    // Held for half the minute; the rest that follows is as long again, and the others are held behind it.
+    while (performance.now() - heldAt < 30000) { await look(); await sleep(4000); }
+    await holds[A].release();
+    while (performance.now() - heldAt < 60000) { await look(); await sleep(4000); }
+    ok(`for the minute their org's build waits, the page shows the new last gift and asks for no money, and neither does Home (${looks} looks)`, waits && await eWaits() && !wrong.length, { waits, wrong: wrong.slice(0, 2) });
+
+    // Let go: the one that fails gives its turn back, and the rest finish in the order they were asked for.
+    for (const o of [B, D]) await holds[o].release();
+    const end = async () => rows(`SELECT id, status, started_at, finished_at FROM job_queue WHERE id LIKE 'i2turn\\_%' OR key = $1 ORDER BY started_at`, [`insights:${E}`]);
+    const finished = await RH.until(async () => (await end()).every(r => r.status === "done" || r.status === "dead"), 100000, 300);
+    const e = await end(), at = id => e.find(r => r.id === id) || {};
+    ok("the failed build is stopped and the next one runs after it", at("i2turn_bad").status === "dead" && at("i2turn_1").status === "done" && at("i2turn_1").started_at >= at("i2turn_bad").finished_at, e);
+    ok("nobody is passed over: every build finishes, the oldest asked for first", finished && at("i2turn_0").finished_at <= at("i2turn_1").started_at && at("i2turn_1").finished_at <= at("i2turn_3").started_at
+      && e.filter(r => r.status === "done").length >= 4, e);
+    const fresh = await RH.until(async () => (await call(eTok, "GET", `/insights/donor/${who}`)).body.stale === false, 60000, 500);
+    ok("and the fifth org's own build lands", fresh);
+
+    // One org whose buttons are always pressed: a build somebody waits for always runs there and another always waits. The next org's own build still starts.
+    await quiet();
+    holds[C] = await RH.hold(`insights-store:${C}`);
+    await c.query("BEGIN");
+    for (const i of [0, 1, 2]) await ins(`i2now_${i}`, C, 0, { orgId: C, asOf: null }, `insights:${C}:${i}`, 1);
+    await c.query("COMMIT");
+    const pressing = async () => { const r = await rows(`SELECT status FROM job_queue WHERE id LIKE 'i2now\\_%'`); return r.some(x => x.status === "running") && r.some(x => x.status === "waiting"); };
+    const began = await RH.until(pressing, 10000, 50);
+    await ins("i2turn_beside", B, 1, { orgId: B, asOf: null }, `insights:${B}`, 0);
+    const beside = async () => ((await rows(`SELECT status FROM job_queue WHERE id = 'i2turn_beside'`))[0] || {}).status;
+    const got = await RH.until(async () => (await beside()) === "done", 15000, 50);
+    ok("an org that always has somebody waiting for a build never keeps another org's own from starting", began && got && await pressing(), { began, beside: await beside(), pressing: await pressing() });
+  } finally { for (const h of Object.values(holds)) await h.release().catch(() => {}); await c.end(); }
+}
+
 (async () => {
+  {
+    const TF = require("../server/insights/thankFirst");
+    const wasUsd = c => { const v = (c || 0) / 100; return "$" + v.toLocaleString("en-US", v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
+    const wasDay = d => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+    const cents = [0, null, 1, 50, 100, 2500, 2550, -2500, -2599, 123456, 100000000, 100000001], days = ["2024-02-29", "2026-01-01", "2026-12-31", "2027-03-14"];
+    ok("§0 FIX-303: money and dates read the same with the formatters made once", cents.every(c => TF.usd(c) === wasUsd(c)) && days.every(d => TF.dayLong(d) === wasDay(d)) && TF.dayLong("2024-02-29") === "Feb 29, 2024", cents.map(TF.usd));
+  }
   await q("SELECT 1");   // helpers' pool on the battery's database, before DATABASE_URL moves
   const db = `steward_i2_${RUN}`;
   const baseUrl = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
@@ -87,7 +201,8 @@ async function untilUp(base, what, log) {
     process.env.DATABASE_URL = url;
     const { seedOrg, pool } = require("../scripts/load/seed-many");
     const hash = bcrypt.hashSync(PW, 8);
-    const ORGS = [{ n: 0, slug: `i2big${RUN}`, donors: BIG_N }, { n: 1, slug: `i2small${RUN}`, donors: 300 }].map(o => ({
+    const ORGS = [{ n: 0, slug: `i2big${RUN}`, donors: BIG_N }, { n: 1, slug: `i2small${RUN}`, donors: 300 },
+      ...[1, 2, 3, 4, 5].map(i => ({ n: 1 + i, slug: `i2turn${i}${RUN}`, donors: 200 }))].map(o => ({
       ...o, tier: "ten", id: `org_${o.slug}`, name: `Insights Two ${o.n}`, gifts: o.donors * 6, interactions: o.donors * 3,
       tasks: Math.round(o.donors / 25), subs: Math.round(o.donors / 100), users: 1 }));
     const t0 = performance.now();
@@ -97,7 +212,7 @@ async function untilUp(base, what, log) {
     console.log(`  seeded ${BIG_N} + 300 people in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
     const login = async (slug) => (await (await fetch(`${BASE}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: `admin@${slug}.load`, password: PW }) })).json()).token;
-    const [big, small] = await Promise.all(ORGS.map(o => login(o.slug)));
+    const [big, small, ...turnToks] = await Promise.all(ORGS.map(o => login(o.slug)));
     ok("both orgs signed in", !!(big && small));
     const call = async (tok, method, p, body) => {
       const t = performance.now();
@@ -221,6 +336,8 @@ async function untilUp(base, what, log) {
       ok(`${label} org: every card's count is its group's own People figure (${(list.starters || []).length} shown, ${list.hidden} hidden)`,
         bad.length === 0 && (list.starters || []).length + list.hidden === 14, bad);
     }
+
+    await takeTurns({ url, call, orgs: ORGS.slice(2), toks: turnToks });
   } finally {
     for (const k of kids) k.kill("SIGTERM");
     await Promise.all(kids.map(k => new Promise(r => { k.once("exit", r); setTimeout(r, 8000); })));

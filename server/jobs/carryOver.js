@@ -25,6 +25,7 @@ const scores = (w, j) => `jsonb_build_object('orgId', ${w}->'orgId',
 // five, however many new asks arrive behind it.
 const RULES = {
   "handler:scores": { merge: scores, keepsTries: true },
+  dataHealthRecheck: { merge: w => w, keepsTries: false },   // FIX-305: the whole organization is read each time, so the one waiting is the next run
   testProbe: { merge: w => w, keepsTries: false },   // the suites' probe: the one waiting is the next run
 };
 

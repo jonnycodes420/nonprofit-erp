@@ -37,8 +37,8 @@ function samples(now, days, f) {
   for (let t = now - days * 864e5 + 3e5; t <= now; t += 3e5) out.push({ at: new Date(t).toISOString(), ...f(t) });
   return out;
 }
-const web = (o = {}) => ({ process: "web-a", role: "web", lagP95: 20, busyPct: 30, reqP95: 200, poolWaitP95: 5, poolPeakPct: 40, queueOldestS: null, failedHour: null, ...o });
-const wkr = (o = {}) => ({ process: "worker-a", role: "worker", lagP95: 10, busyPct: 20, reqP95: null, poolWaitP95: 2, poolPeakPct: 20, queueOldestS: 30, failedHour: 0, ...o });
+const web = (o = {}) => ({ process: "web-a", role: "web", lagP95: 20, busyPct: 30, reqP95: 200, poolWaitP95: 5, poolSeconds: 300, poolFullSeconds: 3, queueOldestS: null, failedHour: null, ...o });
+const wkr = (o = {}) => ({ process: "worker-a", role: "worker", lagP95: 10, busyPct: 20, reqP95: null, poolWaitP95: 2, poolSeconds: 300, poolFullSeconds: 0, queueOldestS: 30, failedHour: 0, ...o });
 const nyHour = t => Number(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", hourCycle: "h23" }).format(new Date(t)));
 const line = (c, key) => c.lines.find(l => l.key === key);
 
@@ -75,6 +75,13 @@ const line = (c, key) => c.lines.find(l => l.key === key);
   ok("§1 FIX-96: forty people over a limit is a warning the first night, and red the second", one.pass && one.firstNight.length === 1 && !two40.pass && two40.misses.length === 1, [one.firstNight, one.misses, two40.misses]);
   ok("§1 FIX-96: over tonight and under it last night is a warning again; with no night before to read it is red", after.pass && after.firstNight.length === 1 && !night(true, 1240).pass, [after.firstNight, after.misses]);
   ok("§1 FIX-96: a whole profile open of 1,500 ms is over for forty people as it is for twenty", night(true, 300, { PREVIOUS: twenty, PREVIOUS_FORTY: night(true, 300, null, 1500) }, 1500).misses.length === 1 && !night(false, 300, null, 1500).pass);
+  // FIX-303: with forty people, work that follows a gift and starts late is over the limit. Insights' own wait is never judged, and
+  // under ten jobs of a kind nothing is. Planted: the loop in report() taken out → the first line is red.
+  const late = (name, p95, n = 30, forty = true) => TEN.report({ stats: new Map(), fivexx: new Map(), slowest: { ms: 0 }, profileOpens: [], checkoutTimeouts: 0, USERS: 40, DURATION: 60000, forty,
+    background: { busyMs: 30000, ofMs: 60000, jobs: [{ name, n, waiting: 0, p95, max: p95 }] } });
+  const L = TEN.AFTER_A_GIFT_MS;
+  ok("§1 FIX-303: what follows a gift starting late fails the forty, by name", TEN.AFTER_A_GIFT.length === 3 && L <= 8000 && TEN.AFTER_A_GIFT.every(k => late(k, L - 1).pass && !late(k, L).pass && late(k, L).misses[0].startsWith(`${k} started ${L} ms late`)), late("handler:scores", L).misses);
+  ok("§1 FIX-303: Insights' own wait has no limit, nor have nine jobs, nor the twenty-person run", late("handler:insights", 60000).pass && late("handler:scores", 60000, 9).pass && late("handler:scores", 60000, 30, false).pass);
   const said = TEN.issueLines(two40).join("\n");
   ok("§1 FIX-96: the issue says which answer, how slow, its limit and the night before", /GET \/donors\/:id\/profile p95 1300 ms \(limit 1000 ms\), n=40, the night before 1240 ms/.test(said), said);
   ok("§1 FIX-96: a machine half as fast again as usual is said, and excuses nothing", /took 300 ms .*Usual: 200 ms, so it is 50% slower than usual\. No limit moves with it\./.test(said) && !two40.pass, said);
@@ -90,9 +97,9 @@ const line = (c, key) => c.lines.find(l => l.key === key);
   ok("§2 the nightly load result is a line, green when it passed", line(quiet, "load").dayColour === "green" && /slowest GET \/donors/.test(line(quiet, "load").day));
   ok("§2 a failed nightly is red", line(CAP.summarize([web({ at: new Date(now).toISOString() })], { ok: true, level: "red", detail: "misses: retention" }, now), "load").dayColour === "red");
 
-  const amber = CAP.summarize(samples(now, 1, () => web({ lagP95: 70, busyPct: 70, reqP95: 600, poolWaitP95: 100, poolPeakPct: 75 })), pass, now);
-  ok("§2 lag 70 ms, busy 70%, requests 600 ms, wait 100 ms, 75% of the pool: amber each",
-    ["lagP95", "busyPct", "reqP95", "poolWaitP95", "poolPeakPct"].every(k => line(amber, k).dayColour === "amber"), JSON.stringify(amber.lines.map(l => [l.key, l.day, l.dayColour])));
+  const amber = CAP.summarize(samples(now, 1, () => web({ lagP95: 70, busyPct: 70, reqP95: 600, poolWaitP95: 100, poolFullSeconds: 45 })), pass, now);
+  ok("§2 lag 70 ms, busy 70%, requests 600 ms, wait 100 ms, every connection in use 15% of the time: amber each",
+    ["lagP95", "busyPct", "reqP95", "poolWaitP95", "poolFullPct"].every(k => line(amber, k).dayColour === "amber"), JSON.stringify(amber.lines.map(l => [l.key, l.day, l.dayColour])));
   const lag3 = CAP.summarize(samples(now, 3, () => web({ lagP95: 150 })), pass, now);
   ok("§2 three days of web lag over 100 ms: add a second web replica", lag3.advice === "replica" && /^Add a second web replica/.test(lag3.sentence), lag3.sentence);
   ok("§2 and the lag line is red", line(lag3, "lagP95").dayColour === "red" && line(lag3, "lagP95").day === 150);
@@ -118,8 +125,17 @@ const line = (c, key) => c.lines.find(l => l.key === key);
   ok("§2 seven jobs failed in an hour is red", line(failed, "failedHour").dayColour === "red");
   const empty = CAP.summarize([], null, now);
   ok("§2 no samples: says so, and no colour", empty.advice === "empty" && empty.lines.every(l => l.dayColour === null), empty.sentence);
-  ok("§2 a stored row reads back as a sample (pool peak as a share of the pool)",
-    CAP.fromRow({ at: new Date(now), process: "p", role: "web", lag_p95: 12.5, busy_pct: 40, req_p95: 300, pool_wait_p95: 1, pool_peak: 9, pool_max: 10, queue_oldest_s: null, failed_hour: null }).poolPeakPct === 90);
+  // FIX-303: the share of time every connection was in use, never the busiest second. Planted: valueOf answering the most of
+  // one sample turns the day with one full second red; a missing count read as 0 turns the last two red.
+  const row = (o = {}) => CAP.fromRow({ at: new Date(now), process: "p", role: "web", lag_p95: 12.5, busy_pct: 40, req_p95: 300, pool_wait_p95: 1, pool_seconds: 300, pool_full_seconds: 90, queue_oldest_s: null, failed_hour: null, ...o });
+  ok("§2 a stored row reads back as a sample (its seconds looked at and its seconds full)", row().poolSeconds === 300 && row().poolFullSeconds === 90 && row({ pool_seconds: null, pool_full_seconds: null }).poolSeconds === null);
+  const pool = f => line(CAP.summarize([...samples(now, 1, (t) => web(f(t))), ...samples(now, 1, () => wkr())], pass, now), "poolFullPct");
+  const t0 = samples(now, 1, () => ({}))[9].at;
+  const oneSecond = pool(t => ({ poolFullSeconds: new Date(t).toISOString() === t0 ? 1 : 0 })), third = pool(() => ({ poolFullSeconds: 100 }));
+  ok("§2 one full second in a day is green", oneSecond.day === 0 && oneSecond.dayColour === "green", oneSecond);
+  ok("§2 full a third of the time is red, though the worker beside it was quiet", third.day === 33 && third.dayColour === "red", third);
+  const before = CAP.summarize(samples(now, 1, () => web({ poolSeconds: null, poolFullSeconds: null })), pass, now), mixed = pool(t => (t < now - 3600e3 ? { poolSeconds: null, poolFullSeconds: null } : { poolFullSeconds: 60 }));
+  ok("§2 rows from before the count say not enough yet, with no color, and are never read as 0", line(before, "poolFullPct").day === "not enough yet" && line(before, "poolFullPct").dayColour === null && mixed.day === 20 && mixed.dayColour === "amber", [line(before, "poolFullPct"), mixed]);
 
   // §3 /ops carries it (its own super-admin; the door itself is devboard1-ops's)
   const ORG = "org_scale3cap", SUPER = "super@scale3cap.local";

@@ -157,6 +157,7 @@ const PEOPLE = {
   mail_reply_steps: ["keep", "donor_id", "no: ids, so a reply isn't answered twice", "ids"],
   mail_skips: ["keep", "donor_id", "no: ids, so an email isn't offered twice", "ids and a date"],
   readout_events: ["keep", "donor_id", "no: what staff pressed in a reading", "ids and what was pressed"],
+  campaign_sends: ["keep", "people{}", "no: who a campaign goes to, so one that was cut off goes on to the rest", "ids, and a reason from a fixed list; the words are the organization's own"],
   journey_batches: ["keep", "donor_ids{}", "no: ids of one press, for its Undo", "ids and counts; the template's name is the organization's"],
 };
 
@@ -209,10 +210,10 @@ const DONOR_KEPT = {
   "giving from before Steward, counted in the books": ["imported_total", "imported_gift_count", "imported_first_gift_date", "imported_last_gift_date", "imported_last_gift_amount", "imported_through",
     "imported_source", "imported_on", "imported_sustainer", "imported_sustainer_amount", "imported_sustainer_last_gift"],
   "a plan still running at Stripe, needed to stop it": ["stripe_customer_id", "stripe_subscription_id", "stripe_subscription_status"],
-  "a word from Steward's own list, a yes or no, or a number": ["status", "stage", "kind", "donor_type", "person_types", "in_pipeline", "is_sample", "deceased", "deceased_remind", "deceased_marked_at", "planned_giving", "board_member", "is_client",
+  "a word from Steward's own list, a yes or no, or a number": ["list_marks", "status", "stage", "kind", "donor_type", "person_types", "in_pipeline", "is_sample", "deceased", "deceased_remind", "deceased_marked_at", "planned_giving", "board_member", "is_client",
     "do_not_contact", "do_not_solicit", "do_not_mail", "do_not_email", "do_not_call", "email_unreachable", "email_unreachable_at", "address_unmailable", "address_unmailable_at", "phone_unreachable",
     "auto_email", "auto_email_at", "auto_email_never", "volunteer_milestone_hours", "funder_type", "funder_award_min", "funder_award_max", "funder_cycle", "funder_due_months"],
-  "which of the staff, and when": ["created_at", "updated_at", "created_by", "created_by_name", "deleted_at", "archived_at", "archived_by", "assigned_to", "assigned_to_name", "assigned_by", "assigned_by_name", "assigned_at",
+  "which of the staff, and when": ["list_marks_at", "created_at", "updated_at", "created_by", "created_by_name", "deleted_at", "archived_at", "archived_by", "assigned_to", "assigned_to_name", "assigned_by", "assigned_by_name", "assigned_at",
     "pending_assignee_invite_id", "pending_assignee_name", "auto_email_by", "auto_email_by_name", "deceased_marked_by", "deceased_marked_by_name", "your_page_sent_at", "your_page_opened_at", "notes_at"],
 };
 
@@ -227,6 +228,7 @@ const ADDRESS = {
   notification_failures: ["recipient_email", null, "delete", "no: an email to staff that didn't go"],
   mailbox_never_log: ["pattern", null, "delete", "no: a rule of one of the staff about their own mailbox"],
   email_suppressions: ["email", null, "keep: the \"do not email\" list has to outlast them, or they would be emailed again", "optOuts"],
+  kept_address_marks: ["email", null, "keep: what a \"do not\" list said about the address, for the same reason", "optOuts"],   // FIX-189
   email_tool_tags: ["email", null, "own: server/finance/emailTags.js", "no: a group's name, kept to send it to the email tool"],
   gift_starts: ["email", null, "delete", "giftsStarted"],
   stripe_unrecorded: ["payer_email", "payer_name", "clear: payer_name = NULL, payer_email = NULL", "no: a payment that is on nobody's record"],
@@ -331,6 +333,7 @@ const WORDS = {
   import_owed_credits: [[], ["credit"]],
   import_recent_work: [[], ["gift"]],
   import_recent_jobs: [[], ["thanks", "errors", "touched"]],
+  kept_address_marks: [["file_name"], []],
   import_file_rows: [["who", "words", "reason"], [], { who: "donor_id" }],
   import_merges: [[], ["folded"]],
   source_message_gifts: [["reason", "problem", "who"], ["detail", "answer"]],
@@ -406,7 +409,7 @@ const OURS = {
   fin_transactions: "receipt_url", gift_duplicate_questions: "door", gift_summary_fixes: "col stored fresh",
   gifts: "campaign stripe_payment_link payment_method dispute_status utm_source utm_medium utm_campaign also_external_ids provider_recurring_ref tribute_type acknowledged_via check_number deposit_ref read_from_vendor processor_fee_source gift_type refund_of stock_ticker source_refunds api_sent",
   giving_recurring: "interval confidence recurring_ref expected_next missed_for", grant_sends: "what direction", grants: "program deadline attachments restriction restricted_from restricted_until cycle_name renewal_of", group_crossings: "door",
-  import_file_rows: "sheet fund campaign was_fund", insight_reviews: "decision as_type", journey_batches: "template_name skip_counts plan_ids error came_from", memberships: "payment_method renewed_from renewal_thread_for cancelled_from",
+  import_file_rows: "sheet fund campaign was_fund", campaign_sends: "left_out words stopped_why", insight_reviews: "decision as_type", journey_batches: "template_name skip_counts plan_ids error came_from", memberships: "payment_method renewed_from renewal_thread_for cancelled_from",
   offline_recurring_plans: "frequency method", peer_fundraisers: "thanked", pledges: "frequency gift_type", pos_sales: "location_name", qbo_read_lines: "txn_type account_name method check_number bucket", readout_events: "line_kind event action_kind",
   receipts: "receipt_number void_reason send_claim", recurring_change_log: "sub_interval actor actor_name", recurring_subscriptions: "interval card_expiry_notified_for pending_change", volunteer_shifts: "via start_time end_time role", workflow_runs: "trigger entity_type",
   gift_soft_credits: "role", stripe_unrecorded: "payment_intent", gift_bookkeeping_syncs: "vendor txn_type error_code netted_refunds send_step",

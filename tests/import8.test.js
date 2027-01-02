@@ -102,9 +102,14 @@ async function workbookRoles(sheets) {
     ok("§1 the preview says each choice with its column: \"36 marked Do not email (column 'Do not email')\"",
       u.status === 200 && lines.includes("36 marked Do not email (column 'Do not email')") && (b.counts || {}).doNotEmail === 36,
       { status: u.status, lines, counts: b.counts && { doNotEmail: b.counts.doNotEmail, optOuts: b.counts.optOuts } });
-    ok("§1 ...and no note is read as a choice: 0 opt-outs, the 16 notes listed with nothing changed",
-      (b.counts || {}).optOuts === 0 && b.prefNotes && b.prefNotes.count === 16 && b.prefNotes.sentence === "16 notes mention mail or email; nothing was changed",
-      { optOuts: b.counts && b.counts.optOuts, prefNotes: b.prefNotes && { count: b.prefNotes.count, sentence: b.prefNotes.sentence } });
+    // FIX-189: the 16 notes ("Asked for no more mail") mark people Do not mail, asked and ticked, so "nothing was changed" was never true of
+    // them. It is said when she leaves them as they are, and then it is true.
+    const left = (await api("POST", "/sheet-import/understand", tok, { fileName, sheets, useModel: false, today: TODAY, answers: { "personFlag:doNotMail": "no" } })).body || {};
+    ok("§1 ...and no note is read as an opt-out: the 16 notes mark Do not mail, and are listed with nothing changed only when she leaves them",
+      (b.counts || {}).optOuts === 0 && !b.prefNotes && lines.includes("16 marked Do not mail (column 'About them (the note)')")
+        && (left.counts || {}).optOuts === 0 && left.prefNotes && left.prefNotes.count === 16 && left.prefNotes.sentence === "16 notes mention mail or email; nothing was changed"
+        && !(left.commsLines || []).some(x => x.kind === "doNotMail"),
+      { optOuts: b.counts && b.counts.optOuts, lines, prefNotes: b.prefNotes, left: left.prefNotes && { count: left.prefNotes.count, sentence: left.prefNotes.sentence } });
     console.log("  preview:", JSON.stringify({ button: b.button, peopleLine: b.peopleLine && b.peopleLine.sentence, rowAccount: b.rowAccount, ledger: b.rowLedger && { read: b.rowLedger.read, written: b.rowLedger.written } }).slice(0, 1500));
     const job = await importJob(tok, { fileName, sheets, useModel: false, previewOrgId: ORG, today: TODAY });
     const res = (job.end && job.end.result) || {};

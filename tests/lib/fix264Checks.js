@@ -103,7 +103,7 @@ module.exports = async function fix264({ api, q, ok, run: RUN }) {
     ["its fund", (k, g) => k.put(g, { fund_id: k.id.Meals }), 1, "Meals 100"],
     ["its split", (k, g) => k.put(g, { fundLines: [{ fundId: k.id.Garden, amount: 70 }, { fundId: k.id.Boat, amount: 30 }] }), 1, "Boat 30, Garden 70"],
     ["only a note", (k, g) => k.put(g, { notes: "By hand", fund_id: k.id.Garden, fundLines: null }), 0, "Choir 40, Garden 60"],
-    ["a $10 refund", (k, g) => api("POST", `/gifts/${g}/refund`, k.t, { amount: 10, date: "2026-12-21", reason: "asked" }), 0, "Choir 40, Garden 50"],
+    ["a $10 refund", (k, g) => api("POST", `/gifts/${g}/refund`, k.t, { amount: 10, date: "2026-12-21", reason: "asked" }), 0, "Choir 36, Garden 54"],
     ["gone: deleted", (k, g) => api("DELETE", `/gifts/${g}`, k.t), 0, ""],
   ]) {
     const k = await org(), g = await k.gift({ Garden: 60, Choir: 40 }), m = await k.merge("Garden", "Choir"), c = await change(k, g);

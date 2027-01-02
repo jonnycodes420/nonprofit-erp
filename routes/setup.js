@@ -157,15 +157,17 @@ app.post("/setup/runs/:id/start", requireAuth, requireAdmin, checkWriteAccess, w
   if (r.status !== "planned") return res.status(409).json({ error: "already_started", run: await runOut(orgId, r) });
   const who = await whoOf(req);
   const agentRun = newId("ar");
+  // FIX-55: Start does only the steps she left ticked ({ steps: [...] }; no list means all of them).
+  const steps = S.chosenSteps(r.plan, req.body && req.body.steps);
+  // FIX-305: taken first, in the database, so Start pressed twice, or on two servers, runs it once.
+  const runner = await S.claimStart(orgId, r.id, { agentRunId: agentRun, steps });
+  if (!runner) return res.status(409).json({ error: "already_started", run: await runOut(orgId, await S.loadRun(orgId, r.id)) });
   await run(`INSERT INTO agent_runs (id, org_id, instruction_id, status, plan) VALUES (?,?,?,?,?)`, [agentRun, orgId, r.instruction_id, "running", JSON.stringify(r.plan)]);
   await run(`UPDATE agent_instructions SET status='active', turned_on_by=?, turned_on_by_name=?, turned_on_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=?`,
     [who.id, who.name, r.instruction_id, orgId]);
-  // FIX-55: Start does only the steps she left ticked ({ steps: [...] }; no list means all of them).
-  const steps = S.chosenSteps(r.plan, req.body && req.body.steps);
-  await run(`UPDATE setup_runs SET status='running', agent_run_id=?, steps=?, started_at=NOW(), heartbeat_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=?`, [agentRun, JSON.stringify(steps), r.id, orgId]);
   await run(`UPDATE orgs SET setup_started_at=COALESCE(setup_started_at, NOW()), setup_completed_at=NULL WHERE id=?`, [orgId]);
   const call = await callOf(req);
-  S.execute(orgId, r.id, call).catch(e => console.error("[setup] run failed:", r.id, e && e.message));
+  S.execute(orgId, r.id, call, runner).catch(e => console.error("[setup] run failed:", r.id, e && e.message));
   res.status(202).json(await runOut(orgId, await S.loadRun(orgId, r.id)));
 }));
 
@@ -174,11 +176,10 @@ app.post("/setup/runs/:id/resume", requireAuth, requireAdmin, checkWriteAccess, 
   const r = await S.loadRun(orgId, req.params.id);
   if (!r) return res.status(404).json({ error: "not_found" });
   if (!["running", "failed"].includes(r.status)) return res.status(409).json({ error: "not_resumable", run: await runOut(orgId, r) });
-  if (r.status === "failed") {
-    for (const k of S.STEP_KEYS) if (r.steps[k] && r.steps[k].status === "failed") r.steps[k] = { ...r.steps[k], status: "waiting", error: null };
-    await run(`UPDATE setup_runs SET status='running', error=NULL, steps=? WHERE id=? AND org_id=?`, [JSON.stringify(r.steps), r.id, orgId]);
-  }
-  S.execute(orgId, r.id, await callOf(req)).catch(e => console.error("[setup] resume failed:", r.id, e && e.message));
+  if (r.status === "failed") for (const k of S.STEP_KEYS) if (r.steps[k] && r.steps[k].status === "failed") r.steps[k] = { ...r.steps[k], status: "waiting", error: null };
+  // FIX-305: null when it is going already, on this server or another. Then there is nothing to do but show it.
+  const call = await callOf(req), runner = await S.claimResume(orgId, r.id, r.steps);
+  if (runner) S.execute(orgId, r.id, call, runner).catch(e => console.error("[setup] resume failed:", r.id, e && e.message));
   res.status(202).json(await runOut(orgId, await S.loadRun(orgId, r.id)));
 }));
 
