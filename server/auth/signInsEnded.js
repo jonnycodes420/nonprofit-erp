@@ -1,0 +1,85 @@
+// server/auth/signInsEnded.js · FIX-305. A SIGN-IN THAT ENDED IS FORGOTTEN BY EVERY WEB SERVER.
+//
+// Each server keeps "this sign-in is good" for 30 seconds (sessionCache.js by person, twoFactor.js by browser), so that not
+// every click asks the database. With two servers, one signed a browser out and the other let it in until its 30 seconds were up.
+//
+// forget() is the one way to clear them. Whatever ends a sign-in, takes a person off or changes what their row says calls it in
+// its own transaction: Postgres sends the notice as that commits, and not at all if it is rolled back. Every web server that
+// hears it drops that person and those browsers, this one at once.
+//
+//   ONE WEB SERVER (WEB_REPLICAS unset or 1): nobody listens, no connection is opened, and the 30 seconds stay.
+//   MORE THAN ONE: each listens, on a connection of its own (counted in server/perf/connectionBudget.js). An answer is kept for 30
+//     seconds only while the listener has just been heard from, and for LOST_MS otherwise, so a lost notice can't leave a
+//     door open. A connection can be dead and say nothing, so the listener is asked every PING_MS.
+//   THE WORKER never listens, and answers no browser. It keeps an answer for LOST_MS.
+"use strict";
+const CHANNEL = "steward_sign_ins", PING_MS = 700, LOST_MS = 2000;
+const replicas = () => Math.max(1, Number(process.env.WEB_REPLICAS) || 1);
+const isWorker = () => String(process.env.STEWARD_PROCESS || "").trim().toLowerCase() === "worker";
+const listens = () => replicas() > 1 && !isWorker();
+
+const clears = [];   // what each cache does with { userId, sids, all }
+const onForget = fn => { clears.push(fn); };
+let round = 0;       // goes up with every clearing, so an answer read before one is never kept after it
+const now = () => performance.now();
+const clear = what => { round++; for (const fn of clears) fn(what); };
+
+let heard = -Infinity;   // when the listener last answered
+// How long an answer may be kept, as of this moment. Asked when it is read, not when it is stored.
+const keepMs = ttl => (!listens() && !isWorker()) || (listens() && now() - heard < LOST_MS) ? ttl : Math.min(ttl, LOST_MS);
+
+// A person's own row (`userId`), and browsers by their sign-in's id (`sids`).
+async function forget({ userId = null, sids = [] }) {
+  const { query, afterCommit } = require("../db/query");
+  // A notice is 8,000 bytes at most: two hundred ids each.
+  for (let i = 0; i === 0 || i < sids.length; i += 200) {
+    const part = sids.slice(i, i + 200);
+    if (!userId && !part.length) break;
+    await query("SELECT pg_notify(?, ?)", [CHANNEL, JSON.stringify({ u: userId, s: part })]);
+  }
+  await afterCommit(`sign-in forgotten:${userId || ""}:${sids.join(",")}`, () => clear({ userId, sids }));
+}
+
+// ── THE LISTENER ───────────────────────────────────────────────────────────
+let client = null, stopped = true, delay = 250, timer = null, ping = null;
+function lost(c, why) {
+  if (client !== c) return;
+  client = null; heard = -Infinity; clearInterval(ping);
+  c.end().catch(() => {});
+  if (stopped) return;
+  console.error(`[sign-ins] not hearing the other web servers (${why}): an answer is kept for ${LOST_MS / 1000} seconds until this is back`);
+  timer = setTimeout(connect, delay); if (timer.unref) timer.unref();
+  delay = Math.min(15000, delay * 2);
+}
+async function connect() {
+  if (stopped) return;
+  const { Client } = require("pg");
+  let c;
+  try { c = new Client({ ...require("../db/pool").pool.options }); } catch (e) { client = c = { end: async () => {} }; return lost(c, e.message); }
+  client = c;
+  c.on("error", e => lost(c, e.message));
+  c.on("end", () => lost(c, "the connection closed"));
+  c.on("notification", n => {
+    if (n.channel !== CHANNEL) return;
+    let m = null; try { m = JSON.parse(n.payload); } catch { /* not ours to read: forget everybody */ }
+    clear(m && Array.isArray(m.s) ? { userId: m.u, sids: m.s } : { all: true });
+  });
+  try {
+    await c.connect();
+    await c.query(`LISTEN ${CHANNEL}`);
+    if (client !== c) return;
+    clear({ all: true });   // whatever was missed while nobody listened
+    heard = now(); delay = 250;
+    let asked = null;
+    ping = setInterval(() => {
+      if (asked != null) { if (now() - asked > LOST_MS) lost(c, "no answer"); return; }
+      const at = asked = now();
+      c.query("SELECT 1").then(() => { asked = null; if (client === c) heard = at; }, e => lost(c, e.message));
+    }, PING_MS);
+    if (ping.unref) ping.unref();
+  } catch (e) { lost(c, e.message); }
+}
+function start() { if (!stopped || !listens()) return; stopped = false; connect(); }
+async function stop() { stopped = true; clearTimeout(timer); clearInterval(ping); const c = client; client = null; heard = -Infinity; if (c) await c.end().catch(() => {}); }
+
+module.exports = { forget, onForget, keepMs, round: () => round, start, stop, listens, replicas, state: () => ({ listens: listens(), heard: now() - heard < LOST_MS }), CHANNEL, LOST_MS };

@@ -327,8 +327,12 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **Nothing a request reads may live only in one process's memory** when a second replica would read
   it differently: rate limits (`rateLimitStore.js`, Postgres), OAuth state (`oauth_states`), an
   import in flight (`import_in_flight`), an alert's hourly mark (`ops_alert_marks`), Atlas's status
-  line (`atlas_progress`, SCALE-3). Pure caches of
-  data that is the same everywhere are fine. The two general per-request ceilings stay in memory on
+  line (`atlas_progress`, SCALE-3), an import's column answers (`import_column_answers`), Data health's
+  re-check (a job) and which press runs setup (`setup_runs.runner`) (FIX-305). Pure caches of
+  data that is the same everywhere are fine. **Who is signed in is kept for 30 seconds only because every
+  server is told when it ends:** whatever ends a sign-in or changes a person's row calls `forget` in
+  `server/auth/signInsEnded.js`, in its own transaction, and never clears a cache by hand. "Is it still
+  running?" is asked of the row or the queue, never of a Set in memory. The two general per-request ceilings stay in memory on
   purpose and each replica takes `1/WEB_REPLICAS` of them. (SCALE-1)
 - **Every model call is counted against the org's daily AI budget** in `aiClient.requireAi`
   (`AI_DAILY_CALLS_PER_ORG`, default 2,000; `server/org/aiBudget.js`, FIX-63). Past it the call is refused like AI off (`ai_budget`, 429),

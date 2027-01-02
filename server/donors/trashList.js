@@ -140,7 +140,7 @@ app.post("/trash/people/restore", requireAuth, requireAdmin, checkWriteAccess, w
   const back = inTrash.length ? await require("./personTrash").bringPeopleBack(orgId, inTrash.map(d => d.id), { exceptMerged: true, touch: true }) : [];
   if (back.length) {
     await require("../effects/afterChange").afterChange(orgId, back, { door: "trash_restore" }).catch(e => console.error("[trash] restore:", e.message));
-    require("../../routes/dataHealth").recheckSoon(orgId, "restore");
+    await require("../../routes/dataHealth").recheckSoon(orgId, "restore");
   }
   if (req.audit) { req.audit.entity("donor", back.length === 1 ? back[0] : null); req.audit.after({ restored: back }); }
   const backSet = new Set(back);

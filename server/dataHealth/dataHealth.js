@@ -369,6 +369,8 @@ const MERGE_FIELDS = [
 ];
 const ADDRESS_GROUP = ["address", "address2", "city", "state", "zip", "country"];
 const empty = v => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+// FIX-316: two records with no spouse's name, one of them cleared by hand (""): the clearing is kept, or a later file fills it again
+const cleared = (f, kept, other) => f === "spouse_name" && kept[f] == null && other[f] === "";
 const stamp = d => new Date(d.updated_at || d.created_at || 0).getTime() || 0;
 
 // Defaults: the most recent non-empty value. An address moves as one piece,
@@ -379,7 +381,7 @@ function defaultChoices(kept, other) {
   for (const [f] of MERGE_FIELDS) {
     if (ADDRESS_GROUP.includes(f)) continue;
     const kv = kept[f], ov = other[f];
-    out[f] = empty(kv) && !empty(ov) ? "other" : empty(ov) ? "kept" : (String(kv) === String(ov) ? "kept" : newer);
+    out[f] = (empty(kv) && !empty(ov)) || cleared(f, kept, other) ? "other" : empty(ov) ? "kept" : (String(kv) === String(ov) ? "kept" : newer);
   }
   const hasAddr = d => !empty(d.address) || !empty(d.city) || !empty(d.zip);
   const addrSide = !hasAddr(kept) && hasAddr(other) ? "other" : !hasAddr(other) ? "kept" : newer;
@@ -396,7 +398,7 @@ function keptFirstChoices(kept, other) {
   const out = {};
   for (const [f] of MERGE_FIELDS) {
     if (ADDRESS_GROUP.includes(f)) continue;
-    out[f] = empty(kept[f]) && !empty(other[f]) ? "other" : "kept";
+    out[f] = (empty(kept[f]) && !empty(other[f])) || cleared(f, kept, other) ? "other" : "kept";
   }
   const hasAddr = d => ADDRESS_GROUP.some(k => k !== "country" && !empty(d[k]));
   const addrSide = !hasAddr(kept) && hasAddr(other) ? "other" : "kept";

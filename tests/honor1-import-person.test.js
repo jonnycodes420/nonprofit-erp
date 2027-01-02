@@ -1,5 +1,5 @@
 // tests/honor1-import-person.test.js · HONOR-1. AN IMPORT NEVER OVERRIDES A PERSON.
-// battery: parts HONOR1_PART=1to4,5and6,7
+// battery: parts HONOR1_PART=1to4,5and6,7,8
 // Three parts since FIX-138 and FIX-152 landed five minutes apart: together they took it from about 2 minutes to over 5, and the
 // 6 minute limit from its old time stopped it partway. With no HONOR1_PART every section runs, as before.
 // Guards donor data and email: what a file says about a person (deceased, do not contact, a soft credit) lands on
@@ -33,6 +33,10 @@
 //      row orders, against Steward, and on the workbook screen. The screen, the button and the database count the same people. A gift an
 //      older import put on somebody else's record stays there and its row says so. "Mrs. John" and "Mr. John" stay two across files, because the
 //      name is kept as written; somebody imported before that is never marked by a "Mr." row. The read-only list prints no name.
+//      A greeting column ("Mr.", "Dear Mrs. Kerr") tells two people apart too, and is never used for who died (FIX-307).
+//   §8 rows with only an email and a "do not" (FIX-189; the checks are in tests/lib/fix189Checks.js): everybody with the email is marked, an
+//      email nobody has is remembered, whoever turns up with it later starts marked, and Undo takes back both. A client is never named, a mark
+//      taken off since stays off, another organization is never touched, and a remembered address gets no campaign.
 //   Each step ends on the truth check (assertSurfacesAgree).
 //
 // HOW IT GOES RED (each planted and seen red, 1 Dec):
@@ -55,6 +59,14 @@
 //      (b) in server/imports/sameEmail.js place, take the oldest record at the email: his gift lands on her;
 //      (c) in shared/sheetRead/plan.js drop who.name from the gift's key (sig): every key an older import made changes, so every old file would come in twice;
 //      (d) in routes/sheetImport.js save null for file_name_as_written: the next file's "Mr. John, Deceased" meets Mrs. John.
+//      FIX-307's greetings (2 Jan): run against origin/main, 10 checks are red. Two faults planted: (e) in plan.js writtenAs, drop named.greeted;
+//      (f) in shared/sheetRead/deaths.js, let `both` read GREETING_HDR_RE: "Mr. and Mrs." beside a Deceased column marks nobody.
+//   §8 (FIX-189, 2 Jan) run against origin/main: 31 checks are red. Four faults planted, each seen red: (a) in shared/sheetRead/plan.js, never let a
+//      row with no name say anything; (b) in server/imports/addressMarks.js, mark only the first person with an email; (c) in the trigger
+//      (server/db/changes/2027-01-02-fix189.js), look a remembered email up without the organization; (d) leave remembered emails on Undo.
+//      The separate review (ddb06482): a state is never a mark, each list in a workbook has its own answer, somebody added while the file is
+//      being saved is marked, and a row's ID says whose it is in either order. Run against ddb06482, 13 checks are red. One fault planted on
+//      the fix: in the same trigger, ignore a mark taken off since (off_since), and somebody staff just cleared is marked again.
 //   §3 drop the ID record on undo: in server/imports/giftIdLedger.js markUndone, DELETE the import's rows instead
 //      (the $999 file asks nothing).
 "use strict";
@@ -62,6 +74,7 @@ const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const sharedEmails = require("./lib/sharedEmailChecks");
+const onlyEmails = require("./lib/fix189Checks");
 
 const PASSWORD = "honorone12345";
 const grid = text => text.trim().split("\n").map(l => l.split(","));
@@ -94,12 +107,13 @@ async function agree(org, tok, step) {
   try { await assertSurfacesAgree(org, { token: tok, step }); ok(`${step}: the truth check agrees`, true); }
   catch (e) { ok(`${step}: the truth check agrees`, false, String(e.message).slice(0, 600)); }
 }
-let EM = null;
-function gate() {
+let EM = null, fault = null;   // fault: a read the next checks want to fail (§8)
+function gate(f) {
+  if (f !== undefined) fault = f;
   if (EM) return EM;
   EM = require("../routes/email");
   EM.mount({ isBlockedAddress: require("../server/mail/mailBlock").isBlockedAddress, orgMailGateCache: new Map(),
-    query: (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () => "$" + (++i)), args); } });
+    query: (sql, args = []) => { const bad = fault && fault(sql, args); if (bad) return bad; let i = 0; return q(sql.replace(/\?/g, () => "$" + (++i)), args); } });
   return EM;
 }
 
@@ -396,8 +410,8 @@ async function whoDied() {
   {
     const ORG = "org_honor1_died_box", tok = await freshOrg(ORG, "Honor One Box"), read = async rows => (await api("POST", "/sheet-import/understand", tok, sheet("box.csv", ["Name,Email,Amount,Date,Deceased,Notes", ...rows].join("\n")))).body;
     await q(`INSERT INTO donors (id, org_id, name, email, deceased, created_by, created_by_name) VALUES ('d_honor1_box',$1,'Cora Lyle','cora@honor1.test',true,'system:test','test')`, [ORG]);
-    const one = await read(["Ada Marlowe,ada@honor1.test,10,2026-03-01,,Husband passed away in 2021", "Cora Lyle,cora@honor1.test,10,2026-03-01,,Tom passed away in 2021", "Max Orr,max@honor1.test,10,2026-03-01,,Please do not email"]);
-    ok("§5 one row, said for one; somebody already marked deceased in Steward isn't in the box; and a note about email is still counted", one.deathsHeld && one.deathsHeld.count === 1 && one.deathsHeld.text === "1 row mentions a death, and nobody is marked for it." && one.deathsHeld.rows[0].name === "Ada Marlowe"
+    const one = await read(["Ada Marlowe,ada@honor1.test,10,2026-03-01,,Husband passed away in 2021", "Cora Lyle,cora@honor1.test,10,2026-03-01,,Tom passed away in 2021", "Max Orr,max@honor1.test,10,2026-03-01,,Prefers a letter to an email", "Wes Poe,wes@honor1.test,10,2026-03-01,,Please do not email"]);   // FIX-189: Wes is marked, so something was changed
+    ok("§5 one row, said for one; somebody already marked deceased in Steward isn't in the box; and a note about email is counted, unless it marked somebody", one.deathsHeld && one.deathsHeld.count === 1 && one.deathsHeld.text === "1 row mentions a death, and nobody is marked for it." && one.deathsHeld.rows[0].name === "Ada Marlowe"
       && one.prefNotes && one.prefNotes.count === 1 && one.prefNotes.sentence === "1 note mentions mail or email; nothing was changed", [one.deathsHeld, one.prefNotes]);
     const many = await read(Array.from({ length: 62 }, (_, i) => `Fay${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${"xyz"[Math.floor(i / 26)]} Marlowe,f${i}@honor1.test,10,2026-03-01,,Husband passed away in 2021`));
     ok("§5 62 rows are counted, and 50 are listed", many.deathsHeld && many.deathsHeld.count === 62 && many.deathsHeld.rows.length === 50, many.deathsHeld && [many.deathsHeld.count, many.deathsHeld.rows.length]);
@@ -610,10 +624,10 @@ async function doNots() {
 }
 
 // A section belongs to the first part unless a part names it, so a new section is never left out of the battery.
-const PART = process.env.HONOR1_PART || "", partOf = n => ({ "§5": "5and6", "§6": "5and6", "§7": "7" })[n] || "1to4";
+const PART = process.env.HONOR1_PART || "", partOf = n => ({ "§5": "5and6", "§6": "5and6", "§7": "7", "§8": "8" })[n] || "1to4";
 (async () => {
-  if (!["", "1to4", "5and6", "7"].includes(PART)) ok(`no part is called "${PART}"`, false);
-  for (const [name, fn] of [["§1", flags], ["§2", softCredits], ["§3", giftIds], ["§4", softCreditEmails], ["§5", whoDied], ["§6", doNots], ["§7", () => sharedEmails({ ok, q, api, freshOrg, commit, undo, agree, one })]]) {
+  if (!["", "1to4", "5and6", "7", "8"].includes(PART)) ok(`no part is called "${PART}"`, false);
+  for (const [name, fn] of [["§1", flags], ["§2", softCredits], ["§3", giftIds], ["§4", softCreditEmails], ["§5", whoDied], ["§6", doNots], ["§7", () => sharedEmails({ ok, q, api, freshOrg, commit, undo, agree, one })], ["§8", () => onlyEmails({ ok, q, api, freshOrg, commit, undo, agree, one, gate })]]) {
     if (PART && partOf(name) !== PART) continue;
     if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) continue;
     try { await fn(); } catch (e) { ok(`${name} ran to the end`, false, String(e.stack || e).slice(0, 600)); }

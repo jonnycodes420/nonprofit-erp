@@ -130,7 +130,7 @@ app.post("/imports/:id/reverse", requireAuth, checkWriteAccess, wrap(async (req,
       throw e;
     }
   });
-  if (out.status === 200) require("../../routes/dataHealth").recheckSoon(orgId, "undo");   // FIX-59: Data health is current
+  if (out.status === 200) await require("../../routes/dataHealth").recheckSoon(orgId, "undo");   // FIX-59: Data health is current
   if (moved.length && req.audit) req.audit.perRecord(require("./undoMoves").rowsFor(id, moved));
   res.status(out.status).json(out.body);
 }));
@@ -158,7 +158,7 @@ JQ.handle("importUndo", async (payload) => {
       const { result: out, trips } = await require("../../db").countRoundTrips(() => undoImport(orgId, imp, actorOf, { onProgress, onSizes, alsoMove: !!alsoMove, voidReceipts: !!voidReceipts, onMoved }));
       if (trips != null) await saveState(orgId, id, { roundTrips: trips });   // FIX-71: TEST_MODE only, as an import's job says
       if (out.status !== 200) await saveState(orgId, id, { status: "failed", error: out.body.message || out.body.error });
-      else require("../../routes/dataHealth").recheckSoon(orgId, "undo");
+      else await require("../../routes/dataHealth").recheckSoon(orgId, "undo");
       if (size > BJ.BIG_ROWS) await BJ.tellStarter(tell, orgId, `undo:${id}`, actorOf.id).catch(e => console.error("[imports] telling the starter:", e.message));   // FIX-71: once, when it ends
       return { status: out.status };
     } catch (e) {
@@ -243,6 +243,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const donorIds = [...new Set([...(st.donorIds || []), ...gifts.map(g => g.donor_id)])];
   const known = new Set(donorIds), alsoRecompute = ids => { for (const d of ids) if (d && !known.has(d)) { known.add(d); donorIds.push(d); } };   // FIX-71: a Set, never includes() over 100,000 ids
   await saveCarry(orgId, id, { donorIds, pledgeIds });
+  await require("../core/keptAddresses").forget(run, orgId, id);   // FIX-189: first, so nobody added while this runs is marked from it
   const PEOPLE = require("../core/importPeople"), changed = await PEOPLE.source(query, orgId, imp);   // FIX-95: everyone already here this import changed
   if (onSizes) {   // FIX-71: the size of each step, so the whole has one progress
     const [made] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND created_import_id=?", [orgId, id]);

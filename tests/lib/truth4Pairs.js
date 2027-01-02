@@ -98,22 +98,22 @@ async function truth4Pairs({ orgId, get, q, agree, diffs, today }) {
   }
 
   // ── splits ────────────────────────────────────────────────────────────────
-  const lines = await q(`SELECT l.fund_id, COALESCE(SUM(ROUND(l.amount*100)),0)::bigint AS c FROM gift_fund_lines l
-                           JOIN gifts g ON g.id = l.gift_id AND g.org_id = l.org_id JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                          WHERE ${LIVE_G} AND g.date >= $2 AND g.date <= $3 GROUP BY l.fund_id`, [orgId, from, to]).catch(() => []);
-  if (lines.length) {
+  // FIX-227: a refund of a split gift comes off each of its funds, so both sides are shared out by hand (fundShares.js).
+  const share = await require("./fundShares").fundShares(q, orgId);
+  const given = await q(`SELECT g.id, g.fund_id, ROUND(g.amount*100)::bigint AS c, ${NOT_CREDIT} AS counts FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+                          WHERE ${LIVE_G} AND g.date >= $2 AND g.date <= $3`, [orgId, from, to]);
+  const onFund = new Map(), splitFunds = new Set();
+  for (const g of given) {
+    const parts = share(g.id, Number(g.c));
+    if (!parts && !g.counts) continue;
+    for (const [f, c] of Object.entries(parts || { [g.fund_id || ""]: Number(g.c) })) { onFund.set(f, (onFund.get(f) || 0) + c); if (parts) splitFunds.add(f); }
+  }
+  if (splitFunds.size) {
     const byFund = await get(`/reports/by-group?groupBy=funds&from=${from}&to=${to}`);
-    for (const l of lines) {
-      const [{ c: whole }] = await q(`SELECT COALESCE(SUM(ROUND(x.amount*100)),0)::bigint AS c FROM (
-            SELECT l.amount FROM gift_fund_lines l JOIN gifts g ON g.id = l.gift_id AND g.org_id = l.org_id JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE ${LIVE_G} AND l.fund_id = $4 AND g.date >= $2 AND g.date <= $3
-            UNION ALL
-            SELECT g.amount FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             WHERE ${LIVE_G} AND ${NOT_CREDIT} AND g.fund_id = $4 AND g.date >= $2 AND g.date <= $3
-               AND NOT EXISTS (SELECT 1 FROM gift_fund_lines l2 WHERE l2.gift_id = g.id AND l2.org_id = g.org_id)) x`, [orgId, from, to, l.fund_id]);
-      const row = ((byFund && byFund.rows) || []).find(r => r.source && r.source.params && r.source.params.fund === l.fund_id);
-      const dlg = await get(`/figures/gifts/rows?from=${from}&to=${to}&fund=${l.fund_id}&pageSize=1`);
-      agree(`truth4 fund ${l.fund_id} this year`, [["its split lines and whole gifts", Number(whole)], ["Gifts by fund's row", row ? cents(row.total) : 0], ["the row's drill-down", cents(dlg && dlg.value)]], money);
+    for (const f of splitFunds) {
+      const row = ((byFund && byFund.rows) || []).find(r => r.source && r.source.params && r.source.params.fund === f);
+      const dlg = await get(`/figures/gifts/rows?from=${from}&to=${to}&fund=${f}&pageSize=1`);
+      agree(`truth4 fund ${f} this year`, [["its parts of split gifts, their refunds, and its whole gifts", onFund.get(f)], ["Gifts by fund's row", row ? cents(row.total) : 0], ["the row's drill-down", cents(dlg && dlg.value)]], money);
     }
   }
 

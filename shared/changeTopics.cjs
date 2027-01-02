@@ -53,6 +53,7 @@ const SILENT = [
   /^person_changes$/,
   // FIX-95: what an import changed on a person, written by the database beside that same write.
   /^import_person_changes$/,
+  /^kept_address_marks$/,   // FIX-189: written by an import and read by the database as somebody is added; no screen lists it
   // ERASE-3: an erasure's record, written in the erasure's own transaction beside the write to donors, which announces it.
   /^erasure_records$/,
   // FIX-113: payments a giving source hasn't cleared or that can't be read; they are in no figure, and the card re-reads them.

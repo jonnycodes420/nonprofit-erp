@@ -97,6 +97,7 @@ async function exportPerson(orgId, donorId) {
     optOuts: {
       flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email, do_not_call: donor.do_not_call },
       emailSuppressions: donor.email ? await one(`SELECT email, reason, created_at FROM email_suppressions WHERE org_id=? AND lower(email)=lower(?)`, [orgId, donor.email]) : [],
+      listsThatSaidDoNot: (donor.email || donor.email2) ? await one(`SELECT email, do_not_contact, do_not_solicit, do_not_mail, do_not_email, do_not_call, file_name, created_at FROM kept_address_marks WHERE org_id=? AND email = ANY(?::text[]) ORDER BY created_at`, [orgId, [donor.email, donor.email2].filter(Boolean).map(e => String(e).trim().toLowerCase())]) : [],   // FIX-189
       saidNoToEmail: await one(`SELECT kind, at, said_from, tool, day::text AS day FROM email_said_no WHERE org_id=? AND donor_id=? ORDER BY at`, [orgId, donorId]),   // FIX-123
       askedForEmailAgain: await one(`SELECT emails, how, day::text AS day, note, created_at, created_by_name FROM email_asked_again WHERE org_id=? AND donor_id=? ORDER BY created_at`, [orgId, donorId]),   // FIX-123
     },
