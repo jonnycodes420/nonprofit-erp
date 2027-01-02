@@ -38,6 +38,8 @@ async function markPaidOut(orgId, byPayment) {
               WHERE g.org_id = ? AND g.stripe_payment_id = x.pi AND COALESCE(g.deposit_ref, '') = '' AND COALESCE(g.deposited_on, '') = '' AND g.import_id IS NULL RETURNING g.id`,
     [pis, pis.map(p => byPayment.get(p).ref), pis.map(p => byPayment.get(p).day), orgId])).length;
 }
+// FIX-314: the bank sent payout `ref` back, so its gifts reached no bank that day. Only what markPaidOut wrote: the payout's own name and its day.
+const takeOffPayout = async (orgId, ref, day) => (await query("UPDATE gifts SET deposit_ref = NULL, deposited_on = NULL WHERE org_id = ? AND deposit_ref = ? AND deposited_on = ? AND stripe_payment_id IS NOT NULL AND import_id IS NULL RETURNING id", [orgId, ref, day])).length;
 const stripeAccountOf = async orgId => { const [o] = await query("SELECT stripe_account_id FROM orgs WHERE id=?", [orgId]); return (o && o.stripe_account_id) || null; };
 
 // FIX-325: of these gift ids, the ones whose money went back in full: marked refunded in full, or taken away by Stripe
@@ -48,4 +50,4 @@ const givenBackInFull = async (q, orgId, ids) => (await q(`SELECT x.id FROM unne
          AND EXISTS (SELECT 1 FROM gift_refund_facts f WHERE f.org_id=? AND f.gift_id=x.id AND f.reversed_at IS NULL))`,
   [ids, orgId, orgId, orgId])).map(r => r.id);
 
-module.exports = { givenBackInFull, noteStripeRefund, noteDisputeLost, disputeReversed, markPaidOut, stripeAccountOf };
+module.exports = { givenBackInFull, noteStripeRefund, noteDisputeLost, disputeReversed, markPaidOut, takeOffPayout, stripeAccountOf };
