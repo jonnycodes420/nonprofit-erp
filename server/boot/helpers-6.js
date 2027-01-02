@@ -860,8 +860,7 @@ async function retryFailedNotifications({ force = false } = {}) {
     const org = orgRows[0];
     // FIX-172: it was written for the role they had then. Asked again, and if it isn't theirs to hear now it goes to the first
     // admin, once, unless that admin has it already or turned these off. Another person's task is nobody else's email.
-    const A = require("../auth/access"), giving = GIVING_CHANNELS.has(f.channel);   // FIX-318: any other kind is dropped once they have left
-    const theirs = !giving || (await require("../auth/portfolioMail").stillTheirs(f));   /* FIX-232: is what it is about still theirs? null: not read, so it waits */ if (theirs === null && await A.mayHearGiving(f.recipient_user_id, f.org_id)) { stillFailing++; continue; }
+    const A = require("../auth/access"), giving = GIVING_CHANNELS.has(f.channel);   /* FIX-318: any other kind is dropped once they have left */ const theirs = !giving || (await require("../auth/portfolioMail").stillTheirs(f));   /* FIX-232: is what it is about still theirs? null: not read, so it waits */ if (theirs === null && await A.mayHearGiving(f.recipient_user_id, f.org_id)) { stillFailing++; continue; }
     if (giving ? !theirs || !(await A.mayHearGiving(f.recipient_user_id, f.org_id)) : (await A.leftTheTeam(f.org_id, [f.recipient_email])).size) {
       await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]);
       const a = !giving || f.channel === "task_assignment" ? null : await A.firstAdmin(f.org_id), [waits] = a ? await query("SELECT id FROM notification_failures WHERE org_id=? AND event_key=? AND recipient_user_id=?", [f.org_id, f.event_key, a.id]) : [];
