@@ -20,6 +20,8 @@ module.exports = async function cards({ ok, api, q, tok, tokB, ORG, RUN, state, 
   };
   const waits = async c => { const s = await c.state(); return (typeof s === "string" ? JSON.parse(s) : s)[0].state; };
   const thanks = p => mail(p.e).filter(m => /^Thank you/.test(m.subject || ""));
+  const receipts = g => q(`SELECT sent_to FROM receipts WHERE gift_id=$1 AND voided_at IS NULL`, [g]);
+  const cardOf = async c => { const s = await c.state(); return (typeof s === "string" ? JSON.parse(s) : s)[0]; };
   const openTasks = p => q(`SELECT id FROM tasks WHERE org_id=$1 AND donor_id=$2 AND COALESCE(done,0)=0 AND voided_at IS NULL AND source_gift_id IS NOT NULL`, [ORG, p.id]);
   const letter = (p, g, also = []) => q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice,also_gift_ids) VALUES ($1,$2,$3,$4,$5,'default',$6)
       ON CONFLICT (org_id, gift_id) DO UPDATE SET body=EXCLUDED.body, also_gift_ids=EXCLUDED.also_gift_ids, sent_at=NULL`, [`ty_${g}`, ORG, p.id, g, `Dear friend,\n\nThe lantern letter.`, also]);
@@ -43,13 +45,15 @@ module.exports = async function cards({ ok, api, q, tok, tokB, ORG, RUN, state, 
   }
   { const p = await person(), g1 = await gid(p), g2 = await gid(p, "60"); await q(`DELETE FROM thank_you_drafts WHERE gift_id=ANY($1)`, [[g1, g2]]); await letter(p, g1, [g2]);
     const two = [await card(p, g1, tok), await card(p, g2, tokB)]; state.slow = 700; const rs = await Promise.all(two.map(c => c())); state.slow = 0;
-    const b = await (await card(p, g2, tokB))();
-    ok("§9 two gifts thanked by one letter, a card on each: the letter goes once", thanks(p).length === 1 && rs.filter(r => r.status === 409).length === 1 && /already thanked them/.test(said(b)), [thanks(p).length, rs.map(said), said(b)]); }
+    ok("§9 two gifts thanked by one letter, a card on each: the letter goes once", thanks(p).length === 1 && rs.map(r => r.status).sort().join() === "200,409", [thanks(p).length, rs.map(r => [r.status, said(r)])]);
+    // Whoever won, the winner's gift has its receipt and the other's has none, so the other card sends that receipt and no letter.
+    const win = rs.findIndex(r => r.status === 200), c = two[1 - win], r = await c(), k = await cardOf(c), last = await (await card(p, [g1, g2][win], tokB))();
+    ok("§9 …the other gift's card then sends the receipt it lacks, and says who sent the letter", r.status === 200 && seen(k.said) === `Sent the receipt. ${[A, B][win]} already thanked them for this gift on DAY at TIME, so no second thank-you went.`, [win, r.status, said(r), k.said]);
+    ok("§9 …so one thank-you, one receipt for each gift, and a card pressed after that sends nothing", last.status === 409 && seen(said(last)) === `${[A, B][win]} already thanked them for this gift on DAY at TIME, so nothing was sent.`
+      && thanks(p).length === 1 && (await receipts(g1)).length === 1 && (await receipts(g2)).length === 1 && mail(p.e).length === 3, [said(last), thanks(p).length, await receipts(g1), await receipts(g2), mail(p.e).map(m => m.subject)]); }
   { const p = await person(), g = await gid(p); state.how.set(p.e, "no"); const c1 = await card(p, g, tok), c2 = await card(p, g, tokB), a = await c1(); state.how.delete(p.e); const b = await c2();
     ok("§9 a thank-you the email service refused: the other person's card still sends it", a.status >= 400 && b.status === 200 && thanks(p).length === 2,   // the refused one, and the one that went
       [a.status, said(a), b.status, said(b), thanks(p).length]); }
-  const receipts = g => q(`SELECT sent_to FROM receipts WHERE gift_id=$1 AND voided_at IS NULL`, [g]);
-  const cardOf = async c => { const s = await c.state(); return (typeof s === "string" ? JSON.parse(s) : s)[0]; };
   const byPhone = g => q(`UPDATE gifts SET acknowledgement_sent=true, acknowledged_via='call', acknowledgement_sent_at=NOW(), thanked_at=NOW(), acknowledged_by_name=$2 WHERE id=$1`, [g, A]);
   { const p = await person(), g = await gid(p); await byPhone(g); const c = await card(p, g, tokB), r = await c(), rc = await receipts(g), k = await cardOf(c);
     ok("§9 thanked by phone, no receipt yet: the card sends the receipt alone, and says so", r.status === 200 && thanks(p).length === 0 && mail(p.e).length === 1 && rc.length === 1 && rc[0].sent_to === p.e
