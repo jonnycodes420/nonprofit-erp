@@ -8,7 +8,8 @@
 //   live   never archived                     long   archived 120 days, then restored
 //   short  archived three days                shut   archived 120 days, and PayPal refuses the sign-in
 //   stop   archived 120 days, and the catch-up is cut off after each of its steps
-//   xero, whole   the books by Xero, and QuickBooks in one deposit per payout
+//   news, slow    a journey for a group, one for a stage, and a recipe; slow: the catch-up ends long after Restore
+//   xero, whole, till, held   the books by Xero, and QuickBooks in one deposit per payout
 // HOW IT GOES RED: docs/history/FIX-203.md.
 "use strict";
 const http = require("http"), crypto = require("crypto");
@@ -63,7 +64,7 @@ const cents = b => JSON.parse(b).Line.reduce((n, l) => n + Math.round(l.Amount *
   await q("INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_f203ops','org_f203ops','boss@ops.f203-fixture.org',$1,'Boss','admin',true) ON CONFLICT DO NOTHING", [bcrypt.hashSync(PW, 4)]);
   const boss = await login("boss@ops.f203-fixture.org", PW);
 
-  const NAMES = ["live", "long", "short", "stop", "shut", "xero", "whole", "till", "same"].map(t => "org_f203" + t);
+  const NAMES = ["live", "long", "short", "stop", "shut", "xero", "whole", "till", "same", "news", "slow", "held"].map(t => "org_f203" + t);
   const wipe = async (...os) => { const T = (await q("SELECT DISTINCT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name NOT IN ('audit_log','audit_trail','orgs')")).map(x => x.t);
     for (let i = 0; i < 8; i++) { for (const t of T) await q(`DELETE FROM ${t} WHERE org_id = ANY($1)`, [os]).catch(() => {}); await q("DELETE FROM orgs WHERE id = ANY($1)", [os]).catch(() => {}); if (!(await q("SELECT 1 FROM orgs WHERE id = ANY($1)", [os])).length) return true; } return false; };
 
@@ -209,7 +210,7 @@ const cents = b => JSON.parse(b).Line.reduce((n, l) => n + Math.round(l.Amount *
     await q(`INSERT INTO org_sleeps (id,org_id,slept_at,woke_at,first_day,last_day,long,created_by,created_by_name) VALUES ('slp_f203stop',$1,$2,NOW(),$3,$4,true,${by})`, [o.o, ts(120), day(120), day(1)]);
     class Cut extends Error {} const cut = () => { throw new Cut("cut off"); };
     let at = null; const whole = { processGivingSources: a => C.processGivingSources(a), processQboAutoRead: (...a) => F.processQboAutoRead(...a), processEmailMarketing: (...a) => F.processEmailMarketing(...a),
-      autoEnroll: a => { if (at === "enroll") cut(); return C.autoEnroll(a); }, openSustainerLapseThread: async (...a) => { const r = await C.openSustainerLapseThread(...a); if (at === "call") cut(); return r; } };
+      autoEnroll: a => { if (at === "enroll") cut(); return C.autoEnroll(a); }, autoLapseOrg: (...a) => C.autoLapseOrg(...a), openSustainerLapseThread: async (...a) => { const r = await C.openSustainerLapseThread(...a); if (at === "call") cut(); return r; } };
     // before the putting away, before the sequences, and between the call and its mark
     for (const [when, deps, n] of [["before anything is put away", { ...whole, get autoEnroll() { return cut(); }, get openSustainerLapseThread() { return cut(); } }, null], ["between the call and its mark", whole, "call"], ["partway, before the sequences", whole, "enroll"]]) {
       at = n; const r = await A.comeBack(o.o, deps).then(() => null, e => e.message); await hour(o);
@@ -255,6 +256,47 @@ const cents = b => JSON.parse(b).Line.reduce((n, l) => n + Math.round(l.Amount *
   }, sameday: async () => {
     const o = await org("same", { asleep: 1, all: false }); await archive(o); await restore(o); await q("UPDATE giving_sources SET last_synced_at=NOW() WHERE org_id=$1", [o.o]); Q.calls.length = 0; await F.processQboAutoSync();
     ok("archived and restored the same day: nothing waits for a person", o.sent().length > 0 && !((await api("GET", "/qbo/pending", o.tok)).body || {}).slept, [o.sent(), ((await api("GET", "/qbo/pending", o.tok)).body || {}).slept]);
+  }, news: async () => {
+    // ── WHAT COMES LATE FROM BEFORE RESTORE STARTS NOTHING, AND WHAT COMES SINCE STARTS AS ALWAYS ──
+    const o = await org("news", { asleep: 120 }), journey = async (k, trig, filters) => q(`INSERT INTO cultivation_templates (id,org_id,name,steps,trigger_key,trigger_filters,journey_enabled,ever_enabled,created_by,created_by_name) VALUES ($1,$2,$3,$4::jsonb,$3,$5::jsonb,true,true,${by})`, [o.id(k), o.o, trig, JSON.stringify([{ type: "follow_up", label: "Call them", offsetDays: 0 }]), JSON.stringify(filters)]);
+    const g = (await api("POST", "/groups", o.tok, { name: "Givers", kind: "dynamic", rules: { given: "ever" } })).body, started = async k => (await o.journeys()).filter(x => x.endsWith(" in " + k));
+    await journey("cg", "joined_group", { groupId: g.id || g.group.id }); await journey("cl", "stage_change", {});
+    const gave = async (k, n, stage) => { await q(`INSERT INTO donors (id,org_id,name,email,stage,status,person_types,gift_count,last_gift_date,first_gift_date,last_gift_amount,total_giving,created_at,created_by,created_by_name) VALUES ($1,$2,$3,$4,$7,'active','["donor"]',1,$5,$5,50,50,$6,${by})`, [o.id(k), o.o, k + " Marsh", o.mail(k), day(n), ts(900), stage]);
+      await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) VALUES ($1,$2,$3,50,$4,'check','check',${by})`, [o.id("g" + k), o.o, o.id(k), day(n)]); };
+    await gave("gil", 430, "steward"); await gave("pp1", 800, "lapsed");   // Gil lapses in the middle; pp1 was lapsed, and gives on PayPal meanwhile
+    await q(`INSERT INTO workflows (id,org_id,name,recipe_key,trigger,enabled,conditions,actions,config) VALUES ($1,$2,'Pledge due soon','pledge_due_soon','pledge_due',true,'[]'::jsonb,'[{"type":"notify_owner","title":"A pledge is due soon","dueDays":1}]'::jsonb,'{}'::jsonb)`, [o.id("wf"), o.o]);
+    await q("UPDATE donors SET assigned_to=$2 WHERE org_id=$1", [o.o, o.id("u")]);
+    await api("POST", "/journeys/run-sweep", o.tok, {}); await o.settle(); await archive(o); await o.pledge("zed", -5); await sleep(o); MAIL.length = 0;
+    const tasks = async () => (await q("SELECT 1 FROM tasks WHERE org_id=$1 AND title='A pledge is due soon'", [o.o])).length, D = require("../../db");
+    const night = () => require("../../server/smartMoves").nightly({ query: D.query, run: D.run, autoLapseOrg: C.autoLapseOrg, orgClock: require("../../shared/numbers/orgTime").orgClock }, { force: true, onlyOrgs: [o.o] });
+    await C.processWorkflowSweeps(); ok("archived: a recipe writes no task for staff", await tasks() === 0);
+    await restore(o); await hour(o); await night(); await o.settle(); await hour(o);
+    ok("restored: a gift months old, read late, starts no journey for its group", (await started("cg")).length === 0, await started("cg"));
+    const st = async k => (await o.one("SELECT stage FROM donors WHERE org_id=$1 AND id=$2", o.id(k))).stage;
+    ok("restored: who lapsed meanwhile, and who gave again, are moved, and no stage journey starts", await st("gil") === "lapsed" && await st("pp1") === "steward" && (await started("cl")).length === 0, [await st("gil"), await st("pp1"), await started("cl")]);
+    ok("and no email goes for any of it", o.mailed().length === 0, o.mailed());
+    await C.processWorkflowSweeps(); ok("restored: the recipe works again", await tasks() === 1, await tasks());
+    await gave("una", 366, "steward"); await q("UPDATE org_sleeps SET last_day=$2, woke_at=$3 WHERE org_id=$1", [o.o, day(3), ts(2)]);
+    PAYS.news.push(o.pay("new", "Payer Dee", 5000, 0)); await C.processGivingSources({ orgId: o.o }); await o.settle(); await night(); await o.settle(); await hour(o);
+    ok("what comes after Restore starts both, once: a new giver, somebody new in the group, and somebody who lapses now", (await started("cg")).length === 2 && same(await started("cl"), ["una in cl"]), await o.journeys());
+  }, slow: async () => {
+    const o = await org("slow"); await archive(o); await sleep(o); MAIL.length = 0; await q("UPDATE orgs SET archived_at=NULL WHERE id=$1", [o.o]);
+    await q(`INSERT INTO org_sleeps (id,org_id,slept_at,woke_at,first_day,last_day,long,created_by,created_by_name) VALUES ('slp_f203slow',$1,$2,$5,$3,$4,true,${by})`, [o.o, ts(120), day(120), day(1), ts(0.02)]);
+    await o.plan("joy", { at: ts(-1), failed: ts(0.01) });
+    // Two gifts that cross a milestone: one on the last day archived, one since.
+    await q(`INSERT INTO sequences (id,org_id,name,trigger,status,turned_on_at,created_by,created_by_name) VALUES ($1,$2,'Milestone','milestone','active',$3,${by})`, [o.id("sqm"), o.o, ts(400)]);
+    for (const [k, n] of [["nia", 1], ["pim", 0]]) { await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) VALUES ($1,$2,$3,600,$4,'check','check',${by})`, [o.id("gm" + k), o.o, o.id(k), day(n)]); await q("UPDATE donors SET last_gift_date=$2, gift_count=2, total_giving=650 WHERE id=$1", [o.id(k), day(n)]); }
+    await require("../../server/orgs/comeBack").comeBack(o.o, { processGivingSources: a => C.processGivingSources(a), processQboAutoRead: (...a) => F.processQboAutoRead(...a), processEmailMarketing: (...a) => F.processEmailMarketing(...a), autoEnroll: a => C.autoEnroll(a), autoLapseOrg: (...a) => C.autoLapseOrg(...a), openSustainerLapseThread: (...a) => C.openSustainerLapseThread(...a) });
+    await hour(o); await hour(o); const j = await o.journeys();
+    ok("a card that fails after Restore, before the catch-up ends, starts its journey, and the old one doesn't", j.includes("joy in cf") && !j.includes("rae in cf"), j);
+    const m = (await o.places()).filter(x => x.includes("Milestone"));
+    ok("and so does a milestone crossed since, and the one from before is passed over", m.some(x => /^pim in Milestone: (active|completed)/.test(x)) && m.some(x => x.startsWith("nia in Milestone: stopped")), m);
+  }, held: async () => {
+    const o = await org("held", { asleep: 2, all: false }); await archive(o); await sleep(o); await restore(o); await q("UPDATE gifts SET date=$2 WHERE org_id=$1 AND external_id IS NOT NULL", [o.o, day(300)]);
+    const gift = (k, amt, n, of = null) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,fund_id,refund_of,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,'card',$7,$8,${by})`, [o.id(k), o.o, o.id("nia"), amt, day(n), of ? "refund" : "online", o.id("ff"), of]), slept = async () => (await api("GET", "/qbo/pending", o.tok)).body.slept;
+    await gift("ra", 31, 0); await api("POST", "/qbo/sync", o.tok, { all: true }); ok("nothing from before waits: no line", !(await slept()), await slept());
+    await gift("rabk", -5, 1, o.id("ra")); await F.processQboAutoSync(); const s = await slept();
+    ok("a refund alone that auto-sync leaves is explained, with no count", same(o.sent(), [3100]) && s && s.count === 0 && /refunds/.test(s.sentence), [o.sent(), s]);
   } };
   const only = process.env.F203_PART;
   for (const [name, f] of Object.entries(parts)) if (!only || only.split(",").includes(name)) await f().then(() => ok(`${name}: ran to the end`, true), e => ok(`${name}: ran to the end`, false, e.stack));

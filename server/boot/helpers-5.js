@@ -893,7 +893,7 @@ async function computeMilestoneCandidates(orgId) {
     const priorTotal = total - lastAmt;
     for (const t of MILESTONE_THRESHOLDS) {
       if (priorTotal < t && total >= t) {
-        candidates.push({ donorId: d.id, milestoneKey: `threshold_${t}`, milestoneType: "threshold", threshold: t });
+        candidates.push({ donorId: d.id, milestoneKey: `threshold_${t}`, milestoneType: "threshold", threshold: t, on: lg ? lg.date : null });
         break; // only the highest threshold crossed by this one gift
       }
     }

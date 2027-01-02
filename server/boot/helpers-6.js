@@ -114,7 +114,7 @@ async function autoEnroll({ orgId = null, passOver = null } = {}) {   // FIX-203
         // metadata.milestone_key — a re-detected key that matches what's already
         // there is skipped (already handled); a different key means a genuinely
         // new milestone, so the row is reset and re-enrolled.
-        const candidates = await computeMilestoneCandidates(seq.org_id);
+        const candidates = (await computeMilestoneCandidates(seq.org_id)).filter(c => !(passOver && c.on && c.on > passOver));
         for (const c of candidates) {
           const existing = await query(
             "SELECT id, status, metadata FROM sequence_enrollments WHERE sequence_id = ? AND donor_id = ?",
@@ -1352,9 +1352,10 @@ async function processWorkflowSweeps(onlyOrgId = null) {
   // FIX-49 · a recipe switched on since the last pass becomes its journey
   // first, so a converted recipe never fires again from here.
   const WORKFLOWS = require("../mail/workflowsToJourneys"); await WORKFLOWS.convertWorkflows(onlyOrgId).catch(e => console.error("[workflows-to-journeys]", e.message));
+  const ASLEEP = require("../orgs/asleep"), AWAKE = ` AND ${ASLEEP.CAUGHT_UP_ORG("org_id")}`;   // FIX-203: nothing while archived, or for what came before Restore
   const orgRows = onlyOrgId
-    ? await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id=?", [onlyOrgId])
-    : await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id = ANY(?::text[])", [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only
+    ? await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id=?" + AWAKE, [onlyOrgId])
+    : await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id = ANY(?::text[])" + AWAKE, [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only
   for (const { org_id: orgId } of orgRows) {
     try {
       const wfRows = await query("SELECT config FROM workflows WHERE org_id=? AND recipe_key='lapsing_reengage' AND enabled=true", [orgId]);
@@ -1376,7 +1377,7 @@ async function processWorkflowSweeps(onlyOrgId = null) {
           WHERE org_id=? AND deleted_at IS NULL AND gift_count > 0
             AND ${solicitableSql("d")} AND ${donorOnly("d")} AND d.imported_sustainer IS NOT TRUE
             AND last_gift_date IS NOT NULL AND last_gift_date <> '' AND last_gift_date < ?
-            AND created_at::date <= (last_gift_date::date + INTERVAL '${parseInt(lapseDays, 10)} days')
+            AND created_at::date <= (last_gift_date::date + INTERVAL '${parseInt(lapseDays, 10)} days') AND NOT ${ASLEEP.SLEPT_ON("d.org_id", `(d.last_gift_date::date + ${parseInt(lapseDays, 10)})`, { long: true })}
           LIMIT 200`,
         [orgId, cutoff]
       );
@@ -1398,16 +1399,16 @@ async function processWorkflowSweeps(onlyOrgId = null) {
   // the drift must have STARTED on/after the donor's created_at — a file
   // imported already-drifting is history, not an event.
   const driftOrgRows = onlyOrgId
-    ? await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_drifting' AND enabled=true AND org_id=?", [onlyOrgId])
-    : await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_drifting' AND enabled=true");
+    ? await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_drifting' AND enabled=true AND org_id=?" + AWAKE, [onlyOrgId])
+    : await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_drifting' AND enabled=true" + AWAKE);
   for (const { org_id: orgId } of driftOrgRows) {
     try {
-      const { map } = await computeDriftForDonors(orgId), spell = await WORKFLOWS.quietSpells(orgId);   // FIX-261
+      const { map } = await computeDriftForDonors(orgId), spell = await WORKFLOWS.quietSpells(orgId), asleep = await ASLEEP.asleepOn(query, orgId);   // FIX-261
       let fired = 0;
       for (const a of map.values()) {
         if (fired >= 200) break;   // same per-sweep cap as the lapse sweep
         if (a.state !== "drifting" || a.confidence !== "high") continue;
-        if (!a.driftStartDate || !a.donorCreatedDate) continue;
+        if (!a.driftStartDate || !a.donorCreatedDate || asleep(a.driftStartDate)) continue;
         if (orgTime.compareCivil(a.driftStartDate, a.donorCreatedDate) < 0) continue; // drifted before we ever knew them — history, not an event
         await fireWorkflows(orgId, "donor_drifting", {
           dedupKey: spell(a),
@@ -1425,8 +1426,8 @@ async function processWorkflowSweeps(onlyOrgId = null) {
   // on the ORG's calendar. Dedup per (pledge, due_date). Task only — the
   // donor-facing pledge reminder machinery is separate and untouched (C.2).
   const pledgeOrgRows = onlyOrgId
-    ? await query("SELECT org_id, config FROM workflows WHERE trigger='pledge_due' AND enabled=true AND org_id=?", [onlyOrgId])
-    : await query("SELECT org_id, config FROM workflows WHERE trigger='pledge_due' AND enabled=true");
+    ? await query("SELECT org_id, config FROM workflows WHERE trigger='pledge_due' AND enabled=true AND org_id=?" + AWAKE, [onlyOrgId])
+    : await query("SELECT org_id, config FROM workflows WHERE trigger='pledge_due' AND enabled=true" + AWAKE);
   for (const { org_id: orgId, config } of pledgeOrgRows) {
     try {
       const leadDays = Math.max(1, parseInt(asJson(config, {}).leadDays, 10) || 14);

@@ -13,13 +13,16 @@ let rowsOf = null;
 const registerRows = fn => { rowsOf = fn; };
 
 // A week or more asleep: { wokeAt, lastDay }. lastDay is the last civil day before Restore.
-async function putAway(orgId, { wokeAt, lastDay }, { autoEnroll }) {
+async function putAway(orgId, { wokeAt, lastDay }, { autoEnroll, autoLapseOrg }) {
   const wokeDay = T.addDays(lastDay, 1);
   // Partway through a sequence, and its next email came due meanwhile: it stops there. Nobody else's place changes.
   await run(`UPDATE sequence_enrollments SET status='stopped', stop_reason=?, completed_at=NOW() WHERE org_id=? AND status='active' AND next_send_at <= ?`, [REASON, orgId, wokeAt]);
+  // Whoever became lapsed meanwhile moves now, as of the last day asleep, and the move starts nothing. First, because the
+  // sequences and the groups below go by stage.
+  while (await autoLapseOrg(orgId, { asOf: lastDay }) >= 200);
   // Everybody who already fits a sequence that finds people by itself is passed over, once.
   await autoEnroll({ orgId, passOver: lastDay });
-  await passOverStarts(orgId, lastDay);
+  await passOverStarts(orgId, lastDay, wokeAt);
   for (const s of await query(`SELECT * FROM journey_sends j WHERE j.org_id=? AND ${require("./sendStates").WAITS("j")} AND j.send_on <= ? AND j.created_at <= ?`, [orgId, wokeDay, wokeAt]))
     await require("./autoSend").putAway(orgId, s);
 }
@@ -30,12 +33,12 @@ async function putAway(orgId, { wokeAt, lastDay }, { autoEnroll }) {
 // Two keys are left to start: a card about to expire and a membership about to end are still ahead, not old.
 const AHEAD = new Set(["card_expiring", "membership_ending"]);
 const LOOK_BACK = 365;   // an event before the sleep can come up again after it: a card first charged in vain months ago, tried once more
-async function passOverStarts(orgId, lastDay) {
+async function passOverStarts(orgId, lastDay, wokeAt) {
   const J = await import("../../shared/journeyShape.js");
   for (const key of J.SWEEP_TRIGGER_KEYS.filter(k => !AHEAD.has(k))) {
     // Two of them come some days after what they are about.
     const wait = key === "email_engaged_no_gift" ? J.EMAIL_WAIT_DAYS : key === "pledge_late" ? 14 : 0;
-    const rows = await rowsOf(orgId, key, T.addDays(lastDay, wait), LOOK_BACK);
+    const rows = await rowsOf(orgId, key, T.addDays(lastDay, wait), LOOK_BACK, { before: wokeAt });   // and nothing since: the catch-up can end hours after Restore
     if (rows.length) await run(
       `INSERT INTO journey_start_skips (id, org_id, template_id, donor_id, event_key, reason, on_day, created_by, created_by_name)
        SELECT DISTINCT ON (x.donor_id, x.key) 'jss_' || replace(gen_random_uuid()::text, '-', ''), ?, ?, x.donor_id, x.key, ?, ?, ?, ? FROM unnest(?::text[], ?::text[]) AS x(donor_id, key)

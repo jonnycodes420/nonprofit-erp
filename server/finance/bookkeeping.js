@@ -396,7 +396,7 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
   // HARDEN-1: undated gifts are never pending; say how many and why.
   const undated = await QS.undatedWaiting(orgId);
   res.json({
-    since, mode: map.mode, count: rows.length, shown: shown.length, undated, slept: await require("../orgs/asleep").sleptWaiting(query, orgId, rows, "quickbooks", org.qbo_auto_sync === true, since),
+    since, mode: map.mode, count: rows.length, shown: shown.length, undated, slept: await require("../orgs/asleep").sleptWaiting(query, orgId, rows, "quickbooks", org.qbo_auto_sync === true, since, [...refunds, ...sales.rows]),
     standing: { sentence: s.sentence, all: ST.figure(s, "all"), figures: ["in", "waiting", "needs", "not"].map(k => ST.figure(s, k)) },
     changed: s.changed.slice(0, show).map(x => ({ giftId: x.id, donorName: x.donor_name, date: x.date || null, cents: x.cents, amount: x.cents / 100, reason: x.reason, act: x.act, ask: x.ask ? askOf(x.ask) : null,
       link: QS.txnLink(x.txn_type, x.qbo_id), source: { key: "one-gift", params: { id: x.id } } })),

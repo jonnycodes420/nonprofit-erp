@@ -36,6 +36,14 @@ async function asleepOn(query, orgId) {
   if (!r || (!r.now && !r.last)) return () => false;
   return day => r.now || (!!dayOf(day) && dayOf(day) <= r.last);
 }
+// Of these people, the ones whose newest gift is from before the organization came back from a long sleep (or who have none): what
+// a later read of an old gift does for them starts nothing. Nobody, for an organization that never slept.
+async function newestAsleep(query, orgId, ids) {
+  const asleep = await asleepOn(query, orgId);
+  if (!asleep("0001-01-01")) return new Set();
+  const last = await require("../../shared/numbers/lastGift").lastGifts(query, orgId, ids);
+  return new Set(ids.filter(id => !last.get(id) || asleep(last.get(id).date)));
+}
 // Every day before the last Restore, whatever the sleep's length, for rows already in hand; `.wokeAt` is when it came back.
 async function sleptDays(query, orgId) {
   const [r] = await query(`SELECT MAX(last_day)::text AS last, MAX(woke_at) FILTER (WHERE last_day IS NOT NULL) AS woke FROM org_sleeps WHERE org_id=?`, [orgId]);
@@ -43,16 +51,18 @@ async function sleptDays(query, orgId) {
   on.wokeAt = r && r.woke ? new Date(r.woke) : null;
   return on;
 }
-// The line above what waits for the books: how many, why auto-sync leaves them, and the figure that opens exactly those.
+// The line above what waits for the books: how many, why auto-sync leaves them, and the figure that opens exactly those. `others`
+// are the refunds and register sales waiting beside the gifts: with no gift from before, the line has no count, only the sentence.
 const BOOKS = { quickbooks: { name: "QuickBooks", key: "qbo-pending" }, xero: { name: "Xero", key: "xero-pending" } };
-async function sleptWaiting(query, orgId, rows, vendor, auto, since) {
-  const slept = auto ? rows.filter(r => r.slept) : [];
-  if (!slept.length) return null;
+async function sleptWaiting(query, orgId, rows, vendor, auto, since, others = []) {
+  const slept = auto ? rows.filter(r => r.slept) : [], on = auto && others.length ? await sleptDays(query, orgId) : null, also = !!on && others.some(x => on(x.day));
+  if (!slept.length && !also) return null;
   const [z] = await query(`SELECT (MAX(last_day) + 1)::text AS d FROM org_sleeps WHERE org_id=?`, [orgId]);
-  const { displayDate } = await import("../../shared/displayDate.js"), b = BOOKS[vendor], n = slept.length, one = n === 1;
+  const { displayDate } = await import("../../shared/displayDate.js"), b = BOOKS[vendor], n = slept.length, one = n === 1, more = "refunds, sales at the register, and any payout that holds one";
+  if (!n) return { count: 0, sentence: `Auto-sync leaves what was made before your organization came back to Steward on ${displayDate(z.d)} for you: ${more}. It may already have been typed into ${b.name} by hand. Look there first, then press Sync, or Skip what is already there.` };
   return { count: n, cents: require("../../shared/numbers/money").sumCents(slept), label: "Made before your organization came back",
     definition: `Gifts waiting for ${b.name} that were made before your organization came back to Steward.`,
     source: { key: b.key, params: { since, slept: "true" } },
-    sentence: `of these ${one ? "was" : "were"} made before your organization came back to Steward on ${displayDate(z.d)}. Auto-sync leaves ${one ? "it" : "them"} for you, because ${one ? "it" : "they"} may already have been typed into ${b.name} by hand. Look there first, then press Sync, or Skip the ones already there.` };
+    sentence: `of these ${one ? "was" : "were"} made before your organization came back to Steward on ${displayDate(z.d)}. Auto-sync leaves ${one ? "it" : "them"} for you, because ${one ? "it" : "they"} may already have been typed into ${b.name} by hand. Look there first, then press Sync, or Skip the ones already there.${also ? ` The same goes for ${more}.` : ""}` };
 }
-module.exports = { LONG_DAYS, AWAKE, CAUGHT_UP, AWAKE_ORG, CAUGHT_UP_ORG, SLEPT_ON, isAsleep, isCaughtUp, asleepOn, sleptDays, sleptWaiting };
+module.exports = { LONG_DAYS, AWAKE, CAUGHT_UP, AWAKE_ORG, CAUGHT_UP_ORG, SLEPT_ON, isAsleep, isCaughtUp, asleepOn, newestAsleep, sleptDays, sleptWaiting };
