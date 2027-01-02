@@ -61,7 +61,7 @@ if (!backgroundTicksDisabled()) {
 const COME_BACK = require("../server/orgs/comeBack");
 const comeBackDeps = () => ({ processGivingSources,
   processQboAutoRead: (...a) => financeJobs().processQboAutoRead(...a), processEmailMarketing: (...a) => financeJobs().processEmailMarketing(...a),
-  putAway: (orgId, at) => require("../server/outreach/putAway").putAway(orgId, at, { autoEnroll, openSustainerLapseThread: ctx.openSustainerLapseThread }) });
+  autoEnroll, openSustainerLapseThread: ctx.openSustainerLapseThread });
 Q.handle("comeBack", ({ orgId }) => COME_BACK.comeBack(orgId, comeBackDeps()));
 if (!backgroundTicksDisabled()) every("comeBackSweep", 60 * 60 * 1000, () => recordTick("comeBackSweep", COME_BACK.sweep), 30000);
 

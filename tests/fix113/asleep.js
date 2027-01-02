@@ -203,16 +203,16 @@ const cents = b => JSON.parse(b).Line.reduce((n, l) => n + Math.round(l.Amount *
     ok("three days: the books still wait for a person", short.sent().length === 0 && (await api("GET", "/qbo/pending", short.tok)).body.slept?.count === 3, [short.sent(), (await api("GET", "/qbo/pending", short.tok)).body.slept]);
   }, cutoff: async () => {
     // ── THE CATCH-UP IS CUT OFF ── restore() without its queue, so the test holds the job.
-    const A = require("../../server/orgs/comeBack"), PUT = require("../../server/outreach/putAway"), o = await org("stop");
+    const A = require("../../server/orgs/comeBack"), o = await org("stop");
     await archive(o); await charge(o, "pi_stop_nia", 3000, { customer: o.id("cusnia") }); await o.settle(); await sleep(o); MAIL.length = 0; Q.calls.length = 0;
     await q("UPDATE orgs SET archived_at=NULL WHERE id=$1", [o.o]);
     await q(`INSERT INTO org_sleeps (id,org_id,slept_at,woke_at,first_day,last_day,long,created_by,created_by_name) VALUES ('slp_f203stop',$1,$2,NOW(),$3,$4,true,${by})`, [o.o, ts(120), day(120), day(1)]);
     class Cut extends Error {} const cut = () => { throw new Cut("cut off"); };
-    let left = 0; const whole = { processGivingSources: a => C.processGivingSources(a), processQboAutoRead: (...a) => F.processQboAutoRead(...a), processEmailMarketing: (...a) => F.processEmailMarketing(...a),
-      putAway: (id, z) => PUT.putAway(id, z, { autoEnroll: a => { if (left-- === 0) cut(); return C.autoEnroll(a); }, openSustainerLapseThread: async (...a) => { const r = await C.openSustainerLapseThread(...a); if (left-- === 0) cut(); return r; } }) };
+    let at = null; const whole = { processGivingSources: a => C.processGivingSources(a), processQboAutoRead: (...a) => F.processQboAutoRead(...a), processEmailMarketing: (...a) => F.processEmailMarketing(...a),
+      autoEnroll: a => { if (at === "enroll") cut(); return C.autoEnroll(a); }, openSustainerLapseThread: async (...a) => { const r = await C.openSustainerLapseThread(...a); if (at === "call") cut(); return r; } };
     // before the putting away, before the sequences, and between the call and its mark
-    for (const [when, deps, n] of [["before anything is put away", { ...whole, putAway: cut }, 9], ["partway, before the sequences", whole, 0], ["between the call and its mark", whole, 1]]) {
-      left = n; const r = await A.comeBack(o.o, deps).then(() => null, e => e.message); await hour(o);
+    for (const [when, deps, n] of [["before anything is put away", { ...whole, get autoEnroll() { return cut(); }, get openSustainerLapseThread() { return cut(); } }, null], ["between the call and its mark", whole, "call"], ["partway, before the sequences", whole, "enroll"]]) {
+      at = n; const r = await A.comeBack(o.o, deps).then(() => null, e => e.message); await hour(o);
       ok(`cut off ${when}: nothing goes to a donor or to the books`, r === "cut off" && o.mailed().length === 0 && o.sent().length === 0 && (await o.one("SELECT caught_up_at AS c FROM org_sleeps WHERE org_id=$1")).c === null, { r, mailed: o.mailed(), sent: o.sent() });
     }
     await A.sweep(); ok("the hourly look asks for it again, and it finishes", await caught(o)); for (let i = 0; i < 2; i++) await hour(o);
@@ -221,7 +221,7 @@ const cents = b => JSON.parse(b).Line.reduce((n, l) => n + Math.round(l.Amount *
     // ── ARCHIVED AGAIN BEFORE THE CATCH-UP ENDS ──
     await q("UPDATE org_sleeps SET caught_up_at=NULL WHERE org_id=$1", [o.o]); await archive(o);
     ok("archived again before it is done: it isn't called done", (await A.comeBack(o.o, whole)).done === false && (await o.one("SELECT caught_up_at AS c FROM org_sleeps WHERE org_id=$1")).c === null);
-    left = 9; ok("and the next Restore's catch-up is for both", await restore(o) && (await q("SELECT 1 FROM org_sleeps WHERE org_id=$1 AND caught_up_at IS NOT NULL", [o.o])).length === 2);
+    at = null; ok("and the next Restore's catch-up is for both", await restore(o) && (await q("SELECT 1 FROM org_sleeps WHERE org_id=$1 AND caught_up_at IS NOT NULL", [o.o])).length === 2);
   }, shut: async () => {
     const o = await org("shut"); await archive(o); await sleep(o); SHUT.add("shut"); MAIL.length = 0; Q.calls.length = 0;
     ok("PayPal refuses the sign-in: the catch-up ends all the same, and the others were read", await restore(o) && o.asked().includes("QuickBooks") && o.asked().includes("Mailchimp"), o.asked());

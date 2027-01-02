@@ -5,7 +5,7 @@
 //   1. read the payment companies, so every gift made meanwhile is here once
 //   2. read QuickBooks, which then finds those gifts already here
 //   3. read the email tool: who unsubscribed there, before anything is sent to it
-//   4. after a long sleep, put away what piled up (server/outreach/putAway.js), so nobody gets months of old email
+//   4. after a long sleep, put away what piled up (server/outreach/putAway.js, server/pledges/putAway.js), so nobody gets months of old email
 //   5. caught_up_at
 // A company that can't be read keeps its own alert and never holds up the rest. Every step is safe to run again, and the queue
 // never runs two jobs with one key, so there is one catch-up at a time.
@@ -14,6 +14,10 @@ const { query, withTransaction, queryTx } = require("../../db");
 const { newId } = require("../shared/newId");
 const A = require("./asleep");
 const JQ = require("../jobs/jobQueue");
+
+// What piled up, put away: each product registers its own part here. Every one is safe to run again.
+const parts = new Map();
+const register = (name, fn) => { parts.set(name, fn); };
 
 const queue = orgId => JQ.enqueue({ name: "comeBack", orgId, key: `comeBack:${orgId}`, payload: { orgId }, priority: 2 });
 
@@ -42,7 +46,7 @@ async function comeBack(orgId, deps) {
   await tried("payments", () => deps.processGivingSources({ orgId }));
   await tried("quickbooks", () => deps.processQboAutoRead(orgId, { catchingUp: true }));
   await tried("email tool", () => deps.processEmailMarketing(orgId, { catchingUp: true }));
-  if (z.long) await deps.putAway(orgId, { wokeAt: z.woke_at, lastDay: z.last_day });
+  if (z.long) for (const put of parts.values()) await put(orgId, { wokeAt: z.woke_at, lastDay: z.last_day }, deps);
   // Archived again meanwhile: it isn't done, and the next Restore's catch-up is for this sleep too.
   const done = await query(`UPDATE org_sleeps z SET caught_up_at=NOW() FROM orgs o WHERE o.id=z.org_id AND ${A.AWAKE()} AND z.org_id=? AND z.caught_up_at IS NULL RETURNING z.id`, [orgId]);
   return { done: done.length > 0 };
@@ -52,4 +56,4 @@ async function comeBack(orgId, deps) {
 async function sweep() {
   for (const { org_id } of await query(`SELECT DISTINCT z.org_id FROM org_sleeps z JOIN orgs o ON o.id=z.org_id WHERE z.caught_up_at IS NULL AND ${A.AWAKE()}`, [])) await queue(org_id);
 }
-module.exports = { restore, comeBack, sweep };
+module.exports = { register, restore, comeBack, sweep };

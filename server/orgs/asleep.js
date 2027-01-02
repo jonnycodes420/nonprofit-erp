@@ -50,7 +50,7 @@ async function sleptWaiting(query, orgId, rows, vendor, auto, since) {
   if (!slept.length) return null;
   const [z] = await query(`SELECT (MAX(last_day) + 1)::text AS d FROM org_sleeps WHERE org_id=?`, [orgId]);
   const { displayDate } = await import("../../shared/displayDate.js"), b = BOOKS[vendor], n = slept.length, one = n === 1;
-  return { count: n, cents: slept.reduce((t, r) => t + Number(r.cents), 0), label: "Made before your organization came back",
+  return { count: n, cents: require("../../shared/numbers/money").sumCents(slept), label: "Made before your organization came back",
     definition: `Gifts waiting for ${b.name} that were made before your organization came back to Steward.`,
     source: { key: b.key, params: { since, slept: "true" } },
     sentence: `of these ${one ? "was" : "were"} made before your organization came back to Steward on ${displayDate(z.d)}. Auto-sync leaves ${one ? "it" : "them"} for you, because ${one ? "it" : "they"} may already have been typed into ${b.name} by hand. Look there first, then press Sync, or Skip the ones already there.` };

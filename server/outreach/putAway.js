@@ -1,6 +1,6 @@
 // server/outreach/putAway.js · FIX-203. WHAT PILED UP WHILE AN ORGANIZATION WAS ARCHIVED A WEEK OR MORE IS PUT AWAY.
 //
-// The last step of the catch-up (server/orgs/comeBack.js). Steward sends nothing by itself about anything from before Restore:
+// The last step of the catch-up (server/orgs/comeBack.js). Late pledges and failing cards are server/pledges/putAway.js. Steward sends nothing by itself about anything from before Restore:
 // not one at a time, not later. A person still can. Nobody is marked unsubscribed, no pledge is closed, no plan is canceled and
 // nobody leaves a group. Everything is compared with the moment of Restore, never with now, so what comes after it is handled
 // as always, and a run after a stop ends the same.
@@ -13,7 +13,7 @@ let rowsOf = null;
 const registerRows = fn => { rowsOf = fn; };
 
 // A week or more asleep: { wokeAt, lastDay }. lastDay is the last civil day before Restore.
-async function putAway(orgId, { wokeAt, lastDay }, { autoEnroll, openSustainerLapseThread }) {
+async function putAway(orgId, { wokeAt, lastDay }, { autoEnroll }) {
   const wokeDay = T.addDays(lastDay, 1);
   // Partway through a sequence, and its next email came due meanwhile: it stops there. Nobody else's place changes.
   await run(`UPDATE sequence_enrollments SET status='stopped', stop_reason=?, completed_at=NOW() WHERE org_id=? AND status='active' AND next_send_at <= ?`, [REASON, orgId, wokeAt]);
@@ -22,18 +22,6 @@ async function putAway(orgId, { wokeAt, lastDay }, { autoEnroll, openSustainerLa
   await passOverStarts(orgId, lastDay);
   for (const s of await query(`SELECT * FROM journey_sends j WHERE j.org_id=? AND ${require("./sendStates").WAITS("j")} AND j.send_on <= ? AND j.created_at <= ?`, [orgId, wokeDay, wokeAt]))
     await require("./autoSend").putAway(orgId, s);
-  // A pledge that is late: the person writes, with Resend reminder. `reminders_put_away_at` is what the profile's sentence reads.
-  const open = await query(`SELECT id, amount, due_date FROM pledges WHERE org_id=? AND status='open' AND import_id IS NULL AND COALESCE(is_match, false) = false
-                              AND (first_overdue_at IS NULL OR next_reminder_at IS NOT NULL)`, [orgId]);
-  const od = await require("../pledges/overdueNow").overdueByPledge(query, orgId, open, wokeDay);
-  const late = open.filter(p => (od.get(p.id) || {}).overdue).map(p => p.id);
-  if (late.length) await run(`UPDATE pledges SET first_overdue_at=COALESCE(first_overdue_at, NOW()), next_reminder_at=NULL, reminders_put_away_at=NOW(), updated_at=NOW() WHERE org_id=? AND id = ANY(?)`, [orgId, late]);
-  // A card still failing, whose next email came due meanwhile: a call, not a fortnight of old emails. The call is opened first:
-  // a job that stops between the two asks again, and a person has one open thread at most.
-  for (const r of await query(`SELECT id, donor_id, amount, interval FROM recurring_subscriptions WHERE org_id=? AND status IN ('past_due','recovering') AND next_dunning_at <= ?`, [orgId, wokeAt])) {
-    await openSustainerLapseThread(orgId, r.donor_id, { amount: r.amount != null ? Number(r.amount) : null, interval: r.interval, reason: REASON });
-    await run(`UPDATE recurring_subscriptions SET next_dunning_at=NULL, updated_at=NOW() WHERE id=? AND next_dunning_at <= ?`, [r.id, wokeAt]);
-  }
 }
 
 // WHAT HAPPENED BEFORE RESTORE STARTS NO JOURNEY. The hourly look reads back a fortnight, and compares a group with who it saw
@@ -64,4 +52,5 @@ async function sinceRestore(orgId, rows) {
     [orgId, EVERY, REASON, [...new Set(rows.map(r => r.donor_id))]])).map(r => `${r.donor_id}|${r.event_key}`));
   return old.size ? rows.filter(r => !old.has(`${r.donor_id}|${r.event_key}`)) : rows;
 }
-module.exports = { putAway, registerRows, sinceRestore };
+require("../orgs/comeBack").register("outreach", putAway);
+module.exports = { registerRows, sinceRestore };
