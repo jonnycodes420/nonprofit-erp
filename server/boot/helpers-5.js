@@ -228,7 +228,8 @@ async function runMorningBriefForOrg(org0, { today, send = true, nowHour = null,
     if (!b.on) { out.skipped.push({ recipientUserId: u.id, reason: "opted_out" }); continue; }
     const notNow = briefDueNow(b, today, nowHour, force);
     if (notNow) { out.skipped.push({ recipientUserId: u.id, reason: notNow }); continue; }
-    const p = await MT.composeToday(org, u, today);
+    const p = await MT.composeToday(org, u, today).catch(e => { if (!e.tryAgain) throw e; console.error("[morning] who reads it:", e.message); return null; });
+    if (!p) { out.skipped.push({ recipientUserId: u.id, reason: require("../auth/portfolioMail").TRY_AGAIN }); continue; }   // FIX-232
     // Nothing to call about, nothing on her calendar and nothing quick to do: no email (a backlog is not a morning).
     if (p.empty) { out.skipped.push({ recipientUserId: u.id, reason: "empty" }); continue; }
     const subject = MT.subjectFor(p, org);
@@ -271,7 +272,10 @@ async function runMeetingBriefForOrg(org, { today, send = true, skipUsers = null
     if (briefDueNow({ ...briefSettings(u), days: "every_day" }, today, nowHour, false)) { out.skipped.push({ recipientUserId: u.id, reason: "not_yet" }); continue; }
     // FIX-34 · the morning email already carried her meetings: one email, not two.
     if (skipUsers && skipUsers.has(u.id)) { out.skipped.push({ recipientUserId: u.id, reason: "in_morning_brief" }); continue; }
-    const { meetings } = await fin.composeTodayMeetings(org.id, u.id, { withLogged: true });
+    // FIX-232: a meeting names only who this person may see, and keeps its title and time whoever it is with.
+    const meetings = await require("../auth/portfolioMail").mailFor(org.id, u.id).then(async m => m.meetings((await fin.composeTodayMeetings(org.id, u.id, { withLogged: true })).meetings))
+      .catch(e => { console.error("[meeting brief] who reads it:", e.message); return null; });
+    if (!meetings) { out.skipped.push({ recipientUserId: u.id, reason: require("../auth/portfolioMail").TRY_AGAIN }); continue; }
     if (!meetings.length) { out.skipped.push({ recipientUserId: u.id, reason: "no_meetings" }); continue; }
     if (!send) { out.sent.push({ recipientUserId: u.id, count: meetings.length }); continue; }
     if (!(await reserveDigest(org.id, "meeting_brief", "day:" + today, u.id, u.email, "user", { count: meetings.length }))) {
@@ -312,33 +316,38 @@ function weeklyDueNow(today, nowHour, force) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 502
 
-// The org-wide half (last week, pledges, events) is the same for everyone, so
-// it is composed once per org; the person's own steps and follow-ups per person.
-async function composeWeeklyOrgPart(orgId, monday) {
+// The org-wide half (last week, pledges, events) is the same for everyone who sees everyone, so it is composed once per
+// org; the person's own steps and follow-ups per person. FIX-232: `mail` (portfolioMail.js) is somebody who sees only
+// their own people, and their last week, pledges and lapsed are those people's. Events are everybody's.
+async function composeWeeklyOrgPart(orgId, monday, mail = null) {
   const sunday = orgTime.addDays(monday, 6);
   const lastMon = orgTime.addDays(monday, -7), lastSun = orgTime.addDays(monday, -1);
   const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);   // Home's start date for thank-yous owed
   const giftsSrc = { key: "gifts", params: { from: lastMon, to: lastSun } };
   const unthankedSrc = { key: "unthanked", params: { since } };
-  const [giftSum, giftCount, unthanked] = await Promise.all([
+  const [giftSum, giftCount, unthanked] = mail ? await Promise.all([
+    require("../../shared/numbers/givingBetween").givingBetween(query, orgId, { from: lastMon, to: lastSun, today: monday, visible: mail.visible("d") }),
+    require("../../shared/numbers/thankBacklog").waitingCount(query, orgId, since, mail.visible("d")),
+  ]).then(([g, n]) => [{ value: g.cents / 100 }, { value: g.gifts }, { value: n }]) : await Promise.all([
     figureSources.figureValue(orgId, giftsSrc),
     figureSources.figureValue(orgId, { key: "gifts", params: { ...giftsSrc.params, measure: "count" } }),
     figureSources.figureValue(orgId, unthankedSrc),
   ]);
   const DS = require("../donors/donorStatus");
   const st = DS.statusSql(orgId, monday, await DS.cutsFor(orgId));
-  const lapsed = await query(
+  const keep = mail ? mail.people : async rows => rows;
+  const lapsed = await keep(await query(
     `SELECT d.id, d.name, d.email, s.last_date FROM (${st.sql}) s JOIN donors d ON d.id = s.donor_id AND d.org_id = ?
       WHERE ${DS.tagColumn("lapsed")} AND d.deceased IS NOT TRUE AND s.last_date::date BETWEEN ?::date AND ?::date
       ORDER BY s.last12 DESC NULLS LAST, d.name`,
-    [...st.args, orgId, "lapsed", orgTime.addDays(lastMon, -lapseRule.LAPSED_DAYS), orgTime.addDays(lastSun, -lapseRule.LAPSED_DAYS)]);
-  const pledges = await query(
+    [...st.args, orgId, "lapsed", orgTime.addDays(lastMon, -lapseRule.LAPSED_DAYS), orgTime.addDays(lastSun, -lapseRule.LAPSED_DAYS)]), r => r.id);
+  const pledges = await keep(await query(
     `SELECT i.id, i.due_date, i.amount, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "d.id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, d.email AS donor_email
        FROM pledge_installments i JOIN pledges p ON p.id = i.pledge_id AND p.org_id = i.org_id
        JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
       WHERE i.org_id = ? AND i.paid_gift_id IS NULL AND d.deleted_at IS NULL AND COALESCE(p.status, 'open') = 'open'
         AND i.due_date >= ? AND i.due_date <= ?
-      ORDER BY i.due_date, i.amount DESC`, [orgId, monday, sunday]);
+      ORDER BY i.due_date, i.amount DESC`, [orgId, monday, sunday]));
   const events = await query(
     `SELECT id, name, TO_CHAR(date, 'YYYY-MM-DD') AS date FROM events WHERE org_id = ? AND date >= ?::date AND date <= ?::date
         AND COALESCE(status, 'upcoming') NOT IN ('cancelled', 'canceled') AND archived_at IS NULL   -- FLOWS-4: not an archived one
@@ -382,10 +391,10 @@ function groupWeeklyTasks(rows) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 506
 
-async function composeWeeklyEmail(org, u, monday, orgPart) {
+async function composeWeeklyEmail(org, u, monday, orgPart, mail) {
   const isAdmin = u.role === "admin";
-  const steps = await composeThreadNudgeQueue(org.id, orgPart.sunday, { userId: u.id, isAdmin, keepTimed: true });
-  const tasks = groupWeeklyTasks((await composeDailyTaskReminder(org.id, u.id, orgPart.sunday)).rows);
+  const steps = await composeThreadNudgeQueue(org.id, orgPart.sunday, { userId: u.id, isAdmin, keepTimed: true, visible: mail.visible("d") });
+  const tasks = groupWeeklyTasks(await mail.tasks((await composeDailyTaskReminder(org.id, u.id, orgPart.sunday)).rows));
   return { ...orgPart, steps: steps.list, stepCount: steps.total, tasks, taskCount: tasks.length };
 }
 // SPLIT-2 end
@@ -478,8 +487,13 @@ async function runWeeklyEmailForOrg(org, { today, send = true, nowHour = null, f
   let orgPart = null;
   for (const u of users) {
     if (!(await userWantsEmail(u.id, "weekly"))) { out.skipped.push({ recipientUserId: u.id, reason: "opted_out" }); continue; }
-    orgPart = orgPart || await composeWeeklyOrgPart(org.id, monday);
-    const w = await composeWeeklyEmail(org, u, monday, orgPart);
+    // FIX-232: what this person may see is read first, and the week isn't taken until the email is written.
+    let w;
+    try {
+      const mail = await require("../auth/portfolioMail").mailFor(org.id, u.id);
+      const part = mail.limited ? await composeWeeklyOrgPart(org.id, monday, mail) : (orgPart = orgPart || await composeWeeklyOrgPart(org.id, monday));
+      w = await composeWeeklyEmail(org, u, monday, part, mail);
+    } catch (e) { console.error("[weekly] who reads it:", e.message); out.skipped.push({ recipientUserId: u.id, reason: require("../auth/portfolioMail").TRY_AGAIN }); continue; }
     const subject = weeklySubject(w, org);
     const payload = { recipientUserId: u.id, email: u.email, subject, empty: weeklyIsEmpty(w),
       steps: w.stepCount, tasks: w.taskCount, pledges: w.pledges.length, events: w.events.length,
@@ -584,6 +598,8 @@ async function runStepRemindersForOrg(org, { today, nowHHMM, send = true, force 
     if (id && !users.some(u => u.id === id) && !(await A.mayHearGiving(id, org.id))   // or was (FIX-318): only a member, so what Steward itself opened still goes to everybody
       && (await query("SELECT 1 FROM org_memberships WHERE org_id=? AND user_id=?", [org.id, id])).length) notTheirs.add(id);
   const admin = notTheirs.size ? await A.firstAdmin(org.id) : null;
+  // FIX-232: a step about somebody this person can't open sends them nothing, and isn't marked as sent.
+  const MAIL = require("../auth/portfolioMail"), readers = new Map(), reader = id => { if (!readers.has(id)) readers.set(id, MAIL.mailFor(org.id, id)); return readers.get(id); };
   for (const t of rows) {
     if (!force && !stepReminderDue(t, today, nowHHMM)) { out.skipped.push({ threadId: t.id, reason: "not_yet" }); continue; }
     const timeLabel = formatOrgStepTime(t.due_time);
@@ -598,6 +614,8 @@ async function runStepRemindersForOrg(org, { today, nowHHMM, send = true, force 
                   : users;
     const instead = notTheirs.has(t.owner_id || t.created_by) ? users.filter(u => admin && u.id === admin.id) : users;
     for (const u of (targets.length ? targets : instead)) {
+      const opens = await reader(u.id).then(m => m.opens({ donorId: t.donor_id })).catch(e => { console.error("[step reminder] who reads it:", e.message); return null; });
+      if (!opens) { out.skipped.push({ threadId: t.id, recipientUserId: u.id, reason: opens === null ? MAIL.TRY_AGAIN : "not_theirs_to_open" }); continue; }
       if (!send) { out.sent.push({ threadId: t.id, recipientUserId: u.id, email: u.email, subject }); continue; }
       if (!(await userWantsEmail(u.id, "step_reminder"))) { out.skipped.push({ threadId: t.id, recipientUserId: u.id, reason: "opted_out" }); continue; }
       // ONE email per thread per user per day — the digest_sends idempotency

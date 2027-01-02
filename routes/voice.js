@@ -577,6 +577,7 @@ async function applyDirect(req, card) {
     const done = await require("../server/donors/contactMarks").save(orgId, card.donorId, { doNotEmail: card.value !== false }, actor(req), await orgTz(orgId));
     return done.error ? done : { before: { do_not_email: done.before.do_not_email } };
   }
+  if (require("../server/auth/portfolio").isScoped(req.user)) return { status: 403, error: "ask_an_admin", sentence: "An admin can change this ask. Nothing was changed." };   // FIX-232: asks are closed to them, so it says so
   const [op] = await query(`SELECT id, target_amount FROM opportunities WHERE org_id=? AND donor_id=? AND status='open' ORDER BY created_at DESC LIMIT 1`, [orgId, card.donorId]);
   if (!op) return { status: 409, error: "no_open_ask", sentence: "There is no open ask on file to change. Add one under Asks & pipeline." };
   const r = await asHer(req, "PUT", `/opportunities/${op.id}`, { targetAmount: card.cents / 100 });

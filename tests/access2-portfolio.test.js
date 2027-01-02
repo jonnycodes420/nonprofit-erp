@@ -34,6 +34,9 @@
 //   §9  HOUSEHOLDS (FIX-232, tests/lib/theirHouseholds.js): a household is hers
 //       only when everybody in it is, on every open read; a task by its person
 //       and its household; an answer, and a follow-up to it, by who is hers now.
+//   §11 THE EMAILS, UNDO AND HER ANSWERS (FIX-232, tests/lib/theirMail.js): every email
+//       Steward writes to her names only her people; Undo brings back what she deleted while
+//       it is about somebody of hers; Yes, No and Do all work on what she asked for.
 //   §7  THE APP'S LIST (ACCESS-2B): GET /me/portfolio-routes, which the app
 //       reads so it asks nothing closed, agrees with the live gate on every
 //       param-less read, first match deciding as in Express; a bundle answers
@@ -574,6 +577,9 @@ const SKIP = new Set([
 
   // ── §9 HOUSEHOLDS, TASKS AND ANSWERS (FIX-232) ────────────────────────────
   await require("./lib/theirHouseholds").run({ ok, q, api, ORG, U, tok, reads, civilDay });
+
+  // ── §11 STAFF EMAILS, UNDO, AND ANSWERING WHAT THEY ASKED FOR (FIX-232 part 2) ──
+  await require("./lib/theirMail").run({ ok, q, api, ORG, U, tok, civilDay });
 
   await wipe();
   await closeDb();

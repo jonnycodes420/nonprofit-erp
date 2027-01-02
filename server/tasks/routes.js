@@ -1316,14 +1316,13 @@ app.get("/digests/preview", requireAuth, wrap(async (req, res) => {
     // preview (their own gifts/portfolio — a pure read), flagged locked so the
     // client dims it behind LockedFeature instead of a bare 403 card.
     const mo = monthBounds(-1, await orgTz(org.id));   // ORG_TZ_SEAM_OK
-    const report = await composeOfficerMonthly(org.id, mo, { id: me.id, name: me.name });
+    const report = await composeOfficerMonthly(org.id, mo, { id: me.id, name: me.name }, await require("../auth/portfolioMail").mailFor(org.id, req.user.userId));
     return res.json({ type, window: mo, report, locked: tier !== "team" });
   }
   const wk = weekBounds(-1, await orgTz(org.id));   // ORG_TZ_SEAM_OK
-  const isOfficerScope = tier === "team" && !(await require("../auth/access").isAdminHere(req));
-  const sections = await composeWeekInReview(org.id, wk, isOfficerScope ? me.id : null);
-  const teamRollup = isOfficerScope ? (await composeWeekInReview(org.id, wk, null)).totals : null;
-  res.json({ type, window: wk, scope: isOfficerScope ? "officer" : "org", tier, sections, teamRollup });
+  const { scope, sections, teamRollup } = await require("../reports/weekFor").weekFor({ compose: composeWeekInReview, orgId: org.id, win: wk, userId: me.id,
+    admin: await require("../auth/access").isAdminHere(req), team: tier === "team", orgWide: () => composeWeekInReview(org.id, wk, null) });   // FIX-232: what the Monday email says
+  res.json({ type, window: wk, scope, tier, sections, teamRollup });
 }));
 
 // POST /digests/run — actually reserve + send the caller's org digests now
