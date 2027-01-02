@@ -140,8 +140,10 @@ function rowsOf(campaign, orgId, done) {
   const didNotGo = async (id, why, { unsure = false, asked = false } = {}) => {
     const reason = ((unsure ? UNSURE : "") + why).slice(0, 500);
     if (unsure || isHeld(reason)) return run("UPDATE campaign_recipients SET failure_reason = ? WHERE id = ? AND sent_at IS NULL", [reason, id]);
-    const [r] = await query(`UPDATE campaign_recipients SET failure_reason = ?, address_key = NULL${asked ? "" : ", send_key_at = NULL"} WHERE id = ? AND sent_at IS NULL RETURNING email`, [reason, id]);
-    if (r) await run("DELETE FROM campaign_used WHERE campaign_id = ? AND address_hash = ?", [campaign.id, hashOf(campaign.id, emailKey(r.email))]);
+    // The row and the hash go free in one statement: a hash left alone would say that somebody had it, and nobody did.
+    const [r] = await query("SELECT address_key FROM campaign_recipients WHERE id = ?", [id]);
+    await run(`WITH freed AS (UPDATE campaign_recipients SET failure_reason = ?, address_key = NULL${asked ? "" : ", send_key_at = NULL"} WHERE id = ? AND sent_at IS NULL RETURNING id)
+      DELETE FROM campaign_used WHERE campaign_id = ? AND address_hash = ? AND EXISTS (SELECT 1 FROM freed)`, [reason, id, campaign.id, hashOf(campaign.id, (r && r.address_key) || "")]);
   };
   return { leaveOut, claim, askOnceMore, copyKept, went, didNotGo };
 }

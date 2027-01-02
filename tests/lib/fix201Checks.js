@@ -240,6 +240,15 @@ async function server({ ok, api, login, q, wait, mailTypesOn, MAIL, KEYS, ASKED,
     ok(`§12 refused once since the press: asked for once in ${(await jobs(ref)).length} turns, and everybody else has it`, (await jobs(ref)).length >= 3 && ASKED.filter(a => a.to === at(ref, "p1")).length === 1 && mine(ref).length === 23 && !dup(ref).length, [ASKED.filter(a => a.to === at(ref, "p1")).length, mine(ref).length]);
     const d = (await said(due)).delivery; ok("§12 due with Donor mail off: it counts who it was for", d.sentence === "Stopped · sent to 0 of 4" && d.left === 4, d);
     ok("§12 three at an address, one of them dead: the email greets who the preview did", mine(trio).length === 1 && hi(mine(trio)[0].html) === hi(pv.html || pv.body) && hi(pv.html || pv.body) === "Kit", [hi(pv.html || pv.body), mine(trio).map(m => hi(m.html))]);
+    // fre: the service says "slow down" to p1, and the worker is killed in the middle of setting the address free.
+    await q(`CREATE OR REPLACE FUNCTION f201_cut() RETURNS trigger AS $$ BEGIN PERFORM pg_sleep(3); RAISE EXCEPTION 'cut'; END $$ LANGUAGE plpgsql`);
+    await q(`CREATE TRIGGER f201_cut BEFORE DELETE ON campaign_used FOR EACH ROW EXECUTE FUNCTION f201_cut()`);
+    let slow = true; setHook(async m => (slow && /^p1\.fre/.test(m.to) ? { status: 429, body: { statusCode: 429, name: "rate_limit_exceeded", message: "Too many requests" } } : null));
+    const fre = await place("fre", 4, { press: false }); await press(fre); K = await worker();
+    await until(async () => (await q(`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep'`)).length);
+    await stop(K, "SIGKILL"); await wait(3500); await q(`DROP TRIGGER f201_cut ON campaign_used`); slow = false;
+    K = await worker({ JOB_STALE_MS: "1500" }); await over(fre); await stop(K); K = null; setHook(null);
+    ok("§12 killed while an address is set free: that person still gets it, once", once(fre), [mine(fre).map(m => m.to.split(".")[0]), [...(await whys(fre)).values()].map(v => v.why)]);
   });
   setHook(null);
   for (const k of kids) if (k.exitCode === null && !k.killed) await stop(k);
