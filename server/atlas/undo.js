@@ -67,10 +67,11 @@ const lineStayed = ({ reason, own, part }) => (own ? `${part ? "Part of it came 
   : `That couldn't be undone, so it is still on file. ${reason ? andStop(reason) : "Remove it from the person's profile."}`);
 // Emails a journey had sent before it came off, by who they went to: [{ who, subject }] → a sentence, or null.
 function goneSentence(all) {
-  const by = new Map(), gone = all.filter(g => !g.going), going = [...new Set(all.filter(g => g.going).map(g => g.who))];
+  const by = new Map(), gone = all.filter(g => !g.going && !g.unsure), maybe = [...new Set(all.filter(g => g.unsure).map(g => g.who))], going = [...new Set(all.filter(g => g.going).map(g => g.who))];
   for (const g of gone) by.set(g.who, [...(by.get(g.who) || []), g.subject]);
   return [...[...by].map(([who, s]) => (s.length === 1 ? `${s[0] ? `The email "${s[0]}"` : "An email"} had already gone to ${who}, so it can't be taken back.`
-    : `${s.length} emails had already gone to ${who}, so they can't be taken back.`)), ...going.map(who => `An email is going to ${who} right now, so it can't be taken back.`)].join(" ") || null;
+    : `${s.length} emails had already gone to ${who}, so they can't be taken back.`)), ...going.map(who => `An email is going to ${who} right now, so it can't be taken back.`),
+    ...maybe.map(who => `An email may have gone to ${who}, so check with them before you write again.`)].join(" ") || null;   // FIX-258
 }
 
 // What a gift or pledge is on file for now, or undefined when it is gone (null: there, but its amount does not read).
@@ -114,7 +115,7 @@ async function takeBack({ query, run, orgId, who, press, req }, writes, { only =
     }
   }
   const sent = await T.part("sentBy")(orgId, [...plans]), called = await T.calledOf(orgId, [...new Set(sent.map(s => s.donor_id))]);
-  out.gone = sent.map(s => ({ who: called.get(s.donor_id) || "them", subject: s.subject, going: s.going }));
+  out.gone = sent.map(s => ({ who: called.get(s.donor_id) || "them", subject: s.subject, going: s.going, unsure: s.unsure }));
   if (people.size && out.undone) require("../effects/afterChange").afterChangeSoon(orgId, [...people], { door: "logged_touch", recalc: false, starts: false });   // FIX-265: an Undo starts nobody's journey
   return out;
 }
