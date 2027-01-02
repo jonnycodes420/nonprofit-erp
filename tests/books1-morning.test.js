@@ -213,6 +213,14 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
     fee(6.4); await q("UPDATE gifts SET amount=150 WHERE id='g_bk_fee'");
     await q("INSERT INTO gift_refund_facts (id,org_id,gift_id,cents,refunded_on,source,created_by) VALUES ('grf_bk',$1,'g_bk_fee',5000,$2,'stripe_refund','system:test')", [ORG, "2020-01-01"]);
     is("§5b Stripe took part of that gift back since: what was sent still agrees", await inDep(), [[-640, 20000], []]);
+    // FIX-314: a card gift already sent by itself is then put on its Stripe payout. That is no new difference on either side.
+    const open5 = d => [d.qboOnly, d.stewardOnly].map(l => l.map(r => [r.name, r.cents]).sort()), tap = async d => (await rowsOf(d, "agree")).filter(r => Number(r.amount) === 64).length;
+    const was5 = open5(await card());
+    await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,payment_method,stripe_payment_id,processor_fee_amount,created_by,created_by_name) VALUES ('g_bk_tap',$1,'d_bk_gil',64,$2,'online','fnd_bk_gen','card','pi_bk_tap',2.16,'system:test','books1 suite')", [ORG, day(-2)]);
+    await sent("tap", "960", 6400); C.receipt(A, "960", day(-2), 7, 64);
+    const c5 = await check(), had5 = [open5(c5), await tap(c5)];
+    await require("../server/donors/refundFacts").markPaidOut(ORG, new Map([["pi_bk_tap", { ref: "po_bk_tap", day: day(-1) }]]));
+    is("§5b a card gift sent on its own receipt agrees, and putting it on its payout afterwards adds no difference on either side", [...had5, open5(await check())], [was5, 1, was5]);
     Object.assign(d3, await card());
 
     console.log("\n§6 disconnect, another company, the same company");

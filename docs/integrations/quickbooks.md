@@ -56,7 +56,7 @@ Intuit's app assessment. PARITY-2 Part 5.
 - A gift refunded before it was sent goes at what is left, and that refund is never sent.
 - A payout whose lines don't add up to what reached the bank is held, with the difference named. Never rounded.
 - Refunds and register sales are kept in `bookkeeping_entries`, claimed before the call like a gift (`server/qbo/entries.js`). What Stripe
-  took back is kept in `gift_refund_facts`, because the gift row it came off keeps no trace. Payouts: `processor_payouts`.
+  took back is kept in `gift_refund_facts`, because the gift row it came off keeps no trace. Payouts: `processor_payouts`, read by `server/connections/stripePayouts.js`.
 - PayPal and Square don't show Steward which gifts a payout held. In deposit mode a register sale is held for the same reason.
 
 ## The morning check (BOOKS-1)
