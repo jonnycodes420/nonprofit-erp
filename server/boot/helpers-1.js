@@ -554,7 +554,9 @@ async function recordGift(o) {
     armedSequences: o.armed && o.armed.sequences ? [...o.armed.sequences] : null,
     armedJourneys: o.armed && o.armed.journeys ? [...o.armed.journeys] : null,
   }, { donorIds: [o.donorId], ready: false, actor: actorId ? { id: actorId, name: actorName } : null });
-  const n = cols.length;
+  // FIX-251: the gift's row is one value, and it is saved only while its person is on file (server/dataHealth/mergedMeanwhile.js).
+  const MEANWHILE = require("../dataHealth/mergedMeanwhile"), HERE = MEANWHILE.personHere(o, 1), n = 1 + HERE.params.length;
+  const row = JSON.stringify(Object.fromEntries(cols.map((c, i) => [c, vals[i]])));
   // SIGNALS-1: and its signal, in the same statement (server/core/signals.js).
   const sig = require("../core/signals").statement(orgId, { personId: o.donorId, kind: "gift.recorded", sourceId: giftId, importId: o.importId || null,
     facts: { cents: Math.round(amount * 100), date: orgTime.civilOf(date) || null, fundId, refundOf: o.refundOf || null } }, { id: actorId || ev.by, name: actorName || ev.byName }, { from: "g", n: n + 7 });
@@ -575,18 +577,20 @@ async function recordGift(o) {
     const t = timeline ? `, line AS (${TOLD} SELECT ${entry.map((_, i) => `$${++k}${i === 9 ? "::jsonb" : ""}`).join(",")} FROM g RETURNING id)` : "";
     const L = owes ? BOOKS.statement(line, { from: "g", n: k, hold: !books }) : { sql: "", params: [], booked: "FALSE", owed: "FALSE", fund: "NULL::text" };
     return query(
-      `WITH g AS (INSERT INTO gifts (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")}) ${conflict} RETURNING id),
+      `WITH ${HERE.sql},
+          g AS (INSERT INTO gifts (${cols.join(",")}) SELECT ${cols.map(c => `r.${c}`).join(",")} FROM who, jsonb_populate_record(NULL::gifts, $1::jsonb) r ${conflict} RETURNING id),
           told AS (${sig.sql})${t}${L.sql},
           ev AS (INSERT INTO events_outbox (id, org_id, type, payload, donor_ids, ready, created_by, created_by_name)
      SELECT $${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}::jsonb || jsonb_build_object('ledgerOwed', ${L.owed}, 'timelineOwed', ${!!entry && !timeline}), $${n + 5}::text[], FALSE, $${n + 6}, $${n + 7} FROM g RETURNING id, payload)
-     SELECT ev.id, ${L.booked} AS booked, ${L.fund} AS book_fund, (ev.payload->>'ledgerOwed')::boolean AS owed, (ev.payload->>'timelineOwed')::boolean AS untold,
-            EXISTS (SELECT 1 FROM orgs WHERE id = $${n + 2} AND default_fund_id IS NULL) AS unstamped FROM ev`,
-      [...vals, ev.id, ev.orgId, ev.type, ev.payload, ev.donorIds, ev.by, ev.byName, ...sig.params, ...(timeline ? entry : []), ...L.params]);
+     SELECT EXISTS (SELECT 1 FROM who) AS here, ev.id, ${L.booked} AS booked, ${L.fund} AS book_fund, (ev.payload->>'ledgerOwed')::boolean AS owed, (ev.payload->>'timelineOwed')::boolean AS untold,
+            EXISTS (SELECT 1 FROM orgs WHERE id = $${n + 2} AND default_fund_id IS NULL) AS unstamped FROM (SELECT 1) one LEFT JOIN ev ON TRUE`,
+      [row, ...HERE.params, ev.id, ev.orgId, ev.type, ev.payload, ev.donorIds, ev.by, ev.byName, ...sig.params, ...(timeline ? entry : []), ...L.params]);
   };
   // FIX-255: on a bank slip a refused line stops the deposit, so there the whole thing is the only way it is tried.
   const ways = [...(owes ? [{ books: true, timeline: !!entry }] : []), ...(entry ? [{ timeline: true }] : []), {}];
   const inserted = await SAVE.saveGift(query, slip ? ways.slice(0, 1) : ways, save);
-  if (!inserted.length) return { gift: null, duplicate: true };
+  if (!inserted[0].here) return recordGift({ ...o, giftId, ...await MEANWHILE.whoNow(orgId, o, giftId) });   // merged away this instant: nothing was saved
+  if (!inserted[0].id) return { gift: null, duplicate: true, donorId: o.donorId, savedFor: o.savedFor || null };
   if (o.onSaved) o.onSaved();   // FIX-139: the row is in, so the next door sees it: its gate opens here (giftGate.js)
   // A test proves the event survives the process dying right here (JOBS-1).
   if (testMode() && process.env.JOBS_TEST_CRASH_AFTER_OUTBOX === "1") process.exit(86);
@@ -740,7 +744,7 @@ async function recordGift(o) {
     later = new Promise(r => { start = r; }).then(() => OUTBOX.relay([ev.id]))
       .catch(e => console.error("[gift] after the response:", e.message));
   } else await OUTBOX.relay([ev.id]).catch(e => console.error("[gift] relay (the sweep will):", e.message));
-  return { gift, duplicate: false, interactionId, fundId, paymentMethod, posted, appliedInstallment, appliedMembership, extras, later, start, eventId: ev.id };
+  return { gift, duplicate: false, interactionId, fundId, paymentMethod, posted, appliedInstallment, appliedMembership, extras, later, start, eventId: ev.id, donorId: o.donorId, savedFor: o.savedFor || null };
 }
 // FIX-97: the one ledger write (server/finance/ledgerPost.js), for the two saves in this file.
 function ledgerPost() { return require("../finance/ledgerPost"); }

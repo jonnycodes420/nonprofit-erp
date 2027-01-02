@@ -82,6 +82,35 @@ async function mayKnow(req, me, orgId, path, people) {
   return new Set(people.filter(d => !hidden.has(d.id)).map(d => d.id));
 }
 
+// The answer says whose record it went on, as that stands when it is given.
+function sayOn(req, res) {
+  const json = res.json.bind(res);
+  res.json = body => {
+    const p = req.followed && req.followed.person;
+    if (!p || !isBody(body) || res.statusCode >= 300) return json(body);
+    if (req.hideFollowed) return json("donor" in body ? { ...body, donor: null } : body);   // saved, and the person it is on isn't theirs to see
+    return json({ ...body, savedOn: { id: p.to, name: p.name, was: p.was } });
+  };
+}
+// A merge, or its Undo, that ended while the route was at work: the save itself saw it (server/dataHealth/mergedMeanwhile.js), and the rest of
+// the route goes on with the person the row is on. `saved`: what recordGift or writePledge answered. -> whether that is somebody else.
+async function followedNow(req, res, { donorId, savedFor }) {
+  if (!donorId || donorId === req.params.id) return false;
+  const before = req.followed && req.followed.person;
+  req.params.id = donorId;
+  if (!savedFor) { if (before) req.followed = { ...req.followed, person: null }; return true; }   // the merge was undone: it is on the record it was typed for
+  const people = await query(`${PEOPLE} WHERE org_id = ? AND id = ?`, [req.user.orgId, savedFor.to]);
+  const theirs = await mayKnow(req, { id: req.user.userId }, req.user.orgId, routedPath(req), people);
+  const was = before ? before.was : savedFor.was;
+  req.followed = { ...(req.followed || { all: [] }), person: { ...savedFor, from: before ? before.from : savedFor.from, was } };
+  if (!theirs || !theirs.has(savedFor.to)) req.hideFollowed = true;
+  if (!before) sayOn(req, res);
+  return true;
+}
+
+// Who a request that followed a merge was typed for, or null.
+const typedFor = req => (req.followed && req.followed.person && req.followed.person.from) || null;
+
 const PEOPLE = "SELECT id, org_id, name, person_types, deleted_at, erased_at FROM donors";
 function mergedGuard() {
   return async (req, res, next) => {
@@ -128,13 +157,10 @@ function mergedGuard() {
       // `person`: who it was typed for. A credit or a link to somebody merged away follows too, and is not where the gift went.
       const person = moved.find(m => m.from === (at || main[0])) || null;
       req.followed = { person, all: moved };
-      if (person) {
-        const json = res.json.bind(res);
-        res.json = body => json(isBody(body) && res.statusCode < 300 ? { ...body, savedOn: { id: person.to, name: person.name, was: person.was } } : body);
-      }
+      if (person) sayOn(req, res);
       next();
     } catch (e) { next(e); }
   };
 }
 
-module.exports = { mergedGuard, ADDS, isAdd, about, WORDS };
+module.exports = { mergedGuard, followedNow, typedFor, ADDS, isAdd, about, WORDS };

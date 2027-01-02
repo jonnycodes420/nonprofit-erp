@@ -83,7 +83,7 @@ app = routers.r1;
 // records its gift through exactly this door, after the person is added.
 // FIX-139: from the questions to the save is one turn at the gate, so two people saving the same gift can't both hear "no".
 // FIX-242: the after-meeting form saves its money before its note (server/outreach/meetingMoney.js).
-const { joinSaved } = require("../dataHealth/mergeGiftRows");   // FIX-251
+const { joinSaved } = require("../dataHealth/mergeGiftRows"), { followedNow, typedFor } = require("../../middleware/mergedGuard");   // FIX-251
 const meetingMoneyRefused = (...a) => require("../shared/outbox").dep("meetingMoneyRefused")(...a);
 app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body = atTheGate(async (req, res, atGate) => {
   const { amount, date, type, notes, pledgeId } = req.body;
@@ -117,7 +117,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   );
   if (!donorExists.length) return res.status(404).json({ error: "Donor not found" });
   { const no = await meetingMoneyRefused(req.user.orgId, req.params.id, req.body.idempotencyKey); if (no) return res.status(409).json(no); }   // FIX-242
-  const preGiftStage = donorExists[0].stage;  // BUILD-22 auto-unlapse
+  let preGiftStage = donorExists[0].stage;  // BUILD-22 auto-unlapse
   // SAFE-6 item 2: the two questions (far outside the pattern, already on file) are asked by the one step every
   // person-typed door calls (giftAsks.js), before any other refusal can hide them: a blank date refused first was
   // why the fleet's $750,000 was never asked about. On file is asked when the form says askIfOnFile; an API caller
@@ -263,7 +263,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // the ledger stamp and the timeline entry all lived here as four separate
   // statements, each with its own idea of a gift; they are recordGift's now.
   const written = await recordGift({
-    orgId: req.user.orgId, donorId: req.params.id, giftId, amount: amt, date: giftDate,
+    orgId: req.user.orgId, donorId: req.params.id, typedFor: typedFor(req), giftId, amount: amt, date: giftDate,
     type: type || "cash", campaign: campaignName || "", campaignId: effectiveCampaignId || null,
     notes: notes || "", fundId: fundLines ? fundLines[0].fundId : (fundId || null), fundLines, paymentMethod: paymentMethodIn,
     pledgeId: pledgeRow ? pledgeRow.id : null, idempotencyKey: idemKey, conflict: "idempotency",
@@ -275,6 +275,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     extras: giftExtras, thread: { id: req.user.userId, name: actor(req).name },
   });
   atGate.leave();
+  if (await followedNow(req, res, written)) preGiftStage = "lapsed";   // the move below asks the person it is for now · FIX-251: merged, or a merge undone, while it was being saved
   if (written.duplicate) {
     const dupGift = await query("SELECT * FROM gifts WHERE org_id=? AND idempotency_key=?", [req.user.orgId, idemKey]);
     const dupDonor = await require("../auth/portfolio").asSeen(req.user, req.user.orgId, await query("SELECT * FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]));
@@ -288,7 +289,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     await joinSaved(req, "gifts", extraId);   // FIX-251
     let extra;
     try { extra = await recordGift({
-      orgId: req.user.orgId, donorId: req.params.id, giftId: extraId, amount: toDollars(extraCents), date: giftDate,
+      orgId: req.user.orgId, donorId: req.params.id, typedFor: typedFor(req), giftId: extraId, amount: toDollars(extraCents), date: giftDate,
       type: type && type !== "pledge payment" ? type : "cash", campaign: campaignName || "", campaignId: effectiveCampaignId || null,
       notes: "Given over the pledge balance.", fundId: fundId || null, paymentMethod: paymentMethodIn,
       idempotencyKey: idemKey ? `${idemKey}:extra`.slice(0, 128) : null, conflict: "idempotency", applyInstallment: false,
@@ -299,6 +300,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
       if (!REFUSED.isErased(e)) throw e;
       return res.status(410).json(REFUSED.answer(await REFUSED.dayOf(req.user.orgId, e), null, `The ${require("../money/cents").formatCents(Math.round(amt * 100))} before it was saved, and stays on your books.`));
     }
+    await followedNow(req, res, extra);
     extraGift = extra.gift || null;
   }
   if (pledgeRow) {
@@ -810,7 +812,7 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(atTheGate(as
   await joinSaved(req, "pledges", id);   // FIX-251
   let wrote;
   try {
-    wrote = await PW.writePledge({ id, orgId: req.user.orgId, donorId: req.params.id, amountCents: parseMoneyOrThrow(pledgeAmt, "amount"),
+    wrote = await PW.writePledge({ id, orgId: req.user.orgId, donorId: req.params.id, typedFor: typedFor(req), amountCents: parseMoneyOrThrow(pledgeAmt, "amount"),
       dueDate, notes: notes || "", campaignId, idempotencyKey: idemKey, createdBy: actor(req).id, createdByName: actor(req).name,
       plan: { schedule: req.body.installments, frequency: req.body.frequency, count: req.body.installmentCount, firstDue: dueDate } },
       { door: "pledge" });
@@ -819,6 +821,7 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(atTheGate(as
     throw e;
   }
   atGate.leave();   // the pledge is in, so the next door's question finds it
+  await followedNow(req, res, wrote);   // FIX-251
   if (wrote.created) await KEPT.rowSettles(req.user.orgId, "pledges", id, campaignId);   // FIX-170
   if (!wrote.created && idemKey) {
     // A replay. Return the ORIGINAL pledge with 200 — never a second row, and

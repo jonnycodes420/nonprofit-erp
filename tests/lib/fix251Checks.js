@@ -7,6 +7,7 @@
 //   §3 the Trash   every door refused, adding and changing
 //   §4 Undo        works whatever was saved, and a gift, pledge or membership goes back to the person it was typed for
 //   §5 who asks    limited staff, the coordinator, another organization: no name that isn't theirs to know
+//   §7 the instant  a gift or a pledge saved while the merge, or its Undo, is at its last write: on the record that is kept (or given back)
 //   §6 every route that writes and names a person in its path is followed, refused or left open on purpose: the live router, not a list
 //
 // HOW IT GOES RED (planted, see the PR): the guard out; one route off ADDS; joinSaved doing nothing; the donor_rhythm line out of the
@@ -188,5 +189,42 @@ module.exports = async function fix251({ api, q, ok, login, surfacesAgree }) {
     }
     ok(`FIX-251 §6 every route that writes and names a person is followed (${seen.followed}), refused (${seen.refused}) or left open on purpose (${seen.open})`, !bad.length && seen.followed >= 13 && seen.refused >= 15, bad);
     ok("FIX-251 §6 … and none of them wrote on the hidden record", r0 === await record(y.m) && !more(c0, await count(y.m)).length, more(c0, await count(y.m)));
+  }
+
+  // ── §7: saved in the very instant of a merge, or of its Undo ──────────────────────────────────────────────
+  // The merge (or its Undo) is stopped at its last write, holding both people, and then the save is pressed. So each run is the fault itself.
+  {
+    const books = async d => (await q("SELECT COALESCE(SUM(amount),0)::int n FROM fin_transactions WHERE org_id=$1 AND donor_id=$2 AND type='income'", [O, d]))[0].n;
+    const on = async (t, r) => (await q(`SELECT donor_id FROM ${t} WHERE id=$1`, [r]))[0], lines = async g => (await q("SELECT donor_id FROM interactions WHERE org_id=$1 AND (metadata->>'giftId'=$2 OR id='int-'||$2)", [O, g])).map(x => x.donor_id);
+    const gift = (x, k, o = {}) => P(`/donors/${x.m}/gifts`, { amount: 77, date: today, type: "check", fundId, idempotencyKey: k, ...o }), pledge = (x, k) => P(`/donors/${x.m}/pledges`, { amount: 500, dueDate: later, idempotencyKey: k });
+    const gid = r => (r.body.gift || {}).id, pid = r => (r.body.pledge || r.body).id;
+    {
+      const x = await w.pair([100], [100, 50]), k = key(), [a, r] = await w.during(() => merge(x.k, x.m), () => gift(x, k), x.m), g = gid(r), b0 = await books(x.m);
+      ok("FIX-251 §7 a gift typed in the instant of a merge is the kept person's, and the answer says so", a.status < 300 && r.status === 201 && (await on("gifts", g) || {}).donor_id === x.k && (r.body.savedOn || {}).id === x.k && r.body.savedOn.name === await nameOf(x.k) && r.body.savedOn.was === await nameOf(x.m), say(r));
+      const bad = await wrong({ [x.k]: 32700, [x.m]: null }), bk = (await q("SELECT donor_id FROM fin_transactions WHERE gift_id=$1", [g])).map(z => z.donor_id);
+      ok("FIX-251 §7 … so are its total, its line in the books and its line on the timeline, and nothing new is on the hidden record", !bad.length && bk.length === 1 && bk[0] === x.k && !b0 && (await lines(g)).every(d => d === x.k), { bad, bk, b0, l: await lines(g) });
+      const again = await gift(x, k); ok("FIX-251 §7 … pressed again with the same key, it is one gift", again.status === 200 && (await q("SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND idempotency_key=$2", [O, k]))[0].n === 1, say(again));
+      const u = await unmerge(a.body.mergeId), back = await wrong({ [x.k]: 10000, [x.m]: 22700 }); ok("FIX-251 §7 … and undoing the merge gives it back to the person it was typed for", u.status === 200 && (await on("gifts", g)).donor_id === x.m && !back.length, { u: say(u), back });
+    }
+    {
+      const x = await w.pair([100], [100, 50]), [a, r] = await w.during(() => merge(x.k, x.m), () => pledge(x, key()), x.m), p = pid(r), inst = (await q("SELECT COUNT(*)::int n FROM pledges WHERE id=$1 AND donor_id=$2", [p, x.k]))[0].n;
+      ok("FIX-251 §7 a pledge typed in the instant of a merge is the kept person's, and the answer says so", a.status < 300 && r.status === 201 && inst === 1 && (r.body.savedOn || {}).id === x.k, say(r));
+      const u = await unmerge(a.body.mergeId); ok("FIX-251 §7 … and goes back with the merge undone", u.status === 200 && (await on("pledges", p) || {}).donor_id === x.m, say(u));
+    }
+    for (const [what, t, press, idOf] of [["a gift", "gifts", gift, gid], ["a pledge", "pledges", pledge, pid]]) {
+      const x = await w.pair([100], [100, 50]), a = await merge(x.k, x.m), [u, r] = await w.during(() => unmerge(a.body.mergeId), () => press(x, key()), x.m);
+      const bad = t === "gifts" ? await wrong({ [x.k]: 10000, [x.m]: 22700 }) : [];
+      ok(`FIX-251 §7 ${what} typed in the instant a merge is undone is the person's it was typed for, and no other is named`, u.status === 200 && r.status === 201 && (await on(t, idOf(r)) || {}).donor_id === x.m && !("savedOn" in r.body) && !bad.length, { r: say(r), bad });
+    }
+    { // a credit to the one who is kept would be a credit on their own gift
+      const x = await w.pair([100], [100, 50]), [, r] = await w.during(() => merge(x.k, x.m), () => gift(x, key(), { softCredits: [{ donorId: x.k, amount: 20 }, { donorId: other, amount: 10 }] }), x.m);
+      const c = (await q("SELECT donor_id FROM gift_soft_credits WHERE gift_id=$1", [gid(r)])).map(z => z.donor_id); ok("FIX-251 §7 nobody is credited with their own gift, and another person's credit stays", r.status === 201 && c.length === 1 && c[0] === other, { r: say(r), c });
+    }
+    { // staff who may not know the kept person: the gift is theirs to give, the name isn't theirs to read
+      const x = await w.pair([100], [100, 50]); await q("UPDATE donors SET assigned_to=$1, assigned_to_name='Owner' WHERE id=$2", [me, x.k]); await q("UPDATE donors SET assigned_to=(SELECT id FROM users WHERE org_id=$1 AND name='Lee'), assigned_to_name='Lee' WHERE id=$2", [O, x.m]);
+      const [, r] = await w.during(() => P("/data-health/merge", { keptId: x.k, mergedId: x.m, choices: { name: "kept", assigned_to: "kept" } }), () => P(`/donors/${x.m}/gifts`, { amount: 77, date: today, type: "check", fundId, idempotencyKey: key() }, "Lee"), x.m);
+      const row = (await q("SELECT donor_id FROM gifts WHERE org_id=$1 AND amount=77 AND donor_id=ANY($2)", [O, [x.k, x.m]])).map(z => z.donor_id);
+      ok("FIX-251 §7 limited staff: the gift is saved once, on the kept person, whose name is not told", row.length === 1 && row[0] === x.k && !r.text.includes(await nameOf(x.k)), { row, r: say(r) });
+    }
   }
 };
