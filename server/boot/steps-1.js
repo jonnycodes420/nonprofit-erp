@@ -567,6 +567,7 @@ app.use((req, res, next) => {
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 81
+app.use(require("../db/orgScope").middleware);   // FIX-99: each request says which organization it is for, once somebody is let in
 app.use(require("../auth/routedPath").plainAddress);   // FIX-172: above everything that reads an address
 app.use(require("../webhooks/connectionIn").hide);   // FIX-111: a connection's private address, out of the path before anything writes it down
 app.use(require("../../db").requestLimits());   // LOAD-1: limits and cancel, above every route (server/shared/requestLimits.js)

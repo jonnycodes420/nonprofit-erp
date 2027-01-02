@@ -151,6 +151,7 @@ async function main() {
   if (process.env.FIX300_ONLY === "1") { summary(); await closeDb(); return; }
   if (process.env.THANK_FIRST_ONLY === "1") { await require("./lib/thankFirstChecks").thankFirst({ ok, api, q, freshOrg }); summary(); await closeDb(); return; }   // HONEST-15, alone
   if (process.env.CALL_LIST_ONLY === "1") { await require("./lib/fix89Checks").callList({ ok, api, q, freshOrg }); await require("./lib/fix91Checks").onePick({ ok, api, q, freshOrg }); summary(); await closeDb(); return; }
+  if (process.env.FIX313_ONLY === "1") { await require("./lib/fix313Checks").smallSentences({ ok, api, q, freshOrg }); summary(); await closeDb(); return; }
   // ONE-MOVE-1: ONE_MOVE_ONLY=1 runs §OM alone (a quick local loop); CI runs everything.
   if (process.env.ONE_MOVE_ONLY === "1") { await require("./lib/oneMoveChecks").oneMove({ ok, api, q, freshOrg }); summary(); await closeDb(); return; }
   const ORG = "org_ins1test";
@@ -796,6 +797,8 @@ async function main() {
 
   // FIX-91 item 1: Home's five, the Call List and Atlas are one pick (tests/lib/fix91Checks.js)
   await require("./lib/fix91Checks").onePick({ ok, api, q, freshOrg });
+  // FIX-313: the video page's name, and "thanked" beside a gift that is gone (tests/lib/fix313Checks.js)
+  await require("./lib/fix313Checks").smallSentences({ ok, api, q, freshOrg });
 
   if (WAITING.length) {
     ok(`§M ${WAITING.length} checks wait on the memo-kept gift file (NEEDS-JONATHAN): ${WAITING.join("; ")}`, false, "fixture");

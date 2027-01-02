@@ -607,7 +607,9 @@ app.post("/billing/cancel/:token", wrap(async (req, res) => {
 app.post("/billing/trial-reminders/run", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
   const { now, dryRun } = req.body || {};
   const at = now ? new Date(now).getTime() : Date.now();
-  res.json(await processTrialReminders({ now: Number.isNaN(at) ? Date.now() : at, send: !dryRun }));
+  // FIX-99: Steward's own staff run it for every organization at once, as the tick does.
+  res.json(await require("../db/orgScope").acrossOrgs("trial reminders look at every organization", () =>
+    processTrialReminders({ now: Number.isNaN(at) ? Date.now() : at, send: !dryRun })));
 }));
 return { handleBillingConfigError };
 }

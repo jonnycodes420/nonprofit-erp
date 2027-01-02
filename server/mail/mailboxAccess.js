@@ -31,9 +31,12 @@ const closeOwn = ({ query }, { orgId, userId, provider }) =>
 // organization's, or all of them. `toldIn` is an organization whose history the caller is already writing
 // (the removal's own line, which names the admin); every other one gets a line from system:mailbox-close.
 async function closeLeft({ query }, { userId = null, connectionId = null, orgId = null, toldIn = null } = {}) {
-  const rows = await close(query,
+  const left = () => close(query,
     `(?::text IS NULL OR m.user_id = ?) AND (?::text IS NULL OR m.id = ?) AND (?::text IS NULL OR m.org_id = ?) AND NOT ${ON_TEAM}`,
     [userId, userId, connectionId, connectionId, orgId, orgId]);
+  // FIX-99: with no connection and no organization named, it closes them wherever the person has left, on purpose.
+  const rows = orgId || connectionId ? await left()
+    : await require("../db/orgScope").acrossOrgs("somebody who left has their mailbox closed in every organization they left", left);
   for (const r of rows) {
     if (r.org_id === toldIn) continue;
     const app = APP[r.provider] || "A mailbox";
