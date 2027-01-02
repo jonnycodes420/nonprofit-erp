@@ -1,11 +1,12 @@
 // server/outreach/takeBack.js · FIX-240. EMAILS, NEXT STEPS, TASKS AND GROUPS, FOR AN UNDO (server/core/takeBack.js).
 "use strict";
 const { query } = require("../db/query");
+const { UNSURE } = require("./sendStates");
 
-// The emails these journeys had already sent, and one being handed over at this second (`going`: claimed, server/outreach/autoSend.js),
-// which nothing can stop. The rows outlive the plan, so a second press can still say it.
-const sentBy = (orgId, planIds) => (planIds.length ? query(`SELECT donor_id, subject, status='claimed' AS going FROM journey_sends WHERE org_id=? AND plan_id = ANY(?::text[])
-    AND (status='sent' OR (status='claimed' AND updated_at > NOW() - INTERVAL '10 minutes')) ORDER BY sent_at, id`, [orgId, planIds]) : []);
+// The emails these journeys had already sent, one being handed over at this second (`going`: claimed, server/outreach/autoSend.js),
+// and one that may have gone (`unsure`, FIX-258). Nothing can stop any of them. The rows outlive the plan, so a second press can still say it.
+const sentBy = (orgId, planIds) => (planIds.length ? query(`SELECT donor_id, subject, status='claimed' AS going, ${UNSURE()} AS unsure FROM journey_sends WHERE org_id=? AND plan_id = ANY(?::text[])
+    AND (status='sent' OR ${UNSURE()} OR (status='claimed' AND updated_at > NOW() - INTERVAL '10 minutes')) ORDER BY sent_at, id`, [orgId, planIds]) : []);
 const closesOn = async (orgId, lineId) => (await query("SELECT 1 FROM threads WHERE org_id=? AND closing_interaction_id=? LIMIT 1", [orgId, lineId])).length > 0;
 const groupKind = async (orgId, id) => ((await query("SELECT kind FROM audiences WHERE id=? AND org_id=?", [id, orgId]))[0] || {}).kind || null;
 // A thank-you for this gift that somebody sent after a moment.

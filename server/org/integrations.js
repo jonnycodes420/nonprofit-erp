@@ -78,6 +78,7 @@ async function requireApiKey(req, res, next) {
     const stored = Array.isArray(k.scopes) ? k.scopes : ["read"];
     req.apiKey = { id: k.id, orgId: k.org_id, name: k.name,
                    scopes: S.effectiveScopes(stored), stored };
+    require("../db/orgScope").name(k.org_id);   // FIX-99
     logApiCall(req, res, { keyId: k.id, orgId: k.org_id, scope: req.requiredScope });
     const hit = await apiRateHit(k.id, S.RATE_LIMIT_PER_MINUTE);
     if (!hit.ok) {

@@ -78,7 +78,8 @@ app.get("/grants", requireAuth, wrap(async (req, res) => {
   const limit = parseInt(req.query.limit, 10);
   if (limit > 0) { sql += " LIMIT ?"; params.push(Math.min(limit, 50)); }
   const grants = await withGrantReceived(req.user.orgId, await query(sql, params));
-  res.json(grants.map(g => ({ ...g, history: JSON.parse(g.history || "[]") })));
+  const G = await grantShapeMod();   // FIX-313: a stage travels with its words, for a screen outside Grants
+  res.json(grants.map(g => ({ ...g, statusLabel: G.statusLabel(G.normalizeStatus(g.status)), history: JSON.parse(g.history || "[]") })));
 }));
 
 // LEDGER-2: an award writes nothing to the ledger, exactly as an ordinary
