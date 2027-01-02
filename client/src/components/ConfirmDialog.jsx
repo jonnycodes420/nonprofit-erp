@@ -48,6 +48,8 @@ function ConfirmHost() {
           style={{ ...btn, background: q.danger ? T.terracotta : T.green, color: T.onFill, border: "none" }}>{q.yes || "Confirm"}</button>}
       </>}>
       {q.body && <div style={{ fontSize: 14, lineHeight: 1.6, color: T.ink, whiteSpace: "pre-line" }}>{q.body}</div>}
+      {/* FIX-322: `note`, what a yes also does, in its own gold box */}
+      {q.note && <div data-testid="confirm-note" style={{ marginTop: 14, background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 10, padding: "10px 14px", fontSize: 13.5, lineHeight: 1.6, color: T.ink, whiteSpace: "pre-line" }}>{q.note}</div>}
     </Modal>
   );
 }

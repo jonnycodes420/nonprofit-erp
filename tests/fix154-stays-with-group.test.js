@@ -18,6 +18,7 @@
 //   §8 FIX-222: a send time is the organization's on a computer in New York, Los Angeles and London (same file)
 //   §9 FIX-181: the screens say which email waits for an admin (tests/lib/fix181Checks.js)
 //   §10 FIX-134: Review in the bell opens the email with Approve on it (tests/lib/fix134Checks.js)
+//   §33 FIX-322: what changes while the box that turns Campaign emails on is open (tests/lib/fix322Checks.js)
 //
 // HOW IT GOES RED: on main §1 sends a group's email to all five, §2 sends a new email to the group, §3 loses the
 // choice with no question, §4 reaches nobody, §6 asks "everyone on the list" and Schedule asks nothing. Planted: the people taken out of the request that creates the draft (§1).
@@ -345,6 +346,7 @@ async function main() {
     await require("./lib/fix164Checks")({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, otherTok, admin: mail(ORG), D });
     await require("./lib/fix181Checks").screens({ h, b, ORG, NEWS, tok, admin: mail(ORG), D, run });
     await require("./lib/fix134Checks").screens({ h, b, ORG, NEWS, gid, tok, admin: mail(ORG), D, run });
+    await require("./lib/fix322Checks").screens({ h, b, ORG, NEWS, tok, admin: mail(ORG), D, run });
   } finally { await b.browser.close(); }
 }
 

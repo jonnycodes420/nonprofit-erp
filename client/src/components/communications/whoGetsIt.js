@@ -6,6 +6,7 @@ import { orgClock, orgZone, otherClock } from "../../lib/orgClock";
 import { clockLong, clockSoon, zoneWords } from "../../../../shared/orgClock.js";
 import { stageName } from "../shared";
 import { askConfirm } from "../ConfirmDialog";
+import { setMailType, reloadMailTypes } from "../../lib/mailTypes";
 import { asGroup, segLabel, tierName } from "./SegmentPicker";
 
 export const CANT_READ = "Steward couldn't read who gets this, so nothing was sent. Try again in a moment.";
@@ -48,7 +49,36 @@ export const whenWords = (at, zone = orgZone()) => `${clockLong(/T\d\d:\d\d$/.te
 
 // The box, for askConfirm. `at` is the time box when she is scheduling. FIX-134: `approve` is her yes to an email that waits
 // for one, at `at`, or within five minutes when that has `passed`.
-export function question({ segment, count, at = null, zone, approve = false, passed = false }) {
+// FIX-322: `turnsOn` is there when Campaign emails are off and her yes turns them on.
+export function question({ turnsOn, ...asked }) {
+  const q = plainQuestion(asked);
+  if (q.yes === false) return q;
+  if (!turnsOn) return asked.onNow ? { ...q, note: "Campaign emails are on now." } : q;
+  return { ...q, note: turnsOnNote(turnsOn, asked), no: "No", yes: `Turn on and ${q.yes.charAt(0).toLowerCase()}${q.yes.slice(1).replace(/ (person|people)$/, "")}` };
+}
+// What else goes once they are on: only an email somebody already scheduled, at its own time. Each is named before her yes.
+function turnsOnNote({ others }, { at, approve, saved }) {
+  const start = saved ? "Campaign emails are still off for your organization. " : `Campaign emails are off for your organization. ${approve ? "Approving" : at ? "Scheduling" : "Sending"} this turns them on. `;
+  if (!others.length) return start + "Nothing else goes out on its own.";
+  const each = others.map(o => { const gone = !o.at || new Date(o.at) <= new Date(); return `“${o.name}”, ${gone ? "within five minutes" : whenWords(o.at)}`; });
+  return `${start}${others.length === 1 ? "One email already scheduled goes too" : `${others.length} emails already scheduled go too`}:\n${each.join("\n")}\nNothing else goes out on its own.`.replace(/(\d) ([AP]M)/g, "$1\u00a0$2");
+}
+// Her yes, made true: the same one switch as in Settings, with who gets campaign emails kept as it was. It goes with the
+// emails the box named. When another was scheduled since, nothing is turned on and the refusal carries the list as it is now.
+const turnOn = async (t, campaignId) => { if (t) await setMailType("campaign", true, t.audience, "send", { campaignId, others: t.others }); };
+// After this email is scheduled or approved (`did`). One more email to name is one more question. No leaves them off, and she is told.
+async function turnOnAfter(t, id, did) {
+  try { await turnOn(t, id); }
+  catch (e) {
+    if (e.error === "others_changed" && (await askConfirm({ title: "Another email was scheduled while you had this open", body: `This email is ${did}. Turn on Campaign emails?`,
+      note: turnsOnNote(e.turnsOn, { saved: true }), yes: "Turn on", no: "No" })) === true) return turnOnAfter(e.turnsOn, id, did);
+    throw new Error(`This email is ${did}, but Campaign emails are still off, so nobody would get it. Turn them on in Settings, Automatic email.`);
+  }
+}
+// When what she pressed fails after that, she is told the switch moved.
+const alsoOn = (t, e, what) => { if (t) e.message = `${e.message || "Something went wrong."} Campaign emails are on now, but this email ${what}.`; return e; };
+
+function plainQuestion({ segment, count, at = null, zone, approve = false, passed = false }) {
   const seg = asGroup(segment);
   if (!(count > 0)) return { title: "Nobody can get this yet", body: "Open it to choose who it goes to.", yes: false, no: "Close" };
   const all = wide(seg), n = people(count), when = passed ? ", within five minutes" : at ? `, on ${whenWords(at, zone)}` : "", last = at && !passed ? "You can change it until then." : "Once it goes, it can't be taken back.";
@@ -66,14 +96,17 @@ export function question({ segment, count, at = null, zone, approve = false, pas
 async function countNow(body) {
   const r = await apiFetch("/campaigns/segment-preview", { method: "POST", body: JSON.stringify(body) });
   if (!r || !r.audience || ["unreadable", "org_gate_unreadable"].includes(r.orgReason)) throw new Error("who_unreadable");
-  return body.mark ? { count: r.audience.sendable, mark: r.mark, segment: body.segment } : r.audience.sendable;
+  const on = r.ifOn;   // FIX-322
+  return { count: (on || r).audience.sendable, mark: r.mark, segment: body.segment, ...(on ? { turnsOn: on.turnsOn } : {}) };
 }
 
-// Before anything is saved: does she want it to go to these people at this time?
-export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at, zone }) {
-  let count;
-  try { count = await countNow({ segment, donorOnlyCopy, asksForGift }); } catch { window.alert(CANT_READ_SCHEDULE); return false; }
-  return (await askConfirm(question({ segment, count, at, zone }))) === true;
+// Before anything is saved: does she want it to go to these people at this time? Null for no. For yes, `finish(id)` is what the
+// box promised beside it: Campaign emails on, asked for once the email is scheduled (FIX-322). Never call it `then`: an async function that returns one waits on it.
+export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at, zone, id }) {
+  let now;
+  try { now = await countNow({ segment, donorOnlyCopy, asksForGift, campaignId: id || undefined }); } catch { window.alert(CANT_READ_SCHEDULE); return null; }
+  if ((await askConfirm(question({ ...now, at, zone }))) !== true) return null;
+  return { finish: savedId => turnOnAfter(now.turnsOn, savedId, "scheduled") };
 }
 
 // ── FIX-134 · APPROVE ───────────────────────────────────────────────────────
@@ -81,12 +114,14 @@ export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at, zon
 // { mark }, or null when she said no or nobody can be read. An email with no time goes nowhere from a yes, so it isn't asked.
 // `changed`: what is on her screen when she has changed it; `readWho` asks about the saved email otherwise, as for a send.
 // `passed()` is asked again after her yes: a box left open past the send time said she could still change it, so she is asked again.
+// `finish(id)`, once it is approved: Campaign emails on, as the box said (FIX-322). A yes that is refused turns nothing on.
 export async function askApprove({ readWho, at, passed, zone, changed }) {
   let now; const late = passed();
   try { now = changed ? await countNow({ ...changed, mark: true }) : await readWho(); if (!Number.isInteger(now.count) || !now.mark) throw new Error("who_unreadable"); }
   catch { window.alert(CANT_READ_APPROVE); return null; }
   if (at && (await askConfirm(question({ ...now, at, zone, passed: late, approve: true }))) !== true) return null;
-  return passed() === late ? { mark: now.mark } : askApprove({ readWho, at, passed, zone, changed });
+  // An email with no time isn't asked about, and a yes to it turns nothing on.
+  return passed() === late ? { mark: now.mark, finish: async id => { if (at) await turnOnAfter(now.turnsOn, id, "approved"); } } : askApprove({ readWho, at, passed, zone, changed });
 }
 
 // The line under the editor's toolbar, for an admin on an email that waits. `held` is why Approve can't be pressed.
@@ -111,14 +146,24 @@ export async function askAndSend(id, readWho, onSending, version) {
 
 // One question, one press, one send. When who gets it changed while the box was open, nothing has gone, and she is asked
 // again with the new answer: every send has its own yes.
+// FIX-322: a press that turns Campaign emails on first asks the send whether it would go (`check`), so a press that is refused,
+// or answered No the second time, leaves them off. `onNow`: they came on for this press and the send was refused after all.
 async function sendIfYes(id, now, onSending, version) {
-  if ((await askConfirm(question(now))) !== true) return null;
+  const t = now.turnsOn, on = !!t || now.onNow;
+  if ((await askConfirm(question(now))) !== true) { if (now.onNow) window.alert("This email wasn't sent. Campaign emails are on now."); return null; }
+  const press = more => apiFetch(`/campaigns/${id}/send`, { method: "POST", body: JSON.stringify({ expect: { who: now.who, count: now.count, mark: now.mark, version }, ...more }) });
+  let turned = !t, next;
   onSending(true);
-  let changed;
-  try { return await apiFetch(`/campaigns/${id}/send`, { method: "POST", body: JSON.stringify({ expect: { who: now.who, count: now.count, mark: now.mark, version } }) }); }
-  catch (e) { if (e.error !== "audience_changed") throw e; changed = { who: e.who, count: e.count, mark: e.mark, segment: e.segment }; }
-  finally { onSending(false); }
-  return sendIfYes(id, changed, onSending, version);
+  try {
+    if (t) { await press({ check: true }); await turnOn(t, id); turned = true; }
+    return await press();
+  } catch (e) {
+    if (e.error === "admin_only") reloadMailTypes();   // an admin approves first now: the button becomes the one that asks
+    if (e.error === "others_changed") next = { ...now, turnsOn: e.turnsOn };
+    else if (e.error === "audience_changed") next = { who: e.who, count: e.count, mark: e.mark, segment: e.segment, turnsOn: e.turnsOn, onNow: on && turned };
+    else throw alsoOn(on && turned, e, "wasn't sent");
+  } finally { onSending(false); }
+  return sendIfYes(id, next, onSending, version);
 }
 
 // Who a segment chooses, leaving out what isn't about people (a group's name, her answer about asking).

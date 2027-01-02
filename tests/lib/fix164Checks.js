@@ -13,6 +13,7 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
   const run = ORG.split("_").pop(), PW = "loadtest1234", mail = who => `${who}-${run}@fix154.invalid`;
   for (const [k, name, role] of [["sam", "Sam Ortiz", "admin"], ["kit", "Kit Rowan", "staff"]])
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,$6)`, [`u_${k}_${run}`, ORG, mail(k), bcrypt.hashSync(PW, 4), name, role]);
+  await q(`UPDATE orgs SET campaign_approval_first=true WHERE id=$1`, [ORG]);   // FIX-322: an admin approves first
   const sam = await login(mail("sam"), PW), kit = await login(mail("kit"), PW);
   const GROUP = { mode: "audience", audienceId: gid, audienceName: "Board circle" }, AT = "2031-01-05T09:00";
   const may = JSON.parse(JSON.stringify(NEWS).replace("in April", "in May"));

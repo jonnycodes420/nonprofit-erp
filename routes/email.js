@@ -493,7 +493,7 @@ async function campaignSkipped(orgId, email) {
 // must be one answer, so this does not restate a single rule: it reads the
 // flags and the suppression list for every address in two queries and hands
 // each person to donorMailDecision above. Returns Map(person id -> decision).
-async function donorMailDecisions(kind, people, orgId, { personOnly = false, asks = false } = {}) {
+async function donorMailDecisions(kind, people, orgId, { personOnly = false, asks = false, asIfOn = false } = {}) {
   const emails = [...new Set(people.map(p => p.email).filter(Boolean).map(e => String(e).toLowerCase()))];
   const flagRows = emails.length ? await query(
     `SELECT LOWER(email) AS e, array_agg(id) FILTER (WHERE deceased) AS dead_ids, bool_or(do_not_contact) AS dnc,
@@ -510,7 +510,9 @@ async function donorMailDecisions(kind, people, orgId, { personOnly = false, ask
   const campaignExtra = {};
   let skippedIds = null;
   if (kind === "campaign") {
-    campaignExtra.campaignType = await campaignTypeRow(orgId);
+    const type = await campaignTypeRow(orgId);
+    // FIX-322: `asIfOn` counts who would get it once an admin's Send turns the switch on. Only a count: the send never passes it.
+    campaignExtra.campaignType = asIfOn ? { on: true, audience: (type && type.audience) || "everyone" } : type;
     const allIds = flagRows.flatMap(r => r.ids || []);
     skippedIds = new Set(allIds.length ? (await query(
       `SELECT donor_id FROM mail_skips WHERE org_id = ? AND type_key = 'campaign' AND until > NOW() AND donor_id = ANY(?::text[])`,

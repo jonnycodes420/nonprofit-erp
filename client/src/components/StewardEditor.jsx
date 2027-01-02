@@ -115,7 +115,7 @@ function useShellPinned() {
 function useFoldingBar(actions, narrow) {
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
-  const bar = actions.filter(a => a && !a.more), more = actions.filter(a => a && a.more);
+  const bar = actions.filter(a => a && !a.more && !a.beside), more = actions.filter(a => a && a.more);
   const key = [width, narrow, ...bar.map(a => a.label)].join("|");
   const [fold, setFold] = useState({ key: "", n: 0 });
   const n = fold.key === key ? Math.min(fold.n, bar.length) : 0;
@@ -130,7 +130,8 @@ function useFoldingBar(actions, narrow) {
     const kids = [...ref.current.children].map(c => c.getBoundingClientRect()).filter(b => b.height > 0);
     if (kids.length && Math.max(...kids.map(b => b.top)) >= Math.min(...kids.map(b => b.bottom))) setFold({ key, n: n + 1 });
   });
-  return { ref, shown: bar.slice(0, bar.length - n), more: [...bar.slice(bar.length - n), ...more] };
+  // FIX-322: `beside`, the action next to the primary one (Save beside Send). It never folds away.
+  return { ref, beside: actions.filter(a => a && a.beside), shown: bar.slice(0, bar.length - n), more: [...bar.slice(bar.length - n), ...more] };
 }
 // The bars under the top bar: why the one action waits, then what the editor has to say. They keep
 // their height, up to a third of the window, so the columns always have the rest.
@@ -444,10 +445,11 @@ function BuilderLayout({
     </div>
   );
   // BUILDER-3: an action marked `more` goes in the More menu, so the bar keeps to one line.
-  const quietActions = bar.shown.map(a => (
+  const quietBtn = a => (
     <button key={a.id} type="button" data-testid={a.testid || "editor-" + a.id} disabled={a.disabled} onClick={a.onClick}
       style={{ ...bQuiet(!!a.active), opacity: a.disabled ? 0.5 : 1, cursor: a.disabled ? "not-allowed" : "pointer" }}>{a.label}</button>
-  ));
+  );
+  const quietActions = bar.shown.map(quietBtn), besideEl = bar.beside.map(quietBtn);
   const moreEl = bar.more.length > 0 && <MoreMenu items={bar.more} />;
   const primaryEl = primary && (
     <button type="button" data-testid={primary.testid || "editor-primary"} data-commit onClick={primary.onClick} disabled={!!primary.disabled}
@@ -474,6 +476,7 @@ function BuilderLayout({
         {!narrow && undo && <UndoRedo undo={undo} />}
         {!narrow && quietActions}
         {!narrow && moreEl}
+        {!narrow && besideEl}
         {primaryEl}
         {narrow && (
           <div style={{ display: "flex", gap: 6, width: "100%", flexWrap: "wrap", alignItems: "center" }}>
@@ -484,6 +487,7 @@ function BuilderLayout({
             {undo && <UndoRedo undo={undo} />}
             {quietActions}
             {moreEl}
+            {besideEl}
           </div>
         )}
       </div>

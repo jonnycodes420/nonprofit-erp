@@ -19,7 +19,6 @@
 "use strict";
 const crypto = require("crypto");
 const { query, queryTx, withAmbientTransaction } = require("../../db");
-const { isAdminHere } = require("../auth/access");
 const { sql } = require("../db/sql");
 const YES = require("./campaignYes");
 const READS = require("../groups/groupReads");
@@ -151,7 +150,7 @@ const changing = (table, held) => async (q, req, id) => {
   return async () => {
     const after = await readThem(q, orgId);
     if (!after.size) return null;
-    const admin = await isAdminHere(req), told = [];
+    const admin = await YES.mayYes(req), told = [];
     for (const [cid, a] of after) {
       const was = before.get(cid), moved = !was || was.mark !== a.mark;
       if (admin && moved && !a.off) { await keep(q, orgId, cid, a.now); continue; }   // their own change needs nobody's yes
@@ -168,9 +167,9 @@ const changing = (table, held) => async (q, req, id) => {
 
 // ── THE SEND ───────────────────────────────────────────────────────────────
 // What the audience says and who is in it, as one moment of the database. `audience` is the send's own campaignAudience.
-const together = (campaign, orgId, audience) => withAmbientTransaction(async () => {
+const together = (campaign, orgId, audience, opts = {}) => withAmbientTransaction(async () => {
   await query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
-  return { said: await says(query, orgId, campaign.segment), yes: (await keptFor(query, orgId, [campaign.id])).get(campaign.id), aud: await audience(campaign, orgId) };
+  return { said: await says(query, orgId, campaign.segment), yes: (await keptFor(query, orgId, [campaign.id])).get(campaign.id), aud: await audience(campaign, orgId, opts) };
 });
 // A scheduled email's turn: { aud } is who to mail, never to be read again; { off: true } is nobody.
 async function atTheSend(campaign, audience) {
@@ -261,6 +260,7 @@ register("campaigns", {
   leftMany: n => (n === 1 ? "One of them was scheduled, so it won't go out." : `${n} of them were scheduled, so they won't go out.`),
 });
 register("audiences", {
+  mayYes: YES.mayYes,   // FIX-322: `admin` below is whoever may say yes to an email
   changing: changing("audiences", "FOR NO KEY UPDATE"),
   mayMove: async (row, admin, { back = false } = {}) => (back || !row ? null : mayNotRemove(await using(query, row.org_id, row.id), admin)),
   // Asked again under the emails' locks: one may have been scheduled since the box was read.

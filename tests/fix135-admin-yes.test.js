@@ -21,6 +21,8 @@
 //   §17 FIX-222: a time is read on the clock the screen was showing, one that doesn't exist is refused, and an untouched one stays
 //   §18 to §24 FIX-181: a yes covers the people its group had then (tests/lib/fix181Checks.js)
 //   §26 to §29 FIX-134: every admin's bell has one that waits, and a yes covers what was on screen (tests/lib/fix134Checks.js)
+//   §30 to §32 FIX-322: approval is a setting, off until an admin turns it on, and Send can turn Campaign emails on
+//       (tests/lib/fix322Checks.js). Every other check here is an organization that has it on.
 //   §10 one place says "scheduled", and the read-only list finds the ones from before
 //
 // HOW IT GOES RED: on main §1, §2, §6 and §9 mail people nobody said yes to. Planted: statusFor's "create"
@@ -84,6 +86,7 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   for (const [id, name] of [[ORG, "Fix One Three Five Arts"], [HOME, "Fix One Three Five Home"]])
     await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,emails_enabled,onboarded_at,receipt_address,legal_name,ein,org_kind)
              VALUES ($1,$2,$1,1,'active','team','America/New_York',NOW(),true,NOW(),'12 Quay Street, Saltmarsh, ME 04101','Saltmarsh Arts Inc','12-3456781','fixture')`, [id, name]);
+  await q(`UPDATE orgs SET campaign_approval_first=true WHERE id=ANY($1::text[])`, [[ORG, HOME]]);   // FIX-322: an admin approves first
   const mail = who => `${who}-${run}@fix135.invalid`;
   const user = async (who, role, org = ORG) => { await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,$6)`, [who + run, org, mail(who), bcrypt.hashSync(PW, 4), who, role]); return login(mail(who), PW); };
   const admin = await user("wren", "admin"), staff = await user("nat", "staff"), member = await user("priya", "member");
@@ -463,6 +466,9 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
     tokens: { admin, staff, member, staffHere, adminHere, homeAdmin: await login(mail("ines"), PW) } });
 
   // ── §10 ────────────────────────────────────────────────────────────────────
+  await require("./lib/fix322Checks").server({ ok, api, q, wait, MAIL, mk, post, put, act, row, due, goes, jobs, user, ORG, D, T, T2, ONE, run,
+    tokens: { admin, staff, support, staffHere } });
+
   console.log("\n§10 one place says scheduled");
   const files = require("child_process").execFileSync("git", ["ls-files", "server", "routes", "shared", "server.js", "worker.js"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(f => f.endsWith(".js"));
   const says = [], asks = [];
@@ -485,6 +491,8 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   ok("§10 and nothing new hands one a status", Object.keys({ ...seen, ...KNOWN }).every(f => seen[f] === KNOWN[f]), seen);
   const R = fs.readFileSync(path.join(ROOT, "server/outreach/routes.js"), "utf8");
   ok("§10 the five in Outreach ask statusFor, and none reads the home role", (R.match(/YES\.statusFor\(/g) || []).length === 5 && !/SELECT role FROM users/.test(R));
+
+  ok("§10 and only campaignYes.js answers who may say yes", !/isAdminHere|"\/campaigns[^\n]*requireAdmin/.test(R) && !/isAdminHere/.test(fs.readFileSync(path.join(ROOT, "server/outreach/campaignPeople.js"), "utf8")));
 
   // One from before this build: staff scheduled it, no yes. And one an admin approved that staff changed since.
   const old = await post(staff, mk("old", { scheduledAt: T })), old2 = await approved("old2", { scheduledAt: T }), mine = await post(admin, mk("mine", { scheduledAt: T }));

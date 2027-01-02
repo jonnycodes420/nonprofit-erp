@@ -56,7 +56,7 @@ import { timeOf, badTime, boxZone, fillBox, PAST } from "./communications/timeBo
 import { readZone } from "../lib/orgClock";
 import { triggerLabel } from "../../../shared/giftWords.js";   // FEEL-1
 import { sequencesEmptyLine, sequenceStatusWord, sequencesMailOff } from "../lib/sequencesEmpty";   // ATLAS-4, SENDS-1
-import { useMailTypes } from "../lib/mailTypes";
+import { useCampaignYes, useMailTypes } from "../lib/mailTypes";
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 
 // WIRE-1-ADDENDUM: "Templates" and "Email templates" were one thing twice, so
@@ -1192,6 +1192,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   const viewNow = useRef(view); viewNow.current = view;   // FIX-164: asked by an answer that comes late
   useEffect(() => () => { viewNow.current = null; }, []);
   const { editingId, opens, here, still, save: saveCampaign, elsewhere } = useCampaignSave({ inEditor: () => viewNow.current === "builder", onNewer: c => openBuilder(c), onCopied: () => setView("list"), say: m => alert(m) });
+  const { mayYes, approvalFirst, campaignsOn } = useCampaignYes(isAdmin, (view === "builder" || sendingOpen) && `${view} ${editingId || ""}`);   // FIX-322
   const [sending, setSending]         = useState(false);
   // EDITOR-1: the blocks a builder session opens on, and its key, so each
   // campaign opened is a fresh editor.
@@ -1285,12 +1286,12 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     if (view !== "builder") return;
     let dead = false;
     const tid = setTimeout(() => {
-      apiFetch("/campaigns/segment-preview", { method: "POST", body: JSON.stringify({ segment: JSON.parse(segKey), donorOnlyCopy, asksForGift }) })
+      apiFetch("/campaigns/segment-preview", { method: "POST", body: JSON.stringify({ segment: JSON.parse(segKey), donorOnlyCopy, asksForGift, campaignId: editingId || undefined }) })
         .then(r => { if (!dead) setSegPreview(r); })
         .catch(() => { if (!dead) setSegPreview(null); });
     }, 250);
     return () => { dead = true; clearTimeout(tid); };
-  }, [view, segKey, donorOnlyCopy, asksForGift]);
+  }, [view, segKey, donorOnlyCopy, asksForGift, editingId, campaignsOn]);
 
   // EDITOR-1 · the block types and personal fields the campaign editor offers,
   // the same ones every email in Templates has.
@@ -1340,18 +1341,20 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   };
 
   // FIX-164: from a list, it opens as it is saved now. A press on another one while this is read wins.
-  const openSaved = async (c, gone) => {
+  const openSaved = async (c, gone, said = null) => {
     if (!c || !c.id) return openBuilder(c);
     const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m), gone);
-    if (now && opening.current === mine) showBuilder(now, null, null);
+    if (now && opening.current === mine) showBuilder(now, said, null);
   };
 
   // COMMS-4: "Edit" on a campaign's card on Everything opens it here, once the list is in.
   const [asked, setAsked] = useState(() => takeCampaign());
+  const [toTemplates, setToTemplates] = useState(null);   // FIX-322: the campaign "Use this" opened, whose Back is Templates
   useEffect(() => {
     if (!asked) return;
     setAsked(null);
-    openSaved({ id: asked }, "That campaign isn't here any more.");   // FIX-134: read by itself, so one the list hasn't yet opens too
+    setToTemplates(asked.toTemplates ? asked.id : null);
+    openSaved({ id: asked.id }, "That campaign isn't here any more.", asked.said || null);   // FIX-134: read by itself, so one the list hasn't yet opens too
   }, [asked]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // One of the six, opened as a campaign. The words arrive already written and
@@ -1446,12 +1449,13 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     if (badTime(form)) return alert(badTime(form));
     if (!form.name.trim()) return alert("Campaign name is required.");
     // FIX-154: asked before anything is saved, so Cancel leaves the campaign as it was.
-    if (!(await askSchedule({ segment: form.seg, donorOnlyCopy, asksForGift, at: form.scheduledAt, zone: boxZone(form) }))) return;
+    const yes = await askSchedule({ segment: form.seg, donorOnlyCopy, asksForGift, at: form.scheduledAt, zone: boxZone(form), id: editingId });
+    if (!yes) return;
     const mine = here(), payload = payloadOf(email, "scheduled", timeOf(form));
     try {
       const sv = await saveCampaign(payload, timeOf(form));
       if (!sv) return false;
-      if (sv.status === "scheduled") { if (still(mine)) setView("list"); return true; }
+      if (sv.status === "scheduled") { await yes.finish(sv.id).catch(e => alert(e.message)); if (still(mine)) setView("list"); return true; }
       // FIX-134: a Schedule that didn't schedule never closes as if it had.
       if (still(mine)) setForm(f => ({ ...f, status: sv.status, ...noteOf(f, sv) }));
       alert(`${still(mine) ? "This email" : payload.name} isn't scheduled. ${sv.status === "awaiting_approval" ? "It is still waiting for approval." : "It was saved as a draft."}`);
@@ -1620,9 +1624,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       if (copy && copy.id) openBuilder(copy);
     };
     if (!emailMeta) return <div data-testid="campaign-builder" style={{ padding: 40 }}><Spin /></div>;
-    const segSentence = segPreview?.sentence || "";
+    const segSeen = segPreview?.ifOn ? { ...segPreview, ...segPreview.ifOn } : segPreview, segSentence = segSeen?.sentence || "";   // FIX-322
     return (
-      <CampaignEditor key={editorKey} openedSay={openedSay} isAdmin={isAdmin} isReadOnly={isReadOnly} readOnlySent={readOnlySent} campaignId={editingId}
+      <CampaignEditor key={editorKey} openedSay={openedSay} mayYes={mayYes} approvalFirst={approvalFirst} isReadOnly={isReadOnly} readOnlySent={readOnlySent} campaignId={editingId}
         title={readOnlySent ? form.name : form.name || (editingId ? "Edit campaign" : "New campaign")}
         statusBadge={readOnlySent ? statusWord(form.source || { status: form.status }) || "Sent" : "Campaign"}
         form={form} setForm={setForm} initialBlocks={cInit} blockTypes={emailMeta.blockTypes} mergeFields={emailMeta.mergeFields}
@@ -1635,14 +1639,14 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
               everybody notices a name that should not be on the list. */}
           {/* EDITOR-1: with nobody in reach the audience line says why; the
               old "Nobody yet. Widen the segment" beside it said the opposite. */}
-          {segSentence && segPreview && segPreview.count > 0 && <div data-testid="segment-sentence" style={{ marginTop: 10, fontSize: 13, color: T.ink2, lineHeight: 1.55 }}>{segSentence}</div>}
-          {Array.isArray(segPreview?.names) && segPreview.names.length > 0 && (
+          {segSentence && segSeen && segSeen.count > 0 && <div data-testid="segment-sentence" style={{ marginTop: 10, fontSize: 13, color: T.ink2, lineHeight: 1.55 }}>{segSentence}</div>}
+          {Array.isArray(segSeen?.names) && segSeen.names.length > 0 && (
             <div data-testid="segment-faces" style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 4 }}>
-              {segPreview.names.map(n => <PersonMark key={n.id} id={n.id} name={n.name} size={24} title={n.name} />)}
+              {segSeen.names.map(n => <PersonMark key={n.id} id={n.id} name={n.name} size={24} title={n.name} />)}
             </div>
           )}
         </>}
-        onBack={() => setView("list")} onSaveDraft={saveDraft} onSend={email => sendNow(null, email)} onSchedule={scheduleIt} onApprove={approveHere} me={auth?.user?.id}
+        onBack={() => { if (toTemplates && toTemplates === editingId) onNavigate("communications", { subtab: "templates" }); else setView("list"); }} onSaveDraft={saveDraft} onSend={email => sendNow(null, email)} onSchedule={scheduleIt} onApprove={approveHere} me={auth?.user?.id}
         onRequestApproval={requestApproval} onTest={sendTest} onDuplicate={duplicateToEdit} />
     );
   }
@@ -1909,7 +1913,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         {sendingOpen && (!draftsShown || draftsReady) && (
           <>
             {sendBanner}
-            <SendingPanel results={(sendingRead.data && sendingRead.data.results) || {}} x={{ S, isReadOnly, isAdmin, loading, cstats, statRows, setStatRows, sendResult, setSendResult, emailCampaigns, shownCampaigns,
+            <SendingPanel results={(sendingRead.data && sendingRead.data.results) || {}} x={{ S, isReadOnly, isAdmin, mayYes, approvalFirst, loading, cstats, statRows, setStatRows, sendResult, setSendResult, emailCampaigns, shownCampaigns,
               campFilter, setCampFilter, sentById, expandedId, setExpandedId, failedOnly, setFailedOnly, moreFor, setMoreFor, loadCampaigns, renderPreview, setAsSent, duplicateCampaign, deleteCampaign,
               approveCampaign, sendNow, sending, openBuilder: openSaved, setNav, writeThankYou: () => { const tpl = templates.find(x => x.key === "thank_you"); if (tpl) openTemplate(tpl, null); else openBuilder(); } }} />
             <div style={{ marginTop: 12 }}><MailTypeSwitches keys={["campaign"]} from="campaigns" /></div>

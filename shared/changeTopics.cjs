@@ -90,6 +90,8 @@ const SILENT = [
   /^push_devices$/,
   // FIX-181: who an approved email was approved for. No figure or screen reads it; the email it belongs to announces itself.
   /^campaign_yes_people$/,
+  // FIX-322: which organizations used approval the day the setting came. Nothing writes to it after that.
+  /^campaign_approval_used$/,
 ];
 
 // The topics a write to `table` reaches: [] for a silent table, ["other"] for

@@ -3,6 +3,7 @@
 // Core takes records out, puts them back and renames them (routes/removal.js, server/donors/records.js,
 // server/reports/fundraising.js) and names no product. A product with a rule of its own about that registers it here, by
 // table. A campaign has three (server/outreach/campaignYes.js):
+//   mayYes(req)                                      may this person say yes to one of these? The `admin` of the lines below
 //   mayMove(row, admin)                              may this person take it out, or put it back? null, or why not
 //   back(runTx, client, id, orgId)                   it has just come back: what came back differently, or null
 //   backMany(n)                                      the same said about n of several that came back together

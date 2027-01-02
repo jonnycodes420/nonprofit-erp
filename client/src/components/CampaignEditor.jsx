@@ -46,7 +46,9 @@ import { useSendsFrom, whoOfAudience } from "./email-builder/EmailPanel";   // D
 const NOTE_BOX = { background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "10px 12px", fontSize: 12.5, color: T.ink, lineHeight: 1.5 };
 
 // ONE LINE THAT ADDS UP, each count opening its list of people.
-export function AudienceLine({ audience, testid = "audience-line" }) {
+// `waiting` (FIX-322): the audience as it is with Campaign emails off, when `audience` is what it is once her Send turns them on.
+export function AudienceLine({ audience: aud, waiting, testid = "audience-line" }) {
+  const audience = waiting ? { ...aud, canReceive: waiting.canReceive, turnOn: waiting.turnOn } : aud;
   const [open, setOpen] = useState(null);
   if (!audience) return <div style={railNote}><Spin /> Counting…</div>;
   const g = open ? audience.groups.find(x => x.reason === open) : null;
@@ -58,12 +60,13 @@ export function AudienceLine({ audience, testid = "audience-line" }) {
         style={{ ...NOTE_BOX, marginBottom: 8 }}>
         <b>{audience.canReceive.sentence}</b>
         <CampaignTurnOn note={audience.turnOn} style={{ marginTop: 4 }} linkOnly />
+        {waiting && <div data-testid="send-turns-on" style={{ marginTop: 4 }}>Or press Send or Schedule here: Steward asks you first, then turns them on.</div>}
         {audience.canReceive.others.length > 0 && <div style={{ marginTop: 4 }}>{audience.canReceive.othersSentence} {audience.groups.filter(x => audience.canReceive.others.includes(x.reason)).map((x, k, arr) => (
           <span key={x.reason}><button type="button" data-testid={"can-receive-other-" + x.reason} data-count={x.count} onClick={() => setOpen(o => (o === x.reason ? null : x.reason))}
             style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textDecoration: "underline", textUnderlineOffset: 2 }}>{x.sentence}</button>{k < arr.length - 1 ? " · " : "."}</span>))}</div>}
       </div>}
       <div data-testid="audience-count" style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>
-        <b>{audience.total.toLocaleString()}</b> {audience.noun} {"·"} <b data-testid="audience-sendable">{audience.sendable.toLocaleString()}</b> can get this email{audience.groups.length ? ": " : "."}
+        <b>{audience.total.toLocaleString()}</b> {audience.noun} {"·"} <b data-testid="audience-sendable">{audience.sendable.toLocaleString()}</b> {waiting ? "will get this email once Campaign emails are on" : "can get this email"}{audience.groups.length ? ": " : "."}
         {audience.groups.map((x, k) => (
           <span key={x.reason}>
             <button type="button" data-testid={"audience-group-" + x.reason} data-count={x.count} aria-expanded={open === x.reason}
@@ -86,7 +89,7 @@ export function AudienceLine({ audience, testid = "audience-line" }) {
 }
 
 export default function CampaignEditor({
-  isAdmin, isReadOnly, readOnlySent, campaignId, statusBadge, title, form, setForm, initialBlocks, blockTypes, mergeFields, segPreview, onDonorOnlyCopy, onAsksForGift, audiencePicker,
+  mayYes, approvalFirst, isReadOnly, readOnlySent, campaignId, statusBadge, title, form, setForm, initialBlocks, blockTypes, mergeFields, segPreview, onDonorOnlyCopy, onAsksForGift, audiencePicker,
   openedSay, onTimeBox, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onApprove, me, onTest, onDuplicate,
 }) {
   const narrow = useNarrow();
@@ -143,7 +146,9 @@ export default function CampaignEditor({
   const pgFlag = pg ? pastGivingFlag({ claims: pg.claims, neverGiven: neverGiven || 0, shownName: pg.shownName }) : null;
   const pgBlocks = pg ? pg.claims.filter(c => !c.hasVersion).map(c => c.index + 1) : [];
 
-  const aud = segPreview && segPreview.audience;
+  // FIX-322: when only the Campaign emails switch is waiting and her Send can turn it on, the numbers are for once it is on.
+  const ifOn = segPreview && segPreview.ifOn, seg = ifOn ? { ...segPreview, ...ifOn } : segPreview;
+  const aud = seg && seg.audience;
   const scheduleOn = !!form.scheduledAt;
   const timeBad = badTime(form);   // the sentence, or ""
   const blockers = preview.problems || [];
@@ -151,15 +156,16 @@ export default function CampaignEditor({
   const receiptHold = (preview.checks || []).find(c => c.key === "receipt" && c.state === "block");
   const sendReason = aud == null ? "Counting who it goes to…" : (receiptHold ? receiptHold.sentence : aud.blocked || (blockers.length ? "Fix what the checks list before this can go." : null));
   // FIX-134: an email that waits for an admin's yes. Approve is held by what holds Schedule, but not by a time that has passed.
-  const toApprove = isAdmin && !readOnlySent && form.status === "awaiting_approval", yesTime = approveTime(form), yesHeld = yesTime.bad || sendReason;
+  const waits = approvalFirst && form.status === "awaiting_approval";   // FIX-322: where nobody has to approve, one that waits from before is sent or scheduled like a draft
+  const toApprove = mayYes && !readOnlySent && waits, yesTime = approveTime(form), yesHeld = yesTime.bad || sendReason;
   const primary = readOnlySent ? { label: "Duplicate to edit", onClick: onDuplicate, testid: "duplicate-to-edit", disabled: isReadOnly }
-    : !isAdmin ? (form.status === "awaiting_approval"
+    : !mayYes && approvalFirst ? (waits
         ? { label: "Waiting for approval", disabled: true, reason: "Waiting for an admin to approve it.", onClick: () => {} }
         : { label: "Ask an admin to approve", onClick: () => saving(() => onRequestApproval(email())), testid: "campaign-request-approval" })
     : toApprove ? { label: "Approve", onClick: () => saving(() => onApprove(email(), snap() !== saved)), disabled: isReadOnly || !!yesHeld, reason: yesHeld, said: !isReadOnly, testid: "campaign-editor-approve" }
     : scheduleOn
-      ? { label: "Schedule", onClick: () => saving(() => onSchedule(email())), disabled: !!sendReason || !!timeBad, reason: timeBad || sendReason, testid: "campaign-schedule" }
-      : { label: sending ? "Sending…" : aud == null ? "Counting…" : `Send to ${aud.wouldReach.toLocaleString()}`, onClick: () => saving(() => onSend(email())), disabled: sending || !!sendReason || !aud || aud.sendable === 0, reason: sendReason, testid: "campaign-send" };
+      ? { label: "Schedule", onClick: () => saving(() => onSchedule(email())), disabled: !mayYes || !!sendReason || !!timeBad, reason: timeBad || sendReason, testid: "campaign-schedule" }
+      : { label: sending ? "Sending…" : aud == null ? "Counting…" : `Send to ${aud.wouldReach.toLocaleString()}`, onClick: () => saving(() => onSend(email())), disabled: !mayYes || sending || !!sendReason || !aud || aud.sendable === 0, reason: sendReason, testid: "campaign-send" };
   const foot = blocks.find(x => x.type === "footer");
   const sendsFrom = useSendsFrom(sendingIdentity && sendingIdentity.sentence ? sendingIdentity.sentence : null);   // DONOR-3
   const setMeta = (key, v) => b.changeMeta(() => setForm(f => ({ ...f, [key]: v })), key);
@@ -173,7 +179,7 @@ export default function CampaignEditor({
       {/* CAMPAIGN-2 item 3: who can receive it comes before the words, so she knows before she plans. */}
       <Sec>
         <div data-testid="builder-who" style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Who it goes to</div>
-        <AudienceLine audience={aud} />
+        <AudienceLine audience={aud} waiting={ifOn ? segPreview.audience : null} />
         {neverGiven != null && <div data-testid="audience-never-given" data-count={neverGiven} style={{ ...railNote, marginTop: 6 }}>{audienceNeverGivenSentence(neverGiven)}</div>}
         <AskBox read={ask} marked={(segPreview && segPreview.markedNoAsk) || 0} disabled={locked} onAnswer={setAsk} style={NOTE_BOX} />
         {/* FLOWS-15 item 1: a never-giver never receives donor-only copy unless she ticks them in, knowingly. */}
@@ -201,7 +207,7 @@ export default function CampaignEditor({
           onFocus={onTimeBox} onChange={e => setForm(f => ({ ...f, scheduledAt: e.target.value }))}
           style={{ ...paneInput, color: form.scheduledAt ? T.ink : T.ink3 }} />
         <div style={{ ...paneNote, marginTop: 6 }} data-testid="campaign-schedule-note">
-          {boxNote(form, isAdmin)}
+          {boxNote(form, mayYes || !approvalFirst, waits)}
         </div>
         {form.scheduledAt && <button type="button" style={{ ...paneBtn, marginTop: 6 }} onClick={() => setForm(f => ({ ...f, scheduledAt: "" }))}>Clear the time</button>}
       </Sec>
@@ -219,7 +225,7 @@ export default function CampaignEditor({
   const right = (
     <>
       {historyOpen && campaignId && <div style={{ padding: "12px 16px", borderBottom: "1px solid " + T.hair }}><EmailHistory url={`/campaigns/${campaignId}/history`} what="campaign" onClose={() => setHistoryOpen(false)} /></div>}
-      {ws.right(emailSettings, { sendsFrom, who: whoOfAudience(segPreview) })}
+      {ws.right(emailSettings, { sendsFrom, who: whoOfAudience(seg) })}
     </>
   );
 
@@ -250,7 +256,7 @@ export default function CampaignEditor({
   // The line under the toolbar. FIX-135: staff who open a scheduled campaign are told what a save does.
   const bar = (testid, words) => <div data-testid={testid} style={{ background: T.gold50, color: T.ink, fontSize: 13, padding: "8px 16px", borderBottom: "1px solid " + T.gold300 }}>{words}</div>;
   const notice = readOnlySent ? bar("campaign-read-only", <>This campaign has gone out, so it can&rsquo;t change. Duplicate it to send something like it.</>)
-    : !isAdmin && !isReadOnly && form.status === "scheduled" ? bar("campaign-scheduled-note", "This campaign is scheduled. If you save a change, it waits until an admin approves it.")
+    : !mayYes && approvalFirst && !isReadOnly && form.status === "scheduled" ? bar("campaign-scheduled-note", "This campaign is scheduled. If you save a change, it waits until an admin approves it.")
     : toApprove && !isReadOnly ? bar("campaign-approve-note", approveLine({ row: form.source || {}, me, at: form.scheduledAt, zone: boxZone(form), passed: yesTime.passed, held: yesHeld || (aud.sendable ? "" : "Nobody can get this yet."), edited: snap() !== saved })) : null;
   return (
     <div data-testid="campaign-builder" className="fullscreen-takeover no-caps" style={shellStyle(shellTop)}>
@@ -258,7 +264,7 @@ export default function CampaignEditor({
         name={title} badge={statusBadge || "Campaign"} device={device} onDevice={setDevice}
         dark={{ on: dark, onToggle: () => setDark(v => !v) }} undo={ws.undo}
         tools={<PreviewAs bar as={preview.as && preview.as.id ? preview.as : as} onPick={p => setAs(p)} />}
-        status={readOnlySent ? "Sent, so it can't change" : form.status === "awaiting_approval" ? "Waiting for approval" : form.status === "scheduled" ? "Scheduled" : "Draft"}
+        status={readOnlySent ? "Sent, so it can't change" : waits ? "Waiting for approval" : form.status === "awaiting_approval" ? "Waiting to be sent" : form.status === "scheduled" ? "Scheduled" : "Draft"}
         actions={[
           !readOnlySent && { id: "test", label: testState && testState.state === "sending" ? "Sending…" : "Send me a test", onClick: () => saving(() => onTest(email(), previewAsParam(as, firstId))), testid: "send-me-a-test", disabled: isReadOnly },
           campaignId && { id: "history", label: "History", active: historyOpen, onClick: () => setHistoryOpen(o => !o), testid: "campaign-history" },

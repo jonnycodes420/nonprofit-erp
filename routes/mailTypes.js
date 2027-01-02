@@ -5,6 +5,7 @@
 //   GET  /mail-types/status              the top bar's chip and Home's line
 //   GET  /mail-types/:key/preview        what the email looks like (the last real one, or a sample)
 //   POST /mail-types/:key                THE SWITCH. The one place an email type is turned on (with confirm and who gets it)
+//   POST /mail-types/campaign/approval   FIX-322: does an admin approve campaign emails first? Off until an admin turns it on
 //   GET  /going-out                      Next 7 days, Sent, Held
 //   GET  /going-out/sent.csv             Sent, as a file
 //   GET  /going-out/sent/:id             exactly what one person received
@@ -113,7 +114,10 @@ async function typesFor(orgId) {
 async function pagePayload(req, orgId) {
   const types = await typesFor(orgId);
   const mail = await orgMail(orgId, types.filter(t => t.on).length);
+  const YES = require("../server/outreach/campaignYes");
   return {
+    // FIX-322: is an admin's yes wanted first, and may this person give one? Answered by campaignYes.js, never here.
+    campaignApprovalFirst: await YES.approvalFirst(orgId), mayYesCampaigns: req ? await YES.mayYes(req) : false,
     mailOn: mail.on, mailSentence: mail.sentence, mailSetAt: mail.setAt,
     header: (await import("../shared/mailHeader.js")).mailHeader({ mailOn: mail.on, types }),   // POLISH-8: read from the switches
     top: mail.on ? null : TYPES.ORG_OFF_TOP, waiting: TYPES.WAITING,
@@ -175,6 +179,20 @@ app.get("/mail-types/:key/preview", requireAuth, wrap(async (req, res) => {
   res.json({ subject: s.subject.replace(/\{org\}/g, name), html: header + photo + s.html.replace(/\{org\}/g, name), note: "A sample. The real one uses the donor's name and gift." });
 }));
 
+// FIX-322: "An admin approves campaign emails first." It sends nothing either way: an email that waits keeps waiting, and one
+// already scheduled had its yes. Steward's own staff don't change it for an organization.
+app.post("/mail-types/campaign/approval", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const on = (req.body || {}).on, { orgId } = req.user;
+  if (typeof on !== "boolean") return res.status(400).json({ error: "on_required", sentence: "Say whether to turn it on or off." });
+  if (await superAdmin(req)) return res.status(403).json({ error: "super_admin", sentence: "Someone at the organization changes this." });
+  if (await require("../server/core/campaignApproval").setApprovalFirst(query, orgId, on)) {
+    req.audit.entity("org setting", `${orgId}:campaign_approval`, "An admin approves campaign emails first");
+    req.audit.action(on ? "turned on approval for campaign emails" : "turned off approval for campaign emails");
+    req.audit.before({ on: !on }); req.audit.after({ on });
+  } else req.audit.skip("already so");
+  res.json(await pagePayload(req, orgId));
+}));
+
 // THE SWITCH. On needs `confirm: true` and who gets it; off is one click.
 // Only an admin at the org changes it; a Steward super-admin never turns one on.
 app.post("/mail-types/:key", requireAuth, requireAdmin, wrap(async (req, res) => {
@@ -199,6 +217,12 @@ app.post("/mail-types/:key", requireAuth, requireAdmin, wrap(async (req, res) =>
   if (wasOn === on && (!on || before.audience === audience)) {
     req.audit.skip("already so");
     return res.json(await pagePayload(req, orgId));
+  }
+  // FIX-322: turned on by a Send, a Schedule or an Approve, which named every other email this lets go.
+  const more = on && t.key === "campaign" && body.from === "send" ? await require("../server/outreach/campaignTurnOn").unnamed(query, req, body.box) : null;
+  if (more) {
+    req.audit.skip("another email was scheduled since the box was read, so nothing was turned on");
+    return res.status(409).json({ error: "others_changed", sentence: "Another email was scheduled while you had this open, so Campaign emails are still off.", turnsOn: more });
   }
   // The one write of a type's switch, on or off.
   await run(

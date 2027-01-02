@@ -121,7 +121,7 @@ const RULES = [
   [/^\/giving-sources\/[^/]+\/preview$/, []],
   // DONOR-3: three shorter headlines are suggestions; nothing is saved until she picks one.
   [/^\/email-headlines$/, []],
-  [/^\/settings\/(inbound-email\/switch|gift-check)$/, ["org"]],
+  [/^\/settings\/(inbound-email\/switch|gift-check)$/, ["org"]], [/^\/mail-types\/campaign\/approval$/, ["org"]],   // FIX-322
   // FIX-238: a printed letter added, deleted or made the usual one: every open letter box reads its list again (letters.choice).
   [/^\/acknowledgments\/templates\b/, ["org"]],
   [/^\/giving-sources\/([^/]+\/(import|match-all)|duplicates\/[^/]+\/(same-gift|keep-both))$/, GIFT],

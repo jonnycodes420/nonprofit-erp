@@ -168,6 +168,7 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   const mail = who => `${who}-${run}@fix125.invalid`;
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Wren Halloway','admin'),($5,$2,$6,$4,'Priya Raman','member')`,
     [`u1_${run}`, ORG, mail("wren"), bcrypt.hashSync(PW, 4), `u2_${run}`, mail("priya")]);
+  await q(`UPDATE orgs SET campaign_approval_first=true WHERE id=$1`, [ORG]);   // FIX-322: an admin approves first
   const tok = await login(mail("wren"), PW), tokMember = await login(mail("priya"), PW);
   const D = id => `d_f125_${run}_${id}`;
   const person = (id, name, { marked = false, email = mail(id), at = "NOW()" } = {}) => q(

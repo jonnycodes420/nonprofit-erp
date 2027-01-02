@@ -330,6 +330,13 @@ app.post("/email-templates", requireAuth, checkWriteAccess, wrap(async (req, res
       const [had] = await query(`SELECT * FROM email_templates WHERE org_id=? AND starter_key=? AND archived_at IS NULL ORDER BY created_at LIMIT 1`, [orgId, key]);
       if (had) return res.json({ template: shape(had), existing: true });
     }
+    // FIX-322: "Use this" on Templates (`reuse`) opens the copy it made before while nobody has changed it, never a second one.
+    // A copy she changed is hers, under Your saved emails and letters, and the picture she pressed is Steward's own.
+    if (b.reuse === true) {
+      const [same] = await query(`SELECT * FROM email_templates WHERE org_id=? AND starter_key=? AND archived_at IS NULL AND COALESCE(rev,0)=0 AND updated_at=created_at
+        ORDER BY created_at DESC LIMIT 1`, [orgId, key]);
+      if (same) { if (req.audit) req.audit.skip("opened the copy already made"); return res.json({ template: shape(same), existing: true }); }
+    }
     base = await starterBase(req, key, { store: true });
     if (!base) return res.status(400).json({ error: "unknown_starter", sentence: "That starting point is not one Steward has." });
   } else if (b.copyOf) {
