@@ -31,6 +31,7 @@ const on = part => { Object.assign(parts, part); };   // { startOf(orgId, planId
 async function ended(orgId, planId) {
   try {
     if (!loaded) { loaded = true; require("../boot/signalReaders"); }
+    if (planId && parts.closeAfterDeath) await parts.closeAfterDeath({ orgId, planId });   // FIX-302
     const plan = planId ? await parts.startOf(orgId, planId) : null;
     if (!plan || !plan.donorId) return;
     const [d] = await query("SELECT name FROM donors WHERE id = ? AND org_id = ? AND erased_at IS NULL", [plan.donorId, orgId]);

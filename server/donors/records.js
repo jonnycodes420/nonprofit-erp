@@ -354,7 +354,7 @@ app.post("/donors/bulk-delete", requireAuth, requireAdmin, wrap(async (req, res)
   const gone = await require("./personTrash").trashPeople(req.user.orgId, trashIds, who, { why, voidReceipts });
   const changes = gone.length, undoIds = gone.map(g => g.undoId);
   await require("./personTrash").afterTrashMove(req.user.orgId, gone.map(g => g.id), { door: "person_trash" });   // FIX-66 item 6
-  require("../../routes/dataHealth").recheckSoon(req.user.orgId, "delete");   // FIX-59: Data health is current
+  await require("../../routes/dataHealth").recheckSoon(req.user.orgId, "delete");   // FIX-59: Data health is current
   if (req.audit && skippedWithGifts) req.audit.label(`Moved ${changes} ${changes === 1 ? "person" : "people"} to trash; left ${skippedWithGifts} with gifts.`);
   res.json({ deleted: changes, skippedWithGifts, undoIds, undoSeconds: UNDO_SECONDS, voidedReceipts: gone.voidedReceipts || 0 });
 }));
@@ -564,10 +564,12 @@ app.post("/donors/merge", requireAuth, checkWriteAccess, wrap(async (req, res) =
   try { await markDonorsForGeocoding(orgId, { donorIds: [primaryId] }); }
   catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
   await require("../groups/groups").settle(orgId, [primaryId]).catch(e => console.error("[merge] groups:", e.message));   // FIX-265: already so, no journey starts
+  await require("../core/afterDeath").sweep(orgId).catch(e => console.error("[merge] greetings:", e.message));   // FIX-302: a merge can carry the mark
   require("../dataHealth/mergeGifts").auditMerge(req.audit, out);
   const reassigned = Object.fromEntries(out.moved.map(m => [m.table, m.rows]));
   res.json({ merged: true, primaryId, secondaryId, reassigned, mergeId: out.mergeId });
 }));
+const ERASED_ROWS = require("../erasure/ownRows");
 const RESTORE_WITH = {
   // STALE-2: a guest's timeline lines come back with the guest.
   event_attendees: (client, x) => require("../events/attendanceLines").giveLines(client, x),
@@ -603,7 +605,7 @@ const RESTORE_WITH = {
   households: async (client, x, recordId, orgId) => {
     if (x && Array.isArray(x.member_ids) && x.member_ids.length) {
       await require("./donorSummary").lockPeople(client, orgId, x.member_ids);
-      await runTx(client, "UPDATE donors SET household_id = ? WHERE id = ANY(?) AND org_id = ? AND household_id IS NULL",
+      await runTx(client, "UPDATE donors SET household_id = ? WHERE id = ANY(?) AND org_id = ? AND household_id IS NULL AND erased_at IS NULL",
         [recordId, x.member_ids, orgId]);
     }
   },
@@ -623,9 +625,10 @@ app.post("/deleted-records/restore-people", requireAuth, wrap(async (req, res) =
   const ids = Array.isArray(req.body && req.body.ids) ? [...new Set(req.body.ids.map(String))] : [];
   if (!ids.length || ids.length > 100000) return res.status(400).json({ error: "ids array required" });
   const orgId = req.user.orgId;
-  const rows = await query("SELECT id, record_id, restored_at, created_by FROM deleted_records WHERE org_id = ? AND table_name = 'donors' AND id = ANY(?)", [orgId, ids]);
+  const rows = await query("SELECT id, table_name, record_id, restored_at, created_by FROM deleted_records WHERE org_id = ? AND table_name = 'donors' AND id = ANY(?)", [orgId, ids]);
   if (rows.length !== ids.length) return res.status(404).json({ error: "not_found", sentence: "Some of these are no longer in Recent changes. Nobody was put back." });
   if (rows.some(t => t.created_by !== req.user.userId) && !(await mayEditLogged(req, {}))) return res.status(403).json(NOT_YOURS);
+  if (!(await ERASED_ROWS.mayReturn(query, orgId, rows))) return res.status(410).json({ error: "person_erased", sentence: ERASED_ROWS.GONE });   // FIX-241
   const waiting = rows.filter(t => !t.restored_at);
   await withTransaction(async client => {
     if (!waiting.length) return;
@@ -645,6 +648,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
   if (!t) return res.status(404).json({ error: "Not found" });
   if (t.restored_at) return res.status(409).json({ error: "already_restored", sentence: "That is already back." });
   if (t.created_by !== req.user.userId && !(await mayEditLogged(req, {}))) return res.status(403).json(NOT_YOURS);
+  if (!(await ERASED_ROWS.mayReturn(query, req.user.orgId, [t]))) return res.status(410).json({ error: "person_erased", sentence: ERASED_ROWS.GONE });   // FIX-241
   // A soft-deleted donor comes back by clearing deleted_at (FIX-22).
   if (t.table_name === "donors") {
     // HARDEN-2: one door back for a person; it closes every open deletion record of theirs.
@@ -783,7 +787,9 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   const asked = req.body?.asked == null || req.body.asked === "" ? "not_recorded" : String(req.body.asked);
   if (!RECORDS.ASKED_KEYS.includes(asked)) return res.status(400).json({ error: "asked_unknown", message: "Pick who asked from the list.", choices: RECORDS.ASKED });
   const who = { ...actor(req), role: req.user.support ? "support" : req.user.role };
-  const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked, planStays: req.body?.planStays === true });
+  const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked, planStays: req.body?.planStays === true })
+    .catch(e => { if (e.code === "asset_store_unavailable") return { unread: true }; throw e; });   // FIX-241: a stored file couldn't be looked in, so nothing was changed
+  if (out && out.unread) return res.status(503).json({ error: "file_unread", message: "Steward couldn't open one of your stored files just now, so nothing was erased. Please try again in a few minutes." });
   if (!out) return res.status(404).json({ error: "Not found" });
   if (out.already) return res.status(409).json({ error: "already_erased", message: "This person was already erased." });
   if (out.mergedAway) return res.status(409).json(MERGED_AWAY);

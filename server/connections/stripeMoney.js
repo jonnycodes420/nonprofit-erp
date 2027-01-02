@@ -29,7 +29,8 @@ function factsOf({ balance, payouts, charges }, { before = null, org = {}, now =
     .map(c => OT.orgDayOf(new Date(c.created * 1000).toISOString(), org)).sort().pop() || null;
   return { onWay: ((balance && balance.pending) || []).some(above), payoutOnWay: list.some(p => (p.status === "pending" || p.status === "in_transit") && above(p)),
     payoutDay: later(paid, civil(b.payoutDay)), chargeDay: later(took, civil(b.chargeDay)), at: new Date(now).toISOString(),
-    ...(b.payoutsAskedOn ? { payoutsAskedOn: b.payoutsAskedOn } : {}) };   // stripePayouts.js: the day it last asked about gifts that wait long
+    // stripePayouts.js: the day it last asked about gifts that wait long, and about payouts the bank sent back
+    ...(b.payoutsAskedOn ? { payoutsAskedOn: b.payoutsAskedOn } : {}), ...(b.payoutsCheckedOn ? { payoutsCheckedOn: b.payoutsCheckedOn } : {}) };
 }
 
 // The hourly check's side: one account, asked twice more and kept. Stripe not answering changes nothing.

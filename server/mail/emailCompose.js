@@ -93,7 +93,9 @@ function splitName(name) {
 }
 
 // Fields for a donor row. `campaignName` fills {{campaign}}.
-async function personFields(ctx, donor, { campaignName = "" } = {}) {
+async function personFields(ctx, donor, { campaignName = "", asSent = false } = {}) {
+  // FIX-302: nobody is greeted with a spouse who has died. `asSent` shows an email that has gone as it went.
+  if (!asSent) donor = await require("../core/livingSpouse").oneGreetable(ctx.orgId, donor);
   const nameCase = deps.displayNameCase || (s => s);
   const { firstName, lastName } = splitName(nameCase(donor && donor.name ? donor.name : ""));
   let last = null;

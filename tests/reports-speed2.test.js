@@ -82,7 +82,7 @@ const day = n => civilPlusDays(n);
 const query = async (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () => "$" + (++i)), args); };
 
 async function wipe(org) {
-  for (const t of ["gift_soft_credits", "gift_fund_lines", "gifts", "org_summary", "interactions", "tasks"]) {
+  for (const t of ["gift_soft_credits", "gift_fund_lines", "fin_transactions", "gifts", "org_summary", "interactions", "tasks"]) {
     await q(`DELETE FROM ${t} WHERE ${t === "org_summary" ? "org_key" : "org_id"}=$1`, [org]).catch(() => {});
   }
   await q(`DELETE FROM donors WHERE org_id=$1`, [org]);

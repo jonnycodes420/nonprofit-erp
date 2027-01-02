@@ -79,7 +79,7 @@ function SpouseLine({donor,isReadOnly,linked}){
   if(donor.kind==="organisation")return null;
   const canChange=!isReadOnly&&!isViewer();
   const close=()=>{setDraft(null);setErr("");};
-  const greeted=spouseName=>greetingName({...donor,spouseName});
+  const greeted=spouseName=>greetingName({...donor,spouseName,...(spouseName===(donor.spouseName??donor.spouse_name)?donor.greetAs:null)});   // FIX-302
   const alone=greeted("");
   const willGreet=v=>{
     const as=greeted(v);

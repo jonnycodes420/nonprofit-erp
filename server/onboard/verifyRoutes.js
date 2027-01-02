@@ -128,7 +128,7 @@ function mount(ctx) {
       .catch(e => console.error("[onboard] after-change on accept:", e.message));
     // MAIL-1's "first real donor file" and Data health run now, on live rows.
     await require("../mail/onboarded").stampOnboardedFromImport(query, req.user.orgId, r.id).catch(() => {});
-    try { require("../../routes/dataHealth").afterImport(req.user.orgId, r.id); } catch (e) { console.error("[onboard] data health:", e.message); }
+    try { await require("../../routes/dataHealth").afterImport(req.user.orgId, r.id); } catch (e) { console.error("[onboard] data health:", e.message); }
     // ONBOARD-3: made live, the first file makes the totals check due before Home (awaited, so the next screen sees it).
     await require("./totals").markDue(query, req.user.orgId, r.id).catch(e => console.error("[onboard3] totals due:", e.message));
     if (req.audit) req.audit.summary = `${byName} made import "${r.name}" live (${ids.length} people)` + (onBehalf ? ` on the customer's behalf: ${reason}` : "");
