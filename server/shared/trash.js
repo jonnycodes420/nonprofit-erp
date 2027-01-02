@@ -41,6 +41,11 @@ const RESTORABLE = new Set(["interactions", "threads", "tasks", "donor_relations
 // hook runs inside the delete's transaction, BEFORE the row goes, and returns
 // what Undo needs to put those back; RESTORE_WITH puts them back.
 const TRASH_WITH = {
+  // FIX-124: a gift that came in since it was asked. The route retires the campaign instead.
+  campaigns: async (client, id, orgId) => {
+    if (await require("../money/campaignByName").hasGifts((s, p) => queryTx(client, s, p), orgId, id)) throw Object.assign(new Error("a gift counts toward this campaign"), { code: "HAS_GIFTS" });
+    return null;
+  },
   interactions: async (client, id, orgId) => {
     // INTEGRITY-2: a deleted meeting takes its open tasks, next step and "How did it go" prompt;
     // its Done tasks and notes stay, labelled (server/donors/meetingTrash.js)

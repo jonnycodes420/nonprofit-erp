@@ -14,15 +14,17 @@ export default function DupeName({ row, rows, path, onRenamed, canRename = true,
   const [name, setName] = useState(row.name || "");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState("");   // FIX-124: gifts that stayed with the other one, or came with the new name
   const d = disambiguator(row, rows, opts);
+  if (said && !editing) return <span data-testid="dupe-name-said" style={{ fontSize: 11.5, color: T.ink3, marginTop: 2 }}>{said}</span>;
   if (!d && !editing) return null;
   const stop = e => e.stopPropagation();
   const save = async () => {
     if (busy) return;
     setBusy(true); setErr("");
     try {
-      await apiFetch(`/${path}/${encodeURIComponent(row.id)}/rename`, { method: "POST", body: JSON.stringify({ name }) });
-      setEditing(false); onRenamed && onRenamed();
+      const r = await apiFetch(`/${path}/${encodeURIComponent(row.id)}/rename`, { method: "POST", body: JSON.stringify({ name }) });
+      setEditing(false); setSaid((r && r.sentence) || ""); onRenamed && onRenamed();
     } catch (e) { setErr((e && (e.sentence || e.message)) || "That name didn't save."); }
     setBusy(false);
   };

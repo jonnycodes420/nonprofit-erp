@@ -133,17 +133,20 @@ function mount(ctx) {
     const orgId = req.user.orgId, name = cleanName(req.body && req.body.name);
     if (!name) return res.status(400).json({ error: "Name the campaign." });
     // LETTERS-1: "one name" ignores case and spacing, and a retired campaign is not handed back.
-    const { KEY_SQL } = require("../outreach/campaignMerge");
+    const { KEY_SQL, EMAIL_ONLY, made } = require("../money/campaignByName");
     const [had] = await query(`SELECT id, name, start_date::text AS start_date, end_date::text AS end_date FROM campaigns
-                                WHERE org_id=? AND ${KEY_SQL("name")} = ${KEY_SQL("?")} AND retired_at IS NULL ORDER BY created_at ASC LIMIT 1`, [orgId, name]);
+                                WHERE org_id=? AND ${KEY_SQL("name")} = ${KEY_SQL("?")} AND retired_at IS NULL ORDER BY ${EMAIL_ONLY("campaigns")}, created_at ASC LIMIT 1`, [orgId, name]);
     if (had) return res.json({ id: had.id, name: had.name, startDate: day(had.start_date), endDate: day(had.end_date), existed: true });
     const id = newId("cmp");
     // No goal and no dates: a campaign made from a gift is a name to attribute
     // to. Its goal and its dates are set on Fundraising, where the thermometer is.
+    await require("../../db").withAmbientTransaction(async () => {
     await run(
       `INSERT INTO campaigns (id,org_id,name,type,subject,body,status,segment,recipient_count,open_count,created_by,created_by_name)
        VALUES (?,?,?,?,?,?,?,?,0,0,?,?)`,
       [id, orgId, name, "appeal", "", "", "active", JSON.stringify({}), actor(req).id, actor(req).name]);
+    await made({ query, run }, orgId, id, name);   // FIX-124
+    });
     res.status(201).json({ id, name, startDate: null, endDate: null, existed: false });
   }));
 

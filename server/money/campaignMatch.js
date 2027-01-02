@@ -26,10 +26,14 @@ const { COUNTS_ALONE } = require("../../shared/numbers/countsInTotals");   // FI
 // with no person (a walk-in guest) is kept.
 const NOT_DELETED = (alias, col = "donor_id") =>
   `NOT EXISTS (SELECT 1 FROM donors dx WHERE dx.id = ${alias}.${col} AND dx.org_id = ${alias}.org_id AND dx.deleted_at IS NOT NULL)`;
+// FIX-124 · WHOSE A GIFT IS, without the dates or the counts: by ID, and by its words only when it has no ID. A reader that asks
+// "this ID or this name" gives a renamed campaign's gifts to the next campaign that takes the old name.
+const CAMPAIGN_GIFT_OWN = (g = "g", c = "c") => `(${g}.campaign_id = ${c}.id OR (${g}.campaign_id IS NULL AND ${g}.campaign = ${c}.name))`;
+const IN_ITS_DATES = (g = "g", c = "c") => `(${c}.start_date IS NULL OR ${g}.date IS NULL OR LEFT(${g}.date, 10)::date >= ${c}.start_date)
+   AND (${c}.end_date IS NULL OR ${g}.date IS NULL OR LEFT(${g}.date, 10)::date <= ${c}.end_date)`;
 const CAMPAIGN_GIFT_MATCH = (g = "g", c = "c") =>
-  `(${g}.campaign_id = ${c}.id OR (${g}.campaign_id IS NULL AND ${g}.campaign = ${c}.name))
-   AND (${c}.start_date IS NULL OR ${g}.date IS NULL OR LEFT(${g}.date, 10)::date >= ${c}.start_date)
-   AND (${c}.end_date IS NULL OR ${g}.date IS NULL OR LEFT(${g}.date, 10)::date <= ${c}.end_date)
+  `${CAMPAIGN_GIFT_OWN(g, c)}
+   AND ${IN_ITS_DATES(g, c)}
    AND ${COUNTS_ALONE(g)}   -- FIX-66: the one counts rule (countsInTotals.js)
 `;
 
@@ -59,12 +63,16 @@ const fmtDay = v => {
     .toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 };
 
+// "runs Jan 1, 2026 to Dec 31, 2026", "starts ...", "ended ...": a campaign that has one date or both.
+const itsDates = c => {
+  const s = day(c.start_date) && fmtDay(c.start_date), e = day(c.end_date) && fmtDay(c.end_date);
+  return s && e ? `runs ${s} to ${e}` : s ? `starts ${s}` : `ended ${e}`;
+};
+
 // null when the gift may count toward the campaign; otherwise the sentence.
 function campaignWindowRefusal(campaign, date) {
   if (!campaign || inWindow(date, campaign.start_date, campaign.end_date)) return null;
-  const s = day(campaign.start_date) && fmtDay(campaign.start_date), e = day(campaign.end_date) && fmtDay(campaign.end_date);
-  const span = s && e ? `runs ${s} to ${e}` : s ? `starts ${s}` : `ended ${e}`;
-  return `${campaign.name} ${span}, and this gift is dated ${fmtDay(date)}. A gift counts toward a campaign only inside its dates, so choose another campaign or none.`;
+  return `${campaign.name} ${itsDates(campaign)}, and this gift is dated ${fmtDay(date)}. A gift counts toward a campaign only inside its dates, so choose another campaign or none.`;
 }
 
-module.exports = { CAMPAIGN_GIFT_MATCH, NOT_DELETED, PUBLIC_BAR_GRANTS, inWindow, campaignWindowRefusal };
+module.exports = { CAMPAIGN_GIFT_MATCH, CAMPAIGN_GIFT_OWN, NOT_DELETED, PUBLIC_BAR_GRANTS, inWindow, IN_ITS_DATES, itsDates, campaignWindowRefusal };

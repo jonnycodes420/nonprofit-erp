@@ -47,7 +47,12 @@ async function matchFileRows(query, orgId, rows, { day, importId = null }) {
 }
 
 // The questions, written with the import they came from. Each: { key, gift, sentence, amountCents, occurredAt, candidate }.
+// FIX-124: the campaign the row names is found now and kept beside its words. Answered later, it is that campaign, whatever it is called
+// by then, and when it is gone the words are looked up again (sameGiftAnswers.js).
 async function writeFileQuestions(run, orgId, importId, who, list) {
+  const says = x => (x.candidate.args || {}).campaign && !x.candidate.args.campaignId;
+  const named = list.some(says) ? await require("../money/campaignByName").resolver(require("../../db").query, orgId) : null;
+  if (named) for (const x of list) if (says(x)) x.candidate.args.campaignId = named(x.candidate.args.campaign);
   for (const x of list)
     await run(
       `INSERT INTO gift_duplicate_questions (id, org_id, source_id, door, import_id, external_key, donor_id, amount_cents, occurred_at,
@@ -127,7 +132,7 @@ async function takeOut(query, { orgId, importId, gifts, day, ledger, look = fals
   return asked.map(x => ({ ...x, who: names.get(x.row.donorId) || null }));
 }
 const writeRows = (run, { orgId, importId, who, asked, fundOf }) => writeFileQuestions(run, orgId, importId, who, asked.map(x => ({ ...x,
-  candidate: { donorName: x.who, ...(x.row._workId ? { workId: x.row._workId } : {}), ...(x.row.credit ? { credit: x.row.credit } : {}), ...(x.row.customFields ? { customFields: x.row.customFields } : {}), args: { donorId: x.row.donorId, amount: x.row.amount, date: x.row.date, type: x.row.type || "cash", campaign: x.row.campaign || "", notes: x.row.notes || "",
+  candidate: { donorName: x.who, ...(x.row._workId ? { workId: x.row._workId } : {}), ...(x.row.credit ? { credit: x.row.credit } : {}), ...(x.row.customFields ? { customFields: x.row.customFields } : {}), args: { donorId: x.row.donorId, amount: x.row.amount, campaign: x.row.campaign || "",date: x.row.date, type: x.row.type || "cash", campaign: x.row.campaign || "", notes: x.row.notes || "",
     ...(x.row.campaignId ? { campaignId: x.row.campaignId } : {}), ...(x.row.eventId ? { eventId: x.row.eventId } : {}),
     fundId: fundOf(x.row), paymentMethod: x.row.paymentMethod || undefined, importId, externalId: x.row.externalId || null, conflict: x.row.externalId ? "external" : undefined,
     history: true, post: false, source: "file_import", applyInstallment: x.row.mayPay } } })));   // mayPay: what her two boxes let it pay (pledgePays.js)

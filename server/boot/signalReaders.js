@@ -59,6 +59,7 @@ require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and th
 require("../outreach/surveyErase");   // FIX-241: their survey answers go with them (server/erasure/alsoErase.js)
 require("../atlas/erase");   // FIX-241: and what was told to Steward about them, their copies for the books, their household, the trash, files
 require("../qbo/erase");
+require("../qbo/changed");   // FIX-124: a sent gift whose campaign was given its ID (server/money/campaignByName.js)
 require("../erasure/home");
 require("../erasure/ownRows");
 require("../erasure/uploads");
