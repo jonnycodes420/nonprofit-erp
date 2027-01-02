@@ -231,7 +231,10 @@ const row = async id => (await q(`SELECT name, address, address2, city, state, z
     if (await undoBtn.count()) {
       await q(`UPDATE donors SET do_not_mail=true WHERE id=$1`, [P("sb")]);
       await undoBtn.click();
-      await undoBtn.waitFor({ state: "detached", timeout: 15000 });
+      const before = await p2.locator('[data-testid="um-undo"]:enabled').waitFor({ timeout: 15000 }).then(() => p2.locator('[data-testid="um-body"]').innerText());
+      ok("§7 a no set since the merge: the window says so before anything is undone (FIX-275)", /Changed since the merge/.test(before) && /mail/i.test(before) && (await q("SELECT 1 FROM donors WHERE id=$1 AND deleted_at IS NOT NULL", [P("sa")])).length === 1, before);
+      await p2.locator('[data-testid="um-undo"]').click();
+      await p2.locator('[data-testid="um-undo"]').waitFor({ state: "detached", timeout: 15000 });
       const told = await p2.locator('[data-testid="mw-done"]').textContent();
       ok("§7 the window says what Undo really did (FIX-146 item 3)", told === "Undone. Both records are back. Both are now marked do not mail, because that was set while they were one record.", told);
       await p2.getByRole("dialog").getByRole("button", { name: "Done" }).click();
@@ -247,6 +250,7 @@ const row = async id => (await q(`SELECT name, address, address2, city, state, z
     await q(`UPDATE donors SET do_not_call=true WHERE id=$1`, [P("sb")]);
     await p2.goto(`${APP}/donors?view=health`, { waitUntil: "networkidle", timeout: 60000 });
     await p2.locator('[data-testid="dh-merges"]', { hasText: "Ada Quill" }).getByRole("button", { name: "Undo" }).first().click();
+    await p2.locator('[data-testid="um-undo"]:enabled').click({ timeout: 15000 });   // FIX-275: asked first
     const line = p2.getByText("Undone. Both records are back. Both are now marked do not call, because that was set while they were one record.", { exact: true });
     ok("§7 so does Data Health", await line.waitFor({ timeout: 15000 }).then(() => true, () => false));
     // A merge made somewhere else still moves her: tests/flows1.test.js §6.

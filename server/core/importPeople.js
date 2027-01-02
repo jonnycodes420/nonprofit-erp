@@ -381,4 +381,7 @@ function sentences({ kept, first, marks = 0, unsure = false }) {
   return { confirm: [`${people}. Undo leaves those as they are.`, marked].filter(Boolean).join(" "), result: [`${people}, and those stay: ${said}.`, marked].filter(Boolean).join(" ") };
 }
 
-module.exports = { wire, notTheFiles, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, saidThemselves, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };
+// FIX-275: what follows in this transaction puts a record as it was, and is nobody's change.
+const putBackIsNobody = x => x("SELECT set_config('steward.changed_by', 'undo', true)", []);
+
+module.exports = { putBackIsNobody, wire, notTheFiles, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, saidThemselves, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };

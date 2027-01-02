@@ -70,6 +70,18 @@ async function handOver(db, orgId, { donorId, ids, others, snap }) {
   await TP.openForGift(db, orgId, th, next.id, snap);
   return 1;
 }
+// FIX-282: a merge was undone and this thank-you step left with its gift (`step`, as it was). If it also stood for one the kept person gave
+// while it was open, they get a step like it for that one.
+async function standsForAnother(client, orgId, { donorId, step }) {
+  const db = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
+  const others = (await OWED.holdOwed(db.query, orgId, donorId, null)).filter(g => g.id !== step.opening_gift_id);
+  const next = others.find(g => g.opens && new Date(g.created_at) >= new Date(new Date(step.created_at).getTime() - 600000));
+  if (!next || (await db.query("SELECT 1 FROM threads WHERE org_id = ? AND donor_id = ? AND closed_at IS NULL", [orgId, donorId])).length) return 0;
+  const label = String(step.next_step_label || "").replace(/^Call to thank for the \$[\d,.]+ gift$/, "Call to thank them"), id = require("../shared/newId").newId("th");
+  await db.run("INSERT INTO threads SELECT * FROM jsonb_populate_record(NULL::threads, ?::jsonb)", [JSON.stringify({ ...step, id, donor_id: donorId, opening_gift_id: next.id, next_step_label: label })]);
+  await db.run("UPDATE tasks SET source_gift_id = ? WHERE org_id = ? AND thread_id = ?", [next.id, orgId, id]);
+  return 1;
+}
 // Nobody of theirs is owed thanks once this gift goes, and the step was opened by a gift already thanked.
 async function closeKept(db, orgId, { donorId, giftId, snap }) {
   const TP = require("../thanks/thankPair");
@@ -195,4 +207,4 @@ function cancelledWords(tasks, journeys = []) {
   return n ? n.replace(/^Gift removed, thank-you cancelled\.\s*/, "Its thank-you was cancelled. ").trim() : "";
 }
 
-module.exports = { cancelThanks, takenBack, takenBackWords, stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, deleteLines, deletedWords };
+module.exports = { standsForAnother, cancelThanks, takenBack, takenBackWords, stopJourneysOfGift, deleteNote, cancelledWords, cancelLine, cancelWords, deleteLines, deletedWords };

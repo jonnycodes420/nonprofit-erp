@@ -101,7 +101,7 @@ async function clear(client, orgId, ids, erasedName) {
   await runTx(client, `UPDATE donor_merges SET
       kept_name = CASE WHEN ${mine("kept")} THEN ? ELSE kept_name END, kept_before = CASE WHEN ${mine("kept")} THEN '{}'::jsonb ELSE kept_before END,
       merged_name = CASE WHEN ${mine("merged")} THEN ? ELSE merged_name END, merged_before = CASE WHEN ${mine("merged")} THEN '{}'::jsonb ELSE merged_before END,
-      set_aside = '[]'::jsonb, choices = NULL, reasons = NULL, gift_undo = NULL, from_trash = NULL
+      set_aside = '[]'::jsonb, choices = NULL, reasons = NULL, gift_undo = NULL, from_trash = NULL, kept_after = NULL
     WHERE org_id = ? AND (${mine("kept")} OR ${mine("merged")})`, [ids, erasedName, ids, ids, erasedName, ids, orgId, ids, ids]);
 }
 

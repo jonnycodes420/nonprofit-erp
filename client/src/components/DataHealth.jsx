@@ -15,6 +15,7 @@ import { KeptHeads, keptSentence } from "./merge/KeptHeads";   // FLOWS-2
 import { movingWords } from "./merge/movingWords";   // FIX-192
 import { SameGifts, oneGiftIds, lifetimeAfter, goingFrom } from "./merge/SameGifts";   // FIX-63 item 4
 import { CompareGroup } from "./merge/CompareGroup";
+import { UndoMergeModal, undoAtOnce } from "./merge/UndoMerge";   // FIX-275
 import { SuggestionQueue } from "./dataHealth/SuggestionQueue";   // DATA-1: the queue of suggestions
 import { cleanWords } from "./dataHealth/cleanWords";
 import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: the duplicates on screen are the ones Atlas merges
@@ -387,27 +388,23 @@ function MergesPanel({ onDone, isReadOnly }) {
   const load = () => apiFetch("/data-health/merges").then(r => setRows(r.merges)).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
   useLive("data-health.merges", ["person"], load);
-  const [err, setErr] = useState(null);
-  const undo = async m => {
-    try { const r = await apiFetch(`/data-health/merges/${m.id}/undo`, { method: "POST", body: "{}" }); load(); onDone(r.sentence); }
-    catch (e) { setErr(e.sentence || e.message); }
-  };
+  const [ask, setAsk] = useState(null);   // FIX-275: what it would do is said before the press
   const live = (rows || []).filter(m => !m.undone_at);
   if (!live.length) return null;
   return (
     <Card data-testid="dh-merges">
       <div style={{ fontSize: 15, fontWeight: 800, color: T.ink }}>Recent merges</div>
-      <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>Any merge can be undone for 30 days. Undo brings back both records and every gift, note and row that moved.</div>
-      {err && <div role="alert" style={{ fontSize: 13, color: T.ink, marginTop: 6 }}>{err}</div>}
+      <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 2 }}>Any merge can be undone for 30 days, in any order. What you changed since stays.</div>
       {live.map(m => (
         <div key={m.id} style={rowStyle}>
           <div style={{ flex: "1 1 240px", fontSize: 13, color: T.ink }}>
             <b>{m.merged_name}</b> into <b>{m.kept_name}</b>
             <div style={{ fontSize: 12, color: T.ink3 }}>{displayOrgDate(m.created_at)} by {m.created_by_name || "staff"}{m.bulk ? ", in a bulk merge" : ""}</div>
           </div>
-          <button style={btn(false, isReadOnly)} disabled={isReadOnly} onClick={() => undo(m)}>Undo</button>
+          <button style={btn(false, isReadOnly)} disabled={isReadOnly} onClick={() => setAsk(m)}>Undo</button>
         </div>
       ))}
+      {ask && <UndoMergeModal mergeId={ask.id} merged={ask.merged_name} kept={ask.kept_name} onClose={() => setAsk(null)} onUndone={r => { setAsk(null); load(); onDone(r.sentence); }}/>}
     </Card>
   );
 }
@@ -734,6 +731,7 @@ function EventPairsPanel({ eventId, onDone, onOpenDonor, isReadOnly }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState(null);
+  const [ask, setAsk] = useState(null);   // FIX-275: something changed since, so it is said before the press
   const load = () => apiFetch(`/data-health/event-pairs?eventId=${encodeURIComponent(eventId)}`).then(r => setRows(r.rows)).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
   useLive("data-health.event-pairs", ["person", "event", "health"], load);
@@ -748,8 +746,10 @@ function EventPairsPanel({ eventId, onDone, onOpenDonor, isReadOnly }) {
   const undo = async () => {
     setBusy(true); setErr(null);
     try {
-      if (last.mergeId) await apiFetch(`/data-health/merges/${last.mergeId}/undo`, { method: "POST", body: "{}" });
-      else await apiFetch("/data-health/pairs/undismiss", { method: "POST", body: JSON.stringify({ a: last.a, b: last.b }) });
+      if (last.mergeId) {
+        const r = await undoAtOnce(last.mergeId);
+        if (r.ask) { setAsk(r.ask); return; }
+      } else await apiFetch("/data-health/pairs/undismiss", { method: "POST", body: JSON.stringify({ a: last.a, b: last.b }) });
       setLast(null); load(); onDone(`Undone. ${last.question} is asked again.`);
     } catch (e) { setErr(e.sentence || e.message); }
     finally { setBusy(false); }
@@ -775,6 +775,8 @@ function EventPairsPanel({ eventId, onDone, onOpenDonor, isReadOnly }) {
           </div>
         </div>
       ))}
+      {ask && last && <UndoMergeModal mergeId={last.mergeId} merged={ask.names ? ask.names.merged : ""} kept={ask.names ? ask.names.kept : ""} seen={ask} onClose={() => setAsk(null)}
+        onUndone={r => { setAsk(null); setLast(null); load(); onDone(r.sentence); }}/>}
     </Card>
   );
 }

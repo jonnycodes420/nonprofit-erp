@@ -1410,6 +1410,7 @@ async function donorScreensSayNothingWrong(browser) {
       await page.getByRole("button", { name: "Compare", exact: true }).first().click();
       await page.getByRole("dialog").getByRole("button", { name: /^Merge into/ }).click();
       await page.getByRole("button", { name: "Undo", exact: true }).first().click();
+      await page.locator('[data-testid="um-undo"]:enabled').click({ timeout: 15000 });   // FIX-275: it says what goes where first
       await page.locator('[data-testid="dh-flash"]', { hasText: "Undone" }).waitFor({ timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(800);
       const line = (await page.locator('[data-testid="dh-line-duplicates"] button').first().textContent().catch(() => "")) || "";

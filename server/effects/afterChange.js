@@ -44,6 +44,7 @@ const DOORS = [
   "list_tag", "wealth_score", "unrecorded_charge", "sheet_import", "sheet_import_bring_back",
   "data_health_suggestions", "data_health_suggestions_undo", "data_health_couples", "data_health_couples_undo",
   "data_health_names", "data_health_names_undo", "data_health_pledge_dates", "data_health_pledge_dates_undo",
+  "merge_undo",   // FIX-275: two people again
   "repair", "script",   // scripts/ops, run by hand
 ];
 
@@ -63,7 +64,7 @@ const STARTS_JOURNEYS = {
   data_health_suggestions: false, data_health_suggestions_undo: false, data_health_couples: false, data_health_couples_undo: false,
   data_health_names: false, data_health_names_undo: false, data_health_pledge_dates: false, data_health_pledge_dates_undo: false,
   returned_gifts: false,   // FIX-261: a stored day put right months late
-  repair: false, script: false,
+  merge_undo: false, repair: false, script: false,
 };
 // `starts`: what the caller says, over the list. History never starts one, whatever is said.
 const startsJourneys = ({ door, history = false, starts = null }) => !history && (starts === null ? Object.hasOwn(STARTS_JOURNEYS, door) && STARTS_JOURNEYS[door] === true : starts === true);
