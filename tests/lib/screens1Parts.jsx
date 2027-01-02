@@ -92,6 +92,8 @@ import * as SheetGuesses from "../../client/src/components/import/SheetGuesses.j
 import * as AuctionValues from "../../client/src/components/import/AuctionValues.jsx";   // ASKS-1
 import * as TotalChecks from "../../client/src/components/import/TotalChecks.jsx";   // IMPORT-10
 import * as RowChecks from "../../client/src/components/import/RowChecks.jsx";   // IMPORT-11
+import * as PledgePays from "../../client/src/components/import/PledgePays.jsx";   // FIX-269
+import * as FileWaiting from "../../client/src/components/import/FileWaiting.jsx";   // FIX-260
 import * as EmailAndLate from "../../client/src/components/import/EmailAndLate.jsx";   // FIX-212
 import * as SheetKinds from "../../client/src/components/import/SheetKinds.jsx";   // IMPORT-11
 import * as MonthlyGivers from "../../client/src/components/import/MonthlyGivers.jsx";   // FIX-292
@@ -290,6 +292,11 @@ export const CASES = [
     <RowChecks.RowChecksCounted rc={{ copies: { count: 1, imported: false } }}/></>,
     /over \$100,000,000, the most one gift can be in Steward[\s\S]*Skip the copies[\s\S]*dated Jan 1, 2031[\s\S]*exact copy of another row: skipped/],
   ["import/RemindersToday", () => <RemindersToday.RemindersToday list={RemindersToday.addReminders([{ key: "f:7", label: "Pledge visit", daysBefore: 7, n: 9 }], [{ key: "f:7", label: "Pledge visit", daysBefore: 7, n: 3 }])}/>, /12 people have a pledge visit in the next 7 days, so their reminders start today\./],
+  ["import/PledgePays", () => <><PledgePays.PledgePays onCount={noop} p={{ pays: { count: 1, pledges: 1, on: true, sentence: "1 gift ($100) pays an open pledge.", rows: [] },
+      near: { count: 2, pledges: 2, on: false, sentence: "2 gifts were given before the pledge.", rows: [] } }}/>
+    <PledgePays.PledgesPaid sentence="1 gift paid an open pledge." rows={[{ sentence: "Cora Lane, $100" }]}/></>,
+    /pays an open pledge\.[\s\S]*Count it toward the pledge[\s\S]*Count them toward the pledges[\s\S]*1 gift paid an open pledge\. See it/],
+  ["import/FileWaiting", () => <FileWaiting.FileWaiting waiting={{ count: 1, cents: 5000 }} go={noop}/>, /1 gift \(\$50\) isn't in Steward yet[\s\S]*Nothing is added until/],
   ["import/ThanksQuestion", () => <ThanksQuestion.ThanksQuestion preview={{ ask: true, thankYous: 4, defaultAnswer: "yes", defaultSentence: "We will draft 4 thank-yous." }} answer={null} onChange={noop}/>, /already been thanked\?[\s\S]*We will draft 4 thank-yous/],
 
   // ── Home's parts ───────────────────────────────────────────────────────

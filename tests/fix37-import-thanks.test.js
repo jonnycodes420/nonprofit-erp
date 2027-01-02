@@ -167,7 +167,7 @@ const file = (tag, n, perDonor = 1) => ({
   ok("§4 …and says the gifts are queued", e.imp.body?.recentQueued === 5000 && e.rec.body?.working === true, { imp: e.imp.body?.recentQueued, rec: e.rec.body });
   const p1 = await api("GET", `/imports/${runE}/progress`, tok);
   ok("§4 progress is shown while it runs", p1.body?.status === "running" && p1.body?.total === 5000
-     && /^(Thanking and checking|Checking) 5,000 recent gifts: [\d,]+ done$/.test(p1.body?.sentence || ""), p1.body);
+     && /^(Thanking and checking|Checking) 5,000 gifts: [\d,]+ done$/.test(p1.body?.sentence || ""), p1.body);
   const t0 = testNow();
   const doneE = await settled(runE, 240000);
   ok(`§4 it finishes (${Math.round((testNow() - t0) / 1000)}s after the request)`, doneE.body?.status === "done" && doneE.body?.done === 5000, doneE.body);
