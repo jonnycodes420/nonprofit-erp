@@ -677,6 +677,7 @@ async function queueThankYouDraft(orgId, asked, tries = 0) {
        FROM donors d JOIN orgs o ON o.id = d.org_id
       WHERE d.id=? AND d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [donorId, orgId]);   // SAFE-7: no draft to an erased person
   if (!d) return null;
+  await require("../core/livingSpouse").greetable(orgId, [d]);   // FIX-302
   if (d.is_sample) return null;
   if (d.deceased || d.do_not_contact) return null;
   if (d.kind === "anonymous") return null;
@@ -854,6 +855,7 @@ async function processPledgeInstallmentReminders(opts = {}) {
     const samples = Array.isArray(org.voice_samples) ? org.voice_samples
       : (typeof org.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);
     const voice = draftMod.voiceFrom(samples);
+    await require("../core/livingSpouse").greetable(org.id, late, { spouse: "donor_spouse", salutation: "donor_salutation", id: "donor_id" });   // FIX-302
     const seenDonor = new Set();
     for (const i of late) {
       // ONE per donor per sweep, before the database is even asked: two late

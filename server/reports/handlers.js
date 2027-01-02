@@ -18,6 +18,7 @@ const { COUNTS_ROW, PERSON_COUNTS } = require("../../shared/numbers/countsInTota
 const DEP = require("../finance/depositsFile");
 const BK = require("../finance/bookkeeper");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
+const BANK = require("./bankDays");   // FIX-314
 const { splitGiftRows, giftCountOf } = require("./splitGiftRows");   // MOPUP-2: a split gift is a row per fund line
 
 function mount(ctx) {
@@ -123,11 +124,12 @@ function reportYearLabel(y, p) {
   if (p.yearMode !== "fiscal") return String(y);
   return FP ? FP.fyLabelFromEnd(y, p.fiscalStartMonth || 7) : `FY${y}`;
 }
+// FIX-314: `p.bankDays` (reports/bankDays.js) picks the gifts by the day the bank shows, for the deposits file alone.
 function reportGiftWhere(p, orgId, params, fund = "gf.fund_id") {
   // TRUTH-1: a report's rows are money, so a soft or matching credit row is
   // never in them (the same rule as the gifts source their figures open).
-  let sql = ` g.org_id = ? AND ${PERSON_COUNTS("d")} AND g.date >= ? AND g.date <= ? AND ${COUNTS_ROW("g")}`;
-  params.push(orgId, p.from, p.to);
+  let sql = ` g.org_id = ? AND ${PERSON_COUNTS("d")} AND ${p.bankDays ? `${BANK.FILE_DAY("g")} BETWEEN ? AND ?` : "g.date >= ? AND g.date <= ?"} AND ${COUNTS_ROW("g")}`;
+  params.push(orgId, ...(p.bankDays ? p.bankDays.days : []), p.from, p.to);
   // FIX-211: with a fund picked, the rows are the gift's parts by fund (REPORT_FROM), so a split gift is its part in that fund.
   if (p.fundId === "none") sql += ` AND NOT EXISTS (SELECT 1 FROM fin_funds nf WHERE nf.id = ${fund} AND nf.org_id = g.org_id)`;
   else if (p.fundId) { sql += ` AND ${fund} = ?`; params.push(p.fundId); }
@@ -137,7 +139,7 @@ function reportGiftWhere(p, orgId, params, fund = "gf.fund_id") {
 // SCALE-1: the donor join carries the tenant rule, so the planner probes this
 // org's donors instead of hashing every org's (212 ms -> 58 ms at 150k gifts).
 const REPORT_GIFT_FROM = "FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE";
-const FUND_ROWS = p => (p.fundId ? `JOIN ${NUMBERS.fundLines.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id` : "");
+const FUND_ROWS = p => (p.fundId ? NUMBERS.fundLines.GIFT_FUND_JOIN("g") : "");
 const REPORT_FROM = p => `FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id ${FUND_ROWS(p)} WHERE`;
 const REPORT_AMOUNT = p => (p.fundId ? "gf.amount" : "g.amount");
 
@@ -727,8 +729,8 @@ async function reportBookkeeper(orgId, p) {
             -- (only Undo wrote it); the column names the deposit when it has a name.
             ${NUMBERS.deposited.DEPOSIT_LABEL("g")} AS deposit_ref,
             ${NUMBERS.deposited.DEPOSITED("g")} AS on_deposit,
-            COALESCE(g.deposited_on, '') AS deposited_on,
-            COALESCE(g.type, '') AS gift_type,
+            COALESCE(${p.bankDays ? require("../../shared/numbers/booksGifts").BANK_DAY("g") : "g.deposited_on"}, '') AS deposited_on,
+            COALESCE(g.type, '') AS gift_type, g.property_description, g.stock_shares, g.stock_ticker,
             COALESCE(g.notes, '') AS notes,
             (g.pledge_id IS NOT NULL) AS pledge_payment,
             (g.recurring_subscription_id IS NOT NULL) AS recurring,
@@ -758,7 +760,7 @@ async function reportBookkeeper(orgId, p) {
   const giftRows = rows.map(r => {
     const cents = bkCents(r.amount);
     const feeCents = bkCents(r.processor_fee_amount);
-    const nonCash = DEP.isNonCash({ type: r.gift_type });
+    const nonCash = DEP.isNonCash({ type: r.gift_type }), at = (p.bankDays && !nonCash && p.bankDays.moved[r.gift_id]) || null;
     return {
       date: r.date,
       donorName: r.donor_name,
@@ -773,11 +775,12 @@ async function reportBookkeeper(orgId, p) {
       fee: bkDollars(feeCents),
       netCents: cents - feeCents,
       net: bkDollars(cents - feeCents),
-      deposit: r.deposit_ref || "",
-      onDeposit: r.on_deposit === true,
-      depositedOn: r.deposited_on || "",
+      deposit: at ? at.ref : r.deposit_ref || "",
+      onDeposit: !!at || r.on_deposit === true,
+      depositedOn: at ? at.day : r.deposited_on || "",
       type: r.gift_type,
       notes: r.notes,
+      ...(p.bankDays && nonCash ? { property: r } : {}),   // FIX-314: the non-cash file says what was given
       cashOrNot: nonCash ? "Non-cash" : "Cash",
       fund: r.fund,
       paymentMethod: GIFT_METHOD_NAME(r.payment_method) || "",   // GIFTS-3: one name per method ("Bank transfer (ACH)")
@@ -860,7 +863,7 @@ async function reportBookkeeper(orgId, p) {
 
   // REPORTS-4: the count and total open the same gifts through `gifts`.
   const bkBase = { from: p.from, to: p.to, bookkeeper: true, ...(p.fundId ? { fund: p.fundId } : {}), ...(p.campaignId ? { campaign: p.campaignId } : {}) };
-  const figures = await reportFigures(orgId, { total: { key: "gifts", params: bkBase }, giftCount: { key: "gifts", params: { ...bkBase, measure: "count" } } });
+  const figures = p.bankDays ? undefined : await reportFigures(orgId, { total: { key: "gifts", params: bkBase }, giftCount: { key: "gifts", params: { ...bkBase, measure: "count" } } });
   return {
     figures,
     from: p.from, to: p.to,
@@ -898,10 +901,20 @@ async function reportBookkeeper(orgId, p) {
 // gifts up by hand until they matched a line.
 //
 // It reads THE SAME gifts through THE SAME query, so the two files cannot
-// disagree: `reportBookkeeper` is called and its rows are grouped. There is no
-// second query and no second set of exclusions.
+// disagree about a gift: `reportBookkeeper` is called and its rows are grouped.
+// There is no second query and no second set of exclusions.
+//
+// FIX-314 · THE ONE DIFFERENCE IS THE DAY. This file goes by the day the money
+// reached the bank (reports/bankDays.js); the gift file goes by the gift's own
+// date. So a deposit is whole, in one month, and when that makes the two files
+// add to different totals, `crossing` says by how much and opens the gifts.
 async function reportDeposits(orgId, p) {
-  const detail = await reportBookkeeper(orgId, p);
+  const stripe = await BANK.stripeDays(orgId), days = BANK.dayArgs(stripe.moved, DEP.NON_CASH_TYPES), part = !!(p.fundId || p.campaignId);
+  const ownDay = [], ownWhere = reportGiftWhere({ ...p, fundId: null }, orgId, ownDay);
+  // One fund's or one campaign's gifts are part of a deposit, so neither what Stripe paid out nor the other file is compared.
+  const [detail, payouts] = await Promise.all([reportBookkeeper(orgId, { ...p, bankDays: { days, moved: stripe.moved } }),
+    part ? [] : BANK.payoutsIn(orgId, stripe, p.from, p.to)]);
+  const crossing = part ? [] : await BANK.crossing({ rows: detail.rows, from: p.from, to: p.to, where: `${ownWhere} AND ${NUMBERS.money.MONEY("g")}`, args: ownDay, days });
 
   // The deposit account each kind of money lands in, from the accounting
   // mapping the Connections screen already keeps, so the file names the
@@ -923,8 +936,8 @@ async function reportDeposits(orgId, p) {
     paymentMethod: r.paymentMethod, date: r.date,
     depositedOn: r.depositedOn, depositRef: r.deposit,
     depositAccount: accountFor(r),
-    donorName: r.donorName, description: r.notes, giftId: r.giftId,
-  })));
+    donorName: r.donorName, description: r.notes, property: r.property, giftId: r.giftId,
+  })), { payouts, account: accountFor({ paymentMethod: "Credit Card" }) });
 
   // THE ASSERTION, IN CENTS, BEFORE ANY FILE IS WRITTEN. The cash gifts and
   // the non-cash gifts are counted independently of the grouping and the
@@ -941,14 +954,15 @@ async function reportDeposits(orgId, p) {
     from: p.from, to: p.to,
     flavours: Object.entries(DEP.DEPOSIT_FLAVOURS).map(([key, f]) =>
       ({ key, label: f.label, confidence: f.confidence, note: f.note, headers: f.headers })),
-    groups: built.groups.map(g => ({ ...g, gross: bkDollars(g.grossCents), feeAmount: bkDollars(g.feeCents), netAmount: bkDollars(g.netCents) })),
+    groups: built.groups.map(g => ({ ...g, gross: bkDollars(g.grossCents), feeAmount: bkDollars(g.feeCents), otherAmount: bkDollars(g.otherCents), netAmount: bkDollars(g.netCents) })),
     nonCash: built.nonCash.map(r => ({ ...r, amount: bkDollars(r.cents) })),
     // FIX-60: a day of unmatched gifts is not a deposit
     depositCount: built.groups.filter(g => g.matched).length,
     undepositedDays: built.groups.filter(g => !g.matched).length,
     grossCents: built.grossCents, gross: bkDollars(built.grossCents),
     feeCents: built.feeCents, fee: bkDollars(built.feeCents),
-    netCents: built.netCents, net: bkDollars(built.netCents),
+    otherCents: built.otherCents, netCents: built.netCents, net: bkDollars(built.netCents),
+    crossing,
     nonCashCents: built.nonCashCents, nonCashTotal: bkDollars(built.nonCashCents),
     unmatchedCents: built.unmatchedCents, unmatched: bkDollars(built.unmatchedCents),
     giftCount: detail.giftCount,
