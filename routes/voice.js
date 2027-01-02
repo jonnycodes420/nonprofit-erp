@@ -539,8 +539,9 @@ async function sendThanks(req, m, card) {
   if (!card.giftId) return { status: 409, error: "gift_first", sentence: "Record the gift first, then the receipt and thank-you can go." };
   const [g] = await query("SELECT id, donor_id, amount, date FROM gifts WHERE id=? AND org_id=?", [card.giftId, orgId]);
   if (!g) return { status: 404, error: "gift_gone", sentence: "That gift is no longer on the record." };
-  const drafts = await asHer(req, "GET", "/thank-yous");
-  const draft = ((drafts.body && drafts.body.drafts) || []).find(x => x.giftId === g.id);
+  if (!(await require("../server/auth/portfolio").mayOpen(req, g.donor_id))) return { status: 404, error: "gift_gone", sentence: "That gift is no longer on the record." };
+  const draft = await require("./crm").reportHooks.letterFor(orgId, g.id);   // FIX-232: the gift's own letter, or nothing goes
+  if (draft && draft.error) return { status: 409, error: "letter_unread", sentence: draft.error };
   let [task] = await query(`SELECT id FROM tasks WHERE org_id=? AND source_gift_id=? AND done=0 AND voided_at IS NULL ORDER BY created_at LIMIT 1`, [orgId, g.id]);
   if (!task) {
     const [d] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [g.donor_id, orgId]);
@@ -553,7 +554,7 @@ async function sendThanks(req, m, card) {
   const [d] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [g.donor_id, orgId]);
   const first = (await import("../shared/greeting.js")).greetingName(d || {});   // POLISH-4
   const body = draft ? draft.body : `${(await import("../shared/greeting.js")).greetingLine(d || {})}\n\nThank you for your gift.`;
-  const sent = await asHer(req, "POST", `/tasks/${task.id}/thank`, { mode: "send", giftId: g.id, subject: first ? `Thank you, ${first}` : "Thank you", body });
+  const sent = await asHer(req, "POST", `/tasks/${task.id}/thank`, { mode: "send", giftId: g.id, subject: first ? `Thank you, ${first}` : "Thank you", body, ownLetter: !!draft });
   if (sent.status >= 300) return { status: sent.status, error: "thanks_failed", sentence: (sent.body && (sent.body.sentence || sent.body.error)) || "The thank-you could not be sent." };
   // The thank-you went, so the receipt goes with it (never one without the other's chance).
   const [org] = await query("SELECT receipts_enabled FROM orgs WHERE id=?", [orgId]);
@@ -577,6 +578,7 @@ async function applyDirect(req, card) {
     const done = await require("../server/donors/contactMarks").save(orgId, card.donorId, { doNotEmail: card.value !== false }, actor(req), await orgTz(orgId));
     return done.error ? done : { before: { do_not_email: done.before.do_not_email } };
   }
+  if (require("../server/auth/portfolio").isScoped(req.user)) return { status: 403, error: "ask_an_admin", sentence: "An admin can change this ask. Nothing was changed." };   // FIX-232: asks are closed to them, so it says so
   const [op] = await query(`SELECT id, target_amount FROM opportunities WHERE org_id=? AND donor_id=? AND status='open' ORDER BY created_at DESC LIMIT 1`, [orgId, card.donorId]);
   if (!op) return { status: 409, error: "no_open_ask", sentence: "There is no open ask on file to change. Add one under Asks & pipeline." };
   const r = await asHer(req, "PUT", `/opportunities/${op.id}`, { targetAmount: card.cents / 100 });
@@ -598,6 +600,7 @@ app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wr
   if (m.undone_at) return res.status(409).json({ error: "memo_undone", sentence: "This memo was undone." });
   const card = (j(m.cards) || []).find(c => c.id === req.params.cardId);
   if (!card) return res.status(404).json({ error: "Not found" });
+  if (card.donorId && !(await require("../server/auth/portfolio").mayOpen(req, card.donorId))) return res.status(404).json({ error: "Not found" });   // FIX-232: the card's own person, asked as she presses
   if (card.state !== "waiting") return res.status(409).json({ error: "already_decided", sentence: "You have already answered this one." });
   if (!CT.isAtlas(m)) return cardYes(req, res, m, card);
   const at = { orgId, memoId: m.id, cardId: card.id };
