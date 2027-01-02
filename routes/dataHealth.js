@@ -836,6 +836,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 async function afterMerge(orgId, keptId) {
   try { await markDonorsForGeocoding(orgId, { donorIds: [keptId] }); } catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
   await settleGroups(orgId, [keptId]);
+  await require("../server/core/afterDeath").sweep(orgId).catch(e => console.error("[data-health] greetings after a merge:", e.message));   // FIX-302: a merge can carry the mark
 }
 // FIX-265: one record can meet a group's rule where neither did alone (two $300 lifetimes make $600). It was already so: they are
 // marked, and no "joins a group" journey starts at the next hourly look.
@@ -1036,7 +1037,7 @@ app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(asy
   const orgId = req.user.orgId;
   const me = await who(req);
   try {
-    const { letters, ...out } = await withAdvisoryLock(`merge:${orgId}`, () => againIfStuck(() => withTransaction(client => undoMergeIn(client, orgId, req.params.id, me))));   // FIX-249
+    const { letters, ...out } = await require("../server/core/afterDeath").around(orgId, () => withAdvisoryLock(`merge:${orgId}`, () => againIfStuck(() => withTransaction(client => undoMergeIn(client, orgId, req.params.id, me)))));   // FIX-302, FIX-249
     await GIFT_ROWS.lettersAgain(orgId, letters);
     // No geocode re-mark: both records came back with the coordinates and
     // geocode state they had, which belong to the addresses they came back with.

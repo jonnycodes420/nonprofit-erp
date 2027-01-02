@@ -184,6 +184,7 @@ async function owedFor(query, orgId, donorIds, today = null, apart = null) {
        JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
       WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND d.erased_at IS NULL AND ${OWED("g", "d")}
       ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, since, orgId]);
+  await require("../../server/core/livingSpouse").greetable(orgId, rows, { id: "donor_id" });   // FIX-302
   for (const r of rows) if (r.donor_id === r.asked_id || !(apart && apart.has(r.asked_id))) out.get(r.asked_id).gifts.push({ id: r.id, donorId: r.donor_id, giver: r.name, cents: r.cents, given: PW.named(r.property), date: r.date, mark: W.markOfGiver(out.get(r.asked_id).mark, r.donor_id === r.asked_id, r.marked === true),
     greet: G.greetingLine({ name: r.name, kind: r.kind, salutation: r.salutation, contactName: r.contact_name, spouseName: r.spouse_name }, { word: "Hi", punct: "" }) });
   for (const [id, o] of out) if (o.hold === "thank" && !o.gifts.length) out.delete(id);
