@@ -1026,7 +1026,7 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
     query(`SELECT d.id, d.name, d.total_giving, d.deceased, d.do_not_contact, d.do_not_solicit,
                   d.imported_sustainer, d.tags, d.kind,
                   d.assigned_to, d.assigned_to_name, d.stripe_subscription_status,
-                  d.created_at::date::text AS created_date, ${MISSED.HAS_SOURCES} AS has_sources
+                  d.created_at::date::text AS created_date, ${MISSED.hasSources()} AS has_sources
              FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL   -- TRUTH-2: an erased person has no rhythm to read
                                 AND ${donorOnly("d")}${idFilter}
             -- the whole org, always in one order: Drift, the first few on Home and Atlas keep it for people who usually give the same

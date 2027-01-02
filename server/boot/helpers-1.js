@@ -13,7 +13,6 @@ const __boot = require("./share");
 const __share = __boot.share;
 const KEPT = require("../core/keptFund");   // FIX-170
 const MISSED = require("../core/missedStep");   // FIX-273
-const QUIET = require("../connections/quietTask");   // FIX-273
 let DB_READY, DONOR_SUMMARY_UPDATE, GC, GC_READY, GIFT_METHOD_UNKNOWN, GREET, GREET_READY, HISTORY, ItemRefs, OUTBOX, PW, SYS_AUTO, SYS_SOURCE, Sentry, TZ_CACHE_MS, _journeyEngine, _journeyNudge, _scoreRuns, _tzCache, _volunteerReminders, applyGiftAsMembershipRenewal, assetHealth, computeDriftForDonors, computeGuardsOk, dbReady, donorFacingOrgName, engagementMod, google, guardBootAt, ledgerChartSelfHeals, newId, notifyFailedPending, notifyUserOnce, onPledgeSettled, openAdminTask, openThreadTx, orgTime, orgToday, publicAppUrl, query, recalcPledgePayment, reconcileAccountsWithStripe, reconciliation, round2, run, scheduleScores, seedOrgData, testMode, threadShapeMod, webhookSubStatus, withAdvisoryLock, withTransaction, withTryAdvisoryLock;
 __boot.register(c => {
   if ("DB_READY" in c) DB_READY = c.DB_READY;
@@ -1377,15 +1376,15 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
     // its own incident with its own email rather than a permanently-set flag.
     if (a.status === "healthy") {
       if (s.quiet_notified_at) {
-        await QUIET.isOver(s, { label: sourceLabel(s), actor: SYS_SOURCE });
+        await MISSED.ask().quietIsOver(s, { label: sourceLabel(s), actor: SYS_SOURCE });
         out.recovered++; out.orgs.push(s.org_id);
       }
       continue;
     }
     if (!["quiet", "broken", "unreadable"].includes(a.status)) {
       // FIX-273: it can be read, and nothing has come through it to judge by. What was broken is over all the same.
-      if (s.quiet_incident && QUIET.kindOf(s.quiet_incident) !== "quiet") {
-        await QUIET.isOver(s, { label: sourceLabel(s), actor: SYS_SOURCE });
+      if (s.quiet_incident && MISSED.ask().quietKind(s.quiet_incident) !== "quiet") {
+        await MISSED.ask().quietIsOver(s, { label: sourceLabel(s), actor: SYS_SOURCE });
         out.recovered++; out.orgs.push(s.org_id);
       }
       continue;
@@ -1404,8 +1403,8 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
       : quietSentence({ label, silentDays: a.silentDays, rhythm: a.rhythm, lastDate: last, stored: true });   // HONEST-4 item 6: a task keeps a date, not a count
 
     // FIX-273: the last thing wrong with it is over, and this is another. Its task says what isn't so any more.
-    const moved = !!s.quiet_incident && QUIET.kindOf(s.quiet_incident) !== a.status;
-    if (moved) await QUIET.closeQuietTask(s, { label, actor: SYS_SOURCE });
+    const moved = !!s.quiet_incident && MISSED.ask().quietKind(s.quiet_incident) !== a.status;
+    if (moved) await MISSED.ask().closeQuietTask(s, { label, actor: SYS_SOURCE });
     let taskId = moved ? null : s.quiet_task_id || null;
 
     // The next step, as a task for whoever runs this office.
@@ -1422,7 +1421,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
         assignee: admin, actorId: SYS_SOURCE.id, actorName: SYS_SOURCE.name, notes: reach });
       if (made) {
         out.tasksOpened++;
-        if (!moved && s.quiet_incident) await QUIET.closeQuietTask(s, { label, actor: SYS_SOURCE, words: `Closed by a newer task about ${label}.` });
+        if (!moved && s.quiet_incident) await MISSED.ask().closeQuietTask(s, { label, actor: SYS_SOURCE, words: `Closed by a newer task about ${label}.` });
         taskId = made;
       }
       if (notify) {

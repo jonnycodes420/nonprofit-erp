@@ -11,6 +11,8 @@
 //   blindFor    the same, for the people who gave through them
 //
 // A failure the company itself reports is news, not silence, and never comes through `judged`.
+// Giving, Tasks and the journeys each answer for their own rows and register here (server/give/lateGifts.js, server/tasks/lateSteps.js,
+// server/tasks/quietTask.js, server/majorGifts/planBegan.js).
 "use strict";
 const orgTime = require("../../shared/numbers/orgTime");
 const { centsOf } = require("../../shared/numbers/money");
@@ -18,6 +20,9 @@ const { centsOf } = require("../../shared/numbers/money");
 const REASON = "gift_arrived";
 const TASK_REASON = "Closed when the gift came in";
 const SEEN_DAYS = 10;   // a payment made this long before the expected day is this month's
+const ASKED = {};
+const register = part => Object.assign(ASKED, part);
+const ask = () => { if (!ASKED.planBegan) require("../boot/signalReaders"); return ASKED; };
 const isCustom = p => String(p || "").startsWith("custom-");   // FIX-111: one people connected, which sends its gifts
 const words = s => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
@@ -45,7 +50,7 @@ async function judged(query, orgId, plans, { justRead = false, tz = null } = {})
   const [asked, waiting, sent] = [await query(
     `SELECT source_id, donor_id, amount_cents::float8 AS cents, LEFT(occurred_at::text, 10) AS on_day FROM gift_duplicate_questions
       WHERE org_id=? AND source_id = ANY(?::text[]) AND status='open' AND LEFT(occurred_at::text, 10) >= ?`, [orgId, ids, since]),
-  await require("../connections/waiting").rowsOf(query, orgId, (await query("SELECT id, provider, config FROM giving_sources WHERE org_id=? AND id = ANY(?::text[])", [orgId, ids])).map(s => ({ ...s, status: "active" }))),
+  await require("../connections/waiting").rowsOf(query, orgId, [...new Map(late.map(r => [r.source_id, { id: r.source_id, provider: r.provider, config: r.config, status: "active" }])).values()]),
   await CUSTOM.namedWaits(query, orgId, own)];
   // A payment with no name holds nobody back, or one unreadable row would hide every real miss.
   const byKey = new Map(), put = (k, x) => { if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(x); };
@@ -54,44 +59,31 @@ async function judged(query, orgId, plans, { justRead = false, tz = null } = {})
   return late.filter(r => {
     const start = orgTime.addDays(String(r.expected_next).slice(0, 10), -SEEN_DAYS);
     return ![...(byKey.get(`${r.source_id} d ${r.donor_id}`) || []), ...(byKey.get(`${r.source_id} n ${words(r.donor_name)}`) || [])]
-      .some(x => (x.cents == null || Number(x.cents) === Number(r.amount_cents)) && (!x.on || x.on >= start));
+      .some(x => (x.cents == null || centsOf({ cents: x.cents }) === centsOf({ cents: r.amount_cents })) && (!x.on || x.on >= start));
   });
 }
 
-// Every step the check opened whose plan has been paid since. A new day, new words, a snooze, a note, a logged call or a
-// draft makes it somebody's own; handing it to somebody else, or a gift coming in on "Check now", does not.
-const UNTOUCHED = `t.created_by LIKE 'system:%' AND t.edited_at IS NULL AND t.due_date = t.opened_on AND t.original_due_date IS NULL AND t.due_time IS NULL
-  AND t.snoozed_until IS NULL AND t.followon_type IS NULL AND t.opening_interaction_id IS NULL AND t.calendar_event_id IS NULL AND t.draft_note IS NULL
-  AND t.next_step_label LIKE '% did not arrive on the %'
-  AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k.org_id = t.org_id AND k.thread_id = t.id
-                    AND (k.edited_at IS NOT NULL OR COALESCE(k.notes, '') <> '' OR k.snoozed_at IS NOT NULL OR COALESCE(k.checklist, '[]'::jsonb) <> '[]'::jsonb OR k.recur IS NOT NULL OR k.priority <> 'medium'))
-  AND NOT EXISTS (SELECT 1 FROM interactions i WHERE i.org_id = t.org_id AND i.donor_id = t.donor_id AND i.created_at > t.created_at AND COALESCE(i.created_by, '') NOT LIKE 'system:%' AND i.type NOT IN ('activity', 'gift'))`;
-// Its plan has moved on past the day the step is about.
-const PAID = "r.status = 'active' AND (r.missed_for IS NULL OR r.expected_next > r.missed_for)";
+// Somebody here logged something with this person since the step `t` opened: a gift coming in, on "Check now" too, isn't that.
+const WORKED_ON = t => `EXISTS (SELECT 1 FROM interactions i WHERE i.org_id = ${t}.org_id AND i.donor_id = ${t}.donor_id AND i.created_at > ${t}.created_at
+  AND COALESCE(i.created_by, '') NOT LIKE 'system:%' AND i.type NOT IN ('activity', 'gift'))`;
 
+// Every step the check opened whose plan has been paid since closes, unless it is somebody's own by now.
 async function closePaid(orgId, sourceId) {
-  const { query, run } = require("../../db");
+  const paid = await ask().paidSteps(orgId, sourceId);
+  if (!paid.length) return [];
   return require("../db/query").inOneSave(async () => {
-    const rows = await query(
-      `UPDATE threads t SET closed_at = NOW(), close_kind = 'dismissed', close_reason = ?
-         FROM giving_recurring r JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id
-        WHERE r.org_id = ? AND r.source_id = ? AND r.missed_thread_id = t.id AND ${PAID}
-          AND t.org_id = r.org_id AND t.donor_id = r.donor_id AND t.closed_at IS NULL AND ${UNTOUCHED}
-        RETURNING t.id, t.donor_id, r.id AS plan_id, r.amount_cents::float8 AS cents, r.last_gift_on, d.name`, [REASON, orgId, sourceId]);
-    if (!rows.length) return [];
-    const ids = rows.map(r => r.id);
-    // The linked task is done by the thread's trigger; who and why are said here.
-    await run(`UPDATE tasks SET completed_at = COALESCE(completed_at, NOW()), completed_by_name = COALESCE(completed_by_name, 'Steward'), closed_reason = ?
-                WHERE org_id = ? AND thread_id = ANY(?::text[]) AND done = 1`, [TASK_REASON, orgId, ids]);
-    // The plan lets go of it, so one somebody opens again stays open.
-    await run("UPDATE giving_recurring SET missed_thread_id = NULL WHERE org_id = ? AND id = ANY(?::text[])", [orgId, rows.map(r => r.plan_id)]);
+    const { query } = require("../../db"), closed = new Map((await ask().closeLate(orgId, paid, { reason: REASON, taskReason: TASK_REASON })).map(t => [t.id, t.donor_id]));
+    const done = paid.filter(r => closed.get(r.step_id) === r.donor_id);
+    if (!done.length) return [];
+    await ask().letGo(orgId, done.map(r => r.plan_id));
+    const names = new Map((await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[])", [orgId, done.map(r => r.donor_id)])).map(d => [d.id, d.name]));
     const TL = require("../donors/timelineLine"), { displayDateShort } = await import("../../shared/displayDate.js"), { spokenFirst } = require("../../shared/spokenName.cjs");
-    for (const r of rows) {
-      const first = spokenFirst(r.name), on = String(r.last_gift_on).slice(0, 10);
-      await TL.writeTimelineLine({ orgId, donorId: r.donor_id, actorId: "system:giving-source", actorName: "Steward", key: `gift_arrived:${r.id}`, inTurn: true,
+    for (const r of done) {
+      const first = spokenFirst(names.get(r.donor_id)), on = String(r.last_gift_on).slice(0, 10);
+      await TL.writeTimelineLine({ orgId, donorId: r.donor_id, actorId: "system:giving-source", actorName: "Steward", key: `gift_arrived:${r.step_id}`, inTurn: true,
         note: `${first ? `${first}'s` : "Their"} ${TL.lineMoney(r.cents / 100)} came in on ${displayDateShort(on, new Date(on + "T12:00:00"))}, so Steward closed this step.` });
     }
-    return ids;
+    return done.map(r => r.step_id);
   });
 }
 
@@ -113,18 +105,12 @@ async function tie(query, orgId, sourceId, seen) {
 let refresh = null;
 const registerRefresh = fn => { refresh = fn; };
 async function planPaid(query, orgId, source, seen, day) {
-  const [plan] = seen.length ? await query("SELECT 1 FROM giving_recurring WHERE org_id=? AND source_id=? AND donor_id = ANY(?::text[]) LIMIT 1", [orgId, source.id, seen.map(s => s.donorId)]) : [];
-  if (!plan || !refresh) return;
+  if (!refresh || !seen.length || !await ask().hasPlan(orgId, source.id, seen.map(s => s.donorId))) return;
   await refresh(orgId, source.id, source.provider, [...new Set(seen.map(s => s.donorId))], day, seen);
   await closePaid(orgId, source.id);
 }
 // The last day one of these payments paid this plan: its own reference, or its amount where the plan is only a pattern.
 const paidOn = (seen, plan) => seen.filter(s => centsOf({ cents: s.cents }) === centsOf({ cents: plan.amount_cents }) && (!plan.recurring_ref || s.ref === plan.recurring_ref)).reduce((a, s) => (!a || s.on > a ? s.on : a), null);
-
-// The sources that send their own gifts and hold a plan that could be late: nothing fetches them, so the clock asks.
-const sendTheirOwn = (query, orgId) => query(
-  `SELECT DISTINCT s.org_id, s.id FROM giving_sources s JOIN giving_recurring r ON r.source_id = s.id AND r.status='active'
-    WHERE s.status='active' AND s.provider LIKE 'custom-%' AND (?::text IS NULL OR s.org_id = ?)`, [orgId, orgId]);
 
 // After a read: a step whose gift is here now closes, and then a gift may be late, only when the whole source was read. Not
 // one page of many, one Square location, or what a look back found. `sweep` is sweepMissedRecurring.
@@ -136,16 +122,15 @@ async function afterRead(orgId, sourceId, { whole, sweep, today }) {
 // ── WHAT CAN'T BE READ NOW ─────────────────────────────────────────────────
 // One somebody disconnected isn't here: they switched it off, and from then on its gifts are typed.
 async function blind(query, orgId, tz = null) {
-  const rows = await query(
-    `SELECT s.id, s.provider, s.display_name, s.status, s.config, s.last_synced_at, a.stopped_at
-       FROM giving_sources s LEFT JOIN source_addresses a ON a.source_id = s.id AND a.closed_at IS NULL
-      WHERE s.org_id = ? AND (s.status = 'error' OR (s.status = 'active' AND a.stopped_at IS NOT NULL))`, [orgId]);
+  const all = await ask().maybeBlind(query, orgId);
+  if (!all.length) return [];
+  const own = all.filter(s => isCustom(s.provider)), stop = own.length ? new Map((await query("SELECT source_id, stopped_at FROM source_addresses WHERE org_id = ? AND closed_at IS NULL AND stopped_at IS NOT NULL", [orgId])).map(a => [a.source_id, a.stopped_at])) : new Map();
+  const rows = all.filter(s => s.status === "error" || stop.has(s.id));
   if (!rows.length) return [];
   const zone = tz || ((await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]))[0] || {}).timezone;
-  const { sourceLabel } = await import("../../shared/givingSources.js");
   return rows.filter(s => !isCustom(s.provider) || (parse(s.config).onAt && !parse(s.config).paused)).map(s => {
-    const at = s.status === "error" ? s.last_synced_at : s.stopped_at;
-    return { id: s.id, name: sourceLabel(s), since: at ? orgTime.orgToday({ timezone: zone }, new Date(at)) : null };   // ORG_TZ_SEAM_OK: the org's own day it was last read
+    const at = s.status === "error" ? s.last_synced_at : stop.get(s.id);
+    return { id: s.id, name: s.name, since: at ? orgTime.orgToday({ timezone: zone }, new Date(at)) : null };   // ORG_TZ_SEAM_OK: the org's own day it was last read
   }).sort((a, b) => ((a.since || "") < (b.since || "") ? -1 : (a.since || "") > (b.since || "") ? 1 : a.id < b.id ? -1 : 1));
 }
 
@@ -177,12 +162,12 @@ async function readsSilence(query, orgId, rules, depth = 0) {
   return false;
 }
 async function groupReadsSilence(query, orgId, id, depth = 0) {
-  const [g] = await query("SELECT kind, rules FROM audiences WHERE id = ? AND org_id = ?", [id, orgId]);
+  const g = await ask().groupRule(query, orgId, id);
   return !!g && g.kind === "dynamic" && readsSilence(query, orgId, g.rules, depth);
 }
 // What an email of this plan does now: null (it goes), { why: "source_wait", name } or { why: "gave_after_all" }.
 async function heldBySilence(query, orgId, donorId, planId, tz) {
-  const [p] = planId ? await query("SELECT trigger_key, trigger_event, created_at FROM cultivation_plans WHERE id = ? AND org_id = ?", [planId, orgId]) : [];
+  const p = planId ? await ask().planBegan(query, orgId, planId) : null;
   if (!p || !p.trigger_event) return null;
   if (!QUIET_TRIGGERS.includes(p.trigger_key) && !(p.trigger_key === "joined_group" && await groupReadsSilence(query, orgId, String(p.trigger_event).split(":")[1] || ""))) return null;
   const cant = (await blindFor(query, orgId, [donorId], await blind(query, orgId, tz))).get(donorId);
@@ -197,8 +182,8 @@ async function heldBySilence(query, orgId, donorId, planId, tz) {
 }
 
 // ── WHO ISN'T CALLED QUIET (FIX-280) ───────────────────────────────────────
-// Has this organization any connection at all? A column for a read that is made anyway, so one with none asks nothing more.
-const HAS_SOURCES = "EXISTS (SELECT 1 FROM giving_sources s WHERE s.org_id = ? AND s.status <> 'disconnected')";
+// An organization with no connection asks nothing more: this is a column for a read that is made anyway.
+const hasSources = () => ask().HAS_SOURCES;
 
 // `map` is Drift's answer for today. Somebody quiet today who gives through a company that can't be read, and who wasn't
 // quiet on the last day it could, isn't judged: their gifts may be there. Quiet by then already, and nothing changes.
@@ -230,4 +215,7 @@ async function unseenLines(map, today) {
   return [...by.values()].map(l => ({ ...l, people: l.people.sort((x, y) => String(x.donorName).localeCompare(String(y.donorName))), words: notJudgedWords({ ...l, n: l.people.length, today }) }));
 }
 
-module.exports = { heldBySilence, afterRead, HAS_SOURCES, leaveOutUnseen, unseenLines, judged, closePaid, tie, registerRefresh, planPaid, paidOn, sendTheirOwn, blind, blindFor, PAID, UNTOUCHED, REASON, TASK_REASON };
+// A whole check has just gone through: what the connection's "stopped working" task said is over, so it closes now (server/tasks/quietTask.js).
+const readAgain = (source, by) => ask().quietReadAgain(source, by);
+const sendTheirOwn = orgId => ask().sendTheirOwn(orgId);
+module.exports = { register, ask, WORKED_ON, heldBySilence, afterRead, hasSources, leaveOutUnseen, unseenLines, judged, closePaid, tie, registerRefresh, planPaid, paidOn, sendTheirOwn, readAgain, blind, blindFor };

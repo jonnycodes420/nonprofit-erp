@@ -1,11 +1,12 @@
-// server/connections/quietTask.js · FIX-273 item 6. "GIVEBUTTER STOPPED WORKING" CLOSES WHEN IT WORKS AGAIN.
+// server/tasks/quietTask.js · FIX-273 item 6. "GIVEBUTTER STOPPED WORKING" CLOSES WHEN IT WORKS AGAIN.
 //
 // sweepQuietConnections (server/boot/helpers-1.js) opens one office task for each time a connection breaks, goes quiet or
 // sends what can't be read, and keeps its id in giving_sources.quiet_task_id. When that is over the task closes, with the
 // reason on it. One somebody changed, or finished, stays as they left it.
 "use strict";
-const { query, run } = require("../../db");
-const { closeTasks } = require("../tasks/systemTasks");
+const { query } = require("../../db");
+const { closeTasks } = require("./systemTasks");
+const MISSED = require("../core/missedStep");
 
 const kindOf = incident => String(incident || "").split(":")[0];   // broken | quiet | unreadable
 const overWords = (incident, label) => (kindOf(incident) === "quiet" ? `Closed when gifts came through ${label} again.` : `Closed when ${label} could be read again.`);
@@ -34,7 +35,8 @@ const readAgain = async (s, by) => (kindOf(s.quiet_incident) === "broken" ? isOv
 // The incident is over: its task closes, and the next one is an incident of its own, with its own email.
 async function isOver(s, { label, actor }) {
   await closeQuietTask(s, { label, actor });
-  await run("UPDATE giving_sources SET quiet_notified_at = NULL, quiet_incident = NULL, quiet_task_id = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?", [s.id, s.org_id]);
+  await MISSED.ask().quietOver(s);
 }
 
+MISSED.register({ closeQuietTask, quietIsOver: isOver, quietReadAgain: readAgain, quietKind: kindOf });
 module.exports = { closeQuietTask, isOver, readAgain, kindOf };

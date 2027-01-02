@@ -9,6 +9,7 @@
 //
 // HOW IT GOES RED: docs/history/FIX-273.md has the count on main, and with each rule taken out.
 "use strict";
+const { testNow } = require("../clock");
 
 module.exports = ({ ok, api, q, fresh, back }) => {
   const stepsOf = o => q(`SELECT t.id, d.name, t.closed_at IS NULL AS open, t.close_reason AS why, t.opened_on, t.next_step_label AS label FROM threads t JOIN donors d ON d.id=t.donor_id
@@ -100,7 +101,7 @@ module.exports = ({ ok, api, q, fresh, back }) => {
 
     // One that sends its own gifts (FIX-111). Nothing is fetched, so its silence counts once it has sent something since.
     const c = await fresh("stripe", "latesent", { from: 30 }), own = c.org + "_own";
-    await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,config,created_by,created_by_name) VALUES ($1,$2,'custom-00f2730000000001','Parish Office','active',$3,'system:test/fix273','test')`, [own, c.org, JSON.stringify({ onAt: new Date().toISOString() })]);
+    await q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,config,created_by,created_by_name) VALUES ($1,$2,'custom-00f2730000000001','Parish Office','active',$3,'system:test/fix273','test')`, [own, c.org, JSON.stringify({ onAt: new Date(testNow()).toISOString() })]);
     await q("INSERT INTO source_addresses (id,org_id,source_id,token_hash,hint,created_by,created_by_name) VALUES ($1,$2,$1,$1,'x','system:test/fix273','test')", [own, c.org]);
     await q("INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ($1,$2,'Max Nye','system:test/fix273','test')", [c.org + "_max", c.org]);
     await q(`INSERT INTO giving_recurring (id,org_id,source_id,donor_id,amount_cents,interval,last_gift_on,expected_next,status,provider,confidence) SELECT $1,$2,s.id,$4,3000,'month',$5,$6,'active',s.provider,'inferred' FROM giving_sources s WHERE s.id=$3`,

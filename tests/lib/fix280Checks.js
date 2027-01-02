@@ -5,10 +5,11 @@
 "use strict";
 const { drainQueue } = require("../helpers");
 const orgTime = require("../../shared/numbers/orgTime");
+const { testNow } = require("../clock");
 
 async function silenceOnlyWhereItCanSee({ ok, q, api, login, today }) {
   console.log("\n§10 FIX-280: quiet only for days Steward could have seen their gift");
-  const bcrypt = require("bcryptjs"), T = Date.now().toString(36), ORG = `org_s280_${T}`, ago = n => orgTime.addDays(today, -n), me = "'system:test/fix280','test'";
+  const bcrypt = require("bcryptjs"), T = testNow().toString(36), ORG = `org_s280_${T}`, ago = n => orgTime.addDays(today, -n), me = "'system:test/fix280','test'";
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,timezone_confirmed_at,receipts_enabled) VALUES ($1,'Silence Test Fund',$2,1,'active','team','America/New_York',NOW(),false)`, [ORG, ORG.replace(/_/g, "-")]);
   for (const [id, role] of [["a", "admin"], ["s", "member"]]) await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Robin Vale',$5)`, [`u_${id}_${ORG}`, ORG, `${id}-${ORG}@test.local`, bcrypt.hashSync("loadtest1234", 4), role]);
   const tok = await login(`a-${ORG}@test.local`, "loadtest1234");

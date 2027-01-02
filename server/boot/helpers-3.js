@@ -270,7 +270,7 @@ async function processGivingSources({ orgId = null } = {}) {
       opened += (out && out.threadsOpened) || 0;
     }
     // A company people connected themselves sends its gifts, so there is nothing to fetch and the clock asks for it.
-    for (const s of await require("../core/missedStep").sendTheirOwn(query, orgId)) {
+    for (const s of await require("../core/missedStep").sendTheirOwn(orgId)) {
       const out = await sweepMissedRecurring(s.org_id, { sourceId: s.id }).catch(e => {
         console.error("[giving-source] sweep", s.id, e.message); return { opened: 0 };
       });

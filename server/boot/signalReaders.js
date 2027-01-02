@@ -35,6 +35,10 @@ require("../memberships/trashTerm");   // FIX-93: the term a gift renews when it
 require("../give/planChanges");   // FIX-199: what became of a running plan (server/core/runningPlans.js)
 require("../memberships/planTerm");   // FIX-199: the membership a plan renews (server/donors/planLines.js)
 require("../tasks/cardFailedTask");
+require("../give/lateGifts");   // FIX-273: the monthly plans and the connections behind a silence (server/core/missedStep.js)
+require("../tasks/lateSteps");
+require("../tasks/quietTask");
+require("../majorGifts/planBegan");
 require("../tasks/openWork");   // FIX-318: the open steps and tasks somebody holds (server/core/openWork.js)
 require("../qbo/companyName");   // FIX-86: which QuickBooks company it is (server/core/accountNames.js)
 require("../majorGifts/plannedLine");   // FIX-87: a planned gift and its timeline line (server/donors/ownLine.js)

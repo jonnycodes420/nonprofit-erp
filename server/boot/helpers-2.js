@@ -259,7 +259,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       await markSourceChecked(orgId, sourceId, { cursor: found ? source.sync_cursor || null : cursor, runId, backfilled: isBackfill, config: isBackfill ? FIRST_READ.afterRead(source, state) : {},
         // A look back in hand leaves the day alone too: what comes in meanwhile is still owed from there.
         lookedBack, lookBackSince, keepDay: found || !!lookBackSince || (isBackfill && !!state.read && state.read.length > 0) });
-      await require("../connections/quietTask").readAgain(source, { label: (await givingSourcesMod()).sourceLabel(source), actor: SYS_SOURCE }).catch(e => console.error("[giving-source] quiet task:", e.message));
+      await MISSED.readAgain(source, { label: (await givingSourcesMod()).sourceLabel(source), actor: SYS_SOURCE }).catch(e => console.error("[giving-source] quiet task:", e.message));
       summary.ok = true; summary.runId = runId;
       console.log(`[giving-source] ${source.provider} org=${orgId} read=${summary.rowsRead} new=${summary.giftsCreated} dupes=${summary.duplicates}`);
       return summary;
