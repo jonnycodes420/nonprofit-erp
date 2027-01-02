@@ -154,7 +154,7 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const keys = { gift_amount: gk(pick), first_gift_amount: gk(facts.first), last_gift_amount: gk(facts.last), largest_gift_amount: gk(facts.largest),
     lifetime_total: life ? "{{total_giving}}" : "", year_total: yr ? K.yearKey(year) : "" };
   return {
-    keys, unsure: !!(S && S.unsure), goods: [...property.values()].map(p => p.given).filter(Boolean), donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
+    keys, unsure: !!(S && S.unsure), goods: [...property.values()].map(p => p.given).filter(Boolean), donor: { id: d.id, name: d.name, mailBack: require("../server/donors/addressMark").held(d), email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
     values: {
       first_name: (await import("../shared/greeting.js")).firstNames(d) || "", full_name: d.name || "",
       greeting: (await import("../shared/greeting.js")).greetingName(d) || "",
@@ -279,6 +279,7 @@ app.post("/templates/:kind/letter.pdf", requireAuth, wrap(async (req, res) => {
   await READY;
   const u = await usable(req, res); if (!u) return;
   const k = kitOf(u.org), LS = require("../server/shared/unprinted"), to = u.f.donor;
+  if (to.mailBack) return res.status(409).json({ error: "mail_came_back", sentence: `Mail to ${to.name}'s address came back, so this letter wasn't made. Correct the address on their record first.` });   // FIX-183
   // FIX-301, FIX-312: a letter whose words the PDF can't print isn't made; the reason says which words. The name counts where it shows.
   const named = to.address || [u.f.values.first_name, u.f.values.full_name, u.f.values.greeting].some(n => n && u.body.includes(n));
   const cant = LS.unprinted(named ? to.name : "", to.address.split("\n")) || (u.f.goods.some(g => u.body.includes(g) && LS.unprinted("", [], [g])) ? LS.GOODS_UNPRINTED : null)

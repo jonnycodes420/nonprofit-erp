@@ -421,7 +421,7 @@ app.get("/acknowledgments/backlog", requireAuth, wrap(async (req, res) => {
     sentence: `${older.toLocaleString("en-US")} of the ${all.n.toLocaleString("en-US")} ${all.n === 1 ? "gift" : "gifts"} waiting to be thanked since ${sinceWords} arrived more than ${days === 1 ? "a day" : days + " days"} ago. An administrator can change the number of days here.`,
     definition: TB.SENTENCE,
     gifts: rows.map(r => ({ id: r.id, amount: Number(r.amount), date: r.date, donorId: r.donor_id, name: r.name, fund: r.fund,
-      hasAddress: !!ACK.addressLines(r), deceased: !!r.deceased, doNotContact: r.do_not_contact === true, doNotMail: r.do_not_mail === true })),
+      hasAddress: !!ACK.addressLines(r), deceased: !!r.deceased, doNotContact: r.do_not_contact === true, doNotMail: r.do_not_mail === true, mailBack: r.address_unmailable === true })),
   });
 }));
 
@@ -432,9 +432,11 @@ app.put("/acknowledgments/settings", requireAuth, requireAdmin, checkWriteAccess
   res.json({ backlogDays: n });
 }));
 
-// What the batch WOULD print, and who it would leave out and why. Read-only.
+// What the batch WOULD print, and who it would leave out and why. Read-only. `labels` asks about labels, which need an address
+// and no letter (FIX-183).
 app.post("/acknowledgments/letters/preview", requireAuth, wrap(async (req, res) => {
-  const set = await ackLetterSet(req.user.orgId, req.body?.giftIds, req.body?.templateId || null, { userId: req.user.userId });
+  const onLabels = req.body?.labels === true;
+  const set = await ackLetterSet(req.user.orgId, req.body?.giftIds, onLabels ? null : req.body?.templateId || null, { userId: req.user.userId, addressesOnly: onLabels });
   if (set.error) return res.status(400).json({ error: set.error });
   if (set.notFound === true) return res.status(404).json({ error: "Template not found" });
   res.json({ template: set.template, letters: set.letters.map(l => ({ donorId: l.donorId, name: l.name, address: l.address, text: l.text, giftIds: l.giftIds, total: l.totalCents / 100 })),
@@ -461,8 +463,6 @@ app.post("/acknowledgments/letters/pdf", requireAuth, wrap(async (req, res) => {
   res.end(pdf);
 }));
 
-// Who has no label and why, said beside the file: the first few by name, so the sentence stays a sentence.
-const leftOffLabels = skipped => (!skipped.length ? "" : `Left out: ${skipped.slice(0, 5).map(s => `${s.name} (${s.why})`).join("; ")}${skipped.length > 5 ? `; and ${skipped.length - 5} more` : ""}.`);
 // Mailing labels, Avery 5160: one per donor, never one per gift.
 app.post("/acknowledgments/labels/pdf", requireAuth, wrap(async (req, res) => {
   await ACK_READY;
@@ -470,14 +470,14 @@ app.post("/acknowledgments/labels/pdf", requireAuth, wrap(async (req, res) => {
   if (set.error) return res.status(400).json({ error: set.error });
   const addresses = set.letters.map(l => l.address);
   if (!addresses.length) return res.status(409).json({ error: "no_addresses", skipped: set.skipped,
-    message: `No labels were made. ${leftOffLabels(set.skipped)}` });
+    message: `No labels were made. ${ACK.leftOutWords(set.skipped)}` });
   if (await require("../auth/exportGuard").largeExportRefused(req, res, addresses.length)) return;   // SECURE-2 item 8
   const pdf = await renderLabelsPdf(addresses);
   res.setHeader("Content-Type", "application/pdf");
   if (req.audit) req.audit.rows(addresses.length);   // SECURE-2 item 8
   res.setHeader("Content-Disposition", `attachment; filename="mailing-labels.pdf"`);
   res.setHeader("X-Labels", String(addresses.length));
-  res.setHeader("X-Labels-Left-Out", encodeURIComponent(leftOffLabels(set.skipped)));   // FIX-312: who has no label, and why
+  res.setHeader("X-Labels-Left-Out", encodeURIComponent(ACK.leftOutWords(set.skipped)));   // FIX-312: who has no label, and why
   res.setHeader("Access-Control-Expose-Headers", "X-Labels, X-Labels-Left-Out");
   res.end(pdf);
 }));

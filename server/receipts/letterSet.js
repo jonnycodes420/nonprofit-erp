@@ -11,6 +11,7 @@
 //     marked do not contact or do not mail (the acknowledgment queue keeps
 //     BUILD-98's rule: it starts them unticked, and a person can tick one).
 "use strict";
+const BACK = require("../donors/addressMark");
 const { GIFT_FUND_NAME, GIFT_FUND_UNNAMED } = require("../shared/publicFacts");
 
 const { unprinted, GOODS_UNPRINTED } = require("../shared/unprinted");
@@ -76,7 +77,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       `SELECT g.id, g.donor_id, g.amount, g.date, g.tribute_type, g.tribute_name, ${GIFT_FUND_NAME("g")} AS fund, ${GIFT_FUND_UNNAMED("g")} AS fund_unnamed, g.quid_pro_quo_value, g.deductible_amount,
               g.type, g.payment_method, g.notes, g.external_id, g.also_external_ids,
               ev.name AS event_name, cp.name AS campaign_name,
-              d.name, d.kind, d.salutation, d.address, d.address2, d.city, d.state, d.zip, d.country, d.deceased, d.do_not_contact, d.do_not_mail
+              d.name, d.kind, d.salutation, d.address, d.address2, d.city, d.state, d.zip, d.country, d.deceased, d.do_not_contact, d.do_not_mail, d.address_unmailable
          FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id
          LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id
          LEFT JOIN campaigns cp ON cp.id = g.campaign_id AND cp.org_id = g.org_id
@@ -110,6 +111,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
       if (donor.deceased) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "marked deceased" }); continue; }
       if (excludeDoNotContact && donor.do_not_contact) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "marked do not contact" }); continue; }
       if (excludeDoNotContact && donor.do_not_mail) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "marked do not mail" }); continue; }   // FIX-123
+      if (BACK.held(donor)) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: BACK.WHY }); continue; }   // FIX-183: ticked or not, letter or label
       const address = ACK.addressLines(donor);
       if (!address) { skipped.push({ donorId: donor.donor_id, name: donor.name, giftIds: giftIdsHere, why: "no postal address on file" }); continue; }
       const cant = word ? null : unprinted(donor.name, address);
