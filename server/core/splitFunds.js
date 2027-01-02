@@ -20,6 +20,7 @@
 //   changedParts(client, orgId, split, …)  Undo, before anything goes back: gifts on its plain list that were changed since (FIX-170)
 //   booksOf, booksFollow                   Undo: a books line ends on its gift's fund, whichever of the two the merge had listed
 //   cameBack(orgId, giftId)                a gift written back by itself, through every merge that still stands
+//   refundsFollow(query, run, orgId, ids)  FIX-227: the refunds of these gifts, and their books lines, go where the gift is
 //   splitCount                             how many gifts are split between these funds
 "use strict";
 const FL = require("../../shared/numbers/fundLines");
@@ -36,6 +37,21 @@ const busy = () => Object.assign(new Error("a split gift is being changed"), { c
 // A gift and its books lines name one fund, so they are read and moved together, as the merge's own list does (REFS).
 const LEDGER = "fin_transactions";
 const BOOKS = `SELECT id, gift_id, fund_id FROM ${LEDGER} WHERE org_id = ? AND gift_id = ANY(?::text[]) ORDER BY id FOR UPDATE`;
+
+// FIX-227 · A REFUND SITS WHERE ITS GIFT SITS. A gift's refunds are rows of their own, with a fund of their own, and a gift moved to another
+// fund left them behind. Called where a gift's fund or split changes, in the same transaction, and never by an ordinary save: a refund
+// recorded long ago doesn't move because somebody changed a note. Its books line goes to the fund of the gift's books line, which for a
+// gift with no fund is the organization's default. Which parts a refund of a split gift has is not stored (shared/numbers/fundLines.js).
+async function refundsFollow(query, run, orgId, giftIds) {
+  const ids = [...new Set(giftIds)];
+  if (!ids.length) return;
+  await run(`UPDATE gifts r SET fund_id = g.fund_id FROM gifts g
+              WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND g.id = r.refund_of AND g.org_id = r.org_id AND r.fund_id IS DISTINCT FROM g.fund_id`, [orgId, ids]);
+  await run(`UPDATE ${LEDGER} t SET fund_id = own.fund_id FROM gifts r
+               JOIN (SELECT DISTINCT ON (gift_id) gift_id, fund_id FROM ${LEDGER} WHERE org_id = ? AND gift_id = ANY(?::text[]) ORDER BY gift_id, id) own ON own.gift_id = r.refund_of
+              WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND t.gift_id = r.id AND t.org_id = r.org_id AND t.fund_id IS DISTINCT FROM own.fund_id`, [orgId, ids, orgId, ids]);
+}
+const refundIds = async (query, orgId, giftIds) => (await query("SELECT id FROM gifts WHERE org_id = ? AND refund_of = ANY(?::text[])", [orgId, giftIds])).map(r => r.id);
 
 // One merge of a fund at a time: a second press waits here, then finds the fund put away. True when all of them are still live.
 async function holdFunds(client, orgId, ids, queryTx) {
@@ -57,10 +73,12 @@ async function holdMerge(client, orgId, id, queryTx) {
 
 // Writing one gift also touches its person (the donor_drift trigger), so a merge that wrote some of a person's gifts and then
 // waited for another held what that other one's save needed, and the database stopped one of the two. All of them first, by id.
+// Their refunds too (FIX-227): they go where the gift goes.
 // `by`: { funds } for a merge, { gifts, lines } (what the merge listed) for its Undo.
-const holdGifts = (client, orgId, { funds = [], gifts = [], lines = [] }, queryTx) => queryTx(client, `SELECT id FROM gifts WHERE org_id = ? AND id IN (
+const holdGifts = (client, orgId, { funds = [], gifts = [], lines = [] }, queryTx) => queryTx(client, `WITH mine AS MATERIALIZED (
     SELECT id FROM gifts WHERE org_id = ? AND fund_id = ANY(?::text[]) UNION SELECT unnest(?::text[])
-    UNION SELECT gift_id FROM gift_fund_lines WHERE org_id = ? AND (fund_id = ANY(?::text[]) OR id = ANY(?::text[]))) ORDER BY id FOR UPDATE`, [orgId, orgId, funds, gifts, orgId, funds, lines]);
+    UNION SELECT gift_id FROM gift_fund_lines WHERE org_id = ? AND (fund_id = ANY(?::text[]) OR id = ANY(?::text[])))
+  SELECT id FROM gifts WHERE org_id = ? AND id IN (SELECT id FROM mine UNION SELECT r.id FROM gifts r JOIN mine ON mine.id = r.refund_of WHERE r.org_id = ?) ORDER BY id FOR UPDATE`, [orgId, funds, gifts, orgId, funds, lines, orgId, orgId]);
 
 const SPLIT_BETWEEN = "SELECT gift_id FROM gift_fund_lines WHERE org_id = ? AND fund_id = ANY(?::text[])";
 const TWICE = "GROUP BY gift_id HAVING COUNT(*) > 1";
@@ -94,6 +112,7 @@ async function joinParts(client, L, { queryTx, runTx }, only = null) {
   await setEach(client, runTx, "gift_fund_lines", L.orgId, out.flatMap(o => o.now), "fund_id = x.fund, amount = x.cents / 100.0", "");
   await setEach(client, runTx, "gifts", L.orgId, out.map(o => ({ id: o.gift, fund: o.nowFund })));
   await setEach(client, runTx, LEDGER, L.orgId, out.flatMap(o => o.books.map(b => ({ id: b.id, fund: o.nowFund }))));
+  await refundsFollow(q, (s, p) => runTx(client, s, p), L.orgId, out.map(o => o.gift));
   return out;
 }
 
@@ -252,4 +271,4 @@ async function cameBack(orgId, giftId) {
   });
 }
 
-module.exports = { booksOf, booksFollow, cameBack, holdFunds, holdMerge, holdGifts, noMergeNow, joinParts, splitAgain, ownFundStays, joinedSince, changedParts, throughMerges, splitCount };
+module.exports = { refundsFollow, refundIds, booksOf, booksFollow, cameBack, holdFunds, holdMerge, holdGifts, noMergeNow, joinParts, splitAgain, ownFundStays, joinedSince, changedParts, throughMerges, splitCount };

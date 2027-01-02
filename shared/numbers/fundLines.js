@@ -12,12 +12,16 @@
 //   LEDGER_FUND_ROWS        the ledger by fund: a split gift's one income row
 //                           cut by its lines, every other row as it is.
 //
-// The ledger row is cut in proportion (a partially refunded $500 gift whose row
-// now says $400 cuts $240/$160), and the last line takes the remainder so the
-// pieces always foot to the row, to the cent.
+// FIX-227 · ONE RULE, AND IT IS READ HERE, NEVER STORED. A refund row (`refund_of`) holds no lines of its own: it uses the
+// lines of the gift it refunds (HOLDS). What a line gets of a row is PART: the gift's own money on that line, cut to what
+// the gift says today; and for a refund, the cut of everything refunded up to and including it, less the cut of everything
+// refunded before it. So however many refunds there are, a fund gives back its share of what has been refunded so far, and
+// a gift refunded in full leaves nothing on any fund. The last line takes the remainder, so the parts foot to the cent.
+// One gift on one fund is untouched: its refund has the fund on its own row (server/core/splitFunds.js keeps the two together).
 "use strict";
 // TRASH-1: a trashed person's ledger rows are in no fund (LEDGER_LIVE, money.js).
 const { LEDGER_LIVE } = require("./money");
+const { CONFIRMED } = require("./giftCheck");
 
 const MAX_LINES = 12;
 
@@ -57,8 +61,32 @@ function normalLines(lines) {
     .sort((a, b) => b.cents - a.cents || a.fundId.localeCompare(b.fundId));
 }
 
+// Which gift's lines a row uses: the gift it refunds, or itself.
+const HOLDS = (g) => `COALESCE(${g}.refund_of, ${g}.id)`;
+// Everything refunded off a refund's gift before this refund, in cents. A refund nobody has confirmed is in no total yet
+// (countsInTotals.js), so it takes no place in line either: the refunds that count share the gift out exactly.
+const REFUNDED_BEFORE = (g) => `(SELECT COALESCE(-SUM(ROUND(cut_r.amount * 100)), 0) FROM gifts cut_r WHERE cut_r.org_id = ${g}.org_id AND cut_r.refund_of = ${g}.refund_of AND ${CONFIRMED("cut_r")}
+      AND (COALESCE(cut_r.created_at, '-infinity'), cut_r.id) < (COALESCE(${g}.created_at, '-infinity'), ${g}.id))`;
+// One gift's lines, each with its cents of the money between two running totals: `from`, and `add` more (in cents).
+const CUT = (giftId, orgId, from, add) => `(SELECT cut_y.fund_id,
+        (CASE WHEN cut_y.rn = cut_y.n THEN (cut_y.upto - SUM(cut_y.b) OVER () + cut_y.b) - (cut_y.start - SUM(cut_y.a) OVER () + cut_y.a) ELSE cut_y.b - cut_y.a END)::bigint AS cents
+      FROM (SELECT cut_l.fund_id, cut_t.start, cut_t.upto, ROW_NUMBER() OVER (ORDER BY cut_l.amount DESC, cut_l.fund_id) AS rn, COUNT(*) OVER () AS n,
+                   ROUND(cut_t.start * ROUND(cut_l.amount * 100) / NULLIF(SUM(ROUND(cut_l.amount * 100)) OVER (), 0)) AS a,
+                   ROUND(cut_t.upto * ROUND(cut_l.amount * 100) / NULLIF(SUM(ROUND(cut_l.amount * 100)) OVER (), 0)) AS b
+              FROM gift_fund_lines cut_l CROSS JOIN (SELECT cut_s.start, cut_s.start + ${add} AS upto FROM (SELECT ${from} AS start OFFSET 0) cut_s) cut_t
+             WHERE cut_l.gift_id = ${giftId} AND cut_l.org_id = ${orgId}) cut_y)`;
+// Line `l`'s dollars of `cents`, which is row `g`'s money (its own amount, or its row in the books). Asked line by line and
+// only where it is needed: nearly every line is simply its own amount. Never join the cut as a table, which on 200,000
+// gifts takes minutes, and never call a table `l` or `g` inside it.
+const PART = (g, l, cents) => `(CASE WHEN ${g}.refund_of IS NULL AND ${cents} = (SELECT SUM(cut_w.amount) * 100 FROM gift_fund_lines cut_w WHERE cut_w.gift_id = ${l}.gift_id AND cut_w.org_id = ${l}.org_id)
+      THEN ${l}.amount
+      WHEN ${g}.refund_of IS NULL
+      THEN ROUND((SELECT cut_c.cents FROM ${CUT(`${l}.gift_id`, `${l}.org_id`, "0", cents)} cut_c WHERE cut_c.fund_id = ${l}.fund_id) / 100.0, 2)
+      ELSE ROUND(SIGN(${cents}) * (SELECT cut_c.cents FROM ${CUT(`${l}.gift_id`, `${l}.org_id`, REFUNDED_BEFORE(g), `ABS(${cents})`)} cut_c WHERE cut_c.fund_id = ${l}.fund_id) / 100.0, 2) END)`;
+const CENTS_OF = (g) => `ROUND(${g}.amount * 100)`;
+
 // A derived table with one row per (gift, fund): `gift_id`, `fund_id`,
-// `amount`. A gift with lines gives one row per line; any other gift gives
+// `amount`. A gift with lines gives one row per line, and so does a refund of it; any other gift gives
 // itself. Use as `FROM gifts g JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id`.
 // FIX-228: the gift is read again by its own id beside ONE LEFT JOIN on its lines. Written this way Postgres folds it
 // into the caller's query and reads the lines once, all together, however many there are and however old its count of them.
@@ -69,9 +97,9 @@ function normalLines(lines) {
 const GIFT_FUND_ROWS = (g) => `LATERAL (
     SELECT own_gift.id AS gift_id,
            CASE WHEN own_line.gift_id IS NULL THEN own_gift.fund_id ELSE own_line.fund_id END AS fund_id,
-           CASE WHEN own_line.gift_id IS NULL THEN own_gift.amount ELSE own_line.amount END AS amount
+           CASE WHEN own_line.gift_id IS NULL THEN own_gift.amount ELSE ${PART("own_gift", "own_line", CENTS_OF("own_gift"))} END AS amount
       FROM gifts own_gift
-      LEFT JOIN gift_fund_lines own_line ON own_line.gift_id = own_gift.id AND own_line.org_id = own_gift.org_id
+      LEFT JOIN gift_fund_lines own_line ON own_line.gift_id = ${HOLDS("own_gift")} AND own_line.org_id = own_gift.org_id
      WHERE own_gift.id = ${g}.id
   )`;
 
@@ -79,38 +107,44 @@ const GIFT_FUND_ROWS = (g) => `LATERAL (
 // sum it (Gifts by fund). Kept beside the shared form on purpose (FIX-228): timed on 35,000 gifts in a year, this is
 // 125 ms and the shared form 189, because this one doesn't read the gift again. Use the alias `fl` and read FUND_OF and
 // AMOUNT_OF in place of gf.fund_id and gf.amount.
-const FUND_LINE_JOIN = (g) => `LEFT JOIN gift_fund_lines fl ON fl.gift_id = ${g}.id AND fl.org_id = ${g}.org_id`;
+const FUND_LINE_JOIN = (g) => `LEFT JOIN gift_fund_lines fl ON fl.gift_id = ${HOLDS(g)} AND fl.org_id = ${g}.org_id`;
 const FUND_OF = (g) => `(CASE WHEN fl.gift_id IS NULL THEN ${g}.fund_id ELSE fl.fund_id END)`;
-const AMOUNT_OF = (g) => `(CASE WHEN fl.gift_id IS NULL THEN ${g}.amount ELSE fl.amount END)`;
+const AMOUNT_OF = (g) => `(CASE WHEN fl.gift_id IS NULL THEN ${g}.amount ELSE ${PART(g, "fl", CENTS_OF(g))} END)`;
 
-// fin_transactions with a split gift's row cut by its lines. Same columns as
-// fin_transactions (`id` stays the row's own id, so a cut row is still that
-// row), `fund_id` and `amount` replaced. `$ORG` is the caller's org param.
+// fin_transactions with a split gift's row, and the row of a refund of it, cut by the gift's lines. Same columns as
+// fin_transactions (`id` stays the row's own id, so a cut row is still that row), `fund_id` and `amount` replaced.
+// `$ORG` is the caller's org param, asked twice.
 const LEDGER_FUND_ROWS = (orgParam = "?") => `(
     SELECT ft.id, ft.org_id, ft.date, ft.type, ft.description, ft.vendor_donor, ft.account_id,
-           ft.grant_id, ft.gift_id, ft.donor_id, ft.source, ft.fund_id, ft.amount
+           ft.grant_id, ft.gift_id, ft.donor_id, ft.source,
+           CASE WHEN ll.gift_id IS NULL THEN ft.fund_id ELSE ll.fund_id END AS fund_id,
+           CASE WHEN ll.gift_id IS NULL THEN ft.amount ELSE ${PART("lg", "ll", CENTS_OF("ft"))} END AS amount
       FROM fin_transactions ft
+      LEFT JOIN gifts lg ON lg.id = ft.gift_id AND lg.org_id = ft.org_id
+      LEFT JOIN gift_fund_lines ll ON ll.gift_id = ${HOLDS("lg")} AND ll.org_id = ${orgParam}
      WHERE ft.org_id = ${orgParam} AND ${LEDGER_LIVE("ft")}
-       AND NOT (ft.gift_id IS NOT NULL AND EXISTS (SELECT 1 FROM gift_fund_lines l WHERE l.gift_id = ft.gift_id AND l.org_id = ft.org_id))
-    UNION ALL
-    SELECT ft.id, ft.org_id, ft.date, ft.type, ft.description, ft.vendor_donor, ft.account_id,
-           ft.grant_id, ft.gift_id, ft.donor_id, ft.source, c.fund_id,
-           (CASE WHEN c.rn = c.n THEN c.row_cents - c.before_cents ELSE c.share_cents END) / 100.0 AS amount
-      FROM fin_transactions ft
-      JOIN LATERAL (
-        SELECT x.*, COALESCE(SUM(x.share_cents) OVER (ORDER BY x.rn ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS before_cents
-          FROM (SELECT l.fund_id,
-                       ROUND(ft.amount * 100)::bigint AS row_cents,
-                       ROUND(ROUND(ft.amount * 100) * ROUND(l.amount * 100) / NULLIF(SUM(ROUND(l.amount * 100)) OVER (), 0))::bigint AS share_cents,
-                       ROW_NUMBER() OVER (ORDER BY l.amount DESC, l.fund_id) AS rn,
-                       COUNT(*) OVER () AS n
-                  FROM gift_fund_lines l WHERE l.gift_id = ft.gift_id AND l.org_id = ft.org_id) x
-      ) c ON TRUE
-     WHERE ft.org_id = ${orgParam} AND ft.gift_id IS NOT NULL AND ${LEDGER_LIVE("ft")}
   )`;
 
 // The cents of the fund rows above, summed (alias of GIFT_FUND_ROWS's table).
 const LINES_CENTS = (gf = "gf") => `COALESCE(SUM(ROUND(${gf}.amount * 100)), 0)::bigint`;
+
+// Every row's parts, refunds included, for a set of gifts: Map id → [{ fundId, fundName, cents, weight }], largest line first.
+// `cents` is the part (GIFT_FUND_ROWS above, the same SQL); `weight` is the gift's own line, in cents. A gift on one fund isn't in it.
+async function partsFor(query, orgId, giftIds) {
+  const ids = [...new Set((giftIds || []).filter(Boolean))], out = new Map();
+  if (!ids.length) return out;
+  const rows = await query(
+    `SELECT g.id, fl.fund_id, f.name AS fund_name, ROUND(fl.amount * 100)::bigint AS weight, ROUND(${AMOUNT_OF("g")} * 100)::bigint AS cents
+       FROM gifts g JOIN gift_fund_lines fl ON fl.gift_id = ${HOLDS("g")} AND fl.org_id = g.org_id
+       LEFT JOIN fin_funds f ON f.id = fl.fund_id AND f.org_id = fl.org_id
+      WHERE g.org_id = ? AND g.id = ANY(?::text[])
+      ORDER BY g.id, fl.amount DESC, fl.fund_id`, [orgId, ids]);
+  for (const r of rows) {
+    if (!out.has(r.id)) out.set(r.id, []);
+    out.get(r.id).push({ fundId: r.fund_id, fundName: r.fund_name || "A fund that is gone", cents: Number(r.cents), weight: Number(r.weight) });
+  }
+  return out;
+}
 
 // Lines for a set of gifts, for the screens: Map giftId → [{ fundId, fundName, amount }].
 async function linesFor(query, orgId, giftIds) {
@@ -141,4 +175,4 @@ async function giftCentsOnFunds(query, orgId, fundIds) {
   return Number(r && r.c) || 0;
 }
 
-module.exports = { FUND_LINE_JOIN, FUND_OF, AMOUNT_OF, giftCentsOnFunds, linesRefusal, normalLines, GIFT_FUND_ROWS, LINES_CENTS, LEDGER_FUND_ROWS, linesFor, MAX_LINES, cents, FUND_HIT, FUND_CENTS };
+module.exports = { HOLDS, partsFor, FUND_LINE_JOIN, FUND_OF, AMOUNT_OF, giftCentsOnFunds, linesRefusal, normalLines, GIFT_FUND_ROWS, LINES_CENTS, LEDGER_FUND_ROWS, linesFor, MAX_LINES, cents, FUND_HIT, FUND_CENTS };

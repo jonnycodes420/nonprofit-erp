@@ -431,7 +431,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       if (fund_id === undefined) fund_id = held[0].fund_id;
       linesOut = [];
     } else if (held.length) {
-      const refusal = MOVE.splitRefusal(Math.round(newAmt * 100), held);
+      // FIX-227: only a CHANGED amount has to come with its parts. Lowered in Stripe's own page, a gift is less than they add up to, and every reader cuts it by them
+      const refusal = Math.round(newAmt * 100) === Math.round(g.amount * 100) ? null : MOVE.splitRefusal(Math.round(newAmt * 100), held);
       if (refusal) return res.status(400).json({ error: refusal, code: "fund_lines" });
       if (fund_id !== undefined && fund_id !== g.fund_id) linesOut = [];   // a single fund chosen ends the split
     }
@@ -453,7 +454,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   const generalFund = fundMoved && !fund_id ? (await ensureOrgLedger(req.user.orgId, { heal: true })).genFundId : null;
   const rows = await withAdvisoryLock(`gift:${req.params.id}`, () => SIG.together(async () => {
       // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift out, or part of it, since it was read
-      const held = (await require("./manyGifts").holdWithPeople(query, req.user.orgId, [req.params.id])).gifts[0];
+      const SPLITS = require("../core/splitFunds"), refunds = await SPLITS.refundIds(query, req.user.orgId, [req.params.id]);   // FIX-227: held with it, as a merge holds them
+      const held = (await require("./manyGifts").holdWithPeople(query, req.user.orgId, [req.params.id, ...refunds])).gifts.find(x => x.id === req.params.id);
       if (!held) { refused = [404, { error: "Gift not found" }]; return []; }
       g.donor_id = held.donor_id;   // FIX-212: its giver may have been merged since it was read
       const parts = await GFL.partsOf(query, req.user.orgId, req.params.id);
@@ -498,6 +500,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     // F-5: an amount edit on a pledge-linked payment changes the pledge's paid
     // total — recompute (may fulfill, may reopen; canceled never resurrected).
     if (linesOut !== undefined) await GFL.writeLines(run, req.user.orgId, req.params.id, linesOut, actor(req));
+    // FIX-227: its refunds go where it went, and only when it went somewhere: its fund, or its parts
+    if (now && ((fund_id !== undefined && (fund_id || null) !== (held.fund_id || null)) || (linesOut !== undefined && await GFL.partsOf(query, req.user.orgId, req.params.id) !== parts))) await SPLITS.refundsFollow(query, run, req.user.orgId, [req.params.id]);
     await MOVE.pledges(req.user.orgId, [g.pledge_id]);
     // SAFE-2 item 2: a "Gift edited" line naming what moved; a save that moved nothing leaves no audit row.
     await GE.recordEdit(req, editedFrom, await GE.snapshot(req.user.orgId, req.params.id));

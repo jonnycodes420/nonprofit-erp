@@ -283,7 +283,7 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
   // LOAD-2 item 4: and LYBUNT, the bookkeeper's gifts, Deposits and Non-cash, the same way.
   const STORED4 = ["/reports/annual", "/reports/sybunt", "/reports/three-year", "/reports/year-over-year",
     "/reports/lybunt", "/reports/bookkeeper", "/reports/deposits", "/reports/non-cash"];
-  const keyOf = path => `report|*|${path}?`;
+  const keyOf = path => require("../server/reports/storedReports").keyForPath(path);
   const getS = async path => {
     const r = await fetch(BASE + path, { headers: { authorization: `Bearer ${tok3}` } });
     return { status: r.status, stored: r.headers.get("x-org-summary") === "stored", body: await r.text() };
