@@ -42,7 +42,7 @@ async function settle(ctx, { orgId, giftId, dispute, day, who }) {
       }
     } else {
       const w = await writeRefund(ctx, { orgId, g, cents: want, was, day, reason: REASON, who, externalId: keyOf(dispute.id), dispute: true });
-      if (w.refundId) { thanks = w.thanksSaid; receipt = w.receiptSaid || receipt; tookBack = Math.max(0, tookBack - want); }
+      if (w.refundId) { thanks = w.thanksSaid; receipt = w.receiptSaid; tookBack = Math.max(0, tookBack - want); }
     }
   }
   throw new Error(`gift ${giftId} kept changing while dispute ${dispute.id} was written down`);

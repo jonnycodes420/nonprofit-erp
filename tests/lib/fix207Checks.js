@@ -138,6 +138,11 @@ async function fix207({ ok, q, api, login, base, secret, stripe }) {
       await win(x, 50); const r = await see(g), last = (await lines(g)).pop();
       ok("o won back after the smaller receipt was sent: it stays, and the timeline says to send a corrected one", r.left === 120 && r.receipts.join() === "70" && /^Dispute won: the bank returned \$50\. \$120 of this gift counts again\. Receipt #\S+ already went to Oda Linden, so the receipts stay as they are: issue a corrected one from the gift\.$/.test(last), [r, last]);
     },
+    async q() {   // the same, and only part of it is returned: a receipt is made for what is left now, so there is nothing for her to do
+      const g = await gift("Quin Moss"), { x } = await lose(g, 90); await q("UPDATE receipts SET sent_at=NOW() + INTERVAL '1 second' WHERE gift_id=$1 AND voided_at IS NULL", [g.id]);
+      await post("charge.dispute.updated", now(x, "lost", 50)); const r = await see(g), last = (await lines(g)).pop();
+      ok("q part returned after the smaller receipt was sent: one receipt for $80, and the timeline asks nothing of her", r.left === 80 && r.receipts.join() === "80" && last.startsWith("Dispute lost: the bank kept $40 of the $120 gift and returned $50. $80 still counts.") && !/[Rr]eceipt/.test(last), [r, last]);
+    },
     async p() {   // the new receipt is refused when the money is back
       const g = await gift("Pia Rowe"), { x } = await lose(g, 50); await q("UPDATE gifts SET stripe_payment_id=NULL WHERE id=$1", [g.id]);
       const back = await api("POST", `/gifts/${g.id}/refund`, tok, { amount: 20, reason: "Asked for it" }); if (back.status > 299) throw new Error(back.text); await q("UPDATE gifts SET stripe_payment_id=$2 WHERE id=$1", [g.id, g.pi]); stripe.charge(g.pi, 12000, 2000);
