@@ -9,6 +9,7 @@
 // the connection goes back to the pool exactly as it came. A person's request never sets them.
 "use strict";
 const { pool, LIMITS } = require("./pool");
+const SCOPE = require("./orgScope");   // FIX-99
 
 const TOUCHES_TASKS = /\b(?:UPDATE|DELETE\s+FROM|INSERT\s+INTO)\s+"?(?:tasks|threads|grant_milestones)"?\b/i;
 
@@ -25,6 +26,7 @@ const SET = "SELECT set_config('steward.actor', $1, true), set_config('steward.a
 // are quoted as literals so the stamp rides with BEGIN.
 const lit = v => "'" + String(v).replace(/'/g, "''") + "'";
 async function onceAs(who, text, params) {
+  text = SCOPE.carry(text);   // FIX-99
   const client = await LIMITS.checkout(pool);
   try { return await oneAs(client, who, text, params); } finally { LIMITS.release(client); }
 }

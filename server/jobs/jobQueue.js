@@ -46,6 +46,7 @@ const os = require("os");
 const { query, run, uuid, isPoolFull, POOL_MAX } = require("../../db");
 const HOLD = require("../perf/holders");   // SCALE-4: each job's connections are put down to it (the Capacity card)
 const CARRY = require("./carryOver");
+const ORG_SCOPE = require("../db/orgScope");   // FIX-99
 const RULE = require("./connectionRule");   // FIX-149: one connection kept, one more asked for, never a third
 
 const MAX_ATTEMPTS = 5;
@@ -428,7 +429,7 @@ async function runOne(job) {
     // the hung call is abandoned (its late finish matches no lease).
     const ms = timeoutOf(job.name);
     await Promise.race([
-      HOLD.as(`job ${job.name}`, () => RULE.asJob(job.name, () => fn(payload || {}, job))),
+      HOLD.as(`job ${job.name}`, () => RULE.asJob(job.name, () => ORG_SCOPE.forOrg(job.org_id, () => fn(payload || {}, job)))),   // FIX-99: its own row's, even when that is none
       new Promise((_, no) => { timer = setTimeout(() => no(new Error(`ran longer than its ${Math.round(ms / 60000) || 1} minute lease`)), ms); if (timer.unref) timer.unref(); }),
     ]);
     await finish(job, null);

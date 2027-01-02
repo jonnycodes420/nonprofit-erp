@@ -22,7 +22,8 @@ const PENDING = "i.accepted_at IS NULL AND i.revoked_at IS NULL";
 // Why an invite to `email` is refused in this org, or null. One sentence each.
 async function inviteRefusal(query, orgId, email) {
   const e = String(email || "").trim().toLowerCase();
-  const [u] = await query("SELECT org_id, (deactivated_at IS NOT NULL) AS gone FROM users WHERE lower(email) = lower(btrim(?)) ORDER BY deactivated_at NULLS FIRST LIMIT 1", [e]);
+  const [u] = await require("../db/orgScope").acrossOrgs("a login belongs to one person, whichever organization made it",   // FIX-99
+    () => query("SELECT org_id, (deactivated_at IS NOT NULL) AS gone FROM users WHERE lower(email) = lower(btrim(?)) ORDER BY deactivated_at NULLS FIRST LIMIT 1", [e]));
   if (u && u.org_id === orgId) return u.gone
     ? { error: "already_user", message: `${e} was removed from your team, and that account can't be invited again.` }
     : { error: "already_member", message: `${e} is already on your team.` };

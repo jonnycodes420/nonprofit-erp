@@ -60,7 +60,9 @@ function videoBytesMatchMime(buffer, mime) {
 
 function newToken() { return crypto.randomBytes(32).toString("base64url"); }
 function videoUrl(token) { return `${publicAppUrl()}/v/${token}`; }
-const firstName = name => require("../shared/spokenName.cjs").spokenFirst(name) || "there";
+// FIX-313: the video page and the email that carries its link greet from the same facts, so they name the same people.
+const GREETING_COLS = "kind, salutation, spouse_name, contact_name";
+const greetingOf = d => ({ name: d.name, kind: d.kind, salutation: d.salutation, spouseName: d.spouse_name, contactName: d.contact_name, to: d.email });
 
 function mount(ctx) {
 const {
@@ -78,7 +80,7 @@ async function brandOf(orgId) {
 async function byToken(token) {
   if (!TOKEN_RE.test(String(token || ""))) return null;
   const [v] = await query(
-    `SELECT v.*, d.name AS donor_name, o.name AS org_name
+    `SELECT v.*, d.name AS donor_name, d.email AS donor_email, ${GREETING_COLS.replace(/\w+/g, "d.$&")}, o.name AS org_name
        FROM video_thanks v JOIN donors d ON d.id = v.donor_id AND d.org_id = v.org_id
        JOIN orgs o ON o.id = v.org_id
       WHERE v.token = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [String(token)]);
@@ -99,7 +101,7 @@ const shape = v => ({
 app.post("/donors/:id/video-thanks", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [d] = await query(
-    `SELECT id, name, email, deceased, do_not_contact FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+    `SELECT id, name, email, deceased, do_not_contact, ${GREETING_COLS} FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
     [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   if (d.deceased || d.do_not_contact)
@@ -131,7 +133,7 @@ app.post("/donors/:id/video-thanks", requireAuth, checkWriteAccess, wrap(async (
   const [me] = await query(`SELECT name FROM users WHERE id=? AND org_id=?`, [req.user.userId, orgId]);
   const signer = (me && String(me.name || "").trim()) || "";
   const subject = `A thank-you from ${orgName || "us"}`;
-  const body = `${(await import("../shared/greeting.js")).greetingLine(d)}\n\nI recorded a short video to say thank you. You can watch it here:\n\n${videoUrl(token)}\n\n`
+  const body = `${(await import("../shared/greeting.js")).greetingLine(greetingOf(d))}\n\nI recorded a short video to say thank you. You can watch it here:\n\n${videoUrl(token)}\n\n`
     + `With gratitude,${signer ? `\n${signer}` : ""}${orgName ? `\n${orgName}` : ""}`;
   const draftId = newId("md");
   await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
@@ -182,8 +184,10 @@ app.get("/v/:token", videoLimiter, wrap(async (req, res) => {
   const beacon = v.asset_id && !preview
     ? `<script>(function(){var v=document.getElementById("vt"),sent=false;if(!v)return;v.addEventListener("play",function(){if(sent)return;sent=true;try{fetch(v.getAttribute("data-viewed"),{method:"POST",keepalive:true,headers:{"Content-Type":"application/json"},body:"{}"});}catch(e){}});})();</script>`
     : "";
+  // No name to use reads "Thank you.", and a name that ends in a full stop gets no second one.
+  const hello = (await import("../shared/greeting.js")).greetingName(greetingOf({ ...v, name: v.donor_name, email: v.donor_email }));
   res.send(PP.publicPage({ title: `A thank-you from ${orgName}`, brand, footer: "Sent with Steward.",
-    body: `<div class="card"><h1>Thank you, ${esc(firstName(v.donor_name))}.</h1>
+    body: `<div class="card"><h1>Thank you${hello ? `, ${esc(hello)}` : ""}${/\.$/.test(hello) ? "" : "."}</h1>
       <p class="muted">A short message for you${orgName ? ` from everyone at ${esc(orgName)}` : ""}.</p>
       ${preview ? `<p class="small">Preview: watching it here is not counted as a view.</p>` : ""}
       ${player}</div>${beacon}` }));
