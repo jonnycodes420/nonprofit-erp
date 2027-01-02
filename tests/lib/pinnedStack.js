@@ -69,17 +69,20 @@ async function pg(url, sqls) {
 // is untouched. A suite that names its instant keeps it even when the run is
 // pinned (the run's pin is then the "now" its instant is counted from), so
 // its hour never depends on when, or how, the battery started.
-function runPinnedOrContinue(file, { at = null } = {}) {
+//
+// `{ sink: true }`: a suite that starts the local mail sink itself (on SINK_PORT)
+// has the server's mail go there, never further than this machine.
+function runPinnedOrContinue(file, { at = null, sink = false } = {}) {
   if (process.env.FLAKE1_PINNED_CHILD === "1") {
     if (!process.env.STEWARD_TEST_OFFSET_MS) throw new Error("pinnedStack: the child has no clock offset");
     return true;
   }
   if (process.env.STEWARD_TEST_OFFSET_MS && !at) return true;
-  main(file, at).then(code => process.exit(code), e => { console.error("pinnedStack:", e); process.exit(1); });
+  main(file, at, { sink }).then(code => process.exit(code), e => { console.error("pinnedStack:", e); process.exit(1); });
   return false;
 }
 
-async function main(file, atFn = null) {
+async function main(file, atFn = null, { sink = false } = {}) {
   const baseUrl = process.env.DATABASE_URL;
   if (!baseUrl) throw new Error("DATABASE_URL is not set");
   const u = new URL(baseUrl);
@@ -124,7 +127,7 @@ async function main(file, atFn = null) {
       SESSION_CACHE_TTL_MS: "0", JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", SENTRY_DSN: "",
       // PRICING-2: the shard server's scratch credential key (tests/shard.sh), so a super-admin can turn on two-factor here too.
       STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789",
-      RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "http://localhost:9",
+      RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${sink ? Number(process.env.SINK_PORT || 5602) : 9}`,
       STRIPE_SECRET_KEY: "sk_test_dummy", STRIPE_API_BASE: "http://localhost:9", STRIPE_BILLING_API_BASE: "http://localhost:9" },
   });
   const exited = new Promise(r => server.on("exit", r));
