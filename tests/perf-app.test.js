@@ -132,6 +132,8 @@ const DESKTOP = {
   ctx: { viewport: { width: 1350, height: 940 }, deviceScaleFactor: 1 },
   net: { offline: false, latency: 40, downloadThroughput: (10240 * 1024) / 8, uploadThroughput: (10240 * 1024) / 8 }, cpu: 1,
 };
+const { watch: openPage } = require("./lib/openPage");
+const { slow, again: visitAgain } = require("./lib/slowedNetwork");
 const { PHONE: PHONE_CTX, SLOW_4G, cpuRate } = require("./lib/phone");
 const PHONE = { ctx: PHONE_CTX, net: SLOW_4G, cpu: 4 };   // cpu set from cpuRate() before the first screen
 const median = xs => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)];
@@ -152,7 +154,8 @@ async function seed() {
 
 // One screen in one fresh browser. `ready` is the element that means this
 // screen is on the page; `rows` (optional) how many of it must be there.
-async function measure(browser, machine, auth, url, ready, rows = 1, { warm = false, hour = 14, late = false, lateDeck = false, deckMoves = null } = {}) {
+const measure = (...a) => visitAgain(() => measureOnce(...a), `${a[3]}, ${a[1] === PHONE ? "phone" : "desktop"}`);
+async function measureOnce(browser, machine, auth, url, ready, rows = 1, { warm = false, hour = 14, late = false, lateDeck = false, deckMoves = null } = {}) {
   // lateDeck: true holds the deck's read 1.3 s (desktop); a number holds it that long.
   const ctx = await browser.newContext({ ...machine.ctx, serviceWorkers: "block", timezoneId: "UTC" });
   // SHIFT-1: the page's clock starts at the pinned hour and keeps ticking. Not
@@ -189,16 +192,17 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
     } catch { /* nothing to observe */ }
   }, [auth.token, JSON.stringify(auth.user), JSON.stringify(auth.org), ready, rows]);
   const page = await ctx.newPage();
+  const go = openPage(page, { app: APP, base: BASE });
   const cdp = await ctx.newCDPSession(page);
   await cdp.send("Network.enable");
   // PERF-3: warm is the second visit: the first, unthrottled, fills the cache.
   if (warm) {
-    await page.goto(APP + url, { waitUntil: "load", timeout: 60000 });
+    await go(url, { waitUntil: "load", timeout: 60000 }, "filling the cache");
     await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length >= n, [ready, rows], { timeout: 45000 }).catch(() => {});
     await page.waitForLoadState("networkidle", { timeout: 45000 }).catch(() => {});
     await page.goto("about:blank");
   } else await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
-  await cdp.send("Network.emulateNetworkConditions", machine.net);
+  const stop = await slow(cdp, machine.net);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: machine.cpu });
   let js = 0, bytes = 0, requests = 0;
   const done = [];   // PERF-2: [type, bytes, ms after navigation] for each response
@@ -234,7 +238,7 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
   const hold = lateDeck === true ? 1300 : lateDeck || 0;
   if (deckMoves != null) await deckOf(page, deckMoves, hold);   // MOPUP-3: the deck cut to n moves, held as lateDeck says
   else if (lateDeck) await lateMovesDeck(page, hold);
-  await page.goto(APP + url, { waitUntil: "load", timeout: 60000 });
+  await go(url, { waitUntil: "load", timeout: 60000 }, `${machine === PHONE ? "phone" : "desktop"}${warm ? ", second visit" : ""}`);
   await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length >= n, [ready, rows], { timeout: 45000 }).catch(() => {});
   await page.waitForLoadState("networkidle", { timeout: 45000 }).catch(() => {});
   await page.waitForTimeout(300);
@@ -277,6 +281,7 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
     first: done.filter(([, , at, homeDrew, url]) => !homeDrew && !(r.wallSrc && url === r.wallSrc) && r.readyAt && at <= r.readyAt + 50).map(([type, b, , , url]) => ({ type, kb: Math.round(b / 102.4) / 10, url })).sort((a, b) => b.kb - a.kb),
     twice: sent.filter(x => x.method === "GET" && /\/home\/bundle\?/.test(x.url)).flatMap(x => new URL(x.url).searchParams.getAll("p")).filter((p, i, a) => a.indexOf(p) !== i),
   };
+  out.stood = await stop();
   out.usable = r.readyAt ? Math.max(out.readyAt, out.longEnd, out.lcp, Math.round(r.netQuiet || 0)) : 0;
   // MOPUP-2: a held read can still be in flight here; closing under it threw
   // route.fetch ECONNRESET and crashed the run. Let the handlers finish first.
@@ -387,7 +392,7 @@ async function profileOpen(browser, auth) {
   await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
     [auth.token, JSON.stringify(auth.user), JSON.stringify(auth.org)]);
   const page = await ctx.newPage();
-  await page.goto(`${APP}/donors`, { waitUntil: "networkidle", timeout: 60000 });
+  await openPage(page, { app: APP, base: BASE })("/donors", { waitUntil: "networkidle", timeout: 60000 }, "before opening a profile");
   await page.locator('[data-testid="dir-table"] [data-testid="person-mark"]').first().waitFor({ timeout: 30000 });
   const seen = [];
   let painted = null;

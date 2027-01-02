@@ -95,7 +95,8 @@ async function moveGift(c) {
   const yr = gift.date ? fy.yearStarting(fy.startYearOf(gift.date, sm), sm) : null;
   const toDay = yr ? (yr.end < c.today ? yr.end : c.today) : null;
   if (to.fund) {
-    const lines = await c.query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id=? AND gift_id=?", [c.orgId, gift.id]);
+    let lines = await c.query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id=? AND gift_id=?", [c.orgId, gift.id]);
+    if (lines.length === 1) { gift = { ...gift, fund_id: lines[0].fund_id }; lines = []; }   // FIX-264: one line alone is an ordinary gift on that fund
     rows.push({ label: "Fund", before: lines.length ? `split across ${lines.length} funds` : fundName(gift.fund_id), after: to.fund.name });
     body.fundId = to.fund.id;
     undoBody.fundId = gift.fund_id || null;
@@ -198,7 +199,8 @@ async function recurring(c) {
   const fn = first(person.name);
   const AT = await import("../../../shared/atlas.js");
   const subject = `Your ${s.interval === "year" ? "yearly" : "monthly"} gift`;
-  const body = `Dear ${fn},\n\nThank you for giving ${usd(s.cents)} every ${s.interval === "year" ? "year" : "month"}. Your last ${s.interval === "year" ? "yearly" : "monthly"} gift didn't come through${s.period_end ? ` after ${day(s.period_end)}` : ""}, so I wanted you to know. If you'd like to keep giving, reply here and we'll help you update it.\n\nWith gratitude,`;
+  const said = require("../../../shared/spokenName.cjs").spokenFirst(person.name);   // FIX-212
+  const body = `${said ? `Dear ${said}` : "Hello"},\n\nThank you for giving ${usd(s.cents)} every ${s.interval === "year" ? "year" : "month"}. Your last ${s.interval === "year" ? "yearly" : "monthly"} gift didn't come through${s.period_end ? ` after ${day(s.period_end)}` : ""}, so I wanted you to know. If you'd like to keep giving, reply here and we'll help you update it.\n\nWith gratitude,`;
   const due = AT.addDays(c.today, 2);
   return {
     kind: "recurring", donorId: person.id,

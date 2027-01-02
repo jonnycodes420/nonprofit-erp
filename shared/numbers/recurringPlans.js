@@ -22,6 +22,8 @@ const { PERSON } = require("./households");
 
 const CHARGING = ["active", "recovered"];
 const PAST_DUE = ["past_due", "recovering"];
+// FIX-188: the first payment was declined, so the plan never ran. Not a gift the donor has.
+const NEVER_STARTED = ["incomplete", "incomplete_expired"];
 const q = a => a.map(s => `'${s}'`).join(",");
 const EVERY = { weekly: "week", monthly: "month", quarterly: "quarter", annually: "year" };
 
@@ -53,6 +55,14 @@ function PLANS(today) {
            pl.status::text, 0, pl.created_at
       FROM offline_recurring_plans pl
   )`;
+}
+
+// FIX-188 · A card plan's status as a donor's own page reads it. A word nobody has listed is "unknown", never "charging".
+// "unpaid" is apart from "past due": Stripe has stopped trying it, and a new card alone isn't known to start it again.
+function donorStanding(status) {
+  const s = String(status || "");
+  return CHARGING.includes(s) ? "charging" : PAST_DUE.includes(s) ? "past due" : NEVER_STARTED.includes(s) ? "never started"
+    : s === "paused" || s === "unpaid" ? s : s === "canceled" || s === "cancelled" ? "canceled" : "unknown";
 }
 
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -186,4 +196,4 @@ function listSentence(rows) {
 // FIX-86 item 6 · SQL: what plan `rs`'s current failure is called, and the id of its one task (server/tasks/cardFailedTask.js).
 const FAILURE_KEY = (rs = "rs") => `('t_cardfail_' || ${rs}.id || '_' || FLOOR(EXTRACT(EPOCH FROM ${rs}.first_failed_at))::bigint)`;
 
-module.exports = { FOR_SOMEBODY_ON_FILE, CANCELED, CAN_CHARGE, LISTED, FAILURE_KEY, PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, runningPeopleIds, listParts, listSentence };
+module.exports = { FOR_SOMEBODY_ON_FILE, CANCELED, CAN_CHARGE, LISTED, FAILURE_KEY, PLANS, CHARGING, PAST_DUE, NEVER_STARTED, donorStanding, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, runningPeopleIds, listParts, listSentence };

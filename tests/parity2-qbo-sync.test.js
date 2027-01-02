@@ -13,9 +13,10 @@
 // QUICKBOOKS IS A LOCAL STUB on BOOKKEEPING_MOCK_PORT (the port the server's
 // INTUIT_API_BASE names: :5632 in the run-all.sh recipe, api+5 in a shard).
 // It speaks the shapes of Intuit's v3 API that Steward uses (query, customer,
-// item, salesreceipt) and DOES NOT honour `requestid`: if it forgave a second
-// POST, this suite would be testing the stub's manners rather than Steward's
-// guarantee. A stub proves Steward's arithmetic and its once-only rule, not
+// item, salesreceipt) and answers a repeated `requestid` as Intuit does, with its
+// first answer (FIX-296, tests/lib/pretendQuickBooks.js). So that it never hides a
+// second POST, the last check is that no request number was ever sent twice.
+// A stub proves Steward's arithmetic and its once-only rule, not
 // Intuit's boundary; that is what the sandbox walk in
 // docs/integrations/quickbooks.md is for.
 //
@@ -61,6 +62,7 @@ const http = require("http");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { testNow } = require("./clock");
+const numbers = require("./lib/pretendQuickBooks").requests();
 
 const ORG = "org_p2qbo";
 const ADMIN = "p2qbo-admin@example.org";
@@ -117,24 +119,25 @@ function startStub() {
           return;
         }
         let body = {}; try { body = JSON.parse(b || "{}"); } catch { /* the stub is not under test */ }
+        const rid = u.searchParams.get("requestid"), first = numbers.again(rid);
+        if (first) { res.end(first); return; }
+        const say = o => res.end(numbers.keep(rid, JSON.stringify(o)));
         if (req.method === "POST" && kind === "customer") {
           const c = { ...body, Id: String(100 + store.customers.length) };
-          store.customers.push(c); res.end(JSON.stringify({ Customer: c })); return;
+          store.customers.push(c); say({ Customer: c }); return;
         }
         if (req.method === "POST" && kind === "item") {
           const it = { ...body, Id: String(200 + store.items.length) };
-          store.items.push(it); res.end(JSON.stringify({ Item: it })); return;
+          store.items.push(it); say({ Item: it }); return;
         }
         if (req.method === "POST" && kind === "salesreceipt") {
-          // NO requestid dedupe, deliberately. Every POST is a new receipt.
           const sr = { ...body, Id: String(1000 + store.receipts.length) };
           store.receipts.push(sr); store.requestIds.push(u.searchParams.get("requestid"));
-          res.end(JSON.stringify({ SalesReceipt: sr })); return;
+          say({ SalesReceipt: sr }); return;
         }
         if (req.method === "POST" && kind === "deposit") {
-          // NO requestid dedupe here either.
           const dep = { ...body, Id: String(5000 + store.deposits.length) };
-          store.deposits.push(dep); res.end(JSON.stringify({ Deposit: dep })); return;
+          store.deposits.push(dep); say({ Deposit: dep }); return;
         }
         res.statusCode = 400; res.end(JSON.stringify({ Fault: { Error: [{ code: "2020", Message: "unsupported" }] } }));
       });
@@ -146,7 +149,7 @@ function startStub() {
 
 const MAPPING = { qbo: {
   mode: "salesreceipt", startDate: SINCE,
-  depositAccount: { id: ACCT_BANK, name: "Checking" },
+  bankChosen: true, depositAccount: { id: ACCT_BANK, name: "Checking" },
   funds: { fnd_p2_youth: { accountId: ACCT_DONATIONS, accountName: "Donations", classId: CLASS_YOUTH, className: "Youth Arts" },
            fnd_p2_pantry: { accountId: ACCT_PROGRAMS, accountName: "Program Income" } },
   campaigns: {},
@@ -364,6 +367,7 @@ const sync = (tok, body) => api("POST", "/qbo/sync", tok, body);
        && fl.some(l => cents_(l) === -600 && !l.DepositLineDetail?.ClassRef), fl);
   ok("§9 …and the deposit foots to the payout's net, 58180 cents (60000 less 1820)",
      dl.reduce((t, l) => t + cents_(l), 0) === 58180, dl.map(l => l.Amount));
+  ok("no request number was sent to QuickBooks twice", numbers.repeated.length === 0, numbers.repeated);
 
   await reset();
   for (const t of ["fin_funds", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});

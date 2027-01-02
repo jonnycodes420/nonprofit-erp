@@ -26,7 +26,7 @@ const RULES = [
   [/^(stored_insights|insight_|home_week_five$)/, ["insights"]],
   // FIX-66 item 6 (Jarvis, 17-18 Dec: "a saved report stayed in the sidebar"): a saved report or dashboard deleted,
   // put back or saved in one tab is in Reports' rail in every tab; they were silent, so only the screen that wrote re-read.
-  [/^(saved_reports|saved_dashboards|ask_pins)$/, ["report"]],
+  [/^(saved_reports|saved_dashboards|ask_pins|print_names)$/, ["report"]],   // FIX-200: how a name prints
   [/^data_health_/, ["health"]],   // FIX-71 (Bug 9): "not a duplicate" wrote here and said nothing, so its row and the count stayed
   [/^(imports?|import_|migrations$|migration_|sheet_import_jobs|setup_runs|setup_files|old_report_|screening_imports|statement_mappings|stored_sheets)/, ["import"]],
   [/^(agent_drafts|milestone_drafts|thank_you_drafts|video_thanks|tribute_notices|email_starter_reviews)$/, ["draft", "task"]],
@@ -36,6 +36,7 @@ const RULES = [
   [/^(events?|event_|auction|attendee|guest|ticket|table_)/, ["event", "person"]],
   [/^(tasks|note_reminders|call_snoozes|cultivation_|care_|journey_|sequence_enrollments|sequences|plan_steps|moves)$|^(cultivation_|care_|journey_)/, ["task", "person"]],
   [/^(group_|groups$|audiences|segments)/, ["group", "person"]],
+  [/^email_(asked_again|said_no)$/, ["person"]],   // FIX-123: they said no to email, or asked for it again, so what their Contact tab says moves
   [/^person_signals$/, ["person"]],   // SIGNALS-1: what their timeline says; the row it came from is heard through its own table
   [/^volunteer_notes$/, ["note", "volunteer", "person"]],   // LIVE-2 item 3: a note from the Volunteers hub is a note
   [/^(volunteer|shift|hours)/, ["volunteer", "person"]],
@@ -56,6 +57,9 @@ const SILENT = [
   /^erasure_records$/,
   // FIX-113: payments a giving source hasn't cleared or that can't be read; they are in no figure, and the card re-reads them.
   /^source_waiting$/,
+  // FIX-111: the messages a connected company sends, their fields and its address. In no figure, and the card re-reads them;
+  // a gift one makes is written to gifts, which announces it.
+  /^source_(addresses|mappings|messages|message_gifts)$/,
   // FIX-113: the payment ids of gifts taken out for good, written in the same transaction that takes the gifts.
   /^gifts_taken_out$/,
   // SPEED-7: Room to give's ranks as the worker last worked them out (server/wealth/roomCache.js), a cache the Donors sort
@@ -84,6 +88,10 @@ const SILENT = [
   /^template_folders$/,
   // FIX-119: the phones a staff member's alerts go to: only her own Settings card shows them, and it updates itself.
   /^push_devices$/,
+  // FIX-181: who an approved email was approved for. No figure or screen reads it; the email it belongs to announces itself.
+  /^campaign_yes_people$/,
+  // FIX-322: which organizations used approval the day the setting came. Nothing writes to it after that.
+  /^campaign_approval_used$/,
 ];
 
 // The topics a write to `table` reaches: [] for a silent table, ["other"] for

@@ -23,6 +23,9 @@ Read this when you touch anything a model or an automation does: drafts, the Ant
   ("Margaret's total", "lifetime for Margaret", "how much has Margaret given", the brief). LYBUNT says count,
   households and dollars, each the report's own. Tell me more adds only what the answer before it didn't say: a
   person's contact and gift history, a goal's givers (its figure's rows, footing), a list's next ten.
+- **An answer is shown only to somebody the page would show it to, then and later (FIX-232).** What an answer read is kept
+  with it (`voice_memos.read.took`), and the bell, the conversation, a page's notes and a follow-up ask again before they
+  show it (`server/atlas/whose.js`).
 - **The conversation is kept, per person and org, for 7 days (ATLAS-11).** It is the chain of her own requests
   (`read.atlas.follows`), read back by `GET /atlas/conversation`; Start over marks the latest as the end
   (`read.atlas.threadEnd`), deleting nothing. Nothing stored goes to a model: a new ask's read sends only its words.
@@ -159,6 +162,8 @@ Read this when you touch anything a model or an automation does: drafts, the Ant
 - **Put every Anthropic call behind `aiGate(orgId)`.** `ai_no_key` means the control is absent (503, never
   500); `ai_disabled` is the org's Settings switch (`orgs.ai_enabled`, undefined reads as ON). The agent adds
   `agentGate` for pause. (BUILD-96, BUILD-97)
+- **Never pass the AI provider's own status to the browser.** Its 401 reads as a dead session and signs the person out,
+  over and over. The error handler answers 503 `ai_unavailable` (`isProviderError`, aiClient.js). (MAIN-FIX-AI-REFUSED)
 - **A read needs no drafting.** Opening a report, finding a person, counting and explaining a number are
   routed without a model (`agentShape.readIntent`) and answered by `POST /agent/instructions` with
   `{ read }`, writing NOTHING (no instruction row, no run, no audit). A sentence that asks Steward to DO
@@ -468,7 +473,7 @@ orgs for task changes when the job hands none.
 | runConnectionChecks | connection_checks | `system:connections/checks` | array | |
 | processQboAutoSync | gift_bookkeeping_syncs | `system:qbo/auto-sync` | array | |
 | processReportSchedules | report sends; sends | `system:report-schedules` | array | |
-| processRecordBands | org_record_months, orgs plan | none | array | **gap:** no actor on the orgs row |
+| processRecordBands | org_record_months; clears old `orgs.tier_notice_*` | none | array (orgs whose notice it took down) | **gap:** no actor on the orgs row. Never a price (FIX-293) |
 | expireAtlasGroups | deletes audiences | (delete) | array | |
 | syncHubspotCloses | close_links | `system:hubspot-close` | `[]` on purpose | platform org only |
 | processGivingSources | gifts (recordGift: its own audit rows), threads | `system:giving-source`, `system:auto` | count | noted |
@@ -499,6 +504,48 @@ orgs for task changes when the job hands none.
 
 The **gaps** are rows other than tasks that carry no actor. They are listed for the build that next touches each job,
 and they are not fixed here: AUDIT-3's invariant is tasks.
+
+## FIX-206 · Adding a list to a journey finishes or says it stopped, and its Undo takes out everybody (2026-12-29)
+
+- **The mark is written as each person starts.** `cultivation_plans.batch_id` is in the INSERT that starts them
+  (`shared/journeyStart.js`), which adds nobody once the add is being undone. It is the only record of who an add started:
+  the next try, the numbers and Undo read it (`outreach/journeyAddPeople.js`). Never keep that list in memory.
+- **One person is all or nothing**: the new journey, its steps, its line and the end of the journey it replaces are one transaction.
+- **The add and its job are saved together** (`outreach/journeyBatch.js`). Up to 2,000 people the request works for five seconds;
+  the job takes the rest, or all of it 30 seconds after the press if the web server is gone. A stopping server hands the job back
+  between two people. The place reached is saved only where it is still the place that runner read.
+- **Stopped is worked out when read**: `running` with no job waiting or running. Nothing restarts it by itself. A person undoes it, or
+  adds the same people again. Somebody who fails twice is counted and passed over; three in a row send the add back to the queue.
+  Whoever carries the mark started, even if their first step couldn't open or another runner of the add started them: ask the mark
+  before counting anybody as not started.
+- **Undo goes by the mark**, 25 people to a transaction, and carries on after a cut-off. It says the whole number. It gives way to
+  whoever is saving one of those people, and tries again. Inside it `advanceCultivationPlan` uses `ambientClient()`: a second
+  connection would wait on the first for ever. Only inside a transaction (`inAmbientTransaction()`): a job that keeps one connection
+  has none open, and its name in the change log needs one.
+- **From the press on Undo nothing of that add's is mailed**, however far the Undo got: its waiting sends are skipped in the save that
+  sets `undo_started_at`, and scheduling, drafting and sending each ask `beingUndone` (`outreach/journeys.js`).
+- **One person never stops an Undo.** A group that fails is taken one at a time; whoever fails alone is passed over and named, and the
+  add stays open to press again.
+- **An Undo never puts somebody back into a journey whose own add was undone.** It goes on to the one that journey had replaced. And it
+  removes only what journeys opened: a call somebody planned while the add ran stays.
+- **The box makes the add's id before it sends** and looks it up when the answer is lost. The same id with another journey, other
+  people or another choice is refused (409).
+- **What a gift started is found and taken out by `giftStarts.js`; a start for a gift that is gone is refused (FIX-270).** Ask `server/core/giftStarts.js`.
+
+## FIX-240 · Undo takes back all of what Steward did, and says what it can't (2026-12-29)
+
+- **A new action in `AGENT_EXECUTORS` names its way back in `server/atlas/undoWays.js` in the same commit.** `tests/agent5-atlas.test.js` §16 goes
+  red without it, and wants a case that does it, undoes it and finds every row as it was, and one with somebody's change in between.
+- **All three doors call `takeBack`** (`server/atlas/undo.js`): a line, `/agent/writes/:id/undo` and a voice memo. Never write a fourth way.
+- **Press the screen's own route, as the person who pressed Undo.** A direct write is only for putting back a column or removing a row no
+  route does, through `server/core/takeBack.js`, whose list of tables is closed.
+- **Journeys first.** What an action starts is found by `trigger_event`, that person and the moments of the run, never "their newest journey".
+  An action that can start one gives its keys to `withJourneys`, which looks again after the row is gone.
+- **Ask before putting back.** A row or a column that no longer says what Steward wrote stays: throw `stay("a whole sentence")`. The line then
+  keeps its tick and its Undo. A row that is gone already is done, so a second press finishes one that was cut off.
+- **An executor that finds the thing already so answers `skipped`** and writes no line. A line for something that was there before would let
+  Undo take away somebody else's work.
+- **Undo never says it worked over an email that had gone.** `doneSentence` names it. The email's line on the timeline stays.
 
 ## HONEST-13 · The Privacy tab says what goes to a model (2026-12-15)
 - A new kind of data sent to a model adds its line to `shared/aiDisclosure.js` in the same commit, and stays in step with
@@ -579,3 +626,20 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
   state, in a sentence; Help shows it above the answer, and it wins over what a help page says.
 - **"The other one" is a question back,** with the two or three people the last answer named (`otherOne.js`). Atlas never
   guesses a person to act on.
+
+## FIX-265 · Which changes start a "joins a group" journey (2026-12-29)
+
+- **One list says it: `STARTS_JOURNEYS` in `server/effects/afterChange.js`.** Every door in `DOORS` is marked. What somebody does today starts
+  one: a gift, a check-in, hours, a call, a pledge, a link between two people, a Wealth Score, a tag, a card confirmed, a connected tool.
+- **What was already so starts nobody:** a file, a first read, Bring back, the Trash, an Undo, a merge, a Data health repair, marking somebody
+  deceased. They are marked seen, so the hourly look starts nobody either.
+- **A door shared by both says which it is.** A file passes `history: true`. An Undo, or anything that puts right what was so, passes
+  `starts: false`. A door that isn't named starts nothing, and fails the test.
+- **A write that puts people in a group by rule and never calls the after-change step is taken for a join by the hourly look.** A new file
+  or bulk repair must call the step, or `GR.settle`.
+- **Seen is written after the start** (`GR.join`), under the person's journey lock. Never insert into `group_sweep_seen` anywhere else.
+- **The look never goes ahead of a step still waiting** (`stillToRun` in the outbox).
+- **Mail and calendar:** only when everything one sync logged for the person is from the last two days, or the meeting is new to a calendar read within the last two days.
+- **"Apply to people who already qualify" on a group's journey is everybody in the group now** (`qualifyingDonorsByTrigger`), behind the count and
+  the confirm. A group has no window, so whoever has been in the journey before stays out. A start nobody can look back at returns null, never an
+  empty list, and the screen says so in words.

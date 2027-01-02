@@ -23,6 +23,11 @@
 //
 //   §13 FIX-204: A GIFT'S DAY IS THE ORGANIZATION'S. Paid at 7:30 PM in New York on December 31, it is December 31's gift from
 //       every company, in the preview's words, in the gift, in its refund and in the books, on a first read and on a check.
+//   §14 FIX-205: SOMEBODY RECORDS THE SAME REFUND BY HAND WHILE A CHECK IS SAVING IT. The check sees the gift changed, writes
+//       nothing, reads it again and counts hers. Another amount of hers stays, and the company's is recorded beside it.
+//
+//   §15 "TWO GIFTS" ON A FILE'S ROW writes what the import would have written, beside the same row brought in with nothing here
+//       (tests/connect5/everythingItSaid.js).
 //
 // HOW IT GOES RED (run against main): see docs/history/CONNECT-5.md for the count per section.
 // Standard scratch stack (tests/README.md). Sends nothing; every provider is local.
@@ -41,7 +46,7 @@ const back = n => dayOffset(-n, testNow(), "UTC");   // the org's own day: every
 const world = Object.fromEntries(Object.keys(PROVIDERS).map(k => [k, { list: [], deny: false }]));
 const seen = [];
 const TABLES = ["source_waiting", "import_gift_ids", "mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "gift_starts", "giving_page_versions", "tribute_notices", "giving_pages", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
-  "interactions", "connection_checks", "thank_you_drafts", "fin_transactions", "gifts", "giving_sources", "donors", "households", "budgets", "accounts", "fin_funds", "users"];
+  "donor_merges", "auctions", "events", "pledges", "custom_field_defs", "interactions", "connection_checks", "thank_you_drafts", "fin_transactions", "gifts", "giving_sources", "donors", "households", "budgets", "accounts", "fin_funds", "users"];
 const orgs = [];
 async function wipe(org) {
   let why = "";
@@ -193,6 +198,33 @@ async function eveningGifts(key) {
   await api("POST", R + "/sync", o.tok, {});
   n("a gift already saved is not moved or doubled", (await dated("now")) === back(1) && (await o.gifts()).length === held && (await o.asks()).length === 0);
   await theCount(key, o, src.id, { S, n, dated, eve, y, day, tonight });
+}
+
+// §14. The person's row is held, so the check waits just before its save; the refund typed here lands first.
+async function sameRefundTwice(key) {
+  const S = world[key], o = await fresh(`${key}_beside`);
+  S.deny = false; S.list = [o.pay("a", "Una", "Vale", 20000, back(20)), o.pay("b", "Wes", "Yarrow", 20000, back(21))];
+  const src = await o.connect(key), R = `/giving-sources/${src.id}`;
+  if (PROVIDERS[key].config) await api("PATCH", R, o.tok, { config: PROVIDERS[key].config });
+  const pv = (await api("POST", R + "/preview", o.tok, {})).body;
+  await api("POST", R + "/import", o.tok, { locationIds: pv.locationIds });
+  const { Client } = require("pg");
+  for (const [i, hers, want] of [[0, 3000, "-3000"], [1, 1000, "-1000,-3000"]]) {
+    const [g] = await q("SELECT id, donor_id FROM gifts WHERE org_id=$1 AND external_id=$2", [o.org, `${key}:${S.list[i].id}`]);
+    Object.assign(S.list[i], { back: 3000, backId: `${key}_rf_beside${i}`, backOn: back(1) });
+    const c = new Client({ connectionString: process.env.DATABASE_URL }); await c.connect();
+    await c.query("BEGIN"); await c.query("SELECT 1 FROM donors WHERE id=$1 FOR NO KEY UPDATE", [g.donor_id]);
+    const me = (await c.query("SELECT pg_backend_pid() p")).rows[0].p, sync = api("POST", R + "/sync", o.tok, {});
+    let waits = false;
+    for (let n = 0; n < 200 && !waits; n++) { await new Promise(r => setTimeout(r, 50)); waits = (await q("SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))", [me])).length > 0; }
+    await c.query(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,refund_reason,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'refund',$6,'typed',$7,'Rosa Admin')`,
+      [`g_${key}_hers${i}`, o.org, g.donor_id, -hers / 100, back(1), g.id, `u_${o.org}`]);
+    await c.query("COMMIT"); await c.end(); await sync;
+    await api("POST", R + "/sync", o.tok, {});
+    const rows = (await o.gifts("g.refund_of=$2", [g.id])).map(x => x.cents).sort((a, b) => b - a).join();
+    ok(`§14 ${key}: ${hers === 3000 ? "the refund she recorded meanwhile is that refund, once" : "one of another amount is hers, and the company's is recorded too"}`, waits && rows === want, { waits, rows, want });
+    ok(`§14 ${key}: the person's total is what is left`, Math.round(100 * (await q("SELECT total_giving t FROM donors WHERE id=$1", [g.donor_id]))[0].t) === 20000 + want.split(",").reduce((a, b) => a + Number(b), 0));
+  }
 }
 
 // §13, the gifts saved before FIX-204, counted by scripts/ops/fix204-evening-gifts-readonly.js. Going in: "now" is a day out. Planted: "eve" in the
@@ -447,6 +479,7 @@ async function oneLastActivity() {
   try {
     for (const key of Object.keys(PROVIDERS)) await part(key, () => everySource(key));
     for (const key of Object.keys(PROVIDERS)) await part(`${key} in the evening`, () => eveningGifts(key));
+    await part("the same refund twice", () => sameRefundTwice("givebutter"));
     await part("the day itself in the evening", async () => theDay());
     await part("east of UTC in the evening", eastOfUtc);
     await part("a file and the form", otherDoors);
@@ -454,7 +487,8 @@ async function oneLastActivity() {
     await part("Steward's own giving pages", ownPages);
     await part("one card, one last activity", oneLastActivity);
     await part("which connections are offered", async () => require("./connect5/onTheList")({ ok, api, o: await fresh("list") }));
-    await part("a Stripe file and its connection", async () => require("./connect5/stripeFile")({ ok, api, o: await fresh("sfile"), S: world.stripe, back, assertSurfacesAgree }));
+    await part("a Stripe file and its connection", async () => require("./connect5/stripeFile")({ ok, api, o: await fresh("sfile"), evening: () => fresh("sfileny", "America/New_York"), S: world.stripe, back, assertSurfacesAgree }));
+    await part("everything its row said", async () => require("./connect5/everythingItSaid")({ ok, api, BASE, fresh, back, assertSurfacesAgree }));
     if (!only) ok("Steward only ever read from a provider", seen.length > 0 && seen.every(s => s.method === "GET" || s.token));
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));

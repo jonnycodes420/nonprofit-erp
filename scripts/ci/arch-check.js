@@ -192,6 +192,7 @@ function unsharedWrites(f) {
 // figure of any band's monthly, annual or setup price (read from shared/pricing.js, so this check
 // holds no copy) on a line that talks about a plan. Also any "$NNN/mo" or "$NNN a month" on a line
 // naming a plan, tier, band or an old tier name, which is how "Team $499" was written.
+const PDFKIT = /(?:require|import)\s*\(\s*["'`]pdfkit|\bfrom\s+["']pdfkit/;   // FIX-312
 const PRICE_HOME = new Set(["shared/pricing.js"]);
 const PRICE_KEY = /\b(monthlyUsd|yearlyUsd|annualUsd|setupUsd|amountUsd|priceUsd)\s*:\s*\d/;
 const PLAN_WORDS = /\b(plan|band|Team|Core|Founding|Seed|Sapling|Orchard|Forest|setup fee|subscription)\b/;
@@ -221,6 +222,7 @@ const countMoneyParse = f => read(f).split("\n").filter(l => !isCommentLine(l) &
 const ERASED_NAME = require("./erased-name");   // ERASE-2
 const UNWIRED = require("./unwired-controls");   // GUARD-1
 const RAW_AMOUNT = require("./rawAmountInput");
+const DONOR_SEND = require("./donorSendNames");   // FIX-185
 const GIFT_GATE = require("./giftGateRule");
 // ATLAS-15 item 1: a count Atlas states is the screen's own function (server/atlas/screenCount.js calls the route the
 // screen calls). A SQL COUNT( written in server/atlas/ is a second count of something a screen already counts, so the
@@ -281,6 +283,21 @@ const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i;
 const IMAGE_OK = f => f.startsWith("client/src/assets/") || f.startsWith("assets/");
 
 // ── the checks: each returns { counts: {key: n} } and how to judge it ───────
+// FIX-98 · A NEW PLACE THAT ADDS PEOPLE. server/core/newPerson.js is the one writer; the places not moved yet are in the
+// baseline. The whole file is read, so a statement split over lines, quoted, or built from two strings still counts. Out of
+// it: a comment, and a stored row put back whole (jsonb_populate_record), which is an undo and adds nobody new.
+const NEW_PERSON = "server/core/newPerson.js";
+const isPersonDoor = f => isAppCode(f) && !f.startsWith("client/") && f !== NEW_PERSON;
+const SQL_GAP = String.raw`(?:\s|/\*[\s\S]*?\*/|--[^\n]*\n|["'\x60]\s*\+\s*["'\x60])+`;
+const PERSON_INSERT = new RegExp(String.raw`\bINSERT${SQL_GAP}INTO${SQL_GAP}(?:"?public"?\s*\.\s*)?"?donors"?(?![\w.])`, "gi");
+function personInserts(src) {   // the line of each
+  return [...src.matchAll(PERSON_INSERT)].filter(m => {
+    if (/^\s*(\([^)]*\)\s*)?SELECT\b[^;\x60]{0,200}jsonb_populate_record/i.test(src.slice(m.index + m[0].length))) return false;
+    const before = src.slice(src.lastIndexOf("\n", m.index) + 1, m.index).replace(/(["'\x60]).*?\1/g, "").replace(/\/\*.*?\*\//g, "");
+    return !/^\s*\*|\/\*|(^|[^:])\/\//.test(before);
+  }).map(m => src.slice(0, m.index).split("\n").length);
+}
+
 const CHECKS = {
   "big-files": {
     what: `files over ${BIG} lines (a listed file may grow by at most ${GROWTH})`,
@@ -479,6 +496,12 @@ const CHECKS = {
     measure: files => Object.fromEntries(files.filter(GIFT_GATE.isDoor).map(f => [f, GIFT_GATE.outside(f, read(f)).length]).filter(([, n]) => n > 0)),
     worse: (key, now) => `${key}: ${now} ask(s) outside the gate; ask and write inside server/connections/giftGate.js, or a second door writes the same gift in between. node scripts/ci/giftGateRule.js ${key} lists them`,
   },
+  // FIX-185: a mail decision made by address lets one person's marks answer for another at the same address. Only goes down.
+  "donor-send-names": {
+    what: "an email built from donorSendOpts( that doesn't say whose it is (_stewardDonorId)",
+    measure: files => Object.fromEntries(files.filter(DONOR_SEND.isScope).map(f => [f, DONOR_SEND.unnamed(read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} donor email(s) that name nobody (baseline ${base || 0}); put _stewardDonorId: <the person's id> in the message, so their own marks decide and not those of somebody at the same address. node scripts/ci/donorSendNames.js ${key} lists them` : null,
+  },
   "schema-record": {
     what: "a database change that ran and was edited, one that takes something away, or an edit to the closed server/db/ddl/ (a hard rule: server/db/changes/README.md)",
     hard: true,
@@ -489,6 +512,19 @@ const CHECKS = {
     what: "lines outside server/db/ that make a table or a column while the app runs, so no record has them",
     measure: files => Object.fromEntries(files.filter(isStrayLayout).map(f => [f, read(f).split("\n").filter(l => !isCommentLine(l) && MAKES_LAYOUT.test(l)).length]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} line(s) that make a table or column (baseline ${base || 0}); put the change in server/db/changes/ (its README has the form)` : null,
+  },
+  // FIX-98: one writer for new people. FIX-98's next parts, FIX-105 and FIX-106 take this to none.
+  "person-inserts": {
+    what: "an INSERT INTO donors outside server/core/newPerson.js, the one place that adds a person",
+    measure: files => Object.fromEntries(files.filter(isPersonDoor).map(f => [f, personInserts(read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} place(s) that add a person (baseline ${base || 0}), at line ${personInserts(read(key)).join(", ")}; call newPeople in server/core/newPerson.js instead` : null,
+  },
+  // FIX-312: zero in the build that made it, so a hard rule.
+  "one-pdf-maker": {
+    what: "pdfkit used outside server/shared/pdfDoc.js, which prints a name in letters pdfkit alone gets wrong (a hard rule)",
+    hard: true,
+    measure: files => Object.fromEntries(files.filter(f => isAppCode(f) && f !== "server/shared/pdfDoc.js").map(f => [f, countLines(f, PDFKIT)]).filter(([, n]) => n > 0)),
+    worse: key => `${key}: asks for pdfkit itself; use require(".../server/shared/pdfDoc"), or a name like Łukasz comes out as other letters`,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

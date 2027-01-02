@@ -59,7 +59,7 @@ function isCustomerOrg(org) {
 // requireAuth's question for a viewer: refuse this request, or null.
 async function viewerRefusalFor(req) {
   const V = await viewOnly();
-  const path = String(req.originalUrl || req.url || "");
+  const path = require("./routedPath").routedPath(req);
   let exportsOff = false;
   if (!V.isWriteMethod(req.method) && V.isExportPath(path)) {
     const [o] = await query("SELECT viewer_exports_off FROM orgs WHERE id = ?", [req.user.orgId]);
@@ -75,4 +75,39 @@ async function isAdminHere(req) {
   return await liveRoleIn(req.user.userId, req.user.orgId) === "admin";
 }
 
-module.exports = { viewOnly, membershipFor, liveRoleIn, isAdminHere, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };
+// FIX-172: may this person be told about anybody's giving in this organization? Asked before a notice about a gift, or a task
+// that can name one, is sent to them or filed under them. Nobody without a live role there, and never a volunteer coordinator.
+async function mayHearGiving(userId, orgId) {
+  if (!userId || !orgId) return false;
+  const role = await liveRoleIn(userId, orgId);
+  return !!role && role !== require("./auth").VOLUNTEER_COORDINATOR;
+}
+
+// FIX-318: which of these addresses belong to somebody who was on this team and isn't now. A person whose account is at
+// another organization and who never joined this one is an ordinary address, so they aren't in the answer. Lower case.
+async function leftTheTeam(orgId, emails) {
+  const list = (emails || []).map(e => String(e || "").trim().toLowerCase()).filter(Boolean);
+  if (!orgId || !list.length) return new Set();
+  const rows = await query(
+    `SELECT LOWER(u.email) AS e FROM users u LEFT JOIN org_memberships m ON m.user_id = u.id AND m.org_id = ?
+      WHERE LOWER(u.email) = ANY(?::text[])
+        AND ((u.org_id = ? AND u.deactivated_at IS NOT NULL)
+          OR (u.org_id IS DISTINCT FROM ? AND m.id IS NOT NULL AND (m.revoked_at IS NOT NULL OR u.deactivated_at IS NOT NULL)))`,
+    [String(orgId), list, String(orgId), String(orgId)]);
+  return new Set(rows.map(r => r.e));
+}
+
+// Who hears instead: the organization's first admin, or null.
+async function firstAdmin(orgId) {
+  const [a] = await query("SELECT id, name, email FROM users WHERE org_id = ? AND role = 'admin' AND deactivated_at IS NULL ORDER BY created_at ASC LIMIT 1", [String(orgId)]);
+  return a || null;
+}
+
+// FIX-199: who on staff hears that a donor stopped or paused a gift: whoever looks after them, if they may hear about giving,
+// or else an admin.
+async function hearsGiving(assignedTo, orgId) {
+  const [own] = await mayHearGiving(assignedTo, orgId) ? await query("SELECT id, name, email FROM users WHERE org_id = ? AND id = ?", [String(orgId), assignedTo]) : [];
+  return own || firstAdmin(orgId);
+}
+
+module.exports = { hearsGiving, viewOnly, membershipFor, liveRoleIn, isAdminHere, mayHearGiving, leftTheTeam, firstAdmin, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };

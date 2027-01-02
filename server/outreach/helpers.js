@@ -236,11 +236,13 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
                  AND p.is_shell IS NOT TRUE AND ${SINCE("p.created_at", "p.org_id")}`, [orgId, today, w]);
   }
   if (key === "pledge_late") {
+    // FIX-246: and the pledge itself was recorded at least 14 days ago, the same wait as the reminders (firstReminder.js).
     return P(`SELECT p.donor_id, 'pledge_late:' || i.id AS event_key
                 FROM pledge_installments i JOIN pledges p ON p.id=i.pledge_id AND p.org_id=i.org_id
                 JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id AND ${LIVE_PERSON}
                WHERE i.org_id=? AND i.paid_gift_id IS NULL AND p.status='open' AND COALESCE(i.due_date,'') <> ''
-                 AND i.due_date::date <= ?::date - 14 AND i.due_date::date >= ?::date - 14 - ?::int`, [orgId, today, today, w]);
+                 AND i.due_date::date <= ?::date - 14 AND i.due_date::date >= ?::date - 14 - ?::int
+                 AND (${DAY_OF("p.created_at", "p.org_id")} <= ?::date - ${require("../core/firstReminder").HOLD_DAYS}) IS NOT FALSE`, [orgId, today, today, w, today]);
   }
   if (key === "pledge_paid") {
     return P(`SELECT p.donor_id, 'pledge_paid:' || p.id AS event_key
@@ -412,7 +414,9 @@ async function runLifecycleTriggers(orgId, today) {
     [orgId, J.SWEEP_TRIGGER_KEYS]);
   let fired = 0;
   for (const { trigger_key: key } of armed) {
-    for (const r of await lifecycleRows(orgId, key, today)) {
+    const rows = await lifecycleRows(orgId, key, today);
+    // FIX-261: lapsing because Steward put a stored day right is not news
+    for (const r of key === "lapsing" ? await require("./lapsingKnown").newsStarts(orgId, rows) : rows) {
       const out = await maybeStartJourney(orgId, r.donor_id, key, { today, eventKey: r.event_key, crossed: r.crossed, outcome: r.outcome })
         .catch(e => { console.error(`[journey] ${key}:`, e.message); return null; });
       if (out && out.started) fired += 1 + (out.also || []).length;
@@ -420,7 +424,8 @@ async function runLifecycleTriggers(orgId, today) {
   }
   return fired;
 }
-require("./handlers/customFieldUse").mount({ fieldDates, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
+require("./lapsingKnown");   // FIX-261: hands its part to server/effects/lapsingKnown.js
+require("./handlers/customFieldUse").mount({ fieldDates, firstSteps, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
 return { fieldDates, firstSteps, lifecycleRows, runJourneySweep: sweepOutsideRequest, runLifecycleTriggers };
 }
 

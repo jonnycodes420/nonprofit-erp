@@ -35,11 +35,13 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
 
   // YEAREND-1: the year-end statements (YearEndStatements.jsx) ask again when a field is saved, and send her to the box that is empty.
   const [savedN,setSavedN]=useState(0);
+  const [paperNotes,setPaperNotes]=useState([]);   // FIX-312: what they typed that a receipt can't print
   const goTo=key=>{ const el=document.getElementById(`receipt-${key}`); if(el){ el.scrollIntoView({block:"center",behavior:"smooth"}); if(el.focus) el.focus({preventScroll:true}); } };
 
   useEffect(()=>{
     apiFetch("/org").then(o=>{
-      setOnFile({legalName:o.legal_name,ein:o.ein,receiptAddress:o.receipt_address});
+      setPaperNotes(o.paperNotes||[]);
+      setOnFile({legalName:o.legal_name,ein:o.ein,receiptAddress:o.receipt_address,messageLeft:o.receipt_message_left});
       setForm({
         legalName:o.legal_name||"", ein:o.ein||"", receiptAddress:o.receipt_address||"",
         receiptSignatureName:o.receipt_signature_name||"", receiptSignatureTitle:o.receipt_signature_title||"",
@@ -69,7 +71,8 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
         receiptSignatureName:updated.receipt_signature_name||"", receiptSignatureTitle:updated.receipt_signature_title||"",
         receiptCustomMessage:updated.receipt_custom_message||"", receiptsEnabled:!!updated.receipts_enabled,
       });
-      setOnFile({legalName:updated.legal_name,ein:updated.ein,receiptAddress:updated.receipt_address});
+      setPaperNotes(updated.paperNotes||[]);
+      setOnFile({legalName:updated.legal_name,ein:updated.ein,receiptAddress:updated.receipt_address,messageLeft:updated.receipt_message_left});
       setSaveMsg("Saved."); setSavedN(n=>n+1);
       setTimeout(()=>setSaveMsg(""),3000);
     }catch(e){ setSaveErr(errorMessage(e, "Failed to save.")); }
@@ -131,6 +134,10 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
         <div style={lbl}>Custom message (optional)</div>
         <textarea value={form.receiptCustomMessage} onChange={e=>setForm(f=>({...f,receiptCustomMessage:e.target.value}))} placeholder="A warm line or two for {{donor_name}}, added to every receipt." rows={3} style={{...inp,resize:"vertical",marginBottom:6}} disabled={!isAdmin||isReadOnly}/>
 
+        {/* FIX-277: a message saved with a field a receipt can't fill. The receipt goes without it. */}
+        {onFile&&(onFile.messageLeft||[]).length>0&&<div data-testid="receipt-message-left" style={{fontSize:12,color:T.brassText,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12}}>{`This message is left off your receipts until you fix ${onFile.messageLeft.join(", ").replace(/, ([^,]*)$/," and $1")}.`}</div>}
+        {paperNotes.length>0&&<div role="status" style={{fontSize:12,color:T.brassText,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12,lineHeight:1.5}} data-testid="receipts-unprinted">{paperNotes.join(" ")}</div>}
+
         {!canEnable&&<div style={{fontSize:12,color:T.brassText,background:T.gold100,borderRadius:8,padding:"8px 12px",marginBottom:12}} data-testid="receipts-missing">{`Legal name, EIN, and receipt address are all required before receipts can be enabled. ${receiptsStepSentence({ missing: receiptsMissing })}`}</div>}
 
         {saveErr&&<div style={{fontSize:12,color:T.terraText,background:T.terra100,borderRadius:8,padding:"8px 12px",marginBottom:12}}>{saveErr}</div>}
@@ -156,7 +163,7 @@ export function TaxReceiptsManager({orgId,isAdmin,isReadOnly,focus=null}){
       </div>
 
       {isAdmin&&<YearEndStatements isReadOnly={isReadOnly} onFill={goTo} stamp={savedN} unsaved={unsavedLegalFields(form,onFile)}/>}
-      <IssuedReceipts isAdmin={isAdmin} isReadOnly={isReadOnly}/>
+      <IssuedReceipts isAdmin={isAdmin} isReadOnly={isReadOnly} find={/^issued-/.test(focus||"")?focus.slice(7):""}/>
     </div>
   );
 }

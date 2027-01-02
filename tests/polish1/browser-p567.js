@@ -27,9 +27,9 @@ async function open(h, label) {
   const { chromium } = require(path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright"));
   const browser = await chromium.launch();
   const APP = process.env.APP_URL || "http://localhost:4173";
-  const signedIn = async (email, viewport = { width: 1440, height: 900 }) => {
+  const signedIn = async (email, viewport = { width: 1440, height: 900 }, timezoneId = undefined) => {
     const li = await h.api("POST", "/auth/login", null, { email, password: "loadtest1234" });
-    const ctx = await browser.newContext({ viewport, serviceWorkers: "block" });
+    const ctx = await browser.newContext({ viewport, serviceWorkers: "block", timezoneId });
     await pinBrowserClock(ctx);   // ARCH-1: the page's "today" is the run's, as the server's and the fixture's are
     await ctx.addInitScript(([t, u, o]) => {
       localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);

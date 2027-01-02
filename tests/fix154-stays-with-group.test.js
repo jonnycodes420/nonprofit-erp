@@ -15,12 +15,17 @@
 //   §6 the box before Send and Schedule names who gets it and how many, and the emails that go are that many. A cancelled
 //      Schedule changes nothing; if who gets it changes while the box is open, or can't be read, nothing goes
 //   §7 FIX-164: an older tab never puts back an old email (tests/lib/fix164Checks.js)
+//   §8 FIX-222: a send time is the organization's on a computer in New York, Los Angeles and London (same file)
+//   §9 FIX-181: the screens say which email waits for an admin (tests/lib/fix181Checks.js)
+//   §10 FIX-134: Review in the bell opens the email with Approve on it (tests/lib/fix134Checks.js)
+//   §33 FIX-322: what changes while the box that turns Campaign emails on is open (tests/lib/fix322Checks.js)
 //
 // HOW IT GOES RED: on main §1 sends a group's email to all five, §2 sends a new email to the group, §3 loses the
 // choice with no question, §4 reaches nobody, §6 asks "everyone on the list" and Schedule asks nothing. Planted: the people taken out of the request that creates the draft (§1).
 "use strict";
 const http = require("http");
 const bcrypt = require("bcryptjs");
+const orgTime = require("../shared/numbers/orgTime");
 const h = require("./helpers");
 const { ok, summary, login, api, q, closeDb, mailTypesOn, waitFor, civilPlusDays, SINK_PORT } = h;
 const B = require("./polish1/browser-p567");
@@ -84,8 +89,10 @@ async function main() {
 
   // ── §4 and §5, the server's half ───────────────────────────────────────────
   console.log("\n§4 a report's mailing draft");
+  // last fiscal year (it starts in July when an org never says), whatever today is
+  const LAST_FY = orgTime.addDays(orgTime.orgFiscalYearStart({ timezone: "America/New_York" }), -90);
   for (const k of ["cy", "di"]) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,50,$4,'cash','system:test','test')`,
-    [`g_f154_${run}_${k}`, ORG, D(k), `${Number(civilPlusDays(0).slice(0, 4)) - 1}-10-15`]);
+    [`g_f154_${run}_${k}`, ORG, D(k), LAST_FY]);
   const made = await api("POST", "/report-people/mailing", tok, { spec: { kind: "tab", key: "lybunt", label: "LYBUNT" } });
   ok("§4 (LYBUNT is the two who gave last year)", made.status === 201 && made.body.count === 2, made.body);
   const mailing = (await q(`SELECT * FROM campaigns WHERE id=$1`, [made.body.campaignId]))[0];
@@ -315,12 +322,12 @@ async function main() {
     { const id = await row("later", { mode: "all" }), before = await status(id), at = "2031-01-05T09:00";
       const set = async () => { await listOf(id); await T("edit-in-editor").first().click(); await T("campaign-schedule-at").waitFor(); await T("campaign-schedule-at").fill(at); await T("campaign-schedule").click(); return box(); };
       let got = await set();
-      ok("§6 Schedule asks, with the people and the time", says(got, "Schedule this for all donors?", "5 people get it, on January 5, 2031 at 9:00 AM. It isn't limited to a group. You can change it until then.", "Schedule for 5 people"), got);
+      ok("§6 Schedule asks, with the people and the time", says(got, "Schedule this for all donors?", "5 people get it, on January 5, 2031 at 9:00 AM Eastern Time. It isn't limited to a group. You can change it until then.", "Schedule for 5 people"), got);
       await T("confirm-no").click(); await p.waitForTimeout(600);
       ok("§6 Cancel leaves the campaign as it was", JSON.stringify(await status(id)) === JSON.stringify(before), await status(id));
       await T("segment-mode-audience").click(); await T("segment-group").locator(`option[value="${gid}"]`).waitFor({ state: "attached" }); await T("segment-group").selectOption(gid); await reach(2);
       await T("campaign-schedule").click(); got = await box();
-      ok("§6 for a group, it names the group", says(got, "Schedule this for 2 people?", "It goes to the group Board circle, on January 5, 2031 at 9:00 AM. You can change it until then.", "Schedule for 2 people"), got);
+      ok("§6 for a group, it names the group", says(got, "Schedule this for 2 people?", "It goes to the group Board circle, on January 5, 2031 at 9:00 AM Eastern Time. You can change it until then.", "Schedule for 2 people"), got);
       await T("confirm-no").click();
       await back(); await p.waitForTimeout(500);
       ok("§6 Back says who the saved draft still goes to", /Your changes aren't saved\. The saved draft still goes to all donors with email\./.test(await dialog()), await dialog());
@@ -337,6 +344,9 @@ async function main() {
     await q(`UPDATE donors SET email=NULL WHERE id = ANY($1)`, [[D("fay"), D("gus")]]);
     await ctx.close();
     await require("./lib/fix164Checks")({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, otherTok, admin: mail(ORG), D });
+    await require("./lib/fix181Checks").screens({ h, b, ORG, NEWS, tok, admin: mail(ORG), D, run });
+    await require("./lib/fix134Checks").screens({ h, b, ORG, NEWS, gid, tok, admin: mail(ORG), D, run });
+    await require("./lib/fix322Checks").screens({ h, b, ORG, NEWS, tok, admin: mail(ORG), D, run });
   } finally { await b.browser.close(); }
 }
 

@@ -11,11 +11,15 @@
 //
 // Made again: the one before is voided and the new one says which it replaces. `keepSame` (the run) keeps the one on
 // file when the new one would say exactly the same thing, so a second run doesn't renumber papers that didn't change.
+// `leaveRight` (FIX-202, the out of date list's button) also leaves one that has gone out and is right line by line, whatever
+// else is new (the organization's address, a donor's name), and keeps each paper's own choice about volunteer hours.
 "use strict";
 const { toDollars } = require("../money/cents");
 const PLAN = require("./statementPlan");
 const OUT = require("./statementOut");
 const { FACTS } = require("./statementFacts");
+const { paperFieldsMissing } = require("../../shared/receiptsReady.js");
+const snapOf = r => (typeof r.snapshot === "string" ? JSON.parse(r.snapshot || "{}") : r.snapshot || {});
 
 // What a statement says, without the parts that differ every time it is made. `look` counts the logo and colours too:
 // one that has not gone out yet is made again when the brand changed; one the donor is holding is not.
@@ -45,10 +49,13 @@ function make(ctx) {
   async function snapshotOf(org, entry, year, { number, includeHours = false, replaces = null, replacesSent = false, shared = null } = {}) {
     const { brand, logo } = shared || await brandOf(org);
     const now = await today(org.id);
-    const [donor] = await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [entry.donorId, org.id]);
+    const on = await query("SELECT * FROM donors WHERE org_id = ? AND id = ANY(?::text[])", [org.id, [entry.donorId, ...entry.people.map(p => p.id)]]), donor = on.find(d => d.id === entry.donorId);
     // The household's mailing address is the one its members share, else the primary member's.
     const block = await require("./receiptParts").donorBlock(donor);
     const methods = await import("../../shared/giftMethods.js");
+    // FIX-312: made by hand for a name the paper can't spell, it prints their email address (receiptDraw.js).
+    const mail = id => (on.find(d => d.id === id) || {}).email;
+    const spelled = require("./receiptDraw").printAs([entry, ...entry.people].map(p => ({ name: p.name, email: mail(p.id || entry.donorId) })));
     // COMMS-2 §3 — "your year with us": the events they came to that year, unless the org turned the section off.
     let yourYear = null;
     if (!entry.household && org.statement_your_year !== false) {
@@ -74,7 +81,7 @@ function make(ctx) {
       receiptNumber: number,
       issueDate: orgTime.formatCivil(now),
       donorName: entry.name,
-      ...block,   // RECEIPTS-1: the donor's own address, "" when none
+      ...block, ...spelled,   // RECEIPTS-1: the donor's own address, "" when none
       taxYear: year,
       // civil dates formatted from their own Y/M/D — never round-tripped through new Date()
       lineItems: entry.lines.map(l => (l.kind === "property" ? {   // YEAREND-1b: described, and no value is stored either
@@ -100,18 +107,21 @@ function make(ctx) {
   }
 
   // The active statement(s) this one takes the place of. In a run, a household's one statement also takes the place of
-  // its members' own, and a person's own takes the place of a household's that covered them: a gift is on one paper.
+  // its members' own, and either kind takes the place of another household's that covered somebody on it (FIX-262: they
+  // moved): a gift is on one paper.
   async function standing(orgId, entry, year, swap) {
     const ids = entry.people.map(p => p.id);
     // A statement a family asked for with someone who has died on it is theirs: a run's own paper for the survivor doesn't replace it.
     // FIX-70: each half by its own index. Asked as one OR, every statement made read every other one of the year.
-    const COLS = "SELECT r.id, r.receipt_number, r.type, r.snapshot, r.sent_at, r.mailed_at, r.sent_to, r.replaces_id, r.created_at FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL";
+    const COLS = "SELECT r.id, r.receipt_number, r.type, r.household_id, r.snapshot, r.sent_at, r.mailed_at, r.sent_to, r.replaces_id, r.created_at FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL";
     const own = `${COLS} AND r.type = 'year_end' AND r.donor_id = ANY(?::text[])`, house = `${COLS} AND r.type = 'household_year_end'`;
-    const rows = entry.household
-      ? [...await query(`${house} AND r.household_id = ?`, [orgId, year, entry.household.id]), ...(swap ? await query(own, [orgId, year, ids]) : [])]
-      : [...await query(own, [orgId, year, [ids[0]]]), ...(swap ? await query(`${house} AND (r.donor_id = ANY(?::text[]) OR ${FACTS("r")} -> 'memberIds' @> to_jsonb(ARRAY[?::text]))
-            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${FACTS("r")} -> 'memberIds') m JOIN donors dd ON dd.id = m AND dd.org_id = r.org_id WHERE dd.deceased)`, [orgId, year, ids, ids[0]]) : [])];
-    return rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const hh = entry.household ? entry.household.id : null;
+    const covered = () => query(`${house} AND r.household_id IS DISTINCT FROM ? AND (r.donor_id = ANY(?::text[]) OR jsonb_exists_any(${FACTS("r")} -> 'memberIds', ?::text[]))
+            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(${FACTS("r")} -> 'memberIds') m JOIN donors dd ON dd.id = m AND dd.org_id = r.org_id WHERE dd.deceased)`, [orgId, year, hh, ids, ids]);
+    const newest = rows => rows.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+    const mine = [...(hh ? await query(`${house} AND r.household_id = ?`, [orgId, year, hh]) : []), ...(!hh || swap ? await query(own, [orgId, year, ids]) : [])], other = swap ? await covered() : [];
+    // The first is the one the new statement names. A household's own come before the one somebody brought with them, however new.
+    return hh ? [...newest(mine), ...newest(other)] : newest([...mine, ...other]);
   }
   // The last statement before this one that reached the donor: the one before it, or one further back.
   async function lastGone(orgId, r) {
@@ -128,9 +138,8 @@ function make(ctx) {
   async function replacing(orgId, before, year) {
     let named = null;
     for (const b of before) { named = await lastGone(orgId, b); if (named) break; }
-    const old = named || before[0] || null;
-    return { replacesSent: !!named, replaces: old
-      ? `This statement replaces our earlier ${year} statement #${old.receipt_number}, issued ${orgTime.formatCivil((await dayIn(orgId))(old.created_at))}. Please use this one.` : null };
+    return { replacesSent: !!named, replaces: named   // FIX-202: one that never went out isn't mentioned: the donor has no earlier paper
+      ? `This statement replaces our earlier ${year} statement #${named.receipt_number}, issued ${orgTime.formatCivil((await dayIn(orgId))(named.created_at))}. Please use this one.` : null };
   }
 
   // The statement as it would be made now, drawn from the same snapshot, stored nowhere.
@@ -140,36 +149,55 @@ function make(ctx) {
   }
 
   // Make one statement. `find(today)` reads the entry fresh, under the lock. Returns { receipt, created, change } or { skipped, sentence }.
-  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false } = {}) {
+  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false, leaveRight = false, runLine = null, inRunAlready = null } = {}) {
     // FIX-149: a run makes four at a time, so each keeps ONE connection, the lock's, and does its work on it. The same key
     // as a statement made by hand, so the two still take turns.
     const locked = inRun ? fn => require("../db/query").withPinnedLock(`year-end:${org.id}:${key}:${year}`, fn, { giveUpMs: 60000 })
       : fn => withPersonLock("year-end", org.id, `${key}:${year}`, fn);
     return locked(async () => {
+      // A worker that froze and woke goes on beside the one that took its run over. Under the lock: whoever the run has, it has.
+      if (inRunAlready && await inRunAlready()) return { skipped: "in_run" };
       const got = await find(await today(org.id));
       if (!got.entry) return { skipped: got.reason, sentence: got.sentence };
       const entry = got.entry;
       const before = await standing(org.id, entry, year, swap);
-      const own = before.filter(b => b.type === entry.type);
+      const own = before.filter(b => b.type === entry.type && (!entry.household || b.household_id === entry.household.id));   // another household's is never left standing as this one's
+      if (leaveRight && own.length) includeHours = require("./statementHours").includedOn(own[0]);
+      if (leaveRight && before.length === 1 && own.length === 1 && OUT.gone(own[0]) && !paperFieldsMissing(snapOf(own[0])).length
+        && await require("./statementOutOfDate").saysNow(query, org.id, own[0], entry, year)) return { receipt: own[0], created: false, change: "same", entry };
       if (keepSame && before.length === 1 && own.length === 1) {
         const would = await snapshotOf(org, entry, year, { number: "", includeHours, shared });
         const look = !OUT.gone(own[0]);
         if (fingerprint(would, { look }) === fingerprint(own[0].snapshot, { look })) return { receipt: own[0], created: false, change: "same", entry };
       }
+      // FIX-312: the plan leaves such a household alone; this is for one whose statement was made since the plan was read.
+      if (swap && await PLAN.stillNeeded(query, org.id, year, before.filter(b => b.type === "household_year_end").map(b => snapOf(b).memberIds), entry.people.map(p => p.id), await today(org.id))) return { skipped: "on_household", sentence: PLAN.REASONS.on_household };
       const { replaces, replacesSent } = await replacing(org.id, before, year);
       const receiptNumber = number || await allocateReceiptNumber(org.id);   // RECEIPTS-1: a reissue keeps its number, with a suffix
       const snapshot = await snapshotOf(org, entry, year, { number: receiptNumber, includeHours, replaces, replacesSent, shared });
       const pdf = await require("./receiptPdf").renderReceiptPdf(snapshot);
       // Drawn first, then swapped: a paper that can't be drawn leaves the one on file standing.
-      if (before.length) await run(`UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE org_id=? AND id = ANY(?::text[]) AND voided_at IS NULL`,
-        [`Superseded by a newly generated statement (#${receiptNumber}).`, org.id, before.map(b => b.id)]);
-      const id = newId();
-      await run(`INSERT INTO receipts (id, org_id, donor_id, household_id, gift_id, type, tax_year, receipt_number, amount, deductible_amount, snapshot, pdf_data, replaces_id, created_by, created_by_name)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [id, org.id, entry.donorId, entry.household ? entry.household.id : null, null, entry.type, year, receiptNumber, snapshot.totalAmount, snapshot.totalDeductible,
-         JSON.stringify(snapshot), pdf.toString("base64"), before[0] ? before[0].id : null, by.id, by.name]);
+      // FIX-192: the old one goes, the new one comes and the run it belongs to is written down in one step. Saved apart, a
+      // stop between them left somebody with no statement, or one the page then said was made "from a profile", for good.
+      const id = newId(), change = before.length ? "changed" : "new";
+      // The people first, as an erasure, a merge and the Trash take them before their receipts: the other way round, each
+      // waits for the other. One of them gone since the gifts were read: nothing is made, and the old one is left to them.
+      const gone = await require("../db/query").inOneStep(async () => {
+        const left = await require("../core/peopleById").holdPeople(query, org.id, [entry.donorId, ...entry.people.map(p => p.id)]);
+        if (left) return left;
+        if (before.length) await run(`UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE org_id=? AND id = ANY(?::text[]) AND voided_at IS NULL`,
+          [`Superseded by a newly generated statement (#${receiptNumber}).`, org.id, before.map(b => b.id)]);
+        await run(`INSERT INTO receipts (id, org_id, donor_id, household_id, gift_id, type, tax_year, receipt_number, amount, deductible_amount, snapshot, pdf_data, replaces_id, created_by, created_by_name)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [id, org.id, entry.donorId, entry.household ? entry.household.id : null, null, entry.type, year, receiptNumber, snapshot.totalAmount, snapshot.totalDeductible,
+           JSON.stringify(snapshot), pdf.toString("base64"), before[0] ? before[0].id : null, by.id, by.name]);
+        if (runLine) await runLine(id, change);
+        return null;
+      });
+      if (gone && entry.household) return { skipped: "changed", sentence: "Somebody in this household was erased, merged or moved to the Trash just now, so no statement was made. Make it again for the others." };
+      if (gone) return gone.erased ? { skipped: "erased", sentence: PLAN.REASONS.erased } : { skipped: "changed", sentence: "Their record was merged or moved to the Trash just now, so no statement was made." };
       const [receipt] = await query("SELECT * FROM receipts WHERE id = ?", [id]);
-      return { receipt, created: true, change: before.length ? "changed" : "new", entry, giftCount: entry.giftCount };
+      return { receipt, created: true, change, entry, giftCount: entry.giftCount };
     });
   }
 

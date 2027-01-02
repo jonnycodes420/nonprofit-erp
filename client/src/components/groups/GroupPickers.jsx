@@ -33,6 +33,15 @@ export function LightningMark({ size = 14 }) {
   );
 }
 
+// FIX-181: one person put in or taken out says nothing, unless an approved email now waits for an admin because of it.
+export function tellWaits(r, groupId, donorId, after, added = false) {
+  if (!r || !r.waits) return;
+  offerUndo({ message: r.sentence, undoAction: async () => {
+    const back = await apiFetch(`/groups/${groupId}/members${added ? "/remove" : ""}`, { method: "POST", body: JSON.stringify({ donorIds: [donorId] }) });
+    after(); return back;
+  } }, "group");
+}
+
 // The profile's small control: the groups this person is in, and a way to
 // add them to one kept by hand.
 // POLISH-3 · given a function as `children`, it hands back the group chips
@@ -56,11 +65,12 @@ export function ProfileGroups({ donorId, isReadOnly, children }) {
   }, [donorId, load]);
   const asParts = typeof children === "function";
   if (!d || (!d.groups.length && !d.canJoin.length)) return asParts ? children([], null) : null;
+  const changed = () => window.dispatchEvent(new CustomEvent("steward:groups-changed", { detail: donorId }));
   const add = () => {
     if (!pick) return;
-    apiFetch(`/groups/${pick}/members`, { method: "POST", body: JSON.stringify({ donorIds: [donorId] }) }).then(() => { setPick(""); window.dispatchEvent(new CustomEvent("steward:groups-changed", { detail: donorId })); }).catch(() => {});
+    apiFetch(`/groups/${pick}/members`, { method: "POST", body: JSON.stringify({ donorIds: [donorId] }) }).then(r => { tellWaits(r, pick, donorId, changed, true); setPick(""); changed(); }).catch(() => {});
   };
-  const out = gid => apiFetch(`/groups/${gid}/members/remove`, { method: "POST", body: JSON.stringify({ donorIds: [donorId] }) }).then(load).catch(() => {});
+  const out = gid => apiFetch(`/groups/${gid}/members/remove`, { method: "POST", body: JSON.stringify({ donorIds: [donorId] }) }).then(r => { load(); tellWaits(r, gid, donorId, changed); }).catch(() => {});
   if (asParts) {
     const chips = d.groups.map(g => (
       <span key={"g:" + g.id} data-testid="profile-group-chip" title={`Group: ${g.name}`} style={{ border: "1px solid " + T.hair, borderRadius: 999, padding: "2px 9px", background: T.bgCard, display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, color: T.ink2, whiteSpace: "nowrap" }}>

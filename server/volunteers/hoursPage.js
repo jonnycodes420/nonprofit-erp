@@ -63,7 +63,7 @@ async function hoursFacts(ctx, orgId, personId) {
   // The volunteer page's look and photo, from Money through the boot wiring (server/give/volunteerPageLook.js).
   const vp = ctx.volunteerPageLook ? await ctx.volunteerPageLook(orgId) : { look: null, photo: null };
   return {
-    today, first: String(person.name || "").trim().split(/\s+/)[0] || "there", recent, next: next || null,
+    today, first: require("../../shared/spokenName.cjs").spokenFirst(person.name) || "there", recent, next: next || null,
     yearHundredths: year.hundredths, yearShifts: year.shifts,
     thanksDay: recent[0] ? recent[0].date : (last && last.d) || null,
     look: vp.look, photo: vp.photo,
@@ -103,7 +103,7 @@ const CSS = `
 .vh-chips input{position:absolute;opacity:0;width:1px;height:1px}
 .vh-chips span{display:flex;align-items:center;justify-content:center;min-height:48px;border:1px solid var(--lk-line);border-radius:12px;color:var(--lk-text);font-weight:600;cursor:pointer;background:var(--lk-bg)}
 .vh-chips input:checked + span{background:var(--lk-act);color:var(--lk-act-text);border-color:var(--lk-act)}
-.vh-chips input:focus-visible + span{outline:2px solid var(--lk-acc);outline-offset:2px}
+.vh-chips input:focus-visible + span{outline:2px solid var(--lk-text);outline-offset:2px;box-shadow:0 0 0 2px var(--lk-bg)}
 .vh-other{margin-top:8px}
 .vh-stats{display:grid;grid-template-columns:1fr 1fr;gap:14px 18px}
 .vh-big{font-family:var(--lk-serif);font-size:2.4rem;line-height:1;color:var(--lk-text)}

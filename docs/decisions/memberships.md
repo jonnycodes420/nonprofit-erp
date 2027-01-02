@@ -91,20 +91,23 @@ Read this when you touch memberships, levels, renewals or member benefits.
 - **Every query on the page is scoped by (org_id, person_id) from the SESSION**, never from the
   URL or a form field. `tests/members2-isolation.test.js` plants the three ways that could
   break. (MEMBERS-2)
+- **What it says they gave is the profile's Lifetime (`donorTotals.js`), and its rows are every gift that counts, refunds in, with no limit.**
+  An old system's total is one last row. A plan reads as running only when `recurringPlans.js donorStanding()` says it is charging. (FIX-188)
 - **The link comes back in a response ONLY under TEST_MODE.** A staff member who could read a
   token could open somebody else's page, so "Send their page link" returns a sentence and
   nothing else. (MEMBERS-2)
 - **Renewing prices from the level through the existing `?membership=` path, and a recurring
-  change goes to the donor portal's own routes.** There is no second money path on this page.
-  Turning auto-renew off is the existing `cancel_at_period_end`; the term already paid for runs
-  to its end. (MEMBERS-2)
+  change goes to `planChanges.js change()`, as the donor portal's does.** There is no second money path on this page.
+  Turning auto-renew off is the one stop (`planChanges.js`); the term already paid for runs to its end. Stopping the plan
+  at any door clears `auto_renew_subscription_id`, and a membership's plan is never repriced. (MEMBERS-2, FIX-199)
 - **One QR format for every door (`shared/passCode.js`): `STW1.<kind>.<org>.<id>.<exp>.<sig>`,
   HMAC over `JWT_SECRET`.** A member card and an event ticket are the same string with a
   different `kind`, so there is one scanner. A code from another org is refused by the org
   segment, not only by the signature. (MEMBERS-2)
 - **The member card is rendered by `memberCard.js`, required by both the staff route and the
   member's own download.** Two renderers is how the staff copy and the member's copy end up
-  disagreeing about one membership. (MEMBERS-2)
+  disagreeing about one membership. (MEMBERS-2) `buildMemberCard` there also puts the door's code on it, for a membership
+  that is active or in its grace period, so nobody draws a card without it. (FIX-217)
 - **The installed app is the ORG's, not Steward's:** one manifest per org
   (`/you/:slug/manifest.webmanifest`), `display: standalone`, and ONE icon —
   `/you/:slug/icon.svg`, a tile in the org's band with its logo or its initial, declared
@@ -204,3 +207,4 @@ Read this when you touch memberships, levels, renewals or member benefits.
   the day from `server/memberships/canceledOn.js`; none prints `expires_on` for a canceled row.
 - **No renewal reminder outlives a cancel.** `server/memberships/stopReminders.js` closes the open renewal step, voids its task and stops the
   "Membership ending soon" journey; the cancel's Undo puts each back. Canceling at term end does the same.
+- **Undoing the import a renewal's payment came in gives the old term back (FIX-270).** `server/memberships/renewalBack.js`; a term changed since stays, and Undo names whose.

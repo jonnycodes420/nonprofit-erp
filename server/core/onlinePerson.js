@@ -40,6 +40,8 @@ async function liveByEmail(orgId, email, q = query) {
                            WHERE d.org_id = ? AND d.erased_at IS NULL AND LOWER(TRIM(d.email)) = ? ORDER BY m.created_at DESC LIMIT 1`, [orgId, e]);
   return gone ? keptOf(orgId, gone.id, q) : null;
 }
+// Everybody on file with exactly this name (two at most: one is an answer, two are not).
+const liveByName = (orgId, name, q = query) => q(`SELECT d.id, d.email FROM donors d WHERE d.org_id = ? AND ${LIVE("d")} AND LOWER(TRIM(d.name)) = LOWER(TRIM(?)) ORDER BY d.id LIMIT 2`, [orgId, name]);
 // The live record a merged one went into, however many merges since; null when there is none.
 async function keptOf(orgId, id, q = query) {
   for (let at = id, k = 0; k < 10; k++) {
@@ -135,6 +137,10 @@ async function planPerson(orgId, plan, { email = null, name = null, to = null, w
   });
 }
 
+// FIX-161: a plan put back on somebody (server/core/planBack.js) is on their own record too, as one started online is.
+const nowGives = (orgId, id, { subscriptionId, customerId = null }) =>
+  run("UPDATE donors SET stripe_subscription_id = ?, stripe_customer_id = COALESCE(?, stripe_customer_id), stripe_subscription_status = 'active', updated_at = NOW() WHERE id = ? AND org_id = ?", [subscriptionId, customerId, id, orgId]);
+
 // The gifts already on the other record stay there, and that record isn't touched.
 async function movePlan(orgId, planId, fromId, toId, { trashed, who }) {
   const moved = await plans().move(orgId, planId, fromId, toId, (c, p) =>
@@ -173,4 +179,4 @@ async function termToContinue(orgId, { donorId, giftId }) {
   return TERM ? TERM(query, { orgId, people: rows.map(r => r.id) }) : null;
 }
 
-module.exports = { onPlan, onTerm, termToContinue, liveByEmail, insertPerson, personFor, planOf, planOwner, planPerson, over, SYS };
+module.exports = { onPlan, onTerm, termToContinue, liveByEmail, liveByName, insertPerson, personFor, planOf, planOwner, planPerson, nowGives, over, SYS };

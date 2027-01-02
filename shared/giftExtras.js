@@ -17,8 +17,14 @@
 // Pure: no DB, no clock. The reader (sheetRead.js) calls `extrasOf` per gift
 // row and `settleRefunds` once; the commit (routes/sheetImport.js) writes them.
 "use strict";
+import { ANON_YES, ANON_HEADINGS } from "./anonymousWords.js";
 
 const s = v => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
+
+// FIX-210: a time in UTC gives a row the organization's day (`date`, sheetRead/moments.js). When the file writes another one
+// it stays beside it, `fileDay`: gifts from before this build are saved on it (server/imports/knownGifts.js).
+export const writtenDay = x => (x.fileDay && x.fileDay !== x.date ? { fileDay: x.fileDay } : {});
+const firstDay = x => (x.fileDay && x.fileDay < x.date ? x.fileDay : x.date), lastDay = x => (x.fileDay && x.fileDay > x.date ? x.fileDay : x.date);
 
 // The roles a column may take, by its whole header (the imports rule: matched
 // whole, never by substring). Each system's own spelling is here.
@@ -30,7 +36,7 @@ export const GIFT_EXTRA_HEADER_ROLES = [
   ["tributeName", ["honoree", "honoree name", "tribute", "tribute name", "tribute hon./mem. name", "in memory/honor of", "in honor of", "in memory of", "in honor/memory of", "tribute honoree"]],
   ["tributeLast", ["tribute last name", "honoree last name"]],
   ["tributeType", ["tribute type", "tribute dedication", "memory/honor", "honor/memory", "memory honor", "memory_honor"]],
-  ["anonymous", ["anonymous", "is anonymous", "anonymous gift", "anonymous type", "make donation anonymous"]],
+  ["anonymous", ANON_HEADINGS],
   ["pledgeLink", ["plink", "pledge id", "pledge transaction number", "pledge number", "parent pledge id"]],
   ["giftLink", ["glink", "parent gift id", "linked gift id", "soft credit of gift",
     // FIX-76 item 4: a soft-credit row names the hard gift it credits by that gift's ID, however the export spells it
@@ -50,9 +56,16 @@ export const GIFT_EXTRA_ROLE_LABELS = {
 };
 export const GIFT_EXTRA_ROLES = new Set(Object.keys(GIFT_EXTRA_ROLE_LABELS));
 
-const YES = /^(y|yes|true|t|1|x|anonymous|anonymous to public|fully anonymous)$/i;
+const YES = new RegExp(`^(${ANON_YES.join("|")})$`, "i");
 const NO = /^(n|no|false|f|0|not anonymous|none)$/i;
 const yes = v => YES.test(s(v));
+
+// FIX-257: a row's anonymous cells (a file can have two such columns). One clear yes marks the gift. A cell that is neither a
+// yes nor a no marks nothing and is kept in words, under its own heading. `said`: the yes in words, for a promise or a soft credit, which has no mark.
+export function anonymousCells(cells) {
+  const at = c => `${s(c.header) || "Anonymous"}: ${s(c.value)}`, filled = cells.filter(c => s(c.value));
+  return { yes: filled.some(c => yes(c.value)), said: filled.filter(c => yes(c.value)).map(at), unclear: filled.filter(c => !yes(c.value) && !NO.test(s(c.value))).map(at) };
+}
 
 // "In Memory Of", "Memorial", "M", "IMO" → memory (the word every reader asks for: tributeWords.js tributeKind); "In Honor Of", "Honor", "H", "IHO" → honor.
 // `head`: with no type on the row, a column called "In Memory Of" says it (FIX-92: it was read as an honor).
@@ -87,11 +100,18 @@ export function extrasOf(get, has, headOf = () => "") {
   return out;
 }
 
+// FIX-257: a soft credit has no mark of its own, so what its row says about being anonymous is kept on the note of the gift it
+// credits. "A soft credit on this gift says" is no file's heading, so the script never marks that gift by it, and the annual
+// report names nobody behind it until a person decides. No name in it: a gift's note outlives somebody who is erased.
+export const creditSays = words => words.map(w => `A soft credit on this gift says ${w}`);
+export const withWords = (note, more) => [note, ...more.filter(w => !String(note || "").includes(w))].filter(Boolean).join(". ") || null;
+
 // The reader's two calls per row. A soft-credit row (status) is recognition on
 // its own person; a gift row carries its extras, and a refund row (or a gift
 // marked refunded) becomes a refund candidate. true: the row is used up.
-export function softCreditRow({ t, b, pkey, who, cents, get, normalizeDate }) {
-  return { sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents, date: normalizeDate(get("date")).value || null, giftLink: (get("giftLink") || get("giftId")).toLowerCase() || null,
+export function softCreditRow({ t, b, pkey, who, cents, get, normalizeDate, says = [] }) {
+  const on = normalizeDate(get("date"));
+  return { sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents, says: creditSays(says), date: on.value || null, ...writtenDay({ date: on.value, fileDay: on.fileDay }), giftLink: (get("giftLink") || get("giftId")).toLowerCase() || null,
     hardDonor: s(get("hardDonor")).toLowerCase() || null };   // FIX-76 item 4: whose gift it credits, when the row says   // HONOR-1: a Gift ID on a soft-credit row names the gift it credits
 }
 // FIX-73 item 5: A ROW THAT CREDITS ITS OWN PERSON IS A SOFT CREDIT, NOT A GIFT. Fleet W220: one row, donor and soft_credit
@@ -126,14 +146,15 @@ export function moneyBack({ get, has, status, cents, centsOf }) {
 export function takeGiftExtras({ base, isRefund, back = 0, get, has, refundCands, columnCredits, normalizeDate, headOf, creditRole = null, credit = null }) {
   const gx = extrasOf(get, has, headOf);
   const at = { sheet: base.sheet, line: base.line, ...(base.part ? { part: base.part } : {}), personKey: base.personKey, who: base.who };
-  if (isRefund) { refundCands.push({ rowId: "rf:" + base.rowId, ...at, cents: base.cents, date: base.date, ref: s(get("note")) || gx.giftLink || "" }); return true; }
+  if (isRefund) { refundCands.push({ rowId: "rf:" + base.rowId, ...at, cents: base.cents, date: base.date, ...writtenDay(base), ref: s(get("note")) || gx.giftLink || "" }); return true; }
   base.extras = gx;
   if (gx.softCredit) columnCredits.push({ giftRowId: base.rowId, sheet: base.sheet, line: base.line, refs: gx.softCredit, emails: gx.softCreditEmail || [], ...(creditRole ? { role: creditRole } : {}) });
   // FIX-112: the employee whose gift a company matched has a soft credit for the match (docs/decisions/house.md)
   if (credit) columnCredits.push({ giftRowId: base.rowId, sheet: base.sheet, line: base.line, refs: [credit.name], emails: [String(credit.email || "").toLowerCase()] });
-  const backOn = back && has("refundDate") ? normalizeDate(get("refundDate")).value : null;
-  if (back) refundCands.push({ rowId: "rf:" + base.rowId, of: base.rowId, amountBack: true, ...at, cents: -back, date: backOn || base.date });
-  else if (gx.refunded) refundCands.push({ rowId: "rf:" + base.rowId, of: base.rowId, ...at, cents: -base.cents, date: (gx.refunded.date && normalizeDate(gx.refunded.date).value) || base.date });
+  const said = back ? (has("refundDate") ? get("refundDate") : null) : gx.refunded && gx.refunded.date, on = said ? normalizeDate(said) : {};
+  const day = on.value ? { date: on.value, ...writtenDay({ date: on.value, fileDay: on.fileDay }) } : { date: base.date, ...writtenDay(base) };
+  if (back) refundCands.push({ rowId: "rf:" + base.rowId, of: base.rowId, amountBack: true, ...at, cents: -back, ...day });
+  else if (gx.refunded) refundCands.push({ rowId: "rf:" + base.rowId, of: base.rowId, ...at, cents: -base.cents, ...day });
   return false;
 }
 
@@ -164,13 +185,13 @@ export function settleRefunds(candidates, gifts) {
     let g = c.of ? byRow.get(c.of) : null;
     if (!g && c.ref) { const m = String(c.ref).match(/\b(\d{4,}|[A-Za-z0-9]{15,18})\b/); if (m) g = byExt.get(m[1].toLowerCase()) || null; if (g && g.personKey !== c.personKey) g = null; }
     if (!g) {
-      const mine = (byPerson.get(c.personKey) || []).filter(x => (left.get(x.rowId) || 0) >= want && (!c.date || !x.date || x.date <= c.date));
+      const mine = (byPerson.get(c.personKey) || []).filter(x => (left.get(x.rowId) || 0) >= want && (!c.date || !x.date || firstDay(x) <= lastDay(c)));
       const later = (a, b) => String(b.date || "").localeCompare(String(a.date || ""));
       g = mine.filter(x => x.cents === want).sort(later)[0] || mine.sort(later)[0] || null;
     }
     if (!g || (left.get(g.rowId) || 0) < want) { unmatched.push(c); continue; }
     left.set(g.rowId, left.get(g.rowId) - want);
-    refunds.push({ rowId: c.rowId, sheet: c.sheet, line: c.line, ...(c.part ? { part: c.part } : {}), personKey: g.personKey, who: c.who, cents: c.cents, date: c.date || g.date, undated: !(c.date || g.date),
+    refunds.push({ rowId: c.rowId, sheet: c.sheet, line: c.line, ...(c.part ? { part: c.part } : {}), personKey: g.personKey, who: c.who, cents: c.cents, date: c.date || g.date, ...writtenDay(c.date ? c : g), undated: !(c.date || g.date),
       method: g.method, methodOriginal: g.methodOriginal, fund: g.fund, campaign: g.campaign, externalId: null, note: `Refund of the ${dollars(g.cents)} gift of ${g.date || "no date"}`,
       frequency: "unknown", frequencyOriginal: null, flags: [], kind: "refund", refundOf: g.rowId, full: left.get(g.rowId) === 0, ...(c.amountBack ? { amountBack: true } : {}) });
   }
@@ -219,7 +240,7 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
     // FIX-76 item 4: a row that names whose gift it credits takes that person's gift of that amount on that day
     const theirs = x => !c.hardDonor || String(x.who || "").toLowerCase() === c.hardDonor || String(x.personKey || "").toLowerCase() === c.hardDonor;
     if (!g) g = gifts.find(x => x.kind === "gift" && x.cents === c.cents && x.date === c.date && x.personKey !== c.personKey && theirs(x)) || null;
-    if (g) add(g, c.personKey, "row", c); else unplaced.push(c);
+    if (g) { add(g, c.personKey, "row", c); if (c.says && c.says.length) g.note = withWords(g.note, c.says); } else unplaced.push(c);   // FIX-257
   }
   return { credits: out, unplaced };
 }
@@ -232,11 +253,11 @@ export function settleGiftExtras({ refundCands, columnCredits, rowCredits, gifts
   const settled = settleRefunds(refundCands, gifts);
   // IMPORT-13: listed by name, and the server looks for the gift among the org's own (server/imports/knownGifts.js)
   for (const c of settled.unmatched) aside.push({ sheet: c.sheet, line: c.line, ...(c.part ? { part: c.part } : {}), who: c.who, cents: c.cents, reason: `a refund with no gift to match (${fmt$(c.cents)})`,
-    refundUnmatched: true, personKey: c.personKey, date: c.date || null, rowId: c.rowId, ref: c.ref || "" });
+    refundUnmatched: true, personKey: c.personKey, date: c.date || null, ...writtenDay(c), rowId: c.rowId, ref: c.ref || "" });
   const soft = settleSoftCredits({ columnCredits, rowCredits }, gifts, people);
   // HONOR-1: the server looks for its gift among the org's own (server/imports/softCreditsHeld.js), by ID, else date, amount and donor
   for (const c of soft.unplaced.filter(x => !x.giftRowId)) aside.push({ sheet: c.sheet, line: c.line, who: c.who, cents: 0, reason: `a soft credit (${fmt$(c.cents)}) for a gift this file does not have, so recognition with nothing to stand on`,
-    softUnplaced: { personKey: c.personKey, cents: c.cents, date: c.date || null, giftLink: c.giftLink || null, hardDonor: c.hardDonor || null } });
+    softUnplaced: { personKey: c.personKey, cents: c.cents, ...(c.says && c.says.length ? { says: c.says } : {}), date: c.date || null, ...writtenDay(c), giftLink: c.giftLink || null, hardDonor: c.hardDonor || null } });
   const byRow = new Map(gifts.map(g => [g.rowId, g]));
   for (const c of soft.unplaced.filter(x => x.giftRowId)) {
     const g = byRow.get(c.giftRowId);

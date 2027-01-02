@@ -9,6 +9,7 @@
 // §2 A future-dated gift makes no thank-you draft and no "Thank" task until its day; on its day
 //    the hourly tick (server/outreach/giftDay.js) releases both, once. A gift dated today is
 //    thanked at once, as before.
+//    FIX-282 (tests/lib/fix282Checks.js): and what waited follows the gift when its person is merged, and "first gift" is judged then.
 // §3 A shift that ends before it starts is refused; an overnight shift says so with an end date
 //    and overlaps the next morning's shift in the conflict count. One entry over 16 hours asks.
 //    Check-in before the shift's day asks; its second choice dates the hours to the shift.
@@ -113,6 +114,7 @@ const NEG = "A gift can't be negative. To give money back, refund the gift.";
     const ran = await q(`SELECT name FROM job_queue WHERE key LIKE $1`, [`ev:ev_day_${gid}%`]);
     ok("§2 only the held steps ran on its day", ran.length >= 1 && ran.every(j => /thankYouDraft|journeys|sequences/.test(j.name)), ran);
   }
+  await require("./lib/fix282Checks").run({ ORG, tok, api, q, ok, drainQueue, civilPlusDays });   // FIX-282: what waited follows the gift, whoever it is on now
 
   // ── §3 shifts, hours and check-in ───────────────────────────────────────
   console.log("\n§3 a shift can't end before it starts; check-in happens on the day");

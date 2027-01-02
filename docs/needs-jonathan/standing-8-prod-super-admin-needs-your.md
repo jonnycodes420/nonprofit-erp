@@ -1,9 +1,5 @@
 ## 8 · Prod super-admin — needs your login
 
-- **Rotate the demo admin password.** `admin@creoarts.org` is an admin of
-  `org_creo`, the org both your accounts live in, and `demo1234` is in this
-  repo's git history. Sign in → Settings → Account → change password → store it
-  in your password manager, not in a file here.
 - **Delete three QA throwaway orgs** left by cold-run signup tests, via
   `DELETE /admin/orgs/:id` or the admin org-delete screen: `org_bcc72f98`
   (empty shell), `org_7b58bbe1` (6 imported donors), `org_72b0f60c` (6 donors,

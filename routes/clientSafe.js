@@ -22,6 +22,7 @@
 "use strict";
 const express = require("express");
 const CSV = require("../server/shared/clientSafe");
+const { withAmbientTransaction } = require("../db");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };
@@ -118,12 +119,16 @@ app.post("/donors/:id/client", requireAuth, checkWriteAccess, wrap(async (req, r
 // ── MANY PEOPLE: a list or a group's members ───────────────────────────────
 async function applyMark(req, ids, source) {
   const orgId = req.user.orgId;
-  const fresh = (await query(
-    "SELECT id FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND is_client IS NOT TRUE", [orgId, ids])).map(r => r.id);
   const markId = newId("cm");
-  if (fresh.length) await run("UPDATE donors SET is_client=true WHERE org_id=? AND id = ANY(?::text[])", [orgId, fresh]);
-  await run("INSERT INTO client_marks (id,org_id,source,donor_ids,created_by,created_by_name) VALUES (?,?,?,?,?,?)",
-    [markId, orgId, source, JSON.stringify(fresh), actor(req).id, actor(req).name]);
+  // FIX-209: the marks and the list its Undo reads are saved together, and the list is exactly the people this press marked.
+  const fresh = await withAmbientTransaction(async () => {
+    const held = await require("../server/erasure/refused").takeTurn(orgId, ids);
+    const marked = (await query(
+      `UPDATE donors SET is_client=true WHERE is_client IS NOT TRUE AND donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`, [held, orgId])).map(r => r.id);
+    await run("INSERT INTO client_marks (id,org_id,source,donor_ids,created_by,created_by_name) VALUES (?,?,?,?,?,?)",
+      [markId, orgId, source, JSON.stringify(marked), actor(req).id, actor(req).name]);
+    return marked;
+  });
   req.audit.summary(`Marked ${fresh.length} ${fresh.length === 1 ? "person" : "people"} as clients (${source}).`, { count: fresh.length, entityType: "donor" });
   return { markId, marked: fresh.length,
     sentence: `${fresh.length} ${fresh.length === 1 ? "person is" : "people are"} now marked as clients.` };

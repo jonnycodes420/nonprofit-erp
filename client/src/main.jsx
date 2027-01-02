@@ -17,8 +17,9 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { apiFetch, API, handleAuthFailure, forgetReads, headStart } from "./api";
 import { installSignedOutTab } from "./lib/signedOutTab";   // SAFE-3 item 4
-import { clearSignedIn, markSignedIn, installBackAfterSignOut } from "./lib/signOutClear";   // SAFE-8 item 5
-import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere } from "./lib/orgBinding";
+import { clearSignedIn, installBackAfterSignOut } from "./lib/signOutClear";   // SAFE-8 item 5
+import { installOrgBinding, setPageOrg, subscribeOrgChanged, orgChanged, stayHere, pageOrgId, reportOrgChanged } from "./lib/orgBinding";
+import { learnOrg, tabUser } from "./lib/tabSelf";   // FIX-286
 import { installCommitGuard } from "./lib/commitGuard";
 import { installCopyFallback } from "./lib/copyFallback";   // GUARD-1: a copy the browser refuses still copies
 import { installNumberWheel } from "./lib/numberWheel";   // FIX-63: scrolling never changes a typed number
@@ -110,6 +111,7 @@ function LaterBeacons() {
 }
 import { inSupport, leaveSupport } from "./lib/supportSession";   // FIX-57
 import { installStagingStrip, beaconsWanted } from "./lib/stagingStrip";   // STAGE-2; main-fix: no beacons on staging
+import { installSafariTabIcon } from "./lib/safariTabIcon";   // LOGO-1: no white rim in Safari's Dark mode
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
@@ -139,6 +141,7 @@ installOrgBinding(API);
 installSignedOutTab(handleAuthFailure);   // SAFE-3 item 4: signing out in one tab signs out every tab
 installBackAfterSignOut();   // SAFE-8 item 5: Back after sign-out shows the sign-in page, never the page that was up
 installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
+installSafariTabIcon();
 // HARDEN-1: only a click on a commit button commits (lib/commitGuard.js).
 installCommitGuard();
 installCopyFallback();
@@ -162,15 +165,7 @@ function AuthProvider({ children }) {
     try { const a = { token, user: JSON.parse(raw), org: JSON.parse(org) }; setPageOrg(a.org, { user: a.user }); identifyFrom(a.user, a.org); return a; }
     catch { return null; }
   });
-  const login = (data) => {
-    markSignedIn();   // SAFE-8
-    localStorage.setItem("npe_token", data.token);
-    localStorage.setItem("npe_user", JSON.stringify(data.user));
-    localStorage.setItem("npe_org",  JSON.stringify(data.org));
-    setPageOrg(data.org, { announce: true, user: data.user });
-    identifyFrom(data.user, data.org);
-    setAuth(data);
-  };
+  // Signing in is the pages' (lib/signInHere.js, FIX-288): each ends on a fresh load, and starts here.
   const logout = () => {
     // FIX-57: signing out of a support session ends it and goes back to the
     // super-admin's own console.
@@ -196,15 +191,16 @@ function AuthProvider({ children }) {
   const refreshOrg = async () => {
     try {
       const { org } = await apiFetch("/me");
-      const next = { ...auth, org };
-      localStorage.setItem("npe_org", JSON.stringify(org));
+      // FIX-286: she isn't in this tab's organization any more. The tab says so; it never quietly becomes the other one.
+      if (pageOrgId() && String(org.id) !== pageOrgId()) { reportOrgChanged(); return null; }
+      learnOrg(org);   // kept for the browser's other tabs only when they are in it too
       setPageOrg(org);
-      identifyFrom(next.user, org);
-      setAuth(next);
+      identifyFrom(auth.user, org);
+      setAuth({ ...auth, org });
       return org;
     } catch { return null; }
   };
-  return <AuthCtx.Provider value={{ auth, login, logout, refreshOrg }}>{children}</AuthCtx.Provider>;
+  return <AuthCtx.Provider value={{ auth, logout, refreshOrg }}>{children}</AuthCtx.Provider>;
 }
 
 // FIX-13 Part 6 — a signed-out visit to a deep link goes to sign-in and
@@ -264,13 +260,7 @@ function OldSettings() {
 }
 
 function RequireSuperAdmin({ children }) {
-  const raw = localStorage.getItem("npe_user");
-  try {
-    const user = JSON.parse(raw);
-    if (!user?.isSuperAdmin) { sentHome(window.location.pathname, "super-admins only"); return <Navigate to="/dashboard" replace />; }
-  } catch {
-    return <Navigate to="/login" replace />;
-  }
+  if (!tabUser().isSuperAdmin) { sentHome(window.location.pathname, "super-admins only"); return <Navigate to="/dashboard" replace />; }
   return children;
 }
 
@@ -440,6 +430,8 @@ function Root() {
           {/* HONEST-1: the draft is not the policy in effect; vercel.json redirects it at the edge too. */}
           <Route path="/legal/privacy"    element={<Navigate to="/privacy" replace />} />
           <Route path="/legal/terms"      element={<Navigate to="/terms" replace />} />   {/* HONEST-2 item 2 */}
+          <Route path="/platform"         element={<Navigate to="/crm" replace />} />   {/* SEARCH-1: vercel.json too */}
+          <Route path="/agent"            element={<Navigate to="/crm" replace />} />
           {/* HONEST-5 item 6: an unknown address is a real 404 with a way home, never a silent redirect. */}
           <Route path="*"                 element={<NotFound />} />
         </Routes>

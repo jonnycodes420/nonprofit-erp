@@ -227,14 +227,14 @@ export const ANONYMOUS = "Anonymous";
 export function publicGiftLine({ donorName, amountCents, showName, date, anonymous = false }, { showAmounts = false } = {}) {
   const first = String(donorName || "").trim().split(/\s+/)[0] || "";
   return {
-    who: showName && !anonymous && first ? first : ANONYMOUS,
+    who: showName && !anonymous && first && !first.includes("@") ? first : ANONYMOUS,
     date: String(date == null ? "" : date).slice(0, 10),
     ...(showAmounts ? { amount: money(amountCents), amountCents: Math.round(Number(amountCents) || 0) } : {}),
   };
 }
 
-export const RECENT_GIFTS_DEFINITION =
-  "The most recent gifts recorded to this campaign. A first name appears only where that donor chose to show it; everybody else is Anonymous, and nothing else about anybody is shown.";
+export const recentGiftsDefinition = (ofPage = false) =>
+  "The most recent gifts " + (ofPage ? "given through this page" : "recorded to this campaign") + ". A first name appears only where that donor chose to show it; everybody else is Anonymous, and nothing else about anybody is shown.";
 
 // ── THE SENTENCE UNDER THE GOAL BAR ───────────────────────────────────────
 // Every number has a sentence, and a thermometer is the number a stranger is
@@ -284,8 +284,8 @@ export function matchSentence({ matchCents = 0, raisedSinceMatchCents = 0, spons
   const left = pot - used;
   const who = String(sponsor || "").trim();
   const head = who ? `${who} is doubling every gift up to ${money(pot)}.` : `Every gift is doubled up to ${money(pot)}.`;
-  if (left <= 0) return `${head} The match has been met in full, and every gift from here is still a gift.`;
-  return `${head} ${money(left)} of it is still unclaimed, so a gift now is worth twice as much.`;
+  if (left <= 0) return `Gifts to this campaign have reached the ${money(pot)} ${who ? who + ' promised to match' : 'that was promised as a match'}. Your gift still counts.`;
+  return `${head} ${money(left)} of the match is left.`;
 }
 
 // A GIFT ON THE DAY THE MATCH BEGAN COUNTS AGAINST IT. `gifts.date` is a civil

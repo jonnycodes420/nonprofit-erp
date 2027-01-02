@@ -55,7 +55,9 @@ const SOFT = {
     : K.table === "cultivation_templates"
       ? { cols: ["archived_at"], set: () => ["NOW()"], also: "journey_enabled = false, updated_at = NOW()" }
     : { cols: ["status"], set: () => ["archived"] },
-  unassign: () => ({ cols: ["unassigned_at", "updated_at"], set: () => ["clock_timestamp()", "NOW()"] }),
+  unassign: () => ({ cols: ["unassigned_at", "updated_at"], set: () => ["clock_timestamp()", "NOW()"],
+    // FIX-231: a payment that was taken away belonged to that winner, so restoring it never pays for the next one's item
+    also: `paid_gift_id = CASE WHEN EXISTS (SELECT 1 FROM gifts pg WHERE pg.id = auction_items.paid_gift_id AND pg.org_id = auction_items.org_id) THEN paid_gift_id WHEN paid_payment_id IS NOT NULL THEN 'removed' END` }),
 };
 
 // What goes with a deleted row, and how it comes back (the TRASH_WITH idea
@@ -142,6 +144,8 @@ const WITH = {
       if (w?.links?.length) await ctx.runTx(tx, `INSERT INTO program_grants SELECT * FROM jsonb_populate_recordset(NULL::program_grants, ?::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(w.links)]);
     },
   },
+  // FIX-181: a hand-kept group's people, with who added them and when.
+  audiences: require("../server/groups/groupTrash"),
   campaigns: {
     take: async (tx, ctx, row, orgId) => ({
       recipients: await ctx.queryTx(tx, `SELECT * FROM campaign_recipients WHERE campaign_id=? AND org_id=?`, [row.id, orgId]),
@@ -191,11 +195,7 @@ function mount(ctx) {
   // as its edit route.
   async function mayRemove(req, K, kind) {
     if (req.user.role === "volunteer_coordinator" && !VOLUNTEER_KINDS.has(kind)) return false;
-    if (K.admin) {
-      const [u] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
-      if (!u || u.role !== "admin") return false;
-    }
-    return true;
+    return !K.admin || await isAdminHere(req);   // FIX-172: the role here, never the home organization's
   }
 
   // The winner's name, for "Remove the winner of …": read through the same
@@ -208,6 +208,9 @@ function mount(ctx) {
     return { winner: st && st.bid_id ? st.bidder_name : null, hasWinner: !!(st && st.bid_id) };
   }
 
+  // FIX-322: an admin, or whoever the table's own rule says (a campaign's: may this person send one?).
+  const sayYes = async (req, table) => (await ownRules.ask(table, "mayYes", req)) ?? await isAdminHere(req);
+
   async function planFor(req, kind, id) {
     const K = R.kindOf(kind);
     if (!K) return { status: 404, body: { error: "unknown_kind" } };
@@ -216,11 +219,11 @@ function mount(ctx) {
     const p = await R.plan(query, kind, req.user.orgId, String(id), extra);
     if (p.error === "not_found") return { status: 404, body: { error: "not_found" } };
     // SECURE-1 (gifts, pledges, grants): whoever entered it, or an admin.
-    if (K.ownerOrAdmin && p.row.created_by !== req.user.userId) {
-      const [u] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
-      if (!u || u.role !== "admin") return { status: 403, body: { error: "not_yours", message: `Only whoever entered this ${K.noun}, or an admin, can remove it.` } };
-    }
-    const no = await ownRules.ask(K.table, "mayMove", p.row, await isAdminHere(req));   // FIX-135: a campaign past its draft is an admin's
+    const adminHere = await isAdminHere(req);
+    if (K.ownerOrAdmin && p.row.created_by !== req.user.userId && !adminHere)
+      return { status: 403, body: { error: "not_yours", message: `Only whoever entered this ${K.noun}, or an admin, can remove it.` } };
+    const no = await ownRules.ask(K.table, "mayMove", p.row, await sayYes(req, K.table));   // FIX-135: a campaign past its draft is an admin's
+    if (no && no.refuse) return { status: 409, body: { error: "refused", message: no.refuse } };
     if (no) return { status: 403, body: { error: "admin_only", message: no } };
     if (kind === "auction_winner" && !extra.hasWinner && p.mode !== "refuse")
       return { status: 409, body: { error: "no_winner", message: "This item has no winner to remove." } };
@@ -228,8 +231,17 @@ function mount(ctx) {
   }
   const shape = p => ({ kind: p.kind, id: p.id, mode: p.mode, name: p.name, attached: p.attached, title: p.title, body: p.body, yes: p.yes, choice: p.choice || null });
 
-  // ONE ROW OUT. Inside the caller's transaction. Returns the trash id.
+  // ONE ROW OUT. Inside the caller's transaction. Returns the trash id. FIX-181: what a product adds is on `p.said` and `p.left`.
   async function applyOne(tx, req, p, K) {
+    const q = (s, a) => queryTx(tx, s, a);
+    const left = await ownRules.ask(K.table, "leaving", q, { orgId: req.user.orgId, row: p.row, mode: p.mode, admin: await sayYes(req, K.table) });
+    if (left && left.refuse) { const e = new Error(left.refuse); e.refuse = left.refuse; throw e; }
+    const after = await ownRules.ask(K.table, "changing", q, req, p.id);
+    const trashId = await takeOut(tx, req, p, K);
+    p.left = left && left.said; p.said = [p.left, after && await after()].filter(Boolean).join(" ");
+    return trashId;
+  }
+  async function takeOut(tx, req, p, K) {
     const orgId = req.user.orgId, who = actor(req);
     const trashId = newId("del");
     const [row] = await queryTx(tx, `SELECT * FROM ${K.table} WHERE id=? AND org_id=? FOR UPDATE`, [p.id, orgId]);
@@ -258,7 +270,9 @@ function mount(ctx) {
   }
 
   const DONE = { delete: "Deleted", retire: "Retired", archive: "Archived", unassign: "Removed the winner of" };
-  const doneSentence = (p, K) => K.done && p.row ? K.done(p.row)   // SAFE-4: a kind may say it in its own words
+  const refused = (e, res) => { if (!e.refuse) throw e; return res.status(409).json({ error: "refused", message: e.refuse }); };
+  const doneSentence = (p, K) => doneWords(p, K) + (p.said ? ` ${p.said}` : "");
+  const doneWords = (p, K) => K.done && p.row ? K.done(p.row)   // SAFE-4: a kind may say it in its own words
     : p.mode === "unassign" ? `Removed the winner of ${p.name}. The item is unassigned.`
     : K.people ? `Removed ${p.name}.` : `${DONE[p.mode]} the ${p.name} ${K.noun}.`;
 
@@ -282,8 +296,7 @@ function mount(ctx) {
   };
   app.get("/recent-changes", requireAuth, wrap(async (req, res) => {
     const orgId = req.user.orgId, userId = req.user.userId;
-    const [me] = await query("SELECT role FROM users WHERE id=? AND org_id=?", [userId, orgId]);
-    const isAdmin = !!(me && me.role === "admin");
+    const isAdmin = await isAdminHere(req);
     const [trash, skipped, added] = await Promise.all([
       query(`SELECT t.id, t.table_name, t.record_id, t.row_data, t.created_at, d.name AS donor_name
                FROM deleted_records t
@@ -342,6 +355,7 @@ function mount(ctx) {
     rows.push(...await require("../server/finance/postingState").recentChangeRows(query, orgId, userId, LIST_DAYS));
     // POLISH-11: a volunteer marked former (or paused, or active again), undone for a day.
     rows.push(...await require("../server/volunteers/statusChanges").recentRows(query, orgId, userId));
+    rows.push(...await require("../server/dataHealth/recentFixes").recentRows(query, orgId, userId));   // FIX-291: Data health's own fixes
     for (const d of added) {
       rows.push({ id: "add:" + d.id, kind: "person_added", sentence: `Added ${d.name || "a person"}.`, at: d.created_at,
         until: plus(d.created_at, 1), undoLabel: "Take back out",
@@ -366,8 +380,8 @@ function mount(ctx) {
         if (e.code === "23503" && K.retires) {
           const again = { ...p, mode: "retire" };
           undoId = await withTransaction(tx => applyOne(tx, req, again, K));
-          p.mode = "retire";
-        } else throw e;
+          Object.assign(p, again);
+        } else return refused(e, res);
       }
       if (!undoId) return res.status(404).json({ error: "not_found" });
       if (req.audit) {
@@ -391,17 +405,14 @@ function mount(ctx) {
       const orgId = req.user.orgId;
       const back = [], late = {};
       const adminHere = await isAdminHere(req);
-      const mayMove = async (table, row) => { const no = await ownRules.ask(table, "mayMove", row, adminHere); if (no) { const e = new Error(no); e.status = 403; e.own = no; throw e; } };
+      const mayMove = async (table, row) => { const no = await ownRules.ask(table, "mayMove", row, await sayYes(req, table), { back: true }); if (no) { const e = new Error(no); e.status = 403; e.own = no; throw e; } };
       try {
         await withTransaction(async tx => {
           for (const id of ids) {
             const [t] = await queryTx(tx, `SELECT * FROM deleted_records WHERE id=? AND org_id=? FOR UPDATE`, [id, orgId]);
             if (!t) { const e = new Error("not_found"); e.status = 404; throw e; }
             if (t.restored_at) { const e = new Error("already"); e.status = 409; throw e; }
-            if (t.created_by !== req.user.userId) {
-              const [u] = await queryTx(tx, "SELECT role FROM users WHERE id=?", [req.user.userId]);
-              if (!u || u.role !== "admin") { const e = new Error("not_yours"); e.status = 403; throw e; }
-            }
+            if (t.created_by !== req.user.userId && !adminHere) { const e = new Error("not_yours"); e.status = 403; throw e; }
             const data = typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data;
             if (String(t.table_name).startsWith("removal:")) {
               const K = R.kindOf(data.kind);
@@ -419,7 +430,8 @@ function mount(ctx) {
               if (!K || K.table !== t.table_name) { const e = new Error("bad"); e.status = 400; throw e; }
               await mayMove(K.table, data);
               const tbl = sql.id(K.table, KIND_TABLES);   // REDTEAM-2: one of the kinds' tables, or it throws
-              await runTx(tx, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(data)}::jsonb)`);
+              const row = await require("../server/core/fundPlaces").rowBack((s, p) => queryTx(tx, s, p), orgId, K.table, data);   // FIX-170: its fund may have been merged since
+              await runTx(tx, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(row)}::jsonb)`);
               if (WITH[K.table]) await WITH[K.table].give(tx, ctx, data.__with, data, orgId);
               const said = await ownRules.ask(K.table, "back", runTx, tx, t.record_id, orgId);
               if (said) (late[K.table] = late[K.table] || []).push(said);
@@ -492,9 +504,10 @@ function mount(ctx) {
         const out = [];
         for (const p of plans) { const t = await applyOne(tx, req, p, K); if (t) out.push(t); }
         return out;
-      });
-      const sentence = K.people ? `Removed ${undoIds.length} ${undoIds.length === 1 ? K.noun : K.noun + "s"}.`
-        : `Removed ${undoIds.length} ${undoIds.length === 1 ? K.noun : K.noun + "s"}.`;
+      }).catch(e => refused(e, res));
+      if (res.headersSent) return;
+      const left = plans.filter(p => p.left).length, more = left ? ownRules.say(K.table, "leftMany", left) : [...new Set(plans.map(p => p.said).filter(Boolean))].join(" ");
+      const sentence = `Removed ${undoIds.length} ${undoIds.length === 1 ? K.noun : K.noun + "s"}.${more ? ` ${more}` : ""}`;
       if (req.audit) req.audit.summary(sentence, { count: undoIds.length, entityType: nameForKind(kind), ids: plans.map(p => p.id) });
       res.json({ ok: true, removed: undoIds.length, undoIds, undoSeconds: UNDO_SECONDS, sentence });
     }));

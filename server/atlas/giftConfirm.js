@@ -64,11 +64,11 @@ async function sheet(ctx, orgId, a, today) {
   const token = require("./cardToken").tokenFor(orgId, g.memo.id, g.card.id);   // ATLAS-21: Confirm carries the card's own token
   if (g.card.moneyKind === "pledge") {   // ATLAS-21 item 1: a pledge asks first too; its date is the day it is due
     const read = ctx.parse(g.memo.read) || {};
-    const due = (read.followUps && read.followUps[0] && read.followUps[0].due) || today;
+    const due = (read.followUps && read.followUps[0] && read.followUps[0].due) || "";   // FIX-246: nothing said when, so she picks it: today would be late tomorrow
     return { actionId: a.id, kind: "pledge", token, cents: g.card.cents, amount: usd(g.card.cents), date: due, donor: d ? { id: d.id, name: d.name } : null, fund: null,
       source: String(g.card.quote || g.memo.text || "").slice(0, 400), sourceWords: `You told Atlas: "${String(g.card.quote || g.memo.text || "").slice(0, 400)}"` };
   }
-  const chosen = g.card.fundId ? (await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [g.card.fundId, orgId]))[0] : null;
+  const chosen = g.card.fundId ? (await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [await require("../core/keptFund").keptFund(query, orgId, g.card.fundId), orgId]))[0] : null;
   const fund = chosen || await require("../../shared/numbers/defaultFund").defaultFund(query, orgId);
   return { actionId: a.id, kind: "gift", token, cents: g.card.cents, amount: usd(g.card.cents), date: today, donor: d ? { id: d.id, name: d.name } : null,
     fund: fund ? { id: fund.id, name: fund.name } : { id: null, name: NO_FUND },
@@ -136,7 +136,8 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, parse, ac
     if (a.state !== "waiting") return res.status(409).json({ error: "not_waiting", sentence: a.state === "done" ? `This ${a.kind === "pledge" ? "pledge" : "gift"} is already recorded, so there is nothing to confirm.` : "This suggestion isn't waiting any more." });
     const s = await sheet(ctx, req.user.orgId, a, await today(req.user.orgId));
     if (!s) return res.status(400).json({ error: "not_a_gift", sentence: "Only a gift or a pledge is confirmed this way." });
-    const { twins } = await lookAlikes(ctx, req.user.orgId, await query("SELECT * FROM atlas_actions WHERE org_id=? AND kind='gift' AND waits=true AND state='waiting'", [req.user.orgId]));
+    const mine = await require("./whose").linesSql(req);   // FIX-230
+    const { twins } = await lookAlikes(ctx, req.user.orgId, await query(`SELECT * FROM atlas_actions WHERE org_id=? AND kind='gift' AND waits=true AND state='waiting'${mine.sql}`, [req.user.orgId, ...mine.args]));
     res.json({ sheet: { ...s, alike: twins.get(a.id) || [] } });
   }));
   // "They're two gifts": the later suggestion stands on its own from now on.

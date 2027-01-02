@@ -25,12 +25,18 @@
 // build earned (tests/members2-isolation.test.js) plants exactly that.
 //
 // WHAT IT DOES NOT DO. It never moves money on its own. Renewing prices from
-// the level through the existing ?membership= path; changing a recurring gift
-// posts to the donor portal's own routes, which are the only place those
-// Stripe calls live. There is no second money path here and there is not
-// going to be one.
+// the level through the existing ?membership= path. A regular gift's card, its
+// pages and its buttons are giving's (server/give/yourGift.js, handed in as
+// `yourGift`), and every change goes through giving's one way to change a plan
+// (FIX-199). There is no second money path here and there is not going to be one.
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { MONEY } = require("../shared/numbers/money");
+const { donorTotals } = require("../shared/numbers/donorTotals");
+const { IN_IMPORT } = require("../shared/numbers/lifetime");
+const { withTransaction, queryTx, runTx } = require("../db");
+const PERSON = require("../server/core/personHas");
+const { DONOR_MAY_SEE } = require("../server/receipts/statementOut");
 
 const routers = {
   r0: express.Router(),
@@ -40,8 +46,8 @@ function mount(ctx) {
 const {
   actor, checkWriteAccess, crypto, demoMailNote, donateLimiter, donorFacingOrgName, orgSendingIdentity,
   orgToday, orgTz, publicAppUrl, query, requireAuth, resolveOrgBrandTheme, resend, run,
-  sendDonorLifecycleEmail, stripe, testMode, uuid, volunteerSummary, withAdvisoryLock, wrap,
-  brandEmailHeaderHtml, fromWithDisplayName, writeAuditLog, volunteerSignUp,
+  sendDonorLifecycleEmail, testMode, uuid, volunteerSummary, wrap,
+  brandEmailHeaderHtml, fromWithDisplayName, writeAuditLog, volunteerSignUp, yourGift, orgMaySendEmail, donorMailDecision, stripe,
 } = ctx;
 
 // The shell and the two pure modules arrive by dynamic import, exactly as
@@ -55,14 +61,19 @@ const READY = Promise.all([
   import("../shared/passCode.js").then(m => { PASS = m; }),
 ]);
 
-const { renderMemberCardPdf } = require("../server/memberships/memberCard");
+const { buildMemberCard } = require("../server/memberships/memberCard");
 
+const SAID = { 1: "Saved. Thank you." };   // what the page says after a press
 let app = routers.r0;
 
 // ── The one cookie, the one hash, the one link life ───────────────────────
 const YOU_COOKIE = "steward_you";
 const LINK_MINUTES = 15;
+const BY_ASKING = "system:your-page";      // who a link was made for: the person who asked. Staff links carry the staff person
+const ASKS_A_MINUTE = 1, ASKS_AN_HOUR = 5;  // FIX-199: the most links one person can have sent to them by asking
+const PROVED_FOR = "1 hour";                // how long after a one-use link what a card is charged can be changed
 const SESSION_DAYS = 30;
+const ROWS_SHOWN = 12;   // FIX-188: the newest gifts; the rest open in place
 const sha256hex = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 const passSecret = () => process.env.JWT_SECRET || "";
 
@@ -103,15 +114,15 @@ async function youSession(req, org) {
   const raw = parseCookies(req)[YOU_COOKIE];
   if (!raw || raw.length > 300) return null;
   const [s] = await query(
-    `SELECT id, org_id, person_id FROM supporter_sessions
-      WHERE token_hash=? AND revoked_at IS NULL AND expires_at > NOW()`, [sha256hex(raw)]);
+    `SELECT id, org_id, person_id, COALESCE(proved_at > NOW() - ?::interval, FALSE) AS proved FROM supporter_sessions
+      WHERE token_hash=? AND revoked_at IS NULL AND expires_at > NOW()`, [PROVED_FOR, sha256hex(raw)]);
   if (!s) return null;
   if (org && s.org_id !== org.id) return null;   // one org per session, always
   const [p] = await query(
-    `SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+    `SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`,
     [s.person_id, s.org_id]);
   if (!p) return null;
-  return { sessionId: s.id, orgId: s.org_id, person: p };
+  return { sessionId: s.id, orgId: s.org_id, person: p, proved: s.proved === true };
 }
 
 // ── EVERYTHING THIS PERSON HAS ───────────────────────────────────────────
@@ -155,20 +166,7 @@ async function whatTheyHave(orgId, personId, email) {
        FROM peer_fundraisers f JOIN giving_pages gp ON gp.id=f.giving_page_id
       WHERE f.org_id=? AND LOWER(f.email)=? AND f.status='active'
       ORDER BY f.created_at DESC`, [orgId, String(email).toLowerCase()]) : [];
-  const gifts = await query(
-    `SELECT g.id, g.amount::float AS amount, g.date, g.quid_pro_quo_value::float AS qpq,
-            f.name AS fund_name, r.id AS receipt_id, r.receipt_number
-       FROM gifts g
-       LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
-       LEFT JOIN receipts r ON r.gift_id=g.id AND r.org_id=g.org_id AND r.voided_at IS NULL
-      WHERE g.org_id=? AND g.donor_id=? AND g.amount > 0
-      ORDER BY g.date DESC NULLS LAST, g.created_at DESC LIMIT 100`, [orgId, personId]);
-  const recurring = await query(
-    `SELECT id, amount::float AS amount, interval, status, current_period_end, stripe_subscription_id,
-            membership_level_id
-       FROM recurring_subscriptions
-      WHERE org_id=? AND donor_id=? AND status <> 'canceled'
-      ORDER BY created_at DESC`, [orgId, personId]);
+  const giving = await whatTheyGave(orgId, personId);
   const vol = shifts.length || (await volunteerSummary(orgId, personId).catch(() => null))?.hundredths
     ? await volunteerSummary(orgId, personId).catch(() => null) : null;
   // PARITY-3 — shifts a volunteer can join from here: published, public,
@@ -192,7 +190,33 @@ async function whatTheyHave(orgId, personId, email) {
   const volNotes = isVol ? await query(
     `SELECT body, created_by_name, created_at FROM volunteer_notes
       WHERE org_id=? AND person_id=? AND visibility='volunteer' ORDER BY created_at DESC LIMIT 5`, [orgId, personId]).catch(() => []) : [];
-  return { today, membership, tickets, shifts, fundraisers, gifts, recurring, vol, openShifts, volNotes };
+  return { today, membership, tickets, shifts, fundraisers, giving, vol, openShifts, volNotes };
+}
+
+// FIX-188 · WHAT THEY GAVE. The total is the profile's Lifetime (donorTotals.js), and the rows are the gifts it counts:
+// refunds in, and nothing unconfirmed, credited to them for somebody else's gift, or dated after today. All of them, with
+// no limit, because the page says they add up. Which of them an old total
+// already covers is asked of the database, as the total asks it. A receipt is linked only where /receipt/:id.pdf would open it.
+async function whatTheyGave(orgId, personId) {
+  const [totals, person, rows, receipts] = await Promise.all([
+    orgTz(orgId).then(tz => donorTotals(query, { ...tz, id: orgId }, [personId])),
+    PERSON.row(orgId, personId),
+    query(
+      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, ${require("../server/shared/publicFacts").GIFT_FUND_NAME("g")} AS fund_name, ${IN_IMPORT("g")} AS in_import
+         FROM gifts g
+        WHERE g.org_id=? AND g.donor_id=? AND ${MONEY("g")}
+        ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [orgId, personId]),
+    query(
+      `SELECT id, gift_id FROM receipts
+        WHERE org_id=? AND donor_id=? AND gift_id IS NOT NULL AND voided_at IS NULL AND pdf_data IS NOT NULL AND ${DONOR_MAY_SEE("receipts")}
+        ORDER BY created_at`, [orgId, personId]),
+  ]);
+  const receiptOf = new Map(receipts.map(r => [r.gift_id, r.id]));
+  const gifts = rows.map(g => ({ ...g, cents: Number(g.amount_cents), receiptId: receiptOf.get(g.id) || null })).filter(g => g.cents);
+  const old = person && person.imported_total != null ? SP.earlierRow({
+    oldCents: Math.round(Number(person.imported_total) * 100), through: person.imported_through,
+    insideCents: gifts.filter(g => g.in_import).reduce((n, g) => n + g.cents, 0) }) : null;
+  return { totalCents: Math.round(totals.lifetime * 100), gifts, old };
 }
 
 // ── THE PAGE ─────────────────────────────────────────────────────────────
@@ -205,7 +229,9 @@ async function qrDataUri(text) {
   } catch { return null; }
 }
 
-function signInBody(esc, orgSlug, brand, { sent = false, prefill = "" } = {}) {
+// `cant` is said instead when the organization's mail is off: to everybody alike, so it never says who is on file.
+function signInBody(esc, orgSlug, brand, { sent = false, prefill = "", cant = null } = {}) {
+  if (cant) return `<div class="card"><h1>Your page.</h1><p class="muted">${esc(cant)}</p></div>`;
   if (sent) {
     return `<div class="card">
       <h1>Check your email.</h1>
@@ -217,7 +243,7 @@ function signInBody(esc, orgSlug, brand, { sent = false, prefill = "" } = {}) {
     <h1>Your page.</h1>
     <p class="muted">Your membership, your tickets, your shifts and your giving with ${esc(brand.displayName || "us")}, in one place.</p>
     <form method="post" action="/you/${esc(orgSlug)}/link">
-      <input class="hp" name="website" tabindex="-1" autocomplete="off">
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <label for="em">Your email</label>
       <input id="em" name="email" type="email" required autocomplete="email" inputmode="email" value="${esc(prefill)}">
       <button class="btn" type="submit">Send me my link</button>
@@ -243,7 +269,7 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   const sess = await youSession(req, org);
   if (!sess) {
     return res.send(withHead(youPage({ title: `Your page · ${brand.displayName}`, brand,
-      body: signInBody(esc, org.org_slug, brand, { sent: req.query.sent === "1" }) }), manifest));
+      body: signInBody(esc, org.org_slug, brand, { sent: req.query.sent === "1", cant: await cantSend(org, brand) }) }), manifest));
   }
 
   // Opened. Recorded once on the record itself, because "has she opened it?"
@@ -251,8 +277,9 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   await run(`UPDATE donors SET your_page_opened_at=NOW() WHERE id=? AND org_id=?`, [sess.person.id, org.id]).catch(() => {});
   await run(`UPDATE supporter_sessions SET last_seen_at=NOW() WHERE id=?`, [sess.sessionId]).catch(() => {});
 
-  const have = await whatTheyHave(org.id, sess.person.id, sess.person.email);
-  const first = String(sess.person.name || "").split(/\s+/)[0];
+  const [have, regular] = await Promise.all([whatTheyHave(org.id, sess.person.id, sess.person.email),
+    yourGift.cards(req, org, brand.displayName || org.name, sess)]);
+  const first = require("../shared/spokenName.cjs").spokenFirst(sess.person.name);
   const sections = [];
 
   // ── Your membership ───────────────────────────────────────────────────
@@ -260,7 +287,7 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
     const m = have.membership;
     const benefits = Array.isArray(m.benefits) ? m.benefits
       : (() => { try { return JSON.parse(m.benefits || "[]"); } catch { return []; } })();
-    const autoRenew = !!m.auto_renew_subscription_id;
+    const renewal = regular.renewal(m.level_id, m.auto_renew_subscription_id), autoRenew = !!renewal;   // FIX-199: the plan says so, whichever way it is joined to the membership
     const sentence = SP.membershipSentence({ levelName: m.level_name, status: m.status,
       expiresOn: m.expires_on, autoRenew, term: m.term });
     const code = PASS.makePassCode({ kind: "membership", orgId: org.id, id: m.id,
@@ -286,11 +313,8 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
           : "Rejoining starts a fresh term from the day it is paid."}</p>
         <a class="btn" href="${renewHref}">${m.status === "active" ? "Renew my membership" : "Rejoin"}</a>
         ${m.term === "12_months" || m.term === "1_month" ? (autoRenew
-          ? `<form method="post" action="/you/${esc(org.org_slug)}/auto-renew">
-               <input type="hidden" name="on" value="0">
-               <p class="small" style="margin-top:12px">It renews itself each ${m.term === "1_month" ? "month" : "year"}. Turning that off leaves the membership you have paid for exactly as it is; it simply will not renew again.</p>
-               <button class="btn quiet small" type="submit">Turn off automatic renewal</button>
-             </form>`
+          ? `<p class="small" style="margin-top:12px">It renews itself each ${m.term === "1_month" ? "month" : "year"}. Turning that off leaves the membership you have paid for exactly as it is; it simply will not renew again.</p>${renewal.to ? `
+             <a class="btn quiet small" href="${esc(renewal.to)}">Turn off automatic renewal</a>` : ""}`
           : `<p class="small" style="margin-top:12px">This membership does not renew itself. Choose "renew automatically each ${m.term === "1_month" ? "month" : "year"}" when you renew and it will.</p>`) : ""}
       </div>`);
   }
@@ -366,43 +390,39 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   }
 
   // ── Your giving (the donor portal, folded in) ─────────────────────────
-  if (have.gifts.length || have.recurring.length) {
-    const rec = have.recurring.map(r => {
-      const nextOn = r.current_period_end ? require("../shared/numbers/orgTime").orgDayOf(new Date(r.current_period_end), org) : null;
-      const s = SP.recurringSentence({ amountCents: Math.round(Number(r.amount) * 100), interval: r.interval, status: r.status, nextOn });
-      return `<div class="card">
-        <h2>Your regular gift</h2>
-        <p class="muted">${esc(s)}</p>
-        <p class="small">Changing it takes you to ${esc(brand.displayName || "the organization")}'s giving page, which is where the card is held. Steward never holds your card.</p>
-        <a class="btn quiet" href="/portal/${esc(org.org_slug)}">Change, pause or stop it</a>
-      </div>`;
-    }).join("");
-    const total = have.gifts.reduce((a, g) => a + Math.round(Number(g.amount) * 100), 0);
-    const rows = have.gifts.slice(0, 40).map(g => `<div class="row" style="border-top:1px solid #efece4;padding:9px 0">
-      <span>${esc(SP.dayWordsFull(g.date instanceof Date ? require("../shared/numbers/orgTime").civilOf(g.date) : g.date))}${g.fund_name ? ` · ${esc(g.fund_name)}` : ""}</span>
-      <span><strong>${esc(SP.money(Math.round(Number(g.amount) * 100)))}</strong>${g.receipt_id
-        ? ` · <a href="/you/${esc(org.org_slug)}/receipt/${esc(g.receipt_id)}.pdf">receipt</a>` : ""}</span>
-    </div>`).join("");
+  if (have.giving.gifts.length || have.giving.old || regular.count) {
+    const { gifts, old, totalCents } = have.giving;
+    const line = 'class="row" style="border-top:1px solid #efece4;padding:9px 0;flex-wrap:nowrap"', sum = 'style="white-space:nowrap"';
+    const row = g => `<div ${line}>
+      <span>${esc(SP.dayWordsFull(g.date instanceof Date ? require("../shared/numbers/orgTime").civilOf(g.date) : g.date) || "No date")}${g.cents < 0 ? " · refunded to you" : ""}${g.fund_name ? ` · ${esc(g.fund_name)}` : ""}</span>
+      <span ${sum}><strong>${esc(SP.money(g.cents))}</strong>${g.receiptId
+        ? ` · <a style="color:inherit" href="/you/${esc(org.org_slug)}/receipt/${esc(g.receiptId)}.pdf">receipt</a>` : ""}</span>
+    </div>`;
+    const more = gifts.slice(ROWS_SHOWN);
+    const rows = gifts.slice(0, ROWS_SHOWN).map(row).join("")
+      + (more.length ? `<details><summary style="border-top:1px solid #efece4;padding:12px 0;cursor:pointer;font-weight:600">Show ${more.length.toLocaleString("en-US")} more</summary>${more.map(row).join("")}</details>` : "")
+      + (old ? `<div ${line}><span>${esc(old.label)}</span><span ${sum}><strong>${esc(SP.money(old.cents))}</strong></span></div>${old.note ? `<p class="small">${esc(old.note)}</p>` : ""}` : "");
     sections.push(`<h2 style="margin:22px 2px 10px">Your giving</h2>
-      ${rec}
+      ${regular.html}
       <div class="card">
-        <div class="row"><h2>${esc(SP.money(total))} in all</h2></div>
+        <div class="row"><h2>${esc(SP.money(totalCents))} in all</h2></div>
         <p class="small">${esc(SP.givingSentence({}))}</p>
         ${rows}
       </div>`);
   }
 
   const body = `
-    ${req.query.saved === "1" ? `<div class="ok">Saved. Thank you.</div>` : ""}
+    ${regular.flash}
+    ${SAID[req.query.saved] ? `<div class="ok" role="status">${esc(SAID[req.query.saved])}</div>` : ""}
     <div class="card">
-      <h1>Hello, ${esc(first)}.</h1>
+      <h1>Hello${first ? `, ${esc(first)}` : ""}.</h1>
       <p class="muted">Everything you have with ${esc(brand.displayName || "us")}, in one place. Nothing here needs a password.</p>
     </div>
     ${sections.length ? sections.join("") : `<div class="card"><p class="muted">${esc(SP.nothingYetLine(brand.displayName))}</p></div>`}
     <form method="post" action="/you/${esc(org.org_slug)}/signout" style="margin-top:22px">
       <button class="btn quiet small" type="submit">Sign out of this device</button>
     </form>`;
-  res.send(withHead(youPage({ title: `Your page · ${brand.displayName}`, brand, body }), manifest));
+  res.send(withHead(youPage({ title: `Your page · ${brand.displayName}`, brand, body }), manifest + regular.head));
 }));
 
 // The shell renders one <head>; the manifest and theme colour go in without
@@ -428,27 +448,61 @@ app.post("/you/:orgSlug/link", donateLimiter, express.urlencoded({ extended: fal
       `SELECT id, name, email FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL
         ORDER BY created_at ASC LIMIT 1`, [org.id, email]);
     if (!people.length) return;
-    await issueAndSend(org, people[0], { who: { id: "system:your-page", name: "The person, from their own page" } });
+    await askForLink(org, people[0]);
   })().catch(e => console.error("[you] link request failed:", e.message));
 }));
 
-// The one place a link is minted. A fresh request supersedes any live one, so
-// the newest link in somebody's inbox is the only one that opens.
-async function issueAndSend(org, person, { who }) {
-  const token = crypto.randomBytes(32).toString("base64url");
-  await run(`UPDATE supporter_links SET superseded_at=NOW()
-              WHERE org_id=? AND person_id=? AND used_at IS NULL AND superseded_at IS NULL`,
-    [org.id, person.id]);
-  await run(
-    `INSERT INTO supporter_links (id,org_id,person_id,email,token_hash,expires_at,created_by,created_by_name)
-     VALUES (?,?,?,?,?, NOW() + (? || ' minutes')::interval, ?,?)`,
-    [newId("sl"), org.id, person.id, person.email || null, sha256hex(token),
-     String(LINK_MINUTES), who.id, who.name]);
+// Can this organization email a link at all? Donor mail off, or a demonstration: no, whoever asks.
+const canEmail = async orgId => (await orgMaySendEmail(orgId, undefined, "your_page_link")).send === true;
+const cantSend = async (org, brand) => (await canEmail(org.id) ? null : yourGift.cantEmailLine(org, brand.displayName || org.name));
+
+// THE PERSON ASKED FOR IT, on the sign-in page or before changing their gift. `to` is the gift's page it comes back to.
+// -> true when a link is on its way to them (the one from a moment ago counts), false when none is.
+async function askForLink(org, person, to = null) {
+  const r = await issueAndSend(org, person, { who: { id: BY_ASKING, name: "The person, from their own page" }, to });
+  return r.enough ? lastOneWent(org.id, person.id) : r.sent;
+}
+// Did the link they asked for a moment ago go? One being sent this second is waited for; no answer is never a yes.
+async function lastOneWent(orgId, personId) {
+  for (let i = 0; i < 20; i++) {
+    if (i) await new Promise(r => setTimeout(r, 250));
+    const [l] = await query("SELECT went FROM supporter_links WHERE org_id=? AND person_id=? AND created_by=? ORDER BY created_at DESC LIMIT 1", [orgId, personId, BY_ASKING]);   // LOOP_QUERY_OK: one person's wait, five seconds at most
+    if (!l || l.went !== null) return !!l && l.went;
+  }
+  return false;
+}
+
+// The one place a link is minted, and the only sender of `your_page_link` (FIX-199: tests/send-gate-2.test.js holds it to
+// the two callers, the person asking and a person on staff). A fresh request supersedes any live one, so the newest link in
+// somebody's inbox is the only one that opens. Somebody asking again inside the minute gets no second email, and the link
+// they were just sent still works.
+async function issueAndSend(org, person, { who, to = null, press = null }) {
+  // Who they are comes first: Donor mail off, a blocked or bounced address, somebody who died, the Trash. Nothing is made, and
+  // a link they already have is left alone.
+  const may = await donorMailDecision("your_page_link", person.email, org.id, { donorId: person.id });
+  if (!may.send) return { sent: false, told: { reason: may.reason } };
+  const token = crypto.randomBytes(32).toString("base64url"), id = newId("sl"), asked = who.id === BY_ASKING;
+  const made = await withTransaction(async c => {
+    await queryTx(c, "SELECT pg_advisory_xact_lock(hashtext(?))", [`your-page-link:${org.id}:${person.id}`]);
+    if (asked) {
+      const [n] = await queryTx(c, `SELECT COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 minute')::int AS minute, COUNT(*)::int AS hour
+          FROM supporter_links WHERE org_id=? AND person_id=? AND created_by=? AND created_at > NOW() - INTERVAL '1 hour'`, [org.id, person.id, BY_ASKING]);
+      if (n.minute >= ASKS_A_MINUTE || n.hour >= ASKS_AN_HOUR) return false;
+    }
+    await runTx(c, `UPDATE supporter_links SET superseded_at=NOW()
+                     WHERE org_id=? AND person_id=? AND used_at IS NULL AND superseded_at IS NULL`, [org.id, person.id]);
+    await runTx(c,
+      `INSERT INTO supporter_links (id,org_id,person_id,email,token_hash,expires_at,created_by,created_by_name)
+       VALUES (?,?,?,?,?, NOW() + (? || ' minutes')::interval, ?,?)`,
+      [id, org.id, person.id, person.email || null, sha256hex(token), String(LINK_MINUTES), who.id, who.name]);
+    return true;
+  });
+  if (!made) return { sent: false, enough: true, told: {} };
   const brand = await brandOf(org.id, org.name);
   // The fragment, not the query string: a fragment is never sent in a Referer
   // header and never lands in a server log (the same rule the portal's link
   // and every giving-account entry point follow).
-  const link = `${publicAppUrl()}/you/${encodeURIComponent(org.org_slug)}/enter#t=${token}`;
+  const link = `${publicAppUrl()}/you/${encodeURIComponent(org.org_slug)}/enter#t=${token}${to ? `&to=${encodeURIComponent(to)}` : ""}`;
   const esc = PPG.escapeHtml;
   const html = await brandEmailHeaderHtml(org.id) + `
     <div style="font-family:Georgia,'Times New Roman',serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1a12;">
@@ -456,7 +510,7 @@ async function issueAndSend(org, person, { who }) {
       <p style="text-align:center;margin:28px 0;">
         <a href="${link}" style="background:${esc(brand.band)};color:${esc(brand.bandFg)};text-decoration:none;padding:12px 28px;border-radius:8px;font-weight:700;display:inline-block;">Open my page</a>
       </p>
-      <p style="font-size:13px;color:#555;">The link works once and expires in ${LINK_MINUTES} minutes. Once you are in, the page stays open on this device for ${SESSION_DAYS} days, and you can add it to your home screen.</p>
+      <p style="font-size:13px;color:#555;">The link works once and expires in ${LINK_MINUTES} minutes. Once you are in, the page stays open on this device for ${SESSION_DAYS} days, and you can add it to your home screen. To change a monthly gift after the first hour, ask for a new link.</p>
       <p style="font-size:13px;color:#555;">If you did not ask for this, you can ignore it.</p>
     </div>`;
   // FIX-15 Part 3: the provider's answer. A refused send is queued for retry
@@ -464,7 +518,8 @@ async function issueAndSend(org, person, { who }) {
   const told = {};   // FIX-90 item 2: why it did not go
   const sent = await sendDonorLifecycleEmail("your_page_link", person.email,
     `Your page at ${brand.displayName || org.name}`,
-    html, null, org.id, null, told, person.id);   // FIX-65: the org's sender, by sendRawEmail
+    html, null, org.id, null, told, person.id, press);   // FIX-65: the org's sender, by sendRawEmail
+  await run("UPDATE supporter_links SET went=? WHERE id=? AND org_id=?", [sent === true, id, org.id]).catch(e => console.error("[you] did the link go:", e.message));
   if (sent) await run(`UPDATE donors SET your_page_sent_at=NOW() WHERE id=? AND org_id=?`, [person.id, org.id]).catch(() => {});
   return { link, sent, told };
 }
@@ -486,7 +541,7 @@ app.get("/you/:orgSlug/enter", donateLimiter, wrap(async (req, res) => {
       <h1>Opening your page.</h1>
       <p class="muted">One moment.</p>
       <form method="post" action="/you/${esc(org.org_slug)}/enter" id="f">
-        <input type="hidden" name="t" id="t">
+        <input type="hidden" name="t" id="t"><input type="hidden" name="to" id="to">
         <button class="btn" type="submit">Open my page</button>
       </form>
       <p class="small" id="bad" style="display:none">That link is missing its code. Ask for a fresh one.</p>
@@ -497,6 +552,7 @@ app.get("/you/:orgSlug/enter", donateLimiter, wrap(async (req, res) => {
         var m = /(?:^|&)t=([^&]+)/.exec(h);
         if (!m) { document.getElementById("bad").style.display = "block"; return; }
         document.getElementById("t").value = decodeURIComponent(m[1]);
+        var to = /(?:^|&)to=([^&]+)/.exec(h); if (to) document.getElementById("to").value = decodeURIComponent(to[1]);
         history.replaceState(null, "", location.pathname);
         document.getElementById("f").submit();
       })();
@@ -510,10 +566,11 @@ app.post("/you/:orgSlug/enter", donateLimiter, express.urlencoded({ extended: fa
   const brand = await brandOf(org.id, org.name);
   const token = String(req.body?.t || "");
   const esc = PPG.escapeHtml;
+  const cant = await cantSend(org, brand);
   const dead = () => res.status(400).send(youPage({ title: "Link expired", brand, body:
     `<div class="card"><h1>That link has expired.</h1>
       <p class="muted">A link works once and lasts ${LINK_MINUTES} minutes. Ask for a fresh one and it will arrive in a moment.</p>
-      ${signInBody(esc, org.org_slug, brand)}</div>` }));
+      ${signInBody(esc, org.org_slug, brand, { cant })}</div>` }));
   if (!token || token.length > 300) return dead();
   // Atomic consume: UPDATE … RETURNING wins exactly once, even if the same
   // link is opened twice in the same second.
@@ -525,8 +582,10 @@ app.post("/you/:orgSlug/enter", donateLimiter, express.urlencoded({ extended: fa
   const [person] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
     [rows[0].person_id, org.id]);
   if (!person) return dead();
-  setYouCookie(res, await mintSupporterSession(org.id, person.id));
-  res.redirect(303, `/you/${encodeURIComponent(org.org_slug)}`);
+  setYouCookie(res, await mintSupporterSession(org.id, person.id, { proved: true }));
+  // Back to the gift they were changing, when that is where the link was asked for. Only ever a page under this one.
+  const to = /^[A-Za-z0-9_-]{1,80}\/[a-z]{4,6}$/.test(String(req.body?.to || "")) ? `/gift/${req.body.to}` : "";
+  res.redirect(303, `/you/${encodeURIComponent(org.org_slug)}${to}`);
 }));
 
 app.post("/you/:orgSlug/signout", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
@@ -542,15 +601,21 @@ app.post("/you/:orgSlug/signout", donateLimiter, express.urlencoded({ extended: 
 // /volunteer/me exchanges it for a session here rather than opening a page of
 // its own. That route stays where it has always been — one path, one handler —
 // and calls this to mint the session.
-async function mintSupporterSession(orgId, personId) {
+// `proved` is only for a one-use Your page link just spent (FIX-199). A volunteer's link is good for thirty days and can be
+// passed on, so its session looks and signs up for shifts, and never changes what a card is charged.
+async function mintSupporterSession(orgId, personId, { proved = false } = {}) {
   const token = crypto.randomBytes(32).toString("base64url");
   await run(
-    `INSERT INTO supporter_sessions (id,org_id,person_id,token_hash,expires_at)
-     VALUES (?,?,?,?, NOW() + (? || ' days')::interval)`,
+    `INSERT INTO supporter_sessions (id,org_id,person_id,token_hash,expires_at,proved_at)
+     VALUES (?,?,?,?, NOW() + (? || ' days')::interval, ${proved === true ? "NOW()" : "NULL"})`,
     [newId("ss"), orgId, personId, sha256hex(token), String(SESSION_DAYS)]);
   return token;
 }
-ctx.registerSupporterSession({ mint: mintSupporterSession, setCookie: setYouCookie });
+ctx.registerSupporterSession({ mint: (orgId, personId) => mintSupporterSession(orgId, personId), setCookie: setYouCookie });
+
+// FIX-199: what they give each month, and changing it. Giving's own pages, on this page's session.
+yourGift.mount(app, { words: () => import("../shared/supporterPage.js"), stripe, wrap, limiter: donateLimiter, form: express.urlencoded({ extended: false }), publicAppUrl, brandOf, orgBySlug,
+  session: youSession, page: ({ head, ...opts }) => withHead(youPage(opts), head || ""), askForLink, canEmail });
 
 // ── BUILD-103 — the fundraiser's dashboard link, re-sent ─────────────────
 // The manage link is hashed at rest, so nobody can be handed the one they had:
@@ -620,30 +685,16 @@ app.get("/you/:orgSlug/card.pdf", donateLimiter, wrap(async (req, res) => {
   const sess = await youSession(req, org);
   if (!sess) return res.status(404).send("Not found");
   const [m] = await query(
-    `SELECT m.id, m.joined_on, m.expires_on, l.name AS level_name
+    `SELECT m.id, m.status, m.joined_on, m.expires_on, l.name AS level_name
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id AND l.org_id=m.org_id
       WHERE m.org_id=? AND m.donor_id=? AND m.status IN ('active','grace') LIMIT 1`,
     [org.id, sess.person.id]);
   if (!m) return res.status(404).send("Not found");
-  const pdf = await buildCardPdf(org, m, sess.person.name);
+  const pdf = await buildMemberCard({ orgId: org.id, orgName: org.name, m, memberName: sess.person.name, brandTheme: resolveOrgBrandTheme });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `inline; filename="member-card.pdf"`);
   res.send(pdf);
 }));
-
-async function buildCardPdf(org, m, memberName) {
-  const theme = await resolveOrgBrandTheme(org.id).catch(() => null);
-  let logo = null;
-  if (theme?.logoDataUri && /^data:image\/(png|jpe?g);base64,/.test(theme.logoDataUri)) {
-    try { logo = Buffer.from(theme.logoDataUri.split(",")[1], "base64"); } catch { logo = null; }
-  }
-  const code = PASS.makePassCode({ kind: "membership", orgId: org.id, id: m.id,
-    expiresOn: m.expires_on, secret: passSecret() });
-  let qrPng = null;
-  try { qrPng = await require("qrcode").toBuffer(code, { width: 300, margin: 0, errorCorrectionLevel: "M" }); } catch { qrPng = null; }
-  return renderMemberCardPdf({ orgName: theme?.displayName || org.name, accent: theme?.band, logo,
-    memberName, levelName: m.level_name, expiresOn: m.expires_on, memberSince: m.joined_on, qrPng });
-}
 
 // ── A receipt, as a file ─────────────────────────────────────────────────
 // The receipt PDF that was already rendered and stored when the gift was
@@ -657,7 +708,7 @@ app.get("/you/:orgSlug/receipt/:receiptId.pdf", donateLimiter, wrap(async (req, 
   if (!sess) return res.status(404).send("Not found");
   const [r] = await query(
     `SELECT id, receipt_number, pdf_data FROM receipts
-      WHERE id=? AND org_id=? AND donor_id=? AND voided_at IS NULL AND ${require("../server/receipts/statementOut").DONOR_MAY_SEE("receipts")}`,
+      WHERE id=? AND org_id=? AND donor_id=? AND voided_at IS NULL AND ${DONOR_MAY_SEE("receipts")}`,
     [String(req.params.receiptId), org.id, sess.person.id]);
   if (!r || !r.pdf_data) return res.status(404).send("Not found");
   res.setHeader("Content-Type", "application/pdf");
@@ -666,35 +717,17 @@ app.get("/you/:orgSlug/receipt/:receiptId.pdf", donateLimiter, wrap(async (req, 
 }));
 
 // ── Automatic renewal, off ───────────────────────────────────────────────
-// Turning it off stops the NEXT charge and touches nothing else: the term
-// already paid for runs to its end. It is the existing recurring cancel
-// (cancel_at_period_end), not a new one.
-app.post("/you/:orgSlug/auto-renew", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
+// FIX-199: the plan's own stop page asks and does it, as for any regular gift. A page left open from before posts here, and is
+// taken to that page. Nothing is changed by this.
+app.post("/you/:orgSlug/auto-renew", donateLimiter, wrap(async (req, res) => {
   await READY;
   const org = await orgBySlug(req.params.orgSlug);
   if (!org) return res.status(404).send("Not found");
-  const sess = await youSession(req, org);
-  if (!sess) return res.redirect(303, `/you/${encodeURIComponent(req.params.orgSlug)}`);
-  if (String(req.body?.on || "") !== "0") return res.redirect(303, `/you/${encodeURIComponent(org.org_slug)}`);
-  const [m] = await query(
-    `SELECT id, auto_renew_subscription_id FROM memberships
-      WHERE org_id=? AND donor_id=? AND status IN ('active','grace') LIMIT 1`, [org.id, sess.person.id]);
-  if (m && m.auto_renew_subscription_id) {
-    await withAdvisoryLock(`you-autorenew:${m.id}`, async () => {
-      const [sub] = await query(`SELECT id, stripe_subscription_id FROM recurring_subscriptions
-                                  WHERE id=? AND org_id=? AND donor_id=?`,
-        [m.auto_renew_subscription_id, org.id, sess.person.id]);
-      if (!sub) return;
-      if (stripe && org.stripe_account_id) {
-        await stripe.subscriptions.update(sub.stripe_subscription_id, { cancel_at_period_end: true },
-          { stripeAccount: org.stripe_account_id }).catch(e => console.error("[you] auto-renew off:", e.message));
-      }
-      await run(`UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW(), next_dunning_at=NULL, updated_at=NOW() WHERE id=?`, [sub.id]);
-      await require("../server/donors/planHistory").ended(org.id, sub.id);   // FIX-87
-      await run(`UPDATE memberships SET auto_renew_subscription_id=NULL, updated_at=NOW() WHERE id=?`, [m.id]);
-    });
-  }
-  res.redirect(303, `/you/${encodeURIComponent(org.org_slug)}?saved=1`);
+  const back = `/you/${encodeURIComponent(org.org_slug)}`, sess = await youSession(req, org);
+  if (!sess) return res.redirect(303, back);
+  const [m] = await query("SELECT level_id, auto_renew_subscription_id FROM memberships WHERE org_id=? AND donor_id=? AND status IN ('active','grace') LIMIT 1", [org.id, sess.person.id]);
+  const gifts = m && await yourGift.cards(req, org, org.name, sess);
+  res.redirect(303, ((gifts && gifts.renewal(m.level_id, m.auto_renew_subscription_id)) || {}).to || back);
 }));
 
 // ── Installable to a home screen ─────────────────────────────────────────
@@ -769,7 +802,10 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
   if (!org || !person) return res.status(404).json({ error: "Not found" });
   if (!person.email) return res.status(400).json({ error: "no_email", message: `${person.name} has no email address on file, so there is nowhere to send the link.` });
   const who = actor(req);
-  const { link, sent, told } = await issueAndSend(org, person, { who });
+  // FIX-308: asked before the new link is made, because making one ends the last one, which is in the email that just went.
+  const ONCE = require("../server/core/oneSend");
+  const press = await ONCE.recordPress({ orgId, to: person.email, what: "Your-page link", by: who, about: `your-page:${person.id}` });
+  const { link, sent, told } = await issueAndSend(org, person, { who, press }).finally(() => ONCE.letGo(press));
   if (sent) await writeAuditLog(orgId, who.id, who.name, "your_page_link_sent", "donor", person.id, {}).catch(() => {});
   // The link itself comes back ONLY under TEST_MODE. On any real deployment
   // the token reaches one place, the person's own mailbox: a staff member who
@@ -782,8 +818,8 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
     message: demo
       || (sent
         ? `Sent to ${person.email}. The link works once and lasts ${LINK_MINUTES} minutes; their page then stays open on that device for ${SESSION_DAYS} days.`
-        : told.reason ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
-        : `The email service did not take the link for ${person.email} just now. Steward will try again in a few minutes; nothing else is needed.`) });
+        : told.reason || told.error ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
+        : `The link for ${person.email} was not sent. Try again in a minute.`) });
 }));
 }
 

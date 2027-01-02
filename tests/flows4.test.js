@@ -207,10 +207,12 @@ const runVolunteers = () => {
     await page.locator('[data-testid="dh-merge-confirm"]').first().waitFor({ timeout: 15000 });
     const head = await text1('[data-testid="merge-headline"]');
     const sentence = await text1('[data-testid="merge-sentence"]');
+    const keptSide = await text1('[data-testid="merge-kept"]'), otherSide = await text1('[data-testid="merge-other"]');   // FIX-192 item 6: told apart by email, not by a code
     await shot("s4-merge");
     ok("§4 browser: started from B, the compare keeps B and folds in A, and the swap link is there",
-      sentence.includes(`is merged into Hollis Brandt (${P("mB")})`) && /^Keeping Hollis Brandt/.test(head) && /folding in Hollis Brandt/.test(head)
-        && (await page.locator('text=Keep the other record instead').count()) === 1, { head, sentence });
+      /folded into the one under Kept, which will be called Hollis Brandt\./.test(sentence)
+        && keptSide.includes("hollis.b@flows4.example.org") && !otherSide.includes("hollis.b@flows4.example.org") && otherSide.includes("mA@flows4.example.org") && /^Keeping Hollis Brandt/.test(head) && /folding in Hollis Brandt/.test(head)
+        && (await page.locator('text=Keep the other record instead').count()) === 1, { head, sentence, keptSide, otherSide });
     await page.keyboard.press("Escape");
 
     // §5 · the level tag follows the setting, both ways

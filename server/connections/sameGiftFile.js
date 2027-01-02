@@ -21,7 +21,7 @@ function keysOf(rows, mine = []) {
   const seen = new Map();
   return rows.map(r => {
     const base = r.externalId ? `${PREFIX}${String(r.externalId).slice(0, 120)}`
-      : `${PREFIX}${String(r.donorId || r.donorEmail || r.donorName || "").trim().toLowerCase()}|${r.occurredAt}|${r.amountCents}`;
+      : `${PREFIX}${String(r.donorId || r.donorEmail || r.donorName || "").trim().toLowerCase()}|${r.fileDay || r.occurredAt}|${r.amountCents}`;
     const n = (seen.has(base) ? seen.get(base) : mine.filter(k => k === base || k.startsWith(`${base}|`)).length) + 1; seen.set(base, n);
     return n === 1 ? base : `${base}|${n}`;
   });
@@ -65,7 +65,7 @@ async function askInPlan({ query, moveAside }, { orgId, u, idOf, day }) {
   const people = new Map(u.people.map(p => [p.key, p]));
   const gifts = u.gifts.filter(g => g.kind === "gift" && !g.alreadyHere && g.date && g.cents > 0);
   const rows = gifts.map(g => ({ donorId: idOf(g.personKey), donorEmail: (people.get(g.personKey) || {}).email || null, donorName: g.who,
-    amountCents: g.cents, occurredAt: String(g.date).slice(0, 10), externalId: g.externalId || null }));
+    amountCents: g.cents, occurredAt: String(g.date).slice(0, 10), fileDay: g.fileDay || null, externalId: g.externalId || null }));
   const found = await matchFileRows(query, orgId, rows, { day });
   u.sameGift = [];
   if (!found.size) return;
@@ -90,14 +90,18 @@ async function askInPlan({ query, moveAside }, { orgId, u, idOf, day }) {
   }
 }
 
-// The write: `argsOf(row)` is what recordGift would have been handed, kept on the question for "Two gifts".
-async function writePlan({ run }, { orgId, u, importId, who, argsOf }) {
-  const list = [];
+// The write: `argsOf(row)` is what recordGift would have been handed, kept on the question for "Two gifts", with the rest of what
+// the row said (FIX-163, server/imports/rowFacts.js): who else to credit, the pledge it pays, a company's match, and so on.
+async function writePlan({ run }, { orgId, u, importId, who, argsOf, personId, pledgeIdByRow, deposited }) {
+  const list = [], credits = new Map();
+  for (const c of u.softCredits || []) if (c.giftRowId && personId.get(c.personKey) && c.cents > 0) credits.set(c.giftRowId, [...(credits.get(c.giftRowId) || []), { donorId: personId.get(c.personKey), cents: c.cents, role: c.role || "other" }]);
   for (const x of u.sameGift || []) {
     const refund = { refunds: Object.fromEntries((x.refunds || []).map(r => [r.rowId, { cents: Math.abs(r.cents), on: r.date || null }])) };
-    const ex = x.row.extras || {};
+    const ex = x.row.extras || {}, pledgeId = x.row.pledgeOf && pledgeIdByRow.get(x.row.pledgeOf), bought = x.row.auction && x.row.auction.fmvCents != null ? x.row.auction : null;
+    const facts = { ...(credits.has(x.row.rowId) ? { softCredits: credits.get(x.row.rowId) } : {}), ...(pledgeId ? { pledgeId } : {}), ...(x.row.match ? { match: true } : {}),
+      ...(deposited ? { deposited: true } : {}), ...(bought ? { auction: { item: bought.item, fmvCents: bought.fmvCents } } : {}) };
     list.push({ key: x.key, gift: x.gift, sentence: x.sentence, amountCents: x.amountCents, occurredAt: x.occurredAt,
-      candidate: { donorName: x.row.who, donorEmail: x.donorEmail, args: await argsOf(x.row), ...(x.refunds ? { refund } : {}),
+      candidate: { donorName: x.row.who, donorEmail: x.donorEmail, args: await argsOf(x.row), ...(x.refunds ? { refund } : {}), facts,
         ...(ex.tribute ? { tribute: ex.tribute } : {}), ...(ex.anonymous ? { anonymous: true } : {}) } });
   }
   return writeFileQuestions(run, orgId, importId, who, list);
@@ -122,7 +126,7 @@ async function takeOut(query, { orgId, importId, gifts, day, ledger }) {
   return asked.map(x => ({ ...x, who: names.get(x.row.donorId) || null }));
 }
 const writeRows = (run, { orgId, importId, who, asked, fundOf }) => writeFileQuestions(run, orgId, importId, who, asked.map(x => ({ ...x,
-  candidate: { donorName: x.who, ...(x.row._workId ? { workId: x.row._workId } : {}), args: { donorId: x.row.donorId, amount: x.row.amount, date: x.row.date, type: x.row.type || "cash", campaign: x.row.campaign || "", notes: x.row.notes || "",
+  candidate: { donorName: x.who, ...(x.row._workId ? { workId: x.row._workId } : {}), ...(x.row.credit ? { credit: x.row.credit } : {}), ...(x.row.customFields ? { customFields: x.row.customFields } : {}), args: { donorId: x.row.donorId, amount: x.row.amount, date: x.row.date, type: x.row.type || "cash", campaign: x.row.campaign || "", notes: x.row.notes || "",
     ...(x.row.campaignId ? { campaignId: x.row.campaignId } : {}), ...(x.row.eventId ? { eventId: x.row.eventId } : {}),
     fundId: fundOf(x.row), paymentMethod: x.row.paymentMethod || undefined, importId, externalId: x.row.externalId || null, conflict: x.row.externalId ? "external" : undefined,
     history: true, post: false, source: "file_import" } } })));

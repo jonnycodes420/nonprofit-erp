@@ -40,14 +40,15 @@ module.exports = [
   "grants-due": {
     label: "Grant deadlines",
     measure: p => p.measure || "count",
-    params: { from: "date:required", to: "date:required", measure: "measure" },
-    sentence: (p, dd) => `Every grant still being pursued whose deadline falls ${dd(p.from)} to ${dd(p.to)}. A grant already awarded or closed is not listed.`,
+    params: { from: "date:required", to: "date:required", measure: "measure", unsent: "bool" },
+    // FIX-243: `unsent` leaves out a grant already sent in, whose deadline going by is not one she missed.
+    sentence: (p, dd) => `Every grant still being pursued${p.unsent === true ? ", and not sent in yet," : ""} whose deadline ${p.unsent === true ? "fell" : "falls"} ${dd(p.from)} to ${dd(p.to)}. A grant already awarded or closed is not listed.`,
     sql: (orgId, p) => ({
       sql: `SELECT gr.id, 'grant' AS type, gr.funder_donor_id AS donor_id, gr.funder AS name, gr.deadline AS date,
                    ROUND(COALESCE(gr.amount, 0)::numeric, 2) AS amount, gr.program AS detail
               FROM grants gr
              WHERE gr.org_id = ? AND gr.deadline IS NOT NULL AND gr.deadline <> '' AND gr.deadline >= ? AND gr.deadline <= ?
-               AND gr.status NOT IN ('awarded','reporting','active','closed','rejected','declined')`,
+               AND gr.status NOT IN ('awarded','reporting','active','closed','rejected','declined'${p.unsent === true ? ",'submitted','applied','draft','pending'" : ""})`,
       args: [orgId, p.from, p.to],
       order: "date ASC, id",
     }),
@@ -61,7 +62,7 @@ module.exports = [
     params: { campaign: "id:required" },
     sentence: () => "Each person who gave to this campaign, once, with what they gave to it in all.",
     sql: (orgId, p) => ({
-      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, MAX(g.date) AS date,
+      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, ${require("../../shared/numbers/notGivers").LAST_DAY("g")} AS date,
                    ROUND(SUM(g.amount)::numeric, 2) AS amount, 'Gave to this campaign' AS detail
               FROM campaigns c
               JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}

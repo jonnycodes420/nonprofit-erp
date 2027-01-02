@@ -77,6 +77,7 @@ jobs:
       trusted: ${{ steps.t.outputs.trusted }}
       docs_only: ${{ steps.d.outputs.docs_only }}
       lane: ${{ steps.d.outputs.lane }}
+      class: ${{ steps.d.outputs.class }}
       product: ${{ steps.d.outputs.product }}
       lane_base: ${{ steps.d.outputs.base }}
       held: ${{ steps.h.outputs.held }}
@@ -115,8 +116,8 @@ jobs:
       #              (scripts/ci/lane-suites.js). A PR or queue run only; a push is never one.
       #   full       anything else: the battery, exactly as before.
       # On a PR and a queue run the base is the PR's (or the queue entry's); on a
-      # push it is the commit before the push, and a docs-only push whose tree was
-      # not tested runs the battery, as it always did.
+      # push it is the commit before the push, and a docs-only or marketing push whose
+      # tree the check below can't trust runs the battery (FASTLANE-2).
       - id: d
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
@@ -165,6 +166,11 @@ jobs:
       # run-all.sh (no-emoji, brand-allowlist, brand-glyph).
       - name: Lint guards (no-undef, rules-of-hooks)
         run: npm run lint --prefix client
+
+      # FIX-199 follow-up · the same rule for the server: a name a file uses and never defined answers 500 on the first press
+      # (a donor's portal sign-in did). The self-test plants one and watches it caught. Ten seconds.
+      - name: Undefined names in the server
+        run: node scripts/ci/undef-scan.js --self-test && node scripts/ci/undef-scan.js
 
       # ── TDZ self-references — the one class that reaches a browser past every
       # ── other gate. `const INK = INK;` parses, type-checks, lints clean and
@@ -325,7 +331,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: [tree-check]
-    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.lane == 'marketing'
+    # FASTLANE-2: a marketing push to main that the tree check could not trust runs the battery, and this beside it.
+    if: needs.tree-check.outputs.skip != 'true' && (needs.tree-check.outputs.lane == 'marketing' || (github.event_name == 'push' && needs.tree-check.outputs.class == 'marketing'))
     services:
       postgres:
         image: postgres:16
@@ -861,6 +868,8 @@ jobs:
           echo "guards: ${{ needs.guards.result }} · semgrep: ${{ needs.semgrep.result }} · plan: ${{ needs.plan.result }} · shards: ${{ needs.shard.result }}"
           [ "${{ needs.guards.result }}" = "success" ] && [ "${{ needs.semgrep.result }}" = "success" ] && [ "${{ needs.plan.result }}" = "success" ] \
             || { echo "::error::the guards or the plan did not pass, so the battery is not green"; exit 1; }
+          # FASTLANE-2: skipped means this change has no marketing job to wait for. Any other answer but success is red.
+          case "${{ needs.marketing.result }}" in success|skipped) ;; *) echo "::error::the marketing job did not pass"; exit 1 ;; esac
       - uses: actions/download-artifact@v4
         if: needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         with:
@@ -1307,7 +1316,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
           VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
-        run: node scripts/ci/site-release.js build --for hotfix --sha "$GITHUB_SHA" --live https://www.stewardapp.dev/ --api https://nonprofit-erp-production.up.railway.app
+        run: node scripts/ci/site-release.js build --for hotfix --sha "$GITHUB_SHA" --live https://www.stewardgives.com/ --api https://nonprofit-erp-production.up.railway.app
 
       - name: Deploy to Railway
         if: steps.turn.outputs.deploy == 'true'
@@ -1410,7 +1419,7 @@ jobs:
         id: turn
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci/deploy-turnstile.js --job deploy-vercel --live-meta https://www.stewardapp.dev/
+        run: node scripts/ci/deploy-turnstile.js --job deploy-vercel --live-meta https://www.stewardgives.com/
 
       # deploy-railway built it; this points the domains at it, with no rebuild. The stamp the
       # check below reads is that build's BUILD_SHA (the remote build has no .git).
@@ -1418,14 +1427,14 @@ jobs:
         if: steps.turn.outputs.deploy == 'true'
         env:
           SITE: ${{ needs.deploy-railway.outputs.site }}
-        run: node scripts/ci/site-release.js promote --for hotfix --site "$SITE" --sha "$GITHUB_SHA" --live https://www.stewardapp.dev/ --api https://nonprofit-erp-production.up.railway.app
+        run: node scripts/ci/site-release.js promote --for hotfix --site "$SITE" --sha "$GITHUB_SHA" --live https://www.stewardgives.com/ --api https://nonprofit-erp-production.up.railway.app
 
       - name: Verify live site serves this commit (timeout 5 min)
         if: steps.turn.outputs.deploy == 'true'
         run: |
-          echo "Polling https://www.stewardapp.dev for build-sha == $GITHUB_SHA …"
+          echo "Polling https://www.stewardgives.com for build-sha == $GITHUB_SHA …"
           for i in $(seq 1 60); do
-            sha=$(curl -sf --max-time 10 https://www.stewardapp.dev/ | grep -o 'name="build-sha" content="[0-9a-f]*"' | grep -o '[0-9a-f]\{40\}' || true)
+            sha=$(curl -sf --max-time 10 https://www.stewardgives.com/ | grep -o 'name="build-sha" content="[0-9a-f]*"' | grep -o '[0-9a-f]\{40\}' || true)
             if [ "$sha" = "$GITHUB_SHA" ]; then echo "OK: live site serving $sha"; exit 0; fi
             echo "  [$i/60] build-sha=${sha:-none}"
             sleep 5
@@ -1474,6 +1483,7 @@ jobs:
         with:
           node-version: "22"
       - name: Staging is configured
+        id: began
         env:
           HAS_TOKEN: ${{ secrets.RAILWAY_STAGING_TOKEN != '' }}
           VERCEL_STAGING_PROJECT_ID: ${{ vars.VERCEL_STAGING_PROJECT_ID }}
@@ -1481,11 +1491,21 @@ jobs:
           [ -n "$STAGING_API_URL" ] || { echo "::error::STAGING_ENABLED is true but the repo variable STAGING_API_URL is not set (docs/needs-jonathan/STAGE-1.md)."; exit 1; }
           [ "$HAS_TOKEN" = "true" ] || { echo "::error::the RAILWAY_STAGING_TOKEN secret is not set."; exit 1; }
           [ -n "$VERCEL_STAGING_PROJECT_ID" ] || { echo "::error::the repo variable VERCEL_STAGING_PROJECT_ID is not set."; exit 1; }
+          echo "at=$(date +%s)" >> "$GITHUB_OUTPUT"
       - name: Wait for the merges before this one to reach staging (FLAKE-1)
         id: turn
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/deploy-turnstile.js --job deploy-staging --live-health "$STAGING_API_URL/health"
+      # FIX-263 · a Ship that was pressed goes before the next staging deploy: ship.yml sends only what staging
+      # serves when a machine takes it. Staging stays where it is until that check is done, for 25 minutes after
+      # the press at most. Before the overnight hold, so a wait that crosses 1:00 AM doesn't deploy mid-walk.
+      - name: A Ship that was pressed goes first (FIX-263)
+        if: steps.turn.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_BEGAN: ${{ steps.began.outputs.at }}
+        run: node scripts/ci/ship-goes-first.js
       # FASTLANE-1 · what changed between the commit staging's web serves and this one.
       # Only the marketing site or docs (frontend_only=true) is what lets the hold below
       # deploy the static frontend inside the walk window instead of holding it.
@@ -1509,6 +1529,8 @@ jobs:
           STAGING_WALK_WINDOW: ${{ vars.STAGING_WALK_WINDOW }}
           FRONTEND_ONLY: ${{ steps.since.outputs.frontend_only }}
         run: node scripts/ci/staging-hold.js
+      # FIX-263: /ops reads this step's name (MOVING_STEP in server/admin/shipSources.js). Once it is done staging is moving
+      # and Ship is off. Keep the name, and keep it before anything is built or moved.
       - name: The walk on this commit is pending
         if: steps.hold.outputs.deploy == 'true'
         env:
@@ -1609,19 +1631,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      # First, so a version nobody can walk any more costs seconds. It never makes a walk green (scripts/ci/staging-moved.js).
+      - name: Is staging still on this version?
+        id: served
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/staging-moved.js before
       - name: Playwright cache keys
+        if: steps.served.outputs.moved != 'true'
         id: pw-keys
         run: |
           echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
           # The browsers are built for one Ubuntu; the key names the runner image (CI-PIN-2404).
           echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v4
+        if: steps.served.outputs.moved != 'true'
         with:
           path: |
             .playwright
             .playwright-browsers
           key: ${{ steps.pw-keys.outputs.browsers }}
       - uses: actions/cache/restore@v4
+        if: steps.served.outputs.moved != 'true'
         with:
           path: .playwright-debs
           key: ${{ steps.pw-keys.outputs.debs }}
@@ -1629,9 +1660,11 @@ jobs:
             ${{ steps.pw-keys.outputs.debs }}-
             pw-debs-
       - name: Install Playwright + Chromium
+        if: steps.served.outputs.moved != 'true'
         timeout-minutes: 35
         run: bash scripts/ci/install-playwright.sh 1.61.1
       - name: Walk staging
+        if: steps.served.outputs.moved != 'true'
         id: walk
         env:
           STAGING_WALK_PASSWORD: ${{ secrets.STAGING_WALK_PASSWORD }}
@@ -1640,7 +1673,7 @@ jobs:
         run: node scripts/ci/staging-walk.js --out walk.json
       # ORDER-5 item 6: the order flow's customer screens from step 9b (made-up people only).
       - name: Keep the walk's screenshots
-        if: always()
+        if: always() && steps.served.outputs.moved != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: staging-walk-shots
@@ -1653,31 +1686,47 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -f walk.json ]; then
-            state=$(node -e "process.stdout.write(require('./walk.json').ok ? 'success' : 'failure')")
+            node scripts/ci/staging-moved.js after
+            state=$(node -e "const w=require('./walk.json');process.stdout.write(w.ok === true ? 'success' : w.state === 'error' ? 'error' : 'failure')")
             line=$(node -e "process.stdout.write(require('./walk.json').line.slice(0,140))")
           else
             state=failure; line="The walk did not finish (see the run)."
           fi
           gh api "repos/${{ github.repository }}/statuses/$GITHUB_SHA" -f state="$state" -f context=staging/walk -f description="$line" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >/dev/null
           echo "staging/walk on ${GITHUB_SHA:0:7}: $state · $line"
-      # ATLAS-28 item 4: the seven questions directors ask most, five times each, against the screens' own figures. Code answers
-      # all seven, so it spends nothing on AI (scripts/ci/atlas-consistency.js).
+
+  # ATLAS-28 item 4: the seven questions directors ask most, five times each, against the screens' own figures. Code answers
+  # all seven, so it spends nothing on AI (scripts/ci/atlas-consistency.js). A job of its own: when builds land close together
+  # the hour's questions run out and it waits for the hour to turn, and Ship is off while staging-walk runs on the version staging serves.
+  # success: judged and right. failure: judged and wrong. pending: not judged yet. error: not judged.
+  staging-atlas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    needs: [deploy-staging, staging-walk]
+    if: always() && github.event_name == 'push' && needs.deploy-staging.result == 'success' && needs.deploy-staging.outputs.deployed == 'true'
+    permissions:
+      contents: read
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Ask Atlas the same questions five times
-        if: always()
-        timeout-minutes: 10
         env:
+          STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+          STAGING_WALK_EMAIL: ci-walker@walk.staging.invalid
           STAGING_WALK_PASSWORD: ${{ secrets.STAGING_WALK_PASSWORD }}
-        run: node scripts/ci/atlas-consistency.js --out atlas.json
+        run: node scripts/ci/atlas-consistency.js --out atlas.json --sha "$GITHUB_SHA"
       - name: Write Atlas's result on the commit
         if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
+          state=error; line="Not judged: Atlas's check did not finish (see the run)."
           if [ -f atlas.json ]; then
-            state=$(node -e "process.stdout.write(require('./atlas.json').ok ? 'success' : 'failure')")
+            state=$(node -e "process.stdout.write(require('./atlas.json').state)")
             line=$(node -e "process.stdout.write(require('./atlas.json').line.slice(0,140))")
-          else
-            state=failure; line="Atlas's consistency check did not finish (see the run)."
           fi
           gh api "repos/${{ github.repository }}/statuses/$GITHUB_SHA" -f state="$state" -f context=staging/atlas -f description="$line" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >/dev/null
           echo "staging/atlas on ${GITHUB_SHA:0:7}: $state · $line"

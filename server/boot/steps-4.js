@@ -9,7 +9,7 @@
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
 const __share = __boot.share;
-let giftFactsNow, loadGivingSource, ACK_READY, ACTIVITY_DEFINITIONS, AFTER, AGENT_MODEL, ALL_PIPELINE_STAGES, API_KEY_PREFIX, ASSET_ID_RE, AiOffError, BILLING_PLAN_VALUES, BUILD_SHA, CAL_READY, CANONICAL_APP_URL, CARD_CHECK_BUDGET, CLOSE_PLANS, DB_READY, DONOR_MAIL_ADDR, DUNNING_SCHEDULE_DAYS, EV_READY, FISCAL_READY, GC_READY, GEOCODE_TICK_BUDGET, GIFT_METHOD_UNKNOWN, GIVE_MONTHLY_DEFAULT, GIVE_ONETIME_DEFAULT, GIVE_THEME_COLS, GREET_READY, IMPORT_DONOR_BATCH, IMPORT_GIFT_BATCH, LAPSE_DAYS, MB_READY, MILESTONE_THRESHOLDS, PHOTO_FETCH_BUDGET, PLAN_LIMITS, PLAN_PRICE_ENV, PORTAL_CARD_STYLES, PORTAL_DEFAULT_THEME, PORTAL_TYPE_PAIRINGS, PRICING, PT_READY, RB_READY, RECONCILE_INTERVAL_MIN, RECOVERY_SECRET, SEQ_READY, SYS_AUTO, Sentry, SvixWebhook, TOTP, UNSUB_SECRET, VH_READY, VOL_DAYS_READY, WORKFLOW_RECIPE_MAP, _sendDraft, _titleCaseWord, _tzCache, _volunteerReminders, _volunteerSignUp, actor, agentGate, agentTrialAllowance, aiGate, allocateReceiptNumber, anthropicFor, apiLimiter, app, applyAgreedBandMoves, applyGiftAsMembershipRenewal, applyReceiptTokens, asJson, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bcrypt, billingConfigError, billingCustomerColumn, billingStripe, billingStripeMode, bookkeeperRefusalMessage, bookkeeperRefusals, bootGate, brandEmailHeaderHtml, buildCardUpdateUrl, bulkSendAddressGate, bumpFormEvent, campaignAudience, campaignPageMod, checkAllRecordBands, checkBillingPriceModes, checkGiftExtras, checkPlanLimit, checkRecordBand, checkThemeImageDimensions, checkVolunteerFields, checkWebhookSubscriptions, checkWriteAccess, checkoutSessionParams, classifySourceError, closePlan, closeThreadStepForContact, composeActivityReport, composeOfficerMonthly, composeWeekInReview, computeAtRiskCandidates, computeDriftForDonors, computeFirstTouchDelay, computeRecoveryRate, computeRetentionRate, computeStewardshipDebt, computeStewardshipDebtBreakdown, computeThreadHealth, computeTrialEnd, consumerEmailHtml, countRecords, coverFeePayload, crypto, deliverWebhooks, demoMailNote, displayNameCase, donateLimiter, donorAudit, donorByNameOrCreate, donorCreditTotals, donorFacingOrgName, donorFromAddress, donorMailDecision, donorOnly, donorSendOpts, driftEngine, effectivePlanLimits, einLookup, emailCompose, emitWebhook, employerMatchMod, engagementMod, enrollInSequences, enrollMembership, ensureOrgLedger, ensureWorkflows, escHtmlWf, escapeHtml, express, filterBySegment, fireWorkflows, firstChargeSentence, footingMod, formConfigMod, formatChargeDate, fromWithDisplayName, fundraiserManageLimiter, geocode, getOrgAccessState, getThemeAsset, giveThemePayload, givingAccountEntry, givingSourcesMod, google, grantBalanceFrom, grantDocs, grantMoneyRows, grantMsMod, hashApiKey, healthBody, imageBytesMatchMime, inboundMod, ingestPosSale, insertShift, invitationLimiter, inviteeDisplayName, isBlockedAddress, issueGiftReceipt, legacyCampaignBody, levelTaken, linkAccountEmail, linkEmailToAccounts, loadCfDefs, logRecoveryEvent, logRecurringChange, loginAccountLimiter, loginIpLimiter, lookupMatchingGift, mailboxAccessToken, makeOAuth2Client, makeVolunteer, markVolunteer, maybeStartJourneyFromServer, mbCents, membershipSettings, mergeCustomValues, mfaVerifyForUser, money, monthBounds, newId, normalizeAccent, normalizeTint, normalizeUploadImage, notifyExpiringCards, notifyTaskAssignment, notifyUserOnce, onPledgeSettled, openAdminTask, openCareThread, openGiftThread, openSustainerLapseThread, openThreadTx, opsAlert, orgDaysOverdue, orgFiscalYearStart, orgLeadDays, orgMailGateCache, orgMaySendEmail, orgOwns, orgPeriodBounds, orgPlanTier, orgSendClock, orgSendingIdentity, orgTime, orgToday, orgTz, orgTzName, orgUnrestrictedFundId, otherBillingMode, parseCrop, parseMoneyOrThrow, passwordResetLimiter, personPhoto, planAmountUsd, planFromSubscription, pledgeDisplayStatus, portalCardTheme, portalLimiterIpKey, portalLimiterSkip, portalLinkEmailLimiter, portalLinkIpLimiter, portalMutationLimiter, portalTimeline, processAuctionUnpaid, processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones, processMembershipRenewals, processNetworkGate, processPhotoQueue, processPledgeInstallmentReminders, processPledgeReminders, processRecordBands, processSequences, processTrackedSequences, processTrialReminders, processUnansweredMail, processWorkflowSweeps, provisionNewOrgWorkflows, pruneThemeAssets, pruneUnreferencedAssets, publicAppUrl, purgeExpiredAssets, pushStewardDates, putThemeAsset, query, queryTx, queueThankYouDraft, raiseGrantMilestone, rateLimit, rateLimitDisabled, rateLimitHandler, ratesMod, rbCents, rbCentsEv, rbCompiler, rbCustomDefs, rbFormatCell, recalcDonorSummary, recalcPledgePayment, recomputeAllScores, recomputeScoresForOrg, reconcileStripeVsGifts, recordAiFallback, recordAssetPointerHistory, recordAutoMove, recordGift, recordMove, recordTick, refreshCardsOnFile, refreshMailboxSyncHealth, refreshReconcileDenominator, registerForEvent, registerJourneyEngine, registerJourneyNudge, registerLimiter, renderReceiptPdf, renewMembership, reportCurrentYear, reportYearBounds, requireAdmin, requireAuth, requireCrm, requireSuperAdmin, resend, resolveOrgBrandTheme, resolvePdfLogo, resolvePublicAppUrl, resolveSegmentSpec, resolveWidgetsPublic, restrictedMod, retryFailedNotifications, round2, run, runBuilderDef, runCampaignSend, runDailyTaskRemindersForOrg, runDigestsForOrg, runSavedReportScheduleForOrg, runStepRemindersForOrg, runThreadNudgesForOrg, runTx, runWeeklyEmailForOrg, sampleDataMod, scheduleBillingModeCheck, scheduleScores, seedOrgData, sendBoardPackEmail, sendDonorLifecycleEmail, sendDunningEmail, sendPledgeReminderEmail, sendReceiptEmail, sendStaffWrittenEmail, sequenceMergeValues, sequenceTimezoneGate, sessionCache, signReconnectToken, signToken, slugifyGivingPage, smartAmountsMod, snapshotMetricsForOrg, sourceAdapters, sourceConfig, sourceErrorSentence, storeAuctionPhoto, stripe, stripeChargesEnabled, sustainerFileFacts, sweepMissedRecurring, sweepQuietConnections, syncCalendar, syncGmail, syncMailbox, syncSource, previewSource, resolveSourceDonor, testMode, threadNudgeDayOk, threadRankMod, threadShapeMod, thresholdsMod, toCents, toDollars, unsubscribeEmailFooterHtml, unsubscribeHeaders, uploadImageError, uuid, validateCloseLink, validateCustomFields, validateOrgClose, validateStoryBlocks, verifyReconnectToken, videoLimiter, volunteerRecordSentence, volunteerSummary, weekBounds, whyAskLimiter, withAdvisoryLock, withSmartAmounts, withTransaction, wrap, writeAuditLog, writeGiftExtras;
+let giftFactsNow, loadGivingSource, ACK_READY, ACTIVITY_DEFINITIONS, AFTER, AGENT_MODEL, ALL_PIPELINE_STAGES, API_KEY_PREFIX, ASSET_ID_RE, AiOffError, BILLING_PLAN_VALUES, BUILD_SHA, CAL_READY, CANONICAL_APP_URL, CARD_CHECK_BUDGET, CLOSE_PLANS, DB_READY, DONOR_MAIL_ADDR, DUNNING_SCHEDULE_DAYS, EV_READY, FISCAL_READY, GC_READY, GEOCODE_TICK_BUDGET, GIFT_METHOD_UNKNOWN, GIVE_MONTHLY_DEFAULT, GIVE_ONETIME_DEFAULT, GIVE_THEME_COLS, GREET_READY, IMPORT_DONOR_BATCH, IMPORT_GIFT_BATCH, LAPSE_DAYS, MB_READY, MILESTONE_THRESHOLDS, PHOTO_FETCH_BUDGET, PLAN_LIMITS, PLAN_PRICE_ENV, PORTAL_CARD_STYLES, PORTAL_DEFAULT_THEME, PORTAL_TYPE_PAIRINGS, PRICING, PT_READY, RB_READY, RECONCILE_INTERVAL_MIN, RECOVERY_SECRET, SEQ_READY, SYS_AUTO, Sentry, SvixWebhook, TOTP, UNSUB_SECRET, VH_READY, VOL_DAYS_READY, WORKFLOW_RECIPE_MAP, _sendDraft, _titleCaseWord, _tzCache, _volunteerReminders, _volunteerSignUp, actor, agentGate, agentTrialAllowance, aiGate, allocateReceiptNumber, anthropicFor, apiLimiter, app, applyAgreedBandMoves, applyGiftAsMembershipRenewal, applyReceiptTokens, asJson, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bcrypt, billingConfigError, billingCustomerColumn, billingStripe, billingStripeMode, bookkeeperRefusalMessage, bookkeeperRefusals, bootGate, brandEmailHeaderHtml, buildCardUpdateUrl, bulkSendAddressGate, bumpFormEvent, campaignAudience, campaignPageMod, checkAllRecordBands, checkBillingPriceModes, checkGiftExtras, checkPlanLimit, checkRecordBand, checkThemeImageDimensions, checkVolunteerFields, checkWebhookSubscriptions, checkWriteAccess, checkoutSessionParams, classifySourceError, closePlan, closeThreadStepForContact, composeActivityReport, composeOfficerMonthly, composeWeekInReview, computeAtRiskCandidates, computeDriftForDonors, computeFirstTouchDelay, computeRecoveryRate, computeRetentionRate, computeStewardshipDebt, computeStewardshipDebtBreakdown, computeThreadHealth, computeTrialEnd, consumerEmailHtml, countRecords, coverFeePayload, crypto, deliverWebhooks, demoMailNote, displayNameCase, donateLimiter, donorAudit, donorByNameOrCreate, donorCreditTotals, donorFacingOrgName, donorFromAddress, donorMailDecision, donorOnly, donorSendOpts, driftEngine, effectivePlanLimits, einLookup, emailCompose, emitWebhook, employerMatchMod, engagementMod, enrollInSequences, enrollMembership, ensureOrgLedger, ensureWorkflows, escHtmlWf, escapeHtml, express, filterBySegment, fireWorkflows, firstChargeSentence, footingMod, formConfigMod, formatChargeDate, fromWithDisplayName, fundraiserManageLimiter, geocode, getOrgAccessState, getThemeAsset, giveThemePayload, givingAccountEntry, givingSourcesMod, google, grantBalanceFrom, grantDocs, grantMoneyRows, grantMsMod, hashApiKey, healthBody, imageBytesMatchMime, inboundMod, ingestPosSale, insertShift, invitationLimiter, inviteeDisplayName, isBlockedAddress, issueGiftReceipt, legacyCampaignBody, levelTaken, linkAccountEmail, linkEmailToAccounts, loadCfDefs, logRecoveryEvent, logRecurringChange, loginAccountLimiter, loginIpLimiter, lookupMatchingGift, mailboxAccessToken, makeOAuth2Client, makeVolunteer, markVolunteer, maybeStartJourneyFromServer, mbCents, membershipSettings, mergeCustomValues, mfaVerifyForUser, money, monthBounds, newId, noteServerError, normalizeAccent, normalizeTint, normalizeUploadImage, notifyExpiringCards, notifyTaskAssignment, notifyUserOnce, onPledgeSettled, openAdminTask, openCareThread, openGiftThread, openSustainerLapseThread, openThreadTx, opsAlert, orgDaysOverdue, orgFiscalYearStart, orgLeadDays, orgMailGateCache, orgMaySendEmail, orgOwns, orgPeriodBounds, orgPlanTier, orgSendClock, orgSendingIdentity, orgTime, orgToday, orgTz, orgTzName, orgUnrestrictedFundId, otherBillingMode, parseCrop, parseMoneyOrThrow, passwordResetLimiter, personPhoto, planAmountUsd, planFromSubscription, pledgeDisplayStatus, portalCardTheme, portalLimiterIpKey, portalLimiterSkip, portalLinkEmailLimiter, portalLinkIpLimiter, portalMutationLimiter, portalTimeline, processAuctionUnpaid, processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones, processMembershipRenewals, processNetworkGate, processPhotoQueue, processPledgeInstallmentReminders, processPledgeReminders, processRecordBands, processSequences, processTrackedSequences, processTrialReminders, processUnansweredMail, processWorkflowSweeps, provisionNewOrgWorkflows, pruneThemeAssets, pruneUnreferencedAssets, publicAppUrl, purgeExpiredAssets, pushStewardDates, putThemeAsset, query, queryTx, queueThankYouDraft, raiseGrantMilestone, rateLimit, rateLimitDisabled, rateLimitHandler, ratesMod, rbCents, rbCentsEv, rbCompiler, rbCustomDefs, rbFormatCell, recalcDonorSummary, recalcPledgePayment, recomputeAllScores, recomputeScoresForOrg, reconcileStripeVsGifts, recordAiFallback, recordAssetPointerHistory, recordAutoMove, recordGift, recordMove, recordTick, refreshCardsOnFile, refreshMailboxSyncHealth, refreshReconcileDenominator, registerForEvent, registerJourneyEngine, registerJourneyNudge, registerLimiter, renderReceiptPdf, renewMembership, reportCurrentYear, reportYearBounds, requireAdmin, requireAuth, requireCrm, requireSuperAdmin, resend, resolveOrgBrandTheme, resolvePdfLogo, resolvePublicAppUrl, resolveSegmentSpec, resolveWidgetsPublic, restrictedMod, retryFailedNotifications, round2, run, runBuilderDef, runCampaignSend, runDailyTaskRemindersForOrg, runDigestsForOrg, runSavedReportScheduleForOrg, runStepRemindersForOrg, runThreadNudgesForOrg, runTx, runWeeklyEmailForOrg, sampleDataMod, scheduleBillingModeCheck, scheduleScores, seedOrgData, sendBoardPackEmail, sendDonorLifecycleEmail, sendDunningEmail, sendPledgeReminderEmail, sendReceiptEmail, sendStaffWrittenEmail, sequenceMergeValues, sequenceTimezoneGate, sessionCache, signReconnectToken, signToken, slugifyGivingPage, smartAmountsMod, snapshotMetricsForOrg, sourceAdapters, sourceConfig, sourceErrorSentence, storeAuctionPhoto, stripe, stripeChargesEnabled, sustainerFileFacts, sweepMissedRecurring, sweepQuietConnections, syncCalendar, syncGmail, syncMailbox, syncSource, previewSource, resolveSourceDonor, testMode, threadNudgeDayOk, threadRankMod, threadShapeMod, thresholdsMod, toCents, toDollars, unsubscribeEmailFooterHtml, unsubscribeHeaders, uploadImageError, uuid, validateCloseLink, validateCustomFields, validateOrgClose, validateStoryBlocks, verifyReconnectToken, videoLimiter, volunteerRecordSentence, volunteerSummary, weekBounds, whyAskLimiter, withAdvisoryLock, withSmartAmounts, withTransaction, wrap, writeAuditLog, writeGiftExtras;
 __boot.register(c => {
   if ("ACK_READY" in c) ACK_READY = c.ACK_READY;
   if ("ACTIVITY_DEFINITIONS" in c) ACTIVITY_DEFINITIONS = c.ACTIVITY_DEFINITIONS;
@@ -202,6 +202,7 @@ __boot.register(c => {
   if ("money" in c) money = c.money;
   if ("monthBounds" in c) monthBounds = c.monthBounds;
   if ("newId" in c) newId = c.newId;
+  if ("noteServerError" in c) noteServerError = c.noteServerError;
   if ("normalizeAccent" in c) normalizeAccent = c.normalizeAccent;
   if ("normalizeTint" in c) normalizeTint = c.normalizeTint;
   if ("normalizeUploadImage" in c) normalizeUploadImage = c.normalizeUploadImage;
@@ -554,6 +555,8 @@ app.use((req, res) => {
 // SPLIT-2 server.js piece 734
 
 // ── Global error handler ───────────────────────────────────────────────────
+// FIX-283: a gift or pledge for somebody erased, refused by the database, is an answer and not a fault. First, so nothing reports it as one.
+app.use((err, req, res, next) => require("../erasure/refused").failed(err, req, res).then(done => { if (!done) next(err); }).catch(() => next(err)));
 if (process.env.SENTRY_DSN) Sentry.setupExpressErrorHandler(app);
 // SPLIT-2 end
 // SPLIT-2 server.js piece 735
@@ -572,14 +575,21 @@ app.use((err, req, res, next) => {
   if (err && err.refusal === true && Number(err.status) >= 400 && Number(err.status) < 500) {
     return res.status(Number(err.status)).json({ error: err.message, code: err.code, field: err.field || null, sentence: err.message });
   }
+  // A model call the provider refused, from a route with no other path: 503, never the provider's own
+  // status. Its 401 signed her out, and the page asked again on every return (staging, 2026-12-31).
+  if (require("../ai/aiClient").isProviderError(err)) {
+    console.error(`[503] ${req.method} ${route} AI provider refused: ${err.status || "no answer"} ${err.type || err.name}`);
+    if (res.headersSent) return next(err);   // words already on the page: Express ends the connection
+    return res.status(503).type("json").json({ error: "ai_unavailable", reason: "ai_refused" });
+  }
   if (err && err.code === "asset_store_unavailable") {
     console.error(`[503] ${req.method} ${route} asset store unavailable`);
     return res.status(503).json({ error: err.message, code: err.code });
   }
   // FIX-44: a body parser's own refusal (a body too large, JSON that does not
   // parse, a charset it cannot read) is the sender's mistake, answered with its
-  // own 4xx, never a 500.
-  if (err && typeof err.type === "string" && Number(err.status) >= 400 && Number(err.status) < 500) {
+  // own 4xx, never a 500. `expose` is what marks it: http-errors sets it, another service's error has none.
+  if (err && err.expose === true && typeof err.type === "string" && Number(err.status) >= 400 && Number(err.status) < 500) {
     console.warn(`[4xx] ${req.method} ${route} ${err.status} ${err.type}`);
     return res.status(Number(err.status)).json({ error: err.status === 413 ? "That request body is too large." : "That request body could not be read." });
   }
@@ -709,7 +719,7 @@ require("../../routes/webhooks").mount({
   displayNameCase, donorByNameOrCreate, donorFacingOrgName, donorFromAddress, donorMailDecision,
   donorSendOpts, enrollMembership, ensureOrgLedger, express, fireWorkflows, firstChargeSentence, planAmountUsd,
   inboundMod, inviteeDisplayName, issueGiftReceipt, linkEmailToAccounts, logRecoveryEvent,
-  logRecurringChange, mbCents, money, openGiftThread, openSustainerLapseThread, orgToday, orgTz,
+  logRecurringChange, mbCents, money, opsAlert, openGiftThread, openSustainerLapseThread, orgToday, orgTz,
   orgTzName, planFromSubscription, portalTimeline, provisionNewOrgWorkflows, publicAppUrl, query,
   recalcDonorSummary, recalcPledgePayment, recordAutoMove, recordGift, registerForEvent,
   renewMembership, requireAdmin, requireAuth, requireFlag, resend, run, runTx, stripe, toCents,
@@ -719,6 +729,7 @@ require("../../routes/webhooks").mount({
 // SPLIT-2 end
 // SPLIT-2 server.js piece 750
 require("../../routes/billing").mount({
+  planFromSubscription, billingFacts: require("../billing/oneCheckout"),   // FIX-214
   CLOSE_PLANS, PLAN_LIMITS, PLAN_PRICE_ENV, RECOVERY_SECRET, SYS_AUTO, bcrypt, billingConfigError,
   billingCustomerColumn, billingStripe, billingStripeMode, checkBillingPriceModes, checkPlanLimit,
   checkWebhookSubscriptions, checkoutSessionParams, closePlan, computeTrialEnd, crypto,
@@ -783,6 +794,8 @@ let _supporterSession = null;
 __share({ _supporterSession });
 // SPLIT-2 server.js piece 754
 require("../../routes/supporter").mount({
+  yourGift: require("../give/yourGift"),   // FIX-199: giving's part of Your page
+  orgMaySendEmail: (...a) => orgMaySendEmail(...a), donorMailDecision: (...a) => donorMailDecision(...a),
   registerSupporterSession: fns => { _supporterSession = fns; __share({ _supporterSession }); },
   volunteerSignUp: (...a) => _volunteerSignUp(...a),
   DONOR_MAIL_ADDR, actor, brandEmailHeaderHtml, checkWriteAccess, crypto, demoMailNote, donateLimiter,
@@ -807,7 +820,8 @@ require("../../routes/prospect").mount({ checkWriteAccess, query, requireAdmin, 
 // SPLIT-2 server.js piece 758
 // GRANTS-1: one shared context for the four grant modules.
 const GRANTS1_CTX = { actor, checkWriteAccess, query, run, requireAdmin, requireAuth, requireCrm, uuid, wrap, orgTz, orgToday, orgTime,
-  grantMoneyRows, grantBalanceFrom, agentGate, withTransaction, testMode, putThemeAsset, recordAssetPointerHistory };
+  grantMoneyRows, grantBalanceFrom, agentGate, withTransaction, testMode, putThemeAsset, recordAssetPointerHistory,
+  grantMsMod, orgLeadDays, raiseGrantMilestone, finishReportStep: require("../tasks/threadDone").finishReportStep };   // FIX-217: a report that went closes its deadline
 // SPLIT-2 end
 __share({ GRANTS1_CTX });
 // SPLIT-2 server.js piece 759
@@ -881,12 +895,12 @@ require("../../routes/mailTypes").mount({ query, run, uuid, requireAuth, require
 require("../../routes/search").mount({ query, requireAuth, wrap, VOLUNTEER_COORDINATOR: require("../auth/auth").VOLUNTEER_COORDINATOR });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 777
-require("../../routes/historyImport").mount({ query, run, runTx, withTransaction, requireAuth, checkWriteAccess, wrap, uuid,
+require("../../routes/historyImport").mount({ query, runTx, queryTx, withAdvisoryLock, withTransaction, requireAuth, checkWriteAccess, wrap, uuid,
   recomputeScoresForOrg, orgToday, orgTz });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 778
 require("../../routes/sheetImport").mount({ query, run, requireAuth, checkWriteAccess, wrap, uuid, actor, recordGift, recalcPledgePayment,
-  withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, orgToday, orgTz, recalcDonorSummary, getOrgAccessState, notifyUserOnce, recordGifts: list => require("../money/recordGifts").recordGifts(list, { query, run, ensureOrgLedger, onPledgeSettled, applyGiftAsMembershipRenewal, orgToday, orgTz, GIFT_METHOD_UNKNOWN }) });   // IMPORT-7: recordGift's batch form
+  withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, orgToday, orgTz, recalcDonorSummary, getOrgAccessState, notifyUserOnce, ensureOrgLedger, recordGifts: list => require("../money/recordGifts").recordGifts(list, { query, run, ensureOrgLedger, onPledgeSettled, applyGiftAsMembershipRenewal, orgToday, orgTz, GIFT_METHOD_UNKNOWN }) });   // IMPORT-7: recordGift's batch form
 // SPLIT-2 end
 // SPLIT-2 server.js piece 779
 require("../../routes/groups").mount({
@@ -944,6 +958,7 @@ require("../../routes/removal").mount({
 // SPLIT-2 end
 // SPLIT-2 server.js piece 791
 require("../../routes/auctions").mount({
+  stripe,   // FIX-231: an open card page is closed before a check is recorded
   processAuctionUnpaid, requireAdmin,   // WIRE-1: the won-but-unpaid sweep's ops door
   processUnansweredMail,   // THREAD-3: the needs-a-reply sweep's ops door
   actor, brandEmailHeaderHtml, checkWriteAccess, donateLimiter, donorMailDecision, donorSendOpts, publicAppUrl,
@@ -1011,9 +1026,8 @@ require("../../routes/voice").mount({ query, run, wrap, requireAuth, checkWriteA
 require("../../routes/atlas").mount({ query, run, wrap, requireAuth, checkWriteAccess, actor, uuid, orgTz, orgToday, agentGate, AGENT_MODEL, maybeStartJourneyFromServer, computeRetentionRate, computeDriftForDonors });   // AGENT-5
 // SPLIT-2 end
 // SPLIT-2 server.js piece 802
-// CONNECT-5: what the "Same gift?" answers and a source's refunds ask of Money and Imports, handed over.
+// CONNECT-5: what the "Same gift?" answers and a source's refunds ask of Money, handed over (Imports hands over its own: server/imports/helpers.js).
 require("../connections/sourceRefunds").registerBooks({ giftPosted: require("../finance/booksFacts").giftPosted });
-require("../connections/sameGiftAnswers").registerDoor("file", { stands: require("../imports/runStands").runStands });
 require("../connections/sameGiftAnswers").registerDoor("stripe", require("../connections/stripeSameGift"));   // its answers: { same, two }
 require("../connections/sameGiftAnswers").registerDoor("api", require("../connections/apiSameGift"));   // FIX-110
 require("../../routes/give").mount({ eventPageOpen: e => require("../events/pageOpen").pageOpen(e, orgTz),   // FIX-192: is an event's page still taking people? Money and the public pages ask this, and name no table for it
@@ -1047,7 +1061,7 @@ require("../../routes/crm").mount({ buildSha: BUILD_SHA, notifyUserOnce,
   eventPageOpen: e => require("../events/pageOpen").pageOpen(e, orgTz),   // FIX-192
   // DONOR-1: what Public pages (Money) reads of Programs and Outreach, handed over here so Money names none of their tables
   publicPagesReaders: () => ({ events: require("../events/publicPageRows").eventPageRows, eventCards: require("../events/publicPageRows").eventPageCards,
-    membership: require("../memberships/publicPageRows").membershipPageRow, thankYou: require("../outreach/pageThankYou").pageThankYou,
+    membership: require("../memberships/publicPageRows").membershipPageRow, membershipSite: require("../memberships/publicPageRows").membershipSite, thankYou: require("../outreach/pageThankYou").pageThankYou,
     emailStarters: require("../outreach/pageThankYou").emailStarterEntries, campaignNames: require("../outreach/pageThankYou").campaignNames,
     volunteers: require("../volunteers/pagesCard").facts }),   // DONOR-2: the Volunteers screen's shifts and who served before
   sendStaffWrittenEmail, orgSendClock,   // AUTO-1: the one sender, and the org's clock for the send window
@@ -1056,6 +1070,8 @@ require("../../routes/crm").mount({ buildSha: BUILD_SHA, notifyUserOnce,
   // INT-5 — queueing a webhook. It never posts inline: a gift must not fail
   // because somebody's endpoint is down.
   emitWebhook, queueThankYouDraft,   // LEDGER-1: an edited gift's unsent thank-you is redrafted
+  membersAmong: (orgId, ids) => require("../memberships/held").membersAmong(query, orgId, ids),   // FIX-255: who on a bank slip may have a membership to renew
+  noteServerError,   // FIX-255: a deposit that ends in its own 503 still counts toward the alert
   applyGiftAsMembershipRenewal, giftFactsNow, onPledgeSettled,   // FIX-163: an import finishes a gift that a restart stopped
   ACK_READY, ACTIVITY_DEFINITIONS, FISCAL_READY, AGENT_MODEL, ALL_PIPELINE_STAGES, API_KEY_PREFIX, ASSET_ID_RE,
   CAL_READY, EV_READY, GC_READY, GEOCODE_TICK_BUDGET, GIVE_THEME_COLS,
@@ -1119,6 +1135,7 @@ DB_READY.then(() => {
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 805
+const campaignPeople = require("../outreach/campaignPeople");   // FIX-181: who an approved email was approved for
 require("../../routes/jobs").mount({
   // INT-5 — the webhook delivery pass, on the existing tick.
   deliverWebhooks,
@@ -1128,7 +1145,7 @@ require("../../routes/jobs").mount({
   syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth,
   // PUSH-1: the tick keeps each connection's instant-update channels alive.
   mailboxAccessToken,
-  RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate,
+  RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate, campaignAudience, campaignPeople, openAdminTask,
   checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, orgTime,
   processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones,
   // HONEST-1: the quiet-feed sweep's six-hour tick (it read "is not a function" without this).

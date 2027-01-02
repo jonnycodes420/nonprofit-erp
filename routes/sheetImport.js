@@ -32,7 +32,7 @@ const MAPPING_MODEL = "claude-haiku-4-5-20251001";
 
 function mount(ctx) {
 const { query, run, requireAuth, checkWriteAccess, wrap, uuid, actor, recordGift, recordGifts, recalcPledgePayment,
-        withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, getOrgAccessState } = ctx;
+        withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, getOrgAccessState, ensureOrgLedger } = ctx;
 const app = routers.r0;
 // IMPORT-6 · A READ-ONLY ORG CAN'T START AN IMPORT. The preview and the write
 // both say so plainly (1 Nov: a beta org's trial had ended and the dialog
@@ -67,6 +67,7 @@ function trimCache(m, max = 200) {
 const MODEL_SEEN = new Map();   // org|file|columns → the model's proposal, for PREVIEW_TTL_MS
 
 const LL = require("../server/imports/lostLines");   // SAFE-3 item 2
+const FIN = require("../server/imports/sheetFinish"), { RUNNING, RESTARTED, readJob } = FIN;   // FIX-237: what a job really is, and what is left once its file is saved
 function readBody(b) {
   b = b || {};
   const sent = (Array.isArray(b.sheets) ? b.sheets : []).slice(0, MAX_SHEETS);
@@ -430,24 +431,34 @@ async function savedMappingFor(orgId, body, Rm) {
 // After an import commits: her column answers (and the assistant's proposals
 // she imported with) are saved against the file's headers, merged into what
 // was saved before.
-async function saveMappingAfter(orgId, body, who) {
-  const Rm = await R();
-  const key = Rm.headerSetKey(body.sheets);
-  if (!key) return;
-  const fresh = Rm.mappingFromOverrides(body.sheets, body.overrides);
-  const prior = body.answers && body.answers.savedMapping === "off" ? null : await savedMappingFor(orgId, body, Rm);
-  const mapping = { ...((prior && prior.mapping) || {}), ...fresh };
+// FIX-237: saved in the file's own transaction, so an older file's answers never land after a newer one's, or after her own edit.
+// Answers that can't be saved never fail the file: the next one asks again.
+async function mappingOf(body) {
+  const Rm = await R(), key = Rm.headerSetKey(body.sheets);
+  return key ? { key, headers: Rm.fileHeaders(body.sheets), fresh: Rm.mappingFromOverrides(body.sheets, body.overrides), off: !!(body.answers && body.answers.savedMapping === "off") } : null;
+}
+async function saveAnswers(orgId, m, who) {
+  if (!m) return;
+  await run("SAVEPOINT sheet_answers");
+  try { await saveMapping(orgId, m, who); await run("RELEASE SAVEPOINT sheet_answers"); }
+  catch (e) { console.error("[sheet-import] saved mapping:", e.message); await run("ROLLBACK TO SAVEPOINT sheet_answers"); }
+}
+async function saveMapping(orgId, m, who) {
+  const [prior] = m.off ? [] : await query("SELECT id, mapping FROM import_shape_mappings WHERE org_id=? AND kind='sheet' AND shape_key=?", [orgId, m.key]);
+  const mapping = { ...((prior && (typeof prior.mapping === "string" ? JSON.parse(prior.mapping) : prior.mapping)) || {}), ...m.fresh };
   await require("../server/shared/raceHold").at(`import-mapping:${orgId}`);
-  if (!Object.keys(fresh).length) {
+  if (!Object.keys(m.fresh).length) {
     if (prior) await run("UPDATE import_shape_mappings SET times_used = times_used + 1, last_used_at = NOW() WHERE id=? AND org_id=?", [prior.id, orgId]);
     return;
   }
   await run(`INSERT INTO import_shape_mappings (id, org_id, shape_key, headers, mapping, kind, created_by, created_by_name)
              VALUES (?,?,?,?::jsonb,?::jsonb,'sheet',?,?)
              ON CONFLICT (org_id, shape_key) DO UPDATE SET mapping = EXCLUDED.mapping, times_used = import_shape_mappings.times_used + 1, last_used_at = NOW()`,
-    [newId("ism"), orgId, key, JSON.stringify(Rm.fileHeaders(body.sheets)), JSON.stringify(mapping), who.id, who.name]);
+    [newId("ism"), orgId, m.key, JSON.stringify(m.headers), JSON.stringify(mapping), who.id, who.name]);
 }
+FIN.mount({ undoOf, finishJob: (id, status, payload, opts) => finishJob(id, status, payload, null, opts) });
 
+const LATE = require("../server/imports/lateDays");
 const READ = require("../server/imports/readFile");   // FIX-71: a big file never holds the server
 async function buildUnderstanding(req, body, opts = {}) {
   const orgId = req.user.orgId;
@@ -461,15 +472,17 @@ async function buildUnderstanding(req, body, opts = {}) {
   // IMPORT-8: the organization's own phone (its people's signature phones) is never copied onto a person
   const own = await OWN.forReading(query, orgId);   // FIX-116: and the dates it keeps itself are places a column can go
   const peopleHere = await SE.namesHere({ query }, { orgId, sheets: body.sheets });   // FIX-152: two rows naming two records are two people
-  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, ...own, peopleHere });
+  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere, holdNameless: true });
   let model = { used: false };
   if (body.useModel) {
     model = await modelOverrides(orgId, body.sheets, u, Rm);
-    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ...own, peopleHere });
+    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere, holdNameless: true });
   }
   u.savedMapping = saved ? { id: saved.id, savedAt: saved.savedAt, columns: Object.keys(savedOv).length } : null;
   const privacy = await require("../server/shared/clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));
   const matches = await matchPeople(orgId, u, body.answers, privacy, opts);
+  const NAMELESS = require("../server/imports/namelessRows");   // FIX-212: whose a gift is with an email and no name
+  await NAMELESS.place(query, { orgId, u, matches, answers: body.answers || {}, privacy });
   // who-questions: two people of one name in this org
   for (const p of u.people) {
     const m = matches.get(p.key);
@@ -549,6 +562,8 @@ async function buildUnderstanding(req, body, opts = {}) {
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
   const setAsideFor = await SE.heldElsewhere({ query }, { orgId, u, idOf, matches });   // FIX-152: a gift an earlier import put on somebody else at the email
   await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone });
+  await NAMELESS.sayWhere(query, { orgId, u, matches });
+  await LATE.ask({ query }, { orgId, u, answers: body.answers || {}, privacy });   // FIX-212: gifts already here, a day late
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
   SE.nobodyEmpty(u, setAsideFor, matches);   // FIX-152
@@ -597,6 +612,7 @@ async function buildUnderstanding(req, body, opts = {}) {
   u.noAmount = LL.noAmountLine(u);   // SAFE-3 item 2
   u.ready = u.questions.filter(q => !q.optional).length === 0;
   const button = Rm.importButtonSentence(u, { matched: matchedPeople, waiting: waitingPeople });
+  for (const k of ["text", "importText"]) if (button[k]) button[k] += LATE.buttonWords(u);
   if (u.refused) { u.ready = false; button.text = u.refused.sentence; }   // HONOR-1: not people or gifts, said in one sentence
   else if (!u.ready) button.text = `Answer ${u.questions.filter(q => !q.optional).length === 1 ? "1 question" : u.questions.filter(q => !q.optional).length + " questions"} first`;
   return { u, matches, model, orgDonors, newPeople, matchedPeople, events, today, button };
@@ -702,10 +718,8 @@ const crypto = require("crypto");
 const DB = require("../db");
 const BJ = require("../server/imports/bigJobs");
 const bigTell = () => ({ query: DB.query, notifyUserOnce: ctx.notifyUserOnce, appUrl: require("../server/shared/publicUrl").publicAppUrl() });
-const RUNNING = new Map();          // job id → its promise, in this process
 const JOB_BATCH = 500;
 const GIFT_BATCH = 100;             // IMPORT-7: gifts a statement, and the progress written once a batch
-const STALE_MS = 3 * 60 * 1000;     // a running job nobody has touched for this long died with its server
 
 // The same cells are the same file, whatever it is called and wherever it was opened.
 function fileFingerprint(body) {
@@ -723,21 +737,13 @@ function jobView(j) {
            sentence: j.status === "running" ? `${j.phase || "Starting"}…`
              : j.status === "failed" ? `Not imported. ${j.error || "The import stopped."} Nothing was written.` : null };
 }
-async function readJob(orgId, id) {
-  const [j] = await DB.queryOutside("SELECT * FROM sheet_import_jobs WHERE id=? AND org_id=?", [id, orgId]);
-  if (j && j.status === "running" && !RUNNING.has(j.id) && Date.now() - new Date(j.updated_at).getTime() > STALE_MS) {
-    // its server stopped mid-write; the transaction went with it
-    await DB.runOutside(`UPDATE sheet_import_jobs SET status='failed', error=?, finished_at=NOW(), updated_at=NOW() WHERE id=? AND status='running'`,
-      ["The server restarted while this file was being written, so it was rolled back. Import the file again.", j.id]);
-    return readJob(orgId, id);
-  }
-  return j || null;
-}
-async function finishJob(id, status, payload, error) {
-  const [j] = await DB.queryOutside(`UPDATE sheet_import_jobs SET status=?, result=?::jsonb, error=?, finished_at=NOW(), updated_at=NOW(), phase=NULL WHERE id=? RETURNING org_id, created_by, rows`,
-    [status, JSON.stringify(payload), error || null, id]);
+// `quiet`: nobody is told. FIX-237: a file that was saved ended when it was saved, however much later its last steps were done.
+async function finishJob(id, status, payload, error, { quiet = false } = {}) {
+  const [j] = await DB.queryOutside(`UPDATE sheet_import_jobs j SET status=?, result=?::jsonb, error=?, updated_at=NOW(), phase=NULL,
+      finished_at=COALESCE((SELECT i.committed_at FROM imports i WHERE ?::boolean AND i.id=j.id AND i.org_id=j.org_id), NOW()) WHERE id=? RETURNING org_id, created_by, rows`,
+    [status, JSON.stringify(payload), error || null, !!payload.stopped, id]);
   // FIX-71: the person who started a big one is told it ended, once (server/imports/bigJobs.js)
-  if (j && Number(j.rows) > BJ.BIG_ROWS) BJ.tellStarter(bigTell(), j.org_id, `import:${id}`, j.created_by).catch(e => console.error("[sheet-import] telling the starter:", e.message));
+  if (j && !quiet && Number(j.rows) > BJ.BIG_ROWS) BJ.tellStarter(bigTell(), j.org_id, `import:${id}`, j.created_by).catch(e => console.error("[sheet-import] telling the starter:", e.message));
 }
 function progress(id) {
   let last = 0;
@@ -883,17 +889,17 @@ async function writePlan({ req, body, importId, who, report }) {
   // database keeps what it changed, for Undo (FIX-95). FIX-71: everyone is read at once (a second file over 30,000 people
   // read each of them twice); only a person the file changes is written.
   const beforeOf = new Map(), matchedList = [...matchedIds];
-  for (let k = 0; k < matchedList.length; k += JOB_BATCH) for (const r of await query(`SELECT id, tags, email, phone, address, address2, city, state, zip, external_donor_id, person_types, about_them,
+  for (let k = 0; k < matchedList.length; k += JOB_BATCH) for (const r of await query(`SELECT id, name, kind, tags, email, phone, address, address2, city, state, zip, external_donor_id, person_types, about_them,
         do_not_email, do_not_contact, do_not_solicit, do_not_mail, do_not_call, deceased, phone_unreachable, phone_unreachable_reason, address_unmailable, address_unmailable_reason, address_unmailable_at
         FROM donors WHERE org_id=? AND id = ANY(?)`, [orgId, matchedList.slice(k, k + JOB_BATCH)])) beforeOf.set(r.id, r);
   await PEOPLE.snapshot(run, orgId, importId, matchedList);
-  const saidAgain = [];
+  const saidAgain = [], namesFilled = summary.namesFilled = [];
   for (const p of u.people) {
     const ids = personIds.get(p.key) || [];
     const c = p.comms || {};
     for (const id of ids.filter(d => matchedIds.has(d))) {
       // IMPORT-8: the file's tags are added (Undo takes back only these)
-      if (id === ids[0] && (p.tags || []).length) {
+      if (id === ids[0] && (p.tags || []).length && !p.emailNamed) {
         const tg = beforeOf.get(id);
         let have = []; try { have = JSON.parse((tg && tg.tags) || "[]"); } catch { have = []; }
         const add = p.tags.filter(x => !have.some(y => String(y).toLowerCase() === x.toLowerCase()));
@@ -902,19 +908,19 @@ async function writePlan({ req, body, importId, who, report }) {
       const before = beforeOf.get(id);
       if (!before) continue;
       for (const [k, col] of FLAG_COLUMNS) if (before[col]) flagsHeld.add(`${id}|${k}`);   // HONOR-1: a flag already on gets no second timeline line
-      const first = id === ids[0];
+      const first = id === ids[0], mine = first && !p.emailNamed;   // FIX-212: a row with an email and no name changes nothing on anybody's record
       const types = Array.isArray(before.person_types) ? before.person_types : [];
       const addTypes = (p.personTypes || []).filter(t => t !== "other" && !types.includes(t));
       const nextTypes = addTypes.length ? [...types.filter(t => t !== "other"), ...addTypes] : types;
       // IMPORT-5: the address is one block. A person with no address takes the
       // file's whole; a person with one keeps theirs (no city from another address).
-      const takeAddr = !String(before.address || "").trim();
+      const takeAddr = !p.emailNamed && !String(before.address || "").trim();
       const after = {
-        email: before.email || (first ? p.email : null) || null, phone: before.phone || (first ? p.phone : null) || null,
+        email: before.email || (mine ? p.email : null) || null, phone: before.phone || (mine ? p.phone : null) || null,
         address: takeAddr ? p.address || null : before.address, address2: takeAddr ? p.address2 || null : before.address2 || null,
         city: takeAddr ? p.city || null : before.city || null, state: takeAddr ? p.state || null : before.state || null, zip: takeAddr ? p.zip || null : before.zip || null,
-        external_donor_id: before.external_donor_id || (first ? p.externalId : null) || null,
-        about_them: before.about_them || (first ? p.aboutThem : null) || null,
+        external_donor_id: before.external_donor_id || (mine ? p.externalId : null) || null,
+        about_them: before.about_them || (mine ? p.aboutThem : null) || null,
         person_types: nextTypes, do_not_email: before.do_not_email || !!(c.optOut || c.doNotEmail), do_not_contact: before.do_not_contact || !!c.doNotContact,
         do_not_solicit: before.do_not_solicit || !!c.doNotSolicit, do_not_mail: before.do_not_mail || !!c.doNotMail, do_not_call: before.do_not_call || !!c.doNotCall, deceased: before.deceased || !!c.deceased,
         phone_unreachable: before.phone_unreachable ?? null, phone_unreachable_reason: before.phone_unreachable_reason ?? null,
@@ -929,6 +935,7 @@ async function writePlan({ req, body, importId, who, report }) {
         after.address_unmailable = true; after.address_unmailable_reason = badWhy(p.addressBad, body.fileName); after.address_unmailable_at = new Date().toISOString();
       }
       saidAgain.push({ id, flags: PEOPLE.flagsHeld(c) });
+      await require("../server/imports/namelessRows").fillName({ query, run }, orgId, p, before, first, namesFilled);   // FIX-212
       const changed = Object.keys(after).filter(k => JSON.stringify(after[k] ?? null) !== JSON.stringify(before[k] ?? null));
       if (!changed.length) continue;
       await run(`UPDATE donors SET email=?, phone=?, address=?, address2=?, city=?, state=?, zip=?, external_donor_id=?, about_them=?, person_types=?::jsonb,
@@ -1029,7 +1036,7 @@ async function writePlan({ req, body, importId, who, report }) {
     }
     giftArgs.push(args); giftOf.push(g);
   }
-  summary.sameGiftAsked = await require("../server/connections/sameGiftFile").writePlan({ run }, { orgId, u, importId, who, argsOf });   // CONNECT-5
+  summary.sameGiftAsked = await require("../server/connections/sameGiftFile").writePlan({ run }, { orgId, u, importId, who, argsOf, personId, pledgeIdByRow, deposited: (a.giftsDeposited || "yes") !== "no" });   // CONNECT-5
   const auctionWritten = [];   // ASKS-1
   let refundsMade = 0, refundCentsMade = 0;   // IMPORT-13: refunds are written with the gifts and said apart from them
   const giftIdByRow = new Map();   // IMPORT-12: the plan's row → the gift written for it
@@ -1056,34 +1063,19 @@ async function writePlan({ req, body, importId, who, report }) {
   }
   summary.giftIdsKept = await require("../server/imports/giftIdLedger").recordWritten(query, orgId, importId, who, u.knownShape ? u.knownShape.name || u.knownShape.system || "sheet" : "sheet");   // HONOR-1: every gift ID, kept past an undo
   // IMPORT-13: her "Update to the file's amount", the one gift edited, its before kept for Undo
-  summary.giftUpdates = await require("../server/imports/knownGifts").applyGiftUpdates({ query }, { orgId, u });
-  if (summary.giftUpdates.length) await require("../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [...new Set(summary.giftUpdates.map(x => x.donorId))]);
+  const moved = await require("../server/donors/moveGift").moveGifts(orgId, u.giftUpdates || [], { who, importId });   // FIX-212
+  summary.giftUpdates = moved.done; summary.movedDays = LATE.done(u, moved); summary.emailRows = u.emailRows;
+  for (const x of moved.done) touched.add(x.donorId);
   // IMPORT-12: refunds onto their gifts, soft credits, tributes, anonymous, pledge payments (server/imports/giftExtrasWrite.js)
   summary.giftExtras = await require("../server/imports/giftExtrasWrite").writeGiftExtras({ query, run, recalcPledgePayment },
     { orgId, who, u, giftIdByRow, pledgeIdByRow, personId });
   // ASKS-1: the items the auction gifts bought, placed in the event's auction
   if (auctionWritten.length) summary.auction = await require("../server/events/auctionImport").placeAuctionItems(
     { query, run, newId, randomHex: require("../server/shared/newId").randomHex }, orgId, { eventId, importId, who, written: auctionWritten });
-  // FIX-59 · ALREADY DEPOSITED. Yes (the default) marks the run's received
-  // gifts deposited on their own dates (deposited_on only, as Finance's "They
-  // were already deposited" does: QuickBooks' deposit mode groups by
-  // deposit_ref, so a marker there would post a made-up deposit), and Finance
-  // never lists them as Not yet on a deposit. Stock and in-kind never reached a
-  // bank and are not marked. Undo removes the gifts, and the marks go with them.
-  if ((a.giftsDeposited || "yes") !== "no") {
-    const dep = await query(`UPDATE gifts SET deposited_on = date::text
-                              WHERE org_id=? AND import_id=? AND deposited_on IS NULL AND date IS NOT NULL AND COALESCE(is_sample,false) = false
-                                AND LOWER(TRIM(COALESCE(type,''))) NOT IN ('stock','in kind','in-kind','in_kind','securities')
-                                AND LOWER(TRIM(COALESCE(payment_method,''))) NOT IN ('stock','in-kind','in kind')
-                              RETURNING id`, [orgId, importId]);
-    summary.giftsDeposited = dep.length;
-  } else summary.giftsDeposited = 0;
+  // FIX-59 · ALREADY DEPOSITED. Yes (the default) marks the run's received gifts deposited on their own dates (server/core/importedGift.js).
+  summary.giftsDeposited = (a.giftsDeposited || "yes") !== "no" ? await require("../server/core/importedGift").deposited(query, orgId, { importId }) : 0;
   // "Reccuring": a monthly giver for her to confirm, never a subscription
-  for (const f of u.flags) {
-    const id = personId.get(f.personKey);
-    if (!id) continue;
-    await run("UPDATE donors SET imported_sustainer=true, imported_sustainer_amount=? WHERE id=? AND org_id=? AND imported_sustainer IS NOT TRUE", [f.cents / 100, id, orgId]);
-  }
+  summary.monthly = await require("../server/imports/monthlyMarks").saveMonthly(query, orgId, { u, personId, names: await import("../shared/importShape.js") });   // FIX-292
   await report("Writing the receipt", total, total, true);
   // FIX-52 · THE RECEIPT COUNTS PLEDGES. Rows in the file = gifts + pledges +
   // set aside + errored, and dollars the same. A paid first year of a
@@ -1143,6 +1135,7 @@ async function writePlan({ req, body, importId, who, report }) {
   const hereBefore = await require("../server/onboard/alreadyHeld").alreadyHeld(query, { orgId, importId, u, personId, dupLines });   // FIX-61
   summary.verifyFile = require("../server/onboard/sheetVerify").fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, installmentCents, already: hereBefore });   // ONBOARD-1
   summary.files = require("../server/imports/migrations/keepRows").cleanFiles(req.body && req.body.files);   // MIGRATE-1: each file's SHA-256, worked out where the file was opened
+  summary.giftDays = require("../server/imports/savedDays").ORG_DAYS;   // FIX-210: this import saved the organization's day
   summary.fromSystem = (u.knownShape && u.knownShape.system) || null;
   await require("../server/imports/migrations/keepRows").keepFileRows({ query, run }, { orgId, importId, u, personId, giftIdByRow, dupLines });
   await run(`INSERT INTO imports (id, org_id, name, source_filename, shape, started_at, rows_in, gifts_created, donors_created,
@@ -1160,16 +1153,17 @@ async function writePlan({ req, body, importId, who, report }) {
   if (installmentGifts) parts.push(`${installmentGifts.toLocaleString("en-US")} ${installmentGifts === 1 ? "first payment" : "first payments"} on pledges (${money(installmentCents)})`);
   if (pledgesCreated) parts.push(`${pledgesCreated.toLocaleString("en-US")} ${pledgesCreated === 1 ? "pledge" : "pledges"} (${Rm.pledgeMoneyWords({ dueThisYearCents: pledgeDueMade, openCents: pledgeOpenMade, years: pledgeYearsMade, undatedCents: pledgeUndatedMade }, money)})`);
   if (donorsCreated) parts.push(`${donorsCreated.toLocaleString("en-US")} new ${donorsCreated === 1 ? "person" : "people"}`);
+  if (summary.monthly && summary.monthly.words) parts.push(summary.monthly.words);
   const sentence = parts.length ? `Imported ${parts.join(", ")}.` + (duplicates ? ` ${duplicates} ${receipt.two ? "gifts were" : duplicates === 1 ? "row was" : "rows were"} already here.` : "")
-    : `Nothing new: every row in this file was already here.`;
+    : summary.movedDays && summary.movedDays.count ? summary.movedDays.sentence : summary.monthly && summary.monthly.charged + summary.monthly.notMarked ? "Nothing new was added. What happened to each monthly giver is below." : `Nothing new: every row in this file was already here.`;
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
-  return { status: 201, touched: [...touched], filled, body: { importId, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
+  return { status: 201, touched: [...touched], filled, moved: moved.done.map(x => x.giftId), days: moved.days, body: { importId, movedDays: summary.movedDays, emailRows: summary.emailRows, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
     aside: u.aside.length, receipt: summary.receipt, fileTotal: summary.fileTotal, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
     undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
     columnAccount: u.columnAccount, button: summary.button, reconciled: true, giftLine: summary.giftLine,
-    givenCents: summary.givenCents, pledgedOpenCents: summary.pledgedOpenCents, sheetRows: summary.sheetRows, connections: summary.connections, rowChecks: summary.rowChecks, lostLines: summary.lostLines } };
+    givenCents: summary.givenCents, pledgedOpenCents: summary.pledgedOpenCents, sheetRows: summary.sheetRows, connections: summary.connections, rowChecks: summary.rowChecks, lostLines: summary.lostLines, monthly: summary.monthly } };
 }
 
 // IMPORT-13 · ONE UNDO WINDOW, ONE DATE: shared/importUndo.js's window, from committed_at, in the org's zone.
@@ -1255,47 +1249,39 @@ function giftLineOf({ giftsCreated = 0, giftCents = 0, installmentGifts = 0, ins
   return { rows, ...(two ? { two } : {}), gifts: giftsCreated - refunds, giftCents: giftCents - refundCents, refunds, refundCents, firstPayments: installmentGifts, firstPaymentCents: installmentCents, totalCents, sentence: words.join(" · ") };
 }
 
-// One job: under the org's import lock, in one transaction. Anything that
-// throws rolls the file back whole, and the job says so.
+// One job: under the org's import lock, in one transaction. Anything that throws before the commit rolls the file back whole, and
+// the job says so. FIX-237: once it has committed, nothing here may say so; whether it did is read, never guessed.
 async function runJob(req, body, importId, who) {
-  const orgId = req.user.orgId;
-  const report = progress(importId);
+  const orgId = req.user.orgId, report = progress(importId), rest = FIN.keepTouched(importId);
+  let left = null, xid = null;
   try {
-    const out = await withAdvisoryLock("import:" + orgId, () => DB.withAmbientTransaction(async () => {
+    // FIX-226: a missing chart of accounts is written before the transaction. Inside, nobody could see it until the whole file was in, and a
+    // gift typed meanwhile would wait for it. The chart only: the file may name the funds. If it can't be had now, the first gift inside asks again.
+    await ensureOrgLedger(orgId, { heal: true, chartOnly: true }).catch(e => console.error("[sheet-import] chart of accounts:", e.message));
+    const mapping = await mappingOf(body);
+    await withAdvisoryLock("import:" + orgId, () => DB.withAmbientTransaction(async () => {
       // TYPES-1: this door types every row before it writes, so its transaction is held to the type rules at the database
       await run("SELECT set_config('steward.typed_import', 'on', true)"); await PEOPLE.mark(run, importId);
       const r = await writePlan({ req, body, importId, who, report });
       // a plan refused before writing leaves nothing to commit; throwing keeps that true
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }
-      await require("../server/db/query").lockKept(); return r;   // FIX-197: its lock dropped, so nothing is kept
-    }));
-    // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks). FIX-126: and before the
-    // import's own duplicate check just below, which read its new gifts as if the org had none.
-    await require("../middleware/analyzeAfterImport").analyzeAfterImportGuarded("sheet-import");
-    // FIX-59 · DATA HEALTH IS CURRENT. The import's own check runs inside the
-    // job, before it says done, so its "Review N possible duplicates" task is
-    // part of the run the moment she sees the receipt (and Undo takes it). A
-    // check that fails never fails the import: it is a read.
-    await require("./dataHealth").runDataHealth(orgId, { trigger: "import", importId })
-      .catch(e => console.error("[sheet-import] data health:", e.message));
-    // ONBOARD-3: a new org's first donor file makes "Does this match your old system?" due, before Home.
-    await require("../server/onboard/totals").markDue(query, orgId, importId)
-      .catch(e => console.error("[sheet-import] totals due:", e.message));
-    // FIX-62: her column answers are saved before it says done, or the next file could ask them again.
-    await saveMappingAfter(orgId, body, who).catch(e => console.error("[sheet-import] saved mapping:", e.message));
-    // after the commit, outside it: the one after-change step for everyone touched. FIX-62: written before it says done,
-    // or a restart between the two lost the step, and the lists read Lapsing and On track from before the file (ledger2).
-    await require("../server/effects/afterChange").afterChange(orgId, out.touched, { door: "sheet_import", history: true })
-      .catch(e => console.error("[sheet-import] after change:", e.message));
-    out.body.remindersToday = await FIELD_USE.imported(orgId, out.filled);   // FIX-116: whose own date starts a reminder today
-    await require("../server/shared/raceHold").at(`import-done:${orgId}`);
-    await finishJob(importId, "done", { status: out.status, body: out.body }); await require("../server/imports/importAudit").importCommitted(req, orgId, importId);   // FIX-77 item 6: the import's one plain audit entry
+      left = { status: r.status, body: r.body, touched: r.touched, filled: r.filled, moved: r.moved };
+      await saveAnswers(orgId, mapping, who);
+      xid = await FIN.save(query, orgId, importId, left);
+      await require("../server/donors/moveGift").tellImports(orgId, r.days || []);   // FIX-212: last, because it holds the earlier files' rows
+      await require("../server/db/query").lockKept();   // FIX-197: its lock dropped, so nothing is kept
+    }).catch(async e => { if (e && !e.refused) e.ended = await FIN.howItEnded(xid); throw e; }));   // FIX-237: asked inside the lock, so the next file in line sees these people
+    await FIN.finishNow(req, orgId, importId, left);
   } catch (e) {
     if (e && e.refused) { await finishJob(importId, "failed", e.refused, e.refused.body.message); return; }
-    console.error("[sheet-import] job failed, rolled back:", importId, e && (e.stack || e.message));
+    console.error("[sheet-import] job failed:", importId, e && (e.stack || e.message));
+    // the commit itself can lose its answer and land later, so Postgres is asked how the transaction ended. While it hasn't said, the job stays as it is, and the queue looks again
+    const how = e && e.ended !== undefined ? e.ended : await FIN.howItEnded(xid);
+    if (!how) return;
+    if (how === "committed") { await FIN.finishNow(req, orgId, importId, left); return; }
     const why = "Something went wrong while writing it" + (e && e.code ? ` (${e.code})` : "") + ", so all of it was rolled back.";
     await finishJob(importId, "failed", { status: 500, body: { error: "import_failed", message: `Not imported. ${why} Nothing was written.` } }, why);
-  }
+  } finally { rest(); }
 }
 
 app.post("/sheet-import/commit", requireAuth, importOpen, checkWriteAccess, wrap(async (req, res) => {
@@ -1328,30 +1314,28 @@ app.post("/sheet-import/commit", requireAuth, importOpen, checkWriteAccess, wrap
   // same file and answers while one runs) are the keys underneath. Every
   // query in here uses the lock's own client: a waiter holds a pool
   // connection, so the holder must not need another one.
-  const stale = j => j.status === "running" && !RUNNING.has(j.id) && Date.now() - new Date(j.updated_at).getTime() > STALE_MS;
   const claim = await DB.withTransaction(async c => {
     await DB.queryTx(c, "SELECT pg_advisory_xact_lock(hashtext(?))", ["sheet-import-commit:" + orgId]);
-    const restarted = "The server restarted while this file was being written, so it was rolled back. Import the file again.";
-    // A job by its id is the answer while it runs, or once done while its run
-    // is on file. A job whose run is gone (an org reset, a purge) or that
-    // failed is history, and a new attempt under that id starts afresh.
+    // A job by its id is the answer while it runs, and once its file is in, whatever its row was left saying (FIX-237): its saved
+    // receipt, and nothing written. A job whose run is gone (an org reset, a purge) or that failed with nothing in is history,
+    // and a new attempt under that id starts afresh.
+    const on = (sql, args) => DB.queryTx(c, sql, args);
     if (asked) {
-      const [j] = await DB.queryTx(c, "SELECT * FROM sheet_import_jobs WHERE id=? AND org_id=?", [asked, orgId]);
-      if (j && j.status === "running" && !stale(j)) return { job: j };
-      if (j && j.status === "done" && (await DB.queryTx(c, "SELECT 1 FROM imports WHERE id=? AND org_id=?", [j.id, orgId])).length) return { job: j };
+      const j = await FIN.jobRow(on, orgId, asked);
+      if (j && (j.is_in || (j.status === "running" && !FIN.stopped(j)))) return { job: j, read: true };
       if (j) await DB.runTx(c, "DELETE FROM sheet_import_jobs WHERE id=? AND org_id=?", [j.id, orgId]);
     }
-    // the same file and answers, still running: that job
-    const [same] = await DB.queryTx(c, "SELECT * FROM sheet_import_jobs WHERE org_id=? AND request_key=? AND status='running' ORDER BY started_at DESC LIMIT 1", [orgId, key]);
-    if (same && !stale(same)) return { job: same };
-    if (same) await DB.runTx(c, "UPDATE sheet_import_jobs SET status='failed', error=?, finished_at=NOW(), updated_at=NOW() WHERE id=? AND status='running'", [restarted, same.id]);
+    // the same file and answers, still running, or in with its server stopped just after: that job. One she has undone since is not in her way
+    const same = await FIN.sameFile(on, orgId, key);
+    if (same && (!FIN.stopped(same) || (same.is_in && !same.undone))) return { job: same, read: true };
+    if (same) await DB.runTx(c, "UPDATE sheet_import_jobs SET status=?, error=?, finished_at=NOW(), updated_at=NOW() WHERE id=? AND status='running'", same.is_in ? ["done", null, same.id] : ["failed", RESTARTED, same.id]);
     const id = asked || "imp_" + uuid().replace(/-/g, "").slice(0, 16);
     const ins = await DB.queryTx(c, `INSERT INTO sheet_import_jobs (id, org_id, request_key, status, phase, file_name, created_by, created_by_name, rows)
                                      VALUES (?,?,?,'running','Starting',?,?,?,?) ON CONFLICT DO NOTHING RETURNING *`,
       [id, orgId, key, (body.fileName || "Spreadsheet").slice(0, 200), who.id, who.name, body.sheets.reduce((n, sh) => n + Math.max(0, sh.grid.length - 1), 0)]);   // FIX-71: a big job is known from its first second
     return { job: ins[0] || null, start: !!ins.length };
   });
-  let job = claim.job;
+  let job = claim.read ? await readJob(orgId, claim.job.id) : claim.job;
   // started only once the row is committed, so its progress writes land
   if (claim.start) {
     // IMPORT-7: under TEST_MODE the job says how many statements it sent, which
@@ -1368,7 +1352,7 @@ app.post("/sheet-import/commit", requireAuth, importOpen, checkWriteAccess, wrap
     previewOrgId: (req.body && req.body.previewOrgId) ? String(req.body.previewOrgId).slice(0, 80) : null });
   if (background) return res.status(202).json(jobView(job));
   // a caller that waits: the same job, then the same answer as before
-  if (RUNNING.has(job.id)) await RUNNING.get(job.id);
+  if (RUNNING.has(job.id)) { await RUNNING.get(job.id); job = await readJob(orgId, job.id, { over: true }); }
   for (let i = 0; job && job.status === "running" && i < 1200; i++) { await new Promise(r => setTimeout(r, 250)); job = await readJob(orgId, job.id); }
   const v = jobView(job);
   if (v.status === "running") return res.status(202).json(v);
@@ -1455,12 +1439,16 @@ app.post("/imports/:id/date-undated", requireAuth, checkWriteAccess, wrap(async 
 // ONBOARD-4 · "Send it to us": a person on /ops presses Load and the reviewed cells
 // run through this same job (server/onboard/concierge.js), so it is the normal import, with its Undo.
 INTERNAL.commit = async (orgId, user, sent, who) => {
-  const b = readBody(sent);
+  const b = readBody(sent), key = requestKeyOf(orgId, b), before = await FIN.cutOff(orgId, key);
+  if (before) return jobView(await readJob(orgId, before));   // FIX-237: Load pressed again after a stop, and the file is in
+  const same = await FIN.sameFile(DB.queryOutside, orgId, key);
+  if (same && !FIN.stopped(same)) return jobView(same);   // still being written, or nobody knows yet
+  if (same) await FIN.finishLater(orgId, same.id);
   const id = "imp_" + uuid().replace(/-/g, "").slice(0, 16);
   await DB.runOutside(`INSERT INTO sheet_import_jobs (id, org_id, request_key, status, phase, file_name, created_by, created_by_name)
-                       VALUES (?,?,?,'running','Starting',?,?,?)`, [id, orgId, requestKeyOf(orgId, b), (b.fileName || "Spreadsheet").slice(0, 200), who.id, who.name]);
+                       VALUES (?,?,?,'running','Starting',?,?,?)`, [id, orgId, key, (b.fileName || "Spreadsheet").slice(0, 200), who.id, who.name]);
   await runJob({ user: { ...user, orgId }, body: {} }, b, id, who);
-  return jobView(await readJob(orgId, id));
+  return jobView(await readJob(orgId, id, { over: true }));
 };
 }
 

@@ -17,6 +17,7 @@ import { apiFetch } from "../api";
 import { downloadFile, saveFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T, SectionLabel } from "./shared";
 import { errorMessage } from "../lib/domainError";
+import { anotherHere } from "../lib/tabSelf";   // FIX-288
 import { countLabel } from "../../../shared/countWords.js";
 
 const card = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 16, padding: "24px 28px", marginTop: 16 };
@@ -34,7 +35,7 @@ const ago = ts => {
   if (h < 24) return `active ${countLabel(h, "hour")} ago`;
   return "active " + new Date(ts).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 };
-const saveToken = t => { if (t) localStorage.setItem("npe_token", t); };
+const saveToken = t => { if (t && !anotherHere()) localStorage.setItem("npe_token", t); };
 
 export function RecoveryCodes({ codes, sentence }) {
   if (!codes || !codes.length) return null;
@@ -92,7 +93,7 @@ export function SecurityPanel({ isAdmin, part }) {
     setCode(""); setCodes({ list: r.recoveryCodes, sentence: r.recoverySentence }); load();
   }, "That code did not match.");
   const setRule = (key, want) => act(async () => { await apiFetch("/org/security", { method: "PUT", body: JSON.stringify({ [key]: want }) }); load(); }, "Could not change that.");
-  const signOut = id => act(async () => { await apiFetch(`/me/sessions/${id}/sign-out`, { method: "POST", body: "{}" }); load(); }, "Could not sign that session out.");
+  const signOut = id => act(async () => { try { await apiFetch(`/me/sessions/${id}/sign-out`, { method: "POST", body: "{}" }); } finally { load(); } }, "Could not sign that session out.");
   const signOutOthers = () => act(async () => {
     const r = await apiFetch("/me/sessions/sign-out-others", { method: "POST", body: "{}" });
     saveToken(r.token); setMsg(`Signed out of ${r.ended} other ${r.ended === 1 ? "session" : "sessions"}.`); load();
@@ -150,19 +151,19 @@ export function SecurityPanel({ isAdmin, part }) {
           <div style={{ ...small, marginTop: 10 }}>To make new recovery codes{st.mustKeep ? "" : ", or to turn two-factor off"}, enter a current code.</div>
           {codeBox("A current code", newCodes, "Make new recovery codes")}
           {!st.mustKeep && <button type="button" onClick={off} disabled={busy || !code} style={{ ...btn, marginTop: 8 }}>Turn two-factor off</button>}
-          {st.mustKeep && <div style={{ ...small, marginTop: 6 }}>It stays on: {st.orgRequires || st.orgRequiresForAdmins ? "your organization requires it." : "super-admin accounts always use it."}</div>}
+          {st.mustKeep && <div style={{ ...small, marginTop: 6 }}>It stays on: {st.orgRequires || st.orgRequiresForAdmins ? "your organization requires it." : st.keptByAnother ? "another organization you belong to requires it." : "super-admin accounts always use it."}</div>}
         </>}
       </div>}
 
       {org && <div style={card}>
         <SectionLabel>The rules for your team</SectionLabel>
-        {st?.demo && !mine && <div style={{ ...small, color: T.ink, background: T.bg, borderLeft: "3px solid " + T.gold, borderRadius: 8, padding: "10px 12px" }}>{st.demoSentence}</div>}
+        {st?.orgDemo && !mine && <div style={{ ...small, color: T.ink, background: T.bg, borderLeft: "3px solid " + T.gold, borderRadius: 8, padding: "10px 12px" }}>{st.demoSentence}</div>}
         {!st && <div style={small}>{st === false ? "The rules could not be read just now. Reload the page to try again." : "Reading your team's rules…"}</div>}
         {/* Somebody who can't change the rules reads what they are. */}
         {!isAdmin && st && <div data-testid="security-rules-read" style={{ fontSize: 14, color: T.ink, lineHeight: 1.6 }}>
           {st.orgRequires ? "Two-factor is required for everyone on the team." : st.orgRequiresForAdmins ? "Two-factor is required for admins." : "Two-factor is not required."}
           {` People are signed out after ${idleWords(st.idleMinutes || 60)} with no activity. An admin can change these.`}</div>}
-        {isAdmin && st && !st.demo && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {isAdmin && st && !st.orgDemo && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: T.ink }}>
             <input type="checkbox" data-testid="require-mfa" checked={!!st.orgRequires} disabled={busy} onChange={e => setRule("requireMfa", e.target.checked)} />
             Require two-factor for everyone on the team
@@ -191,7 +192,7 @@ export function SecurityPanel({ isAdmin, part }) {
         </div>}
       </div>}
 
-      {org && isAdmin && !st?.demo && team && team.length > 1 && <div style={card}>
+      {org && isAdmin && !st?.orgDemo && team && team.length > 1 && <div style={card}>
         <SectionLabel>Your team</SectionLabel>
         {team.map(u => (
           <div key={u.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>

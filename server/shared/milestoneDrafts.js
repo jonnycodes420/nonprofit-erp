@@ -11,9 +11,19 @@ const SEND_GATE = require("../mail/sendGate");   // SEND-GATE-1: a staff click i
 const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 20 hex
 const FIGURE_CHECK = require("../drafts/figureCheck");   // TRUTH-2
 const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
-const DRAFT_RENDERER = require("../drafts/render");   // TRUTH-3: every send re-renders
+const DRAFT_RENDERER = require("../core/draftText");   // TRUTH-3: every send re-renders
 const HELD = require("./heldGiftAsk");   // FIX-169: who this is written to, now
 const DRAFT_ASKS = require("./draftAsks");   // FIX-159: Steward's own draft that asks, for somebody marked do not ask
+const ONCE = require("../core/oneSend");   // FIX-308: one press, one email
+const WNS = require("../core/whyNotSent");   // FIX-190: "it may have gone" in the words every send uses
+
+// FIX-308: which email a draft is. A task's Send writes its words down as a new draft each time, so it is named by the task.
+function aboutOf(draft) {
+  const m = /^task-(thanks|email):(.+):\d+$/.exec(String(draft.milestone_key || ""));
+  return m ? `task:${m[2]}:${m[1]}` : `draft:${draft.id}`;
+}
+// Every draft that task's Send wrote for this same email starts like this. Null for a draft that isn't a task's.
+const familyOf = draft => (/^task-(?:thanks|email):.+:(?=\d+$)/.exec(String(draft.milestone_key || "")) || [null])[0];
 
 function mount(ctx) {
 const {
@@ -28,16 +38,14 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   // FIX-169: the person first. In the Trash, or nobody found: refused, and the draft stays as it is. Merged since: the kept person.
   const who = await HELD.heldWho(query, req.user.orgId, stored.donor_id);
   if (!who.person) return { status: 409, error: who.sentence, code: who.reason };
-  // TRUTH-3: what is sent is the draft rendered now: its figure keys filled
-  // from the person's figures today, and a total stored as a number (a draft
-  // from before this build) read as the true total. Words she typed (a
-  // task's email, a video thank-you) only have their keys filled.
-  const steward = !stored.source || String(stored.source).startsWith("workflow:");
-  const draft = steward ? await DRAFT_RENDERER.renderDraft(req.user.orgId, stored)
-    : { ...stored, ...(await DRAFT_RENDERER.fillOnly(req.user.orgId, stored)) };
+  // TRUTH-3, FIX-279: what is sent is the draft as the list shows it now, whoever wrote it (core/draftText.js), for the person it
+  // goes to: their gifts moved with them if they were merged since.
+  const [draft] = await DRAFT_RENDERER.readDrafts(req.user.orgId, [{ ...stored, donor_id: who.person.id }]);
   const [one] = await query(`SELECT ${ONE.LISTED("md", "milestone_drafts")} AS listed FROM milestone_drafts md WHERE md.id = ? AND md.org_id = ?`, [draft.id, req.user.orgId]);
   const nothing = ONE.refusalOf(draft, one && one.listed);   // FIX-70: "$0", "0 hours", or an older letter at another number
   if (nothing) return { status: 409, error: nothing, code: "stale_figure" };
+  const paid = (await require("../core/itemPaid").notSent(req.user.orgId, [draft])).get(draft.id);   // FIX-231: it asks for a payment that came
+  if (paid) return { status: 409, error: paid, code: "already_paid" };
   const donorRows = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [who.person.id, req.user.orgId]);
   const donor = donorRows[0];
   if (!donor || !donor.email) return { status: 400, error: "Donor has no email on file" };
@@ -66,6 +74,26 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   const asks = (await DRAFT_ASKS.queueRefusals(query, req.user.orgId, [{ ...draft, donor_name: donor.name }])).get(draft.id);
   if (asks) return { status: 409, error: asks.sentence, code: "do_not_ask" };
 
+  // Marked sent once, with one line on the timeline, whoever finds that it went. The drafts earlier presses of the same task left
+  // behind go in the same write: this email took their place.
+  const family = familyOf(stored);
+  // FIX-279: the draft keeps the words that went, so "Emails sent" never fills them again. `body` null: nobody can say what they were by now, so it stays as stored, and an amount kept as a key reads …
+  async function wentOut(row, by, { at = null, subject = draft.subject, body = draft.body } = {}) {
+    const marked = await query(
+      `WITH went AS (UPDATE milestone_drafts SET status='sent', sent_at=COALESCE(?::timestamptz, NOW()), subject=?, body=COALESCE(?, regexp_replace(body, '[{][{][^}]*[}][}]', '…', 'g')), reviewed_by=?, reviewed_by_name=COALESCE(reviewed_by_name, ?)
+                      WHERE id=? AND org_id=? AND status <> 'sent' RETURNING id, created_at),
+            gone AS (DELETE FROM milestone_drafts o USING went WHERE o.org_id=? AND starts_with(o.milestone_key, ?) AND o.status='pending_review' AND o.id <> went.id AND o.created_at <= went.created_at)
+       SELECT id FROM went`, [at, subject, body, by.id, by.name, row.id, req.user.orgId, req.user.orgId, family]);
+    if (!marked.length) return null;
+    const intId = newId("i");
+    await run(
+      "INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata) VALUES (?, ?, ?, 'email', ?, ?, ?, ?, ?)",
+      [intId, req.user.orgId, donor.id, `${draft.source ? "Email" : "Milestone email"}: ${subject}`, orgToday(await orgTz(req.user.orgId), at || undefined), by.id, by.name,   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
+       opts.taskId ? JSON.stringify({ via: "task_email", taskId: opts.taskId, touch: "email" }) : null]
+    ).catch(() => {});
+    return intId;
+  }
+
   if (process.env.RESEND_API_KEY) {
     // PARITY-2 Part 4: a link in a draft (a winner's pay link, an auction
     // page, a video thank-you) is a link in the email, not text to retype.
@@ -73,34 +101,35 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
     const bodyHtml = `<p>${escapeHtml(draft.body).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}">${u}</a>`)
       .replace(/\n\n+/g, "</p><p>").replace(/\n/g, "<br>")}</p>`
       + await unsubscribeEmailFooterHtml(donor.email, req.user.orgId, "sequence");
+    // A draft a task left waiting: if the last yes for that email went after it was written, that email is the one that went.
+    const left = family ? await query("SELECT id, created_at FROM milestone_drafts WHERE org_id=? AND starts_with(milestone_key, ?) AND status='pending_review' AND id <> ? ORDER BY created_at, id", [req.user.orgId, family, draft.id]) : [];
+    const waiting = [...left, stored].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    let confirm;
     try {
       // SEND-GATE-1: a person pressed Send on this draft. That press is the
       // confirm for this one message, so it goes whatever the person's
       // automatic-email switch says (Donor mail must still be on).
-      const confirm = await SEND_GATE.recordStaffConfirm({ orgId: req.user.orgId, to: donor.email, what: draft.subject, by: actor(req) });
+      confirm = await SEND_GATE.recordStaffConfirm({ orgId: req.user.orgId, to: donor.email, what: draft.subject, by: actor(req), about: aboutOf(draft), since: waiting[0].created_at });
+    } catch (e) {
+      if (!ONCE.isOnce(e)) return { status: 502, error: `Send failed: ${e.message}` };
+      // It went, and Steward stopped before it was marked. Marked now, as the person who sent it, so it leaves the list.
+      if (e.code === "already_sent") await wentOut(waiting.filter(d => new Date(d.created_at) <= new Date(e.last.created_at)).pop() || waiting[0],
+        { id: e.last.created_by, name: e.last.created_by_name }, { at: e.last.outcome_at, subject: e.last.what || draft.subject, body: null });
+      return { status: e.status, error: e.sentence, code: e.code };
+    }
+    try {
       const { error: sendErr } = await resend.emails.send({
         ...(await donorSendOpts(req.user.orgId, donor.email, "sequence")),
         to: donor.email, subject: draft.subject, html: bodyHtml, _stewardConfirm: confirm, _stewardDonorId: donor.id,
       });
-      if (sendErr) return { status: 502, error: `Send failed: ${sendErr.message}` };
+      if (sendErr && sendErr.left) return { status: 409, error: require("./emailLeft").stillHas(sendErr.left), code: "unfilled" };   // FIX-277: the gate refused it, and kept its line on Going out
+      if (sendErr) return { status: 502, error: WNS.mayHaveGone(sendErr) ? WNS.notSentSentence("The email", { error: sendErr }) : `Send failed: ${sendErr.message}` };   // FIX-190
     } catch (e) {
-      return { status: 502, error: `Send failed: ${e.message}` };
-    }
+      return { status: 502, error: WNS.mayHaveGone(e) ? WNS.notSentSentence("The email", { error: e }) : `Send failed: ${e.message}` };
+    } finally { await SEND_GATE.letGo(confirm); }
   }
 
-  const by = actor(req);
-  await run(
-    "UPDATE milestone_drafts SET status='sent', sent_at=NOW(), reviewed_by=?, reviewed_by_name=COALESCE(reviewed_by_name, ?) WHERE id=?",
-    [req.user.userId, by.name, draft.id]
-  );
-  const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
-  const intId = newId("i");
-  await run(
-    "INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata) VALUES (?, ?, ?, 'email', ?, ?, ?, ?, ?)",
-    [intId, req.user.orgId, donor.id, `${draft.source ? "Email" : "Milestone email"}: ${draft.subject}`, today, by.id, by.name,
-     opts.taskId ? JSON.stringify({ via: "task_email", taskId: opts.taskId, touch: "email" }) : null]
-  ).catch(() => {});
-  return { status: 200, interactionId: intId };
+  return { status: 200, interactionId: await wentOut(stored, actor(req)) };
 }
 
 // PARITY-3 — the volunteer routes send their drafts through this one function.
@@ -108,4 +137,4 @@ if (typeof ctx.registerDraftSender === "function") ctx.registerDraftSender(sendM
 return { sendMilestoneDraft };
 }
 
-module.exports = { mount };
+module.exports = { mount, aboutOf };

@@ -17,9 +17,10 @@ const btn = (primary, disabled) => ({ minHeight: 40, padding: "8px 16px", border
   cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.45 : 1,
   background: primary ? EMERALD : WHITE, color: primary ? WHITE : INK, border: primary ? 0 : `1px solid ${INK}40` });
 const short = s => (s ? String(s).slice(0, 7) : "none");
-const walkWord = w => (!w || !w.state ? "not walked" : w.state === "success" ? "passed" : w.state === "pending" ? "walking" : "failed");
-const walkGood = w => (!w || !w.state || w.state === "pending" ? null : w.state === "success");
-const atlasWord = a => (!a || !a.state ? "not checked" : a.state === "success" ? "agree with the app" : a.state === "pending" ? "checking" : "failed");   // ATLAS-28
+const walkWord = w => (!w || !w.state ? "not walked" : w.state === "success" ? "passed" : w.state === "pending" ? "walking" : w.state === "error" ? "not walked" : "failed");
+const walkGood = w => (!w || !w.state || w.state === "pending" || w.state === "error" ? null : w.state === "success");
+const atlasWord = a => (!a || !a.state ? "not checked" : a.state === "success" ? "agree with the app" : a.state === "pending" ? "not judged yet" : a.state === "error" ? "not judged" : "wrong answer");   // ATLAS-28
+const atlasGood = a => (a && a.state === "success" ? true : a && a.state === "failure" ? false : null);
 const runWord = r => (!r ? "none yet" : r.status !== "completed" ? "running" : r.conclusion === "success" ? "live, smoke passed" : r.conclusion || "stopped");
 
 // GATE-1 item 4: what the fleet has not verified yet, by its check ID.
@@ -73,7 +74,7 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       <tr><td style={{ ...cell, fontWeight: 600 }}>Staging</td><td style={cell}>{!st.configured ? "not set up yet" : st.error ? st.error
         : <>web {short(st.web)} · worker {short(st.worker)} · frontend {short(st.frontend)} · walk <span style={pill(walkGood(data.walk))}>{walkWord(data.walk)}</span>
           {data.walk && data.walk.url ? <> <a href={data.walk.url} style={{ color: EMERALD }}>the run</a></> : null}</>}</td></tr>
-      <tr data-testid="ship-atlas"><td style={{ ...cell, fontWeight: 600 }}>Atlas's answers</td><td style={cell}><span style={pill(walkGood(data.atlas))}>{atlasWord(data.atlas)}</span>
+      <tr data-testid="ship-atlas"><td style={{ ...cell, fontWeight: 600 }}>Atlas's answers</td><td style={cell}><span style={pill(atlasGood(data.atlas))}>{atlasWord(data.atlas)}</span>
         {data.atlas && data.atlas.says ? <> {data.atlas.says}</> : null}
         {data.atlas && data.atlas.url ? <> <a href={data.atlas.url} style={{ color: EMERALD }}>the run</a></> : null}</td></tr>
       {st.configured && st.web ? <tr><td style={{ ...cell, fontWeight: 600 }}>Fleet verdict</td><td style={cell}><FleetVerdict v={data.fleetVerdict} commit={st.web} /></td></tr> : null}
@@ -151,6 +152,7 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       <button type="button" data-testid="rollback-button" disabled={!data.canRollback || busy} title={data.rollbackReason || ""} style={btn(false, !data.canRollback || busy)} onClick={() => setConfirm("rollback")}>Roll back</button>
     </div>
     {!data.canShip && data.shipReason ? <p style={{ ...says, margin: "8px 0 0" }}>Ship is off: {data.shipReason}</p> : null}
+    {data.canShip && data.later ? <p data-testid="ship-later" style={{ ...says, margin: "8px 0 0" }}>Newer merges are still being tested. This ship sends {short(st.web)} and nothing newer.</p> : null}
     {result ? <p style={{ fontSize: 13, margin: "8px 0 0" }}>{result}</p> : null}
   </section>;
 }

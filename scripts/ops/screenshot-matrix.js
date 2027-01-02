@@ -31,7 +31,7 @@ const { chromium } = require("playwright");
 const BASE = process.env.BASE || "http://localhost:4173";
 const API = process.env.API || "https://nonprofit-erp-production.up.railway.app";
 const EMAIL = process.env.EMAIL || "admin@creoarts.org";
-const PASSWORD = process.env.PASSWORD || "demo1234";
+const PASSWORD = require("../lib/demoPassword").needPassword("PASSWORD");
 const OUT = process.env.OUT || path.join(__dirname, "..", "..", "docs", `layout-matrix-${new Date().toISOString().split("T")[0]}-sidebar`);
 
 const VIEWPORTS = [

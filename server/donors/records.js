@@ -22,7 +22,7 @@ routers.r1.use(require("./trashList").routers.r1);
 function mount(ctx) {
 require("./trashList").mount(ctx);
 const {
-  NOT_YOURS, OU, RESTORABLE, UNDO_SECONDS, UNKNOWN_ROLE, UNKNOWN_STATUS, actor, auditDescribe, auditQuery,
+  NOT_YOURS, OU, RESTORABLE, UNDO_SECONDS, UNKNOWN_ROLE, UNKNOWN_STATUS, actor, auditDescribe, donorMailDecision, stripe, auditQuery,
   auditShape, buildDonorListFilter, cfShape, checkWriteAccess, inviteeDisplayName, livePlanSentence,
   livePlansFor, trashPlanSentence, loadCfDefs, markDonorsForGeocoding, mayEditLogged, orgOwns, orgToday, orgTz, orgTzName, query,
   queryTx, requireAdmin, requireAuth, requireCrm, run, runTx, toCsv, uuid, withTransaction, wrap,
@@ -132,7 +132,7 @@ app.get("/donors/export/csv", requireAuth, wrap(async (req, res) => {
   const listed = (await query(`SELECT donors.*${selectCols}, ${require("../../shared/numbers/giftCount").DONOR_GIFT_COUNT("donors")} AS gift_count_live FROM donors WHERE ${whereSql} ORDER BY ${orderBy}`, [...selectArgs, ...params]))
     .map(({ gift_count_live, ...d }) => ({ ...d, gift_count: Number(gift_count_live) || 0 }));
   // HOUSEHOLD-1 item 4: both people of a household, the Household and Addressee columns, each person's own preferences.
-  const HX = await require("./householdExport").shape(query, req.user.orgId, listed, req.query || {});
+  const HX = await require("./householdExport").shape(query, req.user.orgId, listed, req.query || {}, req.user);
   const donors = HX.rows;
   if (await require("../auth/exportGuard").largeExportRefused(req, res, donors.length)) return;   // SECURE-2 item 8
   
@@ -163,8 +163,7 @@ app.get("/donors/export/csv", requireAuth, wrap(async (req, res) => {
   // PROSPECT-1 — screening results are never in the default export. An admin
   // may add them with the checkbox that says what it adds (includeScreening=1).
   if (String(req.query.includeScreening || "") === "1") {
-    const [me] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
-    if (!me || me.role !== "admin") return res.status(403).json({ error: "Only an admin can include screening results in an export." });
+    if (!(await require("../auth/access").isAdminHere(req))) return res.status(403).json({ error: "Only an admin can include screening results in an export." });
     const PR = require("../wealth/prospect"), RT = await PR.rtg();
     const sc = await PR.latestScreening(req.user.orgId, donors.map(d => d.id));
     const s = d => sc.get(d.id) || {};
@@ -211,6 +210,8 @@ app.post("/donors/:id/unarchive", requireAuth, requireAdmin, checkWriteAccess, w
 // Future: restore-from-trash view + permanent-purge scheduled job can be
 // built on deleted_at — the column is stable and org-scoped.
 
+// FIX-283: counted from the rows as they are saved, so somebody erased since they were read is not in the number.
+const savedFor = (req, rows) => { require("../erasure/refused").saved(req, rows.map(r => r.id)); return rows.length; };
 app.patch("/donors/bulk-stage", requireAuth, requireCrm, checkWriteAccess, wrap(async (req, res) => {
   const { ids, stage } = req.body;
   const VALID = ["prospect","qualify","cultivate","solicit","steward","lapsed"];
@@ -224,11 +225,11 @@ app.patch("/donors/bulk-stage", requireAuth, requireCrm, checkWriteAccess, wrap(
   );
   if (owned.length !== ids.length) return res.status(403).json({ error: "One or more donors not found in your org" });
 
-  const result = await run(
-    "UPDATE donors SET stage=?, updated_at=NOW() WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL",
-    [stage, ids, req.user.orgId]
-  );
-  res.json({ updated: result.changes });
+  const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
+    `UPDATE donors SET stage=?, updated_at=NOW() WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+    [stage, held, req.user.orgId]
+  ));
+  res.json({ updated: savedFor(req, result) });
 }));
 
 app.patch("/donors/bulk-assign", requireAuth, requireAdmin, requireCrm, checkWriteAccess, wrap(async (req, res) => {
@@ -254,12 +255,12 @@ app.patch("/donors/bulk-assign", requireAuth, requireAdmin, requireCrm, checkWri
       [inviteId, req.user.orgId]);
     if (!inv.length) return res.status(400).json({ error: "Invite not found or no longer pending" });
     const pendingName = inviteeDisplayName(inv[0].email);
-    const result = await run(
+    const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
       `UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL,
          pending_assignee_invite_id=?, pending_assignee_name=?, updated_at=NOW()
-       WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
-      [inviteId, pendingName, ids, req.user.orgId]);
-    return res.json({ updated: result.changes, pending: true, assignedToName: pendingName });
+       WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+      [inviteId, pendingName, held, req.user.orgId]));
+    return res.json({ updated: savedFor(req, result), pending: true, assignedToName: pendingName });
   }
 
   const named = await OU.orgUser(req.user.orgId, assignedTo);
@@ -272,13 +273,13 @@ app.patch("/donors/bulk-assign", requireAuth, requireAdmin, requireCrm, checkWri
   // Bulk-assigning to an officer puts the batch in that officer's portfolio AND
   // on their board — assignment IS membership (BUILD-30), no separate flag. Any
   // prior pending-invite hold is cleared.
-  const result = await run(
+  const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
     `UPDATE donors SET assigned_to=?, assigned_to_name=?,
        assigned_by=?, assigned_by_name=?, assigned_at=NOW(),
        pending_assignee_invite_id=NULL, pending_assignee_name=NULL, updated_at=NOW()
-     WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
-    [assignedTo, assignedToName, actor(req).id, bulkByName, ids, req.user.orgId]);
-  res.json({ updated: result.changes, assignedToName });
+     WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+    [assignedTo, assignedToName, actor(req).id, bulkByName, held, req.user.orgId]));
+  res.json({ updated: savedFor(req, result), assignedToName });
 }));
 
 app.post("/donors/bulk-delete", requireAuth, requireAdmin, wrap(async (req, res) => {
@@ -438,13 +439,26 @@ const trashSentence = (n, days) => n
   : PLANT === "nobodymatches" ? "Nobody in the trash matches that." : days != null && days !== "" ? `Nobody in the trash was deleted more than ${days} ${Number(days) === 1 ? "day" : "days"} ago, so there is nothing to empty for that.` : "The trash is empty.";
 // INTEGRITY-2: the purge is one function, so Empty trash and the 30-day
 // clear-out (server/donors/trashList.js) delete exactly the same way.
-async function purgePeople(orgId, ids, who = { id: "system:trash/auto-empty", name: "Steward (trash)" }) {
+// FIX-161: WHO REALLY GOES IS DECIDED HERE, with the people locked: whoever is still in the Trash (somebody restored since the
+// list was read stays on file) and whose card can't be charged any more (trashHolds.js). Answers `ids`, who went, and `stay`,
+// who was kept for a plan; everything said or logged about a purge reads those two.
+// A new plan's webhook writes the person's own record first (checkout.js), so it waits for this lock or is seen by it. A plan row
+// that still ends up naming somebody who is gone goes to a living person with its next charge (onlinePerson.planPerson).
+async function purgePeople(orgId, asked, who = { id: "system:trash/auto-empty", name: "Steward (trash)" }) {
   const { MERGE_REFS, REF_SHAPE } = require("../../routes/dataHealth");
   const whereAny = (t, c) => { const w = (REF_SHAPE[`${t}.${c}`] || {}).where; return `${c} = ANY(?)${w ? ` AND ${w}` : ""}`; };
   return withTransaction(async (client) => {
-    const children = {}, unlinked = {};
+    const children = {}, unlinked = {}, { IN_TRASH } = require("../../shared/numbers/trash");
+    // Locked first, then asked, in two statements: one that has waited for a lock sees the person as they are now, but every other
+    // table (a merge that has just taken them out of the Trash) as it was before the wait.
+    const held = (await queryTx(client, "SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NOT NULL ORDER BY id FOR UPDATE", [orgId, asked])).map(r => r.id);
+    const still = (await queryTx(client, `SELECT d.id FROM donors d WHERE d.org_id=? AND d.id = ANY(?) AND ${IN_TRASH("d")} ORDER BY d.id`, [orgId, held])).map(r => r.id);
+    const stay = await require("./trashHolds").whoStays((sql, args) => queryTx(client, sql, args), orgId, still);
+    const ids = still.filter(id => !stay.has(id));
+    if (!ids.length) return { purged: 0, ids, stay, children, unlinked };
     await require("../connections/everMoved").markBeforePurge(runTx, client, orgId, ids);   // FIX-89 item 2
     await require("../connections/takenOut").keepKeys((sql, args) => runTx(client, sql, args), orgId, ids, { gifts: true, who });   // FIX-113: or a connection that reads back brings them in again
+    await require("../core/ownNo").keepSplit((sql, args) => queryTx(client, sql, args), orgId, ids);   // FIX-123
     // 1. Rows that stay, unlinked.
     for (const [t, c] of MERGE_REFS) {
       if (!PURGE_KEEP_ROW.has(`${t}.${c}`)) continue;
@@ -478,11 +492,12 @@ async function purgePeople(orgId, ids, who = { id: "system:trash/auto-empty", na
       const r = await runTx(client, `DELETE FROM ${t} WHERE org_id=? AND ${whereAny(t, c)}`, [orgId, ids]);
       if (r.changes) children[t] = (children[t] || 0) + r.changes;
     }
+    await require("../reports/printNames").forget((sql, args) => client.query(sql, args), orgId, ids);   // FIX-200: how their name was printed
     // the trash's own copies go too, so no Undo or Recent change offers them back
     const tr = await runTx(client, "DELETE FROM deleted_records WHERE org_id=? AND table_name='donors' AND record_id = ANY(?)", [orgId, ids]);
     if (tr.changes) children.deleted_records = tr.changes;
     const d = await runTx(client, "DELETE FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, ids]);
-    return { purged: d.changes, children, unlinked };
+    return { purged: d.changes, ids, stay, children, unlinked };
   });
 }
 module.exports.purgePeople = purgePeople;
@@ -490,7 +505,8 @@ module.exports.purgeableIds = purgeableIds;
 app.get("/donors/purge-trash/preview", requireAuth, requireAdmin, wrap(async (req, res) => {
   const ids = await purgeableIds(req.user.orgId, req.query.olderThanDays);
   if (!ids) return res.status(400).json({ error: "bad_days", sentence: "Choose a number of days, or all." });
-  res.json({ count: ids.length, sentence: trashSentence(ids.length, req.query.olderThanDays) });
+  const H = require("./trashHolds"), stay = await H.whoStays(query, req.user.orgId, ids), go = ids.length - stay.size;
+  res.json({ count: go, stay: stay.size, sentence: [go || !stay.size ? trashSentence(go, req.query.olderThanDays) : "Nobody can be deleted for good yet.", H.staySentence(stay)].filter(Boolean).join(" ") });
 }));
 app.post("/donors/purge-trash", requireAuth, requireAdmin, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -498,12 +514,14 @@ app.post("/donors/purge-trash", requireAuth, requireAdmin, wrap(async (req, res)
   if (b.confirm !== "empty") return res.status(400).json({ error: "confirm_required", sentence: "Confirm emptying the trash first." });
   const ids = await purgeableIds(orgId, b.olderThanDays);
   if (!ids) return res.status(400).json({ error: "bad_days", sentence: "Choose a number of days, or all." });
-  if (req.audit) req.audit.summary(`Emptied the trash: ${ids.length} ${ids.length === 1 ? "person" : "people"} deleted for good`, { count: ids.length, entityType: "donors" });
+  const { purged, ids: went, stay, children, unlinked } = await purgePeople(orgId, ids, actor(req));
+  const words = `Emptied the trash: ${went.length} ${went.length === 1 ? "person" : "people"} deleted for good${stay.size ? `, ${stay.size} kept because a card can still be charged` : ""}`;
+  if (req.audit) req.audit.summary(words, { count: went.length, entityType: "donors" });
   if (!ids.length) return res.json({ purged: 0, children: {}, unlinked: {}, sentence: "The trash had nobody to delete." });
-  const { purged, children, unlinked } = await purgePeople(orgId, ids, actor(req));
   // INTEGRITY-3: one audit row per person deleted for good, by id
-  if (req.audit) req.audit.perRecord(require("./trashList").purgeRows(ids, `Emptied the trash: ${ids.length} ${ids.length === 1 ? "person" : "people"} deleted for good`));
-  res.json({ purged, children, unlinked, sentence: `${purged.toLocaleString("en-US")} ${purged === 1 ? "person was" : "people were"} deleted for good.` });
+  if (req.audit) req.audit.perRecord(require("./trashList").purgeRows(went, words));
+  res.json({ purged, stay: stay.size, children, unlinked,
+    sentence: purged ? `${purged.toLocaleString("en-US")} ${purged === 1 ? "person was" : "people were"} deleted for good.` : ["Nobody was deleted.", require("./trashHolds").staySentence(stay)].filter(Boolean).join(" ") });
 }));
 
 // ── Duplicate merge (BUILD-08 Phase C) ─────────────────────────────────────
@@ -534,17 +552,18 @@ app.post("/donors/merge", requireAuth, checkWriteAccess, wrap(async (req, res) =
   const choices = Object.fromEntries(DH.MERGE_FIELDS.map(([f]) => [f, blank(primary[f]) && !blank(secondary[f]) ? "other" : "kept"]));
   const addrBlank = blank(primary.address) && blank(primary.city) && blank(primary.zip);
   for (const f of DH.ADDRESS_GROUP) choices[f] = addrBlank ? "other" : "kept";
-  const [u] = await query("SELECT name, role FROM users WHERE id=?", [req.user.userId]);
+  const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]), admin = await require("../auth/access").isAdminHere(req);   // FIX-172
   let out;
   try {
     out = await require("../../routes/dataHealth").mergePeople(orgId, primaryId, secondaryId,
-      { choices, unseen: true, me: { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin: !!u && u.role === "admin" } });   // FIX-63 item 4: a gift both hold is asked about on the compare screen
+      { choices, unseen: true, me: { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin } });   // FIX-63 item 4: a gift both hold is asked about on the compare screen
   } catch (e) {
     if (e && e.sentence) return res.status(e.status || 409).json({ error: "merge_refused", sentence: e.sentence });
     throw e;
   }
   try { await markDonorsForGeocoding(orgId, { donorIds: [primaryId] }); }
   catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
+  await require("../groups/groups").settle(orgId, [primaryId]).catch(e => console.error("[merge] groups:", e.message));   // FIX-265: already so, no journey starts
   require("../dataHealth/mergeGifts").auditMerge(req.audit, out);
   const reassigned = Object.fromEntries(out.moved.map(m => [m.table, m.rows]));
   res.json({ merged: true, primaryId, secondaryId, reassigned, mergeId: out.mergeId });
@@ -573,15 +592,17 @@ const RESTORE_WITH = {
         [JSON.stringify(x.recipients)]);
     }
   },
-  saved_dashboards: async (client, x, recordId, orgId) => {
+  // FIX-243: back on its schedule only when nobody has saved another pack there since the delete (turning it off isn't a pick).
+  saved_dashboards: async (client, x, recordId, orgId, trashId) => {
     if (x && Array.isArray(x.schedule_ids) && x.schedule_ids.length) {
-      await runTx(client, "UPDATE board_pack_schedules SET dashboard_id = ? WHERE id = ANY(?) AND org_id = ? AND dashboard_id IS NULL",
-        [recordId, x.schedule_ids, orgId]);
+      await runTx(client, "UPDATE board_pack_schedules SET dashboard_id = ? WHERE id = ANY(?) AND org_id = ? AND dashboard_id IS NULL AND COALESCE(updated_at, created_at) <= (SELECT created_at FROM deleted_records WHERE id = ?)",
+        [recordId, x.schedule_ids, orgId, trashId]);
     }
   },
   // A member who joined another household since is left where they are.
   households: async (client, x, recordId, orgId) => {
     if (x && Array.isArray(x.member_ids) && x.member_ids.length) {
+      await require("./donorSummary").lockPeople(client, orgId, x.member_ids);
       await runTx(client, "UPDATE donors SET household_id = ? WHERE id = ANY(?) AND org_id = ? AND household_id IS NULL",
         [recordId, x.member_ids, orgId]);
     }
@@ -641,9 +662,9 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
   try {
     await withTransaction(async client => {
       const tbl = sql.id(t.table_name, RESTORABLE);   // REDTEAM-2: a name from the RESTORABLE list, or it throws
-      await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(t.row_data)}::jsonb)`);
-      const data = typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data;
-      if (RESTORE_WITH[t.table_name]) await RESTORE_WITH[t.table_name](client, data && data.__with, t.record_id, req.user.orgId);
+      const data = await require("../core/fundPlaces").rowBack((s, p) => queryTx(client, s, p), req.user.orgId, t.table_name, typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data);   // FIX-170
+      await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(data)}::jsonb)`);
+      if (RESTORE_WITH[t.table_name]) await RESTORE_WITH[t.table_name](client, data && data.__with, t.record_id, req.user.orgId, t.id);
       said = await require("../core/ownRules").ask(t.table_name, "back", runTx, client, t.record_id, req.user.orgId);
       // FIX-45: any picture the row names comes back out of the retention window with it.
       const assetIds = [...new Set(JSON.stringify(data || {}).match(/pa_[a-f0-9]{24}/g) || [])];
@@ -663,7 +684,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
     await require("../tasks/meetingCancel").restored(row, who).catch(e => console.error("[restore] meeting:", e.message));
   }
   // FRESH-5: what Undo put back on a person goes through the one after-change step, as its delete did (trash.js).
-  if (row && row.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [row.donor_id], { door: t.table_name === "pledges" ? "pledge" : "logged_touch", recalc: false })
+  if (row && row.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [row.donor_id], { door: t.table_name === "pledges" ? "pledge" : "logged_touch", recalc: false, starts: false })
     .catch(e => console.error(`[restore] after-change (${t.table_name}):`, e.message));
   // The audit row is about the record that came back, not the trash row.
   if (req.audit) {
@@ -726,6 +747,31 @@ app.get("/donors/:id/export-data", requireAuth, requireAdmin, wrap(async (req, r
   res.setHeader("Content-Disposition", `attachment; filename="person-${req.params.id}.json"`);
   res.send(JSON.stringify(data, null, 2));
 }));
+// What the Erase box says first: a card that can still be charged (FIX-161), and the records merged into theirs (FIX-241). A read.
+const MERGED_AWAY = { error: "merged_away", message: "This record was merged into another one. Erase that one instead." };
+app.get("/donors/:id/erase-check", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const orgId = req.user.orgId, [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  if (!d) return res.status(404).json({ error: "Not found" });
+  const FAMILY = require("../erasure/family"), H = require("./trashHolds");
+  if (await FAMILY.mergedAway(query, orgId, d.id)) return res.status(409).json(MERGED_AWAY);
+  const under = await FAMILY.under(query, orgId, d.id);
+  const left = await H.planLeft(query, orgId, [d.id, ...under.map(r => r.id)]), on = (left && left.on) || d.id;
+  const settle = left && (await require("./cancelHeld").forCancel(orgId, new Map([[on, left]]), donorMailDecision)).get(on);
+  res.json({ sentence: left ? H.eraseSentence(left) : null, plans: [], ...settle, merged: FAMILY.said(under, await orgTzName(orgId)) });
+}));
+// FIX-161: Cancel the plan, for somebody whose record names a plan Steward holds no row of: read from Stripe now, so there is
+// one to ask about. It cancels nothing. As with the cancel itself, the organization's own billing never stands in the way.
+app.post("/donors/:id/find-plan", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const orgId = req.user.orgId, [asked] = await query("SELECT id FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  if (!asked) return res.status(404).json({ error: "Not found" });
+  const ids = [asked.id, ...(await require("../erasure/family").under(query, orgId, asked.id)).map(r => r.id)];
+  const left = await require("./trashHolds").planLeft(query, orgId, ids);
+  if (!left || left.plans.length) return res.json({ again: true });   // settled, or found, since her page was read
+  const [d] = await query("SELECT id, stripe_subscription_id FROM donors WHERE id=? AND org_id=?", [left.on, orgId]);
+  const r = await require("./cancelHeld").find(orgId, d, { stripe, who: actor(req) });
+  if (r.refused) return res.status(r.status).json({ error: "plan_not_found", message: r.refused });
+  res.json(r);
+}));
 app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const PD = require("./personData");
   if (req.body?.confirm !== "ERASE") return res.status(400).json({ error: "confirm_required", message: "Type ERASE to confirm. This cannot be undone." });
@@ -737,11 +783,14 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   const asked = req.body?.asked == null || req.body.asked === "" ? "not_recorded" : String(req.body.asked);
   if (!RECORDS.ASKED_KEYS.includes(asked)) return res.status(400).json({ error: "asked_unknown", message: "Pick who asked from the list.", choices: RECORDS.ASKED });
   const who = { ...actor(req), role: req.user.support ? "support" : req.user.role };
-  const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked });
+  const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked, planStays: req.body?.planStays === true });
   if (!out) return res.status(404).json({ error: "Not found" });
+  if (out.already) return res.status(409).json({ error: "already_erased", message: "This person was already erased." });
+  if (out.mergedAway) return res.status(409).json(MERGED_AWAY);
+  if (out.planLeft) return res.status(409).json({ error: "active_plan", message: require("./trashHolds").eraseSentence(out.planLeft) });
   const rec = out.record || {};
   res.json({ ok: true, record: rec.number || null,
-    sentence: `Erased. Their gifts are kept on the books as anonymous gifts, on Finance's erased line and in no total. Nothing else about them is left.${rec.number ? ` The record of it is ${rec.number}, in Settings, Privacy.` : ""}` });
+    sentence: `Erased. Their gifts are kept on the books as anonymous gifts, on Finance's erased line and in no total. ${out.plansLeft ? `Their recurring ${out.plansLeft === 1 ? "plan runs" : "plans run"} on, with no name on ${out.plansLeft === 1 ? "it" : "them"}. ` : ""}Nothing else about them is left.${rec.number ? ` The record of it is ${rec.number}, in Settings, Privacy.` : ""}` });
 }));
 }
 

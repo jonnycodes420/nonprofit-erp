@@ -28,6 +28,9 @@
 //     spouse is counted and "household total leaves out a deleted spouse" fails.
 //
 //   BASE=http://localhost:5601 node tests/reports4-foot.test.js
+// gifts, events and years here are dated through this year, much of it ahead on January 1
+const PIN = require("./lib/pinnedStack");
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("11-17") })) return;
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb, login, api } = require("./helpers");
 const FS = require("../server/figures");
@@ -144,6 +147,95 @@ function collect(node, out, where) {
   return out;
 }
 const same = (a, b) => a === b || (a !== null && b !== null && a !== undefined && b !== undefined && Math.round(Number(a) * 100) === Math.round(Number(b) * 100));
+
+const ORG2 = "org_r4closes";
+async function closes() {
+  await clear(ORG2);
+  const [L, B] = [y(1), y(2)];   // last year, and the year before it
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,vocabulary_json) VALUES ($1,'Closing Harbour','r4closes',1,'active','team','America/New_York','{"fiscal_year_start_month":1}')`, [ORG2]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_r4c',$1,'director@r4closes.local',$2,'Dana Closer','admin')`, [ORG2, bcrypt.hashSync("loadtest1234", 4)]);
+  await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('ff_r4c_a',$1,'Meals',false), ('ff_r4c_b',$1,'Music',true)`, [ORG2]);
+  await q(`INSERT INTO households (id,org_id,name,primary_donor_id) VALUES ('hh_r4c',$1,'The Lark household','d_r4c_bo')`, [ORG2]);
+  for (const [k, name] of [["ann", "Ann Lark"], ["bo", "Bo Lark"], ["cy", "Cy Moor"], ["eve", "Eve Moss"], ["fay", "Fay Reed"], ["gia", "Gia Nye"], ["hal", "Hal Orr"], ["ned", "Ned Vale"]])
+    await q(`INSERT INTO donors (id,org_id,name,email,household_id) VALUES ($1,$2,$3,$4,$5)`, [`d_r4c_${k}`, ORG2, name, `${k}@r4closes.test`, k === "ann" || k === "bo" ? "hh_r4c" : null]);
+  const gift = (k, amount, date, x = {}) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,refund_of,refunded_in_full) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [x.id || `g_r4c_${k}_${date}_${amount}`, ORG2, `d_r4c_${k}`, amount, date, x.of ? "refund" : "cash", x.fund || null, x.of || null, !!x.full]);
+  await gift("ann", 100, `${B}-12-31`, { id: "g_r4c_ann" }); await gift("ann", -40, `${L}-01-01`, { of: "g_r4c_ann" });
+  await gift("cy", 80, `${B}-12-31`, { id: "g_r4c_cy", fund: "ff_r4c_a" }); await gift("cy", -20, `${L}-01-01`, { of: "g_r4c_cy", fund: "ff_r4c_a" });
+  await gift("bo", 60, `${L}-03-01`, { fund: "ff_r4c_a" });
+  await gift("eve", 70, `${L}-11-01`, { id: "g_r4c_eve", full: true }); await gift("eve", -70, `${y(0)}-01-01`, { of: "g_r4c_eve" });
+  await gift("fay", 300, `${L}-04-01`, { id: "g_r4c_fay" }); await gift("fay", -100, `${L}-05-01`, { of: "g_r4c_fay" });
+  await gift("gia", 100, `${L}-06-05`, { id: "g_r4c_gia", fund: "ff_r4c_a" });
+  await q(`INSERT INTO gift_fund_lines (id,org_id,gift_id,fund_id,amount,created_by) VALUES ('gfl_r4c_1',$1,'g_r4c_gia','ff_r4c_a',60,'system:test'),('gfl_r4c_2',$1,'g_r4c_gia','ff_r4c_b',40,'system:test')`, [ORG2]);
+  await gift("hal", 10, `${L}-02-01`);
+  // Ned's gift and its refund are in the same dates: nothing in the total, so no line is about him.
+  await gift("ned", 33, `${L}-07-01`, { id: "g_r4c_ned", full: true }); await gift("ned", -33, `${L}-07-02`, { of: "g_r4c_ned" });
+  const tok = await login("director@r4closes.local", "loadtest1234");
+  const c = v => Math.round(Number(v || 0) * 100);
+  const report = async (from, to, more = "") => (await api("GET", `/reports/top-donors?scope=period&from=${from}&to=${to}${more}`, tok)).body || {};
+  const summaryOf = async (from, to, more = "") => (await api("GET", `/reports/giving-summary?from=${from}&to=${to}${more}`, tok)).body || {};
+  // The one rule, for any list: its rows are the first line, and the lines before the last add up to the last, which is the
+  // Giving summary's total and the months under it. Every line's figure foots to the people it opens.
+  const check = async (name, from, to, more, want) => {
+    const r = await report(from, to, more + "&limit=" + (want.limit || 50)), g = await summaryOf(from, to, (more.match(/&(?:fundId|campaignId)=[^&]+/g) || []).join(""));
+    const lines = r.closing || [], of = k => { const l = lines.find(x => x.key === k); return l ? c(l.figure.value) / 100 : null; };
+    const rows = (r.rows || []).reduce((n, x) => n + c(x.total), 0), total = lines[lines.length - 1];
+    ok(`§fix211 ${name}: the list and the lines under it add up to the Giving summary's total (${want.total})`,
+      !!total && total.key === "total" && c(total.figure.value) === c(want.total) && c(g.total) === c(want.total) && of("listed") === rows / 100
+      && lines.slice(0, -1).reduce((n, l) => n + c(l.figure.value), 0) === c(want.total), { rows: rows / 100, lines: lines.map(l => [l.label, l.figure.value]), summary: g.total });
+    ok(`§fix211 ${name}: the summary's months add up to its total`, (g.monthly || []).reduce((n, m) => n + c(m.total), 0) === c(want.total), (g.monthly || []).map(m => [m.month, m.total]));
+    for (const [k, v] of Object.entries(want.lines)) ok(`§fix211 ${name}: "${v[0]}" says ${v[1]}`, of(k) === v[1] && lines.find(x => x.key === k).label === v[0], lines.map(l => [l.key, l.label, l.figure.value]));
+    ok(`§fix211 ${name}: no line is there with nothing behind it`, lines.filter(l => !["listed", "total"].includes(l.key)).map(l => l.key).join() === Object.keys(want.lines).join(), lines.map(l => l.key));
+    for (const l of lines) { const f = await FS.footCheck(ORG2, l.figure.source).catch(e => ({ error: e.message })); ok(`§fix211 ${name}: "${l.key}" opens the people behind it, adding up to it`, !!f && f.foots && c(f.value) === c(l.figure.value), f); }
+    return r;
+  };
+  const F = `${L}-01-01`, T = `${L}-12-31`, REF = "Not listed: 2 people who gave nothing in these dates and had earlier gifts refunded", RET = "Not listed: 1 person whose gift in these dates was refunded in full later";
+  const r = await check("last year", F, T, "", { total: 380, lines: { refunds: [REF, -60], returned: [RET, 70] } });
+  ok("§fix211 nobody whose only row is a refund is listed as a donor", (r.rows || []).map(x => x.name).join() === "Fay Reed,Gia Nye,Bo Lark,Hal Orr", (r.rows || []).map(x => x.name));
+  const fay = (r.rows || []).find(x => x.name === "Fay Reed") || {};
+  ok("§fix211 Last gift is the day of the last gift kept, never the refund's (item 2)", fay.lastGiftDate === `${L}-04-01` && fay.giftCount === 1, fay);
+  const panel = (await api("GET", `/figures/givers/rows?from=${F}&to=${T}&pageSize=50`, tok)).body || {}, inPanel = (panel.rows || []).find(x => x.name === "Fay Reed") || {};
+  ok("§fix211 the people behind the total say \"1 gift, 1 refund\", dated by the gift", inPanel.detail === "1 gift, 1 refund" && inPanel.date === `${L}-04-01`, inPanel);
+  await check("a list that stops at two", F, T, "", { limit: 2, total: 380, lines: { more: ["2 more people who gave", 70], refunds: [REF, -60], returned: [RET, 70] } });
+  await check("one fund, with a split gift", F, T, "&fundId=ff_r4c_a", { total: 100, lines: { refunds: ["Not listed: 1 person who gave nothing to this fund in these dates and had an earlier gift refunded", -20] } });
+  const music = await report(F, T, "&fundId=ff_r4c_b"), musicSum = await summaryOf(F, T, "&fundId=ff_r4c_b");
+  ok("§fix211 the other half of the split gift is that fund's, in the list, the summary and its months", (music.rows || []).map(x => [x.name, x.total]).join() === "Gia Nye,40" && musicSum.total === 40 && (musicSum.monthly || []).map(m => m.total).join() === "40", { rows: music.rows, total: musicSum.total, monthly: musicSum.monthly });
+  ok("§fix211 with nothing left out there are no lines, as before", !(music.closing || []).length, music.closing);
+  const homes = await check("by household", F, T, "&view=household", { total: 380, lines: { refunds: ["Not listed: 1 person who gave nothing in these dates and had an earlier gift refunded", -20], returned: [RET, 70] } });
+  ok("§fix211 a household row takes off its member's refund", ((homes.rows || []).find(x => x.name === "The Lark household") || {}).total === 20, homes.rows);
+  // The year turns over: gifts on Dec 31, their refunds on Jan 1, and nothing else yet in the new year.
+  const turned = await check("the first day of the year, with only refunds in it", `${L}-01-01`, `${L}-01-01`, "", { total: -60, lines: { refunds: [REF, -60] } });
+  ok("§fix211 …and nobody is listed", (turned.rows || []).length === 0, turned.rows);
+  // Ivy's gift was split across both funds and refunded in full 15 days later. The refund is kept whole on Meals, so Meals is
+  // below zero and Music above it: her gift was not earlier, and its refund was not later, and neither line may say so. Jo's
+  // one gift was refunded in two parts: one earlier gift, not two.
+  const V = y(5), U = y(6);
+  for (const [k, name] of [["ivy", "Ivy Dane"], ["jo", "Jo Pell"]]) await q(`INSERT INTO donors (id,org_id,name,email) VALUES ($1,$2,$3,$4)`, [`d_r4c_${k}`, ORG2, name, `${k}@r4closes.test`]);
+  await gift("ivy", 100, `${V}-06-05`, { id: "g_r4c_ivy", fund: "ff_r4c_a", full: true }); await gift("ivy", -100, `${V}-06-20`, { of: "g_r4c_ivy", fund: "ff_r4c_a" });
+  await q(`INSERT INTO gift_fund_lines (id,org_id,gift_id,fund_id,amount,created_by) VALUES ('gfl_r4c_3',$1,'g_r4c_ivy','ff_r4c_a',60,'system:test'),('gfl_r4c_4',$1,'g_r4c_ivy','ff_r4c_b',40,'system:test')`, [ORG2]);
+  await gift("jo", 90, `${U}-04-01`, { id: "g_r4c_jo" }); await gift("jo", -10, `${V}-02-01`, { of: "g_r4c_jo" }); await gift("jo", -15, `${V}-02-09`, { of: "g_r4c_jo" });
+  const VF = `${V}-01-01`, VT = `${V}-12-31`;
+  await check("one earlier gift refunded in two parts", VF, VT, "", { total: -25, lines: { refunds: ["Not listed: 1 person who gave nothing in these dates and had an earlier gift refunded", -25] } });
+  await check("a split gift refunded in the same dates, the fund the refund is on", VF, VT, "&fundId=ff_r4c_a", { total: -40, lines: { refunds: ["Not listed: 1 person who had more refunded than they gave to this fund in these dates", -40] } });
+  await check("a split gift refunded in the same dates, the other fund", VF, VT, "&fundId=ff_r4c_b", { total: 40, lines: { returned: ["Not listed: 1 person whose gift to this fund in these dates was refunded in full", 40] } });
+  for (const kind of ["refunds", "returned"]) { const s = JSON.stringify((await api("GET", `/figures/not-givers/rows?from=${VF}&to=${VT}&kind=${kind}&fund=ff_r4c_${kind === "refunds" ? "a" : "b"}`, tok)).body || {}); ok(`§fix211 the people behind that line (${kind}) are not said to have an earlier gift or a later refund either`, /Ivy Dane/.test(s) && !/earlier|later/.test(s), s.slice(0, 400)); }
+  // The files carry the same lines, in the same words, to the cent.
+  const file = async p => { const x = await fetch(`${process.env.BASE || "http://localhost:5601"}${p}`, { headers: { authorization: "Bearer " + tok } }); return Buffer.from(await x.arrayBuffer()); };
+  const said = (r.closing || []).map(l => `${l.label} ${Number(l.figure.value).toFixed(2)}`).join(" | "), qs = `scope=period&limit=50&from=${F}&to=${T}`;
+  const csv = (await file(`/reports/top-donors?${qs}&format=csv`)).toString("utf8").replace(/^\uFEFF/, "").trim().split(/\r?\n/).slice(1 + (r.rows || []).length).map(x => x.split(",").map(v => v.replace(/^"|"$/g, "").replace(/^'/, "")));
+  ok("§fix211 the CSV ends with the same lines", said && csv.map(x => `${x[1]} ${Number(x[2]).toFixed(2)}`).join(" | ") === said && csv.every(x => x[0] === ""), { csv, said });
+  const { readXlsx, values } = require("./lib/readXlsx");
+  const sheet = values(readXlsx(await file(`/reports/file.xlsx?id=top-donors&${qs}`)).sheet("Summary")).filter(x => x && (r.closing || []).some(l => l.label === x[1]));
+  ok("§fix211 the spreadsheet too, each amount a number", said && sheet.map(x => `${x[1]} ${Number(x[2]).toFixed(2)}`).join(" | ") === said, sheet);
+  const opened = (await api("GET", `/reports/open?id=top-donors&scope=period&limit=50&yearMode=fiscal&year=${Y + 1}`, tok)).body || {};
+  ok(`§fix211 a year that starts in January is named by the year its dates are in (FY ${Y}, never Fiscal year ${Y + 1})`, new RegExp(`^FY ${Y}\\b`).test(opened.periodWords || "") && /FY /.test((opened.files || {}).xlsx || "") && !new RegExp(`${Y + 1}`).test(`${opened.periodWords} ${(opened.files || {}).xlsx}`), opened);
+  // A year that crosses New Year is named by both, and its files still download: a header can't carry the dash the words have.
+  await q(`UPDATE orgs SET vocabulary_json='{"fiscal_year_start_month":7}' WHERE id=$1`, [ORG2]);
+  const both = [];
+  for (const kind of ["xlsx", "pdf"]) { const x = await fetch(`${process.env.BASE || "http://localhost:5601"}/reports/file.${kind}?id=top-donors&scope=period&limit=50&yearMode=fiscal&year=${Y}`, { headers: { authorization: "Bearer " + tok } }); both.push([x.status, x.headers.get("content-disposition")]); await x.arrayBuffer(); }
+  ok(`§fix211 a July year's files download, named FY ${Y - 1}-${String(Y).slice(2)}`, both.every(([st, name]) => st === 200 && (name || "").includes(`FY ${Y - 1}-${String(Y).slice(2)}`)), both);
+  await clear(ORG2);
+}
 
 (async () => {
   console.log("reports4-foot");
@@ -377,6 +469,13 @@ const same = (a, b) => a === b || (a !== null && b !== null && a !== undefined &
     }
     await clear(ORG);
   }
+  // ── FIX-211 · A LIST OF WHO GAVE CLOSES TO THE PERIOD'S TOTAL ──────────────
+  // A person whose only row in the dates is a refund of an earlier gift gave nothing, so they are not on the list; a person
+  // whose gift was refunded in full later kept nothing, so nor are they. Their money is in the period's total, and the lines
+  // under the list say so: Listed + the rest of who gave + those two = the Giving summary.
+  // HOW IT GOES RED: on main there are no lines (370 over a summary of 380), a refund's day is a person's "Last gift" and
+  // counts as a gift, a fund's rows hold the whole of a split gift, and the second closing line, dropped, leaves 310.
+  if (own) await closes();
   await closeDb();
   summary("reports4-foot");
 })().catch(async e => { console.error(e); ok("the suite ran to the end", false, e.message); await closeDb().catch(() => {}); summary("reports4-foot"); });

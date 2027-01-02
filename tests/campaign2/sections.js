@@ -145,7 +145,7 @@ module.exports = async function campaign2({ h, B, ORG, ADMIN, tok }) {
     await press(page.locator('[data-testid="email-draft-ai"]')); await settle();
     const aiSay = await page.locator('[data-testid="email-more-result"]').innerText().catch(() => "");
     ok("§c2-ai Draft with AI, first click: says why not, beside the button", noKey ? /not available on this server/.test(aiSay) : aiSay.length > 0 || (await page.locator('[data-testid="ai-proposals"]').count()) > 0, aiSay);
-    const tRes = await census(page, { root: '[data-testid="email-editor"]', open: openTemplate, skip: SKIP + "|Start a campaign|Publish|Discard|Make a draft|Save$|Save and" });
+    const tRes = await census(page, { root: '[data-testid="email-editor"]', open: openTemplate, skip: SKIP + "|Start a campaign|Send this email|Publish|Discard|Make a draft|Save$|Save and" });
     ok("§c2-census the template editor: every button changes something a person sees", tRes.length >= 8 && dead(tRes).length === 0, { clicked: tRes.length, dead: dead(tRes) });
     await openTemplate();
     const nBefore = (await q(`SELECT COUNT(*)::int AS n FROM campaigns WHERE org_id=$1`, [ORG]))[0].n;

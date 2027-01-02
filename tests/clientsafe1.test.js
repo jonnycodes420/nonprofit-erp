@@ -342,6 +342,8 @@ const json = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
   const fsx = require("fs"), src = p => fsx.readFileSync(require("path").join(__dirname, "..", "client", "src", "components", p), "utf8");
   ok("§9 the Privacy tab draws it, from the status the switch reads", /<PrivacyAi status=\{aiStatus\}/.test(src("PrivacyPanel.jsx")) && /<PrivacyPanel [^>]*aiStatus=\{aiStatus\}/.test(src("Settings.jsx")));
 
+  await require("./lib/fix209BulkChecks").marks({ ok, api, q, login, bcrypt });   // FIX-209 item 6
+
   await reset();
   mock.close();
   await closeDb();

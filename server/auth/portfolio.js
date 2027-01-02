@@ -63,39 +63,112 @@ function isScoped(user) {
 // { sql(alias), args } — a WHERE fragment over a donors row and its arguments.
 function visiblePeople(user, orgId) {
   if (!isScoped(user)) return null;
-  const uid = String(user.userId || "");
-  if (!SAFE_ID.test(uid)) return { sql: () => "FALSE", args: [] };
-  return {
-    sql: (a = "donors") =>
-      `(${a}.assigned_to = ? OR ${a}.household_id IN (SELECT hh.id FROM households hh
+  const id = String(user.userId || ""), uid = SAFE_ID.test(id) ? id : NO_USER;
+  return { sql: THEIRS, few: THEIRS_FEW, args: [uid, String(orgId || ""), uid], userId: uid, orgId };
+}
+// The rule's text. REDTEAM-2: it is the same for everybody; only the arguments say who is asking.
+const NO_USER = "!nobody";   // no account has this id, so an id that isn't one owns nobody
+function THEIRS(a = "donors") {
+  return `(${a}.assigned_to = ? OR ${a}.household_id IN (SELECT hh.id FROM households hh
           JOIN donors hp ON hp.id = hh.primary_donor_id AND hp.org_id = hh.org_id
-         WHERE hh.org_id = ${a}.org_id AND hp.assigned_to = ?))`,
-    args: [uid, uid],
-    userId: uid, orgId,
-  };
+         WHERE hh.org_id = ? AND hp.assigned_to = ?))`;   // the org as an argument: the households are read once, not once a person
+}
+// The same rule read a person at a time, for a handful of people. Same arguments.
+function THEIRS_FEW(a = "donors") {
+  return `(${a}.assigned_to = ? OR EXISTS (SELECT 1 FROM households hh JOIN donors hp ON hp.id = hh.primary_donor_id AND hp.org_id = hh.org_id
+         WHERE hh.id = ${a}.household_id AND hh.org_id = ? AND hp.assigned_to = ?))`;
 }
 
 // The fragment for one query: " AND (…)" and its args, or empty for everyone.
 function visibleSql(req, alias = "donors") {
   const v = visiblePeople(req && req.user, req && req.user && req.user.orgId);
   if (!v) return { sql: "", args: [], scoped: false };
-  return { sql: ` AND ${v.sql(alias)}`, args: v.args.slice(), scoped: true };
+  // `household(column)`: the household it names is theirs (HOUSEHOLDS below), for a list that reads or matches one. `of(alias)`: the same for a second person in the query.
+  return { sql: ` AND ${v.sql(alias)}`, args: v.args.slice(), scoped: true, user: req.user, household: column => householdSql(req.user, req.user.orgId, column), of: a => ({ sql: ` AND ${v.sql(a)}`, args: v.args.slice() }) };
 }
 
-// Of these person ids (in this org), the ones the user may NOT see.
+// Of these person ids (in this org), the ones the user may NOT see: everyone the
+// predicate doesn't answer a plain yes for, so this and every list agree (FIX-230).
+// IS NOT TRUE, so a column left empty on the row is a no.
 async function hiddenOf(user, orgId, ids) {
   const v = visiblePeople(user, orgId);
   const list = [...new Set((ids || []).map(String).filter(Boolean))];
   if (!v || !list.length) return [];
-  const rows = await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ANY(?) AND NOT ${v.sql("d")}`,
+  const rows = await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ANY(?) AND ${v.sql("d")} IS NOT TRUE`,
     [orgId, list, ...v.args]);
   return rows.map(r => r.id);
 }
+// For another table's rows: true where the person a column names is one they may not see.
+const hiddenPersonSql = (v, idColumn) => ({ sql: `(${idColumn} IS NOT NULL AND ${idColumn} IN (SELECT d.id FROM donors d WHERE d.org_id = ? AND ${v.sql("d")} IS NOT TRUE))`,
+  args: [String(v.orgId || ""), ...v.args] });   // the people are read once, not once a row
 async function mayOpen(req, donorId) {
   return !(await hiddenOf(req.user, req.user.orgId, [donorId])).length;
 }
 
+// ── HOUSEHOLDS (FIX-232) ───────────────────────────────────────────────────
+// A household is theirs only when everybody in it is, the person it is named for included. Otherwise their own person
+// reads exactly as somebody in no household, on every surface, and nothing says why. This is the one place that is
+// worked out: the household's own door (recordHidden), every list, sentence, file and answer asks here.
+// The households that are theirs, as a list of ids: over the whole org, or (`some`) only the ones an id array names.
+// The people are read once and each household judged once, never a household at a time.
+function theirHouseholds(v, orgId, some = null) {
+  const only = c => (some ? ` AND ${c} = ANY(?::text[])` : "");
+  const one = some ? [some] : [];
+  return { sql: `SELECT hin.hid FROM (SELECT hx.household_id AS hid, hx.id AS pid FROM donors hx WHERE hx.org_id = ? AND hx.household_id IS NOT NULL${only("hx.household_id")}
+           UNION ALL SELECT hy.id, hy.primary_donor_id FROM households hy WHERE hy.org_id = ?${only("hy.id")}) hin
+         JOIN donors hm ON hm.id = hin.pid AND hm.org_id = ? GROUP BY hin.hid HAVING bool_and(${(some ? v.few : v.sql)("hm")} IS TRUE)`,
+    args: [orgId, ...one, orgId, ...one, orgId, ...v.args] };
+}
+// " the household this column names is theirs", for a list; null for somebody who sees everyone.
+function householdSql(user, orgId, column) {
+  const v = visiblePeople(user, orgId);
+  if (!v) return null;
+  return { sql: HOUSEHOLD_THEIRS(column), args: theirHouseholds(v, String(orgId || "")).args };
+}
+function HOUSEHOLD_THEIRS(column) {
+  return `(${column} IS NOT NULL AND ${column} IN (${theirHouseholds({ sql: THEIRS, few: THEIRS_FEW, args: [] }, "").sql}))`;
+}
+// Of these household ids, the ones that are theirs, in one read.
+async function ownHouseholds(user, orgId, ids) {
+  const list = [...new Set((ids || []).filter(Boolean).map(String))];
+  const v = visiblePeople(user, orgId);
+  if (!v || !list.length) return new Set(list);
+  const t = theirHouseholds(v, String(orgId || ""), list);
+  return new Set((await query(t.sql, t.args)).map(r => r.hid));
+}
+const ownHousehold = async (user, orgId, id) => (await ownHouseholds(user, orgId, [id])).has(String(id || ""));
+// Of these people, the ones whose household isn't theirs: read on their own (shared/numbers/mayAsk.js). Null for who sees everyone.
+async function apart(user, orgId, ids) {
+  const v = visiblePeople(user, orgId), list = [...new Set((ids || []).filter(Boolean).map(String))];
+  if (!v) return null;
+  const rows = list.length ? await query("SELECT id, household_id FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND household_id IS NOT NULL", [orgId, list]) : [];
+  const theirs = await ownHouseholds(user, orgId, rows.map(d => d.household_id));
+  const out = new Set(rows.filter(d => !theirs.has(d.household_id)).map(d => d.id));
+  // A stored answer is as old as the day it was worked out, and a household can change after it. `counted` (person -> the ids
+  // their stored answer was worked out from) adds everybody whose answer counts a person who isn't a plain yes today.
+  out.andCounted = async counted => {
+    const all = [...new Set([...counted.values()].flat())], also = new Set(out);
+    if (!all.length) return also;
+    const seen = new Set((await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ANY(?::text[]) AND ${v.few("d")}`, [orgId, all, ...v.args])).map(r => r.id));
+    for (const [id, from] of counted) if (from.some(x => !seen.has(x))) also.add(id);
+    return also;
+  };
+  return out;
+}
+// Everybody this limited user may see, by id.
+async function everybodyOf(user, orgId) {
+  const v = visiblePeople(user, orgId);
+  return (await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND ${v.sql("d")}`, [orgId, ...v.args])).map(r => r.id);
+}
+// These people, one whose household isn't theirs reading as somebody in none.
+async function asSeen(user, orgId, rows) {
+  if (!isScoped(user) || !rows.some(d => d.household_id)) return rows;
+  const theirs = await ownHouseholds(user, orgId, rows.map(d => d.household_id));
+  return rows.map(d => (d.household_id && !theirs.has(d.household_id) ? { ...d, household_id: null } : d));
+}
+
 // ── RECORDS THAT HANG OFF A PERSON ─────────────────────────────────────────
+// (A household and a task answer by their own rules, above and below.)
 // kind → the SQL that names the person (or people) a record belongs to, in
 // this org. A record that isn't found in the org passes the gate: the route
 // answers its own 404, the same as for anyone.
@@ -104,28 +177,67 @@ const RECORD_PEOPLE = {
   gift:         `SELECT donor_id AS p FROM gifts WHERE id = ? AND org_id = ?`,
   interaction:  `SELECT donor_id AS p FROM interactions WHERE id = ? AND org_id = ?`,
   pledge:       `SELECT donor_id AS p FROM pledges WHERE id = ? AND org_id = ?`,
-  task:         `SELECT donor_id AS p FROM tasks WHERE id = ? AND org_id = ?`,
   thread:       `SELECT donor_id AS p FROM threads WHERE id = ? AND org_id = ?`,
-  household:    `SELECT id AS p FROM donors WHERE household_id = ? AND org_id = ?
-                 UNION ALL SELECT primary_donor_id AS p FROM households WHERE id = ? AND org_id = ?`,
   relationship: `SELECT donor_id_a AS p FROM donor_relationships WHERE id = ? AND org_id = ?
                  UNION ALL SELECT donor_id_b AS p FROM donor_relationships WHERE id = ? AND org_id = ?`,
 };
+// FIX-230: a product states its own kind of record (server/atlas/whose.js): the SQL for its people, and for who made it
+// when it belongs to whoever made it. The door names no product's table.
+const RECORD_MAKER = {};
+function registerRecord(kind, { people, maker }) {
+  if (RECORD_PEOPLE[kind] || kind === "household" || kind === "task") throw new Error(`portfolio: ${kind} is registered twice`);
+  RECORD_PEOPLE[kind] = people;
+  if (maker) RECORD_MAKER[kind] = maker;
+}
+// FIX-232: a product says itself whether one of its records opens for whoever asks (every account, not only a portfolio's).
+const RECORD_OPEN = {};
+const registerOpen = (kind, open) => { RECORD_OPEN[kind] = open; };
+const recordOpen = async (req, kind, id) => !!RECORD_OPEN[kind] && RECORD_OPEN[kind](req, id);
 async function peopleOf(kind, id, orgId) {
   const sql = RECORD_PEOPLE[kind];
   if (!sql) return null;
   const args = (sql.match(/\?/g) || []).length === 4 ? [id, orgId, id, orgId] : [id, orgId];
-  const rows = await query(sql, args);
-  return rows.map(r => r.p).filter(Boolean);
+  return (await query(sql, args)).map(r => r.p);
 }
 
-// A household is the portfolio's when every one of its people is (its owner
-// owns the primary person, so all its members are visible). One hidden member
-// and the household is not theirs.
+// ── TASKS (FIX-232) ────────────────────────────────────────────────────────
+// A task can be about a person, a household, both or neither. It is theirs when its person is, and its household is; a
+// task about neither is theirs when it is assigned to them or they made it. The door, the list, its counts, several at
+// once, the undo of that, and the morning email all read this. " the task `t` is theirs"; null for who sees everyone.
+function taskSql(user, orgId, t = "t") {
+  const v = visiblePeople(user, orgId);
+  if (!v) return null;
+  const h = householdSql(user, orgId, `${t}.household_id`), uid = String(user.userId || "");
+  return { sql: `((${t}.donor_id IS NULL OR ${t}.donor_id IN (SELECT dt.id FROM donors dt WHERE dt.org_id = ? AND ${v.sql("dt")}))
+      AND (${t}.household_id IS NULL OR ${h.sql})
+      AND (${t}.donor_id IS NOT NULL OR ${t}.household_id IS NOT NULL OR ${t}.assigned_to = ? OR ${t}.created_by = ?))`,
+    args: [String(orgId || ""), ...v.args, ...h.args, uid, uid] };
+}
+const taskRows = where => `SELECT t.id FROM tasks t WHERE t.org_id = ? AND ${where}`;
+// " the task this column names is theirs", for another product's list.
+function taskIdSql(user, orgId, column) {
+  const r = taskSql(user, orgId);
+  return r && { sql: `${column} IN (${taskRows(r.sql)})`, args: [orgId, ...r.args] };
+}
+// Of these task ids, the ones on file that are not theirs. `given`: once they own them, when a task about nobody shows.
+async function hiddenTasks(user, orgId, ids, { given = false } = {}) {
+  const r = taskSql(user, orgId), list = [...new Set((ids || []).filter(Boolean).map(String))];
+  if (!r || !list.length) return [];
+  return (await query(taskRows(`t.id = ANY(?::text[]) AND ${r.sql} IS NOT TRUE${given ? " AND (t.donor_id IS NOT NULL OR t.household_id IS NOT NULL)" : ""}`), [orgId, list, ...r.args])).map(x => x.id);
+}
+
 async function recordHidden(user, orgId, kind, id) {
-  if (id === undefined || id === null || id === "") return false;
-  const people = await peopleOf(kind, String(id), orgId);
-  if (!people || !people.length) return false;
+  if (id === undefined || id === null || id === "" || !isScoped(user)) return false;
+  if (kind === "household") return !(await ownHousehold(user, orgId, id));
+  if (kind === "task") return (await hiddenTasks(user, orgId, [id])).length > 0;
+  if (!RECORD_PEOPLE[kind]) return true;   // nobody says whose it is: closed
+  if (RECORD_MAKER[kind]) {
+    const [r] = await query(RECORD_MAKER[kind], [String(id), orgId]);
+    if (r && String(r.who) !== String(user.userId)) return true;
+  }
+  const named = await peopleOf(kind, String(id), orgId), people = named.filter(Boolean);
+  // On file with nobody named on it (a gift or a note whose person was left empty): theirs only when it says who made it, and that was them.
+  if (!people.length) return named.length > 0 && !RECORD_MAKER[kind];
   return (await hiddenOf(user, orgId, people)).length > 0;
 }
 
@@ -136,7 +248,7 @@ const BODY_KEYS = {
   donorid: "donor", donorids: "donor", personid: "donor", personids: "donor", peopleids: "donor",
   primarydonorid: "donor", relateddonorid: "donor", softcreditdonorid: "donor", donorida: "donor",
   donoridb: "donor", memberids: "donor", recipientids: "donor", matcheddonorid: "donor",
-  creditdonorid: "donor", targetid: "donor", keepid: "donor", mergeid: "donor", mergeids: "donor",
+  creditdonorid: "donor", matchid: "donor", targetid: "donor", keepid: "donor", mergeid: "donor", mergeids: "donor",
   primaryid: "donor", secondaryid: "donor", keptid: "donor", mergedid: "donor", attendeeids: "donor",
   householdid: "household", giftid: "gift", giftids: "gift", pledgeid: "pledge",
   interactionid: "interaction", taskid: "task", taskids: "task",
@@ -239,4 +351,4 @@ function isOpenPath(app, user, method, realPath) {
   return !hit[2] || openFor((user && user.portfolio) || {}, method, hit[1]);
 }
 
-module.exports = { flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenOf, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };
+module.exports = { everybodyOf, THEIRS, HOUSEHOLD_THEIRS, flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenPersonSql, registerRecord, registerOpen, recordOpen, hiddenOf, householdSql, ownHouseholds, ownHousehold, apart, asSeen, taskSql, taskIdSql, hiddenTasks, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };

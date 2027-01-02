@@ -23,7 +23,7 @@ function paragraphs(doc, text, W) {
 }
 
 function render(snapshot, sig = null) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const at = sig ? new Date(sig.signed_at) : new Date();
   const doc = new PDFDocument({ margin: 56, size: "LETTER", compress: false,
     info: { Title: `Steward order ${snapshot.orderNumber}`, Author: "Steward", CreationDate: at } });
@@ -36,6 +36,7 @@ function render(snapshot, sig = null) {
     const W = doc.page.width - 112;
     const label = t => doc.moveDown(0.8).font("Helvetica-Bold").fontSize(8.5).fillColor(GREY).text(t.toUpperCase(), { characterSpacing: 0.8 }).moveDown(0.3);
 
+    require("../shared/stewardLogo").pdfLogo(doc, { x: 56, y: 44 });
     doc.font("Helvetica-Bold").fontSize(20).fillColor(INK).text(`Steward order ${snapshot.orderNumber}`);
     doc.font("Helvetica").fontSize(10).fillColor(GREY).text(`Between Steward Software LLC, Wilmore, Kentucky, and the organization below. Prepared ${snapshot.preparedOn}.${snapshot.version > 1 ? ` Version ${snapshot.version}.` : ""}`);
 

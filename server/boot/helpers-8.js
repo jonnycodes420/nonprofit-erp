@@ -9,6 +9,7 @@
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
 const __share = __boot.share;
+const KEPT = require("../core/keptFund");   // FIX-170
 const REG_FX = require("../events/registrationEffects");   // UNDO-1 item 5: a registration converts an invite
 let CAMPAIGN_GIFT_MATCH, EV, EV_READY, GIVE_MONTHLY_DEFAULT, GIVE_ONETIME_DEFAULT, GMAIL_BASE, GRAPH_BASE, IMAGE_MAGIC, MAIL_KIND_HEADERS, MAX_UPLOAD_STR, MB, MB_READY, MEANINGFUL_CONTACT_TYPES, PORTAL_CARD_STYLES, PORTAL_DEFAULT_THEME, PORTAL_IMG_MIMES, PORTAL_TYPE_PAIRINGS, PUBLIC_BAR_GRANTS, PW, STORY_BLOCK_TYPES, SYS_AUTO, TL, UPLOAD_LONG_EDGE, addrOf, brandEmailHeaderHtml, campaignPageMod, consumerEmailHtml, crypto, displayNameCase, donorFacingOrgName, escHtmlWf, escapeHtml, fromWithDisplayName, imageSize, maybeStartJourneyFromServer, mbCents, newId, normalizeAccent, normalizeTint, openAdminTask, openCareThread, openThreadTx, orgTime, orgToday, orgTz, orgTzName, publicAppUrl, query, rbCentsEv, recordGift, run, safeFetch, sendDonorLifecycleEmail, stripe, syncMailbox, withAdvisoryLock, withTransaction;
 __boot.register(c => {
@@ -183,15 +184,13 @@ function graphToMessage(m) {
  * Only contact-shaped steps. A pledge reminder, a membership renewal or a
  * check-in on an ask are about something happening, not about having written,
  * and having written does not finish them.
+ *
+ * FIX-285: and never a gift's thank-you while the gift is owed one. Its step gives way and its task goes on
+ * (server/thanks/contactStep.js, the meeting's note reads the same rule).
  */
 async function closeThreadStepForContact(orgId, donorId, date, interactionId) {
-  const ML = await import("../../shared/mailboxLog.js");
-  await query(
-    `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
-      WHERE org_id=? AND donor_id=? AND closed_at IS NULL
-        AND next_step_type = ANY(?)
-        AND opened_on <= ?`,
-    [interactionId, orgId, donorId, ML.CONTACT_STEP_TYPES, String(date || "9999-12-31")]).catch(() => {});
+  try { await require("../shared/outbox").dep("answerContactStep")(orgId, donorId, interactionId, { date: String(date || "9999-12-31") }); }
+  catch (e) { console.error("[contact step]", e.message); }   // the email is in; its step stays open
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 665
@@ -291,7 +290,7 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
      ON CONFLICT (event_id, donor_id) DO UPDATE SET
        level_id=EXCLUDED.level_id,
        quantity=CASE WHEN ${REG_FX.CONVERTS_SQL} THEN EXCLUDED.quantity ELSE COALESCE(event_attendees.quantity, 0) + EXCLUDED.quantity END,
-       registration_gift_id=COALESCE(EXCLUDED.registration_gift_id, event_attendees.registration_gift_id),
+       registration_gift_id=CASE WHEN ${REG_FX.CONVERTS_SQL} THEN EXCLUDED.registration_gift_id ELSE COALESCE(EXCLUDED.registration_gift_id, event_attendees.registration_gift_id) END,   -- FIX-325: a fresh place names its own gift, or none
        sponsor_pledge_id=COALESCE(EXCLUDED.sponsor_pledge_id, event_attendees.sponsor_pledge_id),
        recognition=COALESCE(EXCLUDED.recognition, event_attendees.recognition),
        status=CASE WHEN ${REG_FX.CONVERTS_SQL} THEN 'registered' ELSE event_attendees.status END
@@ -402,6 +401,10 @@ async function enrollMembership({ orgId, donorId, level, startsOn = null, paid =
       { status: 409, code: "membership_current" });
   }
   let giftId = existingGiftId;
+  if (!paid && !existingGiftId) {   // FIX-283: given by hand to somebody erased meanwhile, so there is no membership (a paid one's gift is refused below)
+    try { await require("../erasure/refused").mustBeHere(orgId, donorId); }
+    catch (e) { await run(`DELETE FROM memberships WHERE id=? AND org_id=?`, [id, orgId]); throw e; }
+  }
   if (existingGiftId) {
     await run(`UPDATE memberships SET gift_id=?, updated_at=NOW() WHERE id=? AND org_id=?`, [existingGiftId, id, orgId]);
   } else if (paid) {
@@ -483,6 +486,7 @@ async function renewMembership({ orgId, membershipId, levelId = null, paymentMet
   }
   return require("../shared/personLock").withPersonLock("membership", orgId, old.donor_id, async () => {   // FIX-157: the same lock, taken once by a renewal paid online
     const [cur] = await query(`SELECT status, expires_on FROM memberships WHERE id=? AND org_id=?`, [old.id, orgId]);
+    if (!cur) throw Object.assign(new Error("This term was just taken back, with the gift that paid for it, so it wasn't renewed. Open the person again to see the term they have now."), { status: 409, code: "membership_gone" });   // FIX-270
     if (cur.status === "renewed" || cur.status === "cancelled")
       throw Object.assign(new Error(`This membership was already ${cur.status}.`), { status: 409, code: "membership_" + cur.status });
     const today = orgToday(await orgTz(orgId));                 // ORG_TZ_SEAM_OK
@@ -596,7 +600,7 @@ async function applyGiftAsMembershipRenewal({ orgId, donorId, giftId, amount, ac
 // Idempotent: the thread is remembered on the item, and an item whose winner
 // already holds an open step waits for the next pass. Sends nothing.
 async function processAuctionUnpaid(onlyOrgId = null) {
-  const AC = require("../events/auctionCore");
+  const AC = require("../events/auctionCore"), AP = require("../core/itemPaid");
   const out = { auctions: 0, opened: 0, waiting: 0, orgs: [] };
   const auctions = await query(
     `SELECT a.id, a.org_id, a.title, a.closes_at FROM auctions a
@@ -609,18 +613,21 @@ async function processAuctionUnpaid(onlyOrgId = null) {
   for (const a of auctions) {
     out.auctions++;
     const items = await AC.itemStates(query, a.org_id, a.id);
+    const maybe = await AP.fits(a.org_id, a, items, await orgTz(a.org_id));   // FIX-231: they may have paid already
     for (const it of items) {
-      if (!it.closed || !it.bid_id || it.paid_gift_id || it.paid_at || !it.bidder_donor_id) continue;
+      if (!AP.unpaidWinner(it) || !it.bidder_donor_id) continue;
       const closedAt = Math.min(new Date(a.closes_at).getTime(), it.closed_at ? new Date(it.closed_at).getTime() : Infinity);
       if (closedAt > cutoff) continue;
       const [row] = await query(`SELECT unpaid_thread_id FROM auction_items WHERE id=? AND org_id=?`, [it.id, a.org_id]);
       if (!row || row.unpaid_thread_id) continue;
       const amount = Number(it.high_amount || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
       const th = await openCareThread(a.org_id, it.bidder_donor_id, {
-        label: `Won ${it.title} for ${amount}, not paid yet: send the pay link`, dueInDays: 1, path: "auction-unpaid" });
+        label: `Won ${it.title} for ${amount}, not paid yet: ${maybe.has(it.id) ? "a gift on file may be the payment, look at the auction" : it.card_closed ? "record their check or cash" : "send the pay link"}`, dueInDays: 1, path: "auction-unpaid" });
       if (!th) { out.waiting++; continue; }
       await run(`UPDATE auction_items SET unpaid_thread_id=?, updated_at=NOW() WHERE id=? AND org_id=? AND unpaid_thread_id IS NULL`,
         [th.id, it.id, a.org_id]);
+      const now = (await AC.itemStates(query, a.org_id, a.id)).find(s => s.id === it.id);
+      if (now && now.paid_gift_id) { await AP.settle(a.org_id, it.id, now.paid_gift_id, { id: "system:auction-unpaid", name: SYS_AUTO.name }); continue; }   // FIX-231: paid while the step was opening
       out.opened++;
       if (!out.orgs.includes(a.org_id)) out.orgs.push(a.org_id);
     }
@@ -1017,20 +1024,21 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
   // The editor's own preview passes keepHints, so she can still click the hint and write over it.
   if (!ctx.keepHints) widgets = (await import("../../shared/placeholderCopy.js")).widgetsWithoutHints(widgets) || [];
   // DONOR-2: a block hidden in Layers is drawn nowhere: not on the live page and not in the editor's preview.
-  widgets = (Array.isArray(widgets) ? widgets : []).filter(w => !(w && w.hidden === true));
+  widgets = (Array.isArray(widgets) ? widgets : []).filter(w => w && typeof w === "object" && w.hidden !== true);   // FIX-299: an entry that is no block is left out, not an error for the page
   // BUILD-54 §1 discipline: the per-widget resolution queries are independent
   // reads — resolve them in PARALLEL (this is the donor's first paint; a
   // sequential loop re-created the exact round-trip stacking §1 removed).
   const out = await Promise.all(widgets.map(async (w) => {
     const r = { ...w };
     if (w.type === "funds" && w.fundIds?.length) {
+      const fundIds = KEPT.keptIds(await KEPT.awayMap(query, org.id), w.fundIds);   // FIX-170
       // BUILD-55 — cards render in the WIDGET's fundIds order (the org's manual
       // sort; the first fund leads), not whatever order the DB returns.
       const rows = await query(
         `SELECT id, ${require("../shared/publicFacts").DONOR_FUND_NAME()} AS name, restricted, description FROM fin_funds WHERE org_id = ? AND id = ANY(?)`,   // FIX-82 item 3
-        [org.id, w.fundIds]);
+        [org.id, fundIds]);
       const byId = new Map(rows.map(f => [f.id, f]));
-      r.funds = w.fundIds.map(id => byId.get(id)).filter(f => f && f.name)   // FIX-82: a fund with no public name isn't offered
+      r.funds = fundIds.map(id => byId.get(id)).filter(f => f && f.name)   // FIX-82: a fund with no public name isn't offered
         .map(f => ({ id: f.id, name: f.name, description: f.description || null }));
     }
     if (w.type === "campaign") {
@@ -1075,7 +1083,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
       r.match = null;
       if (ctx.campaignId) {
         const [c] = await query(
-          `SELECT match_cents, match_sponsor, match_started_at FROM campaigns WHERE id=? AND org_id=?`,
+          `SELECT match_cents, match_sponsor, match_started_at, to_char(start_date,'YYYY-MM-DD') AS starts FROM campaigns WHERE id=? AND org_id=?`,
           [ctx.campaignId, org.id]);
         const pot = c && Number(c.match_cents) > 0 ? Math.round(Number(c.match_cents)) : 0;
         if (pot) {
@@ -1093,10 +1101,17 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
             // (UTC put a gift given at 8 PM in New York on the night it began "before" it).
             [ctx.campaignId, org.id, await orgTzName(org.id)]);   // ORG_TZ_SEAM_OK
           const since = Math.round((Number(sum?.raised) || 0) * 100);
+          // FIX-299: a match is only for the days its campaign runs, on the one rule for dates: a gift outside them counts
+          // toward nothing (CAMPAIGN_GIFT_MATCH). Before the first day and after the last there is no sentence at all, so
+          // nothing that reads this can promise a donor a doubled gift.
+          const days = require("../../shared/numbers/endsOn");
+          const state = days.endsOn(ctx.campaignEndDate || null, { today: ctx.today || null }).state === "ended" ? "ended"
+            : days.startsAfter(c.starts, ctx.today || null) ? "early" : since >= pot ? "met" : "open";
           r.match = {
+            state, startDate: c.starts, endDate: ctx.campaignEndDate || null,
             potCents: pot, sponsor: c.match_sponsor || null,
             claimedCents: Math.min(pot, since), remainingCents: Math.max(0, pot - since),
-            sentence: CP.matchSentence({ matchCents: pot, raisedSinceMatchCents: since, sponsor: c.match_sponsor || "" }),
+            sentence: state === "ended" || state === "early" ? null : CP.matchSentence({ matchCents: pot, raisedSinceMatchCents: since, sponsor: c.match_sponsor || "" }),
             definition: CP.MATCH_DEFINITION,
           };
         }
@@ -1135,7 +1150,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
         anonymous: row.anonymous === true,   // GIFTS-3
         date: row.date,
       }, { showAmounts }));
-      r.definition = CP.RECENT_GIFTS_DEFINITION;
+      r.definition = CP.recentGiftsDefinition(!ctx.campaignId);
     }
     if (w.type === "impact") {
       // Public view: ORG-WIDE published updates only (targeted updates need

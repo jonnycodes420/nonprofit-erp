@@ -48,6 +48,8 @@
 // (server/db/ddl/builds/2026-12-20-speed6.js) and the column list goes red.
 // Let the refresh look only for another day's answers and the last two go red.
 //
+// Take the order off sinceYesterday (server/reports/fundraising.js inOrder) and §3's last check goes red.
+//
 // Standard scratch stack (tests/README.md), booted with TEST_MODE=1.
 
 const stripe = require("stripe")("sk_test_dummy");
@@ -289,6 +291,31 @@ async function fireStripe(evtId, piId, cents, email, name) {
       ok(`§3 ${door}: the queue re-stored the giving summary after the step, before anyone asked`, current);
     }
   }
+
+  // DRIFT-ORDER-1: Postgres hands people back by an index or by where their rows lie, and changes its mind when it gathers
+  // statistics, which is what made this suite red by chance (PRs 957 and 1044). Each of the three in turn is made the one
+  // with the largest usual gift, so an order left to Postgres is wrong at least twice, whichever it is.
+  const first = [];
+  for (const n of [0, 1, 2]) {
+    await q(`UPDATE gifts SET amount = $3 WHERE org_id=$1 AND donor_id=$2`, [ORG, `d_s2_q${n}`, 1000 + n * 100]);
+    first.push(JSON.parse((await raw("/drift?all=1&includeMedium=1", tok)).body).sinceYesterday.left.map(x => x.donorId)[0]);
+  }
+  ok("§3 of the people back on pattern since yesterday, the largest usual gift is named first", first.join() === "d_s2_q0,d_s2_q1,d_s2_q2", first);
+
+  // The Impact report's two lists had the same fault for people whose totals are equal (PR 1212's red in §4). The ten yearly
+  // givers all came back with the same total, and two people gone quiet are given equal ones. Each of two is named first in turn.
+  await q(`UPDATE donors SET total_giving = 5000 WHERE org_id=$1 AND id IN ('d_s2_o7','d_s2_o8')`, [ORG]);
+  const ties = { came: [], quiet: [] };
+  for (const n of [7, 8]) {
+    await q(`UPDATE donors SET name = CASE WHEN id IN ('d_s2_y'||$2,'d_s2_o'||$2) THEN 'Aaron Same Total' ELSE 'Zed Same Total' END
+              WHERE org_id=$1 AND id IN ('d_s2_y7','d_s2_y8','d_s2_o7','d_s2_o8')`, [ORG, String(n)]);
+    await forgetStore();
+    const im = JSON.parse((await raw("/impact", tok)).body);
+    ties.came.push(im.reengagedDonors.map(x => x.id).find(id => /y[78]$/.test(id)));
+    ties.quiet.push(im.reengageCandidates.map(x => x.id).find(id => /o[78]$/.test(id)));
+  }
+  ok("§3 people who came back with equal totals are listed by name", ties.came.join() === "d_s2_y7,d_s2_y8", ties.came);
+  ok("§3 people gone quiet with equal totals are listed by name", ties.quiet.join() === "d_s2_o7,d_s2_o8", ties.quiet);
 
   await scoresDue("NOW()");
 

@@ -102,7 +102,7 @@ app.get("/donors/:id/impact-summary", requireAuth, wrap(async (req, res) => {
 app.get("/donors/:id/impact-summary/pdf", requireAuth, wrap(async (req, res) => {
   let PDFDocument;
   try {
-    PDFDocument = require("pdfkit");
+    PDFDocument = require("../shared/pdfDoc");
   } catch (e) {
     return res.status(500).json({ error: "pdfkit module missing: " + e.message });
   }
@@ -324,9 +324,9 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
        LEFT JOIN LATERAL (
          SELECT per.donor_id AS id, d.name, per.amount, per.gift_count, per.last_return_date
            FROM per JOIN donors d ON d.id = per.donor_id AND d.erased_at IS NULL
-          ORDER BY per.amount DESC
+          ORDER BY per.amount DESC, d.name, per.donor_id
           LIMIT 50) l ON true
-      ORDER BY l.amount DESC`,
+      ORDER BY l.amount DESC, l.name, l.id`,
     [orgId]
   );
   const pReeng = pReengBoth.then(rows => [{ amt: rows[0]?.amt ?? 0, donors: rows[0]?.donors ?? 0 }]);
@@ -384,7 +384,7 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
        SELECT d.id, d.org_id, d.name, COALESCE(d.total_giving, 0) AS amount, LEFT(${NUMBERS.lastGift.LAST_DATE("d")}, 10) AS last_gift_date
          FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.total_giving > 0 AND d.deceased IS NOT TRUE) x
       WHERE x.last_gift_date IS NOT NULL AND (${_quietLapsed.sql} OR ${_quietLapsing.sql})
-      ORDER BY x.amount DESC
+      ORDER BY x.amount DESC, x.name, x.id
       LIMIT 50`,
     [orgId, ..._quietLapsed.args, ..._quietLapsing.args]
   );

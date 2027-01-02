@@ -37,6 +37,7 @@
 // layout for now; a page editor moves to the builder by passing layout too.
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { T } from "./shared";
+import { CanvasBox } from "../lib/stayIn";   // FIX-298: one `main` a page
 import { apiFetch } from "../api";
 import { readPicture, pictureSrc, focusOf } from "./Picture";
 import { uploadPicture, PHOTO_ACCEPT } from "./PhotoField";
@@ -114,7 +115,7 @@ function useShellPinned() {
 function useFoldingBar(actions, narrow) {
   const ref = useRef(null);
   const [width, setWidth] = useState(0);
-  const bar = actions.filter(a => a && !a.more), more = actions.filter(a => a && a.more);
+  const bar = actions.filter(a => a && !a.more && !a.beside), more = actions.filter(a => a && a.more);
   const key = [width, narrow, ...bar.map(a => a.label)].join("|");
   const [fold, setFold] = useState({ key: "", n: 0 });
   const n = fold.key === key ? Math.min(fold.n, bar.length) : 0;
@@ -129,12 +130,13 @@ function useFoldingBar(actions, narrow) {
     const kids = [...ref.current.children].map(c => c.getBoundingClientRect()).filter(b => b.height > 0);
     if (kids.length && Math.max(...kids.map(b => b.top)) >= Math.min(...kids.map(b => b.bottom))) setFold({ key, n: n + 1 });
   });
-  return { ref, shown: bar.slice(0, bar.length - n), more: [...bar.slice(bar.length - n), ...more] };
+  // FIX-322: `beside`, the action next to the primary one (Save beside Send). It never folds away.
+  return { ref, beside: actions.filter(a => a && a.beside), shown: bar.slice(0, bar.length - n), more: [...bar.slice(bar.length - n), ...more] };
 }
 // The bars under the top bar: why the one action waits, then what the editor has to say. They keep
 // their height, up to a third of the window, so the columns always have the rest.
 function NoticeBars({ primary, notice }) {
-  const why = primary && primary.disabled && primary.reason;
+  const why = primary && primary.disabled && primary.reason && !primary.said;
   if (!why && !notice) return null;
   return (
     <div data-testid="editor-notices" style={{ flexShrink: 0, maxHeight: "34vh", overflowY: "auto", overscrollBehavior: "contain" }}>
@@ -248,7 +250,7 @@ function Sheet({ title, onClose, side = "left", children, testid }) {
 // back:      { href } or { onClick }, and `label` ("Back")
 // toggles:   [{ id, label, on, onClick }] beside Phone / Desktop (Dark mode)
 // actions:   [{ id, label, onClick, active, disabled, testid }] the quiet ones
-// primary:   { label, onClick, disabled, reason, testid } the one action
+// primary:   { label, onClick, disabled, reason, testid, said } (`said`: `notice` gives the reason already) the one action
 // left:      the rail's sections (RailSection elements)
 // right:     the right rail's contents, or null
 export default function StewardEditor(props) {
@@ -326,7 +328,7 @@ function RailsLayout({
             {left}
           </aside>
         )}
-        <main data-testid="editor-canvas" data-shell-pin="" style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden" }}>{children}</main>
+        <CanvasBox data-testid="editor-canvas" data-shell-pin="" style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden" }}>{children}</CanvasBox>
         {right && !narrow && (
           <aside data-testid="editor-right-rail" data-type-app="" style={{ width: RAIL_W, flexShrink: 0, background: ED.rail, borderLeft: "1px solid " + ED.railLine, overflowY: "auto", overscrollBehavior: "contain", minHeight: 0, maxHeight: "100%", paddingBottom: 40 }}>
             {right}
@@ -443,10 +445,11 @@ function BuilderLayout({
     </div>
   );
   // BUILDER-3: an action marked `more` goes in the More menu, so the bar keeps to one line.
-  const quietActions = bar.shown.map(a => (
+  const quietBtn = a => (
     <button key={a.id} type="button" data-testid={a.testid || "editor-" + a.id} disabled={a.disabled} onClick={a.onClick}
       style={{ ...bQuiet(!!a.active), opacity: a.disabled ? 0.5 : 1, cursor: a.disabled ? "not-allowed" : "pointer" }}>{a.label}</button>
-  ));
+  );
+  const quietActions = bar.shown.map(quietBtn), besideEl = bar.beside.map(quietBtn);
   const moreEl = bar.more.length > 0 && <MoreMenu items={bar.more} />;
   const primaryEl = primary && (
     <button type="button" data-testid={primary.testid || "editor-primary"} data-commit onClick={primary.onClick} disabled={!!primary.disabled}
@@ -473,6 +476,7 @@ function BuilderLayout({
         {!narrow && undo && <UndoRedo undo={undo} />}
         {!narrow && quietActions}
         {!narrow && moreEl}
+        {!narrow && besideEl}
         {primaryEl}
         {narrow && (
           <div style={{ display: "flex", gap: 6, width: "100%", flexWrap: "wrap", alignItems: "center" }}>
@@ -483,6 +487,7 @@ function BuilderLayout({
             {undo && <UndoRedo undo={undo} />}
             {quietActions}
             {moreEl}
+            {besideEl}
           </div>
         )}
       </div>
@@ -493,8 +498,8 @@ function BuilderLayout({
       </div>}
       <div data-shell-pin="" style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
         {left && !narrow && pane("left", left)}
-        <main data-testid="editor-canvas" data-shell-pin="" data-device={device} data-dark={dark && dark.on ? "1" : "0"} onClick={e => { if (onCanvasClick && e.target === e.currentTarget) onCanvasClick(); }}
-          style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden", background: BL.canvas }}>{children}</main>
+        <CanvasBox data-testid="editor-canvas" data-shell-pin="" data-device={device} data-dark={dark && dark.on ? "1" : "0"} onClick={e => { if (onCanvasClick && e.target === e.currentTarget) onCanvasClick(); }}
+          style={{ flex: 1, minWidth: 0, display: "flex", minHeight: 0, overflow: "hidden", background: BL.canvas }}>{children}</CanvasBox>
         {right && !narrow && pane("right", right)}
       </div>
       {narrow && sheet === "left" && left && <Sheet title={leftTitle} onClose={() => setSheet(null)} testid="editor-left-sheet">{left}</Sheet>}

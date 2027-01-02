@@ -229,8 +229,11 @@ const row = async id => (await q(`SELECT name, address, address2, city, state, z
     await p2.waitForTimeout(3000);
     ok("§7 keeping the other record: three seconds later the Merge window and its Undo are still there", await undoBtn.count() === 1, { url: p2.url() });
     if (await undoBtn.count()) {
+      await q(`UPDATE donors SET do_not_mail=true WHERE id=$1`, [P("sb")]);
       await undoBtn.click();
       await undoBtn.waitFor({ state: "detached", timeout: 15000 });
+      const told = await p2.locator('[data-testid="mw-done"]').textContent();
+      ok("§7 the window says what Undo really did (FIX-146 item 3)", told === "Undone. Both records are back. Both are now marked do not mail, because that was set while they were one record.", told);
       await p2.getByRole("dialog").getByRole("button", { name: "Done" }).click();
       await p2.waitForTimeout(3000);
       ok("§7 after Undo, Done leaves her on the person she was on, and the page works",
@@ -240,6 +243,12 @@ const row = async id => (await q(`SELECT name, address, address2, city, state, z
       await p2.waitForURL(u => u.pathname === `/donors/${P("sb")}`, { timeout: 15000 }).catch(() => {});
       ok("§7 without Undo, Done opens the record that was kept", at("sb"), p2.url());
     }
+    // Data Health's own Undo, under Recent merges, shows the server's sentence too.
+    await q(`UPDATE donors SET do_not_call=true WHERE id=$1`, [P("sb")]);
+    await p2.goto(`${APP}/donors?view=health`, { waitUntil: "networkidle", timeout: 60000 });
+    await p2.locator('[data-testid="dh-merges"]', { hasText: "Ada Quill" }).getByRole("button", { name: "Undo" }).first().click();
+    const line = p2.getByText("Undone. Both records are back. Both are now marked do not call, because that was set while they were one record.", { exact: true });
+    ok("§7 so does Data Health", await line.waitFor({ timeout: 15000 }).then(() => true, () => false));
     // A merge made somewhere else still moves her: tests/flows1.test.js §6.
     ok("§7 no page error and no 5xx", broken.length === 0, broken.slice(0, 4));
     await browser.close();

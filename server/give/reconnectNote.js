@@ -40,8 +40,8 @@ function mount(deps) {
          <p style="color:#6b6560;font-size:13px">If you'd rather not continue your monthly gift, no action is needed, and thank you for everything you've already given.</p>`;
     const from = await donorFromAddress(orgId).catch(() => undefined);
     // SEND-GATE-2: she pressed Send for this person; SENDS-2: for more than one, on the list she was shown.
-    const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: d.email, what: "Reconnect-your-gift note", by: actor(req) });
-    const ok = await sendDonorLifecycleEmail("reconnect", d.email, `Reconnect your monthly gift to ${dfName}`, html, from, orgId, confirm, {}, d.id);
+    const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: d.email, what: "Reconnect-your-gift note", by: actor(req), about: `reconnect:${d.id}` });
+    const told = {}, ok = await sendDonorLifecycleEmail("reconnect", d.email, `Reconnect your monthly gift to ${dfName}`, html, from, orgId, confirm, told, d.id).finally(() => require("../core/oneSend").letGo(confirm));
     if (ok) {
       await run(
         `INSERT INTO reconnect_sends (id, org_id, donor_id, historical_amount, historical_interval, sent_by)
@@ -50,7 +50,7 @@ function mount(deps) {
         [newId("rcs"), orgId, d.id, d.amount, "month", actor(req).id]
       );
     }
-    return { ok: !!ok };
+    return { ok: !!ok, unsure: !ok && require("../core/whyNotSent").mayHaveGone(told.error) };   // FIX-190: it may have gone
   }
   SEND_PLAN.register("reconnect", {
     admin: true,
@@ -88,7 +88,7 @@ function mount(deps) {
       if (!d || !d.email) return { ok: false, error: "No address on file." };
       const { org, dfName } = await orgOf(req.user.orgId);
       const r = await sendOne(req, org, dfName, d);
-      return r.ok ? { ok: true } : { ok: false, error: r.refused ? r.refused.why.replace(/\.$/, "") : "The email provider did not accept it." };
+      return r.ok ? { ok: true } : { ok: false, error: r.refused ? r.refused.why.replace(/\.$/, "") : r.unsure ? "The email service didn't confirm it, so it may have gone. Ask them before you send it again." : "The email provider did not accept it." };
     },
   });
   return { WHO, orgOf, sendOne };

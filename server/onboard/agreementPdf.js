@@ -4,7 +4,7 @@
 "use strict";
 
 function render(sig) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 56, size: "LETTER" });
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -12,6 +12,7 @@ function render(sig) {
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
     const INK = "#0F1A12", GREY = "#5a554f";
+    require("../shared/stewardLogo").pdfLogo(doc, { x: 56, y: 44 });
     // Paragraphs, not hard-wrapped lines: the template wraps at 80 columns.
     // SALES-6: the paper signature block is not drawn blank; it is drawn filled in, below.
     const B = require("./agreementBlock");

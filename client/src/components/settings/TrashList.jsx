@@ -4,6 +4,7 @@ import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { told } from "../../lib/stewardTold";
 import { useLive } from "../../lib/liveRead";   // FRESH-2: one place
+import { cancelHeld } from "../../lib/cancelPlan";
 import { T } from "../shared";
 
 // INTEGRITY-2 · THE TRASH (W-1107-Finance-35). A searchable list of the
@@ -74,6 +75,13 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
     } catch (e) { setErr(e?.body?.sentence || errorMessage(e, "Nobody was restored.")); }
     setBusy(false);
   };
+  // FIX-161: the same confirm and the same cancel as Recurring. Never kept back by the organization's own billing, as there.
+  const cancel = async p => {
+    setBusy(true); setErr(""); setSaid("");
+    try { const r = await cancelHeld(p, p.stays); if (r) setSaid(r); }
+    catch (e) { setErr(errorMessage(e, "The plan was not canceled.")); }
+    setBusy(false); setTick(k => k + 1);
+  };
   const toggle = id => setPicked(p => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const btn = primary => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
     borderRadius: 8, padding: "6px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" });
@@ -109,10 +117,12 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
               <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 13.5, color: T.ink }}>{p.name}{p.email ? <span style={{ fontWeight: 400, color: T.ink3 }}> · {p.email}</span> : null}</div>
                 <div style={{ fontSize: 12.5, color: T.ink3 }}>
-                  {p.why} · by {p.deletedBy} · leaves on its own {dayOf(p.leavesOn)}
+                  {p.why} · by {p.deletedBy}{p.leavesOn ? ` · leaves on its own ${dayOf(p.leavesOn)}` : ""}
                 </div>
+                {p.stays && <div data-testid="trash-stays" style={{ fontSize: 12.5, color: T.ink, borderLeft: "3px solid " + T.gold500, paddingLeft: 8, margin: "4px 0" }}>{p.stays.sentence}</div>}
                 {p.comesBack && <div data-testid="trash-comes-back" style={{ fontSize: 12.5, color: T.ink }}>{`Restore brings back: ${p.comesBack}`}</div>}
               </div>
+              {p.stays && <button type="button" data-testid="trash-cancel-plan" style={btn(false)} disabled={busy} onClick={() => cancel(p)}>Cancel the plan</button>}
               <button type="button" data-testid="trash-restore" style={btn(false)} disabled={busy || isReadOnly} onClick={() => ask([p.id])}>Restore</button>
             </div>
           ))}

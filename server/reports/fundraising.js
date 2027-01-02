@@ -16,7 +16,6 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // SCALE-2: org-wide figures are stored per org and served until something changes.
 const OS = require("../orgs/orgSummary");
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
-const { isAdminHere } = require("../auth/access");   // FIX-135
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
 const GOAL_TABLES = { goal: "fundraising_goals", campaign: "campaigns" };   // REDTEAM-2: the tables a goal's setting lives in
 
@@ -46,7 +45,8 @@ let app = routers.r1;
 // see-all view). Rows already handled (a meaningful contact inside the
 // snooze window) are filtered from the LIST but stay in the headline —
 // the money is still at risk until a gift lands.
-app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
+// FIX-261: kept under the rule's own version, so an answer the old rule gave is never served after an update.
+app.get("/drift", requireAuth, OS.cached(`drift-${driftEngine.ANSWER_V}`), wrap(async (req, res) => {
   const { orgId } = req.user;
   const includeMedium = req.query.includeMedium === "1" || req.query.includeMedium === "true";
   const uncapped = req.query.all === "1" || req.query.all === "true";
@@ -76,10 +76,14 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
   // same gifts as of yesterday). Home says who, so a 7 becoming an 8 is a
   // name, not a mystery.
   const isHigh = a => a.state === "drifting" && a.confidence === "high";
+  // DRIFT-ORDER-1: the largest usual gift first, then by name. The database hands people back in any order, and Home names
+  // only the first two of these, so without this the same morning could name different people on two visits.
+  const inOrder = (x, y) => (y.usualGift || 0) - (x.usualGift || 0)
+    || String(x.donorName || "").localeCompare(String(y.donorName || "")) || (x.donorId < y.donorId ? -1 : 1);
   const sinceYesterday = {
-    crossed: [...map.values()].filter(a => isHigh(a) && a.wasDriftingHigh === false)
+    crossed: [...map.values()].filter(a => isHigh(a) && a.wasDriftingHigh === false).sort(inOrder)
       .map(a => ({ donorId: a.donorId, donorName: a.donorName, reason: a.reason || null })),
-    left: [...map.values()].filter(a => a.wasDriftingHigh === true && !isHigh(a))
+    left: [...map.values()].filter(a => a.wasDriftingHigh === true && !isHigh(a)).sort(inOrder)
       .map(a => ({ donorId: a.donorId, donorName: a.donorName, now: a.state === "lapsed" ? "lapsed" : "back on pattern" })),
   };
 
@@ -126,8 +130,8 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
   const surfaced = (includeMedium ? drifting : high)
     .filter(a => !a.handled)
     .sort(byEngagement
-      ? (x, y) => ((engMap.get(y.donorId) || {}).engagement || 0) - ((engMap.get(x.donorId) || {}).engagement || 0) || (y.usualGift || 0) - (x.usualGift || 0)
-      : (x, y) => (y.usualGift || 0) - (x.usualGift || 0));
+      ? (x, y) => ((engMap.get(y.donorId) || {}).engagement || 0) - ((engMap.get(x.donorId) || {}).engagement || 0) || inOrder(x, y)
+      : inOrder);
   const cap = driftEngine.DRIFT.HOME_LIST_CAP;
   // FIX-33 · "Meeting set for 16 Oct" on a drifting row, so nobody calls her twice.
   const meetingSet = await require("../donors/meetingEffects").meetingSetFor(orgId, drifting.map(a => a.donorId)).catch(() => new Map());
@@ -651,7 +655,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-8"
   // vsLast: numbers.vsLastYear, or null before the period begins.
   const priorTotal = vsLast ? vsLast.lastYear : 0;
   // FUNDRAISING-2: live means it can take money: active, and payments connected.
-  const [payOrg] = await query("SELECT stripe_connected, stripe_account_id, org_slug FROM orgs WHERE id = ?", [orgId]);
+  const [payOrg] = await query("SELECT org_kind, stripe_connected, stripe_account_id, org_slug FROM orgs WHERE id = ?", [orgId]);
   const PLV = require("../give/pageLive");   // HONEST-10 item 3: the one rule for "live", which each card's badge draws too
   const activePages = givingPages.filter(p => PLV.isLivePage(p, payOrg));
 
@@ -937,10 +941,10 @@ app.put("/fundraising/campaigns/:id", requireAuth, checkWriteAccess, wrap(async 
   }
   const df = await parseDonorFacingCampaignFields(req.body, req.user.orgId);
   if (df.status) return res.status(df.status).json(df.body);
-  const admin = name ? await isAdminHere(req) : false;
+  const admin = name ? await require("../core/ownRules").ask("campaigns", "mayYes", req) : false;
   await withTransaction(async client => {
   // FIX-135: where the campaign's email says its name, a new one is new words, and an admin's yes covers the words.
-  if (name) await require("../core/ownRules").ask("campaigns", "renaming", queryTx, runTx, client, req.params.id, req.user.orgId, name, admin);
+  if (name) await require("../core/ownRules").ask("campaigns", "renaming", queryTx, runTx, client, req.params.id, req.user.orgId, name, admin, actor(req));
   await runTx(client,
     `UPDATE campaigns SET name=COALESCE(?,name), goal_amount=COALESCE(?,goal_amount),
        start_date=?, end_date=?, goal_category=COALESCE(?,goal_category),

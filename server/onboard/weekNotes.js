@@ -15,6 +15,7 @@
 const orgTime = require("../../shared/numbers/orgTime");
 const { lastGifts } = require("../../shared/numbers/lastGift");
 const { EVERYONE } = require("../../shared/numbers/everyone");
+const { giftOf } = require("../core/propertyWords");
 const PLANT = () => String(process.env.ONBOARD3_PLANT || "");
 
 const STEP_WORDS = "(thank|note|card|letter)";
@@ -43,9 +44,10 @@ function clip(about, max = 180) {
 // The template's first line, from facts on file only: the step, the last gift, the About note.
 // `hi` is shared/greeting.js greetingLine's (the salutation on file, else the first name).
 function firstLine({ hi, step, last, about }) {
-  if (/thank/i.test(step) && last) return `${hi} thank you for your gift of ${usd(last.cents)} on ${words(last.date)}.`;
+  const gift = last && giftOf([last.given || usd(last.cents)]);   // FIX-301: stock and goods by name, never their value
+  if (/thank/i.test(step) && last) return `${hi} thank you for your ${gift} on ${words(last.date)}.`;
   if (about) return `${hi} I have been thinking about what you shared with us: ${about.replace(/\.$/, "")}.`;
-  if (last) return `${hi} your gift of ${usd(last.cents)} on ${words(last.date)} is still making a difference here.`;
+  if (last) return `${hi} your ${gift} on ${words(last.date)} is still making a difference here.`;
   return `${hi} I wanted to write to you myself.`;
 }
 
@@ -70,11 +72,11 @@ async function list(query, orgId, today, visible = null) {
      ORDER BY MIN(LEFT(x.due, 10)), d.name`,
     [orgId, orgId, orgId, ...(due ? [wk.from, wk.to] : []), ...v.args]);
   const last = await lastGifts(query, orgId, rows.map(r => r.donor_id));
-  const G = await import("../../shared/greeting.js");
+  const G = await import("../../shared/greeting.js"), spouses = await require("../core/atAddress").spousesOnPaper(orgId, rows.map(r => r.donor_id));   // FIX-316
   const people = rows.map(r => {
     const about = clip(r.about_them);
     const lg = last.get(r.donor_id) || null;
-    const hi = G.greetingLine({ name: r.name, salutation: r.salutation, person_types: r.person_types, contact_name: r.contact_name });
+    const hi = G.greetingLine({ name: r.name, salutation: r.salutation, person_types: r.person_types, contact_name: r.contact_name, spouse_name: spouses.get(r.donor_id) });
     const addr = r.no_mail ? null : [r.address, r.address2, [r.city, [r.state, r.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].map(v => String(v || "").trim()).filter(Boolean);
     return { id: r.donor_id, name: r.name, due: r.due, step: r.step,
       address: addr && addr.length ? addr : null, noMail: !!r.no_mail,

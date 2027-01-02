@@ -71,6 +71,18 @@ async function publicEvent(slug) {
   }
   return rows[0] || null;
 }
+// FIX-192: somebody can be on Stripe's page while staff take the event's page down or change its address. The ticket they
+// paid for is found by the payment itself, so they never come back to "Not found" with their card charged.
+async function eventOfPayment(sessionId) {
+  if (!sessionId) return null;
+  const [e] = await query(`SELECT e.* FROM event_seat_holds h JOIN events e ON e.id=h.event_id AND e.org_id=h.org_id WHERE h.stripe_session_id=? LIMIT 1`, [sessionId]);
+  return e || null;
+}
+// `paid` ("gift" or "payment"): they come back from paying, and nothing here can find it, so it says only what is sure.
+const notHere = paid => evPage({ title: paid ? "Thank you" : "Not found", brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" },
+  body: paid
+    ? `<div class="card" data-testid="event-gave-gone"><h1>Thank you.</h1><p class="muted">If you finished paying, your ${paid} went through and your receipt is on its way by email. This event's page has been taken down since you opened it.</p></div>`
+    : `<div class="card"><h1>That page is not here.</h1><p class="muted">The link may have changed, or this event has been taken down. Ask the organization for its current link.</p></div>` });
 let app = routers.r1;
 
 app.get("/e/:slug", donateLimiter, wrap(async (req, res) => {
@@ -81,11 +93,9 @@ app.get("/e/:slug", donateLimiter, wrap(async (req, res) => {
   if (!e) {
     const [moved] = await query(`SELECT public_slug FROM events WHERE previous_slug=? AND status <> 'cancelled' LIMIT 1`,
       [String(req.params.slug || "")]);
-    if (moved) return res.redirect(301, `/e/${encodeURIComponent(moved.public_slug)}`);
+    if (moved) return res.redirect(301, `/e/${encodeURIComponent(moved.public_slug)}${req.query.gave === "1" ? "?gave=1" : ""}`);
   }
-  if (!e) return res.status(404).send(evPage({ title: "Not found",
-    brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" },
-    body: `<div class="card"><h1>That page is not here.</h1><p class="muted">The link may have changed, or this event has been taken down. Ask the organization for its current link.</p></div>` }));
+  if (!e) return res.status(404).send(notHere(req.query.gave === "1" ? "gift" : ""));
   res.setHeader("Cache-Control", "no-store");
   // EMBEDDABLE, the same rule the donation form follows.
   res.removeHeader("X-Frame-Options");
@@ -131,21 +141,23 @@ require("../public/shortLinks").mount(app, { wrap, query, donateLimiter, evPage 
 // do.
 app.get("/e/:slug/thanks", donateLimiter, wrap(async (req, res) => {
   await EV_PUBLIC_READY;
-  const e = await publicEvent(req.params.slug);
-  if (!e) return res.status(404).send("Not found");
+  const sessionId = String(req.query.s || "").slice(0, 200);
+  const e = await eventOfPayment(sessionId) || await publicEvent(req.params.slug);   // the payment first: another event can have the address by now
+  if (!e) return res.status(404).send(notHere(sessionId ? "payment" : ""));
   const brand = await resolveOrgBrandTheme(e.org_id).catch(() => null) || { band: "#0d5c3a", bandFg: "#fff", displayName: "" };
   const esc = PPG.escapeHtml;
-  const sessionId = String(req.query.s || "").slice(0, 200);
   res.setHeader("Cache-Control", "no-store");
 
   // Which registration this was: the hold carries the Checkout session id, and
   // the hold is stamped confirmed by the webhook that wrote the gift.
-  let att = null;
+  // FIX-192: the page checks the payment.
+  let att = null, paid = false;
   if (sessionId) {
     const [hold] = await query(
       `SELECT id, email, confirmed_at FROM event_seat_holds
         WHERE stripe_session_id=? AND org_id=? LIMIT 1`, [sessionId, e.org_id]);
-    if (hold && hold.email) {
+    paid = !!(hold && hold.confirmed_at);
+    if (paid && hold.email) {
       [att] = await query(
         `SELECT a.id, a.name, a.email, a.quantity, a.dietary, l.name AS level_name
            FROM event_attendees a LEFT JOIN event_levels l ON l.id=a.level_id
@@ -160,17 +172,22 @@ app.get("/e/:slug/thanks", donateLimiter, wrap(async (req, res) => {
   const times = EPG.timeRangeWords(e.start_time, e.end_time);
   const whenWhere = `<p class="muted">${esc(evDayWords(e.date))}${times ? `, ${esc(times)}` : ""}${e.location ? ` · ${esc(e.location)}` : ""}</p>
     <p class="small">
-      <a href="/e/${esc(e.public_slug)}/calendar.ics">Add to calendar</a>
-      · <a href="${esc(CAL.googleUrl(calEvent))}">Google</a>
+      ${e.public_slug ? `<a href="/e/${esc(e.public_slug)}/calendar.ics">Add to calendar</a> · ` : ""}<a href="${esc(CAL.googleUrl(calEvent))}">Google</a>
       · <a href="${esc(CAL.outlookUrl(calEvent))}">Outlook</a>
       ${e.location ? `· <a href="https://maps.google.com/?q=${encodeURIComponent(e.location)}">Directions</a>` : ""}
     </p>`;
 
+  if (e.status === "cancelled") return res.send(evPage({ title: `Thank you · ${e.name}`, brand, body: `
+    <div class="card" data-testid="event-paid-cancelled">
+      <h1>This event has been cancelled.</h1>
+      <p class="muted">It was cancelled while you were paying. If your payment went through, your email receipt is your proof of it. Ask ${esc(brand.displayName || "the organization")} about your ticket.</p>
+    </div>` }));
+
   if (!att) {
     return res.send(withRefresh(evPage({ title: `Thank you · ${e.name}`, brand, body: `
       <div class="card">
-        <h1>Thank you. Your payment went through.</h1>
-        <p class="muted">We are putting you on the list now. This page finds you within a few seconds; if it does not, your email receipt is your proof of payment and ${esc(brand.displayName || "the organization")} has the record.</p>
+        <h1>Thank you.${paid ? " Your payment went through." : ""}</h1>
+        <p class="muted">${paid ? "We" : "If you finished paying, we"} are putting you on the list now. This page finds you within a few seconds; if it does not, your email receipt is your proof of payment and ${esc(brand.displayName || "the organization")} has the record.</p>
         ${whenWhere}
       </div>` })));
   }

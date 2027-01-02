@@ -16,10 +16,10 @@
 // then the ones that are not connected at all — because the point of the
 // screen is the two at the top, and a screen that leads with the healthy ones
 // is a screen somebody scrolls past.
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { apiFetch } from "../api";
 import { useLive } from "../lib/liveRead";
-import { T, Card } from "./shared";
+import { T, Card } from "./shared"; import { Figure } from "./Figure";
 import { displayDate } from "../../../shared/displayDate.js";
 import { errorMessage } from "../lib/domainError";
 import { civilDayOf, daysAgo } from "../lib/orgToday"; import { agoWords } from "../lib/ago";
@@ -31,13 +31,18 @@ import { CreditCard, HandCoins, Smartphone, FileSpreadsheet, Mail, AtSign, Send,
 import { PrivacyLine, usePrivacy } from "./PrivacyPanel";
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
 import { FLOW_WORD, bucketOf, isBrass, FlowSentence, FileRow, UnavailableLine } from "./connections/flowParts";   // HONEST-1
-import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } from "../../../shared/connectionWords.js";   // HONEST-5: one bucket per card
+import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL, demoConnectWords } from "../../../shared/connectionWords.js";   // HONEST-5: one bucket per card
 import { WaitingPayments } from "./connections/WaitingPayments";   // FIX-113
 import { RemovedGifts } from "./connections/RemovedGifts";   // FIX-93 item 4
 import { useSquareFirst } from "./connections/SquareFirst";   // FIX-64 item 3
 import { CardFacts, LastChecks, apiDoorBadge, mailboxShape, bccShape, keysShape, hooksShape, isZap } from "./connections/cardParts";   // CONNECT-5 item 6
 import { SameGiftList } from "./settings/SourceFirstRead";
 import { useStatementUpload, lastFileLine } from "./connections/statementUpload";   // POLISH-15 item 5
+
+import { GivingNameBox, Letter } from "./connections/GivingNameBox"; import { retryImport } from "../lib/lazyRetry";   // FIX-111
+const CustomSetup = lazy(() => retryImport(() => import("./connections/CustomSetup")));
+const CustomCard = lazy(() => retryImport(() => import("./connections/CustomCard")));
+const CustomStep = lazy(() => retryImport(() => import("./connections/CustomCard").then(m => ({ default: m.CustomStep }))));
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
@@ -474,6 +479,11 @@ function EmailToolMapping({ card, onSaved, onError }) {
              borderTop: "1px solid " + T.bg3 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{preview.sentence}</div>
           <div style={{ fontSize: 11.5, color: T.ink3, lineHeight: 1.5, marginTop: 3 }}>{preview.definition}</div>
+          {preview.noAsk && (
+            <div data-testid="email-preview-no-ask" style={{ marginTop: 8, borderLeft: "3px solid " + T.gold, paddingLeft: 10, fontSize: 12.5, color: T.ink, lineHeight: 1.6 }}>
+              <strong><Figure variant="inline" kind="count" value={preview.noAsk.count} label="Marked do not ask for money" source={preview.noAsk.source} why={false} /> {preview.noAsk.says}</strong> {preview.noAsk.sentence}
+            </div>
+          )}
           {!!(preview.excluded || []).length && (
             <div style={{ marginTop: 8 }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: T.ink }}>
@@ -552,7 +562,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
       const r = await apiFetch(`/email-marketing/${encodeURIComponent(c.provider)}/sync`, { method: "POST" });
       setMsg(r.sentence); load();
     } catch (e) {
-      setMsg(e?.sentence || e?.body?.sentence || errorMessage(e, "That check did not finish."));
+      setMsg(e?.sentence || e?.body?.sentence || errorMessage(e, "That check did not finish.")); load();   // FIX-208: the card says it too
     } finally { setBusy(""); }
   };
 
@@ -1033,10 +1043,10 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
     <div id={"conn-" + card.key} data-testid="conn-card" data-key={card.key} data-status={card.status}
       style={{ background: T.white, border: "1px solid " + (open ? T.ink3 : T.hair), borderRadius: 12,
         padding: "16px 18px", display: "flex", gap: 14, alignItems: "flex-start", minWidth: 0, scrollMarginTop: 80, gridColumn: inside ? "1 / -1" : undefined }}>
-      <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 10, background: T.bg, color: T.ink,
+      {card.custom ? <Letter name={card.name} /> : <span aria-hidden="true" style={{ width: 38, height: 38, borderRadius: 10, background: T.bg, color: T.ink,
         display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
         <Icon size={19} strokeWidth={1.75} />
-      </span>
+      </span>}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", gap: 10, alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap" }}>
           <div style={{ minWidth: 0, flex: "1 1 160px" }}>
@@ -1063,16 +1073,16 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
           <span data-testid="conn-badge" data-state={badge ? badge.state : card.status} title={badge ? badge.definition : undefined}
             style={{ fontSize: 12, fontWeight: 700, color: att ? T.brassText : card.status === "not_connected" ? T.ink3 : T.ink }}>
             {badge ? badge.label : STATUS_WORD[card.status]}</span>
-          {badge && badge.reason && <span data-testid="conn-badge-reason" style={{ fontSize: 12, color: att ? T.brassText : T.ink3 }}>· {badge.reason}</span>}
+          {badge && badge.reason && !(card.custom && card.custom.paused) && <span data-testid="conn-badge-reason" style={{ fontSize: 12, color: att ? T.brassText : T.ink3 }}>· {badge.reason}</span>}
           {card.shape && card.shape.last && <span data-testid="conn-last" style={{ fontSize: 12, color: T.ink3 }}>· {card.shape.last.words}</span>}
         </div>
         {card.flow && card.status !== "not_connected"
           ? <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink, lineHeight: 1.5, marginTop: 4 }}><FlowSentence flow={card.flow} onFix={onButton ? anchor => { if (anchor === "fin-unrecorded") return openCharges(onNavigate); if (!open) onButton(); goTo(anchor); } : null} /></div>
           : card.reason && <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink3, lineHeight: 1.5, marginTop: 4 }}>{card.reason}</div>}
-        {card.proof && <div data-testid="conn-proof" data-example={card.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
+        {card.proof && !(card.custom && open) && <div data-testid="conn-proof" data-example={card.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
           {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}{card.proof.removedWords ? <RemovedGifts id={card.id} words={card.proof.removedWords} canRestore={isAdmin && !isReadOnly} onChanged={onChanged} /> : null}</div>}
         {card.companyName && <div data-testid="connection-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 4 }}>Connected to {card.companyName}.</div>}
-        <CardFacts shape={card.shape} canPress={!isReadOnly && (isAdmin || card.own)} onAnswer={open ? undefined : onButton} onChanged={onChanged} />
+        {!(card.custom && open) && <CardFacts shape={card.custom && card.shape ? { ...card.shape, step: null } : card.shape} canPress={!isReadOnly && (isAdmin || card.own)} onAnswer={open ? undefined : onButton} onChanged={onChanged} />}
         {card.note}
         {inside}
       </div>
@@ -1081,8 +1091,9 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
 }
 
 export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus = null,
-  stripe = null, stripeLoading = false, onConnectStripe, paymentsPanel = null,
-  renderGivingSources, bccPanel = null, apiKeysPanel = null }) {
+  stripe = null, stripeLoading = false, stripeSaid = "", onConnectStripe, paymentsPanel = null,
+  renderGivingSources, bccPanel = null, apiKeysPanel = null, onHeading = () => {} }) {
+  const [setup, setSetup] = useState(null);   // FIX-111: { id, name }, the company being set up in place of the cards
   const [d, setD] = useState(null);
   const [mail, reloadMail] = useMailbox();
   const [privacy] = usePrivacy();
@@ -1093,6 +1104,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const [open, setOpen] = useState(focus === "inbox" ? "inbox" : "");
   const [filter, setFilter] = useState("");
   const [msg, setMsg] = useState("");
+  const [demoSaid, setDemoSaid] = useState({});   // FIX-254: { card key: what a demo says in place of connecting }
   const [busy, setBusy] = useState("");
   const [nonce, setNonce] = useState(0);
   const [rev, setRev] = useState(0);
@@ -1151,6 +1163,10 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
 
   if (!d) return <div style={{ padding: 40, textAlign: "center", color: T.ink3, fontSize: 13 }}>Loading…</div>;
 
+  if (setup) return <Suspense fallback={<div style={{ padding: 40, textAlign: "center", color: T.ink3, fontSize: 13 }}>Loading…</div>}>
+    <CustomSetup id={setup.id} name={setup.name} onHeading={onHeading} onClose={said => { setOpen(o => (said ? setup.key : o)); setSetup(null); setMsg(said); apiFetch("/connections").then(r => { setD(r); setRev(n => n + 1); }).catch(() => {}); }} />
+  </Suspense>;
+
   // ── The cards, one model for every kind ────────────────────────────────
   const cards = [];
   const oauthNotReady = c => c.oauthProvider && oauth && oauth[c.oauthProvider] && oauth[c.oauthProvider].ready === false;
@@ -1172,6 +1188,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       reason = c.stripeRefusal || (stripe.checked ? "Stripe setup isn't finished. Stripe cannot take gifts on it until it is." : "Steward could not check with Stripe just now.");
     }
     let button;
+    const sayDemo = () => setDemoSaid(s => ({ ...s, [key]: demoConnectWords(c.label) }));   // FIX-254: before a key is asked for
     // HONEST-4 item 6 (F20): a connected row opens its own panel, its proof and checks first, and
     // the giving-pages setup after; it never opens on Connect.
     // FIX-64 item 4: Xero has one card. Its accounts, its queue and its checks open inside it, with no second Xero under it.
@@ -1189,7 +1206,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       {c.kind === "own_stripe" && !c.connected && paymentsPanel}
       {/* CONNECT-5: a donation through the pages that looks like a gift already here is answered on this card. */}
       {c.kind === "own_stripe" && <SameGiftList door="stripe" disabled={isReadOnly || !isAdmin} version={rev} onAnswered={reloadCards} />}
-      <ConnectionsView key={"view" + nonce} version={rev} onRead={setD} onPart={part => (part === "history" ? setHistoryForm(n => n + 1) : onConnectStripe && onConnectStripe())} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
+      <ConnectionsView key={"view" + nonce} version={rev} onRead={setD} onPart={part => (part === "history" ? (d.demo ? sayDemo() : setHistoryForm(n => n + 1)) : onConnectStripe && onConnectStripe())} isReadOnly={isReadOnly} isAdmin={isAdmin} onNavigate={onNavigate} onlyIds={[c.id]} bare
         mappings={c.kind === "bookkeeping" ? "books" : c.kind === "pos" ? "pos" : null} />
       {c.kind === "own_stripe" && c.connected && paymentsPanel}
       {c.kind === "source" && giving(null)}
@@ -1201,6 +1218,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       else if (c.kind === "statements") button = { kind: "import", label: stmt.opening ? "Opening…" : "Upload", adminOnly: true, onClick: stmt.open };   // POLISH-15 item 5
       else if (isFile) button = { kind: "import", label: "Import a file", opens: true, adminOnly: true, onClick: () => toggle(key), detail: () => giving(null) };
       else if (isSource) button = { kind: "connect", label: "Connect", opens: true, adminOnly: true, writes: true, onClick: () => toggle(key, c.provider), detail: () => giving(c.provider) };
+      if (d.demo && button && button.kind === "connect") button = { ...button, opens: false, detail: null, onClick: sayDemo };
     } else if (status !== "unavailable") {
       // HONEST-1: the button is the flow's one step when it names one ("Turn on giving pages", "Map them").
       const fix = status === "attention" || status === "needs_you";
@@ -1222,10 +1240,18 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     // Square is listed only where it is live: an unconnected Square card on a
     // deployment with no Square app is a button that cannot finish.
     if (c.provider === "square" && (status === "not_connected" || status === "unavailable") && oauthNotReady(c)) continue;
+    if (c.custom) {   // FIX-111: a company people connected. Its fields, its answers and its steps are its own (connections/CustomCard.jsx)
+      const toSetup = () => { setMsg(""); setSetup({ id: c.id, key, name: c.label }); }, mine = { id: c.id, name: c.label, custom: c.custom, gifts30: c.gifts30, cents30: c.dollars30Cents, figureSource: c.figureSource };
+      if (open !== key && isAdmin && !isReadOnly) note = <Suspense fallback={null}><CustomStep card={mine} onChanged={reloadCards} onNew={toSetup} /></Suspense>;
+      button = !c.custom.onAt && open !== key ? { kind: "fix", label: "Finish setting it up", adminOnly: true, writes: true, onClick: toSetup } : { kind: "manage", label: open === key ? "Close" : "Manage", opens: true, onClick: () => toggle(key) };
+      button.detail = () => <Suspense fallback={null}><CustomCard card={mine} isAdmin={isAdmin} isReadOnly={isReadOnly} version={rev} onChanged={reloadCards} onFields={toSetup} /></Suspense>;
+    }
+    const answer = demoSaid[key] || (c.kind === "own_stripe" ? stripeSaid : "");
+    if (answer) note = <>{note}<div role="status" data-testid="conn-answer" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 6 }}>{answer}</div></>;
     const section = isFile || c.kind === "statements" ? "files" : sectionOf(c);
     cards.push({ id: c.id, key, section, provider: c.provider, flow: status === "attention" ? null : c.flow,
       icon: c.kind === "own_stripe" ? "stripe" : c.kind === "source" || c.kind === "statements" ? key : c.kind,
-      name: c.label, line: c.subtitle, status, badge: status === "attention" ? { state: "attention", label: FLOW_WORD.attention, reason: "setup isn't finished" } : c.badge, shape: c.example ? null : c.shape,
+      name: c.label, custom: c.custom || null, line: c.subtitle, status, badge: status === "attention" ? { state: "attention", label: FLOW_WORD.attention, reason: "setup isn't finished" } : c.badge, shape: c.example ? null : c.shape,
       reason: reason || (c.kind === "statements" ? lastFileLine(c) : "") || (isFile && c.flow && c.connected ? c.flow.sentence : ""),
       synced: sinceWord(c.lastSyncedAt || c.lastSentAt || c.lastGiftDate), button, note, proof: c.proof || null, companyName: c.companyName || null,
       // HONEST-5 item 3: the server's one word for the card decides its bucket in the header.
@@ -1334,7 +1360,18 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     file: (c.section === "files" && c.status !== "unavailable") || c.key === "bookkeeper-file" });   // HONEST-6: drawn as a file row
   const counts = Object.fromEntries(BUCKETS.map(b => [b, cards.filter(c => bucketOfCard(c) === b).length]));
   const shown = filter ? cards.filter(c => bucketOfCard(c) === filter) : cards;
-  const order = c => { const i = GIVING_ORDER.indexOf(c.key); return i < 0 ? 99 : i; };
+  const order = c => { const i = GIVING_ORDER.indexOf(c.key); return c.custom ? -1 : i < 0 ? 99 : i; };   // FIX-111: one people connected comes before the ones nobody has
+  // FIX-111: the answers of "Where else do your gifts come in?"
+  const showCard = k => setTimeout(() => { const el = document.getElementById("conn-" + k); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150);
+  const connectByName = k => { const c = cards.find(x => x.key === k); if (c && c.button) { c.button.onClick(); if (c.button.opens || d.demo) showCard(k); } };
+  const openByName = k => { if (open !== k) toggle(k); showCard(k); };
+  const setUpByName = async name => {
+    let id = "";
+    try { const r = await apiFetch("/giving-sources/custom", { method: "POST", body: JSON.stringify({ name }) }); id = r.id; (await import("./connections/customParts")).rememberAddress(r.id, r.address); }
+    catch (e) { if (!(e.body && e.body.error === "already_there")) throw e; id = e.body.id; }
+    const now = await apiFetch("/connections"), c = (now.cards || []).find(x => x.id === id); setD(now);
+    return { id, key: c ? c.provider : "", name: c ? c.label : name };
+  };
   const sumBtn = (on) => ({ background: "none", border: "none", padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer",
     textDecoration: "underline", textUnderlineOffset: 3, color: on ? T.brassText : T.ink });
 
@@ -1357,6 +1394,9 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       </div>
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
       {squareFirst}
+      {isAdmin && !isReadOnly && !filter && <GivingNameBox onUpload={stmt.open} onOpen={openByName} onConnect={connectByName}
+        connected={k => { const c = cards.find(x => x.key === k); return !c || !c.button || c.button.disabled ? null : c.button.kind === "connect" ? "off" : "on"; }}
+        onSetUp={async name => { const r = await setUpByName(name); setMsg(""); setSetup(r); }} />}
 
       {SECTIONS.map(sec => {
         const all = shown.filter(c => c.section === sec.id).sort((a, b) => sec.id === "giving" || sec.id === "files" ? order(a) - order(b) : 0);
@@ -1376,7 +1416,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
                   style={{ minWidth: 0 }}>{c.button.detail()}</div>);
                 return out;
               }) : list.flatMap(c => {
-                const isOpen = open === c.key && c.button && c.button.detail, inside = isOpen && c.key === "xero";
+                const isOpen = open === c.key && c.button && c.button.detail, inside = isOpen && (c.key === "xero" || c.custom);
                 const out = [<ConnCard key={c.key} onNavigate={onNavigate} card={c} open={isOpen} inside={inside ? c.button.detail() : null} isAdmin={isAdmin} isReadOnly={isReadOnly}
                   onButton={c.button ? c.button.onClick : undefined} onChanged={reloadAll} />];
                 if (isOpen && !inside) out.push(<div key={c.key + ":detail"} className="conn-detail" data-testid="conn-detail" data-key={c.key}

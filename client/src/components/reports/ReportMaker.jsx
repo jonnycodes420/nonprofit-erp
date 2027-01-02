@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiFetch } from "../../api";
 import { T, Card, Modal, alpha } from "../shared";
+import { RING } from "../../theme/tokens";
 import { errorMessage } from "../../lib/domainError";
 import { useDirtyGuard } from "../../lib/dirtyGuard";
 import { useLiveRev } from "../../lib/liveRead";
@@ -23,6 +24,7 @@ import { ReportActions } from "./ReportActions";
 import { ScheduleButton } from "./ScheduleDialog";
 import { ReportFiles } from "./ReportFiles";
 import { askAndRemove, offerRemovalUndo } from "../../lib/removeThrough";
+import { offerUndo } from "../EditHistory";
 import { askConfirm } from "../ConfirmDialog";
 
 const FIRST_ROWS = 10;
@@ -34,16 +36,16 @@ const CSS = PANEL_CSS + `
   .r9-tag{display:inline-flex;align-items:center;background:${T.inkFill};color:${T.inkInverse};border-radius:99px;font-size:15px;max-width:100%;}
   .r9-tag .w{padding:6px 2px 6px 13px;overflow-wrap:anywhere;} .r9-tag button.w{all:unset;cursor:pointer;padding:6px 2px 6px 13px;text-decoration:underline;text-decoration-color:${alpha(T.inkInverse, "66")};text-underline-offset:3px;}
   .r9-tag .x{all:unset;cursor:pointer;color:${T.gold500};padding:6px 12px 6px 7px;font-size:14px;line-height:1;}
-  .r9-tag button:focus-visible,.r9-text:focus-visible{outline:2px solid ${T.mark};outline-offset:2px;border-radius:99px;}
+  .r9-tag button:focus-visible,.r9-text:focus-visible{${RING};border-radius:99px;}
   .r9-text{all:unset;cursor:pointer;color:${T.brassText};font-weight:600;font-size:14px;}
   .r9-back{all:unset;cursor:pointer;font-size:15px;font-weight:600;color:${T.ink};padding:4px 0;margin-bottom:8px;}
-  .r9-back:focus-visible{outline:2px solid ${T.mark};outline-offset:2px;}
+  .r9-back:focus-visible{${RING};}
   .r9-openpanel{display:none;}
   .r9-main table{font-size:14.5px !important;} .r9-main th{font-size:13px !important;font-weight:500 !important;} .r9-main .rpt-row-click:hover td{background:${T.wash} !important;}
   .r9-switch{appearance:none;-webkit-appearance:none;position:relative;box-sizing:border-box;width:36px;height:20px;margin:0;flex-shrink:0;border-radius:99px;border:1px solid ${T.ink3};background:${T.bg3};cursor:pointer;}
   .r9-switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:${T.onFill};transition:left .15s;}
   .r9-switch:checked{background:${T.greenDk};border-color:${T.greenDk};} .r9-switch:checked::after{left:18px;}
-  .r9-switch:focus-visible{outline:2px solid ${T.mark};outline-offset:2px;}
+  .r9-switch:focus-visible{${RING};}
   .r9-controls select{field-sizing:content;max-width:210px;}
   .r9-sheet{position:fixed;inset:0;z-index:1500;background:${T.white};display:flex;flex-direction:column;}
   @media (max-width:1280px){ .r9-page{grid-template-columns:270px minmax(0,1fr);grid-template-areas:"panel main" "panel keep";grid-template-rows:auto 1fr;} }
@@ -246,7 +248,15 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
     const body = { name: name.trim(), shared, definition: def, question: S.sentenceText(cat, def, names).slice(0, 298) + "." };
     try {
       let id = savedId;
-      if (savedId && owner) await apiFetch(`/saved-reports/${encodeURIComponent(savedId)}`, { method: "PUT", body: JSON.stringify(body) });
+      if (savedId && owner) {
+        const path = `/saved-reports/${encodeURIComponent(savedId)}`, was = JSON.parse(base);
+        const r = await apiFetch(path, { method: "PUT", body: JSON.stringify(body) });
+        // FIX-181: a group keeps up with it, and an approved email goes to that group.
+        if (r.waits) offerUndo({ message: `The report ${body.name} changed. ${r.waits}`, undoAction: async () => {
+          const back = await apiFetch(path, { method: "PUT", body: JSON.stringify({ name: was.name, shared: was.shared, definition: was.def, question: S.sentenceText(cat, was.def, names).slice(0, 298) + "." }) });
+          setBase(JSON.stringify(was)); onSaved && onSaved(savedId); return back;
+        } }, "report");
+      }
       else id = (await apiFetch("/saved-reports", { method: "POST", body: JSON.stringify({ ...body, schedule: weekly ? "weekly" : null }) })).id;
       // A new report moves to its own address: the guard lets go first, so its own Save never asks
       // "Leave without saving?". An edit in place stays guarded; its new baseline makes it clean.
@@ -297,12 +307,12 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
         </div>
 
         <div className="r9-controls" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-          {!def.groupBy && <label className="r9-field" style={{ maxWidth: "100%" }}><span style={{ color: T.ink3 }}>Sort</span>
+          {!def.groupBy && <label className="r9-field" data-ring="frame" style={{ maxWidth: "100%" }}><span style={{ color: T.ink3 }}>Sort</span>
             <select data-testid="r9-sort" value={sortAt} onChange={e => setDef(S.setSort(def, (sorts.find(c => c.key === e.target.value) || {}).sort || null))}>
               {!sorts.some(c => c.key === sortAt) && <option value={sortAt}>{cap(S.sortWords(cat, def))}</option>}
               {sorts.map(c => <option key={c.key || "none"} value={c.key}>{cap(c.words)}</option>)}
             </select></label>}
-          <label className="r9-field" style={{ maxWidth: "100%" }}><span style={{ color: T.ink3, whiteSpace: "nowrap" }}>Group and total by</span>
+          <label className="r9-field" data-ring="frame" style={{ maxWidth: "100%" }}><span style={{ color: T.ink3, whiteSpace: "nowrap" }}>Group and total by</span>
             <select data-testid="r7-total-by" value={def.groupBy || ""} onChange={e => { const { groupBy, ...rest } = def; void groupBy; setDef(e.target.value ? { ...rest, groupBy: e.target.value, columns: [] } : { ...rest, columns: (def.columns && def.columns.length) ? def.columns : P.newReport(def.entity).columns }); }}>
               <option value="">Nothing</option>
               {E.fields.filter(f => ["text", "date"].includes(f.type)).map(f => <option key={f.key} value={f.key}>{P.labelsOf(E.fields)[f.key]}</option>)}
@@ -364,7 +374,7 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
             offerRemovalUndo(r, "report", () => onListChanged && onListChanged(savedId));
             onListChanged && onListChanged(null);
           } catch (e) { setMsg(errorMessage(e, "The report was not deleted.")); }
-        }} style={{ all: "unset", cursor: "pointer", display: "block", marginTop: 14, fontSize: 14, color: T.ink3, textDecoration: "underline", textDecorationColor: alpha(T.ink3, "66") }}>Delete this report</button>}
+        }} data-ring="own" style={{ all: "unset", cursor: "pointer", display: "block", marginTop: 14, fontSize: 14, color: T.ink3, textDecoration: "underline", textDecorationColor: alpha(T.ink3, "66") }}>Delete this report</button>}
       </section>
     </div>
     {editing && <RuleEditor cat={cat} def={def} start={editing} lists={giving} onClose={() => setEditing(null)} onDone={d => { setDef(d); setEditing(null); }} />}

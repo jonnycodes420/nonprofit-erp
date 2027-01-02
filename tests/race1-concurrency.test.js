@@ -13,10 +13,13 @@
 //      one result (see the sections below).
 //   §4 ONE GIFT, TWO DOORS (FIX-139). Two places bring in one gift at the same moment: one gift and one question
 //      (tests/lib/race1Gifts.js).
+//   §5 MANY ORGANIZATIONS' FIRST GIFTS AT ONCE (FIX-226), on a server of its own (tests/lib/race1FirstGifts.js).
 //
 // HOW IT WOULD GO RED: take the per-person lock off the journey start
 // (server/shared/journeyStart.js, maybeStartJourney → maybeStartJourneyNow
 // directly), and §1 is red on every round: the step is pending, no Thread.
+//
+//   §6 A FILE BEING IMPORTED HOLDS UP NOBODY ELSE'S GIFTS (FIX-233; tests/lib/race1FileHeld.js).
 //
 // Its own fixture org (org_race1), made-up people, never the demo org.
 "use strict";
@@ -244,6 +247,57 @@ async function locksLetGo(tok) {
 
 // Work set going inside the lock and run after it was let go (the journey nudge's timer) takes its turn like anyone:
 // it kept "I hold this" from the request that started it, and moved a journey between an Undo's two halves.
+// §3c A HOUSEHOLD MADE WHILE ITS PEOPLE'S GIVING IS ADDED UP. The add-up after an import takes people in id order;
+//    the household took them in file order, the two deadlocked, and the person making it got a 500 (surfaces-agree E).
+//    Held by hand: another writer has the first person, waits until the household is waiting too, then takes the rest.
+//    RED WITHOUT: lockPeople in POST and PUT /households (server/donors/relationships.js).
+async function householdsTakeTurns(tok) {
+  const { Client } = require("pg");
+  const other = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+  await other.connect();
+  const ids = [1, 2, 3, 4].map(i => `d_race1_hh${i}`);
+  for (const id of [...ids].reverse()) await person(id, "House Race" + id.slice(-1));   // file order is the reverse of id order
+  const lock = list => other.query("SELECT id FROM donors WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE", [list]);
+  const waiting = async () => (await q(`SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query ILIKE '%donors%'`))[0].n;
+  const held = async send => {
+    await other.query("BEGIN");
+    await lock(ids.slice(0, 1));
+    const p = send();
+    let met = false;
+    for (let i = 0; i < 200 && !(met = (await waiting()) > 0); i++) await new Promise(r => setTimeout(r, 25));
+    const rest = await lock(ids).then(() => "took them", e => e.message);
+    await other.query(rest === "took them" ? "COMMIT" : "ROLLBACK");
+    return { met, rest, r: await p };
+  };
+  try {
+    const made = await held(() => api("POST", "/households", tok, { memberIds: ids, primaryDonorId: ids[0] }));
+    ok("§3c a household made while its people's giving is added up: both finish", made.met && made.rest === "took them" && made.r.status === 201, { ...made, r: made.r.status });
+    const hh = (made.r.body && made.r.body.id) || (await q(`SELECT household_id AS id FROM donors WHERE id=$1`, [ids[0]]))[0].id;
+    const cut = await held(() => api("PUT", `/households/${hh}`, tok, { memberIds: ids.slice(0, 3), primaryDonorId: ids[0] }));
+    const left = (await q(`SELECT id FROM donors WHERE household_id=$1 ORDER BY id`, [hh])).map(r => r.id);
+    ok("§3c and one person taken out of it at such a moment: both finish, three stay", cut.met && cut.rest === "took them" && cut.r.status === 200 && left.join() === ids.slice(0, 3).join(), { ...cut, r: cut.r.status, left });
+    const gone = await held(() => api("DELETE", `/households/${hh}`, tok));
+    ok("§3c and the household deleted at such a moment: both finish", gone.met && gone.rest === "took them" && gone.r.status === 200, { ...gone, r: gone.r.status });
+    // Merging two of them, and the Undo of it, take the pair in id order too: kept is the higher id, so kept first is the wrong order.
+    const two = [ids[0], ids[1]], pair = { keptId: ids[1], mergedId: ids[0] };
+    const db = require("../db");
+    const order = async (name, take) => {
+      const c = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+      await c.connect();
+      try {
+        const r = await held(async () => { await c.query("BEGIN"); try { await take(c); await c.query("ROLLBACK"); return { status: 200 }; } catch (e) { await c.query("ROLLBACK"); return { status: 500, why: e.message }; } });
+        ok(name, r.met && r.rest === "took them" && r.r.status === 200, { ...r, r: r.r });
+      } finally { await c.end(); }
+    };
+    await order("§3c two of them merged at such a moment: both finish", c => require("../server/dataHealth/mergeFromTrash").lockPair(db, c, { orgId: ORG, ...pair }));
+    const merge = await api("POST", "/data-health/merge", tok, pair);
+    const mergeId = merge.body && (merge.body.mergeId || merge.body.id);
+    ok("§3c the two are merged", merge.status < 300 && !!mergeId, { s: merge.status, b: merge.body, two });
+    const undo = await held(() => api("POST", `/data-health/merges/${mergeId}/undo`, tok, {}));
+    ok("§3c and the merge undone at such a moment: both finish", undo.met && undo.rest === "took them" && undo.r.status === 200, { ...undo, r: undo.r.status, b: undo.r.body });
+  } finally { await other.end(); }
+}
+
 async function laterWorkWaits() {
   const { withPersonLock } = require("../server/shared/personLock");
   const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -262,7 +316,11 @@ async function laterWorkWaits() {
 
 (async () => {
   const twoDoors = () => require("./lib/race1Gifts")({ ok, q, api, login, BASE, civilToday, civilPlusDays, STRIPE_MOCK_PORT });
+  const firstGifts = () => require("./lib/race1FirstGifts")({ ok, q, BASE, civilToday });
+  if (process.env.RACE1_PART === "first") { await firstGifts(); await closeDb(); return summary(); }   // a local run of §5
   if (process.env.RACE1_PART === "gifts") { await twoDoors(); await closeDb(); return summary(); }   // a local run of §4; CI runs every part
+  const fileHeld = () => require("./lib/race1FileHeld")({ ok, q, login, BASE, civilToday });
+  if (process.env.RACE1_PART === "file") { await fileHeld(); await closeDb(); return summary(); }   // a local run of §6
   await freshOrg();
   const tok = await login(ADMIN);
   await journeyRace(tok);
@@ -273,7 +331,10 @@ async function laterWorkWaits() {
   await receipts(tok);
   await gifts(tok);
   await twoDoors();
+  await firstGifts();
+  await fileHeld();
   await locksLetGo(tok);
+  await householdsTakeTurns(tok);   // last: it closes the pool
   console.log(`race1: ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   await closeDb();
   summary();

@@ -71,7 +71,7 @@ const { query, wrap, requireAuth, agentGate } = ctx;
 const app = routers.r0;
 shared.facts = (...a) => facts(...a); shared.factLines = f => factLines(f);   // FLOWS-10 item 5: Atlas's draft reads the facts Call script reads
 
-async function facts(orgId, donorId) {
+async function facts(orgId, donorId, viewer = null) {
   // TRUTH-3: lifetime, the gift count and the last gift by the profile's rules (shared/numbers), never the stored rollup.
   const [d] = await query(`SELECT d.id, d.name, d.about_them, ROUND(${require("../shared/numbers/lifetime").LIFETIME("d")}, 2) AS total_giving, ${require("../shared/numbers/giftCount").GIFT_COUNT("d")} AS gift_count,
                                     (SELECT lg.amount FROM gifts lg WHERE lg.org_id = d.org_id AND lg.donor_id = d.id AND ${require("../shared/numbers/money").GIFT("lg")} AND lg.date IS NOT NULL ORDER BY ${require("../shared/numbers/lastGift").LAST_GIFT_ORDER.replace(/\bg\./g, "lg.")} LIMIT 1) AS last_gift_amount,
@@ -79,25 +79,26 @@ async function facts(orgId, donorId) {
                              FROM donors d JOIN orgs o ON o.id = d.org_id WHERE d.id=? AND d.org_id=? AND d.deleted_at IS NULL`, [donorId, orgId]);
   if (!d) return null;
   const [conv] = await query(`SELECT type, date, note FROM interactions WHERE org_id=? AND donor_id=? AND COALESCE(note,'') <> '' AND type = ANY(ARRAY['call','meeting','email','visit','ask','note','stewardship']) ORDER BY date DESC NULLS LAST, created_at DESC LIMIT 1`, [orgId, donorId]);
-  const [task] = await query(`SELECT title, due FROM tasks WHERE org_id=? AND donor_id=? AND COALESCE(done,0)=0 AND voided_at IS NULL ORDER BY due NULLS LAST LIMIT 1`, [orgId, donorId]).catch(() => []);
+  const theirs = require("../server/auth/portfolio").taskSql(viewer, orgId, "tasks");   // FIX-232
+  const [task] = await query(`SELECT title, due FROM tasks WHERE org_id=? AND donor_id=? AND COALESCE(done,0)=0 AND voided_at IS NULL${theirs ? ` AND ${theirs.sql}` : ""} ORDER BY due NULLS LAST LIMIT 1`, [orgId, donorId, ...(theirs ? theirs.args : [])]).catch(() => []);
   const { OPEN_STAGE_KEYS } = await import("../shared/proposalShape.js");
   const [ask] = await query(`SELECT name, target_amount FROM opportunities WHERE org_id=? AND donor_id=? AND proposal_stage = ANY(?::text[]) ORDER BY expected_close NULLS LAST LIMIT 1`, [orgId, donorId, OPEN_STAGE_KEYS]).catch(() => []);
   // HONEST-15: while a gift of theirs waits for a thank-you, the call is the thank-you: no script raises an ask.
-  const held = (await require("../shared/numbers/mayAsk").holdsFor(query, orgId, [donorId])).get(donorId) || null, hold = held === "asked" ? null : held;   // FIX-85: a call after an ask talks about that ask
-  return { d, conv: conv || null, task: task || null, ask: hold ? null : ask || null, hold, first: String(d.name).split(/\s+/)[0] };
+  const holds = await require("../shared/numbers/mayAsk").holdsFor(query, orgId, [donorId], null, await require("../server/auth/portfolio").apart(viewer, orgId, [donorId])), held = holds.get(donorId) || null, hold = held === "asked" ? null : held;   // FIX-85: a call after an ask talks about that ask
+  return { d, conv: conv || null, task: task || null, ask: hold ? null : ask || null, hold, mark: require("../shared/numbers/holdWords").markOf(holds, donorId), first: String(d.name).split(/\s+/)[0] };
 }
 
-const MARKED = { marked: "They are marked do not ask for money", marked_home: "Someone in their household is marked do not ask for money" };   // FIX-159
+const MARKED = { marked: "They are marked do not ask for money", marked_home: "Someone in their household is marked do not ask for money", quiet: "No ask is suggested for them right now" };   // FIX-159
 // The script from the facts alone: the answer with AI off, and the one shown
 // when a model script names a figure the record does not have.
 function templateScript(f, caller = { name: "", title: "" }) {
-  const { d, conv, task, ask, first, hold } = f;
+  const { d, conv, task, ask, first, hold, mark } = f, also = mark && !MARKED[hold] ? ` ${MARKED[mark]}.` : "";   // FIX-290: thank them first, and they are marked
   const n = Number(d.gift_count) || 0;
   return {
-    opening: `Hi ${first}, this is ${caller.name ? `${caller.name}${caller.title ? `, ${caller.title},` : ""}` : "(your name)"} from ${d.org_name}. Do you have a few minutes? I'm calling to say thank you and to catch up.`,
+    opening: `${require("../shared/spokenName.cjs").nameIsAddress(d.name) ? "Hello" : `Hi ${first}`}, this is ${caller.name ? `${caller.name}${caller.title ? `, ${caller.title},` : ""}` : "(your name)"} from ${d.org_name}. Do you have a few minutes? I'm calling to say thank you and to catch up.`,
     thank_for: n ? `Thank you for your ${n === 1 ? "gift" : "support"}: ${usd(d.last_gift_amount)} on ${day(d.last_gift_date)}${n > 1 ? `, and ${usd(d.total_giving)} across ${n} gifts in all` : ""}. It made a real difference.`
       : "Thank you for being part of what we do.",
-    ask: hold ? `No ask on this call. ${hold === "check" ? "One of their gifts is waiting for someone to confirm its amount, so check it first" : hold === "thank" ? "They have a gift that isn't thanked yet, so thank them first" : hold === "coming" ? "A gift of theirs is on its way, so thank them for that" : MARKED[hold] ? `${MARKED[hold]}, so share some news or thank them` : "Their first gift is under 90 days old, so tell them one thing it did"}, and ask how they are.`
+    ask: hold ? `No ask on this call. ${hold === "check" ? "One of their gifts is waiting for someone to confirm its amount, so check it first" : hold === "thank" ? `They have a gift that isn't thanked${also ? "" : " yet"}, so thank them first` : hold === "coming" ? "A gift of theirs is on its way, so thank them for that" : MARKED[hold] ? `${MARKED[hold]}, so share some news or thank them` : "Their first gift is under 90 days old, so tell them one thing it did"}, and ask how they are.${also}`
       : ask ? `There is an open ask on record: ${ask.name}${Number(ask.target_amount) > 0 ? ` (${usd(ask.target_amount)})` : ""}. Ask whether they'd like to talk it through.`
       : task ? `Check in on the next step you planned: ${task.title}.` : "Check in: ask how they are, and whether they'd like to hear what their support made possible this year.",
     questions: [
@@ -111,7 +112,7 @@ function templateScript(f, caller = { name: "", title: "" }) {
 }
 
 function factLines(f) {
-  const { d, conv, task, ask, hold } = f;
+  const { d, conv, task, ask, hold, mark } = f;
   const n = Number(d.gift_count) || 0;
   return [
     `Name: ${d.name}. Calling for: ${d.org_name}.`,
@@ -119,14 +120,14 @@ function factLines(f) {
     String(d.about_them || "").trim() ? `What the team wrote about them: ${String(d.about_them).trim().slice(0, 400)}` : null,
     conv ? `Last conversation (${conv.type}, ${day(conv.date)}): ${String(conv.note).slice(0, 400)}` : "No conversation logged yet.",
     task ? `The next step planned: ${task.title}${task.due ? `, due ${day(task.due)}` : ""}.` : null,
-    hold ? "Do not ask for money on this call: " + (hold === "thank" ? "a gift of theirs isn't thanked yet." : hold === "coming" ? "a gift of theirs is on its way." : MARKED[hold] ? "keep it to news and thanks." : "their first gift is under 90 days old.") : null,
+    hold ? "Do not ask for money on this call: " + (hold === "thank" ? `a gift of theirs isn't thanked${mark ? "" : " yet"}.` : hold === "coming" ? "a gift of theirs is on its way." : MARKED[hold] ? "keep it to news and thanks." : "their first gift is under 90 days old.") + (mark && !MARKED[hold] ? ` ${MARKED[mark]}.` : "") : null,
     ask ? `An open ask: ${ask.name}${Number(ask.target_amount) > 0 ? `, ${usd(ask.target_amount)}` : ""}.` : null,
   ].filter(Boolean);
 }
 
 app.post("/donors/:id/call-script", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const f = await facts(orgId, String(req.params.id));
+  const f = await facts(orgId, String(req.params.id), req.user);
   if (!f) return res.status(404).json({ error: "Donor not found" });
   if (f.d.deceased || f.d.do_not_contact) return res.status(409).json({ error: "no_call", sentence: `${f.d.name} is marked ${f.d.deceased ? "as deceased" : "do not contact"}, so there is no call script.` });
   const caller = await callerFor(query, req);

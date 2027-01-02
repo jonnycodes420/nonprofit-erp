@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { T, Modal, SectionLabel } from "./shared";
 import { apiFetch, API } from "../api";
 import { downloadFile } from "../lib/downloadLater";   // HOUSE-2: it always says what happened
-import { useMailTypes, setMailType, reloadMailTypes } from "../lib/mailTypes";
+import { useMailTypes, setCampaignApproval, setMailType, reloadMailTypes } from "../lib/mailTypes";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 // PERF-2: the confirm dialog loads when one is asked (it mounts itself), not with Home.
@@ -143,6 +143,27 @@ function PreviewSheet({ preview, onClose }) {
 }
 
 // ── Settings: What Steward sends automatically ──────────────────────────
+// FIX-322: does an admin approve campaign emails first? Off until an admin turns it on, except where approval was in use already. It sends nothing either way.
+function ApprovalFirst({ page }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const on = page.campaignApprovalFirst === true;
+  const flip = async () => {
+    setBusy(true); setErr("");
+    try { await setCampaignApproval(!on); } catch (e) { setErr((e && (e.sentence || e.message)) || "That didn't save."); }
+    setBusy(false);
+  };
+  return (
+    <div data-testid="campaign-approval-first" data-on={on ? "1" : "0"} style={{ display: "flex", gap: 16, alignItems: "center", justifyContent: "space-between", background: T.bg, border: "1px solid " + T.bg3, borderRadius: 12, padding: "14px 18px", margin: "6px 0 14px" }}>
+      <div>
+        <div style={{ fontSize: 14.5, fontWeight: 700, color: T.ink }}>An admin approves campaign emails first</div>
+        <div style={{ ...help, fontSize: 13, marginTop: 2 }}>Off: anyone on your staff can press Send. On: staff ask, and an admin approves.</div>
+        {err && <div role="alert" style={{ ...help, color: T.ink, marginTop: 6 }}>{err}</div>}
+      </div>
+      <Switch on={on} disabled={!page.canChange || busy} onClick={flip} label="An admin approves campaign emails first" testid="campaign-approval-switch" />
+    </div>
+  );
+}
+
 export function MailTypesSettings({ onNavigate }) {
   const { page } = useMailTypes();
   const [preview, setPreview] = useState(null);
@@ -170,6 +191,7 @@ export function MailTypesSettings({ onNavigate }) {
         <div key={g.key} style={{ ...card, paddingTop: 16, paddingBottom: 6 }}>
           <SectionLabel>{g.label}</SectionLabel>
           {g.types.map(t => <MailTypeSwitch key={t.key} typeKey={t.key} onPreview={open} />)}
+          {g.types.some(t => t.key === "campaign") && <ApprovalFirst page={page} />}
         </div>
       ))}
       <div style={{ ...card, paddingTop: 16 }}>

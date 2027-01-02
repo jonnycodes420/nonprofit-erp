@@ -12,6 +12,10 @@ Read this when you touch funders, grant deadlines, documents, restricted money, 
   proposal, LOI or report, one `deadline_start` heads-up `orgs.grant_headsup_days` ahead (default 14, 0 = off).
   Done closes it, taking the deadline off deletes it, putting it back returns it. A task tick, date or Undo goes
   back through `linkedTaskChange` (server/tasks/routes.js) to `markMilestoneDone`/`reopenMilestone`, never the task alone.
+- **A report and the deadline that asked for it are one thing owed (FIX-217).** A dated report takes the grant's open report
+  deadline of that day (`deadlineOn`, routes/grantLibrary.js); the database allows one a day. Submitting closes it through
+  `markMilestoneDone`, Reopen puts it back unless another report for it went, and one taken off the grant stays off.
+  Submitting also finishes its "Write the report" step on Home. A deadline ticked by hand leaves that step, as before.
 - **A done deadline stays on the Calendar on its day, struck through with a check (FIX-31).** Only `skipped` leaves it.
 - **Use the eight canonical grant stages and never add a second `grant_stage` column.** researching
   (shown as Prospecting) · loi · invited · submitted · awarded · declined · reporting · closed; every older

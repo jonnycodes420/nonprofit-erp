@@ -9,7 +9,16 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   Cancel the plan. It is in no total, and every sentence that says a count says it is left out. Steward never cancels it or
   restores the person by itself. An erased person is never named, and their plan can only be canceled; this
   goes by erased, not by the Trash, because erasing somebody on file doesn't put them there. The mail gates read only people on
-  file, so the confirm and the cancel both ask `offlineRoster.mayTell` (Never, deceased, a dead address, sample, erased) first.
+  file, so the confirm and the cancel both ask `planTold.mayTell` (Never, deceased, a dead address, sample, erased) first.
+- **A plan's row outlives everything until Stripe can't charge it (FIX-161).** Its person stays in the Trash, whoever empties it,
+  while it can charge (`CAN_CHARGE`), and so does somebody whose own record names a subscription Steward has no row of. A new way
+  of deleting a person for good asks `server/donors/trashHolds.js` first. Steward never cancels the plan to make room.
+- **A renewal of a plan Steward has no row of puts the plan back (FIX-161, `server/core/planBack.js`).** Only when Stripe's own copy
+  names this organization, it is running, and it will charge again. Never two rows for one Stripe subscription. Never make the
+  gift and the plan wait for each other: each writes its own, then looks. Any error in it carries `tellAgain` and answers 500, so
+  Stripe tells it again, and one told again finishes what the first left undone, so every step in it is safe to do twice. Nobody
+  is welcomed for it: ask `wasPutBack` in anything new that greets a first gift, a monthly giver or a member.
+- **A charge is never guessed onto a plan whose Stripe customer is known and is another one (FIX-161).** Each plan has its own.
 - **"Nothing has moved" is a claim about all of time (FIX-89).** It reads `everMoved.js`. A new kind of row that comes through
   a connection calls `markMoved` where it is written.
 - **Never make a money-recording webhook depend on the order of sibling events.** On a new subscription
@@ -39,6 +48,24 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
 - **Change Stripe first on every recurring mutation, holding an advisory lock per subscription.** If Stripe
   fails, the mutation fails. Never record a schedule change while Stripe keeps charging.
   (BUILD-45, BUILD-57)
+- **Change a running plan only through `server/give/planChanges.js change()`.** Your page, the portal, staff, a confirmed
+  proposal and automatic renewal all do. One at a time per plan, read again inside the lock, held against what the page showed, Stripe
+  first, then the row, its history, the timeline and the log in one transaction. Already as asked is "saved" and writes
+  nothing. Nobody is told "you won't be charged" unless Stripe agreed. (FIX-199)
+- **A donor's own change says whose gift it is** (`want.mine`), and that is read again inside the lock: a gift that moved to
+  somebody else, or a page that shows an old amount, state or charge day, saves nothing. (FIX-199, PR 2)
+- **A skip is a pause that ends at the next charge**: the same Stripe pause, shown as "Skipping Jan 3, next Feb 3". Nothing is
+  skipped once that charge is on its way. (FIX-199, PR 2)
+- **A stop is now, in Stripe too** (`subscriptions.cancel`, never `cancel_at_period_end`), and its unpaid invoice is voided.
+  A pause voids the unpaid invoice first; if it can't, the gift isn't paused. (FIX-199)
+- **A late message never brings a stopped or paused plan back.** Money that still comes is a gift and a task for staff. A
+  paused plan runs again only when Stripe, asked, says the pause is over. A change whose answer never came waits in
+  `pending_change` and `settlePlanChanges` finishes it. (FIX-199)
+- **A late payment is tried on a new card only through `newCard()` in `server/give/planChanges.js`,** and only while the
+  gift is running in Steward and in Stripe. It takes the plan's own lock, so a Stop or a Pause pressed first always wins. A
+  paused gift keeps the card and is charged nothing; a stopped one keeps neither. Stripe can't say: nothing is paid and the
+  message is asked for again. The payment itself unanswered: never asked for twice. "Paused in Stripe" is
+  `pause_collection` or the status `paused` (`pausedThere`). It holds the lock for less than `WAIT_MS`. (FIX-235)
 - **Turn every staff action that can move money into an invitation (`recurring_proposals`):** create, amount,
   frequency, card. Pause, resume, cancel and fund are staff-direct. Staff never touch card data. (BUILD-57)
 - **Keep staff cancel free of the `checkWriteAccess` gate.** A donor asking to stop is never blocked, and a
@@ -49,7 +76,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
 - **A proposal for more money is an ask, and every mark stops it.** New, or takes more in a year than today
   (`proposalAsks`, `server/shared/askRule.js`): it goes as `recurring_proposal`, is refused before it is saved, and the
   reminder asks again. The reconnect note (`reconnect`) is an ask too: its list, its send and `sendOne` all ask
-  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159)
+  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159) The screen asks the same rule when somebody is picked
+  (`GET /recurring/proposals/check`, a read); Send asks again and refuses as before, so a failed check holds nobody up. (FIX-290)
 - **Write `recurring_change_log` at every mutation site and decide the churn split at write time.** A delete
   while past_due/recovering is involuntary. A delete from active/paused is voluntary. The deleted-webhook
   skips rows already canceled. (BUILD-57)
@@ -101,10 +129,14 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   Before a handler takes a lock inside a lock, make it one lock (`withPersonLock` is re-entrant; an online renewal does this) or give
   it two places. New work that follows a gift and takes a lock goes in `afterGifts`.
   `tests/fix157-giving-rush.test.js` counts what each message keeps and goes red on the next one that keeps too many.
+- **A payment that names nobody may be from a link Steward made (FIX-323).** The payer is on the Checkout Session, so the webhook asks Stripe for it
+  (`linkPayer.js`). The payer's email decides whose gift it is, never who the link was made for. Never put a donor's email on a link's payment.
+  The payment can be told before its checkout is finished: that answers 500, and `checkout.session.completed` is a second door to the same path.
+  A test's stand-in payment on a link carries no `receipt_email` and no `donor_email`, because Stripe's doesn't.
 - **No email, and no change sent to Stripe, is waited for inside `onlineGifts` (FIX-157).** Either can take minutes, and everybody's
   gifts wait behind it. Emails go in `afterGifts` (the receipt, the ticket, the "your card worked" note, a failed card's task). A
   changed card (`checkout.session.completed` in `setup` mode) takes no place at all.
-- **A payment that couldn't be saved answers 500, so Stripe tells it again (FIX-157).** Only `payment_intent.succeeded`. A gift already
+- **A payment that couldn't be saved answers 500, so Stripe tells it again (FIX-157).** Only `payment_intent.succeeded`, and a finished checkout on a Steward link (FIX-323). A gift already
   saved answers "duplicate" the next time. A lookup that failed is not "nobody": when Stripe can't be asked whose charge it is, the
   payment answers 500; when Stripe says there is no such customer, it answers 200. The other kinds still answer 200 to an error:
   check that one is safe to run twice before you change that.
@@ -118,6 +150,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   Never trust the link-created `stripe_connected` flag. Unreachable fails safe. (BUILD-58 W-1)
 - **On `charge.dispute.created`, flag the gift and open a loud staff task with the respond-by date.** The
   money is held, not reversed. Closed/lost reverses like a full refund. (BUILD-58)
+- **A gift Stripe takes back takes its thank-you with it, in the same transaction (FIX-309, `giftThanks.cancelThanks`, which a
+  person's delete runs too).** Tell `giftRemoved.removing` who and why; hold the person before the gift (`manyGifts.holdPeople`).
 - **Keep `reconcileStripeVsGifts` watching both directions.** It surfaces
   `/health.reconciliation`, and a charge with no gift is an alert. An unreadable account counts in `accountsErrored`,
   never as clean. (BUILD-62, BUILD-63)
@@ -195,19 +229,19 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 Nonprofits lose 20–30% of recurring giving to involuntary churn (expired/declined donor cards) with nobody ever noticing. This detects it, emails the donor a warm branded card-update link, surfaces revenue-at-risk to staff, and tracks recovery. Entirely about donors' recurring gifts on **connected** Stripe accounts — separate from `/billing/webhook` (Steward's own platform subscription).
 
 - **`orgs`** — `recurring_dunning_enabled BOOLEAN DEFAULT true` (org-level kill switch), `recurring_dunning_subject`/`recurring_dunning_body` (nullable per-org template override, `{{token}}` convention matching campaign/sequence bodies; NULL = use the built-in `DEFAULT_DUNNING_SUBJECT`/`DEFAULT_DUNNING_BODY`).
-- **`recurring_subscriptions`** — one row per donor subscription (health record layered on top of `donors.stripe_subscription_id`/`stripe_subscription_status`, which only ever hold `active`/`past_due`/`canceled` and can't distinguish `recovering`). Columns: id, org_id, donor_id, stripe_subscription_id (UNIQUE), stripe_customer_id, amount, interval, status (`active`\|`past_due`\|`recovering`\|`recovered`\|`canceled`), failure_count, first_failed_at, last_failed_at, recovered_at, canceled_at, dunning_step, next_dunning_at. Created `active` at subscription checkout (`checkout.session.completed`, mode=subscription) so every recurring gift has a row from day one — the `invoice.payment_failed` handler falls back to inserting one on the fly for a pre-existing subscription that never went through that path.
+- **`recurring_subscriptions`** — one row per donor subscription (health record layered on top of `donors.stripe_subscription_id`/`stripe_subscription_status`, which only ever hold `active`/`past_due`/`canceled` and can't distinguish `recovering`). Columns: id, org_id, donor_id, stripe_subscription_id (UNIQUE), stripe_customer_id, amount, interval, status (`active`\|`past_due`\|`recovering`\|`recovered`\|`canceled`), failure_count, first_failed_at, last_failed_at, recovered_at, canceled_at, dunning_step, next_dunning_at, pending_change (FIX-199). Created `active` at subscription checkout (`checkout.session.completed`, mode=subscription) so every recurring gift has a row from day one — the `invoice.payment_failed` handler falls back to inserting one on the fly for a pre-existing subscription that never went through that path.
 - **`payment_recovery_events`** — append-only log: id, org_id, donor_id, subscription_id, type (`payment_failed`\|`dunning_sent`\|`card_updated`\|`payment_recovered`\|`subscription_canceled`), stripe_event_id, detail (JSONB), created_at. `stripe_event_id` is the idempotency key — every webhook handler below checks `recoveryEventAlreadyProcessed(event.id)` before doing anything, so a redelivered Stripe event is a safe no-op. Also the source of truth for recovery-rate math (recovered vs. lost, `COUNT(DISTINCT subscription_id)` per type over a trailing window — the same subscription_id can appear in both buckets across separate failure cycles over time, which is correct: it measures event-level outcomes, not one final fate per subscription).
 
 **Webhook handlers** (added to the existing `/stripe/webhook`, connected-account events — `event.account` → org via `stripe_account_id`, donor matched by `donors.stripe_subscription_id`, falling back to the subscription's own `metadata.donor_email`):
-- `invoice.payment_failed` → upserts `recurring_subscriptions` to `past_due`, increments `failure_count`, sets `next_dunning_at=NOW()` (queues the day-0 send for the dunning engine's next tick, not sent synchronously in the webhook), mirrors `donors.stripe_subscription_status='past_due'`. Distinguishes a genuinely NEW failure cycle (previous status was `active`/`recovered`/`canceled` — restarts the cadence from day 0) from Stripe's own retry of the same invoice (already `past_due`/`recovering` — bumps `failure_count` but leaves the cadence alone, since resetting it on every Stripe-internal retry would spam the donor).
+- `invoice.payment_failed` → upserts `recurring_subscriptions` to `past_due`, increments `failure_count`, sets `next_dunning_at=NOW()` (queues the day-0 send for the dunning engine's next tick, not sent synchronously in the webhook), mirrors `donors.stripe_subscription_status='past_due'`. Distinguishes a genuinely NEW failure cycle (previous status was `active`/`recovered`; a canceled plan is never changed, FIX-199 — restarts the cadence from day 0) from Stripe's own retry of the same invoice (already `past_due`/`recovering` — bumps `failure_count` but leaves the cadence alone, since resetting it on every Stripe-internal retry would spam the donor).
 - `invoice.payment_succeeded` → if the subscription was `past_due`/`recovering`, marks `recovered`, mirrors donor `active`, sends a short thank-you email (gated on `recurring_dunning_enabled`). The actual gift/renewal recording is untouched — that's the pre-existing `payment_intent.succeeded` handler, fired separately by Stripe for the invoice's underlying charge; this handler never writes to `gifts`, so there's no double-record risk.
 - `customer.subscription.updated` → safety net only: if Stripe's own status flips to `active` while our status is still `past_due`/`recovering` (Stripe's own smart retry resolved it without `invoice.payment_succeeded` landing first), syncs status/logs but does **not** re-send the thank-you (that's `invoice.payment_succeeded`'s job, expected to normally arrive first). Also keeps `amount` in sync on plan changes.
 - `customer.subscription.deleted` → marks `canceled` — the "lost" outcome for recovery-rate math. Mirrors donor `stripe_subscription_status='canceled'`.
-- `checkout.session.completed` (mode=`setup`) → the donor's card-update flow completing (see below): attaches the new payment method as the subscription's `default_payment_method`, then calls `stripe.invoices.pay()` on the latest open invoice immediately (so updating a card feels instant rather than waiting for Stripe's next scheduled retry) — the resulting `invoice.payment_succeeded` does the recovered/thank-you bookkeeping.
+- `checkout.session.completed` (mode=`setup`) → the donor's card-update flow completing (see below): hands the new payment method to `newCard()` (`server/give/planChanges.js`), which saves it as the subscription's `default_payment_method` and, only for a gift that is running, calls `stripe.invoices.pay()` once on the latest invoice if it is open (so a late donor's new card is tried now rather than at Stripe's next scheduled retry). The resulting `invoice.payment_succeeded` does the recovered/thank-you bookkeeping. (FIX-235)
 
 **Dunning engine** — `processDunning()`, module-level async function, same shape as `processSequences()`: runs on startup (`setTimeout`, 5s) and hourly (`setInterval`), also `POST /recurring/process-dunning` (requireAuth + requireAdmin, matches `/sequences/process`). `DUNNING_SCHEDULE_DAYS = [0, 3, 7, 14]` — fixed checkpoints measured from `first_failed_at` (not "N days after the last send"), so the schedule never drifts. Selects `recurring_subscriptions WHERE status IN ('past_due','recovering') AND next_dunning_at <= NOW()`, sends via `sendDunningEmail()` (skips if `recurring_dunning_enabled=false` or the address is suppressed), advances `dunning_step`, computes the next `next_dunning_at` from the schedule. After the final step, `next_dunning_at` is set NULL and Steward stops sending — status stays `recovering` until Stripe's own retries either resolve it (`invoice.payment_succeeded`) or exhaust and cancel it (`customer.subscription.deleted`).
 
-**Donor card-update flow (public, no login)** — `signRecoveryToken(subscriptionId, orgId)`/`verifyRecoveryToken()` mirror `signUnsubscribeToken`/`verifyUnsubscribeToken` exactly (HMAC + `timingSafeEqual`, same pattern). `GET /recurring/update-card?token=...` verifies the token, creates a Stripe Checkout Session in `mode:"setup"` on the connected account, and redirects the donor to it. **Checkout setup mode was chosen over the Stripe Billing Customer Portal** because the Portal requires its own per-connected-account configuration (branding, enabled features) across every one of Steward's connected orgs — not something Steward can provision centrally — while a setup-mode Checkout Session is fully self-contained per request. Success redirects to `/give/:orgSlug?card_updated=true`, which `Donate.jsx` reads the same way it already reads `?donated=true`, showing a "Card updated — thank you!" confirmation (no donor login, no dashboard, no tiers/badges — see "Strategic pivot").
+**Donor card-update flow (public, no login)** — `signRecoveryToken(subscriptionId, orgId)`/`verifyRecoveryToken()` mirror `signUnsubscribeToken`/`verifyUnsubscribeToken` exactly (HMAC + `timingSafeEqual`, same pattern). `GET /recurring/update-card?token=...` verifies the token, creates a Stripe Checkout Session in `mode:"setup"` on the connected account, and redirects the donor to it. **Checkout setup mode was chosen over the Stripe Billing Customer Portal** because the Portal requires its own per-connected-account configuration (branding, enabled features) across every one of Steward's connected orgs — not something Steward can provision centrally — while a setup-mode Checkout Session is fully self-contained per request. A gift that ended in Stripe gets "This gift has stopped" instead of a card page; a paused one still opens it. Success redirects to `/give/:orgSlug?card_updated=true&s={CHECKOUT_SESSION_ID}`, and the page asks `GET /give/:orgSlug/card-change?s=` once how the gift stands (`cardChangeOf()`, `server/give/cardChange.js`): running, late with what is still owed, paused, stopped, or "saving" for everything it can't tell, another organization's session included. It writes nothing and names nobody. The words are in `shared/cardChangeWords.js`, for every page that shows this answer. (FIX-235)
 
 **Staff-facing surface**:
 - `GET /dashboard/today` folds any donor with a `past_due`/`recovering` subscription into the same ranked queue (`upsertItem`, priority 85) as a `"Recurring gift failed — $X/mo at risk"` row; its action calls `POST /recurring/:donorId/resend` (requireAuth only, not requireAdmin — matches `POST /note-reminders/:id/send`, the other everyday "queue nudge" any staff member can trigger; doesn't touch `dunning_step`/`next_dunning_at`, so a manual resend never interferes with the automatic cadence).
@@ -255,3 +289,12 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
   the Trash is called out.
 - **"Needs signing in again" is one answer** (`server/qbo/morningCheck.js needsSignIn`), read live by Finance, Connections
   and Home, and it wins over "nothing has moved yet".
+
+## FIX-247 · when Stripe doesn't answer (29 Dec 2026)
+
+- **A lost answer is never called a refusal.** One opening of a one-tap link is one payment (`server/give/oneTap.js`): every ask
+  carries one key, and only Stripe's own no is said as one. The tab keeps the question until it is answered
+  (`client/src/lib/oneTapKept.js`), so leaving the page never turns it into an ordinary form.
+- **Every question to Stripe has a limit.** The donation client gives 10 seconds and one more try. A job that reads a long list asks
+  for 30 by name (`timeout: 30000` on the call). A door that asks more than one while it holds a lock wraps them in `within`
+  (`server/orgs/oneTurn.js`). No answer, a 500 or a 429 is `noWord`: never kept as a refusal, never closes a page.

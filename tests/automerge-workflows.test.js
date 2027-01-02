@@ -294,13 +294,16 @@ console.log("§7 HOLD-1: a PR on hold runs its quick checks only");
   ok(quiet.code === 0 && quiet.out === "held=false", "…and when GitHub doesn't answer, everything runs");
   // the hold comes off
   const runs = (status, conclusion = null) => JSON.stringify({ workflow_runs: [{ id: 5, run_number: 2, status, conclusion }, { id: 4, run_number: 1, status: "completed" }] });
-  const jobs = (quick, status = "completed") => JSON.stringify({ jobs: [{ name: "tree-check", status, steps: [{ name: HOLD.QUICK_STEP, conclusion: quick ? "success" : "skipped" }] }] });
+  const jobs = (quick, status = "completed") => JSON.stringify({ jobs: [{ name: "tree-check", status, steps: [{ name: HOLD.READ_STEP, conclusion: status === "completed" ? "success" : null }, { name: HOLD.QUICK_STEP, conclusion: quick ? "success" : "skipped" }] }] });
   const off = (r1, j1, r2 = r1, j2 = j1, who = pr()) => hold(["release", "--pr", "7"], { PR_JSON: who, RUNS1: r1, JOBS1: j1, RUNS2: r2, JOBS2: j2 }).posts.join();
   const done = runs("completed", "failure");
   ok(off(done, jobs(true)) === "rerun", "a quick run that has ended is run again, whole");
   ok(off(runs("in_progress"), jobs(true), done, jobs(true)) === "force-cancel,rerun", "…one still going is stopped first");
   ok(off(done, jobs(false)) === "" && off(runs("in_progress"), jobs(false)) === "", "a run that tested everything is never started again, red or still going: a label is not a second try");
   ok(off(runs("in_progress"), jobs(false, "in_progress"), runs("in_progress"), jobs(true)).startsWith("force-cancel"), "…one that is reading the label just then is asked again");
+  const cut = (...more) => JSON.stringify({ jobs: [{ name: "tree-check", status: "completed", conclusion: "cancelled", steps: [{ name: "Run actions/checkout@v4", conclusion: "cancelled" }, { name: HOLD.READ_STEP, conclusion: "skipped" }, { name: HOLD.QUICK_STEP, conclusion: "skipped" }] }, ...more] });
+  ok(tc.steps.some(s => s.name === HOLD.READ_STEP && /hold\.js check/.test(s.run)) && off(done, cut()) === "rerun" && off(runs("queued"), cut({ name: "test", status: "queued" }), done, cut()) === "force-cancel,rerun", "a run cut off before it read the label tested nothing, so it is started whole (29 Dec: the pull request would have waited for good)");
+  ok(off(done, cut({ name: "shard (1)", status: "completed", conclusion: "failure" })) === "", "…but never one that has a shard");
   ok(off(JSON.stringify({ workflow_runs: [] }), "") === "" && off(done, jobs(true), done, jobs(true), pr("no-automerge")) === "", "nothing is started with no run yet, or with the label back on");
   const src = read("hold-off.yml"), w = O.jobs.whole;
   ok(JSON.stringify(O.on.pull_request.types) === '["unlabeled"]' && /label\.name == 'no-automerge'/.test(w.if) && /head\.repo\.full_name == github\.repository/.test(w.if), "hold-off.yml runs when no-automerge comes off a PR of this repo");
@@ -342,6 +345,38 @@ console.log("§8 HOLD-1: main tests the newest waiting version");
   ok(T.beforeGreen([{ run_number: 5, status: "completed", conclusion: "cancelled" }], null) === false, "a run that stepped aside vouches for no later push");
   const p = yaml.load(read("ci.yml")).jobs.plan, at = p.steps.findIndex(s => /newest-main\.js/.test(s.run || ""));
   ok(p.steps[at].if === "github.event_name == 'push' && github.ref == 'refs/heads/main'" && at < p.steps.findIndex(s => /run-all\.sh --plan/.test(s.run || "")) && !(read("ci.yml").match(/newest-main\.js\n/g).length > 1), "only a push to main asks, once, before it has a plan or a shard");
+
+  // THE LINE. Red when: it stops a version that has begun its plan or gone further, the newest, the oldest waiting, a hotfix, one
+  // the newest doesn't contain, or anything after a question GitHub didn't answer.
+  const first = [{ name: "tree-check", status: "queued" }, { name: "drift / railway-drift", status: "completed", conclusion: "success" }], planned = s => [...first, { name: "plan (full)", status: s }];
+  const w = (id, o = {}) => run(id, { jobs: first, contained: true, lane: "staging", ...o }), out = (runs, staging = true) => N.between({ runs, staging }).map(r => r.id).join();
+  ok(out([w(1, { jobs: sh }), w(2), w(3), w(4, { jobs: planned("queued") }), w(5)]) === "3,4", "of the waiting versions it keeps the oldest and the newest, and stops the ones between");
+  ok(out([w(2), w(3)]) === "" && out([w(3)]) === "" && out([]) === "", "two waiting, one or none: nothing to stop");
+  ok(out([w(1), w(2, { jobs: planned("in_progress") }), w(3, { jobs: sh }), w(4, { jobs: ended }), w(5, { jobs: [...first, { name: "deploy-staging", status: "queued" }] }), w(6, { jobs: [{ name: "staging-walk", status: "in_progress" }] }), w(7, { jobs: undefined }), w(8)]) === "", "one that has begun its plan, is testing, deploying or walking, or can't be read is never stopped");
+  ok(out([w(1), w(2, { lane: "hotfix" }), w(3, { lane: undefined }), w(4, { contained: false }), w(5, { contained: undefined }), w(6, { run_attempt: 2 }), w(7)]) === "" && out([w(1), w(2), w(3)], false) === "", "nor a hotfix, one the newest doesn't contain, one somebody started again, or any when staging is off");
+  const now = Date.parse("2026-12-29T12:00:00Z"), aged = (id, h) => w(id, { created_at: new Date(now - h * 3600e3).toISOString() });
+  ok(N.between({ staging: true, now, runs: [aged(1, 25), aged(2, 2), aged(3, 1), aged(4, 0)] }).map(r => r.id).join() === "3", "one hung in GitHub's line is left alone and the next oldest is kept too, so something always reaches its tests");
+  ok([["failure"], ["cancelled"], ["timed_out"]].every(([c]) => out([w(1), w(2), w(3, { jobs: [...first, { name: "guards", status: "completed", conclusion: c }] })]) === "") && out([w(1), w(2), w(3, { jobs: undefined })]) === "", "the newest has failed a job already, or can't be read: nothing is stopped");
+  // main's own job lists, as GitHub gave them on 29 Dec (9:10 AM ET): waiting for its plan, and one whose tree had passed.
+  const jb = (names, status, conclusion = null) => names.map(name => ({ name, status, conclusion }));
+  const real29 = [...jb(["tree-check", "lane", "drift / railway-drift", "playwright-cache"], "completed", "success"), ...jb(["plan (full)", "guards", "semgrep"], "queued"), ...jb(["timings", "marketing"], "completed", "skipped")];
+  const trusted = [...jb(["tree-check", "lane"], "completed", "success"), ...jb(["plan (${{ needs.tree-check.outputs.lane }})", "shard", "test", "guards", "semgrep", "marketing"], "completed", "skipped")];
+  ok(out([w(1), w(2, { jobs: real29 }), w(3)]) === "2", "a version waiting for its plan is stopped, with the two jobs it skips listed beside it");
+  ok(!N.waiting(trusted) && !N.waiting(trusted.filter(j => !/^(shard|test)$/.test(j.name))) && !N.waiting(real29.filter(j => !/^plan/.test(j.name))) && !N.waiting(real29.map(j => (j.name === "marketing" ? { ...j, status: "queued", conclusion: null } : j))), "…never one whose tree had passed (its plan is skipped and it deploys next), nor one whose marketing job is its own");
+  const api9 = path.join(tmp, "api9"); fs.mkdirSync(api9);
+  fs.writeFileSync(path.join(api9, "gh"), `#!/bin/bash\necho "$*" >> "$GH_LOG"\ncase "$*" in\n  *cancel) exit 0 ;;\n  *"/ci.yml/runs?"*"branch=main"*"event=push"*) printf '%s' "$RUNS" ;;\n  *"/runs/13/jobs"*) if [ "$REDS" = 1 ] && [ "$(grep -c '/runs/13/jobs' "$GH_LOG")" -gt 1 ]; then printf '%s' "$RED"; else printf '%s' "$FIRST"; fi ;;\n  *"/runs/12/jobs"*) if [ "$BEGINS" = 1 ] && [ "$(grep -c '/runs/12/jobs' "$GH_LOG")" -gt 1 ]; then printf '%s' "$BEGUN"; else printf '%s' "$FIRST"; fi ;;\n  *"/jobs?"*) printf '%s' "$FIRST" ;;\n  *"/compare/"*) [ "$BROKEN" = 1 ] && exit 1; printf '{"status":"%s"}' "\${CMP:-ahead}" ;;\n  *"/pulls") printf '%s' "$PULLS" ;;\n  *) exit 9 ;;\nesac\n`, { mode: 0o755 });
+  const cleared = env => {
+    const log = path.join(tmp, `line-${Math.random().toString(36).slice(2)}`); fs.writeFileSync(log, "");
+    const r = spawnSync("node", ["scripts/ci/newest-main.js", "clear"], { cwd: ROOT, encoding: "utf8", env: { PATH: `${api9}:${process.env.PATH}`, GH_LOG: log, GITHUB_REPOSITORY: "example/repo", STAGING_ENABLED: "true", RUNS: JSON.stringify({ workflow_runs: [run(13), run(12), run(11), run(10, { status: "completed" })] }), PULLS: JSON.stringify([{ number: 9, labels: [], body: "" }]), RED: JSON.stringify({ jobs: [{ name: "guards", status: "completed", conclusion: "failure" }] }), FIRST: JSON.stringify({ jobs: first }), BEGUN: JSON.stringify({ jobs: planned("in_progress") }), ...env } });
+    return { code: r.status, posts: fs.readFileSync(log, "utf8").split("\n").filter(l => /-X/.test(l)).join() };
+  };
+  ok((c => c.code === 0 && /\/actions\/runs\/12\/force-cancel$/.test(c.posts) && !/,/.test(c.posts))(cleared()), "it stops the one between, and only that one");
+  ok(cleared({ BEGINS: "1" }).posts === "" && (c => c.code === 0 && c.posts === "")(cleared({ BROKEN: "1" })), "it looks again just before it stops one, and stops none when GitHub doesn't answer");
+  ok(["behind", "diverged", "identical", ""].every(CMP => cleared({ CMP: CMP || "unknown" }).posts === "") && cleared({ PULLS: "[]" }).posts === "" && cleared({ REDS: "1" }).posts === "", "…nor one GitHub doesn't say the newest is ahead of, one with no pull request found, or any once the newest has failed (the list it reads is main's pushes only)");
+  const names = Object.entries(yaml.load(read("ci.yml")).jobs).filter(([, j]) => /shard|combine|deploy|walk/.test(JSON.stringify(j.name || "")) ).map(([k, j]) => String(j.name || k));
+  ok(names.every(n => !N.waiting([{ name: n.replace(/\$\{\{.*?\}\}/g, "1"), status: "queued" }])) && ["test", "shard (1)", "deploy-staging", "staging-walk", "deploy-railway", "deploy-vercel"].every(n => !N.waiting([{ name: n, status: "queued" }])), "every job from the tests on counts as begun");
+  const ml = yaml.load(read("main-line.yml"));
+  ok(JSON.stringify(ml.on || ml[true]) === JSON.stringify({ push: { branches: ["main"] } }) && ml.concurrency["cancel-in-progress"] === false && !/secrets\./.test(read("main-line.yml")), "main-line.yml runs on a push to main only and holds no secret");
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

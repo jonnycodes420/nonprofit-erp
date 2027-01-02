@@ -20,6 +20,7 @@
 "use strict";
 const crypto = require("crypto");
 const { query, run } = require("../../db");
+const { inOneStep, afterCommit } = require("../db/query");
 const { isBlockedAddress } = require("../mail/mailBlock");
 
 const LOCK_AFTER = 5;
@@ -35,6 +36,44 @@ const DEMO_SENTENCE = "Two-factor is turned off for the shared demo login. In yo
 const sha = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 // FIX-50: the one rule (an org is a demo only if its Kind is Demo).
 const isDemoOrg = require("../orgs/orgKind").isDemoOrg;
+
+// ── WHO MUST HAVE IT, AND WHERE (FIX-172) ──────────────────────────────────
+// Asked by every door into an organization: sign-in, switching, joining, a first invitation, a tab that names one, and the
+// two sign-ins after paying. `role` is the one held in THAT organization, never the home one.
+// What an organization asks of a role: "everyone", "admins" or null. A demo organization never asks.
+function orgRequires(org, role) {
+  if (!org || isDemoOrg(org)) return null;
+  return org.require_mfa ? "everyone" : role === "admin" && org.require_admin_mfa ? "admins" : null;
+}
+// Why this person can't come into this organization yet: "super", "reset", "everyone", "admins", or null when they can.
+// `person` is a users row with mfa_enabled_at, mfa_must_setup and is_super_admin; `org` one with org_kind and both rules.
+function needsTwoFactor(person, org, role) {
+  if (isDemoOrg(org) || person.mfa_enabled_at) return null;
+  return person.is_super_admin ? "super" : person.mfa_must_setup ? "reset" : orgRequires(org, role);
+}
+// The same, for a door that holds only ids. Somebody or somewhere that isn't there can't come in.
+async function needsTwoFactorIn(userId, orgId, role) {
+  const [[person], [org]] = await Promise.all([
+    query("SELECT id, mfa_enabled_at, mfa_must_setup, is_super_admin FROM users WHERE id=?", [userId]),
+    query("SELECT id, org_kind, require_mfa, require_admin_mfa FROM orgs WHERE id=?", [orgId])]);
+  return person && org ? needsTwoFactor(person, org, role) : "reset";
+}
+const SETUP_URL = "/app/settings?section=preferences&subtab=signin";
+// Is this account the shared demo login, which can't have two-factor? Their HOME organization says, never the one they are
+// working in. A super-admin's never is: they always need it.
+async function isSharedLogin(person) {
+  if (!person || person.is_super_admin) return false;
+  const [home] = await query("SELECT org_kind FROM orgs WHERE id=?", [person.org_id]);
+  return isDemoOrg(home);
+}
+// The refusal a door gives. `then` is what to do once it is set up; a shared demo login can't, so it gets no link.
+function twoFactorRefusal(why, orgName, then, shared) {
+  if (shared) return { error: "two_factor_required",
+    message: `${orgName} requires two-factor sign-in${why === "admins" ? " for admins" : ""}, and this is a shared demo login, which can't have it. Ask them to invite your own email address.` };
+  const who = why === "super" ? "Super-admin accounts always use two-factor sign-in." : why === "reset" ? "Your two-factor sign-in was reset."
+    : `${orgName} requires two-factor sign-in${why === "admins" ? " for admins" : ""}.`;
+  return { error: "two_factor_required", message: `${who} ${then}`, setupUrl: SETUP_URL };
+}
 
 // ── WHAT A SESSION SAYS ABOUT ITSELF ───────────────────────────────────────
 // The first three parts of an IPv4 address, or the first three groups of an
@@ -106,9 +145,64 @@ async function sessionState(sid, userId) {
 async function revokeSessions(where, args, by) {
   const rows = await query(
     `UPDATE user_sessions SET revoked_at=NOW(), revoked_by=? WHERE revoked_at IS NULL AND ${where} RETURNING id`, [by || null, ...args]);
-  for (const r of rows) alive.delete(r.id);
+  // Forgotten once it is saved, never before.
+  for (const r of rows) await afterCommit("sign-in ended:" + r.id, () => { alive.delete(r.id); });
   return rows.length;
 }
+
+// ── A SIGN-IN IS MOVED OR ENDED HERE, AND NOWHERE ELSE (FIX-286) ───────────
+// Whatever ends all of a person's sign-ins, or makes a new one out of one they have, takes turns by person, as one step.
+// A new door asks one of these. revokeSessions above is for one browser's own sign-in, by its id.
+const MOVED = "system:switch-org";
+const SIGNED_OUT = { error: "session_revoked", message: "This session was signed out. Please sign in again." };
+const inTurn = (userId, fn) => inOneStep(async () => {
+  await query("SELECT pg_advisory_xact_lock(hashtext(?))", ["sign-ins:" + userId]);
+  return fn();
+});
+// Where the sign-in a request came with (req.user) stands NOW, never from the 30 seconds kept above: "on", "moved" (another
+// tab of its browser switched organization with it, and the one it moved to is on) or "ended". The cut-off counts for every
+// sign-in, with auth.js's second to spare. One with no row only opens two-factor's set-up, so it ends once two-factor is on.
+// Asked inside a turn, the row is held until the turn is over.
+async function signInState(from) {
+  const [u] = await query("SELECT sessions_valid_after, mfa_enabled_at FROM users WHERE id=? AND deactivated_at IS NULL", [from.userId]);
+  if (!u || (typeof from.iat === "number" && from.iat < Math.floor(new Date(u.sessions_valid_after).getTime() / 1000) - 1)) return "ended";
+  if (!from.sid) return u.mfa_enabled_at && !from.supportSid ? "ended" : "on";
+  for (let sid = from.sid; ;) {
+    const [s] = await query("SELECT user_id, revoked_at, revoked_by FROM user_sessions WHERE id=? FOR UPDATE", [sid]);
+    if (!s || s.user_id !== from.userId) return "ended";
+    if (!s.revoked_at) return sid === from.sid ? "on" : "moved";
+    if (!String(s.revoked_by).startsWith(MOVED + ":")) return "ended";
+    sid = s.revoked_by.slice(MOVED.length + 1);   // the one it moved to
+  }
+}
+// Whatever a sign-in changes about its person's sign-ins (a password, two-factor, a support session, a further organization) is
+// written in here: only while that sign-in stands. Null when it doesn't, and nothing is written.
+const whileSignedIn = (from, fn) => inTurn(from.userId, async () => ((await signInState(from)) === "on" ? fn() : null));
+// A sign-in made from outside (a password, a one-time key): `user` is the row it was checked against, and it is made only while
+// what ends sign-ins has not touched that row since. Null when it has, and nothing is made.
+const whileUnchanged = (user, fn) => inTurn(user.id, async () => {
+  const [now] = await query("SELECT sessions_valid_after, password_hash, mfa_enabled_at FROM users WHERE id=? AND deactivated_at IS NULL", [user.id]);
+  const at = t => (t ? new Date(t).getTime() : 0);
+  return now && now.password_hash === user.password_hash && at(now.mfa_enabled_at) === at(user.mfa_enabled_at) && at(now.sessions_valid_after) === at(user.sessions_valid_after) ? fn() : null;
+});
+const SIGN_IN_AGAIN = { error: "sign_in_again", message: "Something about this sign-in changed a moment ago. Please sign in again." };
+// The old sign-in ends and the new one is made, as one step. Null when the old one had already ended: nothing is made.
+const moveSession = (from, user, req, signToken) => whileSignedIn(from, async () => {
+  if (from.sid && !(await revokeSessions("id=?", [from.sid], MOVED))) return null;
+  const made = await issueSession(user, req, signToken);
+  if (from.sid) await run("UPDATE user_sessions SET revoked_by=? WHERE id=?", [MOVED + ":" + made.sid, from.sid]);
+  return made;
+});
+// Every sign-in of a person's ends, Steward's support sessions they opened with them; `keep` is the browser that goes on.
+// With `orgId`, only the ones in that organization: they left it, and are still signed in elsewhere. `cutOff` moves the time
+// before which nothing counts, for sign-ins with no row. clock_timestamp, because a turn may have waited.
+const endSessions = (userId, { keep = "", orgId = null, by, cutOff = false } = {}) => inTurn(userId, async () => {
+  if (cutOff) await run("UPDATE users SET sessions_valid_after=clock_timestamp() WHERE id=?", [userId]);
+  if (orgId) return revokeSessions("user_id=? AND org_id=?", [userId, orgId], by);
+  const n = await revokeSessions("user_id=? AND id <> ?", [userId, keep || ""], by);
+  await run("UPDATE support_sessions SET ended_at=NOW() WHERE user_id=? AND ended_at IS NULL", [userId]);
+  return n;
+});
 
 // ── RECOVERY CODES ─────────────────────────────────────────────────────────
 // Ten codes like "k7m2-9qx4". Shown once; only the hash is kept.
@@ -213,7 +307,7 @@ async function mailUser(user, resend, subject, sentenceHtml) {
       to: user.email, subject,
       html: `<!DOCTYPE html><html><body style="margin:0;padding:32px 16px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;color:#0f1a12">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table width="100%" style="max-width:520px">
-<tr><td style="padding-bottom:20px;text-align:center;font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700">Steward</td></tr>
+<tr><td style="padding-bottom:20px;text-align:center">${require("../shared/stewardLogo").mailLogo()}</td></tr>
 <tr><td style="background:#ffffff;border-radius:16px;padding:32px;font-size:15px;line-height:1.6">${sentenceHtml}</td></tr>
 <tr><td style="padding-top:16px;text-align:center;font-size:12px;color:#5a554f">Sent to ${user.email} because it is the sign-in address for this Steward account.</td></tr>
 </table></td></tr></table></body></html>`,
@@ -256,8 +350,8 @@ async function rememberDevice(user, req, deviceId) {
 
 module.exports = {
   LOCK_AFTER, LOCK_MINUTES, TRUST_DAYS, EMAIL_CODE_MINUTES, RECOVERY_COUNT, DEMO_SENTENCE,
-  isDemoOrg, ipPrefix, describeAgent,
-  createSession, issueSession, sessionState, revokeSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
+  isDemoOrg, orgRequires, needsTwoFactor, needsTwoFactorIn, isSharedLogin, twoFactorRefusal, ipPrefix, describeAgent,
+  createSession, issueSession, sessionState, revokeSessions, SIGNED_OUT, SIGN_IN_AGAIN, inTurn, signInState, whileSignedIn, whileUnchanged, moveSession, endSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
   rememberDevice, deviceLabel,
   makeRecoveryCodes, useRecoveryCode, recoveryLeft, looksLikeRecovery,
   sendEmailCode, useEmailCode, trustBrowser, isTrusted,

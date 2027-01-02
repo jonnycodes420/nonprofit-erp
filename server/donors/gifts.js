@@ -22,8 +22,10 @@ const RCE = require("./receiptEmail");   // FLOWS-1: a receipt or statement emai
 const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 const EG = require("../events/eventGifts");   // GIFTS-1: the event a gift was given at
 const GFL = require("./giftFundLines");   // GIFTS-2: a gift split across funds
+const MOVE = require("./moveGift");   // FIX-212: everything that repeats a gift's amount and day moves with it
 const GE = require("./giftEdit");   // SAFE-2 item 2: "Gift edited", no audit row for a save that changed nothing, the tribute's removal
 const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
+const KEPT = require("../core/keptFund");   // FIX-170
 const { atTheGate } = require("../connections/giftGate");   // FIX-139
 
 const routers = {
@@ -44,6 +46,7 @@ const {
   staffWho, storeChequeImage, toDollars, trashRow, uuid, withAdvisoryLock, withTransaction, wrap,
   writeGiftExtras, giftHooks, queueThankYouDraft,
 } = ctx;
+MOVE.mount({ recalcPledgePayment, queueThankYouDraft });
 let app = routers.r0;
 const RD = require("../receipts/drift");
 const RP1 = require("../receipts/receiptParts");   // RECEIPTS-1: in-kind receipts describe the property
@@ -79,6 +82,8 @@ app = routers.r1;
 // QUICKADD-1: the body is kept as giftForm.body so "+ New person" (server/donors/quickAdd.js)
 // records its gift through exactly this door, after the person is added.
 // FIX-139: from the questions to the save is one turn at the gate, so two people saving the same gift can't both hear "no".
+// FIX-242: the after-meeting form saves its money before its note (server/outreach/meetingMoney.js).
+const meetingMoneyRefused = (...a) => require("../shared/outbox").dep("meetingMoneyRefused")(...a);
 app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body = atTheGate(async (req, res, atGate) => {
   const { amount, date, type, notes, pledgeId } = req.body;
   // GIFTS-3 item 1: the body is read by the one reader the edit uses too
@@ -87,7 +92,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // to the campaign it names or refused, never stored as loose text.
   const GS = require("./giftShape");
   const G = await GS.readGiftBody(req.body);
-  const fundId = G.fundId || null;
+  let fundId = G.fundId || null;
   const cc = await GS.chosenCampaign(query, req.user.orgId, G);
   if (cc.error) return res.status(cc.status).json({ error: cc.error, code: cc.code });
   const campaignId = cc.campaignId || null;
@@ -110,6 +115,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     [req.params.id, req.user.orgId]
   );
   if (!donorExists.length) return res.status(404).json({ error: "Donor not found" });
+  { const no = await meetingMoneyRefused(req.user.orgId, req.params.id, req.body.idempotencyKey); if (no) return res.status(409).json(no); }   // FIX-242
   const preGiftStage = donorExists[0].stage;  // BUILD-22 auto-unlapse
   // SAFE-6 item 2: the two questions (far outside the pattern, already on file) are asked by the one step every
   // person-typed door calls (giftAsks.js), before any other refusal can hide them: a blank date refused first was
@@ -131,6 +137,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // BUILD-21 Part 3: the gift carries its own fund and stamps the ledger ONCE
   // with it — replacing the old client behavior that logged the gift AND made a
   // second manual /finance/transactions call (the double-stamp bug).
+  fundId = await KEPT.keptFund(query, req.user.orgId, fundId);   // FIX-170: a form opened before a merge
   if (fundId && !(await orgOwns("fin_funds", fundId, req.user.orgId))) {
     return res.status(404).json({ error: "Fund not found" });
   }
@@ -227,6 +234,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     if (ck.notFound) return res.status(404).json({ error: ck.error });
     if (ck.error) return res.status(400).json({ error: ck.error, code: "fund_lines" });
     fundLines = ck.lines;
+    if (ck.fundId) fundId = ck.fundId;   // FIX-170: its parts are one fund now
   }
 
   // §1.1 F-3 — client-generated idempotency key, enforced by uq_gifts_idem at
@@ -255,7 +263,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   const written = await recordGift({
     orgId: req.user.orgId, donorId: req.params.id, giftId, amount: amt, date: giftDate,
     type: type || "cash", campaign: campaignName || "", campaignId: effectiveCampaignId || null,
-    notes: notes || "", fundId: fundLines ? fundLines[0].fundId : (fundId || null), paymentMethod: paymentMethodIn,
+    notes: notes || "", fundId: fundLines ? fundLines[0].fundId : (fundId || null), fundLines, paymentMethod: paymentMethodIn,
     pledgeId: pledgeRow ? pledgeRow.id : null, idempotencyKey: idemKey, conflict: "idempotency",
     eventId: giftEvent ? giftEvent.id : null,
     appealId: attr.appealId, givingPageId: attr.givingPageId, peerFundraiserId: attr.peerFundraiserId,
@@ -267,21 +275,26 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   atGate.leave();
   if (written.duplicate) {
     const dupGift = await query("SELECT * FROM gifts WHERE org_id=? AND idempotency_key=?", [req.user.orgId, idemKey]);
-    const dupDonor = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+    const dupDonor = await require("../auth/portfolio").asSeen(req.user, req.user.orgId, await query("SELECT * FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]));
     return res.status(200).json({ gift: dupGift[0] || null, donor: dupDonor[0] || null, duplicate: true });
   }
-  if (fundLines) await GFL.writeLines(run, req.user.orgId, giftId, fundLines, actor(req));
   if (G.thanked === true) await require("./giftThankedBox").markThankedOnCreate(run, req.user.orgId, giftId, actor(req));   // THANKS-1: the box she ticked
   // PLEDGES-2: what was over the balance, as its own gift through the one gift path.
   let extraGift = null;
   if (extraCents > 0) {
-    const extra = await recordGift({
+    let extra;
+    try { extra = await recordGift({
       orgId: req.user.orgId, donorId: req.params.id, giftId: newId("g"), amount: toDollars(extraCents), date: giftDate,
       type: type && type !== "pledge payment" ? type : "cash", campaign: campaignName || "", campaignId: effectiveCampaignId || null,
       notes: "Given over the pledge balance.", fundId: fundId || null, paymentMethod: paymentMethodIn,
       idempotencyKey: idemKey ? `${idemKey}:extra`.slice(0, 128) : null, conflict: "idempotency", applyInstallment: false,
       eventId: giftEvent ? giftEvent.id : null, actorId: actor(req).id, actorName: actor(req).name, source: "gift_form", amountAsked,
-    });
+    }); }
+    catch (e) {   // FIX-283: erased between the two, so the first is on the books and this one is refused
+      const REFUSED = require("../erasure/refused");
+      if (!REFUSED.isErased(e)) throw e;
+      return res.status(410).json(REFUSED.answer(await REFUSED.dayOf(req.user.orgId, e), null, `The ${require("../money/cents").formatCents(Math.round(amt * 100))} before it was saved, and stays on your books.`));
+    }
     extraGift = extra.gift || null;
   }
   if (pledgeRow) {
@@ -290,7 +303,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     await recalcPledgePayment(pledgeRow.id, req.user.orgId);
   }
   const giftRows  = [fundLines ? (await query("SELECT * FROM gifts WHERE id=?", [giftId]))[0] : written.gift];
-  const donorRows = await query("SELECT * FROM donors WHERE id = ?", [req.params.id]);
+  const donorRows = await require("../auth/portfolio").asSeen(req.user, req.user.orgId, await query("SELECT * FROM donors WHERE id = ?", [req.params.id]));   // FIX-232
   calcWealthScore(req.params.id, req.user.orgId).catch(e => console.error("score recalc:", e.message));
   // BUILD-22 — a lapsed donor who just gave auto-moves out of Lapsed to Steward
   // (logged move + timeline entry, editable). No-op unless they were lapsed.
@@ -333,7 +346,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   const GS = require("./giftShape");
   const G = await GS.readGiftBody(req.body);
   const { amount, date, type, notes } = G;
-  const fund_id = G.fundId, payment_method = G.paymentMethod, thanked = G.thanked === undefined ? null : G.thanked;   // THANKS-1
+  let fund_id = G.fundId;
+  const payment_method = G.paymentMethod, thanked = G.thanked === undefined ? null : G.thanked;   // THANKS-1
   const campaign = undefined;   // a campaign is chosen by id; one named in words is resolved (giftShape)
   const existing = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!existing.length) return res.status(404).json({ error: "Gift not found" });
@@ -347,6 +361,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   if (attr && attr.error) return res.status(attr.status).json({ error: attr.error });
   // §1 tenant isolation: a foreign fund id must not be pinned onto this gift
   // (it would surface another org's fund name in fund-affinity/reports JOINs).
+  fund_id = await KEPT.keptFund(query, req.user.orgId, fund_id);   // FIX-170
   if (!(await orgOwns("fin_funds", fund_id, req.user.orgId))) return res.status(404).json({ error: "Fund not found" });
   const g = existing[0];
   // BUILD-32 — campaign attribution editable. A non-null campaignId is validated
@@ -399,20 +414,25 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // must add up to the gift's (new) amount. Sent empty or null: the split is
   // cleared and the gift is on its one fund again. Not sent: kept, and they
   // must still add up, so an amount edit on a split gift carries its lines.
+  const partsRead = await GFL.partsOf(query, req.user.orgId, req.params.id);   // FIX-264: held against what they are once it is this save's turn
   const linesIn = req.body.fundLines;
   let linesOut;   // undefined = leave alone, [] = clear, [...] = replace
   if (Array.isArray(linesIn) && linesIn.length) {
     const ck = await GFL.checkLines(query, req.user.orgId, newAmt, linesIn);
     if (ck.notFound) return res.status(404).json({ error: ck.error });
     if (ck.error) return res.status(400).json({ error: ck.error, code: "fund_lines" });
-    linesOut = ck.lines;
+    linesOut = ck.lines || [];
+    if (ck.fundId) fund_id = ck.fundId;   // FIX-170: its parts are one fund now
   } else if (linesIn === null || (Array.isArray(linesIn) && !linesIn.length)) {
     linesOut = [];
   } else {
-    const held = await query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id=? AND gift_id=?", [req.user.orgId, req.params.id]);
-    if (held.length) {
-      const refusal = require("../../shared/numbers/fundLines").linesRefusal(newAmt, held.map(h => ({ fundId: h.fund_id, amount: h.amount })));
-      if (refusal) return res.status(400).json({ error: refusal + " Change the fund lines with the amount.", code: "fund_lines" });
+    const held = (await MOVE.linesOf(req.user.orgId, [req.params.id])).get(req.params.id) || [];
+    if (held.length === 1) {   // FIX-264: one line alone is no split
+      if (fund_id === undefined) fund_id = held[0].fund_id;
+      linesOut = [];
+    } else if (held.length) {
+      const refusal = MOVE.splitRefusal(Math.round(newAmt * 100), held);
+      if (refusal) return res.status(400).json({ error: refusal, code: "fund_lines" });
       if (fund_id !== undefined && fund_id !== g.fund_id) linesOut = [];   // a single fund chosen ends the split
     }
   }
@@ -428,13 +448,25 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // the torn state needs two DIFFERENT target amounts, i.e. two concurrent
   // editors — a P1 coherence race, not P0 single-user corruption.
   const fundMoved = fund_id !== undefined && (fund_id || null) !== (g.fund_id || null);   // MONEY-5 item 5
-  let refused = null;
-  const rows = await withAdvisoryLock(`gift:${req.params.id}`, async () => {
-    await SIG.together(async () => {
+  let refused = null, unticked = false;
+  // FIX-212: the gift and everything that repeats it are one transaction, so a stop halfway leaves none of it.
+  const generalFund = fundMoved && !fund_id ? (await ensureOrgLedger(req.user.orgId, { heal: true })).genFundId : null;
+  const rows = await withAdvisoryLock(`gift:${req.params.id}`, () => SIG.together(async () => {
       // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift out, or part of it, since it was read
-      const held = await require("./manyGifts").giftNow(query, req.user.orgId, req.params.id);
-      if (!held) { refused = [404, { error: "Gift not found" }]; return; }
-      if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return; }
+      const held = (await require("./manyGifts").holdWithPeople(query, req.user.orgId, [req.params.id])).gifts[0];
+      if (!held) { refused = [404, { error: "Gift not found" }]; return []; }
+      g.donor_id = held.donor_id;   // FIX-212: its giver may have been merged since it was read
+      const parts = await GFL.partsOf(query, req.user.orgId, req.params.id);
+      if (!GFL.stillFits({ fund_id: g.fund_id, parts: partsRead }, { fund_id: held.fund_id, parts }, { fund_id, linesOut })) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
+      if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
+      // FIX-212: an import, or another tab, moved its amount or day since: this save would put the old one back unseen. A Save pressed twice says what is there already.
+      const now0 = [Math.round(held.amount * 100), String(held.date || "").slice(0, 10)].join(), was0 = [Math.round(g.amount * 100), String(g.date || "").slice(0, 10)].join(), to0 = [Math.round(newAmt * 100), String(newDate || "").slice(0, 10)].join();
+      if (now0 !== was0 && now0 !== to0) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
+      unticked = thanked === false && await require("../core/meetingRecord").isThanked(g.id);   // FIX-285: the form always sends its box
+      if (thanked !== undefined && thanked !== null) await require("../../shared/numbers/thanks").moveOldLetter(run, req.user.orgId, req.params.id);   // FIX-156: the form always sends its box, and an edit is not an answer about the letter
+      // FIX-212: what she didn't send stays as it stands now, not as it was read: two campaigns merged meanwhile moved this gift
+      if (newCampaignId === g.campaign_id && newCampaign === g.campaign) { newCampaignId = held.campaign_id; newCampaign = held.campaign; }
+      if (eventIn === undefined) newEventId = held.event_id || null;
       const [now] = await query(
       `UPDATE gifts SET amount=?,date=?,type=?,campaign=?,campaign_id=?,event_id=?,notes=?,fund_id=?,payment_method=?,
               ${require("./giftThankedBox").THANKED_BOX_SET},   -- THANKS-1: the "Thanked" box is the thank-you clock
@@ -442,64 +474,47 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
               property_description=?, stock_shares=?, stock_ticker=?,   -- RECEIPTS-1
               appeal_id=?, giving_page_id=?, peer_fundraiser_id=?, anonymous=?   -- GIFTS-3
         WHERE id=? AND org_id=? RETURNING *`,
-      [newAmt, newDate, require("../money/giftTypeStored").storedGiftType(type||g.type, payment_method!==undefined?payment_method:g.payment_method), newCampaign, newCampaignId, newEventId,
-       notes!==undefined?notes:g.notes, fund_id!==undefined?fund_id:g.fund_id,
-       payment_method!==undefined?payment_method:g.payment_method,
+      [newAmt, newDate, require("../money/giftTypeStored").storedGiftType(type||held.type, payment_method!==undefined?payment_method:held.payment_method), newCampaign, newCampaignId, newEventId,
+       notes!==undefined?notes:held.notes, fund_id!==undefined?fund_id:held.fund_id,
+       payment_method!==undefined?payment_method:held.payment_method,
        ...require("./giftThankedBox").thankedBoxArgs(thanked, actor(req)),
        require("../../shared/numbers/scheduled").scheduledOn(newDate, orgToday(await orgTz(req.user.orgId))),   // ORG_TZ_SEAM_OK
-       ...RP1.propertyValues(RP1.propertyFields(req.body), g),
-       G.appealId !== undefined ? attr.appealId : (g.appeal_id || null),
-       attrSent && (G.givingPageId !== undefined || G.peerFundraiserId !== undefined) ? attr.givingPageId : (g.giving_page_id || null),
-       G.peerFundraiserId !== undefined || G.givingPageId !== undefined ? attr.peerFundraiserId : (g.peer_fundraiser_id || null),
-       G.anonymous !== undefined ? G.anonymous : g.anonymous === true,
+       ...RP1.propertyValues(RP1.propertyFields(req.body), held),
+       G.appealId !== undefined ? attr.appealId : (held.appeal_id || null),
+       attrSent && (G.givingPageId !== undefined || G.peerFundraiserId !== undefined) ? attr.givingPageId : (held.giving_page_id || null),
+       G.peerFundraiserId !== undefined || G.givingPageId !== undefined ? attr.peerFundraiserId : (held.peer_fundraiser_id || null),
+       G.anonymous !== undefined ? G.anonymous : held.anonymous === true,
        req.params.id, req.user.orgId]
     );
     if (now) await GSIG.changed(req.user.orgId, "edited", g, now, actor(req));   // SIGNALS-1: the edit and what it tells, one transaction
     if (now && thanked === true) await GSIG.thanked(req.user.orgId, now.id, actor(req), async () => now);   // FIX-70: its thank-you task and step close with it
-    if (now && thanked === false) await GSIG.unthanked(req.user.orgId, now.id, actor(req)); });
-    if (refused) return [];
+    if (now && thanked === false) await GSIG.unthanked(req.user.orgId, now.id, actor(req));
     await require("./giftConfirm").afterAmountEdit({ query, run }, { orgId: req.user.orgId, g, newCents: Math.round(newAmt * 100), answers: GA.answersOf(req.body) });   // HONEST-16
-    // NUMBERS-1: a soft credit follows the gift's new amount.
-    for (const sql of require("./donorSummary").SOFT_CREDIT_RESIZE) await run(sql, [req.params.id, req.user.orgId]);
-    // Full recalc replaces the old delta — delta was wrong when editing a non-latest gift's amount
-    await recalcDonorSummary(g.donor_id, req.user.orgId);
-    // BUILD-43 (state-diff harness finding): the gift's LEDGER STAMP must move
-    // with it. Editing a stamped gift's amount/date left fin_transactions at the
-    // old figures — Cash on Hand permanently disagreed with the gift record and
-    // (unlike receipts) no mismatch queue ever surfaced it. Same sync the
-    // partial-refund webhook already does by hand; fund follows when provided.
-    await run(
-      `UPDATE fin_transactions SET amount=?, date=?, fund_id=COALESCE(?, fund_id)
-        WHERE gift_id=? AND org_id=?`,
-      // NUMBERS-2: a fund cleared on the gift moves its ledger stamp to the
-      // general fund, where recordGift puts a gift with no fund (the old
-      // COALESCE kept the money in the fund that was cleared).
-      // MONEY-5 item 5: only a fund she CHANGED moves the stamp. An untouched save of a gift with no fund
-      // sends its empty fund back, and that is not a choice of the default fund.
-      [newAmt, newDate, fundMoved ? (fund_id || (await ensureOrgLedger(req.user.orgId, { heal: true })).genFundId) : null, req.params.id, req.user.orgId]
-    );
+    // BUILD-43: soft credits, the giver's totals and the gift's line in the books follow it (moveGift.js).
+    // NUMBERS-2: a fund cleared on the gift moves its ledger stamp to the general fund, where recordGift puts a gift with no
+    // fund. MONEY-5 item 5: only a fund she CHANGED moves the stamp. An untouched save of a gift with no fund sends its
+    // empty fund back, and that is not a choice of the default fund.
+    if (now) await MOVE.carry(req.user.orgId, [{ before: held, after: now, amount: true, date: true, fundId: fundMoved ? fund_id || generalFund : null }]);
     // F-5: an amount edit on a pledge-linked payment changes the pledge's paid
     // total — recompute (may fulfill, may reopen; canceled never resurrected).
     if (linesOut !== undefined) await GFL.writeLines(run, req.user.orgId, req.params.id, linesOut, actor(req));
-    if (g.pledge_id) await recalcPledgePayment(g.pledge_id, req.user.orgId);
+    await MOVE.pledges(req.user.orgId, [g.pledge_id]);
+    // SAFE-2 item 2: a "Gift edited" line naming what moved; a save that moved nothing leaves no audit row.
+    await GE.recordEdit(req, editedFrom, await GE.snapshot(req.user.orgId, req.params.id));
     return query("SELECT * FROM gifts WHERE id=?", [req.params.id]);
-  });
+  }));
   if (refused) return res.status(refused[0]).json(refused[1]);
+  // FIX-170: the fund it was just put on was merged at that same moment
+  const followed = rows[0] && await KEPT.settle(req.user.orgId, req.params.id, [fund_id, rows[0].fund_id, ...(linesOut || []).map(l => l.fundId)]);
+  if (followed) rows[0] = followed;
+  // FIX-285: thanked no longer, so it waits again. Once the save is in, never inside it: a meeting's note holds the same step and gift (contactStep.js).
+  if (unticked) await require("../shared/outbox").dep("giftWaitsAgain")(req.user.orgId, g.donor_id, g.id, actor(req)).catch(e => console.error("[gift-edit] waits again:", e.message));
   // LEDGER-1 · AN EDIT MOVES EVERY FIGURE. The thank-you waiting on this gift
   // was written about the old amount, fund and date: an unsent, unskipped
   // draft is written again from the gift as it now stands (a sent letter is
   // never touched). Then the one after-change step, as every gift door runs
   // it: this year, the household, the rhythm, groups and the stored Home figures.
-  const after = rows[0] || {};
-  // SAFE-2 item 2: a "Gift edited" line naming what moved; a save that moved nothing leaves no audit row.
-  await GE.recordEdit(req, editedFrom, await GE.snapshot(req.user.orgId, req.params.id));
-  const [draft] = await query(
-    "SELECT id FROM thank_you_drafts WHERE org_id=? AND gift_id=? AND sent_at IS NULL AND skipped_at IS NULL", [req.user.orgId, req.params.id]);
-  if (draft && queueThankYouDraft) {
-    await queueThankYouDraft(req.user.orgId, { giftId: req.params.id, donorId: after.donor_id, cents: money.toCents(after.amount) ?? 0,
-      fundId: after.fund_id || null, type: after.type || "cash", force: true, replace: true })
-      .catch(e => console.error("[gift-edit] redraft:", e.message));
-  }
+  await MOVE.redraft(req.user.orgId, [req.params.id]).catch(e => console.error("[gift-edit] redraft:", e.message));
   await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false })
     .catch(e => console.error("[gift-edit] after-change:", e.message));
   // POLISH-9 (W-1107-Finance-04X): the edited screen draws from this answer, never
@@ -511,7 +526,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
 }));
 
 app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
-  const existing = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+  const existing = await query(`SELECT g.*, ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked FROM gifts g WHERE g.id=? AND g.org_id=?`, [req.params.id, req.user.orgId]);   // FIX-156: a receipt or a tax letter is not a thank-you
   if (!existing.length) return res.status(404).json({ error: "Gift not found" });
   const g = existing[0];
   // SECURE-1: a gift is money. The person who entered it may take it back, and
@@ -559,14 +574,12 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   await withAdvisoryLock(`gift:${req.params.id}`, async () => {
   await withTransaction(async (client) => {
     const _db = require("../../db"), _fx = require("../effects/writeEffects").onClient(client, _db.queryTx, _db.runTx);
+    // FIX-309: the person, then the gift, as a refund does. What goes is the gift as it is now, on the person it is on now (a merge).
+    const { gifts: [held] } = await require("./manyGifts").holdWithPeople(_fx.query, req.user.orgId, [req.params.id]);
     // FIX-209: marked Not a gift since it was read, it has its own Undo; a second one here would bring the money back twice
-    if (!(await require("./manyGifts").giftNow(_fx.query, req.user.orgId, req.params.id))) { gone = true; return; }
+    if (!held) { gone = true; return; }
+    Object.assign(g, held, { thanked: await require("../core/thanksOwed").isThanked(_fx.query, req.user.orgId, held.id) });   // FIX-212: whoever has it now is recounted, as is the pledge it pays now
     const snap = await GDU.snapshot(_fx, req.user.orgId, req.params.id);   // THANKS-1: before anything is detached
-    // Voided receipts keep their frozen `snapshot`/`pdf_data` record — just
-    // detach the gift reference so the FK doesn't block deletion (same
-    // tolerated-dangling pattern as gifts.giving_page_id, except here the FK
-    // is real so it must be NULLed, not left dangling).
-    await runTx(client, "UPDATE receipts SET gift_id=NULL WHERE gift_id=? AND org_id=?", [req.params.id, req.user.orgId]);
     // Clear the fulfilled_gift_id FK before the gift row goes (F-5: whether
     // the pledge actually reopens is decided AFTER the delete by
     // recalcPledgePayment — remaining payments may still cover it).
@@ -595,21 +608,19 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     // Inside the SAME transaction as the gift row's delete: a void that
     // committed without the delete would cancel a thank-you for a gift that
     // still exists.
-    // FIX-31: the next step the gift opened (its thank-you) is dismissed with
-    // it, so its task is closed and voided below with the gift's others.
-    await runTx(client,
-      "UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='gift_deleted' WHERE org_id=? AND opening_gift_id=? AND closed_at IS NULL",
-      [req.user.orgId, req.params.id]);
-    const voided = await runTx(client,
-      "UPDATE tasks SET voided_at=NOW(), voided_reason='gift_deleted', updated_at=NOW() WHERE org_id=? AND source_gift_id=? AND voided_at IS NULL",
-      [req.user.orgId, req.params.id]);
-    voidedTaskCount = Number(voided?.changes ?? voided?.rowCount ?? 0) || 0;
-    // FLOWS-11 (W-1114-Finance-04X): and the journey the gift started (a past first gift's
-    // "Call to say thank you"), its open thank-you voided the same way. One delete path.
-    const stopped = await require("./giftThanks").stopJourneysOfGift(client, req.user.orgId, g.donor_id, req.params.id, actor(req), snap);   // MONEY-3: and its drafts
-    voidedTaskCount += stopped.tasks; stoppedJourneys = stopped.journeys;
+    // FIX-31, FLOWS-11, MONEY-3: with them go the thank-you step the gift opened, the journeys it started and its
+    // drafts. FIX-309: all of it in giftThanks.cancelThanks, which a gift Stripe took back runs too. A task already
+    // done stays done.
+    const stopped = await require("./giftThanks").cancelThanks(client, { orgId: req.user.orgId, donorId: g.donor_id, giftId: req.params.id, who: actor(req), snap });
+    voidedTaskCount = stopped.tasks; stoppedJourneys = stopped.journeys;
     // NUMBERS-10 item 6: a cancelled thank-you says so on the timeline; the Undo takes the line away.
     if (snap) snap.cancelLineIds = await require("./giftThanks").cancelLine(client, { orgId: req.user.orgId, g, who: actor(req), tasks: voidedTaskCount, journeys: stoppedJourneys, openSteps: stopped.openSteps || [] });
+    // Voided receipts keep their frozen `snapshot`/`pdf_data` record — just
+    // detach the gift reference so the FK doesn't block deletion (same
+    // tolerated-dangling pattern as gifts.giving_page_id, except here the FK
+    // is real so it must be NULLed, not left dangling).
+    // FIX-309: after the thank-you, which reads whether the gift was thanked with its receipt still on it.
+    await runTx(client, "UPDATE receipts SET gift_id=NULL WHERE gift_id=? AND org_id=?", [req.params.id, req.user.orgId]);
     if (withRefunds) refundsRemoved = (await PAIRS.removeRefundsOf(PAIRS.onClient(client), req.user.orgId, [req.params.id])).count;
     const guest = await require("../events/registrationEffects").reverseForGift(_fx, req.user.orgId, req.params.id, actor(req));   // UNDO-1 item 5
     await runTx(client, GDU.TIMELINE_SQL, [req.user.orgId, req.params.id]);   // POLISH-13 item 2: its own timeline line goes with it
@@ -622,10 +633,11 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
     // FLOWS-9: a refund row taken back un-marks its gift when the gift is no longer netted to $0,
     // so the counts (giftCount.js, which read the mark) count it again.
     if (g.refund_of) await runTx(client, require("../../shared/numbers/refunds").REMARK_IN_FULL_SQL, [g.refund_of, req.user.orgId]);
+    // Full recalc: old delta left last_gift_date and last_gift_amount stale when deleting the most recent gift. FIX-309: saved
+    // with the delete, since nobody would try it again.
+    if (g.donor_id) await require("../../shared/numbers/donorTotals").recomputeStoredTotals((s, a) => runTx(client, s, a), req.user.orgId, [g.donor_id]);
   });
   if (gone) return;
-  // Full recalc: old delta left last_gift_date and last_gift_amount stale when deleting the most recent gift
-  await recalcDonorSummary(g.donor_id, req.user.orgId);
   // F-5: this gift may have been paying down a pledge — recompute honestly
   // (reopens only if remaining payments no longer cover the pledge amount).
   if (g.pledge_id) await recalcPledgePayment(g.pledge_id, req.user.orgId);
@@ -633,7 +645,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   if (gone) return res.status(404).json({ error: "Gift not found" });
   // LEDGER-1: the one after-change step, as every gift door runs it (the
   // totals were just written above, so recalc is off).
-  if (g.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false })
+  if (g.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [g.donor_id], { door: "gift_form", recalc: false, starts: false })
     .catch(e => console.error("[gift-delete] after-change:", e.message));
   // THANKS-1 item 3 (Jonathan's call): a removed gift is a change to the record, not something
   // that happened with the donor, so nothing goes on the timeline. FIX-10's sentence (which
@@ -691,7 +703,7 @@ app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
   const PD = require("./pledgeDelete"), paysBy = await PD.paymentsByPledge(query, req.user.orgId, rows.map(r => r.id));   // NUMBERS-10
   // HONEST-11 item 6: which reminders really went, read from the pledge and the org's switch (server/pledges/reminderWords.js).
   const [remOrg] = await require("../orgs/orgFacts").rows(req.user.orgId, ["orgs"], `SELECT * FROM orgs WHERE id = ?`, [req.user.orgId]);
-  const { reminderWords } = require("../pledges/reminderWords");
+  const { reminderWords } = require("../pledges/reminderWords"), FR = require("../core/firstReminder");
   const MP = require("../mail/mailPolicy");
   const remMail = MP.orgMailDecision(remOrg, MP.categoryOf("pledge_reminder"), "pledge_reminder");
   res.json(rows.map(r => {
@@ -721,12 +733,13 @@ app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
       openSource: { key: "pledges-open", params: { donor: r.donor_id } },
       deleteRefusal: PD.deleteRefusal(r, paysBy.get(r.id)),   // NUMBERS-10 item 6: said before the confirm, never after it
       reminderWords: reminderWords({ step: r.reminder_step, enabled: remOrg ? remOrg.pledge_reminder_enabled !== false : true, mailOff: remMail.send ? null : remMail.reason,
-        failedAt: r.reminder_failed_at, error: r.reminder_error, imported: !!r.import_id, isMatch: !!r.is_match }),
+        failedAt: r.reminder_failed_at, error: r.reminder_error, imported: !!r.import_id, isMatch: !!r.is_match,
+        ...(FR.waits(r, remOrg || {}, pledgeToday) ? { recorded: FR.recordedOn(r.created_at, remOrg || {}), goes: FR.firstDay(r.created_at, remOrg || {}) } : {}) }),   // FIX-246
     };
   }));
 }));
 
-app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(atTheGate(async (req, res, atGate) => {
   const { amount, dueDate, notes } = req.body;
   const campaignId = req.body.campaignId || req.body.campaign_id || null;
   // BUILD-88b B.2 — THE GUARD READS THE MONEY SEAM, not `Number()`. A pledge
@@ -737,22 +750,15 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, 
   if (amount === undefined || amount === null || String(amount).trim() === "") {
     return res.status(400).json({ error: "A positive amount is required" });
   }
+  let typedCents;
   { let probe; try { probe = parseMoneyOrThrow(amount, "amount"); }
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
-    if (probe <= 0) return res.status(400).json({ error: "A positive amount is required" }); }
+    if (probe <= 0) return res.status(400).json({ error: "A positive amount is required" });
+    typedCents = probe; }
   if (!dueDate) return res.status(400).json({ error: "A due date is required" });
 
   const donorExists = await query("SELECT id FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!donorExists.length) return res.status(404).json({ error: "Donor not found" });
-
-  // Attribution FIX — a pledge attributes at pledge time (capital campaigns
-  // are mostly pledges). Org-scoped: a foreign campaign id 404s, no row
-  // planted. The campaign's "pledged" figure shows this while open; payments
-  // against it inherit the campaign and count toward raised as they arrive.
-  if (campaignId) {
-    const camp = await query("SELECT id FROM campaigns WHERE id=? AND org_id=?", [campaignId, req.user.orgId]);
-    if (!camp.length) return res.status(404).json({ error: "Campaign not found" });
-  }
 
   // BUILD-72 Part 2 — idempotency, same seam as gifts. The client mints a key
   // when the pledge form opens and rotates it only on a successful save, so a
@@ -762,6 +768,21 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, 
   // cosmetic and does not survive a flaky connection.
   const idemKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
     ? req.body.idempotencyKey.trim().slice(0, 128) : null;
+  await atGate.enter(req.user.orgId, typedCents);   // FIX-246: what is asked below and the write are one turn
+  { const no = await meetingMoneyRefused(req.user.orgId, req.params.id, idemKey); if (no) return res.status(409).json(no); }   // FIX-242
+  // FIX-246: is it already on file, and is that year right? Asked before the campaign is looked up and before anything is written.
+  { const ask = await GA.askBeforePledge(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, due: dueDate, answers: GA.answersOf(req.body), replayKey: idemKey });
+    if (ask) return res.status(409).json(ask); }
+  await require("../shared/raceHold").at(`pledge-gap:${req.user.orgId}`);
+
+  // Attribution FIX — a pledge attributes at pledge time (capital campaigns
+  // are mostly pledges). Org-scoped: a foreign campaign id 404s, no row
+  // planted. The campaign's "pledged" figure shows this while open; payments
+  // against it inherit the campaign and count toward raised as they arrive.
+  if (campaignId) {
+    const camp = await query("SELECT id FROM campaigns WHERE id=? AND org_id=?", [campaignId, req.user.orgId]);
+    if (!camp.length) return res.status(404).json({ error: "Campaign not found" });
+  }
 
   // BUILD-73 Part 2 — the money seam; was Math.round(Number(amount)) inline in
   // the parameter list, where a bad value became NaN and a cents value became
@@ -787,6 +808,7 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, 
     if (e.code === "schedule_does_not_sum") return res.status(400).json({ error: e.message, code: e.code });
     throw e;
   }
+  atGate.leave();   // the pledge is in, so the next door's question finds it
   if (!wrote.created && idemKey) {
     // A replay. Return the ORIGINAL pledge with 200 — never a second row, and
     // never an error the user has to interpret mid-demo.
@@ -803,7 +825,7 @@ app.post("/donors/:id/pledges", requireAuth, checkWriteAccess, wrap(async (req, 
   const rows = await query("SELECT * FROM pledges WHERE id=?", [id]);
   const insts = await query("SELECT id, seq, due_date, amount::float AS amount FROM pledge_installments WHERE pledge_id=? ORDER BY seq", [id]);
   res.status(201).json({ ...rows[0], installments: insts });
-}));
+})));
 
 // A pledge's schedule, REWRITTEN: a schedule edit and the shell-pledge repair
 // in B.2. A new pledge is written with its schedule by pledgeWrite.js (FIX-60);
@@ -1005,8 +1027,9 @@ async function resendReceiptEmail(receipt, org, donor, by, told = {}) {   // FIX
   if (!decision.send) { told.reason = decision.reason; return false; }
   const pdfBuffer = Buffer.from(receipt.pdf_data, "base64");
   const filename = `receipt-${receipt.receipt_number}.pdf`;
-  const extra = by ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by }) } : {};
-  const sent = await sendReceiptEmail(org, donor, receipt.snapshot, pdfBuffer, filename, extra);
+  const extra = by ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by, about: `receipt:${receipt.id}` }) } : {};
+  const sent = await sendReceiptEmail(org, donor, receipt.snapshot, pdfBuffer, filename, extra, told);
+  await SEND_GATE.letGo(extra._stewardConfirm);
   if (sent) await run("UPDATE receipts SET sent_to=?, sent_at=NOW() WHERE id=?", [donor.email, receipt.id]);
   return sent;
 }
@@ -1130,7 +1153,7 @@ app.post("/gifts/:id/receipt", requireAuth, checkWriteAccess, wrap(async (req, r
   const result = await issueGiftReceipt(gift, org, donor, { send: !(req.body && req.body.send === false), by: actor(req), manual: true });
   // RACE-1: a second click at the same moment gets the answer a later click gets.
   if (result.skipped === "already_issued") return res.status(409).json({ error: "This gift already has an active receipt.", receipt: result.receipt });
-  if (result.skipped === "no_property_description") return res.status(409).json({ error: "no_property_description", message: RP1.NO_DESCRIPTION_MESSAGE });
+  if (result.skipped === "no_property_description") return res.status(409).json({ error: "no_property_description", message: RP1.noDescription(gift) });
   if (result.skipped === "gift_removed") return res.status(404).json({ error: "gift_removed", message: "This gift is no longer on file: it was removed or marked not a gift just now. No receipt was made." });
   if (result.skipped === "gift_changed") return res.status(409).json({ error: "gift_changed", message: "This gift changed just now, so no receipt was made. Look at it again, then send the receipt." });
   if (result.skipped === "undated_gift") return res.status(409).json({ error: "undated_gift",
@@ -1181,7 +1204,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   const d = [await require("../core/personHas").live(req.user.orgId, req.params.id)].filter(Boolean);
   if (!d.length) return res.status(404).json({ error: "Donor not found" });
   const hardCredit = parseFloat(d[0].total_giving) || 0;
-  const householdId = d[0].household_id || null;
+  const householdId = [...(await require("../auth/portfolio").ownHouseholds(req.user, req.user.orgId, [d[0].household_id]))][0] || null;   // FIX-232
   let householdCombined = hardCredit, softCredit = 0;
   if (householdId) {
     const agg = await query(
@@ -1207,7 +1230,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   // LYBUNT or their retention, and every one of those reads `gifts` alone.
   const scRows = await require("../core/personHas").read("core.credits", req.user.orgId, req.params.id, () => query(
     `SELECT sc.id, sc.amount, sc.pct, sc.role, g.id AS gift_id, g.date, g.amount AS gift_amount,
-            ${require("../../shared/numbers/giftPerson").PERSON_ID("dg", "dg.id")} AS giver_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("dg")} AS giver_name,
+            ${require("../../shared/numbers/giftPerson").PERSON_ID("dg", "dg.id")} AS giver_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("dg")} AS giver_name, dg.id AS real,
             gp.id AS page_id, gp.title AS page_title
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
@@ -1233,6 +1256,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   const raisedFor = scAgg.filter(r => r.role === "peer_fundraiser" && r.page_id)
     .sort((a, b) => (String(b.newest) > String(a.newest) ? 1 : -1))
     .map(r => ({ pageId: r.page_id, pageTitle: r.page_title, amountCents: Number(r.cents), giftCount: r.n }));
+  const hid = await require("./theirView").hiddenSet(req.user, req.user.orgId, scRows.map(r => r.real));   // FIX-232
   res.json({ donorId: d[0].id, householdId, hardCredit, softCredit, householdCombined, householdSources,
     giftSoftCredit: giftSoftCents / 100,
     ownGiving: credit.hardCents / 100,
@@ -1240,7 +1264,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
     raisedFor,
     raisedForSentence: "Money other people gave through their fundraiser page. It is recognition, not their own giving, and it changes nothing about their record.",
     giftSoftCredits: scRows.map(r => ({ id: r.id, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role,
-      giftId: r.gift_id, date: r.date, giftAmount: Number(r.gift_amount), giverId: r.giver_id, giverName: r.giver_name,
+      ...(hid.has(r.real) ? { giftId: null, date: r.date, giftAmount: null, giverId: null, giverName: null } : { giftId: r.gift_id, date: r.date, giftAmount: Number(r.gift_amount), giverId: r.giver_id, giverName: r.giver_name }),
       pageId: r.page_id || null, pageTitle: r.page_title || null })) });
 }));
 // ── BUILD-98 Part 1 — a gift's soft credits, tribute and match ─────────────
@@ -1249,7 +1273,7 @@ app.get("/gifts/:id/extras", requireAuth, wrap(async (req, res) => {
   const [g] = await query("SELECT id, donor_id, amount, tribute_type, tribute_donor_id, tribute_name, match_employer_id, match_pledge_id FROM gifts WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Gift not found" });
   const [soft, notice, match] = await Promise.all([
-    query(`SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, sc.amount, sc.pct, sc.role, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name FROM gift_soft_credits sc
+    query(`SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, sc.amount, sc.pct, sc.role, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, d.id AS real FROM gift_soft_credits sc
              JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id
             WHERE sc.gift_id=? AND sc.org_id=? ORDER BY name`, [g.id, orgId]),
     query("SELECT id, status, notify_name, notify_email, notify_address, body FROM tribute_notices WHERE gift_id=? AND org_id=?", [g.id, orgId]),
@@ -1259,11 +1283,12 @@ app.get("/gifts/:id/extras", requireAuth, wrap(async (req, res) => {
          LEFT JOIN ${require("../../shared/numbers/pledges").PAID_BY_PLEDGE} pp ON pp.pledge_id = p.id
         WHERE p.id=? AND p.org_id=?`, [orgId, g.match_pledge_id, orgId]) : [],
   ]);
+  const hid = await require("./theirView").hiddenSet(req.user, orgId, [...soft.map(r => r.real), g.tribute_donor_id, g.match_employer_id]);   // FIX-232
   res.json({
-    softCredits: soft.map(r => ({ donorId: r.donor_id, name: r.name, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role })),
-    tribute: g.tribute_type ? { type: g.tribute_type, donorId: g.tribute_donor_id, name: g.tribute_name } : null,
+    softCredits: soft.filter(r => !hid.has(r.real)).map(r => ({ donorId: r.donor_id, name: r.name, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role })),
+    tribute: g.tribute_type ? { type: g.tribute_type, donorId: hid.has(g.tribute_donor_id) ? null : g.tribute_donor_id, name: g.tribute_name } : null,
     tributeNotice: notice[0] || null,
-    match: match[0] ? { pledgeId: match[0].id, employerId: g.match_employer_id, employerName: match[0].employer_name,
+    match: match[0] && !hid.has(g.match_employer_id) ? { pledgeId: match[0].id, employerId: g.match_employer_id, employerName: match[0].employer_name,
       expected: Number(match[0].amount), received: Number(match[0].paid), status: match[0].status, dueDate: match[0].due_date } : null,
   });
 }));
@@ -1283,6 +1308,11 @@ app.put("/gifts/:id/extras", requireAuth, checkWriteAccess, wrap(async (req, res
   if (!Array.isArray(req.body?.softCredits)) delete extras.softCredits;   // absent means "leave them"
   // SAFE-2 item 2: `tribute: null` takes the tribute off; nobody to tell drops the unsent notice.
   if (req.body && req.body.tribute === null) delete extras.tribute;
+  // FIX-232: a credit or a tribute's person that this account isn't shown is not in what it sends back, so it stays as it was.
+  const credited = (await query("SELECT donor_id FROM gift_soft_credits WHERE gift_id=? AND org_id=?", [g.id, orgId])).map(r => r.donor_id);
+  const hid = await require("./theirView").hiddenSet(req.user, orgId, [...credited, g.tribute_donor_id]);
+  if (extras.softCredits) extras.keepCredits = credited.filter(id => hid.has(id));
+  if (extras.tribute && !extras.tribute.donorId && hid.has(g.tribute_donor_id) && extras.tribute.name === g.tribute_name) extras.tribute.donorId = g.tribute_donor_id;
   const before = await GE.snapshot(orgId, g.id);
   const result = await writeGiftExtras(orgId, g, extras, { actorId: actor(req).id, actorName: actor(req).name });
   await GE.settleTribute(orgId, g.id, req.body, extras);
@@ -1366,9 +1396,10 @@ app.post("/pledges/:id/resend", requireAuth, wrap(async (req, res) => {
   );
   // FIX-15 Part 3: the provider's answer, not an assumed "Sent".
   // SEND-GATE-1: she pressed Send now; that press is the confirm for this one reminder.
-  const confirm = await SEND_GATE.recordStaffConfirm({ orgId: req.user.orgId, to: p.donor_email, what: "Pledge reminder", by: actor(req) });
-  const { sent, refused, error: mailErr } = await sendPledgeReminderEmail(orgRows[0], { name: p.donor_name, email: p.donor_email }, p, { _stewardConfirm: confirm });
+  const confirm = await SEND_GATE.recordStaffConfirm({ orgId: req.user.orgId, to: p.donor_email, what: "Pledge reminder", by: actor(req), about: `pledge:${p.id}` });
+  const { sent, refused, error: mailErr } = await sendPledgeReminderEmail(orgRows[0], { name: p.donor_name, email: p.donor_email }, p, { _stewardConfirm: confirm }).finally(() => SEND_GATE.letGo(confirm));
   if (!sent) return res.status(502).json({ sent: false, error: WNS.notSentSentence("The reminder", { reason: refused, error: mailErr }) });
+  await PW.reminderConfirmed(run, p.id, req.user.orgId);   // FIX-190
   res.json({ sent: true });
 }));
 
@@ -1379,7 +1410,12 @@ app.post("/gifts/:id/cheque", requireAuth, checkWriteAccess, wrap(async (req, re
   if (!g) return res.status(404).json({ error: "Not found" });
   const r = await storeChequeImage({ orgId: req.user.orgId, dataUri: req.body && req.body.image });
   if (r.error) return res.status(400).json({ error: "invalid_photo", message: r.error });
-  await run(`UPDATE gifts SET cheque_asset_id = ? WHERE id = ? AND org_id = ?`, [r.assetId, g.id, req.user.orgId]);
+  const [now] = await query(`UPDATE gifts SET cheque_asset_id = ? WHERE id = ? AND org_id = ? RETURNING donor_id, cheque_asset_id`, [r.assetId, g.id, req.user.orgId]);
+  if (now && !now.cheque_asset_id) {   // FIX-283: a gift of somebody erased keeps no photo
+    const REFUSED = require("../erasure/refused");
+    await REFUSED.dropFile(req.user.orgId, r.assetId);
+    return REFUSED.gone(req, res, req.user.orgId, now.donor_id);
+  }
   await recordAssetPointerHistory(req.user.orgId, "gift.cheque", g.id, g.cheque_asset_id || null, r.assetId, req.user);
   res.json({ ok: true, chequeUrl: donorPhotoUrl(req.user.orgId, r.assetId) });
 }));

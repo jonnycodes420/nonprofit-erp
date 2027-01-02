@@ -15,7 +15,8 @@
 // asked just above it, by the same proxy, and refuses first.
 //
 // THE RULE, for one message:
-//   1. The donor portal sign-in link the donor asked for (`express_link`) goes.
+//   1. The sign-in link the donor asked for goes: to the donor portal (`express_link`) or to Your page (`your_page_link`,
+//      FIX-199). The mail block, Donor mail off, a bounced address, a death and the Trash still stop it.
 //   2. A message a person on staff sent by hand carries `_stewardConfirm`: the
 //      id of a `send_confirms` row recorded by their click, for this
 //      recipient, unused. It goes, and the row is used up (once, ever).
@@ -30,8 +31,9 @@ const crypto = require("crypto");
 const { query, run, uuid } = require("../../db");
 const TYPES = require("./mailTypes");   // SEND-GATE-2: which emails, and who turned each on
 const CONFIRM_SCOPE = require("./confirmScope");   // SENDS-2: a second confirm in one request needs a plan
+const ONCE = require("./oneSend");   // FIX-308: one yes at a time for one email
 
-const EXEMPT_KINDS = new Set(["express_link"]);
+const EXEMPT_KINDS = new Set(["express_link", "your_page_link"]);
 const REFUSAL = "auto_email_off";
 
 // The words for a blocked line when the caller did not say (`_stewardWhat`).
@@ -79,15 +81,21 @@ function storablePayload(opts) {
 // A staff click, recorded for one recipient. Returns the id the send carries.
 // SENDS-2: one per request, unless the request commits a send plan the same
 // person was shown (server/mail/confirmScope.js); one address, never a list.
-async function recordStaffConfirm({ orgId, to, what = null, by }) {
+// FIX-308: `about` says which email it is, and there is one yes at a time for it (oneSend.js). While that email is going, or just
+// went, this throws a 409 with its sentence; let it reach the person. A yes whose email never left is given back with letGo().
+async function recordStaffConfirm({ orgId, to, what = null, by, about = null, since = null }) {
   if (Array.isArray(to) || addressesOf(to).length > 1) throw new CONFIRM_SCOPE.PlanRequired();
   const planId = CONFIRM_SCOPE.noteConfirm();
-  const id = "sc_" + uuid().replace(/-/g, "").slice(0, 16);
-  await run(`INSERT INTO send_confirms (id, org_id, recipient, what, created_by, created_by_name, plan_id) VALUES (?,?,?,?,?,?,?)`,
-    [id, orgId, String(to || "").trim().toLowerCase(), what ? String(what).slice(0, 300) : null,
-     (by && by.id) || "unknown", (by && by.name) || null, planId]);
-  return id;
+  try { return await ONCE.claim({ orgId, about, to, what, by, planId, since }); }
+  catch (e) { CONFIRM_SCOPE.takeBack(); throw e; }
 }
+
+// FIX-308: a press that isn't a confirm (the person's own switches still decide whether it goes), held to the same one at a time.
+// The id rides as `_stewardPress`, so the mail door keeps the answer with it.
+const recordPress = ({ orgId, to, what = null, by, about }) => {
+  if (!about) throw new Error("recordPress needs `about`");
+  return ONCE.claim({ orgId, about, to, what, by });
+};
 
 async function useConfirm(id, orgId, recipients) {
   if (!id || recipients.length !== 1) return false;
@@ -96,6 +104,11 @@ async function useConfirm(id, orgId, recipients) {
       WHERE id = ? AND org_id = ? AND recipient = ? AND used_at IS NULL AND created_at > NOW() - INTERVAL '1 day'
       RETURNING id`, [String(id), orgId, recipients[0]]);
   return rows.length === 1;
+}
+
+async function gaveUp(id) {
+  const [r] = await query(`SELECT 1 AS n FROM send_confirms WHERE id = ? AND about IS NOT NULL AND outcome IS NOT NULL`, [String(id)]);
+  return !!r;
 }
 
 // SEND-GATE-2: the org's switch for each email type (org_mail_types), read
@@ -216,17 +229,22 @@ async function recordSent(opts, d) {
 // is held with that reason, even with a staff click: a person who pressed Send
 // on it did not mean the blank. Held, so it sends once the address is added
 // and it is sent again from Going out.
+const LEFT = require("../shared/emailLeft");   // FIX-277: what nobody filled, however it is spelled
+const TYPED_KINDS = new Set(["campaign", "sequence", "workflow", "milestone"]);
 const NEEDS_ADDRESS = new Set(["receipt", "year_end"]);
 async function contentHold(opts) {
   const kind = String(opts._stewardKind || "");
   if (EXEMPT_KINDS.has(kind)) return null;
   if (NEEDS_ADDRESS.has(kind) && opts._stewardOrgId) {
     const [o] = await query("SELECT receipt_address FROM orgs WHERE id = ?", [opts._stewardOrgId]);
-    if (!o || !String(o.receipt_address || "").trim()) return "no_org_address";
+    if (!o || !String(o.receipt_address || "").trim()) return { reason: "no_org_address" };
   }
-  const BK = await import("../../shared/brandKit.js");
-  if (BK.placeholdersIn(opts.subject, opts.text, opts.html).length) return "placeholder";
-  return null;
+  // FIX-277: the wide reading is for words somebody here typed. A receipt, a statement or a notice is Steward's own words round what is
+  // on file, a campaign called "Gala [Event]" too: it keeps the check for Steward's own blanks, and goes.
+  const texts = [opts.subject, opts.text, opts.html];
+  const left = TYPED_KINDS.has(kind) ? await LEFT.leftBesideNames(query, opts._stewardOrgId, opts._stewardDonorId, texts)
+    : (await import("../../shared/brandKit.js")).placeholdersIn(...texts);
+  return left.length ? { reason: "placeholder", left } : null;
 }
 
 // THE GATE. `deliver(opts)` is the provider call; it runs only on a yes.
@@ -242,7 +260,7 @@ async function sendToDonor(opts, deliver) {
           [opts._stewardOrgId, recipientsOf(opts)[0]]);
         donorId = r ? r.id : null;
       }
-      d = { send: false, donorId, reason: held, typeKey: TYPES.typeOfKind(String(opts._stewardKind || "supporter")) };
+      d = { send: false, donorId, reason: held.reason, left: held.left, typeKey: TYPES.typeOfKind(String(opts._stewardKind || "supporter")) };
     } else d = await decide(opts);
   }
   catch (e) {
@@ -250,6 +268,8 @@ async function sendToDonor(opts, deliver) {
     console.error("[send-gate] could not decide, nothing sent:", e.message);
     return { data: null, error: { name: "send_gate_unreadable", message: "send_gate_unreadable: " + e.message } };
   }
+  // FIX-308: this yes was given up and another press has the email, so nothing goes and nothing is left to send later.
+  if (opts._stewardConfirm && d.why !== "staff_confirm" && await gaveUp(opts._stewardConfirm)) return { data: null, error: { ...ONCE.GIVEN_UP } };
   // HARDEN-1: the arm that let it go, and to whom (ids, never addresses), ride
   // to the email_log row (scripts/ops/auto-mail-switches-readonly.sql reads it).
   if (d.send) {
@@ -264,7 +284,8 @@ async function sendToDonor(opts, deliver) {
   const t = d.typeKey ? TYPES.BY_KEY[d.typeKey] : null;
   const why = `${REFUSAL}: ${TYPES.reasonSentence(d.reason, t)}`;
   console.log(`[send-gate] held ${opts._stewardKind || "?"} for org ${opts._stewardOrgId}: ${d.reason}`);
-  return { data: null, error: { name: REFUSAL, message: why } };
+  return { data: null, error: { name: REFUSAL, message: why, ...(d.left ? { left: d.left } : {}) } };   // FIX-277: the words, for whoever pressed Send
 }
 
-module.exports = { sendToDonor, recordStaffConfirm, decide, recordOrgOff, dedupeKeyOf, recipientsOf, storablePayload, EXEMPT_KINDS, REFUSAL, KIND_WORDS };
+require("../core/oneSend").provide({ recordPress, letGo: ONCE.letGo });   // FIX-308: the way in for the other products
+module.exports = { sendToDonor, recordStaffConfirm, recordPress, letGo: ONCE.letGo, decide, recordOrgOff, dedupeKeyOf, recipientsOf, storablePayload, EXEMPT_KINDS, REFUSAL, KIND_WORDS };

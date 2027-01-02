@@ -16,8 +16,11 @@ function Words({ children }) {
   });
 }
 
-// "Copied" is said only once the text is on the clipboard, and for two seconds. Lines that are too long
-// scroll inside the block, which takes the keyboard's focus so the arrow keys can scroll it.
+// Where a long address may wrap: after a slash, before anything else. (No lookbehind: an older Safari can't read one.)
+const breakable = text => text.split(/\/(?=\w)/).map((s, i, all) => <Fragment key={i}>{s}{i < all.length - 1 && <>/<wbr /></>}</Fragment>);
+
+// "Copied" is said only once the text is on the clipboard, and for two seconds. A line that is too long
+// wraps, so nothing is cut off, and Copy still copies it whole.
 function Code({ title, text }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
@@ -32,7 +35,7 @@ function Code({ title, text }) {
     <div className="dev-code">
       <div className="dev-code-h"><span>{title}</span>
         <button type="button" onClick={copy} aria-label={(copied ? "Copied: " : "Copy: ") + title}>{copied ? "Copied" : "Copy"}</button></div>
-      <pre tabIndex={0} aria-label={title}>{text}</pre>
+      <pre aria-label={title}>{breakable(text)}</pre>
       <span className="vh" role="status">{copied ? "Copied" : ""}</span>
     </div>
   );
@@ -126,7 +129,7 @@ function useReading() {
 export function Developers() {
   const reading = useReading();
   return <>
-    <Hero eyebrow={HERO.eyebrow} crumbs={[["Platform", "/platform"], ["Connections", "/connections"], ["Developers"]]} h={HERO.title} lede={HERO.lede} noCta />
+    <Hero eyebrow={HERO.eyebrow} crumbs={[["Steward CRM", "/crm"], ["Connections", "/connections"], ["Developers"]]} h={HERO.title} lede={HERO.lede} noCta />
     <div className="wrap dev">
       <nav className="dev-nav" aria-labelledby="dev-nav-h">
         <p id="dev-nav-h">On this page</p>

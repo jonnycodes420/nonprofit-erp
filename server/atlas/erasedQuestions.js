@@ -8,6 +8,7 @@
 //   · each question loses the choices that are erased people, and a question left with no choice is no question;
 //   · a request left with no question is not waiting (the bell does not list it);
 //   · a bell line about an erased person is not listed.
+// FIX-232: a choice who isn't theirs any more reads the same way, for the person asking (`viewer`).
 // scripts/ops/safe8-erased-queues.js closes the rows themselves (dry run by default).
 "use strict";
 
@@ -53,9 +54,10 @@ function keepQuestions(questions, erased) {
 }
 
 // memos: rows with `read`. Returns, by memo id, its questions as they should show (an empty list: nothing to ask).
-async function questionsWithoutErased(query, orgId, memos) {
+async function questionsWithoutErased(query, orgId, memos, viewer = null) {
   const ids = []; for (const m of memos) ids.push(...optionIds(m.read));
   const erased = await erasedSet(query, orgId, ids);
+  for (const id of await require("../auth/portfolio").hiddenOf(viewer, orgId, ids)) erased.add(id);
   const out = new Map();
   for (const m of memos) {
     const qs = (((j(m.read) || {}).atlas || {}).questions) || [];

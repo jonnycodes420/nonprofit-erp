@@ -83,8 +83,10 @@ async function receiptEmailParts(org, donor, snapshot) {
 
 // SEND-GATE-1: `extra` carries a staff confirm (`_stewardConfirm`) when a
 // person pressed Send or Resend for this receipt.
-async function sendReceiptEmail(org, donor, snapshot, pdfBuffer, filename, extra = {}) {
+// FIX-190: `told.unsure` when the mail service was asked and never confirmed it: it may have gone, which is not "it didn't".
+async function sendReceiptEmail(org, donor, snapshot, pdfBuffer, filename, extra = {}, told = {}) {
   if (!process.env.RESEND_API_KEY) return false;
+  let asked = false;
   try {
     // BUILD-88c C.1 — the org's own identity when their domain is verified,
     // and a Reply-To that reaches a human when it is not. A donor answering a
@@ -96,6 +98,7 @@ async function sendReceiptEmail(org, donor, snapshot, pdfBuffer, filename, extra
     // unsubscribe link/List-Unsubscribe headers, but still skips suppressed
     // addresses (below, before this is ever called) to protect the shared
     // stewardapp.dev sending domain's reputation.
+    asked = true;
     const { error } = await resend.emails.send({
       from, ...(ident.replyTo ? { replyTo: ident.replyTo } : {}),
       to: donor.email, subject, html,
@@ -108,10 +111,12 @@ async function sendReceiptEmail(org, donor, snapshot, pdfBuffer, filename, extra
         : `Receipt for $${Number(snapshot.amount || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}${snapshot.giftDate ? " on " + snapshot.giftDate : ""}`,
       ...extra,
     });
-    if (error) { console.error("[receipts] email send failed:", error.message || JSON.stringify(error)); return false; }
+    if (error) { console.error("[receipts] email send failed:", error.message || JSON.stringify(error)); told.error = error; told.unsure = mailRefusal.mayHaveGone(error); return false; }
     return true;
   } catch (err) {
     console.error("[receipts] email send threw:", err.message);
+    told.unsure = asked && mailRefusal.mayHaveGone(err);
+    told.error = told.unsure ? err : { name: "not_asked", message: err.message, notAsked: true };
     return false;
   }
 }
@@ -259,6 +264,7 @@ const DONOR_MAIL_POLICY = {
   volunteer_reminder: "transactional",  // "Tomorrow: <shift>", the day before, once each
   volunteer_link:     "transactional",  // a staff member sends a volunteer their own page link
   express_link:       "transactional",  // GIVE-2 §4 — the sign-in link a donor asked for, seconds ago
+  your_page_link:     "transactional",  // FIX-199: the link to their own page, asked for by them or sent by a person on staff
   // FIX-20 Parts 5 and 6, by Jonathan's brief. A winner's pay link is sent by
   // a person pressing Send; a bidder's sign-in link is one they asked for.
   auction_winner:     "transactional",  // the pay link for an item they won
@@ -300,7 +306,7 @@ const ORG_MAIL_GATE_TTL_MS = 5000;
 // MAIL-1: the answer is now mailPolicy.js's, per family of mail. Every caller
 // that passes no category is asking about staff or donor mail, which is what
 // each of them sends; the client proxy passes the family of the kind it holds.
-async function orgMaySendEmail(orgId, category = mailPolicy.CATEGORY.DONOR, kind = null) {
+async function orgMaySendEmail(orgId, category = mailPolicy.CATEGORY.DONOR, kind = null, to = undefined) {
   if (category === mailPolicy.CATEGORY.ONBOARDING || category === mailPolicy.CATEGORY.JONATHAN) {
     return mailPolicy.orgMailDecision(null, category);
   }
@@ -322,7 +328,7 @@ async function orgMaySendEmail(orgId, category = mailPolicy.CATEGORY.DONOR, kind
       return { send: false, reason: "org_gate_unreadable" };
     }
   }
-  return mailPolicy.orgMailDecision(org, category, kind);
+  return mailPolicy.orgMailDecision(org, category, kind, to);
 }
 
 // ── FIX-7 Part 6.2 · WHAT WOULD HAVE BEEN SENT, AND TO WHOM ───────────────
@@ -487,7 +493,7 @@ async function campaignSkipped(orgId, email) {
 // must be one answer, so this does not restate a single rule: it reads the
 // flags and the suppression list for every address in two queries and hands
 // each person to donorMailDecision above. Returns Map(person id -> decision).
-async function donorMailDecisions(kind, people, orgId, { personOnly = false, asks = false } = {}) {
+async function donorMailDecisions(kind, people, orgId, { personOnly = false, asks = false, asIfOn = false } = {}) {
   const emails = [...new Set(people.map(p => p.email).filter(Boolean).map(e => String(e).toLowerCase()))];
   const flagRows = emails.length ? await query(
     `SELECT LOWER(email) AS e, array_agg(id) FILTER (WHERE deceased) AS dead_ids, bool_or(do_not_contact) AS dnc,
@@ -504,7 +510,9 @@ async function donorMailDecisions(kind, people, orgId, { personOnly = false, ask
   const campaignExtra = {};
   let skippedIds = null;
   if (kind === "campaign") {
-    campaignExtra.campaignType = await campaignTypeRow(orgId);
+    const type = await campaignTypeRow(orgId);
+    // FIX-322: `asIfOn` counts who would get it once an admin's Send turns the switch on. Only a count: the send never passes it.
+    campaignExtra.campaignType = asIfOn ? { on: true, audience: (type && type.audience) || "everyone" } : type;
     const allIds = flagRows.flatMap(r => r.ids || []);
     skippedIds = new Set(allIds.length ? (await query(
       `SELECT donor_id FROM mail_skips WHERE org_id = ? AND type_key = 'campaign' AND until > NOW() AND donor_id = ANY(?::text[])`,
@@ -536,7 +544,7 @@ const DEFAULT_DUNNING_BODY = `<p>Hi {{first_name}},</p>
 <p>With gratitude,<br/>{{org_name}}</p>`;
 
 function applyDunningTokens(str, { donor, org, amount, updateUrl }) {
-  const firstName = donor.name ? firstNamesOf(donor) : "";
+  const firstName = donor.name ? firstNamesOf(donor) || "friend" : "";
   return greetIn(str, donor)
     .replace(/{{donor_name}}/g, donor.name || "")
     .replace(/{{first_name}}/g, firstName)
@@ -555,7 +563,7 @@ function applyDunningTokens(str, { donor, org, amount, updateUrl }) {
 // Returns { sent, refused }: refused = a permanent policy refusal (don't
 // retry); sent:false with refused:null = provider failure (retry later).
 // Callers log `dunning_sent` ONLY when sent is true — the log never lies.
-async function sendDunningEmail(org, donor, subscriptionRow, extra = {}) {   // SEND-GATE-1: `extra` = a staff confirm
+async function sendDunningEmail(org, donor, subscriptionRow, extra = {}, asking = null) {   // SEND-GATE-1: `extra` = a staff confirm
   await GREET_READY;
   const decision = await donorMailDecision("dunning", donor.email, org.id, { donorId: donor.id || (subscriptionRow && subscriptionRow.donor_id) });
   if (!decision.send) {
@@ -581,10 +589,13 @@ async function sendDunningEmail(org, donor, subscriptionRow, extra = {}) {   // 
     + portalLine
     + await unsubscribeEmailFooterHtml(donor.email, org.id, "campaign");
   const smtpFrom = await donorFromAddress(org.id); // BUILD-64: the org's name in the inbox
+  const opts = await donorSendOpts(org.id, donor.email, "campaign");
+  // FIX-190: `asking` saves the place, once everything else is ready. False: another worker has it, or it isn't due any more.
+  if (asking && !await asking()) return { sent: false, refused: null, taken: true };
   if (process.env.RESEND_API_KEY) {
     try {
       const { error: sendErr } = await resend.emails.send({
-        ...(await donorSendOpts(org.id, donor.email, "campaign")),
+        ...opts,
         to: donor.email, subject, html: bodyHtml,
         _stewardKind: "dunning", _stewardWhat: "Failed-payment notice", _stewardDonorId: donor.id || subscriptionRow.donor_id || null, ...extra,   // FIX-169: whose it is, when two people share the address
       });
@@ -596,9 +607,9 @@ async function sendDunningEmail(org, donor, subscriptionRow, extra = {}) {   // 
         // reason, never a retry on every hourly tick.
         console.error("[dunning] send error:", sendErr.message);
         if (mailRefusal.classifyProviderError(sendErr) === "permanent") return { sent: false, refused: "provider_refused: " + mailRefusal.reasonText(sendErr) };
-        return { sent: false, refused: null };
+        return { sent: false, refused: null, unsure: mailRefusal.mayHaveGone(sendErr), error: sendErr };
       }
-    } catch (e) { console.error("[dunning] resend error:", e.message); return { sent: false, refused: null }; }
+    } catch (e) { console.error("[dunning] resend error:", e.message); return { sent: false, refused: null, unsure: mailRefusal.mayHaveGone(e), error: e }; }
   }
   return { sent: true, refused: null };
 }
@@ -631,7 +642,7 @@ async function sendDigestEmail(org, toEmail, subject, bodyHtml) {
 
 // The notice itself. TRANSACTIONAL, like dunning: it is about the payment
 // instrument on an agreement the donor already made, not a new ask.
-async function sendCardExpiringEmail(org, donor, rs) {
+async function sendCardExpiringEmail(org, donor, rs, asking = null) {
   const decision = await donorMailDecision("card_expiring", donor.email, org.id, { donorId: donor.id || (rs && rs.donor_id) });
   if (!decision.send) return { sent: false, refused: decision.reason };
   const dfName = await donorFacingOrgName(org.id, org.name);
@@ -656,15 +667,17 @@ async function sendCardExpiringEmail(org, donor, rs) {
       </div>`
     + await unsubscribeEmailFooterHtml(donor.email, org.id, "campaign");
   const smtpFrom = await donorFromAddress(org.id);
+  const opts = await donorSendOpts(org.id, donor.email, "campaign");
+  if (asking && !await asking()) return { sent: false, refused: null, taken: true };   // FIX-190
   if (process.env.RESEND_API_KEY) {
     try {
       const { error: sendErr } = await resend.emails.send({
-        ...(await donorSendOpts(org.id, donor.email, "campaign")),
+        ...opts,
         to: donor.email, subject, html: bodyHtml,
         _stewardKind: "card_expiring", _stewardWhat: "Card-expiring notice", _stewardDonorId: donor.id || rs.donor_id || null,   // SEND-GATE-2: its own switch, not Campaigns'
       });
-      if (sendErr) { console.error("[card-expiry] send error:", sendErr.message); return { sent: false, refused: null }; }
-    } catch (e) { console.error("[card-expiry] resend error:", e.message); return { sent: false, refused: null }; }
+      if (sendErr) { console.error("[card-expiry] send error:", sendErr.message); return { sent: false, refused: null, unsure: mailRefusal.mayHaveGone(sendErr) }; }
+    } catch (e) { console.error("[card-expiry] resend error:", e.message); return { sent: false, refused: null, unsure: mailRefusal.mayHaveGone(e) }; }
   }
   return { sent: true, refused: null };
 }
@@ -697,7 +710,7 @@ async function sendWorkflowEmail(org, donor, subject, bodyHtml) {
 // used to swallow every provider error and always return true, so callers
 // could never tell a delivery failed). No RESEND_API_KEY configured = "nothing
 // to deliver" is a success (don't queue retries in an env with no email).
-async function sendGiftAlertEmail(org, toEmail, subject, bodyHtml) {
+async function sendGiftAlertEmail(org, toEmail, subject, bodyHtml, told = {}) {   // FIX-190: `told.unsure` when it may have gone, so the caller keeps its row
   if (!toEmail) return false;
   const html = await brandEmailHeaderHtml(org.id, { staff: true }) + bodyHtml;
   const from = process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
@@ -706,9 +719,9 @@ async function sendGiftAlertEmail(org, toEmail, subject, bodyHtml) {
     // MAIL-1: tagged, so the client applies the staff-mail policy (onboarded, switch, demo).
     const { error } = await resend.emails.send({ from, to: toEmail, subject, html,
       _stewardOrgId: org.id, _stewardKind: "staff_notice" });
-    if (error) { console.error("[notify] gift-alert email error:", error.message); return false; }
+    if (error) { console.error("[notify] gift-alert email error:", error.message); told.unsure = mailRefusal.mayHaveGone(error); return false; }
     return true;
-  } catch (e) { console.error("[notify] gift-alert email threw:", e.message); return false; }
+  } catch (e) { console.error("[notify] gift-alert email threw:", e.message); told.unsure = mailRefusal.mayHaveGone(e); return false; }
 }
 
 // ── REPORTS-3 — THE BOARD PACK, AS A FILE ────────────────────────────────────
@@ -807,14 +820,16 @@ async function sendRawEmail(toEmail, subject, html, fromOverride, tag = null) {
     const { error } = await resend.emails.send({ from, to: toEmail, subject, html,
       ...(ident && ident.replyTo ? { replyTo: ident.replyTo } : {}),
       ...(tag && tag.orgId ? { _stewardOrgId: tag.orgId, _stewardKind: tag.kind || "supporter", _stewardDonorId: tag.donorId || null } : {}),
-      ...(tag && tag.confirm ? { _stewardConfirm: tag.confirm } : {}) });   // SEND-GATE-2: a staff press, for one message
+      ...(tag && tag.confirm ? { _stewardConfirm: tag.confirm } : {}), ...(tag && tag.press ? { _stewardPress: tag.press } : {}) });   // SEND-GATE-2: a staff press, for one message
     if (error) {
       console.error("[donor-email] send error:", error.message);
-      if (tag && mailRefusal.classifyProviderError(error) !== "transient") tag.refused = error.name;   // SEND-GATE-1
+      if (tag && mailRefusal.mayHaveGone(error)) tag.unsure = error;   // FIX-190: it may have gone
+      else if (tag && mailRefusal.classifyProviderError(error) !== "transient") tag.refused = error.name;   // SEND-GATE-1
+      else if (tag) tag.failed = error;   // FIX-308
       return false;
     }
     return true;
-  } catch (e) { console.error("[donor-email] send threw:", e.message); return false; }
+  } catch (e) { console.error("[donor-email] send threw:", e.message); if (tag && mailRefusal.mayHaveGone(e)) tag.unsure = e; return false; }
 }
 
 const DEFAULT_PLEDGE_REMINDER_SUBJECT = "A quick reminder about your pledge to {{org_name}}";
@@ -830,7 +845,7 @@ const DEFAULT_PLEDGE_REMINDER_BODY = `<p>Hi {{first_name}},</p>
 <p>With gratitude,<br/>{{org_name}}</p>`;
 
 function applyPledgeReminderTokens(str, { donor, org, amount, dueDate, giveUrl }) {
-  const firstName = donor.name ? firstNamesOf(donor) : "";
+  const firstName = donor.name ? firstNamesOf(donor) || "friend" : "";
   return greetIn(str, donor)
     .replace(/{{donor_name}}/g, donor.name || "")
     .replace(/{{first_name}}/g, firstName)
@@ -843,7 +858,7 @@ function applyPledgeReminderTokens(str, { donor, org, amount, dueDate, giveUrl }
 // FIX-48: returns { sent, refused, error }, not a bare boolean, so the sweep
 // can tell a person who will never get it (`refused`, the decision's reason)
 // and a message the provider refused (`error`) from an outage.
-async function sendPledgeReminderEmail(org, donor, pledgeRow, extra = {}) {   // SEND-GATE-1: `extra` = a staff confirm
+async function sendPledgeReminderEmail(org, donor, pledgeRow, extra = {}, asking = null) {   // SEND-GATE-1: `extra` = a staff confirm
   await GREET_READY;
   // W-4: a reminder to give is solicitation — MARKETING in the policy.
   const decision = await donorMailDecision("pledge_reminder", donor.email, org.id, { donorId: donor.id || (pledgeRow && pledgeRow.donor_id) });
@@ -860,16 +875,18 @@ async function sendPledgeReminderEmail(org, donor, pledgeRow, extra = {}) {   //
   const smtpFrom = await donorFromAddress(org.id); // BUILD-64: org name in the inbox
   // FIX-15 Part 3 — the provider's answer, not an assumed success.
   if (!process.env.RESEND_API_KEY) return { sent: false, refused: null, error: { name: "no_provider", message: "No mail provider is configured" } };
+  const opts = await donorSendOpts(org.id, donor.email, "campaign");
+  if (asking && !await asking()) return { sent: false, refused: null, taken: true, error: null };   // FIX-190: counted before it is sent; false = another worker has it, or it isn't due any more
   try {
     const { error: sendErr } = await resend.emails.send({
-      ...(await donorSendOpts(org.id, donor.email, "campaign")),
+      ...opts,
       to: donor.email, subject, html: bodyHtml,
       _stewardKind: "pledge_reminder", _stewardDonorId: pledgeRow.donor_id || null,
       _stewardWhat: `Pledge reminder for $${Number(pledgeRow.amount || 0).toLocaleString("en-US")}${pledgeRow.due_date ? " due " + new Date(pledgeRow.due_date).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : ""}`,
       ...extra,
     });
     if (sendErr) { console.error("[pledge-reminder] send error:", sendErr.message); return { sent: false, refused: null, error: sendErr }; }
-  } catch (e) { console.error("[pledge-reminder] resend error:", e.message); return { sent: false, refused: null, error: { name: "network", message: e.message } }; }
+  } catch (e) { console.error("[pledge-reminder] resend error:", e.message); return { sent: false, refused: null, error: e }; }
   return { sent: true, refused: null, error: null };
 }
 
@@ -888,7 +905,7 @@ function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cance
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0ede6;padding:40px 16px;">
     <tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
       <tr><td style="padding-bottom:24px;text-align:center;">
-        <span style="font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</span>
+        ${require("../server/shared/stewardLogo").mailLogo()}
       </td></tr>
       <tr><td style="background:#ffffff;border-radius:16px;padding:40px 40px 36px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">
         <h1 style="margin:0 0 14px;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;line-height:1.25;">A week before your first ${byCheck ? "invoice" : "charge"}</h1>
@@ -901,18 +918,18 @@ function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cance
         <p style="margin:0;font-size:14px;color:#5A554F;line-height:1.6;">If you are staying, there is nothing to do. Reply to this email with any question, it reaches us.</p>
         <p style="margin:18px 0 0;font-size:14px;color:#5A554F;line-height:1.6;">Steward</p>
       </td></tr>
-      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardapp.dev</td></tr>
+      <tr><td style="padding-top:20px;text-align:center;font-size:12px;color:#8a857f;">Steward &middot; stewardgives.com</td></tr>
     </table></td></tr>
   </table>
 </body></html>`;
 }
 
-// Minimal consumer-branded email shell (serif wordmark, no org header — these
-// are Steward's emails, not an org's). No emoji, wordmark not glyph.
+// Minimal consumer-branded email shell (Steward's logo, no org header — these
+// are Steward's emails, not an org's). No emoji.
 function consumerEmailHtml(bodyHtml) {
   return `<div style="background:#0f1a12;padding:16px 22px;border-radius:12px 12px 0 0;">
-      <span style="color:#f0ede6;font-family:Georgia,'Times New Roman',serif;font-size:18px;font-weight:400;letter-spacing:-0.02em;">Steward</span>
-      <span style="color:#c9beac;font-family:Helvetica,Arial,sans-serif;font-size:12px;margin-left:10px;">Your Giving</span>
+      ${require("../server/shared/stewardLogo").mailLogo("ink", 128)}
+      <span style="color:#c9beac;font-family:Helvetica,Arial,sans-serif;font-size:12px;margin-left:10px;line-height:34px;vertical-align:top;">Your Giving</span>
     </div>
     <div style="font-family:Georgia,'Times New Roman',serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1a12;">${bodyHtml}</div>`;
 }

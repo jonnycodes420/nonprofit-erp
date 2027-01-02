@@ -31,6 +31,7 @@
 // display block and alt. The only <style> block holds the two media queries an
 // inbox may ignore without harm: the phone stack and the dark scheme.
 
+import UNFILLED from "./numbers/unfilled.js";   // FIX-277: the one reader of a field nobody filled
 import { greetMerge } from "./greeting.js";
 import { withoutMissingGift, hasValue } from "./giftSentence.js";
 import { hasFirstGiftVersion, firstGiftParagraphs, claimIn } from "./pastGiving.js";   // FLOWS-12 item 1
@@ -49,7 +50,7 @@ export const EMAIL_MERGE_FIELDS = [
   { key: "last_gift_amount", token: "{{last_gift_amount}}", label: "Their last gift",   sample: "$250",     fallback: "your gift" },
   { key: "last_gift_date",   token: "{{last_gift_date}}",   label: "Last gift date",    sample: "March 3, 2026", fallback: "recently" },
   { key: "campaign",         token: "{{campaign}}",         label: "Campaign",          sample: "Spring Appeal", fallback: "our work" },
-  { key: "give_link",        token: "{{give_link}}",        label: "Giving link",       sample: "https://www.stewardapp.dev/give/sample", fallback: "" },
+  { key: "give_link",        token: "{{give_link}}",        label: "Giving link",       sample: "https://www.stewardgives.com/give/sample", fallback: "" },
   { key: "org_name",         token: "{{org_name}}",         label: "Your organization", sample: "your organization", fallback: "our organization" },
 ];
 const MERGE_KEYS = new Set(EMAIL_MERGE_FIELDS.map(f => f.key));
@@ -183,9 +184,30 @@ function mergeUrl(raw, fields) {
 // The Event invite's "[One or two sentences on what the evening holds and who
 // will be there.]" is 68 characters, past the old 60, and only the first blank
 // in a field was ever listed, so Checks read clean with brackets still in.
-function blankCheck(raw, problems, where) {
+function blankCheck(raw, problems, where, left) {
   for (const m of String(raw || "").matchAll(/\[[^\][\n]{1,240}\]/g)) {
+    left.add(m[0]);
     const line = `${where}: fill in ${m[0]} before this is sent.`;
+    if (!problems.includes(line)) problems.push(line);
+  }
+  unfilledCheck(String(raw || "").replace(/\s+/g, " "), problems, where, left);
+}
+// FIX-277: "{first name}", "<<First Name>>" and the like, which Steward fills nowhere.
+// `left` keeps each one as written, for a sentence of its own (emailCompose.campaignPreflight).
+function unfilledCheck(words, problems, where, left) {
+  for (const raw of UNFILLED.unfilledIn(words)) {
+    left.add(raw);
+    const line = `${where}: ${UNFILLED.wouldReach([raw])} Take it out and choose the field from Personal fields.${/^\{/.test(raw) ? " If these are your own words, take the braces out." : ""}`;
+    if (!problems.includes(line)) problems.push(line);
+  }
+}
+
+// A Code block and a photo's description are sent as they are written, so there even {{first_name}} would show.
+function asWrittenCheck(words, problems, where, left) {
+  for (const raw of UNFILLED.unfilledIn(words, { square: true, raw: true })) {
+    if (raw[0] === "«") continue;
+    left.add(raw);
+    const line = `${where}: ${UNFILLED.wouldReach([raw])} Fields aren't filled in here, so write the words instead.`;
     if (!problems.includes(line)) problems.push(line);
   }
 }
@@ -226,6 +248,7 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
   const defs = fieldDefs(extraFields), keys = keysOf(defs);
   const ED = mode === "preview" && editable === true;
   const problems = [];
+  const unfilled = new Set();   // FIX-277
   const images = [];
   const text = [];
   const L = links || {};
@@ -249,7 +272,8 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
   let IN = INNER, FW = W, HP = PAD, BARE = false;
 
   const T = (raw, where, path) => {
-    blankCheck(raw, problems, where);
+    blankCheck(raw, problems, where, unfilled);
+    for (const m of String(raw || "").matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g)) if (!keys.has(MERGE_ALIASES[m[1]] || m[1])) unfilled.add(m[0]);   // mergeText says it
     const out = mergeText(raw, F, problems, where, defs, ED);
     return ED && path ? `<span data-st-edit="${path}">${out}</span>` : out;
   };
@@ -274,6 +298,7 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
     if (/\.webp(\?|#|$)/i.test(url) || /^data:/i.test(String(src))) {
       problems.push(`${where}: ${/^data:/i.test(String(src)) ? "a pasted image cannot be sent; choose it from the media library" : "WebP photos do not show in some inboxes; use a JPEG or PNG"}.`);
     }
+    asWrittenCheck(altTxt, problems, where, unfilled);
     if (!altTxt) problems.push(`${where}: add alt text (a few words saying what the photo shows).`);
     images.push({ src: url, alt: altTxt });
     // BUILDER-2A: a height with no width sets the size; the width follows, so the shape is kept.
@@ -322,6 +347,7 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
   const rows = [];
   // BUILDER-2A: what the new blocks (shared/emailMoreBlocks.js) draw with.
   const ctx = {
+    readUnfilled: (words, where) => asWrittenCheck(words, problems, where, unfilled),
     T, plain, img, button, P, H, esc, C, fonts, text, problems, images, ED, mode, B, L,
     row: (...a) => row(...a),
     frame: () => ({ IN, FW, HP, AL: S && S.align }),
@@ -608,10 +634,10 @@ ${has(w.title) ? `<div class="st-muted" style="font-family:${fonts.sans};font-si
   const foot = list.find(b => b && b.type === "footer");
   const pageBg = foot && foot.page === "white" ? C.card : foot && foot.page === "band" ? band : C.page;
 
-  const subj = subject ? mergeText(subject, F, problems, "Subject") : "";
-  if (subject) blankCheck(subject, problems, "Subject");
-  const pre = preheader ? mergeText(preheader, F, problems, "Preview line") : "";
-  if (preheader) blankCheck(preheader, problems, "Preview line");
+  const subj = subject ? mergeText(subject, F, problems, "Subject", defs) : "";
+  if (subject) blankCheck(subject, problems, "Subject", unfilled);
+  const pre = preheader ? mergeText(preheader, F, problems, "Preview line", defs) : "";
+  if (preheader) blankCheck(preheader, problems, "Preview line", unfilled);
 
   const style = `<style type="text/css">
 body{margin:0;padding:0;}
@@ -661,9 +687,10 @@ ${rows.join("\n")}
     const err = new Error(`This email is not ready to send: ${uniq[0]}`);
     err.code = "EMAIL_NOT_READY";
     err.problems = uniq;
+    err.unfilled = [...unfilled];
     throw err;
   }
-  return { html, text: text.filter(Boolean).join("\n\n"), images, problems: uniq };
+  return { html, text: text.filter(Boolean).join("\n\n"), images, problems: uniq, unfilled: [...unfilled] };
 }
 
 // ── The lint ───────────────────────────────────────────────────────────────

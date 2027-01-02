@@ -339,6 +339,8 @@ async function finish(job, err) {
     return;
   }
   const msg = String(err && err.message || err).slice(0, 500);
+  // FIX-206: a long run that stopped at a safe place because this process is stopping. The next worker carries on; no try is spent.
+  if (err && err.handBack) { await giveBack(job.id, job.locked_by, { error: msg, failed: false, tryBack: true }); return; }
   // POOL-1: a run that found the database's pooler full (EMAXCONNSESSION, or
   // Postgres's 53300) did not fail; it never started. It goes back after a
   // backoff with its try not counted, so it is never stopped as dead for it
@@ -609,6 +611,7 @@ async function stop({ graceMs = 20000 } = {}) {
   return { handedBack };
 }
 const holding = () => held.size;
+const isStopping = () => stopping;   // FIX-206: a long run asks between two people, and hands itself back
 
 // ── What /health and the Admin console read ───────────────────────────────
 let health = { queue: { waiting: null, running: null, failedLastHour: null, oldestWaitingSeconds: null },
@@ -672,6 +675,9 @@ function queueLevel(oldestWaitingSeconds, stuckRunning = 0) {
   return "ok";
 }
 
+// The keys of one job's stopped runs: a sweep that queues work leaves those for a person to retry. (FIX-237)
+const deadKeys = async name => (await query("SELECT DISTINCT key FROM job_queue WHERE name = ? AND status = 'dead' AND key IS NOT NULL", [name])).map(r => r.key);
+
 async function deadJobs(limit = 100) {
   return query(
     `SELECT j.id, j.name, j.org_id, o.name AS org_name, j.attempts, j.last_error, j.failed_at, j.created_at
@@ -700,5 +706,5 @@ async function keyBusy(key) {
 
 const idle = () => ({ emptyPolls: idleStats.emptyPolls, timedPolls: idleStats.timedPolls, idleMs, listening: !!(wake && wake.state.listening), pollMaxMs: POLL_MAX_MS() });
 const lanes = () => ({ concurrency: CONCURRENCY(), shortLanes: SHORT_LANES(), longRunning, long: [...new Set([...longNames, ...seenLong])].sort() });
-module.exports = { PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, retry, keyBusy,
+module.exports = { isStopping, PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, deadKeys, retry, keyBusy,
   scheduleDue, claim, poke, reapStale, failUnhandled, giveBack, queueLevel, MAX_ATTEMPTS, WORKER_ID, STALE_MS, TIMEOUT_MS };

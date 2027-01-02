@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
+import { tabOrg } from "../lib/tabSelf";   // FIX-286
 import { HomeMailLine } from "./home/HomeMailLine";   // SEND-GATE-2
 import { apiFetch, adaptDonor, prefetch, takeParked } from "../api";
 import { usePeopleById, peopleCounts } from "../lib/people";
@@ -16,7 +17,7 @@ import { rowFigure } from "../../../shared/threadFigures";
 import { makeT } from "../../../shared/vocabulary";
 import { greetingForHour, hourIn } from "../lib/greeting";
 
-import { errorMessage, rethrowProgrammerError } from "../lib/domainError";
+import { errorMessage, isNetworkFailure, rethrowProgrammerError } from "../lib/domainError";
 import { useStewardTold } from "../lib/stewardTold";
 import { useChanged } from "../lib/changes";   // STALE-1
 import { MorningBrief } from "./MorningBrief";   // PERF-2: not the meeting forms
@@ -199,12 +200,17 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     try{ await done; loadThankYous(); if(loadThreads)loadThreads(); }
     catch(e){ back(); loadThankYous(); setTyErr(errorMessage(e,"That could not be saved.")); }
   };
+  const [tyMarking,setTyMarking]=useState(false);
   const tyMarkAll=async()=>{
-    setTyErr("");
+    if(tyMarking) return;
+    setTyErr(""); setTyMarking(true);
     try{ const j=await apiFetch("/thank-yous/mark-all-sent",{method:"POST"}); await loadThankYous();
       // SAFE-3 item 5: one Undo for the whole batch, here and in Recent changes after the toast
-      if(j&&j.undo&&j.marked) offerUndo({message:`${j.sentence} Steward sent nothing.`,undoAction:async()=>{ const y=await apiFetch(j.undo.path,{method:"POST"}); await loadThankYous(); if(loadThreads)loadThreads(); return y; }},"thank-you"); }
-    catch(e){ setTyErr(errorMessage(e,"Those could not be marked sent.")); }
+      if(j&&j.undo&&j.marked) offerUndo({listed:true,message:`${j.sentence} Steward sent nothing.`,undoAction:async()=>{ const y=await apiFetch(j.undo.path,{method:"POST"}); await loadThankYous(); if(loadThreads)loadThreads(); return y; }},"thank-you"); }
+    // FIX-209: some may be marked already, each with its Undo in Recent changes, so the list is read again and says what's left
+    catch(e){ const lost=isNetworkFailure(e); await loadThankYous(); if(loadThreads)loadThreads();
+      setTyErr(lost?"Steward lost the connection. The list shows what's left, and Recent changes has Undo.":e&&e.sentence?e.sentence:e&&e.status>=500?"Those could not be marked sent.":errorMessage(e,"Those could not be marked sent.")); }
+    finally{ setTyMarking(false); }
   };
   const [impact,setImpact]=useState(null);
   // BUILD-16 Part 1 — the Home command center's four headers (Portfolio/Tasks/
@@ -331,7 +337,10 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const [taskCounts,setTaskCounts]=useState(null);
   const loadTaskCounts=()=>apiFetch("/tasks/counts?scope=mine").then(setTaskCounts).catch(()=>setTaskCounts(c=>c||{failed:true})).finally(()=>railDone("tasks"));
   // HOME-4: no mount effect of its own; loadThreads (on mount) asks for the counts once.
-  const loadThreads=(sc=threadScope)=>{loadTaskCounts();return apiFetch(`/threads?scope=${sc}`).then(r=>setThreadsData(r)).catch(()=>setThreadsData(d=>d||{failed:true,bands:[],list:[]})).finally(()=>railDone("threads"));};
+  // MAIN-FIX-WHOLE-THREAD: while Show them has the whole list open, every re-read asks for the whole list, and a read of the
+  // morning's twelve still on its way is not drawn over it: the list went back to twelve under her when anything changed.
+  const wholeThread=useRef(false);
+  const loadThreads=(sc=threadScope)=>{const whole=wholeThread.current;loadTaskCounts();return apiFetch(`/threads?scope=${sc}${whole?"&cap=200":""}`).then(r=>{if(whole||!wholeThread.current)setThreadsData(r);}).catch(()=>setThreadsData(d=>d||{failed:true,bands:[],list:[]})).finally(()=>railDone("threads"));};
   // HOME-6: "40 follow-ups" opens all 40, not the Thread's first page of 12.
   const [railOpenAll,setRailOpenAll]=useState(null);
   useEffect(()=>{
@@ -344,7 +353,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   useStewardTold(()=>{loadThreads();});   // VOICE-4: the Thread re-reads when Tell Steward acts
 
   // ── BUILD-35: activation checklist state ──────────────────────────────────
-  const setupOrgId=(()=>{try{return JSON.parse(localStorage.getItem("npe_org")||"{}").id||"org";}catch{return "org";}})();
+  const setupOrgId=tabOrg().id||"org";
   // SHIFT-2: on Home the rail's bundle has usually parked the checklist by the
   // time Home draws; taken here, a new org's setup card (above Your moves) is
   // in the first frame. When it was not in, see setupWhere below.
@@ -967,7 +976,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // TRUST-3 item 6 (fleet: "Thread '12 are coming up, Show them' only scrolls and changes nothing"): the Thread's read
   // stops at a morning (QUEUE_CAP, 12 rows), so when overdue and today fill it the rows coming up were never in the
   // list and Show them redrew the same twelve. Show them reads the whole list, so the rows it names are on screen.
-  useEffect(()=>{ if(!threadAllOpen)return; let alive=true;
+  useEffect(()=>{ wholeThread.current=threadAllOpen; if(!threadAllOpen)return; let alive=true;
     apiFetch(`/threads?scope=${threadScope}&cap=200`).then(r=>{if(alive&&r&&Array.isArray(r.list))setThreadsData(r);}).catch(()=>{});
     return()=>{alive=false;}; },[threadAllOpen,threadScope]);   // eslint-disable-line react-hooks/exhaustive-deps
   // FIX-34 — one row per donor; "2 more for Christopher" opens the rest IN the row.
@@ -1135,7 +1144,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // only when it has something in it, so a single row has nothing under it.
   const TY_WORDS=["no","one","two","three","four","five","six","seven","eight","nine"];
   const tyFooter=!!thankYous&&(thankYous.drafts.length>6||thankYous.allOpened||!!tyErr);
-  const tyArgs={ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload:loadThankYous, tyShowAll };
+  const tyArgs={ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyMarking, tyOpen, tyOpenDraft, tyReload:loadThankYous, tyShowAll };
   const thankYouSection=HL.thankYouSection(tyArgs), thankYouBeside=HL.thankYouSection({ ...tyArgs, beside:true });   // FIX-84: Home's tab says the no-draft count once
 
   // BUILD-83 Part 3.1 — Drift is its own section, third, after the monthly donors.

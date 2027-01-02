@@ -39,9 +39,9 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
         for (let page = 1; page <= 200; page++) {
           const f = await get(`/figures/gifts/rows?${params}&page=${page}&pageSize=200`).catch(() => null);
           if (f && !Array.isArray(f.rows)) { diffs.push(`gift dialog: page ${page} did not answer (${JSON.stringify(f).slice(0, 120)})`); break; }   // IMPORT-14: said, never a crash
+          if (page === 1 && f && f.notCounted) for (const x of f.notCounted.rows) listed += C(x.amount);   // before the break: a refund whose gift is before the dates can be the only row
           if (!f || !f.rows.length) break;
           for (const r of f.rows) { listed += C(r.amount); n++; for (const x of r.refunds || []) listed += C(x.amount); if (r.counted === false) diffs.push(`gift dialog: a row not counted as a gift (${r.id}, ${r.detail}) is paged as one`); }
-          if (page === 1 && f.notCounted) for (const x of f.notCounted.rows) listed += C(x.amount);
           if (n >= f.totalRows) break;
         }
         agree("the gift dialog's rows, added up", [["the figure", C(page1.value)], ["every row it lists", listed]], $);
@@ -73,22 +73,31 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
   // FIX-61: a member whose only gift that year was refunded in full gave nothing (shared/numbers/donorCount.js), and the
   // statement rightly leaves them out. This key counted them, so it went red whenever one of the four households it
   // reads (random ids) had such a member: 8 of 927 in import-systems' files.
+  // The same for a member whose only row that year is a refund of an earlier year's gift (statementPlan.js refunds_only):
+  // they gave nothing to state, so their minus is on nobody's statement. On Jan 1 that can be a household's whole year.
+  // FIX-211: and the same for any member whose year comes to nothing or less. Everybody else's rows still add up.
   if (on("householdStatement")) {
     const hhs = await q(`SELECT h.id, LEFT(MAX(g.date), 4) AS y FROM households h JOIN donors d ON d.household_id = h.id AND d.org_id = h.org_id AND d.deleted_at IS NULL
                            JOIN gifts g ON g.donor_id = d.id AND g.org_id = h.org_id AND g.date IS NOT NULL
                           WHERE h.org_id = $1 GROUP BY h.id HAVING COUNT(DISTINCT d.id) > 1 ORDER BY h.id LIMIT 4`, [orgId]);
     for (const h of hhs) {
-      const [k] = await q(`SELECT COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS c, COUNT(DISTINCT g.donor_id) FILTER (WHERE ${KEPT("g")})::int AS givers
+      // The members added up are the ones above $0, as on the paper (YEAREND-1), each worked out here from their own rows.
+      const [k] = await q(`SELECT COALESCE(SUM(m.c) FILTER (WHERE m.c > 0), 0)::bigint AS c, COUNT(*) FILTER (WHERE m.kept AND m.c > 0)::int AS givers,
+                                  COALESCE(ARRAY_AGG(m.donor_id) FILTER (WHERE m.c <= 0 AND m.any_money AND NOT m.gone), '{}') AS nothing FROM (
+                           SELECT g.donor_id, SUM(ROUND(g.amount * 100)) AS c, BOOL_OR(${KEPT("g")}) AS kept, BOOL_OR(g.amount <> 0) AS any_money, BOOL_OR(d.erased_at IS NOT NULL) AS gone
                              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                             WHERE g.org_id = $1 AND d.household_id = $2 AND d.deleted_at IS NULL AND g.is_sample IS NOT TRUE
                               AND g.date >= $3 AND g.date <= $4 AND COALESCE(g.dispute_status, '') <> 'lost'
-                              AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN ('soft credit','soft-credit','soft_credit','matching gift credit','matched gift credit','hard credit reversal')`,
+                              AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN ('soft credit','soft-credit','soft_credit','matching gift credit','matched gift credit','hard credit reversal') GROUP BY g.donor_id) m`,
                           [orgId, h.id, `${h.y}-01-01`, `${h.y}-12-31`]);
       const p = await get(`/households/${h.id}/year-end-statement/preview?year=${h.y}`).catch(() => null);
       if (!p || !Array.isArray(p.members)) { diffs.push(`the ${h.y} household statement for ${h.id}: there is no one statement for the household (${JSON.stringify(p).slice(0, 120)})`); continue; }
-      agree(`the ${h.y} household statement for ${h.id}`, [["every member's gifts, added up", Number(k.c)], ["the household statement's total", p ? p.totalCents : -1]], $);
+      agree(`the ${h.y} household statement for ${h.id}`, [["every member's gifts, added up (less a member with only a refund)", Number(k.c)], ["the household statement's total", p ? p.totalCents : -1]], $);
       const giving = p ? p.members.filter(m => m.lines > 0).length : 0;
       if (p && giving !== k.givers) diffs.push(`the ${h.y} household statement for ${h.id}: ${k.givers} members gave that year, the statement lists gifts from ${giving}`);
+      // FIX-211: whoever had money in the year and isn't on it is named beside it, with why.
+      const silent = p.members.length ? k.nothing.filter(id => !(p.notOn || []).some(x => x.id === id && x.why)) : [];
+      if (silent.length) diffs.push(`the ${h.y} household statement for ${h.id}: ${silent.join(", ")} had gifts or refunds that year, isn't on it, and nothing says so`);
     }
   }
 

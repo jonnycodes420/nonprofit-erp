@@ -1442,9 +1442,9 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
             </div>
           )}
 
-          <p style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55 }}>
-            {applyPanel.window} Each person who joins gets the journey&apos;s steps from today. Nothing is sent, and every step waits for you.
-          </p>
+          {!applyPanel.noLookBack && <p style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55 }}>
+            {applyPanel.window} Each person who joins gets the journey&apos;s steps from today. {current?.sendSentence || "Nothing is sent, and every step waits for you."}
+          </p>}
           <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
             <button data-testid="jb-apply-confirm" disabled={!applyPanel.willJoin || counting}
               onClick={async () => {
@@ -1458,8 +1458,10 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                   await load();
                   setStats(await apiFetch(`/journeys/${jid}/stats`).catch(() => null));
                   offerUndo({ message: r.sentence || `${r.started} joined ${r.name}.`,
-                    undoAction: async () => {
-                      const x = await apiFetch(`/journeys/${jid}/apply/undo`, { method: "POST", body: JSON.stringify({ planIds: r.planIds || [] }) });
+                    // FIX-206: still starting people: nothing to undo yet, and How it is going follows it.
+                    undoAction: r.job ? null : async () => {
+                      const x = await (r.batchId ? apiFetch(`/journeys/batches/${r.batchId}/undo`, { method: "POST", body: "{}" })
+                        : apiFetch(`/journeys/${jid}/apply/undo`, { method: "POST", body: JSON.stringify({ planIds: r.planIds || [] }) }));
                       await load();
                       setStats(await apiFetch(`/journeys/${jid}/stats`).catch(() => null));
                       return x;

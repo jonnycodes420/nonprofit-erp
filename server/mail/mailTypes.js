@@ -68,8 +68,8 @@ const TYPES = [
     offLine: "Change notes are off, so donors won't get an email when their monthly gift changes.",
     place: "Monthly giving" },
   { key: "pledge_reminder", group: "pledges", name: "Pledge reminders", short: "pledge reminders", kinds: ["pledge_reminder"],
-    sentence: "When a pledge is past due, the donor gets a friendly reminder, and up to three more over the next two weeks. Pledges brought in from a file never get one.",
-    turnOn: "Every pledge that comes due from now on will get one reminder by email.",
+    sentence: "When a pledge is past due, the donor gets a friendly reminder, and up to three more over the next two weeks. Nothing goes in the first 14 days after a pledge is recorded. Pledges brought in from a file never get one.",
+    turnOn: "When a pledge goes past due, Steward emails the donor without anyone pressing Send: once then, but never in the first 14 days after you record the pledge, and up to three more over the two weeks after that, until it's paid.",
     offLine: "Pledge reminders are off, so donors won't be reminded when a pledge is due.",
     place: "Pledges" },
   { key: "event_ticket", group: "events", name: "Event tickets and confirmations", short: "event confirmations", kinds: ["event_ticket"],
@@ -87,7 +87,7 @@ const TYPES = [
     turnOn: "Bidders who ask for a sign-in link will get it by email.",
     offLine: "Auction sign-in links are off, so a bidder can't sign in on a second phone by email.",
     place: "Auctions" },
-  { key: "p2p_link", group: "events", name: "Fundraiser page links", short: "fundraiser page links", kinds: ["your_page_link", "fundraiser_manage", "fundraiser_manage_link"],
+  { key: "p2p_link", group: "events", name: "Fundraiser page links", short: "fundraiser page links", kinds: ["fundraiser_manage", "fundraiser_manage_link"],
     sentence: "When someone starts a peer-to-peer page, or asks for their link again, they get a link to manage it.",
     turnOn: "People who start a fundraiser page, or ask for its link, will get it by email.",
     offLine: "Fundraiser page links are off, so fundraisers won't get their page link by email.",
@@ -105,10 +105,12 @@ const TYPES = [
     place: "Campaigns" },
 ];
 
-// The one email that is not a switch: the sign-in link the donor asked for,
-// seconds ago, on the giving page or portal.
+// The two emails that are not a switch: a sign-in link the donor asked for,
+// seconds ago, on the giving page or portal, or to Your page (FIX-199, with
+// Jonathan's yes of 28 December 2026). A person on staff can send that one too.
 const EXEMPT = {
   express_link: "Donor portal sign-in links",
+  your_page_link: "Your page sign-in links",
 };
 const EXEMPT_SENTENCE = "Always sent, because the donor asked for it.";
 

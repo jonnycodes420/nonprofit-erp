@@ -193,6 +193,7 @@ async function look(query, orgId, s) {
   return out;
 }
 
+// FIX-292: the last charge is kept only beside the monthly mark, so it goes when the mark does.
 // Everything still as the import wrote it, back to what was there. Compared and written in one statement a batch, on rows held
 // from the statement before it; decided once (MATERIALIZED), or Postgres works it all out again for each person. Returns the people whose address went back and who have a map
 // point, or were looked for on the map: it follows.
@@ -203,7 +204,8 @@ async function putBack({ withTransaction, queryTx }, orgId, s, onStep = async ()
     const src = srcOf(orgId, s, ids);
     const rows = await withTransaction(async c => {
       await queryTx(c, "SELECT set_config('steward.changed_by', 'undo', true) FROM donors WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, ids]);
-      return queryTx(c, `WITH v AS MATERIALIZED (${decideSql(src.sql)}) UPDATE donors d SET ${COLS.map(k => `${k} = CASE WHEN jsonb_exists(v.put, '${k}') THEN ${value(k)} ELSE d.${k} END`).join(", ")}
+      return queryTx(c, `WITH v AS MATERIALIZED (${decideSql(src.sql)}) UPDATE donors d SET ${COLS.map(k => `${k} = CASE WHEN jsonb_exists(v.put, '${k}') THEN ${value(k)} ELSE d.${k} END`).join(", ")},
+          imported_sustainer_last_gift = CASE WHEN jsonb_exists(v.put, 'imported_sustainer') AND (v.put ->> 'imported_sustainer') IS DISTINCT FROM 'true' THEN NULL ELSE d.imported_sustainer_last_gift END
           FROM v WHERE d.org_id = ? AND d.id = v.id AND v.put <> '{}'::jsonb RETURNING d.id, (jsonb_exists(v.put, 'address') AND d.geocode_status IS NOT NULL) AS address`, [...src.args, orgId]);
     });
     for (const r of rows) if (r.address) moved.push(r.id);

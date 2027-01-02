@@ -3,6 +3,8 @@ const { query } = require("../../db");
 const { sessionCache } = require("./sessionCache");
 const SC = require("./sessionCookie");
 const ORG_SCOPE = require("../db/orgScope");   // FIX-99
+const OWN = require("../../shared/ownAccount.cjs");   // FIX-172
+const { routedPath } = require("./routedPath");   // FIX-172
 
 // SECURE-1 · THE SIGNING SECRET IS CHECKED BEFORE THE SERVER STARTS.
 // It signs every session, unsubscribe, file and pass link. It used to be
@@ -16,7 +18,7 @@ const ORG_SCOPE = require("../db/orgScope");   // FIX-99
 const PUBLIC_DEV_SECRETS = ["nonprofit_erp_secret_dev", "dev-secret", "local-test-secret", "survey-link-dev-secret"];
 const MIN_SECRET_LENGTH = 32;
 function jwtSecretProblem(env = process.env) {
-  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(String(env.DATABASE_URL || "")) && env.NODE_ENV !== "production";
+  const local = require("../shared/localDatabase").databaseIsLocal(env.DATABASE_URL) && env.NODE_ENV !== "production";
   const s = env.JWT_SECRET || "";
   if (local) return null;
   if (!s) return { fatal: true, message: "JWT_SECRET is not set. Steward will not start without it." };
@@ -103,6 +105,22 @@ async function sessionOrgOf(req) {
   // FRESH-3 item 4: the same person's tab keeps the org it was opened in (server/auth/tabOrg.js).
   const tab = await require("./tabOrg").tabOrgFor(req, p, info, orgId).catch(() => null);
   return tab ? String(tab.orgId) : orgId;
+}
+
+// FIX-288 · who a request is signed in as: { id, name }, or null when that sign-in doesn't verify or has ended (the same
+// questions requireAuth asks, which then refuses it in its own words). middleware/orgBound.js compares it with the tab's person.
+async function sessionPersonOf(req) {
+  const auth = req.headers && req.headers.authorization;
+  if (!auth || !auth.startsWith("Bearer ")) return null;
+  let p;
+  try { p = jwt.verify(auth.slice(7), VERIFY_KEY); } catch { return null; }
+  if (!p || !p.userId) return null;
+  const info = await sessionCache.get(p.userId, loadUserSession);
+  if (!info || info.deactivated_at) return null;
+  if (typeof p.iat === "number" && p.iat < Math.floor(new Date(info.sessions_valid_after).getTime() / 1000) - 1) return null;
+  if (p.sid && !(await require("./twoFactor").sessionState(p.sid, p.userId)).ok) return null;
+  if (p.supportSid && (await require("./supportAccess").liveSupportSession(p.supportSid, p.userId)).dead) return null;
+  return { id: String(p.userId), name: String(info.name || "").trim() };
 }
 
 // Loader for the session cache: the live revocation state for one user, or null
@@ -212,14 +230,14 @@ async function requireAuth(req, res, next) {
     if (tab) { orgId = tab.orgId; role = tab.role; }
     // FIX-57: her name as set, so what she does is signed with it, not her email.
     req.user = { ...payload, role, orgId, name: String(info.name || "").trim() || null };
-    ORG_SCOPE.name(orgId, { userId: payload.userId, superAdmin: payload.isSuperAdmin === true, url: req.originalUrl });   // FIX-99
+    ORG_SCOPE.name(orgId, { userId: payload.userId, superAdmin: payload.isSuperAdmin === true, url: routedPath(req) });   // FIX-99
     // SECURE-2: a Sentry event names the org and the user by id, never by name.
     if (process.env.SENTRY_DSN) { try { const sc = require("@sentry/node").getIsolationScope(); sc.setTag("org_id", info.org_id); sc.setUser({ id: payload.userId }); } catch { /* never fails a request */ } }
     // BUILD-98 (switch) Part 8 — a setup-only session (an admin whose org
     // requires two-step sign-in and who has not set it up) opens the setup
     // routes and nothing else.
     if (payload.mfaSetup) {
-      const p = String(req.originalUrl || "").split("?")[0];
+      const p = routedPath(req);
       if (!["/me/mfa", "/me/mfa/setup", "/me/mfa/enable", "/auth/logout"].includes(p)) {
         return res.status(403).json({ error: "mfa_setup_required", message: "Set up two-step sign-in to continue." });
       }
@@ -236,13 +254,9 @@ async function requireAuth(req, res, next) {
     // giving history. This names what a coordinator MAY reach; everything
     // else is refused, including every route added after today.
     if (req.user.role === VOLUNTEER_COORDINATOR) {
-      const path = String(req.originalUrl || "").split("?")[0];
-      if (!coordinatorMayReach(path)) {
-        return res.status(403).json({
-          error: "coordinator_scope",
-          message: "Your account covers volunteers and hours. Giving, grants and finance are not part of it. "
-            + "An admin can change your role in Settings.",
-        });
+      const path = routedPath(req);
+      if (!coordinatorMayReach(path, req.method)) {
+        return res.status(403).json(COORDINATOR_SCOPE);
       }
     }
     // ── ACCESS-2 · A PORTFOLIO ────────────────────────────────────────────
@@ -289,6 +303,7 @@ async function requireAuth(req, res, next) {
         return res.status(refusal.status).json(refusal.body);
       }
       RR.shapeAnswers(req, res);
+      RR.doorTook(req);   // FIX-232: what this answer took to read, said on it
     }
     next();
   } catch (err) {
@@ -297,18 +312,32 @@ async function requireAuth(req, res, next) {
 }
 
 // ── VOL-1 · WHAT A VOLUNTEER COORDINATOR MAY REACH ────────────────────────
-// Everything a volunteer programme runs on, their own account, and the
-// shell's own chrome. Nothing that carries a gift, a pledge, a grant, a
-// balance or a donor's giving history.
+// Everything a volunteer programme runs on, their own account
+// (shared/ownAccount.cjs, FIX-172), and the shell's own chrome. Nothing that
+// carries a gift, a pledge, a grant, a balance or a donor's giving history.
 //
-// Matched on the path only. A volunteer's own record is read through
-// /volunteer-hub, whose routes leave giving out for this role
-// (routes/volunteer*.js). Photos are the one read of /people here, by exact path.
+// A volunteer's own record is read through /volunteer-hub, whose routes leave
+// giving out for this role (routes/volunteer*.js). Photos are the one read of
+// /people here, and the volunteer facts below are all of /donors, each by its
+// whole path and method.
 const VOLUNTEER_COORDINATOR = "volunteer_coordinator";
 const COORDINATOR_EXACT = new Set([
-  "/health", "/me", "/org", "/org/welcome", "/org/welcome/seen", "/org/sample-data-status",
-  "/billing/status", "/people/photos", "/auth/logout",
+  "/health", "/org", "/org/welcome", "/org/welcome/seen", "/org/sample-data-status",
+  "/billing/status", "/people/photos",
 ]);
+// FIX-172: what the Volunteers screens ask about one person. Hours, qualifications, status and the link to log their own.
+const COORDINATOR_VOLUNTEER = OWN.matcher([
+  "GET /donors/:id/volunteer-hours", "POST /donors/:id/volunteer-hours", "GET /donors/:id/volunteer-hours.csv",
+  "GET /donors/:id/volunteer-profile", "POST /donors/:id/volunteer-link", "POST /donors/:id/make-volunteer",
+  "POST /donors/:id/volunteer-status", "POST /donors/:id/volunteer-status/undo",
+  "PATCH /donors/:id/volunteer-record", "POST /donors/:id/volunteer-qualifications",
+]);
+// The one refusal, said by the gate and by whatever else a coordinator may not turn on (server/org/me.js).
+const COORDINATOR_SCOPE = {
+  error: "coordinator_scope",
+  message: "Your account covers volunteers and hours. Giving, grants and finance are not part of it. "
+    + "An admin can change your role in Settings.",
+};
 // MATCHED ON THE FIRST PATH SEGMENT, not on a string prefix. A raw prefix
 // list let `/volunteer` match `/volunteers-of-other-things`, which is the
 // whole failure mode an allowlist exists to avoid: a route added tomorrow
@@ -320,11 +349,10 @@ const COORDINATOR_SEGMENTS = new Set([
   "volunteer-hub",      // everything the coordinator's hub calls
   "volunteer-shifts",   // one logged shift
   "volunteer-hours",    // the hours import
-  "me",                 // their own account, password and two-step
   "support",            // SUPPORT-1: the help assistant; it reads no giving for this role
 ]);
-function coordinatorMayReach(path) {
-  if (COORDINATOR_EXACT.has(path)) return true;
+function coordinatorMayReach(path, method = "GET") {
+  if (COORDINATOR_EXACT.has(path) || OWN.isCoordinatorsOwn(method, path) || COORDINATOR_VOLUNTEER(method, path)) return true;
   const first = String(path || "").split("?")[0].split("/")[1] || "";
   return COORDINATOR_SEGMENTS.has(first);
 }
@@ -372,4 +400,4 @@ function tokenSessionLoose(req) {
 }
 
 module.exports = {
-  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, tokenSessionLoose, sessionOrgOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, coordinatorMayReach };
+  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, tokenSessionLoose, sessionOrgOf, sessionPersonOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, COORDINATOR_SCOPE, coordinatorMayReach };

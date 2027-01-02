@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { T } from "../components/shared";
+import { signInHere } from "../lib/signInHere";   // FIX-288
 
 // FIX-32 · WHERE CHECKOUT LANDS. She has just paid; she is signed in here and
 // sent to onboarding, in this browser, without a password. The key in the URL
@@ -42,9 +44,7 @@ export default function SignedUpPage() {
       } catch { r = null; }
       if (stopped) return;
       if (r && r.status === 200 && d.token) {
-        localStorage.setItem("npe_token", d.token);
-        localStorage.setItem("npe_user", JSON.stringify(d.user));
-        localStorage.setItem("npe_org", JSON.stringify(d.org));
+        signInHere(d);
         window.location.href = Number(d.org && d.org.onboarding_complete) ? "/dashboard" : "/setup";   // ONBOARD-1
         return;
       }
@@ -76,7 +76,7 @@ export default function SignedUpPage() {
   return (
     <div data-type-app="" style={{ minHeight: "100vh", fontFamily: "var(--font-sans)", background: T.bg || T.bg, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div data-testid="signed-up" style={{ background: T.white || "#fff", borderRadius: 16, padding: "36px 32px", maxWidth: 460, width: "100%", textAlign: "center", color: T.ink }}>
-        <div style={{ fontFamily: "var(--font-serif)", fontSize: 26, marginBottom: 18 }}>Steward</div>
+        <div style={{ marginBottom: 20 }}><StewardLogo on="theme" height={29} /></div>
         {state.phase === "waiting" && (
           <>
             <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>Setting up {name}...</h1>

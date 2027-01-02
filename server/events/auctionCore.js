@@ -46,13 +46,14 @@ const TOP_BIDS_SQL = `
 
 // Every item of one auction with its high bid, its bid count and whether it
 // is closed (by the DATABASE clock). Arguments: orgId, auctionId (x2).
+const { STATE_COLS } = require("./auctionPaid");   // FIX-231: whether an item is paid is said there, once
 const GP = require("../../shared/numbers/giftPerson");   // ERASE-2: who gave an item, when they were erased
 const ITEM_STATE_SQL = `
   WITH top AS (${TOP_BIDS_SQL}),
        n AS (SELECT item_id, COUNT(*)::int AS bids FROM auction_bids WHERE org_id = ? AND auction_id = ? GROUP BY item_id)
   SELECT i.id, i.auction_id, i.title, i.description, i.category, i.photos, ${GP.PERSON_ID("dd", "i.donor_id")} AS donor_id,
          i.fmv::text AS fmv, i.starting_bid::text AS starting_bid, i.bid_increment::text AS bid_increment,
-         i.buy_now::text AS buy_now, i.position, i.closed_at, i.in_kind_gift_id, i.paid_gift_id, i.paid_at, i.paid_payment_id,
+         i.buy_now::text AS buy_now, i.position, i.closed_at, i.in_kind_gift_id, ${STATE_COLS("i")},
          i.retired_at, i.unassigned_at,
          ${GP.PERSON_NAME("dd")} AS donor_name,
          top.bid_id, top.bidder_id, top.amount::text AS high_amount, top.created_at AS high_at, top.buy_now AS bought_now,

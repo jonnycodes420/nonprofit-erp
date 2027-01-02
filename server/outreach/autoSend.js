@@ -12,7 +12,9 @@ const TL = require("../donors/timelineLine");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
+const UNFILLED = require("../../shared/numbers/unfilled"), LEFT = require("../shared/emailLeft");   // FIX-277
 const SENDS_OFF = require("./sendsOff");   // SENDS-1: Off means nothing goes out
+const { beingUndone } = require("./journeys").ADD_SQL;   // FIX-206: an add somebody pressed Undo on sends nothing
 const JP = require("../shared/journeyPaused");   // FLOWS-19 item 3: a paused journey never acts
 
 const routers = {
@@ -42,6 +44,7 @@ const AUTO_ORG_REASONS = new Set(["not_onboarded", "org_emails_disabled", "demo_
 Object.assign(AUTO_SKIP_WORDS, { do_not_ask: "they are marked do not ask for money, and this email asks" });   // FIX-125
 Object.assign(AUTO_SKIP_WORDS, { address_touched_this_week: "someone at the same address had a journey email this week" });   // FIX-132
 Object.assign(AUTO_SKIP_WORDS, { blocked_address: "the address is on Steward's never-mail list", sample_donor: "they are sample data" });
+Object.assign(AUTO_SKIP_WORDS, { unfilled: "the email has a field nobody filled in it" });   // FIX-277
 const crypto_ = require("crypto");
 const wordsHash = t => crypto_.createHash("sha256").update(String(t.subject || "") + "\u0000" + JSON.stringify(t.blocks || [])).digest("hex").slice(0, 32);
 const inAutoWindow = c => !!c && AUTO_WINDOW.days.includes(c.weekday) && c.hour >= AUTO_WINDOW.startHour && c.hour < AUTO_WINDOW.endHour;
@@ -49,6 +52,18 @@ async function autoTimeline(orgId, donorId, send, note) {
   await TL.timelineLine({ orgId, donorId, actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name, note,
     key: `journey-auto:${send.id}:${send.status}`, metadata: { via: "journey_auto", send_id: send.id, step_id: send.step_id } }).catch(e => console.error("[auto-send] timeline:", e.message));
 }
+
+// FIX-277: {first name} typed in the words is in everybody's copy, so the template is read, for somebody who gave and for somebody
+// who hasn't, never the person's own name. A real field with nothing in it, and "Dear ,", are the merge check's below.
+// Named as she typed them first: a heading's copy reads {FIRST NAME}.
+const unfilledIn = async (orgId, t) => {
+  const w = await emailCompose.templateTextFor(orgId, t, { id: null, name: "Margaret Chen", email: "" });
+  const typed = (await emailCompose.campaignPreflight({ email_blocks: t.blocks, subject: t.subject, name: t.name }, orgId)).unfilled.filter(l => l[0] !== "[");
+  const all = await LEFT.leftBesideNames(query, orgId, null, [w.subject, w.body, ...typed.map(UNFILLED.asHtml)]);
+  const field = [...typed.filter(l => all.includes(l)), ...all].filter(l => !LEFT.NO_NAME.test(l) && !UNFILLED.spelledRight(l).length);
+  return [...new Map(field.reverse().map(l => [l.toLowerCase(), l])).values()].reverse();
+};
+const unfilledSentence = (t, left) => `This email has ${UNFILLED.andList(left)} in it, which would reach people as ${left.length === 1 ? "it is" : "they are"} written. Open "${t.name}", choose the field from Personal fields, and save it.`;
 
 // The person's own reasons not to send, in the order the brief names them. `t` is the email itself:
 // one that asks for a gift is not sent to someone marked do not ask for money (FIX-125).
@@ -71,6 +86,7 @@ async function autoSkipReason(orgId, donor, priv, today, t) {
   if ((await require("../core/atAddress").whoHas(orgId, donor.email, touched)).length) return "address_touched_this_week";
   const [gift] = await query(`SELECT 1 FROM gifts WHERE org_id=? AND donor_id=? AND amount > 0 AND LEFT(date,10) >= ? LIMIT 1`, [orgId, donor.id, orgTime.addDays(today, -AUTO_GIFT_QUIET_DAYS)]);
   if (gift) return "gave_recently";
+  if (t && (await unfilledIn(orgId, t)).length) return "unfilled";   // last: it leaves a draft, and nobody above gets one
   return null;
 }
 
@@ -94,7 +110,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
   const out = { sent: 0, skipped: 0, held: 0, waited: 0, failed: 0, capped: 0 };
   const due = await query(
     `SELECT js.*, o.auto_send_paused_at, o.timezone_confirmed_at FROM journey_sends js JOIN orgs o ON o.id = js.org_id
-      WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
+      WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 AND NOT ${beingUndone("js.plan_id")} ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
       ORDER BY js.send_on, js.created_at, js.id LIMIT ${Number(limit) | 0}`, orgId ? [orgId] : []);
   const byOrg = new Map();
   for (const r of due) { if (!byOrg.has(r.org_id)) byOrg.set(r.org_id, []); byOrg.get(r.org_id).push(r); }
@@ -140,6 +156,14 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
         const [donor] = await query(`SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [send.donor_id, oid]);
         const why = await autoSkipReason(oid, donor, priv, clock.date, t);
         if (why === "org_wait") { out.waited++; continue; }
+        if (why === "unfilled") {   // back to a draft a person finishes, and one task for the email, not one for each person
+          await skipAutoSend(oid, send, why); out.skipped++;
+          await journeyTemplateDraft(oid, send.donor_id, step).catch(e => console.error("[auto-send] draft:", e.message));
+          if (openAdminTask) await openAdminTask(oid, { title: `Fix the "${t.name}" email: "${step.template_name}" stopped sending it`,
+            notes: `${unfilledSentence(t, await unfilledIn(oid, t))} Until then, each one waits as a draft for you to finish and send.`,
+            actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name }).catch(e => console.error("[auto-send] task:", e.message));
+          continue;
+        }
         if (why) { await skipAutoSend(oid, send, why); out.skipped++; continue; }
         // AN EMPTY OR BROKEN MERGE FIELD: held for this person, and a task.
         const gaps = await emailCompose.templateMergeGaps(oid, t, donor);
@@ -165,22 +189,35 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           continue;
         }
         // THE CLAIM, before the provider. A second tick finds it taken.
-        const claim = await run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed')`, [send.id]);
+        const claim = await run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed') AND NOT ${beingUndone("journey_sends.plan_id")} AND ${require("../core/orgOpen").orgOpenSql("journey_sends.org_id")}`, [send.id]);
         if (!claim || !claim.changes) continue;
         const words = await emailCompose.templateTextFor(oid, t, donor);
         const r = await sendStaffWrittenEmail(oid, donor, words.subject || step.label, words.body, "sequence");
+        if (r.mayHaveGone) {   // FIX-190: it may have gone: out of tries, and the step stays open for a person
+          await run(`UPDATE journey_sends SET status='failed', attempts=3, error=?, updated_at=NOW() WHERE id=?`, [("unsure: " + (r.errText || "no answer")).slice(0, 300), send.id]);
+          out.failed++; continue;
+        }
+        if (r.left) {   // FIX-277: the send gate found one in this person's own copy, as when their name on file is {First Name}
+          const words = UNFILLED.andList(r.left);
+          await run(`UPDATE journey_sends SET status='held', reason='unfilled', updated_at=NOW() WHERE id=?`, [send.id]);
+          await autoTimeline(oid, send.donor_id, { ...send, status: "held" }, `Journey email held, not sent: it would have said ${words}. A task asks someone to write it by hand.`);
+          if (openAdminTask) await openAdminTask(oid, { title: `Write to ${donor.name} by hand: the "${step.template_name}" email would have said ${words}`,
+            donorId: donor.id, actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name }).catch(e => console.error("[auto-send] task:", e.message));
+          out.held++; continue;
+        }
         if (!r.delivered) {
           await run(`UPDATE journey_sends SET status='failed', error=?, updated_at=NOW() WHERE id=?`, [String(r.errText || "unknown").slice(0, 300), send.id]);
           console.error(`[auto-send] ${send.id} failed: ${r.errText}`);
           out.failed++; continue;
         }
         room--;
-        const turnedOn = on.turned_on_at ? orgToday(await orgTz(oid), new Date(on.turned_on_at)) : "";   // ORG_TZ_SEAM_OK · DEFINE-1: the org's civil day, never UTC's
         const iid = newId("i");
+        // FIX-190: saved as sent before anything else is, so a timeline line that can't be saved never leaves the step stuck.
+        await run(`UPDATE journey_sends SET status='sent', sent_at=NOW(), sent_day=?, subject=?, interaction_id=?, error=NULL, updated_at=NOW() WHERE id=?`, [clock.date, r.subject, iid, send.id]);
+        const turnedOn = on.turned_on_at ? orgToday(await orgTz(oid), new Date(on.turned_on_at)) : "";   // ORG_TZ_SEAM_OK · DEFINE-1: the org's civil day, never UTC's
         await run(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata) VALUES (?,?,?,'email',?,?,?,?,?)`,
           [iid, oid, donor.id, `Journey: ${step.template_name}, step ${Number(send.seq) + 1}, sent automatically, turned on by ${on.turned_on_by_name || "someone here"}${turnedOn ? ` on ${turnedOn}` : ""} · ${r.subject}`,
-           clock.date, AUTO_ACTOR.id, AUTO_ACTOR.name, JSON.stringify({ via: "journey_auto", send_id: send.id, step_id: step.id, plan_id: step.plan_id, sent_automatically: true, direction: "outbound" })]);
-        await run(`UPDATE journey_sends SET status='sent', sent_at=NOW(), sent_day=?, subject=?, interaction_id=?, error=NULL, updated_at=NOW() WHERE id=?`, [clock.date, r.subject, iid, send.id]);
+           clock.date, AUTO_ACTOR.id, AUTO_ACTOR.name, JSON.stringify({ via: "journey_auto", send_id: send.id, step_id: step.id, plan_id: step.plan_id, sent_automatically: true, direction: "outbound" })]).catch(e => console.error("[auto-send] timeline:", send.id, e.message));
         // The step is done, as a person's logged email makes it, and the next one opens.
         if (step.thread_id) await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND closed_at IS NULL`, [iid, step.thread_id, oid]).catch(e => console.error("[auto-send] close:", e.message));
         await run(`UPDATE cultivation_plan_steps SET status='done', closed_at=NOW(), closed_by=?, closed_by_name=?, done_note=? WHERE id=? AND status='open'`,
@@ -242,10 +279,11 @@ async function autoStepState(orgId, t, seq) {
     `SELECT COUNT(DISTINCT s.plan_id)::int AS n FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id = s.plan_id JOIN donors d ON d.id = p.donor_id
       WHERE s.org_id=? AND p.template_id=? AND s.seq=? AND p.status='active' AND s.status IN ('pending','open') AND s.due_date <= ?
         AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(d.email,'') <> ''`, [orgId, t.id, seq, orgTime.addDays(today, 7)]);
-  const changed = on && on.words_hash !== wordsHash(tpl);
+  const changed = on && on.words_hash !== wordsHash(tpl), left = await unfilledIn(orgId, tpl);
   let reason = null;
   if (!org || !org.timezone_confirmed_at) reason = "Confirm your organization's time zone in Settings first: automatic emails go on weekday mornings where you are.";
   else if (!tpl.words_saved_by) reason = `Open "${tpl.name}" and save its words yourself first. Only words someone here has saved can send automatically; starting words and drafted suggestions cannot.`;
+  else if (left.length) reason = unfilledSentence(tpl, left);
   return { ...out, canTurnOn: !reason, reason, wordsChanged: !!changed,
     template: { id: tpl.id, name: tpl.name, savedByName: tpl.words_saved_by_name || null, savedAt: tpl.words_saved_at || null },
     words: { subject: words.subject, body: words.body, sampleName: "Margaret Chen" },

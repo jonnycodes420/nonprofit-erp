@@ -37,9 +37,11 @@ require("../core/giftsGone").register({
   kind: "pledges",
   pointing: async (q, orgId, ids) => (await q("SELECT id FROM pledges WHERE org_id=? AND fulfilled_gift_id = ANY(?::text[])", [orgId, ids])).map(p => p.id),
   letGo: (x, orgId, ids) => x("UPDATE pledges SET fulfilled_gift_id=NULL, updated_at=NOW() WHERE org_id=$1 AND fulfilled_gift_id = ANY($2::text[])", [orgId, ids]),
+  hold: (q, orgId, gifts, ids) => q("SELECT id FROM pledges WHERE org_id=? AND (id = ANY(?::text[]) OR fulfilled_gift_id = ANY(?::text[])) ORDER BY id FOR NO KEY UPDATE", [orgId, ids, gifts]),   // FIX-212
   afterGone: (x, orgId, ids) => require("./afterUndo").recalcPledges(x, orgId, ids),   // FIX-71
 });
 require("../core/matchesPaid").register(require("./matchPaid").payExpected);   // FIX-112
+require("../core/pledgeAsks").register(require("./pledgeOnFile"));   // FIX-246
 require("../core/pledgePaid").register(require("./payInstallment"));   // FIX-163
 
 // FIX-96: what a donor's page asks first: has this person any row here at all (server/core/personHas.js). The organization and

@@ -267,7 +267,7 @@ const MONTHS_LONG = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
 function formatCivil(dateStr) {
   const c = parseCivil(dateStr);
-  return c ? `${MONTHS_LONG[c.m - 1]} ${c.d}, ${c.y}` : "";
+  return c ? `${MONTHS_LONG[c.m - 1]} ${c.d}, ${String(c.y).padStart(4, "0")}` : "";
 }
 
 // HARDEN-1 · A STORED DATE IS ITS OWN DAY. A gift's date is text ("2026-01-01");

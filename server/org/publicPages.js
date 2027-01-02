@@ -48,7 +48,7 @@ const orgPageSql = where => `SELECT o.id, o.name, o.org_slug, o.mission, o.cover
           o.form_upsell_monthly_cents,
           o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
           o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,
-          o.legal_name, o.ein, o.receipt_address, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.stripe_refused_at, o.website, o.receipts_enabled,
+          o.legal_name, o.ein, o.receipt_address, o.org_kind, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.stripe_refused_at, o.website, o.receipts_enabled,
           ${GIVE_THEME_COLS}
      FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE ${where}`;
 async function orgPagePublicPayload(org, orgSlug, { draftForm = null } = {}) {
@@ -161,7 +161,7 @@ app.get("/org/:orgSlug/volunteer-page/:pageSlug/public", donateLimiter, wrap(asy
 // bar that shows it. A GET: it writes nothing.
 app.get("/org/:orgSlug/membership-page/:pageSlug/public", donateLimiter, wrap(async (req, res) => {
   await MB_READY;
-  const [org] = await query(`SELECT o.id, o.name, o.org_slug, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
+  const [org] = await query(`SELECT o.id, o.name, o.org_slug, o.org_kind, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
             ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.org_slug = ?`,
     [req.params.orgSlug]);
   if (!org) return res.status(404).json({ error: "not_found", message: "This page could not be found." });
@@ -477,7 +477,7 @@ app.post("/org/:orgSlug/giving-page/:pageSlug/fundraisers", donateLimiter, wrap(
   // works and the page still exists; the screen says what would have arrived
   // and where, rather than showing a failed send or nothing at all.
   const demoNote = await demoMailNote(org.id, { what: "the link to their fundraiser dashboard", to: cleanEmail });
-  res.status(201).json({ id, slug, publicUrl, emailSent, ...(why ? { emailWhy: why.off || why.reason === "no_provider" ? "off" : why.again ? "service" : "address" } : {}), teamId, pending,
+  res.status(201).json({ id, slug, publicUrl, emailSent, ...(why ? { emailWhy: why.off || why.reason === "no_provider" ? "off" : why.reason === "unsure" ? "unsure" : why.again ? "service" : "address" } : {}), teamId, pending,
     ...(pending ? { pendingSentence: `${displayNameCase(org.name)} looks at every new page before it goes live. Yours is waiting for them now, and the link to manage it is in your email.` } : {}),
     ...(demoNote ? { demoNote } : {}) });
 }));
@@ -592,7 +592,7 @@ function publicLevelPayload(l) {
 app.get("/org/:orgSlug/memberships/public", wrap(async (req, res) => {
   await MB_READY;
   const [org] = await query(
-    `SELECT o.id, o.name, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
+    `SELECT o.id, o.name, o.org_kind, o.stripe_connected, o.stripe_account_id, o.stripe_charges_enabled, o.stripe_refused_at,
             ps.membership_cover, ${GIVE_THEME_COLS} FROM orgs o LEFT JOIN portal_settings ps ON ps.org_id = o.id WHERE o.org_slug=?`,
     [req.params.orgSlug]);
   if (!org) return res.status(404).json({ error: "Not found" });

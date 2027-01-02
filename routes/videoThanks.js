@@ -60,7 +60,7 @@ function videoBytesMatchMime(buffer, mime) {
 
 function newToken() { return crypto.randomBytes(32).toString("base64url"); }
 function videoUrl(token) { return `${publicAppUrl()}/v/${token}`; }
-const firstName = name => String(name || "").trim().split(/\s+/)[0] || "there";
+const firstName = name => require("../shared/spokenName.cjs").spokenFirst(name) || "there";
 
 function mount(ctx) {
 const {
@@ -81,7 +81,7 @@ async function byToken(token) {
     `SELECT v.*, d.name AS donor_name, o.name AS org_name
        FROM video_thanks v JOIN donors d ON d.id = v.donor_id AND d.org_id = v.org_id
        JOIN orgs o ON o.id = v.org_id
-      WHERE v.token = ? AND d.deleted_at IS NULL`, [String(token)]);
+      WHERE v.token = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [String(token)]);
   return v || null;
 }
 const shape = v => ({
@@ -134,8 +134,8 @@ app.post("/donors/:id/video-thanks", requireAuth, checkWriteAccess, wrap(async (
   const body = `${(await import("../shared/greeting.js")).greetingLine(d)}\n\nI recorded a short video to say thank you. You can watch it here:\n\n${videoUrl(token)}\n\n`
     + `With gratitude,${signer ? `\n${signer}` : ""}${orgName ? `\n${orgName}` : ""}`;
   const draftId = newId("md");
-  await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-             VALUES (?,?,?,?,?,?, 'pending_review', 'video_thanks', ?, ?)`,
+  await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,words_rule,source,created_by,created_by_name)
+             VALUES (?,?,?,?,?,?, 'pending_review',1, 'video_thanks', ?, ?)`,
     [draftId, orgId, d.id, `video:${id}`, subject, body, who.id, who.name]);
   await run(`UPDATE video_thanks SET draft_id=? WHERE id=? AND org_id=?`, [draftId, id, orgId]);
   req.audit.entity("video_thanks", id, `Video thank-you for ${d.name}`);

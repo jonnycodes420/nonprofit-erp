@@ -7,6 +7,8 @@
 //   §2 a press that ships while staging is not set up or not green
 //      (the server trusting the page instead of re-reading)       → 202 instead of 409
 //   §3 the rule: a red, walking or moving staging that may ship   → canShip true
+//   §3c FIX-263: a merge still in its tests turning Ship off, a version moving onto staging missed because newer
+//      runs hide it, or a press that sends anything but the green commit staging serves (tests/lib/fix263Checks.js)
 //   §4 the lanes: a hotfix label with no written reason skipping staging
 //   §5 ci.yml: STAGING_ENABLED unset changing today's deploy, or set and a
 //      plain merge still deploying prod                          → the jobs' conditions
@@ -116,19 +118,23 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
   const base = { prodSha: SHA_A, staging: green, pending: { ahead: 2 }, walk: { state: "success" }, inFlight: null, ship: null, previous: SHA_C };
   const cases = [
     ["green, still and ahead", {}, true, null],
-    ["the walk failed", { walk: { state: "failure", says: "1 of 9 failed. First: 4 record a gift" } }, false, /walk on bbbbbbb failed: 1 of 9 failed/],
-    ["the walk is still running", { walk: { state: "pending" } }, false, /has not finished/],
-    ["no walk at all", { walk: null }, false, /has not finished/],
-    ["a merge is deploying to staging", { inFlight: { sha: SHA_C } }, false, /mid-deploy \(ccccccc\)/],
-    ["web and worker on different commits", { staging: { ...green, worker: SHA_C } }, false, /mid-deploy: web bbbbbbb, worker ccccccc/],
-    ["staging's API says production", { staging: { ...green, env: "production" } }, false, /does not say it is staging/],
-    ["staging is what prod has", { prodSha: SHA_B }, false, /Nothing to ship/],
-    ["a ship is already running", { ship: { status: "in_progress", title: "Ship bbbb" } }, false, /ship is running/],
-    ["staging is unreachable", { staging: { ...green, error: "Staging's API did not answer." } }, false, /did not answer/],
+    ["the walk failed", { walk: { state: "failure", says: "1 of 9 failed. First: 4 record a gift" } }, false, "Staging's walk on bbbbbbb failed: 1 of 9 failed. First: 4 record a gift. Ship turns on when a version with the fix is on staging and its walk passes."],
+    ["the walk is still running", { walk: { state: "pending" } }, false, "Staging's walk on bbbbbbb has not finished. Ship turns on when it passes."],
+    ["no walk at all", { walk: null }, false, "Staging's walk on bbbbbbb has not finished. Ship turns on when it passes."],
+    ["a green walk that is being run again", { again: true }, false, "Staging's walk on bbbbbbb is being run again. Ship turns on when it passes."],
+    ["a walk that didn't count, being run again", { again: true, walk: { state: "error", says: "Not walked" } }, false, "Staging's walk on bbbbbbb is being run again. Ship turns on when it passes."],
+    ["the walk stepped out", { walk: { state: "error", says: "Not walked: staging had moved on to ccccccc" } }, false, "Staging's walk on bbbbbbb doesn't count: Not walked: staging had moved on to ccccccc. Run its walk again. Ship turns on when it passes."],
+    ["the walk can't be counted", { walk: { state: "error", says: "Not judged: staging moved on to ccccccc during this walk" } }, false, "Staging's walk on bbbbbbb doesn't count: Not judged: staging moved on to ccccccc during this walk. Run its walk again. Ship turns on when it passes."],
+    ["a merge is moving onto staging", { inFlight: { sha: SHA_C } }, false, "Staging is moving to ccccccc now. Ship turns on when that version's walk passes."],
+    ["web and worker on different commits", { staging: { ...green, worker: SHA_C } }, false, "Staging's parts are on different versions: web bbbbbbb, worker ccccccc, frontend bbbbbbb. Ship turns on when they match and the walk passes."],
+    ["staging's API says production", { staging: { ...green, env: "production" } }, false, "Staging's API does not say it is staging, so nothing ships from it."],
+    ["staging is what prod has", { prodSha: SHA_B }, false, "Nothing to ship: customers already have bbbbbbb. Ship turns on when a newer version is on staging and its walk passes."],
+    ["a ship is already running", { ship: { status: "in_progress", title: "Ship bbbb" } }, false, "A ship is running now. Ship turns on again when it finishes."],
+    ["staging is unreachable", { staging: { ...green, error: "Staging's API did not answer." } }, false, "Staging's API did not answer. Ship turns on when it does."],
   ];
   for (const [name, change, want, says] of cases) {
     const d = decide({ ...base, ...change });
-    ok(`${name}: Ship is ${want ? "on" : "off"}${says ? ", and says why" : ""}`, d.canShip === want && (!says || says.test(d.shipReason || "")), d);
+    ok(`${name}: Ship is ${want ? "on" : "off"}${says ? ", and says why" : ""}`, d.canShip === want && d.shipReason === says, d);
   }
   ok("Roll back is on with a known previous commit, off while a ship runs", decide(base).canRollback === true && decide({ ...base, ship: { status: "queued" } }).canRollback === false);
 
@@ -160,10 +166,13 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
     note("a ship is running: they differ on purpose", { ship: { status: "in_progress", title: "Ship bbbbbbb" }, prod: { worker: SHA_A, site: SHA_A } }, false, null);
     note("a hotfix is running: the same", { hotfix: true, prod: { worker: SHA_A, site: SHA_A } }, false, null);
     ok("a red walk still holds the finish, and comes first", /walk on bbbbbbb failed/.test(decide({ ...on, walk: { state: "failure" }, prod: { worker: SHA_B, site: SHA_A } }).shipReason || ""));
-    ok("a running roll back is called a roll back", /A roll back is running/.test(decide({ ...on, ship: { status: "queued", title: "Roll back to aaaaaaa" } }).shipReason || ""));
+    ok("a running roll back is called a roll back", "A roll back is running now. Ship turns on again when it finishes." === (decide({ ...on, ship: { status: "queued", title: "Roll back to aaaaaaa" } }).shipReason || ""));
     const src = fs.readFileSync(path.join(ROOT, "server/admin/shipRoutes.js"), "utf8");
     ok("the press reads the same card, so the server applies the same rule", /const card = await SHIP\.readCard\([^\n]*\n[\s\S]{0,400}mode === "ship" \? card\.canShip/.test(src));
   }
+
+  console.log("\n§3c · FIX-263: only a version really moving onto staging, or a second walk of the served one, turns Ship off");
+  await require("./lib/fix263Checks")(ok);
 
   console.log("\n§3b · SHIP-2: shipping a commit the fleet hasn't walked, or failed, takes a typed reason");
   const FV = require("../server/admin/fleetVerdicts");
@@ -220,6 +229,40 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
   ok("every workflow that names a Railway service outright names prod's web by its id (ship, hotfix, error digest)",
     typed.length === 3 && typed.every(x => x.name === prodWeb) && ["ci.yml", "error-digest.yml", "ship.yml"].every(f => typed.some(x => x.f === f)), typed);
   ok("the walk writes the staging/walk status Ship reads", jw.block.includes("context=staging/walk") && js.block.includes("context=staging/walk"));
+  // On 29 Dec 6d02da62's walk began 17 minutes after staging had gone on to eaca61d3, and wrote its green on 6d02da62. Red when: a
+  // walk goes on over a newer version, a version staging has left is green, a red walk is softened, or a doubt stops a walk.
+  {
+    const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "moved-")), out = path.join(dir, "out"), file = path.join(dir, "walk.json");
+    fs.writeFileSync(path.join(dir, "gh"), `#!/bin/bash\n[ "$2" = "repos/example/repo/compare/${SHA_A}...${SHA_B}" ] && [ -n "$CMP" ] || exit 1\nprintf '{"status":"%s"}' "$CMP"\n`, { mode: 0o755 });
+    let health = {};
+    const api = require("http").createServer((_, r) => (health ? r.end(JSON.stringify(health)) : r.destroy()));
+    await new Promise(r => api.listen(0, "127.0.0.1", r));
+    // The status is worked out by ci.yml's own line.
+    const says = (/state=\$\(node -e "(const w=.*?)"\)/.exec(jw.block) || [])[1];
+    const moved = async (when, { web = SHA_B, env = "staging", cmp = "ahead", walk = null, dead = false } = {}) => {
+      health = dead ? null : { env, buildSha: web }; fs.writeFileSync(out, ""); fs.rmSync(file, { force: true }); if (walk) fs.writeFileSync(file, JSON.stringify(walk));
+      const code = await new Promise(r => require("child_process").spawn("node", [path.join(ROOT, "scripts/ci/staging-moved.js"), when], { cwd: dir, stdio: "ignore",
+        env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_SHA: SHA_A, GITHUB_REPOSITORY: "example/repo", GITHUB_OUTPUT: out, CMP: cmp, STAGING_API_URL: `http://127.0.0.1:${api.address().port}` } }).on("close", r));
+      const has = fs.existsSync(file);
+      return { code, out: fs.readFileSync(out, "utf8").trim(), line: has ? JSON.parse(fs.readFileSync(file, "utf8")).line : null, state: has ? require("child_process").execFileSync("node", ["-e", says], { cwd: dir, encoding: "utf8" }) : null };
+    };
+    const gone = await moved("before");
+    ok("staging already serves a newer version: the walk steps out, says so, and is not green", gone.code === 0 && gone.out === "moved=true" && gone.state === "error" && gone.line === "Not walked: staging had moved on to bbbbbbb", gone);
+    const stay = [];
+    for (const o of [{ web: SHA_A }, { cmp: "behind" }, { cmp: "diverged" }, { cmp: "" }, { dead: true }, { web: null }, { env: "production" }]) { const m = await moved("before", o); if (m.code || m.out || m.state) stay.push([o, m]); }
+    ok("the same version, an older server under a new frontend, or any doubt: it walks as before", stay.length === 0, stay);
+    const green = { ok: true, line: "All 48 checks passed" }, red = { ok: false, line: "1 of 48 failed" };
+    const during = await moved("after", { walk: green }), still = await moved("after", { walk: green, web: SHA_A }), bad = await moved("after", { walk: red });
+    ok("it moves on during a green walk: that green isn't kept", during.state === "error" && during.line === "Not judged: staging moved on to bbbbbbb during this walk", during);
+    ok("…a green walk of the version staging still serves is green, and a red one stays red", still.state === "success" && still.line === green.line && bad.state === "failure" && bad.line === red.line, { still, bad });
+    const unsure = await moved("after", { walk: green, cmp: "" }), behind = await moved("after", { walk: green, cmp: "behind" }), dark = await moved("after", { walk: green, dead: true });
+    ok("…a green walk isn't kept when staging serves another version and GitHub can't say which is newer; over an older server it is", unsure.state === "error" && unsure.line === "Not judged: staging serves bbbbbbb now, and GitHub couldn't say which is newer" && behind.state === "success" && dark.state === "success", { unsure, behind, dark });
+    api.close(); fs.rmSync(dir, { recursive: true, force: true });
+    let Y; try { Y = require("js-yaml"); } catch { Y = require(path.join(ROOT, "client", "node_modules", "js-yaml")); }
+    const st = Y.load(yml).jobs["staging-walk"].steps, at0 = st.findIndex(x => /staging-moved\.js before$/.test(x.run || "")), last = st[st.length - 1];
+    ok("the walk asks before anything else, does nothing more once it has stepped out, and asks again before it writes", st[at0].id === "served" && st.slice(0, at0).every(x => /^actions\/(checkout|setup-node)@/.test(x.uses || ""))
+      && st.slice(at0 + 1, -1).length >= 6 && st.slice(at0 + 1, -1).every(x => /steps\.served\.outputs\.moved != 'true'/.test(x.if || "")) && /staging-moved\.js after[\s\S]*state=\$\(node/.test(last.run) && /context=staging\/walk/.test(last.run), st.map(x => [x.name || x.uses, x.if]));
+  }
   const ship = fs.readFileSync(path.join(ROOT, ".github", "workflows", "ship.yml"), "utf8");
   ok("ship.yml checks staging serves the commit and its walk passed before it deploys",
     /\[ "\$web" = "\$SHIP_SHA" \]/.test(ship) && /select\(\.context=="staging\/walk"\)/.test(ship) && ship.indexOf("Check the commit may go out") > 0

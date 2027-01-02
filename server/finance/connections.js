@@ -12,6 +12,8 @@
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { tokenEndpoint } = require("../shared/oauthFlow");   // CONNECT-3: the token swap's local-test seam
+const { refuseDemo } = require("../orgs/mayConnect");   // FIX-254
+const DOORS = require("../core/mailboxDoors");   // FIX-186, FIX-195: who may keep a mailbox connected, and when it sleeps
 
 const routers = {
   r0: express.Router(),
@@ -116,11 +118,15 @@ import("../../shared/oauth.js").then(O => {
   for (const k of O.PROVIDER_KEYS) PROVIDER_KIND[k] = O.PROVIDERS[k].kind;
 }).catch(() => {});
 
+const demoMailboxWords = async (O, key) => (O.PROVIDERS[key].kind === "mailbox" ? (await mailboxMod()).DEMO_CONNECT_SENTENCE : null);   // a mailbox has its own
 app.post("/oauth/:provider/start", requireAuth, requireAdminUnlessMailbox, checkWriteAccess, wrap(async (req, res) => {
   const O = await oauthMod();
   const key = O.providerKeyOf(String(req.params.provider || ""));
   if (!O.isProvider(key)) return res.status(404).json({ error: "unknown_provider" });
   if (O.PROVIDERS[key].held) return res.status(503).json({ error: "not_available", sentence: O.PROVIDERS[key].held });
+  // INT-BUILD-1 Part 0 — a demo org shows the buttons and connects nothing. FIX-254: asked first, so every company gets the
+  // same answer whether or not it is set up here.
+  if (await refuseDemo(query, req, res, O.PROVIDERS[key].label, { sentence: await demoMailboxWords(O, key) })) return;
   // PARITY-2 Part 5: QuickBooks opens only where the founder turned it on.
   // Intuit approved the app on 7 Oct 2026 (INT-PROD-1); the switch stays per
   // organization until QuickBooks is offered to everyone.
@@ -137,15 +143,7 @@ app.post("/oauth/:provider/start", requireAuth, requireAdminUnlessMailbox, check
         .filter(([k]) => !values[k]).map(([, n]) => n),
       sentence: O.providerUnavailableSentence(O.PROVIDERS[key].label) });
   }
-  // INT-BUILD-1 Part 0 — a demo org shows the buttons and connects nothing.
-  // HONEST-2 item 1: nothing at all, so a demo card's "connecting is off in the demo" is true of every provider.
-  {
-    const ML = await mailboxMod();
-    const [org] = await query("SELECT id, org_kind FROM orgs WHERE id=?", [req.user.orgId]);
-    if (ML.isDemoMailboxOrg(org))
-      return res.status(409).json({ error: "demo_org", sentence: O.PROVIDERS[key].kind === "mailbox" ? ML.DEMO_CONNECT_SENTENCE
-        : `In the demo, connecting is turned off. In your own account this connects ${O.PROVIDERS[key].label}.` });
-  }
+  if (O.PROVIDERS[key].kind === "mailbox" && await DOORS.refuseAsleep({ query }, req, res, "connect")) return;
   const nonce = crypto.randomBytes(16).toString("base64url");
   const raw = O.encodeState({ orgId: req.user.orgId, userId: req.user.userId, nonce });
   const state = `${raw}.${signState(raw)}`;
@@ -200,6 +198,11 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
   if (claim.orgId !== req.user.orgId || claim.userId !== req.user.userId)
     return refuse("state_mismatch", "That sign-in was started by somebody else, or for a different organization. Nothing was connected.");
 
+  // FIX-254: it became a demo while the company's own page was open.
+  if (await refuseDemo(query, req, res, O.PROVIDERS[key].label, { sentence: await demoMailboxWords(O, key) })) return;
+  // FIX-195: archived while Google's or Microsoft's page was open. Nothing is asked of them, and nothing is connected.
+  if (O.PROVIDERS[key].kind === "mailbox" && await DOORS.refuseAsleep({ query }, req, res, "connect")) return;
+
   // Single use, and only if we issued it. The UPDATE is the claim: a second
   // callback with the same state changes no rows and is refused.
   const claimed = await query(
@@ -239,6 +242,9 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
       sentence: `${O.PROVIDERS[key].label} refused to finish the connection: ${e.message}. Nothing was connected.` });
   }
 
+  // FIX-195: archived during that exchange. What came back is dropped, and nothing is stored.
+  if (O.PROVIDERS[key].kind === "mailbox" && await DOORS.refuseAsleep({ query }, req, res, "connect")) return;
+
   const sealed = await sealTokens(req.user.orgId, tokens);
   const expiresAt = tokens.expiresInSeconds
     ? new Date(Date.now() + tokens.expiresInSeconds * 1000).toISOString() : null;
@@ -272,6 +278,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
     // can untick the calendar on Google's screen and still connect mail.
     const CL = await import("../../shared/calendarLog.js");
     const calendarOk = CL.calendarGranted(key, tokens.scope);
+    if (await DOORS.refuseAsleep({ query }, req, res, "connect")) return;   // FIX-195: or while the address was asked for
     await run(
       `INSERT INTO mailbox_connections
          (id,org_id,user_id,provider,address,status,credentials_sealed,token_expires_at,calendar_granted,created_by,created_by_name)
@@ -482,79 +489,35 @@ app.post("/oauth/xero/tenant", requireAuth, requireAdmin, checkWriteAccess, wrap
 // because a token that expires halfway through a send turns one deposit into a
 // retry, and INT-2's whole safety model is about not retrying into a second
 // deposit. A 401 from the provider is the other trigger, once: the caller
-// passes `force` and gets a fresh token or a typed refusal.
+// passes `force`, the token that was refused, and gets a fresh one or a typed
+// refusal.
+//
+// FIX-296: how it is renewed, once however many ask, is server/shared/renewSignIn.js.
+// `outage: true` on a refusal means the provider isn't answering: nothing is
+// wrong with the connection, and `retryAfter` is how long it asked us to wait.
 //
 // Nothing here is logged. The refusal a caller may show says the connection
 // needs signing in again; it never says what was in the blob.
 async function accessTokenFor(orgId, row, providerKey, { force = false } = {}) {
-  const O = await oauthMod();
-  const refuse = (status, error, sentence) => ({ ok: false, status, body: { error, sentence } });
-  if (!row?.credentials_sealed)
-    return refuse(409, "not_connected", `${O.PROVIDERS[providerKey].label} is not connected, so Steward has nothing to send with.`);
-  let bag;
-  try {
-    const { openBag } = await import("../../shared/secretBox.js");
-    bag = openBag(row.credentials_sealed, { aad: orgId });
-  } catch {
-    // A blob that will not open for THIS org is either a missing key or a row
-    // that does not belong here. Either way it is a refusal, never a retry.
-    return refuse(503, "credentials_unreadable",
-      `Steward could not open the stored ${O.PROVIDERS[providerKey].label} credentials. Disconnect and connect again, and nothing already imported is affected.`);
-  }
-  const stale = force || O.needsRefresh(row.token_expires_at ? new Date(row.token_expires_at).toISOString() : null,
-                                        new Date().toISOString());
-  if (!stale) return { ok: true, accessToken: bag.accessToken };
-  if (!bag.refreshToken)
-    return refuse(409, "reauth_needed", `${O.PROVIDERS[providerKey].label} needs signing in again: this connection has no refresh token.`);
-
-  const { values } = oauthEnv(providerKey, O.ENV_VARS);
-  const spec = O.tokenRequest(providerKey, { refreshToken: bag.refreshToken,
-    clientId: values.clientId, clientSecret: values.clientSecret, apiBase: values.apiBase });
-  let fresh;
-  try {
-    const r = await fetch(tokenEndpoint(spec.url), { method: "POST",
-      headers: { ...spec.headers,
-        ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) },
-      body: spec.body });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      console.error(`[oauth] ${providerKey} refresh endpoint answered ${r.status}`);
-      throw new Error(O.providerErrorText(body, { secrets: [values.clientSecret, values.clientId] }));
-    }
-    fresh = O.readTokens(body);
-    if (!fresh) throw new Error("the provider sent no access token");
-  } catch (e) {
-    console.error(`[oauth] ${providerKey} refresh failed:`, e.message);
-    return refuse(409, "reauth_needed",
-      `${O.PROVIDERS[providerKey].label} would not renew Steward's access: ${e.message}. Connect it again when you have a moment.`);
-  }
-  // A refresh usually ROTATES the refresh token, and losing the new one locks
-  // the connection out at the next renewal, so the whole bag is re-sealed.
-  const sealed = await sealTokens(orgId, { accessToken: fresh.accessToken,
-    refreshToken: fresh.refreshToken || bag.refreshToken, scope: fresh.scope || bag.scope || null });
-  const expiresAt = fresh.expiresInSeconds ? new Date(Date.now() + fresh.expiresInSeconds * 1000).toISOString() : null;
-  // INT-3 — THREE KINDS, THREE TABLES. A refresh that writes the rotated token
-  // to the wrong table changes no rows and fails silently: the next renewal
-  // then presents a refresh token the provider has already retired, and the
-  // connection locks itself out. The kind picks the table, once.
-  const kind = O.PROVIDERS[providerKey].kind;
-  // INT-4 — a mailbox row is keyed by USER, so its update is too. A rotated
-  // Google refresh token written against the org would change no rows and the
-  // connection would lock itself out at the next renewal.
-  if (kind === "mailbox") {
-    await run(
-      `UPDATE mailbox_connections SET credentials_sealed=?, token_expires_at=?, updated_at=NOW()
-        WHERE org_id=? AND provider=? AND status <> 'disconnected' AND user_id=?`,
-      [sealed, expiresAt, orgId, providerKey, row.user_id]);
-    return { ok: true, accessToken: fresh.accessToken, refreshed: true };
-  }
-  const sql = kind === "bookkeeping"
-    ? `UPDATE bookkeeping_connections SET credentials_sealed=?, token_expires_at=?, updated_at=NOW() WHERE org_id=? AND vendor=? AND status <> 'disconnected'`
-    : kind === "email"
-    ? `UPDATE email_marketing_connections SET credentials_sealed=?, token_expires_at=?, updated_at=NOW() WHERE org_id=? AND provider=? AND status <> 'disconnected'`
-    : `UPDATE giving_sources SET credentials_sealed=?, token_expires_at=?, updated_at=NOW() WHERE org_id=? AND provider=? AND status <> 'disconnected'`;
-  await run(sql, [sealed, expiresAt, orgId, O.vendorKeyOf(providerKey)]);
-  return { ok: true, accessToken: fresh.accessToken, refreshed: true };
+  const O = await oauthMod(), { label, kind } = O.PROVIDERS[providerKey];
+  const refuse = (status, error, sentence, more = {}) => ({ ok: false, status, body: { error, sentence }, ...more });
+  const notConnected = () => refuse(409, "not_connected", `${label} is not connected, so Steward has nothing to send with.`);
+  if (!row?.credentials_sealed) return notConnected();
+  const got = await require("../shared/renewSignIn").signInNow({ query }, { kind: ["bookkeeping", "email", "mailbox"].includes(kind) ? kind : "giving",
+    id: row.id, orgId, providerKey, force, seen: row.credentials_sealed, realmId: row.realm_id || null });
+  if (got.ok) return { ok: true, accessToken: got.accessToken, refreshed: got.refreshed };
+  if (got.why === "gone") return notConnected();
+  // A blob that will not open for THIS org is either a missing key or a row
+  // that does not belong here. Either way it is a refusal, never a retry.
+  if (got.why === "unreadable") return refuse(503, "credentials_unreadable",
+    `Steward could not open the stored ${label} credentials. Disconnect and connect again, and nothing already imported is affected.`);
+  if (got.why === "no_key") return refuse(409, "reauth_needed", `${label} needs signing in again: this connection has no refresh token.`);
+  if (got.why === "refused") return refuse(409, "reauth_needed",
+    `${label} no longer accepts Steward's sign-in. Connect it again, and nothing already sent is affected.`);
+  if (got.why === "unrenewed") return refuse(409, "reauth_needed",
+    `Steward couldn't renew its sign-in to ${label}. Connect it again, and if this comes back, write to us. Nothing already sent is affected.`);
+  return refuse(503, "sign_in_unavailable", got.status === 429 ? `${label} asked Steward to slow down. Nothing is wrong with your connection, and Steward tries again by itself.`
+    : `${label} isn't answering. Nothing is wrong with your connection, and Steward tries again by itself.`, { outage: true, slow: got.status === 429, retryAfter: got.retryAfter || null });
 }
 
 sharedAccessTokenFor = accessTokenFor;
@@ -580,7 +543,7 @@ app.post("/oauth/:provider/disconnect", requireAuth, requireAdminUnlessMailbox, 
   // them, never another colleague's.
   if (kind === "mailbox") {
     const purge = req.body && req.body.removeLogged === true;
-    const closed = await require("../core/mailboxDoors").closeOwn({ query }, { orgId: req.user.orgId, userId: req.user.userId, provider: key });
+    const closed = await DOORS.closeOwn({ query }, { orgId: req.user.orgId, userId: req.user.userId, provider: key });
     if (!closed.length) return res.status(404).json({ error: "not_connected" });
     let removed = 0;
     if (purge) {
@@ -624,7 +587,8 @@ app.post("/oauth/:provider/disconnect", requireAuth, requireAdminUnlessMailbox, 
 // on the connection, so the card names the one that is off.
 async function runApiCheck(conn) {
   const APIC = require("../org/apiCheck");
-  const token = await mailboxAccessToken(conn, conn.org_id, conn.provider);
+  if (!(await DOORS.stillOpen({ query }, conn.id))) return null;   // FIX-195: archived while it was being read
+  const token = await mailboxAccessToken(conn, conn.org_id, conn.provider).catch(() => null);   // FIX-296: not answering is no answer, never a refusal
   if (!token) return null;
   const apis = await APIC.checkApis(conn.provider, token, { calendarGranted: conn.calendar_granted === true });
   await run(`UPDATE mailbox_connections SET api_check=?, api_checked_at=NOW() WHERE id=?`, [JSON.stringify(apis), conn.id]);
@@ -660,13 +624,16 @@ async function mailboxHealth(conn) {
     [conn.org_id, conn.user_id, conn.provider]);
   const refused = conn.status === "error";
   // The newest failure counts only if nothing has succeeded since.
-  const failNewer = lastFail.finished_at && (!mailOk || new Date(lastFail.finished_at) > new Date(mailOk));
+  // FIX-195: its organization was just restored and its first read isn't done, so an old read isn't late and an old failure
+  // is from before. One the provider refused still needs connecting again.
+  const waking = !refused && !conn.paused && await DOORS.waking(conn.id).catch(() => false);
+  const failNewer = !waking && lastFail.finished_at && (!mailOk || new Date(lastFail.finished_at) > new Date(mailOk));
   const apisOff = apiRefusals(conn);
   const lastError = refused ? (conn.last_error || `${label} refused Steward's permission. Reconnect to keep it working.`)
     : apisOff.length ? apisOff.map(a => a.sentence).join(" ")
     : failNewer ? lastFail.error : (conn.calendar_granted && conn.calendar_error) || null;
   const since = new Date(conn.created_at || Date.now()).getTime();
-  const stale = !conn.paused && (refused || (mailOk ? Date.now() - new Date(mailOk).getTime() > STALE_MS : Date.now() - since > STALE_MS));
+  const stale = !conn.paused && !waking && (refused || (mailOk ? Date.now() - new Date(mailOk).getTime() > STALE_MS : Date.now() - since > STALE_MS));
   // PUSH-1 · INSTANT UPDATES, per connection: on (with when the last notice
   // came), or paused and why, with the cadence the tick is using. Absent when
   // the server has no instant updates set up, because then nothing changed.
@@ -694,7 +661,7 @@ async function mailboxHealth(conn) {
     meetingsFound: meetings.n || 0, eventsPushed: pushed.n || 0,
     lastError, lastErrorAt: refused ? conn.last_error_at : apisOff.length ? conn.api_checked_at : failNewer ? lastFail.finished_at : null,
     apis: apisOff.map(a => ({ api: a.api, label: a.label, reason: a.reason, sentence: a.sentence })),
-    stale, banner, instant, reading,
+    stale, banner, instant, reading, waking,
     definition: "From Steward's own record of every read. Messages logged counts emails with people on file that this connection added to their records; meetings found counts calendar events with someone on file. Instant updates means Google or Microsoft tells Steward the moment something changes; Steward still reads on its own every 30 minutes, or every 5 when they are paused.",
   };
 }
@@ -710,6 +677,7 @@ app.get("/mailbox", requireAuth, wrap(async (req, res) => {
     `SELECT id, pattern, kind FROM mailbox_never_log WHERE user_id=? ORDER BY pattern`, [req.user.userId]);
   const [org] = await require("../orgs/orgFacts").rows(req.user.orgId, ["orgs"], "SELECT id, org_kind FROM orgs WHERE id=?", [req.user.orgId]);
   const demo = ML.isDemoMailboxOrg(org);
+  const archived = !demo && await DOORS.asleep({ query }, req.user.orgId);   // FIX-195
   // A demo's "connected" Gmail is built here, never stored: no row, no token,
   // and the sync tick has nothing to find.
   const exampleSync = new Date(); exampleSync.setHours(7, 0, 0, 0);
@@ -721,6 +689,8 @@ app.get("/mailbox", requireAuth, wrap(async (req, res) => {
   // last read, from the run rows themselves (mailbox_sync_runs).
   const health = {};
   for (const r of mine) if (!demo) health[r.provider] = await mailboxHealth(r);
+  // FIX-195: asleep, so an old read isn't late, and an old error or a stopped notice has nothing to be done about it.
+  if (archived) for (const h of Object.values(health)) Object.assign(h, { stale: false, banner: null, lastError: null, lastErrorAt: null, apis: [], instant: null, reading: null, waking: false });
   const providers = O.PROVIDER_KEYS.filter(k => O.PROVIDERS[k].kind === "mailbox").map(k => {
     const p = O.PROVIDERS[k];
     const row0 = byProvider[k] || null;
@@ -733,7 +703,7 @@ app.get("/mailbox", requireAuth, wrap(async (req, res) => {
       key: k, label: p.label, scopes: p.scopes, configured: missing.length === 0, missing,
       connected: !!row, address: row?.address || null, paused: row?.paused === true,
       lastSyncedAt: row?.last_synced_at || null, lastLoggedCount: row?.last_logged_count ?? null,
-      lastError: row?.last_error || null,
+      lastError: archived ? null : row?.last_error || null,
       health: health[k] || null,
       reviewNote: p.reviewNote || null, example: row?.example === true,
       // INT-BUILD-1 — mail can be connected without the calendar (every INT-4
@@ -744,6 +714,7 @@ app.get("/mailbox", requireAuth, wrap(async (req, res) => {
       unverifiedNote: k === "google" && process.env.GOOGLE_APP_VERIFIED !== "true" ? ML.GOOGLE_UNVERIFIED_SENTENCE : null,
       sentence: row?.example
         ? `An example connection. ${ML.DEMO_CONNECT_SENTENCE}`
+        : archived ? (row ? DOORS.ARCHIVED.read : DOORS.ARCHIVED.connect)
         : missing.length && !demo
         ? O.providerUnavailableSentence(p.label)
         : row
@@ -752,7 +723,7 @@ app.get("/mailbox", requireAuth, wrap(async (req, res) => {
           : `Connect your own ${p.label} and your conversations with people on file will log themselves.`,
     };
   });
-  for (const p of providers) p.badge = require("../connections/checks").mailboxBadge(p, { demo, row: byProvider[p.key] });   // HONEST-3 item 1
+  for (const p of providers) p.badge = require("../connections/checks").mailboxBadge(p, { demo, archived, row: byProvider[p.key] });   // HONEST-3 item 1
   // YOUR TEAM: who has connected, which provider, and when it last read.
   // Names only. A colleague's address, list and switches stay hers.
   const teamRows = await query(
@@ -764,7 +735,7 @@ app.get("/mailbox", requireAuth, wrap(async (req, res) => {
   for (const r of teamRows) {
     const t = teamBy.get(r.id) || { id: r.id, name: r.name || r.email, you: r.id === req.user.userId, connections: [] };
     if (r.provider) t.connections.push({ provider: r.provider, label: O.PROVIDERS[r.provider]?.label || r.provider,
-      paused: r.paused === true, broken: r.status === "error", lastSyncedAt: r.last_synced_at || null, example: demo });
+      paused: r.paused === true, broken: r.status === "error" && !archived, lastSyncedAt: r.last_synced_at || null, example: demo });
     teamBy.set(r.id, t);
   }
   if (example) {
@@ -775,6 +746,7 @@ app.get("/mailbox", requireAuth, wrap(async (req, res) => {
   }
   res.json({
     providers, neverLog: never, demo, demoSentence: demo ? ML.DEMO_CONNECT_SENTENCE : null,
+    archivedSentence: !archived ? null : mine.length ? DOORS.ARCHIVED.read : DOORS.ARCHIVED.connect,
     banner: Object.values(health).map(h => h && h.banner).find(Boolean) || null,
     connected: providers.some(p => p.connected),
     team: [...teamBy.values()],
@@ -802,6 +774,7 @@ app.post("/mailbox/:provider/pause", requireAuth, checkWriteAccess, wrap(async (
   res.json({ ok: true, paused,
     sentence: paused
       ? "Paused. Steward will read nothing new from your mailbox until you turn it back on, and what is already logged stays."
+      : await DOORS.asleep({ query }, req.user.orgId) ? DOORS.ARCHIVED.read
       : "On again. Steward will pick up from where it stopped." });
 }));
 
@@ -864,10 +837,12 @@ app.post("/mailbox/:provider/sync", requireAuth, checkWriteAccess, wrap(async (r
   const O = await oauthMod();
   const key = String(req.params.provider || "");
   if (!O.isProvider(key) || O.PROVIDERS[key].kind !== "mailbox") return res.status(404).json({ error: "unknown_provider" });
+  if (await DOORS.refuseAsleep({ query }, req, res, "read")) return;
   const what = ["mail", "calendar"].includes(req.body?.what) ? req.body.what : "both";
   // FIX-33: "Read now" on the card. Same runs as the tick, recorded as hers.
   const mail = what !== "calendar" ? await syncMailbox(req.user.userId, req.user.orgId, key, { trigger: "read_now" }).catch(() => ({ logged: 0 })) : null;
   const calendar = what !== "mail" ? await syncCalendar(req.user.userId, req.user.orgId, key, { trigger: "read_now" }).catch(() => ({ kept: 0 })) : null;
+  if (await DOORS.refuseAsleep({ query }, req, res, "read")) return;   // FIX-195: archived while it was reading, so it stopped there
   // FIX-34: Check again: each API is asked one cheap question after the reads
   // (so a refused token is still the read's own failure), and a switched-off
   // API is named. A 404 (ok: null) is "not checked", never a refusal.

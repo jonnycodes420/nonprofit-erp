@@ -52,6 +52,7 @@
 //             Last contact, against tests/lib/countsKey.js; volunteers card =
 //             roster = list, an audience's number = the builder's, SYBUNT
 //             starter vs report, Re-engage vs Lost, tests/lib/counts1Item3.js),
+//             giftBooks (FIX-212: a gift's amount and day = its line in the books),
 //             giftSummary (SPEED-6: each person's stored gift summary = a recount of their gifts),
 //             roomStore (SPEED-7: Room to give's ranks as a started process reads them from the worker's stored row
 //             = a fresh whole-org count; only when the org has a row for today),
@@ -102,8 +103,10 @@ const { wholeDollarCents } = require("../../shared/numbers/wholeDollars");
 const doorKeyCents = (gapCents, shown = "") => (/\./.test(String(shown)) ? gapCents : wholeDollarCents(gapCents));
 const money = c => `$${(c / 100).toFixed(2)}`;
 // "$63,984" / "$2,887,186.01" / "1,208" → a number (dollars or a count)
-const num = s => Number(String(s).replace(/[$,]/g, ""));
-const MONEY_RE = /\$([\d,]+(?:\.\d{1,2})?)/;
+const num = s => Number(String(s).replace(/[$,]/g, "").replace("\u2212", "-"));
+// The first money a sentence says, signed: "-$20" is minus twenty. On Jan 1 a refund can be the year's only money, and
+// a reader that dropped the minus said Atlas's right "-$20" was $20 (it turns main red each New Year's Eve, 7 PM in New York).
+const MONEY_RE = /([-\u2212]?\$[\d,]+(?:\.\d{1,2})?)/;
 
 // A zip from the export, read with the zlib Node already has: the central
 // directory names each file, its local header says where the bytes start.
@@ -383,6 +386,8 @@ async function readOnce(orgId, ctx) {
     for (const [id, ds] of fix.slice(0, 5)) for (const [col, stored, fresh] of ds) diffs.push(`gift summary of ${id}: ${col} is stored as ${stored}, the gifts say ${fresh}`);
     if (fix.length > 5) diffs.push(`gift summary: ${fix.length - 5} more people's summary differs from their gifts`);
   }
+
+  if (!skip.has("giftBooks")) await require("./fix212Checks").giftBooks({ orgId, q, diffs });   // FIX-212: a gift and its line in the books say one amount and one day
 
   // ── SPEED-7: ROOM TO GIVE'S STORED RANKS ARE A FRESH COUNT ──────────────────
   // room_rank_store (server/wealth/roomCache.js) is what a web process that has just started sorts Donors by. Brought up
@@ -1075,7 +1080,7 @@ async function readOnce(orgId, ctx) {
       agree(`gave from ${yy}-01-01 to ${key.asOf}, a household once`, [["the key", g.units], ["Reports' top donors by household (rows)", topH.rows.length]]);
       agree(`gave from ${yy}-01-01 to ${key.asOf}, each person`, [["the key", g.people], ["Reports' top donors by household (members)", topH.rows.reduce((n, r) => n + Number(r.memberCount || 0), 0)]]);
       agree(`given from ${yy}-01-01 to ${key.asOf}, by household`, [["the key (hard credit, by the people a list shows)", key.peopleMoneyBetween(`${yy}-01-01`, key.asOf)],
-        ["Reports' top donors by household (sum)", topH.rows.reduce((n, r) => n + cents(r.total), 0)]], money);
+        ["Reports' top donors by household (its rows and the lines under them, FIX-211)", topH.rows.reduce((n, r) => n + cents(r.total), 0) + (topH.closing || []).filter(l => !["listed", "total"].includes(l.key)).reduce((n, l) => n + cents(l.figure.value), 0)]], money);
     }
   }
 
@@ -1211,7 +1216,10 @@ async function readOnce(orgId, ctx) {
         if (cents(d.amount) !== g.cents) diffs.push(`the thank-you queue: ${who}'s draft says ${money(cents(d.amount))}, its gift is ${money(g.cents)}${at}`);
         const body = String(d.body || "");
         const amt = (g.cents / 100).toLocaleString("en-US", { minimumFractionDigits: g.cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
-        if (/\$\d/.test(body) && !body.includes(`$${amt}`)) diffs.push(`the thank-you queue: ${who}'s draft text does not say the gift's ${money(g.cents)}${at}`);
+        // FIX-301: a gift of property is named in the draft and its amount never is (receipts-and-tax.md)
+        const property = require("../../server/receipts/receiptParts").isNonCashGift(g);
+        if (property && [...body.matchAll(/\$[\d,]+(?:\.\d+)?/g)].some(m => m[0] === `$${amt}`)) diffs.push(`the thank-you queue: ${who}'s draft gives a figure, $${amt}, for a gift of property${at}`);
+        else if (!property && /\$\d/.test(body) && !body.includes(`$${amt}`)) diffs.push(`the thank-you queue: ${who}'s draft text does not say the gift's ${money(g.cents)}${at}`);
       }
       if (person.household) {
         const everyone = kr.rows.people.filter(p => p.household === person.household && liveIds.has(p.id));

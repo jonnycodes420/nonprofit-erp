@@ -68,15 +68,24 @@ export function OpenGifts({ depositDate, onRecorded }) {
 export function UndoDeposit({ undo, cents, gifts, onUndone, label = "Undo" }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [asking, setAsking] = useState(false);
   const go = async () => {
-    if (!(await askConfirm({ title: "Undo this deposit?", body: `${usd(cents)}, ${countLabel(gifts, "gift")}. A gift that was already on file stays, and goes back to not being on a deposit. A gift this deposit wrote is removed.`, yes: "Undo the deposit" }))) return;
+    // FIX-270: a slip's box says what Undo will take, the journeys and emails its gifts started among them, in the server's
+    // own words (the import's box asks the same reader). A deposit made of gifts on file wrote nothing, so it has no such reader.
+    const slip = /^(\/imports\/[^/]+)\/reverse$/.exec(undo.path || "");
+    let takes = "";
+    setErr(""); setAsking(true);
+    try { if (slip) takes = ` ${(await apiFetch(`${slip[1]}/undo-preview`, { cache: "no-store" })).sentence}`; }
+    catch (e) { setErr(errorMessage(e, "Could not check what this deposit started, so it was not undone.")); return; }
+    finally { setAsking(false); }
+    if (!(await askConfirm({ title: "Undo this deposit?", body: `${usd(cents)}, ${countLabel(gifts, "gift")}. A gift that was already on file stays, and goes back to not being on a deposit.${takes}`, yes: "Undo the deposit" }))) return;
     setBusy(true); setErr("");
     try { const r = await apiFetch(undo.path, { method: "POST", body: JSON.stringify(undo.body || {}) }); if (onUndone) onUndone(r.sentence || "Undone."); }
     catch (e) { setErr(errorMessage(e, "That deposit was not undone.")); }
     setBusy(false);
   };
   return (<>
-    <button type="button" data-testid="deposit-undo" onClick={go} disabled={busy} title={busy ? "Undoing" : undefined}
+    <button type="button" data-testid="deposit-undo" onClick={go} disabled={busy || asking} title={busy ? "Undoing" : asking ? "Checking what it started" : undefined}
       style={{ background: T.white, border: "1px solid " + T.ink, borderRadius: 8, padding: "7px 13px", color: T.ink, fontSize: 12.5, fontWeight: 700, cursor: busy ? "default" : "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>{busy ? "Undoing…" : label}</button>
     {err && <div role="alert" style={{ fontSize: 12, color: T.ink, marginTop: 4 }}>{err}</div>}
   </>);

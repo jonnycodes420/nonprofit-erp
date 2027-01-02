@@ -89,13 +89,15 @@ async function processPledgeReminders({ orgId = null } = {}) {   // TRUST-1: a r
     // SCALE-5: the hourly pass (no orgId) is for live orgs only.
     // SENDS-3 item 1: "overdue" is pledgeSchedule.overdueOf (server/pledges/overdueNow.js),
     // the profile's own rule, never the pledge's single due_date.
-    const ON = require("../pledges/overdueNow");
+    const ON = require("../pledges/overdueNow"), FR = require("../core/firstReminder");
+    // FIX-246: whatever its due date, nothing goes in the first 14 days after a pledge is recorded. It isn't stamped until
+    // then either, so its other reminders keep their days after the first. One already under way carries on.
     const _overdueOrgs = await query(`SELECT id, timezone FROM orgs WHERE ${orgId ? "id = ?" : "id = ANY(?::text[])"}`, [orgId || await require("../orgs/liveOrgs").liveOrgIds(query)]);
     const _todayOf = new Map();
     for (const _o of _overdueOrgs) {
       _todayOf.set(_o.id, orgToday(_o));
-      const cands = await query(`SELECT id, amount, due_date FROM pledges WHERE org_id=? AND status='open' AND first_overdue_at IS NULL
-                                    AND COALESCE(is_match,false) = false`, [_o.id]);
+      const cands = (await query(`SELECT id, amount, due_date, reminder_step, created_at FROM pledges WHERE org_id=? AND status='open' AND first_overdue_at IS NULL
+                                    AND COALESCE(is_match,false) = false`, [_o.id])).filter(p => !FR.waits(p, _o, _todayOf.get(_o.id)));
       const od = await ON.overdueByPledge(query, _o.id, cands, _todayOf.get(_o.id));
       const late = cands.filter(p => (od.get(p.id) || {}).overdue).map(p => p.id);
       if (late.length) await run(`UPDATE pledges SET first_overdue_at=NOW(), next_reminder_at=NOW(), updated_at=NOW()
@@ -122,9 +124,9 @@ async function processPledgeReminders({ orgId = null } = {}) {   // TRUST-1: a r
     const due = [];
     for (const org of [...new Set(rows.map(p => p.org_id))]) {
       const mine = rows.filter(p => p.org_id === org);
-      const today = _todayOf.get(org) || orgToday(await orgTz(org));   // ORG_TZ_SEAM_OK
+      const tz = _overdueOrgs.find(o => o.id === org) || await orgTz(org), today = _todayOf.get(org) || orgToday(tz);   // ORG_TZ_SEAM_OK
       const od = await ON.overdueByPledge(query, org, mine, today);
-      due.push(...mine.filter(p => (od.get(p.id) || {}).overdue));
+      due.push(...mine.filter(p => (od.get(p.id) || {}).overdue && !FR.waits(p, tz, today)));
     }
     picked.push(...due.map(p => ({ orgId: p.org_id, pledgeId: p.id })));
     for (const p of due) {
@@ -147,40 +149,42 @@ async function processPledgeReminders({ orgId = null } = {}) {   // TRUST-1: a r
         // send log and on the pledge, and never tried again. Only an outage is
         // retried, and then a day later, not on every hourly tick. The org's
         // own mail being off is neither: the reminder waits for it.
+        // FIX-190: the place moves on in one write before the mail service is asked, marked as not known to have gone. So a
+        // save that fails afterwards, a stop, or a second worker can't send it twice. A clear refusal puts the place back.
+        const now = new Date(), step = Number(p.reminder_step) || 0, next = step + 1, D = PLEDGE_REMINDER_SCHEDULE_DAYS, S = require("../core/nextDue");
+        const dueNext = D[next] == null ? null : S.dueAfter(p.first_overdue_at, { delay_days: D[next] }, { delay_days: D[step] }, now);
+        const take = async () => (await run(`UPDATE pledges SET reminder_step=?, next_reminder_at=?, reminder_error=?, updated_at=NOW()
+           WHERE id=? AND status='open' AND COALESCE(reminder_step,0)=? AND next_reminder_at <= NOW()
+             AND ${require("../core/orgOpen").orgOpenSql("pledges.org_id")}`, [next, dueNext, mailRefusal.CUT_OFF, p.id, step])).changes > 0;
+        const putBack = (at, why, failed = false) => run(`UPDATE pledges SET reminder_step=?, next_reminder_at=?, reminder_error=?, reminder_failed_at=CASE WHEN ? THEN NOW() ELSE reminder_failed_at END, updated_at=NOW()
+           WHERE id=? AND COALESCE(reminder_step,0) IN (?,?)`, [step, at, why, failed, p.id, step, next]);
+        // A clear no about this one doesn't settle whether the one before it went, so that word stays in front of this reason.
+        const before = String(p.reminder_error || "").startsWith(mailRefusal.UNSURE) ? p.reminder_error.split(" | ")[0] : null;
+        const keep = why => before ? `${before} | ${why}` : why;
         const r = p.donor_email
-          ? await sendPledgeReminderEmail(org, { name: p.donor_name, email: p.donor_email }, p)
+          ? await sendPledgeReminderEmail(org, { name: p.donor_name, email: p.donor_email }, p, {}, take)
           : { sent: false, refused: "no_email", error: null };
+        if (r.taken) continue;   // another worker has it, or the pledge was paid or closed, or the organization archived, since the list was read
         if (!r.sent) {
           const kind = r.refused ? mailRefusal.classifyDecision(r.refused) : mailRefusal.classifyProviderError(r.error);
-          if (kind === "wait") continue;
           const why = r.refused || mailRefusal.reasonText(r.error);
+          if (kind === "wait") { if (!r.refused) await putBack(p.next_reminder_at, p.reminder_error); continue; }
+          if (kind === "unsure") { await run(`UPDATE pledges SET reminder_error=? WHERE id=? AND reminder_step=?`, [mailRefusal.UNSURE + why, p.id, next]); console.error(`[pledge-reminder] ${p.id} may have gone: ${why}`); continue; }
           if (kind === "permanent") {
-            await run(`UPDATE pledges SET reminder_failed_at=NOW(), reminder_error=?, next_reminder_at=NULL, updated_at=NOW() WHERE id=?`, [why, p.id]);
+            await putBack(null, keep(why), true);
             // A provider refusal is already in the send log (the client proxy
             // writes it); a refusal decided here never reached the provider.
             if (r.refused) await _logOutboundEmail({ to: p.donor_email || "", _stewardOrgId: p.org_id, _stewardKind: "pledge_reminder", subject: "Pledge reminder" }, null, { message: "refused: " + why }, "failed");
             console.error(`[pledge-reminder] ${p.id} failed for good: ${why}`);
-          } else {
-            await run(`UPDATE pledges SET reminder_error=?, next_reminder_at=NOW() + INTERVAL '1 day', updated_at=NOW() WHERE id=?`, [why, p.id]);
-          }
+          } else await putBack(new Date(Date.now() + 86400000).toISOString(), keep(why));
           continue;
         }
-        if (p.reminder_error) await run(`UPDATE pledges SET reminder_error=NULL WHERE id=?`, [p.id]);
+        await run(`UPDATE pledges SET reminder_error=NULL WHERE id=? AND reminder_step=?`, [p.id, next]);
         await run(
-          "INSERT INTO interactions (id,org_id,donor_id,type,note,date,metadata) VALUES (?,?,?,?,?,?,?)",
+          "INSERT INTO interactions (id,org_id,donor_id,type,note,date,metadata,created_by,logged_by_name) VALUES (?,?,?,?,?,?,?,?,?)",
           [newId("int"), p.org_id, p.donor_id, "pledge_reminder",
            `Pledge reminder sent · $${Number(p.amount).toLocaleString()} pledge due ${orgTime.civilLocale(p.due_date, { month: "short", day: "numeric", year: "numeric" })}`,
-           orgToday(await orgTz(p.org_id)), JSON.stringify({ pledge_id: p.id, step: p.reminder_step })]   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
-        );
-
-        const nextStep = p.reminder_step + 1;
-        const nextDelayDays = PLEDGE_REMINDER_SCHEDULE_DAYS[nextStep];
-        const nextReminderAt = nextDelayDays != null
-          ? new Date(new Date(p.first_overdue_at).getTime() + nextDelayDays * 86400000).toISOString()
-          : null; // exhausted the cadence — stop sending; stays 'open' until fulfilled/written off manually
-        await run(
-          `UPDATE pledges SET reminder_step=?, next_reminder_at=?, updated_at=NOW() WHERE id=?`,
-          [nextStep, nextReminderAt, p.id]
+           orgToday(await orgTz(p.org_id)), JSON.stringify({ pledge_id: p.id, step }), "system:auto", "Steward (automatic)"]   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
         );
       } catch (e) { console.error("[pledge-reminder] pledge", p.id, e.message); }
     }
@@ -328,22 +332,19 @@ function prevMonthKey(key, back = 1) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 601
 
-// PRICING-2 · WHEN RECORDS CROSS INTO ANOTHER BAND. Count, record this month,
-// compare with the band the org's plan is priced at. A different band raises
-// ONE open notice, in the app only (Settings → Billing for the admin, /ops for
-// Jonathan), dated the org's next renewal. NOTHING IS EMAILED, and nothing
-// here touches the subscription: the price moves only in applyBandMovesAtRenewal,
-// at that renewal, never mid-cycle. An org with terms set on /ops (a rate, a
-// quote, free until a date) or a price agreed before PRICING-2 is never
-// measured; nor is an org on an earlier plan, which keeps what it pays until
-// Jonathan sets its terms.
+// FIX-293 · EVERY MONTH'S RECORDS ARE COUNTED, AND NOTHING ELSE HAPPENS. The Customer Agreement (section 2) says a price
+// moves only after two months over, a note, thirty days and the owner's yes, and that a signed order keeps its price. The
+// note and the yes are FIX-293 PR 2. Until then this writes the month's count (PR 2 needs two in a row) and raises no
+// notice, because a notice said the price would change on its own. An org with a signed order, terms from /ops, a price
+// agreed before PRICING-2 or an earlier plan is never measured. What a signed order is: priceTerms.js ON_ORDER.
 async function checkRecordBand(orgId, { now = Date.now() } = {}) {
+  const T = require("../admin/priceTerms");
   const [org] = await query(
-    `SELECT id, plan, COALESCE(current_period_end, trial_ends_at) AS renews_at, tier_notice_band, tier_notice_effective_at, custom_price_cents
-       FROM orgs WHERE id=?`, [orgId]);
+    `SELECT id, plan, custom_price_cents, ${T.ON_ORDER} AS on_order FROM orgs WHERE id=?`, [orgId]);
   if (!org) return { checked: false, reason: "org_not_found" };
   const count = await countRecords(orgId);
-  const terms = await require("../admin/priceTerms").openTermsFor(query, orgId);
+  if (org.on_order) return { checked: false, reason: "order", count, plan: org.plan };
+  const terms = await T.openTermsFor(query, orgId);
   if (org.custom_price_cents != null || terms.some(t => t.kind !== "setup_waived"))
     return { checked: false, reason: "terms", count, plan: org.plan };
   const band = bandOfPlan(org.plan);
@@ -358,27 +359,7 @@ async function checkRecordBand(orgId, { now = Date.now() } = {}) {
        over=EXCLUDED.over, measured_at=NOW()`,
     [orgId, month, count, band.id, fits.id !== band.id]);
 
-  if (fits.id === band.id) {
-    // Back inside the band it pays for: the open notice is withdrawn.
-    if (org.tier_notice_band) {
-      await run(`UPDATE orgs SET tier_notice_band=NULL, tier_notice_at=NULL, tier_notice_effective_at=NULL,
-                   tier_notice_count=NULL, tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL
-                 WHERE id=?`, [orgId]);
-    }
-    return { checked: true, moved: false, count, band: band.id, month };
-  }
-  // The next renewal: the end of the period paid for, or the trial's first charge.
-  const effectiveAt = org.renews_at ? new Date(org.renews_at).toISOString() : null;
-  if (org.tier_notice_band === fits.id) {
-    await run(`UPDATE orgs SET tier_notice_count=?, tier_notice_effective_at=? WHERE id=?`, [count, effectiveAt, orgId]);
-    return { checked: true, count, band: band.id, nextBand: fits.id, noted: true, alreadyNoticed: true, effectiveAt, month };
-  }
-  await run(
-    `UPDATE orgs SET tier_notice_band=?, tier_notice_at=NOW(), tier_notice_effective_at=?,
-       tier_notice_count=?, tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL WHERE id=?`,
-    [fits.id, effectiveAt, count, orgId]);
-  console.log(`[band] ${orgId} has ${count} records: ${band.id} → ${fits.id} at its next renewal (${effectiveAt || "no renewal date"}). In-app notice only.`);
-  return { checked: true, count, band: band.id, nextBand: fits.id, noted: true, effectiveAt, month };
+  return { checked: true, moved: false, count, band: band.id, ...(fits.id !== band.id ? { nextBand: fits.id } : {}), month };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 602
@@ -388,44 +369,48 @@ async function checkAllRecordBands({ now = Date.now() } = {}) {
   const orgs = await query(
     `SELECT id FROM orgs WHERE plan ~ '_(monthly|yearly)$' AND custom_price_cents IS NULL
         AND COALESCE(org_kind, '') NOT IN ('demo', 'internal_test', 'fixture')`, []);
-  const out = { checked: 0, noted: 0, orgs: [] };
+  const out = { checked: 0, outside: 0 };
   for (const o of orgs) {
     const r = await checkRecordBand(o.id, { now }).catch(e => ({ error: e.message }));
     if (r && r.checked) out.checked++;
-    if (r && r.noted && !r.alreadyNoticed) { out.noted++; out.orgs.push(o.id); }
+    if (r && r.nextBand) out.outside++;
   }
   return out;
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 603
 
-// The daily job: measure every banded org, then apply the changes whose
-// renewal has come.
+// The daily job: count every banded org, and take down the notices the old rule raised (each said the price would change
+// at the renewal on its own). A yes kept from before goes with its notice: nobody is moved until they are asked again.
+// It returns the orgs it wrote to, so each has its audit row, in words its own admin can read.
 async function processRecordBands({ now = Date.now() } = {}) {
   const checked = await checkAllRecordBands({ now });
-  const moved = await applyAgreedBandMoves({ now });
-  const orgs = [...new Set([...checked.orgs, ...moved.moved.map(m => m.id)])];
-  return { orgs, detail: `${checked.checked} measured, ${checked.noted} noted, ${moved.moved.length} moved at renewal, ${moved.skipped.length} skipped` };
+  const down = await query(
+    `UPDATE orgs SET tier_notice_band=NULL, tier_notice_at=NULL, tier_notice_effective_at=NULL, tier_notice_count=NULL,
+       tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL
+     WHERE tier_notice_band IS NOT NULL AND COALESCE(org_kind, '') <> 'demo' RETURNING id`, []);
+  return { orgs: down.map(o => o.id), summary: "Took down the note about your plan changing at your next renewal. Your price has not changed.",
+    detail: `${checked.checked} counted, ${checked.outside} outside their band, ${down.length} old notices taken down, no price moved` };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 604
 
-// THE ONLY PLACE A BAND PRICE MOVES (PRICING-2): at the org's renewal. On
-// the day before current_period_end (or after it, if the job missed that
-// day), swap the subscription's one recurring price with NO proration, so the
-// renewal invoice is the first one at the new price and nothing is charged
-// mid-cycle. A quote is never applied here: Jonathan sets it on /ops.
+// THE ONLY PLACE A BAND PRICE MOVES. FIX-293: only with the owner's yes, and never on a signed order. The daily job doesn't
+// call it: nothing can give that yes until PR 2, which calls it again. On the day before the renewal it swaps the
+// subscription's one recurring price with NO proration. A quote is never applied here: Jonathan sets it on /ops.
 const RENEWAL_LEAD_MS = 24 * 60 * 60 * 1000;
 async function applyAgreedBandMoves({ now = Date.now(), orgId = null } = {}) {
+  const T = require("../admin/priceTerms");
   const out = { moved: [], skipped: [], up: [], down: [] };
   const rows = await query(
     `SELECT id, plan, stripe_subscription_id, tier_notice_band, tier_notice_effective_at, current_period_end
        FROM orgs
       WHERE custom_price_cents IS NULL AND stripe_subscription_id IS NOT NULL AND (?::text IS NULL OR id = ?)
         AND tier_notice_band IS NOT NULL AND tier_notice_effective_at IS NOT NULL
+        AND tier_notice_agreed_at IS NOT NULL AND NOT ${T.ON_ORDER}
         AND tier_notice_effective_at <= to_timestamp(? / 1000.0)`,
     [orgId, orgId, now + RENEWAL_LEAD_MS]);
-  const termsByOrg = await require("../admin/priceTerms").openTermsByOrg(query, rows.map(r => r.id));
+  const termsByOrg = await T.openTermsByOrg(query, rows.map(r => r.id));
   for (const o of rows) {
     if ((termsByOrg[o.id] || []).some(t => t.kind !== "setup_waived")) { out.skipped.push({ id: o.id, reason: "terms" }); continue; }
     const from = bandOfPlan(o.plan);
@@ -502,12 +487,12 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
     // cancel link is exactly where an unfamiliar host would read as a phish.
     const cancelUrl = `${publicAppUrl()}/billing/cancel/${signCancelToken(org.id)}`;
     const from = process.env.FOUNDER_EMAIL || process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
-    let delivered = false;
+    let delivered = false, unsure = false, asked = false;
     if (!send) {
       delivered = true;
     } else if (process.env.RESEND_API_KEY) {
       try {
-        const { error } = await resend.emails.send({
+        const opts = {
           from, to, replyTo: from,
           _stewardOrgId: org.id, _stewardKind: "trial_ending",   // MAIL-1: billing, sent before onboarding
           subject: `Your first Steward ${side.payBy === "check" ? "invoice" : "charge"} is ${formatChargeDate(org.trial_ends_at, tz)}`,
@@ -515,19 +500,23 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
             orgName: org.name, sentence,
             cardBrand: org.billing_card_brand, cardLast4: org.billing_card_last4, cancelUrl, payBy: side.payBy,
           }),
-        });
-        if (error) throw new Error(error.message);
+        };
+        asked = true;
+        const { error } = await resend.emails.send(opts);
+        if (error) throw error;
         delivered = true;
-      } catch (e) { console.error("[trial-reminder] send failed for", org.id, e.message); }
+      } catch (e) { unsure = asked && mailRefusal.mayHaveGone(e); console.error("[trial-reminder] send failed for", org.id, e.message); }
     } else {
       console.warn("[trial-reminder] RESEND_API_KEY not set — no email sent for", org.id);
     }
-    if (!delivered) { out.skipped.push({ id: org.id, reason: "delivery_failed" }); continue; }
+    // FIX-190: it may have gone, so it's stamped all the same and never goes again by itself.
+    if (!delivered && !unsure) { out.skipped.push({ id: org.id, reason: "delivery_failed" }); continue; }
     // Stamped only after a delivered send, so a Resend outage retries next tick
     // instead of silently eating the one warning she gets.
     if (send) await run("UPDATE orgs SET trial_reminder_sent_at=NOW() WHERE id=?", [org.id]);
     // PAYCHECK-1: before her first invoice exists, her Stripe customer carries the check line in its footer.
     if (send && billingStripe) await require("../../shared/billing/invoiceFooter").ensure(billingStripe, (await query(`SELECT ${billingCustomerColumn()} AS c FROM orgs WHERE id=?`, [org.id]))[0].c);
+    if (unsure) { out.skipped.push({ id: org.id, reason: "may_have_gone" }); continue; }
     out.sent.push({ id: org.id, to, trialEndsAt: org.trial_ends_at, amount: amountUsd, sentence });
   }
   return out;
@@ -556,9 +545,10 @@ async function checkPlanLimit(org, dimension) {
     current = Number(rows[0]?.c) || 0;
   }
   const isTrial = (org.subscription_status || "trialing") === "trialing";
-  // Soft bands: a paid Core/Team org is never hard-blocked at the band for
-  // launch (brief BUILD-24 §5). Still returns current/limit for display.
-  if (!isTrial && SOFT_BAND_PLANS.has(org.plan)) return { allowed: true, current, limit, isTrial: false, soft: true };
+  // A SOFT PLAN HAS NO RECORD LIMIT TO REACH. FIX-293: this gave back the band's own size, and the three doors that add people
+  // compare the count with `limit` themselves, so an org over its band was refused from its first paid day. "No limit" is
+  // 999999999. Seats keep their own number: portal is a soft plan with three.
+  if (!isTrial && SOFT_BAND_PLANS.has(org.plan)) return { allowed: true, current, limit: dimension === "records" ? 999999999 : limit, isTrial: false, soft: true };
   return { allowed: current < limit, current, limit, isTrial };
 }
 // SPLIT-2 end
@@ -771,6 +761,10 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
 
   let logged = 0;
   const dropped = {};
+  // FIX-265: everybody this sync logged mail for, and each message's day. Old mail marks its person at once; for the rest, the step
+  // waits for the end of the sync, when it is known that nothing older came in with it (startsFromMail).
+  const mailDays = new Map();
+  try {
   for (const m of messages) {
     const decision = ML.classifyMailboxMessage(m, {
       paused: false, neverLog, excludedIds, mailboxAddress: conn.address,
@@ -818,7 +812,8 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
       // could: the only write is to `interactions` and to an open thread step.
       await closeThreadStepForContact(orgId, donorId, decision.date, intId).catch(() => {});
       // LIVE-1 — the after-change step, once per sync for everyone it logged.
-      AFTER.afterChangeSoon(orgId, [donorId], { door: "mail_calendar_sync", recalc: false });
+      mailDays.set(donorId, [...(mailDays.get(donorId) || []), decision.date]);
+      if (!ML.startsFromMail(mailDays.get(donorId), today)) AFTER.afterChangeSoon(orgId, [donorId], { door: "mail_calendar_sync", recalc: false });
     }
 
     // GRANTS-1 · A MESSAGE TO OR FROM A FUNDER CONTACT ALSO LANDS ON THE
@@ -841,6 +836,9 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
       provider: providerKey, messageId: String(m.id), receivedAt: m.receivedAt, actorId, actorName: staffName,
       loadAttachments: async () => { await still(true); return fetchMailboxAttachments(providerKey, token, m); },
     }).catch(e => console.error("[mailbox] capture:", e.message));
+  }
+  } finally {   // a sync that stops partway has still logged what it logged
+    AFTER.afterChangeSoon(orgId, [...mailDays].filter(([, days]) => ML.startsFromMail(days, today)).map(([id]) => id), { door: "mail_calendar_sync", recalc: false, starts: true });
   }
 
   await run(
@@ -944,6 +942,9 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
   const actorId = `system:calendar/${providerKey}/${userId}`;
   const ctx = { paused: false, neverLog, excludedIds, mailboxAddress: conn.address, staffEmails, donorsByEmail, ownerUserId: userId,
                 people: people.map(p => ({ id: p.id, name: p.name })), staffNames };
+  // FIX-265: a meeting new to a calendar read within the last two days was booked since. A first read, or the first after a longer
+  // gap, finds meetings made any time, so it starts no "joins a group" journey.
+  const bookedLately = !!conn.calendar_synced_at && Date.now() - new Date(conn.calendar_synced_at).getTime() <= 2 * 864e5;
   const seen = new Set();
   let kept = 0;
   for (const ev of events) {
@@ -974,7 +975,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
     kept++;
     // FIX-33 Part 3: a meeting with somebody on file changes their record,
     // and a moved one moves what it changed.
-    if (row) await ME.applyMeeting(row.id, { actorId, actorName: "Calendar sync" })
+    if (row) await ME.applyMeeting(row.id, { actorId, actorName: "Calendar sync", starts: bookedLately })
       .catch(e => console.error("[calendar] meeting effects:", e.message));
   }
   // A meeting that left her calendar (cancelled, moved out of the window, the
@@ -1233,45 +1234,21 @@ async function googleCalendarGate(conn, token, still) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 654
 
-// A mailbox token, refreshed through the same seam every other connection
-// uses. Returns null rather than throwing so one broken mailbox never stops
-// the tick for everybody else.
+// A mailbox token, renewed through the one seam every connection uses (FIX-296: server/shared/renewSignIn.js), and kept only
+// on a connection that is still open (FIX-186). Returns null rather than throwing when it needs connecting again, so one
+// broken mailbox never stops the tick for everybody else. Google or Microsoft not answering is thrown as that, and the
+// mailbox stays as it was: it used to be marked "connect it again".
 async function mailboxAccessToken(conn, orgId, providerKey) {
-  try {
-    const { openBag } = await import("../../shared/secretBox.js");
-    const O = await import("../../shared/oauth.js");
-    const bag = openBag(conn.credentials_sealed, { aad: orgId });
-    const stale = O.needsRefresh(conn.token_expires_at ? new Date(conn.token_expires_at).toISOString() : null,
-                                 new Date().toISOString());
-    if (!stale) return bag.accessToken;
-    if (!bag.refreshToken) throw new Error("no refresh token");
-    const { values } = (() => {
-      const names = O.ENV_VARS[providerKey] || {};
-      const out = {};
-      for (const [k, n] of Object.entries(names)) out[k] = process.env[n] || null;
-      return { values: out };
-    })();
-    const spec = O.tokenRequest(providerKey, { refreshToken: bag.refreshToken,
-      clientId: values.clientId, clientSecret: values.clientSecret });
-    const r = await fetch(spec.url, { method: "POST",
-      headers: { ...spec.headers, ...(spec.basic ? { Authorization: "Basic " + Buffer.from(spec.basic).toString("base64") } : {}) },
-      body: spec.body });
-    const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(`token endpoint ${r.status}: ${O.providerErrorText(body, { secrets: [values.clientSecret, values.clientId] })}`);
-    const fresh = O.readTokens(body);
-    if (!fresh) throw new Error("no access token");
-    const { sealBag } = await import("../../shared/secretBox.js");
-    const sealed = sealBag({ accessToken: fresh.accessToken,
-      refreshToken: fresh.refreshToken || bag.refreshToken, scope: fresh.scope || null }, { aad: orgId });
-    const kept = await require("../core/mailboxDoors").keepToken({ query }, conn.id, sealed,
-      fresh.expiresInSeconds ? new Date(Date.now() + fresh.expiresInSeconds * 1000).toISOString() : null);
-    return kept ? fresh.accessToken : null;   // FIX-186: it was disconnected meanwhile
-  } catch (e) {
-    console.error(`[mailbox] ${providerKey} token for ${conn.id}:`, e.message);
-    await require("../core/mailboxDoors").markRefused({ query }, conn.id,
-      "That mailbox needs connecting again. Steward's permission was withdrawn or expired.").catch(() => {});
-    return null;
-  }
+  const got = await require("../shared/renewSignIn").signInNow({ query }, { kind: "mailbox", id: conn.id, orgId, providerKey })
+    .catch(e => ({ ok: false, why: "outage", status: null, message: e.message }));
+  if (got.ok) return got.accessToken;
+  console.error(`[mailbox] ${providerKey} token for ${conn.id}: ${got.message || got.why}`);
+  if (got.why === "gone") return null;   // disconnected meanwhile
+  if (got.why === "outage") throw APIC.providerError(providerKey, "mail", got.status == null ? null : got.status === 429 ? 429 : 503, null, got.retryAfter || null);
+  await require("../core/mailboxDoors").markRefused({ query }, conn.id,
+    got.why === "unrenewed" ? "Steward couldn't renew its sign-in to that mailbox. Connect it again, and if this comes back, write to us."
+      : "That mailbox needs connecting again. Steward's permission was withdrawn or expired.").catch(() => {});
+  return null;
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 657

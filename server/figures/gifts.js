@@ -7,8 +7,9 @@
 // outside the pieces only wire the files together.
 "use strict";
 const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
-const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, NOT_CREDIT, inOrgDays, orgDayOf, money, FUND_LINES, THANKED_AT_G, FigureParamError, giftStartOpenSql, giftsWhere, topGiversSql, firstGiftDate, addYears, figure } = require("./engine");
+const { SCHED_DUE, COUNTS_ROW, OLD_REPORT_ON, PERSON_COUNTS, CONFIRMED, NOT_CREDIT, inOrgDays, orgDayOf, money, FUND_LINES, THANKED_AT_G, FigureParamError, giftStartOpenSql, giftsWhere, topGiversSql, firstGiftDate, addYears, figure } = require("./engine");
 const GIFT_RANGE = require("./giftRange");   // ATLAS-25
+const NG = require("../../shared/numbers/notGivers");   // FIX-211
 // Each piece is [its place in the original order, its sources].
 module.exports = [
 [3, {
@@ -94,10 +95,13 @@ module.exports = [
     // REPORTS-4: the giving summary's filters (fund, campaign), its new and
     // returning split (first: new | returning, by each person's first gift
     // ever), and Top donors (top: the N who gave most, largest first).
-    params: { from: "date:required", to: "date:required", fund: "id", campaign: "id", first: "word", top: "int", measure: "measure" },
-    sentence: (p, dd) => `${p.top ? `The ${p.top} people who gave the most` : "Each person with at least one gift"} dated ${dd(p.from)} to ${dd(p.to)}${p.fund === "none" ? " with no fund named" : p.fund ? " to this fund" : ""}${p.campaign ? " in this campaign" : ""}${p.first === "new" ? ", whose first gift ever falls in that time" : p.first === "returning" ? ", who had given before it" : ""}, with what they gave in that time.`,
+    // FIX-211: `after` is everyone past the first N of the same order, and by=household is one row per household (somebody
+    // in none is their own row), so a list that stops early, or is by household, closes from the same rows as its heading.
+    params: { from: "date:required", to: "date:required", fund: "id", campaign: "id", first: "word", top: "int", after: "int", by: "word", measure: "measure" },
+    sentence: (p, dd) => `${p.after ? `Everyone who gave, after the ${p.after} who gave the most,` : p.top ? `The ${p.top} ${p.by === "household" ? "households, or people in none," : "people"} who gave the most` : p.by === "household" ? "Each household, or person in none, with at least one gift" : "Each person with at least one gift"} dated ${dd(p.from)} to ${dd(p.to)}${p.fund === "none" ? " with no fund named" : p.fund ? " to this fund" : ""}${p.campaign ? " in this campaign" : ""}${p.first === "new" ? ", whose first gift ever falls in that time" : p.first === "returning" ? ", who had given before it" : ""}, with what they gave in that time.`,
     sql: (orgId, p) => {
       if (p.first && !["new", "returning"].includes(p.first)) throw new FigureParamError("first is new or returning.");
+      if (p.by && p.by !== "household") throw new FigureParamError("by is household.");
       const args = [orgId, p.from, p.to];
       // TRUTH-1: a soft or matching credit row is recognition: it is not a
       // gift, so it makes nobody a giver and is no one's first gift.
@@ -109,18 +113,35 @@ module.exports = [
       // NUMBERS-4: the one rule, shared/numbers/firstGift.js.
       if (p.first) { where += ` AND ${require("../../shared/numbers/firstGift").FIRST_DATE("d")} ${p.first === "new" ? ">=" : "<"} ?`; args.push(p.from); }
       const byFund = !!p.fund;   // GIFTS-2: a split gift counts its line in this fund
-      const inner = `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, MAX(g.date) AS date, ROUND(SUM(${byFund ? "gf" : "g"}.amount)::numeric, 2) AS amount,
-                   COUNT(*) || CASE WHEN COUNT(*) = 1 THEN ' gift' ELSE ' gifts' END AS detail
+      const u = NG.UNIT(p.by);
+      const inner = `SELECT ${u.id} AS id, 'person' AS type, ${u.donor} AS donor_id, ${u.name} AS name, ${NG.LAST_DAY("g")} AS date, ROUND(SUM(${byFund ? "gf" : "g"}.amount)::numeric, 2) AS amount,
+                   ${NG.GIFTS_AND_REFUNDS("g")} AS detail, ${NG.N_GIFTS("g")}::int AS gift_count, ${require("../../shared/numbers/money").GIVERS("g", "d")}::int AS member_count, ${u.home} AS is_household
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+              ${u.join}
               ${byFund ? `JOIN ${FUND_LINES.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id` : ""}
               LEFT JOIN fin_funds f ON f.id = ${byFund ? "gf" : "g"}.fund_id AND f.org_id = g.org_id
              WHERE g.org_id = ? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ?${where} AND d.erased_at IS NULL   -- TRUTH-2: an erased person is no giver (shared/numbers/money GIVERS)
-             GROUP BY d.id, d.name HAVING COUNT(*) FILTER (WHERE ${require("../../shared/numbers/money").KEPT("g")}) > 0`;   // FLOWS-9: a gift refunded in full makes nobody a giver (money.js GIVERS)
+             GROUP BY ${u.group} HAVING COUNT(*) FILTER (WHERE ${require("../../shared/numbers/money").KEPT("g")}) > 0`;   // FLOWS-9: a gift refunded in full makes nobody a giver (money.js GIVERS)
+      const cut = p.after ? `OFFSET ${p.after}` : p.top ? `LIMIT ${p.top}` : null;
       return {
-        sql: p.top ? `SELECT * FROM (${inner}) t ORDER BY amount DESC, id LIMIT ${p.top}` : inner,
+        sql: cut ? `SELECT * FROM (${inner}) t ORDER BY amount DESC, id ${cut}` : inner,
         args,
         order: "amount DESC, id",
       };
+    },
+  },
+  // FIX-211: the money of the people that list leaves out (shared/numbers/notGivers.js).
+  "not-givers": {
+    label: "Money from people who aren't listed",
+    measure: p => p.measure || "sum",
+    params: { from: "date:required", to: "date:required", kind: "word:required", fund: "id", campaign: "id", by: "word", measure: "measure" },
+    sentence: (p, dd) => NG.sentence(p, dd),
+    sql: (orgId, p) => {
+      if (!Object.prototype.hasOwnProperty.call(NG.KINDS, p.kind)) throw new FigureParamError("kind is refunds or returned.");
+      if (p.by && p.by !== "household") throw new FigureParamError("by is household.");
+      const args = [orgId, p.from, p.to];
+      const where = giftsWhere({ fund: p.fund, campaign: p.campaign }, args) + ` AND ${COUNTS_ROW("g")}`;
+      return { sql: NG.notGiversSql(p, where, p.fund ? FUND_LINES.GIFT_FUND_ROWS("g") : null), args, order: "amount, id" };
     },
   },
   // REPORTS-4 · LYBUNT and SYBUNT, the predicates Reports used, moved here so
@@ -240,7 +261,7 @@ module.exports = [
                      'Imported from ' || COALESCE(h.source_system, 'an old system') || ', ' || COALESCE(h.file_name, 'a file')
                        || CASE WHEN h.period_from = h.period_to THEN '' ELSE ' (' || h.period_from || ' to ' || h.period_to || ')' END AS detail
                 FROM historical_totals h
-               WHERE h.org_id = ? AND h.period_from >= ? AND h.period_to <= ?${w}`,
+               WHERE h.org_id = ? AND h.period_from >= ? AND h.period_to <= ? AND ${OLD_REPORT_ON("h")}${w}`,
         args,
         order: "amount DESC, id",
       };

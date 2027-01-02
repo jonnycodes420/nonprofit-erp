@@ -13,4 +13,10 @@ const linkOnFile = async (query, orgId, { id, by, donorId, at }) => (await query
 // SPEED-7: the orgs with at least `min` live people (not trashed, not erased), for the worker's Room to give store.
 const orgsOfSize = async (query, min) => (await query(`SELECT org_id FROM donors WHERE deleted_at IS NULL AND erased_at IS NULL
                                                          GROUP BY org_id HAVING COUNT(*) >= ? ORDER BY org_id`, [min])).map(r => r.org_id);
-module.exports = { orgRow, namesOf, notesOnFile, linkOnFile, orgsOfSize };
+// FIX-235: whose public page this is, and the Stripe account its donors pay on.
+const stripeAt = async (query, slug) => (await query("SELECT id, stripe_account_id FROM orgs WHERE org_slug = ?", [slug]))[0] || null;
+// FIX-306: whose public address this is, by the organization's own word in it or by id: { id, name, org_slug, archived_at }.
+const orgsAt = (query, { slug = null, ids = [] }) => query("SELECT id, name, org_slug, archived_at FROM orgs WHERE org_slug = ? OR id = ANY(?::text[]) ORDER BY created_at, id", [slug, ids]);
+// FIX-199: these organizations' time zones, by id.
+const zonesOf = async (query, ids) => new Map((await query("SELECT id, timezone FROM orgs WHERE id = ANY(?::text[])", [ids])).map(o => [o.id, o.timezone]));
+module.exports = { orgRow, zonesOf, orgsAt, stripeAt, namesOf, notesOnFile, linkOnFile, orgsOfSize };

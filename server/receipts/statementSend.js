@@ -14,13 +14,17 @@ const JQ = require("../jobs/jobQueue");
 const SEND_PLAN = require("../mail/sendPlan");
 const CONFIRM_SCOPE = require("../mail/confirmScope");
 const PLAN = require("./statementPlan");
-const { FACTS, RUN_STANDING, matches, elsewhereKey, otherwise } = require("./statementFacts");   // FIX-70: each paper's few facts, read once
+const { contextFor, judge, earlierGone, stillHave } = require("./statementOutOfDate");   // FIX-202: right, line by line
+const { FACTS, RUN_STANDING } = require("./statementFacts");   // FIX-70: each paper's few facts, read once
 const { paperFieldsMissing, paperBlockSentence } = require("../../shared/receiptsReady.js");   // YEAREND-2: what the paper itself lacks
 
 const PACE_MS = () => Math.max(0, Number(process.env.YEAR_END_SEND_PACE_MS ?? 150));
 const MAX = 20000;
 const STALE = "This statement is out of date. Make it again, then send it.";
 const GONE = "Steward stopped while this one was being sent, so it may have gone. Ask them, or email it from their profile.";
+// FIX-190: the email service was asked and never confirmed it. The claim stays, marked, so no plan sends it again.
+const UNSURE = "The email service didn't confirm it, so it may have gone. Ask them, or email it from their profile.";
+const MARK = "unsure:", unsureClaim = c => String(c || "").startsWith(MARK), planOf = c => String(c || "").replace(MARK, "");
 
 // Why an address can't be mailed, in her words. Anything not listed says the plain thing.
 const WHY = {
@@ -67,22 +71,22 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
   async function deliver(org, r, d, by, what, trying = () => {}) {
     const decision = await donorMailDecision("year_end", d.email, org.id, { donorId: d.id });
     if (!decision.send) return { ok: false, why: whyOf(decision.reason, d.email) };
-    const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId: org.id, to: d.email, what, by });
+    const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId: org.id, to: d.email, what, by, about: `receipt:${r.id}` });
     trying();
-    const ok = await sendReceiptEmail(org, d, snap(r), Buffer.from(r.pdf_data, "base64"), fileOf(r), { _stewardConfirm: confirm });
+    const told = {};
+    const ok = await sendReceiptEmail(org, d, snap(r), Buffer.from(r.pdf_data, "base64"), fileOf(r), { _stewardConfirm: confirm }, told).finally(() => require("../core/oneSend").letGo(confirm));
+    if (told.unsure) {
+      await run("UPDATE receipts SET send_claim = ? || COALESCE(send_claim, 'by_hand') WHERE id = ? AND org_id = ? AND sent_at IS NULL AND COALESCE(send_claim, '') NOT LIKE ?", [MARK, r.id, org.id, MARK + "%"]);
+      return { ok: false, unsure: true, to: d.email, why: UNSURE };
+    }
     if (!ok) return { ok: false, why: "The mail service did not take it. Nothing went; try it again." };
     await run("UPDATE receipts SET sent_to = ?, sent_at = NOW() WHERE id = ? AND org_id = ?", [d.email, r.id, org.id]);
     return { ok: true, to: d.email };
   }
 
-  // FIX-180: does this paper still say what is on file? The list has always asked; "Email it" sent whatever was made. A
-  // household's is right when it matches either way one is made: by a run, or from the household's own button.
+  // FIX-180: does this paper still say what is on file? The list has always asked; "Email it" sent whatever was made.
   async function current(org, r) {
-    const s = snap(r), today = await issuer.today(org.id), year = Number(r.tax_year);
-    const right = got => !!got.entry && matches(got.entry, r, s, day) && elsewhereKey(got.entry.lines, day) === elsewhereKey(s.lineItems);
-    if (r.type !== "household_year_end") return right(await PLAN.planPerson(query, org.id, r.donor_id, year, { today }));
-    for (const asked of [true, false]) if (right(await PLAN.planHousehold(query, org.id, r.household_id, year, { today, asked }))) return true;
-    return false;
+    return judge(r, await contextFor(query, org.id, Number(r.tax_year), [r], { today: await issuer.today(org.id) })).right === true;
   }
 
   // One statement, one click. { ok, to } or { ok: false, why }.
@@ -112,32 +116,42 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     return { rows, total: t.n };
   }
 
+  // Why one that isn't right waits, what became of it, and what to do.
+  function notRight({ r, j, earlier }, on) {
+    const went = r.sent_at ? `It was emailed to ${r.sent_to || "them"} on ${day(on(r.sent_at))}.` : r.mailed_at ? `It was marked as mailed on ${day(on(r.mailed_at))}.` : null;
+    if (j.nothingLeft && went) return [...j.why, went, "Tell them not to use it."].join(" ");
+    if (j.nothingLeft && earlier) return [...j.why, stillHave(earlier, on)].join(" ");
+    const why = j.why || [j.unspelled ? (r.type === "household_year_end" ? "Somebody on it has a name or address with letters Steward can't print yet, so a run leaves it as it is. If it spells one wrong, make the household's again from a member's profile, then send that one."
+      : "Their name or address has letters Steward can't print yet, so a run leaves them out. Make theirs again from their profile, then send that one: it prints their email address in place of a name it can't print, and leaves off such an address.")
+      : j.hand ? "They're marked deceased now, so a run leaves them out. If the family asks for one, make it from their profile." : "Their gifts are on another statement now: their household's, or their own."];
+    return [...why, went, j.whole || (j.right && j.hand) ? null : went ? "Make the statements again to get a corrected one." : "Make the statements again, then send."].filter(Boolean).join(" ");
+  }
+
   // Every statement in the run, sorted by how it can go out. One read of the year's gifts; one of the people's mail flags.
   // `plan` is the year's plan when the caller has it already. `mail` false leaves out who may be emailed (canEmail, why):
   // the year's one sum asks only what still stands.
-  async function channels(org, runRow, { plan = null, mail = true } = {}) {
-    const rows = await standing(org.id, runRow.id);
+  async function channels(org, runRow, { plan = null, mail = true, early = {} } = {}) {
+    const rows = await (early.rows || standing(org.id, runRow.id));
     const today = await issuer.today(org.id);
     const now = plan || await PLAN.planYear(query, org.id, runRow.tax_year, { today });
-    const byKey = new Map();
-    for (const e of now.all) byKey.set(e.household ? `h:${e.household.id}` : `d:${e.people[0].id}`, e);
-    const who = [], on = await issuer.dayIn(org.id), wrong = await otherwise(query, org.id, rows.map(r => ({ id: r.id, e: byKey.get(r.entry_key) })), day);
+    const who = [], on = await issuer.dayIn(org.id), ctx = await contextFor(query, org.id, Number(runRow.tax_year), rows, { plan: now, today, lines: early.lines });
     for (const r of rows) {
-      const e = byKey.get(r.entry_key) || null;
-      // The same people, the same two totals, the same property described, the same reason for what isn't counted: the paper still says what is on file.
-      const same = matches(e, r, snap(r), day) && !wrong.has(r.id);
-      who.push({ r, e, same, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
+      const e = ctx.want.get(r.entry_key) || null, j = judge(r, ctx);
+      // Right, and today's list has these people on another statement, or leaves them out: it waits as it always has.
+      const same = !!j.right && !!e;
+      who.push({ r, e, same, j, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
     }
+    if (mail) { const had = await earlierGone(query, org.id, who.filter(w => w.j.nothingLeft && !w.r.sent_at && !w.r.mailed_at).map(w => w.r.id)); for (const w of who) w.earlier = had.get(w.r.id) || null; }
     const decisions = !mail ? new Map() : await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);
     for (const w of who) {
       const s = snap(w.r), d = w.to && (decisions.get ? decisions.get(w.to.donorId) : decisions[w.to.donorId]);
       w.bad = paperBlockSentence(paperFieldsMissing(s)) || null;
       w.held = s.holdUntil && s.holdUntil > today ? s.holdUntil : null;
-      w.why = w.r.sent_at ? `Already emailed to ${w.r.sent_to || "them"} on ${day(on(w.r.sent_at))}.`
+      w.why = !w.same && !w.bad ? notRight(w, on)
+        : w.r.sent_at ? `Already emailed to ${w.r.sent_to || "them"} on ${day(on(w.r.sent_at))}.`
         : w.bad ? w.bad
-        : !w.same ? "Their gifts changed since this statement was made. Make the statements again, then send."
         : w.held ? `It has a gift dated ${day(w.held)}, so it can go out from that day.`
-        : w.r.send_claim ? GONE
+        : w.r.send_claim ? (unsureClaim(w.r.send_claim) ? UNSURE : GONE)
         : !w.r.has_pdf ? "Its PDF is no longer on file."
         : !w.to ? (w.mailable ? WHY.no_email : "No email and no postal address on file. Print theirs and hand it over, or add one.")
         : !(d && d.send) ? whyOf(d && d.reason, w.to.email) : null;
@@ -209,18 +223,20 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     await CONFIRM_SCOPE.under(planId, async () => {
       for (let i = 0; i < refs.length; i++) {
         const [was] = await query("SELECT id, sent_at, send_claim FROM receipts WHERE id = ? AND org_id = ?", [refs[i], orgId]);
-        if (was && was.send_claim === planId) { if (was.sent_at) sent++; else notSent.push({ receiptId: refs[i], why: GONE }); continue; }
+        if (was && planOf(was.send_claim) === planId) { if (was.sent_at) sent++; else notSent.push({ receiptId: refs[i], why: unsureClaim(was.send_claim) ? UNSURE : GONE }); continue; }
         const not = await refusal(await orgOf(orgId));
         const [r] = await query("UPDATE receipts SET send_claim = ? WHERE id = ? AND org_id = ? AND voided_at IS NULL AND sent_at IS NULL AND send_claim IS NULL RETURNING *", [planId, refs[i], orgId]);
-        if (!r) { notSent.push({ receiptId: refs[i], why: was && was.sent_at ? "It was already emailed." : "A newer statement took its place." }); continue; }
+        if (!r) { notSent.push({ receiptId: refs[i], why: was && was.sent_at ? "It was already emailed." : was && unsureClaim(was.send_claim) ? UNSURE : "A newer statement took its place." }); continue; }
         let out, handed = false;   // handed to the mailer: from here an error can't be read as "it didn't go"
         try {
           const d = await recipientOf(r), no = (not && not.body.sentence) || await stopped(org, r, d);
           out = no ? { ok: false, why: no } : await deliver(org, r, d, by, `Year-end statement for ${r.tax_year}`, () => { handed = true; });
-          if (!out.ok) handed = false;
+          if (!out.ok) handed = !!out.unsure;
         } catch (e) {
           console.error(`[year-end] ${planId} ${r.id}:`, e.message);
-          out = { ok: false, why: handed ? GONE : "Steward stopped on an error of its own while making it, before the email service had it. Nothing went; try it again." };
+          // FIX-308: another press has this one. One that may have gone keeps its claim, so no list sends it again.
+          if (require("../core/oneSend").isOnce(e)) { handed = e.mayHaveGone; out = { ok: false, why: e.mayHaveGone ? GONE : e.sentence }; }
+          else out = { ok: false, why: handed ? GONE : "Steward stopped on an error of its own while making it, before the email service had it. Nothing went; try it again." };
         }
         if (out.ok) sent++;
         else { notSent.push({ receiptId: r.id, why: out.why }); if (!handed) await run("UPDATE receipts SET send_claim = NULL WHERE id = ? AND send_claim = ? AND sent_at IS NULL", [r.id, planId]); }

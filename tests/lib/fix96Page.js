@@ -253,6 +253,29 @@ async function fix96() {
   const moved = await open(tokFew, FULL), movedPlain = await open(tokFew, FULL, { plain: true });
   ok("FIX-96: and what they may see is worked out again when a household changes hands", moved.status.join() === "200,200" && JSON.stringify(everAny(moved)) === JSON.stringify(everAny(movedPlain)) && !differ(steady(moved.parts), steady(movedPlain.parts)), differ(steady(moved.parts), steady(movedPlain.parts)));
 
+  // ── THE MARK THAT SAYS INSIGHTS ARE STILL TRUE is read on the first open after any change, so it never puts every gift in
+  // order (FIX-301 had it sort 180,000 to say what stock is called), and stock described in other words still moves it.
+  const facts = require("../../server/orgs/orgFacts"), real = facts.rows, markOf = require("../../server/insights/insightsData").fingerprint;
+  let said = null;
+  facts.rows = (o, reads, sql, args) => { if (reads.includes("gifts")) said = { sql, args }; return real(o, reads, sql, args); };
+  const sorts = [], marks = [], STOCK = `${ORG}_stock`;
+  try {
+    await put("gifts", { id: STOCK, org_id: ORG, donor_id: FULL, amount: 500, date: day(-40), type: "stock", stock_shares: 40, stock_ticker: "ACME" });
+    marks.push(await markOf(ORG));
+    await q("UPDATE gifts SET stock_shares=41 WHERE id=$1", [STOCK]);
+    marks.push(await markOf(ORG));
+  } finally { facts.rows = real; }
+  // In a small test database Postgres walks the ids in order instead of sorting, so that way is shut for the look at the plan.
+  const DB = require("../../db");
+  const plan = await DB.withTransaction(async c => {
+    await DB.queryTx(c, "SELECT set_config('enable_indexscan','off',true), set_config('enable_indexonlyscan','off',true)");
+    return (await DB.queryTx(c, `EXPLAIN (FORMAT JSON) ${said.sql}`, said.args))[0]["QUERY PLAN"][0].Plan;
+  });
+  const readsGifts = n => n["Relation Name"] === "gifts" || (n.Plans || []).some(readsGifts);
+  const walk = n => { if (/Sort/.test(n["Node Type"]) && readsGifts(n)) sorts.push(n["Sort Key"]); (n.Plans || []).forEach(walk); };
+  walk(plan);
+  ok("FIX-96: the mark that says Insights are still true never sorts every gift, and moves when stock is described differently", sorts.length === 0 && marks[0] !== marks[1], { sorts, marks });
+
   // ── PERMISSIONS ARE ASKED EVERY TIME.
   const rail = o => part(o, `/donors/${FULL}/rail`) || {};
   const could = !!rail(await open(tok, FULL)).wealth;

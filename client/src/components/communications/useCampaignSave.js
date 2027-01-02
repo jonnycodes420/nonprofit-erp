@@ -6,6 +6,8 @@
 import { useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
+import { reloadMailTypes } from "../../lib/mailTypes";
+import { readZone } from "../../lib/orgClock";
 import { offerUndo } from "../EditHistory";
 import { isElsewhere, askElsewhere } from "./changedElsewhere";
 
@@ -26,6 +28,7 @@ export function useCampaignSave({ inEditor, onNewer, onCopied, say }) {
     setEditingId(row ? row.id : null);
   };
 
+  // `copyTime` is the time box as a save sends it (timeBox.js, FIX-222), for "Save a copy".
   // Saves wait for each other: a second press starts from what the first one saved. Resolves the campaign as saved, or
   // null when she was told a newer one is there. Any other refusal is thrown, as before.
   const save = async (payload, copyTime) => {
@@ -34,6 +37,7 @@ export function useCampaignSave({ inEditor, onNewer, onCopied, say }) {
       const row = mine.row;
       const r = await apiFetch(row ? `/campaigns/${row.id}` : "/campaigns", { method: row ? "PUT" : "POST", body: JSON.stringify({ ...payload, version: row ? row.version : undefined }) });
       mine.row = r;
+      if (payload.status === "scheduled" && r.status !== "scheduled") reloadMailTypes();   // FIX-322: an admin approves first now, so the buttons say so
       if (open.current === mine) setEditingId(r.id);
       return r;
     };
@@ -51,9 +55,9 @@ export function useCampaignSave({ inEditor, onNewer, onCopied, say }) {
     // Hers, whole and always a draft, whichever button she pressed. A time that has gone since is left out: the email
     // that went may be the very one she had scheduled.
     const copy = { ...payload, status: "draft", name: "Copy of " + payload.name, asking: undefined, copyOf: from };
-    const make = scheduledAt => apiFetch("/campaigns", { method: "POST", body: JSON.stringify({ ...copy, scheduledAt }) });
+    const make = time => apiFetch("/campaigns", { method: "POST", body: JSON.stringify({ ...copy, scheduledAt: undefined, scheduledZone: undefined, ...time }) });
     try {
-      const c = await make(copyTime || undefined).catch(x => { if (x.error === "schedule_in_past") return make(undefined); throw x; });
+      const c = await make(copyTime).catch(x => { if (["schedule_in_past", "no_such_time", "time_unreadable"].includes(x.error)) return make({}); throw x; });
       offerUndo({ message: `Saved yours as ${c.name}. It is a draft.`, undoAction: () => apiFetch(`/campaigns/${c.id}`, { method: "DELETE" }) }, "campaign");
       if (still(mine)) onCopied();
     } catch (x) { say(errorMessage(x)); }
@@ -64,8 +68,8 @@ export function useCampaignSave({ inEditor, onNewer, onCopied, say }) {
 
 // An email opens as it is saved now: a list can be a minute behind what somebody else saved. `read(signal)` is the screen's
 // own read, and with a signal api.js asks the server and never hands over an answer it already had. Resolves the campaign,
-// or null when it couldn't be read, and then nothing opens.
-export async function readToOpen(read, say) {
-  try { return await read(AbortSignal.timeout(30000)); }
-  catch (e) { say(e && e.status === 404 ? "This email was deleted, so there is nothing to open." : "Steward couldn't read this email, so it didn't open it. Try again in a moment."); return null; }
+// or null when it couldn't be read, and then nothing opens. FIX-222: and on the organization's time zone as it is now.
+export async function readToOpen(read, say, gone = "This email was deleted, so there is nothing to open.") {
+  try { return (await Promise.all([read(AbortSignal.timeout(30000)), readZone()]))[0]; }
+  catch (e) { say(e && e.status === 404 ? gone : "Steward couldn't read this email, so it didn't open it. Try again in a moment."); return null; }
 }

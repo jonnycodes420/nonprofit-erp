@@ -44,7 +44,13 @@ function findings(file, text) {
   if (!isScope(file)) return [];
   const src = stripComments(text), out = [];
   const at = i => src.slice(0, i).split("\n").length;
-  if (!OWNS_WORDS.has(file)) for (const m of src.matchAll(/["'`>][^"'`\n<]*\bErased person\b/g)) out.push({ line: at(m.index), why: "the stored name of an erased record" });
+  // A database change may require nothing (schema-record: it has to hold what it ran), so it writes the name out: the whole name in
+  // quotes and nothing else (FIX-283). A sentence with the name in it is still counted there.
+  const whole = /^["'](["']?)Erased person\1["']/;
+  if (!OWNS_WORDS.has(file)) for (const m of src.matchAll(/["'`>][^"'`\n<]*\bErased person\b/g)) {
+    if (file.startsWith("server/db/changes/") && [0, 1].some(b => whole.test(src.slice(m.index - b, m.index - b + 24)))) continue;
+    out.push({ line: at(m.index), why: "the stored name of an erased record" });
+  }
   for (const { index, text: sql } of strings(src)) {
     if (!/\bSELECT\b/i.test(sql) || !ROWS.test(sql) || ASKS.test(sql) || FIGURE_ROWS.test(sql)) continue;
     const named = [...sql.matchAll(NAMES)].map(x => x[1]).filter(a => new RegExp(`\\b${a}\\.name\\b`).test(sql));

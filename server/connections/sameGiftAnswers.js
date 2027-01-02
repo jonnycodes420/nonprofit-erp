@@ -10,14 +10,18 @@
 // FIX-139: "Two gifts" always writes, and writes at the gate (giftGate.js), so the next door to ask sees it.
 "use strict";
 const { refundGift } = require("./sourceRefunds");
-const { gate } = require("./giftGate");
+const { gate, fileTurn, GateBusy, WAIT_MS } = require("./giftGate");
 const { giftsByKey } = require("../core/giftsByKey");
+const { giftsNow } = require("../core/importedGift");
+const { unfinished } = require("../money/finishGift");
+const { BUSY } = require("../shared/requestLimits");
 const { centsOf } = require("../../shared/numbers/money");
 
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
 const DOOR = { file: { name: "a file you imported", label: "the file you imported" }, stripe: { name: "your giving pages", label: "Stripe" },
   api: { name: "Zapier or an API key", label: "the tool that sent it" } };
-// What the product that owns a door does itself: 'stripe' -> { same, two }; 'file' -> { stands }, is that import still in place.
+// What the product that owns a door does itself: 'stripe' -> { same, two }; 'file' -> { stands, said, finish }, is that import still in place,
+// the rest of what the row said about its gift, and the last steps of a gift that was stopped before them.
 const DOORS = new Map();
 const registerDoor = (door, answers) => DOORS.set(door, answers);
 
@@ -56,6 +60,8 @@ async function answer(ctx, { orgId, id, how, who }) {
     const [source] = q.door ? [null] : [await ctx.loadGivingSource(orgId, q.source_id)];
     if (!q.door && !source && how === "two") return { status: 404, body: { error: "source not found" } };
     const row = parse(q.candidate), provider = String(q.external_key).split(":")[0];
+    // FIX-283: somebody erased while this waited. Nothing here names them any more, so nobody is looked for or made: it is their gift.
+    q.erased = !!q.donor_id && !!(await require("../erasure/erased").erasedAt(orgId, q.donor_id));
     const own = DOORS.get(q.door);
     const done = how === "same" ? await (own && own.same ? own.same(ctx, { orgId, q, row, who }) : same(ctx, { orgId, q, provider }))
       : await (own && own.two ? own.two(ctx, { orgId, q, row, who }) : q.door === "file" ? twoFromFile(ctx, { orgId, q, row, who }) : twoFromSource(ctx, { orgId, q, row, source, who }));
@@ -93,11 +99,11 @@ async function same(ctx, { orgId, q, provider }) {
 // history (it does not post, and an old one starts nothing).
 async function twoFromSource(ctx, { orgId, q, row, source, who }) {
   const firstRead = row.firstRead === true;
-  const person = row.firstRead !== undefined
+  const person = row.firstRead !== undefined && !q.erased
     ? await ctx.resolveSourceDonor(orgId, source, row, { actorId: who.id, actorName: who.name, summary: { nameCollisions: [], donorsCreated: 0 } }) : null;
   const w = await gate(orgId, q.amount_cents, leave => ctx.recordGift({
     orgId, donorId: person ? person.id : q.donor_id, amount: centsOf({ cents: q.amount_cents }) / 100, date: q.occurred_at, type: "cash",
-    notes: row.memo || "", fundId: source.default_fund_id || null, defaultFund: false, paymentMethod: source.display_name,
+    notes: row.memo || "", fundId: row.fundId || (row.fundSaid ? null : source.default_fund_id) || null, defaultFund: false, campaign: row.campaign || "", campaignId: row.campaignId || null, paymentMethod: source.display_name,
     externalId: q.external_key, conflict: "external", givingSourceId: source.id, processorFeeAmount: (row.feeCents || 0) / 100,
     providerRecurringRef: row.recurringRef || null, post: !firstRead, history: firstRead, startsNothing: row.startsNothing === true, source: `giving-source:${source.provider}`,
     actorId: who.id, actorName: who.name, thankYou: true, onSaved: leave,
@@ -108,15 +114,29 @@ async function twoFromSource(ctx, { orgId, q, row, source, who }) {
 // The row as the import would have written it, in that import, so undoing the import takes it too.
 // FIX-163: under a key, so a press that Steward stopped partway through and that is pressed again finishes the same gift. The
 // spreadsheet reader's rows carry their own (sheet:<row>), which knownGifts.js looks for when the file comes in again.
+// Then everything else the row said, by the import's own writers. If one of them fails the question stays open, for another press.
+// A row can name somebody new, or start its event's auction, and so can the next question or a running import: one at a time, under
+// the import's lock (import, then gate: giftGate.js). If an import keeps it, nothing is written, and Steward says it's busy.
 async function twoFromFile(ctx, { orgId, q, row, who }) {
+  const facts = row.facts || {}, names = row.credit || (facts.softCredits || []).length || facts.match || facts.auction || row.tribute;
+  if (!names) return addFromFile(ctx, { orgId, q, row, who });
+  try { return await fileTurn(orgId, () => addFromFile(ctx, { orgId, q, row, who }), { waitMs: WAIT_MS, must: true }); }
+  catch (e) { if (e instanceof GateBusy) return { status: 503, body: { error: BUSY } }; throw e; }
+}
+async function addFromFile(ctx, { orgId, q, row, who }) {
   const [p] = await ctx.query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [(row.args || {}).donorId || "", orgId]);
-  const stands = (DOORS.get("file") || {}).stands;   // is that import still in place? (server/boot/steps-4.js)
-  const args = row.args || {}, key = args.idempotencyKey || `same-gift:${q.id}`;
-  const w = await gate(orgId, q.amount_cents, async leave => ctx.recordGift({ ...args, idempotencyKey: key, conflict: args.conflict || "idempotency", onSaved: leave, orgId, donorId: p ? p.id : q.donor_id, importId: stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null,
+  const { stands, said, finish } = DOORS.get("file") || {};   // the import's own (server/imports/helpers.js)
+  const args = row.args || {}, key = args.idempotencyKey || `same-gift:${q.id}`, importId = stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null;
+  const w = await gate(orgId, q.amount_cents, async leave => ctx.recordGift({ ...args, idempotencyKey: key, conflict: args.conflict || "idempotency", onSaved: leave, orgId, donorId: p ? p.id : q.donor_id, importId,
     afterChange: undefined, actorId: who.id, actorName: who.name, ...(row.anonymous ? { anonymous: true } : {}) }));
   const giftId = w?.gift?.id || w?.giftId || (w?.duplicate && (await giftsByKey(ctx.query, orgId, [key])).get(key)) || null;
-  if (giftId && row.tribute) await ctx.run("UPDATE gifts SET tribute_type=?, tribute_name=? WHERE id=? AND org_id=? AND tribute_type IS NULL",
-    [row.tribute.type, String(row.tribute.name || "").slice(0, 200), giftId, orgId]);
+  // It was in already: the press before this one stopped, maybe before the gift's own last step (its pledge payment, its timeline line).
+  if (giftId && w.duplicate) {
+    const at = (await giftsNow(ctx.query, orgId, [giftId])).get(giftId) || {};
+    const ev = (await unfinished(ctx.query, orgId, at.import_id, [giftId])).get(giftId), wrong = ev ? await finish(orgId, ev, { applyInstallment: args.applyInstallment !== false }) : [];
+    if (wrong.length) throw new Error(wrong.join(" "));
+  }
+  if (giftId) await said(ctx, { orgId, q, row, giftId, importId, who });
   if (giftId) await ctx.recalcDonorSummary(p ? p.id : q.donor_id, orgId);
   return { giftId, duplicate: w?.duplicate };
 }

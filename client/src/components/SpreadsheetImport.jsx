@@ -35,7 +35,9 @@ import { SheetKinds } from "./import/SheetKinds";   // IMPORT-11: what each shee
 import { RowChecksPreview, RowChecksCounted } from "./import/RowChecks";   // IMPORT-11: the cap, copies, far outside, future-dated
 import { EventSuggest, EventMatchQuestion, dayOf } from "./import/EventPick";   // IMPORT-10: the event you meant
 import { ImportedBefore } from "./import/ImportedBefore";   // IMPORT-10: the same file twice is asked
+import { monthlyLayer, monthlyWords, MonthlyReceipt } from "./import/MonthlyGivers";   // FIX-292
 import { FileChoices, UnreadMarks, DeathsHeld, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
+import { EmailGifts, EmailRows, LateDays, MovedDays } from "./import/EmailAndLate";   // FIX-212
 import { PeopleQuestions, MatchedList } from "./import/PeopleQuestions";   // IMPORT-14: who is already here, asked in groups
 import { NewFunds } from "./import/NewFunds";   // IMPORT-14: funds the org doesn't have are asked
 import { told } from "../lib/stewardTold";   // HOME-3: the pages behind the window re-read
@@ -227,6 +229,11 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
     apiFetch("/sheet-import/jobs?running=1").then(r => { const j = r && r.jobs && r.jobs[0]; if (live && j) setJob(j); }).catch(() => {});
     return () => { live = false; };
   }, []);
+  const settle = j => {
+    if (j.status === "done") { committedAt.current = new Date(); setResult(j.result); setBusy(""); told({ import: j.id }); }
+    else if (j.status === "failed") { setFailed(j); setBusy(""); }
+    setJob(j);
+  };
   // Follow the job until it ends, reading its state from the server.
   useEffect(() => {
     if (!job || job.status !== "running") return undefined;
@@ -235,9 +242,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
       try {
         const j = await apiFetch(`/sheet-import/jobs/${encodeURIComponent(job.id)}`);
         if (!live) return;
-        if (j.status === "done") { committedAt.current = new Date(); setResult(j.result); setBusy(""); told({ import: j.id }); }
-        else if (j.status === "failed") { setFailed(j); setBusy(""); }
-        setJob(j);
+        settle(j);
       } catch (e) {
         if (!live) return;
         // the server has no such job: the commit never reached it
@@ -313,12 +318,12 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
       previewOrgId: (u && u.org && u.org.id) || undefined };
     try {
       const j = await apiFetch("/sheet-import/commit", { method: "POST", body: JSON.stringify(payload) });
-      setJob(j);
+      settle(j);   // FIX-237: a file that was already in answers with its receipt at once
     } catch (e) {
       // The request was lost or refused. Whether a job started is the
       // server's to say: look for it before saying anything.
       const seen = await apiFetch(`/sheet-import/jobs/${encodeURIComponent(importId)}`).catch(() => null);
-      if (seen && seen.id) { setJob(seen); return; }
+      if (seen && seen.id) { settle(seen); return; }
       // HARDEN-1: the connection dropped, so the server could not be asked.
       // The file may be importing: follow its id until the server answers,
       // rather than say "Nothing was written" about a file that was.
@@ -488,6 +493,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               <div style={h3}>What Steward understood</div>
               {u.knownShape && <div data-testid="sheet-known-shape" style={{ fontSize: 13.5, fontWeight: 700, color: T.greenText, marginBottom: 4 }}>{u.knownShape.sentence}</div>}
               <div style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.45 }}>{fileSentence(u, tablesRead, eventName)}</div>
+              {u.monthlyGivers && u.monthlyGivers.people > 0 && <div data-testid="sheet-understood-monthly" style={{ fontSize: 13.5, fontWeight: 700, marginTop: 4 }}>{monthlyWords(u.monthlyGivers)}.</div>}
               {u.checkLine && <div data-testid="sheet-check-line" style={{ fontSize: 13.5, fontWeight: 700, color: T.brassText, marginTop: 4 }}>{u.checkLine}.</div>}
               {u.totalsSentence && u.totalsSentence.length > 0 && <div data-testid="sheet-totals" style={{ fontSize: 13.5, marginTop: 6 }}>{u.totalsSentence.join(" ")}</div>}
               {u.totals.filter(t => !t.matches).map(t => (
@@ -681,6 +687,9 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               </div>
             )}
 
+            <LateDays q={u.questions.find(q => q.id === "lateDays")} unsure={u.lateUnsure} answers={answers} setAnswer={setAnswer} disabled={rereading} />
+            <EmailGifts q={u.questions.find(q => q.id === "emailGifts")} answers={answers} setAnswer={setAnswer} disabled={rereading} />
+            <EmailRows r={u.emailRows} />
             <FileChoices questions={u.questions} answers={answers} setAnswer={setAnswer} disabled={rereading} />
             <DeathsHeld list={u.deathsHeld} />
             <UnreadMarks list={u.unreadMarks} />
@@ -776,9 +785,9 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                     <div>{q.text}</div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                       {(q.options || []).map(o => {
-                        const cur = q.kind === "row" ? (answers.rows || {})[q.key] : (answers.people || {})[q.key];
+                        const cur = q.kind === "sheetKind" ? (answers.sheetKinds || {})[q.key] : q.kind === "row" ? (answers.rows || {})[q.key] : (answers.people || {})[q.key];
                         return <button type="button" key={o.key} style={{ ...btn(cur === o.key), padding: "6px 10px", fontSize: 12 }}
-                          onClick={() => (q.kind === "row" ? setRow(q.key, o.key) : setPerson(q.key, o.key))}>{o.label}</button>;
+                          onClick={() => (q.kind === "sheetKind" ? setAnswers(a => ({ ...a, sheetKinds: { ...(a.sheetKinds || {}), [q.key]: o.key } })) : q.kind === "row" ? setRow(q.key, o.key) : setPerson(q.key, o.key))}>{o.label}</button>;
                       })}
                     </div>
                   </div>))}
@@ -843,7 +852,8 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               <Layer title="Roles" testId="layer-roles"
                 main={[c.donors && n(c.donors, "donor"), c.pledgers && n(c.pledgers, "pledger"), c.guests && n(c.guests, "event guest"), c.volunteers && n(c.volunteers, "volunteer"),
                        c.board && `${c.board} board`, c.staff && `${c.staff} staff`, c.prospects && n(c.prospects, "prospect"), c.contacts && n(c.contacts, "contact")].filter(Boolean).join(" · ") || "Contacts"}
-                sub="From the data: a donor gave, a pledger promised, a prospect was invited and never gave. Someone with no gift comes in as a contact, never a donor." />
+                sub={"From the data: a donor gave, a pledger promised, a prospect was invited and never gave. Someone with no gift comes in as a contact, never a donor." + (u.monthlyGivers ? " A monthly giver is a donor." : "")} />
+              {u.monthlyGivers && <Layer title="Monthly givers" testId="layer-monthly" {...monthlyLayer(u.monthlyGivers)} />}
               {u.fileKind !== "people" && (
                 <Layer title="Money" testId="layer-money"
                   main={`${n(c.gifts, "gift")} ${money(c.giftCents)}${c.undatedGifts ? ` (${c.undatedGifts.toLocaleString("en-US")} with no date)` : ""}${c.pledges ? ` · ${n(c.pledges, "pledge")}: ${pledgeMoneyWords({ dueThisYearCents: c.pledgeDueThisYearCents, openCents: c.pledgeOpenCents, years: c.pledgeYears, undatedCents: c.pledgeUndatedCents }, money)}` : ""}`}
@@ -941,7 +951,8 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             <div style={h3}>{undone ? "Undone" : "Imported"}</div>
             {/* IMPORT-8: once undone, Undo's own sentence (who stayed, and Remove them too) is the receipt */}
             {!undone && result.headline && <div data-testid="sheet-result-headline" style={{ fontSize: 15, fontWeight: 700 }}>{result.headline.sentence}</div>}
-            {!undone && <div style={result.headline ? { ...small, color: T.ink } : { fontSize: 15, fontWeight: 700 }}>{result.sentence}</div>}
+            {!undone && !(result.movedDays && result.movedDays.sentence === result.sentence) && <div style={result.headline ? { ...small, color: T.ink } : { fontSize: 15, fontWeight: 700 }}>{result.sentence}</div>}
+            {!undone && result.note && <div data-testid="sheet-result-note" role="status" style={{ ...small, color: T.ink, borderLeft: `2px solid ${T.gold500}`, paddingLeft: 10, margin: "6px 0" }}>{result.note}</div>}
             {!undone && <RemindersToday list={result.remindersToday} style={{ margin: "4px 0 0" }} />}
             {!undone && result.lostLines && <div data-testid="sheet-result-lost-lines" style={{ ...small, color: T.terraText }}>{`Not imported: ${result.lostLines.sentence}`}</div>}
             {!undone && result.staged && <StagedNotice staged={{ ...result.staged, verifyUrl: `/imports/${encodeURIComponent(result.importId)}/verify` }} />}
@@ -954,6 +965,9 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                 {(result.sheetRows.mergedLines || []).map(x => <div key={x.by} data-testid="sheet-result-merged">{x.sentence}.</div>)}
               </div>
             )}
+            {!undone && <MonthlyReceipt m={result.monthly} />}
+            {!undone && <MovedDays m={result.movedDays} />}
+            {!undone && <EmailRows r={result.emailRows} bare />}
             {!undone && <RowChecksCounted rc={result.rowChecks} testid="sheet-result-row-checks" />}
             {/* IMPORT-6: the receipt opens the people it brought in, under Everyone */}
             {!undone && result.donorsCreated > 0 && result.importId && (
@@ -1007,7 +1021,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             </div>
             {/* INSIGHTS-1: what the file says, before Home */}
             {/* IMPORT-6: a file with no gifts gets one line and the next step, never a ladder of zeros */}
-            {!undone && !(result.giftsCreated || result.pledgesCreated || (result.giftLine && result.giftLine.gifts)) ? (
+            {!undone && result.movedDays && result.movedDays.count > 0 && !result.giftsCreated && !result.pledgesCreated ? null : !undone && !(result.giftsCreated || result.pledgesCreated || (result.giftLine && result.giftLine.gifts)) ? (
               <div data-testid="sheet-no-gifts" style={{ marginTop: 14, borderTop: "1px solid " + T.hair, paddingTop: 12 }}>
                 <div style={{ fontSize: 14, color: T.ink }}>No gifts in this file yet. When you bring in gifts, Steward shows who to thank, keep and grow here.</div>
                 <button type="button" data-testid="sheet-import-gifts" style={{ ...btn(false), marginTop: 8 }}
@@ -1037,6 +1051,7 @@ function fileSentence(u, tablesRead, eventName) {
   if (u.fileKind === "gifts") return kinds.has("people") ? `A list of people and their gifts (${where}).` : `A gifts file: ${where}.`;
   // SAFE-3 item 2 (fleet: "a file missing its Amount column is silently reinterpreted as a people list"): say why
   // (u.noAmount, server/imports/lostLines.js).
+  if (u.monthlyGivers && tablesRead.every(t => t.monthly)) return `A list of what people give each month: ${where}.`;   // FIX-292
   return `${u.noAmount ? `${u.noAmount} ` : ""}A list of people with no gifts: ${tablesRead.map(t => `${t.sheet}, ${n(t.rows, "row")}`).join("; ")}.`;
 }
 

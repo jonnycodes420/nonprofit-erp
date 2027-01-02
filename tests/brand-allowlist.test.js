@@ -346,5 +346,47 @@ ok("HUB-1: the photo header is drawn on Home only, never on a hub", !heroElsewhe
 ok("SC status colors reference T tokens", /export const SC = \{ major:T\.green\w+/.test(shared));
 ok("TIER_COLOR references T tokens", /export const TIER_COLOR = \{Micro:T\.ink3/.test(shared));
 
+// LOGO-1: the logo is Jonathan's own files. The old S badge is gone, by file and by name, and nobody types the name in a
+// typeface where the logo belongs. Plant to see red: copy any PNG to client/public/android-chrome-192x192.png, or put
+// <span>Steward</span> back in TopBar.jsx.
+const OLD_ICONS = ["favicon-16x16.png", "favicon-32x32.png", "android-chrome-192x192.png", "android-chrome-512x512.png"];
+const shells = ["index.html", "give.html", "giving.html", "public/offline.html", "public/site.webmanifest", "public/sw.js"].map(f => [f, read(f)]);
+const oldIcons = [...OLD_ICONS.filter(f => fs.existsSync(path.join(ROOT, "public", f))),
+  ...shells.filter(([, s]) => OLD_ICONS.some(f => s.includes(f))).map(([f]) => f)];
+ok("LOGO-1: no old S badge file, and nothing asks for one", !oldIcons.length, oldIcons);
+const oneInk = [["brand/steward-logo.svg", "#0f1a12"], ["brand/steward-logo-on-dark.svg", "#f0ede6"]]
+  .filter(([f, ink]) => [...new Set([...read("public/" + f).matchAll(/fill="(#[^"]+)"/g)].map(m => m[1].toLowerCase()))].join() !== ink).map(([f]) => f);
+ok("LOGO-1: the logo is one colour, ink on light and cream on dark", !oneInk.length, oneInk);
+// LOGO-2: a box drawn at another logo's shape leaves this one small and floating in it. Plant to see red: put 1018.3 / 256 back in
+// StewardLogo.jsx, 3.978 back in ShellLogo.jsx, or any PNG that isn't 600 by 160 in public/brand/.
+const [, , vbW, vbH] = read("public/brand/steward-logo.svg").match(/viewBox="([^"]+)"/)[1].split(" ").map(Number), shape = vbW / vbH;
+const boxes = { StewardLogo: (([, w, h]) => w / h)(read("src/components/StewardLogo.jsx").match(/const RATIO = ([\d.]+) \/ ([\d.]+);/) || []),
+  ShellLogo: Number((read("src/components/ShellLogo.jsx").match(/height \* ([\d.]+)\)/) || [])[1]),
+  "Powered by": (([, w, h]) => w / h)(read("src/components/PortalWidgets.jsx").match(/alt="Steward" width=\{(\d+)\} height=\{(\d+)\}/) || []),
+  "offline.html": (([, w, h]) => w / h)(read("public/offline.html").match(/alt="Steward" width="(\d+)" height="(\d+)"/) || []) };
+const wrongShape = Object.entries(boxes).filter(([, r]) => !(Math.abs(r - shape) / shape < 0.02)).map(([n]) => n);
+const pngSize = f => { const b = fs.readFileSync(f); return b.readUInt32BE(16) + "x" + b.readUInt32BE(20); };
+const mailPngs = [...["cream", "white", "ink"].map(g => path.join(ROOT, "public", "brand", `steward-logo-on-${g}.png`)), path.join(ROOT, "..", "assets", "brand", "steward-logo-on-white.png")]
+  .filter(f => pngSize(f) !== "600x160").map(f => path.basename(f));
+ok("LOGO-2: every box the logo is drawn in has the file's own shape", !wrongShape.length && !mailPngs.length, { wrongShape, mailPngs });
+ok("LOGO-2: the house sits on deep forest in the browser tab", /<rect[^>]*fill="#143a2a"/i.test(read("public/favicon.svg")));
+const typed = [...files.map(rel => [rel, read("src/" + rel)]), ...shells].filter(([, s]) => />\s*(S|Steward)<\/(span|div|b|strong|p|a|h1|td)>/.test(s)).map(([f]) => f);
+ok("LOGO-1: Steward's name is the logo, never typed in its place", !typed.length, typed);
+
+// Safari in Dark mode puts a white plate behind the green tab icon. There, and nowhere else, the page asks for the cream one.
+// Plant to see red: take installSafariTabIcon() out of main.jsx, or its Dark mode line out of lib/safariTabIcon.js.
+const iconAsked = (vendor, userAgent, dark) => {
+  const links = [0, 1, 2].map(i => ({ href: "/green-" + i, gone: false, setAttribute() {}, remove() { this.gone = true; } }));
+  const src = read("src/lib/safariTabIcon.js").replace(/export /g, "");
+  new Function("win", src + "\ninstallSafariTabIcon(win);")({ navigator: { vendor, userAgent }, matchMedia: () => ({ matches: dark }), document: { querySelectorAll: () => links } });
+  return links.filter(l => !l.gone).map(l => l.href).join();
+};
+const GREEN = "/green-0,/green-1,/green-2", CREAM = "/favicon-safari-dark.png";
+const asked = { safariDark: iconAsked("Apple Computer, Inc.", "Version/26.0 Safari/605.1.15", true), safariLight: iconAsked("Apple Computer, Inc.", "Version/26.0 Safari/605.1.15", false),
+  chromeDark: iconAsked("Google Inc.", "Chrome/143.0 Safari/537.36", true), firefoxDark: iconAsked("", "Firefox/145.0", true) };
+ok("LOGO-1: Safari in Dark mode asks for the cream tab icon, and every other tab keeps the green one",
+  asked.safariDark === CREAM && [asked.safariLight, asked.chromeDark, asked.firefoxDark].every(x => x === GREEN) && fs.existsSync(path.join(ROOT, "public", CREAM))
+  && ["src/main.jsx", "src/giveMain.jsx"].every(f => /^installSafariTabIcon\(\);/m.test(read(f))), asked);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

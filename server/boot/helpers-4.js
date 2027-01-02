@@ -88,11 +88,12 @@ async function opsAlert(kind, subject, body) {
   if (!marked.length) return { skipped: "already_alerted_this_hour" };
   console.error(`[ops-alert] ${kind}: ${subject}`);
   try {
-    await _rawResend.emails.send({
+    const { error } = await _rawResend.emails.send({
       from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev",
       to, subject: `[Steward] ${subject}`,
       html: `<p>${String(body).replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c])).replace(/\n/g, "<br>")}</p>`,
-    });
+    }) || {};
+    if (error) return { failed: String(error.message || error) };   // FIX-214: Resend answers a refusal, it doesn't throw one
     return { sent: true };
   } catch (e) { return { failed: String(e && e.message || e) }; }
 }
@@ -104,7 +105,7 @@ async function opsAlert(kind, subject, body) {
 // "Steward is returning server errors" at 04:27 UTC on 27 Nov with 0 real 5xx.
 function countsAsServerError(err) {
   if (!err) return true;
-  if (err.code === "request_abandoned") return false;
+  if (err.code === "request_abandoned" || err.code === "ST410") return false;   // ST410: a refusal, answered 410 (FIX-283)
   const st = Number(err.status || err.statusCode);
   return !(st >= 400 && st < 500);
 }
@@ -279,7 +280,7 @@ async function campaignAudience(campaign, orgId, opts = {}) {
   const everyone = opts.among || await query("SELECT * FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
   const inSegment = filterBySegment(everyone, segment);
   const asks = await require("../shared/askRule").campaignAsks(campaign, opts);   // FIX-125: the saved email, read here
-  const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true, asks });
+  const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true, asks, asIfOn: opts.asIfOn === true });   // FIX-322: asIfOn is only ever a count
   // FLOWS-15 item 1: a letter with donor-only copy leaves out the never-givers (server/outreach/firstGiftRule.js).
   const FG = require("../outreach/firstGiftRule"), neverGiverOutcome = await FG.outcomeFor(campaign, opts);
   // FLOWS-7: who it reaches and who it leaves out, by the one rule the
@@ -307,21 +308,17 @@ async function campaignAudience(campaign, orgId, opts = {}) {
 // HTML body as text; a subject is text already and passes { text: true }.
 async function legacyCampaignBody(body, donor, orgName, year, { text = false } = {}) {
   const e = text ? (x => x) : escapeHtml;
-  const firstName   = e((await GREET_READY).firstNames(donor));
+  const firstName   = e((await GREET_READY).firstNames(donor) || "friend");   // FIX-212
   const lastName    = e(donor.name.split(" ").slice(1).join(" "));
   const totalGiving = donor.total_giving ? `$${Number(donor.total_giving).toLocaleString()}` : "$0";
   // FLOWS-14 (W-1116-Fundraising-15X): the person's last GIFT (shared/numbers/lastGift.js), never the newest row ("$-25" was a refund).
   const giftRows    = [await require("../donors/lastGiftWords").lastGiftRow(query, donor.org_id, donor.id)].filter(Boolean);
   const giftAmount  = giftRows[0] ? `$${Number(giftRows[0].amount).toLocaleString()}` : "";   // TRUST-1: no gift, no gift sentence (shared/giftSentence.js)
-  return (await GREET_READY).greetMerge((await import("../../shared/giftSentence.js")).withoutMissingGift(body || "", { hasGift: !!giftRows[0], hasTotal: Number(donor.total_giving) > 0 }), e(GREET.greetingName(donor)))
-    .replace(/{{first_name}}/g,   firstName)
-    .replace(/{{last_name}}/g,    lastName)
-    .replace(/{{donor_name}}/g,   e(donor.name))
-    .replace(/{{org_name}}/g,     e(displayNameCase(orgName)))
-    .replace(/{{gift_amount}}/g,  giftAmount)
-    .replace(/{{last_gift_amount}}/g, giftAmount)   // FLOWS-18: the starters' field (the block engine's name), the same gift
-    .replace(/{{total_giving}}/g, totalGiving)
-    .replace(/{{year}}/g,         year);
+  const words = (await import("../../shared/giftSentence.js")).withoutMissingGift(body || "", { hasGift: !!giftRows[0], hasTotal: Number(donor.total_giving) > 0 });
+  // FIX-277: what is filled, the greeting included, is what the check before a send fills.
+  const values = { first_name: firstName, last_name: lastName, donor_name: e(donor.name), org_name: e(displayNameCase(orgName)),
+    gift_amount: giftAmount, last_gift_amount: giftAmount, total_giving: totalGiving, year };   // FLOWS-18: last_gift_amount is the starters' name for the same gift
+  return (await emailCompose.plainFiller(e(GREET.greetingName(donor)), f => values[f]))(words);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 439
@@ -730,6 +727,11 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
     // FIX-172: asked before the week is reserved. A report is about giving, so it isn't a volunteer coordinator's.
     const [owner] = await query("SELECT email, name, role FROM users WHERE id=? AND org_id=?", [r.owner_id, org.id]);
     if (owner && owner.role === "volunteer_coordinator") { skipped++; continue; }
+    // FIX-318: an owner who isn't on the team any more gets nothing, and the weekly email is switched off. The report stays.
+    if (r.owner_id && !(await require("../auth/access").liveRoleIn(r.owner_id, org.id))) {
+      await run("UPDATE saved_reports SET schedule=NULL, updated_at=NOW() WHERE id=? AND org_id=? AND schedule='weekly'", [r.id, org.id]);
+      skipped++; continue;
+    }
     const reserved = await query(
       "INSERT INTO saved_report_sends (id,org_id,report_id,period_key) VALUES (?,?,?,?) ON CONFLICT (report_id, period_key) DO NOTHING RETURNING id",
       [newId("rps"), org.id, r.id, weekKey]);
@@ -737,6 +739,8 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
     if (!owner?.email) { skipped++; continue; }
     // WEALTH-1: a report that reads the Wealth Score goes only to an owner who may still see it.
     if (RB.usesWealth(asJson(r.definition, {})) && !(await require("../wealth/access").maySee(r.owner_id, org.id))) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
+    // FIX-253: and one that lists everybody's asks, only to an owner with the Major gifts permission.
+    if (await require("../reports/asksReport").closedTo(r.owner_id, org.id, asJson(r.definition, {}))) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     const out = await runBuilderDef(org.id, asJson(r.definition, {}));
     if (out.errors) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     const link = `${publicAppUrl()}/dashboard?report=${encodeURIComponent(r.id)}`;
@@ -746,7 +750,8 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
       <table style="border-collapse:collapse">${head ? `<tr>${head}</tr>` : ""}${body}</table>
       ${out.totals.count > 20 ? `<p style="font-size:12px;color:#5a554f">and ${out.totals.count - 20} more.</p>` : ""}
       <p><a href="${link}">Open the report in Steward</a></p></div>`;
-    const ok = await sendGiftAlertEmail(org, owner.email, `${r.name}: your weekly report`, html);
+    const told = {}, ok = await sendGiftAlertEmail(org, owner.email, `${r.name}: your weekly report`, html, told);
+    if (told.unsure) { skipped++; continue; }   // FIX-190: it may have gone, so this week stays taken and nothing says it went
     if (!ok) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     await run("UPDATE saved_reports SET last_sent_at=NOW() WHERE id=?", [r.id]);
     sent++;
@@ -1034,7 +1039,7 @@ async function runDigestsForOrg(org, { wk, mo, types = ["weekly", "monthly"], se
       return out;
     }
   }
-  const users = await query("SELECT id, name, email, role FROM users WHERE org_id=? AND email IS NOT NULL AND role IS DISTINCT FROM 'volunteer_coordinator'", [org.id]);
+  const users = await query("SELECT id, name, email, role FROM users WHERE org_id=? AND email IS NOT NULL AND deactivated_at IS NULL AND role IS DISTINCT FROM 'volunteer_coordinator'", [org.id]);
 
   // ── Weekly Week-in-Review — every user. On Team, an admin/ED sees org-wide;
   //    an officer sees their own portfolio + a team roll-up. On Core (incl.

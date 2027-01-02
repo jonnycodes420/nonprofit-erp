@@ -426,6 +426,9 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
   const F165 = require("./lib/fix165Pages")({ ok, api, q, pub, tok, ORG });
   await q(`UPDATE orgs SET stripe_connected=true, stripe_charges_enabled=NULL, stripe_refusal=NULL, stripe_refused_at=NULL WHERE id=$1`, [ORG]);
   try { await F165.byServer(); } finally { await F165.cleanUp(); }
+  // §21 FIX-165 items 3 and 4 — a page saved or published from an older version of it is refused, and says who and what.
+  const F165C = require("./lib/fix165OlderPage")({ ok, api, q, pub, tok, ORG });
+  try { await F165C.byServer(); } finally { await F165C.cleanUp(); }
 
   // §12 — every card has the same four buttons (browser leg).
   const why = (() => {
@@ -454,7 +457,7 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       .map(c => ({ share: [...c.querySelectorAll('[data-testid="page-action"]')].map(b => b.textContent.trim()), id: (c.querySelector('[data-testid="page-card-top"]') || { dataset: {} }).dataset.pageId || null,
         picture: !!c.querySelector('[data-testid="page-picture"]'), state: (c.querySelector('[data-testid="page-card-state"]') || {}).textContent || "",
         edit: (c.querySelector('[data-testid="page-card-edit"]') || { getAttribute: () => "" }).getAttribute("href") || "", view: !!c.querySelector('[data-testid="page-card-view"]') })));
-    const share = JSON.stringify(["Copy link", "QR and embed"]);
+    const share = JSON.stringify(["Copy link", "Add to your website"]);
     // SAFE-2: a new page is born a Draft and has its card like a live one, so "every page" counts both.
     const [{ n: cards }] = await q(`SELECT COUNT(*)::int AS n FROM giving_pages WHERE org_id=$1 AND status IN ('active','draft')`, [ORG]);
     ok("§12 a card for every page, and one for the donation form", rows.length === cards + 1, { rows: rows.length, cards });
@@ -514,17 +517,18 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     ok("§14 Undo brings the page back, on the list too", !!back && back.status === "active" && shown, { back, shown });
 
     // §20 FIX-165 item 5 — the same on the screens, with the editor and Settings both open (tests/lib/fix165Pages.js).
-    const open = async at => {
+    const open = async (at, first) => {
       const c = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
       c.setDefaultTimeout(20000);
       await c.addInitScript(([tk, u, o]) => { localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
         [login.body.token, JSON.stringify(login.body.user), JSON.stringify(login.body.org)]);
-      const p = await c.newPage();
+      const p = await c.newPage(); if (first) await first(p);
       await p.goto(APP + at, { waitUntil: "domcontentloaded", timeout: 60000 });
       return p;
     };
     await q(`UPDATE orgs SET legal_name='Harbor Pages Trust Inc.', ein='84-2719305', receipt_address='14 Wharf Street, Salem, MA 01970' WHERE id=$1`, [ORG]);   // the tax line is true, so Publish is offered
     try { await F165.byScreen(open); } catch (e) { ok("§20 the walk finished", false, e.message); } finally { await F165.cleanUp(); }
+    try { await F165C.byScreen(open); } catch (e) { ok("§22 the walk finished", false, e.message); } finally { await F165C.cleanUp(); }   // §22: the same on the screens
     // §19 FIX-168 — saving one thing about an event never puts back another. Each screen is opened BEFORE somebody else's
     // save. On main: the note is never kept, a fixed word turns a canceled event back on, and a page taken down comes back.
     {

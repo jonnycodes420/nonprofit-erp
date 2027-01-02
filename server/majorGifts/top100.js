@@ -34,6 +34,7 @@ const express = require("express");
 const P = require("../wealth/prospect");
 const { newId } = require("../shared/newId");
 const { csvCell } = require("../shared/csvCell");
+const SEES = require("../auth/ownerSees");   // FIX-253: a touch given to somebody who can't see this person
 const HH = require("./top100Households");   // HOUSEHOLD-1: a household holds a place
 const HG = require("../../shared/numbers/householdGiving");
 const FY = require("../../shared/numbers/fiscalYear");
@@ -68,12 +69,15 @@ async function donorOf(orgId, id) {
 }
 
 // ── The rows: one per place (a person, or HOUSEHOLD-1 a household), the columns of her sheet
-async function listRows(orgId, listId, today, visible) {
+async function listRows(orgId, listId, today, visible, viewer = null) {
   const S = await shapeMod();
   const v = visible && visible.sql ? visible : { sql: "", args: [] };   // ACCESS-2: only their assigned rows
   const org = await orgTz(orgId);
   const span = FY.fiscalYearToDate(org);
-  const places = await HH.placesOf(query, orgId, listId);
+  const all = await HH.placesOf(query, orgId, listId), PF = require("../auth/portfolio");
+  // FIX-232: a household's place shows to somebody the household is for (server/auth/portfolio.js).
+  const theirs = await PF.ownHouseholds(viewer, orgId, all.map(pl => pl.household_id));
+  const places = all.filter(pl => !pl.household_id || theirs.has(pl.household_id));
   const households = await HH.householdsOf(query, orgId, places, span);
   // Each place's person: the person, or the household's lead person.
   const personOf = pl => pl.household_id ? (households.get(pl.household_id) || {}).lead || null : pl.donor_id;
@@ -106,11 +110,11 @@ async function listRows(orgId, listId, today, visible) {
     for (const [id, lc] of await require("../donors/meetings").lastContactsFor(orgId, [...new Set([...ids, ...hhPeople])])) lastConv.set(id, lc);
     // EDIT-2: the next step is the one rule (server/tasks/nextStep.js): the
     // soonest open step due today or later, else the most overdue.
-    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today)) next.set(id, n);
+    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today, viewer)) next.set(id, n);
   }
   // FIX-66 item 4: each row carries the person's one next move (shared/numbers/nextMove.js): thank first holds the ask.
   const NM = require("../../shared/numbers/nextMove");
-  const moveReads = await NM.readsFor(query, orgId, people.map(x => x.p.id), today);
+  const moveReads = await NM.readsFor(query, orgId, people.map(x => x.p.id), today, await PF.apart(viewer, orgId, ids));
   return people.map(({ pl, p }) => {
     const ts = touches.get(p.id) || [];
     const nm = moveReads.has(p.id) ? NM.nextMove({ ...moveReads.get(p.id), proposalCents: p.ask_cents }) : null;   // nextMove rounds it
@@ -132,7 +136,7 @@ async function listRows(orgId, listId, today, visible) {
       stage: p.stage || null,
       planId: p.plan_id || null, goal: p.goal || null,
       askCents: p.ask_cents == null ? null : Number(p.ask_cents), askBy: p.ask_by || null,
-      move: nm ? { move: nm.move, askHeld: nm.askHeld, line: nm.askHeld ? nm.line : nm.proposalLine } : null,
+      move: nm ? { move: nm.move, askHeld: nm.askHeld, mark: nm.mark, line: nm.askHeld ? nm.line : nm.proposalLine } : null,
       next: nextOf(next.get(p.id), S),
       lastContact: lc ? { ...lc, days } : null,
       health: { key: health.key, label: health.label, sentence: health.sentence },
@@ -189,7 +193,7 @@ app.get("/top100", requireAuth, mg, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const list = await listOf(orgId, null);
   const today = await todayOf(orgId);
-  const rows = list ? await listRows(orgId, list.id, today, require("../auth/portfolio").visibleSql(req, "d")) : [];
+  const rows = list ? await listRows(orgId, list.id, today, require("../auth/portfolio").visibleSql(req, "d"), req.user) : [];
   res.json({ list: list || { id: null, name: "Top 100" }, today, count: rows.length, households: rows.filter(r => r.kind === "household").length,
     rows: shape(rows, req.query || {}), owners: await owners(orgId), templates: await templatesOf(orgId),
     sentences: {
@@ -234,7 +238,7 @@ app.get("/top100/export.csv", requireAuth, mg, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const list = await listOf(orgId, null);
   const today = await todayOf(orgId);
-  const rows = shape(list ? await listRows(orgId, list.id, today, require("../auth/portfolio").visibleSql(req, "d")) : [], req.query || {});
+  const rows = shape(list ? await listRows(orgId, list.id, today, require("../auth/portfolio").visibleSql(req, "d"), req.user) : [], req.query || {});
   const money = c => c == null ? "" : (c / 100).toFixed(2);
   // HOUSEHOLD-1: People and This year go at the end, so every column a sheet already reads keeps its place.
   const head = ["Rank", "Name", "Wealth Score", "Lifetime", "Last gift date", "Last gift amount", "Owner", "Stage", "Goal", "Ask amount", "Ask by", "Next step", "Next step date", "Last contact", "Plan health", "This year", "People"];
@@ -281,13 +285,13 @@ app.post("/top100/members", requireAuth, mg, checkWriteAccess, wrap(async (req, 
   const a = actor(req);
   const out = await withTransaction(async client => {
     const order = await lockedOrder(client, orgId, list.id);
-    const on = new Set(order);
-    const added = ordered.filter(id => !on.has(id) && !viaHousehold.includes(id));
+    const on = new Set(order), here = await require("../erasure/refused").stillHere(client, orgId, ordered);   // FIX-283
+    const added = ordered.filter(id => here.has(id) && !on.has(id) && !viaHousehold.includes(id));
     let rank = order.length;
     for (const id of added)
       await runTx(client, `INSERT INTO portfolio_members (id, org_id, list_id, donor_id, rank, created_by, created_by_name) VALUES (?,?,?,?,?,?,?)`,
         [newId("pfm"), orgId, list.id, id, ++rank, a.id, a.name]);
-    return { added: added.length, already: ordered.length - added.length, count: rank, addedIds: added };
+    return { added: added.length, already: ordered.filter(id => here.has(id)).length - added.length, count: rank, addedIds: added };
   });
   // One person added who lives in a household not yet on the list: offer the household instead.
   const offer = out.addedIds.length === 1 && hhOf.get(out.addedIds[0]) && !hhOf.get(out.addedIds[0]).placed
@@ -526,7 +530,8 @@ app.post("/donors/:id/care-plan/touches", requireAuth, mg, checkWriteAccess, wra
   if (b.ownerId && !(await OU.orgUser(orgId, b.ownerId)).ok) return OU.refuse(res, "ownerId");
   const plan = await ensurePlan(orgId, d.id, req);
   const taskId = await addTouch(orgId, d, plan, { type: b.type, due: b.due, ownerId: b.ownerId || null }, actor(req));
-  res.status(201).json({ taskId, ...(await planPayload(orgId, d)) });
+  const ownerNote = await SEES.noteFor(req.user, orgId, b.ownerId, { donorId: d.id }).catch(() => null);
+  res.status(201).json({ taskId, ...(await planPayload(orgId, d)), ...(ownerNote ? { ownerNote } : {}) });
 }));
 
 app.post("/donors/:id/care-plan/template", requireAuth, mg, checkWriteAccess, wrap(async (req, res) => {
@@ -545,7 +550,8 @@ app.post("/donors/:id/care-plan/template", requireAuth, mg, checkWriteAccess, wr
   const made = [];
   for (const t of S.touchesFromTemplate(tpl, start)) made.push(await addTouch(orgId, d, plan, { type: t.type, due: t.due, ownerId: b.ownerId || null }, a));
   await run("UPDATE care_plans SET template_name=?, updated_at=NOW() WHERE id=? AND org_id=?", [tpl.name, plan.id, orgId]);
-  res.status(201).json({ added: made.length, taskIds: made, ...(await planPayload(orgId, d)) });
+  const ownerNote = await SEES.noteFor(req.user, orgId, b.ownerId, { donorId: d.id }).catch(() => null);
+  res.status(201).json({ added: made.length, taskIds: made, ...(await planPayload(orgId, d)), ...(ownerNote ? { ownerNote } : {}) });
 }));
 
 app.get("/care-templates", requireAuth, mg, wrap(async (req, res) => {

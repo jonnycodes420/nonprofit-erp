@@ -33,6 +33,9 @@
 // (§3 answers), or make templateSpec drop a leftover word (§5 answers).
 // Proven able to fail: see the build report (each planted, each red).
 
+// gifts here are dated the first days of this year, and the ask from them waits until they are not brand new
+const PIN = require("./lib/pinnedStack");
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("11-17") })) return;
 const http = require("http");
 const path = require("path");
 const { spawn } = require("child_process");
@@ -68,7 +71,7 @@ async function orgCounts() {
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   // ATLAS-23 item 3: "this year" and "last year" are the org's year. The rows below are worked out by calendar years,
   // so this org's year starts in January (an org that never says gets July).
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,vocabulary_json) VALUES ($1,'Show Me Fixture','show-me-p4',1,'active','team','UTC',$2)`, [ORG, JSON.stringify({ fiscal_year_start_month: 1 })]);
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,vocabulary_json) VALUES ($1,'Show Me Fixture','show-me-p4',1,'active','team','America/New_York',$2)`, [ORG, JSON.stringify({ fiscal_year_start_month: 1 })]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_p4show',$1,'staff@p4show.local',$2,'Show Staff','admin')`, [ORG, bcrypt.hashSync("loadtest1234", 10)]);
   // a: gave last year, nothing this year        -> IN
   // b: gave last year and this year             -> out

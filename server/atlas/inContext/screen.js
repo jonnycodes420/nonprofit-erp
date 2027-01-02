@@ -77,7 +77,7 @@ async function listAnswer({ query, req }, text, screen) {
 }
 
 // ── "WHY IS THIS NUMBER" ────────────────────────────────────────────────────
-const MAJOR_ONLY = key => /^pipeline/.test(key);
+const MAJOR_ONLY = f => require("../../figures").needsMajorGifts(f.key, f.params);   // FIX-253: as the figure declares it
 async function figureAnswer({ req, get }, text, screen) {
   if (!THIS_FIGURE.test(text) || !screen.figures.length) return null;
   const mg = require("../../auth/roleRules").hasMajorGifts(req.user);
@@ -88,10 +88,11 @@ async function figureAnswer({ req, get }, text, screen) {
   const lines = [], checked = [];
   let held = 0;
   for (const f of figs) {
-    if (MAJOR_ONLY(f.key) && !mg) { held++; continue; }
+    if (MAJOR_ONLY(f) && !mg) { held++; continue; }
     const r = await get(`/figures/${encodeURIComponent(f.key)}/rows?${new URLSearchParams({ ...f.params, pageSize: "3" })}`);
     if (r.status === 403) { held++; continue; }
     if (r.status !== 200 || !r.body) continue;
+    if (MAJOR_ONLY(f)) require("../../auth/roleRules").took(req, "majorGifts");
     const b = r.body;
     const cents = b.cents != null ? Number(b.cents) : null;
     const shownMoney = cents != null && (b.amountKind || "money") === "money";

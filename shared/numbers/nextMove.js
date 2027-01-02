@@ -16,17 +16,17 @@
 
 const usd = c => { const v = Math.round(Number(c) || 0) / 100; return "$" + v.toLocaleString("en-US", v % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); };
 
-const THANK_LINE = "Thank them first: a gift of theirs isn't thanked yet. No ask until the thank-you is sent.";
-const CHECK_LINE = "Confirm the amount first: a gift of theirs is far larger than usual and nobody has confirmed it. No ask until then.";
+const W = require("./holdWords");   // FIX-290: a held person's line, with the mark beside it when there is one
+const THANK_LINE = W.lineOf("thank"), CHECK_LINE = W.lineOf("check"), COMING_LINE = W.lineOf("coming");
 const ASKED_LINE = "An ask is already on record in the last ninety days. Follow up on that one before suggesting another.";
-const COMING_LINE = "A gift of theirs is on its way. Let it arrive, and thank them for it, before asking for more.";
 const MARKED_LINE = "No ask: they are marked do not ask for money.";
 const MARKED_HOME_LINE = "No ask: someone in their household is marked do not ask for money.";
 const WAIT_LINE = "Show them what their first gift did: no ask until it is ninety days old.";
 
-const isMarked = hold => hold === "marked" || hold === "marked_home", markedLine = hold => (hold === "marked_home" ? MARKED_HOME_LINE : MARKED_LINE);   // FIX-159
+const QUIET_LINE = "No ask is suggested for them right now.";   // FIX-232 (mayAsk.js "quiet")
+const isMarked = hold => hold === "marked" || hold === "marked_home" || hold === "quiet", markedLine = hold => (hold === "quiet" ? QUIET_LINE : hold === "marked_home" ? MARKED_HOME_LINE : MARKED_LINE);   // FIX-159
 
-// person: { hold: a mayAsk.js reason ("check" | "thank" | "coming" | "marked" | "marked_home" | "wait" | "asked") or null, owedCents (the gifts owed thanks, in all; optional),
+// person: { hold: a mayAsk.js reason ("check" | "thank" | "coming" | "marked" | "marked_home" | "wait" | "asked") or null, mark (holdWords.js markOf), owedCents (the gifts owed thanks, in all; optional),
 //   askCents (a suggested ask, or null), proposalCents (an ask a person entered, or null), last12Cents }
 // opts: { thankOverCents = 0 }
 // -> { move: "check" | "thank" | "coming" | "marked" | "marked_home" | "wait" | "asked" | "ask" | null, askHeld, askCents, raised, line, proposalLine }
@@ -42,12 +42,13 @@ function nextMove(person, { thankOverCents = 0 } = {}) {
   const raised = askCents != null && askCents > suggested;
   const proposal = p.proposalCents == null ? null : Math.round(Number(p.proposalCents) || 0);
   const below = proposal != null && last12 > 0 && proposal < last12;
-  const line = move === "check" ? CHECK_LINE : move === "thank" ? THANK_LINE : move === "wait" ? WAIT_LINE : move === "asked" ? ASKED_LINE : move === "coming" ? COMING_LINE : isMarked(move) ? markedLine(move)
+  const said = W.lineOf(move, p.mark);   // check, thank or coming
+  const line = said ? said : move === "wait" ? WAIT_LINE : move === "asked" ? ASKED_LINE : isMarked(move) ? markedLine(move)
     : askCents != null ? `Ask ${usd(askCents)}${raised ? `: never below their last twelve months, ${usd(last12)}` : ""}.` : null;
   const proposalLine = proposal == null ? null
-    : [askHeld ? (move === "check" ? CHECK_LINE : move === "thank" ? THANK_LINE : move === "coming" ? COMING_LINE : isMarked(move) ? markedLine(move) : WAIT_LINE) : null,
+    : [askHeld ? (said ? said : isMarked(move) ? markedLine(move) : WAIT_LINE) : null,
        below ? `This ask of ${usd(proposal)} is below their last twelve months of giving, ${usd(last12)}.` : null].filter(Boolean).join(" ") || null;
-  return { move, askHeld, askCents, raised, last12Cents: last12, line, proposalLine };
+  return { move, askHeld, mark: p.mark || null, askCents, raised, last12Cents: last12, line, proposalLine };
 }
 
 // FIX-81 item 2 (fleet: three people with an unthanked gift whose profile's next move was an open step, "Check in on the
@@ -72,15 +73,15 @@ async function last12For(query, orgId, ids, today) {
       GROUP BY g.donor_id`, [orgId, ids, today, today]);
   return new Map(rows.map(r => [r.id, Number(r.cents) || 0]));
 }
-// donorId -> { hold, last12Cents } for every id, so a surface calls nextMove({ ...readsFor(id), askCents | proposalCents }).
-async function readsFor(query, orgId, donorIds, today = null) {
+// donorId -> { hold, mark, last12Cents } for every id, so a surface calls nextMove({ ...readsFor(id), askCents | proposalCents }).
+async function readsFor(query, orgId, donorIds, today = null, apart = null) {
   const ids = [...new Set((donorIds || []).filter(Boolean).map(String))];
   const out = new Map();
   if (!ids.length) return out;
   const MA = require("./mayAsk");
   const day = today || await (async () => { const [o] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]); return require("./orgTime").orgToday(o || {}); })();   // ORG_TZ_SEAM_OK
-  const [holds, last12] = await Promise.all([MA.holdsFor(query, orgId, ids, day), last12For(query, orgId, ids, day)]);
-  for (const id of ids) out.set(id, { hold: holds.get(id) || null, last12Cents: last12.get(id) || 0 });
+  const [holds, last12] = await Promise.all([MA.holdsFor(query, orgId, ids, day, apart), last12For(query, orgId, ids, day)]);
+  for (const id of ids) out.set(id, { hold: holds.get(id) || null, mark: W.markOf(holds, id), last12Cents: last12.get(id) || 0 });
   return out;
 }
 

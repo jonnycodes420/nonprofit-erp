@@ -32,6 +32,7 @@ async function takeCopies(client, { orgId, keptId, mergedId, answers, unseen, by
     if (g) throw new Refused(`Both records hold the same ${giftWords(g)}. Press Compare in Data health to say whether it is one gift or two.`);
     return out;
   }
+  await require("../donors/manyGifts").holdGifts(db(client).query, orgId, want);   // FIX-212: with the pledges they pay, those first
   const said = [];
   for (const id of want) {
     const pair = shared.find(p => p.mayGo.includes(id));
@@ -44,7 +45,7 @@ async function takeCopies(client, { orgId, keptId, mergedId, answers, unseen, by
     await GSIG.changed(orgId, "deleted", g, null, { id: by.id, name: by.name }, { on: client });   // SIGNALS-1: a gift taken off is told, whichever door
     const copy = pair.gifts.find(x => x.id === id);
     out.removed.push(snap); out.cents += copy.cents; said.push(pair);
-    if (copy.counts) { out.lifeCents += copy.cents; out.lifeCount++; }
+    if (copy.counts) { out.lifeCents += copy.takes; out.lifeCount++; }   // FIX-236: what Lifetime drops by is sameGifts.js's to say
   }
   out.words = said.length === 1 ? `One copy of the ${giftWords(said[0])} both records held was kept.`
     : `One copy of each of ${said.length} gifts both records held was kept.`;

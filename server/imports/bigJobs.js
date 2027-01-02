@@ -12,7 +12,8 @@ const CORE = require("../core/bigJobs");   // the screens ask there; this file a
 
 const BIG_ROWS = 10000;
 const SHOWN_HOURS = 24;                 // a finished one stays on Home this long
-const QUIET_MS = 3 * 60 * 1000;         // an import nobody has touched this long died with its server (routes/sheetImport.js STALE_MS)
+const QUIET_MS = 3 * 60 * 1000;         // an import nobody has touched this long died with its server (server/imports/sheetFinish.js reads it too)
+const RESTARTED = "The server restarted while this file was being written, so it was rolled back. Import the file again.";
 const N = x => Number(x || 0).toLocaleString("en-US");
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const obj = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
@@ -53,8 +54,8 @@ function view({ id, kind, file, rows, status, done, total, from, startedAt, ende
 // and a card she closed stays closed wherever she signs in (users.big_jobs_closed). The bell and the email read it all.
 async function bigJobs(query, orgId, { hours = SHOWN_HOURS, home = null } = {}) {
   const [ins, undos, closed] = await Promise.all([
-    query(`SELECT j.id, j.file_name, j.rows, j.status, j.done, j.total, j.error, j.started_at, j.finished_at, j.created_by_name, j.result -> 'body' -> 'headline' ->> 'sentence' AS said,
-                  (j.updated_at < NOW() - (? * interval '1 millisecond')) AS quiet, (i.reversed_at IS NOT NULL OR i.undo_state IS NOT NULL) AS undone, i.gifts_created, i.donors_created
+    query(`SELECT j.id, j.file_name, j.rows, j.status, j.done, j.total, j.error, j.started_at, j.finished_at, j.created_by_name, COALESCE(j.result -> 'body' -> 'headline' ->> 'sentence', i.summary_json -> 'headline' ->> 'sentence') AS said,
+                  (j.updated_at < NOW() - (? * interval '1 millisecond')) AS quiet, (i.reversed_at IS NOT NULL OR i.undo_state IS NOT NULL) AS undone, (i.id IS NOT NULL) AS is_in, i.committed_at, i.gifts_created, i.donors_created
              FROM sheet_import_jobs j LEFT JOIN imports i ON i.id = j.id AND i.org_id = j.org_id
             WHERE j.org_id = ? AND j.rows > ? AND (j.status = 'running' OR j.finished_at > NOW() - (? * interval '1 hour')) ORDER BY j.started_at DESC LIMIT 10`, [QUIET_MS, orgId, BIG_ROWS, hours]),
     query(`SELECT i.id, COALESCE(i.source_filename, i.name) AS file_name, i.undo_state, i.reversed_at, i.reversed_by, i.gifts_created, i.donors_created
@@ -63,8 +64,10 @@ async function bigJobs(query, orgId, { hours = SHOWN_HOURS, home = null } = {}) 
               AND (i.reversed_at IS NULL OR i.reversed_at > NOW() - (? * interval '1 hour')) ORDER BY i.committed_at DESC LIMIT 10`, [orgId, BIG_ROWS, hours]),
     home ? CORE.closedCards(query, orgId, home) : new Set(),
   ]);
-  const out = ins.filter(j => !(home && j.undone)).map(j => view({ id: j.id, home: !!home, kind: "import", file: j.file_name, rows: Number(j.rows), status: j.status === "running" && j.quiet ? "failed" : j.status, done: Number(j.done), total: Number(j.total),
-    from: { at: j.started_at, done: 0 }, startedAt: j.started_at, endedAt: j.finished_at, result: j.said, error: j.status === "running" ? "The server restarted while this file was being written." : j.error, who: j.created_by_name, gifts: j.gifts_created, people: j.donors_created }));
+  // FIX-237: a file that is in was imported, whatever its job was left saying when its server stopped
+  const stateOf = j => (j.is_in && (j.quiet || j.status === "failed") ? "done" : j.status === "running" && j.quiet ? "failed" : j.status);
+  const out = ins.filter(j => !(home && j.undone)).map(j => view({ id: j.id, home: !!home, kind: "import", file: j.file_name, rows: Number(j.rows), status: stateOf(j), done: Number(j.done), total: Number(j.total),
+    from: { at: j.started_at, done: 0 }, startedAt: j.started_at, endedAt: j.finished_at || (stateOf(j) === "done" ? j.committed_at : null), result: j.said, error: j.status === "running" ? "The server restarted while this file was being written." : j.error, who: j.created_by_name, gifts: j.gifts_created, people: j.donors_created }));
   const queue = await CORE.queued(query, undos.map(i => obj(i.undo_state).jobId).filter(Boolean));
   for (const i of undos) {
     const st = obj(i.undo_state), o = st.overall || {}, q = queue.get(st.jobId) || {};
@@ -157,7 +160,7 @@ async function noticeLines(query, orgId, { days = 14 } = {}) {
     const it = { importId: i.id, file: i.file || null, people: Number(i.people), gifts: Number(i.gifts), cents: i.cents }, system = /^system:/.test(i.actor_user_id || "");
     if (new Date(i.committed_at) > from) out.push({ ...it, kind: "import", at: i.committed_at, byId: i.actor_user_id || null, by: system ? null : i.actor_user_name || null });
     if (i.reversed_at && new Date(i.reversed_at) > from) out.push({ ...it, kind: "import_undone", at: i.reversed_at, byId: null, by: i.reversed_by || null,
-      said: !i.undo_said ? null : /Nothing else was touched\.$/.test(i.undo_said) ? "What it added is taken back" : i.undo_said.replace(/^Undone\. /, "").replace(/( Nothing was sent)?\.$/, "") });
+      said: !i.undo_said ? null : /Nothing else was touched\.$/.test(i.undo_said) ? "What it added is taken back" : i.undo_said.replace(/^Undone\. /, "").replace(/( Nothing was sent| Undo sent nothing)?\.$/, "") });
   }
   return out.sort((a, b) => new Date(b.at) - new Date(a.at));
 }
@@ -166,4 +169,4 @@ async function noticeLines(query, orgId, { days = 14 } = {}) {
 const fileNames = async (query, orgId, ids) => new Map((ids.length ? await query("SELECT id, name FROM imports WHERE org_id = ? AND id = ANY(?)", [orgId, ids]) : []).map(i => [i.id, i.name]));
 
 CORE.register({ bigJobs, bellLines, runningNow, fileNames, noticeLines });
-module.exports = { noticeLines, runningNow, BIG_ROWS, undoTakes, bigJobs, bellLines, tellStarter, undoProgress, minutesLeft, leftWords, mount };
+module.exports = { noticeLines, runningNow, BIG_ROWS, QUIET_MS, RESTARTED, undoTakes, bigJobs, bellLines, tellStarter, undoProgress, minutesLeft, leftWords, mount };

@@ -52,6 +52,7 @@ import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box
 import FundName from "../FundName";   // FLOWS-15 item 4
 import AmountInput, { amountsOk } from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { feeLine } from "../../../../shared/giftFooting.js";   // FIX-90 item 4
+import { isPortfolioUser } from "../../lib/portfolioRoutes.js";   // FIX-253
 
 // GIFTS-1: a pledge's schedule as the edit opens it, read from its installments.
 const FREQ_IN={annual:"yearly"};
@@ -128,6 +129,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
             {/* ABOUT — one card, two by two: Household, Planned giving,
                 Membership and Sequence, each with its value and one link. */}
             {(()=>{
+              const noSequences=isPortfolioUser();   // FIX-253: closed to somebody who sees only their own people, so no cell for it
               const cell={minWidth:0,display:"flex",flexDirection:"column",gap:6,padding:"12px 14px"};
               const head={fontSize:10,fontWeight:800,color:T.ink3};
               const link={background:"none",border:"none",padding:0,color:T.greenText,fontSize:12.5,fontWeight:700,textDecoration:"underline",cursor:"pointer",fontFamily:"inherit",alignSelf:"flex-start"};
@@ -160,11 +162,11 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                       <button type="button" style={link} onClick={()=>setPgOpen(false)}>Done</button>
                     </div>}
                   </div>
-                  <div id="membership" data-testid="dp-membership-cell" style={{...cell,borderTop:"1px solid "+T.bg3}}>
+                  <div id="membership" data-testid="dp-membership-cell" style={{...cell,...(noSequences?{gridColumn:"1 / -1"}:null),borderTop:"1px solid "+T.bg3}}>
                     <span style={head}>Membership</span>
                     <MembershipPanel donor={donor} isReadOnly={isReadOnly} bare/>
                   </div>
-                  <div data-testid="dp-sequences" style={{...cell,borderTop:"1px solid "+T.bg3,borderLeft:"1px solid "+T.bg3}}>
+                  {!noSequences&&<div data-testid="dp-sequences" style={{...cell,borderTop:"1px solid "+T.bg3,borderLeft:"1px solid "+T.bg3}}>
                     <span style={head}>Sequence</span>
                     {seqToast?<span style={{fontSize:13,color:T.ink}}>{seqToast}</span>:<span style={{fontSize:13,color:T.ink3}}>{sequences===false?"The sequences didn't load. Reload the page to see them.":!sequences?"Loading sequences…":sequences.length?"Not enrolled from here yet":"No sequences running"}</span>}
                     {isTeam&&!isReadOnly&&sequences?.length>0&&!seqOpen&&<button type="button" data-testid="dp-sequence-enroll" style={link} onClick={()=>{setSeqOpen(true);setSeqId("");}}>Enroll</button>}
@@ -187,7 +189,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                       </button>
                       <button onClick={()=>{setSeqOpen(false);setSeqId("");}} aria-label="Cancel" style={{background:"transparent",border:"none",padding:"6px 8px",color:T.ink3,fontSize:12,cursor:"pointer"}}>✕</button>
                     </div>}
-                  </div>
+                  </div>}
                 </div>
               </section>;
             })()}
@@ -278,7 +280,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                                 <div style={{display:"flex",flexDirection:"column",gap:4}}>
                   {softCredit.giftSoftCredits.slice(0,8).map(sc=>(
                     <div key={sc.id} style={{display:"flex",gap:8,fontSize:12,color:T.ink}}>
-                      <span style={{fontWeight:700}}>{sc.giverName}</span>
+                      <span style={{fontWeight:700}}>{sc.giverName||"Somebody else's gift"}</span>
                       <span style={{color:T.ink3}}>{displayDate(sc.date)}</span>
                       <span style={{marginLeft:"auto"}}>{fmtFull(sc.amount)}</span>
                     </div>))}

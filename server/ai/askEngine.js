@@ -317,7 +317,7 @@ async function runPlan(orgId, plan, ctx, deps = {}) {
     for (const [per, n] of [[cur, rows.length], ...(out.comparePeriod ? [[out.comparePeriod, null]] : [])]) {
       const none = n === 0 || (n === null && !(Number(out.compare && out.compare.value) > 0));
       const h = none ? await FS.historicalGiving(orgId, per.from, per.to) : null;
-      if (h) out.oldSystem.push({ label: `${per.label}, from your old system`, value: h.value, cents: h.cents, kind: "money", source: h.source, definition: h.note, note: h.note });
+      if (h) out.oldSystem.push({ label: `${h.fills ? per.label : h.daysWords}, from your old system`, value: h.value, cents: h.cents, kind: "money", source: h.source, definition: h.note, note: h.note });
     }
     if (!out.oldSystem.length) delete out.oldSystem;
   }

@@ -87,7 +87,7 @@ function issueGiftReceipt(gift, org, donor, opts = {}) {
   return require("../shared/personLock").withPersonLock("receipt", org.id, gift.id,
     () => issueGiftReceiptNow(gift, org, donor, opts));
 }
-async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUTO, manual = false, receiptNumber: reissueAs = null } = {}) {
+async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUTO, manual = false, receiptNumber: reissueAs = null, replaces = null } = {}) {
   if (!org.receipts_enabled) return { skipped: "receipts_disabled" };
   if (gift.is_sample) return { skipped: "sample_gift" };
   if (!(Number(gift.amount) > 0)) return { skipped: "zero_gift" };   // PLEDGES-3: a $0 gift can't carry a receipt
@@ -107,7 +107,8 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   // the DB's own partial-unique index (receipts_active_gift_uk) as a
   // second line of defense against a race between this check and the
   // INSERT below.
-  const existing = await query("SELECT * FROM receipts WHERE gift_id=? AND voided_at IS NULL AND type='gift'", [gift.id]);
+  // FIX-205: `replaces` ({ id, letGo(newNumber) }) is the receipt this one takes over from: letGo voids it as this one is saved, in the same transaction.
+  const existing = (await query("SELECT * FROM receipts WHERE gift_id=? AND voided_at IS NULL AND type='gift'", [gift.id])).filter(r => !replaces || r.id !== replaces.id);
   if (existing.length) return { skipped: "already_issued", receipt: existing[0] };
   // RECEIPTS-1: a gift of property is described, never valued, and cannot be receipted undescribed.
   const RP1 = require("../receipts/receiptParts");
@@ -211,6 +212,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
     const late = await movedOn();
     if (late) return late;
     await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.id=? AND g.org_id=? AND ${TH.OLD_THANKS_TO_KEEP("g")}`, [gift.id, org.id]);
+    if (replaces) await replaces.letGo(receiptNumber);
     await run(
       `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -231,8 +233,9 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
     // client, which refuses it there (nothing reaches the provider) and keeps
     // it as a held line, so Going out shows it was not sent and why.
     if (decision.send || (!manual && decision.reason === "org_emails_disabled")) {
-      const extra = manual ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by }) } : {};
+      const extra = manual ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by, about: `receipt:${id}` }) } : {};
       emailSent = await sendReceiptEmail(org, donor, snapshot, pdfBuffer, `receipt-${receiptNumber}.pdf`, extra);
+      await SEND_GATE.letGo(extra._stewardConfirm);
       if (emailSent) await run("UPDATE receipts SET sent_to=?, sent_at=NOW() WHERE id=?", [donor.email, id]);
     }
   }
@@ -547,7 +550,7 @@ function volunteerRecordSentence(r) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 343
 
-async function insertShift(orgId, personId, shift, { via, importKey = null, who }) {
+async function insertShift(orgId, personId, shift, { via, importKey = null, who, history = false }) {
   const SIG = require("../core/signals");
   const rows = await SIG.together(async () => { const ins = await query(
     `INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role,note,via,import_key,created_by,created_by_name,
@@ -562,7 +565,7 @@ async function insertShift(orgId, personId, shift, { via, importKey = null, who 
     await SIG.tell(orgId, "shift.worked", ins.map(r => r.id), who); return ins; });   // SIGNALS-1
   if (rows.length) await markVolunteer(orgId, personId);
   // LIVE-1 — hours are a change to the person: the one after-change step.
-  if (rows.length) AFTER.afterChangeSoon(orgId, [personId], { door: "volunteer_hours", recalc: false });
+  if (rows.length) AFTER.afterChangeSoon(orgId, [personId], { door: "volunteer_hours", recalc: false, history });   // FIX-265: history, hours from a file, which start no journey
   return rows[0]?.id || null;
 }
 // SPLIT-2 end
@@ -649,12 +652,15 @@ async function openGiftThread(orgId, donorId, { giftId, giftDate, actorId, actor
     const [gd] = giftId ? await query("SELECT LEFT(date::text, 10) AS day FROM gifts WHERE id = ? AND org_id = ?", [giftId, orgId]) : [];
     const giftDay = (gd && gd.day) || (giftDate ? String(giftDate).slice(0, 10) : null);
     const step = nextStepSuggestion("gift", require("../../shared/numbers/thankDue").thankFrom(giftDay, today));
-    return await withTransaction(client => openThreadTx(client, {
+    const opened = await withTransaction(client => openThreadTx(client, {
       orgId, donorId, step: { type: step.type, label: step.label, due: step.due },
       openedOn: today, openingGiftId: giftId || null,
       ownerId: d.assigned_to || null, ownerName: d.assigned_to_name || null,
       actorId, actorName,
     }));
+    // FIX-285: a journey's step, or one she typed, holds the person's one open place: the gift's thank-you is its one task.
+    if (!opened && giftId) await require("../shared/outbox").dep("keepThankYou")(orgId, donorId, giftId, { id: actorId, name: actorName });
+    return opened;
   } catch (e) { console.error("[thread] gift thread:", e.message); return null; }
 }
 // SPLIT-2 end
@@ -964,9 +970,7 @@ async function orgSendingIdentity(orgId, { replyTo = null } = {}) {
   if (!verified) {
     reply = replyTo || (org && org.sending_from_email) || null;
     if (!reply) {
-      const [admin] = await query(
-        "SELECT email FROM users WHERE org_id=? AND email IS NOT NULL AND role='admin' ORDER BY created_at ASC, id ASC LIMIT 1",
-        [orgId]).catch(() => []);
+      const admin = await require("../auth/access").firstAdmin(orgId).catch(() => null);   // FIX-318: on the team today
       reply = admin?.email || null;
     }
   }
@@ -1095,7 +1099,7 @@ async function smartAmountsFor(spec, { orgId, givingPageId, personalToken }) {
     const decoded = verifyReconnectToken(personalToken);
     if (decoded && decoded.orgId === orgId) {
       const [d] = await query(
-        `SELECT last_gift_amount FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+        `SELECT last_gift_amount FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`,
         [decoded.donorId, orgId]);
       const ladder = d ? S.ladderFromLastGift(storedCentsOr0(d.last_gift_amount)) : null;
       if (ladder) return ladder;

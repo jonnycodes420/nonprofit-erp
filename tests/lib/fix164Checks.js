@@ -5,6 +5,7 @@
 // HOW IT GOES RED: on main every browser row puts the older tab's email back and nobody is told. Planted: the version
 // compared before the lock instead of under it ("three at once"), and left out of the from-template answer ("its first save").
 "use strict";
+const { testNow } = require("../clock");
 const bcrypt = require("bcryptjs");
 
 module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, otherTok, admin, D }) {
@@ -12,6 +13,7 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
   const run = ORG.split("_").pop(), PW = "loadtest1234", mail = who => `${who}-${run}@fix154.invalid`;
   for (const [k, name, role] of [["sam", "Sam Ortiz", "admin"], ["kit", "Kit Rowan", "staff"]])
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,$6)`, [`u_${k}_${run}`, ORG, mail(k), bcrypt.hashSync(PW, 4), name, role]);
+  await q(`UPDATE orgs SET campaign_approval_first=true WHERE id=$1`, [ORG]);   // FIX-322: an admin approves first
   const sam = await login(mail("sam"), PW), kit = await login(mail("kit"), PW);
   const GROUP = { mode: "audience", audienceId: gid, audienceName: "Board circle" }, AT = "2031-01-05T09:00";
   const may = JSON.parse(JSON.stringify(NEWS).replace("in April", "in May"));
@@ -95,6 +97,7 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
   const list = async (ctx, c) => { const p = await ctx.newPage(); p.alerts = []; p.on("dialog", d => { p.alerts.push(d.message()); d.accept(); });
     await p.goto(b.APP + "/app/communications?subtab=sending", { waitUntil: "domcontentloaded", timeout: 45000 }); await p.locator(".fx39-row", { hasText: c.name }).first().waitFor({ timeout: 30000 }); return p; };
   const T = (p, id) => p.locator(`[data-testid="${id}"]`);
+  const away = [];   // FIX-222: the same people on computers in other time zones
   // Pressed in the page, not at a point on the screen: the list moves down as the other rows here start emails.
   const rowOf = (p, c) => p.locator(".fx39-row", { has: p.getByText(c.name, { exact: true }) });
   const pressEdit = (p, c) => rowOf(p, c).locator('[data-testid="edit-in-editor"]').first().evaluate(e => e.click());
@@ -113,7 +116,7 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
   // are closed after them: a tab left open reads its lists again at every save here, and one browser has six connections.
   const rows = async all => { for (let i = 0; i < all.length; i += 4) {
     await Promise.all(all.slice(i, i + 4).map(([label, go]) => go(label).catch(e => ok(`§7 ${label}`, false, e.message.slice(0, 300)))));
-    for (const c of [wren, sams, kits]) for (const p of c.pages()) await p.close();
+    for (const c of [wren, sams, kits, ...away]) for (const p of c.pages()) await p.close();
   } };
 
   let mailed = null;
@@ -140,11 +143,11 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
     ["scheduled, and the older tab presses Save draft", async L => {
       const c = await make("Later"), o = await open(wren, c); await put(c, { status: "scheduled", scheduledAt: AT });
       await subject(o, "Second subject"); await press(o, "campaign-save-draft"); const said = await box(o);
-      ok(`§7 ${L}: still scheduled`, same(await row(c), { status: "scheduled", time: true }) && /It is scheduled for January 5, 2031 at \d+:\d\d [AP]M\. Your/.test(said), { said, row: await row(c) }); }],
+      ok(`§7 ${L}: still scheduled`, same(await row(c), { status: "scheduled", time: true }) && /It is scheduled for January 5, 2031 at 9:00 AM Eastern Time\. Your/.test(said), { said, row: await row(c) }); }],
     ["two people, both press Schedule", async L => {
       const c = await make("Both"), o = await open(wren, c); await put(c, { segment: GROUP, status: "scheduled", scheduledAt: AT });
       await T(o, "campaign-schedule-at").fill(AT); await press(o, "campaign-schedule"); await press(o, "confirm-yes"); const said = await box(o);
-      ok(`§7 ${L}: still for the group`, same(await row(c), { to: "group", status: "scheduled" }) && /It now goes to the group Board circle\. It is scheduled for/.test(said), said); }],
+      ok(`§7 ${L}: still for the group`, same(await row(c), { to: "group", status: "scheduled" }) && /It now goes to the group Board circle\. It is scheduled for January 5, 2031 at 9:00 AM Eastern Time\./.test(said), said); }],
     ["staff ask for approval over an admin's schedule", async L => {
       const c = await make("Staff"), o = await open(kits, c); await put(c, { segment: GROUP, status: "scheduled", scheduledAt: AT });
       await subject(o, "Staff subject"); await press(o, "campaign-request-approval"); const said = await box(o);
@@ -235,11 +238,11 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
       // Sam's yes to the email exactly as Kit's save left it.
       await q(`UPDATE campaigns SET status='scheduled' WHERE id=$1`, [c.id]); await subject(o, "First and more"); await press(o, "campaign-save-draft"); const said = await box(o), now = await left();
       ok(`§7 ${L}: it stays scheduled with the words the admin saw, and she is told`, !!said && now.status === "scheduled" && now.subject === "First" && !!now.scheduled_at, { said, now }); }],
-    // FIX-134: an admin's Schedule on one that waits for approval.
-    ["an admin schedules one that waits", async L => {
+    // FIX-134: an admin on one that waits for approval has Approve where Schedule was (the server's own Schedule: fix135 §16).
+    ["an admin approves one that waits", async L => {
       const c = await make("Waits", { segment: GROUP, scheduledAt: AT }); await api("POST", `/campaigns/${c.id}/request-approval`, kit, {}); const o = await open(sams, c), word = await T(o, "campaign-builder").getByText("Waiting for approval").count();
-      await press(o, "campaign-schedule"); await press(o, "confirm-yes"); const went = await closed(o), says = await rowOf(o, c).getByText("It goes then. You can change it until it does.").waitFor({ timeout: 15000 }).then(() => true, () => false);
-      ok(`§7 ${L}: it is scheduled, and the list says so`, word > 0 && went && says && same(await row(c), { to: "group", status: "scheduled", time: true }) && !o.alerts.length, { word, went, says, row: await row(c), alerts: o.alerts }); }],
+      const old = await T(o, "campaign-schedule").count() + await T(o, "campaign-send").count(); await press(o, "campaign-editor-approve"); await press(o, "confirm-yes"); const went = await closed(o), says = await rowOf(o, c).getByText("It goes then. You can change it until it does.").waitFor({ timeout: 15000 }).then(() => true, () => false);
+      ok(`§7 ${L}: no Schedule or Send there, it is scheduled, and the list says so`, word > 0 && old === 0 && went && says && same(await row(c), { to: "group", status: "scheduled", time: true }) && !o.alerts.length, { word, old, went, says, row: await row(c), alerts: o.alerts }); }],
     ["staff ask while an admin has it open", async L => {
       const c = await make("Asked", { segment: GROUP, scheduledAt: AT }), o = await open(sams, c); await put(c, { segment: GROUP, scheduledAt: AT, asking: true }, kit); await api("POST", `/campaigns/${c.id}/request-approval`, kit, {}); await settled(c);
       await T(o, "campaign-schedule-at").fill(AT); await press(o, "campaign-schedule"); await press(o, "confirm-yes"); const said = await box(o);
@@ -261,5 +264,81 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
   { const from = MAIL.length; await api("POST", `/campaigns/${mailed.id}/send`, tok, {});
     await waitFor(async () => (await row(mailed)).status === "sent", { timeout: 20000 }).catch(() => {});
     ok("§7 one person, two tabs: sent, 2 people are emailed and not 5", donors(from) === "ada,bo", donors(from)); }
-  for (const c of [wren, sams, kits]) await c.close();
+
+  // ── FIX-222 · the time box is the organization's clock (New York here), on every computer ──────────────────────────
+  // HOW IT GOES RED: on main every row but New York's. A suite that runs in one time zone can't see this. Planted: the
+  // browser's clock back in the box (Los Angeles and London red, New York green), and no `scheduledZone` (the changed zone).
+  console.log("\n§8 a send time is the organization's, on every computer (FIX-222)");
+  const NINE = "2031-01-05T14:00:00.000Z", at = async c => { const [r] = await q(`SELECT scheduled_at FROM campaigns WHERE id=$1`, [c.id]); return r.scheduled_at && r.scheduled_at.toISOString(); };
+  const note = p => T(p, "campaign-schedule-note").innerText(), type = (p, v) => T(p, "campaign-schedule-at").fill(v), shows = p => T(p, "campaign-schedule-at").inputValue();
+  const asks = async p => { const m = p.locator(".modal-sheet-inner", { hasText: "Schedule this for" }).last(); await m.waitFor({ timeout: 20000 }); return (await m.innerText()).replace(/\s+/g, " "); };
+  const alerted = p => waitFor(async () => p.alerts.length, { timeout: 9000 }).catch(() => {});
+  const on = async (who, zone) => { const { ctx, page } = await b.signedIn(mail(who), undefined, zone); await page.close(); away.push(ctx); return ctx; };
+  const ZONES = [["Los Angeles", "America/Los_Angeles", "6:00 AM"], ["London", "Europe/London", "2:00 PM"], ["New York", "America/New_York", null]];
+  const their = {}; for (const [city, zone] of ZONES) their[city] = { sam: await on("sam", zone), kit: await on("kit", zone) };
+  await rows(ZONES.flatMap(([city, , there]) => {
+    const { sam: admins, kit: staff } = their[city], says = tail => `Goes out at 9:00 AM Eastern Time${there ? ", your organization's time zone" : ""}${tail}.${there ? ` That's ${there} where you are.` : ""}`;
+    return [
+      [`${city}, touching nothing: Save draft three times, and staff over an admin's schedule`, async L => {
+        const c = await make("Kept " + city, { scheduledAt: AT }), p = await list(admins, c), cell = await rowOf(p, c).locator('[data-testid="camp-row-date"]').innerText(), got = [];
+        for (let i = 0; i < 3; i++) { await edit(p, c); got.push(await shows(p), await note(p)); await press(p, "campaign-save-draft"); await closed(p); got.push(await at(c)); }
+        ok(`§8 ${L}: the box, the line under it and the saved time never move`, JSON.stringify(got) === JSON.stringify([1, 2, 3].flatMap(() => [AT, says(""), NINE])), got);
+        ok(`§8 ${L}: the list says the same time${there ? ", and whose it is" : ""}`, cell.trim() === `Jan 5, 2031, 9:00 AM${there ? " Eastern Time" : ""}`, cell);
+        const d = await make("Staff kept " + city, { scheduledAt: AT, status: "scheduled" }), o = await open(staff, d), said = await note(o); await press(o, "campaign-save-draft"); await closed(o);
+        ok(`§8 ${L}: staff who change nothing leave it scheduled, for the same time`, said === says(", once an admin approves it") && (await row(d)).status === "scheduled" && await at(d) === NINE, { said, row: await row(d), at: await at(d) }); }],
+      [`${city}, touching nothing: Schedule, Send me a test, Ask an admin`, async L => {
+        const c = await make("Press " + city, { scheduledAt: AT, segment: GROUP }), p = await open(admins, c); await press(p, "campaign-schedule"); const said = await asks(p); await press(p, "confirm-yes"); await closed(p);
+        ok(`§8 ${L}: the question says the time that is saved`, said.includes("on January 5, 2031 at 9:00 AM Eastern Time.") && (await row(c)).status === "scheduled" && await at(c) === NINE, { said, at: await at(c) });
+        const t = await make("Tested " + city, { scheduledAt: AT }), o = await open(admins, t); await press(o, "send-me-a-test"); const told = await T(o, "test-result").waitFor({ timeout: 20000 }).then(() => true, () => false);
+        const k = await make("Asked " + city, { scheduledAt: AT }), s = await open(staff, k); await press(s, "campaign-request-approval"); await closed(s);
+        ok(`§8 ${L}: a test and a request leave it too`, told && await at(t) === NINE && (await row(k)).status === "awaiting_approval" && await at(k) === NINE, { told, t: await at(t), k: await at(k), row: await row(k) }); }],
+      [`${city}, a new time`, async L => {
+        const c = await make("New " + city, { scheduledAt: AT, segment: GROUP }), p = await open(admins, c), soon = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York", dateStyle: "short", timeStyle: "short" }).format(new Date(testNow() + 2 * 36e5)).replace(" ", "T");
+        await type(p, soon); const near = await note(p), can = await T(p, "campaign-schedule").first().isEnabled();
+        ok(`§8 ${L}: two hours from now is still ahead`, near.startsWith("Goes out at ") && can, { soon, near, can });
+        await type(p, "2031-02-03T15:30"); await press(p, "campaign-schedule"); const said = await asks(p); await press(p, "confirm-yes"); await closed(p);
+        ok(`§8 ${L}: what is saved is what the question said`, said.includes("on February 3, 2031 at 3:30 PM Eastern Time.") && await at(c) === "2031-02-03T20:30:00.000Z", { said, at: await at(c) }); }],
+    ];
+  }).concat([
+    ["Los Angeles, another day there, and an hour the clocks skip", async L => {
+      const c = await make("Skipped", { scheduledAt: AT }), p = await open(their["Los Angeles"].sam, c), none = "There is no 2:30 AM on March 9, 2031, because the clocks change that night. Pick another time.";
+      await type(p, "2031-01-05T01:00"); const night = await note(p);
+      ok(`§8 ${L}: it names the day where she is`, night === "Goes out at 1:00 AM Eastern Time, your organization's time zone. That's 10:00 PM on January 4 where you are.", night);
+      await type(p, ""); const empty = await note(p);
+      ok(`§8 ${L}: an empty box says whose times these are`, empty === "Not scheduled. Leave it empty and send it yourself. Times here are Eastern Time, your organization's time zone.", empty);
+      await type(p, "2031-03-09T02:30"); const said = await note(p), off = await T(p, "campaign-schedule").first().isDisabled(); await press(p, "campaign-save-draft"); await alerted(p);
+      ok(`§8 ${L}: a time that doesn't exist is refused, and nothing is saved`, said === none && off && p.alerts.join() === none && await at(c) === NINE && await T(p, "campaign-builder").isVisible(), { said, off, alerts: p.alerts, at: await at(c) }); }],
+    ["Los Angeles, Save a copy", async L => {
+      const c = await make("Mine", { scheduledAt: AT }), p = await open(their["Los Angeles"].sam, c); await put(c, { scheduledAt: AT, subject: "Newer" }, tok);
+      await subject(p, "My words"); await press(p, "campaign-save-draft"); const said = await box(p); if (said) await press(p, "confirm-yes"); await closed(p); const [k] = await q(`SELECT id FROM campaigns WHERE org_id=$1 AND name='Copy of Mine'`, [ORG]);
+      ok(`§8 ${L}: the copy keeps the time`, !!said && !!k && await at(k) === NINE, k && await at(k)); }],
+  ]));
+  { // An admin changes the organization's time zone while two emails are open. Alone: the whole organization is on it.
+    const c = await make("Zone typed", { scheduledAt: AT }), d = await make("Zone kept", { scheduledAt: AT }), la = their["Los Angeles"].sam, p = await open(la, c), o = await open(la, d);
+    try { await q(`UPDATE orgs SET timezone='America/Denver' WHERE id=$1`, [ORG]);
+      await type(p, "2031-01-05T10:00"); await waitFor(async () => !(await note(p)).includes("organization's"), { timeout: 6000 }).catch(() => {}); const said = await note(p); await press(p, "campaign-save-draft"); await closed(p); await press(o, "campaign-save-draft"); await closed(o);
+      ok("§8 the organization's zone changed while she wrote: it goes at the time she read, and Eastern Time isn't called the organization's", said === "Goes out at 10:00 AM Eastern Time. That's 7:00 AM where you are." && await at(c) === "2031-01-05T15:00:00.000Z" && await at(d) === NINE, { said, c: await at(c), d: await at(d) });
+    } finally { await q(`UPDATE orgs SET timezone='America/New_York' WHERE id=$1`, [ORG]); } }
+  { // The zone changed before she opened it, in a tab that was already open: by her in Settings, and by another admin. Then one her browser doesn't know.
+    const la = their["Los Angeles"].sam, zone = tz => q(`UPDATE orgs SET timezone=$2 WHERE id=$1`, [ORG, tz]), nine = "2031-01-05T09:00", PACIFIC = "2031-01-05T17:00:00.000Z", none = "Not scheduled. Leave it empty and send it yourself.";
+    const typed = async (p, c) => { await edit(p, c); const first = await note(p); await type(p, nine); const said = await note(p); await press(p, "campaign-save-draft"); await closed(p); return { first, said, at: await at(c) }; };
+    const right = x => x.first === none && x.said === "Goes out at 9:00 AM Pacific Time." && x.at === PACIFIC;
+    try {
+      const a = await make("After Settings"), p = await la.newPage(); await p.goto(b.APP + "/app/settings?section=org", { waitUntil: "domcontentloaded" });
+      await p.waitForFunction(() => { const s = document.querySelector('[data-testid="tz-select"]'); return s && !s.disabled; }, null, { timeout: 30000 });
+      await T(p, "tz-select").selectOption("America/Los_Angeles"); await T(p, "tz-save").click(); await p.getByText("Saved", { exact: true }).first().waitFor({ timeout: 15000 });
+      await p.locator('[data-nav-id="communications"]').first().evaluate(e => e.click()); await p.getByText("Sending", { exact: true }).first().click();
+      const mine = await typed(p, a); ok("§8 she changed the zone in Settings, then opened an email in the same tab: 9:00 AM is 9:00 AM there", right(mine), mine);
+      await zone("America/New_York");
+      const c = await make("After another admin", { scheduledAt: AT }), d = await make("Typed after another admin"), o = await list(la, d), before = await rowOf(o, c).locator('[data-testid="camp-row-date"]').innerText();
+      await zone("America/Los_Angeles"); const theirs = await typed(o, d), after = await rowOf(o, c).locator('[data-testid="camp-row-date"]').innerText();
+      ok("§8 another admin changed it while her tab was on the list, then she opened an email: the same, and the list follows", right(theirs) && before.trim() === "Jan 5, 2031, 9:00 AM Eastern Time" && after.trim() === "Jan 5, 2031, 6:00 AM", { theirs, before, after });
+      // A new email from one of Steward's own: nothing is read from the server for it but the zone.
+      await zone("America/New_York"); const n = await list(la, c); await zone("America/Los_Angeles"); await n.getByRole("button", { name: "New campaign", exact: true }).first().click(); await n.locator('[data-testid^="template-"]').first().click({ timeout: 20000 }); await T(n, "campaign-schedule-at").waitFor({ timeout: 20000 });
+      await type(n, nine); const fresh = await note(n); ok("§8 and a new email starts on it too", fresh === "Goes out at 9:00 AM Pacific Time.", fresh); await n.close();
+      const old = await on("sam", "America/Los_Angeles"); await old.addInitScript(() => { const R = Intl.DateTimeFormat; Intl.DateTimeFormat = new Proxy(R, { construct(t, [l, x]) { if (x && x.timeZone === "America/Phoenix") throw new RangeError("Invalid time zone"); return new t(l, x); } }); });
+      await zone("America/Phoenix"); const e = await make("Unknown zone"), u = await list(old, c), cell = await rowOf(u, c).locator('[data-testid="camp-row-date"]').innerText({ timeout: 15000 }).catch(() => "no list"), got = await typed(u, e).catch(x => ({ threw: x.message.slice(0, 200) }));
+      ok("§8 a zone her browser doesn't know: the list still shows, and what the box says is what is saved", cell.trim() === "Jan 5, 2031, 9:00 AM Eastern Time" && got.said === "Goes out at 9:00 AM Eastern Time. That's 6:00 AM where you are." && got.at === NINE, { cell, got });
+    } finally { await zone("America/New_York"); } }
+  for (const c of [wren, sams, kits, ...away]) await c.close();
 };

@@ -59,6 +59,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   every plan in one dialog (`askSendPlan`, `client/src/components/SendPlanDialog.jsx`) and preselects nothing. CI runs
   `scripts/ci/send-plan-scan.js`, which fails on any loop (server, or a browser loop of single sends) that mints
   confirms outside a plan. One click on one draft is unchanged. `tests/sends2.test.js`.
+- **A person's Send asks for one yes, by name, before it goes (FIX-308).** `recordStaffConfirm({ …, about })`, or `recordPress` when the
+  person's own switches still decide: `about` names the email (`draft:<id>`), and `server/mail/oneSend.js` gives one yes at a time for
+  it. A 409 carries its own sentence. A new Send button needs an `about` (`send-plan-scan.js`) and a row in `tests/lib/fix308Once.js`.
 - **A volunteer reminder is only a reminder while its shift is tomorrow (SENDS-2).** The list hides one whose shift
   (its slot, or its sign-up's) is not tomorrow in org time, a send refuses it by id ("Ana's shift was Nov 14, so this
   reminder is out of date."), and the hourly volunteer sweep sets it `expired`. Any other volunteer draft older than
@@ -103,8 +106,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   (`sendGate.js` `decide`) sends an automatic message only if Donor mail is on (`orgs.emails_enabled`, asked by the
   proxy first) AND its type is on in `org_mail_types` AND (who gets it is Everyone and the person is not Never, OR it
   is Only donors I choose and the person is Always include). The person's setting is `donors.auto_email` (Always
-  include) and `donors.auto_email_never` (Never); neither is Follows your settings. A kind in no type is the exempt
-  sign-in link (`express_link`) or mail a person sends by hand (`BY_HAND`), held without that press. Tag a new
+  include) and `donors.auto_email_never` (Never); neither is Follows your settings. A kind in no type is one of
+  the two exempt links a donor asks for (`express_link`, and `your_page_link` below) or mail a person sends by hand (`BY_HAND`), held without that press. Tag a new
   donor send with a kind its type lists, or `tests/send-gate-2.test.js` fails (it also fails on a type no path
   sends). The ONE write of a type is `POST /mail-types/:key` (routes/mailTypes.js), with `confirm: true` and who
   gets it to turn one on; every switch in an editor is that same call. Every automatic email that goes is kept in
@@ -112,6 +115,14 @@ the morning email unless the person turned on its own reminder, so no step goes 
   Going out's "next 7 days" (goingOut.js) reads the sweeps' own due dates and the same rule; a new automatic send
   that runs on a schedule adds its due rows there. Membership renewals send nothing on their own (a renewal note
   is a journey step).
+- **The Your page link a donor asks for always goes (`your_page_link`).** Jonathan said yes on 2026-12-28 ("yes to both").
+  It passes only the "Fundraiser page links" switch. Donor mail off, a bounced or blocked address, the Trash and a death
+  still hold it, and the page then says so and never that one was sent. Two callers, both in `routes/supporter.js`: the
+  donor's own request, and a person on staff pressing "Send their page link"; a third fails `tests/send-gate-2.test.js`. A link staff or a volunteer page
+  makes stays `fundraiser_manage_link`. (FIX-199, PR 2)
+- **The note after a donor changes their own gift (`portal_change`) follows the "Monthly gift changed" switch**, off by
+  default like the rest. It goes only after Stripe agreed, once a change, and a note that can't go never undoes the change.
+  The same yes, the same day. (FIX-199, PR 2)
 - **Staff mail and Donor mail start OFF, and only the super-admin toggle turns either on (FIX-53).** `orgs.emails_enabled`
   (Donor mail) and `orgs.staff_mail_enabled` (Staff mail) default false, and every org insert writes both as a `false`
   literal. The one write of ON is `POST /admin/orgs/:id/mail-switches` with `confirm: true`; it stamps
@@ -230,11 +241,22 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **No placeholder reaches a donor (FIX-57).** The send gate holds, before anything else and even after a staff
   click, a receipt or year-end statement when the org has no `receipt_address` (`no_org_address`), and any donor
   email whose words still carry a merge placeholder (`brandKit.placeholdersIn`: "[org address]", a `{{field}}`,
-  "Dear ,"), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
+  "Dear ,", "Hi," alone on its line, never "Hello, Gus.", FIX-217), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
   address out rather than print "[org address]", and reports it missing.
+- **What counts as an unfilled field is decided in `shared/numbers/unfilled.js` and nowhere else (FIX-277).** A campaign with
+  one can't be sent, scheduled or approved, and a sequence with one can't be saved or turned on; nobody is mailed first. Every
+  email somebody here typed passes `server/shared/emailLeft.js` at the send gate, which holds it and says which words. Names on file
+  (`server/core/namesOnFile.js`) don't count, and a receipt or notice in Steward's own words keeps only the older check, so it goes; a journey email
+  with one goes back to drafts, with one task for an admin.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
-- **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
+- **Whose yes a campaign needs is the organization's choice (FIX-322).** `orgs.campaign_approval_first` is an admin's choice in Settings,
+  Automatic email. Until one chooses it is off, except for organizations already using approval when it came (`campaign_approval_used`, a list
+  taken once). `mayYes` in `server/outreach/campaignYes.js` is the one answer: an admin always; off, any staff
+  member who sees everybody; never a view-only person, a volunteer coordinator or staff kept to their own people. Nothing else asks for a role.
+  Turning it on or off sends nothing and changes no campaign. Turning campaign emails ON stays an admin's: their Send or Schedule box names
+  what it turns on and any other email that would go with it, does it through `POST /mail-types/campaign`, then sends what it said.
+- **With it on, a campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
   admin who presses Schedule on one that waits for approval has said yes to it (FIX-134); anybody else's save leaves
   it waiting, and so does a test. `statusFor` in
   `server/outreach/campaignYes.js` is the one place that answers `scheduled`; no route sets it on its own.
@@ -245,6 +267,25 @@ the morning email unless the person turned on its own reminder, so no step goes 
   from the trash after its send time is a draft. The scheduled send claims each campaign at its own turn, only while
   still scheduled and due, and sends the row the claim gives back. While one is scheduled,
   waiting or going, taking it out and putting it back are an admin's. Core asks through `server/core/ownRules.js`.
+- **Every admin is told that one waits, in the bell (FIX-134).** One line each under Waiting for you, soonest send time first, read
+  off the campaign as it stands (`server/outreach/bellWaiting.js`, handed to Core through `server/core/bellWaiting.js`). Who is an admin is
+  `isAdminHere`, and for anybody else no campaign is read. It has no Dismiss and no switch: it goes when the campaign stops waiting. It is
+  not in `bellNotices`, so it never reaches a phone. Who made it wait, when and why (`asked`, `changed`, or `people` when a group's people
+  changed) is written by `asked` in `campaignYes.js`; every write that can leave one waiting adds what it answers. Approving leaves it, for an Undo.
+- **A yes covers the email that was on her screen (FIX-134).** Both Approve buttons send the `version` she read (FIX-164) and the `mark` of who
+  the box named (FIX-181); `POST /campaigns/:id/approve` compares both under the row's lock and approves nothing when either is different.
+  A call that names neither works as before, for a tab opened earlier.
+  In the list that is the version from when she opened the row, not from the list's latest read of itself. A box left open past the send
+  time asks again.
+- **For a group, or people picked one by one, that yes covers the people it reached then (FIX-181).** `server/outreach/campaignPeople.js` keeps
+  it in `campaign_yes_people` and is the one place that compares. Anything that writes a group, its people, a saved
+  audience or a saved report goes through `ownRules.around(table, req, id, work)`, which sends the emails it
+  changes back to an admin and gives the sentence to show; the scheduled send checks again and mails the list it
+  checked. Every path that gives a yes calls `keepYes` in its own transaction. Fewer people, a new name and somebody
+  who comes to fit an unchanged rule keep the yes. Locks: `turn()` before any other, then the emails in id order,
+  then the group. Removing a group
+  an email uses is an admin's, and the email becomes a draft. A retired or merged email is a draft, and Schedule,
+  Approve, Ask and Send refuse it.
 - **A journey step can start from a template (`draft: "template:<id>"`)**: it writes a review draft, never
   a send. Review and Agent drafts can start from a template the same way.
 - **A video thank-you is a draft, never a send.** Saving one writes a `milestone_drafts` row with a link
@@ -294,7 +335,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **One mail policy: `mailPolicy.js`, asked by `orgMaySendEmail` and the client proxy (MAIL-1).** Every send
   is staff, donor, account, billing, Jonathan or onboarding by its `_stewardKind`; an unknown kind on an
   org's send is donor mail. Onboarding never sends. Staff and donor mail wait for `orgs.onboarded_at` (first
-  real donor-file import, or a super-admin's mark) and the org switch. Account and Jonathan mail always go;
+  real donor-file import, or a super-admin's mark) and the org switch. Account and Jonathan mail always go,
+  except that a demonstration organization sends nothing outside itself (`server/core/demoMail.js`, a closed list: a new account kind
+  starts refused there, and the screen that asked says nothing was sent) (FIX-252);
   billing goes before onboarding unless `MAIL_BILLING_BEFORE_ONBOARDING=0`. Tag every new org send with
   `_stewardOrgId` and a kind, or route it through `donorSendOpts`, `notifyUserOnce` or `sendDigestEmail`.
 - **Three mail switches per org, in super-admin (FIX-48).** `POST /admin/orgs/:id/mail-switches` sets Staff
@@ -340,9 +383,26 @@ the morning email unless the person turned on its own reminder, so no step goes 
   Who an address is, is asked of `server/core/whoseAddress.js` only: whoever has it, or whoever had it when nobody does now. Receipts,
   year-end statements and failed-card notices still go. No Undo (a merge, an import, a memo) takes the mark off afterwards
   (`pressedSince`, `server/core/unsubscribed.js`).
+- **Somebody who unsubscribed gets email again only when they asked** (FIX-123, `server/donors/emailAgain.js`), with how and which
+  day, in one transaction that keeps the ask (`email_asked_again`). Only this organization's unsubscribes go: never a bounce, a
+  complaint, another organization's line or one with none. The email tool's older word is skipped, a newer or undated one counts
+  (`askedSince`). Who said no is asked of `server/donors/emailNo.js` only, which never guesses. Whoever shares the address and
+  didn't ask is marked themselves. A box opened before a newer unsubscribe is refused (`seen`).
+- **What a person said about their own email is kept on that person until they ask again** (FIX-123, `email_said_no`,
+  `server/core/ownNo.js`), marked already or not: the link, the email tool and a spam complaint write it, and `keep` writes down
+  what is said only elsewhere before that goes (another's ask, a couple's split, an erase, an emptied Trash). Only their own ask
+  ends it. Two records that are one each keep their own, so undoing a merge gives each back what they said. An Undo asks `kept`.
+- **Mailchimp's date for an unsubscribe is the last time anything on that contact changed there**, a tag Steward put on included.
+  So somebody who asked for email again and is still unsubscribed there can be stopped again, dated that day. It is the safe side,
+  and why the dialog says to change it there too.
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)
+- **Everybody who unsubscribed in the email tool is stopped here, and a list read partway never counts as read.** Any list from
+  either tool is read by `server/finance/emailToolList.js`, whose `finished` is true only when the tool said that was all. Not
+  finished: nobody is added, no tag changes, "Last read" keeps its time, and the card says so. Who an address is and how it is saved
+  is `server/core/emailToolOptOuts.js` only, for the read and for Mailchimp's message: an unsubscribe follows the person to a new
+  address, one that stopped working doesn't. (FIX-208)
 - **A group's tag goes on in the email tool and comes off when they leave, and only tags Steward put on come off**
   (`server/finance/emailTags.js`, `email_tool_tags`). Whose comes off is worked out from everybody in the groups, never from who
   a run may add. Mailchimp tag calls always carry `is_syncing`, so none starts an automation. The night
@@ -397,8 +457,20 @@ the morning email unless the person turned on its own reminder, so no step goes 
   scheduler. (BUILD-13, BUILD-17, BUILD-36, BUILD-94)
 - **On a real provider failure, release the reservation and queue the send in `notification_failures`.** Send
   helpers return real success; `retryFailedNotifications` retries and `/health` surfaces the count. (BUILD-44)
-- **Log a send (`dunning_sent`, a sequence advance, `sent:true`) and stamp any "once" flag only after real
-  delivery.** An outage must retry, not eat the only warning. (BUILD-58, BUILD-90)
+- **Log a send (`dunning_sent`, `sent:true`) only after real delivery.** An outage must retry, not eat the only warning.
+  (BUILD-58, BUILD-90)
+- **Save its place before you send (FIX-190).** An email Steward sends by itself takes its place in one write that says the step (or
+  the number of tries) it read, then asks the mail service. Never compare a time read into JavaScript: microseconds are lost. A
+  clear no puts the place back. So a save that fails, a stop, or a second worker never sends it twice. The write also refuses an
+  archived organization and a pledge or card no longer waiting. A line on the timeline comes after the place, and may fail alone.
+- **No automatic pledge reminder in the first 14 days after a pledge is recorded (FIX-246, `server/core/firstReminder.js`).** Neither the donor's email, nor the staff task, nor a journey on "A pledge installment is 14 days late". A person can still press Send reminder.
+- **Unsure is never "sent", and never sent again by itself (FIX-190).** No answer, or a yes with no message number, may have gone.
+  One rule says so, `mayHaveGone` in `server/core/whyNotSent.js`; a 500 is an answer, so it is a no. (Campaigns and the builder's
+  sequences also count a 500 as unsure: `noAnswer`.) The saved reason starts `unsure:`, the failed-card log says `dunning_unsure`,
+  and the words are "The email service didn't confirm it. X may have gone". A test sink must answer with an `id`.
+  A count of steps is not a count of emails: a sentence that says how many went counts the ones the log says were sent.
+- **`orgSendsSql` leaves out archived organizations as well as demo ones (FIX-190).** Their places wait for Restore, which carries on
+  from the same one. A campaign that came due goes back to a draft. Receipts, links somebody asked for and the trial reminder go.
 - **A scheduled report to named people is staff mail with its own Unsubscribe (REPORTS-6).** Kind `report_schedule`; its
   link is a staff token on `/unsubscribe` (`staff: "report_schedule"`, the schedule and the address): GET and HEAD render
   and write nothing, the POST stops that one schedule for that one address (`report_schedule_unsubs`). Nothing else changes.
@@ -452,6 +524,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   writes on their calendar. It throws, so nothing after it runs, and `leftWhile` keeps that from being recorded as a
   failed read. A refreshed token is saved through `keepToken`. An admin still can't see,
   pause or disconnect a colleague's mailbox.
+- **An archived organization's mailboxes sleep (FIX-195).** Nothing is read and nothing is closed: Restore carries on from the same
+  place. Every door asks `mayRead` (on the team, active, organization not archived), not `closeLeft` alone, and `stillOpen` asks it
+  again during the work. A route a person presses calls `refuseAsleep`, which says why. The notices are forgotten, never renewed.
 - **A Gmail read asks as many addresses per search as Gmail runs (SCALE-2).** `mailboxFetch.js`: one `{}` group
   per search up to `GMAIL_QUERY_MAX` encoded characters (6,000); a search Gmail refuses as too long (400, 413,
   414) is split and every later search shrinks to three quarters of it, so no address is ever dropped. Kept in
@@ -482,8 +557,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **A journey on a date every year, and many people at once (DATES-1, 3 Nov 2026).** `yearly_date` starts on its
   month and day in the org's own date (Feb 29 on the 28th), for its audience, once a year (`yearly:<year>`), through
   `maybeStartJourney`; skips are kept in `journey_start_skips`. The Donors list's "Add to a journey" uses the same
-  path per person (by hand), inline to 2,000 and a `journeyBatch` job above; one Undo per batch for 30 days stops
-  what it started and keeps steps already done. Neither sends anything.
+  path per person (by hand); one Undo per batch for 30 days stops what it started and keeps steps already done. Neither
+  sends anything. How an add is carried through a stop: FIX-206 in `agent-and-ai.md`.
 
 ## Gotchas
 - **The Resend SDK silently drops `reply_to`.** Pass `replyTo`. (BUILD-88c)
@@ -524,6 +599,9 @@ scope, the `POST /gmail/send` route and the "Send Email" button that called it a
 plain-text table into `mailbox_connections`, sealed. Why, and the rules that replaced it: `docs/history/INT-4.md`. The
 privacy policy says so in section 6 (FIX-177), so bringing sending back changes that page and Google's review. Write
 "does not send", never "can't": an account connected before that day may still hold the old permission at Google.
+
+INT-4 let a synced email finish an open "Send thank-you note". FIX-285 changed that, because the email may be about anything, or be theirs: it still gives up the
+place on the Thread, but while the gift waits for thanks its thank-you goes on as the gift's own task (`server/thanks/contactStep.js`).
 
 ### Tables
 - `mailbox_connections` — one row per person and provider (Google, Microsoft), tokens in `credentials_sealed`. The old `gmail_connections` table keeps its rows with the token columns emptied (`server/db/ddl/part1.js`)
@@ -599,11 +677,22 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
 ### Route ordering note
 `POST /sequences/process` is declared BEFORE `GET /sequences/:id` routes to prevent Express matching "process" as an :id param
 
-- **A draft stores figure keys, never numbers (TRUTH-3).** `{{total_giving}}`, `{{giving_this_year}}`,
-  `{{last_gift_amount}}`, `{{gift_count}}` (`shared/numbers/draftRender.js`), filled from `draftFigures.js` on
-  every open, preview and send (`server/drafts/render.js`). A total in a stored draft's words is read as its key.
-  Header lines (the subject, the card's lifetime) use the same keys.
-
+- **A draft's total is read today (TRUTH-3), and nothing else in it is guessed at (FIX-279).** Keys `{{total_giving}}`,
+  `{{giving_this_year}}`, `{{last_gift_amount}}`, `{{gift_count}}`, a gift's (`giftKey`) and a year's (`yearKey`, `shared/numbers/draftRender.js`) are
+  filled on every open, preview and send by one function (`server/core/draftText.js` `wordsOf`), signature included. Every list or
+  send of `milestone_drafts` or `agent_drafts` reads words through `renderDrafts` or `readDrafts`, never the row.
+- **Keys go in when words are saved, never when they are read (FIX-279).** A writer that knows the figure writes its key; the
+  AI's words go through `wordsToSave`; her edit through `editToSave`. Then `words_rule` = 1, and the draft is only ever filled. A
+  draft with no mark is an older version's: only in Steward's own words, until she saves or reviews it, is a plain figure read as the
+  total, and only where the sentence says so (`saysTotal`: a short list of sure forms, never a list of exceptions).
+- **A draft's key is letters and underscores only (FIX-279).** An older server, after a Roll back, holds an email with a key it doesn't
+  know only when `placeholdersIn` sees it. An editor of a draft sends the words it opened with (`opened`) beside the edit.
+- **A key for stock or goods says what was given, never a value (FIX-301).** The gift's key reads `propertyWords.ofGifts`, and the
+  totals' keys read `shared/numbers/totalsSaid.js`. A new key that names a gift or a total asks the same two.
+- **A year-end email's `{{year}}` and `{{year_total}}` are its statement's year (FIX-279):** `yearSaid` in `routes/templates.js`, the
+  Statements page's `defaultYear`. Never today's year: in January that is the wrong one. Every other template says this year.
+- **An amount Steward can't be sure of is a blank she fills (FIX-279):** `[gift amount]`, `[year total]`. A draft that holds one
+  isn't sent, and says why (`shared/numbers/oneDraft.js` `refusalOf`).
 
 ## A letter that thanks them for giving (FLOWS-12)
 - **A never-giver reads her first-gift version, or the preview says they won't.** `shared/pastGiving.js` finds the
@@ -642,7 +731,8 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
   in `client/src/components/communications/whoGetsIt.js`. If the number can't be read, nothing goes and she is told.
 - **Send carries what the box said** (`expect: { who, count }`). The route compares it with the list it is about to mail, and answers
   409 `audience_changed` with the new one, before anything is claimed. A call without `expect` works as before.
-- **Schedule asks before it saves,** so Cancel changes nothing. Approve has no such box yet (FIX-134).
+- **Schedule asks before it saves,** so Cancel changes nothing. Approve asks the same way, in the editor and in the list (FIX-134, `useApprove.js`); one
+  with no send time isn't asked about, because that yes sends nothing.
 
 ## Which version of an email a save started from (FIX-164)
 - **A save names the version it started from, and a newer one is never written over.** `PUT /campaigns/:id` and the editor's Send carry
@@ -651,10 +741,26 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
 - **A version is `versionOf` in `server/outreach/campaignVersion.js` and nothing else.** Never `updated_at`: a goal or a date moves it.
   Approve (FIX-134) and anything else that must know an email changed uses this one.
 - **A new way to save or open a campaign carries the version.** Every answer that can open the editor has it (read one, create, save,
-  from-template, take-template). One without it leaves the first save unprotected. A list never makes one for each row.
+  from-template, take-template). One without it leaves the first save unprotected. A list never makes one for each row, except one that waits for approval, because Approve is pressed there.
 - **In the editor every save goes through `useCampaignSave`.** Null means she was told, so nothing after it happens: no test, no
   schedule, no approval, no send. An email opens by reading it again, never from the row a list is holding.
 - **Who saved it comes from the audit trail,** the name from `users`. When the trail can't account for the last change, it is Somebody.
+
+## Whose clock a send time is on (FIX-222)
+- **A box for a time holds the organization's clock, and says so in words** ("Eastern Time", never `America/New_York`). It is never
+  filled with `new Date(...)`'s own hours: that is the computer's clock. When the computer reads otherwise, her own time is shown beside it.
+- **A box she didn't touch sends back the moment it was given;** one she changed sends its text and the zone it was opened on
+  (`scheduledZone`). In the client that is `timeOf` in `communications/timeBox.js`; on the server `timeAsked` in `server/outreach/routes.js`.
+- **The zone a box starts on is read from the server when it opens** (`readZone`, `client/src/lib/orgClock.js`), never the one the tab
+  loaded with: an admin may have changed it since. Changed while she writes, the time stays the one she read. "Your organization's
+  time zone" is said only of the zone the organization is on now.
+- **A time that doesn't exist (the hour the clocks skip) or can't be read is refused with a sentence,** never moved and never dropped.
+- A time on a screen goes through `orgWhen` (`client/src/lib/orgClock.js`), which names the zone when this computer is on another.
+- **A meeting is the same** (part 2). Every form that books or moves one shows the organization's clock, asks for the zone as it opens
+  (`useMeetingZone`, `client/src/lib/meetingTime.js`) and sends the day, the time, that zone and the minutes. The server makes the moment
+  (`server/shared/clockAsked.js`, which `timeAsked` uses too), never the browser. A start or a length she didn't touch goes back as it
+  was. The Calendar's Reschedule and its drag send the same (`shared/calendarMoves.js`), worked out on the clock the Calendar shows: a day is
+  never 1,440 minutes. Only Undo sends two moments. Read a meeting's time with `orgTimeOf` or `whenLabel`.
 
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.
@@ -674,6 +780,10 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
   an unsubscribe each stop them, before anything is saved, with a sentence that names the person (`askRefusal`), and again
   when one that was held is let go. When the mark is a housemate's at the same address, the sentence says "someone at".
 - An email a person writes themselves to one person is never stopped by the do not ask mark.
+- **Mailchimp and Constant Contact carry the mark as a tag**, "Do not ask for money" (`server/finance/emailNoAsk.js`). The night puts it
+  on, only for people already there. It comes off only when somebody on file is at the address and nobody there is marked, and only where
+  Steward put it. Whose an address is, an old or second one included,
+  comes from `whoseAddress.js`. `email_tool_tags.for_mark` tells this tag from a group of hers with the same words.
 - **Steward's own drafts** ask `server/shared/draftAsks.js`: before Atlas writes one, for each name in a plan, and at Send.
 - **Held email is decided by the person, not the address** (`server/shared/heldGiftAsk.js`): campaigns, journeys, sequences and
   the two kinds above. A merge is followed, marks are read at their address today and at the one on the email, and nothing goes

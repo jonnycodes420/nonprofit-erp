@@ -32,11 +32,6 @@ const trashNote = (inTrash, name, plan = null) => (inTrash || (plan && plan.eras
   ? { inTrash: true, trashNote: `${name || "This person"} is in the Trash, and this plan is with them. Restore them to bring it back to their record.` }
   : { inTrash: false };
 
-// FIX-151: may Steward write to somebody in the Trash, or erased, that their plan is canceled? The mail gates read only people
-// on file, so the person's own marks are read here, by the Cancel confirm and by the cancel itself. The gates still decide after.
-const offFile = r => !!(r.in_trash || r.erased);
-const mayTell = r => !!r.donor_email && !r.erased && !r.is_sample && !r.deceased && !r.email_unreachable && !r.auto_email_never;
-
 async function offlineRosterRows(query, orgId, today) {
   const plans = await query(
     `SELECT pl.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "pl.donor_id")} AS donor_id, pl.amount::float AS amount, pl.frequency, pl.start_date, pl.end_date, pl.status, pl.fund_id, pl.method,
@@ -98,4 +93,4 @@ async function offlinePastDue(query, orgId, today) {
     .map(r => ({ id: r.id, donorId: r.donorId, donorName: r.donorName, amount: r.amount, interval: r.interval, detail: r.stateSentence || null }));
 }
 
-module.exports = { offFile, mayTell, offlinePastDue, offlineRosterRows, withOffline, trashNote, OFFLINE_MRR_SQL, OFFLINE_ACTIVE, MONTHLY_OF };
+module.exports = { offlinePastDue, offlineRosterRows, withOffline, trashNote, OFFLINE_MRR_SQL, OFFLINE_ACTIVE, MONTHLY_OF };

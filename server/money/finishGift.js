@@ -19,6 +19,7 @@ const PAID = require("../core/pledgePaid");
 
 // BUILD-94 Part 2 — A VOLUNTEER WHO GIVES BECOMES A DONOR TOO, on the SAME record. "other" means "we do not know what they
 // are": a gift answers that, so it is REPLACED rather than accumulated beside "donor".
+// One person, or (FIX-255) everyone on a bank slip.
 const donorToo = (run, orgId, donorId) => run(
   `UPDATE donors
       SET person_types = CASE
@@ -27,7 +28,7 @@ const donorToo = (run, orgId, donorId) => run(
             ELSE (person_types - 'other') || '["donor"]'::jsonb
           END,
           updated_at = NOW()
-    WHERE id = ? AND org_id = ?`, [donorId, orgId]);
+    WHERE id = ANY(?::text[]) AND org_id = ?`, [[].concat(donorId), orgId]);
 
 // ONE timeline entry for each gift, linked, with no copy of the amount: the screen reads the money off the gift.
 async function toldOnce(run, { orgId, giftId, donorId, note, date, actorId, actorName, source }) {
@@ -41,20 +42,21 @@ async function toldOnce(run, { orgId, giftId, donorId, note, date, actorId, acto
 
 // Of these gifts of one import, the ones recordGift never finished: gift id -> its event. Found by the import (its index:
 // server/db/fix80Indexes.js), never by the person: two records may have been merged since. An event is kept a week after it
-// is relayed, and a gift whose event is gone is left as it is.
+// is relayed, and a gift whose event is gone is left as it is. importId null: one gift whose import was undone.
 async function unfinished(query, orgId, importId, giftIds) {
   if (!giftIds.length) return new Map();
   const rows = await query(
     `SELECT e.id, e.payload->>'giftId' AS "giftId", e.payload->>'door' AS door, e.payload->>'source' AS source, e.relayed_at IS NOT NULL AS relayed FROM events_outbox e
-      WHERE e.org_id = ? AND e.payload->>'importId' = ? AND e.type = 'gift.recorded' AND NOT e.ready AND e.payload->>'giftId' = ANY(?::text[])`, [orgId, importId, giftIds]);
+      WHERE e.org_id = ? AND ${importId ? "e.payload->>'importId' = ? AND " : ""}e.type = 'gift.recorded' AND NOT e.ready AND e.payload->>'giftId' = ANY(?::text[])`, importId ? [orgId, importId, giftIds] : [orgId, giftIds]);
   return new Map(rows.map(r => [r.giftId, r]));
 }
 
 // What gift `giftId` is missing, done now. `deps`: query, run, recalcPledgePayment, onPledgeSettled,
 // applyGiftAsMembershipRenewal, giftFactsNow. The gift is read as it stands: an amount she changed since is the amount. A
 // pledge she closed is not open, so nothing pays it, and one she put the gift on herself is left as she put it. Answers what
-// couldn't be done: one step's fault never stops the others.
-async function finish(deps, orgId, ev) {
+// couldn't be done: one step's fault never stops the others. `applyInstallment: false` is recordGift's own: a door that names the
+// pledge itself, or none, says so, and no other pledge of the same amount is paid. A payment already on an installment is still finished.
+async function finish(deps, orgId, ev, { applyInstallment = true } = {}) {
   const { query, run } = deps, wrong = [];
   const step = async (what, fn) => { try { return await fn(); } catch (e) { console.error(`[gift] finish, ${what}:`, e.message); wrong.push(e.message); return null; } };
   const [g] = await query(
@@ -66,7 +68,7 @@ async function finish(deps, orgId, ev) {
   await step("donor role", () => donorToo(run, orgId, g.donor_id));
   if (!g.told) await step("timeline", () => toldOnce(run, { orgId, giftId: g.id, donorId: g.donor_id, note: g.notes, date: g.date, ...who, source: ev.source }));
   let paid = await PAID.paidBy(deps, orgId, g.id);
-  if (!paid && !g.pledge_id) paid = await step("pledge payment", () => PAID.payInstallment(deps, { orgId, donorId: g.donor_id, giftId: g.id, cents }));
+  if (!paid && !g.pledge_id && applyInstallment) paid = await step("pledge payment", () => PAID.payInstallment(deps, { orgId, donorId: g.donor_id, giftId: g.id, cents }));
   else if (paid && !g.pledge_id) await step("pledge payment", () => PAID.putOnPledge(deps, orgId, g.id, paid.pledgeId));
   // In the order it happened: the gift paid the pledge, then what staff gave back of it while Steward was stopped opened it again.
   // The other way round, a pledge that was paid once would go on with its reminders. Whether it is finished, and thanked for as

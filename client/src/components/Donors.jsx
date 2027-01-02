@@ -580,7 +580,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // `openItems` is what the profile already loaded: the open threads, tasks
   // and proposals for this person, most urgent first. It is passed in so the
   // next move can NAME the open step instead of answering with nothing.
-  const getAI=async(donor,type,openItems=[])=>{
+  const getAI=async(donor,type,openItems=[],onFail)=>{
     const key=`${donor.id}_${type}`;setLoadingKey(key);setAiMap(p=>({...p,[key]:""}));
     const stage=STAGES.find(s=>s.id===(donor.stage||"cultivate"))||STAGES[2];
     // GTM-1a 0 — ONE reading of "when did anyone last speak to them?".
@@ -670,7 +670,9 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       // The status code and the real cause are already in the console
       // (api.js). What she reads is one sentence and a button.
       console.warn("[suggest] %s failed: %s",String(key),errorMessage(e,"no reason given"));
-      setAiErr(p=>({...p,[key]:"Suggestions aren't available right now."}));
+      const why=e?.aiOff?e.message:"Suggestions aren't available right now.";   // FIX-319
+      setAiErr(p=>({...p,[key]:why}));
+      onFail?.(why);
     }
     finally{setLoadingKey(null);}
   };
@@ -838,6 +840,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // repeat (a double-click, a retry) answer with the first person (server/shared/requestKey.js).
   const addKey=useRef(newRequestKey());
   const cursorTo=useCursorTo(),addNameRef=useRef(null);   // FIX-192: the cursor goes where the next thing is typed
+  const addPerson=()=>{setShowAdd(true);cursorTo(()=>addNameRef.current);};   // FIX-298: opening it puts the cursor in the name
   const addBusyRef=useRef(false);
   const[addBusy,setAddBusy]=useState(false);
   const addDonorOnce=async(then,anyway)=>{
@@ -895,9 +898,9 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
     <SheetDropTarget disabled={isReadOnly} onFile={f=>setDroppedFile(f)} style={{display:"flex",flexDirection:"column",gap:8}}>
       {/* PROFILE-2 Part 1: an open profile is the whole page; the list's title sat above it once the profile stopped being a fixed panel. */}
       {/* NUMBERS-5: the heading names the people the list shows (IMPORT-6's walk read "Your donors." over Everyone) */}
-      {!selected&&<TitleRow phone={phone} isReadOnly={isReadOnly} menu={menu} setMenu={setMenu} onLogTouch={()=>setConvoPickerOpen(true)} onRecordGift={()=>setRecordGiftOpen(true)} onAddPerson={()=>{setMenu(null);setShowAdd(a=>!a);}}
+      {!selected&&<TitleRow phone={phone} isReadOnly={isReadOnly} menu={menu} setMenu={setMenu} onLogTouch={()=>setConvoPickerOpen(true)} onRecordGift={()=>setRecordGiftOpen(true)} onAddPerson={()=>{setMenu(null);if(showAdd)setShowAdd(false);else addPerson();}}
         title={view==="directory"&&peopleShown==="everyone"?<PageTitle main="" accent="Everyone."/>:view==="directory"&&peopleShown==="contacts"?<PageTitle main="Your" accent="contacts."/>:<PageTitle main="Your" accent={giverWords.plural+"."}/>}
-        renderImport={()=>wait(<ImportMenu onPick={pickImport} onAdd={phone?()=>{setMenu(null);setShowAdd(true);}:null} canMajorGifts={canMajorGifts} isReadOnly={isReadOnly}/>)}/>}
+        renderImport={()=>wait(<ImportMenu onPick={pickImport} onAdd={phone?()=>{setMenu(null);addPerson();}:null} canMajorGifts={canMajorGifts} isReadOnly={isReadOnly}/>)}/>}
       {/* FIX-55: a spreadsheet dropped anywhere on Donors opens the one reader with it */}
       {droppedFile&&<SpreadsheetImport key={droppedFile.name+droppedFile.lastModified} file={droppedFile} onClose={()=>setDroppedFile(null)} onImported={()=>{reloadDonors();setDroppedFile(null);}}/>}
       {assignTarget&&<AssignModal donor={assignTarget} orgTeam={orgTeam} onSave={handleAssign} onClose={()=>setAssignTarget(null)}/>}
@@ -947,7 +950,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       {selected&&addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenText,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
       {recordGiftOpen&&<RecordGiftDialog testid="record-gift" carry onClose={()=>setRecordGiftOpen(false)}/>}
       {homeDraft&&selected&&selected.id===homeDraft.id&&selected.name&&<WriteToThem name={selected.name} draft={homeDraft} onClose={closeHomeDraft}
-        onAnother={data.org?.capabilities?.ai&&!isReadOnly?async()=>(await getAI(selected,"email"))||"":null}/>}
+        onAnother={data.org?.capabilities?.ai&&!isReadOnly?async onFail=>(await getAI(selected,"email",[],onFail))||"":null}/>}
       {selected?.noAccess ? (
         <div data-testid="no-access" style={{padding:"40px 24px",textAlign:"center",color:T.ink,fontSize:15}}>
           <div style={{fontWeight:700,marginBottom:6}}>You don't have access to this.</div>
@@ -1048,7 +1051,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       {view==="directory"&&quickList&&<div data-testid="quick-filter-list-note" style={{fontSize:13,color:T.ink2,lineHeight:1.5}}>The people above are this list. Close {noMeetingOpen?"No meeting in 90 days":"Warm but not asked this year"} to see everyone again.</div>}
       {view==="directory"&&!quickList&&<DirectoryView look={look} exporter={exporter} donors={dirPageRows} loading={dirRows===null||dirOldRows||(searchPending&&dirPageRows.length===0)} serverTotal={unitsNow?unitsNow.unitCounts.units:dirTotal} units={unitsNow} giverWords={giverWords} updating={updating} page={dirPage} pageSize={DIR_PAGE_SIZE} onPage={setDirPage}
         peopleView={peopleShown} setPeopleView={setDirPeople} roleCounts={rowCounts} anyFilter={anyFilter} exportParams={exportParams} sortBy={dirSort} setSortBy={v=>{setDirSort(v);setDirDir("");}} sortDir={dirDir} setSort={(k,d)=>{setDirSort(k);setDirDir(d);}} totalDonors={peopleCount?peopleCount.total:undefined} orgTeam={orgTeam} isAdmin={isAdmin} onSelectDonor={selectDonor} onAssign={d=>setAssignTarget(d)}
-        officerColorMap={officerColorMap} portfolioMeta={portfolioMeta} pendingInvites={pendingInvites} onLoadSampleData={loadSampleData} sampleLoading={sampleLoading} hasSampleData={sampleStatus?.hasSampleData} onAddDonor={()=>setShowAdd(true)} onBulkDone={reloadDonors} isReadOnly={isReadOnly} listSetup={listSetup} layout={layout} setLayoutLocal={setLayout} persistLayout={persistLayout} resetLayout={resetLayout} saveOrgLayout={saveOrgLayout} where={dirWhere} onClearFilters={clearFilters}/>}
+        officerColorMap={officerColorMap} portfolioMeta={portfolioMeta} pendingInvites={pendingInvites} onLoadSampleData={loadSampleData} sampleLoading={sampleLoading} hasSampleData={sampleStatus?.hasSampleData} onAddDonor={addPerson} onBulkDone={reloadDonors} isReadOnly={isReadOnly} listSetup={listSetup} layout={layout} setLayoutLocal={setLayout} persistLayout={persistLayout} resetLayout={resetLayout} saveOrgLayout={saveOrgLayout} where={dirWhere} onClearFilters={clearFilters}/>}
 
       {wholeOrgView&&!orgPeople&&<div style={{display:"flex",justifyContent:"center",padding:"40px 0"}}><Spin/></div>}
       {wholeOrgView&&view!=="reengage"&&orgPeople&&reWaiting&&<div style={{fontSize:13,color:T.ink3,padding:"8px 0"}}>Applying the list's filters…</div>}

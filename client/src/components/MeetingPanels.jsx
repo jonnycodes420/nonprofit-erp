@@ -28,8 +28,12 @@ import { askConfirm } from "./ConfirmDialog";
 import BeforeYourMeeting from "./BeforeYourMeeting";   // VOICE-3
 import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
-import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: the meeting's gift asks like the gift form
-import { civilDayOf, daysAgo, orgTodayPlus, orgTodayCivil } from "../lib/orgToday";
+import { meetingKey, findSaved, noAnswer, heldAs, alreadySaved, savedWords, stoppedWords, samePledgeWords, NOT_ANSWERED } from "../lib/meetingSave";   // FIX-242
+import { sendAsking, SAME_PLEDGE } from "../lib/farOutside";   // SAFE-6 item 3: the meeting's gift asks like the gift form
+import { civilDayOf, daysAgo, orgTodayPlus, orgTodayCivil, orgTimeOf, orgTimezone } from "../lib/orgToday";
+import { orgClock, orgZone, otherClock } from "../lib/orgClock";   // FIX-222
+import { meetingNote, useMeetingZone } from "../lib/meetingTime";
+import { clockTime, zoneWords } from "../../../shared/orgClock.js";
 import { TaskTick } from "./profile/TaskTick";   // FLOWS-17: the box beside a task ticks it
 import { TaskTitleButton, useProfileTaskSheet } from "./profile/ProfileTaskSheet";   // EDIT-1: a task's title opens it
 import { orgDayOf } from "../lib/orgDay";
@@ -44,7 +48,7 @@ import { RefLink } from "./Linked";
 import { refLabel } from "../../../shared/itemLinks.js";
 import { PROFILE_ANCHOR } from "../lib/profileAnchor";   // SIGNALS-1
 import { giftTypeLabel } from "../../../shared/giftWords.js";   // FEEL-1
-import { tributeLine, honoreeLine } from "../../../shared/tributeWords.js";   // SAFE-2 item 2
+import { tributeLine, honoreeLine, honoreeQuiet } from "../../../shared/tributeWords.js";   // SAFE-2 item 2
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import TimeInput from "./inputs/TimeInput";   // POLISH-15 item 3
 import { TouchIcon } from "./touchIcons";   // TOUCH-1
@@ -52,7 +56,7 @@ import { touchLine } from "../../../shared/touchKinds.js";
 import { taskRowOf } from "../lib/taskRow";   // FLOWS-6
 import { compareTasks } from "../../../shared/nextStep.js";   // EDIT-2: the one task order
 import { ANON_MARK } from "../../../shared/anonymousWords.js";   // SAFE-3 item 3
-import { thankState, receiptWords } from "../../../shared/thankState.js";   // FLOWS-14, THANKS-1
+import { thankState, receiptWords, taxLetterWords } from "../../../shared/thankState.js";   // FLOWS-14, THANKS-1
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
 export { relDay, meetingNoun, AddToRecord, MorningBrief } from "./MorningBrief";
@@ -62,12 +66,11 @@ const CHIP_EDGE = T.bg3;           // the artboards draw a hairline one shade of
 const PROVIDER_CAL = { google: "Google Calendar", microsoft: "Outlook calendar" };
 
 export function whenLabel(iso) {
-  const d = new Date(iso);
-  const days = -daysAgo(d);
-  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  // FIX-222: the organization's day and time, as the Calendar shows them, with the zone when this computer reads something else.
+  const zone = orgZone(), local = orgClock(iso, zone), days = -daysAgo(iso);
   const day = days === 0 ? "Today" : days === 1 ? "Tomorrow" : days === -1 ? "Yesterday"
-    : d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
-  return `${day} · ${time}`;
+    : new Date(local.slice(0, 10) + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+  return `${day} · ${clockTime(local)}${otherClock(iso, zone) || zone !== orgTimezone() ? ` ${zoneWords(zone)}` : ""}`;
 }
 const durationOf = (a, b) => {
   const m = Math.round((new Date(b) - new Date(a)) / 60000);
@@ -99,28 +102,46 @@ function BriefLines({ brief, first, columns = 2, onInk = false }) {
   );
 }
 
-// ── MOVE IT ─────────────────────────────────────────────────────────────────
-function TimeForm({ initialStart, initialMinutes = 60, onSubmit, submitLabel, busy, extra }) {
-  const s = new Date(initialStart || Date.now() + 864e5);
-  const pad = n => String(n).padStart(2, "0");
-  const [date, setDate] = useState(`${s.getFullYear()}-${pad(s.getMonth() + 1)}-${pad(s.getDate())}`);
-  const [time, setTime] = useState(`${pad(s.getHours())}:${pad(s.getMinutes())}`);
-  const [mins, setMins] = useState(initialMinutes);
-  const go = e => {
+// ── BOOK A VISIT, AND MOVE IT ───────────────────────────────────────────────
+// FIX-222: the boxes are the organization's clock. What she doesn't touch stays the meeting's own, to the second: an untouched
+// start goes back as the moment it was, so changing only the length never moves it.
+function TimeForm({ startsAt = null, endsAt = null, onSubmit, submitLabel, busy, extra }) {
+  const { zone, sure } = useMeetingZone();
+  const [nextWeek] = useState(() => Date.now() + 7 * 864e5);
+  // What she hasn't changed follows the meeting: moved somewhere else while this is open, the boxes show it, so what is saved is what is shown.
+  const held = (new Date(endsAt) - new Date(startsAt)) / 60000, given = { at: startsAt || nextWeek, long: startsAt && held > 0 ? held : 60 };
+  const [typed, setTyped] = useState({});   // only what she changed
+  const [err, setErr] = useState("");
+  const going = useRef(false), [pressed, setPressed] = useState(false), saving = busy || pressed;   // it says Saving… from the press: the zone is waited for first
+  const was = orgClock(given.at, zone), shownLong = Math.max(1, Math.round(given.long));
+  const { date = was.slice(0, 10), time = was.slice(11), mins = shownLong } = typed;
+  const sameStart = startsAt && `${date}T${time}` === was, sameLong = Number(mins) === shownLong;
+  const type = x => { setErr(""); setTyped(t => ({ ...t, ...x })); };
+  const go = async e => {
     e.preventDefault();
-    const start = new Date(`${date}T${time}`);
-    onSubmit({ startsAt: start.toISOString(), endsAt: new Date(start.getTime() + Number(mins) * 60000).toISOString() });
+    if (going.current) return;
+    const why = !date ? "Choose the day first." : !time ? "Choose the time first." : !(Number(mins) > 0) ? "Say how many minutes it is." : "";
+    if (why) { setErr(why); return; }
+    going.current = true; setPressed(true); setErr("");
+    try {
+      await sure();
+      await onSubmit({ ...(sameStart ? { startsAt } : { date, time, zone }), ...(sameStart && sameLong ? { endsAt } : { minutes: sameLong ? given.long : Number(mins) }) });
+    } catch (x) { setErr(x?.sentence || errorMessage(x, "Nothing was saved.")); }
+    going.current = false; setPressed(false);
   };
+  const note = meetingNote(`${date}T${time}`, zone, sameStart ? Date.parse(startsAt) : undefined);
   return (
-    <form onSubmit={go} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
+    <form onSubmit={go} noValidate style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "inherit" }}>Day
-        <DateInput value={date} onChange={e => setDate(e.target.value)} required style={{ ...input, width: 160, padding: 8 }}/></label>
+        <DateInput value={date} onChange={e => type({ date: e.target.value })} required style={{ ...input, width: 160, padding: 8 }}/></label>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "inherit" }}>Time
-        <TimeInput hours aria-label="Time" value={time} onChange={e => setTime(e.target.value)} required style={{ ...input, width: 150, padding: 8 }}/></label>
+        <TimeInput hours aria-label="Time" value={time} onChange={e => type({ time: e.target.value })} required style={{ ...input, width: 150, padding: 8 }}/></label>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "inherit" }}>Minutes
-        <input type="number" min={15} step={15} value={mins} onChange={e => setMins(e.target.value)} style={{ ...input, width: 90, padding: 8 }}/></label>
+        <input type="number" min={15} step={15} value={mins} onChange={e => type({ mins: e.target.value })} style={{ ...input, width: 90, padding: 8 }}/></label>
+      {note && <div data-testid="meeting-time-note" style={{ width: "100%", fontSize: 13, lineHeight: 1.45 }}>{note}</div>}
       {extra}
-      <button type="submit" disabled={busy} style={{ ...btnPrimary, opacity: busy ? 0.6 : 1 }}>{busy ? "Saving…" : submitLabel}</button>
+      {err && <div role="alert" data-testid="meeting-time-why" style={{ width: "100%", fontSize: 13, lineHeight: 1.45 }}>{err}</div>}
+      <button type="submit" disabled={saving} style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }}>{saving ? "Saving…" : submitLabel}</button>
     </form>
   );
 }
@@ -175,8 +196,7 @@ function MeetingCard({ meeting, donor, onReload, before = null, ask = null, take
           <button type="button" onClick={() => setMoving(m => !m)} style={btnOutline}>{moving ? "Keep it" : "Move it"}</button>
           <button type="button" data-testid="dp-meeting-cancel" onClick={cancel} disabled={busy} style={{ ...btnOutline, border: "1px solid " + T.hair }}>Cancel it</button>
         </div>
-        {moving && <div style={{ marginTop: 8 }}><TimeForm initialStart={meeting.startsAt}
-          initialMinutes={Math.max(15, Math.round((new Date(meeting.endsAt) - new Date(meeting.startsAt)) / 60000))}
+        {moving && <div style={{ marginTop: 8 }}><TimeForm startsAt={meeting.startsAt} endsAt={meeting.endsAt}
           onSubmit={move} submitLabel="Move it" busy={busy}/></div>}
         {msg && <div style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
       </div>
@@ -517,11 +537,11 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
       }
       if (g.credit) {   // FIX-87 item 6: someone else's gift, soft-credited to this person
         title = `Soft credit of ${fmtFull(g.amount_cents / 100)}`;
-        body = `${g.anonymous ? "Someone" : g.giver_name} gave ${fmtFull(g.gift_cents / 100)}. It is recognition: their own giving does not include it.`;
+        body = g.gift_cents == null ? "For a gift somebody else gave. It is recognition: their own giving does not include it." : `${g.anonymous ? "Someone" : g.giver_name} gave ${fmtFull(g.gift_cents / 100)}. It is recognition: their own giving does not include it.`;
         return { title, body, meta, by, type };
       }
       if (g.honoree) {   // SAFE-2 item 2: a gift given in this person's honor or memory, by someone else
-        title = honoreeLine(g.tribute_type, g.anonymous ? "Someone" : g.giver_name, fmtFull(g.amount_cents / 100));
+        title = g.amount_cents == null ? honoreeQuiet(g.tribute_type) : honoreeLine(g.tribute_type, g.anonymous ? "Someone" : g.giver_name, fmtFull(g.amount_cents / 100));
         body = "Their own giving does not include it.";
         return { title, body, meta, by, type };
       }
@@ -531,7 +551,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
       body = !ts ? (g.refund_reason ? `A refund: ${g.refund_reason}.` : "A refund, not a gift.")
         : ts.key === "refunded" ? `${ts.words}.`
         : (ts.key === "thanked" ? `Thanked${g.acknowledged_via ? ` by ${g.acknowledged_via}` : ""}${g.acknowledged_by_name ? `, ${g.acknowledged_by_name}` : ""}.` : `${ts.words}.`)
-          + (receiptWords(g) ? ` ${receiptWords(g)}.` : "");   // THANKS-1: the receipt is its own fact
+          + [taxLetterWords(g), receiptWords(g)].filter(Boolean).map(w => ` ${w}.`).join("");   // THANKS-1, FIX-156: the tax letter and the receipt are their own facts
       { const tw = tributeLine(g.tribute_type, g.tribute_name); if (tw) body = `${tw}. ${body}`; }   // SAFE-2 item 2
       if (g.unconfirmed) body = "Amount not confirmed yet, so it is in no total.";   // FIX-70 item 5
       if (g.anonymous) body = `${ANON_MARK}. ${body}`;   // SAFE-3 item 3
@@ -838,11 +858,11 @@ export function RelationshipRail({ rel, donor, onReload, nextSlot = null, rhythm
       {!booking && <button type="button" data-testid="dp-book-visit" onClick={() => setBooking(true)}
         style={yearOnly ? { padding: "0 14px", minHeight: 40, border: "1px solid " + T.bg3, borderRadius: 9, background: T.white, color: T.ink, font: "700 13px var(--font-sans)", cursor: "pointer" } : { padding: "14px 18px", minHeight: 48, border: "1.5px solid " + T.inkInverse, borderRadius: 10, background: "transparent", color: T.inkInverse, font: "600 15px var(--font-sans)", cursor: "pointer" }}>Book a visit on your calendar</button>}
       {booking && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, color: INK_ON }}>
-          <H>Book a visit</H>
+        <div data-testid="dp-book-form" style={{ display: "flex", flexDirection: "column", gap: 10, color: T.inkInverse }}>{/* FIX-222: it sits on the dark rail itself, not on a white card: its words were ink on dark green */}
+          <div style={{ fontSize: 12, color: T.sage400 }}>Book a visit</div>
           <input value={title} onChange={e => setTitle(e.target.value)} placeholder={`Visit with ${donor.name}`} aria-label="Title" style={{ ...input, padding: 8 }}/>
           <input value={place} onChange={e => setPlace(e.target.value)} placeholder="Where (optional)" aria-label="Where" style={{ ...input, padding: 8 }}/>
-          <TimeForm initialStart={Date.now() + 7 * 864e5} onSubmit={book} submitLabel="Add to my calendar" busy={busy}
+          <TimeForm onSubmit={book} submitLabel="Add to my calendar" busy={busy}
             extra={<>
               {cals.length > 1 && <label data-testid="dp-book-calendar" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, width: "100%" }}>
                 Add to:
@@ -858,7 +878,7 @@ export function RelationshipRail({ rel, donor, onReload, nextSlot = null, rhythm
           <button type="button" onClick={() => setBooking(false)} style={{ background: "none", border: "none", color: T.sage400, cursor: "pointer", fontSize: 14, alignSelf: "flex-start" }}>Cancel</button>
         </div>
       )}
-      {msg && <div style={{ fontSize: 14, color: INK_ON, lineHeight: 1.5 }}>{msg}</div>}
+      {msg && <div role="status" style={{ fontSize: 14, color: T.inkInverse, lineHeight: 1.5 }}>{msg}</div>}
     </div>
   );
 }
@@ -866,6 +886,7 @@ export function RelationshipRail({ rel, donor, onReload, nextSlot = null, rhythm
 // ── HOW DID IT GO ───────────────────────────────────────────────────────────
 // FIX-14 Part 1 — the org's calendar (this was the UTC day of a local instant).
 const plus = (iso, days) => orgTodayPlus(days, new Date(iso));
+const chipId = c => [c.kind, c.amount || "", c.payments || "", c.fundId || "", c.label].join("|");   // FIX-242: what the chip says, not its place
 const FREQ_FOR = { 2: "semiannual", 4: "quarterly", 12: "monthly" };
 
 export function AfterMeetingForm({ meeting, onDone }) {
@@ -888,59 +909,111 @@ export function AfterMeetingForm({ meeting, onDone }) {
   const [noNext, setNoNext] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const held = useRef({});      // FIX-242: the money that is in, by kind, as the server holds it
+  const unsure = useRef({});    // and the money whose answer never came, by kind, as it was asked
+  const noteUnsure = useRef(false);   // the same for the note
+  const msgRef = useRef(null);
+  useEffect(() => { if (msg) msgRef.current?.scrollIntoView({ block: "nearest" }); }, [msg]);   // it can sit below the edge of the box
   const timer = useRef(null);
   useEffect(() => {
     clearTimeout(timer.current);
-    if (!note.trim()) { setChips([]); return; }
+    // FIX-242: a confirmation belongs to what she read. A chip that is gone, or now says something else, is asked again.
+    const show = list => { setChips(list); setConfirmed(x => Object.fromEntries(list.map(chipId).filter(i => x[i]).map(i => [i, true]))); };
+    let current = true;   // an answer about older words never replaces a newer one's chips
+    if (!note.trim()) { show([]); return; }
     timer.current = setTimeout(() => {
       apiFetch(`/calendar/events/${meeting.id}/suggest`, { method: "POST", body: JSON.stringify({ note }) })
         .then(r => {
-          setChips(r.suggestions || []);
+          if (!current) return;
+          show(r.suggestions || []);
           setChipNote(/AI is turned off/.test(r.sentence || "") ? r.sentence : "");
           const n = (r.suggestions || []).find(c => c.kind === "next");
           if (n && !nextTouched) setNext(n.text);
         }).catch(() => {});
     }, 500);
-    return () => clearTimeout(timer.current);
+    return () => { current = false; clearTimeout(timer.current); };
   }, [note]);
-  const live = chips.filter((c, i) => !removed[i] && c.kind !== "next");
-  const isOn = c => confirmed[chips.indexOf(c)];
+  // FIX-246: she picks the day the pledge is due. It was the day they met, so it was late, and chased, the next morning.
+  const inAMonth = plus(meeting.startsAt, 30);
+  const [pledgeDue, setPledgeDue] = useState(inAMonth);
+  const [askDue, setAskDue] = useState(false);
+  const samePledge = useRef("");   // the pledge she said is already on file, as it was asked
+  const live = chips.filter(c => !removed[chipId(c)] && c.kind !== "next");
+  const isOn = c => !!confirmed[chipId(c)];
   const pledge = live.find(c => c.kind === "pledge" && isOn(c));
   const gift = live.find(c => c.kind === "gift" && isOn(c));
   const fund = live.find(c => c.kind === "fund" && isOn(c));
+  // FIX-242: THE MONEY FIRST, THE NOTE LAST, so the meeting keeps asking until everything she confirmed is in. The note
+  // used to go first: when the pledge's own request then failed, Save again was refused ("already has a note") and the
+  // pledge was lost. The money carries a key made of the meeting and the person, so pressing again never makes a second.
+  const isIn = kind => findSaved(meeting.id, person.id, kind);
   const save = async e => {
     e.preventDefault();
     if (!amountsOk(askAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
+    if (person && pledge && !pledgeDue) { setAskDue(true); return; }   // FIX-246: said under the box
     setBusy(true); setMsg("");
+    const meetingDay = civilDayOf(meeting.startsAt);   // FIX-14 Part 1
+    const asks = person ? [pledge && { kind: "pledge", amount: pledge.amount, payments: pledge.payments > 1 ? pledge.payments : 1, due: pledgeDue },
+      gift && { kind: "gift", amount: gift.amount, fundId: fund?.fundId || null, fund: fund?.label }].filter(Boolean) : [];
+    const send = {
+      // FIX-246: one like it on file, or a year that looks like a slip, asks first.
+      pledge: ask => sendAsking(a => apiFetch(`/donors/${person.id}/pledges`, { method: "POST", body: JSON.stringify({ idempotencyKey: meetingKey(meeting.id, person.id, "pledge"),
+        amount: ask.amount, dueDate: ask.due, notes: `From the meeting on ${meetingDay}${fund ? `, for ${fund.label}` : ""}.`,
+        ...(ask.payments > 1 ? { installmentCount: ask.payments, frequency: FREQ_FOR[ask.payments] || "annual" } : {}), ...a }) }), askConfirm),
+      // SAFE-6 item 3: far outside the pattern or already on file asks first; "Go back" leaves the gift unrecorded.
+      gift: ask => sendAsking(a => apiFetch(`/donors/${person.id}/gifts`, { method: "POST", body: JSON.stringify({ idempotencyKey: meetingKey(meeting.id, person.id, "gift"), amount: ask.amount, date: meetingDay,
+        fundId: ask.fundId || undefined, askIfOnFile: true, ...a }) }), askConfirm),
+    };
+    const kept = [];
+    let doing = null, giftLeft = false;
     try {
+      // Turned off after its answer was lost: it may be in all the same, and the last line has to be true.
+      for (const kind of Object.keys(unsure.current)) if (!asks.some(a => a.kind === kind)) {
+        doing = unsure.current[kind];
+        const row = await isIn(kind).catch(err => { throw Object.assign(err, { cantTell: true }); });
+        if (row) { held.current[kind] = row; delete unsure.current[kind]; }   // not there yet can still be on its way: ask again next time
+      }
+      for (const ask of asks) {
+        doing = ask;
+        const asked = JSON.stringify(ask);
+        if (samePledge.current === asked) { kept.push(samePledgeWords(ask)); continue; }
+        let row;
+        try {
+          const r = await send[ask.kind](ask);
+          if (r === SAME_PLEDGE) { samePledge.current = asked; delete unsure.current.pledge; kept.push(samePledgeWords(ask)); continue; }
+          if (!r && ask.kind === "pledge") throw NOT_ANSWERED;   // closed without an answer: nothing is dropped, the form stays
+          if (!r) { giftLeft = true; delete unsure.current.gift; continue; }
+          row = heldAs(ask.kind, r.gift || r);
+          if (ask.kind === "gift" && !r.duplicate) track("gift_recorded", { via: "meeting" });
+        } catch (err) {
+          // Refused, or nobody answered: said as it is. Failed on the way: it can have failed just after it was saved, so ask.
+          // Refused after an answer was lost: the refusal is about this press, and the earlier one may have saved it, so ask too.
+          if (noAnswer(err) || !(err?.status >= 500 || unsure.current[ask.kind])) throw err;
+          row = await isIn(ask.kind).catch(() => { throw Object.assign(err, { cantTell: true }); });
+          if (!row) { delete held.current[ask.kind]; throw err; }
+        }
+        held.current[ask.kind] = row; delete unsure.current[ask.kind];
+        kept.push(alreadySaved(ask, row));
+      }
+      doing = null;
       await apiFetch(`/calendar/events/${meeting.id}/log`, { method: "POST", body: JSON.stringify({ note, nextStep: next.trim() || null,
         nextStepDate: next.trim() ? due : null, takeaways, cares, askAmount: askAmount === "" ? null : Number(askAmount), askOutcome: askOutcome || null }) });
-      const done = ["the note"];
-      const meetingDay = civilDayOf(meeting.startsAt);   // FIX-14 Part 1 — the org-local day, not the UTC day
-      if (person && pledge) {
-        const count = pledge.payments > 1 ? pledge.payments : null;
-        await apiFetch(`/donors/${person.id}/pledges`, { method: "POST", body: JSON.stringify({
-          amount: pledge.amount, dueDate: meetingDay, notes: `From the meeting on ${meetingDay}${fund ? `, for ${fund.label}` : ""}.`,
-          ...(count ? { installmentCount: count, frequency: FREQ_FOR[count] || "annual" } : {}) }) });
-        done.push("the pledge");
-      }
-      let giftLeft = false;
-      if (person && gift) {
-        // SAFE-6 item 3: far outside the pattern or already on file asks first; "Go back" leaves the gift unrecorded.
-        const g = await sendAsking(a => apiFetch(`/donors/${person.id}/gifts`, { method: "POST", body: JSON.stringify({ amount: gift.amount, date: meetingDay,
-          fundId: fund?.fundId || undefined, askIfOnFile: true, ...a }) }), askConfirm);
-        if (g) { track("gift_recorded", { via: "meeting" }); done.push("the gift"); } else giftLeft = true;
-      }
-      // The server opens the next step with its date when she saved one
-      // (FIX-33); a second request here would make it twice.
-      if (person && next.trim()) done.push("the next step");
-      onDone && onDone(`Saved ${done.join(", ").replace(/, ([^,]*)$/, " and $1")}.${giftLeft ? " The gift was not recorded." : ""}`);
-    } catch (err) { setMsg(err?.sentence || err?.error || errorMessage(err, "That did not save.")); }
+      // The server opens the next step with its date when she saved one (FIX-33); a second request here would make it twice.
+      onDone && onDone(savedWords({ held: Object.values(held.current), nextStep: !!(person && next.trim()), giftLeft, kept }));
+    } catch (err) {
+      const known = !!doing && !!held.current[doing.kind];   // it was already in: only the note is waiting
+      if (!doing && noAnswer(err)) noteUnsure.current = true;
+      const cantTell = !known && (noAnswer(err) || !!err?.cantTell);   // about what it stopped at; the note's own lost answer is said apart
+      if (doing && cantTell) unsure.current[doing.kind] = doing;
+      const from = doing ? asks.findIndex(a => a.kind === doing.kind) : asks.length;
+      const waiting = (from < 0 ? [doing, ...asks] : asks.slice(from)).filter(a => !held.current[a.kind]);
+      setMsg(stoppedWords(err, { held: Object.values(held.current), waiting, kept, unsure: cantTell, noteUnsure: noteUnsure.current }));
+    }
     setBusy(false);
   };
   const saveLabel = pledge ? "Save and record the pledge" : gift ? "Save and record the gift" : "Save";
   const end = new Date(meeting.endsAt);
-  const hhmm = d => new Date(d).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/ [AP]M$/, "");
+  const hhmm = d => orgTimeOf(d).replace(/ [AP]M$/, "");
   return (
     <div data-testid="after-meeting" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -958,7 +1031,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
             <span style={{ fontSize: 13, color: T.ink3 }}>Steward heard</span>
             {chipNote && <span data-testid="chips-ai-off" style={{ fontSize: 13, color: T.ink3 }}>{chipNote}</span>}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {live.map(c => { const i = chips.indexOf(c); const on = !!confirmed[i]; return (
+              {live.map(c => { const i = chipId(c); const on = isOn(c); return (
                 <span key={i} data-chip={c.kind} data-confirmed={on ? "1" : "0"} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 999,
                   background: on ? T.bg2 : T.white, border: on ? "1px solid " + T.hair : "1px dashed " + CHIP_EDGE, fontSize: 14 }}>
                   <button type="button" onClick={() => setConfirmed(x => ({ ...x, [i]: !on }))} aria-pressed={on}
@@ -967,6 +1040,10 @@ export function AfterMeetingForm({ meeting, onDone }) {
                     style={{ background: "none", border: "none", padding: 0, color: T.ink3, cursor: "pointer", fontSize: 15 }}>×</button>
                 </span>); })}
             </div>
+            {pledge && <label style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 14, color: T.ink3 }}>{pledge.payments > 1 ? "First payment due" : "Pledge due"}
+              <DateInput data-testid="after-pledge-due" value={pledgeDue} onChange={e => { setPledgeDue(e.target.value); if (e.target.value) setAskDue(false); }} style={{ ...input, width: 170, padding: 8 }}/>
+              {pledgeDue === inAMonth && <span data-testid="after-pledge-due-why" style={{ fontSize: 13 }}>30 days after you met. Change it if you agreed another day.</span>}
+              {askDue && !pledgeDue && <span role="alert" data-testid="after-pledge-due-needed" style={{ fontSize: 13, color: T.brassText }}>Pick when it is due.</span>}</label>}
             <span style={{ fontSize: 12, color: T.ink3 }}>Read from your note. Only what you confirm is recorded, and only when you save.</span>
           </div>
         )}
@@ -995,7 +1072,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
         <button type="submit" disabled={busy || (!note.trim() && !next.trim() && !takeaways.trim()) || (!next.trim() && !noNext)}
           style={{ padding: 15, minHeight: 52, border: 0, borderRadius: 12, background: T.greenDk, color: T.onFill, font: "600 16px var(--font-sans)",
             cursor: "pointer", opacity: busy || (!note.trim() && !next.trim() && !takeaways.trim()) || (!next.trim() && !noNext) ? 0.6 : 1 }}>{busy ? "Saving…" : saveLabel}</button>
-        {msg && <div style={{ fontSize: 14, color: T.ink }}>{msg}</div>}
+        {msg && <div role="status" ref={msgRef} data-testid="after-meeting-said" style={{ fontSize: 14, color: T.ink }}>{msg}</div>}
       </form>
       <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.5, padding: "0 4px" }}>
         The meeting is already on {first}'s profile from your calendar. Saving adds your note{pledge ? ", the pledge" : gift ? ", the gift" : ""}{next.trim() ? " and the next step" : ""}.

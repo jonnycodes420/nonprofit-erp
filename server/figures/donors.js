@@ -7,6 +7,7 @@
 // outside the pieces only wire the files together.
 "use strict";
 const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
+const ASKED = () => require("../ai/askQuery");   // asked at call time: it reads this registry
 const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, LAST_GIFT_ORDER, LG9, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, NMONEY, FigureParamError, proposalShapeMod, BOOKKEEPER_EXCLUDED_TYPES, LAPSED_MEMBER_SQL, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, ROUND2, DONOR_GIFT_SELECT, topGiversSql, figure } = require("./engine");
 // Each piece is [its place in the original order, its sources].
 module.exports = [
@@ -76,14 +77,14 @@ module.exports = [
       };
     },
   },
-  milestones: {
+  milestones: {   // FIX-279: an amount in a waiting draft's subject is a key, shown here as …
     label: "Milestones crossed",
     measure: () => "count",
     params: { since: "date:required" },
     sentence: (p, dd) => `Every milestone Steward noticed on or after ${dd(p.since)}.`,
     sql: (orgId, p) => ({
       sql: `SELECT m.id, 'milestone' AS type, m.donor_id, d.name, ${orgDayOf('m.created_at', 'm')} AS date,
-                   NULL::numeric AS amount, m.subject AS detail
+                   NULL::numeric AS amount, regexp_replace(m.subject, '[{][{][^}]*[}][}]', '…', 'g') AS detail
               FROM milestone_drafts m LEFT JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
              WHERE m.org_id = ? AND ${inOrgDays('m.created_at', 'm', '?', null)}`,
       args: [orgId, p.since],
@@ -129,13 +130,12 @@ module.exports = [
     label: "Lifetime giving",
     measure: () => "sum",
     params: { donor: "id:required" },
-    sentence: () => "Every gift this person has ever given, added up to the cent. A refund is a gift with a negative amount and comes off the total, exactly as it does everywhere else in Steward. A fee the donor chose to cover is part of the gift. Soft and matching credits are not gifts and are shown as Soft credit instead. A total brought in from an old system is one row of its own, with its source and the last day it covers; gifts in Steward dated on or before that day are already inside it, so they are not added again.",
+    sentence: () => "Every gift this person has ever given, added up to the cent. A refund is a gift with a negative amount and comes off the total, exactly as it does everywhere else in Steward. A fee the donor chose to cover is part of the gift. Soft and matching credits are not gifts and are shown as Soft credit instead. A total brought in from an old system is one row of its own, with its source and the last day it covers; gifts in Steward dated on or before that day, and gifts with no date that came in the same file as the total, are already inside it, so they are not added again.",
     js: async (orgId, p) => {
       const d = await require("../core/personHas").live(orgId, p.donor);
       if (!d) return [];
       const through = d.imported_total != null && d.imported_through ? String(d.imported_through).slice(0, 10) : null;
-      const rows = await query(`${DONOR_GIFT_SELECT} AND ${COUNTS_ROW("g")}${through ? " AND (g.date IS NULL OR g.date > ?)" : ""} ORDER BY g.date DESC NULLS LAST, g.id DESC`,
-        through ? [orgId, p.donor, through] : [orgId, p.donor]);
+      const rows = await query(`${DONOR_GIFT_SELECT} AND ${COUNTS_ROW("g")} AND ${require("../../shared/numbers/lifetime").AFTER_IMPORT("g", "d")} ORDER BY g.date DESC NULLS LAST, g.id DESC`, [orgId, p.donor]);
       if (d.imported_total == null) return rows;
       const n = Number(d.imported_gift_count) || 0;
       return [...rows, {
@@ -225,6 +225,7 @@ module.exports = [
   },
   "donor-open-ask": {
     label: "Open ask",
+    majorGifts: "One named person's own asks, which are on their profile for everybody who can open it.",
     measure: () => "sum",
     params: { donor: "id:required" },
     has: p => ["programs.proposals", p.donor],
@@ -369,6 +370,7 @@ module.exports = [
   // these rows are one computation (a part is a reason's key).
   why: {
     label: "Why",
+    majorGifts: p => p.q === "more",   // PROSPECT-1: "Who could give more?"; a line on the call list is one person's own ask
     measure: p => (["retention", "volunteers", "stopped", "more"].includes(p.q)
       || (p.q === "person" && ["thanks", "card", "events", "hours", "room"].includes(p.part)) ? "count" : "sum"),
     params: { q: "word:required", part: "word:required", campaign: "id", donor: "id", user: "id", intent: "word" },
@@ -394,6 +396,7 @@ module.exports = [
   // solicitation logged, and no proposal opened or moved since then.
   "warm-not-asked": {
     label: "Warm but not asked this year",
+    majorGifts: "It reads asks only to leave people out. No ask, amount or stage is in its rows.",
     measure: () => "count",
     params: { since: "date:required", owner: "id" },
     sentence: (p, dd) => `Everyone whose engagement is Warm or Close (34 or more) and who has not been asked since ${dd(p.since)}: no ask logged and no proposal opened or moved since then. Closest first.`,
@@ -457,7 +460,7 @@ module.exports = [
     label: "Gifts with no date",
     measure: () => "sum",
     params: { donor: "id:required" },
-    sentence: () => "This person's gifts that came in with no date. They count in Lifetime, the gift count and the average, and in no figure for a span of time, because their year is not known.",
+    sentence: () => "This person's gifts that came in with no date. They count in Lifetime, the gift count and the average, and in no figure for a span of time, because their year is not known. One that came in the same file as an old total is already inside that total, so Lifetime doesn't add it again.",
     sql: (orgId, p) => ({
       sql: `${DONOR_GIFT_SELECT} AND ${NOT_CREDIT("g")} AND g.date IS NULL`,
       args: [orgId, p.donor], order: "id",
@@ -771,12 +774,13 @@ module.exports = [
   // person; a largest or smallest is the one record it is.
   query: {
     label: "The records behind this answer",
+    majorGifts: p => ASKED().readsAsks(p.plan),   // FIX-253
     measure: p => ({ count: "count", count_people: "count", sum: "sum", avg: "mean", min: "sum", max: "sum" }[p.plan.measure.fn] || "count"),
     params: { plan: "qplan:required", cell: "word:required" },
     sentence: p => (p.plan.measure.fn === "count_people" ? "Each person behind this answer, once, with their total."
       : ["min", "max"].includes(p.plan.measure.fn) ? "The one record this answer names."
       : "Each record behind this answer, under the same conditions Steward counted."),
-    js: async (orgId, p) => require("../ai/askQuery").figureRows(orgId, p.plan, p.cell),
+    js: async (orgId, p) => ASKED().figureRows(orgId, p.plan, p.cell),
   },
   // ── ASK-2 · EVERY NUMBER IN AN ANSWER OPENS ITS ROWS ──────────────────────
   // An answer's figure is one cell of a plan (askEngine.js): "cur" the period,

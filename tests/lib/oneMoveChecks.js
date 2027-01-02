@@ -109,6 +109,64 @@ async function oneMove({ ok, api, q, freshOrg }) {
     const u = drafts[0] ? await api("POST", `/thank-yous/${drafts[0].id}/unsent`, tok, {}) : { status: 0 };
     const n2 = await thanked();
     ok("§OM3 marking it sent thanks both gifts, and Undo puts both back", s.status === 200 && n1 === 2 && u.status === 200 && n2 === 0, JSON.stringify([s.status, n1, u.status, n2]));
+
+    // Two gifts of one day saved at the same moment are one letter (main: each read no draft yet, and wrote its own), and a
+    // letter written again after an edit names every gift it covers, whichever was edited (main: the edited one alone, or the old amount).
+    const day = dayOffset(-1), of = async id => q(`SELECT body, cardinality(also_gift_ids) AS also FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2`, [ORG, id]);
+    const until = async (id, done) => { let r; for (let i = 0; i < 60; i++) { r = await of(id); if (done(r)) return r; await wait(250); } return r; };
+    const p = (await api("POST", "/donors", tok, { name: "Ines Samemoment", email: "ines@om1.test" })).body;
+    await q(`CREATE OR REPLACE FUNCTION om3_slow() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $f$`);
+    await q(`CREATE TRIGGER om3_slow BEFORE INSERT OR UPDATE ON thank_you_drafts FOR EACH ROW WHEN (NEW.donor_id = '${p.id}') EXECUTE FUNCTION om3_slow()`);
+    const two = async list => (await Promise.all(list.map(amount => api("POST", `/donors/${p.id}/gifts`, tok, { amount, date: day, type: "cash", confirmDuplicate: true })))).map(r => (r.body || {}).gift || {});
+    let gifts = [], together, four;
+    try {
+      gifts = await two(["30", "45"]);
+      together = await until(p.id, r => r.length === 1 && Number(r[0].also) === 1);
+      await two(["61", "72"]);   // both join the one that waits
+      four = await until(p.id, r => r.length === 1 && Number(r[0].also) === 3);
+    } finally { await q("DROP TRIGGER om3_slow ON thank_you_drafts"); await q("DROP FUNCTION om3_slow()"); }
+    ok("§OM3 two gifts of one day saved at the same moment are one draft that names both", together.length === 1 && /\$30\b/.test(together[0].body) && /\$45\b/.test(together[0].body), JSON.stringify(together));
+    ok("§OM3 two more joining it at the same moment: it names all four", four.length === 1 && ["$30", "$45", "$61", "$72"].every(w => four[0].body.includes(w)), JSON.stringify(four));
+    for (const [i, amount, want] of [[0, "35", ["$35", "$45"]], [1, "50", ["$35", "$50"]]]) {
+      const e = await api("PUT", `/gifts/${gifts[i].id}`, tok, { amount }), r = await of(p.id);
+      ok(`§OM3 one of the two edited to $${amount}: the saved letter names both gifts as they are now`, e.status === 200 && r.length === 1 && /your gifts of /.test(r[0].body) && want.every(w => r[0].body.includes(w)), JSON.stringify([e.status, r]));
+    }
+
+    // A gift corrected while another joins its letter: the letter names both as they are now (main: the corrected one alone).
+    const give = async (id, amount) => ((await api("POST", `/donors/${id}/gifts`, tok, { amount, date: day, type: "cash", confirmDuplicate: true })).body || {}).gift || {};
+    const c = (await api("POST", "/donors", tok, { name: "Odile Corrected", email: "odile@om1.test" })).body;
+    const first = await give(c.id, "30"); await until(c.id, r => r.length === 1);
+    await q(`CREATE FUNCTION om3_slow() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_sleep(2); RETURN NEW; END $f$`);
+    await q(`CREATE TRIGGER om3_slow BEFORE INSERT OR UPDATE ON thank_you_drafts FOR EACH ROW WHEN (NEW.donor_id = '${c.id}') EXECUTE FUNCTION om3_slow()`);
+    let fixed;
+    const now = r => r.length === 1 && Number(r[0].also) === 1 && r[0].body.includes("$35") && r[0].body.includes("$45");
+    try {
+      const second = give(c.id, "45");   // not waited for: its letter is being written while the first gift is corrected
+      for (let i = 0; i < 100 && !(await q(`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep'`)).length; i++) await wait(50);
+      await api("PUT", `/gifts/${first.id}`, tok, { amount: "35" }); await second;
+      fixed = await until(c.id, now);
+    } finally { await q("DROP TRIGGER om3_slow ON thank_you_drafts"); await q("DROP FUNCTION om3_slow()"); }
+    ok("§OM3 a gift corrected while another joins its letter: the letter names both as they are now", now(fixed), JSON.stringify(fixed));
+
+    // Each of two gifts has written a letter, and the other one is marked sent just as this one joins it: this gift keeps its own.
+    const DG = require("../../server/outreach/draftGifts"), { query } = require("../../server/db/query"), finished = `%${require("../../shared/numbers/thanks").FINISHING}%`;
+    const s1 = (await api("POST", "/donors", tok, { name: "Petra Sentalready", email: "petra@om1.test" })).body;
+    const a = await give(s1.id, "30"); await until(s1.id, r => r.length === 1);
+    const b = await give(s1.id, "45"); await until(s1.id, r => r.length === 1 && Number(r[0].also) === 1);
+    await q(`UPDATE thank_you_drafts SET also_gift_ids = '{}' WHERE org_id=$1 AND gift_id=$2`, [ORG, a.id]);
+    await q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice) SELECT 'ty_om3_' || id, org_id, donor_id, $2, 'Thank you for your gift of $45.', voice FROM thank_you_drafts WHERE org_id=$1 AND gift_id=$3`, [ORG, b.id, a.id]);
+    const letters = () => q(`SELECT id, gift_id, also_gift_ids, body, sent_at IS NOT NULL AS sent FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2 ORDER BY gift_id = $3`, [ORG, s1.id, b.id]);
+    const [other, mine] = await letters(), joinIt = () => DG.join(query, ORG, other, { giftId: b.id, body: "Both.", also: [b.id], finished });
+    let went;
+    await DG.oneForTheDay(query, ORG, { id: mine.id, donorId: s1.id, finished }, async () => { await api("POST", `/thank-yous/${other.id}/sent`, tok, {}); went = await joinIt(); return null; });
+    const kept = await letters();
+    ok("§OM3 the other letter is sent just before this gift joins it: this gift keeps its own", went === false && kept.length === 2 && kept[0].sent && kept[0].also_gift_ids.length === 0 && !kept[1].sent, JSON.stringify([went, kept]));
+    await api("POST", `/thank-yous/${other.id}/unsent`, tok, {});
+    await q(`UPDATE thank_you_drafts SET body = 'Changed meanwhile.' WHERE id=$1`, [other.id]);
+    const stale = await joinIt(), two2 = await letters();
+    await q(`UPDATE thank_you_drafts SET body = $2 WHERE id=$1`, [other.id, other.body]);
+    const joined = await joinIt(), one = await letters();
+    ok("§OM3 its words changed meanwhile: nothing is written; otherwise it joins, and its own goes in the same step", stale === false && two2.length === 2 && joined === true && one.length === 1 && one[0].also_gift_ids[0] === b.id, JSON.stringify([stale, two2.length, joined, one]));
   }
 }
 

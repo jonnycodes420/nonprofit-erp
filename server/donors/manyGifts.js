@@ -4,7 +4,7 @@
 // its refund, its delete) take turns on an advisory lock, `gift:<id>`. Two thousand of those in one transaction would
 // fill the database's lock table, so the group holds the ROWS instead, and the two kinds of door meet like this:
 //
-//   holdPeople / holdGifts   the group: the people first and then the gifts, each in id order (a merge goes the same
+//   holdPeople / holdGifts   the group: the people first, the pledges they pay, then the gifts, each in id order (a merge goes the same
 //                            way round), and every gift read again as it stands now
 //   beingChanged             the group leaves a gift whose own door is in the middle of its work
 //   giftNow                  the one-gift door, once it has its lock: waits for a group that holds the row, and reads
@@ -14,22 +14,40 @@
 // thank-you draft). goesWith() reads them first and putBackWith() writes them again: a fixed number of statements.
 "use strict";
 const { giftRefs } = require("./giftDeleteUndo");
-const { storedCents } = require("../money/cents");
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 const uniq = ids => [...new Set((ids || []).filter(Boolean))].sort();
 
 const holdPeople = (query, orgId, ids) => query(
   `SELECT id, name, person_types, erased_at FROM donors WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR NO KEY UPDATE`, [orgId, uniq(ids)]);
-const holdGifts = (query, orgId, ids) => query(
-  `SELECT * FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE`, [orgId, uniq(ids)]);
+// The pledges they pay are held before them (server/core/giftsGone.js holdFirst).
+async function holdGifts(query, orgId, giftIds) {
+  const ids = uniq(giftIds);
+  if (!ids.length) return [];
+  const hold = pledges => require("../core/giftsGone").holdFirst(query, orgId, ids, { pledges });
+  const paying = uniq((await query("SELECT DISTINCT pledge_id FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) AND pledge_id IS NOT NULL", [orgId, ids])).map(r => r.pledge_id));
+  await hold(paying);
+  const gifts = await query("SELECT * FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, ids]);
+  const late = uniq(gifts.map(g => g.pledge_id)).filter(id => !paying.includes(id));   // put on another pledge meanwhile
+  if (late.length) await hold(late);
+  return gifts;
+}
 const giftNow = async (query, orgId, id) => (await holdGifts(query, orgId, [id]))[0] || null;
 
 // The gifts with their people: { people: Map id -> person, gifts }.
 async function holdWithPeople(query, orgId, giftIds) {
-  const who = await query("SELECT DISTINCT donor_id AS id FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, uniq(giftIds)]);
-  const people = new Map((await holdPeople(query, orgId, who.map(r => r.id))).map(d => [d.id, d]));
+  // FIX-309: merged into somebody else while we waited, a gift has another person. They are held before the gift is, too: held
+  // after it, a merge or a refund holding them and waiting for the gift stood still against us.
+  const people = new Map();
+  for (let turn = 0; turn < 5; turn++) {
+    const who = await query("SELECT DISTINCT donor_id AS id FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, uniq(giftIds)]);
+    const next = who.map(r => r.id).filter(id => id && !people.has(id));
+    if (!next.length) break;
+    for (const id of next) people.set(id, null);
+    for (const d of await holdPeople(query, orgId, next)) people.set(d.id, d);
+  }
+  for (const [id, d] of people) if (!d) people.delete(id);
   const gifts = await holdGifts(query, orgId, giftIds);
-  const late = gifts.map(g => g.donor_id).filter(id => id && !people.has(id));   // merged into somebody else meanwhile
+  const late = gifts.map(g => g.donor_id).filter(id => id && !people.has(id));   // moved without its person held
   if (late.length) for (const d of await holdPeople(query, orgId, late)) people.set(d.id, d);
   return { people, gifts };
 }
@@ -87,21 +105,17 @@ async function keptPeople(query, orgId, ids) {
 // Whoever else the kept rows name: the people a soft credit went to, the one a gift honours, the employer that matched it.
 const namedIn = row => [row.tribute_donor_id, row.match_employer_id, ...((row._with || {}).gift_soft_credits || []).map(c => c.donor_id)].filter(Boolean);
 
-// Those rows again, about the people and funds as they are now (`people`, `funds`: Map id -> the one kept). `list`: [{ giftId, donorId, with }]. A row about the giver follows the giver (a merge since moves
-// them); a credit goes to whoever that person is now, unless that is the giver; two fund lines on one kept fund are one.
-async function putBackWith(query, orgId, list, { people = new Map(), funds = new Map() } = {}) {
+// Those rows again, about the people as they are now (`people`: Map id -> the one kept). `list`: [{ giftId, donorId, with }]. A row about the giver follows the giver (a merge since moves
+// them); a credit goes to whoever that person is now, unless that is the giver. Fund lines go back as they were: the caller
+// takes them through the merges since (server/core/splitFunds.js throughMerges).
+async function putBackWith(query, orgId, list, { people = new Map() } = {}) {
   for (const ref of await cascades(query)) {
     const rows = [];
     for (const g of list) {
-      const byFund = new Map();
       for (const row of (g.with && g.with[ref.table]) || []) {
         if (ref.table === "gift_soft_credits") {
           const to = people.get(row.donor_id) || row.donor_id;
           if (to !== g.donorId) rows.push({ ...row, donor_id: to });
-        } else if (ref.table === "gift_fund_lines") {
-          const fund = funds.get(row.fund_id) || row.fund_id, had = byFund.get(fund);
-          if (had) had.amount = (storedCents(had.amount) + storedCents(row.amount)) / 100;
-          else { byFund.set(fund, { ...row, fund_id: fund }); rows.push(byFund.get(fund)); }
         } else rows.push({ ...row, ..."donor_id" in row ? { donor_id: g.donorId } : {} });
       }
     }

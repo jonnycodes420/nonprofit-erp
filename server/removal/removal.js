@@ -23,6 +23,8 @@
 // Pure where it can be: plan() reads, decide/sentence are plain functions,
 // and apply()/undo() take the transaction client the route opens.
 
+const ownRules = require("../core/ownRules");   // FIX-181: what a product's own records say about a group
+const itemPaid = (...a) => require("../core/itemPaid").itemPaid(...a);   // FIX-231: the one answer to "is this item paid?"
 const n = (x, one, many) => `${x} ${x === 1 ? one : (many || one + "s")}`;
 // "Ana Ruiz", "Ana Ruiz and Ben Ode", "Ana Ruiz, Ben Ode and 3 others" (EVENTS-4)
 const listNames = (names, max = 5) => {
@@ -35,6 +37,17 @@ const count = async (q, sql, args) => Number((await q1(q, sql, args))?.n || 0);
 
 // What a removal does, in the words the confirm uses for its button.
 const YES = { delete: "Delete", remove: "Remove", retire: "Retire", archive: "Archive", unassign: "Remove winner" };
+
+// FIX-170: a fund with a page or a plan that still names it. Retiring doesn't stop the money, so the box says where it still comes from.
+function fundWords(r, { gifts, used: { pages, plans, monthly, also, alsoOne } }) {
+  const named = pages.length > 3 ? `${pages.slice(0, 2).join(", ")} and ${pages.length - 2} more` : listNames(pages, 3);
+  const plan = plans ? `${n(plans, monthly ? "monthly gift" : "recurring gift")} still ${plans === 1 ? "goes" : "go"} to it` : "", other = also ? `${also} ${alsoOne ? "names" : "name"} it` : "";
+  const pick = pages.length ? ` Pick another fund on ${pages.length === 1 ? "that page" : "each one"}, or gifts there keep going to ${r.name}.` : "";
+  if (gifts) return `${n(gifts, "gift is", "gifts are")} designated to it; ${gifts === 1 ? "it stays" : "they stay"} designated. It is retired, not deleted: it is not offered for new gifts, and every past gift and report keeps it.`
+    + (pages.length ? ` ${n(pages.length, "giving page")} still ${pages.length === 1 ? "sends" : "send"} gifts to it: ${named}.${pick}` : "") + (plan ? ` ${plan}.` : "");
+  const why = pages.length ? `${n(pages.length, "giving page")} ${pages.length === 1 ? "sends" : "send"} gifts to it: ${named}` : plan || other;
+  return `No gift is designated to it yet, but ${why}. So it is retired, not deleted, and it is not offered for new gifts.${pick}${pages.length && plan ? ` ${plan}.` : ""}`;
+}
 
 // ── THE REGISTRY ──────────────────────────────────────────────────────────
 // Each kind names its table, how a row is found (always inside the org), what
@@ -101,7 +114,7 @@ const KINDS = {
     label: r => r.title,
     attached: async (q, orgId, r) => ({
       bids: await count(q, `SELECT COUNT(*)::int n FROM auction_bids WHERE org_id=? AND item_id=?`, [orgId, r.id]),
-      paid: !!(r.paid_at || r.paid_gift_id),
+      paid: await itemPaid(q, orgId, r.id),
       inKind: !!r.in_kind_gift_id,
     }),
     decide: a => (a.bids > 0 || a.paid || a.inKind) ? "retire" : "delete",
@@ -115,10 +128,10 @@ const KINDS = {
   auction_winner: {
     noun: "winner", table: "auction_items", unassigns: true,
     label: r => r.title,
-    attached: async () => ({}),
+    attached: async (q, orgId, r) => ({ paid: await itemPaid(q, orgId, r.id) }),
     // The winner is read from auctionCore.itemStates by the route (it needs the
     // bid ordering); the route passes it in as r.winner.
-    decide: (a, r) => (r.paid_at || r.paid_gift_id) ? "refuse" : "unassign",
+    decide: a => a.paid ? "refuse" : "unassign",
     refuse: () => "This item is paid for, so its winner stays. Steward never touches a payment; refund in Stripe if you need to, and the item stays as it was.",
     words: r => `${r.winner ? r.winner + " is" : "The winner is"} taken off ${r.title}, and the item goes back to unassigned. No payment is touched, and their bid stays on record.`,
   },
@@ -201,9 +214,11 @@ const KINDS = {
   },
   group: {
     noun: "group", table: "audiences",
-    attached: async () => ({}),
+    // FIX-181: what is set to go to it, here or through another group (server/outreach/campaignPeople.js says so).
+    attached: async (q, orgId, r) => { const used = await ownRules.ask("audiences", "usedBy", q, orgId, r.id); return used && used.length ? { used } : {}; },
     decide: () => "delete",
-    words: () => "The people in it are not touched. A draft that named it reaches nobody until you choose another group.",
+    words: (r, a) => a.used ? `${ownRules.say("audiences", "usedWords", a.used)} The people in the group are not touched.`
+      : "The people in it are not touched. A draft that named it reaches nobody until you choose another group.",
   },
   // BUILDER-2A: a block an org saved to use again in its emails. Every email
   // that used it holds its own copy, so nothing that was sent or drafted changes.
@@ -231,12 +246,11 @@ const KINDS = {
   fund: {
     noun: "fund", table: "fin_funds", retires: true, admin: true,
     attached: async (q, orgId, r) => ({
-      gifts: await count(q, `SELECT COUNT(*)::int n FROM gifts WHERE org_id=? AND fund_id=?`, [orgId, r.id]),
+      gifts: await count(q, `SELECT COUNT(*)::int n FROM gifts g WHERE org_id=? AND (fund_id=? OR EXISTS (SELECT 1 FROM gift_fund_lines l WHERE l.gift_id = g.id AND l.org_id = g.org_id AND l.fund_id = ?))`, [orgId, r.id, r.id]),
+      used: await require("../core/fundPlaces").usedBy(q, orgId, r.id),
     }),
-    decide: a => a.gifts > 0 ? "retire" : "delete",
-    words: (r, a, mode) => mode === "retire"
-      ? `${n(a.gifts, "gift is", "gifts are")} designated to it; they stay designated. It is retired, not deleted: it is not offered for new gifts, and every past gift and report keeps it.`
-      : "No gift is designated to it, so it is deleted.",
+    decide: a => a.gifts > 0 || a.used.any ? "retire" : "delete",
+    words: (r, a, mode) => (mode === "retire" ? fundWords(r, a) : "No gift is designated to it, so it is deleted."),
   },
   campaign: {
     noun: "campaign", table: "campaigns", retires: true,
@@ -339,6 +353,10 @@ function bulkSentence(kind, plans) {
   if (kind === "guest") {
     const paid = ok.filter(p => p.attached.paid).length;
     if (paid) lines.push(`${n(paid, "of them paid", "of them paid")}. No refund is made; refund in Stripe if you need to.`);
+  }
+  if (kind === "group") {
+    const used = [...new Map(ok.flatMap(p => p.attached.used || []).map(c => [c.id, c])).values()];
+    if (used.length) lines.push(`${ownRules.say("audiences", "usedWords", used, true)} The people in the groups are not touched.`);
   }
   if (plans.length > ok.length) lines.push(`${plans.length - ok.length} cannot be removed and ${plans.length - ok.length === 1 ? "stays" : "stay"} as ${plans.length - ok.length === 1 ? "it is" : "they are"}.`);
   const many = K.people ? n(ok.length, K.noun) : n(ok.length, K.noun);

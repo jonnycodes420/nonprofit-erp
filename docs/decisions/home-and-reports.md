@@ -38,6 +38,9 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   conversation (`server/insights/legacy.js`). A new move, card, script or draft that asks reads this first; a stored
   answer is checked as it is read (`askHolds.js heldDeck`). FIX-159: marked do not ask for money, theirs or a household
   member's, is a hold too (`marked`, `marked_home`): no ask and no amount, and the step is news or a thank-you. A pledge is still collected.
+  FIX-290: checking, thanking and a gift on its way still come before the mark, so the mark travels beside the reason (`heldFor`'s
+  `marks`, read with `markOf`), never as another reason, and every sentence about a held person is made in
+  `shared/numbers/holdWords.js`. Somebody marked is never told "yet", "before any new ask" or "until".
 - **A person's next move is one rule (FIX-66 item 4): `shared/numbers/nextMove.js`.** It reads `mayAsk.js`: a gift waiting
   to confirm, then a gift owed thanks, is the move, and every ask is held until it is done (a proposal keeps its amount and
   says "Thank them first"). A suggested ask is never below the person's last twelve months of giving; a typed one below it
@@ -146,6 +149,7 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   facts (`numbersOk`); a GET writes nothing (the page POSTs `/insights/seen`). Review leads the first look and
   follows the people cards on Home. A person with an undated gift is never in Drift or "Gone quiet"
   (`excludedReason: undated_gift`).
+- **A card compares a new year with the same days last year until October (FIX-300).** Which years a card means is `server/insights/years.js`, never worked out in a card.
 - **Not a gift is Finance revenue, never a gift row (INSIGHTS-1, Jonathan 27 Oct; the INT-POS rule).** Review's
   Not a gift makes the money a `fin_transactions` line (`source 'not_a_gift'`, type income, the person, date,
   amount and memo; 4050 Special Events for a purchase or tickets, 4060 Other Revenue for a reimbursement) and
@@ -279,6 +283,7 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   weekend rule applies to the thread section only. Compose first, then apply the preference. (BUILD-85)
 - **Steward holds things and does not nag.** "keeps asking", "until you've done it" and "recovered" as an
   outcome are banned from rendered text. Nudge subjects are facts. (BUILD-81)
+- **A rhythm is read from the days somebody gave: never a refund, a gift given back in full or a credit row (FIX-261).** `money.js` `GAVE` for Drift, `GIFT` elsewhere.
 - **`drift.js` is the one definition and `computeDriftForDonors` the one integration point.** Drift is computed
   on read and never cached without write-path invalidation. Its reasons are spoken sentences about money at risk. (BUILD-76)
   SCALE-2: the gift-derived half of each person's answer (the assessment, yesterday's state, the recent-pledge
@@ -682,6 +687,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   figureSources, so each Steward figure it shows is a source that opens and foots.
 - A reason for a difference is said only when it is computed from rows; whatever is left over is
   "Steward can't tell why", with the rows on each side. Never a guess, never the AI.
+- A year a file calls fiscal is the organization's own (`oldReports.js` `yearSpan`); a plain year is January to December. The days shown are the days saved (FIX-243).
 - An old report stands in for a comparison (giving summary, Board, board pack, Goals) only after
   "Use as last year's total" (`old_report_baselines`). Shown beside Steward's number, it needs no click.
 - No step of the check, and no fix-it, writes a gift. Adding a missing person writes a person.
@@ -872,7 +878,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   `storedReportsRefresh` (`server/reports/storedRefresh.js`), queued at once when the relay moves the org's
   `gift.recorded` or `donor.changed` events (`outbox.onRelayed`), two at a time, quickest first, skipping any a read
   already stored fresh. Everything else stays with `orgSummaryRefresh`, 2 s later, which no longer touches named
-  answers; `scheduleRefresh` asks for both, so a door with no event is covered.
+  answers; `scheduleRefresh` asks for both, so a door with no event is covered. Inside a transaction it is asked for after the commit (FIX-233).
 - **Work for a whole org is never a `handler:` job per event.** An import or a form fixture writes a `gift.recorded` per
   gift (2,125 in one suite), each handler job is one more row the queue must claim, and every write in a suite waits
   for `handler:` jobs to finish (`tests/lib/drainQueue.js`). As a handler the refresh made import9 take 42 s, not 7,
@@ -891,6 +897,10 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **A group's decision is one transaction, its Undo header included (FIX-209).** `decideMany`/`undoMany` in `reviewDecide.js`: up to 2,000 rows in a
   fixed number of statements, and one row is the same function. Nothing that belongs to the decision (totals, roles, `writeEffects.begin`) is
   written after it; only `afterChange` is. A row that can't go is left with a sentence, never a throw in the middle.
+- **A press on many rows keeps its Undo when it stops partway (FIX-209).** Two ways, picked by the work: all or nothing, with `writeEffects.begin`
+  inside the transaction (groups, planned calls, client marks); or each item whole, with the header first and what it had saved before it
+  changes (`writeEffects.saveBefore`: many tasks; thank-yous carry the batch on the draft). Never an Undo that exists only in the answer.
+  An Undo reads the server's copy, changes only what still says what the press set, and says how many it left.
 
 ## POLISH-14 · all time, so far, and a backlog at real size (2026-11-27)
 
@@ -981,3 +991,17 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **An action that offers Undo takes the last Undo down as it starts (FIX-65).** On the five, the fourth Done's Undo stayed
   up while the fifth was saving, and pressing it then took back the fourth. `WeekFive.jsx` `act` calls `dismissUndo()`
   first; a screen with repeated quick actions does the same (FIX-54's rule for imports, kept for every repeat).
+- **A list of who gave closes to the period's total (FIX-211).** Somebody whose only row in the dates is a refund of an earlier gift gave
+  nothing, so they are never listed, and the total never changes to match the list. The lines under the list (`closing`,
+  `server/reports/topDonors.js`) say what is missing, each opens its people, and they add up to the Giving summary, on the screen and in every file.
+- **A contact never marks a gift's thank-you done; with the place taken it is the gift's one task (FIX-285).** `server/thanks/contactStep.js` is the one rule for a
+  meeting's note, a synced email and a gift that finds the person's step taken. A thank-you never holds a journey back: it gives up the place and goes on as a task. A step
+  names, asks about and thanks for the same gift (`server/thanks/stepGift.js`). What she put away ("No thank-you needed", a step handled outside Steward, a deleted task) never
+  comes back, and a monthly plan's own charge gets no task.
+- **Whose name gets printed (FIX-200).** `shared/numbers/givenByName.js` says who gave by name, `server/reports/printNames.js` how each home prints.
+  Somebody whose every gift in the year was anonymous is never named, not even beside a spouse, and somebody who gave both ways is placed by the
+  gifts given by name alone. Paper can't be taken back, so a doubtful name is asked about and stays out of the list, the copy and the file until a
+  person answers. An answer (`print_names`) is found by person, never by household, and holds only while who is shown, their names, who has died
+  and the reasons for asking are the same; "Don't print" is never undone by anything but a person. Neither the copy nor the file is ever handed an
+  amount. A remembered or typed name is looked through for anybody who gave only anonymously (`server/reports/namesIn.js`), and an anonymous gift
+  hides its giver before anybody confirms the money. Top donors is a staff list and may name people who gave anonymously, so never print from it.

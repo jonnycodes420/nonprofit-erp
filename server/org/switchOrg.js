@@ -49,8 +49,8 @@ function mount(ctx) {
       return res.status(400).json({ error: "already_here", message: "You're already in this organization." });
     }
     const [[me], [org]] = await Promise.all([
-      query("SELECT id, org_id, email, name, is_super_admin FROM users WHERE id = ? AND deactivated_at IS NULL", [req.user.userId]),
-      query("SELECT id, name, org_kind, is_demo_org, timezone, support_access_off FROM orgs WHERE id = ?", [orgId]),
+      query("SELECT id, org_id, email, name, is_super_admin, mfa_enabled_at, mfa_must_setup FROM users WHERE id = ? AND deactivated_at IS NULL", [req.user.userId]),
+      query("SELECT id, name, org_kind, is_demo_org, timezone, support_access_off, require_mfa, require_admin_mfa FROM orgs WHERE id = ?", [orgId]),
     ]);
     // Not hers and not a super-admin's: the same answer as an org that doesn't exist.
     const notFound = () => res.status(404).json({ error: "not_found", message: "You're not a member of that organization." });
@@ -58,6 +58,13 @@ function mount(ctx) {
     const role = await A.liveRoleIn(me.id, org.id);
     const superAdmin = me.is_super_admin === true;
     if (!role && !superAdmin) return notFound();
+
+    // FIX-172: an organization that requires two-factor sign-in gets it here too. No switch happened, so no log says one did.
+    const must = TF.needsTwoFactor(me, org, role);
+    if (must) {
+      if (req.audit) req.audit.skip("two_factor_required");
+      return res.status(403).json(TF.twoFactorRefusal(must, org.name, "Set it up, then switch again.", await TF.isSharedLogin(me)));
+    }
 
     const home = String(me.org_id) === String(org.id);
     const needsReason = superAdmin && !home && A.isCustomerOrg(org);
@@ -72,10 +79,14 @@ function mount(ctx) {
     req.audit.forOrg(org.id);
     req.audit.entity("organization", org.id, org.name);
 
+    // FIX-286: that sign-in has ended. No switch happened, so no log says one did.
+    const signedOut = () => { req.audit.skip("session_revoked"); return res.status(401).json(TF.SIGNED_OUT); };
+
     if (role) {
-      const { token, sid } = await TF.issueSession({ id: me.id, org_id: org.id, email: me.email, role, is_super_admin: superAdmin }, req, signToken);
+      const moved = await TF.moveSession(req.user, { id: me.id, org_id: org.id, email: me.email, role, is_super_admin: superAdmin }, req, signToken);
+      if (!moved) return signedOut();
+      const { token, sid } = moved;
       if (req.user.sid && sid) await require("../core/phone/devices").move(query, req.user.sid, sid).catch(() => {});   // FIX-119: her alerts, in either organization, stay on
-      if (req.user.sid) await TF.revokeSessions("id=?", [req.user.sid], "system:switch-org").catch(() => {});
       req.audit.action("switched into this organization");
       req.audit.summary(needsReason
         ? `${who} (Steward staff) opened this organization. Reason: ${reason}`
@@ -94,8 +105,9 @@ function mount(ctx) {
     const sid = require("../shared/newId").newId("sup");
     const now = new Date();
     const expires = new Date(now.getTime() + S.SUPPORT_HOURS * 3600 * 1000);
-    await run(`INSERT INTO support_sessions (id, org_id, user_id, support_name, created_by, created_by_name, started_at, expires_at, reason)
-               VALUES (?,?,?,?,?,?,?,?,?)`, [sid, org.id, me.id, name, me.id, name, now, expires, reason || null]);
+    const opened = await TF.whileSignedIn(req.user, () => run(`INSERT INTO support_sessions (id, org_id, user_id, support_name, created_by, created_by_name, started_at, expires_at, reason)
+               VALUES (?,?,?,?,?,?,?,?,?)`, [sid, org.id, me.id, name, me.id, name, now, expires, reason || null]));
+    if (!opened) return signedOut();
     const sentence = needsReason
       ? `Steward support (${name}) opened your account read-only, ${S.orgClock(now, org.timezone)}. Reason: ${reason}`
       : `Steward support (${name}) opened this organization read-only, ${S.orgClock(now, org.timezone)}`;

@@ -20,6 +20,7 @@ const OS = require("../orgs/orgSummary");
 const LANE = require("../shared/reportLane");   // REPORTS-SPEED-2: report statements share a third of the pool
 // WEALTH-1: who may see the Wealth Score. Module scope, so rowAnswers.js asks the same question (REPORTS-7).
 const WA = require("../wealth/access");
+const RR = require("../auth/roleRules");   // FIX-253
 const mayWealth = req => WA.maySee(req.user.userId, req.user.orgId);
 
 const routers = {
@@ -45,14 +46,17 @@ let app = routers.r1;
 // definition of each, so the rows and the number cannot disagree. A source
 // name is from a fixed registry; a parameter it does not know is ignored and
 // a malformed one is refused, never guessed.
+// THE ONE DOOR in front of a figure's rows, its people and its file (FIX-253: it was written twice). A figure says in its
+// own declaration that it needs the Major gifts tick (server/figures/majorGiftsRule.js); one that names the Wealth Score
+// opens only for someone who may see it (WEALTH-1). True when it has refused.
+async function figureRefused(req, res, params) {
+  if (figureSources.needsMajorGifts(String(req.params.source), params) && RR.needsMajorGifts(req, res)) return true;
+  if (WA.names(params)) { if (!(await mayWealth(req))) { res.status(403).json(WA.REFUSAL); return true; } RR.took(req, "wealth"); }
+  return false;
+}
 app.get("/figures/:source/rows", requireAuth, wrap(async (req, res) => {
   const { page, pageSize, ...params } = req.query;
-  // PROSPECT-1 — "Who could give more?" opens its rows only for those who may ask it.
-  if (String(req.params.source) === "why" && params.q === "more" && !(await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId))) {
-    return res.status(403).json({ error: "major_gifts_only" });
-  }
-  // WEALTH-1: a figure whose question names the Wealth Score opens only for someone who may see it.
-  if (require("../wealth/access").names(params) && !(await require("../wealth/access").maySee(req.user.userId, req.user.orgId))) return res.status(403).json(require("../wealth/access").REFUSAL);
+  if (await figureRefused(req, res, params)) return;
   try {
     const out = await figureSources.figure(req.user.orgId, { key: String(req.params.source), params },
       { computeRetentionRate, computeDriftForDonors }, { page, pageSize });
@@ -72,10 +76,7 @@ app.get("/figures/:source/rows", requireAuth, wrap(async (req, res) => {
 // and Undo are theirs. A percentage's rows are the people it counts.
 async function figureRowsFor(req, res) {
   const { page, pageSize, ...params } = req.query;
-  if (String(req.params.source) === "why" && params.q === "more" && !(await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId))) {
-    res.status(403).json({ error: "major_gifts_only" }); return null;
-  }
-  if (require("../wealth/access").names(params) && !(await require("../wealth/access").maySee(req.user.userId, req.user.orgId))) { res.status(403).json(require("../wealth/access").REFUSAL); return null; }   // WEALTH-1
+  if (await figureRefused(req, res, params)) return null;
   try {
     const rows = await figureSources.allRows(req.user.orgId, { key: String(req.params.source), params },
       { computeRetentionRate, computeDriftForDonors });
@@ -113,7 +114,9 @@ function sendReportCsv(res, filename, headers, rows) {
 
 // ── REPORT-BUILDER ROUTES ──────────────────────────────────────────────────
 // WEALTH-1: a definition that reads the Wealth Score is for someone who may see it (WA, mayWealth: top of file).
-const wealthRefused = async (req, res, def) => {
+// FIX-253: and one that lists everybody's asks, for someone with the Major gifts tick.
+const defRefused = async (req, res, def) => {
+  if (RB.usesAsks(def) && RR.needsMajorGifts(req, res)) return true;
   if (!RB.usesWealth(def) || (await mayWealth(req))) return false;
   res.status(403).json(WA.REFUSAL);
   return true;
@@ -123,7 +126,7 @@ app.get("/report-builder/catalogue", requireAuth, wrap(async (req, res) => {
   const defs = await rbCustomDefs(req.user.orgId);
   const seesWealth = await mayWealth(req);
   res.json({
-    entities: RB.ENTITY_KEYS.map(k => {
+    entities: RB.ENTITY_KEYS.filter(k => !RB.usesAsks({ entity: k }) || RR.hasMajorGifts(req.user)).map(k => {
       const E = RB.ENTITIES[k];
       const custom = E.custom ? defs.filter(d => d.entity === E.custom.entity && RB.CUSTOM_KEY.test(d.key)).map(d => RB.fieldFor(k, "cf:" + d.key, defs)).filter(Boolean) : [];
       return { key: k, label: E.label, fields: [...Object.entries(E.fields).filter(([, f]) => !f.wealth || seesWealth).map(([fk, f]) => ({ key: fk, label: f.label, type: f.type, groupOnly: !!f.groupOnly,
@@ -142,7 +145,7 @@ app.get("/report-builder/catalogue", requireAuth, wrap(async (req, res) => {
 // REPORTS-7: `countOnly` is the sentence's answer, the same statement's count and sums without the rows.
 async function runUnsaved(req, res, definition, countOnly) {
   await RB_READY;
-  if (await wealthRefused(req, res, definition)) return;
+  if (await defRefused(req, res, definition)) return;
   const out = await runBuilderDef(req.user.orgId, definition || {}, { countOnly });
   if (out.errors) return res.status(400).json({ error: out.errors.join(" "), errors: out.errors });
   // REPORTS-9: nothing found, and she is looking at it: the one filter whose removal brings back the most.
@@ -181,7 +184,7 @@ app.post("/saved-reports", requireAuth, checkWriteAccess, wrap(async (req, res) 
   const name = String(req.body?.name || "").trim().slice(0, 120);
   const def = req.body?.definition || {};
   if (!name) return res.status(400).json({ error: "Give the report a name." });
-  if (await wealthRefused(req, res, def)) return;
+  if (await defRefused(req, res, def)) return;
   const v = RB.validateDefinition(def, { customDefs: await rbCustomDefs(req.user.orgId) });
   if (!v.ok) return res.status(400).json({ error: v.errors.join(" ") });
   const schedule = RB.SCHEDULES.includes(req.body?.schedule ?? null) ? (req.body?.schedule ?? null) : null;
@@ -201,14 +204,15 @@ app.put("/saved-reports/:id", requireAuth, checkWriteAccess, wrap(async (req, re
   const [r] = await query("SELECT * FROM saved_reports WHERE id=? AND org_id=? AND owner_id=?", [req.params.id, req.user.orgId, req.user.userId]);
   if (!r) return res.status(404).json({ error: "Not found" });
   const def = req.body?.definition ?? asJson(r.definition, {});
-  if (await wealthRefused(req, res, def)) return;
+  if (await defRefused(req, res, def)) return;
   const v = RB.validateDefinition(def, { customDefs: await rbCustomDefs(req.user.orgId) });
   if (!v.ok) return res.status(400).json({ error: v.errors.join(" ") });
   const schedule = req.body && "schedule" in req.body ? (RB.SCHEDULES.includes(req.body.schedule) ? req.body.schedule : null) : r.schedule;
-  await run(`UPDATE saved_reports SET name=?, question=?, definition=?, shared=?, schedule=?, updated_at=NOW() WHERE id=? AND org_id=?`,
+  // FIX-181: a group can keep up with this report, and an approved email can go to that group.
+  const { said } = await require("../core/ownRules").around("saved_reports", req, r.id, () => run(`UPDATE saved_reports SET name=?, question=?, definition=?, shared=?, schedule=?, updated_at=NOW() WHERE id=? AND org_id=?`,
     [String(req.body?.name ?? r.name).trim().slice(0, 120) || r.name, req.body?.question ?? r.question, JSON.stringify(def),
-     typeof req.body?.shared === "boolean" ? req.body.shared : r.shared, schedule, r.id, req.user.orgId]);
-  res.json({ ok: true });
+     typeof req.body?.shared === "boolean" ? req.body.shared : r.shared, schedule, r.id, req.user.orgId]));
+  res.json({ ok: true, ...(said ? { waits: said } : {}) });
 }));
 
 // SAFE-5 item 5: Delete goes through the one Remove (removal.js kind saved_report): the confirm's words, the
@@ -222,7 +226,7 @@ app.delete("/saved-reports/:id", requireAuth, checkWriteAccess, wrap(async (req,
 app.get("/saved-reports/:id/run", LANE.middleware, requireAuth, wrap(async (req, res) => {
   const rep = await savedReportFor(req.user.orgId, req.user.userId, req.params.id);
   if (!rep) return res.status(404).json({ error: "Not found" });
-  if (await wealthRefused(req, res, rep.def)) return;
+  if (await defRefused(req, res, rep.def)) return;
   // REPORTS-8: all=1 is every row, as the CSV takes them (the file made from this answer, reportFile.js).
   const out = await runSaved(req.user.orgId, rep, { from: req.query.from, to: req.query.to, page: req.query.page, all: req.query.all === "1" });   // POLISH-14: a paged report's range and page
   if (out.errors) return res.status(400).json({ error: out.errors.join(" ") });
@@ -233,7 +237,7 @@ app.get("/saved-reports/:id/run", LANE.middleware, requireAuth, wrap(async (req,
 app.get("/saved-reports/:id/csv", LANE.middleware, requireAuth, wrap(async (req, res) => {
   const rep = await savedReportFor(req.user.orgId, req.user.userId, req.params.id);
   if (!rep) return res.status(404).json({ error: "Not found" });
-  if (await wealthRefused(req, res, rep.def)) return;
+  if (await defRefused(req, res, rep.def)) return;
   const out = await runSaved(req.user.orgId, rep, { from: req.query.from, to: req.query.to, all: true });   // POLISH-14: a file is the whole range
   if (out.errors) return res.status(400).json({ error: out.errors.join(" ") });
   const slug = String(rep.name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "report";
@@ -243,7 +247,7 @@ app.get("/saved-reports/:id/csv", LANE.middleware, requireAuth, wrap(async (req,
 app.get("/saved-reports/:id/pdf", LANE.middleware, requireAuth, wrap(async (req, res) => {
   const rep = await savedReportFor(req.user.orgId, req.user.userId, req.params.id);
   if (!rep) return res.status(404).json({ error: "Not found" });
-  if (await wealthRefused(req, res, rep.def)) return;
+  if (await defRefused(req, res, rep.def)) return;
   // REPORTS-6: one renderer (server/reports/reportPdf.js) for this download, a schedule's preview and
   // its attachment, under the org's name and logo, dated, with what each column means.
   const out = await reportHooks.renderSavedReportPdf(req.user.orgId, req.user.userId, rep, { from: req.query.from, to: req.query.to });   // POLISH-14: a file is the whole range
@@ -294,7 +298,15 @@ app.get("/donors/:id/by-year", requireAuth, wrap(async (req, res) => {
 // stale only when a table they read changes (server/reports/storedReports.js).
 // SPEED-4: and Three-year and Year over year, each with the tables it reads.
 const STORED = require("./storedReports");
-app.get("/reports/:key", LANE.middleware, requireAuth, OS.cached("report", { perUser: false,
+// FIX-253: Solicitations is the Proposals page as a report (every open ask, each colleague's, the people gone quiet), so
+// it opens for the same people. Asked before the store, so no kept copy answers for it.
+const MAJOR_GIFTS_REPORTS = new Set(["solicitations"]);
+const majorGiftsReport = (req, res, next) => { if (MAJOR_GIFTS_REPORTS.has(req.params.key) && RR.needsMajorGifts(req, res)) return; next(); };
+// A kept answer lives for the day, across a deploy. The giving summary's shape changed (FIX-243: which days an old total is
+// for), so its key says so: raise it whenever that answer's shape or rule changes, and an earlier build's is never read.
+const GIVING_SUMMARY_V = "v2";
+app.get("/reports/:key", LANE.middleware, requireAuth, majorGiftsReport, OS.cached("report", { perUser: false,
+  vary: req => (req.params.key === "giving-summary" ? GIVING_SUMMARY_V : null),
   when: req => (req.params.key === "giving-summary" && !req.query.format) || STORED.isStoredAsk(req),
   reads: req => STORED.depsFor(req.params.key), stale: req => STORED.mayBeStale(req.params.key) }), wrap(async (req, res) => {
   const { key } = req.params;

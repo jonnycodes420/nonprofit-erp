@@ -4,6 +4,8 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 
 ## Rules
 
+- **FIX-254 (2026-12-30): a new way to connect a company asks the one demo rule**, `refuseDemo` in `server/orgs/mayConnect.js`, before
+  anything leaves Steward. Whether a card can be taken is `orgLinked`, in the same file.
 - **FIX-80 (2026-12-22): a person's work goes first on the queue, and bulk work keeps moving.** A job's priority says
   whose it is (`jobQueue.PRIORITY`): an erasure's Insights rebuild NOW (0), Insights 1, an undo 2, what follows a person's
   own action PERSON (3), periodic jobs 5, and what follows an import, a sync, an undo or a backfill BULK (7). The relay
@@ -132,8 +134,15 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **FIX-166: a check of an organization's journeys takes its turn, and its lock in the turn.** `journeyTurn(orgId, fn)` in
   `server/outreach/journeyTurn.js` does both; never one inside another. The lock is tried, never waited for there: a check
   that can't have it gives its place back and takes a turn again. The number is worked out from the pool.
+- **FIX-234: a time limit set for one piece of work is put back by the function that set it**, however the work ends: `RESET lock_timeout`
+  in a `finally`, and `requestLimits.putLimitBack(client)` for `statement_timeout`, never `RESET statement_timeout` (that means no limit,
+  while the request's own is believed to be there). `tests/gift-summary.test.js` §limits scans for it.
 - **FIX-166: long work a request waits for, but could finish without, runs outside it** (`requestLimits.outside`), or the
   request's three-second limit stops it half way. Say what it writes first (`alsoWrites`), so her screens still re-read.
+- **FIX-233 (2026-12-29): a row everybody shares isn't written inside a long transaction.** A job with one waiting row for the whole
+  organization, asked for inside an import, makes every other gift wait until the file is in. Ask through
+  `afterCommit(key, fn)` (`server/db/query.js`): once the transaction has committed, never when it is rolled back, at once when
+  there is none. Only for work that is safe to lose; a gift's own jobs stay in the transaction. `outbox.onRelayed` listeners get this already.
 - **SCALE-6 (2026-11-20): every write in `client/src` announces what it changed.**
   `scripts/ci/write-announce-scan.mjs` reads every `apiFetch(path, { method: POST|PUT|PATCH|DELETE })`
   and asks `kindsOfWrite` what it announces. A write that announces nothing ("other") re-reads no
@@ -434,8 +443,8 @@ Steward pivoted from a full 11-tab nonprofit ERP to a focused **retention/stewar
 - Frontend: https://client-five-tau-13.vercel.app (also stewardapp.dev via Vercel nameservers)
 - Backend: https://nonprofit-erp-production.up.railway.app
 - GitHub: github.com/jonnycodes420/nonprofit-erp
-- **The demo (FIX-1, 27 Sep 2026): Harborlight Youth Collective, director@harborlight.demo, `org_b72demo`, seeded by `scripts/ci/seed-demo.js` (drops and recreates only that org; CI and run-all seed it before the battery, so tests/demo-shape never skips). No suite may name it (tests/fix1-walk.test.js §11).** Its teardown (FIX-23) reads every table and key from pg_catalog, deletes children first in one transaction with the org row locked, and refuses by naming the table and constraint; a table that points at orgs or an org-scoped table without an `org_id` fails `tests/script-guards.test.js`. The older CREO login: admin@creoarts.org / demo1234 (org_creo — staff-side org name is **"CREO Arts (Demo)"** since 2026-08-12; donor-facing surfaces read `portal_settings.display_name` = "CREO Arts" and are unaffected)
-- **org_creo is DEMO-ONLY and carries FABRICATED legal/tax identity** (invented legal name "CREO Arts Collective, Inc.", an invented NYC receipt address, invented ED signature "Maya Reyes" — set 2026-08-12 so demo receipts could be issued). **When the real CREO Arts onboards, it starts as a FRESH org record — NEVER by converting/renaming org_creo** — the fabricated identity must never appear on a real organization's receipts, and org_creo's donors/gifts/receipts are demo fiction end to end. DEMO-TIDY-1: the only writer of org_creo is `scripts/ops/demo-tidy.js`, run by Jonathan. It refuses any org whose `org_kind` isn't demo. It swaps the placeholder EIN for a made-up one off the placeholder list, and the signer for the org's director user.
+- **The demo (FIX-1, 27 Sep 2026): Harborlight Youth Collective, director@harborlight.demo, `org_b72demo`, seeded by `scripts/ci/seed-demo.js` (drops and recreates only that org; CI and run-all seed it before the battery, so tests/demo-shape never skips). No suite may name it (tests/fix1-walk.test.js §11).** Its teardown (FIX-23) reads every table and key from pg_catalog, deletes children first in one transaction with the org row locked, and refuses by naming the table and constraint; a table that points at orgs or an org-scoped table without an `org_id` fails `tests/script-guards.test.js`. The older CREO login: admin@creoarts.org (org_creo — staff-side org name is **"CREO Arts (Demo)"** since 2026-08-12; donor-facing surfaces read `portal_settings.display_name` = "CREO Arts" and are unaffected)
+- **org_creo is DEMO-ONLY and carries FABRICATED legal/tax identity** (invented legal name "CREO Arts Collective, Inc.", an invented NYC receipt address, invented ED signature "Maya Reyes" — set 2026-08-12 so demo receipts could be issued). **When the real CREO Arts onboards, it starts as a FRESH org record — NEVER by converting/renaming org_creo** — the fabricated identity must never appear on a real organization's receipts, and org_creo's donors/gifts/receipts are demo fiction end to end. DEMO-TIDY-1: the only writer of org_creo is `scripts/ops/demo-tidy.js`, run by Jonathan, and for its one demo sign-in `scripts/ops/demo-logins.js` (FIX-250), run on his yes. It refuses any org whose `org_kind` isn't demo. It swaps the placeholder EIN for a made-up one off the placeholder list, and the signer for the org's director user.
 - Demo DONOR (portal): xjca2006+demo@gmail.com = Renee Castillo (`dseed_03`, $2,500 lifetime, quiet mid-level) in org_creo — request a magic link at https://www.stewardapp.dev/portal/creo-arts-creo (set up 2026-08-11; proof shots in docs/demo-donor-2026-08-11/)
 
 ## Required Environment Variables

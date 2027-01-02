@@ -206,7 +206,7 @@ async function run() {
     const txn = (date, amount) => q(`INSERT INTO fin_transactions (id,org_id,date,description,vendor_donor,amount,type,account_id,source)
       VALUES ($1,$2,$3,'fix60','fix60',$4,'income',$5,'manual')`, ["ft_fix60_" + Math.random().toString(36).slice(2, 8), ORG_A, date, amount, `acc_${ORG_A}`]);
     await txn(`${Y - 1}-01-01`, 100);
-    if (md !== "12-31") await txn(`${Y - 1}-12-31`, 7);
+    await txn(`${Y - 1}-12-31`, 7);   // after the same days last year, except on Dec 31, when it is the last of them
     const sm = await api("GET", "/finance/summary?yearMode=calendar", a);
     const prevTo = md === "02-29" ? `${Y - 1}-02-28` : `${Y - 1}-${md}`;
     ok("§fix60 the Revenue card's comparison is the same days last year", sm.body && sm.body.samePoint && sm.body.samePoint.from === `${Y - 1}-01-01` && sm.body.samePoint.to === prevTo, sm.body && sm.body.samePoint);

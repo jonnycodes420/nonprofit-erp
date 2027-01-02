@@ -3,6 +3,7 @@
 // partner (or anyone holding the link) any other deal. A hidden field catches bots. Nothing is
 // emailed to anyone; the referral lands in Steward's own sales CRM for Jonathan to call.
 import { useEffect, useState } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useParams } from "react-router-dom";
 import { API } from "../api";
 
@@ -33,7 +34,7 @@ export default function ReferralPage() {
   };
   return <main style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "var(--font-sans)", padding: "40px 16px", boxSizing: "border-box" }} data-referral-page="1">
     <div style={{ maxWidth: 520, margin: "0 auto" }}>
-      <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.3, marginBottom: 18 }}>Steward</div>
+      <div style={{ marginBottom: 20 }}><StewardLogo height={26} /></div>
       <section style={{ background: WHITE, borderRadius: 14, padding: "22px 22px 26px", border: `1px solid ${INK}14` }}>
         {!who ? <p>Loading…</p> : who.missing ? <p data-referral-missing="1">{who.message || "This referral link isn't working. Ask the person who sent it for a new one."}</p>
           : done ? <div data-referral-done="1"><h1 style={{ fontSize: 22, margin: "0 0 8px" }}>Thank you</h1><p style={{ fontSize: 15, fontWeight: 300, lineHeight: 1.5 }}>{done}</p></div>

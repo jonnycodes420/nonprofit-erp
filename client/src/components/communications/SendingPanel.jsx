@@ -11,7 +11,7 @@ import { useLiveRead } from "../../lib/liveRead";
 import { errorMessage } from "../../lib/domainError";
 import { tabHref } from "../../lib/appUrls";
 import { displayOrgDate } from "../../lib/orgDay";
-import { displayDateTime } from "../../../../shared/displayDate.js";
+import { orgWhen } from "../../lib/orgClock";
 import { sentCount, sentWord, wentOutToNobody, NOBODY_SENTENCE, openRateWord, statusWord, CAMPAIGN_FILTERS, filterCampaigns } from "../../../../shared/campaignKind.js";
 import { countLabel } from "../../../../shared/countWords.js";
 import { T, alpha, Spin, fmtFull, StartHere, interactive, Modal } from "../shared";
@@ -171,7 +171,7 @@ function CampaignLinkBtn({ campaignId, campaignName }) {
 }
 
 export default function SendingPanel({ x, results }) {
-  const { S, isReadOnly, isAdmin, loading, cstats, statRows, setStatRows, sendResult, setSendResult, emailCampaigns, shownCampaigns, campFilter, setCampFilter, sentById, expandedId, setExpandedId,
+  const { S, isReadOnly, isAdmin, mayYes, approvalFirst, loading, cstats, statRows, setStatRows, sendResult, setSendResult, emailCampaigns, shownCampaigns, campFilter, setCampFilter, sentById, expandedId, setExpandedId,
     failedOnly, setFailedOnly, moreFor, setMoreFor, loadCampaigns, renderPreview, setAsSent, duplicateCampaign, deleteCampaign, approveCampaign, sendNow, sending, openBuilder, setNav } = x;
   return (
           <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -193,7 +193,7 @@ export default function SendingPanel({ x, results }) {
                       <div style={{ fontSize: 13.5, fontWeight: 600, color: T.ink }}>{c.name}</div>
                       <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>
                         {sentWord(c)}{sentCount(c) > 0 ? ` · ${openRateWord(c)} opened` : ""}
-                        {c.sent_at ? ` · ${displayOrgDate(c.sent_at)}` : c.scheduled_at ? ` · scheduled ${displayDateTime(new Date(c.scheduled_at))}` : ""}
+                        {c.sent_at ? ` · ${displayOrgDate(c.sent_at)}` : c.scheduled_at ? ` · scheduled ${orgWhen(c.scheduled_at)}` : ""}
                       </div>
                     </div>
                   ))}
@@ -305,7 +305,7 @@ export default function SendingPanel({ x, results }) {
                   return (
                     <div key={c.id} data-testid="camp-row" data-status={c.status} style={{ borderTop: "1px solid " + T.hair }}>
                       <div {...interactive(() => setExpandedId(isOpen ? null : c.id), { row: true, className: "fx39-row", href: tabHref("communications", { subtab: "campaigns", campaignId: c.id }) })} aria-expanded={isOpen}>
-                        <div className="fx39-cell fx39-pic"><EmailPicture path={`/communications/picture/campaign/${encodeURIComponent(c.id)}`} ratio="4 / 3" label={`${c.name}, as it arrives`} /></div>
+                        <div className="fx39-cell fx39-pic"><EmailPicture path={`/communications/picture/campaign/${encodeURIComponent(c.id)}${c.version ? `?v=${encodeURIComponent(c.version)}` : ""}`} ratio="4 / 3" label={`${c.name}, as it arrives`} /></div>
                         <div className="fx39-cell fx39-name">
                           <RecordLink to={tabHref("communications", { subtab: "campaigns", campaignId: c.id })} data-record-link="email-campaign"
                             onOpen={() => setExpandedId(isOpen ? null : c.id)}
@@ -325,7 +325,7 @@ export default function SendingPanel({ x, results }) {
                             : <span style={gone ? undefined : { fontFamily: "var(--font-sans)", fontSize: 13.5, color: T.ink3 }}>{gone ? "0" : "Not yet"}</span>}
                         </div>
                         <div className="fx39-cell" data-label="When" data-testid="camp-row-date" style={{ color: T.ink }}>
-                          {c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? displayDateTime(new Date(c.scheduled_at)) : "No date yet"}
+                          {c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? orgWhen(c.scheduled_at) : "No date yet"}
                         </div>
                         <div className="fx39-cell fx39-what" data-label="What happened" data-testid="camp-row-rate" style={{ lineHeight: 1.45 }}>
                           {gone && sentCt > 0 ? <span style={{ color: T.greenText, fontWeight: 700 }}>
@@ -334,7 +334,7 @@ export default function SendingPanel({ x, results }) {
                               {res.gave && res.gave.value > 0 && <> &middot; <Figure variant="inline" whole value={res.gave.value} label={`Who gave to ${c.name}`} source={res.gave.source} figureKey="camp.gave" why={false} /> gave</>}
                               {res.raised && res.raised.value > 0 && <> &middot; <Figure variant="inline" kind="money" whole value={res.raised.value} label={`Given to ${c.name}`} source={res.raised.source} figureKey="camp.raised" why={false} /></>}
                             </span>
-                            : c.status === "awaiting_approval" ? "Waiting for an admin to approve it." : c.status === "scheduled" ? "It goes then. You can change it until it does." : c.status === "sending" ? "Going out now." : gone ? "It reached nobody." : "Still a draft. It goes when you press Send."}
+                            : c.status === "awaiting_approval" ? (approvalFirst ? "Waiting for an admin to approve it." : "Waiting to be sent. Open it to send or schedule it.") : c.status === "scheduled" ? "It goes then. You can change it until it does." : c.status === "sending" ? "Going out now." : gone ? "It reached nobody." : c.missedTime || "Still a draft. It goes when you press Send."}
                         </div>
                         <div className="fx39-cell fx39-actions" style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap", position: "relative" }}>
                           {gone
@@ -347,7 +347,7 @@ export default function SendingPanel({ x, results }) {
                             <div role="menu" data-testid="camp-more-menu"
                               style={{ position: "absolute", right: 0, top: "100%", marginTop: 4, zIndex: 20, background: T.white, border: "1px solid " + T.bg3, borderRadius: 10, boxShadow: "0 8px 24px rgba(var(--t-shade,15,26,18),0.12)", padding: 4, minWidth: 150, display: "flex", flexDirection: "column" }}>
                               <button type="button" role="menuitem" disabled={isReadOnly} title={isReadOnly ? "Reactivate your subscription to make changes." : undefined} onClick={() => { setMoreFor(null); duplicateCampaign(c); }} style={menuItem}>Duplicate</button>
-                              {(isAdmin ? c.status !== "sending" : (c.status === "draft" && !isReadOnly)) && (   /* HONEST-10: a draft is anyone's to delete */
+                              {(isAdmin ? c.status !== "sending" : !isReadOnly && (c.status === "draft" || (mayYes && ["scheduled", "awaiting_approval"].includes(c.status)))) && (   /* HONEST-10: a draft is anyone's to delete */
                                 <button type="button" role="menuitem" data-testid="camp-delete" onClick={() => { setMoreFor(null); deleteCampaign(c); }} style={menuItem}>Delete</button>
                               )}
                             </div>
@@ -374,13 +374,13 @@ export default function SendingPanel({ x, results }) {
                           {/* Draft/scheduled/sent actions */}
                           <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
                             {c.status !== "sent" && c.status !== "failed" && c.status !== "sending" && <button type="button" data-testid="edit-in-editor" onClick={() => openBuilder(c)} style={S.btn("subtle")}>Edit in editor</button>}
-                            {c.status === "awaiting_approval" && (isAdmin
+                            {c.status === "awaiting_approval" && approvalFirst && (mayYes
                               ? <button onClick={() => approveCampaign(c)} data-testid="campaign-approve" style={S.btn("send")}>Approve</button>
                               : <span style={{ fontSize: 12.5, color: T.ink2, alignSelf: "center" }}>Waiting for an admin to approve it.</span>)}
                             {c.approved_by_name && c.status !== "awaiting_approval" && (
                               <span style={{ fontSize: 12.5, color: T.ink3, alignSelf: "center" }}>Approved by {c.approved_by_name}</span>
                             )}
-                            {isAdmin && c.status !== "sending" && c.status !== "sent" && c.status !== "failed" && c.status !== "awaiting_approval" && (
+                            {mayYes && c.status !== "sending" && c.status !== "sent" && c.status !== "failed" && (c.status !== "awaiting_approval" || !approvalFirst) && (
                               <button onClick={() => sendNow(c.id)} disabled={sending}
                                 style={{ ...S.btn("primary"), opacity: sending ? 0.6 : 1 }}>
                                 {sending ? <><Spin /> Sending…</> : "↑ Send Now"}

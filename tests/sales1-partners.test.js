@@ -117,7 +117,8 @@ async function wipeSales() {
   ok("§11 with no permission held, the read stops and says to reconnect (no provider is asked)", noToken.error === "reconnect" && asked === null);
   const { sealBag } = await import("../shared/secretBox.js");
   const sealed = sealBag({ accessToken: "fake-token", refreshToken: null }, { aad: "sales" });
-  const readOk = await MAIL.readNow(ctx, { ...mb, provider: "microsoft", credentials_sealed: sealed, token_expires_at: new Date(now + DAY).toISOString() }, { fetcher: fake });
+  await q(`UPDATE sales_mailboxes SET credentials_sealed = $1, token_expires_at = $2 WHERE id = 'smb_t'`, [sealed, new Date(now + DAY).toISOString()]);   // FIX-317: the permission is read from its row, never from the caller's copy
+  const readOk = await MAIL.readNow(ctx, { ...mb, provider: "microsoft" }, { fetcher: fake });
   ok("§11 the read asks only for sales contacts' addresses and the prospect domains", readOk.ok && asked.sort().join() === ["basil.ferro@mailbox.example.net", "kestrel-lake.example.org", "winona@kestrel-lake.example.org"].sort().join(), asked);
   const ms = await S(sup, "GET", "/mailbox");
   ok("§11 nothing here sends: the mailbox screen says so", /Nothing is sent/.test(ms.body.sentence));

@@ -8,6 +8,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   ten minutes, orgs of 5,000 people or more), never by a request (SPEED-7, `server/wealth/roomCache.js`).** A process with
   nothing kept starts from it and works out again only the people changed since its xmin; a row for another day is never
   read; the truth check (`surfacesAgree` roomStore) holds it to a fresh whole-org count.
+- **A thank-you page finds its gift by its own checkout's payment, never by the address (FIX-271, `server/core/checkoutGift.js`).** One
+  rule for a gift and a membership. Not here yet is "on its way"; it never shows somebody's other gift. With Stripe unreachable only a one-time, plain gift is ever matched.
 - **A gift counts in a total only when it is confirmed, received and not undone (FIX-66, `shared/numbers/countsInTotals.js`).**
   Four parts, one function (`countsInTotals(gift, asOf)`, SQL `COUNTS_ROW` / `PERSON_COUNTS`), and money.js `MONEY`, `GIFT`,
   `LIVE` and `LEDGER_LIVE` are built from it, so every total that reads them reads it: confirmed (a gift saved through
@@ -58,6 +60,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   save" and "Save as a second gift". It asks; it never blocks.
   **An odd date is asked about first (FIX-90, `shared/giftDateOdd.js`):** before 1970, or more than a year ahead. "Is January 1,
   1900 right?", answered by `confirmDate: true`, at every door in the table. It asks; it never refuses, since an old gift can be real.
+- **A pledge is due on a day somebody chose, and has two questions of its own (FIX-246, `askBeforePledge` in `giftAsks.js`):** an open pledge of the same
+  total recorded in the last 90 days or due within 7 days (`secondPledge: true`), and a due year before 1970 or over 20 years ahead (`confirmDate: true`). No door fills in today.
   Typed anyway, a date before 1970 is in the totals and in no rhythm, no "giving for N years" and no next-gift date.
   The step runs before any other refusal (a blank date refused first hid the question from the fleet's $750,000),
   and a replay of the same press (its idempotency key already a gift) is never asked. In the browser every door saves
@@ -121,6 +125,19 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   `server/donors/giftFundLines.js`, and they add up to the gift to the cent (`shared/numbers/fundLines.js`
   `linesRefusal`). One gift, one receipt, one ledger row; `gifts.fund_id` is the largest line. Anything that
   sums by fund reads `GIFT_FUND_ROWS` (gifts) or `LEDGER_FUND_ROWS` (the ledger), never `g.fund_id` alone.
+- **A split gift has two lines or none (FIX-264).** Merging funds joins the parts that meet (`server/core/splitFunds.js`): one left
+  is an ordinary gift. Undo splits it again only if its amount, fund and lines haven't changed. A gift an Undo puts back goes through
+  `throughMerges`, never straight onto a fund that was merged away. Two budgets or two open asks stop a merge with a sentence; they are never added up.
+  An edit checks the gift's fund and parts again once it holds the gift (`giftFundLines.stillFits`). Locks go funds, the merge, gifts.
+  A merge and its Undo hold all their gifts before writing one. An Undo leaves a gift that a later standing merge joined, and says so.
+- **A fund that was merged away is read as the fund kept (FIX-170).** `server/core/keptFund.js`: every door that saves a fund, or offers one to
+  a donor, asks it before its own checks (checkout swaps the fund before it reads the form's list). `recordGift` asks `giftOnKept` first and `settle` last, for a merge
+  at that same moment; inside a transaction `holdFor` comes first. A fund retired and never merged is left alone, since there is no other to guess.
+- **Every place a fund is named is one list (FIX-170),** `server/core/fundPlaces.js`, columns and JSON both. The merge, its count, its Undo and
+  removing a fund read it. A new column or document that keeps a fund goes there: `tests/fix170-merged-funds.test.js` searches the whole database.
+  Locks go funds, the merge, gifts, pages. Undo puts back what still says what the merge wrote, and counts what doesn't. While the kept fund is itself merged away, the older merge can't be undone.
+- **A fund something still names is retired, never deleted (FIX-170),** and the box says which pages and plans still send gifts to it. Pickers for new gifts use `fundsToOffer`
+  (`client/src/lib/fundChoice.js`): no retired fund, except the one already chosen on that record. Filters and reports keep them all.
 - **Every pledge has its installments (SWEEP-4, FIX-60).** A pledge is written only by `writePledges` /
   `writePledge` (`pledgeWrite.js`), with its installments, from every door: the profile (and API), file import,
   history import (`import-semantics`), To confirm, proposals, grants, event sponsorships and recordGift's
@@ -129,6 +146,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   linked as it is written become paid installments oldest first, each exactly its gift's amount (a shell's
   remainder is undated). `writePledgeInstallments` only rewrites the schedule of a pledge that exists. A history
   import's pledges carry its run id, so Undo import removes them and their installments.
+  The pledge and its payments are one transaction: there is never one without the other. (FIX-242)
+- **After a meeting, the money goes first and the note last (FIX-242).** The form sends the pledge and the gift through their ordinary
+  routes with a key made of the meeting and the person, so one meeting has one of each whoever presses. A changed amount is
+  said, never written as a second. The note (`server/outreach/meetingNote.js`) never answers that gift's own thank-you.
 - **SECURE-1 (2026-10-28): who may delete money.** A gift, pledge or grant is deleted by the
   person who entered it (`created_by`) or by an admin (`mayEditLogged`), never by another staff
   member. An imported gift (a `system:` actor) is an admin's to delete.
@@ -170,7 +191,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   import, dated before this fiscal year: those books are closed elsewhere and it never posts) or Waiting to post.
   The three foot to every gift (`shared/numbers/ledgerStatus.js`). There is no "not in the ledger" alarm.
 - **Funds are a managed list (TRUTH-3).** Near-duplicates are merged by an admin (`server/finance/fundMerge.js`):
-  preview, move every reference, retire the others (names kept as aliases), Undo exact. An import asks before
+  preview, move every reference (`server/core/fundPlaces.js`), retire the others (names kept as aliases), Undo exact. An import asks before
   making a fund that is an existing one in other words (`fundKey`).
 - **A check's memo is read, never lost (CHECK-2).** `gifts.memo` holds the memo as written (less the
   bank-number scrub). "in memory of", "in honor of", "IMO", "IHO" become the gift's tribute through
@@ -231,6 +252,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   General; a blank memo takes `orgs.default_fund_id` only if someone chose one. (BUILD-88b)
 - **The deposit gate is on the server.** `/deposits/plan` writes nothing; `/deposits/commit` re-plans
   and writes from `plan.lines`, never the client's copy; key attachments by line number. (BUILD-88b, BUILD-95)
+- **A deposit is saved in one transaction, under the id its sheet made; the same id again writes nothing** (FIX-255).
 - **The deposit sheet uses the importer's person match and duplicate rule** (`server/imports/depositKnown.js`). A name
   that matches someone on file is never a new person; the same person, cents and date as a gift on file is `on_file`
   ("Already on file: …"), counts toward the slip, and is written only on "Record it anyway". (SAFE-4)
@@ -290,6 +312,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
 - **Giving sources are read-only, provably.** Adapters get `readOnlyHttp`, not `fetch`; the only POST is
   in `READ_ONLY_EXCEPTIONS`; `sources/stripeSource.js` shares no code or SDK with Steward's Stripe. (BUILD-89S)
 - **A payment's day is the organization's day (FIX-204):** a reader gets the time zone and calls `toCivilDate(value, timezone)`; it never cuts a timestamp.
+- **A company people connect themselves (FIX-111) is a giving source like any other.** `server/connections/custom/` keeps each message and turns
+  it into rows by the fields a person chose; the read, "Same gift?", people, books and Zapier are `syncSource`'s. A message is data: it is never
+  guessed at, never changes a gift that is here, and waits for a person when it can't be read. No AI reads one. A name goes in
+  `shared/givingNames.js` with how it is known, and no screen calls a company supported until somebody saw a real gift arrive from it.
 - **Source de-duplication is provider plus the provider's id, namespaced** (`paypal:…`). Donor match is
   exact email, then the one person of that exact name with no email on file, else a new donor; fund is the
   source default or nothing. (BUILD-89S, CONNECT-2)
@@ -298,6 +324,11 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   (record, email or exact name), same cents, within two days, against any gift this door did not bring in. "Same gift"
   puts the payment's id on the gift that is here, and the gift counts as that source's; "Two gifts" adds it. "Match them
   all" gives the same answer to each one listed, through the same function. (BUILD-92, SQUARE-1, CONNECT-5)
+- *"Two gifts" writes what the import would have written.* The question keeps all its row said, and `server/imports/rowFacts.js` writes it
+  with the import's own writers: credits, tribute, match, pledge, custom fields, deposited, auction item. A new thing a file can say about
+  a gift is added to both `sameGiftFile.js` and there. Who and what it names are read as they are now: a merged person is the
+  record kept, one in the Trash is credited nothing, a pledge must still stand. An answer that can make a person, a company or an
+  auction holds the import's lock (import, then gate), or two answers at once make it twice. (FIX-163)
 - **A door asks and writes inside one gate (FIX-139, `server/connections/giftGate.js`).** The gate is the organization and the
   amount, held until the gift's row is in (`recordGift`'s `onSaved`), not for the totals and books after it: never while Steward reads from Stripe or another company, sends an email or
   makes a receipt. Lock order: **import, then gate, then person.** A giving source takes the import lock first, one gift at a time,
@@ -395,13 +426,18 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   (org, gift, vendor, realm_id) and claimed before the call. The sent list belongs to a QuickBooks COMPANY: a
   connection moved to a different company starts empty there, and a mapping chosen in another company is not
   used (its account ids are that company's). Sync all runs in batches of 100 with progress; a payout is never
-  split across two batches (FIX-20); Intuit's `requestid` is kept across a retry whose outcome was
-  unknown. A gift whose campaign and fund have no account stays in Pending with the sentence, never a default
+  split across two batches (FIX-20); the request number and the exact entry are saved before it goes, and a try
+  whose outcome is unknown is finished as it was before anything new is made from that gift (FIX-296, `server/qbo/tries.js`).
+  A gift changed after it went is listed and updated only by an admin's press (`changed.js`); where every gift stands is `standing.js`'s alone.
+  Two people with one name or one email are asked about, never guessed. A gift whose campaign and fund have no account stays in Pending with the sentence, never a default
   account. Nothing is sent until someone presses Sync or the org's admin turns auto-sync on; the per-org flag is
   the founder's until Intuit's assessment passes. See `docs/integrations/quickbooks.md`. (PARITY-2)
-- **Xero does not send yet, and says so.** Its old send posted to an endpoint Xero does not have. The route
-  refuses (409) and every Xero surface reads "Sending to Xero is not available yet." A real send is the
-  QuickBooks shape again (accounts and tracking categories from the org's own Xero, Pending, sent once). (FIX-20)
+- **A gift goes to Xero once, and Xero itself says whether it is there (FIX-317).** One bank transaction per gift, when somebody
+  presses Sync or the org's admin turned auto-sync on (`server/finance/xeroSync.js`). Each carries the gift's id as its Reference. A try
+  with no answer, or one its server stopped in, is looked for there before anything goes again, at least a minute later: one there
+  is this gift's, none means send, two or no answer means nothing goes and Pending says why. Xero's request key is not proof: it
+  forgets one after 6 minutes. What Steward says went is what Xero holds; if the gift has another amount by then, the Xero panel says
+  so until the two agree. Steward never changes or deletes anything in Xero, and only a try with no answer is looked for.
 - **What a pledge has due is one rule.** Due by a day = what the schedule asked for by then, less what has
   been paid (its payments or its installments marked paid, whichever is more), never more than the
   balance. `shared/numbers/pledges.js` `dueOf` (rows) and `DUE_SQL` (the figure sources); Due, Overdue and
@@ -496,6 +532,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   (recordGift). The form's only money box is "Giving before Steward", behind More: an imported total, never a
   gift count or a last gift, and Lifetime says "Includes $X from before Steward".
 - **A refund is a linked negative row, never an edit (MONEY-4).** Record a refund (`POST /gifts/:id/refund`, `server/donors/refunds.js`) writes a negative gift through recordGift with `refund_of` and `refund_reason`; the gift stays. Totals net it (MONEY), the count drops only when `refunded_in_full` (GIFT), the receipt is voided and reissued at net, and a Stripe gift refunds in Stripe only after a confirm naming the amount. A gift with a refund can't be deleted. The sums live in `shared/numbers/refunds.js`.
+- **A refund is written down once, whoever hears of it first (FIX-205).** Every refund of a gift goes through `saveOnce` (`server/donors/refundOnce.js`): one transaction holds the gift's row, reads again what is on file (`onFile`: refund rows and `gift_refund_facts` together), and saves only if nothing moved. `writeRefund` answers `moved` when it did, and the caller reads again. Nothing asks Stripe while the row is held.
+  - Stripe's `charge.refunded` is a total. What is on file covers it: nothing. No refund rows: the gift shrinks or goes, with its fact, by what is not on file yet. Staff refunded part: the missing part is a refund row, "Given back in Stripe", and the gift keeps its amount. One that can't be saved answers 500 (`tellAgain`), so Stripe says it again.
+  - The refund window sends `leftCents`, what it showed as left; anything else now is `refund_changed`, before Stripe. After Stripe has refunded, every answer says the money went back or may have. How much went back is Stripe's refunds of the charge added up, never its own total; nothing she types goes to Stripe with the key.
+  - Once a refund is saved, nothing after it throws (`refundAfter.js`): what couldn't be done is said in the answer. A receipt is replaced in one transaction (`settleReceipt`, `issueGiftReceipt`'s `replaces`), so one that couldn't be still stands and its line offers "Void and reissue".
 - **Campaign is the goal, Appeal is the ask, Page is where it came through (QUICKADD-1).** A gift carries
   `campaign_id` (counts toward a goal, inside its dates), `appeal_id` (the `appeals` table; moves no total of its
   own) and `giving_page_id` / `peer_fundraiser_id`. One org-scope check for the last three:
@@ -634,6 +674,7 @@ Optional "Add $X to help cover card-processing costs" checkbox on the public don
 - **A Stripe charge that is no gift is said in Finance, to its own organization (FIX-86).** The hourly check keeps it in
   `stripe_unrecorded`; `server/finance/unrecordedCharges.js` records it through `recordGift` or remembers "Not a gift". Every
   read and write names the signed-in person's org.
+- **An installment on a slip is always paid through its pledge (FIX-270).** `buildDepositPlan` looks the answer up; the slip then settles the pledge.
 - **A gift goes on one deposit, and Undo is on the deposit (FIX-86).** `server/core/deposits.js` is the one place that
   puts a gift on or takes it off. A deposit's total is its gifts', to the cent, and a $0.00 deposit is refused.
 

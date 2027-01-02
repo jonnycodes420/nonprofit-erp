@@ -1,4 +1,7 @@
 // tests/honor1-import-person.test.js · HONOR-1. AN IMPORT NEVER OVERRIDES A PERSON.
+// battery: parts HONOR1_PART=1to4,5and6,7
+// Three parts since FIX-138 and FIX-152 landed five minutes apart: together they took it from about 2 minutes to over 5, and the
+// 6 minute limit from its old time stopped it partway. With no HONOR1_PART every section runs, as before.
 // Guards donor data and email: what a file says about a person (deceased, do not contact, a soft credit) lands on
 // that person, and a gift ID Steward has ever seen stays known, even after its import is undone. The fleet's own
 // file shapes, with made-up names, through the calls the import screen makes (/sheet-import/understand, /commit,
@@ -229,6 +232,13 @@ Nell Quayle,nell@honor1.test,90,2026-04-02,Orrin Tamsworth`);
   const gone76 = await one(`SELECT COUNT(*)::int AS n FROM gift_soft_credits s JOIN donors d ON d.id=s.donor_id WHERE s.org_id=$1 AND d.name IN ('Ivy Brannock','Moss Calder')`, [ORG]);
   ok("§2 FIX-76 Undo takes both credits off and leaves the gifts", gone76.n === 0 && (await one(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1`, [ORG])).n === before76.n, gone76);
   await agree(ORG, tok, "§2 FIX-76 after the undo");
+  // FIX-257: a credit's row has no anonymous mark of its own. What it says goes on the note of the gift it credits, once, and off again
+  const noteOf = async () => (await one(`SELECT notes, anonymous FROM gifts WHERE org_id=$1 AND external_id='WH-1'`, [ORG])), was = await noteOf(), WORDS = "A soft credit on this gift says Is Anonymous?: Yes";
+  const quiet = n => sheet(`quiet ${n}.csv`, `Name,Email,Date,Amount,Gift Type,Gift ID,Parent Gift ID,Is Anonymous?\nIvy Brannock,ivy.b@honor1.test,2026-06-0${n},25,Soft Credit,Q-${n},WH-1,Yes`);
+  const q1 = await commit(tok, quiet(1), "imp_honor1_quiet_1"), on1 = await noteOf(), q2 = await commit(tok, quiet(2), "imp_honor1_quiet_2"), on2 = await noteOf();
+  ok("§2 FIX-257 a soft credit that says anonymous puts the words on the gift already in Steward, once, and doesn't mark it", on1.notes === [was.notes, WORDS].filter(Boolean).join(". ") && on2.notes === on1.notes && !on2.anonymous, { was, on1, on2 });
+  await undo(tok, q2.importId || "imp_honor1_quiet_2"); await undo(tok, q1.importId || "imp_honor1_quiet_1");
+  ok("§2 FIX-257 and Undo leaves the gift's note as it was", (await noteOf()).notes === was.notes, [was, await noteOf()]);
 }
 
 // ── §3 a gift ID after an undo ──────────────────────────────────────────────
@@ -599,8 +609,12 @@ async function doNots() {
   await agree(OLD, tokOld, "§6 after the script");
 }
 
+// A section belongs to the first part unless a part names it, so a new section is never left out of the battery.
+const PART = process.env.HONOR1_PART || "", partOf = n => ({ "§5": "5and6", "§6": "5and6", "§7": "7" })[n] || "1to4";
 (async () => {
+  if (!["", "1to4", "5and6", "7"].includes(PART)) ok(`no part is called "${PART}"`, false);
   for (const [name, fn] of [["§1", flags], ["§2", softCredits], ["§3", giftIds], ["§4", softCreditEmails], ["§5", whoDied], ["§6", doNots], ["§7", () => sharedEmails({ ok, q, api, freshOrg, commit, undo, agree, one })]]) {
+    if (PART && partOf(name) !== PART) continue;
     if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) continue;
     try { await fn(); } catch (e) { ok(`${name} ran to the end`, false, String(e.stack || e).slice(0, 600)); }
   }

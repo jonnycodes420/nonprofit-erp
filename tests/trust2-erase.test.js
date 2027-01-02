@@ -28,7 +28,7 @@ const SECRET = "the hospice bequest she mentioned in confidence";
 
 async function reset() {
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
-  for (const t of ["calendar_events", "receipts", "fin_transactions", "interactions", "gifts", "donors", "fin_funds", "accounts", "user_sessions", "users"])
+  for (const t of ["event_attendees", "events", "insight_outcomes", "print_names", "email_log", "events_outbox", "agent_writes", "agent_drafts", "agent_runs", "agent_instructions", "voice_memos", "gift_duplicate_questions", "memberships", "membership_levels", "volunteer_shifts", "tasks", "import_file_rows", "import_person_changes", "volunteer_applications", "recurring_subscriptions", "email_suppressions", "erasure_records", "donor_merges", "data_health_runs", "interaction_attachments", "survey_responses", "surveys", "supporter_sessions", "video_thanks", "calendar_events", "touch_batches", "audiences", "api_call_log", "api_keys", "ledger_post_batches", "receipts", "fin_transactions", "interactions", "gifts", "donors", "imports", "households", "fin_funds", "accounts", "user_sessions", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Trust Two','trust-two',1,'active','team')`, [ORG]);
@@ -122,10 +122,24 @@ async function findAnywhere(needle) {
     JSON.stringify({ before, after }));
   ok("§2 the gifts are still there, as anonymous gifts", (await q(`SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, id]))[0].n === 3, "");
 
+  // §2 — and the words on the erase box and the Your data page say what happens to the money: in no total, on Finance's own line, and a
+  // receipt that keeps its number and amount without the name.
+  const all = (await require("../shared/numbers/allGifts").allGifts((sql, args) => { let i = 0; return q(sql.replace(/\?/g, () => `$${++i}`), args); }, ORG)), [rcp] = await q(`SELECT receipt_number, amount::text AS amount, pdf_data IS NULL AS no_pdf, snapshot ->> 'donorName' AS name FROM receipts WHERE id='rcp_t2'`);
+  ok("§2 their gifts are on the erased line and in no total, which is the two gifts of the living", all.cents === 5500 && all.n === 2 && all.erased.gifts === 3 && all.erased.cents === 132565, all);
+  ok("§2 the receipt keeps its number and amount, without the name", rcp.receipt_number === "T2-1" && Number(rcp.amount) === 250 && rcp.no_pdf && rcp.name === "Erased person", rcp);
+  const said = ["client/src/components/profile/ProfileDialogs.jsx", "client/src/marketing/pages/trust.jsx"].map(f => require("fs").readFileSync(require("path").join(__dirname, "..", f), "utf8"));
+  ok("§2 and both places that promise it say so", said.every(t => /Your totals no longer count them/.test(t) && /without the name/.test(t) && !/every total still match|totals, receipts and books are unchanged/.test(t)));
+
   // §3 — the audit row names who and when, never what.
   const audit = await q(`SELECT action, entity_label, before_fields, after_fields, changes, summary FROM fin_audit_log WHERE org_id=$1 AND action ILIKE '%erased%' ORDER BY created_at DESC LIMIT 1`, [ORG]);
   ok("§3 the erasure is in the audit log", audit.length === 1, audit.length);
   ok("§3 …without the erased details", audit.length === 1 && !JSON.stringify(audit[0]).includes("Quarrington") && !JSON.stringify(audit[0]).includes(EMAIL), JSON.stringify(audit[0] || {}).slice(0, 200));
+
+  // FIX-241: the records merged into them, what they sent, and their do not email.
+  await require("./lib/fix241Checks").checks({ ok, api, q, tok, ORG, slug: "trust-two", BASE, findAnywhere, totals });
+
+  // FIX-283: a save that lands during an erasure keeps nothing.
+  await require("./lib/fix283Checks").checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals });
 
   await closeDb();
   summary();

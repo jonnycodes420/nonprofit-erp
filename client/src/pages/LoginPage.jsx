@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { API } from "../api";
 import { safeNext } from "../lib/appUrls";
+import { signInHere } from "../lib/signInHere";   // FIX-288
+import { useTabTitle } from "../lib/formFault";
 import LoginLook from "../marketing/front/LoginLook";
 
 // SECURE-2 item 7: a long random id this browser keeps for itself. Without
@@ -58,6 +60,16 @@ export default function LoginPage() {
   const [recovery, setRecovery] = useState(null);   // {codes, sentence, data}
   const trustKey = () => "npe_trust_" + String(email || "").trim().toLowerCase();
 
+  // FIX-298: what went wrong is spoken and the cursor goes to the box at fault. "Sign in" is off while it works, which drops the cursor.
+  const form = useRef(null);
+  useTabTitle("Sign in · Steward");
+  useEffect(() => {
+    if (loading || !error || !form.current) return;
+    const el = form.current.querySelector('[autocomplete="one-time-code"]') || form.current.querySelector("#login-password");
+    if (el) el.focus();
+  }, [error, loading]);
+  const wrong = error ? { "aria-invalid": "true", "aria-describedby": "login-err" } : {};
+
   const submit = async (e) => {
     e.preventDefault();
     setLoading(true); setError(""); setNotice("");
@@ -96,9 +108,7 @@ export default function LoginPage() {
         setNotice(data.message); setLoading(false); return;
       }
       if (data.trustToken) { try { localStorage.setItem(trustKey(), data.trustToken); } catch { /* private window */ } }
-      localStorage.setItem("npe_token", data.token);
-      localStorage.setItem("npe_user", JSON.stringify(data.user));
-      localStorage.setItem("npe_org",  JSON.stringify(data.org));
+      signInHere(data);
       window.location.href = landingFor(data.user);
     } catch (err) {
       setError(err.message);
@@ -117,9 +127,7 @@ export default function LoginPage() {
       if (!r.ok) throw new Error(d.message || d.error || "That code did not match.");
       // The recovery codes are shown ONCE, here, before anything else.
       if (d.recoveryCodes?.length && !recovery) { setRecovery({ codes: d.recoveryCodes, sentence: d.recoverySentence, data: d }); setLoading(false); return; }
-      localStorage.setItem("npe_token", d.token);
-      localStorage.setItem("npe_user", JSON.stringify(d.user));
-      localStorage.setItem("npe_org",  JSON.stringify(d.org));
+      signInHere(d);
       window.location.href = landingFor(d.user);
     } catch (err) { setError(err.message); }
     setLoading(false);
@@ -134,19 +142,13 @@ export default function LoginPage() {
   };
   const continueAfterCodes = () => {
     const d = recovery.data;
-    localStorage.setItem("npe_token", d.token);
-    localStorage.setItem("npe_user", JSON.stringify(d.user));
-    localStorage.setItem("npe_org",  JSON.stringify(d.org));
+    signInHere(d);
     window.location.href = landingFor(d.user);
   };
 
   return (
-    <LoginLook below={import.meta.env.DEV && (
-      /* Demo hint — LOCAL DEV ONLY. This is the public front door; the demo credentials must
-         never render in a production build. Vite strips this branch from prod bundles. */
-      <p className="demo">Demo: <code>admin@creoarts.org</code> / <code>demo1234</code></p>
-    )}>
-      {notice && <div className="note">{notice}</div>}
+    <LoginLook>
+      {notice && <div className="note" role="status">{notice}</div>}
       {recovery && (
         <div data-testid="mfa-recovery" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ fontSize: 16, fontWeight: 600 }}>Your recovery codes</div>
@@ -157,7 +159,7 @@ export default function LoginPage() {
         </div>
       )}
       {setup && !recovery && (
-        <form data-testid="mfa-setup" onSubmit={finishSetup}>
+        <form ref={form} data-testid="mfa-setup" onSubmit={finishSetup}>
           {setup.method === "email" ? (
             <div className="hint">Type the six-digit code we emailed you.</div>
           ) : <>
@@ -170,19 +172,19 @@ export default function LoginPage() {
             <button type="button" className="linkish" onClick={useEmailInstead}>No authenticator app? Use a code by email instead</button>
           </>}
           <input value={setupCode} onChange={e => setSetupCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code"
-            placeholder="123456" aria-label="Six-digit code" required />
-          {error && <div role="alert" className="err">{error}</div>}
+            placeholder="123456" aria-label="Six-digit code" {...wrong} required />
+          {error && <div id="login-err" role="alert" className="err">{error}</div>}
           <button type="submit" className="go" disabled={loading}>Turn on two-factor</button>
         </form>
       )}
-      {!setup && !recovery && <form onSubmit={submit}>
+      {!setup && !recovery && <form ref={form} onSubmit={submit}>
         <div>
           <label htmlFor="login-email">Email address</label>
           <input id="login-email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@org.com" required />
         </div>
         <div>
           <label htmlFor="login-password">Password</label>
-          <input id="login-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password" required />
+          <input id="login-password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Your password" {...(needCode ? {} : wrong)} required />
           <div className="row2"><Link to="/forgot-password">Forgot your password?</Link></div>
         </div>
 
@@ -190,7 +192,7 @@ export default function LoginPage() {
           <div>
             <label htmlFor="login-code">Six-digit code</label>
             <input id="login-code" value={code} onChange={e => setCode(e.target.value)} inputMode="text" autoComplete="one-time-code"
-              placeholder="123456" required autoFocus />
+              placeholder="123456" {...wrong} required autoFocus />
             <div className="hint" style={{ marginTop: 6 }}>Lost your phone? Type one of your recovery codes instead.</div>
             <label className="check">
               <input type="checkbox" checked={trust} onChange={e => setTrust(e.target.checked)} data-testid="trust-browser"/>
@@ -199,7 +201,7 @@ export default function LoginPage() {
           </div>
         )}
 
-        {error && <div className="err">{error}</div>}
+        {error && <div id="login-err" role="alert" className="err">{error}</div>}
 
         <button type="submit" className="go" disabled={loading}>{loading ? "Signing in…" : "Sign in"}</button>
       </form>}

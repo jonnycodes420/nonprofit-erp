@@ -18,6 +18,7 @@ const STORE = require("../core/unrecordedCharges");
 const money = require("../money/cents");
 const SAME = require("../connections/sameGift");
 const { atTheGate } = require("../connections/giftGate");   // FIX-139
+const { campaignNow } = require("../shared/followMerges");
 const { formatCivil } = require("../../shared/numbers/orgTime");
 const routers = { r0: express.Router() };
 
@@ -62,11 +63,12 @@ function mount(ctx) {
     let d = b.donorId ? await byId(b.donorId) : await STORE.payerOnFile(query, orgId, row.id);
     if (!d && (b.donorId || !(row.payer_email && row.payer_name))) return res.status(400).json({ error: "pick_person", sentence: "Pick the person this gift came from." });
     const amt = money.formatCents(cents);
+    const campaignId = await campaignNow(query, orgId, ch.metadata && ch.metadata.campaign_id);   // FIX-323: a campaign's own link says which
     await atGate.enter(orgId, cents);   // FIX-139: Stripe has been read; from here to the save is one turn
     if (b.second !== true) {
       const g = (await SAME.findSameGifts(query, orgId, [{ donorId: d ? d.id : "", donorEmail: row.payer_email || "", donorName: d ? d.name : row.payer_name || "", amountCents: cents, occurredAt: row.charged_on }], { arrived: "notStripe" })).get(0);
       if (g && b.sameAs === g.id) {
-        const put = await require("../connections/stripeSameGift").attach({ orgId, giftId: g.id, paymentId: row.payment_intent, fee: 0, feeSource: null });
+        const put = await require("../connections/stripeSameGift").attach({ orgId, giftId: g.id, paymentId: row.payment_intent, campaignId, fee: 0, feeSource: null });
         atGate.leave();
         if (!put.gift) return res.status(409).json({ error: "already_a_gift", sentence: "That gift is already matched to another payment. Reload to see." });
         await answered(row, "recorded", who, g.id);
@@ -76,7 +78,7 @@ function mount(ctx) {
       if (g) return res.status(409).json({ error: "already_on_file", giftId: g.id, sentence: SAME.formSentence(cents, g, row.charged_on, d ? d.id : null) });
     }
     if (!d) d = await require("../give/declinedGift").personFor(orgId, row.payer_email, row.payer_name, who).then(p => byId(p.id));
-    const w = await recordGift({ orgId, donorId: d.id, amount: cents / 100, date: row.charged_on, type: "cash", paymentMethod: "Card", notes: "Recorded from a Stripe charge that had no gift",
+    const w = await recordGift({ orgId, donorId: d.id, amount: cents / 100, date: row.charged_on, campaignId, type: "cash", paymentMethod: "Card", notes: "Recorded from a Stripe charge that had no gift",
       stripePaymentId: row.payment_intent, conflict: "stripe", defaultFund: false, actorId: who.id, actorName: who.name, door: "unrecorded_charge", source: "stripe",
       ledgerDescription: "Online gift via Stripe", ledgerSource: "online", onSaved: atGate.leave });
     atGate.leave();

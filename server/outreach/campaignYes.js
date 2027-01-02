@@ -1,8 +1,9 @@
 // server/outreach/campaignYes.js · FIX-135. WHOSE YES SENDS A CAMPAIGN.
 //
-// A campaign goes out only when an admin sent it, scheduled it or approved it. Send always asked
-// for an admin; a save with a time on it asked nobody, so staff could schedule one themselves, and
-// a campaign an admin had scheduled could be given new words, new people and a new time.
+// A campaign goes out only when somebody who may say yes sent it, scheduled it or approved it. mayYes() is the ONE place that
+// answers who that is (FIX-322): an admin, always. Everybody else on staff too, unless the organization asked for approval
+// (server/core/campaignApproval.js: an admin's choice; off until then, except where approval was in use already). Never, either way: a view-only
+// person, a volunteer coordinator, or staff who see only their own people. "An admin" below is whoever may say yes.
 //
 //   1. Only an admin schedules: they schedule it, one that waits for approval too, or they approve one that has a time.
 //   2. A yes covers the words, who it goes to, and when. Anyone else's change to one of them waits again.
@@ -15,17 +16,31 @@
 // for any other. Pure.
 "use strict";
 
-const { isAdminHere } = require("../auth/access");
+const { isAdminHere, liveRoleIn } = require("../auth/access");
+const { query } = require("../../db");
+const { sql } = require("../db/sql");
+const APPROVAL = require("../core/campaignApproval");
 const EDITABLE = ["draft", "scheduled", "awaiting_approval"];
-const YES_GONE = ", approved_at=NULL, approved_by=NULL, approved_by_name=NULL";
+const YES_GONE = sql`, approved_at=NULL, approved_by=NULL, approved_by_name=NULL`;
+
+// ── WHO MAY SAY YES (FIX-322) ───────────────────────────────────────────────
+// Does this organization want an admin's yes on every campaign email?
+const approvalFirst = orgId => APPROVAL.approvalFirst(query, orgId);
+// Read live, in the organization being worked in. A read that fails throws, so nobody gets a yes from it.
+const NEVER = ["viewer", "volunteer_coordinator"];
+async function mayYes(req) {
+  if (await isAdminHere(req)) return true;
+  const { userId, orgId } = req.user, role = await liveRoleIn(userId, orgId);
+  if (!role || NEVER.includes(role) || await approvalFirst(orgId)) return false;
+  return (await require("../auth/portfolio").accessFor(userId, orgId, { strict: true })).sees === "everyone";
+}
+const NOT_YOURS = { error: "admin_only", message: "An admin approves campaign emails first in your organization. Ask an admin to approve this one." };
+// The door of a route only somebody who may say yes gets through.
+const onlyYes = (req, res, next) => mayYes(req).then(yes => (yes ? next() : res.status(403).json(NOT_YOURS)), next);
 
 const parsed = v => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch { return v; } };
 // The same thing said in another key order is the same thing (jsonb keeps its own order).
-function plain(v) {
-  if (Array.isArray(v)) return v.map(plain);
-  if (v && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, plain(v[k])]));
-  return v;
-}
+const { plain } = require("../core/plainShape");
 const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
 
 // Who it goes to, by meaning. A group's name is a label; the picked people, stages and levels are
@@ -67,7 +82,7 @@ function changed(before, after, { bodyIsCopy = false, resaved = null } = {}) {
 
 // The next status, and whether the yes it had is gone.
 //   act      "create" | "save" | "approve" | "withdraw"
-//   admin    isAdminHere(req)
+//   admin    mayYes(req)
 //   was      the campaign as it stands (not for "create")
 //   wants    the status the save asked for
 //   at       when it is set to go, after this write
@@ -90,6 +105,19 @@ function statusFor({ act, admin, was = null, wants = null, at = null, changed: i
   return wants === "scheduled" ? to("awaiting_approval", true) : to("draft");
 }
 
+// ── WHO MADE IT WAIT (FIX-134) ──────────────────────────────────────────────
+// What a write adds to its UPDATE when it leaves an email waiting, as a Sql: who, when, and why. Every write that can do that asks here.
+//   by      { id, name }, or null when nobody knows
+//   press   somebody pressed Ask an admin to approve
+//   people  who gets it changed, not the email itself (campaignPeople.js)
+// One that waits already keeps who asked, and when, unless it waited over a change and now somebody asks. Approving leaves
+// all of it, so an approval taken back brings the same line back. One that waited before this was kept says nothing.
+function asked({ was, status, by, press = false, people = false }) {
+  if (status !== "awaiting_approval" || (was.status === status && !(press && was.approval_asked_why !== "asked"))) return sql.empty;
+  const why = press ? "asked" : people ? "people" : was.status === "scheduled" || was.approved_at ? "changed" : "asked";
+  return sql`, approval_asked_at=NOW(), approval_asked_by=${(by && by.id) || null}, approval_asked_by_name=${(by && by.name) || null}, approval_asked_why=${why}`;
+}
+
 // Back from the trash after its time passed, a scheduled campaign would go at the next tick, to
 // people nobody was thinking of. It comes back as a draft. Inside the restore's transaction.
 const PASSED = "Its send time has passed, so it came back as a draft.";
@@ -108,13 +136,14 @@ const mayMove = (row, admin) => (admin || !row || !AT_STAKE.includes(row.status)
   : "Only an admin can remove a campaign that is scheduled or waiting for approval, or put one back.");
 
 // Fundraising's own edit can rename a campaign too. Where its email says the campaign's name, that is new words.
-async function renaming(queryTx, runTx, client, id, orgId, name, admin) {
+async function renaming(queryTx, runTx, client, id, orgId, name, admin, by) {
   const [was] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [id, orgId]);
   if (!was || !EDITABLE.includes(was.status) || !changed(was, { ...was, name })) return;
   const next = statusFor({ act: "save", admin, was, wants: was.status, at: was.scheduled_at, changed: true });
-  await runTx(client, `UPDATE campaigns SET status=?${next.yesGone ? YES_GONE : ""} WHERE id=? AND org_id=?`, [next.status, id, orgId]);
+  const ask = asked({ was, status: next.status, by });
+  await runTx(client, sql`UPDATE campaigns SET status=${next.status}${next.yesGone ? YES_GONE : sql.empty}${ask} WHERE id=${id} AND org_id=${orgId}`);
 }
 
-require("../core/ownRules").register("campaigns", { back: restoredLate, backMany: lateMany, mayMove, renaming });
+require("../core/ownRules").register("campaigns", { mayYes, back: restoredLate, backMany: lateMany, mayMove, renaming });
 
-module.exports = { isAdminHere, audienceOf, plain, changed, statusFor, restoredLate, PASSED, EDITABLE, YES_GONE };
+module.exports = { mayYes, approvalFirst, onlyYes, AT_STAKE, audienceOf, plain, changed, statusFor, asked, restoredLate, PASSED, EDITABLE, YES_GONE };

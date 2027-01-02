@@ -37,6 +37,6 @@ async function askLostLines(u, sheets, answers = {}, fileName = "") {
 
 // SAFE-3 item 2: a file with no Amount column reads as a list of people, and the preview says why.
 const NO_AMOUNT = "No amount column, so this reads as a list of people, not gifts.";
-const noAmountLine = u => (u && u.fileKind === "people" && !u.event && !(u.tables || []).some(t => t.kind === "gifts" || t.kind === "summary") ? NO_AMOUNT : null);
+const noAmountLine = u => (u && u.fileKind === "people" && !u.monthlyGivers && !u.event && !(u.tables || []).some(t => t.kind === "gifts" || t.kind === "summary") ? NO_AMOUNT : null);
 
 module.exports = { askLostLines, cleanCheck, noAmountLine, NO_AMOUNT };

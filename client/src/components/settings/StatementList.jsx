@@ -2,14 +2,14 @@
 //
 // The review used to carry every statement in one answer (24 MB for 30,000 donors). It carries the count and the total;
 // this reads one page of the list, finds a person by name, and opens their paper. `list`: "all", "paper" (no email can
-// reach them) or "waiting" (a gift's day hasn't come).
+// reach them), "waiting" (a gift's day hasn't come) or "corrects" (the donor still has the one before it, FIX-202).
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { useLiveRead } from "../../lib/liveRead";
 import { downloadFile } from "../../lib/downloadFile";
 import { T } from "../shared";
 
-const SIZE = { all: 10, paper: 25, waiting: 25 };
+const SIZE = { all: 10, paper: 25, waiting: 25, corrects: 25 };
 const num = n => Number(n || 0).toLocaleString("en-US");
 const usd = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const line = { display: "flex", justifyContent: "space-between", gap: 12, padding: "6px 0", borderBottom: "1px solid " + T.hair, fontSize: 12.5 };
@@ -33,7 +33,7 @@ export function StatementList({ run, list = "all", testid, find = false }) {
         {v && !v.rows.length && <div style={{ ...line, color: T.ink2 }}>{at.q ? `No statement in this run for "${at.q}".` : "Nobody is on this list."}</div>}
         {v && v.rows.map(r => (
           <div key={r.receiptId} data-testid={`${testid}-row`} style={line}>
-            <span style={{ minWidth: 0 }}><button type="button" onClick={() => downloadFile(`/receipts/${r.receiptId}/pdf`, `${run.year} statement for ${r.name}.pdf`, { open: true })} style={link}>{r.name}</button>{list !== "all" && r.why && <span style={{ color: T.ink2 }}> · {r.why}</span>}</span>
+            <span style={{ minWidth: 0 }}><button type="button" onClick={() => downloadFile(`/receipts/${r.receiptId}/pdf`, `${run.year} statement for ${r.name}.pdf`, { open: true })} style={link}>{r.name}</button>{list !== "all" && list !== "corrects" && r.why && <span style={{ color: T.ink2 }}> · {r.why}</span>}</span>
             <span style={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{usd(r.cents)}{list === "all" && r.deductibleCents !== r.cents && <span style={{ color: T.ink2 }}> · {usd(r.deductibleCents)} deductible</span>}</span>
           </div>))}
       </div>

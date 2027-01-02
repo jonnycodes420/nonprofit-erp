@@ -9,8 +9,8 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
-const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
-const PEOPLE = require("../core/importPeople"), { withAmbientTransaction } = require("../../db");   // FIX-95: what a file changes on people already here
+const RS = require("./runSaved"), RF = require("./runFinish");   // FIX-237: a run is saved with its file, and finished here
+const PEOPLE = require("../core/importPeople");   // FIX-95: what a file changes on people already here
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -20,7 +20,7 @@ const routers = {
 function mount(ctx) {
 const {
   DEPOSIT_REVERSE_HOURS, IMPORT_RUN_ID_RE, IT, PT_READY, UNDO_NOT_YOURS, actor, buildAssigneeResolver,
-  checkPlanLimit, checkRecordBand, checkWriteAccess, importId, importLedger, keepImportedTotals,
+  checkPlanLimit, checkRecordBand, checkWriteAccess, importId, importLedger, keepImportedTotals, kickRecentWork,
   markDonorsForGeocoding, mayUndoImport, money, moveMod, normalizeName, orgPlanTier, orgRow, orgToday, orgTz,
   orgTzName, parseMoneyOrThrow, query, recalcDonorSummary, recalcPledgePayment, recentJobs,
   recomputeScoresForOrg, requireAuth, round2, run, runTx, toCents, toDollars, uniqueImportName, uuid,
@@ -28,6 +28,10 @@ const {
 } = ctx;
 let PT = null;
 PT_READY.then(m => { PT = m; });
+const SAVED_DEPS = { importId, parseMoneyOrThrow, recalcPledgePayment, markDonorsForGeocoding, kickRecentWork, writeImportReadoutOnce, recomputeScoresForOrg, orgTz, orgToday,
+  stampOnboardedFromImport: (...a) => require("../mail/onboarded").stampOnboardedFromImport(...a) };
+const userName = async (q, orgId, id) => ((await q("SELECT name FROM users WHERE id=? AND org_id=?", [id, orgId]))[0] || {}).name || null;
+RS.mount({ uniqueImportName, userName }); RF.mount(SAVED_DEPS);
 // What the screen is told: a job is still running until its finish has been
 // written (see above).
 const recentJobStatus = j => (j.status === "done" && !j.finished_at ? "running" : j.status);
@@ -46,6 +50,7 @@ async function cancelRecentWork(orgId, runId) {
     await new Promise(r => setTimeout(r, 100));
   }
   await run(`DELETE FROM import_recent_work WHERE import_id=? AND org_id=?`, [runId, orgId]);
+  await require("./owedCredits").forget(run, orgId, runId);   // FIX-163
 }
 
 // What the import screen shows while the work runs.
@@ -299,320 +304,13 @@ app.post("/donors/import", requireAuth, wrap(async (req, res) => {
   checkRecordBand(req.user.orgId).catch(e => console.error("[tier] band check after import:", e.message));
 }));
 
-app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(async (req, res) => {
-  const orgId = req.user.orgId;
-  const pledges = Array.isArray(req.body.pledges) ? req.body.pledges : [];
-  const inKind = Array.isArray(req.body.inKind) ? req.body.inKind : [];
-  const links = Array.isArray(req.body.links) ? req.body.links : [];
-  const reviewTwins = Array.isArray(req.body.reviewTwins) ? req.body.reviewTwins : [];
-  const merges = Array.isArray(req.body.merges) ? req.body.merges : [];
-  // BUILD-80 Part 9 — the import's own health, persisted: every headline
-  // stat carries the caveat while refusals exceed 5% of rows, the goal card
-  // stays empty, and the thank-you queue reads the largest gifts first.
-  if (req.body.fileStats && Number(req.body.fileStats.rows) > 0) {
-    const fsIn = req.body.fileStats;
-    await run("UPDATE orgs SET last_import_stats=? WHERE id=?", [JSON.stringify({
-      rows: Number(fsIn.rows) || 0,
-      refused: Number(fsIn.refused) || 0,
-      refusedDollars: Number(fsIn.refusedDollars) || 0,
-      largestGifts: Array.isArray(fsIn.largestGifts) ? fsIn.largestGifts.slice(0, 5).map(g => ({ name: String(g.name || ""), dollars: Number(g.dollars) || 0, line: g.line || null, confirmed: false })) : [],
-      at: new Date().toISOString(),
-    }), orgId]);
-  }
-  const counts = { pledges: 0, inKind: 0, links: 0, personsCreated: 0, twinsFlagged: 0, merges: 0, unresolved: [] };
-  const mergeRows = [];
-  const wrotePledges = [], pledgesNotNew = [], wroteMerges = [], mergesHere = new Set();   // FIX-138: what this request wrote, and what it found already here
-
-  // BUILD-82 — a pledge/in-kind row from a workbook names its person by the
-  // SOURCE system's id; that outranks email and name (same order as the join).
-  // Normalisation is shared/importShape.js donorIdKey (4212 ≡ 004212 ≡ 4212.0),
-  // resolved in JS over one org-wide key load — never string surgery in SQL.
-  const { donorIdKey: extKey } = await import("../../shared/importShape.js");
-  let extIdMap = null;
-  const extIdLookup = async (externalId) => {
-    const xk = extKey(externalId);
-    if (!xk) return null;
-    if (!extIdMap) {
-      extIdMap = new Map();
-      const rows = await query(
-        "SELECT id, name, external_donor_id, external_donor_ids FROM donors WHERE org_id=? AND deleted_at IS NULL AND (external_donor_id IS NOT NULL OR external_donor_ids IS NOT NULL) ORDER BY created_at, id",
-        [orgId]);
-      for (const r of rows) {
-        const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
-        for (const one of ids) { const k = extKey(one); if (k && !extIdMap.has(k)) extIdMap.set(k, { id: r.id, name: r.name }); }
-      }
-    }
-    return extIdMap.get(xk) || null;
-  };
-  const findDonor = async (email, name, externalId) => {
-    const byExt = await extIdLookup(externalId);
-    if (byExt) return byExt;
-    const em = String(email || "").trim().toLowerCase();
-    if (em && em.includes("@")) {
-      const r = await query("SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND LOWER(email)=?", [orgId, em]);
-      if (r.length === 1) return r[0];
-    }
-    const nm = String(name || "").trim();
-    if (!nm) return null;
-    const exact = await query("SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND LOWER(name)=LOWER(?)", [orgId, nm]);
-    if (exact.length === 1) return exact[0];
-    if (exact.length > 1) return null; // ambiguous — never mis-link
-    const parts = nm.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      const fuzzy = await query(
-        "SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND name ILIKE ? AND name ILIKE ? LIMIT 3",
-        [orgId, `%${parts[0]}%`, `%${parts[parts.length - 1]}%`]);
-      if (fuzzy.length === 1) return fuzzy[0];
-    }
-    return null;
-  };
-  // A LINK names a PERSON — resolution is name-first (the spouse on a soft
-  // credit shares the couple's email, so email-first would dissolve her into
-  // the base record) and DETERMINISTIC (exact name matches take the earliest
-  // record; a fuzzy both-token match only when unique) so a re-post never
-  // mints a second copy of the same person.
-  const findPersonByName = async (name) => {
-    const nm = String(name || "").trim();
-    if (!nm) return null;
-    const exact = await query(
-      "SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND LOWER(name)=LOWER(?) ORDER BY created_at, id LIMIT 1", [orgId, nm]);
-    if (exact.length) return exact[0];
-    const parts = nm.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      const fuzzy = await query(
-        "SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND name ILIKE ? AND name ILIKE ? ORDER BY created_at, id LIMIT 2",
-        [orgId, `%${parts[0]}%`, `%${parts[parts.length - 1]}%`]);
-      if (fuzzy.length === 1) return fuzzy[0];
-    }
-    return null;
-  };
-  // FIX-60: the run this history file is (the client mints it before the
-  // gifts are written), so Undo import takes these pledges with its gifts.
-  // FIX-95: and the people, links and in-kind lines this step writes, which carried no run at all.
-  const semRunId = IMPORT_RUN_ID_RE.test(String(req.body.importId || "")) ? String(req.body.importId) : null;
-  const createPerson = async (name, email) => {
-    const id = importId("d_");
-    await run(
-      `INSERT INTO donors (id,org_id,name,email,stage,status,tags,notes,created_by,created_by_name,created_import_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-      [id, orgId, name, (email || null), "prospect", "active", JSON.stringify([]), null, actor(req).id, actor(req).name, semRunId]);
-    counts.personsCreated++;
-    return { id, name };
-  };
-  const linkExists = async (a, b, type) => {
-    const r = await query(
-      "SELECT id FROM donor_relationships WHERE org_id=? AND donor_id_a=? AND donor_id_b=? AND relationship_type=?",
-      [orgId, a, b, type]);
-    return r.length > 0;
-  };
-
-  for (const p of pledges) {
-    const donor = await findDonor(p.donorEmail, p.donorName, p.donorExternalId);
-    if (!donor) { counts.unresolved.push({ kind: "pledge", name: p.donorName }); continue; }
-    if (semRunId) await PEOPLE.snapshot(query, orgId, semRunId, [donor.id]);   // FIX-95: a pledge can move their stage
-    const idem = `import:pledge:${p.externalId || `${p.donorName}:${p.amount}:${p.date || ""}`}`.slice(0, 200);
-    // FIX-91: the due date the file gave. A sheet that gives only the day it was promised (dueStated, no dueDate) gave none,
-    // and neither did one with no date at all: the pledge has no due date, never the day of the import.
-    const due = p.dueDate || (p.dueStated ? null : p.date) || null;
-    const promised = /^\d{4}-\d{2}-\d{2}$/.test(String(p.pledgedOn || "")) ? `Promised ${(await import("../../shared/displayDate.js")).displayDate(p.pledgedOn)}` : null;
-    let amountCents;
-    try { amountCents = parseMoneyOrThrow(p.amount, "amount"); } catch { amountCents = 0; }
-    if (!(amountCents > 0)) { counts.unresolved.push({ kind: "pledge", name: p.donorName, reason: "no_amount" }); continue; }
-    // FIX-60 · THE ONE PLEDGE WRITER, with its installments. The payments that
-    // name this pledge are linked once it is written, and each becomes a paid
-    // installment of exactly its amount, oldest first; what is left is one
-    // installment due on the pledge's date. A SHELL states no schedule anybody
-    // wrote down, so what is left of it has no date (never late, never chased).
-    const link = async pledgeId => {
-      if (p.externalId) {
-        // link the payments that name this pledge in their notes
-        return (await query(
-          `UPDATE gifts SET pledge_id=? WHERE org_id=? AND pledge_id IS NULL AND notes ILIKE ? RETURNING id`,
-          [pledgeId, orgId, `%on pledge ${p.externalId}%`])).map(r => r.id);
-      }
-      if (p.shell) {
-        // BUILD-88a A.7 — a SHELL pledge: the export carried the payments and
-        // no commitment row. Its payments are this donor's gifts whose notes
-        // are in the pledge-payment family (the same BUILD-80 vocabulary that
-        // made the shell); they are linked to it so the record shows twelve
-        // promised and seven arrived instead of seven unrelated gifts.
-        const linked = await query(
-          `UPDATE gifts SET pledge_id=? WHERE org_id=? AND donor_id=? AND pledge_id IS NULL
-             AND notes ~* 'pledge[[:space:]]+(payment|installment)' RETURNING id`,
-          [pledgeId, orgId, donor.id]);
-        counts.pledgePaymentsLinked = (counts.pledgePaymentsLinked || 0) + linked.length;
-        return linked.map(r => r.id);
-      }
-      return [];
-    };
-    const wrote = await PW.writePledge({ orgId, donorId: donor.id, amountCents, dueDate: due,
-      status: p.status === "fulfilled" ? "fulfilled" : "open", notes: [p.notes, promised].filter(Boolean).join(". ").slice(0, 500) || null,
-      idempotencyKey: idem, createdBy: actor(req).id, createdByName: actor(req).name,
-      importId: semRunId || "semantics:" + idem.slice(0, 120),   // SEND-GATE-1: an imported pledge is never reminded
-      plan: p.shell ? { firstDue: null, undatedOk: true } : { firstDue: due, undatedOk: !due }, link },
-      { door: "history_import", history: true });
-    if (!wrote.created) pledgesNotNew.push({ idem, donorId: donor.id, cents: amountCents, named: !!p.externalId });
-    if (wrote.created) {
-      wrotePledges.push(wrote.id);
-      counts.pledges++;
-      // NUMBERS-2: the linked payments decide the pledge's status (fulfilled,
-      // surplus), the same as a payment recorded by hand.
-      // A pledge the file called fulfilled stays so (its payments may be in no file).
-      if (p.status !== "fulfilled") await recalcPledgePayment(wrote.id, orgId);
-    }
-  }
-
-  for (const k of inKind) {
-    const donor = await findDonor(k.donorEmail, k.donorName);
-    if (!donor) { counts.unresolved.push({ kind: "in_kind", name: k.donorName }); continue; }
-    const note = `In-kind gift${k.description ? `: ${k.description}` : ""}${k.fmv ? ` (fair market value $${Number(k.fmv).toLocaleString()})` : " (no value stated)"}`;
-    const dupe = await query(
-      "SELECT id FROM interactions WHERE org_id=? AND donor_id=? AND type='in_kind' AND note=? AND date IS NOT DISTINCT FROM ?",
-      [orgId, donor.id, note, k.date || null]);
-    if (dupe.length) continue;
-    await run(
-      `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,import_id) VALUES (?,?,?,?,?,?,?,?)`,
-      [importId("int_"), orgId, donor.id, "in_kind", note, k.date || null, req.user.userId, semRunId]);
-    counts.inKind++;
-  }
-
-  for (const l of links) {
-    let baseDonor = null;
-    if (l.type === "soft_credit" && l.baseGiftExternalId) {
-      const g = await query(
-        "SELECT donor_id FROM gifts WHERE org_id=? AND external_id=? LIMIT 1", [orgId, l.baseGiftExternalId]);
-      if (g.length) baseDonor = { id: g[0].donor_id };
-    }
-    if (!baseDonor && (l.corpName || l.corpKey)) baseDonor = await findDonor("", l.corpName);
-    if (!baseDonor) { counts.unresolved.push({ kind: l.type, name: l.personName }); continue; }
-    let person = await findPersonByName(l.personName);
-    if (!person && l.personName) person = await createPerson(l.personName, "");
-    if (!person) continue;
-    if (person.id === baseDonor.id) {
-      // The credited person grouped into the base record (a spouse on the
-      // couple's shared email): a household fold, not a link — counted so
-      // the summary can say where the 46 spouses went.
-      counts.householdFolds = (counts.householdFolds || 0) + 1;
-      continue;
-    }
-    if (await linkExists(person.id, baseDonor.id, l.type)) continue;
-    const when = l.date ? String(l.date).slice(0, 4) : "";
-    const note = l.type === "soft_credit"
-      ? `Soft credit on gift ${l.baseGiftExternalId || ""} ($${Number(l.dollars || 0).toLocaleString()}${l.date ? `, ${l.date}` : ""})`
-      : l.type === "matching_gift"
-        ? `Corporate match by ${l.corpName} ($${Number(l.dollars || 0).toLocaleString()}${l.date ? `, ${l.date}` : ""})`
-        : `$${Number(l.dollars || 0).toLocaleString()} via ${l.corpName}${when ? `, ${when}` : ""}`;
-    await run(
-      `INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type,notes,import_id) VALUES (?,?,?,?,?,?,?)`,
-      [importId("rel_"), orgId, person.id, baseDonor.id, l.type, note, semRunId]);
-    counts.links++;
-  }
-
-  for (const t of reviewTwins) {
-    const donor = await findDonor("", t.name);
-    if (!donor) continue;
-    const r = await query("SELECT tags FROM donors WHERE id=?", [donor.id]);
-    let tags = [];
-    try { tags = Array.isArray(r[0]?.tags) ? r[0].tags : JSON.parse(r[0]?.tags || "[]"); } catch { tags = []; }
-    if (!tags.includes("possible-duplicate")) {
-      tags.push("possible-duplicate");
-      await withAmbientTransaction(async () => {
-        if (semRunId) await PEOPLE.mark(run, semRunId);   // FIX-95: kept, so Undo takes the tag off
-        await run("UPDATE donors SET tags=? WHERE id=?", [JSON.stringify(tags), donor.id]);
-      });
-      counts.twinsFlagged++;
-    }
-  }
-
-  // BUILD-80 Part 6.2 — the merge review list, persisted: surviving donor,
-  // folded identity variants (with their gift ids), reviewable and undoable.
-  // BUILD-83 FIX — a merge this route cannot store is REPORTED, never skipped
-  // in silence. The BUILD-82 workbook sent `folded` as a string and every one
-  // of 266 folds hit a bare `continue`: the donors were merged, no undo record
-  // was written, and the completion screen said "0 merges logged" while 25,300
-  // rows became 25,034 donors. A shape this route does not understand is a
-  // defect that must be visible on the screen that reports the import.
-  //
-  // It is also written in ONE round trip per import, not three per merge: 266
-  // folds × (lookup + existence check + insert) is ~800 trips to the database,
-  // which is minutes on a hosted one. Everything below is set-based.
-  const usableMerges = [], unstorable = [];
-  for (const m of merges) {
-    if (!m || !m.surviving || !Array.isArray(m.folded) || !m.folded.length) unstorable.push(m);
-    else usableMerges.push(m);
-  }
-  if (unstorable.length) {
-    counts.mergesUnstorable = unstorable.length;
-    counts.mergeShapeSamples = unstorable.slice(0, 3).map(m => JSON.stringify(m).slice(0, 160));
-    console.error(`[import-semantics] ${unstorable.length} merge(s) could not be stored (unrecognised shape):`,
-                  counts.mergeShapeSamples.join(" | "));
-  }
-  if (usableMerges.length) {
-    // one read for what is already stored…
-    // FIX-138: compared as data, not as text (the database writes JSON with its own spaces and order, so the two spellings never
-    // matched and every re-import logged the fold again). One that was undone, or is on a person who has gone, is not here.
-    function sorted(v) { return Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.keys(v).sort().map(key => [key, sorted(v[key])]) : v; }
-    const foldKey = (donorId, surviving, folded) => JSON.stringify([donorId, surviving, sorted(folded)]);
-    const already = new Map((await query(
-      "SELECT id, donor_id, surviving, folded FROM import_merges WHERE org_id=? AND undone_at IS NULL", [orgId]))
-      .map(r => [foldKey(r.donor_id, r.surviving, typeof r.folded === "string" ? JSON.parse(r.folded) : r.folded), r.id]));
-    // …one read to resolve every surviving donor by name or email at once…
-    const wantEmails = [...new Set(usableMerges.map(m => String(m.survivingEmail || "").trim().toLowerCase()).filter(e => e.includes("@")))];
-    const wantNames = [...new Set(usableMerges.map(m => String(m.surviving || "").trim().toLowerCase()).filter(Boolean))];
-    const survRows = (wantEmails.length || wantNames.length) ? await query(
-      `SELECT id, LOWER(email) AS e, LOWER(name) AS n FROM donors
-        WHERE org_id=? AND deleted_at IS NULL AND (LOWER(email) = ANY(?) OR LOWER(name) = ANY(?))
-        ORDER BY created_at, id`, [orgId, wantEmails, wantNames]) : [];
-    const byEmail = new Map(), byName = new Map();
-    for (const r of survRows) {
-      if (r.e && !byEmail.has(r.e)) byEmail.set(r.e, r.id);
-      if (r.n && !byName.has(r.n)) byName.set(r.n, r.id);
-    }
-    // …and one INSERT for all of them.
-    const rows = [], params = [], tuples = [];
-    for (const m of usableMerges) {
-      const foldedJson = JSON.stringify(m.folded);
-      const donorId = byEmail.get(String(m.survivingEmail || "").trim().toLowerCase())
-        || byName.get(String(m.surviving || "").trim().toLowerCase()) || null;
-      const prior = already.get(foldKey(donorId, m.surviving, JSON.parse(foldedJson)));
-      if (prior && !mergesHere.has(prior)) { mergesHere.add(prior); mergeRows.push({ surviving: m.surviving, folded: m.folded, existing: true }); continue; }
-      const id = importId("mrg_");
-      params.push(id, orgId, donorId, m.surviving, foldedJson, actor(req).id, actor(req).name);
-      tuples.push("(?,?,?,?,?,?,?)");
-      rows.push({ id, surviving: m.surviving, folded: m.folded });
-    }
-    for (let i = 0; i < tuples.length; i += 500) {
-      const slice = tuples.slice(i, i + 500);
-      await run(`INSERT INTO import_merges (id,org_id,donor_id,surviving,folded,created_by,created_by_name) VALUES ${slice.join(",")}`,
-                params.slice(i * 7, (i + slice.length) * 7));
-    }
-    wroteMerges.push(...rows.map(r => r.id));
-    counts.merges = rows.length;
-    mergeRows.push(...rows);
-  }
-
-  // BUILD-83 FIX (item 2) — this route reads ITS OWN writes back, so the
-  // completion screen can compare every promised figure against the database
-  // rather than against what the request believed it did.
-  let written = null;
-  try {
-    // FIX-138: by the ids it wrote. These two counted the whole organization's.
-    const [mg] = await query("SELECT COUNT(*)::int AS c FROM import_merges WHERE org_id=? AND id = ANY(?)", [orgId, wroteMerges]);
-    // A pledge that wasn't written is "already here" only when the one with its key was here before this file, and is this
-    // person's. The same pledge on two rows of one file is a difference, and so is a pledge ID that is somebody else's.
-    const onFile = wrotePledges.length || pledgesNotNew.length ? await query("SELECT id, idempotency_key, donor_id, amount FROM pledges WHERE org_id=? AND (id = ANY(?) OR idempotency_key = ANY(?))",
-      [orgId, wrotePledges, pledgesNotNew.map(p => p.idem)]) : [];
-    const mine = new Set(wrotePledges), keys = new Map(onFile.filter(r => !mine.has(r.id)).map(r => [r.idempotency_key, r]));
-    const pledgesHere = new Set(pledgesNotNew.filter(p => { const h = keys.get(p.idem); return h && h.donor_id === p.donorId && (!p.named || require("../money/cents").storedCents(h.amount) === p.cents); }).map(p => p.idem)).size;
-    written = { merges: mg.c, mergesHere: mergesHere.size, pledges: onFile.filter(r => mine.has(r.id)).length, pledgesHere };
-  } catch (e) { console.error("[import-semantics] read-back failed:", e.message); written = { error: e.message }; }
-  res.json({ ok: true, counts, written, merges: mergeRows });
-  // GTM-1b 1 — AFTER AN IMPORT, COUNT. The file is the thing that changes an
-  // org's size, so this is where the active-donor count is re-taken. It runs
-  // AFTER the response: the import's own summary must not wait on it, and a
-  // failure here must never turn a successful import into an error. It never
-  // touches the subscription — it records one notice and tells the admin.
+// FIX-237: what it writes is server/imports/semantics.js, all of it or none, once for an import, whoever asks first: this request or
+// the finisher after a stop.
+app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(RS.door(async (req, res) => {
+  res.json(await require("./semantics").apply(SAVED_DEPS, req.user.orgId, actor(req), req.body || {}));
+  // GTM-1b 1: after an import, count. After the answer, and it never fails the import.
   checkRecordBand(req.user.orgId).catch(e => console.error("[tier] band check after import:", e.message));
-}));
+})));
 
 // The default name: the filename with its extension stripped. A path, a
 // Windows path and a bare name all reduce to the same thing.
@@ -640,8 +338,10 @@ function defaultImportName(sourceFilename) {
 // their own row instead, and the remedy is the file the org already has:
 // re-importing is a no-op for anything carrying an external gift id.
 const FUND_METHOD_FIX_AT = "2026-09-16T00:00:00.000Z";
-function importNotices(row) {
+function importNotices(row, letters) {
   const out = [];
+  if (letters && letters.has(row.id)) out.push(...letters.get(row.id));   // FIX-237
+  if (!row.reversed_at) out.push(...require("./semantics").notPlaced(RS.parse(row.summary_json)));   // FIX-237: a pledge with nobody to go on
   const at = row.committed_at ? new Date(row.committed_at).toISOString() : null;
   if (at && at < FUND_METHOD_FIX_AT)
     out.push("Funds and payment methods from this import were not stored. Re-import the file to fill them.");
@@ -676,17 +376,12 @@ app.post("/imports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const b = req.body || {};
   const summary = (b.summary && typeof b.summary === "object" && !Array.isArray(b.summary)) ? b.summary : {};
   const sourceFilename = String(b.sourceFilename || "").slice(0, 300) || null;
-  const base = String(b.name || "").trim() || defaultImportName(sourceFilename);
-  const taken = (await query("SELECT name FROM imports WHERE org_id=?", [orgId])).map(r => r.name);
-  const name = uniqueImportName(base, taken);
   const shape = IMPORT_SHAPES.has(String(b.shape || "")) ? String(b.shape) : "unknown";
   // TRANS-1 — which system this file came out of. Stored on the run so a
   // named import says where it came from, and the Move Report knows which
   // vendor to name. Validated against the tile list: an unknown string is
   // dropped rather than stored, because it would print as a vendor name.
-  const { moveTile: moveTileFor } = await import("../../shared/movePlan.js");
-  const migrationSource = moveTileFor(String(b.migrationSource || "").trim())
-    ? String(b.migrationSource).trim() : null;
+  const migrationSource = await RS.sourceOf(b.migrationSource);
   const int = v => { const n = Math.trunc(Number(v)); return Number.isFinite(n) && n >= 0 ? n : 0; };
   const dol = v => money.toDollars(money.toCents(v) ?? 0);
   const started = b.startedAt && !isNaN(Date.parse(b.startedAt)) ? new Date(b.startedAt).toISOString() : null;
@@ -695,8 +390,7 @@ app.post("/imports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // read by a person, so the person's name is looked up once and stored beside
   // the id — the row must still read correctly after the user has left.
   const act = actor(req);
-  const [me] = act.id ? await query("SELECT name FROM users WHERE id=? AND org_id=?", [act.id, orgId]) : [];
-  const actorName = (me && me.name) || act.name || null;
+  const actorName = await RS.actorNameOf(query, orgId, act);
   // TRANS-1 Part 3 — the client mints the run id BEFORE the write so the
   // gifts can carry it, then hands it back here. Validated to the same shape
   // this route would have generated, and refused if the org already used it,
@@ -708,43 +402,52 @@ app.post("/imports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const a = IT.cleanAnswer(j ? (typeof j.thanks === "string" ? JSON.parse(j.thanks) : j.thanks) : null) || IT.cleanAnswer(b.thanks);
     return a ? JSON.stringify(a) : null;
   };
-  let id = importId("imp_");
-  if (/^imp_[A-Za-z0-9_-]{4,40}$/.test(String(b.id || ""))) {
-    const taken = await query("SELECT id FROM imports WHERE id=? AND org_id=?", [String(b.id), orgId]);
-    if (taken.length) return res.status(409).json({ error: "run_already_recorded", id: String(b.id) });
-    id = String(b.id);
-  }
+  const id = RS.RUN_ID.test(String(b.id || "")) ? String(b.id) : importId("imp_");
+  const name = await RS.nameFor(query, orgId, id, String(b.name || "").trim() || defaultImportName(sourceFilename));
   const thanksSaved = await thanksFrom(id), SIG = require("../core/signals");
-  await SIG.together(async () => { await run(
-    `INSERT INTO imports (id, org_id, name, source_filename, shape, started_at, committed_at,
-       rows_in, gifts_created, donors_created, donors_merged, rows_set_aside, rows_errored,
-       dollars_in, dollars_created, actor_user_id, actor_user_name, summary_json, migration_source, thanks_answer)
-     VALUES (?,?,?,?,?,?,NOW(),?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb)`,
-    [id, orgId, name, sourceFilename, shape, started,
-     int(b.rowsIn), int(b.giftsCreated), int(b.donorsCreated), int(b.donorsMerged),
-     int(b.rowsSetAside), int(b.rowsErrored), dol(b.dollarsIn), dol(b.dollarsCreated),
-     act.id, actorName, JSON.stringify(summary), migrationSource, thanksSaved]);
-    await require("../core/importSignals").landed(orgId, id, { id: act.id, name: actorName }); });   // SIGNALS-1
-  const [row] = await query("SELECT * FROM imports WHERE id=? AND org_id=?", [id, orgId]);
+  const cols = summaryJson => [name, sourceFilename, shape, started, int(b.rowsIn), int(b.giftsCreated), int(b.donorsCreated), int(b.donorsMerged), int(b.rowsSetAside), int(b.rowsErrored),
+    dol(b.dollarsIn), dol(b.dollarsCreated), act.id, actorName, summaryJson, migrationSource, thanksSaved];
+  // FIX-237: a file saved by the import routes has its row already, and this completes it. One that is complete, or undone, stays as it is.
+  let row = await RS.completeRun(orgId, id, { id: act.id, name: actorName }, { summary, cols });
+  if (!row && (await query("SELECT id FROM imports WHERE id=? AND org_id=?", [id, orgId])).length) return res.status(409).json({ error: "run_already_recorded", id });
+  if (!row) {
+    await SIG.together(async () => { await run(
+      `INSERT INTO imports (name, source_filename, shape, started_at, rows_in, gifts_created, donors_created, donors_merged, rows_set_aside, rows_errored,
+         dollars_in, dollars_created, actor_user_id, actor_user_name, summary_json, migration_source, thanks_answer, id, org_id, committed_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?,NOW())`, [...cols(JSON.stringify(summary)), id, orgId]);
+      await require("../core/importSignals").landed(orgId, id, { id: act.id, name: actorName }); });   // SIGNALS-1
+    [row] = await query("SELECT * FROM imports WHERE id=? AND org_id=?", [id, orgId]);
+  }
   await require("./importAudit").importCommitted(req, orgId, id);   // FIX-77 item 6: this request's row is the import's one entry
   // MAIL-1: her first real donor file is what turns Steward's mail on for the org.
-  await require("../mail/onboarded").stampOnboardedFromImport(query, orgId, id)
+  await SAVED_DEPS.stampOnboardedFromImport(query, orgId, id)
     .catch(e => console.error("[mail-1] onboarded stamp:", e.message));
-  require("../../routes/dataHealth").afterImport(orgId, id);   // CLEAN-1: Data health runs after every import
   // LIVE-1 · "WHAT THIS TOLD US". Written from the rows this run wrote (its
   // gifts carry the run id, its new people carry it too), and from what the
   // after-change step saw when the file was saved (stamped with the run id).
   // FIX-37: while the run's recent gifts are still being worked through, the
   // job writes it when it finishes (writeImportReadoutOnce).
   let readout = null;
-  try { readout = await writeImportReadoutOnce(orgId, id); }
-  catch (e) { console.error("[readout] import:", e.message); }
+  try {
+    readout = await writeImportReadoutOnce(orgId, id);
+    await RS.did(id, ["readout"]);
+  } catch (e) { console.error("[readout] import:", e.message); }
   const [jobNow] = await query(`SELECT status, finished_at FROM import_recent_jobs WHERE import_id=? AND org_id=?`, [id, orgId]);
   const findings = importFindings(row, summary);
   if (findings.length) console.error("[imports] run recorded WITH FINDINGS:", id, findings.join(" "));
   res.json({ ok: true, id, name, reconciled: findings.length === 0, findings,
              readout: readout ? { id: readout.id, headline: readout.headline } : null,
              working: !!(jobNow && recentJobStatus(jobNow) === "running") && !readout });
+  // ONBOARD-3 ("Does this match your old system?") and CLEAN-1's Data health check run behind the answer, and then nothing of the file is left.
+  RF.behind(orgId, id);
+}));
+
+// FIX-237 item 5: is this import in, still being written, or neither? The import screens ask when an answer never came. Reads only.
+app.get("/imports/:id/standing", requireAuth, wrap(async (req, res) => {
+  const s = await RS.standing(req.user.orgId, req.params.id);
+  // Neither in nor being written: 404, the same words for another organization's import. `in: false` tells it from an address a server doesn't have.
+  if (!s.in && !s.running) return res.status(404).json({ error: "Not found", in: false });
+  res.json(s);
 }));
 
 // FIX-58 · WHO, BY NAME. The person who ran an import, by the name they go by
@@ -798,11 +501,12 @@ app.get("/imports", requireAuth, wrap(async (req, res) => {
   const tzOrg = await orgTz(req.user.orgId);
   // FIX-52: a spreadsheet import still being written, or one that failed and
   // was rolled back, is on the list too, read from its job, never guessed.
-  const jobs = await query(`SELECT j.id, j.file_name, j.status, j.phase, j.done, j.total, j.error, j.started_at, j.created_by_name
+  const jobs = await query(`SELECT j.id, j.file_name, j.phase, j.done, j.total, COALESCE(j.error, ?) AS error, j.started_at, j.created_by_name,
+                                   CASE WHEN j.status='running' AND j.updated_at < NOW() - interval '3 minutes' THEN 'failed' ELSE j.status END AS status
                               FROM sheet_import_jobs j WHERE j.org_id=? AND j.status IN ('running','failed') AND j.started_at > NOW() - interval '7 days'
                                AND NOT EXISTS (SELECT 1 FROM imports i WHERE i.id=j.id AND i.org_id=j.org_id)
-                             ORDER BY j.started_at DESC LIMIT 20`, [req.user.orgId]);
-  const recent = await recentGiftRuns(req.user.orgId, rows);
+                             ORDER BY j.started_at DESC LIMIT 20`, [require("./bigJobs").RESTARTED, req.user.orgId]);   // FIX-237: one whose server stopped isn't in progress
+  const recent = await recentGiftRuns(req.user.orgId, rows), letters = await RS.missingLetters(req.user.orgId, rows);
   const schedC = await scheduledByRun(req.user.orgId, rows.map(r => r.id));   // TRUTH-6
   res.json({
     imports: jobs.map(j => ({ id: j.id, name: j.file_name || "Spreadsheet", sourceFilename: j.file_name, shape: "sheet",
@@ -825,7 +529,7 @@ app.get("/imports", requireAuth, wrap(async (req, res) => {
         rowsSetAside: Number(r.rows_set_aside) || 0, rowsErrored: Number(r.rows_errored) || 0,
         dollarsIn: Number(r.dollars_in) || 0, dollarsCreated: Number(r.dollars_created) || 0,
         ...given(r, summary),
-        reconciled: findings.length === 0, findings, notices: importNotices(r),
+        reconciled: findings.length === 0, findings, notices: importNotices(r, letters),
         beforeChecks: before, archived: !!r.archived_at,
         // POLISH-11 item 5 (W-1119-Atlas-13): the row says what Undo can still do, from the receipt's own rule.
         ...importUndoWindow(r, tzOrg && tzOrg.timezone), reversedAt: r.reversed_at || null,
@@ -900,6 +604,8 @@ function peopleLine(r, summary) {
   // TYPES-1: rows_in is every row of the file now (people too), so a file of people is one whose receipt has no money rows
   const rc = summary.receipt && summary.receipt.parts ? summary.receipt.parts : null;
   const moneyRows = rc ? rc.gift + rc.pledge_payment + rc.refund + rc.pledge + rc.soft_credit + rc.already : rowsIn;
+  // FIX-138: an undone file of notes has no footing, and the receipt fell back to "2 gift rows in the file = 0 written ✓". It keeps its own line, without the tick.
+  if (r.reversed_at && r.shape === "history") return { peopleRowsIn: rowsIn, peopleSentence: importFootingOf(r, summary).rowsSentence.replace(/ [✓✗]$/, ""), ...counted };
   if (moneyRows || gifts || !(made + matchedAll)) return { peopleRowsIn: null, peopleSentence: null, ...counted };
   const rowsP = summary.personRowsInFile != null ? Number(summary.personRowsInFile) || 0 : null;
   const folded = rowsP != null ? Math.max(0, rowsP - made - matchedAll) : 0;
@@ -935,7 +641,7 @@ async function importDetail(req) {
       donorsCreated: Number(r.donors_created) || 0, donorsMerged: Number(r.donors_merged) || 0,
       rowsSetAside: Number(r.rows_set_aside) || 0, rowsErrored: Number(r.rows_errored) || 0,
       dollarsIn: Number(r.dollars_in) || 0, dollarsCreated: Number(r.dollars_created) || 0,
-      reconciled: findings.length === 0, findings, notices: importNotices(r),
+      reconciled: findings.length === 0, findings, notices: importNotices(r, await RS.missingLetters(req.user.orgId, [r])),
       beforeChecks: before, archived: !!r.archived_at,   // POLISH-9: no footing claimed for a run from before the checks
       footing: r.reversed_at || before ? null : importFootingOf(r, summary),   // MONEY-4: rows AND dollars, the same footing the list's flag reads
       migrationSource: r.migration_source || null,
@@ -1105,7 +811,7 @@ app.get("/imports/:id/move-report", requireAuth, wrap(async (req, res) => {
 // packet already follows. Every number keeps its defining sentence as a
 // footnote, because a treasurer reading this has no hover.
 async function renderMoveReportPdf({ report, org, imp, vendor }) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 50, size: "LETTER", bufferPages: true });
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -1368,27 +1074,41 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
     // FIX-66 item 3: the soft credits Undo takes with it, as the commit wrote them (summary_json.giftExtras); none once undone
     softCredits: imp.reversed_at ? 0 : Number((sj.giftExtras || {}).softCredits) || 0,
   };
-  const parts = [];
-  const add = (k, one, many) => { if (counts[k]) parts.push(`${counts[k].toLocaleString("en-US")} ${counts[k] === 1 ? one : many}`); };
-  add("gifts", "gift", "gifts"); add("softCredits", "soft credit", "soft credits"); add("pledges", "pledge", "pledges"); add("people", "person", "people"); add("events", "event", "events");
-  add("attendance", "attendance", "attendances"); add("households", "household", "households"); add("notes", "timeline line", "timeline lines");
-  add("customFields", "custom field", "custom fields");
-  const sentence = (parts.length ? `Undo removes ${parts.join(", ")}` : "Undo removes what is left of this import")
-    + (counts.alreadyDeleted ? ` (${counts.alreadyDeleted.toLocaleString("en-US")} of the people were already deleted)` : "")
-    // FIX-55: the receipt counts everyone in the file who was already here; Undo
-    // puts back only those the import changed, and says which of them it is
-    + (counts.peopleRestored ? (() => {
-        const r = counts.peopleRestored, m = Number(sj.peopleMatched) || 0, rs = r.toLocaleString("en-US");
-        if (here.changed > r) return `, and puts back as they were ${rs} of the ${here.changed.toLocaleString("en-US")} people already here that this import changed`;   // FIX-95: the rest are named next
-        if (m > r) return `, and puts back as they were the ${rs} of the ${m.toLocaleString("en-US")} people already here that this import changed (it changed nothing on the other ${(m - r).toLocaleString("en-US")})`;
-        return `, and puts ${rs} ${r === 1 ? "person who was already here" : "people who were already here"} back as they were`;
-      })() : "")
-    + "." + keeps + " It sends nothing and starts nothing." + await require("./bigJobs").undoTakes(query, orgId, imp);   // FIX-71: and about how long it takes
   // INTEGRITY-2: who has activity since, named in the confirm with the choice up front (undoPeople.js)
   const activitySince = imp.reversed_at ? [] : await require("./undoPeople").peopleWithActivity(query, orgId, imp, sj.restoredFromTrash || []);
+  // FIX-319: the ones this file made stay, so they are not counted as removed, and a deceased mark that stays is said
+  const SAYS = require("./undoSays"), takes = await require("./bigJobs").undoTakes(query, orgId, imp);   // FIX-71: about how long it takes
+  const stayMarked = await SAYS.markedByTheFile(query, orgId, id, activitySince.map(p => p.id));
+  // FIX-270: what its gifts started and renewed, by the two readers the undo itself uses
+  const itsGifts = imp.reversed_at ? [] : await require("../core/giftStarts").ofImport(query, orgId, id);
+  const starts = await require("../core/giftStarts").find({ query }, orgId, itsGifts), terms = await require("../core/renewalBack").find({ query }, orgId, itsGifts, { source: "payment" });
+  const dated = imp.reversed_at ? 0 : await require("../core/takeBack").part("datedPlans")(query, orgId, id, starts.plans.map(x => x.id));   // from a date in the file
+  const stops = SAYS.willStop({ journeys: starts.plans.length + dated, sequences: starts.enrollments.length, terms: terms.back, by: dated ? "it" : SAYS.its(counts.gifts) });
+  const older = SAYS.goesOn(starts.resumes.map(r => r.donorId)), after = SAYS.emailsGone(starts.emailed, counts.gifts) + SAYS.keptTerms(terms.kept.map(k => k.name))
+    + (older ? ` It sends nothing.${older}` : " It sends nothing and starts nothing.");
+  const sentenceFor = kept => {   // said twice: as the undo goes if she keeps them, and if she moves them too
+    const stays = kept.filter(p => !p.restored), parts = [];
+    const add = (k, one, many, less = 0) => { const c = counts[k] - less; if (c > 0) parts.push(`${c.toLocaleString("en-US")} ${c === 1 ? one : many}`); };
+    add("gifts", "gift", "gifts"); add("softCredits", "soft credit", "soft credits"); add("pledges", "pledge", "pledges"); add("people", "person", "people", stays.length); add("events", "event", "events");
+    add("attendance", "attendance", "attendances"); add("households", "household", "households"); add("notes", "timeline line", "timeline lines");
+    add("customFields", "custom field", "custom fields");
+    const sentence = (parts.length ? `Undo removes ${parts.join(", ")}` : `Undo removes what is left of this ${imp.shape === "deposit" ? "deposit" : "import"}`)
+      + (counts.alreadyDeleted ? ` (${counts.alreadyDeleted.toLocaleString("en-US")} of the people were already deleted)` : "") + stops
+      // FIX-55: the receipt counts everyone in the file who was already here; Undo
+      // puts back only those the import changed, and says which of them it is
+      + (counts.peopleRestored ? (() => {
+          const r = counts.peopleRestored, m = Number(sj.peopleMatched) || 0, rs = r.toLocaleString("en-US");
+          if (here.changed > r) return `, and puts back as they were ${rs} of the ${here.changed.toLocaleString("en-US")} people already here that this import changed`;   // FIX-95: the rest are named next
+          if (m > r) return `, and puts back as they were the ${rs} of the ${m.toLocaleString("en-US")} people already here that this import changed (it changed nothing on the other ${(m - r).toLocaleString("en-US")})`;
+          return `, and puts ${rs} ${r === 1 ? "person who was already here" : "people who were already here"} back as they were`;
+        })() : "")
+      + "." + SAYS.keeps(kept) + SAYS.staysMarked(stayMarked.filter(m => kept.some(p => p.id === m.id))) + keeps + after + takes;
+    return sentence;
+  };
+  const sentence = sentenceFor(activitySince), sentenceIfMoved = sentenceFor(activitySince.filter(p => p.movable === false));
   // SENDS-3 item 5: the receipts the movable people hold, asked about in the same confirm
   const moveReceipts = activitySince.some(p => p.movable) ? await require("./undoReceipts").moveReceipts(query, orgId, imp) : null;
-  res.json({ ...win, reversedAt: imp.reversed_at || null, counts, sentence, activitySince: activitySince.slice(0, 200), activitySinceCount: activitySince.length, moveReceipts });
+  res.json({ ...win, reversedAt: imp.reversed_at || null, counts, sentence, sentenceIfMoved, activitySince: activitySince.slice(0, 200), activitySinceCount: activitySince.length, moveReceipts });
 }));
 
 // The Undo itself (POST /imports/:id/reverse, its status, and the job that

@@ -130,6 +130,9 @@ const NEXT_INSTALLMENT = (p = "p") => `LEFT JOIN LATERAL (
                        WHERE f.pledge_id = ${p}.id AND f.org_id = ${p}.org_id AND f.paid_gift_id IS NOT NULL)) AS cov
               FROM pledge_installments i WHERE i.pledge_id = ${p}.id AND i.org_id = ${p}.org_id) x
      WHERE x.cum > x.cov ORDER BY x.due_date NULLS LAST, x.seq LIMIT 1) nx ON TRUE`;
+// FIX-243: the day a pledge owes next, beside NEXT_INSTALLMENT: its next payment not in yet, else its own date while money is
+// still to come (the fallback above). Nothing left to pay has no next day.
+const NEXT_DUE = (p = "p") => `CASE WHEN nx.next_left IS NOT NULL THEN nx.next_due WHEN ${p}.amount > ${PAID_OF(p)} THEN NULLIF(LEFT(${p}.due_date::text, 10), '') END`;
 // summaryWords in SQL, for the figure rows (one sentence, the same words):
 // each argument a SQL expression. `paid` and `amount` are dollars.
 const usdSql = e => `('$' || CASE WHEN ROUND((${e})::numeric, 2) = TRUNC((${e})::numeric) THEN TO_CHAR((${e})::numeric, 'FM999,999,999,990') ELSE TO_CHAR((${e})::numeric, 'FM999,999,999,990.00') END)`;
@@ -219,4 +222,4 @@ async function leftByPerson(query, orgId) {
   return new Map(rows.map(r => [r.id, Math.round(Number(r.cents) || 0)]));
 }
 
-module.exports = { leftByPerson, openPledgesOf, dueRowsSql, openRowsSql, summaryOf, summaryWords, SUMMARY_WORDS_SQL, NEXT_INSTALLMENT, OPEN_INSTALLMENTS_SQL, PAID_BY_PLEDGE, PAID_OF, GRANT_RECEIVED, balanceCents, dueOf, installmentsLeft, unpaidCount, dueThisFiscalYear, DUE_SQL };
+module.exports = { leftByPerson, openPledgesOf, dueRowsSql, openRowsSql, summaryOf, summaryWords, SUMMARY_WORDS_SQL, NEXT_INSTALLMENT, NEXT_DUE, OPEN_INSTALLMENTS_SQL, PAID_BY_PLEDGE, PAID_OF, GRANT_RECEIVED, balanceCents, dueOf, installmentsLeft, unpaidCount, dueThisFiscalYear, DUE_SQL };

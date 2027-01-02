@@ -11,6 +11,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/finance.js") (scripts/lib/readSource.js).
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { budgetYearName } = require("./budgetYear");
 const NUM = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 
 const routers = {
@@ -316,7 +317,8 @@ app.get("/finance/transactions", requireAuth, wrap(async (req, res) => {
 }));
 
 app.post("/finance/transactions", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { date, description, vendorDonor, amount, type, accountId, fundId, notes, donorId } = req.body;
+  const { date, description, vendorDonor, amount, type, accountId, notes, donorId } = req.body;
+  const fundId = await require("../core/keptFund").keptFund(query, req.user.orgId, req.body.fundId);   // FIX-170
   if (!date || !description || !amount || !type) {
     return res.status(400).json({ error: "date, description, amount, and type required" });
   }
@@ -383,11 +385,6 @@ const BUDGET_BASIS_SQL = "COALESCE(b.basis, 'calendar')";
 function budgetBasis(asked, org) {
   if (asked !== "fiscal") return "calendar";
   return orgTime.orgFiscalStartMonth(org || {}) === 1 ? "calendar" : "fiscal";
-}
-async function budgetYearName(year, basis, org) {
-  if (basis !== "fiscal") return String(year);
-  const FPm = await import("../../shared/fiscalPeriod.js");
-  return FPm.fyLabelFromEnd(year, orgTime.orgFiscalStartMonth(org || {}));
 }
 
 app.get("/finance/budgets", requireAuth, wrap(async (req, res) => {
@@ -487,7 +484,7 @@ app.post("/finance/budgets", requireAuth, requireAdmin, checkWriteAccess, wrap(a
   // account code/name into this org's audit log).
   if (!(await orgOwns("accounts", accountId, req.user.orgId))) return res.status(404).json({ error: "Account not found" });
   // BUILD-88a A.3 — AND A FUND. Same tenant guard, same reason.
-  const fundId = req.body.fundId || null;
+  const fundId = await require("../core/keptFund").keptFund(query, req.user.orgId, req.body.fundId || null);   // FIX-170
   if (fundId && !(await orgOwns("fin_funds", fundId, req.user.orgId))) return res.status(404).json({ error: "Fund not found" });
   let cents;
   try { cents = parseMoneyOrThrow(amount == null || amount === "" ? 0 : amount, "amount"); }
@@ -803,7 +800,7 @@ app.get("/finance/payout-lines", requireAuth, wrap(async (req, res) => {
     for (;;) {
       const page = await stripe.balanceTransactions.list(
         { payout: payoutId, limit: 100, expand: ["data.source"], ...(starting_after ? { starting_after } : {}) },
-        { stripeAccount: acct });
+        { stripeAccount: acct, timeout: 30000 });
       const data = page.data || [];
       txns.push(...data);
       if (!page.has_more || !data.length) break;

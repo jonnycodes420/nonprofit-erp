@@ -1,12 +1,12 @@
-// server/shared/followMerges.js · FIX-209. WHAT A MERGED FUND OR CAMPAIGN IS NOW.
+// server/shared/followMerges.js · FIX-209. WHAT A MERGED CAMPAIGN IS NOW.
 //
-// A merge moves the rows that name a fund or a campaign when it is pressed. A row put back later (an Undo) still names the
+// (A fund is server/core/splitFunds.js throughMerges: a gift can be split between funds, so an id is not enough.)
+// A merge moves the rows that name a campaign when it is pressed. A row put back later (an Undo) still names the
 // one merged away, and nothing would ever move it. Two steps, both inside the caller's transaction:
 //   follow(...)  the one kept, for each id, following merges that still stand (not undone), one after another. Any other id
 //                comes back as it was: one that was retired and not merged is left alone, since there is no other to guess.
 //   join(...)    the rows just put back join the merge's own list, so undoing the merge takes them back with the rest.
 "use strict";
-const FUND = { merges: "fund_merges", kept: "keeper_id", things: "fin_funds", doc: "funds" };
 const CAMPAIGN = { merges: "campaign_merges", kept: "keep_id", things: "campaigns", doc: "detail" };
 
 // Map id -> { to, merge }: the last standing merge that took each one away. Always inside one organization.
@@ -31,7 +31,7 @@ async function follow(query, orgId, K, ids) {
   return out;
 }
 
-// `pairs`: [[row id, the fund or campaign it named]] in `table`.
+// `pairs`: [[row id, the campaign it named]] in `table`.
 async function join(query, run, orgId, K, table, pairs) {
   const named = pairs.filter(p => p[1]);
   if (!named.length) return;
@@ -48,4 +48,12 @@ async function join(query, run, orgId, K, table, pairs) {
     await run(`UPDATE ${K.merges} SET ${K.doc} = ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify(m.doc), merge, orgId]);
   }
 }
-module.exports = { FUND, CAMPAIGN, follow, join };
+// FIX-323: the campaign a Stripe charge names, as it is now: this organization's own, or the one it was merged into. Null when
+// there is none. One that was retired and not merged still stands: the money was given for it.
+async function campaignNow(query, orgId, id, K = CAMPAIGN) {
+  if (!id) return null;
+  const at = (await follow(query, orgId, K, [id])).get(String(id));
+  const [c] = await query(`SELECT id FROM ${K.things} WHERE id = ? AND org_id = ?`, [at, orgId]);
+  return c ? c.id : null;
+}
+module.exports = { CAMPAIGN, follow, join, campaignNow };
