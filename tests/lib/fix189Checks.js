@@ -22,8 +22,8 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
   const at = async (o, email) => (await q("SELECT * FROM donors WHERE org_id=$1 AND LOWER(email)=$2 AND deleted_at IS NULL ORDER BY name", [o.id, email])).map(d => `${d.name}: ${marks(d)}`).join(" | ");
   const kept = async o => (await q("SELECT email FROM kept_address_marks WHERE org_id=$1 ORDER BY 1", [o.id]).catch(() => [])).map(r => r.email);
   const people = async o => Number((await one("SELECT COUNT(*) AS n FROM donors WHERE org_id=$1", [o.id])).n);
-  const bring = async (o, rows, answers, fileName) => {
-    const body = file(rows, answers, fileName), u = await read(o, body), importId = `imp_h1e_${o.what}_${++n}`;
+  const bring = async (o, rows, answers, fileName, as) => {
+    const body = file(rows, answers, fileName), u = await read(o, body), importId = as || `imp_h1e_${o.what}_${++n}`;
     const r = await api("POST", "/sheet-import/commit", o.tok, { ...body, importId });
     return { u, status: r.status, c: r.body || {}, id: (r.body && r.body.importId) || importId, rows: ((r.body && r.body.sheetRows) || { sheets: [] }).sheets.map(x => x.sentence).join(" ") };
   };
@@ -218,13 +218,17 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
     const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } }); await c.connect();
     let r;
     try {
-      // the import waits here to write what it remembers
-      await c.query("BEGIN"); await c.query("LOCK TABLE kept_address_marks IN SHARE MODE");
-      const going = bring(o, DNC(E("new"), E("off"), E("client"), E("second"), E("later"), E("laterclient"), E("later2")));
-      for (let i = 0; i < 200 && !(await q("SELECT 1 FROM pg_locks WHERE relation = 'kept_address_marks'::regclass AND NOT granted")).length; i++) await new Promise(f => setTimeout(f, 50));
+      // the import waits here to write what it remembers: this one and no other, behind a row with its own key. A lock on the whole table
+      // also stopped the import of the part beside this one, and the wait below took that one for this, before this one had looked.
+      const as = `imp_h1e_${o.what}_held`, [{ pid }] = (await c.query("SELECT pg_backend_pid() AS pid")).rows;
+      const held = async () => (await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid))", [pid])).length > 0;
+      await c.query("BEGIN"); await c.query("INSERT INTO kept_address_marks (id, org_id, email, import_id, created_by) VALUES ($1, $2, $3, $4, 'u_test')", [`kam_${as}`, o.id, E("new"), as]);
+      const going = bring(o, DNC(E("new"), E("off"), E("client"), E("second"), E("later"), E("laterclient"), E("later2")), undefined, undefined, as);
+      let there = false; for (let i = 0; i < 600 && !(there = await held()); i++) await new Promise(f => setTimeout(f, 50));
+      ok("§8 the import is stopped between looking for them and writing what it remembers", there);
       await byHand(o, "Nell New", E("new")); await add(o, "Cass Client", E("client"), { is_client: true }); await add(o, "Nell Second", E("first"), { email2: E("second") });
       const off = await add(o, "Nell Off", E("off"), { do_not_contact: true }); await q("UPDATE donors SET do_not_contact=false WHERE id=$1", [off]);
-      await c.query("COMMIT"); r = await going;
+      await c.query("ROLLBACK"); r = await going;
     } finally { await c.end(); }
     is("somebody added while the list was being saved is marked, by either of their emails; a client isn't, nor somebody whose mark was taken off meanwhile",
       [r.status, await at(o, E("new")), await at(o, E("first")), await at(o, E("client")), await at(o, E("off"))], [201, "Nell New: contact", "Nell Second: contact", "Cass Client: -", "Nell Off: -"]);
