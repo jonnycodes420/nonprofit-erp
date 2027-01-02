@@ -303,6 +303,8 @@ const orgTotal = async () => {
 
   // FIX-213: a soft credit follows what was kept of its gift, everywhere one shows, and the gift form keeps every credit.
   await require("./lib/fix213Checks").fix213Checks({ ORG, tok, ok, api, q });
+  // FIX-268: a credit in a file is never money, and a row that could be either is asked about (tests/lib/importedGiftChecks.js).
+  await require("./lib/importedGiftChecks").credits();
 
   // Tidy up.
   await reset();

@@ -528,6 +528,12 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
 - **A month-close tick is never vacuous (SWEEP-5).** A gift with no payment method ("Needs you") may be
   a check, so it counts against "Every check is on a deposit", as it does in the bookkeeper's file.
 
+- **A gift from the past pays an open pledge by one rule (FIX-269, `server/pledges/openPledges.js` `choose`).** Exactly an unpaid part's
+  amount, given on or after the pledge's day (added, or first due when earlier), not after today; oldest part and oldest gift first,
+  each once. Up to 30 days before it is offered, unticked. Every import and first read asks it, and the preview asks the same function.
+  A refund, a company's match, an auction buy or a payment of the file's own pledge never does. After an Undo, reminders wait 7 days.
+- **A credit in a file is never money (FIX-268, `kindOfWords` in `shared/importRowKind.js`).** A new credit word goes there and in
+  `CREDIT_TYPES`. "Matching Gift" on a person's row is asked about, never guessed.
 - **A pledge payment applies oldest due first (PLEDGES-2).** A payment against a named pledge marks
   each installment its money reaches in full as paid, oldest due first (`server/donors/pledgePayments.js`
   `relay`); an overage carries to the next installment(s). Rows are never split or re-dated. A gift-form payment above the balance is a question

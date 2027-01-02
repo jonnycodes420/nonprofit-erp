@@ -32,6 +32,7 @@ export const IMPORT_REASON_LABELS = {
   // CONNECT-5: server/connections/sameGiftFile.js
   same_gift_asked: "look like gifts already here: Steward asks about each one under Connections, Statement imports",
   same_gift_answered: "already here: you said each is the same gift",
+  match_unpaid: "a match the company hasn't paid",   // FIX-268
   duplicate_within_this_import: "duplicate rows within this file (collapsed)",
   // BUILD-80 Part 5 — rows that are not gifts, routed to their own surfaces
   soft_credit: "soft credits, a link to the real gift, never money",

@@ -39,6 +39,7 @@ const REASONS = [
   ["refund", "refunds and money paid out", /refund|reversal|paid out/i],
   ["zero", "$0 or no amount", /\$0|no amount|not a number|zero/i],
   ["noname", "no name or email", /no name|no email|no organization/i],
+  ["unpaidMatch", "matches the company hasn't paid", /company hasn.t paid/i],   // FIX-268
   ["client", "marked as a client", /client/i],
   ["left", "left out by you", /left it out/i],
 ];

@@ -405,6 +405,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   </button>
                 </div>
               ):(
+                <><style>{`.dp-gift-acts{position:sticky;right:0;background:${T.white}}@container (max-width:760px){.dp-gift-acts{padding:6px 4px!important}.dp-gift-acts>*{display:block;max-width:110px!important;text-align:left}}`}</style>{/* FIX-269: Edit, Delete and Refund stay in reach at every width */}
                 <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
                   <thead>
                     <tr style={{background:T.bg2}}>
@@ -448,7 +449,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                             <td style={{padding:"9px 12px",color:T.ink3,maxWidth:180,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
                               title={[g.notes,...giftCfDefs.map(d=>{const v=(g.custom_fields||{})[d.key];return (v!==null&&v!==undefined&&v!=="")?`${d.label}: ${showCustomValue(d,v)}`:null;}).filter(Boolean)].filter(Boolean).join(" · ")}>
                               {[g.notes,...giftCfDefs.map(d=>{const v=(g.custom_fields||{})[d.key];return (v!==null&&v!==undefined&&v!=="")?`${d.label}: ${showCustomValue(d,v)}`:null;}).filter(Boolean)].filter(Boolean).join(" · ")}</td>
-                            <td style={{padding:"9px 12px",whiteSpace:"nowrap"}}>
+                            <td className="dp-gift-acts" style={{padding:"9px 12px",whiteSpace:"nowrap"}}>
                               {/* MONEY-4: a refund row is kept as written (append-only, like the ledger); a mistaken one is refunded back by its gift's own edit. */}
                               {!g.refund_of&&<button onClick={()=>openGiftEdit(g)} style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Edit</button>}
                               {!g.refund_of&&<button onClick={()=>deleteGift(g.id)} style={{background:"none",border:"none",color:T.terraText,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Delete</button>}
@@ -461,7 +462,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></>
               )}
               {unrefunding&&(<UndoRefundDialog refund={unrefunding} onClose={()=>setUnrefunding(null)} onSaved={()=>loadGiftsFull({money:true})}/>)}
               {refunding&&(<RefundDialog gift={refunding.gift} leftCents={refunding.leftCents} onClose={()=>setRefunding(null)} onSaved={()=>loadGiftsFull({money:true})}/>
