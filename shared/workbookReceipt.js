@@ -45,7 +45,7 @@ export function workbookChecks(sub, res, sem, late = lateGifts()) {
     gifts: { here: here.rows, waiting: waiting.rows }, cash: { here: here.dollars, waiting: waiting.dollars },
     pledgePayments: { here: w.pledgePaymentsHere, waiting: w.pledgePaymentsWaiting },
     excluded: { toCheck: (w.notMarked || []).length + (((sub.exclusionSummary || {}).toCheck) || []).length }, sustainers: { here: w.sustainersHere },
-    merges: { here: w.mergesHere }, pledges: { here: w.pledgesHere },
+    emailMarks: { here: w.emailMarksClients }, merges: { here: w.mergesHere }, pledges: { here: w.pledgesHere },
   };
   return IMPORT_PROMISE_FIELDS.filter(f => shown[f.key] !== undefined).map(f => {
     const p = parts[f.key] || {}, side = k => Number(p[k]) || 0;
@@ -75,6 +75,8 @@ export function receiptLineWords(line, fmt) {
     const made = Number(line.written) - line.here;
     return { text: !line.here ? v(line.written) : made > 0 ? `${v(made)} new, ${v(line.here)} already in Steward` : `${v(line.written)}, already in Steward`, mark, bad: false };
   }
+  // FIX-194: an email that is a client's is left alone, as the row in the preview said
+  if (line.key === "emailMarks" && line.here) return { text: [Number(line.written) && `${v(line.written)} kept`, `${v(line.here)} marked as a client, left alone`].filter(Boolean).join(", "), mark, bad: false };
   if (!line.here && !line.waiting) return { text: v(line.written), mark, bad: false };
   return { text: [`${v(line.written)} added`, line.here && `${v(line.here)} already here`, line.waiting && `${v(line.waiting)} waiting for your answer`].filter(Boolean).join(", "), mark, bad: false };
 }

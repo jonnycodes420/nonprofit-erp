@@ -97,6 +97,7 @@ function applyStageRule(sheet, system) {
                     rowLines: pick(sheet.rowLines), records: keepIdx.length, rowCount: keepIdx.length }, setAside };
 }
 
+const SHEET = { donors: "people", pledges: "pledges", recurring: "monthly giving" };
 // files: [{ name, text }] (CSV text) or [{ name, records }] (rows already read
 // from a spreadsheet by the caller). Returns everything the plan, the write
 // and the readout need, computed once.
@@ -142,7 +143,10 @@ export function readSetupFiles(files = [], { anchorDate, currentYear } = {}) {
   const methods = [...new Set(gifts.map(g => String(g.paymentMethod || "").trim()).filter(Boolean))];
   const systems = [...new Set(perFile.filter(p => p.system).map(p => p.system.label))];
   return {
-    perFile, systems, setAside, funds, campaigns, methods,
+    perFile, systems, funds, emailMarks: sub.emailMarks,
+    // FIX-194: one sheet of people, of pledges and of monthly gifts is read, and a second one is named here with its rows
+    setAside: [...setAside, ...sub.leftOut.map(l => ({ file: l.sheet, line: null, rows: l.rows, reason: "second_sheet", detail: `Steward reads one ${SHEET[l.role]} sheet, and it read ${l.read}` }))],
+    campaigns, methods,
     donors, gifts, merges: sub.merges, pledges: sub.pledges,
     refusals: sub.refusals, reconciliation: sub.reconciliation, totals: sub.totals,
     giftCents,

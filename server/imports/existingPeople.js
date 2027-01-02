@@ -53,7 +53,9 @@ async function loadExistingPeople(q, orgId) {
     // they fell in the same 500-donor chunk: "Sam Sanchez" (D20001) was folded
     // into "Samantha Sanchez" (D10610) only because chunk one had committed
     // her first. The pair stays two records and waits in Data health.
-    const { who } = whoAtEmail(list, nameInFile(d));
+    // FIX-194: a row named by its email says nothing about which of several people it is, so it is never the first of them
+    const unnamed = list.length > 1 && String(d.name || "").toLowerCase().trim() === emailLower;
+    const { who } = unnamed ? { who: list.find(p => p.names.some(n => String(n.name || "").toLowerCase().trim() === emailLower)) } : whoAtEmail(list, nameInFile(d));
     if (!who || (extKey && who.extKey && who.extKey !== extKey && !matchNamesCompatible(who.mk, matchNameKey(d.name)))) return undefined;
     return who.id;   // a name nobody at that address answers to is a NEW member of the household
   };

@@ -430,7 +430,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     never ticked" on the one reader: see "What a file says about a person" below.
   · **On gifts joined by ID, the ID names the person**, so a row equal to the rows above it is a gift, never a "total row".
   · **A workbook's Pledges sheet keyed by name writes its pledges** (the name and email ride with the ID), through the
-    one pledge writer. The workbook screen holds Import while any sheet's equation reads UNBALANCED, and a receipt whose
+    one pledge writer. The workbook screen holds Import while any sheet doesn't add up, and a receipt whose
     figures don't add up says "Not finished: …" as its headline.
   · **What was shown is written, already here, or waiting for an answer (FIX-138).** Every line of that receipt is
     `shown = written + here + waiting` (`shared/workbookReceipt.js`), and anything else is a difference. "Written" is read
@@ -883,3 +883,11 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   person, cents, day and kind (money, goods or a credit), one for one: `server/imports/giftTwins.js`) is left out and said on the receipt (`server/imports/earlierTwins.js`). Every
   door that writes a file's gifts calls it. When both name a fund or a campaign and they differ, it is asked about, never skipped. Twins inside one file are all kept, and a typed gift is still asked about.
 - **"Match Eligible" says a gift COULD be matched (IMPORT-15),** so on a person it is their own money; only on a company is it an unpaid match.
+- **A workbook's people are counted in two parts (FIX-194), `workbookUnbalanced`:** the People sheet's rows are people, folded rows and rows set aside; the
+  people about to be written are those and the ones only another sheet names. Never one total: a skipped row and a missing giver would cancel.
+- **`linkWorkbookGifts` (`shared/importShape/workbookPeople.js`) is the one place that says whose gift, pledge or monthly row it is:** ID, then email, then name, over
+  the people who come in, the ones she skipped and the ones only another sheet names, together. Row order never changes the answer. Two IDs are two people, and the ID is kept so the
+  server finds somebody already here. Somebody with only an email is named by it, as typed, and tagged `needs-name`.
+- **"Skip these rows" holds on every sheet (FIX-194).** Somebody skipped on People isn't brought back by their gift, pledge or monthly gift; those are listed with their dollars.
+- **A "do not" beside only an email in a workbook is kept (FIX-194, `server/imports/workbookEmailMarks.js`),** with FIX-189's `whose()`, `kept_address_marks` and Undo. Nobody is added for it.
+- **A second sheet of people, pledges or monthly gifts is never dropped (FIX-194).** One of each is read; Continue waits until she leaves the other out (`secondSheets`).

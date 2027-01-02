@@ -35,6 +35,8 @@ export function extractWorkbookRecurring(sheet, opts = {}) {
     const name = text(row, nameCol) || [text(row, firstCol), text(row, lastNameCol)].filter(Boolean).join(" ") || (id && /\s/.test(String(id)) ? String(id).trim() : "");
     const amt = normalizeMoneyCell(cellOf(amtCol), opts);
     if (!id && !email && !name && amt.value == null) return;
+    const line = rowLines[i] || i + 2;
+    if ((opts.skipLines || new Map()).has(line)) { notMonthly.push({ donorExternalId: id || null, email, name, line, sheet: sheetName, amount: amt.value, why: "you chose to skip this row" }); return; }   // FIX-194
     const last = normalizeDateCell(cellOf(lastCol), opts), ends = endCol ? normalizeDateCell(cellOf(endCol), opts).value : null;
     const status = text(row, statusCol), freqRaw = text(row, freqCol);
     const says = { cents: amt.value == null ? null : Math.round(amt.value * 100), every: freqRaw, header: freqCol, asked, last: last.value || null, status, ends, today: anchor };
@@ -42,7 +44,7 @@ export function extractWorkbookRecurring(sheet, opts = {}) {
     const monthly = f.mark;
     // This screen's own rule since BUILD-77: a card that failed, or a charge that is long gone, is worth a look however often they gave.
     if (!f.mark && ["other", "blank", "unread"].includes(f.kind)) { const g = monthlyFact({ ...says, asked: false }); if (g.tags.length) f = g; }
-    const c = { donorExternalId: id || null, email, name, line: rowLines[i] || i + 2, sheet: sheetName,
+    const c = { donorExternalId: id || null, email, name, line, sheet: sheetName,
       frequency: freqRaw, monthly, amount: amt.value, lastCharge: last.value || null,
       status: status.toLowerCase(), cardOnFile: cardCol ? String(row[cardCol] || "") : "",
       daysSince: last.value ? Math.round((new Date(anchor + "T12:00:00Z") - new Date(last.value + "T12:00:00Z")) / 86400000) : null };
@@ -61,10 +63,12 @@ const mail = v => String(v || "").toLowerCase().trim();
 // Each claim to one person in the file: ID, then email, then a full name only one person has. Never a guess: an email two people
 // share needs a name that fits one of them, and a name two people have marks nobody.
 // -> { ...found, matched: [{ claim, donor }], listed: [{ line, sheet, who, sentence }] }
-export function matchWorkbookRecurring(found, donors) {
+// FIX-194: somebody she chose to skip is known too (`skipped`), so their row says that and never lands on somebody else.
+export function matchWorkbookRecurring(found, donors, skipped = []) {
   const byId = new Map(), byEmail = new Map(), byName = new Map(), matched = [], none = [], taken = new Map();
   const add = (m, k, v) => { if (k && !(m.get(k) || []).includes(v)) m.set(k, [...(m.get(k) || []), v]); };
-  for (const d of donors) {
+  const out = new Set(skipped);
+  for (const d of [...donors, ...skipped]) {
     const p = { names: [{ name: d.name || "", title: d.salutation, middle: d.middleName, suffix: d.suffix }], d };
     for (const one of Array.isArray(d.externalDonorIds) && d.externalDonorIds.length ? d.externalDonorIds : [d.externalDonorId]) add(byId, donorIdKey(one), p);
     add(byEmail, mail(d.email), p);
@@ -96,6 +100,7 @@ export function matchWorkbookRecurring(found, donors) {
   for (const c of found.claims) {
     const { d, why } = whoIs(c);
     if (!d) none.push({ ...c, why });
+    else if (out.has(d)) none.push({ ...c, why: "you chose to skip this person" });
     else if (taken.has(d)) none.push({ ...c, why: `another row for the same person, whose first row is ${taken.get(d)}` });
     else { taken.set(d, c.line); matched.push({ claim: c, donor: d }); }
   }

@@ -90,7 +90,7 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
     const donor = await donorOf("pledges", i, p);
     if (!donor || donor.gone) { counts.unresolved.push(donor ? { kind: "pledge", reason: "gone" } : { kind: "pledge", name: p.donorName }); continue; }
     if (semRunId) await PEOPLE.snapshot(query, orgId, semRunId, [donor.id]);   // FIX-95: a pledge can move their stage
-    const idem = `import:pledge:${p.externalId || `${p.donorName}:${p.amount}:${p.date || ""}`}`.slice(0, 200);
+    const idem = await PW.importKey(orgId, donor.id, p);
     // FIX-91: the due date the file gave. A sheet that gives only the day it was promised (dueStated, no dueDate) gave none,
     // and neither did one with no date at all: the pledge has no due date, never the day of the import.
     const due = p.dueDate || (p.dueStated ? null : p.date) || null;

@@ -51,7 +51,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   // org already has (Donor ID first, then email, then name); donors may be
   // empty in that mode and no new donor is ever minted from a bare id.
   const linkToExisting = req.body.linkToExisting === true;
-  if (!Array.isArray(donors) || (!donors.length && !linkToExisting))
+  if (!Array.isArray(donors) || (!donors.length && !linkToExisting && !(req.body.emailMarks || []).length))
     return res.status(400).json({ error: "donors array required" });
   if (!Array.isArray(gifts))
     return res.status(400).json({ error: "gifts array required" });
@@ -91,18 +91,20 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   if (req.body.dryRun === true && req.body.matchPeople === true) {
     const E = await loadExistingPeople(query, req.user.orgId);
     const byKey = { externalId: 0, email: 0, name: 0 };
-    const ids = new Set();
-    let matched = 0;
+    const ids = new Set(), added = new Set(Array.isArray(req.body.added) ? req.body.added : []), at = new Map();   // FIX-194: the people only other sheets name, and whose each email is
+    let matched = 0, addedHere = 0;
     const sample = [];
-    for (const d of donors) {
+    for (const [i, d] of donors.entries()) {
       if (!d || !String(d.name || "").trim()) continue;
       const hit = existingFor(E, d, { identityResolved: req.body.identityResolved === true, donorIdKey });
       if (!hit) continue;
-      matched++; byKey[hit.how]++; ids.add(hit.id);
+      matched++; byKey[hit.how]++; ids.add(hit.id); if (added.has(i)) addedHere++;
+      const em = String(d.email || "").toLowerCase().trim(); if (em) at.set(em, (at.get(em) || new Set()).add(hit.id));
       if (sample.length < 20) sample.push({ line: d._line || null, name: d.name, how: hit.how });
     }
     const named = donors.filter(d => d && String(d.name || "").trim()).length;
-    return res.json({ dryRun: true, importedBefore: await askedBefore(req), matchPeople: true, rows: named, matched, people: ids.size, new: named - matched, byKey, sample });
+    return res.json({ dryRun: true, importedBefore: await askedBefore(req), matchPeople: true, rows: named, matched, people: ids.size, new: named - matched, byKey, sample, addedHere,
+      emails: await require("./workbookEmailMarks").here(query, req.user.orgId, req.body.emailMarks, at) });
   }
   // TRUTH-3 item 5 · A FUND NAME CLOSE TO ONE SHE HAS IS ASKED, NOT CREATED
   // SILENTLY. A dry run with `fundCheck` lists every fund the file names that
@@ -303,7 +305,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   const recentGiftsToRecord = [];   // LIVE-1 — gifts from the last 30 days, written by recordGift after commit
   let recentQueued = 0;
   // FIX-138: what this request wrote, by id, for the receipt it reads back after the commit
-  const SAVED = require("../core/importSaved"), names = await import("../../shared/importShape.js"), { kindOfWords } = await import("../../shared/importRowKind.js"), { isOrgName } = await import("../../shared/sheetRead/names.js"), { isCredit } = require("../money/creditTypes");
+  const SAVED = require("../core/importSaved"), EMAILS = require("./workbookEmailMarks"), names = await import("../../shared/importShape.js"), { kindOfWords } = await import("../../shared/importRowKind.js"), { isOrgName } = await import("../../shared/sheetRead/names.js"), { isCredit } = require("../money/creditTypes");
   const wroteGifts = { ids: [], pledgePayments: [] }, queued = { ids: [], pledgePayments: [] }, ppOther = { here: 0, waiting: 0 };
   let marks = { ids: [], notMarked: [] };
   const waitingRuns = new Set();   // older imports whose queue still holds a gift of this file
@@ -326,7 +328,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   const datedPeople = () => [...new Set([...[...donorCfById.keys()].map(i => indexToId[i]), ...matchedCfMerges.map(m => m.donorId)].filter(Boolean))];
   const fieldEvents = () => [["donor", donorCfById], ["gift", giftCfByIdx]].filter(([, m]) => m.size).map(([entity, m]) => JSON.stringify({ entity,
     detail: { via: "import", source: `import of ${req.body.sourceFileName || "a file"}`, rows: m.size, keys: [...new Set([...m.values()].flatMap(v => Object.keys(v)))] } }));
-  const leftOver = async q => ({ affected: affectedAtSave(), explicit: explicitStageIds, stages: "except", big: created >= IMPORT_ANALYZE_AT, dated: datedPeople(), fields: fieldEvents(),
+  const leftOver = async q => ({ affected: affectedAtSave(), explicit: explicitStageIds, stages: "except", big: created >= IMPORT_ANALYZE_AT, dated: datedPeople(), fields: fieldEvents(), lists: (req.body.emailMarks || []).length,
     semantics: req.body.semantics && typeof req.body.semantics === "object" ? { ...req.body.semantics, fileStats: undefined } : null,
     settled: req.body.semantics && typeof req.body.semantics === "object" ? await SEM.settle(q, orgId, req.body.semantics) : null });
   await withAdvisoryLock(`import:${orgId}`, async () => {
@@ -549,6 +551,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   marks = await SAVED.keepMarks(onTx, orgId, { rows: donors, idOf: i => indexToId[i], matched: matchedIds, names });
   const notDeceased = new Set(marks.notMarked.map(n => n.row));
   await PEOPLE.said(onTx, orgId, jobRunId, donors.map((d, i) => ({ id: indexToId[i], flags: d ? PEOPLE.flagsHeld(d).filter(f => f !== "deceased" || !notDeceased.has(i)) : [] })).filter(x => matchedIds.has(x.id)));   // a mark the file repeats
+  // FIX-194: a "do not" beside only an email goes on everybody who has it, in this same transaction.
+  marks.ids.push(...await EMAILS.write(onTx, { orgId, importId: jobRunId, body: req.body.emailMarks, fileName: req.body.sourceFileName || "a workbook", who: actor(req) }));
   // BUILD-78 — matched donors: fill-missing merge of the file's custom
   // values (existing keys win; a re-run never claws a record backwards).
   for (const m of matchedCfMerges) {
@@ -1037,6 +1041,9 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   // LIST-2: and the drift and scores tables the Donors list reads next, each on
   // a guarded connection (statement and lock timeouts), so it can never block.
   if (created >= IMPORT_ANALYZE_AT) await require("../../middleware/analyzeAfterImport").analyzeAfterImportGuarded("combined-import");
+  // FIX-194: whoever was added with one of the file's emails while it was being saved
+  try { if ((req.body.emailMarks || []).length) await require("../core/keptAddresses").markLate(orgId, jobRunId); steps.push("lists"); }
+  catch (e) { console.error("[combined-import] the file's emails, again:", e.message); }
 
   // FIX-37: the recent gifts go through the one gift path BEHIND THE SCREEN
   // (runRecentWork). Totals for the file's older gifts are brought up to date
@@ -1072,6 +1079,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
                UNION ALL SELECT id, (gift->>'amount')::numeric, true FROM import_recent_work WHERE org_id=? AND id = ANY(?)) w`,
       [[...wroteGifts.pledgePayments, ...queued.pledgePayments], orgId, wroteGifts.ids, orgId, queued.ids]);
     writtenReadback = { ...await SAVED.readBack(query, orgId, { rows: donors, idOf: i => (failedIds.has(indexToId[i]) ? null : indexToId[i]), matched: matchedIds, notMarked: marks.notMarked }),
+                        ...await EMAILS.readBack(query, { orgId, importId: jobRunId, body: req.body.emailMarks }),
                         gifts: gb.n, giftsQueued: gb.waits, cash: Math.round(Number(gb.cash) * 100) / 100,
                         pledgePayments: gb.payments, pledgePaymentsHere: ppOther.here, pledgePaymentsWaiting: ppOther.waiting };
   } catch (e) { console.error("[import] read-back failed:", e.message); writtenReadback = { error: e.message }; }

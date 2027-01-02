@@ -5,10 +5,8 @@ import { detectImportedSustainers } from "./ledger.js";
 import { donorIdKey } from "./workbookCells.js";
 import { extractWorkbookLegend, buildWorkbookSignals } from "./workbookSheets.js";
 import { buildStandardMapping } from "./workbookFields.js";
-import {
-  linkWorkbookGifts, resolveDonorSheetDuplicates, buildWorkbookGiftRows, extractWorkbookPledges,
-  reconcileWorkbook, buildWorkbookDonors,
-} from "./workbookRows.js";
+import { buildWorkbookGiftRows, extractWorkbookPledges, reconcileWorkbook, buildWorkbookDonors } from "./workbookRows.js";
+import { linkWorkbookGifts, placeEmailOnly, sayEmailRows } from "./workbookPeople.js";
 import { extractWorkbookRecurring, matchWorkbookRecurring } from "./workbookRecurring.js";
 
 // FIX-138: what counts as a pledge payment, by what the file called it. The server counts the saved ones with this too: the gift
@@ -31,8 +29,11 @@ export const IMPORT_PROMISE_FIELDS = [
   { key: "donors",     label: "donors",                                   from: s => s.totals.donors },
   { key: "gifts",      label: "gifts",                                    from: s => s.totals.gifts },
   { key: "cash",       label: "imported cash", money: true,               from: s => s.totals.cash },
-  { key: "excluded",   label: "people excluded from every ask surface",   from: s => (s.exclusionSummary ? s.exclusionSummary.total : null) },
+  { key: "excluded",   label: "people your file names, excluded from every ask surface",   from: s => (s.exclusionSummary ? s.exclusionSummary.total : null) },
   { key: "sustainers", label: "monthly donors from your file",            from: s => s.donors.filter(d => d.importedSustainer).length },
+  // FIX-194: "do not" beside only an email. Which people it reached is the server's to say; `written.emailMarks` is how many of the
+  // file's emails it did what it said for. None in the file, none in the receipt.
+  { key: "emailMarks", label: "emails with a \u201cdo not\u201d and no name", from: s => ((s.emailMarks || []).length || null) },
   { key: "merges",     label: "duplicate people folded (undo recorded)",  from: s => s.merges.length },
   { key: "pledges",    label: "pledges recorded as commitments",          from: s => s.pledges.pledges.length },
   { key: "pledgePayments", label: "pledge payments imported as gifts",    from: s => s.routed.pledgePayments ? s.routed.pledgePayments.length : (s.pledgePaymentCount || 0) },
@@ -72,17 +73,34 @@ export function importReceiptValue(field, sub, written) {
 //             mappingOverrides: {sheetName: {header: stdKeyOr""}},
 //             customAssignments: {sheetName: {header: {entity, key}}},   // decided in the mapper
 //             includeDecoy: false }
+// The pledges as the screen sends them to be saved, and as the checks do, so neither can leave a field out the other has.
+export const pledgesToSend = sub => sub.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, donorName: p.donorName, donorEmail: p.donorEmail, rowName: p.rowName, amount: p.amount,
+  date: p.date, dueDate: p.dueDate, dueStated: p.dueStated, pledgedOn: p.pledgedOn, externalId: p.externalId, status: p.status }));
+
 export function buildWorkbookSubmission(roled = [], opts = {}) {
   const legend = opts.legend !== undefined ? opts.legend : extractWorkbookLegend(roled);
   const donorsSheet = roled.find(s => s.role === "donors") || null;
   const giftSheets = roled.filter(s => s.role === "gifts" || (s.role === "decoy" && opts.includeDecoy));
   const pledgeSheet = roled.find(s => s.role === "pledges") || null;
   const recurringSheet = roled.find(s => s.role === "recurring") || null;
+  // FIX-194: one sheet of each of these is read. A second one is named, and the import waits until she leaves it out.
+  const leftOut = ["donors", "pledges", "recurring"].flatMap(role => roled.filter(s => s.role === role).slice(1)
+    .map(s => ({ sheet: s.name, role, rows: s.rowCount ?? (s.rows || []).length, read: roled.find(x => x.role === role).name })));
 
   // donors
   // BUILD-83 Part 1 — signals are computed ONCE, over data rows only, one per
   // (sheet, kind, colour); the caller's answers are keyed by signal id.
   const signals = opts.signals || buildWorkbookSignals(roled, legend);
+  const dollarsIn = items => Math.round(items.reduce((t, it) => t + it.gift.amount, 0) * 100) / 100;
+  // "Skip these rows" is asked on every sheet, and kept on every sheet
+  const skipLinesOf = name => {
+    const out = new Map(), answers = opts.signalAnswers || {};
+    for (const s of signals) if (s.sheet === name && (answers[s.id] ?? s.defaultAnswer) === "skip") {
+      const why = { hidden_rows: "hidden_row_skipped_by_choice", filled_rows: "highlighted_row_skipped_by_choice" }[s.kind];
+      if (why) for (const r of s.rows) out.set(r, why);
+    }
+    return out;
+  };
   let donors = [], skippedByChoice = [], exclusionSummary = null, donorMapping = {}, noteMentions = [];
   if (donorsSheet) {
     const auto = buildStandardMapping(donorsSheet.headers, donorsSheet.rows, "donor");
@@ -107,24 +125,14 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
     }
   }
 
-  // duplicate fold (identity pass — the server is told identityResolved)
-  const dedup = resolveDonorSheetDuplicates(donors);
-  // BUILD-83 Part 2.1/2.2 — SHOWN IS APPLIED, so the exclusion figure the screen shows must be the figure the database will hold:
-  // the ROWS that carry one, and the PEOPLE who end up with one after rows for the same person are joined.
-  if (exclusionSummary) {
-    const excluded = d => !!(d.deceased || d.doNotContact || d.doNotSolicit || d.doNotMail || d.doNotEmail);
-    exclusionSummary.rowsFound = exclusionSummary.total;
-    exclusionSummary.total = dedup.donors.filter(excluded).length;
-    // FIX-138: a mark on a folded row is on the person kept, so each kind is counted by person too
-    for (const k of ["deceased", "doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"]) exclusionSummary[k] = dedup.donors.filter(d => d[k]).length;
-    exclusionSummary.toCheck = dedup.notMarked;
-    exclusionSummary.foldedIntoSurvivors = Math.max(0, exclusionSummary.rowsFound - exclusionSummary.total);
-  }
+  // duplicate fold (identity pass — the server is told identityResolved), with the rows that have only an email placed first (FIX-194)
+  const chosen = skippedByChoice.filter(s => /by_choice$/.test(s.reason));
+  const placed = placeEmailOnly(donors, chosen), dedup = placed.dedup;
 
   // gift sheets — typed seams, one disposition per row
   const builds = giftSheets.map(s => {
     const overrides = (opts.mappingOverrides || {})[s.name];
-    const b = buildWorkbookGiftRows(s, { currentYear: opts.currentYear, mappingOverrides: overrides });
+    const b = buildWorkbookGiftRows(s, { currentYear: opts.currentYear, mappingOverrides: overrides, skipLines: skipLinesOf(s.name) });
     return { name: s.name, decoy: s.role === "decoy", ...b };
   });
 
@@ -143,7 +151,7 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
       b.items = kept;
       b.report.builtGifts = kept.length;
       b.report.refused = b.refusals.length;
-      b.report.dollarsIn = Math.round(kept.reduce((s2, it) => s2 + it.gift.amount, 0) * 100) / 100;
+      b.report.dollarsIn = dollarsIn(kept);
     }
   }
 
@@ -192,23 +200,63 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
     b.items = kept;
     b.report.builtGifts = kept.length;
     b.report.refused = b.refusals.length;
-    b.report.dollarsIn = Math.round(kept.reduce((s2, it) => s2 + it.gift.amount, 0) * 100) / 100;
+    b.report.dollarsIn = dollarsIn(kept);
   }
+
+  // pledges → commitments, resolved by external donor id server-side. FIX-194: whose each one is, is settled with the gifts.
+  let pledges = { pledges: [], refusals: [], totalPledged: 0, undated: 0, dateLine: null };
+  if (pledgeSheet) pledges = extractWorkbookPledges(pledgeSheet, { ...opts, skipLines: skipLinesOf(pledgeSheet.name) });
+  const pledgeItems = !donorsSheet ? [] : pledges.pledges.map(p => ({ sheet: pledgeSheet.name, line: p._line, donorId: p.donorExternalId, email: p.donorEmail, name: p.donorName, pledge: p }));
 
   // Part 2.5 — no donors sheet in the workbook: the gifts link to the org's
   // EXISTING records server-side (Donor ID → email → name). The flat items
   // are preserved for that path instead of being refused against zero donors.
   const giftAlone = !donorsSheet && builds.length > 0;
   const linked = giftAlone
-    ? { donors: [], gifts: [], refusedOrphans: [], matchedById: 0, matchedByEmail: 0, matchedByName: 0, newDonors: 0, skippedNoGift: 0 }
-    : linkWorkbookGifts(dedup.donors, builds.flatMap(b => b.items));
+    ? { donors: [], gifts: [], refusedOrphans: [], givenBySkipped: [], lostPledges: [], added: [], unused: [], skipped: [], matchedById: 0, matchedByEmail: 0, matchedByName: 0, newDonors: 0, skippedNoGift: 0 }
+    : linkWorkbookGifts(dedup.donors, [...builds.flatMap(b => b.items), ...pledgeItems], { skipped: chosen });
   const giftAloneItems = giftAlone ? builds.flatMap(b => b.items) : null;
+
+  // FIX-194: a pledge of somebody she skipped, or that could be one of several people's, is listed and never sent
+  const mine = o => !o.pledge, theirs = linked.givenBySkipped.filter(mine), skippedPledges = linked.givenBySkipped.filter(o => o.pledge);
+  if (skippedPledges.length || linked.lostPledges.length) {
+    const out = new Set([...skippedPledges, ...linked.lostPledges].map(o => o.pledge)), left = pledges.pledges.filter(p => !out.has(p));
+    pledges = { ...pledges, pledges: left, totalPledged: Math.round(left.reduce((s, p) => s + p.amount, 0) * 100) / 100, undated: left.filter(p => p.dueStated && !p.dueDate).length,
+      refusals: [...pledges.refusals, ...skippedPledges.map(o => ({ sheet: o.sheet, line: o.line, reason: "pledger_skipped_by_choice", detail: o.name || o.email || `ID ${o.donorId}` })),
+        ...linked.lostPledges.map(o => ({ sheet: o.sheet, line: o.line, reason: "no_donor_match", detail: o.reason }))] };
+  }
+  // the server finds a pledge's person by these, so it's sent as the person it was found to be, not as its row spells them.
+  // rowName is that spelling: the server knows a pledge it already has by it (server/pledges/pledgeWrite.js importKey)
+  for (const p of pledges.pledges) {
+    const d = linked.pledgers && linked.pledgers.get(p); delete p._line;
+    if (d) Object.assign(p, { rowName: p.donorName, donorName: d.name, donorEmail: d.email || "", donorExternalId: d.externalDonorId || p.donorExternalId });
+  }
+  pledges.refusals.sort((a, b) => (a.line || 0) - (b.line || 0));
+
+  // the People sheet's rows with only an email that no gift or pledge needed: no person is made, and the "do not" goes with the email
+  const waiting = linked.unused.flatMap(p => placed.groups.get(p) || []), marksOf = d => ["doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"].filter(k => d[k]);
+  const aside = [...placed.aside, ...waiting.map(d => ({ line: d._line, marks: marksOf(d) }))].sort((a, b) => a.line - b.line);
+  const { emailMarks, toCheck: deathsToCheck, unread } = sayEmailRows(placed.rows, linked.donors), offEverybody = new Set([...aside.map(a => a.line), ...unread]);
+  skippedByChoice = [...skippedByChoice, ...aside.map(a => ({ line: a.line, reason: a.marks.length ? "email_only_marked" : "email_only" }))].sort((a, b) => a.line - b.line);
+  const foldedRows = dedup.foldedRows + [...placed.groups].reduce((n, [p, rows]) => n + (linked.unused.includes(p) ? 0 : rows.length - 1), 0);
+
+  // BUILD-83 Part 2.1/2.2 — SHOWN IS APPLIED, so the exclusion figure the screen shows must be the figure the database will hold:
+  // the ROWS that carry one, and the PEOPLE who end up with one after rows for the same person are joined.
+  if (exclusionSummary) {
+    const people = giftAlone ? dedup.donors : linked.donors, KINDS = ["deceased", "doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"];
+    exclusionSummary.rowsFound = exclusionSummary.total - placed.rows.filter(r => offEverybody.has(r.line) && (r.marks.length || r.deceased)).length;
+    exclusionSummary.total = people.filter(d => KINDS.some(k => d[k])).length;
+    // FIX-138: a mark on a folded row is on the person kept, so each kind is counted by person too
+    for (const k of KINDS) exclusionSummary[k] = people.filter(d => d[k]).length;
+    exclusionSummary.toCheck = [...dedup.notMarked, ...deathsToCheck];
+    exclusionSummary.foldedIntoSurvivors = Math.max(0, exclusionSummary.rowsFound - exclusionSummary.total);
+  }
 
   // recurring → sustainer states (claims applied to the SURVIVING records)
   // FIX-292: found by ID, then email, then a full name only one person has; a row that finds nobody, or isn't monthly, is listed
   let recurring = { claims: [], recovery: [], stale: [], matched: [], listed: [] };
   if (recurringSheet) {
-    recurring = matchWorkbookRecurring(extractWorkbookRecurring(recurringSheet, opts), linked.donors);
+    recurring = matchWorkbookRecurring(extractWorkbookRecurring(recurringSheet, { ...opts, skipLines: skipLinesOf(recurringSheet.name) }), linked.donors, linked.skipped);
     const said = new Map();
     for (const { claim: c, donor: d } of recurring.matched) {
       said.set(d, c);
@@ -235,16 +283,12 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
     }
   }
 
-  // pledges → commitments, resolved by external donor id server-side
-  let pledges = { pledges: [], refusals: [], totalPledged: 0, undated: 0, dateLine: null };
-  if (pledgeSheet) {
-    pledges = extractWorkbookPledges(pledgeSheet, opts);
-  }
-
   // accounting: refusals (with orphans), reconciliation, largest gifts, TOTAL rows
   const refusals = [
     ...builds.flatMap(b => b.refusals),
     ...linked.refusedOrphans.map(o => ({ sheet: o.sheet, line: o.line, reason: "no_donor_match", detail: o.reason, dollars: o.dollars, id: o.id })),
+    ...theirs.map(o => ({ sheet: o.sheet, line: o.line, reason: "giver_skipped_by_choice", detail: o.name || o.email || "", dollars: o.gift.amount, id: o.donorId })),
+    ...pledges.refusals,
     ...skippedByChoice.map(s => ({ sheet: donorsSheet ? donorsSheet.name : "", line: s.line, reason: s.reason })),
   ];
   const routed = { pledges: [], softCredits: [], inKind: [], refunds: [], reversals: [] };
@@ -257,10 +301,10 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
   // a promise must state what the database will hold (the receipt caught this:
   // "shown 216 · written 210" — six were orphans refused at the join).
   const pledgePaymentCount = linked.gifts.filter(g => isPledgePaymentType(g.type)).length;
-  const orphanSet = new Set(linked.refusedOrphans.map(o => `${o.sheet}|${o.line}`));
+  const notLanded = [...linked.refusedOrphans, ...theirs.map(o => ({ sheet: o.sheet, dollars: o.gift.amount }))];
   const reconciliation = reconcileWorkbook(builds.map(b => {
     // orphaned rows are refusals of THIS sheet for the per-sheet equation
-    const orphansHere = linked.refusedOrphans.filter(o => o.sheet === b.name).length;
+    const orphansHere = notLanded.filter(o => o.sheet === b.name).length;
     return { ...b.report, builtGifts: b.report.builtGifts - orphansHere, refused: b.report.refused + orphansHere };
   }));
   // BUILD-83 FIX — every folded identity carries the gift ids that were posted
@@ -286,7 +330,7 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
   // unexplained U. The file's own total is the source system's figure and is
   // never called "stale".
   const totalRowFor = (b, sheet, stated, line) => {
-    const orphansHere = linked.refusedOrphans.filter(o => o.sheet === b.name);
+    const orphansHere = notLanded.filter(o => o.sheet === b.name);
     const refusalsHere = [...b.refusals, ...orphansHere.map(o => ({ dollars: o.dollars }))];
     const routedHere = Object.values(b.routed).flat();
     const imported = b.report.dollarsIn;
@@ -318,6 +362,7 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
   for (const tr of totalRows) tr.unexplained = r2(tr.stated - (tr.imported + tr.refusedAbs + tr.routedAbs));
   const cash = r2(linked.gifts.reduce((s2, g) => s2 + g.amount, 0));
   const refusedDollars = r2(refusals.reduce((s2, x) => s2 + (x.dollars || 0), 0));
+  const giftRefusals = refusals.length - pledges.refusals.length;   // a pledge was never one of the file's gifts
   const routedDollars = r2(Object.values(routed).flat().reduce((s2, x) => s2 + Math.abs(x.dollars || 0), 0));
 
   return {
@@ -325,8 +370,11 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
     gifts: linked.gifts,
     giftAloneItems,
     merges: dedup.review,
-    foldedRows: dedup.foldedRows,
-    pledges,
+    foldedRows,
+    pledges, emailMarks, leftOut,
+    // every row of the People sheet has one place, and the people only the other sheets name are counted beside it, never in it
+    people: donorsSheet ? { sheet: donorsSheet.name, rows: donorsSheet.rowCount ?? donorsSheet.rows.length, fromSheet: linked.donors.length - linked.added.length,
+      folded: foldedRows, setAside: skippedByChoice.length, added: linked.added } : null,
     recurring,
     refusals, routed, flags, signals, duplicateReview, pledgePaymentCount,
     columnNotes: builds.flatMap(b => b.columnNotes || []),
@@ -338,12 +386,12 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
     decoyOverlap,
     donorMapping,
     giftMappings: Object.fromEntries(builds.map(b => [b.name, b.mapping])),
-    totals: { donors: linked.donors.length, folded: dedup.foldedRows, gifts: linked.gifts.length,
+    totals: { donors: linked.donors.length, folded: foldedRows, gifts: linked.gifts.length,
               cash, refused: refusals.length, refusedDollars, routedDollars,
               orphans: linked.refusedOrphans.length },
     fileStats: {
       rows: reconciliation.workbook.rowsInFile,
-      refused: refusals.length,
+      refused: giftRefusals,
       refusedDollars: r2(refusedDollars + routedDollars),
       largestGifts,
     },

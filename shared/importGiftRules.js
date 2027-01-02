@@ -111,14 +111,18 @@ export function unreadableList({ aside, gifts }) {
 // equation reads UNBALANCED holds Import, named in the headline. After it:
 // what we showed you against what was written, the figure that differs said
 // first ("Not finished: we showed you 1 pledge and 0 were written"), never fine print.
-export function workbookUnbalanced({ donorsSheet = null, totals = {}, perSheet = [] }) {
-  const out = [];
-  if (donorsSheet && donorsSheet.rowCount !== (totals.donors || 0) + (totals.folded || 0))
-    out.push({ sheet: donorsSheet.name, sentence: `${donorsSheet.name}: ${donorsSheet.rowCount.toLocaleString("en-US")} rows, but ${((totals.donors || 0) + (totals.folded || 0)).toLocaleString("en-US")} people and folds` });
-  for (const ps of perSheet) if (!ps.balanced)
-    out.push({ sheet: ps.sheet, sentence: `${ps.sheet}: ${ps.rowsInFile.toLocaleString("en-US")} rows, but ${(ps.imported + ps.refused + ps.routed).toLocaleString("en-US")} imported, refused or routed` });
+export function workbookUnbalanced(sub = {}) {
+  const out = [], p = sub.people, n = x => Number(x || 0).toLocaleString("en-US");
+  if (p) {   // FIX-194: a row of the People sheet is a person, a second row of one, or set aside; the people only other sheets name are counted beside it
+    const placed = p.fromSheet + p.folded + p.setAside, people = p.fromSheet + p.added.length;
+    if (p.rows !== placed) out.push({ sheet: p.sheet, sentence: `${p.sheet} has ${n(p.rows)} rows, and Steward placed ${n(placed)}` });
+    if ((sub.totals || {}).donors !== people) out.push({ sheet: p.sheet, sentence: `Steward would add ${n((sub.totals || {}).donors)} people, and your sheets name ${n(people)}` });
+  }
+  for (const ps of (sub.reconciliation || {}).perSheet || []) if (!ps.balanced)
+    out.push({ sheet: ps.sheet, sentence: `${ps.sheet} has ${n(ps.rowsInFile)} rows, and Steward placed ${n(ps.imported + ps.refused + ps.routed)}` });
   return out;
 }
+export const unbalancedSentence = list => `Not imported, and nothing was saved. ${list.map(x => x.sentence).join(". ")}. This is a fault in Steward, not in your file.`;
 export function receiptDiffHeadline(mismatches = [], fmtVal = (c, v) => String(v)) {
   if (!mismatches.length) return null;
   return `Not finished: what we showed you and what was written differ. ${mismatches.map(c => `${c.label}: we showed you ${fmtVal(c, c.shown)}, and ${fmtVal(c, c.written)} ${Number(c.written) === 1 ? "was" : "were"} written`).join(". ")}. Undo puts everything back.`;

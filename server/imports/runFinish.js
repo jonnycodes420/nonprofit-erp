@@ -20,6 +20,7 @@ const today = async orgId => deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ
 const STEPS = {
   tables: ({ left }) => (left.big ? require("../../middleware/analyzeAfterImport").analyzeAfterImportGuarded("combined-import") : null),
   totals: ({ orgId, left }) => (left.affected.length ? require("../effects/afterChange").recalcDonorSummaryBatch(DB.query, left.affected, orgId) : null),
+  lists: ({ orgId, importId, left }) => (left.lists ? require("../core/keptAddresses").markLate(orgId, importId) : null),   // FIX-194
   // The recent gifts, the after-change step and who else to credit are a job of their own; this only makes sure it is asked for.
   recent: async ({ orgId, importId }) => {
     const [j] = await outside("SELECT 1 FROM import_recent_jobs WHERE import_id=? AND org_id=? AND status='running'", [importId, orgId]);
@@ -41,7 +42,7 @@ const STEPS = {
     if (!(await require("./importAudit").importCommitted(null, orgId, importId))) throw new Error("the entry was not written");
   }),
 };
-const FILE = ["tables", "totals", "recent", "stages", "geocode", "fields", "semantics", "complete", "onboarded", "due", "readout", "audit"];
+const FILE = ["tables", "lists", "totals", "recent", "stages", "geocode", "fields", "semantics", "complete", "onboarded", "due", "readout", "audit"];
 const NOTES = ["people", "scores", "complete", "audit"];
 const stepsOf = kind => (kind === "history" ? NOTES : FILE);
 
