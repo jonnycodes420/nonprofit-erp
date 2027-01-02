@@ -192,7 +192,7 @@ async function runRecentWork(orgId, runId, job) {
           post: false,             // BUILD-83 Part 6: an import never posts to the ledger
           actorId: jr.created_by, actorName: jr.created_by_name, source: "csv-import",
           door: "csv_import", afterChange: false,   // the step runs once for the whole run below
-          ...recentGiftHints(gctx, g.donorId), ...(g.pays === undefined ? {} : { applyInstallment: g.pays }),   // FIX-269: said for the whole file, before it was queued
+          ...recentGiftHints(gctx, g.donorId), ...(g.pays === undefined ? {} : { applyInstallment: g.pays, pledgePart: g.pledgePart || null }),   // FIX-269: said for the whole file, before it was queued
         });
         }, { waitMs: SOURCE_WAIT_MS });
         // JOBS-1: the draft is the gift's event's handler; GET /imports/:id/progress counts the drafts that exist.

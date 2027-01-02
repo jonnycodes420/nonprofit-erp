@@ -977,6 +977,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   await require("../erasure/lookedOnce").fromFile(txc);   // FIX-283
   await PEOPLE.mark(onTx, jobRunId);   // FIX-95
   for (const g of recentToRecord) ledger.created(g.amount);
+  await require("./pledgePays").allow(asked.map(x => x.row), { answers: req.body });
   await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => g.fund_id });   // CONNECT-5
   for (let bi = 0; bi < toInsert.length; bi += BATCH) {
     const batch = toInsert.slice(bi, bi + BATCH);

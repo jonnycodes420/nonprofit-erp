@@ -250,6 +250,10 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
     await add(o, "Uma Vale", "uma@ids.example.org", { external_donor_id: "U-9" }); await add(o, "Wes Vale", "wes@ids.example.org");
     await bring(o, [H, ["U-9", "", "wes@ids.example.org", "", "30", "2026-01-04"], ["9", "Nan Vale", "nan@ids.example.org", "", "1", "2026-01-04"]], { emailGifts: "email" }, "u.csv");
     is("an ID only Steward has says whose the gift is too", await money("Vale"), "Nan Vale 1 | Uma Vale 30");
+    // Two people in Steward have one ID: the email says which of them, and when neither has it the ID says nothing.
+    await add(o, "Kit Dale", "kit@ids.example.org", { external_donor_id: "K-1" }); await add(o, "Lou Dale", "lou@ids.example.org", { external_donor_id: "K-1" }); await add(o, "Moe Dale", "moe@ids.example.org");
+    await bring(o, [H, ["K-1", "", "kit@ids.example.org", "", "11", "2026-01-05"], ["K-1", "", "lou@ids.example.org", "", "12", "2026-01-05"], ["K-1", "", "moe@ids.example.org", "", "13", "2026-01-05"]], { emailGifts: "email" }, "k.csv");
+    is("an ID two people share: each gift goes to the one with the row's email", await money("Dale"), "Kit Dale 11 | Lou Dale 12 | Moe Dale 13");
   });
 
   for (let i = 0; i < parts.length; i += 2) await Promise.all(parts.slice(i, i + 2).map(p => p()));

@@ -128,7 +128,7 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
       if (keeps) await PEOPLE.snapshot(query, orgId, plan.importId, rows.map(r => r.fix.donorId));   // the stage and roles these gifts may change
       for (const r of rows) {
         const g = await recordGift({ orgId, donorId: r.fix.donorId, amount: r.cents / 100, date: r.fix.date, type: "cash", importId: plan.importId,
-          history: true, today, actorId: who.id, actorName: who.name, door: "import_fix",
+          history: true, today, applyInstallment: s.countsPledges, actorId: who.id, actorName: who.name, door: "import_fix",
           notes: `From line ${r.line}${r.sheet ? ` of ${r.sheet}` : ""}; the file's date "${r.fix.from}" read as ${r.fix.date}.` });
         if (!g || !g.gift) throw new Error("set-aside fix: the gift was not written");
         made.push({ sheet: r.sheet, line: r.line, who: r.who, cents: r.cents, reason: r.reason, from: r.fix.from, date: r.fix.date, donorId: r.fix.donorId, giftId: g.gift.id, batchId, by: who.name });

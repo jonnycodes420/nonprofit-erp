@@ -925,6 +925,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   // (13 before A.7 added payment_method), interactions 8, so 2,000 rows/batch
   // is 28,000 and 16,000 — comfortably
   // inside it — and takes the trip count from ~1,800 to ~185.
+  const PAYS = require("./pledgePays"), ownPledge = PAYS.ownPledges(req.body.semantics, donors);
+  await PAYS.allow(asked.map(x => x.row), { own: ownPledge, answers: req.body });
   await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => (g.fund && fundIdByKey.get(fundKey(g.fund))) || null });
   const GIFT_BATCH = IMPORT_GIFT_BATCH;   // 16 params/row (WIRE-1 added campaign_id) → 32,000 of the 65,535 cap
   const campaignIdOf = await campaignIdResolver(orgId);
@@ -950,7 +952,6 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     if (theirs && g.pledgePayment) ppOther.here++;
     if (theirs && onFile && onFile.run) waitingRuns.add(onFile.run);
   };
-  const PAYS = require("./pledgePays"), ownPledge = PAYS.ownPledges(req.body.semantics, donors);
   await PAYS.mark(onTx, { orgId, gifts: giftsToInsert.filter(g => !(g.externalId && existingByExternalId.has(g.externalId))), today: importToday, own: ownPledge, answers: req.body });   // FIX-269: an older gift that pays an open pledge goes with the recent ones, so a restart can't leave it half done
   for (let i = giftsToInsert.length - 1; i >= 0; i--) {
     const g = giftsToInsert[i];

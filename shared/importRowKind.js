@@ -39,14 +39,16 @@ const PAYMENT_RE = /^(pledge (payment|pmt|pymt|installment|instalment)s?|install
 const PLEDGE_RE = /^(pledge|pledged|pledges|commitment|committed|promise|promised|pledge commitment|multi year pledge)$/;
 
 // FIX-268: A MATCH IS THREE THINGS. The company's payment is money. The employee's credit for it is recognition, whatever the
-// file calls it ("Matching Gift Credit", "Match Credit", "MG Credit"). A match nobody has paid yet is neither. A credit CARD is money.
+// file calls it ("Matching Gift Credit", "Match Credit", "MG Credit"). A match nobody has paid yet is neither. A credit CARD is money, and
+// so are a credit UNION's check and a credit to an account. "Received" or "paid" wins over "expected".
 // "MG" alone could be anything, so it says a match only beside one of those words.
 const MATCH_RE = /\bmatch(ed|ing)\b|^match(es)?\b|\b(corporate|corp|employer|company|workplace|gift|donation|potential|possible|eligible|expected|pending) match(es)?\b/;
 const MG_RE = /\bmg\b/;
-const CREDIT_RE = /\bcredits?\b(?! ?(cards?|debit)\b)/;
+const CREDIT_RE = /(?<!\b(via|by|on) )\bcredits?\b(?! ?(cards?|debit|unions?|to (\w+ ){0,3}accounts?)\b)/;
 const RECOGNITION_RE = /^(recognition|peer|third party|honorary) credits?$/;
 const NEVER_PAID_RE = /\b(write ?off|written off|declined|denied)\b/;
-const UNPAID_MATCH_RE = /\b(potential|possible|eligible|expected|anticipated|requested|submitted|pending|unpaid|not (yet )?(paid|received))\b/;
+const UNPAID_MATCH_RE = /\b(potential|possible|eligible|expected|anticipated|requested|submitted(?! online)|pending(?! deposit)|unpaid|not (yet )?(paid|received))\b/;
+const PAID_RE = /\b(received|paid)\b/, NOT_PAID_RE = /\b(not|never|be|until|when|if|once) (yet |been |fully )*(received|paid)\b/;
 // A campaign, or a donor who offers the match: money, and nothing to ask.
 const MATCH_CAMPAIGN_RE = /\b(day|challenges?|grants?|funds?|campaigns?|drive)\b/;
 
@@ -58,7 +60,7 @@ export function kindOfWords(raw) {
   const match = MATCH_RE.test(t), pledge = /\bpledges?\b/.test(t);
   if (match || MG_RE.test(t)) {
     if (CREDIT_RE.test(t)) return { kind: "soft_credit", matching: true };
-    if (NEVER_PAID_RE.test(t) || (!pledge && UNPAID_MATCH_RE.test(t))) return { kind: "match_unpaid", matching: true };
+    if (NEVER_PAID_RE.test(t) || (!pledge && (UNPAID_MATCH_RE.test(t) || NOT_PAID_RE.test(t)) && (!PAID_RE.test(t) || NOT_PAID_RE.test(t)))) return { kind: "match_unpaid", matching: true };
     if (match && !pledge) return MATCH_CAMPAIGN_RE.test(t) ? { kind: "gift", campaign: true } : { kind: "gift", matching: true };
   }
   if (SOFT_RE.test(t)) return { kind: "soft_credit" };

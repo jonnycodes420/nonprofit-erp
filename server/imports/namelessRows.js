@@ -57,13 +57,20 @@ function keepLent(people, idFor, snap) {
     p.externalId = ids[0] || null; p.otherIds = ids.length > 1 ? ids.slice(1) : null;
   }
 }
-// Map old ID -> the living person in Steward who has it
+// Map old ID -> the living people in Steward who have it
 async function idsHere(query, orgId, rows) {
   const ids = [...new Set(rows.map(g => lc(g.oldId)).filter(Boolean))];
   if (!ids.length) return new Map();
   const had = await WHO.byFileIds(query, orgId, ids);
   const who = new Map((await WHO.living(query, orgId, [...new Set(had.map(r => r.id))])).map(d => [d.id, d]));
-  return new Map(had.filter(r => who.has(r.id)).map(r => [r.v, who.get(r.id)]));
+  const out = new Map();
+  for (const r of had) if (who.has(r.id)) (out.get(r.v) || out.set(r.v, []).get(r.v)).push(who.get(r.id));
+  return out;
+}
+// Whose ID it is. Two people can have one: then it is the one with the row's email, and when that isn't one person the ID says nothing.
+function byId(held, g) {
+  const all = [...new Set(held.get(lc(g.oldId)) || [])], e = lc(g.onlyEmail), at = all.length > 1 ? all.filter(d => d.e1 === e || d.e2 === e) : all;
+  return at.length === 1 ? at[0] : null;
 }
 
 async function place(query, { orgId, u, matches, answers = {}, privacy = { on: false } }) {
@@ -86,7 +93,8 @@ async function place(query, { orgId, u, matches, answers = {}, privacy = { on: f
   };
   for (const g of rows) {
     if (held.has(g)) { theirs(g, held.get(g), "a payment already here"); continue; }
-    if (g.oldId && byOldId.has(lc(g.oldId))) { theirs(g, byOldId.get(lc(g.oldId)), "the ID in your file"); continue; }   // the ID before the email, as a row with a name is read
+    const whose = g.oldId && byId(byOldId, g);
+    if (whose) { theirs(g, whose, "the ID in your file"); continue; }   // the ID before the email, as a row with a name is read
     const p = people.get(g.personKey), m = matches.get(p.key), at = here.get(lc(g.onlyEmail)) || [];
     if (p.emailNamed && p.theirs) { if (at.length === 1) theirs(g, at[0], "same email"); else (at.length ? shared.set(g, { file: p.sharedBy || [], at }) : nobody.push(g)); continue; }
     if (m.client || m.members.some(x => x.status === "ambiguous" || x.status === "deleted")) continue;

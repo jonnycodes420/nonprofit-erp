@@ -643,7 +643,7 @@ async function recordGift(o) {
       // differ from the schedule, because she said which one it is.
       appliedInstallment = await require("../core/pledgePaid").payInstallment({ query, run }, { orgId, donorId: o.donorId, giftId, cents: Math.round(amount * 100),
         pledgeId: o.pledgeId || null, namedId: o.applyToInstallmentId || null,
-        history: o.history === true ? { importId: o.importId || null, date: undated ? null : date, today: o.today || orgToday(await orgTz(orgId)), which: typeof o.applyInstallment === "string" ? o.applyInstallment : "open" } : null });
+        history: o.history === true ? { importId: o.importId || null, date: undated ? null : date, today: o.today || orgToday(await orgTz(orgId)), which: typeof o.applyInstallment === "string" ? o.applyInstallment : "open", part: o.pledgePart || null } : null });
       if (appliedInstallment) {
         await recalcPledgePayment(appliedInstallment.pledgeId, orgId).catch(e => console.error("[pledge] recalc:", e.message));
         await onPledgeSettled(orgId, appliedInstallment.pledgeId, { thank: !(o.history === true && (o.alreadyThanked === true || require("../money/historyGifts").isOldHistory(date, o.today || orgToday(await orgTz(orgId))))) }).catch(e => console.error("[pledge] settle:", e.message));

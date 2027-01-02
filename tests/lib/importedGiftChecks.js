@@ -58,6 +58,10 @@ async function kit(tag, { tz = "America/New_York", role = "admin" } = {}) {
       await settle();
       return r.body;
     },
+    // What the workbook's last screen is told of those gifts and the open pledges, before Import.
+    dry: async gifts => (await api("POST", "/donors/import-combined", tok, { dryRun: true, pledgePays: true, identityResolved: true, donors: [{ name: "Ann Lark", email: "ann@example.test" }], gifts: gifts.map(([back, amount, type]) => ({ donorIndex: 0, amount, date: ago(back), ...(type ? { type } : {}) })) })).body.pledgePays,
+    // Which gift paid which pledge: [[the pledge's amount, the gift's day]]
+    paidBy: async () => (await q("SELECT p.amount::float AS a, LEFT(g.date::text, 10) AS d FROM pledge_installments i JOIN pledges p ON p.id=i.pledge_id JOIN gifts g ON g.id=i.paid_gift_id WHERE i.org_id=$1 ORDER BY 1, 2", [id])).map(r => [r.a, r.d]),
     undo: async () => { const asked = (await api("GET", `/imports/${x.last}/undo-preview`, tok)).body, r = await undoAndWait(H.BASE, tok, x.last); await settle(); x.last = null; return { asked: asked.sentence, said: (r.body || {}).sentence }; },
     answer: async how => { const [z] = await q("SELECT id FROM gift_duplicate_questions WHERE org_id=$1 AND status='open' ORDER BY id LIMIT 1", [id]); const r = await api("POST", `/giving-sources/duplicates/${z.id}/${how}`, tok, {}); await settle(); return r; },
     past: async () => (await api("GET", `/imports/${x.last}`, tok)).body.import,
@@ -119,9 +123,9 @@ async function pledges() {
   await cases("FIX-269", [
     ...BOTH.flatMap(([tag, set, gifts, want, box]) => [
       [`s_${tag}`, async x => { await set(x); const r = await x.sheet([HD, ...gifts.map(([b, a]) => ann(b, a))]); same(`FIX-269 one sheet, ${tag}: what is saved`, await x.state(), want); same(`FIX-269 one sheet, ${tag}: what the preview said of it`, boxes(r.u), box); }],
-      [`b_${tag}`, async x => { await set(x); const dry = await x.dry(gifts); await x.book(gifts); same(`FIX-269 workbook, ${tag}: the same is saved`, await x.state(), want); same(`FIX-269 workbook, ${tag}: and its summary said the same`, dry, box); }],
-    ]).map(([t, f]) => [t, async x => { x.dry = async gifts => boxes({ pledgePays: (await api("POST", "/donors/import-combined", x.tok, { dryRun: true, pledgePays: true, identityResolved: true, donors: [{ name: "Ann Lark", email: "ann@example.test" }],
-      gifts: gifts.map(([b, a]) => ({ donorIndex: 0, amount: a, date: ago(b) })) })).body.pledgePays }); await f(x); }]),
+      [`b_${tag}`, async x => { await set(x); const dry = boxes({ pledgePays: await x.dry(gifts) }); await x.book(gifts); same(`FIX-269 workbook, ${tag}: the same is saved`, await x.state(), want); same(`FIX-269 workbook, ${tag}: and its summary said the same`, dry, box); }],
+    ]),
+    ...reviewed({ boxes, PAID }),
     // The sentence after it, Undo's question and its result, and the reminders that wait a week.
     ...[["undo_s", x => x.sheet([HD, ann(5), bo])], ["undo_b", x => x.book([[5, 40]])]].map(([tag, bring]) => [tag, async x => {
       await x.pledge(40, 60, 10);
@@ -188,6 +192,43 @@ async function pledges() {
   ]);
 }
 
+// What the money review of this build found: each of these was wrong once.
+function reviewed({ boxes, PAID }) {
+  const T = [...HD, "Type"], ID = [...T, "Gift ID"], open40 = x => x.pledge(40, 60, 10), others = Array.from({ length: 150 }, (_, i) => [`Pat N${i}`, `pat${i}@example.test`, ago(20), 10]);
+  const sheetCase = (tag, what, rows, want, box, answers) => [tag, async x => { await open40(x); const r = await x.sheet(rows, answers); same(`FIX-269 ${what}`, [boxes(r.u), r.status, await x.state()], [box, "done", want]); }];
+  const notMoney = (tag, type, back) => [tag, async x => { await x.pledge(40, 90, 50); const u = boxes({ pledgePays: await x.dry([[back, 40, type]]) }); await x.book([], { gifts: [{ donorIndex: 0, amount: 40, date: ago(back), type }] });
+    same(`FIX-269 a workbook's "${type}" from ${back} days ago pays no pledge, and its summary offers none`, [u, (await x.state()).split(" | ")[0]], [[], "40 open 0/1"]); }];
+  return [
+    // Given back in the same file: nothing was kept, so nothing is paid.
+    sheetCase("back", "a gift and its refund in one file leave the pledge open", [T, ann(5, 40, "Donation"), ann(4, -40, "Refund")], "40 open 0/1 | -40, 40", []),
+    sheetCase("back_yes", "a gift the file marks refunded leaves the pledge open", [[...HD, "Is Refunded"], ann(5, 40, "Yes")], "40 open 0/1 | -40, 40", []),
+    sheetCase("back_part", "$15 of $40 given back: the pledge is owed the $15", [[...HD, "Amount Refunded"], ann(5, 40, 15)], "40 open 1/1 | -15 on it, 40 on it", ["[x] 1 gift ($40) matches an open pledge."]),
+    ["back_later", async x => {
+      await open40(x); await x.sheet([ID, ann(5, 40, "Donation", "G1")]); const paid = await x.state();
+      await x.sheet([ID, ann(5, 40, "Donation", "G1"), ann(4, -40, "Refund", "G2")]); const back = await x.state(); await x.undo();
+      same("FIX-269 its refund in a later file opens the pledge again, and that file's Undo closes it", [paid, back, await x.state()], ["40 fulfilled 1/1 | 40 on it", "40 open 1/1 | -40 on it, 40 on it", "40 fulfilled 1/1 | 40 on it"]);
+    }],
+    // A file is written 100 gifts at a time, and its preview is of the whole file.
+    ["far", async x => { await x.pledge([40, 1], 90, 50); await x.pledge(40, 20, 10); const r = await x.sheet([HD, ann(5), ...others, ann(45)]);
+      same("FIX-269 two gifts 150 rows apart pay the two pledges the preview named", [boxes(r.u), await x.paidBy()], [["[x] 2 gifts ($80) match 2 open pledges."], [[40, ago(5)], [41, ago(45)]]]); }],
+    ["far_near", async x => { await x.pledge(40, 20, -5); await x.sheet([HD, ann(25), ...others, ann(4)], { payOlderPledges: true });
+      same("FIX-269 both boxes ticked: the gift given since the pledge pays it, not the older one 150 rows above", await x.paidBy(), [[40, ago(4)]]); }],
+    // A workbook's gift that will wait for an answer pays nothing yet.
+    ["waits_b", async x => { await x.typed(40, 9); await open40(x); const dry = await x.dry([[10, 40]]); await x.book([[10, 40]]); same("FIX-269 a workbook whose one gift waits offers no pledge", [boxes({ pledgePays: dry }), await x.state(), await x.open()], [[], "40 open 0/1 | 40", 1]); }],
+    ["waits_b2", async x => { await x.typed(40, 9); await open40(x); const dry = await x.dry([[10, 40], [3, 40]]); await x.book([[10, 40], [3, 40]]);
+      same("FIX-269 one waits and one doesn't: the summary names the one that pays", [((dry || {}).pays || { rows: [] }).rows.map(r => r.date), await x.paidBy()], [[ago(3)], [[40, ago(3)]]]); }],
+    notMoney("credit_b", "Soft Credit", 5), notMoney("credit_b45", "Soft Credit", 45), notMoney("kind_b", "In-Kind", 5),
+    sheetCase("kind_s", "a gift in kind pays no cash pledge", [T, ann(5, 40, "In-Kind")], "40 open 0/1 | 40", []),
+    // Her "no" holds for a gift that waited, and for a row she put right afterwards.
+    ["no_waits", async x => { await x.typed(40, 44); await x.pledge(40, 90, 50); await x.book([[45, 40]], { payPledges: false }); await x.answer("keep-both"); same("FIX-269 unticked on a workbook, then \"Two gifts\": the pledge stays open", await x.state(), "40 open 0/1 | 40, 40"); }],
+    ["no_fixed", async x => { await open40(x); await x.sheet([HD, ["Ann Lark", "ann@example.test", ago(5).replace("0", "O"), 40], bo], { payPledges: false });
+      const f = await api("POST", `/imports/${x.last}/set-aside/fix`, x.tok, { rows: [{ sheet: "Sheet1", line: 2 }] }); await x.settle(); same("FIX-269 unticked, then a set-aside row put right: the pledge stays open", [f.status, (await x.state()).split(" | ")[0]], [201, "40 open 0/1"]); }],
+    ["off", async x => { await x.pledge([40, 40], 60, 40); await x.sheet([HD, ann(5)]); await q("UPDATE pledges SET status='written_off' WHERE org_id=$1", [x.id]); const u = await x.undo(); ok("FIX-269 Undo says nothing is owed again on a pledge that was written off", !/owed again/.test(u.asked + u.said) && /1 gift/.test(u.said), u); }],
+    ["whose", async x => { await open40(x); await q("UPDATE donors SET external_donor_id='A1' WHERE org_id=$1", [x.id]); await x.person("Bo Moss", "bo@example.test"); const r = await x.sheet([["Donor ID", ...HD], ["A1", "", "bo@example.test", ago(5), 40]]);
+      ok("FIX-269 a row with no name: the preview's line names the person whose pledge it is", /Ann Lark, \$40/.test((((r.u.pledgePays || {}).pays || { rows: [{}] }).rows[0] || {}).sentence) && r.result.pledgesPaidSentence === PAID, r.u.pledgePays); }],
+  ];
+}
+
 // ── FIX-268 ──────────────────────────────────────────────────────────────────
 async function credits() {
   console.log("\n— FIX-268 · a credit in a file is never money —");
@@ -217,6 +258,9 @@ async function credits() {
     ["ascredit", file(CREDIT, [hers("Matching Gift"), co("Check")], { matchRows: "credit" })],
     ["later", async x => { await x.sheet([T, own, co("Matching Gift")]); await x.sheet([T, hers("Matching Gift Credit")]); await x.sheet([T, hers("Matching Gift Credit")]); same("FIX-268 the credit in a later file, brought in twice, lands once on the company's gift", await x.money(), CREDIT); }],
     ["lgl", async x => { await x.sheet(lgl("Soft Credit", "50", "25")); same("FIX-268 two credits to one person on one gift are added together", await x.money(), "Ann Lark 50; Bramble Tools Inc 500 | credit Ann Lark 75 on Bramble Tools Inc"); }],
+    // The company's check is in Steward already: what credits it is never more than it.
+    ["over", async x => { await x.sheet([T, co("Matching Gift")]); await x.sheet([T, hers("Matching Gift Credit"), hers("Soft Credit")]); same("FIX-268 two credit rows on a $50 check already in Steward credit her $50", await x.money(), "Ann Lark 0; Bramble Tools Inc 50 | credit Ann Lark 50 on Bramble Tools Inc"); }],
+    ["over_lgl", async x => { const all = lgl("Soft Credit", "400", "200"); await x.sheet([LGL, all[2]]); await x.sheet([LGL, all[3], all[4]]); same("FIX-268 and the same by the gift's own ID", await x.money(), "Ann Lark 0; Bramble Tools Inc 500 | credit Ann Lark 500 on Bramble Tools Inc"); }],
     // The gift-history and workbook doors, which have no question to ask: a credit and an unpaid match are left out of the money.
     ["doors", async x => {
       await x.ann();
@@ -226,6 +270,9 @@ async function credits() {
   ]);
   // One list of credit words: what the reader calls a credit, the money rule calls one too.
   const { kindOfWords } = await import("../../shared/importRowKind.js");
+  const WORDS = { gift: ["Matching Gift - Navy Federal Credit Union", "Matching gift, credit to account", "Matching Gift via Credit", "Expected match received", "Matching Gift - Submitted online", "Matching gift pending deposit", "Requested matching gift, paid"],
+    match_unpaid: ["Expected match", "Match submitted", "Matching gift pending", "Match not yet received", "Matching gift to be paid", "Match requested, never paid"], soft_credit: ["Matching Gift Credit", "Match Credit", "MG Credit"] };
+  for (const [kind, list] of Object.entries(WORDS)) same(`FIX-268 words read as ${kind}`, list.filter(w => kindOfWords(w).kind !== kind), []);
   const off = CREDIT_TYPES.filter(w => !["soft_credit", "reversal"].includes(kindOfWords(w).kind));
   ok("FIX-268 every word Steward saves as a credit is read as one in a file, never as a gift", CREDIT_TYPES.length > 4 && !off.length, off);
 }

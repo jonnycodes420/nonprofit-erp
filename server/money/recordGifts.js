@@ -144,7 +144,7 @@ async function recordGifts(list, deps) {
     const paying = kept.filter(r => r.o.applyInstallment && !r.o.pledgeId && !r.undated);
     const finishes = new Map();   // the gift that finished a pledge -> that pledge
     const paidOn = paying.length ? await require("../core/pledgePaid").payOpen({ query, run }, { orgId, today: paying[0].o.today || today, which: paying[0].o.applyInstallment,
-      exceptImport: paying[0].o.importId, gifts: paying.map(r => ({ giftId: r.id, donorId: r.o.donorId, cents: Math.round(r.amount * 100), date: r.date })) }) : new Map();
+      exceptImport: paying[0].o.importId, gifts: paying.map(r => ({ part: r.o.pledgePart || null, which: r.o.applyInstallment, giftId: r.id, donorId: r.o.donorId, cents: Math.round(r.amount * 100), date: r.date })) }) : new Map();
     if (paidOn.size) {
       const done = await require("../core/pledgePaid").finished({ query }, orgId, [...new Set([...paidOn.values()].map(p => p.pledgeId))]);
       const thank = new Set(kept.filter(r => paidOn.has(r.id) && !r.oldHistory && r.o.alreadyThanked !== true).map(r => paidOn.get(r.id).pledgeId));

@@ -22,7 +22,9 @@ async function openParts(query, orgId, donorIds, { exceptImport = null } = {}) {
   return rows.map(({ amount, promised, paid, ...r }) => ({ ...r, cents: storedCentsOr0(amount), leftCents: storedCentsOr0(promised) - storedCentsOr0(paid) }));
 }
 
-// gifts: [{ key, donorId, cents, date }] -> { pays: Map(key -> part), near: Map(key -> part) }
+// gifts: [{ key, donorId, cents, date, part }] -> { pays: Map(key -> part), near: Map(key -> part) }
+// `part`: the one this gift was given when the whole file was asked about. It keeps it, whatever part of the file is being written,
+// unless somebody else paid it since.
 function choose(gifts, parts, { today }) {
   const pays = new Map(), near = new Map(), used = new Set(), left = new Map(parts.map(p => [p.pledge_id, p.leftCents]));
   const byDonor = new Map();
@@ -34,13 +36,15 @@ function choose(gifts, parts, { today }) {
     used.add(p.id); left.set(p.pledge_id, left.get(p.pledge_id) - g.cents); return p;
   };
   const day = g => String(g.date).slice(0, 10);
-  for (const g of [...can].sort((a, b) => day(a).localeCompare(day(b)))) { const p = take(g, x => day(g) >= x.since); if (p) pays.set(g.key, p); }
-  for (const g of [...can].sort((a, b) => day(b).localeCompare(day(a)))) if (!pays.has(g.key)) { const p = take(g, x => day(g) < x.since && day(g) >= back(x.since, HISTORY_DAYS)); if (p) near.set(g.key, p); }
+  for (const g of can) if (g.part) { const p = take(g, x => x.id === g.part); if (p) (day(g) >= p.since ? pays : near).set(g.key, p); }
+  for (const g of [...can].sort((a, b) => day(a).localeCompare(day(b)))) if (!pays.has(g.key) && !near.has(g.key)) { const p = take(g, x => day(g) >= x.since); if (p) pays.set(g.key, p); }
+  for (const g of [...can].sort((a, b) => day(b).localeCompare(day(a)))) if (!pays.has(g.key) && !near.has(g.key)) { const p = take(g, x => day(g) < x.since && day(g) >= back(x.since, HISTORY_DAYS)); if (p) near.set(g.key, p); }
   return { pays, near };
 }
 
 // The write, for gifts already saved, in a handful of statements however many they are. -> Map(giftId -> { installmentId, pledgeId }).
 // The pledges are held first, so a part somebody else pays at the same moment stays theirs and no gift is put on a pledge it didn't pay.
+// `which`: what she counts, for all of them or said on each gift.
 function payOpen(x, o) { return require("../db/query").inOneStep(() => payHeld(x, o)); }
 async function payHeld({ query, run }, { orgId, gifts, today, which = "open", exceptImport = null, putOnPledge }) {
   const out = new Map(), ids = [...new Set(gifts.map(g => g.donorId).filter(Boolean))];
@@ -49,7 +53,7 @@ async function payHeld({ query, run }, { orgId, gifts, today, which = "open", ex
   const parts = await openParts(query, orgId, ids, { exceptImport });
   if (!parts.length) return out;
   const c = choose(gifts.map(g => ({ ...g, key: g.giftId })), parts, { today });
-  const list = [...(which === "near" ? [] : c.pays), ...(which === "open" ? [] : c.near)];
+  const says = new Map(gifts.map(g => [g.giftId, g.which || which])), list = [...[...c.pays].filter(([k]) => says.get(k) !== "near"), ...[...c.near].filter(([k]) => says.get(k) !== "open")];
   if (!list.length) return out;
   const won = new Set((await query(
     `UPDATE pledge_installments i SET paid_gift_id = v.gift, paid_at = NOW() FROM unnest(?::text[], ?::text[]) AS v(gift, part)
@@ -91,28 +95,47 @@ function lines(c, giftOf, answers = {}) {
 }
 // The preview of the spreadsheet reader: u.pledgePays, from the plan that will be written.
 async function preview(query, { orgId, u, idOf, today, answers = {} }) {
-  const gifts = u.gifts.filter(plain).map(g => ({ key: g.rowId, donorId: idOf(g.personKey), cents: g.cents, date: g.date })), byRow = new Map(u.gifts.map(g => [g.rowId, g]));
-  u.pledgePays = lines(choose(gifts, await openParts(query, orgId, gifts.map(g => g.donorId)), { today }), k => byRow.get(k), answers);
+  const c = await ofPlan(query, { orgId, u, idOf, today }), byRow = new Map(u.gifts.map(g => [g.rowId, g]));
+  // a row with no name says whose pledge it is, not the email it came with
+  const nameless = [...c.pays.keys(), ...c.near.keys()].map(k => byRow.get(k)).filter(g => g.onlyEmail), name = nameless.length ? await require("../core/orgRow").namesOf(query, orgId, nameless.map(g => idOf(g.personKey))) : new Map();
+  u.pledgePays = lines(c, k => { const g = byRow.get(k), who = g.onlyEmail && name.get(idOf(g.personKey)); return who ? { ...g, who } : g; }, answers);
 }
+// The plan's gifts and the parts they pay, asked once for the whole file, by the preview and by the write. One the same file says was
+// given back in full pays nothing.
+async function ofPlan(query, { orgId, u, idOf, today, exceptImport = null }) {
+  const back = new Set((u.refunds || []).filter(r => r.full).map(r => r.refundOf));
+  const gifts = u.gifts.filter(g => plain(g) && !back.has(g.rowId)).map(g => ({ key: g.rowId, donorId: idOf(g.personKey), cents: g.cents, date: g.date }));
+  return choose(gifts, await openParts(query, orgId, gifts.map(g => g.donorId), { exceptImport }), { today });
+}
+// What recordGifts is told of each row, from that one answer and her two boxes: row -> { applyInstallment, pledgePart }
+async function forWrite(query, { answers, ...o }) {
+  const c = await ofPlan(query, o);
+  return rowId => told(c, rowId, answers);
+}
+const told = (c, key, a) => (c.pays.has(key) && a.payPledges !== false ? { applyInstallment: "open", pledgePart: c.pays.get(key).id }
+  : c.near.has(key) && a.payOlderPledges === true ? { applyInstallment: "near", pledgePart: c.near.get(key).id } : { applyInstallment: false });
 // What the write is told for a row: which of the two groups she counts.
-const modeOf = (g, a) => (!plain(g) ? false : a.payPledges !== false ? (a.payOlderPledges === true ? "both" : "open") : a.payOlderPledges === true ? "near" : false);
-// A row that can pay a pledge nobody named: a dated gift, not a pledge payment of this file's own pledge, a company's match, a refund or an auction buy.
-const plain = g => g.kind === "gift" && !g.alreadyHere && !!g.date && !g.pledgeOf && !g.match && !g.companyMatch && !(g.auction && g.auction.fmvCents != null) && g.cents > 0;
+const modeOf = (g, a) => (plain(g) ? counts(a) : false);
+const counts = a => (a.payPledges !== false ? (a.payOlderPledges === true ? "both" : "open") : a.payOlderPledges === true ? "near" : false);
+// A row that can pay a pledge nobody named: a dated gift, not a pledge payment of this file's own pledge, a company's match, a refund, an auction buy or goods.
+const plain = g => g.kind === "gift" && !g.alreadyHere && !!g.date && !g.pledgeOf && !g.match && !g.companyMatch && !g.inKind && g.method !== "In-kind" && !(g.auction && g.auction.fmvCents != null) && g.cents > 0;
 
 // What an import's gifts paid on pledges that aren't its own: said on its receipt and by Undo, from the rows as they stand.
 async function paidByImport(query, orgId, importId) {
   const on = await CORE().importedPayments(query, orgId, importId);
-  const others = new Set(on.length ? (await query("SELECT id FROM pledges WHERE org_id = ? AND id = ANY(?::text[]) AND import_id IS DISTINCT FROM ?", [orgId, [...new Set(on.map(g => g.pledgeId))], importId])).map(p => p.id) : []);
+  const stands = on.length ? await query("SELECT id, status FROM pledges WHERE org_id = ? AND id = ANY(?::text[]) AND import_id IS DISTINCT FROM ?", [orgId, [...new Set(on.map(g => g.pledgeId))], importId]) : [], others = new Set(stands.map(p => p.id));
+  // owed again if the gifts go: what was kept of them, on the pledges nobody wrote off or called off
+  const live = new Set(stands.filter(p => p.status === "open" || p.status === "fulfilled").map(p => p.id)), again = on.filter(g => live.has(g.pledgeId));
   const paid = on.filter(g => others.has(g.pledgeId)), shown = paid.slice(0, 51);
   const due = new Map(shown.length ? (await query("SELECT paid_gift_id, LEFT(due_date::text, 10) AS due FROM pledge_installments WHERE org_id = ? AND paid_gift_id = ANY(?::text[])", [orgId, shown.map(g => g.id)])).map(i => [i.paid_gift_id, i.due]) : []);
-  return { ids: [...others], gifts: paid.length, pledges: others.size, cents: sumCents(paid),
+  return { ids: [...others], gifts: paid.length, pledges: others.size, cents: sumCents(paid), owed: { pledges: live.size, cents: sumCents(again.map(g => ({ cents: g.keptCents }))) },
     rows: shown.map(g => ({ donorId: g.donorId, sentence: `${g.name}, ${usd(g.cents)} on ${words(g.date)}${due.get(g.id) ? `, for the ${usd(g.cents)} due ${words(due.get(g.id))}` : ""}` })) };
 }
 const paidWords = r => (r && r.pledges ? `${r.gifts === 1 ? "1 gift" : r.gifts.toLocaleString("en-US") + " gifts"} (${usd(r.cents)}) paid ${r.pledges === 1 ? "an open pledge" : r.pledges.toLocaleString("en-US") + " open pledges"}.` : null);
-const owedWords = r => (r && r.pledges ? ` The ${usd(r.cents)} it paid on ${r.pledges === 1 ? "1 pledge" : r.pledges.toLocaleString("en-US") + " pledges"} is owed again. Steward sends no reminder about ${r.pledges === 1 ? "it" : "them"} for 7 days.` : "");
+const owedWords = said => { const r = said && (said.owed || said); return r && r.pledges ? ` The ${usd(r.cents)} it paid on ${r.pledges === 1 ? "1 pledge" : r.pledges.toLocaleString("en-US") + " pledges"} is owed again. Steward sends no reminder about ${r.pledges === 1 ? "it" : "them"} for 7 days.` : ""; };
 
 // After an undo: an overdue pledge that is owed again waits a week before Steward writes to the donor by itself, so the file can come in again.
 const waitAWeek = (run, orgId, r) => (r && r.ids && r.ids.length ? run(`UPDATE pledges p SET first_overdue_at = COALESCE(first_overdue_at, NOW()), next_reminder_at = NOW() + INTERVAL '7 days'
     WHERE org_id = ? AND id = ANY(?::text[]) AND status = 'open' AND COALESCE(reminder_step, 0) < 4 AND (first_overdue_at IS NOT NULL OR EXISTS (SELECT 1 FROM pledge_installments i WHERE i.pledge_id = p.id AND i.paid_gift_id IS NULL AND LEFT(i.due_date::text, 10) < to_char(NOW(), 'YYYY-MM-DD')))`, [orgId, r.ids]) : null);
 
-module.exports = { lines, finished, waitAWeek, modeOf, openParts, choose, payOpen, preview, plain, paidByImport, paidWords, owedWords };
+module.exports = { told, counts, forWrite, lines, finished, waitAWeek, modeOf, openParts, choose, payOpen, preview, plain, paidByImport, paidWords, owedWords };

@@ -1021,6 +1021,8 @@ async function writePlan({ req, body, importId, who, report }) {
     ? (await query("SELECT id, pledge_id FROM pledge_installments WHERE org_id=? AND pledge_id = ANY(?) AND seq=1", [orgId, instPids])).map(r => [r.pledge_id, r.id]) : []);
   const giftArgs = [], giftOf = [];
   const eventIdOf = eventId ? () => null : await require("../server/events/eventGifts").eventIdsByName(query, orgId);
+  const OP = require("../server/core/pledgePaid").rule(), paysOf = await OP.forWrite(query, { orgId, u, idOf: k => personId.get(k), today: ctx.orgToday(await ctx.orgTz(orgId).catch(() => null)), exceptImport: importId, answers: a });   // FIX-269: asked once, for the whole file
+  summary.countsPledges = OP.counts(a);   // her two boxes, for a row put right later (setAsideFix.js)
   const argsOf = async g => ({
       undated: !g.date, alreadyThanked: !g.date || undefined,
       orgId, donorId: personId.get(g.personKey), amount: g.cents / 100, date: g.date || null,
@@ -1029,7 +1031,7 @@ async function writePlan({ req, body, importId, who, report }) {
       // Campaign column names an existing event exactly is that event's.
       fundId: await fundIdFor(g.fund), importId, eventId: eventId || eventIdOf(g.campaign), history: true, post: false,
       idempotencyKey: "sheet:" + g.rowId, conflict: "idempotency", source: "sheet_import", externalId: g.kind === "gift" ? g.externalId || null : null,
-      actorId: who.id, actorName: who.name, applyInstallment: require("../server/core/pledgePaid").rule().modeOf(g, a),
+      actorId: who.id, actorName: who.name, applyInstallment: OP.modeOf(g, a),
       // the after-change step runs once for everyone, after the commit
       afterChange: false,
       // INSIGHTS-1: the gift type the file's method or memo names
@@ -1046,7 +1048,7 @@ async function writePlan({ req, body, importId, who, report }) {
       if (!pid) { duplicates++; continue; }   // its pledge was already here, and so is this payment
       Object.assign(args, { pledgeId: pid, installmentId: firstInst.get(pid) || null, type: "pledge payment" });
     }
-    giftArgs.push(args); giftOf.push(g);
+    giftArgs.push({ ...args, ...paysOf(g.rowId) }); giftOf.push(g);
   }
   summary.sameGiftAsked = await require("../server/connections/sameGiftFile").writePlan({ run }, { orgId, u, importId, who, argsOf, personId, pledgeIdByRow, deposited: (a.giftsDeposited || "yes") !== "no" });   // CONNECT-5
   const auctionWritten = [];   // ASKS-1

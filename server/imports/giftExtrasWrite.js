@@ -50,7 +50,7 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
     const pair = giftId && donorId ? `${giftId}|${donorId}` : null, had = pair && c.fromRow ? byPair.get(pair) : null;
     if (had) { had.row[3] = Math.min(had.row[3] * 100 + c.cents, had.top) / 100; continue; }   // FIX-268: never more than the gift
     if (giftId && donorId && c.cents > 0) { const id = newId("gsc"); sc.push([id, giftId, donorId, c.cents / 100, c.role || "other"]); if (c.existingGiftId) held.add(id);
-      if (c.fromRow) byPair.set(pair, { row: sc[sc.length - 1], top: (byRow.get(c.giftRowId) || {}).cents || Infinity }); }
+      if (c.fromRow) byPair.set(pair, { row: sc[sc.length - 1], top: (c.existingGiftId ? c.giftCents : (byRow.get(c.giftRowId) || {}).cents) || Infinity }); }
   }
   out.heldSoftCreditIds = [];   // Undo takes these away: the gifts they stand on were not this file's
   for (let k = 0; k < sc.length; k += 1000) {
@@ -88,6 +88,9 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
     for (const pid of new Set(pp.map(x => x[1]))) { await require("../core/pledgePaid").relay(orgId, pid); await recalcPledgePayment(pid, orgId); }
     out.pledgePayments = pp.length;
   }
+  // FIX-269: money given back pays nothing. The refund goes on the pledge its gift paid, in this file or an earlier one, and the
+  // pledge is worked out again.
+  for (const pid of await require("../core/pledgePaid").refundsToo({ query }, orgId, ref.map(r => r[0]))) await recalcPledgePayment(pid, orgId);
   // FIX-112: the company's match arrived, and pays the match Steward was expecting from it (server/core/matchesPaid.js)
   out.matchesPaid = await require("../core/matchesPaid").matchesPaid({ query, run, recalcPledgePayment }, orgId,
     u.gifts.filter(g => g.match && giftIdByRow.has(g.rowId)).map(g => ({ giftId: giftIdByRow.get(g.rowId), companyId: personId.get(g.personKey), cents: g.cents })));

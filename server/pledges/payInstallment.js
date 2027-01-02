@@ -4,7 +4,7 @@
 "use strict";
 async function pay({ query }, { orgId, donorId, giftId, cents, pledgeId = null, namedId = null, history = null }) {
   if (history && !namedId && !pledgeId) {   // FIX-269: a gift from the past pays only a pledge that was there
-    const paid = await require("./openPledges").payOpen({ query }, { orgId, gifts: [{ giftId, donorId, cents, date: history.date }], today: history.today, which: history.which || "open", exceptImport: history.importId || null, putOnPledge: async () => {} });
+    const paid = await require("./openPledges").payOpen({ query }, { orgId, gifts: [{ giftId, donorId, cents, date: history.date, part: history.part || null }], today: history.today, which: history.which || "open", exceptImport: history.importId || null, putOnPledge: async () => {} });
     return paid.get(giftId) || null;
   }
   const [inst] = namedId

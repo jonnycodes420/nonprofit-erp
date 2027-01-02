@@ -52,7 +52,7 @@ async function placeHeldSoftCredits({ query }, { orgId, u, idOf }) {
     }
     if (!g) { a.reason = notFound(c, a.who); unmatched.push(a); continue; }
     attached.add(a);
-    (u.softCredits || (u.softCredits = [])).push({ existingGiftId: g.id, personKey: c.personKey, cents: c.cents > 0 ? c.cents : toCents(g.amount), how: "held", ...(c.says ? { says: c.says } : {}),
+    (u.softCredits || (u.softCredits = [])).push({ existingGiftId: g.id, giftCents: toCents(g.amount), personKey: c.personKey, cents: c.cents > 0 ? c.cents : toCents(g.amount), how: "held", ...(c.says ? { says: c.says } : {}),
       sheet: a.sheet, line: a.line, fromRow: true });
   }
   if (attached.size) {
