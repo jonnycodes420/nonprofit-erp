@@ -22,11 +22,11 @@ function actorFor(actor) {
 }
 
 // Close open tasks for one org with one reason. Returns the rows closed.
-async function closeTasks(orgId, ids, reason, actor = null, { outcome = null } = {}) {
+async function closeTasks(orgId, ids, reason, actor = null, { outcome = null, said: whole = null } = {}) {
   const list = [...new Set((ids || []).filter(Boolean).map(String))];
   if (!orgId || !list.length) return [];
   const who = actorFor(actor);
-  const said = `Closed by ${who.name}: ${reason}`;
+  const said = whole || `Closed by ${who.name}: ${reason}`;   // FIX-273: `said` is the whole sentence, when the job's is a better one
   const rows = await query(
     `UPDATE tasks SET done = 1, completed_at = NOW(), completed_by_name = ?, closed_reason = ?, outcome = COALESCE(?, outcome), updated_at = NOW()
       WHERE org_id = ? AND id = ANY(?::text[]) AND COALESCE(done, 0) = 0 AND voided_at IS NULL
