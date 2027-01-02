@@ -15,7 +15,7 @@ const P = require("../../shared/pricing.js");
 const { q, BILLING_MOCK_PORT, api, BASE } = require("../helpers");
 
 const PRODUCT = "prod_test_steward";
-// The ids the test server's env carries (tests/shard.sh, ci.yml): price_test_r500m, …y, …s.
+// The ids the test server's env carries (tests/shard.sh, ci.yml): price_test_b500m, …y, …s.
 const IDS = Object.fromEntries(P.BANDS.flatMap(b => [
   [`price_test_${b.id}m`, { cents: b.monthlyUsd * 100, interval: "month" }],
   [`price_test_${b.id}y`, { cents: P.annualUsd(b.monthlyUsd) * 100, interval: "year" }],
@@ -47,7 +47,7 @@ function startMock(port = BILLING_MOCK_PORT) {
       }
       if (req.method === "GET" && u.pathname === "/v1/prices") {
         const keys = [...u.searchParams.entries()].filter(([k]) => /^lookup_keys/.test(k)).map(([, v]) => v);
-        return send({ object: "list", data: keys.filter(k => /^steward_r\d+_(monthly|yearly|setup)$/.test(k)).map(k => ({ id: "price_lk_" + k, object: "price", lookup_key: k, product: PRODUCT })) });
+        return send({ object: "list", data: keys.filter(k => /^steward_[br]\d+_(monthly|yearly|setup)$/.test(k)).map(k => ({ id: "price_lk_" + k, object: "price", lookup_key: k, product: PRODUCT })) });
       }
       if (req.method === "GET" && u.pathname === "/v1/products/search") return send({ object: "search_result", data: [{ id: PRODUCT, object: "product" }] });
       if (req.method === "POST" && u.pathname === "/v1/checkout/sessions") {
@@ -94,7 +94,7 @@ async function mkUser(id, org, email, role, superAdmin = false) {
 }
 
 // A yearly order, the shape of SW-2026-0003: $1,788 a year on the 501 to 2,500 band, no setup fee.
-const YEARLY = { planName: "Steward, everything included", interval: "year", price: "1,788", setupFee: "Waived", freeDays: "30", band: "r2500",
+const YEARLY = { planName: "Steward, everything included", interval: "year", price: "1,788", setupFee: "Waived", freeDays: "30", band: "b2500",
   signerTitle: "Executive Director", note: "" };
 
 const pub = (method, path, body, headers = {}) => fetch(BASE + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined })

@@ -94,7 +94,7 @@ async function check({ stripe, env = process.env, now = Date.now() } = {}) {
         }
       }
       // Earlier plans and the internal price: their mode only, never blocking.
-      const older = [...P.EARLIER_PLANS.map(p => p.env), P.INTERNAL_TEST.env].filter(n => env[n]);
+      const older = [...P.EARLIER_PLANS.map(p => p.env), ...P.HELD_BANDS.flatMap(b => [b.envMonthly, b.envYearly]), P.INTERNAL_TEST.env].filter(n => env[n]);
       for (const name of older) {
         try { await stripe.prices.retrieve(env[name]); }
         catch (e) {

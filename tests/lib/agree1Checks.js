@@ -21,7 +21,8 @@ async function agree1Checks({ get, agree, diffs, opsGet = null, dealId = null, o
   if (!doc || !doc.markdown) { diffs.push("agreement (AGREE-1): GET /public/agreement served no text"); return; }
   const md = doc.markdown;
   for (const d of T.differences(md, P, R)) diffs.push(`agreement (AGREE-1): ${d}`);
-  const row = id => { const b = P.bandById(id); return b ? T.rowFor(md, b.maxRecords) : null; };
+  const row = id => { const b = P.BANDS.find(x => x.id === id);   // the bands on sale: a held band (PRICING-3) is on the version its org signed
+    return b ? T.rowFor(md, b.maxRecords) : null; };
 
   const b = await get("/billing/status");
   if (b && b.priceSource === "band" && b.band && row(b.band.id)) {

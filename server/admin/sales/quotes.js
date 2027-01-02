@@ -52,7 +52,7 @@ const toCents = v => { if (v === "" || v == null) return null; const c = AMOUNT_
 // ── The plans a quote can name (Sales settings → Plans) ─────────────────────
 function tierOr(id) { return PRICING.TIERS.find(t => t.id === id) || PRICING.TIERS.find(t => t.featured) || PRICING.TIERS[0]; }
 function defaultPlans() {
-  const bundle = tierOr("r2500"), small = tierOr("r500");
+  const bundle = tierOr("b2500"), small = tierOr("b500");
   return {
     plans: [
       { key: "bundle", name: "Steward, everything included", tier: bundle.id, listCents: bundle.monthlyUsd * 100,
@@ -68,11 +68,14 @@ const keyOf = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").rep
 function cleanPlans(v) {
   if (!v || typeof v !== "object") return defaultPlans();
   const tiers = new Set(PRICING.TIERS.map(t => t.id));
+  const nowSold = id => (tiers.has(id) ? id : tiers.has("b" + String(id).slice(1)) ? "b" + String(id).slice(1) : tierOr().id);   // PRICING-3: plans saved on r500 or r2500 quote b500 or b2500
   const one = p => {
     const name = String(p && p.name || "").trim().slice(0, 120);
-    const cents = Math.round(Number(p && p.listCents));
+    // PRICING-3: saved at the old band's own list price, it follows to the new band's. A price Jonathan typed himself stays.
+    const was = PRICING.isHeldBand(p && p.tier) ? PRICING.bandById(p.tier) : null, saved = Math.round(Number(p && p.listCents));
+    const cents = was && saved === was.monthlyUsd * 100 ? tierOr(nowSold(p.tier)).monthlyUsd * 100 : saved;
     if (!name || !Number.isFinite(cents) || cents < 0) return null;
-    return { key: keyOf(p.key || name) || "plan", name, listCents: cents, ...(p.tier !== undefined ? { tier: tiers.has(p.tier) ? p.tier : tierOr().id } : {}),
+    return { key: keyOf(p.key || name) || "plan", name, listCents: cents, ...(p.tier !== undefined ? { tier: nowSold(p.tier) } : {}),
       includes: (Array.isArray(p.includes) ? p.includes : String(p.includes || "").split("\n")).map(x => String(x).trim()).filter(Boolean).slice(0, 20) };
   };
   const plans = (Array.isArray(v.plans) ? v.plans : []).map(p => one({ tier: tierOr().id, ...p })).filter(Boolean).slice(0, 12);

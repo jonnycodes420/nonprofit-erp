@@ -115,7 +115,7 @@ function billingMock() {
   const sessions = {};
   const SUB = { id: "sub_gj11", object: "subscription", status: "trialing",
     trial_start: Math.floor(testNow() / 1000), trial_end: Math.floor(testNow() / 1000) + 30 * 86400,
-    items: { data: [{ price: { id: "price_test_r500m" } }] } };
+    items: { data: [{ price: { id: "price_test_b500m" } }] } };
   const srv = http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
     req.on("end", () => {
@@ -133,9 +133,9 @@ function billingMock() {
       if (req.method === "GET" && /^\/v1\/subscriptions\//.test(req.url)) return res.end(JSON.stringify(SUB));
       // PRICING-1: each test price id answers with its own amount and cadence,
       // read from shared/pricing.js (PRICING-2), and a setup price is one-time.
-      const pm = req.url.match(/^\/v1\/prices\/price_test_r(\d+)([mys])/);
+      const pm = req.url.match(/^\/v1\/prices\/price_test_([br]\d+)([mys])/);
       if (req.method === "GET" && pm) {
-        const t = require("../server/billing/pricing").tierById("r" + pm[1]);
+        const t = require("../server/billing/pricing").tierById(pm[1]);
         const usd = pm[2] === "m" ? t.monthlyUsd : pm[2] === "y" ? t.yearlyUsd : t.setupUsd;
         return res.end(JSON.stringify({ id: req.url.split("/")[3], object: "price", unit_amount: usd * 100, currency: "usd",
           ...(pm[2] === "s" ? { recurring: null } : { recurring: { interval: pm[2] === "y" ? "year" : "month", interval_count: 1 } }) }));
@@ -534,7 +534,7 @@ async function agentLeg(H) {
     await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ('org_golden_super','Golden Super','golden-super',1,'active','team')`);
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_golden_super','org_golden_super','super@golden.harborlight.test',$1,'Golden Super','admin',true)`, [bcrypt.hashSync(PW, 4)]);
     const supr = await login("super@golden.harborlight.test");
-    const su = await api("POST", "/admin/close-links", supr, { orgName: "Golden Signup Trust", contactEmail: SIGNUP_EMAIL, plan: "r500_monthly" });
+    const su = await api("POST", "/admin/close-links", supr, { orgName: "Golden Signup Trust", contactEmail: SIGNUP_EMAIL, plan: "b500_monthly" });
     await q(`DELETE FROM users WHERE id='u_golden_super'`);
     await q(`DELETE FROM orgs WHERE id='org_golden_super'`).catch(() => {});
     const [cl] = await q(`SELECT checkout_url FROM close_links WHERE lower(contact_email)=lower($1) ORDER BY created_at DESC LIMIT 1`, [SIGNUP_EMAIL]);

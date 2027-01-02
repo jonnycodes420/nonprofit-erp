@@ -13,7 +13,7 @@ const R = require("../../shared/numbers/records");
 
 run(async () => {
   const ORG = "org_fleet_w1202b01";
-  const tok = await freshOrg(ORG, "Fleet W-1202-Billing-01 (test)", { sql: `UPDATE orgs SET plan='r500_monthly', subscription_status='trialing' WHERE id=$1` });
+  const tok = await freshOrg(ORG, "Fleet W-1202-Billing-01 (test)", { sql: `UPDATE orgs SET plan='b500_monthly', subscription_status='trialing' WHERE id=$1` });
   const doc = await fetch(BASE + "/public/agreement").then(r => r.json());
   const diffs = T.differences(doc.markdown || "", P, R);
   ok("the Agreement Billing embeds says every band's price, the quote row and the record window pricing.js and records.js say", diffs.length === 0, diffs);

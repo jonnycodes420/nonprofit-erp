@@ -603,6 +603,16 @@ jobs:
       STRIPE_PRICE_TEAM: price_test_team
       STRIPE_PRICE_T1000_MONTHLY: price_test_t1000m   # FIX-32: J11 signs up through public signup
       # PRICING-1: the record bands, monthly, yearly and the one-time setup fee
+      STRIPE_PRICE_B500_MONTHLY: price_test_b500m
+      STRIPE_PRICE_B500_YEARLY: price_test_b500y
+      STRIPE_PRICE_B500_SETUP: price_test_b500s
+      STRIPE_PRICE_B1000_MONTHLY: price_test_b1000m
+      STRIPE_PRICE_B1000_YEARLY: price_test_b1000y
+      STRIPE_PRICE_B1000_SETUP: price_test_b1000s
+      STRIPE_PRICE_B2500_MONTHLY: price_test_b2500m
+      STRIPE_PRICE_B2500_YEARLY: price_test_b2500y
+      STRIPE_PRICE_B2500_SETUP: price_test_b2500s
+      # PRICING-3: r500 and r2500 are held (no longer sold); their variables stay, so renewals are recognised
       STRIPE_PRICE_R500_MONTHLY: price_test_r500m
       STRIPE_PRICE_R500_YEARLY: price_test_r500y
       STRIPE_PRICE_R500_SETUP: price_test_r500s
@@ -613,6 +623,9 @@ jobs:
       STRIPE_PRICE_R10000_YEARLY: price_test_r10000y
       STRIPE_PRICE_R10000_SETUP: price_test_r10000s
       # ORDER-3 item 2: the band's product by its own name (the suites' billing mocks answer prod_test_steward)
+      STRIPE_PRODUCT_B500: prod_test_steward
+      STRIPE_PRODUCT_B1000: prod_test_steward
+      STRIPE_PRODUCT_B2500: prod_test_steward
       STRIPE_PRODUCT_R500: prod_test_steward
       STRIPE_PRODUCT_R2500: prod_test_steward
       STRIPE_PRODUCT_R10000: prod_test_steward

@@ -7,7 +7,7 @@ import { apiFetch } from "../../../api";
 import { CREAM, card, h2, says, btn, quiet, box, link, brassTag } from "./salesBits";
 import { CentsInput } from "../../../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 
-const blank = addon => ({ key: "", name: "", listCents: 0, includes: [], ...(addon ? {} : { tier: "r2500" }) });
+const blank = addon => ({ key: "", name: "", listCents: 0, includes: [], ...(addon ? {} : { tier: "b2500" }) });
 
 function Row({ p, onChange, onRemove, addon }) {
   return <div style={{ background: CREAM, borderRadius: 8, padding: 10, marginBottom: 8 }} data-plan-row={p.key || "new"}>

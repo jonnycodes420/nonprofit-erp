@@ -123,13 +123,20 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   `portal_not_configured` via `billingConfigError`. The client shows them through `billingErrorMessage`.
   (BUILD-24)
 - **`shared/pricing.js` is the one price file, and every plan dollar amount lives there** (PRICING-2,
-  replacing PRICING-1's `pricing.json`). Three bands by records (`BANDS`: up to 500, 501 to 2,500,
-  2,501 to 10,000), each with a monthly price and a one-time setup fee; over 10,000 is a quote
+  replacing PRICING-1's `pricing.json`). Four bands by records (`BANDS`: up to 500, 501 to 1,000,
+  1,001 to 2,500, 2,501 to 10,000; PRICING-3), each with a monthly price and a one-time setup fee; over 10,000 is a quote
   (`QUOTE`), with no computed price. An annual plan is `ANNUAL_MONTHS` (10) times the monthly, billed
   once a year, and is computed (`annualUsd`), never written down. The browser imports it (named
   imports only) and the server requires it; root `pricing.js` is a price-free adapter for the
   server's older callers. The arch-check `plan-prices` rule (a hard rule) fails CI on a plan's dollar
   amount anywhere else in app code or `scripts/ops/`.
+- **A band's price never changes under its id. A new price is a new band id, and the old one moves to
+  `HELD_BANDS`** (PRICING-3: r500 and r2500). A held plan is recognised by its own variables and Stripe
+  prices, renews and shows at the price it was sold at, and its open orders and links still work. It is
+  never sold to anyone new, never measured against a band and never moved. Its Stripe prices stay active.
+  A door that sells a plan or moves an org onto one asks `soldTierById`, not `tierById`; the one exception is
+  the org whose own plan or close link is that same held plan. A setup fee that is owed with no Stripe price
+  set is refused at every door (`setupFeeOf`), never sold without it, and a close link checks its amount too.
 - **The one price is `priceFor` (shared/pricing.js), read through `server/admin/priceTerms.js`
   `priceOfOrg(s)`.** Order: free until a date, then a negotiated rate (an /ops term, else a price agreed
   before PRICING-2 in `orgs.custom_price_cents`), then the quote, then an earlier plan at what Stripe

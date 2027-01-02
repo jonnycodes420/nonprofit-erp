@@ -1,15 +1,18 @@
 #!/usr/bin/env node
-// scripts/ops/stripe-live-prices.js · PRICING-1, re-read by PRICING-2. THE BAND PRICES IN STRIPE.
+// scripts/ops/stripe-live-prices.js · PRICING-1, re-read by PRICING-2 and 3. THE BAND PRICES IN STRIPE.
 //
 // For every band in shared/pricing.js (the one price file) this makes sure
-// Stripe has one product ("Steward · 501 to 2,500 records", metadata
-// steward_band=r2500) and three prices on it: monthly, annual (ten times the
+// Stripe has one product ("Steward · 1,001 to 2,500 records", metadata
+// steward_band=b2500) and three prices on it: monthly, annual (ten times the
 // monthly, billed once a year) and the one-time setup fee. Then it prints the
 // env lines to paste into Railway, named exactly as shared/pricing.js names
 // them (envMonthly / envYearly / envSetup).
 //
-// SAFE TO RUN TWICE. Every price carries a lookup_key (steward_r2500_monthly,
-// steward_r2500_yearly, steward_r2500_setup). A re-run finds the price by its
+// The held bands (r500, r2500: PRICING-3) are not made or touched here: their prices
+// stay in Stripe as they are, for the organizations billed on them.
+//
+// SAFE TO RUN TWICE. Every price carries a lookup_key (steward_b2500_monthly,
+// steward_b2500_yearly, steward_b2500_setup). A re-run finds the price by its
 // key and reuses it when the amount, cadence and currency still match, so the
 // second run creates nothing and prints the same ids. If shared/pricing.js changed
 // an amount, a NEW price is created with `transfer_lookup_key: true`, which

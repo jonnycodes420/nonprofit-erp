@@ -11,7 +11,7 @@
 //
 // Fake fixtures only, made-up names (tests/fixtures/sales1/). Nothing sends.
 // PRICING-2: list prices are the bands' (shared/pricing.js): the bundle is 501 to 2,500, CRM alone up to 500.
-const BUNDLE_LIST = require("../shared/pricing.js").bandById("r2500").monthlyUsd, CRM_LIST = require("../shared/pricing.js").bandById("r500").monthlyUsd;
+const BUNDLE_LIST = require("../shared/pricing.js").bandById("b2500").monthlyUsd, CRM_LIST = require("../shared/pricing.js").bandById("b500").monthlyUsd;
 const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");

@@ -46,9 +46,9 @@ const leaks = s => [DONOR.name, "Wrenfield", DONOR.email].filter(x => s.includes
   await q(`DELETE FROM users WHERE id IN ('u_sales3k_super','u_sales3k_admin')`);
   const now = testNow();
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Sales3k Home','sales3k-home',1,'active','team')`, [HOME]);
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,trial_ends_at) VALUES ($1,'Hollowmere Rescue Farm','sales3k-cust',1,'trialing','r2500_monthly','America/New_York',$2)`,
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,trial_ends_at) VALUES ($1,'Hollowmere Rescue Farm','sales3k-cust',1,'trialing','b2500_monthly','America/New_York',$2)`,
     [CUST, new Date(now + 20 * DAY).toISOString()]);
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Stillbrook Pantry','sales3k-quiet',1,'beta','r500_monthly','America/New_York')`, [QUIET]);
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Stillbrook Pantry','sales3k-quiet',1,'beta','b500_monthly','America/New_York')`, [QUIET]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_sales3k_super',$1,$2,$3,'Keep Super','admin',true)`, [HOME, SUPER, bcrypt.hashSync(PASS, 10)]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_sales3k_admin',$1,$2,$3,'Farm Admin','admin',false)`, [CUST, CUST_ADMIN, bcrypt.hashSync(PASS, 10)]);
   // The customer's own data: a donor and a gift (planted, to be looked for), and sign-ins.
@@ -73,7 +73,7 @@ const leaks = s => [DONOR.name, "Wrenfield", DONOR.email].filter(x => s.includes
   const rows = b1.body.rows || [];
   const fr = rows.find(r => r.salesOrgId === farm), pr = rows.find(r => r.salesOrgId === pantry);
   ok("§5 one row per organization linked to a Steward org (and none for one that isn't)", rows.length === 2 && fr && pr, rows.map(r => r.name));
-  ok("§5 the row has the plan, the billing start and the days to it", fr.plan === "r2500_monthly" && fr.billing.kind === "start" && fr.billing.on === civil(now + 20 * DAY) && fr.daysToStart === 20, fr);
+  ok("§5 the row has the plan, the billing start and the days to it", fr.plan === "b2500_monthly" && fr.billing.kind === "start" && fr.billing.on === civil(now + 20 * DAY) && fr.daysToStart === 20, fr);
   ok("§5 the facts are counts and dates: last sign-in, sign-ins in 14 days, people, gifts in 30 days, journeys, data health",
     fr.facts.daysSinceSignIn === 1 && fr.facts.signIns14 === 3 && fr.facts.people === 2 && fr.facts.gifts30 === 1 && fr.facts.journeysOn === 0 && fr.facts.dataHealthOpen === null, fr.facts);
   ok("§5 a customer no one has signed in to reads Needs a call, in words", pr.health.ok === false && /^Needs a call: no one has signed in yet\./.test(pr.health.says) && /No donors in yet: 0 people in Steward/.test(pr.health.says), pr.health.says);

@@ -114,7 +114,8 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   // band. Over 10,000 records: "Your plan is set with Jonathan."
   const interval = price.interval;
   const nextBand = price.nextBand ? (PRICING.bandById(price.nextBand) || PRICING.QUOTE) : null;
-  const noticeBand = org.tier_notice_band ? (PRICING.bandById(org.tier_notice_band) || PRICING.QUOTE) : null;
+  const noticeBand = org.tier_notice_band && !price.held ?   // PRICING-3: a held band never moves
+    (PRICING.bandById(org.tier_notice_band) || PRICING.QUOTE) : null;
   // ORDER-3: Current Plan and Band from one function (shared/pricing.js planLine): on a signed order the
   // plan is the order's, with no band line and no band move.
   const line = PRICING.planLine({ plan, price });
@@ -136,7 +137,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     freeUntil: price.freeUntil,
     toNextBand: price.toNextBand,
     // HONEST-7 item 2: the band she is in and the next one, said as rungs of one ladder (shared/pricing.js ladderWords).
-    bandLine: price.band ? PRICING.ladderWords(PRICING.bandById(price.band) || PRICING.QUOTE) : null,
+    bandLine: price.band && !price.held ? PRICING.ladderWords(PRICING.bandById(price.band) || PRICING.QUOTE) : null,
     nextBand: nextBand ? { id: nextBand.id, label: nextBand.label,
       monthlyUsd: nextBand.monthlyUsd != null ? nextBand.monthlyUsd : null,
       ladder: PRICING.ladderWords(nextBand),
@@ -263,10 +264,10 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
   // one the org signed up for, read from its close link, never a choice. (A
   // subscription that ended used to rewrite orgs.plan to 'core', so the org
   // row alone cannot be trusted for an org that cancelled before this fix.)
+  const [kept] = await query(
+    `SELECT o.plan, cl.plan AS link_plan FROM orgs o LEFT JOIN close_links cl ON cl.id = o.close_link_id WHERE o.id=?`,
+    [req.user.orgId]);
   if (req.body && req.body.keep === true) {
-    const [kept] = await query(
-      `SELECT o.plan, cl.plan AS link_plan FROM orgs o LEFT JOIN close_links cl ON cl.id = o.close_link_id WHERE o.id=?`,
-      [req.user.orgId]);
     plan = (kept && (kept.link_plan || kept.plan)) || plan;
   }
   // Live commercial model (BUILD-24). `founding` is the private $99 founding-
@@ -290,11 +291,14 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
     priceMap[`${t.id}_monthly`] = process.env[t.envMonthly];
     priceMap[`${t.id}_yearly`] = process.env[t.envYearly];
   }
-  // The GTM-1a t-bands: an org already on one may re-subscribe on it (FIX-32
-  // "Keep Steward"), but nobody new picks one; the picker shows only TIERS.
-  for (const t of PRICING.LEGACY_TIERS) {
-    priceMap[`${t.id}_monthly`] = process.env[t.envMonthly];
-    priceMap[`${t.id}_yearly`] = process.env[t.envYearly];
+  // PRICING-3, the held bands: sold only to an org whose own plan, or own close link, is that same plan
+  // (FIX-32 "Keep Steward", or the same plan again after it ended). A page left open across the change still
+  // offers them to anybody, so the refusal is here and says what to do.
+  const heldAsk = PRICING.heldBandOfPlan(plan);
+  if (heldAsk) {
+    if (!kept || (kept.plan !== plan && kept.link_plan !== plan))
+      return res.status(409).json({ error: "plan_not_sold", message: "Our plans changed. Reload this page to see them. Nothing was charged." });
+    priceMap[plan] = process.env[PRICING.priceEnvFor(heldAsk.band.id, heldAsk.interval)];
   }
   // Validation ordered BEFORE any Stripe API call so it's testable without keys.
   if (!(plan in priceMap)) return res.status(400).json({ error: "Invalid plan.", message: `Plan must be one of: ${Object.keys(priceMap).join(", ")}.` });
@@ -305,6 +309,11 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
   if (!priceId) return res.status(400).json({ error: "plan_not_configured", message: `No Stripe price is configured for the ${plan} plan yet.` });
 
   if (!billingStripe) return res.status(503).json({ error: "Stripe not configured" });
+  // PRICING-1: the one-time setup fee, once per org. An org that already paid it (or is on a custom price)
+  // never sees it again. PRICING-3: owed with no Stripe price set, the signup is refused, never sold without it.
+  const tierPicked = PRICING.tierById(String(plan).split("_")[0]);
+  const setupFee = org => PRICING.setupFeeOf(tierPicked, process.env, !org.setup_fee_paid_at && org.custom_price_cents == null);
+  const notReady = org => (setupFee(org).missing ? { status: 400, body: PRICING.SETUP_MISSING } : null);
   // What Checkout is opened with. settingsSignup.js asks for it inside the organization's turn, after her customer is known.
   const params = async org => {
     // BUILD-50 item 1: the Stripe subscription's trial_end MUST match what the app
@@ -326,11 +335,7 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
     // otherwise lose the thing it was promised on the day it grew.
     const isFounding = !!(org.founding_partner || org.plan === "founding");
 
-    // PRICING-1: the one-time setup fee, once per org. An org that already
-    // paid it (or is on a custom price) never sees it again.
-    const tierPicked = PRICING.tierById(String(plan).split("_")[0]);
-    const setupPriceId = tierPicked && process.env[tierPicked.envSetup];
-    const addSetup = !!(setupPriceId && !org.setup_fee_paid_at && org.custom_price_cents == null);
+    const setupPriceId = setupFee(org).priceId, addSetup = !!setupPriceId;
     if (isFounding) console.log(`[billing] ${org.id} is a founding partner — applying coupon ${PRICING.FOUNDING_COUPON.couponId} to ${plan}`);
     return {
       mode: "subscription",
@@ -344,7 +349,7 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
   };
   try {
     const r = await SIGNUP.open({ query, run, billingStripe, billingCustomerColumn, opsAlert, getOrgAccessState, formatChargeDate, planFromSubscription, closeOthers: billingFacts.closeOthers, linkedSubs: billingFacts.linkedSubs, audit: req.audit && (s => req.audit.summary(s)) },
-      { orgId: req.user.orgId, params, customer: () => ensureStripeCustomer(req.user.orgId, req.user.email) });
+      { orgId: req.user.orgId, params, notReady, customer: () => ensureStripeCustomer(req.user.orgId, req.user.email) });
     res.status(r.status).json(r.body);
   } catch (err) {
     // A test-key + live-price (or vice-versa) mismatch must never surface as a
@@ -410,14 +415,15 @@ app.get("/billing/donor-band", requireAuth, wrap(async (req, res) => {
   }
 
   const band = PRICING.tierById(String(org.plan || "").split("_")[0]);
-  const next = org.tier_notice_band ? PRICING.tierById(org.tier_notice_band) : null;
+  const moving = org.tier_notice_band && !PRICING.heldBandOfPlan(org.plan);   // PRICING-3: a held band never moves
+  const next = moving ? PRICING.tierById(org.tier_notice_band) : null;
   res.json({
     plan: org.plan,
     // FIX-4 6 — the plan has a NAME, and the donor count goes under it.
     planName: PRICING.planDisplayName(org.plan),
     band: band ? { id: band.id, name: band.name, label: band.band, maxRecords: band.maxRecords } : null,
     sentence: PRICING.RECORD_SENTENCE,
-    notice: org.tier_notice_band ? {
+    notice: moving ? {
       nextBand: org.tier_notice_band,
       nextBandName: next ? next.name : PRICING.TALK_TO_US.name,
       nextBandLabel: next ? next.band : PRICING.TALK_TO_US.band,
@@ -432,11 +438,10 @@ app.get("/billing/donor-band", requireAuth, wrap(async (req, res) => {
   });
 }));
 
-// PRICING-2: a band change applies at the org's next renewal, never mid-cycle,
-// and needs no yes (Jonathan, 29 Nov 2026). These two answer so an old page
-// that still posts here is told plainly; they change nothing.
-const BAND_AT_RENEWAL = { error: "band_at_renewal", message: "A band change applies at your next renewal on its own. Nothing to agree to, and nothing changed." };
-app.post("/billing/band/agree", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(BAND_AT_RENEWAL); }));
+// FIX-293: no price moves on a record count, and the owner's yes comes with its part 2. These two answer so an
+// old page that still posts here is told plainly; they change nothing.
+const NO_BAND_MOVE = { error: "band_at_renewal", message: "Your plan and its price stay as they are, however many records you have. Nothing to agree to, and nothing changed." };
+app.post("/billing/band/agree", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(NO_BAND_MOVE); }));
 
 // TEST_MODE only: run the daily band moves now, at a pinned instant, for the
 // caller's own org, so a suite can prove a price moves only with a yes.
@@ -446,7 +451,7 @@ app.post("/billing/band/apply-now", requireAuth, requireAdmin, wrap(async (req, 
   res.json(await applyAgreedBandMoves({ orgId: req.user.orgId, ...(Number.isFinite(at) ? { now: at } : {}) }));
 }));
 
-app.post("/billing/band/move-down", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(BAND_AT_RENEWAL); }));
+app.post("/billing/band/move-down", requireAuth, requireAdmin, wrap(async (req, res) => { res.status(410).json(NO_BAND_MOVE); }));
 
 // Dismissing the banner hides the BANNER. It does not withdraw the notice, it
 // does not move the date, and the sentence stays in Settings → Billing — a

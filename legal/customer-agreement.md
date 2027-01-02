@@ -1,8 +1,8 @@
 # Steward Customer Agreement
 
 **Steward Software LLC**, 101 W Main St Apt 3, Wilmore, KY 40390
-Version 2026-12-05. Effective for any organization that signs on or after
-5 December 2026. Earlier versions govern organizations that signed before
+Version 2026-12-30. Effective for any organization that signs on or after
+30 December 2026. Earlier versions govern organizations that signed before
 that date. Steward keeps a record of which version you accepted, when, and an
 exact copy of the text you saw.
 
@@ -35,7 +35,8 @@ count.
 
 | Records | Monthly | Yearly | One-time setup |
 | --- | --- | --- | --- |
-| Up to 500 | $249 | $2,490 | $250 |
+| Up to 500 | $149 | $1,490 | $75 |
+| Up to 1,000 | $249 | $2,490 | $250 |
 | Up to 2,500 | $399 | $3,990 | $500 |
 | Up to 10,000 | $529 | $5,290 | $750 |
 | Over 10,000 | Talk to us | Talk to us | Quoted |

@@ -414,7 +414,7 @@ async function applyAgreedBandMoves({ now = Date.now(), orgId = null } = {}) {
   for (const o of rows) {
     if ((termsByOrg[o.id] || []).some(t => t.kind !== "setup_waived")) { out.skipped.push({ id: o.id, reason: "terms" }); continue; }
     const from = bandOfPlan(o.plan);
-    const tier = PRICING.tierById(o.tier_notice_band);
+    const tier = PRICING.soldTierById(o.tier_notice_band);   // PRICING-3: never onto a held band
     if (!from) { out.skipped.push({ id: o.id, reason: "no_band_on_this_plan" }); continue; }
     if (!tier) { out.skipped.push({ id: o.id, reason: "quote" }); continue; }
     const interval = String(o.plan || "").endsWith("_yearly") ? "yearly" : "monthly";

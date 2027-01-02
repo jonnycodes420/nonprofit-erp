@@ -109,7 +109,7 @@ async function refusal(d, org, runs) {
 // Settings' own page for exactly what would be opened now: the plan, the fee, the discount and the first charge.
 const sameTerms = (page, wanted) => { const m = page.metadata || {}; return !m.closeLinkId && !m.startLinkId && Object.keys({ ...m, ...wanted }).every(k => String(m[k] || "") === String(wanted[k] || "")); };
 
-//   o: { orgId, plan, params(org) → Checkout's params, customer() → her Stripe customer, made when she has none }
+//   o: { orgId, params(org) → Checkout's params, notReady(org) → a refusal or null (PRICING-3), customer() → her Stripe customer, made when she has none }
 async function open(d, o) {
   const { query, billingStripe: stripe, closeOthers } = d;
   const answer = await ONE.turn(o.orgId, async () => {
@@ -127,6 +127,8 @@ async function open(d, o) {
         if (pages.kept && runs.state !== "unread" && !(await ONE.closed(stripe, pages.kept.id))) return no(409, "just_finished", SAID.finished);
         return await refusal(d, org, runs);
       }
+      const blocked = o.notReady && o.notReady(org);
+      if (blocked) return blocked;
       if (pages.kept) return { status: 200, body: { url: pages.kept.url } };
       const page = await stripe.checkout.sessions.create({ ...params, customer, expires_at: nowSec() + PAGE_LIVES }, { timeout: 20000, maxNetworkRetries: 1 });
       return { status: 200, body: { url: page.url } };
