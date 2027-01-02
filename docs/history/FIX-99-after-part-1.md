@@ -15,3 +15,8 @@ chance. They now come in the order asked for. Check: `tests/list1-columns-filter
 **A test that was red just after midnight.** `gifts1-money` §6 P (19 checks, both tries on GitHub, Jan 2) dated its meeting ten
 minutes ago, which from midnight to 12:10 AM New York is yesterday, before the gift it answers. Steward was right to leave that
 gift's thank-you alone. The meeting is never dated before today began now. With the clock at 12:00 AM: 19 red before, none after.
+
+`deploy1-ready` section 7 was red by chance. Every server gives a dead worker's job back once a
+minute, and one that looked between the test's plant and its dry run left nothing to list. The
+test now holds its own row until the dry run has been read. Made to happen with a second looker
+every 40 ms: 2 red before, 0 after.
