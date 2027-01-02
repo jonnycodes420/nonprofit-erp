@@ -123,7 +123,7 @@ app.post("/imports/:id/reverse", requireAuth, checkWriteAccess, wrap(async (req,
         message: `${mr.receiptQuestion.question} Nothing was undone yet.`, sentence: `${mr.receiptQuestion.question} Nothing was undone yet.` } };
     }
     if (size > UNDO_INLINE_MAX) return handOff(orgId, id, actor(req), size, alsoMove, voidReceipts);
-    try { return await undoImport(orgId, imp, actor(req), { deadline: Date.now() + UNDO_INLINE_MS(), alsoMove, voidReceipts, onMoved }); }
+    try { return await require("../core/afterDeath").around(orgId, () => undoImport(orgId, imp, actor(req), { deadline: Date.now() + UNDO_INLINE_MS(), alsoMove, voidReceipts, onMoved })); }   // FIX-302
     catch (e) {
       if (e instanceof UndoHandOff) return handOff(orgId, id, actor(req), size, alsoMove, voidReceipts);
       await saveState(orgId, id, { status: "failed", error: String(e.message || e).slice(0, 300) }).catch(() => {});
@@ -155,7 +155,7 @@ JQ.handle("importUndo", async (payload) => {
       const actorOf = who || { id: "system:import-undo", name: "Steward (undo)" };
       // INTEGRITY-3: on the queue the job writes each person's row as they move
       const onMoved = m => require("./undoMoves").writeRows(orgId, actorOf, id, m);
-      const { result: out, trips } = await require("../../db").countRoundTrips(() => undoImport(orgId, imp, actorOf, { onProgress, onSizes, alsoMove: !!alsoMove, voidReceipts: !!voidReceipts, onMoved }));
+      const { result: out, trips } = await require("../../db").countRoundTrips(() => require("../core/afterDeath").around(orgId, () => undoImport(orgId, imp, actorOf, { onProgress, onSizes, alsoMove: !!alsoMove, voidReceipts: !!voidReceipts, onMoved })));
       if (trips != null) await saveState(orgId, id, { roundTrips: trips });   // FIX-71: TEST_MODE only, as an import's job says
       if (out.status !== 200) await saveState(orgId, id, { status: "failed", error: out.body.message || out.body.error });
       else await require("../../routes/dataHealth").recheckSoon(orgId, "undo");

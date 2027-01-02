@@ -606,6 +606,8 @@ const PROD_READONLY = [
   "fix238-standard-letters-readonly",
   // FIX-262: counts year-end statements a run withdrew while the person was in the Trash; counts only, READ ONLY transaction, no --apply.
   "fix262-withdrawn-in-trash-readonly",
+  // FIX-302: counts, by org, people marked deceased whose monthly or yearly card gift still runs; ids only, READ ONLY transaction, no --apply.
+  "fix302-still-charging-readonly",
   // FIX-309: counts, by org, open thank-you steps and tasks whose gift is gone; ids and counts, READ ONLY transaction, no --apply.
   "fix309-steps-without-gifts-readonly",
   // FIX-323: counts, by org, payments through links Steward made that are no gift, and where each stands; ids, counts, dollars and days, READ ONLY session, Stripe only listed, no --apply.
