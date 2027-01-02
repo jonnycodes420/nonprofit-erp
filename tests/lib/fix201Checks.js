@@ -13,7 +13,7 @@ const ROOT = path.join(__dirname, "..", "..");
 async function server({ ok, api, login, q, wait, mailTypesOn, MAIL, KEYS, ASKED, setHook, NEWS, run, sys, PW }) {
   const JQ = require("../../server/jobs/jobQueue");
   await JQ.stop({ graceMs: 5000 });
-  const until = async (fn, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(100); } return false; };
+  const until = async (fn, ms = 60000) => { const t = performance.now(); while (performance.now() - t < ms) { if (await fn()) return true; await wait(100); } return false; };
   const part = async (title, fn) => { console.log("\n" + title); try { await fn(); } catch (e) { ok(`${title.split(" ")[0]} ran to its end`, false, e.message); } };
 
   // ── the worker, a process of its own ──

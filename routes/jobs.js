@@ -152,8 +152,9 @@ if (!backgroundTicksDisabled()) {
 // read_only (lapsed) org's scheduled campaign is moved back to draft rather
 // than sent — matching checkWriteAccess on the manual route — or retried
 // forever.
+const campaignSend = () => require("../server/outreach/campaignSend");
 async function processScheduledCampaigns() {
-  await require("../server/outreach/campaignSend").sweep().catch(e => console.error("[campaign-send] the five-minute pass:", e.message));   // FIX-201
+  await campaignSend().sweep().catch(e => console.error("[campaign-send] the five-minute pass:", e.message));   // FIX-201
   try {
     const due = await query(
       // FIX-45: a demo org's scheduled campaign is never picked (mailPolicy.orgSendsSql).
@@ -221,7 +222,7 @@ async function processScheduledCampaigns() {
           }
           console.log(`[campaign-scheduler] sending scheduled campaign ${id} (was due ${campaign.scheduled_at})`);
           // FIX-132: the count's own list. The worker mails it (server/outreach/campaignSend.js).
-          await require("../server/outreach/campaignSend").keep(campaign, goes.aud, require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns"), await require("../server/outreach/onePerAddress").toSend(id, goes.aud));
+          await campaignSend().keep(campaign, goes.aud, require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns"));
         });
         if (told) {   // FIX-277: nobody is looking at this hour, so an admin has a task that says why.
           const { campaign, pre } = told, a = require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns");

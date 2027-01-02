@@ -20,6 +20,9 @@ const GATE = require("../jobs/bootGate");
 const OPA = require("./onePerAddress");
 const { newId } = require("../shared/newId");
 const { emailKey } = require("../../shared/numbers/onePerson");
+const { peopleById } = require("../core/peopleById");
+const { keptNow } = require("../core/whoNow");
+const { orgRow } = require("../core/orgRow");
 const { addedFirst } = require("../../shared/numbers/audienceReasons");
 
 const NAME = "campaignSend";
@@ -50,8 +53,9 @@ const hadIt = async id => (await query("SELECT COUNT(sent_at)::int AS n FROM cam
 const openSend = async id => (await query("SELECT * FROM campaign_sends WHERE campaign_id = ? AND ended_at IS NULL", [id]))[0] || null;
 const SAID = ["no_email", "same_address", "type_off"];   // why somebody is left out, with no row of their own
 
-// Inside the transaction that marks the campaign `sending`. `emails`: what the person said yes to.
-async function keep(campaign, aud, by, emails) {
+// Inside the transaction that marks the campaign `sending`. `emails`: what the person pressing said yes to.
+async function keep(campaign, aud, by, emails = null) {
+  if (emails == null) emails = await OPA.toSend(campaign.id, aud);   // a scheduled one: nobody is looking, so it is the count now
   const people = [...new Set([...aud.sharing.values()].flat().map(d => d.id))];
   const leftOut = aud.leftOut.filter(g => !SAID.includes(g.reason)).flatMap(g => g.people.map(d => ({ id: d.id, reason: g.reason })));
   const s = { id: newId("cs"), org_id: campaign.org_id, campaign_id: campaign.id };
@@ -64,11 +68,7 @@ async function keep(campaign, aud, by, emails) {
 
 // ── THE KEPT LIST, AS ITS PEOPLE ARE NOW ───────────────────────────────────
 // Somebody merged since is the person they were merged into. An erased person is nobody any more.
-const peopleNow = s => query(
-  `WITH RECURSIVE t(id, n) AS (SELECT x, 0 FROM unnest(?::text[]) x
-     UNION SELECT m.kept_id, t.n + 1 FROM t JOIN donor_merges m ON m.org_id = ? AND m.merged_id = t.id AND m.undone_at IS NULL WHERE t.n < 10)
-   SELECT d.* FROM donors d WHERE d.org_id = ? AND d.erased_at IS NULL AND d.id IN (SELECT id FROM t)
-      AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id = d.org_id AND m.merged_id = d.id AND m.undone_at IS NULL)`, [json(s.people), s.org_id, s.org_id]);
+const peopleNow = async s => (await peopleById(query, s.org_id, "d.*", await keptNow(query, s.org_id, json(s.people)))).filter(d => !d.erased_at);
 
 // The send's own audience, for the kept list: nobody joins it, and nobody falls off it for a group or a stage.
 async function audienceNow(s, campaign) {
@@ -76,7 +76,7 @@ async function audienceNow(s, campaign) {
   // asIfOn: with Campaign emails switched off since, each one still has its turn, and the send gate holds it where a person sees it.
   const aud = await S.campaignAudience({ ...campaign, segment: { mode: "everyone", asks: was.asks, includeNeverGiven: was.includeNeverGiven } }, s.org_id, { among: here, asIfOn: true });
   const listed = new Set(all.map(d => d.id)), out = json(s.left_out).filter(l => !listed.has(l.id));
-  const byId = new Map((out.length ? await query("SELECT * FROM donors WHERE org_id = ? AND erased_at IS NULL AND id = ANY(?::text[])", [s.org_id, out.map(l => l.id)]) : []).map(d => [d.id, d]));
+  const byId = new Map((await peopleById(query, s.org_id, "d.*", out.map(l => l.id))).filter(d => !d.erased_at).map(d => [d.id, d]));
   aud.leftOut.push(...out.filter(l => byId.has(l.id)).map(l => ({ reason: l.reason, people: [byId.get(l.id)], atThePress: true })));
   const trash = all.filter(d => d.deleted_at);
   if (trash.length) aud.leftOut.push({ reason: "in_trash", people: trash });
@@ -116,7 +116,7 @@ async function closeTask(s, c, why) {
 }
 
 async function whyNot(s, org) {
-  if (!org || org.archived_at) return "archived";
+  if (!org.id || org.archived_at) return "archived";
   if (S.getOrgAccessState(org) === "read_only") return "read_only";
   if (!(await S.bulkSendAddressGate(s.org_id)).ok) return "no_address";
   S.forgetMailGate(s.org_id);   // this process remembers the answer for five seconds, and somebody may have just turned it on and pressed
@@ -138,7 +138,7 @@ JQ.handle(NAME, async ({ orgId, sendId }) => {
   // Deleted on its way: it waits with its list, in case it is brought back.
   if (!c) return run("UPDATE campaign_sends SET state = 'stopped', stopped_at = NOW(), stopped_why = 'too_late' WHERE id = ?", [s.id]);
   if (c.status !== "sending") return run("UPDATE campaign_sends SET state = 'done', ended_at = NOW() WHERE id = ?", [s.id]);
-  const [org] = await query("SELECT * FROM orgs WHERE id = ?", [orgId]), why = await whyNot(s, org);
+  const { org } = await orgRow(query, orgId), why = await whyNot(s, org);
   if (why) return haltFor(s, c, why);
   const campaign = { ...c, ...json(s.words) }, aud = await audienceNow(s, campaign), until = Date.now() + TURN_MS();   // the clock starts once the list is read
   const r = await S.runCampaignSend(campaign, org, aud, { round: s.asked_again, alive: () => moved(s), stop: () => GATE.isDraining() || Date.now() > until });
@@ -168,14 +168,13 @@ async function finishHere(s, c, by = null) {
 // The five-minute pass: one that says it is going and has no job (its job failed for good, or was lost), and an older one
 // that was cut off, whose admin is told once.
 async function sweep() {
-  for (const s of await query(`SELECT s.* FROM campaign_sends s WHERE s.state = 'going' AND s.ended_at IS NULL AND s.created_at < NOW() - INTERVAL '1 minute'
-      AND NOT EXISTS (SELECT 1 FROM job_queue j WHERE j.key = '${NAME}:' || s.campaign_id AND j.status IN ('waiting','running'))`)) try {
-    const [dead] = await query("SELECT 1 FROM job_queue WHERE key = ? AND status = 'dead' AND failed_at >= ? LIMIT 1", [jobKey(s.campaign_id), s.moved_at]);
-    if (dead) await stopFor(s, "kept_failing"); else await queue(s);
+  for (const s of await query(`SELECT s.* FROM campaign_sends s WHERE s.state = 'going' AND s.ended_at IS NULL AND s.created_at < NOW() - INTERVAL '1 minute'`)) try {
+    if (await JQ.keyBusy(jobKey(s.campaign_id))) continue;
+    if (await JQ.failedSince(jobKey(s.campaign_id), s.moved_at)) await stopFor(s, "kept_failing"); else await queue(s);
   } catch (e) { console.error(`[campaign:${s.campaign_id}] could not be put back on the queue:`, e.message); }
-  for (const c of await query(`SELECT c.org_id, c.name FROM campaigns c JOIN orgs o ON o.id = c.org_id AND o.archived_at IS NULL
+  for (const c of await query(`SELECT c.org_id, c.name FROM campaigns c
       WHERE c.status = 'sending' AND c.updated_at < NOW() - INTERVAL '${QUIET}' AND NOT EXISTS (SELECT 1 FROM campaign_sends s WHERE s.campaign_id = c.id)
-        AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.org_id = c.org_id AND t.created_by = ? AND t.title = 'Finish sending ' || COALESCE(NULLIF(c.name, ''), 'your email'))`, [BY.id])) await openTask(c.org_id, c.name);
+        AND NOT EXISTS (SELECT 1 FROM tasks t WHERE t.org_id = c.org_id AND t.created_by = ? AND t.title = 'Finish sending ' || COALESCE(NULLIF(c.name, ''), 'your email'))`, [BY.id])) if (!(await orgRow(query, c.org_id)).org.archived_at) await openTask(c.org_id, c.name);
 }
 
 // ── WHAT A SCREEN SAYS ─────────────────────────────────────────────────────
