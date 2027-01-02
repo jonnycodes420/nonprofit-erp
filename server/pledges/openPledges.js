@@ -6,29 +6,30 @@
 // pledge. The preview and the write both ask choose(), so they can't disagree.
 "use strict";
 const SHOW = 50, HISTORY_DAYS = 30;   // a gift this close before the pledge's day is said, and she can count it
+const { storedCentsOr0 } = require("../money/cents"), { sumCents } = require("../../shared/numbers/money"), CORE = () => require("../core/pledgePaid");
 const back = (d, n) => new Date(Date.parse(d + "T00:00:00Z") - n * 864e5).toISOString().slice(0, 10);
 
 async function openParts(query, orgId, donorIds, { exceptImport = null } = {}) {
   const ids = [...new Set(donorIds.filter(Boolean))];
   if (!ids.length) return [];
-  return query(
-    `SELECT i.id, i.pledge_id, i.seq, LEFT(i.due_date::text, 10) AS due, ROUND(i.amount::numeric * 100)::int AS cents, p.donor_id,
-            (ROUND(p.amount::numeric * 100) - ROUND(COALESCE(${require("../../shared/numbers/pledges").PAID_OF("p")}, 0)::numeric * 100))::int AS left_cents,
-            LEAST(to_char(p.created_at AT TIME ZONE COALESCE(NULLIF(o.timezone, ''), 'America/New_York'), 'YYYY-MM-DD'),
+  const rows = await query(
+    `SELECT i.id, i.pledge_id, i.seq, LEFT(i.due_date::text, 10) AS due, i.amount, p.donor_id, p.amount AS promised, ${require("../../shared/numbers/pledges").PAID_OF("p")} AS paid,
+            LEAST(to_char(p.created_at AT TIME ZONE ?, 'YYYY-MM-DD'),
                   (SELECT MIN(LEFT(f.due_date::text, 10)) FROM pledge_installments f WHERE f.pledge_id = p.id AND f.org_id = p.org_id)) AS since
-       FROM pledges p JOIN orgs o ON o.id = p.org_id JOIN pledge_installments i ON i.pledge_id = p.id AND i.org_id = p.org_id
+       FROM pledges p JOIN pledge_installments i ON i.pledge_id = p.id AND i.org_id = p.org_id
       WHERE p.org_id = ? AND p.donor_id = ANY(?::text[]) AND p.status = 'open' AND i.paid_gift_id IS NULL AND (?::text IS NULL OR p.import_id IS DISTINCT FROM ?)
-      ORDER BY i.due_date ASC NULLS LAST, i.seq ASC, i.id ASC`, [orgId, ids, exceptImport, exceptImport]);
+      ORDER BY i.due_date ASC NULLS LAST, i.seq ASC, i.id ASC`, [await CORE().timezoneOf(query, orgId), orgId, ids, exceptImport, exceptImport]);
+  return rows.map(({ amount, promised, paid, ...r }) => ({ ...r, cents: storedCentsOr0(amount), leftCents: storedCentsOr0(promised) - storedCentsOr0(paid) }));
 }
 
 // gifts: [{ key, donorId, cents, date }] -> { pays: Map(key -> part), near: Map(key -> part) }
 function choose(gifts, parts, { today }) {
-  const pays = new Map(), near = new Map(), used = new Set(), left = new Map(parts.map(p => [p.pledge_id, Number(p.left_cents)]));
+  const pays = new Map(), near = new Map(), used = new Set(), left = new Map(parts.map(p => [p.pledge_id, p.leftCents]));
   const byDonor = new Map();
   for (const p of parts) (byDonor.get(p.donor_id) || byDonor.set(p.donor_id, []).get(p.donor_id)).push(p);
   const can = gifts.filter(g => g.donorId && g.date && g.cents > 0 && String(g.date).slice(0, 10) <= today && byDonor.has(g.donorId));
   const take = (g, into, ok) => {
-    const p = byDonor.get(g.donorId).find(x => !used.has(x.id) && Number(x.cents) === g.cents && left.get(x.pledge_id) >= g.cents && ok(x));
+    const p = byDonor.get(g.donorId).find(x => !used.has(x.id) && x.cents === g.cents && left.get(x.pledge_id) >= g.cents && ok(x));
     if (!p) return;
     used.add(p.id); left.set(p.pledge_id, left.get(p.pledge_id) - g.cents); into.set(g.key, p);
   };
@@ -63,10 +64,12 @@ async function payHeld({ query, run }, { orgId, gifts, today, which = "open", ex
 async function finished({ query }, orgId, pledgeIds) {
   if (!pledgeIds.length) return [];
   const done = (await query(
-    `UPDATE pledges p SET status='fulfilled', fulfilled_at=COALESCE(p.fulfilled_at, NOW()), next_reminder_at=NULL, updated_at=NOW(), surplus_amount=GREATEST(0, ROUND((v.paid - p.amount)::numeric, 2)),
-            fulfilled_gift_id=(SELECT g.id FROM gifts g WHERE g.pledge_id=p.id AND g.org_id=p.org_id ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 1)
+    `UPDATE pledges p SET status='fulfilled', fulfilled_at=COALESCE(p.fulfilled_at, NOW()), next_reminder_at=NULL, updated_at=NOW(), surplus_amount=GREATEST(0, ROUND((v.paid - p.amount)::numeric, 2))
        FROM (SELECT p.id, ${require("../../shared/numbers/pledges").PAID_OF("p")} AS paid FROM pledges p WHERE p.org_id=? AND p.id = ANY(?::text[])) v
-      WHERE p.id=v.id AND p.org_id=? AND p.status='open' AND p.amount > 0 AND ROUND(v.paid::numeric, 2) >= ROUND(p.amount::numeric, 2) RETURNING p.id, p.fulfilled_gift_id AS "giftId"`, [orgId, pledgeIds, orgId]));
+      WHERE p.id=v.id AND p.org_id=? AND p.status='open' AND p.amount > 0 AND ROUND(v.paid::numeric, 2) >= ROUND(p.amount::numeric, 2) RETURNING p.id`, [orgId, pledgeIds, orgId]));
+  const last = await CORE().lastGiftOn(query, orgId, done.map(d => d.id));
+  for (const d of done) d.giftId = last.get(d.id) || null;
+  if (done.length) await query("UPDATE pledges p SET fulfilled_gift_id = v.gift FROM unnest(?::text[], ?::text[]) AS v(id, gift) WHERE p.id = v.id AND p.org_id = ? RETURNING p.id", [done.map(d => d.id), done.map(d => d.giftId), orgId]);
   // a pledge that is paid cannot be late: what is left of its schedule closes with it, as onPledgeSettled does
   if (done.length) await query("UPDATE pledge_installments SET paid_at=COALESCE(paid_at, NOW()) WHERE org_id=? AND pledge_id = ANY(?::text[]) AND paid_gift_id IS NULL RETURNING id", [orgId, done.map(d => d.id)]);
   return done;
@@ -77,8 +80,8 @@ const words = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { mont
 // The preview's two lines: gifts that pay, ticked; and the ones given just before the pledge was added, unticked. giftOf: a chosen gift's key -> what to say of it.
 function lines(c, giftOf, answers = {}) {
   const list = m => [...m].map(([k, p]) => { const g = giftOf(k); return { rowId: g.rowId, pledgeId: p.pledge_id, line: g.line, who: g.who, cents: g.cents, date: g.date, due: p.due, since: p.since,
-    sentence: `${g.line ? `Row ${g.line}: ` : ""}${g.who}, ${usd(g.cents)} on ${words(String(g.date).slice(0, 10))}, for the ${usd(Number(p.cents))} due${p.due ? ` ${words(p.due)}` : ""}` }; }).sort((a, b) => (a.line || 0) - (b.line || 0));
-  const sum = rows => ({ count: rows.length, pledges: new Set(rows.map(r => r.pledgeId)).size, cents: rows.reduce((t, r) => t + r.cents, 0), rows });
+    sentence: `${g.line ? `Row ${g.line}: ` : ""}${g.who}, ${usd(g.cents)} on ${words(String(g.date).slice(0, 10))}, for the ${usd(p.cents)} due${p.due ? ` ${words(p.due)}` : ""}` }; }).sort((a, b) => (a.line || 0) - (b.line || 0));
+  const sum = rows => ({ count: rows.length, pledges: new Set(rows.map(r => r.pledgeId)).size, cents: sumCents(rows), rows });
   const p = sum(list(c.pays)), n = sum(list(c.near)), one = n.count === 1;
   const many = x => `${x.count === 1 ? "1 gift" : x.count.toLocaleString("en-US") + " gifts"} (${usd(x.cents)})`, on = x => (x.pledges === 1 ? "an open pledge" : `${x.pledges.toLocaleString("en-US")} open pledges`);
   if (p.count) p.sentence = `${many(p)} ${p.count === 1 ? "matches" : "match"} ${on(p)}.`;
@@ -98,12 +101,12 @@ const plain = g => g.kind === "gift" && !g.alreadyHere && !!g.date && !g.pledgeO
 
 // What an import's gifts paid on pledges that aren't its own: said on its receipt and by Undo, from the rows as they stand.
 async function paidByImport(query, orgId, importId) {
-  const [r] = await query(`SELECT ARRAY_AGG(DISTINCT g.pledge_id) AS ids, COUNT(*)::int AS gifts, COUNT(DISTINCT g.pledge_id)::int AS pledges, COALESCE(ROUND(SUM(g.amount) * 100), 0)::int AS cents
-      FROM gifts g JOIN pledges p ON p.id = g.pledge_id AND p.org_id = g.org_id WHERE g.org_id = ? AND g.import_id = ? AND g.amount > 0 AND p.import_id IS DISTINCT FROM g.import_id`, [orgId, importId]);
-  r.rows = r.pledges ? (await query(`SELECT d.name, LEFT(g.date::text, 10) AS date, ROUND(g.amount::numeric * 100)::int AS cents, LEFT(i.due_date::text, 10) AS due, g.donor_id FROM gifts g JOIN pledges p ON p.id = g.pledge_id AND p.org_id = g.org_id
-      JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN pledge_installments i ON i.paid_gift_id = g.id AND i.org_id = g.org_id
-      WHERE g.org_id = ? AND g.import_id = ? AND g.amount > 0 AND p.import_id IS DISTINCT FROM g.import_id ORDER BY g.date, d.name, g.id LIMIT 51`, [orgId, importId])).map(x => ({ donorId: x.donor_id, sentence: `${x.name}, ${usd(x.cents)} on ${words(x.date)}${x.due ? `, for the ${usd(x.cents)} due ${words(x.due)}` : ""}` })) : [];
-  return r;
+  const on = await CORE().importedPayments(query, orgId, importId);
+  const others = new Set(on.length ? (await query("SELECT id FROM pledges WHERE org_id = ? AND id = ANY(?::text[]) AND import_id IS DISTINCT FROM ?", [orgId, [...new Set(on.map(g => g.pledgeId))], importId])).map(p => p.id) : []);
+  const paid = on.filter(g => others.has(g.pledgeId)), shown = paid.slice(0, 51);
+  const due = new Map(shown.length ? (await query("SELECT paid_gift_id, LEFT(due_date::text, 10) AS due FROM pledge_installments WHERE org_id = ? AND paid_gift_id = ANY(?::text[])", [orgId, shown.map(g => g.id)])).map(i => [i.paid_gift_id, i.due]) : []);
+  return { ids: [...others], gifts: paid.length, pledges: others.size, cents: sumCents(paid),
+    rows: shown.map(g => ({ donorId: g.donorId, sentence: `${g.name}, ${usd(g.cents)} on ${words(g.date)}${due.get(g.id) ? `, for the ${usd(g.cents)} due ${words(due.get(g.id))}` : ""}` })) };
 }
 const paidWords = r => (r && r.pledges ? `${r.gifts === 1 ? "1 gift" : r.gifts.toLocaleString("en-US") + " gifts"} (${usd(r.cents)}) paid ${r.pledges === 1 ? "an open pledge" : r.pledges.toLocaleString("en-US") + " open pledges"}.` : null);
 const owedWords = r => (r && r.pledges ? ` The ${usd(r.cents)} it paid on ${r.pledges === 1 ? "1 pledge" : r.pledges.toLocaleString("en-US") + " pledges"} is owed again. Steward sends no reminder about ${r.pledges === 1 ? "it" : "them"} for 7 days.` : "");

@@ -9,7 +9,7 @@ export const waitingSentence = n => (!n ? null : one(n) ? "1 gift looks like one
 export const willWaitSentence = n => (!n ? null : one(n) ? "1 gift looks like one already in Steward. It won't be added until an administrator says if it's the same gift."
   : `${count(n)} gifts look like ones already in Steward. They won't be added until an administrator says if they're the same gifts.`);
 // The gifts of this file nobody has answered for, asked now or by an earlier file. `waits` is set by server/connections/sameGiftFile.js.
-export function waitingOf(u) { const w = ((u && u.aside) || []).filter(a => a.waits); return w.length ? { count: w.length, cents: w.reduce((t, a) => t + (a.cents || 0), 0) } : null; }
+export function waitingOf(u) { const w = ((u && u.aside) || []).filter(a => a.waits); let cents = 0; for (const a of w) cents += a.cents || 0; return w.length ? { count: w.length, cents } : null; }
 // Nothing was added: say so, and why. `updated`: people already here the file changed.
 export function nothingAdded({ already = 0, waiting = 0, aside = 0, updated = 0 }) {
   const other = Math.max(0, aside - waiting);

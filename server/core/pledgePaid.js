@@ -32,5 +32,19 @@ const putMany = ({ run }, orgId, giftIds, pledgeIds) => (giftIds.length ? run(
 const payOpen = (x, o) => it().payOpen(x, { ...o, putOnPledge: putMany });
 const finished = (x, orgId, pledgeIds) => it().finished(x, orgId, pledgeIds);   // which of them are paid in full by it
 const relay = (orgId, pledgeId) => it().relay(orgId, pledgeId);   // every payment a file put on a pledge, onto its parts, oldest due first
+// What the import screens, the receipt and Undo ask of that rule: the preview's lines, what a row may pay, what an import paid.
+const rule = () => it().rule;
 
-module.exports = { relay, payOpen, finished, register, payInstallment, paidBy, stands, putOnPledge, givenBack };
+// And what the rule asks of Core: the organization's time zone, the gift that paid a pledge last, an import's gifts on pledges.
+const timezoneOf = async (query, orgId) => ((await query("SELECT timezone FROM orgs WHERE id=?", [orgId]))[0] || {}).timezone || "America/New_York";
+const lastGiftOn = async (query, orgId, pledgeIds) => new Map((pledgeIds.length ? await query(
+  "SELECT DISTINCT ON (pledge_id) pledge_id, id FROM gifts WHERE org_id=? AND pledge_id = ANY(?::text[]) ORDER BY pledge_id, date DESC NULLS LAST, id DESC", [orgId, pledgeIds]) : []).map(g => [g.pledge_id, g.id]));
+async function importedPayments(query, orgId, importId) {
+  const { PERSON_ID, PERSON_NAME } = require("../../shared/numbers/giftPerson"), { storedCentsOr0 } = require("../money/cents");
+  const rows = await query(`SELECT g.id, g.pledge_id AS "pledgeId", g.amount, LEFT(g.date::text, 10) AS date, ${PERSON_ID("d")} AS "donorId", ${PERSON_NAME("d")} AS name
+      FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+     WHERE g.org_id = ? AND g.import_id = ? AND g.pledge_id IS NOT NULL AND ${require("../../shared/numbers/money").GIFT("g")} ORDER BY g.date, name, g.id`, [orgId, importId]);
+  return rows.map(({ amount, ...g }) => ({ ...g, cents: storedCentsOr0(amount) }));
+}
+
+module.exports = { rule, timezoneOf, lastGiftOn, importedPayments, relay, payOpen, finished, register, payInstallment, paidBy, stands, putOnPledge, givenBack };

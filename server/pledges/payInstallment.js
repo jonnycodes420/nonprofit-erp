@@ -40,4 +40,4 @@ async function paidBy({ query }, orgId, giftId) {
 const stands = async ({ query }, orgId, pledgeId, donorId) => (await query(
   "SELECT 1 FROM pledges WHERE id=? AND org_id=? AND donor_id=? AND status IN ('open','fulfilled')", [pledgeId, orgId, donorId])).length > 0;
 
-module.exports = { relay: (...a) => require("../donors/pledgePayments").relay(...a), payOpen: (...a) => require("./openPledges").payOpen(...a), finished: (...a) => require("./openPledges").finished(...a), pay, paidBy, stands };
+module.exports = { get rule() { return require("./openPledges"); }, relay: (...a) => require("../donors/pledgePayments").relay(...a), payOpen: (...a) => require("./openPledges").payOpen(...a), finished: (...a) => require("./openPledges").finished(...a), pay, paidBy, stands };

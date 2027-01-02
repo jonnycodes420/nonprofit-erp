@@ -8,4 +8,6 @@ async function waitingFor(query, orgId, importId) {
   for (const r of rows) cents += r.cents;
   return rows.length ? { count: rows.length, cents } : null;
 }
-module.exports = { waitingFor };
+// Which of a file's own gift IDs are on a gift already here.
+const idsHere = async (query, orgId, ids) => new Set(ids.length ? (await query("SELECT external_id FROM gifts WHERE org_id=? AND external_id = ANY(?::text[])", [orgId, ids])).map(r => r.external_id) : []);
+module.exports = { waitingFor, idsHere };

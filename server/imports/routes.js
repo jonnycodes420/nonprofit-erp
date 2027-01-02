@@ -653,7 +653,7 @@ async function importDetail(req) {
       sheetRows: summary.sheetRows || null,
       lostLines: summary.lostLines || null,   // SAFE-3 item 2
       waiting: r.reversed_at ? null : await require("../core/askedGifts").waitingFor(query, req.user.orgId, r.id),   // FIX-260
-      ...(r.reversed_at ? {} : await require("../pledges/openPledges").paidByImport(query, req.user.orgId, r.id).then(x => ({ pledgesPaidSentence: require("../pledges/openPledges").paidWords(x), pledgesPaidRows: x.rows }))),   // FIX-269, as the rows stand
+      ...(r.reversed_at ? {} : await require("../core/pledgePaid").rule().paidByImport(query, req.user.orgId, r.id).then(x => ({ pledgesPaidSentence: require("../core/pledgePaid").rule().paidWords(x), pledgesPaidRows: x.rows }))),   // FIX-269, as the rows stand
       spousesSentence: (summary.spouses && summary.spouses.sentence) || null,   // FIX-316
       // FIX-52: the pledges it made are part of what it brought in, and every
       // receipt that reverses as a whole offers Undo for its window, whether
@@ -1089,7 +1089,7 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
   const stops = SAYS.willStop({ journeys: starts.plans.length + dated, sequences: starts.enrollments.length, terms: terms.back, by: dated ? "it" : SAYS.its(counts.gifts) });
   const older = SAYS.goesOn(starts.resumes.map(r => r.donorId)), after = SAYS.emailsGone(starts.emailed, counts.gifts) + SAYS.keptTerms(terms.kept.map(k => k.name))
     + (older ? ` It sends nothing.${older}` : " It sends nothing and starts nothing.");
-  const OP = require("../pledges/openPledges"), owed = imp.reversed_at ? null : await OP.paidByImport(query, orgId, id);   // FIX-269: the pledges its gifts paid are owed again
+  const OP = require("../core/pledgePaid").rule(), owed = imp.reversed_at ? null : await OP.paidByImport(query, orgId, id);   // FIX-269: the pledges its gifts paid are owed again
   const sentenceFor = kept => {   // said twice: as the undo goes if she keeps them, and if she moves them too
     const stays = kept.filter(p => !p.restored), parts = [];
     const add = (k, one, many, less = 0) => { const c = counts[k] - less; if (c > 0) parts.push(`${c.toLocaleString("en-US")} ${c === 1 ? one : many}`); };

@@ -182,7 +182,7 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
     if (out.none) return res.status(404).json({ error: "nothing_to_undo", sentence: "Nothing to undo." });
     if (out.pledges.length) {   // FIX-269: what they paid is owed again, and no reminder goes for 7 days
       await require("../core/giftsGone").afterGone({ query, run, recalcPledgePayment }, orgId, { pledges: out.pledges });
-      await require("../pledges/openPledges").waitAWeek(run, orgId, { ids: out.pledges });
+      await require("../core/pledgePaid").rule().waitAWeek(run, orgId, { ids: out.pledges });
     }
     const donors = [...new Set(out.back.map(m => m.donorId))];
     await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, donors);

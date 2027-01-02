@@ -249,7 +249,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     const [made] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND created_import_id=?", [orgId, id]);
     onSizes({ gifts: giftIds.length, put: changed.ids.length, people: Number(made.n) || 0, totals: donorIds.length });
   }
-  const OWES = require("../pledges/openPledges"), paidOnOthers = st.paidOnOthers || await OWES.paidByImport(query, orgId, id);   // FIX-269
+  const OWES = require("../core/pledgePaid").rule(), paidOnOthers = st.paidOnOthers || await OWES.paidByImport(query, orgId, id);   // FIX-269
   if (!st.paidOnOthers) await saveCarry(orgId, id, { paidOnOthers });
   for (let k = 0; k < giftIds.length; k += UNDO_CHUNK) {
     await step("removing gifts", k, giftIds.length);

@@ -4,17 +4,18 @@
 // preview, the split into older and recent gifts and the job that writes them (recentGifts.js) all go by the same answer: each gift
 // carries `pays`, "open", "near" (given just before the pledge was added, and she ticked it) or false.
 "use strict";
-const OP = require("../pledges/openPledges");
+const OP = () => require("../core/pledgePaid").rule(), { toCents } = require("../money/cents");
+const centsOf = g => toCents(g.amount) || 0;
 
 // A dated gift of the person's own: never a refund, a company's match, or a payment of a pledge that is in this same file.
 async function plainOf(own = () => false) {
   const { kindOfWords } = await import("../../shared/importRowKind.js");
-  return g => !!g.donorId && !!g.date && g.amount > 0 && !kindOfWords(g.fileType || g.type).matching && !(g.pledgePayment && own(g));
+  return g => !!g.donorId && !!g.date && centsOf(g) > 0 && !kindOfWords(g.fileType || g.type).matching && !(g.pledgePayment && own(g));
 }
 // gifts: [{ donorId, amount, date, type, pledgePayment }] -> { pays, near }, each Map(gift -> part)
 async function choose(query, { orgId, gifts, today, own }) {
   const plain = await plainOf(own), list = gifts.filter(plain);
-  return OP.choose(list.map(g => ({ key: g, donorId: g.donorId, cents: Math.round(g.amount * 100), date: g.date })), await OP.openParts(query, orgId, list.map(g => g.donorId)), { today });
+  return OP().choose(list.map(g => ({ key: g, donorId: g.donorId, cents: centsOf(g), date: g.date })), await OP().openParts(query, orgId, list.map(g => g.donorId)), { today });
 }
 // What the job is told for each gift, by her two boxes. -> is it one that pays?
 async function mark(query, { orgId, gifts, today, own, answers = {} }) {
@@ -28,15 +29,15 @@ function ownPledges(semantics, donors) {
 }
 // The preview's two lines, in the words the spreadsheet preview uses. A gift Steward already has, or will ask about, pays nothing yet.
 async function preview(query, { orgId, donors, gifts, today, normalizeGiftDate, body }) {
-  const names = (await import("../../shared/importShape.js")), { toCents, toDollars } = require("../money/cents"), own = ownPledges(body.semantics, donors);
-  let list = gifts.map((g, i) => ({ ...g, i, amount: toDollars(toCents(g.amount) || 0), date: normalizeGiftDate(g.date), pledgePayment: names.isPledgePaymentType(g.type) })).filter(g => g.donorId && g.date && g.amount > 0);
+  const names = (await import("../../shared/importShape.js")), { toDollars } = require("../money/cents"), own = ownPledges(body.semantics, donors);
+  let list = gifts.map((g, i) => ({ ...g, i, amount: toDollars(centsOf(g)), date: normalizeGiftDate(g.date), pledgePayment: names.isPledgePaymentType(g.type) })).filter(g => g.donorId && g.date && centsOf(g) > 0);
   const ids = [...new Set(list.map(g => String(g.externalId || "").trim()).filter(Boolean))];
-  const here = new Set(ids.length ? (await query("SELECT external_id FROM gifts WHERE org_id=? AND external_id = ANY(?::text[])", [orgId, ids])).map(r => r.external_id) : []);
+  const here = await require("../core/askedGifts").idsHere(query, orgId, ids);
   list = list.filter(g => !here.has(String(g.externalId || "").trim()));
-  const owes = new Set((await OP.openParts(query, orgId, list.map(g => g.donorId))).map(p => p.donor_id));
+  const owes = new Set((await OP().openParts(query, orgId, list.map(g => g.donorId))).map(p => p.donor_id));
   list = list.filter(g => owes.has(g.donorId));
   if (!list.length) return null;
   await require("../connections/sameGiftFile").takeOut(query, { orgId, importId: null, gifts: list, day: today, ledger: { skipped() {}, errored() {} } });
-  return OP.lines(await choose(query, { orgId, gifts: list, today, own }), g => ({ rowId: g.i, line: g.line || g._line || null, who: (donors[g.donorIndex] || g).name || "someone", cents: Math.round(g.amount * 100), date: g.date }), body);
+  return OP().lines(await choose(query, { orgId, gifts: list, today, own }), g => ({ rowId: g.i, line: g.line || g._line || null, who: (donors[g.donorIndex] || g).name || "someone", cents: centsOf(g), date: g.date }), body);
 }
 module.exports = { mark, preview, ownPledges };

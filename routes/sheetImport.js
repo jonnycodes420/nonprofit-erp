@@ -565,7 +565,7 @@ async function buildUnderstanding(req, body, opts = {}) {
   await NAMELESS.sayWhere(query, { orgId, u, matches });
   await LATE.ask({ query }, { orgId, u, answers: body.answers || {}, privacy });   // FIX-212: gifts already here, a day late
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
-  await require("../server/pledges/openPledges").preview(query, { orgId, u, idOf, today, answers: body.answers || {} });   // FIX-269
+  await require("../server/core/pledgePaid").rule().preview(query, { orgId, u, idOf, today, answers: body.answers || {} });   // FIX-269
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
   SE.nobodyEmpty(u, setAsideFor, matches);   // FIX-152
   const softOnly = require("../server/imports/softCreditLines").softCreditLines({ u, matches });   // FIX-66 item 3: a line under its gift, not a new person
@@ -1029,7 +1029,7 @@ async function writePlan({ req, body, importId, who, report }) {
       // Campaign column names an existing event exactly is that event's.
       fundId: await fundIdFor(g.fund), importId, eventId: eventId || eventIdOf(g.campaign), history: true, post: false,
       idempotencyKey: "sheet:" + g.rowId, conflict: "idempotency", source: "sheet_import", externalId: g.kind === "gift" ? g.externalId || null : null,
-      actorId: who.id, actorName: who.name, applyInstallment: require("../server/pledges/openPledges").modeOf(g, a),
+      actorId: who.id, actorName: who.name, applyInstallment: require("../server/core/pledgePaid").rule().modeOf(g, a),
       // the after-change step runs once for everyone, after the commit
       afterChange: false,
       // INSIGHTS-1: the gift type the file's method or memo names
@@ -1140,7 +1140,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // SAFE-3 item 2: lines the parser swallowed (an unclosed quote), imported without on her word: not read, so errored.
   const lostN = (u.lostLines && u.lostLines.count) || 0;
   summary.lostLines = u.lostLines || null;
-  summary.pledgesPaid = await require("../server/pledges/openPledges").paidByImport(query, orgId, importId);   // FIX-269
+  summary.pledgesPaid = await require("../server/core/pledgePaid").rule().paidByImport(query, orgId, importId);   // FIX-269
   summary.eventId = eventId;
   summary.notesSheets = u.notesSheets;
   summary.figureChecks = u.figureChecks;
@@ -1177,7 +1177,7 @@ async function writePlan({ req, body, importId, who, report }) {
   const undo = await undoOf(orgId, importId);
   return { status: 201, touched: [...touched], filled, moved: moved.done.map(x => x.giftId), days: moved.days, body: { importId, movedDays: summary.movedDays, emailRows: summary.emailRows, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
     aside: u.aside.length, receipt: summary.receipt, fileTotal: summary.fileTotal, sentence: [sentence, summary.spouses && summary.spouses.sentence, ADDR.doneSentence(byAddress)].filter(Boolean).join(" "), waiting, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
-    undatedGifts: summary.undatedGiftIds.length, pledgesPaidSentence: require("../server/pledges/openPledges").paidWords(summary.pledgesPaid), pledgesPaidRows: (summary.pledgesPaid || {}).rows, attendees: summary.attendees, eventName: evName || null,
+    undatedGifts: summary.undatedGiftIds.length, pledgesPaidSentence: require("../server/core/pledgePaid").rule().paidWords(summary.pledgesPaid), pledgesPaidRows: (summary.pledgesPaid || {}).rows, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
     columnAccount: u.columnAccount, button: summary.button, reconciled: true, giftLine: summary.giftLine,
     givenCents: summary.givenCents, pledgedOpenCents: summary.pledgedOpenCents, sheetRows: summary.sheetRows, connections: summary.connections, rowChecks: summary.rowChecks, lostLines: summary.lostLines, monthly: summary.monthly } };

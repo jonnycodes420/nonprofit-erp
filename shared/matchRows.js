@@ -44,12 +44,13 @@ export function matchRowsOf(answers = {}) {
     },
     question(gifts) {
       if (!rows.length) return null;
-      const one = rows.length === 1, sum = usd(rows.reduce((t, r) => t + r.cents, 0));
+      let cents = 0; for (const r of rows) cents += r.cents;
+      const one = rows.length === 1, sum = usd(cents);
       const said = [...new Set(rows.map(r => r.words))].slice(0, 3).map(w => `"${w}"`).join(", ");
       const at = new Set(rows.map(r => `${r.sheet}:${r.line}`));
       const twin = rows.map(r => ({ r, g: gifts.find(g => g.kind === "gift" && g.cents === r.cents && g.date === r.date && g.who !== r.who && !at.has(`${g.sheet}:${g.line}`)) })).filter(x => x.g);
       const seen = twin.length ? (twin.length === 1 && one ? `The file also has ${usd(twin[0].g.cents)} from ${twin[0].g.who} on ${day(twin[0].g.date)}, so counting both could count the same money twice. ` : `${twin.length === rows.length ? "Each has" : twin.length === 1 ? "1 of them has" : `${twin.length} of them have`} a gift of the same amount on the same day from somebody else in the file, so counting both could count the same money twice. `) : "";
-      return { id: "matchRows", kind: "matchRows", ...(a ? { optional: true } : {}), count: rows.length, cents: rows.reduce((t, r) => t + r.cents, 0),
+      return { id: "matchRows", kind: "matchRows", ...(a ? { optional: true } : {}), count: rows.length, cents,
         rows: rows.slice(0, 50).map(r => ({ ...r, note: r.words, day: day(r.date) })),
         text: one ? `${rows[0].who}'s row says ${said}, ${sum}. Is it money you received, or credit for what the company paid?`
           : `${rows.length.toLocaleString("en-US")} rows say ${said} on a person, ${sum} in all. Are they money you received, or credit for what the companies paid?`,
