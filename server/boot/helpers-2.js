@@ -1425,7 +1425,7 @@ async function notFinishedAfterAll(orgId, p) {
     const own = gifts.find(g => g.id === ids[0]);   // one whose gift is on another pledge now is about that one
     if (!own || (own.pledge_id ? own.pledge_id !== p.id : own.id !== p.fulfilled_gift_id)) continue;
     // Its own gift can be refunded in full while another it covers isn't: then it thanks for that one (dayLetter names what is left).
-    await queueThankYouDraft(orgId, { giftId: own.id, donorId: p.donor_id, cents: own.left > 0 ? own.left : own.cents, fundId: own.fund_id, force: true, replace: true, also: gifts.filter(g => g !== own && g.left > 0).map(g => g.id) });
+    await queueThankYouDraft(orgId, { giftId: own.id, donorId: p.donor_id, cents: own.left > 0 ? own.left : own.cents, fundId: own.fund_id, force: true, replace: true, also: gifts.filter(g => g !== own).map(g => g.id) });
   }
 }
 function recalcPledgePayment(pledgeId, orgId) { return require("../db/query").inOneStep(() => recalcHeldPledge(pledgeId, orgId)); }

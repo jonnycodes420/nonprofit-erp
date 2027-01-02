@@ -153,6 +153,12 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
 
   app.post("/imports/:id/set-aside/unfix", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const orgId = req.user.orgId, batchId = String((req.body && req.body.batchId) || "");
+    // FIX-272: what these gifts started is out first, as if they never came in (server/outreach/giftStarts.js); and again once they
+    // are gone, for one that began in between.
+    const [sum] = await query("SELECT summary_json FROM imports WHERE id=? AND org_id=?", [String(req.params.id), orgId]);
+    const its = (sum && (parse(sum.summary_json).fixedAside || []).filter(m => m.batchId === batchId).map(m => m.giftId)) || [];
+    const STARTS = require("../core/giftStarts"), takeOut = async () => { if (its.length) await STARTS.takeOut({ query, run }, orgId, its, actor(req)); };
+    await takeOut();
     const out = await require("../../db").withTransaction(async (client) => {
       const [imp] = await query("SELECT id, summary_json FROM imports WHERE id=? AND org_id=? FOR UPDATE", [String(req.params.id), orgId]);
       if (!imp) return null;
@@ -178,6 +184,7 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
     });
     if (!out) return res.status(404).json({ error: "not_found", sentence: "That import isn't one of this organization's." });
     if (out.none) return res.status(404).json({ error: "nothing_to_undo", sentence: "Nothing to undo." });
+    await takeOut();
     const donors = [...new Set(out.back.map(m => m.donorId))];
     await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, donors);
     await require("../effects/afterChange").afterChange(orgId, donors, { door: "sheet_import", history: true }).catch(e => console.error("[set-aside unfix] after change:", e.message));

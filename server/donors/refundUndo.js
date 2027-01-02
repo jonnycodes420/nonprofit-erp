@@ -23,6 +23,7 @@
 
 const express = require("express");
 const WE = require("../effects/writeEffects");
+const STARTS = require("../core/giftStarts"), TERM = require("../core/renewalBack");
 const PAIRS = require("./refundPairs");
 const RF = require("../../shared/numbers/refunds");
 const UNDO_STATE = require("../../shared/numbers/refundUndoState");
@@ -42,6 +43,16 @@ async function recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voide
   if (voided) await WE.record(db, parent, { kind: "receipt_voided", table: "receipts", rowId: voided.id, before: { voided_at: null, void_reason: null } });
   if (reissued) await WE.record(db, parent, { kind: "receipt_issued", table: "receipts", rowId: reissued.id, before: null });
 }
+
+// FIX-272: what the refund stopped goes on, and the membership it gave back or canceled is as it was before the refund.
+WE.takeBack({
+  starts_stopped: async (db, e) => {
+    for (const id of (e.after && e.after.lines) || []) await db.run("DELETE FROM interactions WHERE id = ? AND org_id = ?", [id, e.org_id]);
+    const b = await STARTS.putBack(db, e.org_id, e.after);
+    return { ok: !b.keptThreads, newer: b.keptThreads > 0, why: "a newer next step is already open", goOn: STARTS.goOnWords(b) };
+  },
+  membership_back: async (db, e, who) => ({ ok: true, goOn: (await TERM.forward(db, e.org_id, e.after, who)).words }),
+});
 
 function mount(ctx) {
   const { query, run, requireAuth, checkWriteAccess, wrap, actor, recalcPledgePayment, onPledgeSettled, recalcDonorSummary,
@@ -85,6 +96,8 @@ function mount(ctx) {
       let receiptWords = "", gone = false;
       await withTransaction(async client => {
         const db = WE.onClient(client, queryTx, runTx);
+        const [mb] = await db.query("SELECT after FROM write_effects WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind='membership_back' AND undone_at IS NULL", [orgId, r.id]);
+        if (mb) await TERM.turn(db, orgId, { kept: mb.after });   // FIX-272: the member's turn, before anybody is held
         // FIX-249: the person first, then the gift, as a merge does, and from here on whoever the held gift is from
         const held = (await require("./manyGifts").holdWithPeople(db.query, orgId, [giftId, r.id])).gifts, gift = held.find(g => g.id === giftId);
         if (!gift || held.length < 2) { gone = true; return; }
@@ -94,8 +107,8 @@ function mount(ctx) {
                          WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind IN ('receipt_voided','receipt_issued') AND undone_at IS NULL`,
             [who.id, who.name, `kept: receipt #${sent.receipt_number} went to the donor`, orgId, r.id]);
           // SAFE-4 item 5: the receipts stay, but the thank-you task the refund cancelled or noted comes back
-          await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason, kinds: ["task_voided", "task_noted", "step_closed"] });
-          receiptWords = ` Receipt #${sent.receipt_number} already went to ${r.donor_name || "the donor"}, so the receipts stay as they are: issue a corrected one from the gift.`;
+          const back = await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason, kinds: ["task_voided", "task_noted", "step_closed", "starts_stopped", "membership_back"] });
+          receiptWords = ` Receipt #${sent.receipt_number} already went to ${r.donor_name || "the donor"}, so the receipts stay as they are: issue a corrected one from the gift.${[...back.map(x => x.goOn), WE.keptSentence(back.filter(x => x.newer))].filter(Boolean).map(w => ` ${w}`).join("")}`;
         } else {
           const back = await WE.reverse(db, orgId, { parentKind: "refund", parentId: r.id }, who, { reason });
           const restored = back.find(x => x.kind === "receipt_voided" && x.ok);
@@ -103,8 +116,7 @@ function mount(ctx) {
             const [rc] = await db.query("SELECT receipt_number FROM receipts WHERE id=? AND org_id=?", [restored.rowId, orgId]);
             receiptWords = rc ? ` Receipt #${rc.receipt_number} is live again.` : "";
           }
-          const kept = WE.keptSentence(back);
-          if (kept) receiptWords += " " + kept;
+          for (const w of [...back.map(x => x.goOn), WE.keptSentence(back)]) if (w) receiptWords += " " + w;
         }
         await PAIRS.removeRefundRows(PAIRS.onClient(client), orgId, [{ id: r.id, amount: r.amount }]);
         await runTx(client, RF.REMARK_IN_FULL_SQL, [giftId, orgId]);

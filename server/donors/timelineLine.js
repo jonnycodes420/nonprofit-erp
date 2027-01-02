@@ -23,7 +23,7 @@ const lineFor = async (orgId, donorId, key) => (await query(
   "SELECT id FROM interactions WHERE org_id=? AND donor_id=? AND metadata->>'line_key' = ? LIMIT 1", [orgId, donorId, String(key)]))[0];
 
 // `inTurn` (FIX-258): lines saved together share one time, so one that follows another in the same save takes its own.
-async function writeTimelineLine({ orgId, donorId, note, type = "activity", date = null, actorId, actorName = null, key = null, metadata = {}, inTurn = false } = {}) {
+async function writeTimelineLine({ orgId, donorId, note, type = "activity", date = null, actorId, actorName = null, key = null, metadata = {}, inTurn = false, on = null } = {}) {
   if (!orgId || !donorId || !note) return { written: false, reason: "missing" };
   if (key) {
     const had = await lineFor(orgId, donorId, key);
@@ -45,7 +45,8 @@ async function writeTimelineLine({ orgId, donorId, note, type = "activity", date
   // "2026-10-23", whoever the caller is.
   const { humanDates } = await import("../../shared/displayDate.js");
   const id = newId("i");
-  await run(
+  await (on ? on.run : run)(   // FIX-272: `on`, the { query, run } of a transaction the line is saved with
+
     `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata${inTurn ? ",created_at" : ""})
      VALUES (?,?,?,?,?,?,?,?,?${inTurn ? ",clock_timestamp()" : ""})`,
     [id, orgId, donorId, type, humanDates(String(note), day), day, actorId || "system:timeline", actorName,

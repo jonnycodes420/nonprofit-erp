@@ -79,6 +79,7 @@ require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it tak
 require("../outreach/takeBack");
 require("../outreach/giftStarts");   // FIX-270: what a gift started (server/core/giftStarts.js)
 require("../memberships/renewalBack");   // FIX-270: the term a gift renewed (server/core/renewalBack.js)
+require("../memberships/giftPaid");   // FIX-272: the question before such a gift is deleted or refunded
 require("../events/takeBack");
 require("../volunteers/takeBack");
 require("../groups/takeBack");

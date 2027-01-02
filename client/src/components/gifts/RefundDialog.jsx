@@ -4,6 +4,7 @@
 // reason. POST /gifts/:id/refund writes a linked negative row and keeps the
 // original gift; the receipt is voided and reissued for what remains. A card
 // gift through Stripe asks once more, naming the amount, before anything moves.
+// FIX-272: the whole of a gift that paid for a membership asks about the membership first.
 import { useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, Modal } from "../shared";
@@ -27,11 +28,12 @@ export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [confirm, setConfirm] = useState(null);   // { sentence, cents } for a Stripe gift
+  const [member, setMember] = useState(null);   // the server's question about the membership it paid for, until she answers
   const [done, setDone] = useState(null);
   const req = useRequired();
   const box = useRef(null);
   const funds = (gift.fund_lines || []).map(l => l.fundName || "a fund that is gone");
-  const send = async (stripeOk) => {
+  const send = async (stripeOk, membership) => {
     if (!amountsOk(f.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr("");
     const cents = Math.round(Number(f.amount) * 100);
@@ -42,13 +44,14 @@ export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
     setBusy(true);
     try {
       const r = await apiFetch(`/gifts/${gift.id}/refund`, { method: "POST", body: JSON.stringify({
-        amount: f.amount, date: f.date, reason: f.reason.trim(), leftCents, ...(stripeOk ? { confirmStripe: true, confirmAmount: cents / 100 } : {}) }) });
-      setDone(r.sentence); setConfirm(null);
+        amount: f.amount, date: f.date, reason: f.reason.trim(), leftCents, ...(membership ? { membership } : {}), ...(stripeOk ? { confirmStripe: true, confirmAmount: cents / 100 } : {}) }) });
+      setDone(r.sentence); setConfirm(null); setMember(null);
       onSaved && onSaved(r);
     } catch (e) {
-      if (e && e.error === "stripe_confirm") setConfirm({ sentence: e.sentence, cents });
+      if (e && e.error === "membership_paid") { setConfirm(null); setMember(e); }
+      else if (e && e.error === "stripe_confirm") { setMember(null); setConfirm({ sentence: e.sentence, cents, membership }); }
       else {
-        setConfirm(null);   // FIX-205: said where she can read it, not behind the card question
+        setConfirm(null); setMember(null);   // FIX-205: said where she can read it, not behind the card question
         setErr((e && e.sentence) || errorMessage(e, "The refund was not recorded."));
         if (e && ["refund_changed", "stripe_unknown", "refund_not_saved"].includes(e.error)) {
           formSaved(box.current && box.current.closest(".modal-sheet-inner"));   // she is told to close this, so closing asks nothing
@@ -71,11 +74,18 @@ export default function RefundDialog({ gift, leftCents, onClose, onSaved }) {
         {done ? <>
           <div role="status" data-testid="refund-done" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{done}</div>
           <div style={{ display: "flex", justifyContent: "flex-end" }}><button type="button" style={btn(true)} onClick={onClose}>Done</button></div>
+        </> : member ? <>
+          <div role="alert" data-testid="refund-membership" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{member.sentence}</div>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+            <button type="button" style={btn(false)} onClick={() => setMember(null)}>Back</button>
+            <button type="button" style={btn(false)} disabled={busy} onClick={() => send(false, "keep")} data-testid="refund-membership-keep">{member.keepLabel}</button>
+            <button type="button" style={btn(true)} disabled={busy} onClick={() => send(false, "cancel")} data-testid="refund-membership-undo">{member.cancelLabel}</button>
+          </div>
         </> : confirm ? <>
           <div role="alert" data-testid="refund-stripe-confirm" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.5 }}>{confirm.sentence}</div>
           <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
             <button type="button" style={btn(false)} onClick={() => setConfirm(null)}>Back</button>
-            <button type="button" style={btn(false, true)} disabled={busy} onClick={() => send(true)} data-testid="refund-stripe-yes">{busy ? "Refunding…" : `Refund ${usd(confirm.cents)}`}</button>
+            <button type="button" style={btn(false, true)} disabled={busy} onClick={() => send(true, confirm.membership)} data-testid="refund-stripe-yes">{busy ? "Refunding…" : `Refund ${usd(confirm.cents)}`}</button>
           </div>
         </> : <>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>

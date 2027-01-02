@@ -41,6 +41,7 @@ const MANY = require("../donors/manyGifts");
 const WE = require("../effects/writeEffects");
 const MERGES = require("../shared/followMerges");
 const FUNDS = require("../core/splitFunds");
+const STARTS = require("../core/giftStarts");
 const { unmarkInFull } = require("../../shared/numbers/refunds");
 
 const AS_TYPE = { tickets: "ticket", ticket: "ticket", raffle: "ticket", auction: "purchase", purchase: "purchase", reimbursement: "reimbursement", refund: "reimbursement" };
@@ -67,6 +68,7 @@ const WHY = {
   pointed: { kind: "attached", status: 409, error: "attached", sentence: `Something else in Steward points at this gift, ${FROM_THE_GIFT}` },
   refunded: { kind: "attached", status: 409, error: "attached", sentence: `This gift has a refund, ${FROM_THE_GIFT}` },
   funds: { kind: "attached", status: 409, error: "attached", sentence: `This gift is split between funds, ${FROM_THE_GIFT}` },
+  membership: { kind: "membership", status: 409, error: "membership_paid", sentence: "This gift paid for a membership. Change it from the gift itself." },   // FIX-272
   busy: { kind: "busy", status: 409, error: "changed", sentence: "This gift changed while you were deciding. Look at it again." },
 };
 
@@ -82,7 +84,8 @@ async function leaveReasons(orgId, gifts, { decision, valueCents = null }) {
          OR ${has("pledges", "fulfilled_gift_id")} OR ${has("pledge_installments", "paid_gift_id")}
          ${partly ? "" : `OR ${has("threads", "opening_gift_id", " AND t.closed_at IS NULL")} OR ${has("tasks", "source_gift_id", " AND t.voided_at IS NULL")}`}) AS attached,
        (g.refund_of IS NOT NULL OR ${has("gifts", "refund_of")}) AS refunded,
-       ${partly ? "FALSE" : has("receipts", "gift_id")} AS pointed, ${partly ? has("gift_fund_lines", "gift_id") : "FALSE"} AS funds
+       ${partly ? "FALSE" : has("receipts", "gift_id")} AS pointed, ${partly ? has("gift_fund_lines", "gift_id") : "FALSE"} AS funds,
+       ${partly ? "FALSE" : has("memberships", "gift_id", " AND t.status <> 'cancelled'")} AS membership
      FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, ids])).map(r => [r.id, r]));
   for (const g of gifts) {
     const h = held.get(g.id) || {}, cents = M.toCents(g.amount);
@@ -90,7 +93,7 @@ async function leaveReasons(orgId, gifts, { decision, valueCents = null }) {
       : partly && valueCents == null ? WHY.need_value
       : partly && !(valueCents > 0 && valueCents < cents) ? { kind: "value", status: 400, error: "bad_value", sentence: `The value received is more than $0 and less than the row's ${I.money(cents)}.` }
       : partly && split(g) ? WHY.split
-      : h.attached ? WHY[decision] : h.refunded ? WHY.refunded : h.pointed ? WHY.pointed : h.funds ? WHY.funds
+      : h.membership ? WHY.membership : h.attached ? WHY[decision] : h.refunded ? WHY.refunded : h.pointed ? WHY.pointed : h.funds ? WHY.funds
       : !g.date ? WHY.undated : null;
     if (w) why.set(g.id, w);
   }
@@ -112,13 +115,18 @@ async function decideMany(orgId, a, giftIds, { decision, as, valueCents = null, 
     if (decision !== "keep") for (const id of await MANY.beingChanged(query, open.map(g => g.id))) if (!why.has(id)) why.set(id, WHY.busy);
     const done = open.filter(g => !why.has(g.id)), ids = done.map(g => g.id), donorIds = [...new Set(done.map(g => g.donor_id))].sort();
     const seen = new Set(open.map(g => g.id));
-    const out = { done, left: open.filter(g => why.has(g.id)).map(g => ({ giftId: g.id, ...why.get(g.id) })), gone: giftIds.filter(id => !seen.has(id)), contacts: 0, plan: new Map(), donorIds };
+    const out = { done, left: open.filter(g => why.has(g.id)).map(g => ({ giftId: g.id, ...why.get(g.id) })), gone: giftIds.filter(id => !seen.has(id)), contacts: 0, stopped: null, plan: new Map(), donorIds };
     if (!done.length) return out;
 
     if (decision === "keep") await saveReviews(orgId, a, done.map(g => ({ gift_id: g.id })), "keep", batchId);
     else {
       const part = decision === "partly", value = part ? M.toDollars(valueCents) : null;
       const kept = await MANY.goesWith(query, orgId, ids, part ? ["gift_soft_credits"] : null);
+      // FIX-272: what they started stops, while the gifts are still here, and each one's part is kept beside its letters (`_with`).
+      if (!part) {
+        out.stopped = await STARTS.stop(db, orgId, ids, a);
+        for (const [id, s] of out.stopped.byGift) kept.set(id, { ...(kept.get(id) || {}), _starts: s });
+      }
       const acct = new Map((await query("SELECT DISTINCT ON (code) code, id FROM accounts WHERE org_id = ? AND code = ANY(?::text[]) ORDER BY code, id", [orgId, ["4050", "4060"]])).map(r => [r.code, r.id]));
       const funds = await MANY.fundsOnFile(query, orgId, done.map(g => g.fund_id));
       const plan = done.map(g => {
@@ -226,10 +234,12 @@ async function undoMany(orgId, who, { batchId = null, giftId = null }) {
     };
     const left = [], back = [];
     for (const r of rows) { const w = stays(r); if (w) left.push({ giftId: r.gift_id, ...w }); else back.push(r); }
-    const out = { rows, undone: back, left, before: gifts, donorIds: [] };
+    const out = { rows, undone: back, left, before: gifts, donorIds: [], goesOn: null };
     if (back.length) {
       const taken = back.filter(r => r.decision === "not_gift"), parts = back.filter(r => r.decision === "partly");
       if (taken.length) await putGiftsBack(orgId, taken, who);
+      const starts = taken.map(r => (r.row_data._with || {})._starts).filter(Boolean);
+      if (starts.length) out.goesOn = await STARTS.putBack(db, orgId, STARTS.together(starts));   // FIX-272
       if (parts.length) await putAmountsBack(orgId, parts, gifts, who);
       out.donorIds = [...new Set([...taken, ...parts].map(r => r.donor_id))].sort();
       await run("DELETE FROM insight_reviews WHERE org_id = ? AND gift_id = ANY(?::text[])", [orgId, back.map(r => r.gift_id)]);
@@ -315,7 +325,7 @@ async function decide(orgId, a, giftId, b = {}) {
   const { type, finId } = r.plan.get(giftId), cents = M.toCents(g.amount);
   const body = { ok: true, decision: b.decision, as: type, finId, undo: `/insights/review/${giftId}/undo`, undoSeconds: 60 };
   if (b.decision === "not_gift") {
-    return answer(200, { ...body, sentence: `Marked as ${TYPE_WORD[type]}: ${I.money(cents)} is no longer anyone's giving, and stays in Finance as revenue.` },
+    return answer(200, { ...body, sentence: `Marked as ${TYPE_WORD[type]}: ${I.money(cents)} is no longer anyone's giving, and stays in Finance as revenue.${[STARTS.stoppedWords(r.stopped || {})].filter(Boolean).map(w => ` ${w}`).join("")}` },
       g.donor_id, { before: g, after: { finance_line: finId, as: type } });
   }
   const rest = M.toDollars(cents - valueCents), value = M.toDollars(valueCents);
@@ -329,7 +339,7 @@ async function undoOne(orgId, giftId, who) {
   if (!r) return answer(404, { error: "Not found" });
   const [no] = r.left, [row] = r.undone;
   if (no) return answer(no.status, { error: no.error, sentence: no.sentence });
-  return answer(200, { ok: true, sentence: "Put back as it was." }, r.donorIds[0] || null,
+  return answer(200, { ok: true, sentence: ["Put back as it was.", STARTS.goOnWords(r.goesOn || {}), r.goesOn && r.goesOn.keptThreads ? STARTS.KEPT_STEP : ""].filter(Boolean).join(" ") }, r.donorIds[0] || null,
     { before: row.decision === "partly" ? r.before.get(giftId) || null : null, after: plain(row.row_data) });
 }
 

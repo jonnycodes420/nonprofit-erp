@@ -10,10 +10,12 @@
 const { queryTx, runTx } = require("../../db/query");
 const TB = require("../../../shared/numbers/thankBacklog");
 
-async function copyGoing(client, { orgId, gift, who, snap }) {
+async function copyGoing(client, { orgId, gift, who, snap, staysId = null }) {
   await runTx(client, "UPDATE threads SET closed_at = NOW(), close_kind = 'dismissed', close_reason = 'gift_deleted' WHERE org_id = ? AND opening_gift_id = ? AND closed_at IS NULL", [orgId, gift.id]);
   await runTx(client, "UPDATE tasks SET voided_at = NOW(), voided_reason = 'gift_deleted', updated_at = NOW() WHERE org_id = ? AND source_gift_id = ? AND voided_at IS NULL", [orgId, gift.id]);
-  await require("../../donors/giftThanks").stopJourneysOfGift(client, orgId, gift.donor_id, gift.id, who, snap);
+  // FIX-272: the gift itself stays, as the other copy, so the email sequence this one started goes on for that one.
+  await require("../giftStarts").nowFor({ query: (s, a) => queryTx(client, s, a) }, orgId, gift.id, staysId, snap);
+  await require("../../donors/giftThanks").stopJourneysOfGift(client, orgId, gift.donor_id, gift.id, who, snap, { sequences: false });
 }
 
 async function merged(client, { orgId, keptId, since }) {

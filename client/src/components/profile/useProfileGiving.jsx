@@ -144,14 +144,18 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
     const say=(e,why)=>askConfirm({title:"The gift was not deleted",body:errorMessage(e,why),yes:"OK",no:"Close"});
     let mship="";   // SAFE-4 item 2: her answer when the gift paid for a current membership ("cancel" or "keep")
     const del=(pair=false)=>apiFetch(`/gifts/${giftId}?${[pair?"withRefunds=1":"",mship?`membership=${mship}`:""].filter(Boolean).join("&")}`,{method:"DELETE"}).then(()=>{told({donorId:donor.id,gift:true});loadPledges();});   // LEDGER-1: the rail and its thank-you too
-    const askMembership=async m=>{const a=await askConfirm({title:"This gift paid for a membership",body:m.message,yes:m.cancelLabel,alt:m.keepLabel,no:"Don't delete",danger:true});if(!a)return false;mship=a==="alt"?"keep":"cancel";return true;};
+    const askMembership=async m=>{const a=await askConfirm({title:m.title||"This gift paid for a membership",body:m.message,yes:m.cancelLabel,alt:m.keepLabel,no:"Don't delete",danger:true});if(!a)return false;mship=a==="alt"?"keep":"cancel";return true;};
     const receipts=await apiFetch(`/donors/${encodeURIComponent(donor.id)}/receipts`).then(rs=>(Array.isArray(rs)?rs:[]).filter(r=>r.gift_id===giftId&&r.type==="gift"&&!r.voided_at)).catch(()=>[]);
     const refunds=(giftsFull||[]).filter(x=>(x.refund_of||x.refundOf)===giftId).length;   // FLOWS-14: a refunded gift goes only with its refund
     if(!(await askConfirm({...giftDeleteDialog({receipts,refunds}),danger:true})))return;
     const paid=await apiFetch(`/donors/${encodeURIComponent(donor.id)}/memberships`).then(r=>(r.memberships||[]).find(m=>m.gift_id===giftId&&(m.status==="active"||m.status==="grace"))).catch(()=>null);
-    if(paid&&!(await askMembership({message:`This gift paid for the ${paid.level_name} membership. Cancel the membership too, or keep it?`,cancelLabel:"Delete and cancel the membership",keepLabel:"Delete, keep the membership"})))return;
     const voidAll=async ids=>{for(const id of ids)await apiFetch(`/receipts/${encodeURIComponent(id)}/void`,{method:"POST",body:JSON.stringify({reason:"Voided to delete the gift."})});};
     try{
+      // FIX-272: the question is the server's, in its words (a renewal's isn't a first payment's), and it is asked before a receipt is voided.
+      if(paid){
+        try{await del(refunds>0);return;}
+        catch(e){if(e?.error!=="membership_paid")throw e;if(!(await askMembership(e)))return;}
+      }
       if(receipts.length)await voidAll(receipts.map(r=>r.id));
       await del(refunds>0);
     }catch(e){
