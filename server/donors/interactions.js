@@ -772,15 +772,18 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
       return res.status(404).json({ error: "Fund not found" });
     // SAFE-6 item 2: a gift typed into a conversation asks the gift form's two questions first (giftAsks.js).
     // Nothing is written, the conversation included, until she answers; her answer comes back on the body or the gift.
-    const convKey = `conversation:${req.params.id}:${date}:${giftAmt}:${line}`.slice(0, 128);
+    const sentTo = req.followed && req.followed.person ? req.followed.person.from : req.params.id;   // FIX-251: pressed before a merge and again after it, it is one gift
+    const convKey = `conversation:${sentTo}:${date}:${giftAmt}:${line}`.slice(0, 128);
     // FIX-139: asked and written in one turn at the gate.
     const asked = await gate(orgId, Math.round(giftAmt * 100), async leave => {
     const ask = await GA.askBeforeGift(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), date,
       answers: GA.answersOf(req.body, giftIn), replayKey: convKey });
     if (ask) return ask;
     await require("../shared/raceHold").at(`gift-gap:conversation:${orgId}`);
+    const giftId = newId("g");
+    await require("../dataHealth/mergeGiftRows").joinSaved(req, "gifts", giftId);   // FIX-251
     giftWritten = await recordGift({
-      orgId, donorId: req.params.id, amount: giftAmt, date, type: "cash",
+      orgId, donorId: req.params.id, giftId, amount: giftAmt, date, type: "cash",
       fundId: giftIn.fundId || null, paymentMethod: giftIn.paymentMethod,
       notes: line, timeline: false,          // the conversation IS the timeline entry
       idempotencyKey: convKey,

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { newRequestKey } from "../../lib/requestKey";   // SAFE-EDIT-1 item 1
 import { useOpenFormDirty } from "../../lib/formDirty";   // SAFE-EDIT-1 item 2: Back or a rail link asks first
 import { orgTodayCivil, orgTodayPlus } from "../../lib/orgToday";
+import { savedWords } from "../../../../shared/savedGiftWords.js";   // FIX-251
 import { greetingLine } from "../../../../shared/greeting.js";
 import { Modal, SC, STAGES, Spin, T, alpha, TpField, TpYesNo, activeMark } from "../shared";
 import { apiFetch } from "../../api";
@@ -42,9 +43,9 @@ function FollowUpTaskModal({donor,onSave,onClose}){
     if(!title.trim()||loading)return;setLoading(true);
     try{
       const raw=await apiFetch("/tasks",{method:"POST",body:JSON.stringify({title,due,priority,type:"donor",donorId:donor.id,recur,requestKey:reqKey.current})});
-      reqKey.current=newRequestKey();releaseTask();announce("Task saved.");
+      reqKey.current=newRequestKey();releaseTask();announce(savedWords("Task saved",raw.savedOn));
       onSave({id:raw.id,title:raw.title,due:raw.due||"",priority:raw.priority,type:raw.type,done:!!raw.done,donorId:donor.id});
-    }catch(e){console.error(e);}
+    }catch(e){alert(errorMessage(e,"The task could not be saved."));}   // FIX-251: it only went to the log
     setLoading(false);
   };
   return(
@@ -218,7 +219,7 @@ function LogTouchpointModal({donor,onSave,onClose,onRecordGift,editing=null}){
       const saved=await apiFetch(`/donors/${donor.id}/interactions`,{method:"POST",body:JSON.stringify({type:saveType,note,date,...(metadata?{metadata}:{})})});
       if(file&&saved&&saved.id){try{await uploadAttachment(saved.id,file);}catch(e){alert("The entry is saved. The file did not attach: "+errorMessage(e,"try Attach a file on the entry."));}}
       releaseLog();onSave({id:saved&&saved.id,type:saveType,note,date,amount:0,metadata:metadata||null});
-    }catch(e){console.error(e);}
+    }catch(e){alert(errorMessage(e,"The entry could not be saved."));}   // FIX-251
     setLoading(false);
   };
 
