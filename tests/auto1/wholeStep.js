@@ -12,7 +12,8 @@
 //   §12 what a door that moves no journey leaves (bulk Done), and who the check leaves alone
 //   §14 an email's own row outlives its step: a step that opens again, an add undone after an email that may have gone, and a send run
 //       that meets an Undo half saved
-//   §13 three connections (one a request) are enough for every one of these, and ten people at once all land
+//   §13 three connections (one a request) are enough for every one of these, and ten people at once all land; a press keeps one
+//       connection, so somebody's slow save never makes the others wait for it
 // A stop that never happened fails here: each one checks that its server really died (SIGKILL).
 // Proven able to fail: docs/history/FIX-258.md has the counts on main and with each part taken out.
 "use strict";
@@ -421,6 +422,25 @@ it("§13 a server with three connections", async name => {
   const un = await w.api("POST", `/journeys/jA_${w.org}/apply/undo`, { planIds: plans.map(p => p.id) });
   ok(`${name}: opening, every way to finish, the automatic email, the check and the Undo all end`, out.every(s => s === 200) && sixth.is[SPRING] === "done" && w.mails(6) === 1 && un.status === 200, { out, sixth: tidy(sixth), un: un.body && (un.body.sentence || un.body.error) });
   ok(`${name}: and nobody was kept waiting for a connection`, !/not free after|timeout exceeded when trying to connect|\[conn-rule\]/.test(w.s.log), (w.s.log.match(/.*(not free after|timeout exceeded|conn-rule).*/g) || []).slice(0, 3));
+  await w.end();
+});
+it("§13 two connections, and one Done not finished yet", async name => {
+  // Each press keeps one connection. When its turn kept one and its save asked for another, as many people pressing at once as there
+  // are connections each waited for the others, and all were told "Steward is busy" (ten people at once, on a slow machine).
+  const w = await world(name, { people: 6, server: await boot({ DB_POOL_MAX: "2", WEB_RESERVED_CONNECTIONS: "0" }) }), ids = [1, 2, 3, 4, 5, 6].map(i => `${w.org}_p${i}`);
+  await w.add("jA", ids);
+  const was = await Promise.all(ids.map(id => w.now(id))), key = `test-hold:journey-close:${ids[5]}`;
+  const c = new Client({ connectionString: URL_, ssl: false }); await c.connect();
+  await c.query("SELECT pg_advisory_lock(hashtext($1))", [key]);
+  const slow = w.api("POST", `/threads/${was[5].threads[0].id}/done`, {});
+  const waits = async () => (await q("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())")).length > 0;
+  let met = false; for (let i = 0; i < 100 && !(met = await waits()); i++) await sleep(50);
+  const out = [];
+  for (const [i, d] of Object.values(DOORS).entries()) out.push((await w.api("POST", ...d.ask(was[i]))).status);
+  const still = await waits();
+  await c.query("SELECT pg_advisory_unlock(hashtext($1))", [key]); await c.end();
+  const end = [await slow, await Promise.all(ids.map(id => w.now(id)))];
+  ok(`${name}: everybody else's press is saved meanwhile, and then that one`, met && still && out.every(s => s === 200) && end[0].status === 200 && end[1].every(n => n.is[ASK] === "open" && !w.agree(n).length), { met, still, out, slow: end[0].status, bad: end[1].filter(n => n.is[ASK] !== "open").map(tidy) });
   await w.end();
 });
 it("§13 ten people at once", async name => {
