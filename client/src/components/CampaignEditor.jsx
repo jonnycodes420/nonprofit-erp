@@ -90,7 +90,7 @@ export function AudienceLine({ audience: aud, waiting, testid = "audience-line" 
 
 export default function CampaignEditor({
   mayYes, approvalFirst, isReadOnly, readOnlySent, campaignId, statusBadge, title, form, setForm, initialBlocks, blockTypes, mergeFields, segPreview, onDonorOnlyCopy, onAsksForGift, audiencePicker,
-  openedSay, onTimeBox, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onApprove, me, onTest, onDuplicate,
+  openedSay, onTimeBox, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onApprove, me, onTest, onDuplicate, fieldAsk,
 }) {
   const narrow = useNarrow();
   // FIX-222: the words under the time box say whose zone it is, so it is asked again when she comes back to this tab or to the box.
@@ -169,12 +169,24 @@ export default function CampaignEditor({
   const foot = blocks.find(x => x.type === "footer");
   const sendsFrom = useSendsFrom(sendingIdentity && sendingIdentity.sentence ? sendingIdentity.sentence : null);   // DONOR-3
   const setMeta = (key, v) => b.changeMeta(() => setForm(f => ({ ...f, [key]: v })), key);
+  // FIX-287: a missing name or time is said under its box, and the cursor goes there. The email's settings come back first
+  // (a block may have them), and on a phone Settings opens. The line goes when she types.
+  const [need, setNeed] = useState(null);
+  const answered = useRef(fieldAsk);   // one that was asked before this email opened isn't hers
+  useEffect(() => {
+    if (!fieldAsk || fieldAsk === answered.current) return;
+    answered.current = fieldAsk; setNeed(fieldAsk); ws.clear(); if (narrow) ws.openSheet("right");
+    setTimeout(() => { const box = document.getElementById(fieldAsk.field === "name" ? "cb-name" : "cb-when"); if (box) box.focus(); }, 60);
+  }, [fieldAsk]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const needs = field => (need && need.field === field ? { "aria-invalid": true, "aria-describedby": "cb-need-" + field } : {});
+  const needLine = field => need && need.field === field && <div id={"cb-need-" + field} role="alert" data-testid={"campaign-need-" + field} style={{ marginTop: 6, borderLeft: "3px solid " + T.gold500, paddingLeft: 8, fontSize: 13, color: T.ink }}>{need.words}</div>;
 
   const emailSettings = (
     <fieldset disabled={readOnlySent} style={{ border: "none", margin: 0, padding: 0, minWidth: 0 }}>
       {notReviewed && <div data-testid="builder-not-reviewed" style={{ ...NOTE_BOX, margin: "8px 16px" }}>These are Steward&rsquo;s starter words. Read them and make them yours before anyone receives them.</div>}
       <Sec title="Campaign name" testid="rail-details">
-        <input aria-label="Campaign name" style={paneInput} value={form.name} placeholder="Spring Appeal 2026" onChange={e => setMeta("name", e.target.value)} />
+        <input id="cb-name" aria-label="Campaign name" {...needs("name")} style={paneInput} value={form.name} placeholder="Spring Appeal 2026" onChange={e => { setNeed(null); setMeta("name", e.target.value); }} />
+        {needLine("name")}
       </Sec>
       {/* CAMPAIGN-2 item 3: who can receive it comes before the words, so she knows before she plans. */}
       <Sec>
@@ -204,8 +216,9 @@ export default function CampaignEditor({
       <Sec title="Send it later" testid="rail-schedule">
         {/* EDITOR-1: empty until she picks a time; a time that has gone is refused. */}
         <input id="cb-when" type="datetime-local" aria-label="Send it later" data-testid="campaign-schedule-at" value={form.scheduledAt || ""} min={earliest(form)} data-empty={form.scheduledAt ? "false" : "true"}
-          onFocus={onTimeBox} onChange={e => setForm(f => ({ ...f, scheduledAt: e.target.value }))}
+          onFocus={onTimeBox} {...needs("time")} onChange={e => { setNeed(null); setForm(f => ({ ...f, scheduledAt: e.target.value })); }}
           style={{ ...paneInput, color: form.scheduledAt ? T.ink : T.ink3 }} />
+        {needLine("time")}
         <div style={{ ...paneNote, marginTop: 6 }} data-testid="campaign-schedule-note">
           {boxNote(form, mayYes || !approvalFirst, waits)}
         </div>

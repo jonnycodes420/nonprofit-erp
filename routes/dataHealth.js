@@ -54,6 +54,7 @@ const MG = require("../server/dataHealth/mergeGifts"), SAME = require("../shared
 const ANSWERED = require("../server/dataHealth/answered");   // FIX-307: "Not a duplicate" goes with a person who is merged
 const MARKS = require("../server/dataHealth/mergeMarks"), TRASH = require("../server/dataHealth/mergeFromTrash");   // FIX-137: every true-or-false mark, and somebody merged straight from the Trash
 const SPLIT = require("../server/dataHealth/coupleSplit"), NAME_UNDO = require("../server/dataHealth/nameFixUndo");   // FIX-179: a couple's record becomes two people, and its Undo
+const GIFT_ROWS = require("../server/dataHealth/mergeGiftRows"), { againIfStuck } = require("../server/shared/againIfStuck");   // FIX-249
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
 
 const routers = { r0: express.Router() };
@@ -690,7 +691,7 @@ async function mergePeople(orgId, keptId, mergedId, { choices = null, me, confid
   return merged;
 }
 function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, fromTrash, since }) {
-  return withAdvisoryLock(`merge:${orgId}`, () => withTransaction(async (raw) => {
+  return withAdvisoryLock(`merge:${orgId}`, () => againIfStuck(() => withTransaction(async (raw) => {   // FIX-249
     const client = require("../db").countedClient(raw);   // SPEED-2: TEST_MODE counts each statement; prod: the same client
     const { kept: keptJ, merged: mergedJ, back } = await TRASH.lockPair(require("../db"), client, { orgId, keptId, mergedId, fromTrash });   // FIX-137
     if (!keptJ || !mergedJ) { const e = new MergeRefused("One of these people is no longer on file."); e.status = 404; throw e; }
@@ -742,10 +743,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     if (other.email_unreachable && vals.email && String(vals.email).toLowerCase() === String(other.email || "").toLowerCase()) {
       vals.email_unreachable = true; vals.email_unreachable_at = other.email_unreachable_at; vals.email_unreachable_reason = other.email_unreachable_reason;
     }
-    const addrFrom = pick.address === "other" ? other : kept;
-    vals.address_unmailable = !!addrFrom.address_unmailable;
-    vals.address_unmailable_reason = addrFrom.address_unmailable_reason || null;
-    vals.address_unmailable_at = addrFrom.address_unmailable_at || null;
+    Object.assign(vals, MARKS.addressMark(kept, other, vals));   // FIX-183: either record's mark, when it is on the address kept
     if (pick.assigned_to === "other") vals.assigned_to_name = other.assigned_to_name || null;
     const firsts = [kept.first_gift_date, other.first_gift_date].filter(Boolean).sort();
     if (firsts.length) vals.first_gift_date = firsts[0];
@@ -829,7 +827,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     return { mergeId, keptId, mergedId, ...(back ? { broughtBack: back.id } : {}), giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, partWords: parts.words, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
       lifetime: { keptBeforeCents: was.life, mergedBeforeCents: wasOther.life, keptAfterCents: keptLifetimeAfter, removedCents: taken.lifeCents } };
-  }));
+  })));
 }
 
 async function afterMerge(orgId, keptId) {
@@ -961,6 +959,8 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
       // The kept record first: it may hold a unique value (an EIN) the merged one has to take back.
       await restore(was.kept, m.kept_id);
       await restore(was.merged, m.merged_id);
+      // FIX-251: the giving rhythm a later save wrote for the record that was away gives way to the one going back (it is worked out from the gifts)
+      if ([...(m.moved || []), ...(m.set_aside || [])].some(x => x.table === "donor_rhythm")) await runTx(client, "DELETE FROM donor_rhythm WHERE org_id=? AND donor_id=?", [orgId, m.merged_id]);
       // Every moved row points back at the person it came from.
       for (const mv of m.moved || []) {
         if (mv.arrays && mv.arrays.length) {
@@ -980,6 +980,7 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
           }
         }
       }
+      const letters = await GIFT_ROWS.follow(client, orgId, m);   // FIX-249: and what was written since about the gifts that went back
       // Every row set aside comes back whole.
       // FIX-48: unless what it hung from has gone since. A soft credit set
       // aside on a gift that was then deleted would have gone with that gift
@@ -1014,6 +1015,7 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
       // back exactly as they were (the random test: merge, split, undo; merge,
       // edit a date, undo).
       await MG.putBack(client, orgId, m.gift_undo, me);   // FIX-63 item 4: the copies the merge took off, and each thank-you as it was
+      await GIFT_ROWS.stepsOfGone(client, orgId, m);   // FIX-249
       for (const id of [m.kept_id, m.merged_id]) {
         {
           // NUMBERS-1: the whole summary, by the one statement. This set the
@@ -1026,13 +1028,14 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
       await require("../server/core/ownRules").ask("donors", "unmerged", (q, a) => queryTx(client, q, a), orgId, m.id, m.kept_id);   // FIX-181
       await SIG.forget(orgId, "people.merged", m.id, { on: client });
       const t = bothLive ? null : await TRASH.putBack(require("../db"), client, orgId, m, me);   // FIX-137: the one who came from the Trash goes back there
-      return { undone: true, keptId: m.kept_id, mergedId: m.merged_id, said: was.said, ...t, sentence: TRASH.undoSentence(t, was.marks) };
+      return { undone: true, keptId: m.kept_id, mergedId: m.merged_id, letters, said: was.said, ...t, sentence: TRASH.undoSentence(t, was.marks) };
 }
 app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const me = await who(req);
   try {
-    const out = await require("../server/core/afterDeath").around(orgId, () => withAdvisoryLock(`merge:${orgId}`, () => withTransaction(client => undoMergeIn(client, orgId, req.params.id, me))));   // FIX-302
+    const { letters, ...out } = await require("../server/core/afterDeath").around(orgId, () => withAdvisoryLock(`merge:${orgId}`, () => againIfStuck(() => withTransaction(client => undoMergeIn(client, orgId, req.params.id, me)))));   // FIX-302, FIX-249
+    await GIFT_ROWS.lettersAgain(orgId, letters);
     // No geocode re-mark: both records came back with the coordinates and
     // geocode state they had, which belong to the addresses they came back with.
     await TRASH.afterUndo(orgId, out);

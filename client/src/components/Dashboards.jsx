@@ -85,7 +85,7 @@ export const Eyebrow = ({ children }) => (
 // A headline figure: a tile that opens.
 export const Tile = ({ m, sub }) => m ? (
   <Figure variant="tile" figureKey={m.key} value={m.value} kind={m.kind} label={m.label}
-    definition={m.definition} source={m.source} blank={m.blank} blankShort={m.blankShort} sub={sub} />
+    definition={m.definition} source={m.source} blank={m.blank} blankShort={m.blankShort} blankWords={m.blankWords} sub={sub} />
 ) : null;
 
 // A card of rows, each row's figure opening its own rows.
@@ -310,7 +310,7 @@ export function RetentionChoice({ m }) {
       </div>
       <div className="dash-tiles">
         <Figure variant="tile" figureKey={"retention-" + cur.key} value={cur.value} kind="percent" label={`Retention · ${cur.label}`}
-          definition={cur.definition} source={cur.source} blank={cur.blank} blankShort={cur.blankShort}
+          definition={cur.definition} source={cur.source} blank={cur.blank} blankShort={cur.blankShort} blankWords={cur.blankWords}
           sub={kept && prior && prior.value > 0 ? (
             <>
               <Figure variant="inline" figureKey={"ret-kept-" + cur.key} value={kept.value} kind="count" label={kept.label}

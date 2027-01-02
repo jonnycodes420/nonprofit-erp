@@ -6,6 +6,14 @@
 // pieces back in N order, which is figureSources.js as it was. The lines
 // outside the pieces only wire the files together.
 "use strict";
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../core/personHas"));
+const lifetimeFile = lazy(() => require("../../shared/numbers/lifetime"));
+const giftCheck = lazy(() => require("../../shared/numbers/giftCheck"));
+const engagementFile = lazy(() => require("../insights/engagement"));
+const donorStatus = lazy(() => require("../donors/donorStatus"));
+const giftCount = lazy(() => require("../../shared/numbers/giftCount"));
+const firstGift = lazy(() => require("../../shared/numbers/firstGift"));
 const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const ASKED = () => require("../ai/askQuery");   // asked at call time: it reads this registry
 const { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, LAST_GIFT_ORDER, LG9, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, NMONEY, FigureParamError, proposalShapeMod, BOOKKEEPER_EXCLUDED_TYPES, LAPSED_MEMBER_SQL, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, ROUND2, DONOR_GIFT_SELECT, topGiversSql, figure } = require("./engine");
@@ -132,10 +140,10 @@ module.exports = [
     params: { donor: "id:required" },
     sentence: () => "Every gift this person has ever given, added up to the cent. A refund is a gift with a negative amount and comes off the total, exactly as it does everywhere else in Steward. A fee the donor chose to cover is part of the gift. Soft and matching credits are not gifts and are shown as Soft credit instead. A total brought in from an old system is one row of its own, with its source and the last day it covers; gifts in Steward dated on or before that day, and gifts with no date that came in the same file as the total, are already inside it, so they are not added again.",
     js: async (orgId, p) => {
-      const d = await require("../core/personHas").live(orgId, p.donor);
+      const d = await personHas().live(orgId, p.donor);
       if (!d) return [];
       const through = d.imported_total != null && d.imported_through ? String(d.imported_through).slice(0, 10) : null;
-      const rows = await query(`${DONOR_GIFT_SELECT} AND ${COUNTS_ROW("g")} AND ${require("../../shared/numbers/lifetime").AFTER_IMPORT("g", "d")} ORDER BY g.date DESC NULLS LAST, g.id DESC`, [orgId, p.donor]);
+      const rows = await query(`${DONOR_GIFT_SELECT} AND ${COUNTS_ROW("g")} AND ${lifetimeFile().AFTER_IMPORT("g", "d")} ORDER BY g.date DESC NULLS LAST, g.id DESC`, [orgId, p.donor]);
       if (d.imported_total == null) return rows;
       const n = Number(d.imported_gift_count) || 0;
       return [...rows, {
@@ -166,11 +174,11 @@ module.exports = [
               JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
               JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id AND d.deleted_at IS NULL
               LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
-             WHERE sc.org_id = ? AND sc.donor_id = ? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")}
+             WHERE sc.org_id = ? AND sc.donor_id = ? AND ${giftCheck().CONFIRMED("g")}
             UNION ALL
             SELECT g.id, 'gift', g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2), INITCAP(TRIM(g.type))
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
-             WHERE g.org_id = ? AND g.donor_id = ? AND ${IS_CREDIT("g")} AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")}`,
+             WHERE g.org_id = ? AND g.donor_id = ? AND ${IS_CREDIT("g")} AND ${giftCheck().CONFIRMED("g")}`,
       args: [orgId, p.donor, orgId, p.donor],
       order: "date DESC NULLS LAST, id",
     }),
@@ -187,8 +195,8 @@ module.exports = [
     params: { donor: "id:required", part: "word:required" },
     sentence: p => `Every touch counted under this part in the last 24 months, with the points it earned. A touch in the last 90 days counts in full; older ones fade to nothing at 24 months.`,
     js: async (orgId, p) => {
-      const E = require("../insights/engagement");
-      return E.partRows(query, orgId, p.donor, await require("../donors/donorStatus").todayFor(orgId), "engagement", p.part);
+      const E = engagementFile();
+      return E.partRows(query, orgId, p.donor, await donorStatus().todayFor(orgId), "engagement", p.part);
     },
   },
   "donor-generosity-part": {
@@ -204,7 +212,7 @@ module.exports = [
     }[p.part] || "The gifts this part counted."),
     js: async (orgId, p) => {
       const [o] = await query(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
-      const E = require("../insights/engagement");
+      const E = engagementFile();
       return E.partRows(query, orgId, p.donor, require("../../shared/numbers/orgTime").orgToday(o || {}), "generosity", p.part);
     },
   },
@@ -519,7 +527,7 @@ module.exports = [
       // IMPORT-4: the first gift is a dated one; with none, Donor since is unknown.
       // NUMBERS-3: a credit row is never anyone's first gift (shared/numbers/firstGift.js).
       // NUMBERS-5: on a day with two, the one order (firstGift.FIRST_GIFT_ORDER), never a random id.
-      sql: `${DONOR_GIFT_SELECT} AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND ${COUNTS_ROW("g")} AND g.date IS NOT NULL ORDER BY ${require("../../shared/numbers/firstGift").FIRST_GIFT_ORDER} LIMIT 1`,
+      sql: `${DONOR_GIFT_SELECT} AND ${giftCount().KEPT("g")} AND ${COUNTS_ROW("g")} AND g.date IS NOT NULL ORDER BY ${firstGift().FIRST_GIFT_ORDER} LIMIT 1`,
       args: [orgId, p.donor],
     }),
   },
@@ -529,7 +537,7 @@ module.exports = [
     params: { donor: "id:required" },
     sentence: () => "The largest single gift this person has given. When two gifts are the same size, the more recent one.",
     sql: (orgId, p) => ({
-      sql: `${DONOR_GIFT_SELECT} AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND ${SCHED_DUE("g")} AND ${CONFIRMED("g")} ORDER BY g.amount DESC, g.date DESC NULLS LAST, g.id DESC LIMIT 1`,   // TRUTH-6: a scheduled gift is no one's largest yet
+      sql: `${DONOR_GIFT_SELECT} AND ${giftCount().KEPT("g")} AND ${SCHED_DUE("g")} AND ${CONFIRMED("g")} ORDER BY g.amount DESC, g.date DESC NULLS LAST, g.id DESC LIMIT 1`,   // TRUTH-6: a scheduled gift is no one's largest yet
       args: [orgId, p.donor],
     }),
   },
@@ -546,7 +554,7 @@ module.exports = [
     sentence: () => AVERAGE_WORDS,
     sql: (orgId, p) => ({
       // FLOWS-11 (W-1113-Finance-27X): "of N gifts" is the counted gifts (giftCount.js), never the rows above $0.
-      sql: `${DONOR_GIFT_SELECT.replace(" AS detail", ` AS detail, (${require("../../shared/numbers/giftCount").COUNTED("g")}) AS counted, g.refund_of`)} AND LOWER(TRIM(COALESCE(g.type,''))) <> ALL(?::text[]) AND ${SCHED_DUE("g")} AND ${CONFIRMED("g")}`,   // TRUTH-6
+      sql: `${DONOR_GIFT_SELECT.replace(" AS detail", ` AS detail, (${giftCount().COUNTED("g")}) AS counted, g.refund_of`)} AND LOWER(TRIM(COALESCE(g.type,''))) <> ALL(?::text[]) AND ${SCHED_DUE("g")} AND ${CONFIRMED("g")}`,   // TRUTH-6
       args: [orgId, p.donor, BOOKKEEPER_EXCLUDED_TYPES], order: "date DESC NULLS LAST, id", countsGifts: true,
     }),
   },
@@ -562,11 +570,11 @@ module.exports = [
     measure: p => p.measure || "count",
     params: { tag: "word:required", today: "date:required", measure: "measure", gave12: "bool" },
     sentence: p => {
-      const DS = require("../donors/donorStatus");
+      const DS = donorStatus();
       return `Everyone tagged ${DS.tagLabel(p.tag)}${p.gave12 ? " who gave in the last 12 months" : ""}. ${DS.tagSentence(p.tag, DS.DEFAULT_CUTS).replace(/^Giving level is what they gave.*?: /, "Giving level is what they gave in the last 12 months, against your cut points. ")} The amount is what each gave in the last 12 months, refunds taken off.`;
     },
     sql: async (orgId, p) => {
-      const DS = require("../donors/donorStatus");
+      const DS = donorStatus();
       if (!DS.TAG_KEYS.includes(p.tag)) throw new FigureParamError("tag is not a tag Steward knows.");
       const cuts = await DS.cutsFor(orgId);
       const st = DS.statusSql(orgId, p.today, cuts);

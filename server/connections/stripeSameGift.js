@@ -94,7 +94,7 @@ async function attach({ orgId, giftId, paymentId, campaignId, givingPageId, peer
                       processor_fee_amount=CASE WHEN processor_fee_source IS NULL AND ?::text IS NOT NULL THEN ? ELSE processor_fee_amount END,
                       processor_fee_source=COALESCE(processor_fee_source, ?)
       WHERE id=? AND org_id=? AND stripe_payment_id IS NULL AND refund_of IS NULL AND NOT EXISTS (SELECT 1 FROM gifts x WHERE x.org_id=? AND x.stripe_payment_id=?) RETURNING *`,
-    [paymentId, campaignId || null, givingPageId || null, peerFundraiserId || null, subscriptionId || null, feeSource, fee, feeSource, giftId, orgId, orgId, paymentId]);
+    [paymentId, await require("../core/keptFund").keptCampaign(ctx.query, orgId, campaignId || null), givingPageId || null, peerFundraiserId || null, subscriptionId || null, feeSource, fee, feeSource, giftId, orgId, orgId, paymentId]);
   return gift ? { gift } : { duplicate: true };
 }
 

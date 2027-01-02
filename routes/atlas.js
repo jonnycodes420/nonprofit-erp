@@ -236,6 +236,7 @@ const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4
 // SAFE-7 item 3: a question about the person on screen (no other name in it): brief me, tell me about, her, them, this person.
 const ERASED_ASK = /\b(brief|tell me|about (her|him|them)|who is|what do (i|we) know|next (move|step)|draft|write|email|call|text|thank|invite|ask (her|him|them)|her|him|them|their|she|he|they|this (person|donor|record))\b/i;
 const CT = require("../server/atlas/cardToken");   // ATLAS-21 item 1: Not now is a hard no
+const UN = require("../server/atlas/undo");   // FIX-198
 function actionOut(r) {
   return { id: r.id, requestId: r.request_id, kind: r.kind, state: r.state, line: r.line, donorId: r.donor_id, place: r.place, placeId: r.place_id,
     link: j(r.link), waits: r.waits === true && r.state === "waiting", undoable: r.undoable === true && r.state === "done", by: r.actor_name,
@@ -243,6 +244,8 @@ function actionOut(r) {
     ...(r.kind === "proposal" && r.waits === true && r.state === "waiting" && r.request_id ? { opens: r.request_id } : {}),   // FIX-118: a suggestion opens itself, whatever link its row holds
     ...(r.waits === true && r.state === "waiting" && r.card_id ? { token: CT.tokenFor(r.org_id, r.request_id, r.card_id) } : {}) };   // ATLAS-21: the card's own token
 }
+// The line as this person may use it (FIX-232: no Undo on a gift an admin has to remove, server/atlas/undo.js).
+const lineOut = (req, r) => { const a = actionOut(r); return a.undoable && UN.GIFT_STAYS(req.user, a.kind) ? { ...a, undoable: false } : a; };
 // FIX-232: as `req`'s person may read it now; null when nothing in it is open to them.
 async function requestOut(orgId, id, req) {
   const [m] = await query("SELECT * FROM voice_memos WHERE id=? AND org_id=?", [id, orgId]);
@@ -252,7 +255,7 @@ async function requestOut(orgId, id, req) {
   await require("../server/atlas/erasedQuestions").dropErasedLines(query, orgId, rows);   // ERASE-2
   const read = j(m.read) || {};
   const saved = read.answers || {};
-  const lines = rows.map(r => ({ ...actionOut(r), ...(saved[r.id] ? { answer: AN.publicAnswer(saved[r.id]) } : {}) }));
+  const lines = rows.map(r => ({ ...lineOut(req, r), ...(saved[r.id] ? { answer: AN.publicAnswer(saved[r.id]) } : {}) }));
   const waiting = lines.filter(l => l.waits).length;
   const AT_ = await AT();
   const asks = m.status === "needs_answers" ? (await require("../server/atlas/erasedQuestions").questionsWithoutErased(query, orgId, [m], req.user)).get(m.id) : [];   // SAFE-8: no erased person is a choice
@@ -300,7 +303,7 @@ async function readSteps(orgId, text, { today, onPage, gateP = null }) {
   // ATLAS-5: a known shape skips the model's read (each clause read in code, all of them known).
   const inCode = AT_.readInCode(text);
   if (inCode.length && inCode.every(x => CODE_SHAPES.has(x.kind) && (x.kind === "question" || x.who))) return { ai: gate.ok ? "on" : "off", steps: inCode, code: true };
-  let late = false;   // FIX-61: the read ran past its time, said in those words
+  let late = false, limit = null;   // FIX-61: the read ran past its time, said in those words. FIX-150: or the account is at its limit
   if (gate.ok) {
     const prompt = AT_.buildAtlasPrompt(text, { today, onPage });
     try {
@@ -325,10 +328,10 @@ async function readSteps(orgId, text, { today, onPage, gateP = null }) {
       }
     } catch (e) {
       console.error("[atlas] read failed:", e && e.status ? e.status : "", String(e && e.message || e).slice(0, 160));
-      late = CL.isLate(e);
+      late = CL.isLate(e); limit = BD.limitOf(e);
       await recordAiFallback(orgId, "atlas", e).catch(() => {});
     }
-    return { ai: "failed", late, steps: CN.read(text) || AT_.readInCode(text) };   // ATLAS-12 item 4: a call she reports, read in code
+    return { ai: "failed", late, limit, steps: CN.read(text) || AT_.readInCode(text) };   // ATLAS-12 item 4: a call she reports, read in code
   }
   return { ai: "off", steps: CN.read(text) || AT_.readInCode(text) };
 }
@@ -1035,6 +1038,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     : early ? { ai: (await req.atlasCtx.gate).ok ? "on" : "off", steps: early, code: true }
     : await readSteps(orgId, text, { today, onPage: onPage ? onPage.name : null, gateP: req.atlasCtx.gate });
   if (read.late) req.atlasLate = true;
+  if (read.limit) req.atlasBudget = read.limit;
   // TRUTH-3: "how much did Marlowe and Renee give together" is one question
   // about each named person, answered in code (server/atlas/givingTotal.js),
   // whatever the read made of it. Never /ask with the names run together.
@@ -1064,7 +1068,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   if (looked && looked.usage) await AG.keepUsage(query, orgId, id, looked.usage);
   PG.lap(req, "run");
   await finishRequest(orgId, id, steps, { readMs: t1 - t0, totalMs: Date.now() - t0, laps: req.atlasLaps || [] });
-  if (req.audit) req.audit.summary(`${atlasName()}: ${steps.length} steps`, { count: steps.length });
+  if (req.audit) req.audit.summary(`${atlasName()}: ${steps.length} ${steps.length === 1 ? "step" : "steps"}`, { count: steps.length });
   res.status(201).json({ request: await requestOut(orgId, id, req) });
 }));
 
@@ -1389,12 +1393,12 @@ app.post("/atlas/actions/:id/dismiss", requireAuth, checkWriteAccess, wrap(async
     await syncFromCards(orgId, a.request_id);
   } else if (a.kind === "draft") return res.status(400).json({ error: "dismiss_the_draft", sentence: "Use the draft's own × to dismiss it." });
   else await run("UPDATE atlas_actions SET state='discarded', waits=false, updated_at=NOW() WHERE id=? AND org_id=? AND state='waiting'", [a.id, orgId]);
-  res.json({ ok: true, action: actionOut(await actionRow(orgId, a.id)), request: a.request_id ? await requestOut(orgId, a.request_id, req) : null });
+  res.json({ ok: true, action: lineOut(req, await actionRow(orgId, a.id)), request: a.request_id ? await requestOut(orgId, a.request_id, req) : null });
 }));
 
 // ── UNDO: ONE LINE, OR THE WHOLE REQUEST ────────────────────────────────────
 // FIX-198: server/atlas/undo.js takes it back and says what stayed.
-const UN = require("../server/atlas/undo"), UNDO = UN.make({ query, run, parse: j, actor, asHer, syncFromCards });
+const UNDO = UN.make({ query, run, parse: j, actor, asHer, syncFromCards });
 app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const A = await AS();
@@ -1406,7 +1410,7 @@ app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (r
   if (u.busy) return res.status(409).json(UN.BUSY);
   if (u.value.stayed) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(u.value.stayed) });   // ATLAS-21: never "Undone" over a write that stayed
   const sentence = UN.doneSentence(u.value);   // FIX-240: an email that had already gone
-  res.json({ ok: true, ...(sentence ? { sentence } : {}), request: await requestOut(orgId, a.request_id, req), action: actionOut(await actionRow(orgId, a.id)) });
+  res.json({ ok: true, ...(sentence ? { sentence } : {}), request: await requestOut(orgId, a.request_id, req), action: lineOut(req, await actionRow(orgId, a.id)) });
 }));
 app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -1425,7 +1429,7 @@ app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res)
 app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const mine = await WH.linesSql(req);   // FIX-230: staff who see only their own people read their own lines
-  const recent = await query(`SELECT * FROM (SELECT * FROM atlas_actions WHERE org_id=? ORDER BY created_at DESC, id DESC OFFSET 0) atlas_actions WHERE TRUE${mine.sql} ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId, ...mine.args]);   // newest first, asked line by line until there are sixty
+  const recent = await query(`SELECT * FROM (SELECT * FROM atlas_actions WHERE org_id=? AND NOT (kind='answer' AND state='done' AND undoable IS NOT TRUE) ORDER BY created_at DESC, id DESC OFFSET 0) atlas_actions WHERE TRUE${mine.sql} ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId, ...mine.args]);   // newest first, asked line by line until there are sixty
   const waitingRows = await query(`SELECT * FROM atlas_actions WHERE org_id=? AND waits=true AND state='waiting'${mine.sql}`, [orgId, ...mine.args]);
   // ATLAS-15 item 2: the count and the list are one set: every waiting line is listed, however old.
   const seenIds = new Set(recent.map(r => r.id));
@@ -1434,7 +1438,7 @@ app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const [settled, asking, mentioned] = await Promise.all([settledElsewhere(orgId, waitingRows), WT.openQuestions(query, orgId, actor(req).id, req.user),
     require("../server/mail/emailTogether").openMentions(query, orgId, actor(req).id)]);   // ATLAS-5: her open questions wait too; BUILDER-3: and comments that @mention her
   // POLISH-15 item 5: each line's Undo only inside its window, and Undo all on a saved proposal (server/atlas/bellUndo.js).
-  const lines0 = await require("../server/atlas/bellUndo").withUndo(query, orgId, rows.map(r => actionOut(asSettled(r, settled.get(r.id)))), (await AS()).UNDO_DAYS);
+  const lines0 = await require("../server/atlas/bellUndo").withUndo(query, orgId, rows.map(r => lineOut(req, asSettled(r, settled.get(r.id)))), (await AS()).UNDO_DAYS, req.user);
   // ATLAS-15 item 2: two suggestions of one gift show as one, and are counted once.
   const { lines, folded } = await GC.foldLines({ query, parse: j }, orgId, waitingRows.filter(r => !settled.has(r.id)), lines0);
   // FIX-77, FIX-118: the money notices, each kind read on its own (server/core/bell.js), in their place by time.
@@ -1466,7 +1470,7 @@ app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {
   const shown = rows.map(r => asSettled(r, settled.get(r.id)))
     // Home lists only what waits; a page keeps a settled line it has not shown yet.
     .filter(r => (place === "home" ? r.waits === true && r.state === "waiting" : r.seen_at == null || (r.waits === true && r.state === "waiting")));
-  const notes = await require("../server/atlas/bellUndo").withUndo(query, orgId, shown.map(actionOut), (await AS()).UNDO_DAYS);   // POLISH-15 item 5
+  const notes = await require("../server/atlas/bellUndo").withUndo(query, orgId, shown.map(r => lineOut(req, r)), (await AS()).UNDO_DAYS, req.user);   // POLISH-15 item 5
   res.json({ name: atlasName(), notes: (await GC.foldLines({ query, parse: j }, orgId, shown.filter(r => r.waits === true && r.state === "waiting"), notes)).lines });   // ATLAS-15: one gift, one suggestion
 }));
 app.post("/atlas/notes/seen", requireAuth, wrap(async (req, res) => {

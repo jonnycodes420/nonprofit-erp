@@ -4,6 +4,7 @@
 // call it. A skip of one gift doesn't. The email is once for each change (`key`), so a second pause months later is told too.
 "use strict";
 const ItemRefs = require("../donors/itemRefs");   // THREAD-2: names in staff email are links
+require("../auth/portfolio").registerRecord("recurringplan", { people: `SELECT donor_id AS p FROM recurring_subscriptions WHERE id = ? AND org_id = ?` });   // FIX-232: whose a plan is
 const CALL = require("../core/cardFailed");   // Outreach owns the task (server/tasks/cardFailedTask.js)
 const { storedCents } = require("../money/cents");
 const { orgToday } = require("../../shared/numbers/orgTime");

@@ -219,6 +219,7 @@ function nextWeekdayAfter(day) { let d = addDays(day, 1); while ([0, 6].includes
     held && held.status === "held" && /last_gift_amount/.test(held.reason) && heldTask.length === 1 && sentTo("nogift@auto1.example") === 0, { held, heldTask });
 
   await require("./lib/fix277One").journey({ ok, api, q, captured, tok, org: ORG, sys, sendDay, at: nyInstant(sendDay, 10, 20), addDays });
+  await require("./lib/fix273Mail").silence({ ok, api, q, captured, tok, org: ORG, sys, sendDay, at: nyInstant(sendDay, 10, 30), addDays });
 
   // ── §6 a demo org ─────────────────────────────────────────────────────────
   console.log("\n§6 a demo org");

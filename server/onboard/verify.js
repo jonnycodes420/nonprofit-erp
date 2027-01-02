@@ -13,7 +13,7 @@ const fmt = c => (c < 0 ? "-" : "") + "$" + (Math.abs(c) / 100).toLocaleString("
 const REASON_WORDS = {
   future_date: "dated in the future", future_dated: "dated in the future", future: "dated in the future",
   duplicate: "duplicates of a gift already in Steward", duplicate_external_id: "duplicates of a gift already in Steward",
-  duplicate_in_file: "duplicates of another row in the file", zero_amount: "$0 rows", no_amount: "no amount",
+  duplicate_in_file: "duplicates of another row in the file", zero_amount: "$0 rows", no_amount: "no amount", match_unpaid: "matches the company hasn't paid",
   bad_amount: "an amount Steward could not read", bad_date: "a date Steward could not read", no_date: "no date",
   donor_info_only: "a person with no gift on the row", refund: "refunds", no_donor: "no name to put the gift on",
 };

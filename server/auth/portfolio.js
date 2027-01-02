@@ -189,6 +189,10 @@ function registerRecord(kind, { people, maker }) {
   RECORD_PEOPLE[kind] = people;
   if (maker) RECORD_MAKER[kind] = maker;
 }
+// FIX-232: a record the database can't name the people of in one read (a deleted row's copy, server/donors/trashWhose.js): the
+// product's own rule, asked as (user, orgId, id) → true when it is hidden from them.
+const RECORD_RULE = {};
+function registerRule(kind, hidden) { RECORD_RULE[kind] = hidden; }
 // FIX-232: a product says itself whether one of its records opens for whoever asks (every account, not only a portfolio's).
 const RECORD_OPEN = {};
 const registerOpen = (kind, open) => { RECORD_OPEN[kind] = open; };
@@ -226,10 +230,18 @@ async function hiddenTasks(user, orgId, ids, { given = false } = {}) {
   return (await query(taskRows(`t.id = ANY(?::text[]) AND ${r.sql} IS NOT TRUE${given ? " AND (t.donor_id IS NOT NULL OR t.household_id IS NOT NULL)" : ""}`), [orgId, list, ...r.args])).map(x => x.id);
 }
 
+// Of these task ids, the ones on file that are theirs.
+async function ownTasks(user, orgId, ids) {
+  const r = taskSql(user, orgId) || { sql: "TRUE", args: [] };
+  return new Set((await query(taskRows(`t.id = ANY(?::text[]) AND ${r.sql} IS TRUE`), [orgId, (ids || []).map(String), ...r.args])).map(x => x.id));
+}
+const recordOnFile = async (kind, id, orgId) => ((await peopleOf(kind, String(id), orgId)) || []).length > 0;
+
 async function recordHidden(user, orgId, kind, id) {
   if (id === undefined || id === null || id === "" || !isScoped(user)) return false;
   if (kind === "household") return !(await ownHousehold(user, orgId, id));
   if (kind === "task") return (await hiddenTasks(user, orgId, [id])).length > 0;
+  if (RECORD_RULE[kind]) return !!(await RECORD_RULE[kind](user, orgId, id));
   if (!RECORD_PEOPLE[kind]) return true;   // nobody says whose it is: closed
   if (RECORD_MAKER[kind]) {
     const [r] = await query(RECORD_MAKER[kind], [String(id), orgId]);
@@ -351,4 +363,4 @@ function isOpenPath(app, user, method, realPath) {
   return !hit[2] || openFor((user && user.portfolio) || {}, method, hit[1]);
 }
 
-module.exports = { everybodyOf, THEIRS, HOUSEHOLD_THEIRS, flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenPersonSql, registerRecord, registerOpen, recordOpen, hiddenOf, householdSql, ownHouseholds, ownHousehold, apart, asSeen, taskSql, taskIdSql, hiddenTasks, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };
+module.exports = { everybodyOf, THEIRS, HOUSEHOLD_THEIRS, flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenPersonSql, registerRecord, registerRule, registerOpen, recordOpen, hiddenOf, householdSql, ownHouseholds, ownHousehold, apart, asSeen, taskSql, taskIdSql, hiddenTasks, ownTasks, recordOnFile, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };

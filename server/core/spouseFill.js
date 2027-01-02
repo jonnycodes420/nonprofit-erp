@@ -36,13 +36,6 @@ function counter(from) {
   };
 }
 
-// A run that added no gift and nobody new. "Every row was already here" is said only when it is so.
-function nothingNew({ aside, rows, spouses }) {
-  const rest = rows > aside ? ", and the rest were already here" : "";
-  if (aside) return `Nothing new was added. ${aside.toLocaleString("en-US")} ${aside === 1 ? "row was" : "rows were"} set aside${rest}.`;
-  return spouses && spouses.added ? "No new people or gifts." : "Nothing new: every row in this file was already here.";
-}
-
 // The workbook and the older file screen (combined.js), inside the file's transaction, after its people are in and its Undo has
 // read those already here. `rows` are the file's people with `idOf(i)`, and `made` are the rows that became new people (their name was
 // saved with them). Gives back what the receipt says.
@@ -69,4 +62,4 @@ async function fillRows({ query, run }, { orgId, importId, rows, idOf, matched, 
   return count.said();
 }
 
-module.exports = { linkedOnes, counter, nothingNew, fillRows };
+module.exports = { linkedOnes, counter, fillRows };

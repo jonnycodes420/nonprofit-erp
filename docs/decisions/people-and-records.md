@@ -628,6 +628,15 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   the person, in Brief me and Atlas's drafting context, and importable; it never appears in the Notes tab or timeline.
   FLOWS-18: a draft email opens with its detail (`shared/draftAbout.js`); DATES-1's "for tone only, never stated" was why
   Draft an email stayed a form letter. The draft is hers to edit before anything goes.
+- **"Mail came back" is about one address, never the person (FIX-183).** `donors.address_unmailable`, its reason and its day.
+  Whatever writes an address asks `server/donors/addressMark.js` `isMove`: another street, apartment, city, state or ZIP, or none,
+  takes the mark off (`clear`); St for Street, capitals, Maine for ME and a ZIP+4 don't. An Undo that puts an address back puts the
+  three columns back with it. No database trigger: a merge and an Undo write both together. The test lists every file that
+  writes an address. Nobody else in the household is marked. By hand: `POST /donors/:id/mail-came-back`.
+- **A marked address gets no letter, label or place on a mailing list, and whoever is left out is named (FIX-183).** `held(d)` in
+  `letterSet.js`, `householdExport.js` (a mailing also needs a full address; no list holds somebody deceased; "Everyone" holds
+  all), `weekNotes.js`, the one-person letter, and `reach.js` (no email and a marked address is no way to reach them). A paper
+  opened for one person alone still prints.
 - **A spouse or partner's name on file is shown with how letters greet them (FIX-316).** About, `PATCH /donors/:id/spouse`.
   `partnerIn` (`shared/partnerName.js`) says what is a name, `shared/greeting.js` how it is greeted, and paper reads it through
   `spousesOnPaper`. Cleared is `""`, never NULL: NULL is "nobody ever said".
@@ -888,6 +897,10 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   `/report-builder/run`, which answer for themselves. A route that sends to a person by name and email only must also
   send the person's id (the payment link does since SAFE-7).
   A bulk change's `ids` count too (FIX-241): name a new list of people in a body with a key the guard reads (`BODY_MANY`).
+- **Whoever changes a gift holds its person first and then the gift,** and from there uses the person the held gift names (`holdWithPeople`, FIX-249). A row written
+  after a merge for somebody it took away joins that merge (`join`, `server/dataHealth/mergeGiftRows.js`), or its Undo leaves the row behind.
+- **What is added to somebody who was merged goes on the record that was kept; a change to that record is refused (FIX-251).** `middleware/mergedGuard.js` decides, not the
+  route. A new route is refused by default: put it in `ADDS` only if it adds and changes nothing. In the Trash, both are refused.
 - **A new table that names a person goes on the erase list with its rule (FIX-283):** `server/erasure/everyTable.js`, and its trigger in
   `server/db/changes/`. A check is red until it does. A press on several people counts the rows the database gave back, never the ids sent.
 - **A new table that can name a person goes on the one list in the same pull request (FIX-241):** `server/erasure/personTables.js`, with what an erasure does there and its part of the person's copy. A check names the table until it does.

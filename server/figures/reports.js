@@ -8,6 +8,7 @@
 "use strict";
 const { LAST_DAY } = require("../../shared/numbers/notGivers");   // FIX-211: the last gift kept, never a refund's day
 const { money, NMONEY, FIRST_GIFT_IN, RETENTION_WORDS, retentionOf, cohortRows, retentionBlank } = require("./engine");
+const { retentionCounts, retentionFloorWhy } = require("../../shared/retentionWords.js");
 // Each piece is [its place in the original order, its sources].
 module.exports = [
 [16, {
@@ -96,7 +97,13 @@ module.exports = [
     blank: async (orgId, p, deps, parts, dd) => {
       const r = await retentionOf(orgId, deps);
       if (!r.thinData && r.retentionRate != null) return null;
-      return retentionBlank(orgId, r, dd, deps);
+      // FIX-324: under the floor the counts exist, so they are said, as Home says them (shared/retentionWords.js).
+      const counts = retentionCounts({ kept: r.retained, prior: r.prevYearCount, label: r.period.label, prevLabel: r.period.prevLabel });
+      return counts ? `${counts} ${retentionFloorWhy(r.prevYearCount, (r.floor && r.floor.minPriorYearDonors) || undefined)}` : retentionBlank(orgId, r, dd, deps);
+    },
+    blankWords: async (orgId, deps) => {
+      const r = await retentionOf(orgId, deps);
+      return Number(r.prevYearCount) > 0 ? `${Number(r.retained).toLocaleString("en-US")} of ${Number(r.prevYearCount).toLocaleString("en-US")} gave again` : null;
     },
   },
   "retention-window": {

@@ -237,5 +237,24 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
     await agree(o.id, o.tok, "§8 after somebody was added during an import");
   });
 
+  // FIX-269's first item: a row with no name, one person's ID and another's email. The ID says whose gift it is, in any order of the rows.
+  part(async () => {
+    const o = await org("ids"), H = ["Donor ID", "Name", "Email", "Do Not Contact", "Amount", "Date"], money = async k => (await q("SELECT d.name, g.amount::float AS a FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND d.name LIKE $2 ORDER BY 1,2", [o.id, `% ${k}`])).map(r => `${r.name} ${r.a}`).join(" | ");
+    for (const k of ["A", "B", "C"]) {
+      const bo = [`2${k}`, `Bo Hill ${k}`, `bo${k}@ids.example.org`, "", "10", "2026-01-03"], stray = [`7${k}`, "", `bo${k}@ids.example.org`, "DNC", "25", "2026-01-01"], ivy = [`7${k}`, `Ivy Reed ${k}`, `ivy${k}@ids.example.org`, "", "5", "2026-01-02"];
+      await bring(o, [H, ...{ A: [bo, stray, ivy], B: [stray, bo, ivy], C: [bo, ivy, stray] }[k]], { emailGifts: "email" }, `${k}.csv`);
+      is(`a nameless row with Ivy's ID and Bo's email, order ${k}: both people are added, the gift and the mark are Ivy's`, [await money(k), await at(o, `bo${k.toLowerCase()}@ids.example.org`), await at(o, `ivy${k.toLowerCase()}@ids.example.org`)],
+        [`Bo Hill ${k} 10 | Ivy Reed ${k} 5 | Ivy Reed ${k} 25`, `Bo Hill ${k}: -`, `Ivy Reed ${k}: contact`]);
+    }
+    // The same when only Steward knows the ID.
+    await add(o, "Uma Vale", "uma@ids.example.org", { external_donor_id: "U-9" }); await add(o, "Wes Vale", "wes@ids.example.org");
+    await bring(o, [H, ["U-9", "", "wes@ids.example.org", "", "30", "2026-01-04"], ["9", "Nan Vale", "nan@ids.example.org", "", "1", "2026-01-04"]], { emailGifts: "email" }, "u.csv");
+    is("an ID only Steward has says whose the gift is too", await money("Vale"), "Nan Vale 1 | Uma Vale 30");
+    // Two people in Steward have one ID: the email says which of them, and when neither has it the ID says nothing.
+    await add(o, "Kit Dale", "kit@ids.example.org", { external_donor_id: "K-1" }); await add(o, "Lou Dale", "lou@ids.example.org", { external_donor_id: "K-1" }); await add(o, "Moe Dale", "moe@ids.example.org");
+    await bring(o, [H, ["K-1", "", "kit@ids.example.org", "", "11", "2026-01-05"], ["K-1", "", "lou@ids.example.org", "", "12", "2026-01-05"], ["K-1", "", "moe@ids.example.org", "", "13", "2026-01-05"]], { emailGifts: "email" }, "k.csv");
+    is("an ID two people share: each gift goes to the one with the row's email", await money("Dale"), "Kit Dale 11 | Lou Dale 12 | Moe Dale 13");
+  });
+
   for (let i = 0; i < parts.length; i += 2) await Promise.all(parts.slice(i, i + 2).map(p => p()));
 };

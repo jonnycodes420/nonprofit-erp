@@ -82,9 +82,11 @@ function mount(ctx) {
       // FLOWS-4 (W-1109-Volunteers-01X): an archived event's waiting drafts and open tasks are retired, "event archived".
       const retired = on ? await require("./missedYou").retireForArchive(req.user.orgId, rows[0].id) : { drafts: 0, tasks: 0 };
       const tail = retired.drafts || retired.tasks ? ` Its ${[retired.drafts && plural(retired.drafts, "waiting draft"), retired.tasks && plural(retired.tasks, "open task")].filter(Boolean).join(" and ")} ${retired.drafts + retired.tasks === 1 ? "is" : "are"} closed, noted "event archived".` : "";
-      // FIX-216: what archiving closes on the volunteer side, said when it applies.
+      // FIX-216: what archiving closes, shifts and auctions, said when it applies.
+      const [auc] = on ? await query(`SELECT COUNT(*)::int AS n FROM auctions a WHERE a.org_id=? AND a.event_id=? AND a.status='active'
+        AND NOT ${require("./auctionCore").AUCTION_CLOSED_SQL("a")}`, [req.user.orgId, rows[0].id]) : [null];
       const shifts = on ? await require("../volunteers/eventClosed").archiveWords(query, req.user.orgId, rows[0].id,
-        (await require("../core/orgRow").orgRow(query, req.user.orgId)).today) : "";
+        (await require("../core/orgRow").orgRow(query, req.user.orgId)).today, auc.n) : "";
       res.json({ ok: true, archivedAt: rows[0].archived_at, retired,
         message: on ? `${rows[0].name} is archived. Its gifts stay counted, and Archived on the Events list shows it.${tail}${shifts}` : `${rows[0].name} is back on the Events list.` });
     }));

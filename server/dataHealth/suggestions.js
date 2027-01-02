@@ -17,7 +17,7 @@
 // keeps ("pair"), so the two never disagree.
 "use strict";
 
-const DH = require("./dataHealth"), DG = require("./groups");
+const DH = require("./dataHealth"), DG = require("./groups"), { held } = require("../donors/addressMark");
 const { written, shownName } = require("./inYourFile");   // FIX-294: two people of one name, as their file wrote them
 
 const KINDS = ["duplicate", "name_case", "email_bounced", "address_no_zip", "gifts_no_address"];
@@ -167,10 +167,10 @@ function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, only
     const k = placeKey(d);
     if (!zipsByPlace.has(k)) zipsByPlace.set(k, { zip: String(d.zip).trim(), name: d.name });
   }
-  // a household's address, for a giver who has none
+  // a household's address, for a giver who has none: never one mail came back from (FIX-183)
   const homeOf = new Map();
   for (const d of people) {
-    if (!d.household_id || blank(d.address) || homeOf.has(d.household_id)) continue;
+    if (!d.household_id || blank(d.address) || held(d) || homeOf.has(d.household_id)) continue;
     homeOf.set(d.household_id, { address: d.address, address2: d.address2 || null, city: d.city || null, state: d.state || null, zip: d.zip || null, name: d.name });
   }
 

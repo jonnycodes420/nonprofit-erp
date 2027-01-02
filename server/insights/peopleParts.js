@@ -16,7 +16,9 @@
 const { query, run, withClient } = require("../../db");
 const I = require("./insights");
 
-const PER_PART = 300, MAX_PARTS = 96;   // a part of the largest org parses in a few milliseconds
+// FIX-304: 25 people, about 28 KB: a page reads its person's part three times, and at 300 it parsed 324 KB each time. Each
+// answer says how many parts it was cut into, so one stored with the old size reads as it did until its next build.
+const PER_PART = 25, MAX_PARTS = 1200;
 const HEAD = -1;
 
 async function ensure() {

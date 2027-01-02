@@ -16,7 +16,8 @@ import { readPlanSheets, planSheetQuestions, monthlyMarks } from "../monthlyGive
 import { rowChecks, rowCheckLists } from "../importRowChecks.js";
 import * as GR from "../importGiftRules.js";
 import { typeSaysPledge, typeSaysPayment, linkTypePayments, softCreditPeople } from "../importTypeWords.js";
-import { saysSoftCredit } from "../importRowKind.js";
+import { saysSoftCredit, kindOfWords } from "../importRowKind.js";
+import { matchRowsOf, kindCells, creditCell } from "../matchRows.js";   // FIX-268
 import { namedOnRow, keepDeath } from "./deaths.js";   // FIX-144
 import { emailsOfFile, sameEmailQuestion } from "./oneEmail.js";   // FIX-152
 import { nobodyAt, joinNobody, customerWords } from "./onlyEmail.js";   // FIX-212
@@ -392,9 +393,9 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   };
   // the IDs on rows that name somebody: a row with only that ID and an email is theirs, wherever it stands (FIX-189)
   let namedIds = null;
-  const namedById = id => {
-    if (!namedIds) { namedIds = new Set(); for (const t of usable) { const c = roleOf(t, "externalId"); for (const b of c ? dataRows(t) : []) { const v = s(cellOf(t, b, c)).toLowerCase(), n = v && s(readWho(t, b).who.name); if (n && !EMAIL_CELL_RE.test(n)) namedIds.add(v); } } }
-    return namedIds.has(id);
+  const namedById = id => {   // -> their names, or undefined
+    if (!namedIds) { namedIds = new Map(); for (const t of usable) { const c = roleOf(t, "externalId"); for (const b of c ? dataRows(t) : []) { const v = s(cellOf(t, b, c)).toLowerCase(), n = v && s(readWho(t, b).who.name); if (n && !EMAIL_CELL_RE.test(n)) { if (!namedIds.has(v)) namedIds.set(v, new Set()); namedIds.get(v).add(n.toLowerCase()); } } } }
+    return namedIds.get(id);
   };
   const rowFacts = new Map();   // MIGRATE-1
   const gifts = [], pledges = [], aside = [], totals = [], flags = [], totalChecks = [];   // IMPORT-10: totals that do not foot
@@ -421,7 +422,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   // ("Ivy (send with Harlan's) Brooks", "**Gideon Pratt") is moved off it.
   const noteRows = [], namesCleaned = [];
   const merged = [];   // IMPORT-5 (7c): rows read into a person already on the list
-  const occ = new Map(), rowCk = rowChecks(answers), idOnce = GR.giftIdOnce(), emailOnlyUsed = [], book = AM.addressBook(listed); let amountColumnCents = 0;   // HONOR-1: the file's own Amount column, every row
+  const occ = new Map(), rowCk = rowChecks(answers), idOnce = GR.giftIdOnce(), emailOnlyUsed = [], matchRow = matchRowsOf(answers), book = AM.addressBook(listed); let amountColumnCents = 0;   // HONOR-1: the file's own Amount column, every row
   const sourceFile = s(fileName) || "your file";
   const nameKeyOf = w => w.kind + ":" + String(w.name || "").toLowerCase().replace(/[^a-z0-9& ]/g, "").replace(/\s+/g, " ");
   const monthly = monthlyMarks({ cellOf, moneyOf, cents, today: T, dayIn: (t, c, v) => (isBlank(v) ? null : dateOf(v, { serials: true, dayFirst: !!(c.guess && c.guess.dayFirst), today: T, year: answers.year || null }) || null) });
@@ -557,7 +558,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       let email = s(get(b, "email")).toLowerCase();
       const inbox = email && placeholder.email.has(email) ? email : ""; if (inbox) email = s(who.name) || (b && byId.has(s(get(b, "externalId")).toLowerCase())) ? "" : inbox;   // FIX-189: with no name, the row is about the inbox itself
       const extId = s(get(b, "externalId"));
-      let onlyEmail = null, lone = false;   // FIX-212
+      let onlyEmail = null, lone = false, another = false, noName = false;   // FIX-212. another (FIX-269): a row further down names the person this ID is, so the ID says whose the row is and the email never does
       let emailNoGift = false; if (!EMAIL_CELL_RE.test(email) && EMAIL_CELL_RE.test(s(who.name)) && !placeholder.email.has(s(who.name).toLowerCase())) { email = s(who.name).toLowerCase(); who.name = ""; }   // HONOR-1: an email in the name column (or alone on the row) is a row with only an email, never a label
       if (!s(who.name) && email) {   // IMPORT-13: only an email asks once; set aside by default
         const amtV = amtCol ? moneyOf(cellOf(t, b, amtCol)) : null, row = { sheet: t.sheet, line: b.line, email, cents: amtV != null ? cents(amtV) : null };
@@ -566,14 +567,17 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         const hold = holdNameless && amtV != null && t.kind !== "people" && !shifted;   // FIX-212: money with an email and no name is handed on, marked, for Steward to look for whose it is (namelessRows.js)
         const list = listAsks.get(t.sheet), named = !list && answers.emailOnly === "name";
         const known = !!extId && byId.has(extId.toLowerCase()), alone = !inbox && sharing.length < 2 && byEmail.has(email);   // alone: the row goes on to the one person who has it, or whose ID it has
+        const idNames = extId && !known ? namedById(extId.toLowerCase()) : null;
+        noName = true; another = !!idNames && !(sharing.length === 1 && idNames.has(sharing[0].toLowerCase()));
         const mark = known && (alone || hold || named) ? null : book.stub(email, t.sheet, b.line, hold || alone, extId.toLowerCase());   // FIX-189: what the row says about the address itself, or about whoever has its ID
         if (mark) { if (!shifted) readMarks(mark, t, b, () => {}); AM.anyCell(mark, t.cols.filter(c => shifted || !(COMMS_ROLES.has(c.role) || c.role === "email" || c.role === "deceased")).map(c => ({ header: c.header, role: c.role, value: s(cellOf(t, b, c)), sheet: t.sheet, file: sourceFile, line: b.line })), shifted); }
         const says = !!mark && book.has(mark);
-        if (says && !hold && (!alone || (extId && !known && namedById(extId.toLowerCase())))) { const at = { ...row, who: email, cents: row.cents, reason: GR.EMAIL_ONLY_REASON(email, shifted) }; aside.push(at); book.add(mark, at); continue; }
+        if (says && !hold && (!alone || idNames)) { const at = { ...row, who: email, cents: row.cents, reason: GR.EMAIL_ONLY_REASON(email, shifted) }; aside.push(at); book.add(mark, at); continue; }
         if (says) book.add(mark);
         if (inbox) { aside.push({ ...row, who: email, reason: `only an email, and it is on ${contactNames.email.get(email).size} different people in this file` }); continue; }
         if (hold) onlyEmail = email;
-        if (hold && (sharing.length > 1 || !(byEmail.has(email) || (extId && byId.has(extId.toLowerCase()))))) lone = true;
+        if (another && !hold) { aside.push({ ...row, who: email, reason: GR.EMAIL_ONLY_REASON(email, shifted) }); continue; }
+        if (hold && (another || sharing.length > 1 || !(byEmail.has(email) || (extId && byId.has(extId.toLowerCase()))))) lone = true;
         else if (sharing.length > 1) { aside.push({ ...row, who: email, reason: GR.EMAIL_SHARED_REASON(sharing), sharedEmail: email }); continue; }
         if (!lone && !byEmail.has(email) && !named) { aside.push({ ...row, who: email, ...(list && list.answer ? { reason: AM.LEFT_AS_IS } : list ? { reason: GR.EMAIL_ONLY_REASON(email, shifted) } : { reason: GR.EMAIL_ONLY_REASON(email, shifted), emailOnly: email }) }); continue; }
         if (!lone && !byEmail.has(email)) emailOnlyUsed.push(row);
@@ -585,7 +589,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const nameKey = nameKeyOf(who);
       const written = who.name === email ? { name: "" } : writtenAs(t, b, who, named);
       let pkey = null, linkedBy = null, there = null;
-      if (lone) pkey = nobodyAt(email);
+      if (lone) pkey = nobodyAt(email, another ? extId : "");
       else if (extId && byId.has(extId.toLowerCase())) { pkey = byId.get(extId.toLowerCase()); linkedBy = "id"; }
       else if (email && (there = byEmail.find(email, written)).key) { pkey = there.key; linkedBy = "email"; }
       else if (byName.has(nameKey) && !byEmail.isAt(email, byName.get(nameKey))) {   // FIX-152: ruled out at the email is never let back in by the name
@@ -629,7 +633,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                       address2: s(get(b, "address2")) || null, city: s(get(b, "city")) || null, state: stateV || null,
                       zip: fixZip(s(get(b, "zip")), stateV) || null, country: s(get(b, "country")) || null, externalId: extId || null, lines: [],
                       roles: new Set(), attendance: null, comms: {}, kept: {}, flags: [],
-                      personNotes: [], rawName: rowName, named, written, firstTable: t.key, firstSheet: t.sheet, firstLine: b.line, ...(lone ? { emailNamed: true, ids: [] } : {}) };
+                      personNotes: [], rawName: rowName, named, written, firstTable: t.key, firstSheet: t.sheet, firstLine: b.line, ...(lone ? { emailNamed: true, ids: [], ...(another ? { idOf: [...namedById(extId.toLowerCase())] } : {}) } : {}) };
       if (oneColumnAddress && fresh.address) {
         const sp = splitAddress(fresh.address);
         if (sp.split) {
@@ -720,6 +724,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
           absorbRow(person, t, b);
           return person;
         }
+        // an ID that came with an email and no name is theirs only if nobody else in Steward has it (namelessRows.js, lentIds)
+        if (noName && extId && !byId.has(extId.toLowerCase())) (person.lentIds = person.lentIds || []).push(extId);
         if (person.externalId) byId.set(person.externalId.toLowerCase(), pkey);
         // IMPORT-12: a person exported twice under two IDs keeps both, so the second ID's gifts still find them
         if (extId && !byId.has(extId.toLowerCase())) { byId.set(extId.toLowerCase(), pkey); (person.otherIds = person.otherIds || []).push(extId); }
@@ -770,10 +776,18 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const type = s(get(b, "type"));
       if (!isRefund && type && TYPE_ASIDE.test(type) && !TYPE_GIFT.test(type)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `a ${type.toLowerCase()}, not a gift`, cents: cents(amt) }); continue; }
       const anon = anonymousCells(t.cols.filter(x => x.role === "anonymous").map(c => ({ header: c.header, value: cellOf(t, b, c) })));   // FIX-257
+      const creditRow = () => { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate: dayIn(b, dateCol), says: [...anon.said, ...anon.unclear] })); };
       // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
       // FIX-76 item 4: and a row the file itself calls a credit: "Credit Type: Soft", or an amount headed "Soft Credit Amount"
-      if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method")) || softByHeader(role, type)
-        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { if (lone && answers.emailOnly !== "name") { aside.push({ sheet: t.sheet, line: b.line, who: email, cents: cents(amt), reason: GR.EMAIL_ONLY_REASON(email), emailOnly: email }); continue; } ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate: dayIn(b, dateCol), says: [...anon.said, ...anon.unclear] })); continue; }
+      if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method")) || kindCells(t).some(c => creditCell(c, cellOf(t, b, c))) || softByHeader(role, type)
+        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { if (lone && answers.emailOnly !== "name") { aside.push({ sheet: t.sheet, line: b.line, who: email, cents: cents(amt), reason: GR.EMAIL_ONLY_REASON(email), emailOnly: email }); continue; } creditRow(); continue; }
+      // FIX-268: "Matching Gift" on a person's own row is the company's money or the person's credit for it: only she knows
+      const said = isRefund || b.match || (t.shape && t.shape.creditRole) ? null : [[status, s(get(b, "status"))], [type, type], [s(get(b, "method")), s(get(b, "method"))], ...kindCells(t).map(c => [s(cellOf(t, b, c)), s(cellOf(t, b, c))])];
+      const mr = said && matchRow.read({ words: said.map(x => x[0]), raw: said.map(x => x[1]), onOrg: who.kind === "organization", row: { sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), date: dateCol ? days.read(dateOf(dateCell(b), { ...dctx, year: answers.year || null }) || null, dateCell(b), dateCol, b).day || null : null } });
+      if (mr && mr.aside) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), reason: mr.aside }); continue; }
+      if (mr && mr.wait) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), reason: mr.wait, asks: true }); if (!lone) ensure(); continue; }   // counted as waiting, never as a person with no gift
+      if (mr === "credit" && lone && answers.emailOnly !== "name") { aside.push({ sheet: t.sheet, line: b.line, who: email, cents: cents(amt), reason: GR.EMAIL_ONLY_REASON(email), emailOnly: email }); continue; }
+      if (mr === "credit") { creditRow(); continue; }
       // FIX-112: part of it given back is the gift with a refund on it, when the file says how much
       const mb = isRefund ? {} : moneyBack({ get: r => get(b, r), has: r => !!role(r), status, cents: cents(amt), centsOf: v => { const m = moneyOf(v); return m == null ? null : cents(m); } });
       if (mb.partly) status = "paid";
@@ -894,7 +908,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const giftFlags = [];
       if (!date) giftFlags.push("no_date");
       if (methodCol && (!m.known || !m.original) && !inKind && !/^pledge$/i.test(m.original)) giftFlags.push("method_unknown");
-      const base = { rowId, sheet: t.sheet, line: b.line, ...(onlyEmail ? { onlyEmail, said: customerWords(t, cellOf, b) || null } : {}), personKey: pkey, who: who.name, cents: cents(amt), date, ...writtenDay({ date, fileDay: when.fileDay }), datedBy, undated: !date,
+      const base = { rowId, sheet: t.sheet, line: b.line, ...(said && said.some(x => kindOfWords(x[0]).matching) ? { companyMatch: true } : {}), ...(said && said.some(x => kindOfWords(x[0]).kind === "in_kind") ? { inKind: true } : {}), ...(onlyEmail ? { onlyEmail, ...(extId ? { oldId: extId } : {}), said: customerWords(t, cellOf, b) || null } : {}), personKey: pkey, who: who.name, cents: cents(amt), date, ...writtenDay({ date, fileDay: when.fileDay }), datedBy, undated: !date,
                      method: m.method || (methodCol ? "Other" : null), methodOriginal: m.original || null,
                      fund: s(get(b, "fund")) || null, campaign: s(get(b, "campaign")) || catCampaign, ...giftIdOf(t.shape, rep && rep.split ? "" : s(ownId), who.name), ...(t.payCol >= 0 && s(b.cells[t.payCol]) ? { paymentId: s(b.cells[t.payCol]) } : {}), ...(b.part ? { part: b.part } : {}), ...(b.match ? { match: true } : {}),
                      note: noteParts.join(". ") || null, frequency: freq.kind, frequencyOriginal: freq.original || null, flags: giftFlags, ...rk.mark, ...(unreadable ? { unreadableDate: unreadable } : {}),
@@ -1055,7 +1069,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                      options: [{ key: "yes", label: "Yes" }, { key: "no", label: "No, I still need to deposit them" }] });
   }
   questions.push(...localeAsks);   // IMPORT-14: the number format, once for the file
-  for (const q of [GR.unreadableDateQuestion({ aside, gifts, answers }), GR.emailOnlyQuestion({ aside, answers, emailOnlyUsed })]) if (q) questions.push(q);   // IMPORT-13
+  for (const q of [matchRow.question(gifts), GR.unreadableDateQuestion({ aside, gifts, answers }), GR.emailOnlyQuestion({ aside, answers, emailOnlyUsed })]) if (q) questions.push(q);   // IMPORT-13
   const auctionQ = auctionValueQuestion(gifts, answers);   // ASKS-1: never assume what an item was worth
   if (auctionQ) questions.push(auctionQ);
   // undated gifts with no event are one optional question, never a block

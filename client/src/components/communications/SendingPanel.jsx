@@ -25,7 +25,7 @@ import { EmailPicture } from "../publicPages/PagePicture";
 import { DISPLAY, h2, pillStyle, PillDot } from "../publicPages/ppParts";
 import { segLabel } from "./SegmentPicker";
 import { askConfirm } from "../ConfirmDialog";
-import { endQuestion } from "./whoGetsIt";
+import { endQuestion, sayNo } from "./whoGetsIt";
 
 // ── Campaign Briefing panel (rendered inside expanded row) ──────────────────
 function CampaignBriefing({ campaign }) {
@@ -167,7 +167,7 @@ function CampaignLinkBtn({ campaignId, campaignName }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch (err) {
-      alert(errorMessage(err, "Connect Stripe in Settings to generate donation links."));
+      sayNo("That didn't go through", errorMessage(err, "Connect Stripe in Settings to generate donation links."));
     }
     setLoading(false);
   };
@@ -187,7 +187,7 @@ export default function SendingPanel({ x, results }) {
   const sendRest = async c => { await sendNow(c.id); loadCampaigns(); };
   const endSend = async c => {
     if ((await askConfirm(endQuestion(c.delivery))) !== true) return;
-    try { await apiFetch(`/campaigns/${c.id}/end-send`, { method: "POST" }); } catch (e) { alert(errorMessage(e)); }
+    try { await apiFetch(`/campaigns/${c.id}/end-send`, { method: "POST" }); } catch (e) { sayNo("That didn't go through", errorMessage(e)); }
     loadCampaigns();
   };
   return (

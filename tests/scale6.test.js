@@ -88,6 +88,7 @@ async function perRowReads(sql, args) {
 // In-process, on this process's own pools (server/shared/requestLimits.js).
 //   a. A web request whose statement waits on a full pool answers "busy" (503,
 //      "Steward is busy, try again.") at WAIT_MS (3 s), not at the 10 s limit.
+//      Time in which this process read no answers (busy with its own work) doesn't count.
 //   b. Background work (no request) leaves the last RESERVE (2) connections of the
 //      main pool to web reads: with every other connection held by background work,
 //      a further background checkout waits while a web read still gets one, and it
@@ -120,6 +121,18 @@ async function section2() {
   const res = { headersSent: false, status(c) { sent.status = c; return this; }, set(k, v) { sent[k] = v; return this; }, json(b) { sent.body = b; return this; } };
   LIMITS.answerError(err || {}, { method: "GET", id: "t" }, res, "/donors");
   ok("§2a the answer is 503, Retry-After 1, code busy", sent.status === 503 && sent["Retry-After"] === "1" && sent.body && sent.body.code === "busy", sent);
+
+  // A process busy with its own work (the scores of 25,000 people) reads no answers meanwhile: a free connection is not a busy pool.
+  // The database is a few milliseconds away, as it is live, and the work comes in two pieces.
+  const free = new Pool({ ...opts, max: 1 }), open = free.connect.bind(free);
+  free.connect = async () => { for (let i = 0; i < 4; i++) await new Promise(r => setTimeout(r, 5)); return open(); };
+  const work = () => { for (const until = performance.now() + LIMITS.WAIT_MS * 0.67; performance.now() < until;); };
+  const got = await new Promise(resolve => LIMITS.middleware(async () => {})(fakeReq, fakeRes, () => {
+    LIMITS.checkout(free).then(c => { LIMITS.release(c); resolve("a connection"); }, e => resolve(e.message));
+    setTimeout(work, 0); setTimeout(work, 2);
+  }));
+  await free.end();
+  ok("§2a a request that asked while the server was busy with its own work gets its free connection, not 'busy'", got === "a connection", got);
 
   console.log("\n§2b background work leaves the last two connections to web reads");
   const { pool } = require("../server/db/pool");
