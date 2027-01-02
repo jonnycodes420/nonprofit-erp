@@ -74,11 +74,13 @@ const CUT = (giftId, orgId, from, add) => `(SELECT cut_y.fund_id,
                    ROUND(cut_t.start * ROUND(cut_l.amount * 100) / NULLIF(SUM(ROUND(cut_l.amount * 100)) OVER (), 0)) AS a,
                    ROUND(cut_t.upto * ROUND(cut_l.amount * 100) / NULLIF(SUM(ROUND(cut_l.amount * 100)) OVER (), 0)) AS b
               FROM gift_fund_lines cut_l CROSS JOIN (SELECT cut_s.start, cut_s.start + ${add} AS upto FROM (SELECT ${from} AS start OFFSET 0) cut_s) cut_t
-             WHERE cut_l.gift_id = ${giftId} AND cut_l.org_id = ${orgId}) cut_y)`;
+             WHERE cut_l.gift_id = ${giftId} AND cut_l.org_id IS NOT DISTINCT FROM ${orgId}) cut_y)`;
 // Line `l`'s dollars of `cents`, which is row `g`'s money (its own amount, or its row in the books). Asked line by line and
 // only where it is needed: nearly every line is simply its own amount. Never join the cut as a table, which on 200,000
-// gifts takes minutes, and never call a table `l` or `g` inside it.
-const PART = (g, l, cents) => `(CASE WHEN ${g}.refund_of IS NULL AND ${cents} = (SELECT SUM(cut_w.amount) * 100 FROM gift_fund_lines cut_w WHERE cut_w.gift_id = ${l}.gift_id AND cut_w.org_id = ${l}.org_id)
+// gifts takes minutes, and never call a table `l` or `g` inside it. A gift's lines are looked up by the gift alone, and the
+// organization is checked with IS NOT DISTINCT FROM, which no index answers: with a plain = and an old count of the lines,
+// Postgres picked the organization's index and read every line it has for each line (a fund's Giving summary: 10 s, refused).
+const PART = (g, l, cents) => `(CASE WHEN ${g}.refund_of IS NULL AND ${cents} = (SELECT SUM(cut_w.amount) * 100 FROM gift_fund_lines cut_w WHERE cut_w.gift_id = ${l}.gift_id AND cut_w.org_id IS NOT DISTINCT FROM ${l}.org_id)
       THEN ${l}.amount
       WHEN ${g}.refund_of IS NULL
       THEN ROUND((SELECT cut_c.cents FROM ${CUT(`${l}.gift_id`, `${l}.org_id`, "0", cents)} cut_c WHERE cut_c.fund_id = ${l}.fund_id) / 100.0, 2)

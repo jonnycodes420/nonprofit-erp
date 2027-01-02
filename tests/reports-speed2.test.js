@@ -250,8 +250,14 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
   {
     const F = n => `${BIG.id}_f${n}`, yr = yearNow - 2, SPLIT = 2000;
     // Take the splits away, and the stored answers with them: each read below is worked out, never served from a run before.
-    const cut = async () => { await q(`DELETE FROM gift_fund_lines WHERE org_id = $1`, [BIG.id]); await q(`DELETE FROM org_summary WHERE org_key = $1`, [BIG.id]); };
+    const cut = async () => { await q(`DELETE FROM gift_fund_lines WHERE org_id = $1 OR org_id LIKE 'org_rs2o%'`, [BIG.id]); await q(`DELETE FROM org_summary WHERE org_key = $1`, [BIG.id]); };
     await cut();
+    // FIX-227: and the count it has is of 400 other small organizations, so to the planner this one has a line or two. Looking a
+    // gift's lines up by organization then reads all 4,000 for each of them: 10 s, refused.
+    await q(`DO $$ BEGIN SET LOCAL session_replication_role = replica;   -- the lines alone: nobody reads their gifts
+             INSERT INTO gift_fund_lines (id, org_id, gift_id, fund_id, amount, created_by, created_by_name)
+             SELECT 'rs2o' || i || '_' || k, 'org_rs2o' || i, 'rs2og' || i, 'rs2of' || k, 5, 'system:test', 'Test' FROM generate_series(1, 400) i, generate_series(1, 2) k; END $$`);
+    await q("ANALYZE gift_fund_lines");
     for (const [n, amt] of [[1, "1.01"], [2, "g.amount - 1.01"]])
       await q(`INSERT INTO gift_fund_lines (id, org_id, gift_id, fund_id, amount, created_by, created_by_name)
                SELECT 'gl${n}_' || g.id, g.org_id, g.id, $2, ${amt}, 'system:test', 'Test'
