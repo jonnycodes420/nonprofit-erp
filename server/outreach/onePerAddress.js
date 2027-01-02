@@ -8,7 +8,9 @@
 // A row in campaign_recipients is one of:
 //   went              sent_at
 //   may have gone     no sent_at and no reason (cut off between the row and the provider's answer), or `unsure: …`
-//                     (the provider was asked and never answered). Never sent again: nobody can say it didn't arrive.
+//                     (the provider was asked and never answered). Never SENT again: nobody can say it didn't arrive.
+//                     FIX-201: it is ASKED FOR again with the key it was first asked for with, which the email service
+//                     answers without sending a second one. Only while it surely still knows the key, and twice at most.
 //   held              the send gate kept the copy (Going out, Held). Letting it go is a person's.
 //   left out          `suppressed: <reason>`, or the provider refused it. It never left, so a later press may send it.
 // The first three carry the email to their address, and address_key says so. The database lets one row a campaign have
@@ -34,12 +36,21 @@ const carries = row => !!row.sent_at || mayHaveGone(String(row.failure_reason ||
 const { OURS } = require("../core/whyNotSent");
 const noAnswer = error => !error || !(OURS.has(error.name) || (Number(error.statusCode) >= 400 && Number(error.statusCode) < 500));
 
+// FIX-201: Resend remembers a key for 24 hours. A row's key is its own id and the moment it was first asked for, so a row used
+// again after a clear no has a new one, and one that may have gone never does.
+const KEY_GOOD = "send_key_at > NOW() - INTERVAL '23 hours'", ASKS = 3;
+const keyOf = r => `campaign/${r.id}/${new Date(r.send_key_at).getTime()}`;
+const askable = async campaignId => (await query(`SELECT failure_reason FROM campaign_recipients WHERE campaign_id = ? AND sent_at IS NULL AND address_key IS NOT NULL AND ${KEY_GOOD} AND send_asks < ${ASKS}`, [campaignId]))
+  .some(r => mayHaveGone(String(r.failure_reason || "").trim()));
+
 // What this campaign's rows already say.
 async function already(campaignId) {
-  const done = { addresses: new Set(), people: new Set(), rows: new Map() };   // rows: person -> a row that can be used again
-  for (const r of await query("SELECT id, donor_id, email, sent_at, failure_reason FROM campaign_recipients WHERE campaign_id = ? ORDER BY created_at, id", [campaignId])) {
+  // rows: person -> a row that can be used again; said: what it says; again: address -> a row to ask for again with its own key
+  const done = { addresses: new Set(), people: new Set(), rows: new Map(), said: new Map(), again: new Map() };
+  for (const r of await query(`SELECT id, donor_id, email, sent_at, failure_reason, address_key, send_key_at, send_asks, ${KEY_GOOD} AS keyed FROM campaign_recipients WHERE campaign_id = ? ORDER BY created_at, id`, [campaignId])) {
+    if (r.keyed && !r.sent_at && r.address_key && r.send_asks < ASKS && mayHaveGone(String(r.failure_reason || "").trim())) done.again.set(r.address_key, r);
     if (carries(r)) { if (emailKey(r.email)) done.addresses.add(emailKey(r.email)); if (r.donor_id) done.people.add(r.donor_id); }
-    else if (r.donor_id && !done.rows.has(r.donor_id)) done.rows.set(r.donor_id, r.id);
+    else if (r.donor_id && !done.rows.has(r.donor_id)) { done.rows.set(r.donor_id, r.id); done.said.set(r.donor_id, r.failure_reason); }
   }
   return done;
 }
@@ -73,6 +84,8 @@ function rowsOf(campaign, orgId, done) {
     const list = people.filter(p => !done.people.has(p.donor.id) && p.donor.email), fresh = [];
     for (const { donor, reason } of list) {
       const why = "suppressed: " + reason, id = done.rows.get(donor.id);
+      if (id && done.said.get(donor.id) === why) continue;   // said already, in an earlier turn
+      done.said.set(donor.id, why);
       if (id) await run("UPDATE campaign_recipients SET email = ?, failure_reason = ? WHERE id = ? AND sent_at IS NULL AND address_key IS NULL", [donor.email, why, id]);
       else fresh.push([newId("cr"), donor.id, donor.email, why]);
     }
@@ -81,39 +94,42 @@ function rowsOf(campaign, orgId, done) {
       [orgId, campaign.id, ...[0, 1, 2, 3].map(i => fresh.map(f => f[i]))]);
     for (const [made, donorId] of fresh) done.rows.set(donorId, made);
   }
-  // Before the provider is asked: the row that carries the email to this address. Null when another send has it.
+  // Before the provider is asked: the row that carries the email to this address, { id, send_key_at }. Null when another send has it.
   async function claim(donor, greeted) {
     const key = emailKey(donor.email), id = done.rows.get(donor.id) || newId("cr"), who = [greeted.donorId, greeted.spouse];
     const got = done.rows.has(donor.id)
-      ? await query(`UPDATE campaign_recipients SET email = ?, failure_reason = NULL, address_key = ?, greeted_donor_id = ?, greeted_spouse = ?
-                      WHERE id = ? AND sent_at IS NULL AND address_key IS NULL RETURNING id`, [donor.email, key, ...who, id]).catch(e => { if (e.code === "23505") return []; throw e; })
-      : await query(`INSERT INTO campaign_recipients (id, org_id, campaign_id, donor_id, email, address_key, greeted_donor_id, greeted_spouse)
-                     VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id`, [id, orgId, campaign.id, donor.id, donor.email, key, ...who]);
+      ? await query(`UPDATE campaign_recipients SET email = ?, failure_reason = NULL, address_key = ?, greeted_donor_id = ?, greeted_spouse = ?, send_key_at = clock_timestamp(), send_asks = 1
+                      WHERE id = ? AND sent_at IS NULL AND address_key IS NULL RETURNING id, send_key_at`, [donor.email, key, ...who, id]).catch(e => { if (e.code === "23505") return []; throw e; })
+      : await query(`INSERT INTO campaign_recipients (id, org_id, campaign_id, donor_id, email, address_key, greeted_donor_id, greeted_spouse, send_key_at, send_asks)
+                     VALUES (?,?,?,?,?,?,?,?,clock_timestamp(),1) ON CONFLICT DO NOTHING RETURNING id, send_key_at`, [id, orgId, campaign.id, donor.id, donor.email, key, ...who]);
     if (!got.length) {
       if (done.rows.has(donor.id) && !(await query("SELECT id FROM campaign_recipients WHERE id = ?", [id])).length) throw new Error("the row is gone, and the record with it");
       return null;
     }
     done.addresses.add(key); done.people.add(donor.id); done.rows.delete(donor.id);
-    return id;
+    return got[0];
   }
-  const went = id => run("UPDATE campaign_recipients SET sent_at = NOW() WHERE id = ?", [id]);
+  // FIX-201: the same row, asked for once more. Null when another worker is asking, or it has been answered since.
+  const askOnceMore = async r => (await query("UPDATE campaign_recipients SET send_asks = send_asks + 1 WHERE id = ? AND send_asks = ? AND sent_at IS NULL RETURNING id, send_key_at", [r.id, r.send_asks]))[0] || null;
+  const went = id => run("UPDATE campaign_recipients SET sent_at = NOW(), failure_reason = NULL WHERE id = ? AND sent_at IS NULL", [id]);
   // It didn't go. The address is free again only when it surely never left and no copy is held.
   const didNotGo = (id, why, { unsure = false } = {}) => {
     const reason = ((unsure ? UNSURE : "") + why).slice(0, 500);
-    return run(`UPDATE campaign_recipients SET failure_reason = ?${unsure || isHeld(reason) ? "" : ", address_key = NULL"} WHERE id = ?`, [reason, id]);
+    return run(`UPDATE campaign_recipients SET failure_reason = ?${unsure || isHeld(reason) ? "" : ", address_key = NULL"} WHERE id = ? AND sent_at IS NULL`, [reason, id]);
   };
-  return { leaveOut, claim, went, didNotGo };
+  return { leaveOut, claim, askOnceMore, went, didNotGo };
 }
 
 // A send that is still running says so, or after 15 minutes a press of Send would take it for one that stopped.
 const BEAT = { everyMs: 30 * 1000 };
-function heartbeat(campaignId) {
+function heartbeat(campaignId, alive = () => {}) {
   let last = Date.now();
   return async () => {
     if (Date.now() - last < BEAT.everyMs) return;
     last = Date.now();
+    await alive();
     await run("UPDATE campaigns SET updated_at = NOW() WHERE id = ? AND status = 'sending'", [campaignId]).catch(() => {});
   };
 }
 
-module.exports = { already, addressesOf, left, toSend, whoGetsIt, rowsOf, heartbeat, noAnswer, isHeld, mayHaveGone, UNSURE, BEAT };
+module.exports = { already, askable, keyOf, addressesOf, left, toSend, whoGetsIt, rowsOf, heartbeat, noAnswer, isHeld, mayHaveGone, UNSURE, BEAT };

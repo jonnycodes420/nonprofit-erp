@@ -238,7 +238,7 @@ const resend = new Proxy(_rawResend, {
             if (yes && !(await ONE_SEND.leaving(yes))) return { data: null, error: { ...ONE_SEND.GIVEN_UP } };
             try {
               at.asked = true;
-              out = await eTarget.send(wire);
+              out = await eTarget.send(wire, opts && opts._stewardKey ? { idempotencyKey: opts._stewardKey } : undefined);   // FIX-201: a campaign's one
               // FIX-190: a yes with no confirmation number is not a send anybody can stand behind.
               if (!out || (!out.error && !(out.data && out.data.id))) out = { data: null, error: { ...require("../core/whyNotSent").NO_ID } };
               else if (out.error && typeof out.error === "object" && out.headers && !out.error.statusCode) out = { ...out, error: { ...out.error, answered: true } };   // a no with no status in it is still an answer

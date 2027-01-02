@@ -40,6 +40,7 @@ const segOf = c => { let s; try { s = typeof c.segment === "string" ? JSON.parse
 // draft · scheduled · sent · waiting, for one campaign, from the one status table.
 function campaignState(K, c) {
   const s = String(c.status || "").toLowerCase();
+  if (c.stopped) return { state: "scheduled", words: "Stopped" };   // FIX-201: partway, until somebody sends the rest or ends it
   if (s === "scheduled" || s === "sending") return { state: "scheduled", words: K.statusWord(s) };
   if ((s === "sent" || c.sent_at) && K.reachedAnyone(c)) return { state: "sent", words: "Sent" };
   if (s === "failed" || K.wentOutToNobody(c)) return { state: "draft", words: "Not sent" };
@@ -51,7 +52,8 @@ async function emailCampaigns(orgId) {
   const rows = await query(
     `SELECT id, name, subject, body, status, segment, scheduled_at, sent_at, recipient_count, open_count, goal_amount, email_blocks, template_id, created_at
        FROM campaigns WHERE org_id = ? ORDER BY COALESCE(sent_at, scheduled_at, created_at) DESC, id`, [orgId]);
-  return K.splitCampaigns(rows).emails;
+  const ways = await require("./campaignSend").wayOf(rows);
+  return K.splitCampaigns(rows.map(c => ({ ...c, stopped: !!(ways.get(c.id) || {}).stopped }))).emails;
 }
 
 // Which chip a saved email sits under: its starter's section, or an appeal.
