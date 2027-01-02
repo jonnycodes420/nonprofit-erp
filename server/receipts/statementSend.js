@@ -18,6 +18,7 @@ const { contextFor, judge, earlierGone, stillHave } = require("./statementOutOfD
 const { FACTS, RUN_STANDING } = require("./statementFacts");   // FIX-70: each paper's few facts, read once
 const { paperFieldsMissing, paperBlockSentence } = require("../../shared/receiptsReady.js");   // YEAREND-2: what the paper itself lacks
 
+const { movedSince } = require("../donors/addressMark");
 const PACE_MS = () => Math.max(0, Number(process.env.YEAR_END_SEND_PACE_MS ?? 150));
 const MAX = 20000;
 const STALE = "This statement is out of date. Make it again, then send it.";
@@ -35,6 +36,10 @@ const WHY = {
   complained: "They marked an earlier email as spam, so nothing more is emailed. Print theirs.",
   bounced: "Mail to this address has bounced. Print theirs, or fix the address.",
 };
+// FIX-183: why its paper is held, after why it can't be emailed. Both are said.
+const HELD = { returned: ["mail to their address came back", "Find the new address, or print theirs and hand it over."],
+  moved: ["their address has changed since this was made", "Make the statements again, then print theirs."] };
+const withHeld = (why, key) => { const [what, step] = HELD[key]; return why === WHY.no_email ? `No email, and ${what}. ${step}` : `${why.replace(/ Print theirs(?:, or fix the address)?\.$/, "")} Also, ${what}. ${step}`; };
 const whyOf = (reason, email) => WHY[reason] || (/^org|emails|demo|not_onboarded|archived/.test(String(reason || ""))
   ? "Donor email is off for your organization (Settings, Email), so nothing is emailed." : `${email} can't be emailed from here (${String(reason || "refused").replace(/_/g, " ")}).`);
 
@@ -127,6 +132,14 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     return [...why, went, j.whole || (j.right && j.hand) ? null : went ? "Make the statements again to get a corrected one." : "Make the statements again, then send."].filter(Boolean).join(" ");
   }
 
+  // FIX-183: the paper has an address printed on it. Once that is corrected, the paper made before still goes to the old one,
+  // so it waits to be made again. Only people changed since theirs was made are asked about: the whole paper holds the logo too.
+  async function movedAway(orgId, who, people) {
+    const since = new Map(who.filter(w => w.same && !w.returned).map(w => [w.r.id, [w.r, people.get(w.r.donor_id)]]).filter(([, [r, d]]) => d && new Date(d.updated_at) >= new Date(r.created_at)));
+    const rows = !since.size ? [] : await query("SELECT id, snapshot ->> 'donorAddress' AS printed FROM receipts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, [...since.keys()]]);
+    return new Set(rows.filter(r => movedSince(r.printed, since.get(r.id)[1])).map(r => r.id));
+  }
+
   // Every statement in the run, sorted by how it can go out. One read of the year's gifts; one of the people's mail flags.
   // `plan` is the year's plan when the caller has it already. `mail` false leaves out who may be emailed (canEmail, why):
   // the year's one sum asks only what still stands.
@@ -139,10 +152,11 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
       const e = ctx.want.get(r.entry_key) || null, j = judge(r, ctx);
       // Right, and today's list has these people on another statement, or leaves them out: it waits as it always has.
       const same = !!j.right && !!e;
-      who.push({ r, e, same, j, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
+      who.push({ r, e, same, j, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable), returned: !!(e && e.returned) });
     }
     if (mail) { const had = await earlierGone(query, org.id, who.filter(w => w.j.nothingLeft && !w.r.sent_at && !w.r.mailed_at).map(w => w.r.id)); for (const w of who) w.earlier = had.get(w.r.id) || null; }
     const decisions = !mail ? new Map() : await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);
+    const moved = mail ? await movedAway(org.id, who, ctx.people) : new Set();
     for (const w of who) {
       const s = snap(w.r), d = w.to && (decisions.get ? decisions.get(w.to.donorId) : decisions[w.to.donorId]);
       w.bad = paperBlockSentence(paperFieldsMissing(s)) || null;
@@ -153,12 +167,14 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
         : w.held ? `It has a gift dated ${day(w.held)}, so it can go out from that day.`
         : w.r.send_claim ? (unsureClaim(w.r.send_claim) ? UNSURE : GONE)
         : !w.r.has_pdf ? "Its PDF is no longer on file."
-        : !w.to ? (w.mailable ? WHY.no_email : "No email and no postal address on file. Print theirs and hand it over, or add one.")
+        : !w.to ? (w.mailable || w.returned ? WHY.no_email : "No email and no postal address on file. Print theirs and hand it over, or add one.")
         : !(d && d.send) ? whyOf(d && d.reason, w.to.email) : null;
       w.canEmail = !w.why;
       // Paper: everyone an email can't reach, for whatever reason but "already" or "not yet" or "not right any more".
       w.paperOnly = !w.r.sent_at && w.same && !w.bad && !w.held && !w.r.send_claim && !w.canEmail;
-      w.unreachable = w.paperOnly && !w.mailable;
+      w.unreachable = w.paperOnly && !w.mailable && !w.returned;
+      w.noPrint = w.returned ? "returned" : moved.has(w.r.id) ? "moved" : null;
+      if (w.noPrint && w.paperOnly) w.why = withHeld(w.why, w.noPrint);
     }
     return who;
   }

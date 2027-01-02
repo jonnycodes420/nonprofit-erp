@@ -176,6 +176,29 @@ async function yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, 
     ok("11. nobody with no email is skipped in silence: both are on the paper-only list, and the one with no address says so",
       (R1.paper || []).map(p => p.name).sort().join() === "Edda Quillan,Nils Corder" && /no postal address/.test((R1.paper || []).find(p => p.name === "Nils Corder")?.why || ""), R1.paper);
 
+    // 11b ── FIX-183: mail came back. The statement is made and named; only its paper is held, until the address is corrected and it is made again.
+    {
+      const was = (await q(`SELECT id,address,address2,city,state,zip FROM donors WHERE id='y_edge'`))[0], view = async () => (await api("GET", `/receipts/year-end/runs/${one.id}`, tok)).body || {};
+      const printed = async who => { const r = await rawPdf(`/receipts/year-end/runs/${one.id}/print.pdf?who=${who}`); return r.status === 200 ? pdfRuns(r.buf).join(" ") : `status ${r.status}`; };
+      const whyOf = (v, name) => (v.paper || []).find(p => p.name === name)?.why || "";
+      const ready0 = (await api("GET", `/receipts/year-end/ready?year=${Y}`, tok)).body || {};
+      await q(`UPDATE donors SET address_unmailable=true WHERE id IN ('y_edge','y_rhoda','y_pell2')`); await q(`UPDATE donors SET email_unreachable=true, email_unreachable_reason='bounced' WHERE id='y_rhoda'`);
+      const v = await view(), paper = await printed("paper"), every = await printed("all"), ready = (await api("GET", `/receipts/year-end/ready?year=${Y}`, tok)).body || {};
+      ok("11b. a marked person is made, held from both print files, and named with what to do", v.paperTotal === 3 && v.paperPrint === 1 && whyOf(v, "Edda Quillan") === "No email, and mail to their address came back. Find the new address, or print theirs and hand it over."
+        && /Nils Corder/.test(paper) && !/Quillan|Keelson/.test(paper) && /Petra Lodestar/.test(every) && !/Quillan|Keelson|Pell/.test(every), { n: [v.paperTotal, v.paperPrint], why: whyOf(v, "Edda Quillan"), paper: paper.slice(0, 80), every: every.match(/.{20}(Quillan|Keelson|Pell).{20}/g) });
+      ok("11b. an email that can't be used either is said too", /bounced/.test(whyOf(v, "Rhoda Keelson")) && /mail to their address came back\. Find the new address/.test(whyOf(v, "Rhoda Keelson")), whyOf(v, "Rhoda Keelson"));
+      ok("11b. the page counts them, and names a household one mark holds", /Mail came back from 2 of their addresses/.test(v.paperSentence) && /also leaves out 1: The Pell Household \(mail to this address came back\)/.test(v.paperSentence), v.paperSentence);
+      ok("11b. the ready sentence doesn't count them as people mail reaches", ready.statements === ready0.statements && ready0.mailBack === 0 && ready.mailBack === 3 && /mail came back from 3 addresses/.test(ready.sentence) && !/every one has a postal/.test(ready.sentence), [ready0.sentence, ready.sentence]);
+      const m = await api("POST", `/receipts/year-end/runs/${one.id}/mailed`, tok, { who: "paper" }), went = (await q(`SELECT donor_id FROM receipts WHERE org_id=$1 AND mailed_at IS NOT NULL`, [ORG])).map(r => r.donor_id).join();
+      ok("11b. I mailed the paper ones marks only what was printed", m.body?.mailed === 1 && !/y_edge|y_rhoda|y_pell/.test(went), { m: m.body, went });
+      const fix = await api("PATCH", "/donors/y_edge/contact", tok, { address: "77 Newfound Way" }), after = await view(), old = await printed("paper");
+      ok("11b. corrected, the paper made before still has the old address on it, so it waits to be made again", fix.status === 200 && /address has changed since this was made\. Make the statements again/.test(whyOf(after, "Edda Quillan")) && !/Quillan/.test(old), { s: fix.status, why: whyOf(after, "Edda Quillan"), old: old.slice(0, 80) });
+      await q(`UPDATE donors SET address='${was.address.replace("Street", "St")}', address_unmailable=false WHERE id='y_edge'`);
+      ok("11b. the same street written another way is not a new address", whyOf(await view(), "Edda Quillan") === "No email on file. Print theirs." && /Quillan/.test(await printed("paper")), whyOf(await view(), "Edda Quillan"));
+      await q(`UPDATE donors SET address='${was.address}' WHERE id='y_edge'`); await q(`UPDATE donors SET address_unmailable=false, email_unreachable=false, email_unreachable_reason=NULL WHERE org_id=$1`, [ORG]);
+      await q(`UPDATE receipts SET mailed_at=NULL, mailed_by_name=NULL WHERE org_id=$1`, [ORG]);
+    }
+
     // 12 ── the books. All 2025 giving, added from the rows typed above: the statements, then what is on none of them.
     // Reports counts a sample gift until samples are cleared, and a gift still on file after a lost dispute.
     // FIX-66: the erased person's $90 is in no total, so it is not in the giving and is no line beside the statements.
