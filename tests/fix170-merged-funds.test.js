@@ -27,9 +27,11 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
 
 // ── A stand-in for Stripe: which fund checkout hands over ───────────────────
 const asked = [];
+const bank = require("./lib/disputeStand").stand();   // what it says of a dispute: FIX-207 asks
 const stripe = http.createServer((req, res) => {
   let b = ""; req.on("data", c => b += c);
   req.on("end", () => {
+    if (bank.answer(req, res)) return;
     const f = qs.parse(b);
     if (/checkout\/sessions/.test(req.url) && req.method === "POST") asked.push(f);
     if (/payment_intents/.test(req.url) && req.method === "POST") asked.push(f);
@@ -69,6 +71,7 @@ async function org(funds = ["Garden beds", "Youth choir", "Meals"]) {
   k.row = async pg => (await q("SELECT * FROM giving_pages WHERE id=$1", [pg]))[0];
   k.fundOf = async g => { if (!g) return "no gift"; const [r] = await q("SELECT g.fund_id, f.fund_id AS books FROM gifts g LEFT JOIN fin_transactions f ON f.gift_id=g.id WHERE g.id=$1", [g]); return !r ? "no gift" : r.fund_id === r.books ? nm(r.fund_id) : `${nm(r.fund_id)}, books ${nm(r.books)}`; };
   k.hook = async (type, object) => {
+    if (/^charge\.dispute\./.test(type)) bank.put(object);
     const payload = JSON.stringify({ id: `evt_${RUN}${++events}`, object: "event", type, account: "acct_" + O, created: Math.floor(Date.parse(TODAY) / 1000) + 50000, data: { object } });
     const sig = stripeLib.webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest" });
     return (await fetch(BASE + "/stripe/webhook", { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": sig }, body: payload })).status;
@@ -179,9 +182,9 @@ const SECTIONS = {
     const lands = async (what, got) => { const to = await got; ok(`§1 ${what}: the gift and its books line are on Garden beds`, to === G, to); };
     await lands("a gift made before", k.fundOf(before));
     for (const [g, what] of [[trashed[0], "a gift deleted before the merge and put back after"], [trashed[1], "one split between the two, the same"]]) { const r = await k.call("POST", `/gifts/${g}/restore`, {}); await lands(what, r.status === 200 ? k.fundOf(g) : `${r.status} ${r.text}`); }
-    const lost = await q("SELECT 1 FROM gifts WHERE stripe_payment_id=$1", [disputed]); await dispute("funds_reinstated", "won");
+    const lost = await q("SELECT r.id, r.fund_id FROM gifts g JOIN gifts r ON r.refund_of=g.id WHERE g.stripe_payment_id=$1", [disputed]); await dispute("funds_reinstated", "won");
     const [won] = await q("SELECT id FROM gifts WHERE stripe_payment_id=$1", [disputed]);
-    ok("§1 (the disputed gift was gone when the funds were merged)", lost.length === 0); await lands("a dispute lost before the merge and won back after", k.fundOf(won && won.id));
+    ok("§1 what the bank took moved with its gift when the funds were merged", lost.length === 1 && k.nm(lost[0].fund_id) === G, lost); await lands("a dispute lost before the merge and won back after", k.fundOf(won && won.id));
     for (const [tb, more, was, undoId, gone] of undos) { await k.call("POST", "/removals/undo", { undoId }); const row = await rowOf(tb, more); ok(`§1 a row of ${tb} taken out before the merge and put back after is on Garden beds`, was === id[C] && gone && row && k.nm(row.fund_id) === G, [was, undoId, gone, row]); }
     const OLD = `${+TODAY.slice(0, 4) - 2}-03-0`, file = async (path, body) => { const r = await k.call("POST", path, body); return [r.status, r.body.sentence || r.body, (await q("SELECT fund_id FROM gifts WHERE org_id=$1 AND campaign='File'", [O])).map(g => k.nm(g.fund_id)).join()]; };
     const row = { donorName: "Dana Whitlow", name: "Dana Whitlow", campaign: "File" };

@@ -51,7 +51,9 @@ function emptyReason(gifts, refunded) {
   const money = gifts.filter(g => cents(g.amount) !== 0 && !offStatement(g) && !parentOff(g));
   if (money.some(g => cents(g.amount) < 0) && !money.some(g => cents(g.amount) > 0)) return "refunds_only";
   if (money.length) return backReason(money);
-  const why = new Set(gifts.map(g => offStatement(g) || parentOff(g)).filter(Boolean));
+  // FIX-207: only what the bank took this year of an earlier year's gift is a refund of that gift, and not their only gift.
+  const own = new Set(gifts.map(offStatement).filter(Boolean)), why = own.size ? own : new Set(gifts.map(parentOff).filter(Boolean));
+  if (!own.size && why.has("lost_dispute")) return "refunds_only";
   if (why.has("lost_dispute")) return "lost_dispute";
   if (why.has("credit")) return "credits_only";
   return why.has("sample") ? "sample" : "zero";

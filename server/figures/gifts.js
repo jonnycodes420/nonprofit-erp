@@ -75,7 +75,7 @@ module.exports = [
         // refunded in full, marked; its count line says the gifts (giftCount.js), never the rows.
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date,
                      ROUND((${byFund ? "gf.amount" : p.measure === "median" ? require("../../shared/numbers/refunds").NET_AMOUNT("g") : "g.amount"})::numeric, 2) AS amount,   -- FLOWS-9: a median is over each gift at its net; FLOWS-14: an average is the total's rows
-                     CASE WHEN g.amount < 0 THEN 'Refund' WHEN g.refunded_in_full IS TRUE THEN 'Refunded in full · ' || COALESCE(f.name, '${NO_FUND}')
+                     CASE WHEN g.amount < 0 THEN ${require("../../shared/numbers/disputeRows").ROW_WORD("g")} WHEN g.refunded_in_full IS TRUE THEN 'Refunded in full · ' || COALESCE(f.name, '${NO_FUND}')
                           ELSE COALESCE(f.name, '${NO_FUND}') END AS detail,
                      (${require("../../shared/numbers/giftCount").COUNTED("g")}) AS counted, g.refund_of   -- FLOWS-11: a refund is listed under its gift
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
@@ -513,7 +513,7 @@ module.exports = [
       : "Every gift this import wrote, payments on its pledges included.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                   CASE WHEN g.pledge_id IS NOT NULL THEN 'First payment on a pledge' WHEN g.amount < 0 THEN 'Refund' WHEN d.deleted_at IS NOT NULL THEN 'Person deleted since' ELSE 'Gift' END AS detail
+                   CASE WHEN g.pledge_id IS NOT NULL THEN 'First payment on a pledge' WHEN g.amount < 0 THEN ${require("../../shared/numbers/disputeRows").ROW_WORD("g")} WHEN d.deleted_at IS NOT NULL THEN 'Person deleted since' ELSE 'Gift' END AS detail
               FROM gifts g LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE g.org_id = ? AND g.import_id = ?${p.part === "gifts" ? " AND g.pledge_id IS NULL AND g.amount > 0" : p.part === "refunds" ? " AND g.amount < 0" : p.part === "first" ? " AND g.pledge_id IS NOT NULL" : ""}`,
       args: [orgId, p.import],

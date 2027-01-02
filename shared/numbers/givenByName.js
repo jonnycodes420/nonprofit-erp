@@ -18,6 +18,7 @@
 //               match is the company's gift
 "use strict";
 const { MONEY, GIFT } = require("./money");
+const { LOSS } = require("./refunds");
 const { ANON_GIFT_SQL, ANON_IN_NOTE_SQL } = require("./anonymousGifts");
 const { deductibleElsewhere } = require("./deductibleElsewhere");
 const { isOrganization } = require("./isOrganization");
@@ -72,7 +73,7 @@ async function givenByName(query, orgId, { from, to }) {
   const through = gifts.filter(g => !COMPANY_MATCH.test(g.external_id || "") && ["daf", "work"].includes(deductibleElsewhere(g)));
   const sent = new Map(through.filter(isFund).map(g => [g.id, g])), onOwn = new Set(through.filter(g => !sent.has(g.id)).map(g => g.id));
   const [refunds, credits] = await Promise.all([
-    query(`SELECT r.id, r.refund_of, r.amount, r.date FROM gifts r WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND ${MONEY("r")} ORDER BY r.date, r.id`, [orgId, ids]),
+    query(`SELECT r.id, r.refund_of, r.amount, r.date, ${LOSS("r")} AS lost FROM gifts r WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND ${MONEY("r")} ORDER BY r.date, r.id`, [orgId, ids]),
     // whoever asked for the gift (role 'solicitor') didn't give it
     query(`SELECT sc.gift_id, sc.donor_id, sc.amount, d.kind FROM gift_soft_credits sc JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id AND ${PERSON("d")}
             WHERE sc.org_id = ? AND sc.gift_id = ANY(?::text[]) AND sc.role <> 'solicitor' ORDER BY sc.amount DESC, sc.donor_id`, [orgId, [...new Set([...sent.keys(), ...onOwn, ...unnamed.map(g => g.id)])]]),
@@ -99,7 +100,7 @@ async function givenByName(query, orgId, { from, to }) {
     const p = at(theirs[0]);   // the money once, however many of one home are credited
     p.cents += left;
     if (left !== 0) p.rows.push({ id: g.id, donor_id: g.donor_id, name: g.name, date: g.date, amount: g.amount, refund: false, credited: whole ? theirs : null },
-      ...back.map(r => ({ id: r.id, donor_id: g.donor_id, name: g.name, date: r.date, amount: r.amount, refund: true, credited: null })));
+      ...back.map(r => ({ id: r.id, donor_id: g.donor_id, name: g.name, date: r.date, amount: r.amount, refund: true, lost: r.lost, credited: null })));
     if (whole) for (const id of theirs) at(id).via.add(g.name);
     else if (sent.has(g.id) && left > 0) p.fund = p.fund === "shared" || list.length ? "shared" : "nobody";
     else if (onOwn.has(g.id) && left > 0 && (creditOf.get(g.id) || []).some(c => homes.of(c.donor_id) !== homes.of(g.donor_id))) p.fund = p.fund || "credited";

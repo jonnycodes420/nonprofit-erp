@@ -16,6 +16,7 @@
 "use strict";
 const { COUNTS } = require("./countsInTotals");
 const { GIFT } = require("./money");
+const { LOSS } = require("./refunds");
 const { ANON_GIFT_SQL } = require("./anonymousGifts");
 const { RECEIVED_ON } = require("./scheduled");
 const orgTime = require("./orgTime");
@@ -35,7 +36,7 @@ function bellGiftsSql(orgId, { kind = "gift", floorCents, tz, days = 14, people 
   const zone = orgTime.normalizeTimezone(tz), floor = Math.max(1, Math.round(Number(floorCents) || 0)), span = String(days);
   const sql = `SELECT * FROM (
       SELECT c.*, GREATEST(c.created_at, c.confirmed_at, c.day_at) AS at FROM (
-        SELECT g.id, g.donor_id, d.name AS donor_name, ROUND(g.amount * 100)::bigint AS cents, g.refund_of, g.created_at, g.created_by, g.created_by_name,
+        SELECT g.id, g.donor_id, d.name AS donor_name, ROUND(g.amount * 100)::bigint AS cents, g.refund_of, ${LOSS("g")} AS lost, g.created_at, g.created_by, g.created_by_name,
                LEFT(g.date, 10) AS day, g.giving_page_id, g.peer_fundraiser_id, g.giving_source_id, g.read_from_vendor, ${ANON_GIFT_SQL("g", "d")} AS anonymous, g.amount_confirmed_by, g.amount_confirmed_by_name,
                CASE WHEN g.amount_asked_at IS NOT NULL THEN g.amount_confirmed_at END AS confirmed_at,
                CASE WHEN steward_iso_day(${RECEIVED_ON("g")}) AND ${RECEIVED_ON("g")} > to_char(${orgTime.orgDateOfSql("g.created_at", "?")}, 'YYYY-MM-DD')
@@ -56,7 +57,7 @@ async function bellGifts(q, orgId, { limit = BELL_LIMIT, ...opts } = {}) {
   const door = await require("../../server/core/giftDoors").doorNames(q, orgId, { pages: ids("giving_page_id"), peers: ids("peer_fundraiser_id"), sources: ids("giving_source_id") });
   const ms = v => (v ? new Date(v).getTime() : 0);
   return { total: rows.length ? rows[0].total : 0, rows: rows.map(r => ({
-    kind: r.refund_of ? "refund" : "gift", giftId: r.refund_of || r.id, rowId: r.id, donorId: r.donor_id, name: r.donor_name, anonymous: r.anonymous === true,
+    kind: r.refund_of ? "refund" : "gift", lost: r.lost === true, giftId: r.refund_of || r.id, rowId: r.id, donorId: r.donor_id, name: r.donor_name, anonymous: r.anonymous === true,
     cents: Math.abs(Number(r.cents)), at: r.at, typedAt: r.created_at, day: r.day || null,
     // which of the three made it news: the day it is dated came, somebody confirmed its amount, or it was typed
     how: r.day_at && ms(r.day_at) === ms(r.at) ? "day" : r.confirmed_at && ms(r.confirmed_at) === ms(r.at) ? "confirmed" : "typed",

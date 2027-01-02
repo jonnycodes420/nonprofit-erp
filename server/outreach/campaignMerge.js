@@ -79,7 +79,7 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
     moved[r.table] = rows.length;
     await runTx(client, `UPDATE ${r.table} SET campaign_id = ? WHERE org_id = ? AND campaign_id = ANY(?::text[])`, [L.keepId, L.orgId, L.mergeIds]);
   }
-  if (held.all.length) { await BY_NAME.mergeGifts((x, a) => runTx(client, x, a), L.orgId, L.keep, held); moved.gifts = held.all.length; }
+  if (held.all.length) { await BY_NAME.mergeGifts((x, a) => runTx(client, x, a), L.orgId, L.keep, held); moved.gifts = held.gifts; }
   // Another campaign compared with the merged one, or part of it, is so with the kept one now. The kept one is never either to itself.
   for (const col of PLACES.CAMPAIGN_LINKS) {
     const rows = await q(`SELECT id AS k, ${col} AS c FROM campaigns WHERE org_id = ? AND ${col} = ANY(?::text[]) ORDER BY id FOR NO KEY UPDATE`, [L.orgId, L.mergeIds]);

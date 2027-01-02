@@ -6,10 +6,9 @@
 const { query, run, queryTx, runTx } = require("../../db");
 const { newId } = require("../shared/newId");
 const { ON_FILE_SQL } = require("../../shared/numbers/refundFacts");
-const { storedCentsOr0 } = require("../money/cents");
 const BY = { id: "system:stripe-webhook", name: "Stripe (online)" };
 const whole = v => Math.round(Number(v || 0));
-const onFile = async (tx, orgId, giftId) => { const [r] = await queryTx(tx, ON_FILE_SQL, [orgId, giftId, orgId, giftId]); return { facts: whole(r.facts), rows: whole(r.rows) }; };
+const onFile = async (tx, orgId, giftId) => { const [r] = await queryTx(tx, ON_FILE_SQL, [orgId, giftId, orgId, giftId]); return { facts: whole(r.facts), rows: whole(r.rows) - whole(r.disputed) }; };   // FIX-207: what a bank took is no refund of Stripe's
 
 // `totalCents` is everything refunded on the charge so far; what is kept is the part not already on file, so a redelivered
 // event adds nothing. `tx` is the caller's transaction.
@@ -21,12 +20,7 @@ async function noteStripeRefund(tx, { orgId, giftId, pi, totalCents, day, source
     [id, orgId, giftId, pi, cents, day, source, BY.id, BY.name]);
   return id;
 }
-// A dispute lost gives back everything that was left of gift `g`.
-async function noteDisputeLost(tx, { orgId, g, pi, day }) {
-  const had = await onFile(tx, orgId, g.id);
-  return noteStripeRefund(tx, { orgId, giftId: g.id, pi, totalCents: storedCentsOr0(g.amount) + had.facts, day, source: "stripe_dispute" });
-}
-// Won on appeal: the money came back, so it is no refund any more.
+// FIX-207: a lost dispute used to delete its gift and leave a fact here. That gift is back, and its loss is a row under it now.
 const disputeReversed = (orgId, giftId) => run("UPDATE gift_refund_facts SET reversed_at=NOW() WHERE org_id=$1 AND gift_id=$2 AND source='stripe_dispute' AND reversed_at IS NULL", [orgId, giftId]);
 
 // `byPayment`: payment intent → { ref, day }. A gift in a payout reached the bank that day, unless somebody already said when.
@@ -50,4 +44,4 @@ const givenBackInFull = async (q, orgId, ids) => (await q(`SELECT x.id FROM unne
          AND EXISTS (SELECT 1 FROM gift_refund_facts f WHERE f.org_id=? AND f.gift_id=x.id AND f.reversed_at IS NULL))`,
   [ids, orgId, orgId, orgId])).map(r => r.id);
 
-module.exports = { givenBackInFull, noteStripeRefund, noteDisputeLost, disputeReversed, markPaidOut, takeOffPayout, stripeAccountOf };
+module.exports = { givenBackInFull, noteStripeRefund, disputeReversed, markPaidOut, takeOffPayout, stripeAccountOf };

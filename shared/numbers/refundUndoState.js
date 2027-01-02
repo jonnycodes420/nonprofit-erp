@@ -19,7 +19,9 @@ const STRIPE_FIX = "To correct it, record a new gift.";
 
 // { stripe: the refunded gift's stripe_payment_id was set, day: the refund row's date (YYYY-MM-DD),
 //   at: when the refund was recorded (Date | ISO) }, now (ms) -> { open, reason, words }
-function refundUndoState({ stripe, day, at }, now = Date.now()) {
+function refundUndoState({ dispute = false, stripe, day, at }, now = Date.now()) {
+  // FIX-207: a donor's bank took it. Only the bank can give it back, and then Steward takes the row away itself.
+  if (dispute) return { open: false, reason: "dispute", words: require("./disputeRows").noUndo(dayWords(day)) };
   if (stripe) {
     const on = dayWords(day);
     return { open: false, reason: "stripe_refund",

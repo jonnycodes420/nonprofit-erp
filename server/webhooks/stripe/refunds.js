@@ -42,9 +42,7 @@ async function refundEvents(event, res) {
           const orgId = orgRow[0].id;
           const giftRows = await query("SELECT * FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2", [orgId, piId]);
           if (giftRows.length) {
-            // FIX-205: one that can't be written down is asked for again (index.js answers 500); one on file writes nothing.
-            try { await writeDown({ orgId, giftId: giftRows[0].id, ch }); }
-            catch (err) { err.tellAgain = true; throw err; }
+            await writeDown({ orgId, giftId: giftRows[0].id, ch });   // FIX-205: one that can't be written down is asked for again (index.js answers 500)
           }
         }
       }
@@ -57,24 +55,25 @@ async function refundEvents(event, res) {
 //   nothing back before, or only by Stripe  the gift gets smaller, or goes, and the fact is kept beside it
 //   staff refunded part of it               Stripe's part becomes a refund of its own, as staff's is, and the gift stays
 const whole = v => Math.round(Number(v || 0));
-async function writeDown({ orgId, giftId, ch }) {
+const writeDown = x => withAdvisoryLock(`gift:${x.giftId}`, () => refundsOnFile(x));
+// The caller holds the gift's lock (a dispute's message does, which reads the charge too: disputes.js). Answers whether it wrote.
+async function refundsOnFile({ orgId, giftId, ch }) {
   const today = orgToday(await orgTz(orgId)); // ORG_TZ_SEAM_OK (BUILD-75)
-  const totalC = whole(ch.amount_refunded), keptC = Math.max(0, whole(ch.amount) - totalC);
-  await withAdvisoryLock(`gift:${giftId}`, async () => {
-    for (let go = 1; go <= 5; go++) {
-      const k = await onFile(query, orgId, giftId, { hold: true });
-      if (k.gone) return;
-      if (totalC <= k.known) return console.log(`[stripe] charge.refunded ${ch.id}: gift ${giftId}'s refund is already recorded in Steward, nothing to change`);
-      // Never below what Stripe says was kept. A gift Stripe made smaller before facts were kept has only its amount to say so.
-      const cents = Math.min(totalC - k.known, k.left - keptC);
-      let done;
-      if (k.rows > 0) done = cents > 0 ? await ownRow({ orgId, k, cents, today }) : true;
-      else if (keptC === 0) done = await takeAway({ orgId, k, ch, today });
-      else done = cents > 0 ? await makeSmaller({ orgId, k, cents, ch, today }) : true;
-      if (done) return console.log(`[stripe] charge.refunded ${ch.id}: gift ${giftId}, ${usd(totalC)} given back in all`);
-    }
-    throw new Error(`gift ${giftId} kept changing while its refund was written down`);
-  });
+  const totalC = whole(ch.amount_refunded);
+  for (let go = 1; go <= 5; go++) {
+    const k = await onFile(query, orgId, giftId, { hold: true });
+    if (k.gone) return false;
+    if (totalC <= k.known) { console.log(`[stripe] ${ch.id}: gift ${giftId}'s refunds are already recorded in Steward, nothing to change`); return false; }
+    // Never below what Stripe says was kept, less what a bank took (FIX-207: no refund of Stripe's says so). A gift Stripe made
+    // smaller before facts were kept has only its amount to say so.
+    const keptC = Math.max(0, whole(ch.amount) - totalC - k.disputed), cents = Math.min(totalC - k.known, k.left - keptC);
+    let done;
+    if (k.rows > 0) done = cents > 0 ? await ownRow({ orgId, k, cents, today }) : true;
+    else if (keptC === 0) done = await takeAway({ orgId, k, ch, today });
+    else done = cents > 0 ? await makeSmaller({ orgId, k, cents, ch, today }) : true;
+    if (done) { console.log(`[stripe] ${ch.id}: gift ${giftId}, ${usd(totalC)} given back in all`); return true; }
+  }
+  throw new Error(`gift ${giftId} kept changing while its refund was written down`);
 }
 // The gift's row held, and still as it was read; or nothing is written and the caller reads again. `line` is its timeline line.
 // FIX-249: from here on it is the held gift, on the person it is on now: a merge can finish between the two reads.
@@ -140,7 +139,7 @@ async function makeSmaller({ orgId, k, cents, ch, today }) {
     cents: whole(ch.amount_refunded), giftC: whole(ch.amount), day: today }).catch(e => console.error("[stripe] refund draft:", e.message));
   return true;
 }
-return { refundEvents };
+return { refundEvents, refundsOnFile };
 }
 
 module.exports = {

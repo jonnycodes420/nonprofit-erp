@@ -116,6 +116,9 @@ function computeKey(rows, opts = {}) {
   // FIX-66: a gift counts only when confirmed, and only when its person is not erased.
   const gifts = (rows.gifts || []).filter(g => live.has(g.person) && !live.get(g.person).erased && !g.sample && !isScheduled(g) && !g.unconfirmed)
     .map(g => ({ ...g, c: g.cents != null ? Number(g.cents) : cents(g.amount), d: day(g.date), credit: isCreditType(g.type) }));
+  // FIX-207: a refund counts toward a campaign where the gift it gives back does: `of` is that gift, or the row itself.
+  const byId = new Map(gifts.map(g => [g.id, g]));
+  for (const g of gifts) g.of = byId.get(g.refundOf) || g;
   // FLOWS-11: FLOWS-9's rule in the key. A gift refunded in full (`rif`) is not a gift: it gives
   // nobody a gift count, a first or last gift, or a place among the givers. Money still nets it.
   const hard = gifts.filter(g => !g.credit);

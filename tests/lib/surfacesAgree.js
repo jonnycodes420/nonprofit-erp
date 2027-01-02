@@ -261,8 +261,8 @@ async function readOnce(orgId, ctx) {
               (e.date_unknown IS TRUE OR e.date IS NULL OR e.date::date <= (NOW() AT TIME ZONE COALESCE((SELECT timezone FROM orgs WHERE id = e.org_id), 'America/New_York'))::date) AS past
          FROM events e WHERE e.org_id = $1`, [orgId]),
     q(`SELECT c.id, c.name, c.goal_amount, to_char(c.start_date,'YYYY-MM-DD') AS from_day, to_char(c.end_date,'YYYY-MM-DD') AS to_day,
-              (SELECT COALESCE(SUM(ROUND(g.amount*100)),0)::bigint FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-                WHERE g.org_id = c.org_id AND (g.campaign_id = c.id OR (g.campaign_id IS NULL AND g.campaign = c.name)) AND d.deleted_at IS NULL
+              (SELECT COALESCE(SUM(ROUND(g.amount*100) + COALESCE((SELECT SUM(ROUND(r.amount*100)) FROM gifts r WHERE r.refund_of = g.id), 0)),0)::bigint FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+                WHERE g.org_id = c.org_id AND g.refund_of IS NULL AND (g.campaign_id = c.id OR (g.campaign_id IS NULL AND g.campaign = c.name)) AND d.deleted_at IS NULL
                   AND (c.start_date IS NULL OR g.date >= to_char(c.start_date,'YYYY-MM-DD'))
                   AND (c.end_date IS NULL OR g.date <= to_char(c.end_date,'YYYY-MM-DD'))) AS raised
          FROM campaigns c WHERE c.org_id = $1 AND c.retired_at IS NULL AND c.goal_amount IS NOT NULL`, [orgId]),
@@ -685,10 +685,10 @@ async function readOnce(orgId, ctx) {
     for (const c of campaignRows) {
       const goal = ((fund && fund.goals) || []).find(x => x.id === c.id);
       const gr = goal ? (goal.giftRaised ?? goal.raised) : undefined;
-      // TRUTH-1: the key's hard credit in the campaign's dates (c.raised, the
+      // TRUTH-1: the key's hard credit in the campaign's dates, a refund where its gift is (c.raised, the
       // old SQL, summed every row; it stays as the second witness)
       const from = c.from_day || null, to = c.to_day || null;
-      const kc = key.sumHard(g => (g.campaign === c.id || (!g.campaign && !!g.campaignSays && g.campaignSays === c.name)) && (!from || (g.d && g.d >= from)) && (!to || (g.d && g.d <= to)));
+      const kc = key.sumHard(({ of: g }) => (g.campaign === c.id || (!g.campaign && !!g.campaignSays && g.campaignSays === c.name)) && (!from || (g.d && g.d >= from)) && (!to || (g.d && g.d <= to)));
       if (gr !== undefined) agree(`campaign "${c.name}" raised`, [["the key (hard credit in its dates)", kc], ["Fundraising's goals", cents(gr)]], money);
     }
   }

@@ -180,7 +180,7 @@ function mount(ctx) {
       const batchId = newId("lpb");
       const wrote = await postGiftRows(query, gifts.map(g => ({
         orgId, giftId: g.id, date: g.date, amount: Number(g.amount), fundId: g.fund_id || fallback, donorId: g.donor_id, donorName: g.donor_name,
-        accountId: ledger.contribAcctId, description: Number(g.amount) < 0 ? `Refund: ${g.donor_name || "gift"}` : undefined,
+        accountId: ledger.contribAcctId, description: Number(g.amount) < 0 ? `${g.lost ? "Dispute lost" : "Refund"}: ${g.donor_name || "gift"}` : undefined,
         source: "post", actorId: who.id, actorName: who.name, batchId,
       })));
       let n = 0, cents = 0;

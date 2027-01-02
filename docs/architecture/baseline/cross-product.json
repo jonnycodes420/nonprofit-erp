@@ -960,7 +960,7 @@
     "server/donors/refundPairs.js > fin_transactions": 1,
     "server/donors/refundPairs.js > receipts": 1,
     "server/donors/refundPairs.js > thank_you_drafts": 1,
-    "server/donors/refundUndo.js > receipts": 2,
+    "server/donors/refundTakeBack.js > receipts": 2,
     "server/donors/relationships.js > money modules": 2,
     "server/donors/relationships.js > programs modules": 6,
     "server/donors/relationships.js > volunteer_applications": 1,

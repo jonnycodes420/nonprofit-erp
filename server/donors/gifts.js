@@ -26,6 +26,7 @@ const MOVE = require("./moveGift");   // FIX-212: everything that repeats a gift
 const GE = require("./giftEdit");   // SAFE-2 item 2: "Gift edited", no audit row for a save that changed nothing, the tribute's removal
 const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
 const KEPT = require("../core/keptFund");   // FIX-170
+const { isLoss, noUndo } = require("../../shared/numbers/disputeRows");   // FIX-207
 const { atTheGate } = require("../connections/giftGate");   // FIX-139
 
 const routers = {
@@ -355,6 +356,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   const campaign = undefined;   // a campaign is chosen by id; one named in words is resolved (giftShape)
   const existing = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!existing.length) return res.status(404).json({ error: "Gift not found" });
+  if (isLoss(existing[0])) return res.status(409).json({ error: "dispute_row", message: noUndo(null) });   // FIX-207
   const editedFrom = await GE.snapshot(req.user.orgId, req.params.id);   // SAFE-2 item 2: what it was, for "Gift edited"
   const cc = await GS.chosenCampaign(query, req.user.orgId, G);
   if (cc.error) return res.status(cc.status).json({ error: cc.error, code: cc.code });
@@ -541,6 +543,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // SECURE-1: a gift is money. The person who entered it may take it back, and
   // so may an admin; nobody else (the pledge delete below already worked so).
   if (!(await mayEditLogged(req, g))) return res.status(403).json(NOT_YOURS);
+  if (isLoss(g)) return res.status(409).json({ error: "dispute_row", message: noUndo(null) });   // FIX-207: only the bank takes it away
 
   // MONEY-4: a gift with a refund recorded against it stays, with its refund:
   // deleting it would leave the refund's negative row standing alone in every total.
@@ -1324,6 +1327,7 @@ app.put("/gifts/:id/extras", requireAuth, checkWriteAccess, wrap(async (req, res
   const orgId = req.user.orgId;
   const [g] = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Gift not found" });
+  if (isLoss(g)) return res.status(409).json({ error: "dispute_row", message: noUndo(null) });
   const ck = await checkGiftExtras(orgId, g.donor_id, Math.round(Number(g.amount) * 100),
     { softCredits: req.body?.softCredits, tribute: req.body?.tribute, match: req.body?.match });
   if (ck.notFound) return res.status(404).json({ error: "Donor not found" });

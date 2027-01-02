@@ -22,7 +22,7 @@ module.exports = function printNamesSources({ FigureParamError, query }) {
         const { given } = await list(orgId, p), home = given.homes.people(given.homes.of(p.person));
         const rows = home.flatMap(id => (given.gave.get(id) || { rows: [] }).rows);
         return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)) || (a.id < b.id ? 1 : -1))
-          .map(r => ({ id: r.id, type: "gift", donor_id: r.donor_id, name: r.name, date: r.date, amount: r.amount, detail: r.refund ? "Refunded" : r.credited ? "Sent by a giving fund, credited to them" : null }));
+          .map(r => ({ id: r.id, type: "gift", donor_id: r.donor_id, name: r.name, date: r.date, amount: r.amount, detail: r.refund ? (r.lost ? require("../../shared/numbers/disputeRows").TAKEN : "Refunded") : r.credited ? "Sent by a giving fund, credited to them" : null }));
       },
     },
     "print-names-left": {

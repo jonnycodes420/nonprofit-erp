@@ -89,7 +89,7 @@ module.exports = function ledgerSources({ FigureParamError }) {
       sentence: () => AG.SENTENCE + " A gift with no date is in it, and in no year's total.",
       sql: async (orgId, p) => ({
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                     CASE WHEN ${AG.UNDATED("g")} THEN 'No date on the gift' WHEN g.amount < 0 THEN 'Refund' ELSE COALESCE(f.name, '${NO_FUND}') END AS detail
+                     CASE WHEN ${AG.UNDATED("g")} THEN 'No date on the gift' WHEN g.amount < 0 THEN ${require("../../shared/numbers/disputeRows").ROW_WORD("g")} ELSE COALESCE(f.name, '${NO_FUND}') END AS detail
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                 LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
                WHERE g.org_id = ? AND ${AG.ALL("g", "d")}${p.measure === "count" ? ` AND ${GIFT("g")}` : ""}`,
@@ -118,7 +118,7 @@ module.exports = function ledgerSources({ FigureParamError }) {
       sentence: () => AG.ERASED_SENTENCE,
       sql: async orgId => ({
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2) AS amount,
-                     CASE WHEN g.amount < 0 THEN 'Refund' ELSE COALESCE(f.name, '${NO_FUND}') END AS detail
+                     CASE WHEN g.amount < 0 THEN ${require("../../shared/numbers/disputeRows").ROW_WORD("g")} ELSE COALESCE(f.name, '${NO_FUND}') END AS detail
                 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                 LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
                WHERE g.org_id = ? AND ${AG.ERASED("g", "d")}`,

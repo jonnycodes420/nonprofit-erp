@@ -722,7 +722,7 @@ require("../../routes/webhooks").mount({
   inboundMod, inviteeDisplayName, issueGiftReceipt, linkEmailToAccounts, logRecoveryEvent,
   logRecurringChange, mbCents, money, opsAlert, openGiftThread, openSustainerLapseThread, orgToday, orgTz,
   orgTzName, planFromSubscription, portalTimeline, provisionNewOrgWorkflows, publicAppUrl, query,
-  recalcDonorSummary, recalcPledgePayment, recordAutoMove, putGiftBack, recordGift, registerForEvent,
+  recalcDonorSummary, recalcPledgePayment, onPledgeSettled, recordAutoMove, putGiftBack, recordGift, registerForEvent,
   renewMembership, requireAdmin, requireAuth, requireFlag, resend, run, runTx, stripe, toCents,
   unsubscribeEmailFooterHtml, uuid, withAdvisoryLock, withTransaction, wrap, writeGiftExtras,
   rateLimitHandler, rateLimitDisabled,
