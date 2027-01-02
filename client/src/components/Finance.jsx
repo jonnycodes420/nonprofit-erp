@@ -3,7 +3,6 @@ import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away
 import { useChanged } from "../lib/changes";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FEEL-1, FRESH-3: every Finance panel re-reads after a money write
 import { filteredEmptySentence } from "../../../shared/filteredEmpty.js";   // FLOWS-13 item 4
-import { statusLabel } from "../../../shared/grantShape.js";   // FIX-313: a stage by its name, never its key
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
 import RemoveMenu from "./RemoveMenu"; // FIX-41: a fund's Remove, on the funds list only
 import { RestrictedView } from "./RestrictedView";
@@ -353,7 +352,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
                   {sugs.grants.map(g => (
                     <button key={g.id} style={sugBtn} onClick={() => pickGrant(g)}
                       onMouseDown={e => e.preventDefault()}>
-                      <b>{g.funder}</b>{g.program ? ` · ${g.program}` : ""} · {fmtFull(parseFloat(g.amount) || 0)} · {statusLabel(g.status) || g.status}
+                      <b>{g.funder}</b>{g.program ? ` · ${g.program}` : ""} · {fmtFull(parseFloat(g.amount) || 0)} · {g.statusLabel || g.status}
                     </button>
                   ))}
                 </>
