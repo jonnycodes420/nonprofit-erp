@@ -43,7 +43,8 @@ async function hasAdmin(query, orgId) {
 // The signer's email belongs to a Steward account elsewhere: emails are unique, so she can't be made this
 // org's first admin. Send to sign says so before a link goes out (sendToSign.canOrder).
 async function emailTakenElsewhere(query, email, orgId) {
-  const [u] = await query(`SELECT org_id FROM users WHERE lower(email) = lower(btrim(?)) LIMIT 1`, [email]);
+  const [u] = await require("../db/orgScope").acrossOrgs("a login belongs to one person, whichever organization made it",   // FIX-99
+    () => query(`SELECT org_id FROM users WHERE lower(email) = lower(btrim(?)) LIMIT 1`, [email]));
   return !!u && u.org_id !== orgId;
 }
 

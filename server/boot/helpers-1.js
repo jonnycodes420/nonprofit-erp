@@ -752,7 +752,8 @@ async function recomputeScoresForOrg(orgId, { wait = true } = {}) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 199
 async function signInternalToken(userId) {
-  const [u] = await query("SELECT id, org_id, email, role, is_super_admin FROM users WHERE id = ?", [userId]);
+  const [u] = await require("../db/orgScope").acrossOrgs("a login belongs to one person, whichever organization made it",   // FIX-99
+    () => query("SELECT id, org_id, email, role, is_super_admin FROM users WHERE id = ?", [userId]));
   if (!u) return null;
   return require("../auth/auth").signInternalToken({ userId: u.id, orgId: u.org_id, email: u.email, role: u.role, isSuperAdmin: !!u.is_super_admin });
 }

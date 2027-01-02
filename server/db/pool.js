@@ -8,6 +8,7 @@ require("dotenv").config();
 // SPLIT-2 db.js piece 2
 const { Pool, Client } = require("pg");
 const CHANGE_ACTOR = require("./changeActor");   // FIX-71: a statement that changes a person names its actor
+const { carry } = require("./orgScope");   // FIX-99: which organization a statement is for (it only watches)
 // SPLIT-2 end
 // SPLIT-2 db.js piece 3
 const { randomUUID: uuid } = require("crypto");
@@ -54,9 +55,10 @@ const pool = require("../shared/connectionLost").survive(new Pool({
   // 20-user load run. Raise it per process with DB_POOL_MAX only as far as the
   // database's own connection limit allows across every replica and the worker.
   max: POOL_MAX,
+  verify: pools.asItself,   // FIX-99
 }), "main pool");
 const poolQuery = pool.query.bind(pool);
-pool.query = (q, ...rest) => poolQuery(CHANGE_ACTOR.query(q), ...rest);   // FIX-71: marked before it can wait for a connection
+pool.query = (q, ...rest) => poolQuery(carry(CHANGE_ACTOR.query(q)), ...rest);   // FIX-71: marked before it can wait for a connection (FIX-99: and what it is for)
 // SPLIT-2 end
 // SPLIT-2 db.js piece 10
 // LOAD-1: every connection handed out below goes through LIMITS.checkout, so a web request's
@@ -74,12 +76,13 @@ async function once(p, text, params) {
   // REPORTS-SPEED-2: a report's statement first takes a place in the report
   // lane (server/shared/reportLane.js), so reports never hold more than a
   // third of the main pool between them.
-  if (p === pool && LANE.inLane()) return LANE.run(() => onceNow(p, text, params));
-  return onceNow(p, text, params);
+  const sql = carry(text);   // FIX-99: what it is for, and the line that asked, before it waits for anything
+  if (p === pool && LANE.inLane()) return LANE.run(() => onceNow(p, text, params, sql));
+  return onceNow(p, text, params, sql);
 }
-async function onceNow(p, text, params) {
+async function onceNow(p, text, params, sql = text) {
   const client = await LIMITS.checkout(p);
-  try { return await client.query(text, params); } catch (e) { MISSING_COLUMN.note(e, text); throw LIMITS.translate(e); } finally { LIMITS.release(client); }
+  try { return await client.query(sql, params); } catch (e) { MISSING_COLUMN.note(e, text); throw LIMITS.translate(e); } finally { LIMITS.release(client); }
 }
 // REPORTS-SPEED-2: one big read with JIT off for it alone. A statement with
 // many aggregates and a high cost estimate (year-over-year's one pass) costs
@@ -88,12 +91,13 @@ async function onceNow(p, text, params) {
 // and the read itself is a fraction of that. SET LOCAL ends with the
 // transaction, so the connection goes back exactly as it came. In the report
 // lane like any other statement.
-async function onceNoJit(text, params) {
+const onceNoJit = (text, params) => noJitNow(carry(text), params);   // FIX-99: what it is for, before it waits
+async function noJitNow(sql, params) {
   const run = async () => {
     const client = await LIMITS.checkout(pool);
     try {
       await client.query("BEGIN; SET LOCAL jit = off");
-      const r = await client.query(text, params);
+      const r = await client.query(sql, params);
       await client.query("COMMIT");
       return r;
     } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw LIMITS.translate(e); }

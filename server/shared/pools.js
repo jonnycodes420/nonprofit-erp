@@ -5,6 +5,7 @@ const { Pool } = require("pg");
 const LIMITS = require("./requestLimits");
 const LOST = require("./connectionLost");   // FIX-197
 const { toQuery } = require("../db/sql");   // REDTEAM-2
+const { carry } = require("../db/orgScope");   // FIX-99
 
 // POOL-1 · ONE CONNECTION BUDGET PER PROCESS. Prod reaches its database
 // through Supabase's pooler in session mode, which holds a fixed number of
@@ -46,8 +47,22 @@ const isPoolFull = (e) => !!e && (e.code === "53300" || /EMAXCONNSESSION|max cli
 // whatever the statistics say. Only callers that read sets use this; a
 // lookup by id stays on the main pool, where an index nested loop is right.
 let _setPool = null;
+// FIX-99 · A NEW CONNECTION STARTS AS THE USER STEWARD SIGNED IN AS. Production's connections come through a pooler that
+// may hand over one somebody used before. Today every one is already itself and this changes nothing. When a later build
+// works as a weaker database user, a rollback to this one could be handed a connection still set to it, and see no rows at
+// all. Both pools send this once, before a new connection is used (pg-pool's own step for that).
+// pg-pool has taken its own error listener off by then, and an error nobody listens for ends the process: a connection
+// dropped here is one failed statement. The listener stays on a connection that failed, which the pool throws away.
+const asItself = (client, done) => {
+  let over = false;
+  const end = err => { if (over) return; over = true; if (!err) client.removeListener("error", end); done(err || undefined); };
+  client.on("error", end);
+  client.query("SET ROLE NONE", end);
+};
 function setPool() {
   return _setPool || (_setPool = LOST.survive(new Pool({
+    Client: require("../db/changeActor").marked(require("pg").Client),   // FIX-99: its statements are watched as the main pool's are
+    verify: asItself,
     ...require("./dbTls").poolTls(),   // REDTEAM-2: the same certificate check as the main pool
     // FLOWS-16 item 2 (W-1116-Volunteers-35): and JIT off. With nested loops off a set read's estimated
     // cost passes Postgres's JIT thresholds, and compiling it took 3 to 4.5 s on staging's Postgres for
@@ -75,8 +90,11 @@ async function querySetwise(statement, params = []) {
   // takes the pinned connection, with nested loops off for that statement only.
   const pinned = require("../db/query").pinnedClient();
   if (pinned) return onPinned(pinned, dollarParams(text), values);
+  return sendSet(carry(dollarParams(text)), text, values);   // FIX-99: what it is for, before it waits
+}
+async function sendSet(sql, text, values) {
   const client = await checkoutSet();
-  try { return (await client.query(dollarParams(text), values)).rows; }
+  try { return (await client.query(sql, values)).rows; }
   catch (e) { require("../db/missingColumn").note(e, text); throw LIMITS.translate(e); }   // FIX-128
   finally { LIMITS.release(client); }
 }
@@ -113,4 +131,4 @@ function stats(main) {
     reportLane: require("./reportLane").stats() };
 }
 
-module.exports = { PER_REQUEST_MAX, POOL_MAX, SET_POOL_MAX, PROCESS_NAME, APP_NAME, isPoolFull, setPool, querySetwise, stats };
+module.exports = { asItself, PER_REQUEST_MAX, POOL_MAX, SET_POOL_MAX, PROCESS_NAME, APP_NAME, isPoolFull, setPool, querySetwise, stats };
