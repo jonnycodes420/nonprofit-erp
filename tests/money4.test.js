@@ -250,6 +250,34 @@ async function fire(evt) {
     st205 = null;
   }
 
+  // ── §2d · FIX-324: A NOTE NAMES EVERY REFUND ON A THANK-YOU FOR TWO GIFTS ──
+  {
+    const PIP = await person("d_m4t_pip", "Pip Marlowe");
+    const a = await gift(tok, PIP, { amount: 20, date: TODAY }), b = await gift(tok, PIP, { amount: 30, date: TODAY });
+    const draft = async () => (await q(`SELECT id, gift_id, also_gift_ids, amount_note, amount_note_kind FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL AND skipped_at IS NULL`, [ORG, PIP]));
+    let rows = [];
+    for (let i = 0; i < 40 && !(rows.length === 1 && (rows[0].also_gift_ids || []).length); i++) { rows = await draft(); await new Promise(r => setTimeout(r, 250)); }
+    ok("§2d two gifts of one day share one thank-you", rows.length === 1 && (rows[0].also_gift_ids || []).length === 1, rows);
+    const back = (id, amount) => api("POST", `/gifts/${id}/refund`, tok, { amount, date: TODAY, reason: "Part was a mistake" });
+    await back(a.id, 4);
+    const one4 = (await draft())[0].amount_note || "";
+    ok("§2d one refund: the note reads as before", /^Changed after a refund: \$4 of the \$20 gift was refunded on .+, so this now thanks for \$16\.$/.test(one4), one4);
+    await back(b.id, 5);
+    const both = (await draft())[0].amount_note || "";
+    ok("§2d a refund of the second gift leaves the first named: one sentence each", /\$4 of the \$20 gift/.test(both) && /\$5 of the \$30 gift/.test(both), both);
+    const third = await back(a.id, 1);
+    const summed = (await draft())[0].amount_note || "";
+    ok("§2d two refunds of one gift are one sentence, summed", /\$5 of the \$20 gift/.test(summed) && !/\$1 of/.test(summed) && !/\$4 of/.test(summed) && /\$5 of the \$30 gift/.test(summed), summed);
+    const saved = (await draft())[0];
+    await q(`UPDATE thank_you_drafts SET amount_note=NULL, amount_note_kind=NULL WHERE id=$1`, [saved.id]);
+    const read = await api("GET", "/thank-yous", tok);
+    const line = JSON.stringify(read.body);
+    ok("§2d with no stored note, the list works out the same two sentences", /\$5 of the \$20 gift/.test(line) && /\$5 of the \$30 gift/.test(line), line.slice(0, 600));
+    await q(`UPDATE thank_you_drafts SET amount_note=$2, amount_note_kind=$3 WHERE id=$1`, [saved.id, saved.amount_note, saved.amount_note_kind]);
+    const undo = await api("POST", `/refunds/${third.body.refundId}/undo`, tok, { reason: "Typed twice" });
+    ok("§2d Undo puts the earlier note back", undo.status === 200 && (await draft())[0].amount_note === both, [undo.status, undo.body, (await draft())[0].amount_note]);
+  }
+
   // ── §3 · RECURRING GIVING ──────────────────────────────────────────────
   console.log("\n— §3 · offline plans on Recurring giving —");
   const ROW = await person("d_m4t_rowan", "Rowan Fairweather");

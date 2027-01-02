@@ -33,6 +33,30 @@ function noteWords(kind, { cents, giftC, netC, day }) {
     : `${CHANGED}: ${what}. The gift is now ${GT.usd(netC)}.`;
 }
 
+// FIX-324 · WHAT HAS GONE BACK ON EACH GIFT, ALL OF IT: refund rows (typed or read from a file) and the facts kept when a
+// card refund shrank the gift (refundFacts.js). → Map(gift id → { giftC, backC, netC, day, property })
+async function backOnGifts(query, orgId, giftIds) {
+  const rows = await require("../../shared/numbers/refunds").refundsByGift(query, orgId, giftIds);
+  const facts = giftIds.length ? await query("SELECT gift_id, SUM(cents)::bigint AS c, MAX(LEFT(refunded_on::text, 10)) AS day FROM gift_refund_facts WHERE org_id = ? AND gift_id = ANY(?::text[]) AND reversed_at IS NULL GROUP BY gift_id", [orgId, giftIds]) : [];
+  const fact = new Map(facts.map(f => [f.gift_id, f]));
+  return new Map(rows.map(r => {
+    const f = fact.get(r.id) || { c: 0 };
+    return [r.id, { giftC: Number(r.gift_c) + Number(f.c), backC: Number(r.refunded_c) + Number(f.c), netC: Number(r.net_c), property: r.property, day: [r.day, f.day].filter(Boolean).sort().pop() || null }];
+  }));
+}
+
+// The note for a draft: one sentence for each gift of it that had part go back (two refunds of one gift are one, summed).
+function noteFor(kind, backs) {
+  const said = backs.filter(b => b.backC > 0 && b.netC > 0).map((b, i) => {
+    if (b.property) return returnedNote(b.day);
+    const words = { cents: b.backC, giftC: b.giftC, netC: b.netC, day: b.day };
+    if (i === 0) return noteWords(kind, words);
+    const what = `${GT.usd(b.backC)} of the ${GT.usd(b.giftC)} gift was refunded${b.day ? ` on ${dayWords(b.day)}` : ""}`;
+    return kind === "restated" ? `${what}, so it now thanks for ${GT.usd(b.netC)}.` : `${what}. That gift is now ${GT.usd(b.netC)}.`;
+  });
+  return [...new Set(said)].join(" ");
+}
+
 // After a partial refund of gift `giftId`. db { query, run }; parent: the refund's write_effects header or null.
 async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = null }) {
   const drafts = await db.query(
@@ -51,7 +75,9 @@ async function onPartialRefund(db, { orgId, giftId, cents, giftC, day, parent = 
     if (netC == null || !centsList.length) continue;
     const next = GT.restateGift(t.body, { cents: centsList, given });
     const kind = !what.get(giftId) && next !== t.body ? "restated" : "changed";
-    const note = what.get(giftId) ? returnedNote(day) : noteWords(kind, { cents, giftC, netC, day });
+    const back = await backOnGifts(db.query, orgId, ids);
+    if (!(back.get(giftId)?.backC > 0)) back.set(giftId, { giftC, backC: cents, netC, day, property: what.get(giftId) });
+    const note = noteFor(kind, ids.map(id => back.get(id)).filter(Boolean));
     if (parent) await WE.record(db, parent, { kind: "draft_restated", table: "thank_you_drafts", rowId: t.id,
       before: { body: t.body, amount_note: t.amount_note == null ? null : t.amount_note, amount_note_kind: t.amount_note_kind == null ? null : t.amount_note_kind } });
     await db.run("UPDATE thank_you_drafts SET body = ?, amount_note = ?, amount_note_kind = ? WHERE id = ? AND org_id = ? AND sent_at IS NULL",
@@ -79,15 +105,14 @@ async function linesFor(db, orgId, drafts) {
   const ids = [...new Set(need.flatMap(t => [t.gift_id, ...(Array.isArray(t.also_gift_ids) ? t.also_gift_ids : [])]).filter(Boolean))];
   const out = new Map();
   if (!ids.length) return out;
-  const rows = await require("../../shared/numbers/refunds").refundsByGift(db.query, orgId, ids).catch(() => []);
-  const byId = new Map(rows.map(r => [r.id, r]));
+  const byId = await backOnGifts(db.query, orgId, ids).catch(() => new Map());
   for (const t of need) {
     const own = [t.gift_id, ...(Array.isArray(t.also_gift_ids) ? t.also_gift_ids : [])].map(id => byId.get(id)).filter(Boolean);
-    const r = own.find(x => Number(x.refunded_c) > 0 && Number(x.net_c) > 0);
+    const r = own.find(x => x.backC > 0 && x.netC > 0);
     if (!r) continue;
     // Steward's own words carry a gift clause the queue restates; words with none are hers and stay as written.
     const kind = !r.property && GT.restateGift(t.body, { cents: own.map(() => 1), given: own.map(x => (x.property ? "property" : null)) }) !== t.body ? "restated" : "changed";
-    out.set(t.id, { kind, note: r.property ? returnedNote(r.day) : noteWords(kind, { cents: Number(r.refunded_c), giftC: Number(r.gift_c), netC: Number(r.net_c), day: r.day }) });
+    out.set(t.id, { kind, note: noteFor(kind, own) });
   }
   return out;
 }
