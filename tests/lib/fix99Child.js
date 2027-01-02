@@ -110,6 +110,8 @@ async function server() {
   out.onPurpose = {
     mailboxes: await quiet(() => S.forOrg(A, async () => { const g = await require("../../server/mail/staleMailboxes").staleMailboxes(query, { staleMs: 1000 }); return [...new Set(g.rows.map(r => r.org_id))].sort(); })),
     roleOf: await quiet(() => S.forOrg(B, () => require("../../server/auth/access").liveRoleIn("u_fix99a", B))),
+    refresh: await quiet(() => S.forOrg(B, async () => !!(await require("../../server/orgs/orgSummary").computeFresh({ user_id: "u_fix99a", org_key: B, path: "/metrics/stewardship-summary" })))),
+    whoAsks: await quiet(() => S.forOrg(B, async () => (await require("../../server/auth/whoAsks").whoAsks("u_fix99a")).org_id)),
     closed: await quiet(() => S.forOrg(B, async () => (await require("../../server/mail/mailboxAccess").closeLeft({ query }, { userId: "u_fix99gone", toldIn: B })).map(r => r.org_id).sort())),
     invite: await quiet(async () => (await call("/auth/invite", bearer(admin), { email: "gone@fix99.test", role: "staff" })).body),
     switchTo: await quiet(async () => (await call("/auth/switch-org", bearer(admin), { orgId: B })).status),

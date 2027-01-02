@@ -108,6 +108,7 @@ async function child(mode, more = {}) {
     ok("§4 nor inviting somebody with a login elsewhere", p.invite.r.error === "already_user" && p.invite.more === 0, p.invite);
     ok("§4 nor closing the mailboxes of somebody removed, in both of their organizations", p.closed.r.join() === [A, B].join() && p.closed.more === 0, p.closed);
     ok("§4 nor a job asking what somebody on the team may do, when their login was made in another organization", p.roleOf.r === "admin" && p.roleOf.more === 0, p.roleOf);
+    ok("§4 nor a job refreshing what she opened in her second organization, nor asking who she is there", p.refresh.r === true && p.refresh.more === 0 && p.whoAsks.r === A && p.whoAsks.more === 0, [p.refresh, p.whoAsks]);
     ok("§4 nor switching organization, listing hers, or working in her second", [p.switchTo, p.myOrgs, p.donorsInSecond].every(x => x.r === 200 && x.more === 0), p);
     ok("§4 her first organization's logins, and its donors joined to them, are crossings while she is in her second", s.firstOrg.logins === 1 && s.firstOrg.joined === 1, s.firstOrg);
 
