@@ -48,7 +48,7 @@ for (const k of Object.keys(SEASON)) {
 
 function median(nums) {
   if (!nums.length) return null;
-  const s = [...nums].sort((a, b) => a - b);
+  const s = Float64Array.from(nums).sort();   // FIX-96: in number order with no function call for each pair; a third of a rhythm's time
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }

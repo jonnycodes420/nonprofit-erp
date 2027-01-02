@@ -999,6 +999,7 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
   }
   const need = [...refusedById.keys()].filter(id => !out.has(id));
   if (!need.length) return out;
+  if (!store && !DRIFT_STORE_OFF()) require("../donors/driftAsk").ask(orgId, need.length);   // FIX-96: not waited for
   const seen = await require("../erasure/storedAnswers").mark(query);   // FIX-140: before any gift is read
   // The old computation, unchanged, for the people with no current answer.
   const giftAgg = await query(KEPT.GIFTS_READ, KEPT.GIFTS_ARGS(today, orgId, need));
