@@ -191,6 +191,12 @@ const idsOf = async (tok, path) => new Set((((await api("GET", `${path}&limit=20
   const keep = await api("PUT", `/donors/${P("old")}`, tok, { name: " \t " });
   ok("§5 …and can't replace a name already there", keep.status === 400 && (await q(`SELECT name FROM donors WHERE id=$1`, [P("old")]))[0].name === "Dot Farrow", keep.body);
 
+  // ── §6 to §9 FIX-261: a refund, a returned gift and a credit row are not gifts (tests/lib/fix261Checks.js) ──
+  const F = require("./lib/fix261Checks");
+  const R = await F.refundsAreNotGifts({ ok, q, api, tok, ORG, P, today });
+  await R.close();
+  await require("./lib/fix280Checks").silenceOnlyWhereItCanSee({ ok, q, api, login, today });   // §10 FIX-280
+
   await summary();
   await closeDb();
 })().catch(async e => { console.error(e); try { await closeDb(); } catch (_) {} process.exit(1); });

@@ -34,7 +34,8 @@ export async function dismissDrafts(drafts, { onRestored, confirm = true, onGone
   const r = await apiFetch("/drafts/dismiss", { method: "POST", body: JSON.stringify({ drafts: list }) });
   bump();
   const done = (r && r.dismissed) || list;
-  offerUndo({ message: (r && r.sentence) || "Dismissed.", undoAction: async () => {
+  offerUndo({ listed: done.every(d => d.kind === "thank_you"),   // FIX-209: the server lists a thank-you set aside; other drafts only this tab knows
+    message: (r && r.sentence) || "Dismissed.", undoAction: async () => {
     const y = await apiFetch("/drafts/restore", { method: "POST", body: JSON.stringify({ drafts: done }) });
     bump();
     if (onRestored) onRestored(y);

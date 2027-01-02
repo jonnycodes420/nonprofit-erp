@@ -8,6 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
+const LIMITS = require("../shared/requestLimits");
 const { orgTzSql, orgDayWindowSql, orgDateOfSql } = require("../../shared/numbers/orgTime");
 // CLOCK-1: a timestamp inside "the last w days" is tested against the ORG's
 // midnights, and a timestamp read as a day is the org's day of it.
@@ -16,9 +17,10 @@ const DAY_OF = (col, org) => orgDateOfSql(col, orgTzSql(org));
 
 function mount(ctx) {
 const {
-  GR, birthdayMod, journeyMod, maybeStartJourney, orgToday, orgTz, query,
+  GR, advanceCultivationPlan, birthdayMod, journeyMod, maybeStartJourney, orgToday, orgTz, query,
 } = ctx;
 const fieldDates = require("./fieldDates").make(ctx);   // FIX-116
+const firstSteps = require("./firstSteps").make({ query, advanceCultivationPlan });   // FIX-166
 
 // ── PARITY-1 Part D · THE MORNING LOOK ─────────────────────────────────────
 // Two triggers have no moment of their own to fire from: somebody drifting
@@ -41,7 +43,9 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
         ${onlyOrgId ? "AND org_id = ?" : "AND org_id = ANY(?::text[])"}`,   // SCALE-5: the hourly pass, live orgs only
     [["joined_group", "giving_anniversary", "birthday", "yearly_date", "field_date", ...(await journeyMod()).SWEEP_TRIGGER_KEYS], which]);
   // FIX-116: and those with a reminder still running from a paused journey, whose date can still move.
-  const due = new Set([...orgs.map(o => o.org_id), ...(await require("../core/ownDates").journeys().orgsRunning(query, [].concat(which)))]);
+  // FIX-258: and those where a stop left somebody's journey half moved (firstSteps, below).
+  const own = require("../core/ownDates").journeys();
+  const due = new Set([...orgs.map(o => o.org_id), ...(await own.orgsRunning(query, [].concat(which))), ...(await own.orgsLeft(query, [].concat(which), await require("./firstSteps").shutLately(query, [].concat(which))))]);
   let fired = 0;
   for (const orgId of due) {
     try {
@@ -51,7 +55,8 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
       // and a replaced exclusive journey's step kept the Thread (journeys3, CI
       // 6 Nov). The second sweep now waits, then finds them enrolled.
       // FIX-149: on one connection with its work; each person's own lock goes on it too.
-      await require("../db/query").withPinnedLock(`journey-sweep:${orgId}`, async () => {
+      // FIX-166: its turn, and the lock (journeyTurn.js).
+      await require("./journeyTurn").journeyTurn(orgId, async () => {
       const org = await orgTz(orgId);
       const today = at ? orgToday(org, at) : orgToday(org);   // ORG_TZ_SEAM_OK
       fired += await GR.dynamicJoins(orgId, { today,
@@ -109,10 +114,17 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
       fired += await fieldDates.runFieldDates(orgId, today);
       // JOURNEYS-3 — memberships, monthly gifts, cards, hours, grants, pages.
       fired += await runLifecycleTriggers(orgId, today);
+      await firstSteps(orgId, today);
       });
     } catch (e) { console.error(`[journey] sweep ${orgId}:`, e.message); }
   }
   return fired;
+}
+// FIX-166: somebody may be waiting for it (a journey just turned on), but it is not her request's: that request's limits stopped
+// it half way. What it may write is said for her screens first, because they are told by the request's own statements.
+function sweepOutsideRequest(...a) {
+  LIMITS.alsoWrites(["cultivation_plans", "cultivation_plan_steps", "threads", "interactions"]);
+  return LIMITS.outside(() => runJourneySweep(...a));
 }
 // ── JOURNEYS-3 · THE MOMENTS A SMALL TEAM MISSES ───────────────────────────
 // One definition per trigger of who it touches now, and the event each one is
@@ -226,11 +238,13 @@ async function lifecycleRows(orgId, key, today, windowDays = 14) {
                  AND p.is_shell IS NOT TRUE AND ${SINCE("p.created_at", "p.org_id")}`, [orgId, today, w]);
   }
   if (key === "pledge_late") {
+    // FIX-246: and the pledge itself was recorded at least 14 days ago, the same wait as the reminders (firstReminder.js).
     return P(`SELECT p.donor_id, 'pledge_late:' || i.id AS event_key
                 FROM pledge_installments i JOIN pledges p ON p.id=i.pledge_id AND p.org_id=i.org_id
                 JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id AND ${LIVE_PERSON}
                WHERE i.org_id=? AND i.paid_gift_id IS NULL AND p.status='open' AND COALESCE(i.due_date,'') <> ''
-                 AND i.due_date::date <= ?::date - 14 AND i.due_date::date >= ?::date - 14 - ?::int`, [orgId, today, today, w]);
+                 AND i.due_date::date <= ?::date - 14 AND i.due_date::date >= ?::date - 14 - ?::int
+                 AND (${DAY_OF("p.created_at", "p.org_id")} <= ?::date - ${require("../core/firstReminder").HOLD_DAYS}) IS NOT FALSE`, [orgId, today, today, w, today]);
   }
   if (key === "pledge_paid") {
     return P(`SELECT p.donor_id, 'pledge_paid:' || p.id AS event_key
@@ -402,7 +416,9 @@ async function runLifecycleTriggers(orgId, today) {
     [orgId, J.SWEEP_TRIGGER_KEYS]);
   let fired = 0;
   for (const { trigger_key: key } of armed) {
-    for (const r of await lifecycleRows(orgId, key, today)) {
+    const rows = await lifecycleRows(orgId, key, today);
+    // FIX-261: lapsing because Steward put a stored day right is not news
+    for (const r of key === "lapsing" ? await require("./lapsingKnown").newsStarts(orgId, rows) : rows) {
       const out = await maybeStartJourney(orgId, r.donor_id, key, { today, eventKey: r.event_key, crossed: r.crossed, outcome: r.outcome })
         .catch(e => { console.error(`[journey] ${key}:`, e.message); return null; });
       if (out && out.started) fired += 1 + (out.also || []).length;
@@ -410,8 +426,9 @@ async function runLifecycleTriggers(orgId, today) {
   }
   return fired;
 }
-require("./handlers/customFieldUse").mount({ fieldDates, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
-return { fieldDates, lifecycleRows, runJourneySweep, runLifecycleTriggers };
+require("./lapsingKnown");   // FIX-261: hands its part to server/effects/lapsingKnown.js
+require("./handlers/customFieldUse").mount({ fieldDates, firstSteps, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
+return { fieldDates, firstSteps, lifecycleRows, runJourneySweep: sweepOutsideRequest, runLifecycleTriggers };
 }
 
 module.exports = { mount };

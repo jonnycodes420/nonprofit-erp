@@ -51,6 +51,7 @@ const optional = f => { try { return require(f); } catch { return null; } };
 // every write re-reads every live surface on screen, so a gift on Home adds exactly one read: GET /home/five.
 const MAX_EXTRA = Number(process.env.STALE1_MAX_EXTRA || 17);
 const WAIT = 12000;
+const tick = () => Math.round(performance.timeOrigin + performance.now());   // §8 counts milliseconds beside the page's own; no day is read from it
 
 async function freshOrg() {
   const all = (await q(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.t);
@@ -323,7 +324,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
     const rows0 = await page.locator('[data-testid="vol-shift-row"]').count();
     const HOURS = () => Number(((document.querySelector('[data-testid="volunteers-hub"]') || {}).textContent || "").match(/(\d+(?:\.\d+)?) hours? given/)?.[1] || NaN);
     const h0 = await page.evaluate(HOURS);
-    await atlasDid(() => api("POST", `/donors/${P("tomas")}/volunteer-hours`, tok, { date: civilPlusDays(-2), hours: 2, role: "Shelving" }));
+    await atlasDid(() => api("POST", `/donors/${P("tomas")}/volunteer-hours`, tok, { date: today, hours: 2, role: "Shelving" }));
     const rows = await until(([n]) => document.querySelectorAll('[data-testid="vol-shift-row"]').length === n + 1, [rows0]);
     await check("§2a Atlas logs hours: Recent shifts shows them", rows, { before: rows0, after: await page.locator('[data-testid="vol-shift-row"]').count() });
     const head = await until(([n]) => Number(((document.querySelector('[data-testid="volunteers-hub"]') || {}).textContent || "").match(/(\d+(?:\.\d+)?) hours? given/)?.[1] || NaN) === n + 2, [h0]);
@@ -403,10 +404,11 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   await page.evaluate(() => localStorage.setItem("steward_test_hooks", "1"));
   await open(`/dashboard`);
   await page.waitForTimeout(2500);
-  const asked = [];
+  const asked = [], askedAt = [];
   const API_HOST = new URL(process.env.BASE || "http://localhost:5601").host;
-  const onReq = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") asked.push(r.method() + " " + u.pathname + u.search); };
+  const onReq = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") { asked.push(r.method() + " " + u.pathname + u.search); askedAt.push(tick()); } };
   page.on("request", onReq);
+  const giftAt = tick();
   const hooked = await page.evaluate(async ([api, donor, day]) => {
     if (!window.__stewardWrote) return false;
     const body = JSON.stringify({ amount: "25", date: day, type: "cash" });
@@ -418,10 +420,79 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   page.off("request", onReq);
   const extra = asked.filter(a => !/^POST \/donors\/[^/]+\/gifts$/.test(a));
   ok("§8 the gift went in through the page", hooked, { hooked });
-  ok(`§8 one gift on Home makes at most ${MAX_EXTRA} more requests (it made ${extra.length})`, hooked && extra.length <= MAX_EXTRA, extra);
+  // Over the cap once on GitHub (20, PR 1097) with nothing saying why. A red leads with what set each round of reads off:
+  // every announcement in those five seconds (ms after the gift, from where, which kinds), then what was read twice, then all.
+  const told = await page.evaluate(from => (window.__stewardChanges || []).filter(c => c.at >= from).map(c => `${c.at - from}ms ${c.source}${c.path ? " " + c.path : ""}: ${c.kinds.join(",")}`), giftAt);
+  const reads = asked.map((a, i) => ({ a, ms: askedAt[i] - giftAt })).filter(r => extra.includes(r.a));
+  const twice = reads.filter((r, i) => reads.findIndex(x => x.a === r.a) < i).map(r => `${r.ms}ms ${r.a}`);
+  if (process.env.STALE1_SAY) console.log(JSON.stringify({ told, twice, reads: reads.map(r => `${r.ms}ms ${r.a}`) }, null, 1));
+  ok(`§8 one gift on Home makes at most ${MAX_EXTRA} more requests (it made ${extra.length})`, hooked && extra.length <= MAX_EXTRA, { told, twice, extra });
   // FRESH-4: the gift's own announcement (the bell's read in the same round may announce the worker's after it)
   const counted = await page.evaluate(() => (window.__stewardChanges || []).filter(c => c.source === "write").slice(-1)[0]);
   ok("§8 …announced as a gift, a person and the totals", !!counted && ["gift", "person", "totals"].every(k => counted.kinds.includes(k)), counted);
+
+  // ── §8 · A GIFT'S BACKGROUND WORK, LATE, MISSING, AND TWICE OVER ────────────
+  // Each round is a gift through the page, as above. `reads` keeps when each request left, by the page's own announcements.
+  const NOTE = /^GET \/thank-yous$/, FIGURE = /^GET \/dashboard\/my-stats/;
+  let dollars = 30;   // a new amount each time: the same person's same gift twice in a day is refused as a double
+  const round = async (people, { gapMs = 0, watchMs = 2500, route } = {}) => {
+    await page.waitForTimeout(1500);   // the round before is over
+    if (route) await page.route(route[0], route[1]);
+    const reads = [], from = tick(), bodies = [];
+    const on = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() === "GET") reads.push({ a: "GET " + u.pathname + u.search, at: tick() }); };
+    const onBody = async r => { if (new URL(r.url()).pathname === "/thank-yous") bodies.push(await r.text().catch(() => "")); };
+    page.on("request", on); page.on("response", onBody);
+    for (const who of people) {
+      await page.evaluate(async ([api, donor, day, amount]) => {
+        const body = JSON.stringify({ amount, date: day, type: "cash" });
+        const r = await fetch(`${api}/donors/${donor}/gifts`, { method: "POST", body, headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("npe_token") } });
+        if (r.ok) window.__stewardWrote(`/donors/${donor}/gifts`, "POST", body);
+      }, [process.env.BASE || "http://localhost:5601", who, today, String(dollars++)]);
+      if (gapMs) await page.waitForTimeout(gapMs);
+    }
+    await page.waitForTimeout(watchMs);
+    page.off("request", on); page.off("response", onBody);
+    if (route) await page.unroute(route[0]);
+    const all = await page.evaluate(t => (window.__stewardChanges || []).filter(c => c.at >= t), from);
+    const said = all.map(c => `${c.at - from}ms ${c.source}: ${c.kinds.join(",")}`), wrote = all.filter(c => c.source === "write").map(c => c.at);
+    return { reads, wrote, said, from, last: bodies[bodies.length - 1] || "", of: re => reads.filter(r => re.test(r.a)).map(r => r.at), list: reads.map(r => `${r.at - from}ms ${r.a}`) };
+  };
+  // Late: a timeline line is there when the bell first asks, and a draft lands before it asks again, so each is announced on its
+  // own. The rows are the change marks the worker's own inserts leave. Before GIFT_WAIT_MS (lib/changes.js) this was two rounds.
+  // The bell asks twice after a gift, 130 ms apart, but while one read is out the next shares it. On a slow machine the first was
+  // still out, so nothing was heard on its own and the round tested nothing (835 ms, PR 1130). So the bell is answered at once
+  // here: the server's own answer from just before the gift, with the marks of the rows this puts in. The rest is the page's own.
+  const heard = r => r.said.filter(x => / worker: /.test(x)).map(x => parseInt(x, 10) - (r.wrote[0] - r.from));
+  const lateOk = r => heard(r).length >= 2 && Math.max(...heard(r)) < 600 && /draft/.test(r.said.filter(x => / worker: /.test(x)).pop());
+  let late = null;
+  for (let i = 0; i < 6 && !(late && lateOk(late)); i++) {
+    await page.waitForTimeout(1500);   // what the round before set off is in the answer below
+    const before = await page.request.get(`${process.env.BASE || "http://localhost:5601"}/atlas/activity`, { headers: { Authorization: "Bearer " + tok, Origin: new URL(APP).origin } });
+    const answer = await before.json(), rows = ["interactions", "thank_you_drafts"];
+    late = await round([P("pia")], { route: [u => u.pathname === "/atlas/activity", async r => {
+      if (r.request().method() !== "GET") return r.continue();
+      const t = rows.shift();
+      if (t) answer.changes.tables[t] = (await q(`INSERT INTO org_changes (org_key, tbl) VALUES ($1, $2) RETURNING id::text`, [ORG, t]))[0].id;
+      await r.fulfill({ response: before, json: answer }).catch(() => {});
+    }] });
+  }
+  ok("§8 a thank-you draft that lands a moment late is heard on its own (so the next line tests something)", lateOk(late), late.said);
+  ok("§8 …and Home still reads the thank-yous and the Thread once each", late.of(NOTE).length === 1 && late.of(/^GET \/threads/).length === 1, { said: late.said, reads: late.list });
+  ok("§8 …after the gift's own figures, which don't wait for it", late.of(FIGURE).length === 1 && late.of(FIGURE)[0] < late.of(NOTE)[0], late.list);
+  // Missing: the background step fails, or never reports back: nothing on the page can say what it did.
+  const lost = await round([P("pia")], { route: [u => /^\/(atlas\/activity|changes\/marks)$/.test(u.pathname), async r => {
+    const res = await r.fetch().catch(() => null);
+    if (res) await r.fulfill({ response: res, json: { items: [], waiting: 0 } }).catch(() => {});   // an answer that says nothing of the work
+  }] });
+  ok("§8 when the background work never reports back, the gift's figures are read, and the thank-yous after them all the same",
+    lost.of(FIGURE).length === 1 && lost.of(NOTE).length === 1 && lost.of(FIGURE)[0] < lost.of(NOTE)[0] && !lost.said.some(x => /worker/.test(x)), { said: lost.said, reads: lost.list });
+  // Under a second by the clock in lib/changes.js; 2 s here because a busy machine runs its timers late. The bell's next read is a minute away.
+  ok(`§8 …within the second (${lost.of(NOTE)[0] - lost.wrote[0]} ms)`, lost.of(NOTE)[0] - lost.wrote[0] < 2000, lost.list);
+  // Twice over: two gifts 0.3 s apart. The first one's wait is not started again by the second, and the last read holds both drafts.
+  const two = await round([P("pia"), P("ines")], { gapMs: 300 });
+  const drafts = await q(`SELECT id, donor_id FROM thank_you_drafts WHERE org_id=$1 AND donor_id = ANY($2) AND sent_at IS NULL AND skipped_at IS NULL`, [ORG, [P("pia"), P("ines")]]);
+  ok("§8 two gifts in quick succession: each one's thank-yous are read within the second", two.wrote.length === 2 && two.wrote.every(w => two.of(NOTE).some(t => t >= w && t - w < 2000)), { said: two.said, reads: two.list });
+  ok("§8 …and the last read has both people's drafts", new Set(drafts.map(d => d.donor_id)).size === 2 && drafts.every(d => two.last.includes(d.id)), { drafts, last: two.last.slice(0, 400) });
 
   await stale2();   // §P1–§P4
 
@@ -429,6 +500,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   // The worker's after-change step, a webhook, a timed job: no browser request
   // names it. The bell's 60-second read carries the change marks; on its next
   // answer the Tasks page re-reads. The clock is moved on, not waited for.
+  const day9 = await require("./clock").freshDay(60000);
   const page2 = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await page2.addInitScript(([tk, u, o]) => {
     localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);
@@ -439,7 +511,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   let loads2 = 0; page2.on("load", () => { loads2++; });
   const asked2 = [];
   page2.on("request", r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") asked2.push(r.method() + " " + u.pathname); });
-  await api("POST", "/tasks", tok, { title: "Server-made task for the lantern list", due: today, priority: "medium", type: "admin", assignedTo: ME, assignedToName: "Wren Talbot" });
+  await api("POST", "/tasks", tok, { title: "Server-made task for the lantern list", due: day9, priority: "medium", type: "admin", assignedTo: ME, assignedToName: "Wren Talbot" });
   await page2.clock.fastForward("01:05");
   const seen = await page2.waitForFunction(() => /Server-made task for the lantern list/.test(document.body.textContent), null, { timeout: WAIT }).then(() => true).catch(() => false);
   ok("§9 a task the server made shows on the open Tasks page after the bell's next read", seen && loads2 === 0, { seen, loads: loads2 });

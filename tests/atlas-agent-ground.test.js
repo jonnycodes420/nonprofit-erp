@@ -17,6 +17,8 @@
 //   §8  FIX-61: every question of the eval with the model refusing every call (the usage limit): Atlas says it couldn't look
 //       just now and links the page, never that Steward doesn't keep it, and gives no number. AI turned off mid-question, Ask's
 //       own box and a staff login the same; AI off from the start keeps its template answers. Red on main: 48 of 54.
+//   §10 FIX-150: the account at its usage limit: when it is back, never "in a minute"; code still answers what it counts,
+//       the failure is counted as ai_limit, and the provider's words reach no screen.
 //   §9  FIX-121-F2: how many campaigns are active, and which raised the most, is the Campaigns page's own, and the model is
 //       never asked. Red on main: Atlas passed on the model's "Steward has no setting for whether a campaign is active".
 // Planted: ground.js `ground` returning { ok: true, bad: [], why: [] } turns §2 red (AGENT_GROUND_STUB=1 does it).
@@ -39,7 +41,7 @@ const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].s
 
 // ── THE SCRIPTED MODEL ──────────────────────────────────────────────────────
 // `script`: one function per model call, each given the request and answering its tool calls.
-let down = false, during = null;   // §8: the model refusing every call; something that happens while it is being asked
+let down = false, limited = false, during = null;   // §8: the model refusing every call; something that happens while it is being asked
 let script = [], asked = [], plain = {};   // plain: what the path that writes emails is answered, by tool name
 const use = (name, input) => ({ name, input });
 const NONE = { next_step: { kind: "none", person_ids: [], about: "" }, question: { ask: "", choices: [] } };
@@ -55,7 +57,9 @@ function standIn() {
       const x = JSON.parse(body || "{}");
       res.setHeader("Content-Type", "application/json");
       if (during) { const f = during; during = null; await f(); }
-      if (down) { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "You have reached your specified API usage limits." } })); }
+      if (down) { res.statusCode = 529; res.setHeader("retry-after-ms", "1"); return res.end(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } })); }
+      // §10: the account at its usage limit, as the provider says it.
+      if (limited) { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC." } })); }
       const agent = (x.tools || []).some(t => t.name === "find_people");
       if (agent) asked.push(x);
       const step = agent ? script.shift() : null;
@@ -215,6 +219,27 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(top.people_count === stopped.length && top.largest.every(p => stopped.includes(p.id)), "the reason worth the most first, with its people", top);
   }
   {
+    // FIX-211 item 3: somebody whose only row in a stretch is a refund of an earlier gift gave nothing in it. Ida gave before
+    // both stretches and got $100 back today; Otto gave last year and got $50 back today. Red on main: Ida "came back" and
+    // Otto "gave both years, less this year".
+    const old = FX.add(prev.from, -30), who = [["d_ag_ida", "Ida Renfro", 500, old, -100], ["d_ag_otto", "Otto Renfro", 300, prev.from, -50]];
+    for (const [id, name, amount, date, back] of who) {
+      await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ($1,$2,$3,$4,'active','["donor"]'::jsonb,'system:test','test')`, [id, FX.ORG, name, `${id}@example.org`]);
+      await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'Cash',NULL,'system:test','test'),($6,$2,$3,$7,$8,'refund',$1,'system:test','test')`, [`g_${id}`, FX.ORG, id, amount, date, `g_${id}_back`, back, w.today]);
+    }
+    const c2 = await ctxFor(tok, { id: "u_agent_admin", name: "Maren Holloway", role: "admin" });
+    const r = (await runTool("reasons", { topic: "giving_change" }, c2)).result, line = require("../server/atlas/agent/why").sentenceOf(c2.why);
+    const group = async kind => (await api("GET", `/figures/giving-moves/rows?${new URLSearchParams({ ...[...c2.figures.by.values()].find(f => f.source && f.source.key === "giving-moves").source.params, kind, pageSize: 100 })}`, tok)).body.rows || [];
+    const back = await group("refunded"), stopped = await group("stopped"), less = await group("less"), came = await group("back");
+    ok(same(back.map(x => x.name), ["Ida Renfro"]) && Number(back[0].amount) === -100 && back[0].detail === "-$100.00 this time, $0.00 before", "somebody with only a refund in either stretch is in a group of their own, with a minus before the dollar sign", back);
+    ok(stopped.some(x => x.name === "Otto Renfro" && Number(x.amount) === -350) && !less.concat(came).some(x => /Renfro/.test(x.name)), "somebody who gave last year and only got money back this year gave nothing yet this year", { less, came });
+    ok(line.includes("Gave in neither, and earlier gifts were refunded, 1 person, -$100"), "and the answer names that group, its people and its amount", line);
+    const cents = [...c2.figures.by.values()].filter(f => f.source && f.source.key === "giving-moves").map(f => f.cents);
+    ok(cents.reduce((x, y) => x + y, 0) === T.raised(cur) - T.raised(stretch) - 45000, "and the groups still add up to the whole difference, to the cent", [r.figures, cents]);
+    await q("DELETE FROM gifts WHERE org_id=$1 AND donor_id = ANY($2::text[])", [FX.ORG, who.map(x => x[0])]); await q("DELETE FROM donors WHERE org_id=$1 AND id = ANY($2::text[])", [FX.ORG, who.map(x => x[0])]);
+    ok(!r.reasons_worth_the_most_first.some(x => x.people_count === 0) && !line.includes("came back, 0"), "a group nobody is in is not said", line);
+  }
+  {
     // FIX-91 item 1: whoever asks Atlas who to call gets Home's five, in Home's order, without anybody marked do not call.
     let h; for (let i = 0; i < 40; i++) { h = (await cx.get("/home/five")).body; if (!h.preparing) break; await new Promise(s => setTimeout(s, 1000)); }   // the worker works the deck out once
     const five = h.open.map(f => f.donorId), no = new Set((await q("SELECT id FROM donors WHERE org_id=$1 AND (do_not_call IS TRUE OR do_not_contact IS TRUE)", [FX.ORG])).map(x => x.id));
@@ -343,6 +368,9 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     const then = await ask(tok, "When did Theodora Swale last give?", [person("d_ag_ts"), () => reply({ sentence: "Here is Theodora Swale.", person_ids: ["d_ag_ts"] })]);
     ok(await holds(await ask(tok, "Why is she giving less?", [person("d_ag_ts"), story(["d_ag_ts"])], { followsId: then.req.id }), "d_ag_ts"), "\"she\" is who the conversation is about");
 
+    // FIX-211 item 5: how much a household gave is code's own answer with AI on as well, every member in it, never one of them.
+    const pair = w.people.filter(p => /Whitlock/.test(p.name)), whole = pair.reduce((n, p) => n + T.gave(p, cur), 0), hh = await ask(tok, "How much did the Whitlock household give this fiscal year?", [person(mw), story([mw])]);
+    ok(pair.length === 2 && hh.calls.length === 0 && hh.req.ai === "on" && hh.line.startsWith(`The Whitlocks gave ${usd(whole)} in `) && pair.filter(p => T.gave(p, cur)).every(p => hh.line.includes(`${p.name} ${usd(T.gave(p, cur))}`)), "a household's giving, with AI on: the whole household's, and no model is asked", [hh.line, hh.calls.length, whole]);
     const g = await ask(tok, "Why did we get the $11,000 gift?", [story()]);
     ok(await holds(g, "d_ag_jc"), "one gift, named by its amount: whose it is and what changed", told(g));
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) VALUES ('g_ag_rf',$1,'d_ag_ra',-400,$2,'Cash','g_d_ag_ra_1','system:test','test')`, [FX.ORG, w.today]);
@@ -478,6 +506,25 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     await q("UPDATE orgs SET ai_enabled=true WHERE id=$1", [FX.ORG]);
     const never = await ask(tok, "What is Rowena Blackthorn's favorite color?", [() => use("hand_back", { reason: "not kept" })]);
     ok(/Steward doesn't know .*favorite color/.test(never.line), "what Steward really doesn't hold is still said as that", never.line);
+  }
+
+  console.log("§10 the AI account at its usage limit: when it is back, and what code can still answer");
+  {
+    await q("UPDATE orgs SET atlas_agent=true, ai_enabled=true WHERE id=$1", [FX.ORG]);
+    const n = async () => (await q("SELECT COUNT(*)::int AS n FROM ai_fallbacks WHERE org_id=$1 AND reason='ai_limit'", [FX.ORG]))[0].n, before = await n();
+    limited = true;
+    const BACK = "\\d{1,2}:\\d\\d [AP]M [A-Z]{3} on Thu, Dec 31", NOTICE = new RegExp(`Steward's AI is unavailable until ${BACK}\\. Nothing on your side caused it\\.`), LATER = new RegExp(`I couldn't look that up without it\\. Ask me again after ${BACK}(?:, or open [^.]+ yourself)?\\.`);
+    const all = r => r.req.lines.map(l => l.line).join(" ");
+    const fund = await ask(tok, "Which fund has raised the most?", []);
+    ok(NOTICE.test(all(fund)) && LATER.test(all(fund)) && !/in a minute|ran out of time|usage limits|workspace/i.test(all(fund)), "a question only the model can answer: when it is back, and no provider words", all(fund));
+    const count = await ask(tok, "How many donors do we have?", []);
+    ok(NOTICE.test(all(count)) && /\d/.test(count.line) && !/couldn't look/.test(count.line), "what code counts is still answered, under the notice", all(count));
+    const task = await ask(tok, "Draft the board update", []);
+    ok(NOTICE.test(all(task)) && !/ran out of time|in a minute/i.test(all(task)), "a typed task says the limit, not that it ran out of time", all(task));
+    const home = (await api("POST", "/ask", tok, { text: "Which fund has raised the most?" })).body;
+    ok(/ai budget|unavailable until/i.test(home.sentence || "") ? NOTICE.test(home.sentence) && LATER.test(home.sentence) : !!(home.answer || home.answered), "Home's question box says when, or answers from code", home);
+    ok(await n() > before, "each refusal is counted as ai_limit", [before, await n()]);
+    limited = false;
   }
 
   console.log("§9 active campaigns are the Campaigns page's count, never the model's word");

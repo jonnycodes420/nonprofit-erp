@@ -27,7 +27,7 @@ import { offerUndo } from "./EditHistory";
 import { askConfirm } from "./ConfirmDialog";
 import { errorMessage } from "../lib/domainError";
 import { useLook } from "../theme/theme";   // APPEAR-1
-import StewardEditor, { useNarrow, railQuietBtn, railNote, useShellTop, shellStyle } from "./StewardEditor";
+import StewardEditor, { useNarrow, railQuietBtn, railNote, useShellTop, shellStyle, scrollWithinPane } from "./StewardEditor";
 import PreviewAs from "./PreviewAs";   // FIX-69: one Preview as, worn by the email and the page editor
 import { previewAsParam } from "../lib/previewAs";   // GIFTS-2: one rule for who a preview is drawn for
 import { pastGivingFlag } from "../../../shared/pastGiving.js";   // FLOWS-12 item 1
@@ -288,6 +288,18 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
     } catch (e) { setMoreMsg({ sentence: say(e, "The campaign could not be started.") }); }
     finally { starting.current = false; }
   };
+  // FIX-322: "Send this email", the main button of an email that goes to many people: the same campaign draft, from the words
+  // on her screen. What she changed is saved first. Words saved as a draft aren't what a campaign starts from, so they are published first.
+  const sendThis = async () => {
+    if (hasDraft || (dirty && usage && usage.live)) { setMoreMsg({ sentence: `${dirty ? "Save and publish" : "Publish"} your changes first, so the email you send has the words you see.` }); return; }
+    if (!dirty) return startCampaign();
+    if (await save()) startCampaign(true);
+  };
+  // "Make a draft for someone": brings the person search into view. It makes nothing by itself, and sends nothing.
+  const findPerson = () => {
+    setPanel(null); ws.clear(); if (narrow) ws.openSheet("right");
+    setTimeout(() => { const box = document.querySelector('[data-testid="email-person-draft"]'); if (!box) return; scrollWithinPane(box); const i = box.querySelector("input"); if (i) i.focus({ preventScroll: true }); }, 80);
+  };
   const test = async () => {
     setNote("");
     if (dirty) { tell("Save first, so the test is the email you see."); return; }
@@ -310,7 +322,7 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
       // Nothing drafted and nothing to offer: the reason beside the button is the whole answer.
       if (r.whyNot && !changed.length) { setAi(null); return; }
       setAi({ loading: false, proposals: changed, sentence: r.sentence, source: r.source, chosen: new Set(changed.map(p => p.id)) });
-    } catch (e) { setAi(null); setMoreMsg({ sentence: say(e, "Drafting could not be reached just now."), what: "Try again in a minute, or write the words yourself." }); }
+    } catch (e) { setAi(null); setMoreMsg({ sentence: say(e, "Drafting could not be reached just now."), what: e && e.aiOff ? "Write the words yourself." : "Try again in a minute, or write the words yourself." }); }
   };
   const saveThen = async what => { if (!(await save())) return; if (what === "ai") draftAi(true); else startCampaign(true); };
   const applyAi = () => {
@@ -457,14 +469,17 @@ export function EmailEditor({ template, isReadOnly, blockTypes, mergeFields, onO
         actions={[
           { id: "test", label: "Send me a test", onClick: test, disabled: isReadOnly, testid: "email-test" },
           // BUILDER-3: Share for review and Export the HTML in the bar; Comments and History in More.
-          { id: "share", label: "Share", active: panel === "share", onClick: () => togglePanel("share"), testid: "email-share" },
-          { id: "export", label: "Export", active: panel === "export", onClick: () => togglePanel("export"), testid: "email-export" },
+          { id: "share", label: "Share", more: !!template.personKind, active: panel === "share", onClick: () => togglePanel("share"), testid: "email-share" },
+          { id: "export", label: "Export", more: !!template.personKind, active: panel === "export", onClick: () => togglePanel("export"), testid: "email-export" },
           { id: "comments", label: "Comments", more: true, active: panel === "comments", onClick: () => togglePanel("comments"), testid: "email-comments" },
           { id: "history", label: "History", more: true, active: historyOpen, onClick: () => setHistoryOpen(o => !o), testid: "email-history" },
+          hasDraft && !dirty
+            ? { id: "publish", beside: true, label: publishing ? "Publishing…" : "Publish", onClick: publish, disabled: isReadOnly || publishing, testid: "template-publish" }
+            : { id: "save", beside: true, label: saving ? "Saving…" : usage && usage.live ? "Save as draft" : "Save", onClick: save, disabled: isReadOnly || saving || !dirty, testid: "email-save" },
         ]}
-        primary={hasDraft && !dirty
-          ? { label: publishing ? "Publishing…" : "Publish", onClick: publish, disabled: isReadOnly || publishing, testid: "template-publish" }
-          : { label: saving ? "Saving…" : usage && usage.live ? "Save as draft" : "Save", onClick: save, disabled: isReadOnly || saving || !dirty, testid: "email-save" }}
+        primary={template.personKind   // FIX-322: what the email is for, not only saving it
+          ? { label: "Make a draft for someone", onClick: findPerson, disabled: isReadOnly, testid: "email-draft-for-someone" }
+          : { label: "Send this email", onClick: sendThis, disabled: isReadOnly || saving || !!(moreMsg && moreMsg.busy), testid: "email-send-this" }}
         crumb={ws.crumb} left={ws.left} leftTitle="Layers" right={right} rightTitle="Settings" sheet={ws.sheet} onCanvasClick={ws.clear}>
         {ws.canvas(device, above)}
       </StewardEditor>

@@ -109,11 +109,17 @@ async function backlog(query, orgId, since) {
     before: { n: Number(r && r.before && r.before.n) || 0, cents: Number(r && r.before && r.before.cents) || 0 } };
 }
 
+// How many gifts wait, of the people one person may see: `visible` is server/auth/portfolio.js visibleSql over "d" (FIX-232).
+async function waitingCount(query, orgId, since, visible) {
+  const [r] = await query(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE g.org_id = ? AND ${WAITING("g", "d")}${visible.sql}`, [orgId, since, ...visible.args]);
+  return Number(r.n) || 0;
+}
+
 // Acknowledgments' backlog: the waiting gifts dated on or before `cutoff` (her N days), oldest first,
 // the first 500 listed, and how many there are in all.
 async function waitingOlderThan(query, orgId, since, cutoff) {
   const rows = await query(
-    `SELECT g.id, ${AMOUNT("g")} AS amount, g.date, g.donor_id, d.name, d.address, d.city, d.state, d.zip, d.deceased, d.do_not_contact, f.name AS fund
+    `SELECT g.id, ${AMOUNT("g")} AS amount, g.date, g.donor_id, d.name, d.address, d.city, d.state, d.zip, d.deceased, d.do_not_contact, d.do_not_mail, d.address_unmailable, f.name AS fund
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
        LEFT JOIN fin_funds f ON f.id = g.fund_id
       WHERE g.org_id = ? AND ${WAITING("g", "d")} AND g.date <= ?
@@ -178,14 +184,16 @@ const NAMED = (t = "t", n = "n", d = "d") => `JOIN LATERAL (SELECT w.* FROM ${GI
 // FIX-63 item 4: of these gift ids, the ones that still wait for thanks since `since`, newest first, each with what a
 // letter needs to name it (server/outreach/handlers/mergedThanks.js).
 async function giftsToThank(query, orgId, ids, since) {
+  const PW = require("../../server/core/propertyWords");   // FIX-301: `given`, what stock or goods are called, or null for money
   const rows = await query(
-    `SELECT g.id, ROUND(${AMOUNT("g")} * 100)::bigint AS cents, LEFT(g.date, 10) AS day, g.fund_id, f.name AS fund, NULLIF(TRIM(f.public_name), '') AS fund_public,
-            d.name, d.kind, d.salutation, d.spouse_name, o.name AS org_name, o.voice_samples
+    `SELECT g.id, ROUND(${AMOUNT("g")} * 100)::bigint AS cents, ${PW.PROPERTY("g")} AS property, LEFT(g.date, 10) AS day, g.fund_id, f.name AS fund, NULLIF(TRIM(f.public_name), '') AS fund_public,
+            d.name, d.kind, d.salutation, d.spouse_name, g.donor_id, o.name AS org_name, o.voice_samples
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.erased_at IS NULL JOIN orgs o ON o.id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
       WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND d.deceased IS NOT TRUE AND ${WAITING("g", "d")}
       ORDER BY g.date DESC, g.created_at DESC, g.id`, [orgId, ids, since]);
+  await require("../../server/core/livingSpouse").greetable(orgId, rows, { id: "donor_id" });   // FIX-302
   const samples = v => (Array.isArray(v) ? v : typeof v === "string" ? JSON.parse(v || "[]") : []);
-  return rows.map(r => ({ id: r.id, cents: Number(r.cents), day: r.day, fundId: r.fund_id || null, fund: r.fund || null, fundPublic: r.fund_public || null,
+  return rows.map(r => ({ id: r.id, cents: Number(r.cents), given: PW.named(r.property), day: r.day, fundId: r.fund_id || null, fund: r.fund || null, fundPublic: r.fund_public || null,
     person: { name: r.name, kind: r.kind, salutation: r.salutation, spouseName: r.spouse_name }, org: { name: r.org_name, samples: samples(r.voice_samples) } }));
 }
 // Whose gift each is now: Map gift id → donor id.
@@ -301,4 +309,4 @@ async function lettersFor(query, orgId, giftIds, { since, floorCents }) {
   return out;
 }
 
-module.exports = { lettersFor, draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, UNSENT, READY, BEFORE, HELD_DRAFTS, IS_HELD, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, OWED, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };
+module.exports = { waitingCount, lettersFor, draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, UNSENT, READY, BEFORE, HELD_DRAFTS, IS_HELD, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, OWED, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };

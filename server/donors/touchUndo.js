@@ -57,7 +57,7 @@ function mount(ctx) {
     const [p] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [id, orgId]);
     if (!p) return res.status(404).json({ error: "not_found" });
     const today = await require("./donorStatus").todayFor(orgId);
-    const pick = (await require("../tasks/nextStep").nextStepsFor(query, orgId, [id], today)).get(id) || null;
+    const pick = (await require("../tasks/nextStep").nextStepsFor(query, orgId, [id], today, req.user)).get(id) || null;
     res.json({ step: pick ? { kind: pick.kind, id: pick.id, taskId: pick.taskId || null, label: pick.label, due: pick.due || null } : null });
   }));
   routers.r1.post("/touches/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {

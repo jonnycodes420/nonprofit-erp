@@ -25,10 +25,12 @@
 // (`importId`), so no gift here fires a trigger (SEND-GATE-1: an import's
 // gifts start nothing), which is why the facts are read once per person after
 // the batch rather than gift by gift. Anything else (a ledger post, extras, a
-// fundraiser page, a ticket, a recurring gift, an instalment to find) goes
-// through recordGift, and asking for it here throws.
+// fundraiser page, a ticket, a recurring gift) goes through recordGift, and
+// asking for it here throws. An open pledge a gift matches is found here, for
+// the whole batch at once (FIX-269, server/pledges/openPledges.js).
 "use strict";
 const HISTORY = require("./historyGifts");
+const KEPT = require("../core/keptFund");
 const OUTBOX = require("../shared/outbox");
 const { newId } = require("../shared/newId");
 const SIG = require("../core/signals");   // SIGNALS-1
@@ -46,7 +48,7 @@ function refuse(o) {
   if (!o.importId) return "every gift in a batch carries its import run";
   if (o.conflict !== "idempotency" || !o.idempotencyKey) return "a batch gift is keyed by its idempotency key";
   if (o.post !== false) return "a batch gift is not posted to the ledger";
-  if (o.applyInstallment !== false) return "a batch gift names its instalment or none";
+  if (o.applyInstallment !== false && !["open", "both", "near"].includes(o.applyInstallment)) return "a batch gift names its instalment or none";
   if (o.extras || o.peerFundraiserId || o.recurring || o.liveRead) return "extras, fundraiser pages, recurring and live reads go through recordGift";
   if (!(o.undated === true && (o.date == null || o.date === "")) && (o.date == null || o.date === "")) return "a gift needs a date";
   return null;
@@ -64,6 +66,10 @@ async function recordGifts(list, deps) {
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
 
   // Rule 1 — a fund and a method, always (recordGift's two cases, read once)
+  // FIX-170: a fund that was merged away is the one it was merged into, and none is merged until this batch is saved
+  if (require("../db/query").inAmbientTransaction()) await KEPT.holdFor(query, orgId);
+  const away = list.some(o => o.fundId) ? await KEPT.awayMap(query, orgId) : new Map();
+  if (away.size) list = list.map(o => (away.has(o.fundId) ? { ...o, fundId: away.get(o.fundId) } : o));
   const asked = [...new Set(list.map(o => o.fundId).filter(Boolean))];
   const okFunds = new Set(asked.length ? (await query("SELECT id FROM fin_funds WHERE org_id=? AND id = ANY(?)", [orgId, asked])).map(r => r.id) : []);
   for (const f of asked) if (!okFunds.has(f)) console.error(`[gift] refused a fund id that is not this org's: ${f}`);
@@ -134,6 +140,17 @@ async function recordGifts(list, deps) {
     for (const pid of new Set(kept.map(r => r.o.pledgeId).filter(Boolean))) {
       await onPledgeSettled(orgId, pid).catch(e => console.error("[pledge] settle:", e.message));
     }
+    // FIX-269: a gift that names no pledge pays the open one it matches, before it can renew a membership
+    const paying = kept.filter(r => r.o.applyInstallment && !r.o.pledgeId && !r.undated);
+    const finishes = new Map();   // the gift that finished a pledge -> that pledge
+    const paidOn = paying.length ? await require("../core/pledgePaid").payOpen({ query, run }, { orgId, today: paying[0].o.today || today, which: paying[0].o.applyInstallment,
+      exceptImport: paying[0].o.importId, gifts: paying.map(r => ({ part: r.o.pledgePart || null, which: r.o.applyInstallment, giftId: r.id, donorId: r.o.donorId, cents: Math.round(r.amount * 100), date: r.date })) }) : new Map();
+    if (paidOn.size) {
+      const done = await require("../core/pledgePaid").finished({ query }, orgId, [...new Set([...paidOn.values()].map(p => p.pledgeId))]);
+      const thank = new Set(kept.filter(r => paidOn.has(r.id) && !r.oldHistory && r.o.alreadyThanked !== true).map(r => paidOn.get(r.id).pledgeId));
+      // its letter says the whole pledge: one draft each, written with the thank-yous (outreach/handlers/thankYouDraft.js), and none for an old gift or when she said they were thanked
+      for (const p of done) if (thank.has(p.id)) finishes.set(p.giftId, p.id);
+    }
     // BUILD-101: a dated gift from someone whose membership is due may be the renewal;
     // asked only of the people who hold a membership at all
     const members = new Set(await query(
@@ -141,7 +158,7 @@ async function recordGifts(list, deps) {
       .then(rs => rs.map(r => r.donor_id)).catch(() => []));
     const renewed = new Set();
     for (const r of kept) {
-      if (r.undated || !members.has(r.o.donorId) || r.o.membershipRenewal === false) continue;
+      if (r.undated || !members.has(r.o.donorId) || paidOn.has(r.id) || r.o.membershipRenewal === false) continue;
       const m = await applyGiftAsMembershipRenewal({ orgId, donorId: r.o.donorId, giftId: r.id, amount: r.amount, actorId: r.o.actorId || null, actorName: r.o.actorName || null })
         .catch(e => { console.error("[membership] renewal auto-apply:", e.message); return null; });
       if (m) renewed.add(r.id);
@@ -164,7 +181,7 @@ async function recordGifts(list, deps) {
         thread: null, tribute: null, armedSequences: null, armedJourneys: null,
         giftCount: f.gift_count != null ? Number(f.gift_count) : null, status: f.status || null, stage: f.stage || null,
         subscriptionStatus: f.stripe_subscription_status || null, priorRecurringNoted: f.prior_recurring_noted ?? null,
-        priorRecurring: f.prior_recurring ?? null, appliedInstallment: false, appliedMembership: renewed.has(r.id),
+        priorRecurring: f.prior_recurring ?? null, appliedInstallment: paidOn.has(r.id), ...(finishes.has(r.id) ? { finishesPledge: finishes.get(r.id) } : {}), appliedMembership: renewed.has(r.id),
       }, { donorIds: [r.o.donorId], ready: true, actor: r.o.actorId ? { id: r.o.actorId, name: r.o.actorName } : null });
     });
     await run(`INSERT INTO events_outbox (id, org_id, type, payload, donor_ids, ready, created_by, created_by_name)

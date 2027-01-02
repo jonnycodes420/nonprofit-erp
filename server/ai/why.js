@@ -488,7 +488,7 @@ async function stopped(orgId, { donor } = {}) {
 // drift's own sentence. Split by how sure the pattern is.
 async function lapse(orgId, deps = {}) {
   if (!deps.computeDriftForDonors) throw new Error("lapse needs the drift engine");
-  const { map } = await deps.computeDriftForDonors(orgId);
+  const { map, today: asOf } = await deps.computeDriftForDonors(orgId);
   const names = new Map((await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId])).map(r => [r.id, r.name]));
   const all = [...map.entries()].filter(([, a]) => a && a.state === "drifting")
     .map(([id, a]) => ({ donorId: id, name: names.get(id) || "", cents: toC(a.usualGift), reason: plain(a.reason), confidence: a.confidence, last: a.lastGiftDate }))
@@ -504,7 +504,8 @@ async function lapse(orgId, deps = {}) {
     facts: { count: all.length, usualCents: usual, atRiskCents: usual, first: all[0] ? { name: all[0].name } : null },
     reasons, who: all.map(x => ({ donorId: x.donorId, name: x.name, cents: x.cents, reason: x.reason })),
     step: all.length ? { kind: "plan", label: `Plan calls to the top ${spell(Math.min(5, all.length))}`, items: all.slice(0, 5).map(x => ({ donorId: x.donorId, name: x.name, label: "Call to check in" })), dueIn: 1 } : null,
-    cantSee: medium.length ? `${cap(spell(medium.length))} of these ${medium.length === 1 ? "has" : "have"} an uneven or short record, so their usual gap is a best reading.` : null,
+    cantSee: [medium.length ? `${cap(spell(medium.length))} of these ${medium.length === 1 ? "has" : "have"} an uneven or short record, so their usual gap is a best reading.` : null,
+      ...(await require("../core/missedStep").unseenLines(map, asOf)).map(l => l.words.join(""))].filter(Boolean).join(" ") || null,   // FIX-280
   };
 }
 
@@ -833,6 +834,7 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
       owner, room: room && room.word !== "none" ? room.word : null,
       reasons: reasons.map(r => ({ label: r.label, phrase: r.phrase })),
     },
+    ...((room && (room.word === "strong" || room.word === "some")) || (ask && ask.screening) ? { took: ["majorGifts"] } : {}),   // FIX-232: this answer used Room to give or a screening file
     reasons, who: [{ donorId: d.id, name, cents: toC(last.amount), reason: `Last gave ${fmt(toC(last.amount))} ${whenPhrase(H, last.date, t)}.` }],
     step, alsoSteps, cantSee,
   };

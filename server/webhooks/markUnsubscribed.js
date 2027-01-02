@@ -9,7 +9,7 @@
 // (DONOR_MAIL_POLICY).
 //
 // `system:unsubscribe` in a person's history (person_changes) is how FIX-123 will know the person said it, not the staff. Somebody
-// who was marked already gets no such line: there was nothing to change.
+// who was marked already gets no such line: there was nothing to change. So what they said is kept on them too, either way (ownNo.js).
 "use strict";
 const { queryTx } = require("../../db");
 const { whose } = require("../core/whoseAddress");
@@ -17,7 +17,7 @@ const { whose } = require("../core/whoseAddress");
 const WHO = "system:unsubscribe";
 
 // `email` is lower case. Returns { ids: everybody it is about, marked: those on file who weren't marked before,
-// changed: when their mark, or who they are one record with, last changed }.
+// newly: the same with those in the Trash, said: the rows that keep it (FIX-123), changed: when their mark, or who they are one record with, last changed }.
 async function markUnsubscribed(client, orgId, email) {
   const q = (s, a) => queryTx(client, s, a), find = async () => (await whose(q, orgId, [email])).get(email.trim()) || [];
   const hold = ids => q("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) ORDER BY id FOR UPDATE", [orgId, ids]);
@@ -25,14 +25,15 @@ async function markUnsubscribed(client, orgId, email) {
   const first = await find();
   if (first.length) await hold(first);
   const ids = await find();
-  if (!ids.length) return { ids: [], marked: [], changed: null };
+  if (!ids.length) return { ids: [], marked: [], newly: [], changed: null };
   const marked = await q(`/*steward who=${WHO} row= */ UPDATE donors SET do_not_email=true, updated_at=NOW()
       WHERE org_id=? AND id = ANY(?) AND COALESCE(do_not_email, false)=false AND erased_at IS NULL RETURNING id, deleted_at`, [orgId, ids]);
   // A file may have marked them already. They have said it themselves now, so undoing that import leaves it.
   await require("../core/importPeople").saidThemselves(q, orgId, ids, "do_not_email", WHO);
   const [{ at: changed }] = await q(`SELECT GREATEST((SELECT MAX(created_at) FROM person_changes WHERE org_id=? AND donor_id = ANY(?) AND jsonb_exists(after, 'do_not_email')),
       (SELECT MAX(created_at) FROM donor_merges WHERE org_id=? AND kept_id = ANY(?) AND undone_at IS NULL))::text AS at`, [orgId, ids, orgId, ids]);
-  return { ids, changed, marked: marked.filter(d => !d.deleted_at).map(d => d.id) };
+  const said = await require("../core/ownNo").write(q, orgId, ids);   // FIX-123
+  return { ids, changed, said, newly: marked.map(d => d.id), marked: marked.filter(d => !d.deleted_at).map(d => d.id) };
 }
 
 module.exports = { markUnsubscribed, WHO };

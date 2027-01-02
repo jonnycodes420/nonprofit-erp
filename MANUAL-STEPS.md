@@ -130,7 +130,7 @@ money, so Steward refuses to store one unless it can seal it.
    ```
    openssl rand -base64 32
    ```
-2. Railway → the `nonprofit-erp` service → Variables → add
+2. Railway → the `Steward` service → Variables → add
    `STEWARD_CREDENTIAL_KEY=<the value>`. Redeploy.
 3. Confirm: `GET /giving-sources/providers` as any signed-in user returns
    `"credentialsReady": true`.
@@ -146,7 +146,7 @@ disconnected and connected again.
 ### DONE 2026-09-22 — the key is set on prod
 
 `STEWARD_CREDENTIAL_KEY` is present on Railway project **nonprofit-erp** →
-service **nonprofit-erp** → environment `production`. Verified by listing the
+service **Steward** → environment `production`. Verified by listing the
 service's variables; the value itself was not read back. Giving-source connects
 no longer answer 503 for want of a sealing key, so **PayPal, Zeffy, Stripe and
 Givebutter can now be connected.**
@@ -210,55 +210,22 @@ close link on prod, walked with his own card, confirmed `trialing` with no
 charge, then cancelled and the throwaway org deleted. Nobody else can do that
 step.
 
-## §9 — ROTATE THE DEMO ADMIN PASSWORD (BUILD-93 Part 2, 2026-09-20)
+## §9 — THE DEMO SIGN-INS (BUILD-93 Part 2; FIX-250)
 
-**The seed does NOT reset it on every boot** — the brief suspected it did, and
-it does not. `db.js` inserts `admin@creoarts.org` with `ON CONFLICT (id) DO
-UPDATE SET name = EXCLUDED.name`: the name is the one column the upsert may
-correct, and the password, email and role are left alone (BUILD-87 F.3.7 says
-so in the comment). So production's password is whatever it is today, and
-rotating it STICKS.
+The app refuses to change a demo organization's password under Settings, because the sign-in is shared.
+`scripts/ops/demo-logins.js` is how it is done: it only looks unless given `--apply`. The steps are in the project's
+FIX-250 brief.
 
-**Why rotate.** `demo1234` is written in `CLAUDE.md`, `PROGRESS.md` and the git
-history, and it was rendered on the production sign-in page until 2026-07-30.
-That account is an **admin of `org_creo`**, which is the org both of Jonathan's
-accounts live in. BUILD-93 Part 2 now stops it removing a super-admin, but it
-can still read and write every donor record in the demo org.
+A start never changes the password of a sign-in that is already there: `scripts/seed/boot-fixture.js` may correct only
+its name (BUILD-87 F.3.7).
 
-### The rotation (Jonathan's, two minutes)
+No script holds a password. Each takes it from the environment and stops, naming the variable, without one.
 
-1. Sign in to https://www.stewardapp.dev as `admin@creoarts.org`.
-2. Settings → Account → change password. Pick something not in this repo.
-3. Store it in your password manager, NOT in a file here.
+**Not affected:** the test suites. They mint their own fixture users and are refused against any non-loopback
+`BASE`/`DATABASE_URL` (`tests/helpers.js`).
 
-Nothing in the product needs a code change: the password lives only in that
-row.
-
-### What depends on it, and whether rotation breaks it
-
-**Safe — every one of these already honours an environment override:**
-
-| Script | Override |
-|---|---|
-| `scripts/ops/consistency-audit.js` | `ADMIN_PASSWORD` |
-| `scripts/build12-ui-capture.js` | `PASSWORD` |
-| `scripts/finance-overview-capture.js` | `PASSWORD` |
-| `scripts/ops/topbar-verify.js` | `PASSWORD` |
-| `scripts/build59-install-demo-images.js` | `CREO_PASSWORD` |
-| `scripts/seed-fundraising-demo.js` | `DEMO_PASSWORD` |
-| `scripts/build88a-walk.js` | `DEMO_PASSWORD` **(added in BUILD-93 — it hardcoded the password until tonight)** |
-
-**Documentation to correct after rotating** (they state the pair as fact):
-`CLAUDE.md` line 25, `PROGRESS.md` line 25, `QA_REPORT.md`,
-`NEEDS-JONATHAN.md` §8.
-
-**Not affected:** the test suites. They mint their own fixture users and are
-refused against any non-loopback `BASE`/`DATABASE_URL` (`tests/helpers.js`),
-so none of them can reach the production demo org at all.
-
-**The deeper fix is still open** and is not a password: Jonathan's super-admin
-account should not live in the same organisation as a shared demo login. See
-`NEEDS-JONATHAN.md` §8.
+**The deeper fix is still open** and is not a password: Jonathan's super-admin account should not live in the same
+organisation as a shared demo login. See `NEEDS-JONATHAN.md` §8.
 
 ## §10 — THE RESEND BOUNCE/COMPLAINT WEBHOOK (BUILD-94 Part 4, 2026-09-22)
 
@@ -286,12 +253,12 @@ is the correct failure — an unverified webhook endpoint is worse than none.
    `steward-data-handling.md`.)
 4. **Add** → the webhook's detail page now shows a **Signing Secret** beginning
    `whsec_`. Click **Reveal** → copy it.
-5. Railway → project **nonprofit-erp** → service **nonprofit-erp** →
+5. Railway → project **nonprofit-erp** → service **Steward** →
    **Variables** → **New Variable**:
    - name `RESEND_WEBHOOK_SECRET`
    - value the `whsec_…` you just copied
    → **Add**, then let the service redeploy.
-   (Or: `railway variables --set RESEND_WEBHOOK_SECRET=whsec_… --service nonprofit-erp`.)
+   (Or: `railway variables --set RESEND_WEBHOOK_SECRET=whsec_… --service 799fdd60-1918-499c-84da-fd572d8abdef`.)
 6. **Verify it, don't assume it.** Back on the Resend webhook page → **Send
    test event** → pick `email.bounced` → **Send**. Resend's own delivery log
    must show **200**. A **400** means the secret does not match what Railway
@@ -328,12 +295,12 @@ base, nothing to operate, 2,500 lookups free per day then $1.00 per 1,000.
 
 1. <https://dash.geocod.io> → sign in → **API Keys** → create a key with
    geocoding permission.
-2. Railway → project **nonprofit-erp** → service **nonprofit-erp** →
+2. Railway → project **nonprofit-erp** → service **Steward** →
    **Variables** → **New Variable**:
    - name `GEOCODIO_API_KEY`
    - value the key you just created
    → **Add**, then let the service redeploy.
-   (Or: `railway variables --set GEOCODIO_API_KEY=… --service nonprofit-erp`.)
+   (Or: `railway variables --set GEOCODIO_API_KEY=… --service 799fdd60-1918-499c-84da-fd572d8abdef`.)
 3. **Verify:** `GET /geocode/status` as any signed-in user stops reporting
    `unconfigured`. The map then fills in on the next five-minute tick — **no
    re-import is needed**: geocoding is triggered at write time and the standing
@@ -357,7 +324,7 @@ Provider decided: Geocodio (US+Canada, 2,500 free lookups/day). `NEEDS-JONATHAN.
 Set the night of 22 September after production delivered three real emails
 built from invented data. Full account: `INCIDENT-2026-09-22-outbound-email.md`.
 
-On Railway → project **nonprofit-erp** → service **nonprofit-erp** →
+On Railway → project **nonprofit-erp** → service **Steward** →
 environment `production`:
 
 | Variable | Value | Why |
@@ -377,9 +344,9 @@ mail off and no onboarding drip.
 ### Restoring, once the fix is live and verified
 
 1. Read the backup value (never paste it into a terminal that logs):
-   `railway variables --service nonprofit-erp --json | python3 -c "import sys,json;print(json.load(sys.stdin)['RESEND_API_KEY_INCIDENT_BACKUP'])"`
+   `railway variables --service 799fdd60-1918-499c-84da-fd572d8abdef --json | python3 -c "import sys,json;print(json.load(sys.stdin)['RESEND_API_KEY_INCIDENT_BACKUP'])"`
 2. Set `RESEND_API_KEY` back to it.
-3. `railway variables --service nonprofit-erp --set "DISABLE_BACKGROUND_TICKS=0"`
+3. `railway variables --service 799fdd60-1918-499c-84da-fd572d8abdef --set "DISABLE_BACKGROUND_TICKS=0"`
 4. Confirm `/health` is ok and the boot log no longer says "background ticks DISABLED".
 5. Then, and only then, add the seeded addresses to Resend suppressions.
 
@@ -405,7 +372,7 @@ without it.
 ### 1. Set the key
 
 ```
-railway variables --service nonprofit-erp --set "ANTHROPIC_API_KEY=sk-ant-…"
+railway variables --service 799fdd60-1918-499c-84da-fd572d8abdef --set "ANTHROPIC_API_KEY=sk-ant-…"
 ```
 
 Use a key **created for this service only**, so it can be revoked without

@@ -55,7 +55,7 @@ const DRAFT_MODEL = "claude-opus-5";
 const ID_RE = /^et_(?:[a-f0-9]{12}|[a-f0-9]{20})$/;   // IDS-1: old 12-hex ids and new 20-hex ids
 const VIDEO_ID = { youtube: /^[A-Za-z0-9_-]{6,20}$/, vimeo: /^\d{6,12}$/ };
 const clip = (v, n) => String(v == null ? "" : v).slice(0, n);
-const firstName = name => String(name || "").trim().split(/\s+/)[0] || "";
+const { spokenFirst: firstName } = require("../shared/spokenName.cjs");   // FIX-212: an email address is nobody's first name
 
 // JOURNEYS-3 · set when the routes mount (it needs their helpers).
 let starterTemplateImpl = null, pictureImpl = null;
@@ -102,6 +102,7 @@ async function buildEmailContext(orgId) {
   const evMap = new Map(events.map(e => [e.id, e]));
   const gpMap = new Map(pages.map(p => [p.id, p]));
   const slug = org && org.org_slug;
+  const volunteerTo = slug ? await require("../server/public/shortLinks").volunteerTarget(query, slug) : null;
   const links = {
     assetBase: app,
     videoPage: (provider, videoId) => videoPageUrl(slug, provider, videoId),
@@ -121,7 +122,7 @@ async function buildEmailContext(orgId) {
   return {
     brand, links,
     giveLink: slug ? `${app}/give/${encodeURIComponent(slug)}` : "",
-    volunteerLink: slug ? `${app}/volunteer/${encodeURIComponent(slug)}` : "",
+    volunteerLink: volunteerTo ? app + volunteerTo : "",   // FIX-306: her volunteer page itself
     website: org && /^https?:\/\//i.test(String(org.website || "")) ? org.website : "",
     orgName: brand.displayName,
     events, pages,
@@ -201,7 +202,7 @@ async function templateRow(orgId, id) {
 const signLines = u => ({ name: "", title: "", photo: (u && u.sign_photo) || null });
 async function signerOf(orgId, who) {
   const [u] = who && who.id ? await query(`SELECT ${BK.SIGN_COLUMNS} FROM users WHERE id=? AND org_id=?`, [who.id, orgId]) : [];
-  return signLines(u || { name: who && who.name });
+  return signLines(u && { ...u, sign_photo: await require("../server/core/signedBy").photoHere(query, u.sign_photo, orgId) });   // FIX-172: only a photo of this organization's
 }
 async function me(req) {
   const [u] = await query(`SELECT ${BK.SIGN_COLUMNS}, email FROM users WHERE id=? AND org_id=?`, [req.user.userId, req.user.orgId]);
@@ -329,6 +330,13 @@ app.post("/email-templates", requireAuth, checkWriteAccess, wrap(async (req, res
       const [had] = await query(`SELECT * FROM email_templates WHERE org_id=? AND starter_key=? AND archived_at IS NULL ORDER BY created_at LIMIT 1`, [orgId, key]);
       if (had) return res.json({ template: shape(had), existing: true });
     }
+    // FIX-322: "Use this" on Templates (`reuse`) opens the copy it made before while nobody has changed it, never a second one.
+    // A copy she changed is hers, under Your saved emails and letters, and the picture she pressed is Steward's own.
+    if (b.reuse === true) {
+      const [same] = await query(`SELECT * FROM email_templates WHERE org_id=? AND starter_key=? AND archived_at IS NULL AND COALESCE(rev,0)=0 AND updated_at=created_at
+        ORDER BY created_at DESC LIMIT 1`, [orgId, key]);
+      if (same) { if (req.audit) req.audit.skip("opened the copy already made"); return res.json({ template: shape(same), existing: true }); }
+    }
     base = await starterBase(req, key, { store: true });
     if (!base) return res.status(400).json({ error: "unknown_starter", sentence: "That starting point is not one Steward has." });
   } else if (b.copyOf) {
@@ -434,6 +442,8 @@ async function saveTemplate(req, res, row, b) {
     const unknown = [...new Set([...BK.unknownFields(words.subject), ...BK.unknownFields(words.body)])];
     if (unknown.length) return res.status(400).json({ error: "unknown_fields",
       sentence: `These are not fields a one-person email can fill: ${unknown.map(u => "{{" + u + "}}").join(", ")}. Pick fields from the list.` });
+    const TL = require("../server/shared/templateLeft"), left = await TL.leftInTemplate(words.subject, words.body);   // FIX-277
+    if (left.length) return res.status(400).json({ error: "unknown_fields", sentence: TL.refuseSave(left) });
   }
   // FIX-39: in use, and not an explicit publish, it waits as a draft.
   const usage = await templateUsage(orgId, row);
@@ -522,14 +532,14 @@ async function previewHtml(req, row, { as = null, editable = false, audienceNoGi
   if (!as) as = await defaultPreviewDonorId(orgId);
   if (as === "me") as = null;
   if (as) {
-    const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(as), orgId]);
+    const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(as), orgId]); if (d) await require("../server/core/livingSpouse").greetable(orgId, [d]);
     if (d) {
       shownAs = { id: d.id, name: d.name, email: d.email || "" };
       // NUMBERS-8 item 6: a real person's gift fields are theirs or empty, never the sample's $250.
       fields = { ...(picked ? GP.withoutSampleGift(fields) : fields),
         ...(await donorFields(orgId, campaign ? await require("../server/outreach/whoIsGreeted").previewedAs(orgId, d, campaign) : d, ectx)) };   // FIX-132: a campaign greets a couple at one address together
       if (personKind) {
-        const f = await require("./templates").personFacts(orgId, d.id, req.user.userId);
+        const f = await require("./templates").personFacts(orgId, d.id, req.user.userId, personKind);   // FIX-279: the gift and the year its draft will say
         if (f) for (const [k, v] of Object.entries(f.values)) if (v != null && String(v) !== "") fields[k] = v;
       }
       if (picked) {
@@ -666,7 +676,7 @@ app.post("/email-export", requireAuth, wrap(async (req, res) => {
   fields = { ...fields, greeting: fields.first_name, org_name: ectx.orgName || fields.org_name, give_link: ectx.giveLink || fields.give_link };
   let shownAs = null;
   if (b.as) {
-    const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(b.as), orgId]);
+    const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [String(b.as), orgId]); if (d) await require("../server/core/livingSpouse").greetable(orgId, [d]);
     if (!d) return res.status(404).json({ error: "not_found", sentence: "That person is not in your records." });
     shownAs = { id: d.id, name: d.name };
     fields = { ...fields, ...(await donorFields(orgId, d, ectx)) };

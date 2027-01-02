@@ -17,7 +17,8 @@
 // keeps ("pair"), so the two never disagree.
 "use strict";
 
-const DH = require("./dataHealth"), DG = require("./groups");
+const DH = require("./dataHealth"), DG = require("./groups"), { held } = require("../donors/addressMark");
+const { written, shownName } = require("./inYourFile");   // FIX-294: two people of one name, as their file wrote them
 
 const KINDS = ["duplicate", "name_case", "email_bounced", "address_no_zip", "gifts_no_address"];
 // The dismissal table's kind for each, and the words for the page's filter.
@@ -41,14 +42,15 @@ function nameWord(w) {
   const low = w.toLowerCase();
   if (/^(ii|iii|iv|vi|vii)$/.test(low)) return low.toUpperCase();
   if (/^(jr|sr)\.?$/.test(low)) return low[0].toUpperCase() + low.slice(1);
-  return low.split("-").map(part => part.split("'").map((p, i, all) => {
-    if (!p) return p;
+  if (/^phd,?$/.test(low)) return low.replace("phd", "PhD");
+  // FIX-271: a capital starts the word and each part after a hyphen, a period, a slash, a bracket or a quotation mark.
+  return low.replace(/[^-./("“]+/g, part => part.split(/(['’])/).map((p, i, all) => {
+    if (!p || i % 2) return p;   // the odd ones are the apostrophes
     // O'Neill, D'Angelo: the letter after an apostrophe is a capital when the part before it is one letter
-    const cap = p[0].toUpperCase() + p.slice(1);
-    if (i > 0 && all[i - 1].length !== 1) return p;
+    if (i > 0 && all[i - 2].length !== 1) return p;
     if (/^mc[a-z]{2,}/.test(p)) return "Mc" + p[2].toUpperCase() + p.slice(3);
-    return cap;
-  }).join("'")).join("-");
+    return p[0].toUpperCase() + p.slice(1);
+  }).join(""));
 }
 const nameCase = s => String(s || "").trim().split(/\s+/).map(nameWord).join(" ");
 // A name typed all in capitals or all in lower case, with three letters or more.
@@ -85,11 +87,35 @@ const US = d => blank(d.country) || /^(us|usa|united states( of america)?)$/i.te
 const addressLine = a => [a.address, a.address2, [a.city, [a.state, a.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(x => !blank(x)).join(", ");
 // A ZIP the record already holds somewhere else: typed at the end of the street
 // line or the city, or on another person at the same street, city and state.
+// FIX-271: five digits after "PO Box", "Unit", "County Road" and the like number the box, the unit or the road. "FL 33101" is
+// Florida, never a floor, and "18 Weir Road 04915" ends in its ZIP: a plain Road numbers nothing, a County Road does. Nobody
+// can list every word for a box, so a street line with no number, comma or state before the digits ("Casilla 11842") is not
+// believed either: typing a ZIP costs a moment, and a wrong one saved by "Accept all" has no Undo.
+const NUMBERED = new RegExp("(?:" + [
+  String.raw`#`,
+  String.raw`(?:box|\bbx)\.?`,                              // PO Box, POBOX, Mailbox, Lockbox
+  String.raw`\bp\.?\s?o\.?(?:\s?b)?\.?`,                    // PO, P.O., POB, P.O.B., P O B
+  String.raw`\b(bag|drawer|caller|pmb|psc|cmr|msc|mail\s?stop)\.?`,
+  String.raw`\b(unit|suite|ste|apt|apto|apartment|room|rm|floor|lot|space|spc|trailer|trlr|building|bldg|dept|no|num|number)\.?`,
+  String.raw`\b(office|ofc|slip|berth|studio|hangar|hngr|cabin|stall|locker|parcel|tract)\.?`,
+  String.raw`(?:^|,|\b(?:st|street|ave|avenue|rd|road|dr|drive|blvd|ln|lane|way|ct|court|pl|place|pkwy|hwy)\.?)\s?bay`,   // never Green Bay
+  String.raw`\b(route|rte|rt|highway|hwy|interstate|i|u\.?\s?s|rr|hc|cr|sr|fm|rm)\.?`,
+  String.raw`\b(county|co|state|rural|township|twp|forest|ranch|farm|(farm|ranch)[\s-]to[\s-]market|private|service|business)\.?\s(road|rd|loop|spur)\.?`,
+  String.raw`(?:^|,)\s?(?:\d+[a-z]?\s)?(road|rd|loop|spur)\.?`,
+].join("|") + ")[\\s#.:-]*$", "i");
+const LONGEST = 120;   // only the end of a line is read, so a very long one costs nothing
+const tidy = s => String(s || "").replace(/\s+/g, " ").trim().slice(-LONGEST);
+const PLACED = s => /[\d,]/.test(s) || /\bgeneral delivery$/i.test(s) || DH.STATES.has((/(?:^|[\s.])([A-Za-z]{2})\.?$/.exec(s) || ["", ""])[1].toUpperCase());
+const IN_CITY = "1 City";   // what zipIn is told comes before a ZIP typed in the city's own box
+function zipIn(line, before) {
+  const m = tidy(line).match(/^(.*?)(\d{5}(?:-\d{4})?)$/), above = tidy(before);
+  if (!m || /[^\s,.-]$/.test(m[1]) || /\d-$/.test(m[1])) return null;   // "#10450", "A10450", "12-10450": part of something else
+  const own = m[1].replace(/[\s.-]+$/, ""), words = own.replace(/[\s,.-]+$/, "") || above;   // the digits alone on their line: what the line above ends in
+  return !words || NUMBERED.test(words) || !(PLACED(own) || PLACED(above) || PLACED(words)) ? null : m[2];
+}
 function zipFor(d, zipsByPlace) {
-  for (const v of [d.address2, d.city, d.address]) {
-    const m = String(v || "").match(/\b(\d{5})(?:-(\d{4}))?\s*$/);
-    if (m) return { zip: m[2] ? `${m[1]}-${m[2]}` : m[1], from: "typed into the address" };
-  }
+  const zip = zipIn(d.address2, d.address) || zipIn(d.city, IN_CITY) || zipIn(d.address, "");
+  if (zip) return { zip, from: "typed into the address" };
   const z = zipsByPlace.get(placeKey(d));
   return z ? { zip: z.zip, from: `on ${z.name}, at the same address` } : null;
 }
@@ -113,9 +139,9 @@ function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, only
   const groups = DG.groupsOf(pairs.filter(p => byId.has(p.a) && byId.has(p.b) && !gone("duplicate", p.key || DH.pairKey(p.a, p.b))), byId);
   const pairRows = groups.filter(g => g.ids.length === 2).map(g => g.pairs[0]);
   for (const g of groups.filter(x => x.ids.length > 2 && x.ids.some(inScope))) {
-    const [K, ...rest] = DG.keepFirst(g.ids.map(id => byId.get(id)));
+    const [K, ...rest] = DG.keepFirst(g.ids.map(id => byId.get(id))), filed = new Set([K, ...rest].map(written).filter(Boolean));
     rows.push({ kind: "duplicate", key: g.key, donorId: K.id, name: K.name,
-      found: `${g.ids.length} records named ${K.name} may be one person: ${g.reasons.join("; ") || "similar records"}.`,
+      found: `${g.ids.length} records named ${K.name}${filed.size ? ` (in your file: ${[...filed].join(", ")})` : ""} may be one person: ${g.reasons.join("; ") || "similar records"}.`,
       fix: `Merge the ${g.ids.length} into one, keeping the ${Number(K.gift_count || 0) > Number(rest[0].gift_count || 0) ? "record with the most gifts" : "record added first"}. Undo stays open for 30 days.`,
       confidence: g.confidence, crossHousehold: g.crossHousehold, records: g.ids.length, keptId: K.id, mergedId: rest[0].id, mergedIds: rest.map(d => d.id),
       kept: brief(K), merged: brief(rest[0]), canAccept: true });
@@ -128,8 +154,8 @@ function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, only
     const keepA = ga !== gb ? ga > gb : new Date(A.created_at) <= new Date(B.created_at);
     const K = keepA ? A : B, M = keepA ? B : A;
     rows.push({ kind: "duplicate", key: DH.pairKey(p.a, p.b), donorId: K.id, name: K.name,
-      found: `May be the same person as ${M.name}: ${(p.reasons || []).join("; ") || "similar records"}.`,
-      fix: `${sameName(K, M) ? `Merge the two into one, keeping the ${ga !== gb ? `record with ${Math.max(ga, gb) === 1 ? "the gift" : "the gifts"}` : "record added first"}` : `Merge ${M.name} into ${K.name}`}. Undo stays open for 30 days.`,
+      found: `May be the same person as ${shownName(M)}: ${(p.reasons || []).join("; ") || "similar records"}.`,
+      fix: `${sameName(K, M) ? `Merge the two into one, keeping the ${ga !== gb ? `record with ${Math.max(ga, gb) === 1 ? "the gift" : "the gifts"}` : "record added first"}` : `Merge ${shownName(M)} into ${shownName(K)}`}. Undo stays open for 30 days.`,
       confidence: p.confidence, crossHousehold: !!p.crossHousehold,
       keptId: K.id, mergedId: M.id, kept: brief(K), merged: brief(M), canAccept: true });
   }
@@ -141,10 +167,10 @@ function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, only
     const k = placeKey(d);
     if (!zipsByPlace.has(k)) zipsByPlace.set(k, { zip: String(d.zip).trim(), name: d.name });
   }
-  // a household's address, for a giver who has none
+  // a household's address, for a giver who has none: never one mail came back from (FIX-183)
   const homeOf = new Map();
   for (const d of people) {
-    if (!d.household_id || blank(d.address) || homeOf.has(d.household_id)) continue;
+    if (!d.household_id || blank(d.address) || held(d) || homeOf.has(d.household_id)) continue;
     homeOf.set(d.household_id, { address: d.address, address2: d.address2 || null, city: d.city || null, state: d.state || null, zip: d.zip || null, name: d.name });
   }
 
@@ -186,6 +212,8 @@ function buildSuggestions({ people, pairs, bounced, givers, dismissed = {}, only
         canAccept: !!home });
     }
   }
+  // `shown` is what the row is headed with; `name` stays the record's own. A row about the name itself shows that name.
+  for (const r of rows) r.shown = r.kind === "name_case" ? r.name : shownName(byId.get(r.donorId));
   return rows;
 }
 
@@ -237,4 +265,4 @@ function cleanEdit(kind, raw) {
   return { error: "That suggestion can't be edited here." };
 }
 
-module.exports = { MEASURE, KINDS, KIND_WORDS, DISMISS_KIND, isKind, nameCase, nameCaseOf, buildSuggestions, countsOf, sentenceOf, importLine, cleanEdit };
+module.exports = { MEASURE, KINDS, KIND_WORDS, DISMISS_KIND, isKind, nameCase, nameCaseOf, buildSuggestions, countsOf, sentenceOf, importLine, cleanEdit, zipIn };

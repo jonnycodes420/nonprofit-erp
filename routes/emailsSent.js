@@ -57,8 +57,10 @@ async function campaignFor(orgId, c, person, row = null) {
   const donor = await require("../server/outreach/whoIsGreeted").greetedThen(orgId, person, row);
   if (emailCompose.hasBlocks(c)) {
     const rctx = await emailCompose.orgRenderContext(orgId);
-    const fields = await emailCompose.personFields(rctx, donor, { campaignName: c.name || "" });
-    const r = await emailCompose.render(rctx, { blocks: c.email_blocks, subject: c.subject, preheader: c.preheader, fields, mode: "send" });
+    const fields = await emailCompose.personFields(rctx, donor, { campaignName: c.name || "", asSent: true });
+    let r = await emailCompose.render(rctx, { blocks: c.email_blocks, subject: c.subject, preheader: c.preheader, fields, mode: "send" });
+    // FIX-277: one that went before a check existed is shown as it went, with what the check would stop now still in it.
+    if (!r.html) r = await emailCompose.render(rctx, { blocks: c.email_blocks, subject: c.subject, preheader: c.preheader, fields, mode: "preview" });
     return { subject: await emailCompose.subjectFor(c.subject, fields), body: r.html || "" };
   }
   const [org] = await query("SELECT name FROM orgs WHERE id=?", [orgId]);

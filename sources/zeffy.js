@@ -109,7 +109,7 @@ const FAILED_STATUSES = ["failed", "declined", "error", "canceled", "cancelled",
 const PENDING_STATUSES = ["pending", "processing", "requires_action"];
 
 // mapPayment(p) -> { row } | { drop: reason }
-function mapPayment(p) {
+function mapPayment(p, { timezone } = {}) {
   const id = String(firstOf(p, FIELD_MAP.externalId) ?? "").trim();
   if (!id) return { drop: "no_external_id" };
 
@@ -126,7 +126,7 @@ function mapPayment(p) {
   else if (PENDING_STATUSES.includes(raw)) return { drop: "pending", id };
   else if (!PAID_STATUSES.includes(raw)) return { drop: "unknown_status", id };
 
-  const when = toCivilDate(firstOf(p, FIELD_MAP.occurredAt));
+  const when = toCivilDate(firstOf(p, FIELD_MAP.occurredAt), timezone);
   if (!when) return { drop: "bad_date", id };
 
   const first = firstOf(p, FIELD_MAP.donorFirst);
@@ -148,7 +148,7 @@ function mapPayment(p) {
   const refundedCents = status === "refunded" ? cents : status === "completed" && said > 0 ? Math.min(said, cents) : null;
 
   return {
-    refund: refundedCents ? { paymentId: id, totalCents: refundedCents, occurredOn: toCivilDate(firstOf(p, FIELD_MAP.refundedOn)) } : null,
+    refund: refundedCents ? { paymentId: id, totalCents: refundedCents, occurredOn: toCivilDate(firstOf(p, FIELD_MAP.refundedOn), timezone) } : null,
     row: {
       refundedCents,
       externalId: id,
@@ -167,10 +167,10 @@ function mapPayment(p) {
 }
 
 // FIX-113: what can still be said about a payment that isn't a gift yet.
-function factsOf(p) {
+function factsOf(p, timezone) {
   const raw = String(firstOf(p, FIELD_MAP.status) ?? "").toLowerCase(), when = firstOf(p, FIELD_MAP.occurredAt);
   const cents = toCents(firstOf(p, FIELD_MAP.amount), { unit: AMOUNT_UNIT });
-  return { on: toCivilDate(when), at: instantOf(when), cents: cents > 0 ? cents : null, method: PENDING_STATUSES.includes(raw) ? "bank" : null,
+  return { on: toCivilDate(when, timezone), at: instantOf(when), cents: cents > 0 ? cents : null, method: PENDING_STATUSES.includes(raw) ? "bank" : null,
     name: String([firstOf(p, FIELD_MAP.donorFirst), firstOf(p, FIELD_MAP.donorLast)].filter(Boolean).join(" ") || firstOf(p, FIELD_MAP.donorName) || "").trim(),
     over: FAILED_STATUSES.includes(raw) || REFUNDED_STATUSES.includes(raw) || String(firstOf(p, FIELD_MAP.refundStatus) ?? "").toLowerCase() === "full" };
 }
@@ -219,7 +219,7 @@ const readItems = body => listOf(body, ["payments", "data", "items", "results"],
 // ── THE CONTRACT ───────────────────────────────────────────────────────────
 // One page per call, cursor handed back to the runner. Polling only; Zeffy's
 // `payment.completed` webhook exists and is a later build.
-async function fetchRows({ credentials, since, until, cursor, http, today, backfill = false, sleep, env = process.env }) {
+async function fetchRows({ credentials, since, until, cursor, http, today, timezone, backfill = false, sleep, env = process.env }) {
   const key = credentials?.apiKey;
   if (!key) throw Object.assign(new Error("Zeffy: no API key"), { code: "NO_CREDENTIALS" });
   const base = (env.ZEFFY_API_BASE || BASE).replace(/\/$/, "");
@@ -237,7 +237,7 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
 
   const items = readItems(res.body);
   const page = readPageOf();
-  for (const p of await nameBuyers(items, { base, key, http, sleep })) page.add(mapPayment(p), () => factsOf(p));
+  for (const p of await nameBuyers(items, { base, key, http, sleep })) page.add(mapPayment(p, { timezone }), () => factsOf(p, timezone));
   const { more, next } = readCursor(res.body);
   const notices = [];
   const n = dropNotice("Zeffy", page.drops); if (n) notices.push(n);
@@ -254,7 +254,7 @@ const nameBuyers = (list, { base, key, http, sleep }) => attachPeople(list, { ht
   attach: (p, buyer) => ({ ...p, buyer: { ...buyer, ...Object.fromEntries(Object.entries(p.buyer || {}).filter(([, v]) => v)) } }) });
 
 // CONNECT-5 · WHAT WAS GIVEN BACK SINCE. See REFUND_LOOKBACK_DAYS. A first read has every payment in hand already.
-async function fetchRefunds({ credentials, cursor, http, today, backfill = false, sleep, env = process.env }) {
+async function fetchRefunds({ credentials, cursor, http, today, timezone, backfill = false, sleep, env = process.env }) {
   if (backfill) return { refunds: [], cursor: null, done: true };
   const key = credentials?.apiKey, base = (env.ZEFFY_API_BASE || BASE).replace(/\/$/, "");
   const from = new Date(Date.parse(`${today}T00:00:00Z`) - REFUND_LOOKBACK_DAYS * 86400000).toISOString().slice(0, 10);
@@ -263,7 +263,7 @@ async function fetchRefunds({ credentials, cursor, http, today, backfill = false
   const res = await pacedGet(http, `${base}/payments?${qs}`, { key, sleep });
   assertOk(res);
   const { more, next } = readCursor(res.body);
-  return { refunds: readItems(res.body).map(p => mapPayment(p).refund).filter(Boolean), cursor: more ? String(next) : null, done: !more };
+  return { refunds: readItems(res.body).map(p => mapPayment(p, { timezone }).refund).filter(Boolean), cursor: more ? String(next) : null, done: !more };
 }
 
 async function testCredentials({ credentials, http, today, sleep, env = process.env }) {

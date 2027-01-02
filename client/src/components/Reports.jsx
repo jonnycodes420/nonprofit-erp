@@ -4,6 +4,7 @@ import { apiFetch } from "../api";
 import { useLive } from "../lib/liveRead";   // FIX-66 item 6: the rail hears a saved report saved or deleted in any tab
 import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { track } from "../lib/analyticsDoor";   // ANALYTICS-1
+import { RING } from "../theme/tokens";
 import { T, fmtFull, Card, EmptyState, PageTitle, activeMark } from "./shared";
 import { ReportTable, ReportRunView } from "./ReportBuilder";
 import { useReportOpen, ReportHead, AnswerSentence, AnswerChart, NextStep } from "./reports/ReportAnswer";   // REPORTS-8
@@ -29,6 +30,7 @@ import { useNavigate } from "react-router-dom";
 import { tabHref } from "../lib/appUrls";
 import { RecordLink } from "./RecordLink";
 import { WhyLink } from "./WhyAnswer";
+import { PrintNames } from "./reports/PrintNames";   // FIX-200: names for the annual report
 import { WhatWorked } from "./Insights";   // INSIGHTS-1
 import EventRaised from "./EventRaised";   // HOME-3
 import { yoyView } from "./YearOverYear";   // HISTORY-1
@@ -37,6 +39,7 @@ import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box,
 import { optionLabel } from "../../../shared/dupeNames.js";   // POLISH-8: two campaigns of one name are told apart
 import { SaveAsGroup } from "./groups/GroupPickers";   // FLOWS-5: list reports save their people
 import { listReportOf, listGroupName, listReportRules } from "../lib/listReports";
+import { useMajorGiftsAccess } from "../lib/majorGiftsAccess";   // FIX-253
 import { nextAskMs, staleSentence, markStopped } from "../lib/storedAsk";
 
 // ── Reports (BUILD-02 → FIX-2 B) ────────────────────────────────────────────
@@ -69,7 +72,8 @@ const REPORT_DEFS = [
   { key: "three-year", label: "3-year comparison" },
   { key: "year-over-year", label: "Year over year" },   // HISTORY-1
   { key: "annual", label: "Annual report" },
-  { key: "solicitations", label: "Solicitations", team: true },
+  { key: "annual-names", label: "Names for the annual report" },   // FIX-200: a page of its own (reports/PrintNames.jsx)
+  { key: "solicitations", label: "Solicitations", team: true, majorGifts: true },   // FIX-253: listed only for whoever may open Major Gifts
   // BUILD-87 Part 4 — the file the person who reconciles the bank actually
   // needs. Fixed columns, one row per gift, and a totals-by-fund section.
   { key: "bookkeeper", label: "Gifts for the bookkeeper" },
@@ -137,7 +141,7 @@ const AmountAndCount = ({ total, count, label }) => <>
 // REPORTS-7: no rail. An open report has the page to itself, with ‹ Reports above it.
 const REPORTS_CSS = `
   .reports-back{all:unset;cursor:pointer;color:${T.ink};font-size:14px;font-weight:600;}
-  .reports-back:focus-visible{outline:2px solid ${T.greenLine};outline-offset:2px;}
+  .reports-back:focus-visible{${RING};}
 `;
 
 // Free visual: % share as a thin brass bar.
@@ -159,6 +163,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   const [start] = useState(() => resolveReportId(initialSavedReport || initialReport));
   const [active, setActive] = useState(start.id);
   useEffect(() => { if (active) track("report_opened", { report: String(active).slice(0, 64) }); }, [active]);   // ANALYTICS-1: which report, by its id
+  const canMG = useMajorGiftsAccess();   // FIX-253: null until GET /me has said; the server is what refuses
   const [list, setList] = useState(null);   // /saved-reports: { standard, saved }
   // NAV-1 §2 — the server's own list of dashboards, so the rail's first group
   // cannot drift from what exists. A failure is silent and the group simply
@@ -226,7 +231,8 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     if (href !== window.location.pathname + window.location.search) routerNavigate(href, { replace: !push, state: { internal: true } });
   }, [active, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const isTab = isTabReport(active);
+  const onNames = active === "annual-names";   // FIX-200: reads, draws and downloads for itself
+  const isTab = isTabReport(active) && !onNames;
   // NAV-1 §2 — a dashboard is neither a tab report, a standard one nor a saved
   // one; it is the Dashboards screen. Declared beside isTab so every branch
   // below reads one word instead of a prefix test.
@@ -334,9 +340,11 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   }
 
   const paramsStr = presetPending ? "" : buildParams().toString();
+  // FIX-253: a link to a report this person may not open: its name and the server's own sentence, and nothing to set or download.
+  const notTheirs = canMG === false && REPORT_DEFS.some(r => r.key === active && r.majorGifts);
   const customIncomplete = isPeriodReport && effPreset === "custom" && (!customFrom || !customTo);
   // REPORTS-8 item 1: the answer this report opens on (its sentence, chart and next step), from the server.
-  const opened = useReportOpen(active, paramsStr, !isTab || customIncomplete || presetPending || DIGEST_REPORTS.includes(active));
+  const opened = useReportOpen(active, paramsStr, !isTab || customIncomplete || presetPending || DIGEST_REPORTS.includes(active) || notTheirs);
   // LYBUNT keeps its own sentence: it counts in the unit the table is in (households folded or people, RULES-1),
   // and it carries the LYBUNT definition, the unit picker and Save as a group (FLOWS-5). Its next step still shows.
   const ownSentence = active === "lybunt";
@@ -405,6 +413,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
 
   // ── Narrative + table per report ──────────────────────────────────────────
   let narrative = null, table = null, empty = false;
+  let oldTotal = null;     // what the old system's report said for this period (giving summary), shown though Steward has no gifts in it
   let afterTable = null;   // REPORTS-8: what a report shows below its next step (the giving summary's cards and events)
   // ARCH-1: a ready marker for the browser legs, never drawn. "ready" once the
   // answer for THIS report and THESE settings has come back (or failed), so a
@@ -426,6 +435,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
       const c = d.comparison;
       // HOME-3: every figure here counts gifts RECEIVED, and says so; what an
       // event raised (received + pledged) is its own line, below.
+      oldTotal = d.importedThisPeriod && (d.importedThisPeriod.fills || d.importedThisPeriod.daysWords) && <> Your old system's report said <Figure variant="inline" kind="money" value={d.importedThisPeriod.value} label="This period, from your old system" definition={d.importedThisPeriod.note} source={d.importedThisPeriod.source} /> for {d.importedThisPeriod.fills ? "this period" : d.importedThisPeriod.daysWords}{d.importedThisPeriod.system ? ` (${d.importedThisPeriod.system})` : ""}, kept beside Steward's number.</>;
       narrative = <span data-testid="gs-narrative">You've received <strong><Figure variant="inline" kind="money" value={d.total} figureKey="givingThisPeriod"
           label="Received this period" definition={RECEIVED_WORDS} source={d.totalSource} /></strong> from <strong><RF f={d.figures?.giftCount} label="Gifts" unit={plural(d.giftCount, "gift")} /></strong> this period
         {c && c.value > 0 && <>, {d.total >= c.value ? "up" : "down"} from <Figure variant="inline" kind="money" value={c.value} figureKey="samePointLastYear"
@@ -433,7 +443,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {/* WHY-1 — a number down against last year asks why: the campaign's
             own question when the report is filtered to one, else retention. */}
         {c && c.value > 0 && d.total < c.value && <WhyLink payload={showFilters && campaignId ? { key: "appeal", campaign: campaignId } : { key: "retention" }} />}
-        {d.importedThisPeriod && <> Your old system's report said <Figure variant="inline" kind="money" value={d.importedThisPeriod.value} label="This period, from your old system" definition={d.importedThisPeriod.note} source={d.importedThisPeriod.source} /> for this period{d.importedThisPeriod.system ? ` (${d.importedThisPeriod.system})` : ""}, kept beside Steward's number.</>}
+        {oldTotal}
         {" "}<strong><RF f={d.figures?.uniqueDonors} label="Donors who gave" unit={plural(d.uniqueDonors, "donor")} /></strong> gave: <RF f={d.figures?.newDonors} label="New donors" unit="new" /> and <RF f={d.figures?.returningDonors} label="Returning donors" unit="returning" />; the median gift was <strong><RF f={d.figures?.medianGift} kind="money" label="Median gift" /></strong>.</span>;
       table = <>
         {/* A month's unique donors do not add up to the period's (one person
@@ -557,7 +567,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         { key: "firstYearRetentionRate", label: "First-yr retention", type: "pct", render: r => <RF f={r.figures?.firstYearRetentionRate} variant="cell" kind="percent" label={`${r.label}: first-year retention`} /> },
       ]} rows={d.rows.filter((r, i) => r.priorDonors > 0 || d.rows.slice(0, i).some(x => x.priorDonors > 0))} />;
     } else if (active === "top-donors") {
-      empty = d.rows.length === 0;
+      empty = d.rows.length === 0 && !(d.closing || []).length;   // FIX-211: with only refunds in the dates, nobody is listed and the lines still say so
       const sum = d.rows.reduce((s, r) => s + r.total, 0);
       narrative = d.rows.length > 0 && <>Your top <strong>{d.rows.length}</strong> donors {scope === "lifetime" ? "have given" : "gave"} <strong>{d.figures?.topTotal ? <RF f={d.figures.topTotal} kind="money" label={`Top ${d.rows.length} donors`} /> : fmtFull(sum)}</strong>{scope === "lifetime" ? " all-time" : " this period"}.
         {scope === "lifetime" && d.figures?.allTime && <span data-testid="top-donors-all-time"> Everyone together has given <strong><RF f={d.figures.allTime} kind="money" label="All-time giving" /></strong> all time: every gift on file, dated or not, the same figure as Finance. {d.allTimeNote} The rows above are each person's lifetime, which also counts any total an import stated.</span>}
@@ -568,7 +578,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         { key: "total", label: scope === "lifetime" ? "Lifetime giving" : "Total this period", type: "money" },
         { key: "giftCount", label: "Gifts", type: "count" },
         { key: "lastGiftDate", label: "Last gift", type: "date" },
-      ]} rows={d.rows} />;
+      ]} rows={d.rows} closing={d.closing} />;
     } else if (active === "year-over-year") {
       ({ narrative, table, empty } = yoyView(d));
     } else if (active === "three-year") {
@@ -589,7 +599,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
             {/* REPORTS-5: what an old system's report said for this year,
                 labelled, beside Steward's number and never added into it. */}
             {y.imported && <div data-testid="three-year-imported" style={{ fontSize: 11.5, color: T.ink, marginTop: 6, lineHeight: 1.4 }}>
-              <Figure variant="inline" kind="money" value={y.imported.value} label={`${y.label}, from your old system`} definition={y.imported.note} source={y.imported.source} /> from your old system{y.imported.system ? ` (${y.imported.system})` : ""}
+              <Figure variant="inline" kind="money" value={y.imported.value} label={`${y.label}, from your old system`} definition={y.imported.note} source={y.imported.source} /> from your old system{y.imported.fills === false ? `, for ${y.imported.daysWords}` : ""}{y.imported.system ? ` (${y.imported.system})` : ""}
               {/* RECONCILE-1: when Steward has gifts for the year too, say both. */}
               {y.total > 0 && y.source && <span data-testid="three-year-steward-has">, Steward has <Figure variant="inline" kind="money" value={y.total} label={`Giving in ${y.label}, in Steward`} source={y.source} /></span>}
             </div>}
@@ -724,7 +734,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
       } else {
         const s = d.sections, tt = s.totals;
         empty = false;
-        narrative = <><strong>{displayDate(d.window.start)}</strong> to <strong>{displayDate(d.window.end)}</strong>{d.scope === "officer" ? " · your portfolio" : ""}, <strong>{fmtFull(tt.giftTotal)}</strong> in {countLabel(tt.giftCount, "gift")}, {countLabel(tt.askCount, "ask")}, {countLabel(tt.moveCount, "move")}, <strong style={{ color: tt.pastDueCount ? T.brassText : T.ink2 }}>{countLabel(tt.pastDueCount, "past-due task")}</strong>.{d.teamRollup && <> Team-wide this week: {fmtFull(d.teamRollup.giftTotal)} across {d.teamRollup.giftCount} gifts.</>}</>;
+        narrative = <><strong>{displayDate(d.window.start)}</strong> to <strong>{displayDate(d.window.end)}</strong>{d.scope === "officer" ? " · your portfolio" : ""}, <strong>{fmtFull(tt.giftTotal)}</strong> in {countLabel(tt.giftCount, "gift")}, {s.asks && <>{countLabel(tt.askCount, "ask")}, </>}{countLabel(tt.moveCount, "move")}, <strong style={{ color: tt.pastDueCount ? T.brassText : T.ink2 }}>{countLabel(tt.pastDueCount, "past-due task")}</strong>.{d.teamRollup && <> Team-wide this week: {fmtFull(d.teamRollup.giftTotal)} across {d.teamRollup.giftCount} gifts.</>}</>;
         const Section = ({ title, items, empty: e, render }) => <div style={{ marginBottom: 18, minWidth: 0 }}>
           <div style={{ fontSize: 12, fontWeight: 800, color: T.ink3, marginBottom: 8 }}>{title}</div>
           {items.length === 0 ? <div style={{ fontSize: 13, color: T.ink3 }}>{e}</div>
@@ -734,7 +744,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         </div>;
         table = <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 20 }}>
           <Section title="Gifts received" items={s.gifts} empty="No gifts this week." render={g => <><span>{g.donorName}</span><strong>{fmtFull(g.amount)}</strong></>} />
-          <Section title="Asks / pledges made" items={s.asks} empty="No new asks this week." render={a => <><span>{a.donorName}{a.name ? ` · ${a.name}` : ""}</span><strong>{fmtFull(a.targetAmount)}</strong></>} />
+          {s.asks && <Section title="Asks / pledges made" items={s.asks} empty="No new asks this week." render={a => <><span>{a.donorName}{a.name ? ` · ${a.name}` : ""}</span><strong>{fmtFull(a.targetAmount)}</strong></>} />}
           <Section title="Moves" items={s.moves} empty="No pipeline moves this week." render={m => <div style={{ width: "100%" }}><div style={{ fontWeight: 600 }}>{m.donorName} · {m.fromStage || "No stage"} → {m.toStage}</div><div style={{ fontSize: 12, color: T.ink3 }}>{m.description}</div></div>} />
           <Section title="Past-due tasks" items={s.pastDueTasks} empty="Nothing past due, nice." render={t => <><span>{t.title}{t.donorName ? ` · ${t.donorName}` : ""}</span><span style={{ color: T.brassText, fontSize: 12, whiteSpace: "nowrap" }}>due {displayDate(t.due)}</span></>} />
         </div>;
@@ -743,7 +753,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
   }
 
   const standard = list?.standard || [], saved = list?.saved || NO_SAVED;
-  const tabs = reportTabs(REPORT_DEFS, standard, dashboards, savedDashboards);
+  const tabs = reportTabs(REPORT_DEFS.filter(r => !r.majorGifts || canMG === true), standard, dashboards, savedDashboards);
   const label = reportLabel(active, REPORT_DEFS, standard, saved, dashboards, savedDashboards);
   const stdMeta = [...standard, ...saved].find(r => r.id === active) || null;
   const onHome = active === HOME_ID;
@@ -798,18 +808,19 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {onYourDash && <YourDashboard onPick={pick} />}
         {onStored && <StoredReports onNavigate={onNavigate} />}
         {onWorked && <WhatWorked />}
+        {onNames && <PrintNames year={year} yearMode={yearMode} onYearMode={setYearMode} onOpenPerson={openPerson} />}
         {/* INT-BUILD-1 Part 6, FIX-64 item 1: its own place in the list (fleet: the table stood under every report) */}
         {onStaffMeetings && <MeetingsByStaffCard />}
 
-        {!onHome && !isTab && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && !onStaffMeetings && active !== BUILD_ID && !onSavedReport
+        {!onHome && !isTab && !onNames && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && !onStaffMeetings && active !== BUILD_ID && !onSavedReport
           && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson}
                onListChanged={back => { loadList(); if (back === null) pick(""); else if (back) pick(back); }} />}
 
-        {isTab && <ReportHead title={label} open={opened} id={active} qs={paramsStr} noFiles={DIGEST_REPORTS.includes(active) || customIncomplete || orgHasGifts === false /* nothing to hand anyone yet */}
-          onCsv={!DIGEST_REPORTS.includes(active) ? downloadCsv : null} csvBusy={downloading || loading || customIncomplete} />}
+        {isTab && <ReportHead title={label} open={opened} id={active} qs={paramsStr} noFiles={DIGEST_REPORTS.includes(active) || notTheirs || customIncomplete || orgHasGifts === false /* nothing to hand anyone yet */}
+          onCsv={!DIGEST_REPORTS.includes(active) && !notTheirs ? downloadCsv : null} csvBusy={downloading || loading || customIncomplete} />}
         {isTab && <Card style={{ padding: "18px 22px" }}>
           {/* Param bar */}
-          <div className="reports-parambar" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 16 }}>
+          <div className="reports-parambar" style={{ display: notTheirs ? "none" : "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginBottom: 16 }}>
             {isPeriodReport && PRESETS.map(p => <button key={p.id} onClick={() => setPreset(p.id)} aria-pressed={effPreset === p.id} style={chipStyle(effPreset === p.id)}>{p.label}</button>)}
             {isPeriodReport && effPreset === "custom" && <>
               <DateInput aria-label="Start of the range" data-testid="report-range-from" value={customFrom} onChange={e => setCustomFrom(e.target.value)} style={selStyle} />
@@ -858,15 +869,22 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
           </div>}
 
           {(() => {
-            const errBlock = err && <div style={{ fontSize: 13, color: T.terraText, padding: "24px 0", textAlign: "center" }}>{err}</div>;
+            const errBlock = err && <div data-testid="report-error" style={{ fontSize: 13, color: notTheirs ? T.ink : T.terraText, padding: "24px 0", textAlign: "center" }}>{err}</div>;
             // SWEEP-5: an org with no gifts at all is told how to bring them
             // in, never "that's good news" about a list it cannot have.
+            // FIX-243 (Jarvis, F1): a year Steward has no gifts in is the one an old report was brought in for. What it said
+            // is the answer there, so it takes the place of "No gifts in this period yet".
+            const oldOnly = empty && oldTotal && <>{answered ? <AnswerSentence open={opened} />
+              : !awaitingAnswer && <div style={{ fontSize: 14, color: T.ink2, lineHeight: 1.7, marginBottom: 16 }}>{oldTotal}</div>}
+              {d.alsoOnFile && <div style={{ fontSize: 13, color: T.ink3 }}>{d.alsoOnFile.sentence}</div>}</>;
             const body = !err && d && (empty
-              ? (orgHasGifts === false
+              ? <>{oldOnly}{orgHasGifts === false
                 ? <EmptyState title="No gifts in Steward yet" message="Bring in your giving history from a spreadsheet and every report here fills in from it."
                     action="Import a spreadsheet" onAction={() => onNavigate && onNavigate("donors", { openImport: true })} />
-                : <EmptyState icon="▤" title={active === "lybunt" || active === "sybunt" ? "No one, that's good news" : "No gifts in this period yet"}
-                  message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)
+                : !oldTotal && (active === "retention" && d.finishedYears != null
+                  ? <EmptyState icon="▤" title="Not two years to compare yet" message={`Retention compares two finished years of gifts. You have ${d.finishedYears ? "one" : "none"} so far.`} />
+                  : <EmptyState icon="▤" title={active === "lybunt" || active === "sybunt" ? "No one, that's good news" : "No gifts in this period yet"}
+                  message={active === "lybunt" ? "Every donor who gave last year has already given this year." : active === "sybunt" ? "Everyone who gave before last year has given again, last year or this year." : `${d.alsoOnFile ? d.alsoOnFile.sentence + " " : ""}Once gifts land in this period, this report fills in automatically. Try another period above.`} />)}</>
               : d ? <>
                   {d.storedAnswer && d.storedAnswer.stale && <div data-testid="report-refreshing" style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>{staleSentence(d.storedAnswer)}</div>}
                   {answered && <AnswerSentence open={opened} />}

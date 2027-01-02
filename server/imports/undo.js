@@ -50,7 +50,7 @@ const UNDO_JOB_TIMEOUT_MS = 30 * 60 * 1000;
 const UNDO_CHUNK = 2000;
 class UndoHandOff extends Error {}
 const stateOf = imp => (imp && imp.undo_state ? (typeof imp.undo_state === "string" ? JSON.parse(imp.undo_state) : imp.undo_state) : {});
-const saveState = (orgId, id, patch) => run(`UPDATE imports SET undo_state = COALESCE(undo_state, '{}'::jsonb) || ?::jsonb WHERE id=? AND org_id=?`,
+const saveState = (orgId, id, patch, by = run) => by(`UPDATE imports SET undo_state = COALESCE(undo_state, '{}'::jsonb) || ?::jsonb WHERE id=? AND org_id=?`,
   [JSON.stringify(patch), id, orgId]);
 
 // FIX-71: what a later run picks up from, written once each, beside the state and never in it: the progress written with
@@ -123,14 +123,14 @@ app.post("/imports/:id/reverse", requireAuth, checkWriteAccess, wrap(async (req,
         message: `${mr.receiptQuestion.question} Nothing was undone yet.`, sentence: `${mr.receiptQuestion.question} Nothing was undone yet.` } };
     }
     if (size > UNDO_INLINE_MAX) return handOff(orgId, id, actor(req), size, alsoMove, voidReceipts);
-    try { return await undoImport(orgId, imp, actor(req), { deadline: Date.now() + UNDO_INLINE_MS(), alsoMove, voidReceipts, onMoved }); }
+    try { return await require("../core/afterDeath").around(orgId, () => undoImport(orgId, imp, actor(req), { deadline: Date.now() + UNDO_INLINE_MS(), alsoMove, voidReceipts, onMoved })); }   // FIX-302
     catch (e) {
       if (e instanceof UndoHandOff) return handOff(orgId, id, actor(req), size, alsoMove, voidReceipts);
       await saveState(orgId, id, { status: "failed", error: String(e.message || e).slice(0, 300) }).catch(() => {});
       throw e;
     }
   });
-  if (out.status === 200) require("../../routes/dataHealth").recheckSoon(orgId, "undo");   // FIX-59: Data health is current
+  if (out.status === 200) await require("../../routes/dataHealth").recheckSoon(orgId, "undo");   // FIX-59: Data health is current
   if (moved.length && req.audit) req.audit.perRecord(require("./undoMoves").rowsFor(id, moved));
   res.status(out.status).json(out.body);
 }));
@@ -155,10 +155,10 @@ JQ.handle("importUndo", async (payload) => {
       const actorOf = who || { id: "system:import-undo", name: "Steward (undo)" };
       // INTEGRITY-3: on the queue the job writes each person's row as they move
       const onMoved = m => require("./undoMoves").writeRows(orgId, actorOf, id, m);
-      const { result: out, trips } = await require("../../db").countRoundTrips(() => undoImport(orgId, imp, actorOf, { onProgress, onSizes, alsoMove: !!alsoMove, voidReceipts: !!voidReceipts, onMoved }));
+      const { result: out, trips } = await require("../../db").countRoundTrips(() => require("../core/afterDeath").around(orgId, () => undoImport(orgId, imp, actorOf, { onProgress, onSizes, alsoMove: !!alsoMove, voidReceipts: !!voidReceipts, onMoved })));
       if (trips != null) await saveState(orgId, id, { roundTrips: trips });   // FIX-71: TEST_MODE only, as an import's job says
       if (out.status !== 200) await saveState(orgId, id, { status: "failed", error: out.body.message || out.body.error });
-      else require("../../routes/dataHealth").recheckSoon(orgId, "undo");
+      else await require("../../routes/dataHealth").recheckSoon(orgId, "undo");
       if (size > BJ.BIG_ROWS) await BJ.tellStarter(tell, orgId, `undo:${id}`, actorOf.id).catch(e => console.error("[imports] telling the starter:", e.message));   // FIX-71: once, when it ends
       return { status: out.status };
     } catch (e) {
@@ -188,6 +188,16 @@ async function undoRefusal(req, imp) {
   return null;
 }
 
+// FIX-270: a membership one of these gifts renewed goes back to the term before. A slip being recorded holds its people and then
+// takes their membership's turn; this takes the turn first, so while there is one to give back the two go one after the other.
+async function membershipsBack(client, orgId, giftIds) {
+  const DB = require("../../db"), T = require("../core/renewalBack"), byGift = { source: "payment" };
+  const x = { query: (s, a) => DB.queryTx(client, s, a), run: (s, a) => DB.runTx(client, s, a) }, is = await T.find(x, orgId, giftIds, byGift);
+  if (!is.back) return { back: [], kept: is.kept };
+  await x.query("SELECT pg_advisory_xact_lock(hashtext(?))", [`deposit:${orgId}`]);   // server/imports/gifts.js
+  return T.giveBack(x, orgId, giftIds, byGift);
+}
+
 async function undoImport(orgId, imp, who, { deadline = null, onProgress = null, onSizes = null, alsoMove = false, voidReceipts = false, onMoved = async () => {} } = {}) {
   const id = imp.id;
   const st = carryOf(imp);
@@ -214,6 +224,13 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // LIVE-1 — the journeys this import's gifts started are stopped and taken
   // away (an undo is as if the file never came), their open step closed; and
   // the readout it wrote is removed.
+  // FIX-270: what its gifts started goes first (server/core/giftStarts.js): their journeys, a deposit's too, and their email sequences.
+  // Whose they are is kept before anything stops, so a run that picks this up later still says all of it.
+  const STARTS = require("../core/giftStarts"), db = { query, run }, itsGifts = [...new Set([...(st.startGifts || []), ...giftIds])];
+  const uniq = xs => [...new Map(xs.map(x => [x.id, x])).values()], started = { plans: [], enrollments: [], resumes: [], emailed: [], ...(st.started || {}) };
+  const alsoStarted = async t => { for (const k of Object.keys(started)) started[k] = uniq([...started[k], ...t[k]]); await saveCarry(orgId, id, { startGifts: itsGifts, started }); };
+  const startsOut = async () => alsoStarted(await STARTS.takeOut(db, orgId, itsGifts, who, { between: () => step("stopping what its gifts started") }));
+  if (itsGifts.length) { await alsoStarted(await STARTS.find(db, orgId, itsGifts)); await startsOut(); }
   removed.journeys += await stopImportJourneys(orgId, id, who);
   await run(`UPDATE readouts SET removed_at=NOW() WHERE org_id=? AND source_kind='import' AND source_id=? AND removed_at IS NULL`,
     [orgId, id]);
@@ -226,11 +243,14 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const donorIds = [...new Set([...(st.donorIds || []), ...gifts.map(g => g.donor_id)])];
   const known = new Set(donorIds), alsoRecompute = ids => { for (const d of ids) if (d && !known.has(d)) { known.add(d); donorIds.push(d); } };   // FIX-71: a Set, never includes() over 100,000 ids
   await saveCarry(orgId, id, { donorIds, pledgeIds });
+  await require("../core/keptAddresses").forget(run, orgId, id);   // FIX-189: first, so nobody added while this runs is marked from it
   const PEOPLE = require("../core/importPeople"), changed = await PEOPLE.source(query, orgId, imp);   // FIX-95: everyone already here this import changed
   if (onSizes) {   // FIX-71: the size of each step, so the whole has one progress
     const [made] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND created_import_id=?", [orgId, id]);
     onSizes({ gifts: giftIds.length, put: changed.ids.length, people: Number(made.n) || 0, totals: donorIds.length });
   }
+  const OWES = require("../core/pledgePaid").rule(), paidOnOthers = st.paidOnOthers || await OWES.paidByImport(query, orgId, id);   // FIX-269
+  if (!st.paidOnOthers) await saveCarry(orgId, id, { paidOnOthers });
   for (let k = 0; k < giftIds.length; k += UNDO_CHUNK) {
     await step("removing gifts", k, giftIds.length);
     const chunk = giftIds.slice(k, k + UNDO_CHUNK);
@@ -239,6 +259,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     const PAIRS = require("../donors/refundPairs");
     const gone = await require("../../db").withTransaction(async (client) => {
       const x = PAIRS.onClient(client);
+      const terms = await membershipsBack(client, orgId, chunk);   // FIX-270: first, before any row of the gifts is held
+      await require("../donors/manyGifts").holdGifts((sql, args) => require("../../db").queryTx(client, sql, args), orgId, chunk);   // FIX-212: with the pledges they pay, first, as every door takes them
       await x("UPDATE pledge_installments SET paid_gift_id=NULL, paid_at=NULL WHERE org_id=$1 AND paid_gift_id = ANY($2::text[])", [orgId, chunk]);
       await GONE.letGo(x, orgId, chunk);   // FIX-64 item 5: a pledge one of these gifts kept points at it, and the undo stopped half way
       const refunds = await PAIRS.removeRefundsOf(x, orgId, chunk);
@@ -249,12 +271,15 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       // FIX-112: a refund this file put on a gift that was already here goes, and that gift is refunded in full only if the rest of its refunds say so
       const back = await x("DELETE FROM gifts WHERE org_id=$1 AND id = ANY($2::text[]) RETURNING refund_of", [orgId, chunk]);
       await require("../../shared/numbers/refunds").unmarkInFull(x, orgId, [...new Set(back.map(r => r.refund_of).filter(Boolean))]);
-      return refunds.count;
+      // FIX-270: what went is written with its going, so an undo cut off right here still says it when it is picked up
+      const now = { ...removed, gifts: removed.gifts + chunk.length, terms: (Number(removed.terms) || 0) + terms.back.length, refunds: (Number(removed.refunds) || 0) + refunds.count,
+        ...(terms.kept.length ? { termsKept: [...(removed.termsKept || []), ...terms.kept.map(k => k.name)] } : {}) };
+      await saveState(orgId, id, { removed: now }, (sql, args) => require("../../db").runTx(client, sql, args));
+      return now;
     });
-    removed.gifts += chunk.length;
-    removed.refunds = (Number(removed.refunds) || 0) + gone;
-    await keep();
+    Object.assign(removed, gone);
   }
+  if (itsGifts.length) await startsOut();   // FIX-270: once more, for one that was starting as they went
   await step("removing the rest of the file");
   // FIX-86 item 5: the gifts on file a slip put on its deposit stay; each goes back to what it said before
   if (imp.shape === "deposit") removed.offDeposit = (Number(removed.offDeposit) || 0) + await require("../../db").withTransaction(client => require("../core/deposits").takeOff(client, orgId, id, { slip: true }));
@@ -287,11 +312,17 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // HONOR-1: the soft credits this file put on gifts that were already here go; the gifts stay
   const heldSc = (sj.giftExtras && sj.giftExtras.heldSoftCreditIds) || [];
   if (heldSc.length) removed.softCredits = (await query("DELETE FROM gift_soft_credits WHERE org_id=? AND id = ANY(?::text[]) RETURNING id", [orgId, heldSc])).length;
+  await require("../core/creditWords").takeOff(run, orgId, sj.giftExtras && sj.giftExtras.heldNotes);   // FIX-257: and what those credits' rows said, off the gifts' notes
   // IMPORT-13: a gift her "Update to the file's amount" edited takes its amount and date back
+  // FIX-212: by the one step that moves a saved gift (server/donors/moveGift.js), so its books line and all that repeats it go back too
+  let giftsKept = [];
   if ((sj.giftUpdates || []).length) {
-    removed.giftsRestored = await require("./knownGifts").undoGiftUpdates({ query }, orgId, sj.giftUpdates);
-    await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [...new Set(sj.giftUpdates.map(x => x.donorId))]);
+    const MOVE = require("../donors/moveGift"), put = await MOVE.moveGifts(orgId, sj.giftUpdates, { who, importId: id, back: true });
+    removed.giftsRestored = put.done.length; giftsKept = put.kept.filter(x => x.why !== "gone");
+    alsoRecompute(put.done.map(x => x.donorId));
+    await MOVE.redraft(orgId, put.done.map(x => x.giftId));
   }
+  await require("./namelessRows").takeNamesBack(query, orgId, sj.namesFilled);
   // FIX-95: what the file changed on people who were already here goes back, whatever kind of file it was, unless somebody
   // changed it since (server/core/importPeople.js). FIX-71 item 3: a batch of people to a statement; one or two statements
   // a person was free on a laptop and 72 minutes for 100,000 rows on the hosted database.
@@ -407,6 +438,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       await require("../core/importPutBack").fieldGone({ query, run }, orgId, id, fid);
     }
     for (const fid of (sj.fundsCreated || [])) {
+      if (await require("../core/fundPlaces").inUse(query, orgId, fid)) continue;   // FIX-170: a page or a plan names it by now
       await run(`DELETE FROM fin_funds f WHERE f.org_id=? AND f.id=? AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.fund_id=f.id)
                    AND NOT EXISTS (SELECT 1 FROM fin_transactions t WHERE t.fund_id=f.id)`, [orgId, fid]).catch(() => {});
     }
@@ -431,6 +463,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     await TOTALS.recomputeStoredTotals(run, orgId, recompute.slice(k, k + RECOMPUTE_PART)).catch(() => {});
   }
   await require("../core/giftsGone").afterGone({ query, run, recalcPledgePayment }, orgId, { pledges: pledgeIds });
+  await OWES.waitAWeek(run, orgId, paidOnOthers);   // FIX-269
   // FIX-95: the totals are what is left now, so a stage Steward moved because of this file goes back when they don't call for
   // it, and the suggested stage is worked out again from them.
   await step("putting stages back");
@@ -438,8 +471,12 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const restaged = await PEOPLE.stagesBack(DB, orgId, id, today);
   await require("../core/suggestStage").suggestStages(run, orgId, recompute, today, { again: true }).catch(e => console.error("[imports] undo, suggested stage:", e.message));
   const kept = await PEOPLE.look(query, orgId, changed), older = await PEOPLE.olderNote(query, orgId, imp);
-  const marksOff = await PEOPLE.marksOff(query, orgId, changed);   // FIX-138: people already here whose marks it took off. No words of its own yet; it only never says nothing was touched
-  const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("");
+  const marksOff = await PEOPLE.marksOff(query, orgId, changed);   // FIX-138: people already here whose marks it took off
+  const marksSaid = marksOff ? ` The marks it put on ${marksOff === 1 ? "1 person who was" : `${marksOff.toLocaleString("en-US")} people who were`} already here are off.` : "";
+  const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("") + require("./lateDays").keptSaid(giftsKept);
+  // FIX-319: somebody the file made and this undo keeps is as they were; a deceased mark it put on them is said
+  const SAYS = require("./undoSays"), stayMarked = await SAYS.markedByTheFile(query, orgId, id, stayed.map(p => p.id));
+  const markedSaid = SAYS.staysMarked(stayMarked);
   await step("finishing");
   // FLAKE-2 (import7 §4): the import is marked undone in the SAME statement
   // that writes its sentence. reversed_at used to be written here, before the
@@ -459,40 +496,47 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       sentence: `Undone. ${removed.interactions.toLocaleString()} history ${removed.interactions === 1 ? "line" : "lines"}, ${removed.tasks} ${removed.tasks === 1 ? "task" : "tasks"}`
         + " removed"
         + (removed.people ? `; ${removed.people} ${removed.people === 1 ? "person" : "people"} this file created ${removed.people === 1 ? "is" : "are"} in the trash, restorable for 30 days` : "")   // INTEGRITY-3
-        + "." + (keptSaid || " Nothing else was touched.") });
+        + "." + markedSaid + marksSaid + (keptSaid || " Nothing else was touched.") });
   }
   // LIVE-1 — the people it touched are recomputed by the one after-change step.
   await require("../effects/afterChange").afterChange(orgId, [...new Set([...recompute, ...restaged])], { door: "csv_import", history: true });
   // what was there leads (a file of people only says its people, never "0 gifts removed")
   const money = [removed.gifts && n(removed.gifts, "gift", "gifts"), removed.pledges && n(removed.pledges, "pledge", "pledges")].filter(Boolean).join(" and ");
   // INTEGRITY-3: the people it created go to the trash, and the sentence says so
-  const ppl = removed.people ? `${n(removed.people, "person", "people")} this file created`
+  const ppl = removed.people ? `${n(removed.people, "person", "people")} ${imp.shape === "deposit" ? "this deposit added" : "this file created"}`
     + (removed.alreadyDeleted ? ` (${removed.alreadyDeleted.toLocaleString("en-US")} of them already deleted)` : "") : "";
   const pplTo = !removed.people ? "" : removed.discarded >= removed.people ? " removed (the import was staged, so they were never shown)"
     : ` ${removed.people === 1 ? "is" : "are"} in the trash, restorable for 30 days`;
   const movedSaid = removed.movedToo ? `; ${n(removed.movedToo, "person", "people")} with activity since moved to the trash too, as you chose` : "";
   const backSaid = removed.backToTrash ? `${n(removed.backToTrash, "person", "people")} it brought back from the trash ${removed.backToTrash === 1 ? "is" : "are"} back in the trash` : "";
+  const owedSaid = OWES.owedWords(paidOnOthers);   // FIX-269
   const what = (money ? ` ${money} removed${ppl ? `; ${ppl}${pplTo}` : ""}` : ppl ? ` ${ppl}${pplTo}` : backSaid ? "" : " Nothing it wrote was left to remove")
     + (backSaid ? `${money || ppl ? ";" : ""} ${backSaid}` : "");   // IMPORT-9
-  const offSaid = removed.offDeposit ? `${n(removed.offDeposit, "gift", "gifts")} already on file ${removed.offDeposit === 1 ? "is" : "are"} back under Not yet on a deposit` : "";   // FIX-86
-  const onlyMarks = !!marksOff && !money && !ppl && !backSaid && !offSaid && !removed.journeys && !movedSaid;   // FIX-138: a file whose marks were all it wrote
+  const already = (k, back) => (k ? `${n(k, "gift", "gifts")} already on file ${k === 1 ? "is" : "are"} back ${back}` : "");
+  const offSaid = [already(removed.giftsRestored, removed.giftsRestored === 1 ? "as it was" : "as they were"), already(removed.offDeposit, "under Not yet on a deposit")].filter(Boolean).join("; ");   // FIX-212, FIX-86
+  // FIX-270: what its gifts started, and the memberships they renewed (undoSays.js)
+  const journeys = removed.journeys + started.plans.length, stopped = SAYS.stopped({ journeys, sequences: started.enrollments.length });
+  const goesOn = SAYS.goesOn((await require("../core/takeBack").part("running")(query, orgId, started.resumes.map(r => r.id))).map(r => r.donor_id));
+  const onlyMarks = !!marksOff && !money && !ppl && !backSaid && !offSaid && !stopped && !movedSaid;   // FIX-138: a file whose marks were all it wrote
   const list = (xs, k) => xs.slice(0, k).map(x => `${x.name} (${x.why})`).join("; ") + (xs.length > k ? `; and ${(xs.length - k).toLocaleString("en-US")} more` : "");
   // IMPORT-13: a partial undo says so first, naming who she kept and why ("Undone, except 1 person you kept: Leah (a note was added Nov 27).")
   // FIX-71: more than the lead has named are counted here, not listed again (the card and the bell read this sentence)
   const named = xs => (stayed.length > 5 ? "" : `: ${list(xs, 5)}`);
   const lead = stayed.length ? `Undone, except ${n(stayed.length, "person", "people")} you kept: ${list(stayed, 5)}.` : "Undone.";
-  return done({ reversed: true, gifts: removed.gifts, donorsRemoved: removed.people, journeysStopped: removed.journeys,
+  return done({ reversed: true, gifts: removed.gifts, donorsRemoved: removed.people, journeysStopped: journeys, sequencesStopped: started.enrollments.length, membershipsBack: removed.terms || 0, emailsGone: started.emailed.length,
     pledgesRemoved: removed.pledges, alreadyDeleted: removed.alreadyDeleted, backToTrash: removed.backToTrash, movedToo: removed.movedToo,
     stayed: stayed.slice(0, 500), stayedCount: stayed.length,
     offDeposit: removed.offDeposit || 0, detailsKept: kept.kept,
     sentence: lead
-      + (onlyMarks ? "" : (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
-      + (removed.journeys ? `, ${n(removed.journeys, "journey", "journeys")} it started stopped` : "") + movedSaid + ".")
+      // FIX-319: nothing removed beside a mark that stays is not "nothing it wrote was left"
+      + (onlyMarks || (stayMarked.length && !money && !ppl && !backSaid && !offSaid && !stopped && !movedSaid) ? "" : (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
+      + (stopped ? `, ${stopped} it started stopped` : "") + movedSaid + ".")
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
       + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
-      + keptSaid   // FIX-95: what somebody changed since, and stays
-      + ` Nothing was sent.${stayed.length || keptSaid || marksOff ? "" : " Nothing else was touched."}` });
+      + owedSaid + markedSaid + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
+      + SAYS.termsBack(removed.terms, removed.termsKept) + SAYS.emailsGone(started.emailed, removed.gifts)
+      + (started.emailed.length ? " Undo sent nothing." : " Nothing was sent.") + (goesOn || (stayed.length || keptSaid || owedSaid ? "" : " Nothing else was touched.")) });
 }
 }
 

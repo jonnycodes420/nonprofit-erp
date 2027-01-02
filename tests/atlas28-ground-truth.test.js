@@ -163,6 +163,23 @@ async function build() {
     ok(HC.asksOf("ask") * 2 <= 60 && HC.asksOf("atlas") * 2 <= 120, "two staging runs fit inside one hour's questions", [HC.asksOf("ask"), HC.asksOf("atlas")]);
     const out429 = await HC.askOnce(async () => ({ status: 429, body: { retryAfter: 3300 } }), "ask", "x").then(a => JSON.stringify(a), e => e.message);
     ok(/used its questions for this hour; run this again in 55 minutes/.test(out429), "out of questions is said as that, never judged as an answer", out429);
+    // On 29 Dec three walks in 22 minutes used the hour's questions, and dd368d8b was red with no answer judged. Red when: an
+    // unjudged run is green or called wrong, it doesn't ask again after the hour, or it judges another commit's answers as this one's.
+    const play = async ({ asks, on = ["aaa"], sha = "aaa", max }) => {
+      let t = Date.parse("2026-12-29T16:06:32Z"), n = 0, k = 0; const waits = [], from = t;
+      const v = await HC.untilJudged({ sha, max, now: () => t, sleep: async ms => { t += ms; }, onWait: l => waits.push(l), served: async () => on[Math.min(k++, on.length - 1)],
+        ask: async () => { const x = asks[Math.min(n++, asks.length - 1)]; if (typeof x === "number") return HC.askOnce(async () => ({ status: 429, body: { retryAfter: x } }), "atlas", "x"); return x; } });
+      return { v, state: HC.stateOf(v), waits, asked: n, minutes: (t - from) / 60e3 };
+    };
+    const good = J([right.text]), bad = J(["Your lifetime total is $9 in 3 gifts."]);
+    const p1 = await play({ asks: [2578, good] }), p2 = await play({ asks: [2578, bad] }), p3 = await play({ asks: [3300, 3300, good] });
+    ok(p1.state === "success" && p1.asked === 2 && p1.minutes >= 43 && p1.minutes < 45 && p1.waits.join() === "Not judged yet: this hour's questions are used up. They are asked again at 11:50 AM ET", "out of questions, it waits for the hour to turn, then asks and judges", p1);
+    ok(p2.state === "failure" && p3.state === "error" && /^Not judged: /.test(p3.v.line) && p3.minutes < 90, "a wrong answer after the wait is a failure; no turn in time is not judged, and neither is green", [p2, p3]);
+    const m1 = await play({ asks: [good], on: ["bbb"] }), m2 = await play({ asks: [good], on: ["aaa", "bbb"] }), m3 = await play({ asks: [2578, good], on: ["aaa", "aaa", "bbb"] });
+    ok(m1.asked === 0 && m3.asked === 1 && m3.minutes < 15 && [m1, m2, m3].every(m => m.state === "error" && m.v.moved && /staging had moved on to bbb/.test(m.v.line)), "once staging serves another commit, nothing is judged as this one's, and it stops waiting", [m1, m2, m3]);
+    ok(HC.stateOf(HC.judge({ runs: {}, before: {}, after: {} })) === "error" && HC.stateOf({ ok: true }) === "error" && HC.stateOf(good) === "success" && HC.stateOf(bad) === "failure", "no question asked is not judged, never green");
+    const jobs = require("fs").readFileSync(`${__dirname}/../.github/workflows/ci.yml`, "utf8").split(/\n(?=  [\w-]+:\n)/), runsIt = jobs.filter(j => /run: node scripts\/ci\/atlas-consistency\.js/.test(j)).map(j => j.split(":")[0].trim());
+    ok(runsIt.join() === "staging-atlas", "it waits in a job of its own: Ship is off while staging-walk runs on the version staging serves", runsIt);
     ok(!J(["It is $31,200.50."]).ok && !J(["It is $1,200.505."]).ok, "and is not fooled by the figure inside a longer one");
   }
 

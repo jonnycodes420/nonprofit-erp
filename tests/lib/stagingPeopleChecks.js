@@ -30,11 +30,15 @@ async function wipe() {
 }
 
 // The real server, saying staging, with the real scheduled sender run when asked. It is held to this suite's organization,
-// so it never takes a campaign another suite made due on the same database.
+// so it never takes a campaign another suite made due on the same database. FIX-201: the sender's job is run here too, by its
+// own handler and never through the shared queue, where the suite's other server could take it.
 async function boot() {
   const port = await freePort();
-  const src = `require("./server.js"); const P = require("./server/mail/mailPolicy"), was = P.orgSendsSql; P.orgSendsSql = a => was(a) + " AND " + a + ".id = '${ORG}'";
-    process.on("message", async () => { await require("./routes/jobs").processScheduledCampaigns(); process.send("sent"); });`;
+  const src = `const J = require("./server/jobs/jobQueue"), put = J.enqueue, take = J.handle, jobs = []; let turn;
+    J.handle = (n, fn, o) => { if (n === "campaignSend") turn = fn; return take(n, fn, o); };
+    J.enqueue = async o => (o.name === "campaignSend" ? (jobs.push(o.payload), "held") : put(o));
+    require("./server.js"); const P = require("./server/mail/mailPolicy"), was = P.orgSendsSql; P.orgSendsSql = a => was(a) + " AND " + a + ".id = '${ORG}'";
+    process.on("message", async () => { await require("./routes/jobs").processScheduledCampaigns(); while (jobs.length) await turn(jobs.shift()); process.send("sent"); });`;
   const child = spawn(process.execPath, ["-e", src], { cwd: ROOT, stdio: ["ignore", "ignore", process.env.ST1_DEBUG ? "inherit" : "ignore", "ipc"],
     env: { ...process.env, STEWARD_ENV: "staging", PORT: String(port), TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1", DISABLE_RATE_LIMIT: "1", SESSION_CACHE_TTL_MS: "0", SENTRY_DSN: "",
       JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "", DEMO_SMTP_FROM: "noreply@stewardapp.dev", STRIPE_SECRET_KEY: "sk_test_dummy",
@@ -136,18 +140,18 @@ module.exports = async function stagingPeopleChecks(ok) {
     // ── it can never go ──
     const force = async () => { const from = (await q(`SELECT NOW() AS t`))[0].t; const [c] = (await camps()).filter(x => x.status === "scheduled");
       await q(`UPDATE campaigns SET scheduled_at=NOW() - INTERVAL '1 minute' WHERE id=$1`, [c.id]); await srv.send();
-      for (let i = 0; i < 100 && !["sent", "failed", "draft"].includes((await q(`SELECT status FROM campaigns WHERE id=$1`, [c.id]))[0].status); i++) await new Promise(r => setTimeout(r, 50));
       return { status: (await q(`SELECT status FROM campaigns WHERE id=$1`, [c.id]))[0].status, out: await q(`SELECT failure_reason, sent_at FROM campaign_recipients WHERE campaign_id=$1`, [c.id]),
+        stopped: ((await q(`SELECT state, stopped_why FROM campaign_sends WHERE campaign_id=$1`, [c.id]))[0]) || null,
         mail: (await q(`SELECT COUNT(*)::int AS n FROM staging_mail_capture WHERE subject=$1 AND captured_at >= $2`, [N.PRACTICE.subject, from]))[0].n }; };
     await q(`DELETE FROM staging_mail_capture WHERE subject=$1`, [N.PRACTICE.subject]);
     const off = await force();
-    ok("§8c forced to come due with donor mail off, the real sender sends 0 emails and says why for each person", off.mail === 0 && off.out.length > 0 && off.out.every(x => !x.sent_at && x.failure_reason === "suppressed: org_emails_disabled"), off);
+    ok("§8c forced to come due with donor mail off, the real sender sends 0 emails, stops, and says it is because donor mail is off", off.mail === 0 && !off.out.some(x => x.sent_at) && off.stopped && off.stopped.state === "stopped" && off.stopped.stopped_why === "mail_off", off);
     const after = await count(camp);
     ok("§8c one that has gone is replaced by a new one for 2099", after.r.ok && (await camps()).filter(right).length === 1, after);
     await q(`UPDATE orgs SET emails_enabled=true, onboarded_at=NOW() WHERE id=$1`, [ORG]); await mailTypesOn(ORG, "everyone");
     await new Promise(r => setTimeout(r, 5200));   // the server reads the switch at most every 5 seconds (ORG_MAIL_GATE_TTL_MS)
     const on = await force();
-    ok("§8c …and the same sender does send it once donor mail is on (the control)", on.mail > 0, on);
+    ok("§8c …and the same sender does send it once donor mail is on (the control)", on.mail > 0 && on.status === "sent", on);
     await q(`UPDATE orgs SET emails_enabled=false WHERE id=$1`, [ORG]); await camp();
 
     // ── the second organization ──
@@ -193,8 +197,18 @@ module.exports = async function stagingPeopleChecks(ok) {
     const walk = async x => { W.steps.length = 0; W.skips.length = 0; const log = console.log; console.log = (...a) => spoken.push(a.join(" "));
       try { await W.roleChecks({ token, pw: null, staff: STAFF, coordinator: COORD, second, walker: MAILS.walker, ...x }); } finally { console.log = log; }
       return { ok: W.steps.length > 0 && W.steps.every(s => s.ok), steps: [...W.steps], skips: [...W.skips], line: W.summaryLine(W.steps, W.skips) }; };
-    const good = await walk();
-    ok("§8c step 8 passes as staff and as a volunteer coordinator, and leaves no draft behind", good.ok && good.steps.length > 15 && !(await q(`SELECT 1 FROM campaigns WHERE org_id=$1 AND name <> $2`, [ORG, N.PRACTICE.name])).length, good.steps.filter(s => !s.ok));
+    // FIX-322: an admin approves first, or nobody does. Step 8 passes under either, and each holds staff to its own rule.
+    const approval = on => q(`UPDATE orgs SET campaign_approval_first=$1 WHERE id=$2`, [on, ORG]);
+    const clean = async w => w.ok && w.steps.length > 15 && (await camps()).some(right) && !(await q(`SELECT 1 FROM campaigns WHERE org_id=$1 AND name <> $2`, [ORG, N.PRACTICE.name])).length;
+    const did = (w, what) => w.steps.some(s => s.ok && s.name === what);
+    await approval(true); const strict = await walk();
+    ok("§8c step 8 passes as staff and as a volunteer coordinator with approval on, and leaves no campaign behind", await clean(strict) && did(strict, "8 staff can't delete it") && did(strict, "8 a campaign staff ask to schedule stays a draft"), strict.steps.filter(s => !s.ok));
+    await approval(false); const good = await walk();
+    ok("§8c …and with approval off, where staff can schedule one", await clean(good) && did(good, "8 staff can schedule a campaign, as nobody approves first here"), good.steps.filter(s => !s.ok));
+    const api0 = global.fetch;   // a server that lets staff schedule although approval is on
+    await approval(true); global.fetch = async (u, o) => { const on = /\/campaigns$/.test(u) && o.method === "POST"; if (on) await approval(false); try { return await api0(u, o); } finally { if (on) await approval(true); } };
+    const broken = await walk().finally(() => { global.fetch = api0; }); await approval(false);
+    ok("§8c …and it goes red when staff can schedule although approval is on", !broken.ok && broken.steps.filter(s => !s.ok).map(s => s.name).join() === "8 a campaign staff ask to schedule stays a draft", broken.steps.filter(s => !s.ok));
     for (const [stem, role] of [["st1-gone-s", "staff"], ["st1-gone-c", "volunteer_coordinator"]]) for (const n of ["", "-2", "-3", "-4", "-5", "-6", "-7", "-8", "-9"]) await user(`u_${stem}${n}`, ORG, stem + n + D, role, true);
     const noStaff = await walk({ staff: { ...STAFF, stem: "st1-gone-s" } }), noCoord = await walk({ coordinator: { ...COORD, stem: "st1-gone-c" } });
     const red = (w, what) => !w.ok && w.steps.some(s => !s.ok && s.name === `8 there is no ${what} on staging` && s.why) && /^\d+ of \d+ failed/.test(w.line) && !w.skips.some(s => /role checks|officer|staff person/.test(s.name));

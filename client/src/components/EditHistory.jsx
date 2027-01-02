@@ -63,7 +63,8 @@ export function useUndo() {
     try {
       const r = s.action ? await s.action() : await apiFetch(`/deleted-records/${s.undoId}/restore`, { method: "POST" });
       markUndone(s.entry);
-      setState(cur => (cur && cur.undoId === s.undoId && cur.action === s.action ? null : cur));
+      // FIX-209: when some stayed as they are, the answer says so and stays up; otherwise the toast has done its work
+      setState(cur => (cur && cur.undoId === s.undoId && cur.action === s.action ? (r && r.stayed > 0 && r.sentence ? { ...cur, busy: false, said: r.sentence, left: UNDO_TOAST_SECONDS } : null) : cur));
       announceUndone({ undoId: s.undoId || null });
       s.onRestored && s.onRestored(r);
     } catch (e) { setState(cur => (cur ? { ...cur, busy: false, err: errorMessage(e, "It could not be put back.") } : cur)); }
@@ -81,8 +82,8 @@ function UndoToastView({ state, onUndo, onHold, onDismiss }) {
       {/* FIX-45: on a phone the toast spans the width above the bottom bar,
           so the sentence wraps across it instead of down a narrow column. */}
       <style>{`@media (max-width: 768px) { [data-testid="undo-toast"] { width: calc(100vw - 32px); bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; } }`}</style>
-      <span style={{ flex: "1 1 auto", minWidth: 0 }}>{state.err || state.message || `Deleted the ${state.label}.`}</span>
-      <button type="button" data-testid="undo-toast-undo" onClick={onUndo} disabled={state.busy} style={{ ...linkBtn, color: T.gold, fontWeight: 800, whiteSpace: "nowrap" }}>{state.busy ? "Putting back…" : "Undo"}</button>
+      <span style={{ flex: "1 1 auto", minWidth: 0 }}>{state.err || state.said || state.message || `Deleted the ${state.label}.`}</span>
+      {!state.said && <button type="button" data-testid="undo-toast-undo" onClick={onUndo} disabled={state.busy} style={{ ...linkBtn, color: T.gold, fontWeight: 800, whiteSpace: "nowrap" }}>{state.busy ? "Putting back…" : "Undo"}</button>}
       <button type="button" data-testid="undo-toast-see-all" onClick={() => { onDismiss(); openRecentChanges(); }} style={{ ...linkBtn, color: T.onFill, textDecoration: "underline", whiteSpace: "nowrap" }}>See all</button>
       <button type="button" data-testid="undo-toast-dismiss" aria-label="Dismiss" onClick={onDismiss} style={{ ...linkBtn, color: T.onFill, fontSize: 16, lineHeight: 1, padding: "0 2px" }}>×</button>
     </div>

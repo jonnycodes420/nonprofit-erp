@@ -18,4 +18,8 @@ require("../donors/mergeParts").on("money", {
     await runTx(client, "UPDATE receipts SET gift_id = NULL WHERE gift_id = ? AND org_id = ?", [gift.id, orgId]);   // voided ones only: a copy with a live receipt never goes
     await runTx(client, "DELETE FROM fin_transactions WHERE gift_id = ? AND org_id = ?", [gift.id, orgId]);
   },
+  // FIX-249: the Finance lines of rows marked Not a gift, whose person is back on their own.
+  async linesBack(client, { orgId, keptId, mergedId, lines }) {
+    await runTx(client, "UPDATE fin_transactions SET donor_id = ? WHERE org_id = ? AND donor_id = ? AND source = 'not_a_gift' AND id = ANY(?::text[])", [mergedId, orgId, keptId, lines]);
+  },
 });

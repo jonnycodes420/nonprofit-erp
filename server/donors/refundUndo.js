@@ -44,13 +44,13 @@ async function recordRefund(ctx, { orgId, g, refundId, cents, reason, who, voide
 }
 
 function mount(ctx) {
-  const { query, run, requireAuth, checkWriteAccess, wrap, actor, recalcPledgePayment, recalcDonorSummary,
+  const { query, run, requireAuth, checkWriteAccess, wrap, actor, recalcPledgePayment, onPledgeSettled, recalcDonorSummary,
     withAdvisoryLock, withTransaction, queryTx, runTx } = ctx;
   const app = routers.r1;
 
   // The refund with its gift, and whether its Undo has been used.
-  async function refundOf(orgId, id) {
-    const [r] = await query(
+  async function refundOf(orgId, id, q = query) {
+    const [r] = await q(
       `SELECT r.*, g.amount AS gift_amount, g.date AS gift_date, g.donor_id AS gift_donor_id, g.stripe_payment_id AS gift_stripe, g.pledge_id AS gift_pledge_id,
               ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, h.created_at AS recorded_at, h.undone_at AS header_undone
          FROM gifts r JOIN gifts g ON g.id = r.refund_of AND g.org_id = r.org_id
@@ -82,9 +82,13 @@ function mount(ctx) {
       const [sent] = await query(
         `SELECT receipt_number, sent_at FROM receipts WHERE org_id=? AND gift_id=? AND type='gift' AND sent_at IS NOT NULL AND sent_at > ?
           ORDER BY sent_at DESC LIMIT 1`, [orgId, giftId, r.recorded_at || r.created_at]);
-      let receiptWords = "";
+      let receiptWords = "", gone = false;
       await withTransaction(async client => {
         const db = WE.onClient(client, queryTx, runTx);
+        // FIX-249: the person first, then the gift, as a merge does, and from here on whoever the held gift is from
+        const held = (await require("./manyGifts").holdWithPeople(db.query, orgId, [giftId, r.id])).gifts, gift = held.find(g => g.id === giftId);
+        if (!gift || held.length < 2) { gone = true; return; }
+        if (gift.donor_id !== r.gift_donor_id) Object.assign(r, await refundOf(orgId, r.id, db.query));
         if (sent) {
           await db.run(`UPDATE write_effects SET undone_at=NOW(), undone_by=?, undone_by_name=?, undo_reason=?
                          WHERE org_id=? AND parent_kind='refund' AND parent_id=? AND kind IN ('receipt_voided','receipt_issued') AND undone_at IS NULL`,
@@ -107,9 +111,13 @@ function mount(ctx) {
         await require("./giftSignals").changed(orgId, "refund_undone", null, { id: giftId, donor_id: r.gift_donor_id, amount: r.gift_amount, date: r.gift_date }, who, { on: client });   // SIGNALS-1
         await WE.finish(db, orgId, "refund", r.id, who, reason);
       });
-      if (r.gift_pledge_id) await recalcPledgePayment(r.gift_pledge_id, orgId).catch(() => {});
+      if (gone) return { status: 404, body: { error: "not_found", sentence: "That refund was already undone." } };
+      if (r.gift_pledge_id) {
+        await recalcPledgePayment(r.gift_pledge_id, orgId).catch(() => {});
+        await onPledgeSettled(orgId, r.gift_pledge_id, { waiting: true }).catch(e => console.error("[refund-undo] pledge settle:", e.message));   // FIX-270: finished again, so its waiting letter says so again
+      }
       await recalcDonorSummary(r.gift_donor_id, orgId).catch(() => {});
-      await require("../effects/afterChange").afterChange(orgId, [r.gift_donor_id], { door: "gift_form", recalc: false })
+      await require("../effects/afterChange").afterChange(orgId, [r.gift_donor_id], { door: "gift_form", recalc: false , starts: false })
         .catch(e => console.error("[refund-undo] after-change:", e.message));
       if (req.audit) { req.audit.entity("gift", giftId, r.donor_name || null); req.audit.action("refund undone");
         req.audit.summary(`Undid the ${usd(cents)} refund of ${r.donor_name || "a donor"}'s ${usd(toC(r.gift_amount))} gift. Reason: ${reason}`); }

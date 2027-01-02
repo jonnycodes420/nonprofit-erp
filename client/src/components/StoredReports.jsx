@@ -81,7 +81,7 @@ export default function StoredReports({ onNavigate }) {
               {k.items.map(r => (
                 <div key={r.id} data-testid="stored-report" style={card}>
                   <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
-                    <button type="button" onClick={() => show(r.id)} style={{ all: "unset", cursor: "pointer", fontSize: 15, fontWeight: 800, color: T.ink, flex: "1 1 220px", overflowWrap: "anywhere" }}>{r.title}{r.periodLabel ? ` · ${r.periodLabel}` : ""}</button>
+                    <button type="button" onClick={() => show(r.id)} data-ring="own" style={{ all: "unset", cursor: "pointer", fontSize: 15, fontWeight: 800, color: T.ink, flex: "1 1 220px", overflowWrap: "anywhere" }}>{r.title}{r.periodLabel ? ` · ${r.periodLabel}` : ""}</button>
                     <span style={{ fontSize: 12, color: T.ink3 }}>{r.system ? `From ${r.system} · ` : ""}brought in {day(r.createdAt)}{r.createdByName ? ` by ${r.createdByName}` : ""}</span>
                   </div>
                   {r.scanned && <div style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>A scan: its pages are pictures, so its numbers cannot be read. The file is kept.</div>}
@@ -90,6 +90,7 @@ export default function StoredReports({ onNavigate }) {
                       Pulled in: {r.totals} {r.totals === 1 ? "total" : "totals"} adding up to <Figure variant="inline" kind="money" value={r.totalAmount} label={`From ${r.system || "your old system"}: ${r.title}`} source={r.source}
                         definition={`What ${r.fileName} said, imported from ${r.system || "your old system"}. Kept beside Steward's numbers, never added into them.`} />, from your old system.
                     </div>)}
+                  {r.savedAsCalendar && <div data-testid="stored-wrong-year" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 6 }}>{r.savedAsCalendar}</div>}
                   {/* RECONCILE-1: what Steward found when it checked this report. */}
                   {r.kind === "old_report" && checking !== r.id && <CheckStatus check={r.check} />}
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>

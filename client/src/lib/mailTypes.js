@@ -42,10 +42,27 @@ export function useMailTypes() {
   return { page, status, types: page ? page.groups.flatMap(g => g.types) : [] };
 }
 
+// FIX-322: "An admin approves campaign emails first", the one switch for it.
+export async function setCampaignApproval(on) {
+  page = await apiFetch("/mail-types/campaign/approval", { method: "POST", body: JSON.stringify({ on }) });
+  tell();
+}
+
+// FIX-322: may this person say yes to a campaign, does an admin approve them first, and are campaign emails on? The server's
+// answer (campaignYes.js), read again each time `open` names something new (Sending, or an email in the editor). Until it is
+// in, only an admin sees Send.
+export function useCampaignYes(isAdmin, open) {
+  const { page: rules, types } = useMailTypes();
+  useEffect(() => { if (open) reloadMailTypes(); }, [open]);
+  return { mayYes: rules ? rules.mayYesCampaigns === true : isAdmin, approvalFirst: !rules || rules.campaignApprovalFirst !== false,
+    campaignsOn: types.some(t => t.key === "campaign" && t.on) };
+}
+
 // THE SWITCH. The server asks for the confirm and who gets it; the caller has
 // already shown both. `from` says which screen it was flipped on (the audit row).
-export async function setMailType(key, on, audience, from) {
-  const body = on ? { on: true, audience, confirm: true, from } : { on: false, from };
+// FIX-322: `box` is what a Send's own box named, which the server holds it to.
+export async function setMailType(key, on, audience, from, box) {
+  const body = on ? { on: true, audience, confirm: true, from, box } : { on: false, from };
   const p = await apiFetch(`/mail-types/${encodeURIComponent(key)}`, { method: "POST", body: JSON.stringify(body) });
   page = p;
   status = await apiFetch("/mail-types/status").catch(() => status);

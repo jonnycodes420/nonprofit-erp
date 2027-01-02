@@ -106,7 +106,7 @@ async function moveOnReceipt(s, rowsMoved, sign) {
   }
 }
 
-function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, recordGift, orgToday, orgTz }) {
+function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, recordGift, orgToday, orgTz, recalcPledgePayment }) {
   app.post("/imports/:id/set-aside/fix", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const orgId = req.user.orgId, who = actor(req);
     const want = new Set((Array.isArray(req.body && req.body.rows) ? req.body.rows : []).slice(0, 500).map(r => keyOf(r || {})));
@@ -128,7 +128,7 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
       if (keeps) await PEOPLE.snapshot(query, orgId, plan.importId, rows.map(r => r.fix.donorId));   // the stage and roles these gifts may change
       for (const r of rows) {
         const g = await recordGift({ orgId, donorId: r.fix.donorId, amount: r.cents / 100, date: r.fix.date, type: "cash", importId: plan.importId,
-          history: true, today, actorId: who.id, actorName: who.name, door: "import_fix",
+          history: true, today, applyInstallment: s.countsPledges, actorId: who.id, actorName: who.name, door: "import_fix",
           notes: `From line ${r.line}${r.sheet ? ` of ${r.sheet}` : ""}; the file's date "${r.fix.from}" read as ${r.fix.date}.` });
         if (!g || !g.gift) throw new Error("set-aside fix: the gift was not written");
         made.push({ sheet: r.sheet, line: r.line, who: r.who, cents: r.cents, reason: r.reason, from: r.fix.from, date: r.fix.date, donorId: r.fix.donorId, giftId: g.gift.id, batchId, by: who.name });
@@ -162,6 +162,8 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
       const ids = back.map(m => m.giftId);
       const x = (sql, args) => client.query(sql, args);
       // the import's own Undo's deletes (server/imports/undo.js), for these gifts only
+      const GONE = require("../core/giftsGone"), pledges = await GONE.paidFor(query, orgId, ids);
+      await GONE.letGo(x, orgId, ids);   // FIX-269: a pledge one of them finished points at it
       await x("UPDATE pledge_installments SET paid_gift_id=NULL, paid_at=NULL WHERE org_id=$1 AND paid_gift_id = ANY($2::text[])", [orgId, ids]);
       await x("DELETE FROM thank_you_drafts WHERE org_id=$1 AND gift_id = ANY($2::text[])", [orgId, ids]);
       await x("DELETE FROM fin_transactions WHERE org_id=$1 AND gift_id = ANY($2::text[])", [orgId, ids]);
@@ -174,10 +176,14 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
       const c = heldCents(back);
       await x(`UPDATE imports SET gifts_created = gifts_created - $1, rows_set_aside = rows_set_aside + $1, dollars_created = dollars_created - $2, summary_json = $3
                 WHERE id=$4 AND org_id=$5`, [back.length, c / 100, JSON.stringify(s), imp.id, orgId]);
-      return { back, gone, cents: c };
+      return { back, gone, cents: c, pledges };
     });
     if (!out) return res.status(404).json({ error: "not_found", sentence: "That import isn't one of this organization's." });
     if (out.none) return res.status(404).json({ error: "nothing_to_undo", sentence: "Nothing to undo." });
+    if (out.pledges.length) {   // FIX-269: what they paid is owed again, and no reminder goes for 7 days
+      await require("../core/giftsGone").afterGone({ query, run, recalcPledgePayment }, orgId, { pledges: out.pledges });
+      await require("../core/pledgePaid").rule().waitAWeek(run, orgId, { ids: out.pledges });
+    }
     const donors = [...new Set(out.back.map(m => m.donorId))];
     await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, donors);
     await require("../effects/afterChange").afterChange(orgId, donors, { door: "sheet_import", history: true }).catch(e => console.error("[set-aside unfix] after change:", e.message));
@@ -185,4 +191,31 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
   }));
 }
 
-module.exports = { mount, fixesFor, looseDay, digitsFixed };
+// FIX-269: "Two gifts" on a row this import set aside: the import's receipt moves it from set aside to gifts, as a fixed row does.
+// A spreadsheet import lists its rows. A workbook or a mapped file keeps counts, by reason. `late`: a recent gift, asked about after the
+// file was saved, was counted as a gift then, so nothing moves.
+async function answered({ query, run }, { orgId, importId, existingGiftId, cents, giftId, late }) {
+  const [imp] = await query("SELECT summary_json, reversed_at, shape, rows_set_aside FROM imports WHERE id=? AND org_id=? FOR UPDATE", [importId, orgId]);
+  if (late || !imp || imp.reversed_at || !(Number(imp.rows_set_aside) > 0)) return;
+  const s = parse(imp.summary_json);
+  if ((s.answeredTwo || []).includes(giftId)) return;
+  if (imp.shape === "sheet") {
+    const at = (s.aside || []).findIndex(a => a.sameGift && a.sameGift.giftId === existingGiftId && a.cents === cents);
+    if (at < 0 && (s.aside || []).length < 500) return;   // its list stops at 500 rows; its counts don't
+    await moveOnReceipt(s, at < 0 ? [{ cents, reason: "Looks like the same gift" }] : s.aside.splice(at, 1), 1);
+  } else {
+    const add = (o, k, by) => { if (o && o[k] != null) o[k] = Math.round((Number(o[k]) + by) * 100) / 100; }, d = cents / 100;
+    const R = s.reconciliation, why = R && R.skippedReasons && R.skippedReasons.same_gift_asked;
+    if (R) {
+      if (!why || !(Number(why.rows) > 0)) return;
+      add(why, "rows", -1); add(why, "dollars", -d); if (!why.rows) delete R.skippedReasons.same_gift_asked;
+      add(R.rows, "skipped", -1); add(R.rows, "created", 1); add(R.dollars, "skipped", -d); add(R.dollars, "created", d);
+    }
+    add(s, "rowsSetAside", -1); add(s, "giftsCreated", 1); add(s, "dollarsSetAside", -d); add(s, "dollarsCreated", d);
+    add(s.written, "gifts", 1); add(s.written, "cash", d);
+  }
+  s.answeredTwo = [...(s.answeredTwo || []), giftId];
+  await run("UPDATE imports SET gifts_created = gifts_created + 1, rows_set_aside = rows_set_aside - 1, dollars_created = dollars_created + ?, summary_json = ? WHERE id=? AND org_id=?", [cents / 100, JSON.stringify(s), importId, orgId]);
+}
+
+module.exports = { answered, mount, fixesFor, looseDay, digitsFixed };

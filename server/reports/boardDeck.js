@@ -15,6 +15,7 @@
 // reports6 pass reads the numbers back out of the PDF).
 "use strict";
 const express = require("express");
+const { hasMajorGifts } = require("../auth/roleRules");
 
 const routers = { r1: express.Router() };
 const INK = "#0F1A12", WHITE = "#FFFFFF", CREAM = "#F0EDE6", EMERALD = "#0D5C3A", BRASS = "#C9A84C", GREY = "#5A554F";
@@ -38,14 +39,14 @@ function mount(ctx) {
 
   const metricOf = (board, key) => (board.metrics || []).find(m => m.key === key) || null;
   const pageFig = (m, extra = {}) => m && ({ label: m.label, kind: m.kind, value: m.value, source: m.source || null,
-    definition: m.definition, blank: m.blank || null, ...extra });
+    definition: m.definition, blank: m.blank || null, blankWords: m.blankWords || null, ...extra });
 
-  async function composeBoardDeck(orgId, { isTeam = false } = {}) {
+  async function composeBoardDeck(orgId, { isTeam = false, pipeline = true } = {}) {   // FIX-253: `pipeline` false leaves out the major gift page and tile, for somebody without the tick
     const DD = await import("../../shared/displayDate.js");
     const org = await orgRow(orgId);
     const tzOrg = await orgTz(orgId);
     const today = orgToday(tzOrg);                                   // ORG_TZ_SEAM_OK
-    const board = await computeDashboard(orgId, "board", { isTeam });
+    const board = await computeDashboard(orgId, "board", { isTeam: isTeam && pipeline });
     const pages = [];
     pages.push({ key: "cover", kind: "cover", title: "Board deck", orgName: org.name || "", logo: org.logo_data || null,
       sub: `${board.fiscalYear.fyLabel || board.fiscalYear.label} · as of ${board.asOfLabel}` });
@@ -70,7 +71,7 @@ function mount(ctx) {
       rows: (top.rows || []).slice(0, TOP_N).map(r => ({ name: r.name, detail: r.dateLabel || "", value: r.amount, kind: "money" })) });
 
     // 4. The major-gift pipeline, only when Major Gifts is on.
-    if (majorGiftsOn(org)) {
+    if (pipeline && majorGiftsOn(org)) {
       const stages = await query(
         `SELECT COALESCE(stage, 'none') AS stage FROM donors WHERE org_id = ? AND deleted_at IS NULL AND assigned_to IS NOT NULL GROUP BY 1`, [orgId]);
       const rows = [];
@@ -111,10 +112,10 @@ function mount(ctx) {
   }
 
   const money = v => "$" + (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fmt = (kind, v) => (v === null || v === undefined ? "None yet" : kind === "money" ? money(v) : kind === "percent" ? `${v}%` : Number(v).toLocaleString("en-US"));
+  const fmt = (kind, v, blankWords) => (v === null || v === undefined ? blankWords || "None yet" : kind === "money" ? money(v) : kind === "percent" ? `${v}%` : Number(v).toLocaleString("en-US"));
 
   async function renderBoardDeckPdf(deck) {
-    const PDFDocument = require("pdfkit");
+    const PDFDocument = require("../shared/pdfDoc");
     const doc = new PDFDocument({ size: [960, 540], margin: 0, bufferPages: true, compress: false, autoFirstPage: false });
     const chunks = []; doc.on("data", c => chunks.push(c));
     const done = new Promise(r => doc.on("end", r));
@@ -124,7 +125,8 @@ function mount(ctx) {
     const title = t => { doc.font(SERIF).fontSize(28).fillColor(INK).text(t, L, 48, { width: CW }); return doc.y + 18; };
     const figureBlock = (f, x, y, w, big = 54) => {
       doc.font(SANS).fontSize(13).fillColor(GREY).text(f.label, x, y, { width: w });
-      doc.font(BOLD).fontSize(big).fillColor(f.value === null || f.value === undefined ? GREY : f.kind === "money" || f.kind === "percent" ? EMERALD : INK).text(fmt(f.kind, f.value), x, doc.y + 4, { width: w });
+      // FIX-324: counts said in place of a rate are a sentence, set small enough to stay on one line.
+      doc.font(BOLD).fontSize((f.value === null || f.value === undefined) && f.blankWords ? 22 : big).fillColor(f.value === null || f.value === undefined ? GREY : f.kind === "money" || f.kind === "percent" ? EMERALD : INK).text(fmt(f.kind, f.value, f.blankWords), x, doc.y + 4, { width: w });
       let yy = doc.y + 6;
       if (f.value === null && f.blank) { doc.font(SANS).fontSize(11).fillColor(GREY).text(f.blank, x, yy, { width: w }); yy = doc.y + 4; }
       if (f.definition) { doc.font(SANS).fontSize(11).fillColor(GREY).text(f.definition, x, yy, { width: w, lineGap: 1.5 }); yy = doc.y; }
@@ -207,10 +209,10 @@ function mount(ctx) {
   // A GET: the deck is a read, and survives HEAD.
   const app = routers.r1;
   app.get("/board-deck", requireAuth, wrap(async (req, res) => {
-    res.json(await composeBoardDeck(req.user.orgId, { isTeam: await isTeamOf(req.user.orgId) }));
+    res.json(await composeBoardDeck(req.user.orgId, { isTeam: await isTeamOf(req.user.orgId), pipeline: hasMajorGifts(req.user) }));
   }));
   app.get("/board-deck/pdf", requireAuth, wrap(async (req, res) => {
-    const deck = await composeBoardDeck(req.user.orgId, { isTeam: await isTeamOf(req.user.orgId) });
+    const deck = await composeBoardDeck(req.user.orgId, { isTeam: await isTeamOf(req.user.orgId), pipeline: hasMajorGifts(req.user) });
     const pdf = await renderBoardDeckPdf(deck);
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader("Content-Disposition", `attachment; filename="${deckFilename(deck)}"`);

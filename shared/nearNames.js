@@ -24,7 +24,7 @@ export const NICK_GROUPS = [
   "william bill billy will willy liam", "robert bob bobby rob robbie bert", "richard dick rick ricky rich richie",
   "james jim jimmy jamie", "john jack johnny jon", "joseph joe joey", "thomas tom tommy", "charles charlie chuck chas",
   "edward ed eddie ted teddy ned", "michael mike mikey mick", "elizabeth liz lizzie beth betsy betty eliza libby",
-  "margaret maggie meg peggy marge margie greta", "katherine catherine kate katie kathy cathy kat kitty",
+  "margaret maggie meg peggy peg marge margie greta", "katherine catherine kate katie kathy cathy kat kitty",
   "henrietta hattie hetty etta", "patricia pat patty trish", "susan sue susie suzanne", "deborah debra deb debbie",
   "jennifer jen jenny", "christopher chris kit", "christine christina chris tina", "daniel dan danny",
   "david dave davey", "anthony tony", "nicholas nick nicky", "alexander alex al sandy", "alexandra alex sandra sandy",
@@ -44,6 +44,16 @@ for (const g of NICK_GROUPS) {
   for (const n of names) NICK.set(n, new Set([...(NICK.get(n) || []), ...names]));
 }
 export const isNickname = (a, b) => a !== b && !!(NICK.get(a) && NICK.get(a).has(b));
+
+// FIX-307: short names that a man's and a woman's long name are both cut to (Chris: Christopher, Christine). Beside a long one they
+// say too little to be sure of.
+const EITHER = new Set("alex al chris pat sam sandy jamie charlie nicky ronnie gerry jerry frankie theo kit".split(" "));
+// Two first names that are surely one person's: the same, or a nickname only that long name has.
+export const surelyOneFirst = (a, b) => a === b || (isNickname(a, b) && !EITHER.has(a) && !EITHER.has(b));
+
+// A man's name and a woman's a letter or two apart: at one email they are a couple far sooner than a slip
+const HIS_HERS = "paul paula|eric erica|erik erika|carl carla|karl karla|george georgia|denis denise|dennis denise|justin justina justine|don donna dona|dan dana|andrew andrea|andre andrea|christian christina christine|francis frances|robert roberta|martin martina|gabriel gabriela|julian juliana|adrian adriana|angel angela|mario maria|juan juana|julio julia|louis louisa louise|claude claudia|leon leona|simon simone|rene renee|tony toni|antonio antonia|roman romana|alan alana|brian briana|bryan bryana|ivan ivana|johan johanna|philip philippa|dominic dominica|marcel marcela|manuel manuela|fernando fernanda".split("|").map(g => g.split(" "));
+export const hisAndHers = (a, b) => HIS_HERS.some(([m, ...w]) => (a === m && w.includes(b)) || (b === m && w.includes(a)));
 
 export function editDistance(a, b) {
   const m = a.length, n = b.length;

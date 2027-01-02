@@ -19,13 +19,23 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   stage change stay with staff. **Tasks' Everyone stays for staff** (this file was silent; the Team table now says
   "everyone's tasks"). Atlas refuses, in one sentence, a question about a page the asker can't open.
   `tests/access4-roles.test.js` walks the live router against the suite's own copy of these rules.
+  **FIX-253.** The tick covers the same work wherever it is shown. A figure that reads `opportunities`, `portfolio_members`
+  or `planned_gifts` declares `majorGifts` (`server/figures/majorGiftsRule.js`): true, a function of what was asked, or the
+  reason it is open. A Top 100 place is said only to them. The Solicitations report, and any built report about proposals,
+  is theirs on the page, in a file, on a dashboard and on a schedule (`server/reports/asksReport.js`). A kept answer that
+  turns on a permission is kept under it (`vary`, `server/orgs/orgSummary.js`). A way to give a task to a colleague says
+  when they won't see it (`server/auth/ownerSees.js`): it warns, and never stops the save.
 - **ACCESS-2 (2026-11-10). A portfolio user sees their people and nobody else, decided in one door.** "Sees: Everyone /
   Only people assigned to them" is `users.sees` (home org) or `org_memberships.sees` (a further org); admins always see
   everyone. `requireAuth` runs `server/auth/portfolio.js` `gate` for a portfolio user after the route matched: every
   signed-in route is declared in `server/auth/portfolioRoutes.js` (free, param, scoped or closed) and an undeclared one is
   closed; a person (or a record hanging off one) outside the portfolio in a path parameter is swapped for an id that
   can't exist, so the route answers exactly as it does for nobody; one in a write's body is a 404. A list adds
-  `visibleSql` (the one predicate: owner, or the household's primary person's owner). A new signed-in route needs a
+  `visibleSql` (the one predicate: owner, or the household's primary person's owner). Somebody nobody owns is outside every
+  portfolio, and `hiddenOf` is exactly everyone `visibleSql` leaves out (FIX-230). A household is theirs only when everybody
+  in it is, on every surface (FIX-232; `ownHousehold`, `theirHouseholds` and `asSeen` in `portfolio.js`). What was asked of Atlas belongs to whoever
+  asked it (`server/atlas/whose.js`; another product's records are stated the same way, `registerRecord`), and an edit to a
+  household by a portfolio user calls `keepMine`, so nobody unowned leaves their people by it. A new signed-in route needs a
   declaration or `tests/access2-portfolio.test.js` fails; a new list of people needs `visibleSql` before it is opened.
   The Campaign cabinet preset is Staff, only assigned, `can_export` and `can_wealth` false.
 - **ACCESS-2B (2026-11-11). The app asks a portfolio user's open routes and nothing else.** The list is the
@@ -50,7 +60,7 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **ACCESS-1 (2026-11-06). Roles are per org, and a viewer changes nothing.** The roles are staff,
   viewer, volunteer coordinator and admin (`shared/viewOnly.js` `ROLES`). A viewer is refused in
   `requireAuth` by method: every non-GET answers 403 `view_only` unless `shared/viewOnly.js` names it
-  (her own account, Ask/Why/help/report-run, Atlas's question, switch, invite accept). Widening that
+  (Ask/Why/help/report-run, Atlas's question) or it is on the own-account list below. Widening either
   list is a decision, and `tests/access1-roles.test.js` holds its own copy so it can't happen quietly.
   A viewer can't read Team, billing (except `/billing/status`) or connections; exports follow
   `orgs.viewer_exports_off`. A person's home org is `users.org_id`; every other org is an
@@ -60,6 +70,30 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   into a customer's org (any `org_kind` but demo, internal_test, fixture) gives a reason, and the
   audit row is that org's. An existing account joins another org signed in, never with a password
   typed on the invite page.
+- **Somebody's own account is one list (FIX-172).** `shared/ownAccount.cjs` names every route that is only about the
+  person signed in: switching, invitations, profile, password, two-factor, sessions, their own switches. The viewer's
+  rule, the volunteer coordinator's and the portfolio's all read it. It matches a whole path and a method, never a
+  prefix. A new `/me` route is added there, or `access1-roles` goes red.
+- **Rights are the ones held in the organization you are in (FIX-172).** Ask `isAdminHere(req)`, or `liveRoleIn` for
+  somebody else. A new read of `role` from the `users` row fails `access1-roles` §8 unless it is named there with a reason.
+  Two-factor belongs to the person: it stays on while any organization they are in requires it by the role they hold
+  there, its key is sealed with the HOME organization's id, and their profile is read by person, not by organization.
+- **An organization's two-factor rule is asked at every door (FIX-172).** `needsTwoFactor(person, org, role)` in
+  `server/auth/twoFactor.js`, or `needsTwoFactorIn` with ids, by the role held in THAT organization. Whatever issues a session
+  or lets a request into an organization asks it first; a new door does too. `orgRequires` is the rule alone. A demo
+  organization never asks, and somebody already working there stays until their next sign-in or switch.
+  Setting two-factor up ends every sign-in made without it. `isSharedLogin` says whether an account is the shared demo
+  login, by its home organization, never by the one they are in.
+- **A sign-in is moved or ended only through `server/auth/twoFactor.js` (FIX-286)**: `moveSession`, `endSessions`,
+  `whileSignedIn`, and `whileUnchanged` for one made from a password or a one-time key. What goes with it (a password, two-factor, an invitation) is written inside the same turn. And a screen asks the tab (`client/src/lib/tabSelf.js`), never the browser's shared copy, who she is and
+  where: `scripts/ci/raw-write-scan.js` fails on a file that reads `npe_user` or `npe_org` itself.
+- **A tab belongs to a person and an organization, and the server checks both (FIX-288)**, in `middleware/orgBound.js`. A page signs
+  somebody in only through `client/src/lib/signInHere.js`, and what a person leaves in the browser says whose it is.
+- **A rule that decides by address asks `server/auth/routedPath.js` (FIX-172).** One reading, the router's own, for every
+  gate; nothing in `server/auth` reads `req.originalUrl`. A list that allows is exact; a list that refuses ignores capitals.
+- **A staff notice follows the role held now (FIX-172).** `access.js` `mayHearGiving` is asked in `notifyUserOnce`, before
+  anything is reserved, and again before a waiting notice is retried. Work that belongs to somebody whose role doesn't cover
+  it goes to `firstAdmin`, so it is never left with nobody.
 - **SECURE-2 (2026-10-29).** Sign-up and reset never say whether an address has an account: the
   same status, sentence and shape, the checkout link by email. Turning two-factor off takes an admin
   and emails the person. Each org has idle sign-out (15 to 480 minutes, default 60). A sign-in from
@@ -114,10 +148,11 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   (not deleted, sample or erased) with a money.js GIFT (above $0, not refunded in full, already dated)
   dated on or after the org's today minus 24 months, in the org's own zone; that day counts. Billing,
   the band check, /ops, the census and Billing's records-gap line read it.
-- **A band change applies at the next renewal, never mid-cycle, and is never emailed** (PRICING-2).
-  The daily check raises one in-app notice dated the renewal (`tier_notice_*`); the day before it,
-  `applyAgreedBandMoves` swaps the subscription's price with no proration. No yes is asked; the old
-  agree and move-down routes answer 410. An org with terms or on an earlier plan is never moved.
+- **No plan's price moves without the owner's yes, and a signed order's never moves** (FIX-293, replacing
+  PRICING-2's move at the renewal). The daily job counts and takes down old notices; it raises none and calls
+  nothing in Stripe. `applyAgreedBandMoves`, the one function that changes a band's price, needs
+  `tier_notice_agreed_at` and no signed order (`start_links.order_json`, signed or completed), and nothing
+  calls it until the note and the yes exist (FIX-293, 2 of 2). An org on a signed order isn't measured either.
 - **A plan id is `<band>_<cadence>`** (`t5000_yearly`). A yearly plan's first charge is the YEARLY
   figure: read it with `planAmountUsd(plan)`, never `plan.monthlyUsd`, which is still the monthly
   number on purpose. `planInterval(plan)` is what the Stripe price-check compares cadence against.
@@ -205,7 +240,7 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   Portal for it. (BUILD-31)
 - **Keep plan bands soft for core/team/founding and every tier plan (`SOFT_BAND_PLANS`).** A band is a
   conversation and thirty days' notice, never a door. If bands are ever enforced, count ACTIVE donors,
-  not every record. (BUILD-24)
+  not every record. (BUILD-24) `checkPlanLimit` answers "no limit" on records for them, because the doors compare the count; seats keep their number. (FIX-293)
 - **One plan, everything included: no route, panel or tab is gated on a tier.** `orgPlanTier` returns
   `"team"` (the full CRM) for every org except `plan='portal'`, and `requireCrm` refuses only the Portal
   tier (403 `crm_not_included`). There is no `requirePlan`, no `plan_required`, no `LockedFeature`, no
@@ -232,6 +267,10 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **Enforce cross-officer visibility (all portfolios, the officer filter, bulk assign) as admin-only on the
   server.** Do not merely hide it. (BUILD-31, BUILD-36)
 - **Revoke sessions by bumping `users.sessions_valid_after`** on password reset, role change or removal.
+- **Whatever Steward mails to staff asks who is on the team at the moment it sends (FIX-318).** `server/auth/access.js` answers:
+  `liveRoleIn` for a person, `leftTheTeam` for typed addresses, `firstAdmin` for who hears instead.
+- **Leaving a team hands the open work back (FIX-318).** Both doors (removed at home, a membership ended) call `server/org/handBack.js`: open
+  steps, then open tasks, then donors go into nobody's name. Free a step before its line in Tasks, which follows it by trigger.
   `requireAuth` checks it through a 30s cache. `requireAdmin`/`requireSuperAdmin` read live. (BUILD-38)
 - **Verify two-step codes with `totp.js`; accept a code at most once (`users.mfa_last_counter` advances
   atomically).** The secret is sealed with `secretBox`. An unset `STEWARD_CREDENTIAL_KEY` gets 503.
@@ -375,16 +414,17 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   prepares a plan (`POST /admin/orgs/:id/setup`) but may not press Start: the org's own admin does, so every
   write is in her session. `orgs.setup_started_at` / `setup_completed_at` are the minutes shown in super-admin.
 - Signup → /welcome (RequireAuth, not RequireOnboarded) [before ONBOARD-1; /welcome is still the manual path]
-- **Onboarding is on the Steward brand system (FIX 2026-07-21).** All 5 steps use the same cream / forest-green / gold palette + serif "Steward" wordmark as the landing and the BUILD-12 in-app app — the old off-brand blue→green "AI" gradient (on the import CTA + progress bar) and the hexagon/diamond glyph are gone. `WelcomePage.jsx` imports the BUILD-12 `T` tokens from `components/shared` (no raw hex): primary CTA = solid `gold500` with ink text (matches the landing's "Start free", never a gradient); progress bar = flat green fill on a cream track; wordmark = DM Serif Display "Steward" (no glyph/SVG); errors ride terracotta (not red/pink); secondary actions are green (underlined links / green outline). The ONE allowed gradient is the documented gold-moment celebration sheen (gold→light-gold, `.gold-moment`). Emoji-free (BUILD-20 standing rule). Guarded by `tests/onboarding-brand.test.js` (grep-guard: no AI gradient / no blue / no diamond / wordmark present / tokenized, in `tests/run-all.sh`). DSF3 screenshots of every step: `docs/onboarding-brand-2026-07-21/`.
+- **Onboarding is on the Steward brand system (FIX 2026-07-21).** All 5 steps use the same cream / forest-green / gold palette + Steward's logo as the landing and the BUILD-12 in-app app — the old off-brand blue→green "AI" gradient (on the import CTA + progress bar) and the hexagon/diamond glyph are gone. `WelcomePage.jsx` imports the BUILD-12 `T` tokens from `components/shared` (no raw hex): primary CTA = solid `gold500` with ink text (matches the landing's "Start free", never a gradient); progress bar = flat green fill on a cream track; wordmark = DM Serif Display "Steward" (no glyph/SVG); errors ride terracotta (not red/pink); secondary actions are green (underlined links / green outline). The ONE allowed gradient is the documented gold-moment celebration sheen (gold→light-gold, `.gold-moment`). Emoji-free (BUILD-20 standing rule). Guarded by `tests/onboarding-brand.test.js` (grep-guard: no AI gradient / no blue / no diamond / wordmark present / tokenized, in `tests/run-all.sh`). DSF3 screenshots of every step: `docs/onboarding-brand-2026-07-21/`.
 - WelcomePage is now a **5-step flow that finishes with real, working data** — not a blank slate. Rebuilt because the new home screen (goal banner, queue, funnel) shows nothing valuable until there's real donor data, a goal, and at least one impact metric configured. There is no guided-tour step — no GuidedTour/OnboardingWizard component exists in the codebase (see "What's NOT built" note below); a comment in WelcomePage.jsx marks where one would slot in if built later.
   1. **Org basics** — org name + mission/tagline → `PATCH /orgs/:id` (route extended to accept an optional `name` field for this; previously mission/focusArea/annualBudget/foundedYear/website only)
   2. **Import your donors** — centerpiece step. Embeds the real `DonorImport` component (now exported from Donors.jsx, was module-private) as a modal — same CSV import used everywhere else in the app, not a simplified onboarding-only version. Only skippable step: "I don't have a list ready yet — I'll do this later." Skipping sets `importSkipped` state, checked in step 5.
   3. **Set your first goal** — pre-fills from real imported data via `useMemo` over a `GET /donors` snapshot: if lapsed donors exist, suggests `{goalType:"lapsed_recovery", label:"Win back $X in lapsed giving"}`; otherwise suggests `{goalType:"total_raised", label:"Raise $X this quarter"}`. Calls `POST /goals`.
   4. **First impact metric** — pre-filled template built from the org name (string concatenation, not a template literal — `{amount}`/`{n}` must appear as literal placeholder text in the saved template for the backend's own `.replace()` logic to fill in later, not be evaluated as JS). "+ Add another metric" reveals an optional second one. Calls `POST /impact-metrics` once or twice.
   5. **Finish** — calls `POST /onboarding/complete` (seedOrgData + `onboarding_complete=1`) **at the end of the flow, not the start**, deliberately: goal/metric steps are non-skippable, so flipping the flag early would let a user who drops off mid-flow land on a half-set-up `/dashboard` on next login. Then an animated checklist, then a "ready" screen with "Go to my home screen →" always, plus a conditional "Load sample data & explore →" button shown only when `importSkipped && donorsSnapshot.length === 0`.
+- FIX-226: that route and loading sample data call `ensureOrgLedger`, the one door to a chart. Only it calls `seedOrgData`.
 - `seedOrgData` still seeds only structural data (26-account chart of accounts + one General Operating fund) — real donor/goal/metric data now comes from steps 2–4 above, not from seeding.
 - Known-fixed bug: the mount-effect that redirects an already-onboarded org straight to `/dashboard` must have an empty dependency array (`[]`, mount-only) — watching `[auth]` re-fires reactively when step 5's `refreshOrg()` updates the auth context mid-flow, force-navigating away and skipping the "ready" screen (and its conditional sample-data button) before it renders. This exact bug existed latently in the old 3-step flow too, just invisibly, since both old final-step buttons already led to `/dashboard`.
-- InvitePage: **on the PUBLIC auth convention (BUILD-36 B1) — cream page, serif "Steward" wordmark + serif headline with gold underline, white card, GOLD "Accept invitation" button with INK text, forest links, tokens only** (it used to be a near-black navy card with the retired solid-green button — a different product than sign-in). Flow unchanged: invited staff land on /dashboard (org already onboarded). **Why the brand guard missed it, now fixed:** `brand-glyph.test.js` §6 only scanned for two specific off-brand hexes (emerald/AI-blue); the invite card was a whole DARK NAVY Tailwind theme no rule checked — the same "surface outside the swept bucket" class as the reset-email leak. §10–11 extend the guard to the **auth bucket** (Invite/Login/Signup/Forgot/Reset must carry NONE of the dark-navy/slate palette + invite follows the gold/forest/cream convention) and pin the server-rendered **unsubscribe/expired-link page** (already cream/serif) so neither can drift back to a dark theme. Guard proven (plant `#030712` → build fails → remove).
+- InvitePage: **on the PUBLIC auth convention (BUILD-36 B1) — cream page, Steward's logo + serif headline with gold underline, white card, GOLD "Accept invitation" button with INK text, forest links, tokens only** (it used to be a near-black navy card with the retired solid-green button — a different product than sign-in). Flow unchanged: invited staff land on /dashboard (org already onboarded). **Why the brand guard missed it, now fixed:** `brand-glyph.test.js` §6 only scanned for two specific off-brand hexes (emerald/AI-blue); the invite card was a whole DARK NAVY Tailwind theme no rule checked — the same "surface outside the swept bucket" class as the reset-email leak. §10–11 extend the guard to the **auth bucket** (Invite/Login/Signup/Forgot/Reset must carry NONE of the dark-navy/slate palette + invite follows the gold/forest/cream convention) and pin the server-rendered **unsubscribe/expired-link page** (already cream/serif) so neither can drift back to a dark theme. Guard proven (plant `#030712` → build fails → remove).
 
 ## Database tables (moved from the old "Database — key tables and columns")
 
@@ -511,6 +551,27 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - The first charge is at noon on its day in the organization's own zone.
 - Steward's receipt (`receipt.js`, kind `billing_receipt`) goes once per invoice and only while the switch on /admin is on. It ships off.
 - HubSpot follows every close (`hubspotFollow.js`) on the stages it has: signed moves the deal to the won stage, expired leaves it with a note. Exactly one open deal must match, or none is moved and /admin says so.
+
+## FIX-175 · an ended subscription is never treated as paying (2026-12-28)
+
+- **Whether a subscription is running is Stripe's answer, asked at the moment it matters.** `subscriptionNow` (`server/orgs/billingOrg.js`) asks about the one on file, and `runningFor` also looks at every other one on her Stripe customer: use it before anything is sold. They only read. A subscription Stripe has ended, or has never heard of, isn't running. When Stripe can't be read, nothing is changed and the person is told to try again.
+- Every way of signing an organization up again asks it: a close link, a fresh link, the close page, an onboarding order and a sales quote. A new one asks it too. An order asks when she signs as well, card or check, because another link may have been finished since it was made. Before a Checkout is opened, the others of hers are closed (`server/billing/oneCheckout.js`). Never decide from `subscription_status` or from an id being on file.
+- **News about another subscription changes nothing on the organization** (`server/billing/subscriptionNews.js`). The event's subscription is compared with the one on file, and every event is read as Stripe has it now, because they come late and out of order. A finished Checkout goes through `attaching`: one that has ended starts nothing, and none takes the place of a different one that is active or trialing. One that is past due, unpaid or paused does give way: she is read-only and paying again, and it is logged so the old one gets canceled in Stripe. A payment that was made is recorded either way.
+- **A billing event Steward couldn't save is let go and answered 500**, so Stripe tells it again. Everything the webhook does has to be safe to do twice.
+- `/admin`'s Next charges leaves out a demo or fixture organization only when Stripe has nothing running for it.
+
+## FIX-214 · one organization, one Steward plan (2026-12-29)
+
+- **Anything that sells a subscription to an organization that exists takes its turn first** (`turn` in `server/orgs/oneTurn.js`, one per organization, held outside the database pool). Inside it: close every open Checkout page that sells, then ask `runningFor`, then open. In that order. Never close a `setup` page; it sells nothing. Never take a second turn inside one. Settings' door is `settingsSignup.js`.
+- **A close link for a new organization takes `contactTurn` first, then its organization's turn, never the other way round** (`oneCheckout.js`, `closePage.js`). If the address it was sent to has an account by then, the link becomes that organization's.
+- **A finished paper counts too, by the person's address and by date** (`boughtByOrder`, `boughtByLink` in `oneCheckout.js`): an order's signer may have no account there. A link or an order written after the other was finished is a new sale and isn't refused. "Make a fresh link" writes a new one, so it counts as meant.
+- **Everything asked of Stripe inside a turn has a limit** (`limited` in `oneTurn.js`, put on the billing client once in `server/boot/steps-1.js`). Past it the question fails as unanswered and the turn ends. A client made any other way has no limit, so don't use one in a turn.
+- "Never charged" is said only when `platform_payments` holds no payment (`everPaid`).
+- **`runningFor` looks at the customer and at the organization's id in Stripe's metadata**, because a pair can sit on two customers. A new Steward subscription always carries `orgId` in its metadata.
+- When exactly one good subscription runs and Steward isn't holding it, `putOnFile` puts it on file with its plan. When Stripe can't be read, nothing opens and nothing changes.
+- **Somebody who owes a payment is never offered a plan.** `GET /billing/owed` gives the oldest open invoice and Stripe's page for it. The amount is what is left on it.
+- **Only a person pressing Cancel ever stops a subscription, and then all of them stop** (`cancelPlans.js`). The webhook, a job and Next charges never cancel, refund or change one. A second one is shown there by name and `secondPlan.js` alerts Jonathan. "Has been told" is written only when the alert was handed over.
+- Words on the red bar use tokens that don't flip in dark mode (`T.onFill`, `T.inkInverse`): its ground doesn't flip either.
 
 ## ONBOARD-6 · the January 1 card (2026-12-18)
 

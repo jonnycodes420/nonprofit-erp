@@ -9,7 +9,7 @@ import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the
 import { T } from "./shared";
 import { apiFetch } from "../api";
 import { errorMessage } from "../lib/domainError";
-import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: a gift confirmed here asks like the gift form
+import { sendAsking, SAME_PLEDGE } from "../lib/farOutside";   // SAFE-6 item 3: a gift confirmed here asks like the gift form
 import { askConfirm } from "./ConfirmDialog";
 import { orgTodayCivil } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
 import { offerUndo } from "./EditHistory";
@@ -205,7 +205,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
   const amountBlank = cents == null;
   const fundUnsure = card.fund && card.fund.unsure && !fundTouched;
   const donorReady = donor.mode === "new" ? !!(donor.newPerson.name || "").trim() : !!donor.donorId;
-  const canConfirm = !isReadOnly && !busy && donorReady && (!isMoney || (!amountBlank && cents > 0)) && (!payeeOff || logAnyway);
+  const canConfirm = !isReadOnly && !busy && donorReady && (!isMoney || (!amountBlank && cents > 0)) && (card.kind !== "pledge" || !!startDate) && (!payeeOff || logAnyway);
   const what = KIND_LABEL[card.kind] || "item";
   const btnLabel = isMoney
     ? (amountBlank ? `Log this ${what}` : `Log ${money(cents)} ${card.kind === "pledge" ? "pledge" : what}`)
@@ -229,6 +229,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
         ? await sendAsking(a => apiFetch(`/capture/${encodeURIComponent(card.id)}/confirm`, { method: "POST", body: JSON.stringify({ donorId: body.donorId, ...body, ...a }) }), askConfirm)   // donorId named: the write says whose record it changed (write-announce)
         : await apiFetch(`/capture/${encodeURIComponent(card.id)}/apply`, { method: "POST", body: JSON.stringify({ donorId: body.donorId }) });
       if (!resp) { setBusy(false); return; }   // "Go back": nothing logged, the card still waits
+      if (resp === SAME_PLEDGE) { setErr(`The ${money(cents)} pledge was already on file, so nothing was logged. Press Skip to clear this card.`); setBusy(false); return; }   // FIX-246
       setDone(resp);
       onChanged && onChanged({ silent: true, batch: resp && resp.batch });
     } catch (e) { setErr(errorMessage(e, "This could not be logged. Nothing was saved; try again.")); }
@@ -348,8 +349,8 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
                   <input style={input} inputMode="numeric" value={installments} disabled={isReadOnly} onChange={e => setInstallments(e.target.value.replace(/\D/g, ""))} />
                 </Field>
               )}
-              <Field title="First payment">
-                <DateInput style={input} value={startDate} disabled={isReadOnly} onChange={e => setStartDate(e.target.value)} />
+              <Field title={frequency === "one_time" ? "Pledge due" : "First payment due"}>
+                <DateInput data-testid="capture-pledge-due" style={{ ...input, ...(startDate ? {} : attention) }} value={startDate} disabled={isReadOnly} onChange={e => setStartDate(e.target.value)} />
               </Field>
             </div>
           )}
@@ -406,7 +407,7 @@ export function CaptureCard({ card, funds, isReadOnly, onChanged, onOpenThanks }
               </button>
               {isMoney && !canConfirm && !isReadOnly && (
                 <span style={{ fontSize: 12, color: T.ink3 }}>
-                  {amountBlank ? "Fill in the amount from the image." : !donorReady ? "Choose who it is from." : payeeOff && !logAnyway ? "This check is made out to someone else. Tick Log it anyway to log it." : ""}
+                  {amountBlank ? "Fill in the amount from the image." : !donorReady ? "Choose who it is from." : card.kind === "pledge" && !startDate ? "Pick when it is due." : payeeOff && !logAnyway ? "This check is made out to someone else. Tick Log it anyway to log it." : ""}
                 </span>
               )}
             </div>

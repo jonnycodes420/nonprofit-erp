@@ -71,7 +71,7 @@ export function UndatedNote({ u }) {
   return (
     <span data-testid="dp-fig-undated">
       <Figure value={u.count} kind="count" suffix={u.count === 1 ? " gift" : " gifts"} label="Gifts with no date"
-        definition="Gifts that came in with no date. They count in Lifetime, the gift count and the average, and in no figure for a span of time, because their year is not known."
+        definition="Gifts that came in with no date. They count in Lifetime, the gift count and the average, and in no figure for a span of time, because their year is not known. One that came in the same file as an old total is already inside that total, so Lifetime doesn't add it again."
         source={u.source} figureKey="profile.undated" variant="inline" /> with no date not counted
     </span>
   );

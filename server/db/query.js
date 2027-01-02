@@ -3,6 +3,7 @@
 // readSource("db.js"), which puts the pieces back in order.
 const { pool, LIMITS: PLAIN_LIMITS, once: plainOnce, onceNoJit } = require("./pool");
 const RULE = require("../jobs/connectionRule");
+const LOST = require("../shared/connectionLost");   // FIX-197
 const { limits: LIMITS, once } = RULE.counted(PLAIN_LIMITS, pool, plainOnce);   // FIX-149: a test counts what a job keeps; prod gets the same two
 const { toQuery } = require("./sql");   // REDTEAM-2
 const JOB_ACTOR = require("./jobActor");   // AUDIT-3: a background job's writes to tasks carry the job
@@ -52,13 +53,13 @@ const noteTrip = () => { const st = tripCount.getStore(); if (st) st.n++; };
 // SPLIT-2 db.js piece 22
 async function withAmbientTransaction(fn) {
   const client = await LIMITS.checkout(pool);
-  const st = { client, open: true };
+  const st = { client, open: true, after: new Map() };
+  let result;
   try {
     await client.query("BEGIN");
-    const result = await ambientTx.run(st, () => LIMITS.holding(fn, client));   // PROFILE-SPEED-1: what it asks for besides is nested (requestLimits)
+    result = await ambientTx.run(st, () => LIMITS.holding(fn, client));   // PROFILE-SPEED-1: what it asks for besides is nested (requestLimits)
     st.open = false;
     await client.query("COMMIT");
-    return result;
   } catch (e) {
     st.open = false;
     await client.query("ROLLBACK").catch(() => {});
@@ -67,8 +68,21 @@ async function withAmbientTransaction(fn) {
     st.open = false;
     LIMITS.release(client);
   }
+  for (const [key, later] of st.after) await afterCommit(key, later);   // FIX-233: saved, and the connection is back
+  return result;
 }
 // SPLIT-2 end
+// FIX-233 · WHAT OTHERS WOULD WAIT FOR IS WRITTEN AFTER THE COMMIT. A row many writers share (an organization's one waiting
+// job of a name) that a long transaction writes is held until it ends, and everybody else who asks for it waits: a file being
+// imported held up every gift typed meanwhile. afterCommit(key, fn) runs fn once the ambient transaction has committed, once a
+// key however often it is asked, and not at all when it is rolled back. With no transaction it runs now. What is saved is
+// saved: fn's error is logged, never thrown. So fn must be something that is safe to lose if the process stops first (a
+// refresh a read or a sweep makes good), never a gift's own work, which stays in the transaction. In a transaction inside
+// another it waits for the outer one, whose rows it might otherwise wait for itself.
+async function afterCommit(key, fn) {
+  if (inAmbientTransaction()) { ambientTx.getStore().after.set(key, fn); return; }
+  try { await fn(); } catch (e) { console.error(`[after-commit] ${key}:`, e && e.message); }
+}
 // SPLIT-2 db.js piece 23
 // IMPORT-7: the progress and job writes outside the transaction cross the network too
 async function queryOutside(sql, params = []) {
@@ -279,12 +293,23 @@ async function withAdvisoryLock(key, fn, { giveUpMs = 0 } = {}) {
   const client = await lockAdvisory(key, { giveUpMs });
   return keepLock(client, key, fn);
 }
+// FIX-258 · withAdvisoryLock, and fn's own statements and transactions (inOneStep) are on the lock's connection too: it asks for
+// no second one. Work that took a turn on one connection and saved on another could, as many at once as the pool has
+// connections, each wait for the others. Inside a lock or connection a job already keeps it is withAdvisoryLock.
+async function withLockAndWork(key, fn, { giveUpMs = 0 } = {}) {
+  if (ownSession()) return withAdvisoryLock(key, fn, { giveUpMs });
+  const client = await lockAdvisory(key, { giveUpMs });
+  return keepLock(client, key, fn, true);
+}
 // Run fn while `client` keeps `key`; other locks a job takes inside fn go on the same connection (FIX-149, below).
-async function keepLock(client, key, fn) {
-  const s = sessionOn(serialized(client)), k = String(key);
+// `work`: fn's statements are on it too, as in withPinnedClient.
+async function keepLock(client, key, fn, work = false) {
+  const s = sessionOn(serialized(client), client), k = String(key);
   s.keys.add(k);   // the owner's own key: left work asking for it waits, as anybody else does
-  try { return await lockSessions.run(s, () => LIMITS.holding(fn, client)); }   // PROFILE-SPEED-1
+  const st = { client: s.client, open: true, pinned: true, session: s };
+  try { return await (work ? ambientTx.run(st, () => LIMITS.holding(fn, client)) : lockSessions.run(s, () => LIMITS.holding(fn, client))); }   // PROFILE-SPEED-1
   finally {
+    st.open = false;
     await s.client.query("SELECT pg_advisory_unlock(hashtext($1))", [k]).catch(() => { s.broken = true; });
     s.keys.delete(k);
     endSession(s, client);
@@ -359,7 +384,7 @@ function serialized(client) {
 async function withPinnedClient(fn) {
   const client = await LIMITS.checkout(pool);
   const one = serialized(client);
-  const st = { client: one, open: true, pinned: true, session: sessionOn(one) };
+  const st = { client: one, open: true, pinned: true, session: sessionOn(one, client) };
   try { return await ambientTx.run(st, () => LIMITS.holding(fn, client)); }
   catch (e) { throw LIMITS.translate(e); }
   finally { st.open = false; endSession(st.session, client); }
@@ -380,7 +405,19 @@ async function withPinnedClient(fn) {
 // Work left running when the owner ends (a fire-and-forget) keeps the connection until its own lock is let go.
 const lockSessions = new AsyncLocalStorage();
 const TAKEN = Symbol("lock taken");
-const sessionOn = client => ({ client, open: true, keys: new Set(), broken: false, free: null });
+function sessionOn(client, connection) {
+  const s = { client, open: true, keys: new Set(), broken: false, free: null, outer: lockSessions.getStore() };
+  LOST.keeps(connection, s.keys);   // FIX-197: so the log can say that a dropped connection kept a lock
+  return s;
+}
+// FIX-197 · IS THE LOCK STILL OURS? Work whose lock is on another connection carries on when that connection drops, and
+// somebody else can take the lock meanwhile. Where nothing in the database stops the second one, the work asks this just
+// before the step that can't be taken back. It asks each lock's own connection, and throws when one is gone.
+async function lockKept() {
+  for (let s = lockSessions.getStore(); s; s = s.outer) {
+    if (s.open && s.keys.size) await s.client.query("SELECT 1").catch(e => { throw new Error(`the lock this work kept is gone (${e.message}), so it stopped`); });
+  }
+}
 function endSession(s, client) {
   s.open = false;
   // After what was already asked on it, or that would run inside the next owner's transaction. One that could not let a
@@ -403,7 +440,7 @@ async function lockOn(s, key, fn, { wait = true, giveUpMs = 0 } = {}) {
       let got = false;
       try {
         got = (await s.client.query("SELECT pg_try_advisory_lock(hashtext($1)) AS ok", [k])).rows[0].ok === true;
-        if (got) return await fn();
+        if (got) return await LIMITS.keeping(fn);   // FIX-166: left work keeps the connection while it has its lock
       } finally {
         if (got) await s.client.query("SELECT pg_advisory_unlock(hashtext($1))", [k]).catch(() => { s.broken = true; });
         s.keys.delete(k);
@@ -429,6 +466,44 @@ async function withPinnedLock(key, fn, { wait = true, giveUpMs = 0 } = {}) {
   }
 }
 function pinnedClient() { const st = ambientTx.getStore(); return st && st.open && st.pinned ? st.client : null; }
+// FIX-192 · A FEW WRITES THAT BELONG TOGETHER, wherever the caller is. On a connection a job keeps (withPinnedLock) the
+// transaction is on THAT one, in one turn, so nothing else sent on it lands inside; asking for a second is how statement
+// runs froze (FIX-149). Already inside a transaction, it is that one's work. Otherwise withAmbientTransaction.
+async function inOneStep(fn) {
+  if (inAmbientTransaction()) return fn();
+  const kept = ambientTx.getStore();
+  if (!pinnedClient()) return withAmbientTransaction(fn);
+  const after = new Map();
+  const result = await kept.client.turn(async client => {
+    const st = { client, open: true, after };
+    try {
+      await client.query("BEGIN");
+      const made = await ambientTx.run(st, fn);
+      st.open = false;
+      await client.query("COMMIT");
+      return made;
+    } catch (e) {
+      st.open = false;
+      await client.query("ROLLBACK").catch(() => { kept.session.broken = true; });   // never handed on half way through one
+      throw LIMITS.translate(e);
+    }
+  });
+  for (const [key, later] of after) await afterCommit(key, later);   // FIX-233: saved, and the turn is over, so it can use the connection
+  return result;
+}
 // IMPORT-14: the ambient transaction's client, for a helper that takes one (personTrash.bringPeopleBack)
 const ambientClient = ambient;
-module.exports = { copyRows, ambientClient, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
+// FIX-258 · Work that may fail without taking the transaction it is in with it (a timeline line). Outside one it just runs.
+// It still throws: whoever calls it decides what its failure means.
+let asides = 0;
+async function aside(fn) {
+  if (!inAmbientTransaction()) return fn();
+  const c = ambientClient(), name = `aside_${++asides}`;
+  await c.query(`SAVEPOINT ${name}`);
+  try { const r = await fn(); await c.query(`RELEASE SAVEPOINT ${name}`); return r; }
+  catch (e) { await c.query(`ROLLBACK TO SAVEPOINT ${name}`); throw e; }
+}
+// inOneStep, and it really is saved. Postgres answers COMMIT without an error when a statement inside failed and somebody
+// swallowed it: everything is rolled back and the caller says it was done. The last question here fails instead.
+const inOneSave = fn => inOneStep(async () => { const r = await fn(); await query("SELECT 1"); return r; });
+module.exports = { afterCommit, aside, withLockAndWork, inOneSave, lockKept, copyRows, ambientClient, inOneStep, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };

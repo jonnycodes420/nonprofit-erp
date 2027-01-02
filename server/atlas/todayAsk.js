@@ -25,7 +25,7 @@ function read(text, { beforeModel = false } = {}) {
 
 const clip = s => String(s || "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
 
-async function run(st, { get, query = null, orgId = null }) {
+async function run(st, { get, query = null, orgId = null, viewer = null }) {
   const [five, threads] = await Promise.all([get("/home/five"), get("/threads?scope=mine")]);
   const items = [], seen = new Set();
   const fiveOpen = five.status < 300 && five.body && Array.isArray(five.body.open) ? five.body.open : [];
@@ -47,13 +47,13 @@ async function run(st, { get, query = null, orgId = null }) {
   // step only when it may lead (shared/numbers/nextMove.js stepLeads, the profile's and Home's rule): for someone whose gift
   // waits for a thank-you, or whose gift's amount nobody confirmed, that comes first.
   if (query && orgId && items.length) {
-    const NM = require("../../shared/numbers/nextMove");
-    const held = await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, items.map(i => i.donorId)).catch(e => { console.error("[atlas] today holds:", e.message); return new Map(); });
+    const NM = require("../../shared/numbers/nextMove"), W = require("../../shared/numbers/holdWords");
+    const held = await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, items.map(i => i.donorId), null, await require("../auth/portfolio").apart(viewer, orgId, items.map(i => i.donorId))).catch(e => { console.error("[atlas] today holds:", e.message); return new Map(); });
     for (const i of items) {
-      const h = held.get(i.donorId) || null;
-      if (h && !NM.stepLeads(h, i.step)) i.step = clip(h === "check" ? NM.CHECK_LINE : NM.THANK_LINE);
+      const h = held.get(i.donorId) || null, mark = W.markOf(held, i.donorId);
+      if (h && !NM.stepLeads(h, i.step)) i.step = clip(W.lineOf(h === "check" ? "check" : "thank", mark));
       else if (NM.isMarked(h) && /\bask\b/i.test(i.step)) i.step = clip(NM.markedLine(h));   // FIX-159
-      else if ((h === "wait" || h === "coming") && /\bask\b/i.test(i.step)) i.step = clip(h === "wait" ? NM.WAIT_LINE : NM.COMING_LINE);
+      else if ((h === "wait" || h === "coming") && /\bask\b/i.test(i.step)) i.step = clip(h === "wait" ? NM.WAIT_LINE : W.lineOf("coming", mark));
     }
   }
   // FIX-91 item 1: asked who to CALL, nobody marked do not call is named, and the one named first has a number to call.

@@ -13,7 +13,8 @@
 //   gift            money received (cash, check, card, stock, a matching gift's money, a bequest)
 //   pledge          a promise, never money until a gift pays it
 //   pledge_payment  money that pays a pledge
-//   soft_credit     recognition on someone else's gift, never money (creditTypes.js)
+//   soft_credit     recognition on someone else's gift, never money (creditTypes.js: one check holds the two lists together)
+//   match_unpaid    a company's match nobody has paid: set aside (FIX-268)
 //   refund          money that went back: a negative row against its gift
 //   reversal        a reversal (a human decides when its amount is positive)
 //   in_kind         goods or services, at the value stated
@@ -37,24 +38,44 @@ const SOFT_RE = /^(soft ?credits?|sc|soft|soft credit (gift|donation|row))$|\bso
 const PAYMENT_RE = /^(pledge (payment|pmt|pymt|installment|instalment)s?|installments?|instalments?|pledge paid)$/;
 const PLEDGE_RE = /^(pledge|pledged|pledges|commitment|committed|promise|promised|pledge commitment|multi year pledge)$/;
 
+// FIX-268: A MATCH IS THREE THINGS. The company's payment is money. The employee's credit for it is recognition, whatever the
+// file calls it ("Matching Gift Credit", "Match Credit", "MG Credit"). A match nobody has paid yet is neither. A credit CARD is money, and
+// so are a credit UNION's check and a credit to an account. "Received" or "paid" wins over "expected".
+// "MG" alone could be anything, so it says a match only beside one of those words.
+const MATCH_RE = /\bmatch(ed|ing)\b|^match(es)?\b|\b(corporate|corp|employer|company|workplace|gift|donation|potential|possible|eligible|expected|pending) match(es)?\b/;
+const MG_RE = /\bmg\b/;
+const CREDIT_RE = /(?<!\b(via|by|on) )\bcredits?\b(?! ?(cards?|debit|unions?|to (\w+ ){0,3}accounts?)\b)/;
+const RECOGNITION_RE = /^(recognition|peer|third party|honorary) credits?$/;
+const NEVER_PAID_RE = /\b(write ?off|written off|declined|denied)\b/;
+const UNPAID_MATCH_RE = /\b(potential|possible|eligible|expected|anticipated|requested|submitted(?! online)|pending(?! deposit)|unpaid|not (yet )?(paid|received))\b/;
+const PAID_RE = /\b(received|paid)\b/, NOT_PAID_RE = /\b(not|never|be|until|when|if|once) (yet |been |fully )*(received|paid)\b/;
+// A campaign, or a donor who offers the match: money, and nothing to ask.
+const MATCH_CAMPAIGN_RE = /\b(day|challenges?|grants?|funds?|campaigns?|drive)\b/;
+
 export function kindOfWords(raw) {
   const t = kindWords(raw);
   if (CASH.has(t)) return { kind: "gift" };
   if (t === "bequest") return { kind: "gift", neverSolicit: true };
-  if (t === "matching gift" || t === "matching" || t === "corporate match") return { kind: "gift", matching: true };
+  if (RECOGNITION_RE.test(t)) return { kind: "soft_credit" };
+  const match = MATCH_RE.test(t), pledge = /\bpledges?\b/.test(t);
+  if (match || MG_RE.test(t)) {
+    if (CREDIT_RE.test(t)) return { kind: "soft_credit", matching: true };
+    if (NEVER_PAID_RE.test(t) || (!pledge && (UNPAID_MATCH_RE.test(t) || NOT_PAID_RE.test(t)) && (!PAID_RE.test(t) || NOT_PAID_RE.test(t)))) return { kind: "match_unpaid", matching: true };
+    if (match && !pledge) return MATCH_CAMPAIGN_RE.test(t) ? { kind: "gift", campaign: true } : { kind: "gift", matching: true };
+  }
   if (SOFT_RE.test(t)) return { kind: "soft_credit" };
   if (PAYMENT_RE.test(t)) return { kind: "pledge_payment" };
   if (PLEDGE_RE.test(t)) return { kind: "pledge" };
   if (t === "in kind" || t === "inkind" || t === "gik" || t === "gift in kind") return { kind: "in_kind" };
   if (t === "refund" || t === "refunded") return { kind: "refund" };
-  if (t === "reversal" || t === "reversed") return { kind: "reversal" };
+  if (t === "reversal" || t === "reversed" || t === "hard credit reversal") return { kind: "reversal" };
   return { kind: "unrecognized" };
 }
 export const saysSoftCredit = raw => kindOfWords(raw).kind === "soft_credit";
 
 // ── the one reader's plan → one typed record per row ──────────────────────────
 // Kinds a record may carry. A record is { kind, sheet, line, cents, reason? }.
-export const ROW_TYPES = ["gift", "pledge", "pledge_payment", "soft_credit", "refund", "person", "aside"];
+export const ROW_TYPES = ["gift", "pledge", "pledge_payment", "soft_credit", "refund", "monthly", "person", "aside"];   // monthly: what somebody gives each month, never a gift (FIX-292)
 
 // u: shared/sheetRead.js understand()'s output. Returns { rows, conflicts, missing }:
 // `conflicts` lists a line read as two types (a gift and a pledge), `missing` a
@@ -82,6 +103,7 @@ export function typedRows(u) {
     put(r.sheet, r.line, "refund", { cents: r.cents, ...(r.part ? { part: r.part } : {}) });
   }
   for (const c of u.softCredits || []) if (c.line != null && c.fromRow) put(c.sheet, c.line, "soft_credit", { cents: c.cents });
+  for (const m of (u.monthlyGivers && u.monthlyGivers.rows) || []) put(m.sheet, m.line, "monthly");
   const ledger = u.rowLedger || {};
   // a row the server set aside after the reader (a client's row, a match to someone deleted) is set aside, whatever it was read as
   for (const a of u.aside || []) if (a.line != null) at.set(lineKey(a), { sheet: a.sheet, line: a.line, ...(a.part ? { part: a.part } : {}), kind: "aside", cents: a.totalLine ? 0 : (a.cents ?? null), reason: a.reason });
@@ -89,9 +111,10 @@ export function typedRows(u) {
   // every other row the ledger counted as written is a person (a person row, a soft-credit row's person, a row merged into one)
   for (const l of ledger.writtenLines || []) { const [sheet, line] = splitKey(l); if (!at.has(l)) at.set(l, { sheet, line, kind: "person" }); }
   // in the browser the plan arrives as JSON without writtenLines: the rest of the ledger's written rows are people only
-  if (!ledger.writtenLines && ledger.written != null) {
-    const typedWritten = [...at.values()].filter(r => r.kind !== "aside").length;
-    for (let k = 0; k < ledger.written - typedWritten; k++) at.set(`person:${k}`, { sheet: null, line: null, kind: "person" });
+  // FIX-260: every row read is one row. What was held back after the reader (a waiting gift, somebody deleted, a changed gift) is not a person too.
+  if (!ledger.writtenLines && ledger.read != null) {
+    const seen = [...at.values()].filter(r => !r.part).length + (ledger.missing || []).length;
+    for (let k = 0; k < ledger.read - seen; k++) at.set(`person:${k}`, { sheet: null, line: null, kind: "person" });
   }
   const rows = [...at.values()];
   const missing = (ledger.missing || []).map(m => ({ sheet: m.sheet, line: m.line }));

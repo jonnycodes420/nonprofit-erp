@@ -74,6 +74,7 @@ const RULES = [
   [/^\/report-schedules\b|^\/your-dashboard\b/, []],
   // FIX-66 item 6: a saved report or dashboard (the server says "report" from the table it wrote).
   [/^\/saved-(reports|dashboards)\b/, ["report"]],
+  [/^\/reports\/annual-names\/(answer|undo)$/, ["report"]], [/^\/reports\/annual-names\/levels$/, ["org", "report"]],   // FIX-200
   [/^\/donor-relationships?\b/, ["person", "totals", "pledge"]],
   [/^\/gift-attribution\b/, ["gift", "person", "totals"]],
   // LETTERS-1: "Mark these as sent" stamps each printed gift's acknowledgment (and its thank-you when she says so).
@@ -89,11 +90,12 @@ const RULES = [
   [/^\/pipeline\/stage-top\b/, ["person", "totals"]],
   [/^\/(atlas|tell|voice|memos?|requests)\b/, ALL],
   [/^\/(imports?|spreadsheet-import|csv|history-import|old-reports)\b|\/undo\b.*import|import.*\/undo\b/, ALL],
-  [/^\/donors\/[^/]+\/gifts\b|^\/gifts\b|^\/donations\b|^\/checks?\b|^\/deposits?\b|^\/batches?\b|^\/recurring\b|^\/refunds?\b|^\/soft-credits?\b|^\/ledger\b|^\/finance\b|^\/offline-plans?\b/, GIFT],   // FLOWS-13: a staff-recorded plan's payment or cancel
+  [/^\/donors\/[^/]+\/gifts\b|^\/gifts\b|^\/donations\b|^\/checks?\b|^\/deposits?\b|^\/batches?\b|^\/recurring\b|^\/refunds?\b|^\/soft-credits?\b|^\/ledger\b|^\/finance\b|^\/offline-plans?\b|^\/auction-items\/[^/]+\/(?:paid|unmatch)$/, GIFT],   // FLOWS-13: a staff-recorded plan's payment or cancel
   [/^\/pledges?\b|\/pledges?\b/, ["pledge", "gift", "person", "totals"]],
   // STALE-2: a grant's deadlines are tasks too (trg_milestone_task_sync).
   [/^\/grants?\b|^\/funders?\b/, ["grant", "pledge", "gift", "person", "totals", "task"]],
   [/^\/events?\b/, ["event", "person"]],
+  [/^\/tasks\/owner-sees$/, []],   // FIX-253: asks who will see a task and writes nothing
   [/^\/tasks?\b|^\/next-steps?\b|^\/follow-?ups?\b/, ["task", "person"]],
   [/^\/groups?\b|^\/removals\/group\b|^\/segments?\b/, ["group", "person"]],
   [/volunteer|^\/shifts?\b|\/kiosk\b|\/check-?in\b|^\/removals\/(shift|volunteer)\b|^\/hours\b/i, ["volunteer", "person"]],
@@ -112,11 +114,16 @@ const RULES = [
   // YEAREND-1: statements made or marked as mailed show on each person's profile.
   [/^\/receipts\/year-end/, ["person"]],
   [/^\/(campaigns?|appeals?|goals?|moves?|portfolio|major-gifts|memberships?)\b/, ["person", "totals", "pledge"]],
+  // FIX-111: a company people connected. Turning it on, answering a line and resuming bring in gifts and people, and the
+  // Connections page, which hears gifts, shows the new card in another tab.
+  [/^\/giving-sources\/custom(\/|$)/, GIFT],
   // SQUARE-1: an import and a "Same gift?" answer add gifts and people; looking at what would come in changes nothing.
   [/^\/giving-sources\/[^/]+\/preview$/, []],
   // DONOR-3: three shorter headlines are suggestions; nothing is saved until she picks one.
   [/^\/email-headlines$/, []],
-  [/^\/settings\/(inbound-email\/switch|gift-check)$/, ["org"]],
+  [/^\/settings\/(inbound-email\/switch|gift-check)$/, ["org"]], [/^\/mail-types\/campaign\/approval$/, ["org"]],   // FIX-322
+  // FIX-238: a printed letter added, deleted or made the usual one: every open letter box reads its list again (letters.choice).
+  [/^\/acknowledgments\/templates\b/, ["org"]],
   [/^\/giving-sources\/([^/]+\/(import|match-all)|duplicates\/[^/]+\/(same-gift|keep-both))$/, GIFT],
   // FLOWS-13 item 1 (Area 5): the org's name, logo, brand kit and team. The Brand Identity
   // preview ran one save behind a rename, and the Team list held a revoked invite.
@@ -186,6 +193,7 @@ const REREAD_MS = 120;   // a view the write names re-reads this long after it (
 export function announce(change) {
   const c = { kinds: change.kinds instanceof Set ? change.kinds : new Set(change.kinds || []), ids: change.ids || {}, source: change.source || "write", path: change.path || null, method: change.method || null, own: isOwn({ own: change.own, source: change.source || "write" }) };
   log.push({ kinds: [...c.kinds], source: c.source, path: c.path, at: Date.now() }); if (log.length > 50) log.shift();
+  if (c.source === "write" && c.kinds.has("gift")) giftAt = Date.now();
   if (c.source === "write" || c.source === "tab") lastWrite = { at: Date.now(), kinds: new Set([...(Date.now() - lastWrite.at < RECENT_WRITE_MS ? lastWrite.kinds : []), ...c.kinds]) };
   for (const f of first) { try { f(c); } catch { /* never stops the announcement */ } }
   for (const s of subs) { try { s(c); } catch { /* one view's re-read never stops another */ } }
@@ -254,8 +262,18 @@ export const WIDE_MS = 250;
 export function isWide(change) {
   return !!change && (change.source === "write" || change.source === "tab") && change.kinds && change.kinds.size > 0;
 }
+// A GIFT'S BACKGROUND WORK IS READ ONCE. Its thank-you draft is written a moment after the gift, on its own. When it landed
+// just after Home's round for the gift, the Thread, the thank-yous, the daily line and the Tasks count were read twice, 0.2 s
+// apart (stale1 §8: 20 requests where 17 is the cap, by chance). So for GIFT_WAIT_MS after a gift this tab wrote, a view the
+// gift doesn't name, and any view the worker's rows name, waits until then and reads once for all of it. What the gift names
+// still reads at once. It is a clock, not a signal: work that fails or never reports back holds nothing longer. A view that is
+// already waiting keeps its time, so gifts one after another never put it off.
+export const GIFT_WAIT_MS = 700;
+let giftAt = 0;
+const giftWait = (c, named) => (c.source === "worker" || (c.source === "write" && !named && c.kinds.has("gift"))) ? giftAt + GIFT_WAIT_MS : 0;
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
-export function useChanged(kinds, fn, ids = null, delayMs = REREAD_MS) {
+// `early`: the bell, whose read is how the page learns what the worker wrote, never waits for it.
+export function useChanged(kinds, fn, ids = null, delayMs = REREAD_MS, { early = false } = {}) {
   const ref = useRef({ fn, kinds, ids });
   ref.current = { fn, kinds, ids };
   useEffect(() => {
@@ -272,7 +290,7 @@ export function useChanged(kinds, fn, ids = null, delayMs = REREAD_MS) {
       if (!named && !isWide(c)) return;
       const heard = { ...c, wide: isWide(c), own: isOwn(c), worker: c.source === "worker" };
       last = last ? { ...mergeChanges(last, heard), wide: last.wide || heard.wide, own: last.own || heard.own, worker: last.worker || heard.worker } : heard;
-      const at = Date.now() + (named ? delayMs : Math.max(delayMs, WIDE_MS));
+      const at = Math.max(Date.now() + (named ? delayMs : Math.max(delayMs, WIDE_MS)), early ? 0 : giftWait(c, named));
       if (t && due <= at) return;   // one round: the earlier of the two stands
       if (t) clearTimeout(t);
       due = at; t = setTimeout(fire, at - Date.now());
@@ -328,6 +346,10 @@ let seen = null;
 let follows = 0, followedAt = 0;
 export const beginFollow = () => { follows++; followedAt = Date.now(); };
 export const endFollow = () => { follows = Math.max(0, follows - 1); };
+// The whole follow, first read to last (lib/catchUp.js). What the bell hears meanwhile is this tab's own change too: held as
+// somebody else's, a window behind another kept the old figure, and the follow found the table already marked as heard.
+let following = false;
+export const setFollowing = v => { following = v; };
 export const rereadLeavesAt = () => lastWrite.at + REREAD_MS;
 export function noteServerChanges(changes, covered = null, own = false) {
   if (!own && Date.now() - lastWrite.at < RECENT_WRITE_MS) {
@@ -346,7 +368,7 @@ export function noteServerChanges(changes, covered = null, own = false) {
     seen[t] = id;
     for (const k of kindsOfTable(t)) if (k !== "other" && !(covered && covered.has(k))) kinds.add(k);
   }
-  if (kinds.size) announce({ kinds, ids: {}, source: "worker", ...(own ? { own } : {}) });
+  if (kinds.size) announce({ kinds, ids: {}, source: "worker", ...(own || following ? { own: true } : {}) });
 }
 export function forgetServerMark() { seen = null; }
 

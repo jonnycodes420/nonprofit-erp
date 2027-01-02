@@ -18,8 +18,10 @@
 //     and Appeal made inline;
 //   · Save and add another, with the date, method, fund, campaign, appeal and
 //     fundraiser carried as "Same as last" (lib/stickyGift.js).
+import { savedWords } from "../../../../shared/savedGiftWords.js";   // FIX-251
 import { ANON_PROMISE } from "../../../../shared/anonymousWords.js";   // SAFE-3 item 3
 import { useEffect, useRef, useState } from "react";
+import { useCursorTo } from "../../lib/cursorTo";
 import FieldMsg from "../inputs/FieldMsg";
 import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 import { apiFetch } from "../../api";
@@ -27,7 +29,7 @@ import { track } from "../../lib/analyticsDoor";   // ANALYTICS-1
 import { T, Modal, fmtFull } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import { orgTodayCivil } from "../../lib/orgToday";
-import { personNamed } from "../../lib/people";
+import { peopleNamed } from "../../lib/people";
 import { lastGift, rememberGift } from "../../lib/stickyGift";
 import FromPerson from "./FromPerson";   // FLOWS-7: the Donors list's person search, on the page
 import EventField from "./EventField";
@@ -66,6 +68,7 @@ function startForm(eventId, carry) {
 export default function RecordGiftDialog({ person = null, eventId = "", pledgeId = null, title = "Record a gift", fixedPerson = false, onClose, onSaved, testid = "record-gift", carry = false }) {
   const [who, setWho] = useState(person ? person.name : "");
   const [picked, setPicked] = useState(person);   // FLOWS-7: the person chosen from the matches
+  const marked = useRef(null);   // FIX-192: somebody marked in the matches and not chosen
   const [{ f, same }, setForm] = useState(() => startForm(eventId, carry));
   // FIX-92: what the last Save said goes as soon as the form is changed (the amount fixed, the person picked).
   const setF = patch => { setErr(""); setForm(s => ({ f: { ...s.f, ...patch }, same: Object.fromEntries(Object.entries(s.same).filter(([k]) => !(k in patch))) })); };
@@ -80,6 +83,9 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
   const savedHere = useRef([]);
   useEffect(() => () => { saySaved(savedHere.current); savedHere.current = []; }, []);
   const newPersonOk = !fixedPerson;
+  // FIX-192: the cursor goes where the next thing is typed.
+  const cursorTo = useCursorTo(), fromBox = useRef(null), box = useRef(null);
+  const part = k => () => box.current && box.current.querySelector(`[data-testid="${testid}-${k}"]`);
   const [tribOpen, setTribOpen] = useState(false);
   const typedAs = k => t => setForm(s => ({ ...s, f: { ...s.f, typed: { ...(s.f.typed || {}), [k]: t } } }));
   const pickAs = k => v => { setErr(""); setForm(s => ({ ...s, f: { ...s.f, [k]: v, typed: { ...(s.f.typed || {}), [k]: "" } } })); };
@@ -99,12 +105,14 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
     savedHere.current.push(savedFrom(r, p));
     onSaved && onSaved(r, p);
     if (!another) { onClose(); return; }
-    setSaved(`Saved ${fmtFull(Number(f.amount) || 0)} from ${p.name}.`);
+    setSaved(r && r.savedOn ? savedWords(`Saved ${fmtFull(Number(f.amount) || 0)}`, { ...r.savedOn, was: r.savedOn.was || p.name }) : `Saved ${fmtFull(Number(f.amount) || 0)} from ${p.name}.`);   // FIX-251
     setWho(""); setPicked(null); setNp(null); setDup(null); setTribOpen(false);
-    setForm(startForm(eventId, true));
+    setForm(startForm(eventId, true)); cursorTo(() => fromBox.current);
   };
 
-  const save = async (another = false, answer = null) => {
+  // `pressed` is the button she pressed. Nothing saved (refused, or "Go back") puts the cursor back on it.
+  const save = async (another, pressed, answer = null) => {
+    const notSaved = () => cursorTo(() => pressed);
     if (!amountsOk(f.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setErr(""); setSaved("");
     // NUMBERS-11 item 5: an amount problem is said beside Amount, with the cursor put there.
@@ -121,7 +129,12 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
     if (np && !personName(np)) { setErr("Type the new person's first or last name."); return; }
     let p = null;
     if (!np) {
-      p = picked && who === picked.name ? picked : await personNamed(who.trim()).catch(() => null);
+      // FIX-192: never a guess. The marked person when that is the name typed, or the only person of that name; else she chooses.
+      const m = marked.current, name = who.trim(), chosen = picked && who === picked.name;
+      if (!chosen && m && m.name.trim().toLowerCase() !== name.toLowerCase()) { setErr(`${m.name} is marked, not chosen. Choose who this gift is from in the list${newPersonOk ? ", or add a new person" : ""}.`); return; }
+      const named = chosen ? [picked] : m ? [m] : await peopleNamed(name, 2).catch(() => []);
+      if (named.length > 1) { setErr(`There is more than one ${named[0].name} on file. Choose which one in the list under From.`); return; }
+      p = named[0] || null;
       if (!p) { setErr(`${who.trim() || "That name"} is not on file. Choose someone from your records${newPersonOk ? ", or add them as a new person" : ""}.`); return; }
     }
     setBusy(true);
@@ -131,42 +144,43 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
         // QUICKADD-1: the person and the gift in one write. `answer` is her
         // reply to "already on file": { useExistingId } or { confirmNew }.
         const r = await sendAsking(a => apiFetch("/gifts/new-person", { method: "POST", body: JSON.stringify({ person: np, ...giftBody(), askIfOnFile: true, ...(answer || {}), ...a }) }), askConfirm);
-        if (!r) { setBusy(false); return; }   // "Go back": nothing saved, the form as she left it
+        if (!r) { setBusy(false); notSaved(); return; }   // "Go back": nothing saved, the form as she left it
         const d = r && r.donor;
         done(r, { id: d ? d.id : (r.person && r.person.id), name: d ? d.name : personName(np) }, another);
       } else {
         // IMPORT-11 + SAFE-5: a gift far outside the pattern, or one already on file, asks first, in the server's words
         const r = await sendAsking(a => apiFetch(`/donors/${p.id}/gifts`, { method: "POST", body: JSON.stringify({ ...giftBody(), askIfOnFile: true, ...a }) }), askConfirm);
-        if (!r) { setBusy(false); return; }
+        if (!r) { setBusy(false); notSaved(); return; }
         done(r, p, another);
       }
     } catch (e) {
       const b = (e && e.body) || e || {};
       if (b.code === "possible_duplicate" || b.error === "possible_duplicate") setDup({ sentence: b.sentence, matches: b.matches || [], another });
       else setErr(errorMessage(e, "The gift could not be saved."));
+      notSaved();
     }
     setBusy(false);
   };
 
   return (
     <Modal onClose={onClose} width={520} ariaLabel={title}>
-      <div data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div ref={box} data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontSize: 15, fontWeight: 800, color: T.ink }}>{title}</div>
         {saved && <div role="status" data-testid={testid + "-saved"} style={{ fontSize: 12.5, color: T.greenText, fontWeight: 700 }}>{saved}</div>}
         {np ? <NewPersonFields value={np} onChange={v => { setNp(v); setDup(null); setErr(""); }} testid={testid + "-np"} onCancel={() => { setNp(null); setDup(null); }} />
           : <div><span style={lbl}>From</span>
             {fixedPerson ? <div data-testid={testid + "-who"} style={{ fontSize: 14, color: T.ink, fontWeight: 700 }}>{who}</div>
-              : <FromPerson value={who} chosen={picked} onType={t => { setWho(t); setErr(""); }} onChoose={x => { setPicked(x); setWho(x.name); setErr(""); }}
-                  onNew={t => { setNp(splitName(t)); setErr(""); }} newPersonOk={newPersonOk} inputStyle={inp} testid={testid} />}
+              : <FromPerson value={who} chosen={picked} onType={t => { setWho(t); setPicked(null); setErr(""); }} onMark={x => { marked.current = x; }} onChoose={x => { setPicked(x); setWho(x.name); setErr(""); cursorTo(part("amount")); }} boxRef={fromBox}
+                  onNew={t => { setNp(splitName(t)); setErr(""); cursorTo(part("np-first")); }} newPersonOk={newPersonOk} inputStyle={inp} testid={testid} />}
           </div>}
         {dup && (
           <div data-testid={testid + "-dup"} role="alert" style={{ border: "1px solid " + T.gold300, background: T.gold50, borderRadius: 10, padding: 10, display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 13, color: T.ink }}>{dup.sentence}</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {dup.matches[0] && <button type="button" style={btn(true)} data-testid={testid + "-dup-use"} disabled={busy}
-                onClick={() => save(dup.another, { useExistingId: dup.matches[0].id })}>Use {dup.matches[0].name}</button>}
+                onClick={e => save(dup.another, e.currentTarget, { useExistingId: dup.matches[0].id })}>Use {dup.matches[0].name}</button>}
               <button type="button" style={btn(false)} data-testid={testid + "-dup-new"} disabled={busy}
-                onClick={() => save(dup.another, { confirmNew: true })}>No, add a new person</button>
+                onClick={e => save(dup.another, e.currentTarget, { confirmNew: true })}>No, add a new person</button>
             </div>
           </div>)}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
@@ -204,8 +218,8 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
         {err && <div role="alert" style={{ fontSize: 12.5, color: T.ink }}>{err}</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
           <button type="button" style={btn(false)} onClick={onClose}>{saved ? "Done" : "Cancel"}</button>
-          {!fixedPerson && <button type="button" style={btn(false)} onClick={() => save(true)} disabled={busy} data-testid={testid + "-save-another"}>Save and add another</button>}
-          <button type="button" style={btn(true)} onClick={() => save(false)} disabled={busy} data-testid={testid + "-save"}>{busy ? "Saving…" : "Save the gift"}</button>
+          {!fixedPerson && <button type="button" style={btn(false)} onClick={e => save(true, e.currentTarget)} disabled={busy} data-testid={testid + "-save-another"}>Save and add another</button>}
+          <button type="button" style={btn(true)} onClick={e => save(false, e.currentTarget)} disabled={busy} data-testid={testid + "-save"}>{busy ? "Saving…" : "Save the gift"}</button>
         </div>
       </div>
     </Modal>

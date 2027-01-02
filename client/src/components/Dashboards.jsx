@@ -85,7 +85,7 @@ export const Eyebrow = ({ children }) => (
 // A headline figure: a tile that opens.
 export const Tile = ({ m, sub }) => m ? (
   <Figure variant="tile" figureKey={m.key} value={m.value} kind={m.kind} label={m.label}
-    definition={m.definition} source={m.source} blank={m.blank} blankShort={m.blankShort} sub={sub} />
+    definition={m.definition} source={m.source} blank={m.blank} blankShort={m.blankShort} blankWords={m.blankWords} sub={sub} />
 ) : null;
 
 // A card of rows, each row's figure opening its own rows.
@@ -108,7 +108,7 @@ export function Row({ r, first, indent }) {
                   borderTop: first ? "none" : "1px solid " + T.hair, paddingLeft: indent ? 14 : 0 }}>
       <span style={{ fontSize: 13.5, color: T.ink, fontWeight: r.group ? 700 : 400, minWidth: 0, overflowWrap: "anywhere" }}>
         {r.label}{r.definition ? <Def text={r.definition} /> : null}
-        {r.whenLabel ? <span style={{ color: T.ink3 }}> · due {r.whenLabel}</span> : null}
+        {r.whenLabel ? (r.passed ? <span data-testid="dash-row-passed">. Passed {r.whenLabel}.</span> : <span style={{ color: T.ink3 }}> · due {r.whenLabel}</span>) : null}
         {/* FIX-67 item 2: a designation's restriction, from the fund's own setting */}
         {r.note ? <span data-testid="dash-row-note" style={{ display: "block", fontSize: 12, color: T.ink3, fontWeight: 400 }}>{r.note}</span> : null}
       </span>
@@ -310,7 +310,7 @@ export function RetentionChoice({ m }) {
       </div>
       <div className="dash-tiles">
         <Figure variant="tile" figureKey={"retention-" + cur.key} value={cur.value} kind="percent" label={`Retention · ${cur.label}`}
-          definition={cur.definition} source={cur.source} blank={cur.blank} blankShort={cur.blankShort}
+          definition={cur.definition} source={cur.source} blank={cur.blank} blankShort={cur.blankShort} blankWords={cur.blankWords}
           sub={kept && prior && prior.value > 0 ? (
             <>
               <Figure variant="inline" figureKey={"ret-kept-" + cur.key} value={kept.value} kind="count" label={kept.label}
@@ -347,7 +347,7 @@ export function FundraisingBody({ get }) {
         <RowsCard m={get("goals")} empty="No active goals. A goal set in Fundraising shows here with its pace.">
           {(r, i) => <GoalRow key={i} r={r} first={i === 0} />}
         </RowsCard>
-        <RowsCard m={get("grantDeadlines")} empty="No grant deadlines in the next ninety days." />
+        <RowsCard m={get("grantDeadlines")} empty="No grant deadlines passed or coming in the next ninety days." />
       </div>
       {funnel && <div style={{ marginTop: 16 }}><RowsCard m={funnel} empty="Nobody is assigned to an officer yet." /></div>}
     </>

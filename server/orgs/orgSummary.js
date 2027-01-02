@@ -163,11 +163,11 @@ async function installTriggers(pool) {
 
 // The stored answer's key: the route, its query string in a fixed order, and
 // the person when the route's answer depends on who asks.
-function keyFor(name, req, perUser) {
+function keyFor(name, req, perUser, varied = "") {
   const u = new URL(req.originalUrl, "http://x");
   const qs = [...u.searchParams.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `${k}=${v}`).join("&");
-  return `${name}|${perUser ? req.user.userId : "*"}|${u.pathname}?${qs}`;
+  return `${name}|${perUser ? req.user.userId : "*"}${varied}|${u.pathname}?${qs}`;
 }
 
 const stats = { hits: 0, misses: 0, stores: 0, refreshes: 0, checks: 0, differences: 0 };
@@ -184,9 +184,11 @@ const CHANGED_SINCE = (s) => `EXISTS (SELECT 1 FROM org_changes c WHERE c.org_ke
 // The middleware, placed after requireAuth on a route whose answer is an
 // org-wide figure. `perUser` (default true) keeps one stored answer per
 // person, for routes whose answer reads the person or their role.
+// `vary` (FIX-253): what else about the person the answer turns on (a permission). An answer worked out while they had
+// it is another answer, never the one served after it was taken away.
 // `stale: false` (FIX-70): an answer that names its tables and is never served out of date: a tax statement's count is
 // worked out again on the read that finds it changed.
-function cached(name, { perUser = true, when = null, reads = null, ignores = null, stale = true } = {}) {
+function cached(name, { perUser = true, when = null, reads = null, ignores = null, stale = true, vary = null } = {}) {
   return async (req, res, next) => {
     try {
       if (off() || !req.user || !req.user.orgId || !deps) return next();
@@ -194,7 +196,8 @@ function cached(name, { perUser = true, when = null, reads = null, ignores = nul
       // ACCESS-2: a portfolio user's answer is theirs, never the org's stored one.
       if (require("../auth/portfolio").isScoped(req.user)) return next();
       const orgId = req.user.orgId;
-      const key = keyFor(name, req, perUser);
+      const v = vary ? vary(req) : null;   // null: this ask has nothing to vary on, and its key stays as it is
+      const key = keyFor(name, req, perUser, v == null ? "" : `:${v}`);
       const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
       if (!req[FRESH]) {
         const hit = await storedNow(orgId, key, today);
@@ -277,7 +280,7 @@ async function computeFresh(row) {
   const userId = row.user_id || (await query(
     `SELECT id FROM users WHERE org_id = ? AND deactivated_at IS NULL ORDER BY (role = 'admin') DESC, created_at LIMIT 1`, [row.org_key]))[0]?.id;
   if (!userId) return null;
-  const token = await deps.signInternalToken(userId);
+  const token = await deps.signInternalToken(userId, row.org_key);   // where this answer is kept, which may not be the first organization they joined
   if (!token) return null;
   return inProcess.get(row.path, { headers: { authorization: `Bearer ${token}` }, mark: FRESH });
 }

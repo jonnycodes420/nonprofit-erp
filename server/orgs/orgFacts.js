@@ -25,7 +25,7 @@
 const { query, inAmbientTransaction, copyRows } = require("../db/query");
 const LIMITS = require("../shared/requestLimits");
 
-const NEVER = new Set(["users", "mailbox_connections", "email_suppressions", "mail_blocked"]);
+const NEVER = new Set(["users", "mailbox_connections", "email_suppressions", "kept_address_marks", "mail_blocked"]);
 const MAX_ORGS = 300, MAX_FACTS = 80, MAX_CHARS = 64 * 1024;
 const NO_CHANGE_IS_THIS_NEW = "18446744073709551615";   // the largest xid8: with nothing kept, there is nothing to ask about
 const orgs = new Map();   // org id -> Map(key -> { rows, reads, mark }), the least lately used first

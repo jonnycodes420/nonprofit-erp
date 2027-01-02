@@ -80,6 +80,7 @@ export const ENTITIES = {
       person_type:     { label: "Person type", sql: "COALESCE(d.person_types,'[\"donor\"]'::jsonb)", type: "types" },
       deceased:        { label: "Deceased", sql: "COALESCE(d.deceased,false)", type: "bool" },
       do_not_contact:  { label: "Do not contact", sql: "COALESCE(d.do_not_contact,false)", type: "bool" },
+      address_unmailable: { label: "Mail came back", sql: "COALESCE(d.address_unmailable,false)", type: "bool" },   // FIX-183
       // BUILD-98 (switch) Part 5 — hours, summed from the shifts.
       volunteer_hours: { label: "Volunteer hours", sql: `(SELECT COALESCE(SUM(vs.hours),0) FROM volunteer_shifts vs WHERE vs.person_id = d.id AND vs.org_id = d.org_id AND ${numbersServed.SERVED_LIVE("vs", "d.org_id")})`, type: "number" },   // RULES-1: served hours only
       // REPORTS-7: the largest single gift, the profile's rule (largestGift.js), so "largest gift first" sorts by it.
@@ -129,7 +130,7 @@ export const ENTITIES = {
       // A sample person's gift is in no backlog, so it is neither Yes nor No.
       acknowledged:    { label: "Thanked", sql: `(CASE WHEN d.is_sample IS TRUE THEN NULL ELSE ${numbersThanks.THANKED_OR_AWAITING("g")} END)`, type: "bool",
                          sentence: "Thanked: Yes when a thank-you is logged. No when the gift is waiting to be thanked, in whatever dates this report covers; Home counts the same gifts from the day you started with Steward. A refund, a gift refunded in full and sample data are neither." },   // THANKS-1: the one thank-you rule; NUMBERS-8: No = Home's not yet thanked, a refund is neither
-      acknowledged_via:{ label: "Thanked how", sql: "g.acknowledged_via", type: "text" },
+      acknowledged_via:{ label: "Thanked how", sql: `(CASE WHEN NOT ${numbersThanks.OLD_TAX_LETTER("g")} THEN g.acknowledged_via END)`, type: "text" },   // FIX-156: an old tax letter's mark is not how anybody was thanked
       tribute:         { label: "Tribute", sql: "g.tribute_name", type: "text" },
       donor_stage:     { label: "Donor stage", sql: "d.stage", type: "text" },
       donor_kind:      { label: "Donor is person or organization", sql: "COALESCE(d.kind,'person')", type: "text" },
@@ -148,7 +149,7 @@ export const ENTITIES = {
   },
   pledges: {
     label: "Pledges",
-    from: "pledges p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id",
+    from: `pledges p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id ${numbersPledges.NEXT_INSTALLMENT("p")}`,   // FIX-243: nx, the first payment not in yet, as the profile reads it
     base: ["d.deleted_at IS NULL"],
     orgCol: "p.org_id",
     person: numbersGiftPerson.PERSON_ID("d"),   // SAFE-8: none for an erased person · FIX-2 B: the person a row opens (never a column, never in a file)
@@ -157,7 +158,7 @@ export const ENTITIES = {
       amount:    { label: "Pledged", sql: "p.amount", type: "money", sum: true },
       paid:      { label: "Paid", sql: numbersPledges.PAID_OF("p"), type: "money", sum: true },
       remaining: { label: "Still to come", sql: `GREATEST(p.amount - ${numbersPledges.PAID_OF("p")}, 0)`, type: "money", sum: true },
-      due_date:  { label: "Due", sql: "p.due_date", type: "date" },
+      due_date:  { label: "Next due", sql: numbersPledges.NEXT_DUE("p"), type: "date" },   // FIX-243
       status:    { label: "Status", sql: "p.status", type: "text" },
       is_match:  { label: "Expected employer match", sql: "COALESCE(p.is_match,false)", type: "bool" },
     },
@@ -357,7 +358,7 @@ export function moneyWindow(filter) {
 export function compile(def, opts = {}) {
   const { customDefs = [], paramStart = 1 } = opts;
   const errors = [];
-  const E = ENTITIES[def?.entity];
+  const E = typeof def?.entity === "string" && Object.hasOwn(ENTITIES, def.entity) ? ENTITIES[def.entity] : null;
   if (!E) return { ok: false, errors: ["What is this report about? Choose people, gifts, pledges, recurring gifts or conversations."] };
   const params = [];
   const ph = v => { params.push(v); return `$${paramStart + params.length - 1}`; };
@@ -625,4 +626,7 @@ export function validateDefinition(def, opts) {
 export const SCHEDULES = [null, "weekly"];
 
 // WEALTH-1: does a definition (or a standard report) read the Wealth Score?
+// FIX-253: a report about proposals lists everybody's asks, which are the Major Gifts page's.
+// What a report is about is one word: anything else is closed, and compile refuses it.
+export const usesAsks = def => !!def && (typeof def.entity === "string" ? def.entity === "proposals" : def.entity != null);
 export const usesWealth = def => JSON.stringify(def || {}).includes("wealth_score");

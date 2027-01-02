@@ -74,9 +74,9 @@ export function useProfileRecord({ donor, onClose, onInteractionAdded, initialOp
   const [eraseChoices,setEraseChoices]=useState(null);
   useEffect(()=>{ if(!eraseOpen||eraseChoices)return; apiFetch("/privacy/erasures").then(r=>setEraseChoices(r.asked||[])).catch(()=>setEraseChoices([])); },[eraseOpen]);
   const exportPersonData=()=>downloadFile(`/donors/${donor.id}/export-data`,`${(donor.name||"person").replace(/[^a-z0-9]+/gi,"-").toLowerCase()}-data.json`);
-  const erasePerson=async()=>{
+  const erasePerson=async(planStays)=>{   // FIX-161: planStays only when she ticked "leave the plan running"
     setEraseBusy(true);setEraseMsg("");
-    try{ const r=await apiFetch(`/donors/${donor.id}/erase`,{method:"POST",body:JSON.stringify({confirm:"ERASE",asked:eraseAsked})}); setEraseMsg(r.sentence); onInteractionAdded&&onInteractionAdded(); setTimeout(()=>onClose&&onClose(),1800); }
+    try{ const r=await apiFetch(`/donors/${donor.id}/erase`,{method:"POST",body:JSON.stringify({confirm:"ERASE",asked:eraseAsked,...(planStays===true?{planStays:true}:{})})}); setEraseMsg(r.sentence); onInteractionAdded&&onInteractionAdded(); setTimeout(()=>onClose&&onClose(),1800); }
     catch(e){ setEraseMsg(e?.message||"The erasure did not run. Nothing was changed."); }
     setEraseBusy(false);
   };

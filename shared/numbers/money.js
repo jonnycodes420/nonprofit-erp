@@ -11,6 +11,8 @@
 // A deleted person's gifts count toward nothing (LIVE), and nor do their ledger
 // rows (LEDGER_LIVE, TRASH-1).
 "use strict";
+const { lazy } = require("../../server/shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const giftCheck = lazy(() => require("./giftCheck"));
 const { NOT_CREDIT, isCredit } = require("../../server/money/creditTypes");
 const M = require("../../server/money/cents");
 
@@ -31,7 +33,11 @@ const GIFT = (g = "g", asOf = null) => `(${CT.COUNTS_ROW(g, asOf)} AND ${g}.amou
 const NOT_REFUNDED = (g = "g") => `${g}.refunded_in_full IS NOT TRUE`;
 // FIX-70 item 5: and somebody confirmed its amount. KEPT alone decided a first gift, a last gift, a rhythm, a lapse, a
 // donor count and which gift waits for a thank-you, so a $9,999,999 gift nobody had confirmed was still "their latest gift".
-const KEPT = (g = "g") => `(${g}.amount > 0 AND ${NOT_REFUNDED(g)} AND ${require("./giftCheck").CONFIRMED(g)})`;
+const KEPT = (g = "g") => `(${g}.amount > 0 AND ${NOT_REFUNDED(g)} AND ${giftCheck().CONFIRMED(g)})`;
+// FIX-261 · SQL: gift row `g` is a day somebody gave, for a rhythm: a hard credit above $0 that was not given back in full. A refund
+// row and a credit row are nobody's gift. Unlike GIFT it keeps a gift whose amount nobody has confirmed: its day is real, and its
+// amount is read at the person's usual (giftCheck.js atUsual, HONEST-16).
+const GAVE = (g = "g") => `(${NOT_CREDIT(g)} AND ${g}.amount > 0 AND ${NOT_REFUNDED(g)})`;
 // SQL: person `d` counts: not deleted, and (FIX-66) not erased. An erased person's gifts are on the named erased line only.
 // ATLAS-29: a gift's person, found by id in a subquery of its own: `FROM gifts g JOIN ${GIVER("g")} d ON TRUE`. The same rows as a
 // plain join on donors (id is the key). Joined plainly, these long filters made the planner take an organization's gifts for one
@@ -81,4 +87,7 @@ const GIVERS = require("./donorCount").GIVERS;
 // SQL: dated before a day (bind it). FIX-151: the gifts from before the day sending to the books starts.
 const DATED_BEFORE = (g = "g") => `${g}.date < ?`;
 
-module.exports = { DATED_BEFORE, GIVERS, GIVER, MONEY, GIFT, KEPT, NOT_REFUNDED, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };
+// FIX-313: of these gift ids, the ones that still count as a gift (not deleted, not refunded in full).
+const countingGiftIds = async (query, orgId, ids) => (ids.length ? await query(`SELECT g.id FROM gifts g WHERE g.org_id=? AND g.id = ANY(?) AND ${GIFT("g")}`, [orgId, ids]) : []).map(r => r.id);
+
+module.exports = { countingGiftIds, GAVE, DATED_BEFORE, GIVERS, GIVER, MONEY, GIFT, KEPT, NOT_REFUNDED, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };

@@ -38,8 +38,14 @@
 // amount, detail }. `date` stays ISO for a machine; `dateLabel` is what a
 // person reads ("Jan 14, 2026", shared/displayDate.js).
 "use strict";
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../core/personHas"));
+const giftRows = lazy(() => require("../reports/giftRows"));
+const giftPerson = lazy(() => require("../../shared/numbers/giftPerson"));
 const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const SCHED_DUE = require("../../shared/numbers/scheduled").DUE;   // TRUTH-6: a scheduled gift counts on its date
+// FIX-243: a report taken off Reports takes its totals with it, and Undo of that brings both back. The rows stay, so nothing is lost.
+const OLD_REPORT_ON = h => `NOT EXISTS (SELECT 1 FROM stored_sheets off WHERE off.id = ${h}.sheet_id AND off.org_id = ${h}.org_id AND off.removed_at IS NOT NULL)`;
 const { COUNTS_ROW, PERSON_COUNTS } = require("../../shared/numbers/countsInTotals");   // FIX-66: confirmed, received, its person counts
 const { CONFIRMED } = require("../../shared/numbers/giftCheck");
 
@@ -168,6 +174,7 @@ const LAPSED_MEMBER_SQL = `m.id = (SELECT m2.id FROM memberships m2 WHERE m2.org
 const T = {
   date: (v, k) => { if (!DATE_RE.test(String(v))) throw new FigureParamError(`${k} must be a date written 2026-01-31.`); return String(v); },
   id: (v, k) => { if (!ID_RE.test(String(v))) throw new FigureParamError(`${k} is not an id.`); return String(v); },
+  ids: (v, k) => { const all = String(v).split(","); if (all.length > 200 || !all.every(x => ID_RE.test(x))) throw new FigureParamError(`${k} is not a list of ids.`); return all; },   // FIX-159
   word: (v, k) => { if (!WORD_RE.test(String(v))) throw new FigureParamError(`${k} is not a word Steward knows.`); return String(v); },
   bool: (v, k) => {
     if (v === true || v === "true") return true;
@@ -458,7 +465,7 @@ function giftsWhere(p, args) {
 function topGiversSql(orgId, p) {
   return {
     sql: `WITH t AS (
-            SELECT d.id, d.name, ${NMONEY.MONEY_SUM("g")}::numeric AS v, MAX(g.date) AS last
+            SELECT d.id, d.name, ${NMONEY.MONEY_SUM("g")}::numeric AS v, ${require("../../shared/numbers/notGivers").LAST_DAY("g")} AS last
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${require("../../shared/numbers/givingBetween").IN_SPAN("g")}
              GROUP BY d.id, d.name),
@@ -479,7 +486,7 @@ function auctionWinsSql(orgId, p) {
     sql: `WITH top AS (${auctionCore.TOP_BIDS_SQL})
           SELECT i.id, 'auction_item' AS type, bd.donor_id, bd.name, ${require("../../shared/numbers/orgTime").orgDayTextSql("top.created_at", "i.org_id")} AS date,
                  ROUND(top.amount::numeric, 2) AS amount,
-                 i.title || CASE WHEN i.paid_gift_id IS NOT NULL THEN ' · paid' ELSE ' · not paid yet' END AS detail
+                 i.title || CASE WHEN ${require("../core/itemPaid").PAID_SQL("i")} THEN ' · paid' ELSE ' · not paid yet' END AS detail
             FROM auction_items i JOIN auctions a ON a.id = i.auction_id AND a.org_id = i.org_id
             JOIN top ON top.item_id = i.id
             JOIN auction_bidders bd ON bd.id = top.bidder_id AND bd.org_id = i.org_id
@@ -563,6 +570,19 @@ async function retentionBlank(orgId, r, dd) {
 // summary's last year, the Board's, the board pack's, Goals): only the report
 // a person chose with "Use as last year's total", never one picked for her.
 // Without it, the old report is shown BESIDE Steward's number, as before.
+// A file's lines inside a range can cover only part of it (two years of five). `fills` says whether they run from its
+// first day to its last; when they don't, whoever shows the amount names `daysWords`, the days it is for, and never
+// says it is the period's.
+function oldReportDays(lines, from, to) {
+  const spans = [];
+  for (const l of lines.sort((a, b) => orgTime.compareCivil(a.from, b.from) || orgTime.compareCivil(a.to, b.to))) {
+    const last = spans[spans.length - 1];
+    if (last && orgTime.daysBetween(last.to, l.from) <= 1) { if (orgTime.compareCivil(l.to, last.to) > 0) last.to = l.to; } else spans.push({ from: l.from, to: l.to });
+  }
+  const day = (d, year = true) => orgTime.civilLocale(d, { month: "long", day: "numeric", ...(year ? { year: "numeric" } : {}) });
+  return { fills: spans.length === 1 && spans[0].from === from && spans[0].to === to,
+    daysWords: spans.map(x => `${day(x.from, x.from.slice(0, 4) !== x.to.slice(0, 4))} to ${day(x.to)}`).join(" and ") };
+}
 const GIVING_KIND_RANK = { giving_summary: 1, board_report: 1, by_fund: 2 };
 async function historicalGiving(orgId, from, to, { baseline = false } = {}) {
   let only = null;
@@ -578,15 +598,18 @@ async function historicalGiving(orgId, from, to, { baseline = false } = {}) {
   const rows = await query(
     `SELECT h.sheet_id, h.report_kind, MAX(h.created_at) AS at, MAX(h.source_system) AS system, MAX(h.file_name) AS file_name
        FROM historical_totals h
-      WHERE h.org_id = ? AND h.counts_as_giving AND h.period_from >= ? AND h.period_to <= ?${only ? " AND h.sheet_id = ?" : ""}
+      WHERE h.org_id = ? AND h.counts_as_giving AND h.period_from >= ? AND h.period_to <= ? AND ${OLD_REPORT_ON("h")}${only ? " AND h.sheet_id = ?" : ""}
       GROUP BY h.sheet_id, h.report_kind`, only ? [orgId, from, to, only] : [orgId, from, to]);
   if (!rows.length) return null;
   rows.sort((a, b) => (GIVING_KIND_RANK[a.report_kind] || 9) - (GIVING_KIND_RANK[b.report_kind] || 9) || new Date(b.at) - new Date(a.at));
   const pick = rows[0];
   const source = { key: "historical-totals", params: { from, to, sheet: pick.sheet_id, giving: true } };
   const f = await figureValue(orgId, source);
-  return { value: f.value, cents: f.cents, source, system: pick.system || null, fileName: pick.file_name || null,
-    label: "From your old system", baseline: !!only, note: `From your old system: ${pick.system || "an old system"}, ${pick.file_name || "a file"}.${only ? " Chosen as the total to compare against, because Steward has no gifts for that time." : ""} Kept beside Steward's numbers, never added into them.` };
+  const days = oldReportDays(await query(
+    `SELECT DISTINCT period_from AS "from", period_to AS "to" FROM historical_totals
+      WHERE org_id = ? AND sheet_id = ? AND counts_as_giving AND period_from >= ? AND period_to <= ?`, [orgId, pick.sheet_id, from, to]), from, to);
+  return { value: f.value, cents: f.cents, source, ...days, system: pick.system || null, fileName: pick.file_name || null,
+    label: "From your old system", baseline: !!only, note: `From your old system: ${pick.system || "an old system"}, ${pick.file_name || "a file"}.${days.fills ? "" : ` It covers only ${days.daysWords}.`}${only ? " Chosen as the total to compare against, because Steward has no gifts for that time." : ""} Kept beside Steward's numbers, never added into them.` };
 }
 
 // ── THE ENGINE ─────────────────────────────────────────────────────────────
@@ -662,7 +685,7 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
   // FIX-96: `has` names the kind of row a person's figure is made of. On their own page, somebody with none of them has a
   // figure of no rows, and nothing is asked (server/core/personHas.js).
   const own = def.has && def.has(p);
-  if (own && await require("../core/personHas").none(own[0], orgId, own[1])) {
+  if (own && await personHas().none(own[0], orgId, own[1])) {
     agg = { n: 0, g: 0, cn: 0, s: "0", a: null, m: null };
     pageRows = [];
   } else if (def.js) {
@@ -702,11 +725,11 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
     // LOAD-2: the value alone (figureValue) needs only how many gifts page, which the total's own pass counted;
     // the refunds and not-counted rows are a second pass over the same gifts, read when the rows are.
     if (countsGifts && valueOnly) agg.pagedRows = a.cn;
-    else if (countsGifts) pageRows = await require("../reports/giftRows").pageInto(query, agg, { sql, args }, { page, pageSize, order: orderClause(order), wantRows, restMax: pageSize >= PAGE_MAX ? 1000000 : undefined });
+    else if (countsGifts) pageRows = await giftRows().pageInto(query, agg, { sql, args }, { page, pageSize, order: orderClause(order), wantRows, restMax: pageSize >= PAGE_MAX ? 1000000 : undefined });
     if (zeroOnFile && !valueOnly) agg.zero = Number(((await query(zeroOnFile.sql, zeroOnFile.args))[0] || {}).n) || 0;
   }
   const { value, cents } = valueOf(measure, agg);
-  const shaped = pageRows.map(r => shapeRow(r, dd)), extras = require("../reports/giftRows").answerExtras(agg, r => shapeRow(r, dd));   // FLOWS-11: listedRows, notCounted
+  const shaped = pageRows.map(r => shapeRow(r, dd)), extras = giftRows().answerExtras(agg, r => shapeRow(r, dd));   // FLOWS-11: listedRows, notCounted
   await hideErased(orgId, shaped, extras);   // SAFE-8: an erased person's gift is an anonymous gift, their shift an erased volunteer's
   return {
     key, params: p, measure, amountKind: def.amountKind || "money", label: def.label, sentence: def.sentence(p, dd),
@@ -725,10 +748,10 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
 const MONEY_MEASURES = new Set(["sum", "per_gift", "mean", "median"]);
 function peopleOnly(orgId, measure, built) {
   if (MONEY_MEASURES.has(measure) || built.countsGifts) return built;
-  return { ...built, sql: require("../../shared/numbers/giftPerson").WITHOUT_ERASED(built.sql), args: [...built.args, orgId] };
+  return { ...built, sql: giftPerson().WITHOUT_ERASED(built.sql), args: [...built.args, orgId] };
 }
 async function withoutErased(orgId, measure, rows) {
-  const GP = require("../../shared/numbers/giftPerson");
+  const GP = giftPerson();
   if (MONEY_MEASURES.has(measure) || !(rows || []).some(r => r && (r.people || (r.donor_id && !GP.keepsRow(r.type))))) return rows;
   const erased = new Set((await query(`SELECT id FROM donors WHERE org_id = ? AND erased_at IS NOT NULL`, [orgId])).map(r => r.id));
   return GP.dropErased(rows, erased);
@@ -738,11 +761,11 @@ async function withoutErased(orgId, measure, rows) {
 // drawer, Atlas's lists, each figure's CSV) pass here: a row naming an erased person keeps its amount and loses its
 // name and its link (shared/numbers/giftPerson.js). One indexed read by id, and none when no row names a person.
 async function hideErased(orgId, rows, extras) {
-  const GP = require("../../shared/numbers/giftPerson");
+  const GP = giftPerson();
   const lists = [rows, extras && extras.notCounted && extras.notCounted.rows].filter(Array.isArray);
   const ids = new Set(); for (const l of lists) GP.personIdsOf(l, ids);
   if (!ids.size) return;
-  const erased = await require("../core/personHas").erased(orgId, [...ids]);
+  const erased = await personHas().erased(orgId, [...ids]);
   for (const l of lists) GP.hideErasedRows(l, erased);
 }
 
@@ -766,7 +789,7 @@ async function allRows(orgId, source, deps = {}) {
     if (!f) return null;
     if (f.parts) return allRows(orgId, f.parts[0].source, deps);
     // FLOWS-11: every row, each gift's refunds after it and the not-counted rows once (giftRows.js).
-    seen += require("../reports/giftRows").flattenInto(f, page, out, rest);
+    seen += giftRows().flattenInto(f, page, out, rest);
     if (seen >= f.totalRows || !f.rows.length) break;
   }
   out.push(...rest);
@@ -838,13 +861,14 @@ async function figure(orgId, source, deps = {}, opts = {}) {
   }
   return {
     key, params: p, measure, formula: def.ratio || null, label: def.label, sentence: def.sentence(p, dd),
-    value, cents, blank, blankShort: blankShortOf(blank), rows: [], page: 1, pageSize, totalRows: 0, parts,
+    value, cents, blank, blankShort: blankShortOf(blank), blankWords: blank && def.blankWords ? await def.blankWords(orgId, deps) : null, rows: [], page: 1, pageSize, totalRows: 0, parts,
   };
 }
 
 // The few words a tile has room for; the whole sentence is in the panel.
 function blankShortOf(blank) {
   if (!blank) return null;
+  if (/^\d[\d,]* of \d[\d,]* people who gave/.test(blank)) return /fewer than/.test(blank) ? "Too few for a rate yet." : "Not 18 months of giving yet.";
   const m = /appears on ([A-Z][a-z]{2} \d{1,2}, \d{4})/.exec(blank);
   return m ? `Appears on ${m[1]}.` : "Not enough history yet.";
 }
@@ -858,7 +882,7 @@ async function figureValue(orgId, source, deps = {}) {
   // "there and it is zero" (a record with no gifts at all, against one whose
   // gift and its refund cancel) needs the count, and the count is already in
   // hand — asking for it separately would be a second computation.
-  return { value: f.value, cents: f.cents, blank: f.blank || null, blankShort: f.blankShort || null, totalRows: f.totalRows || 0 };
+  return { value: f.value, cents: f.cents, blank: f.blank || null, blankShort: f.blankShort || null, ...(f.blankWords ? { blankWords: f.blankWords } : {}), totalRows: f.totalRows || 0 };
 }
 
 // FIX-21 · A GROUP'S PAGE IN ONE READ. The group page shows five figures and
@@ -932,4 +956,4 @@ async function figureSentence(source) {
 }
 
 // SPLIT-2 end
-module.exports = { SCHED_DUE, COUNTS_ROW, PERSON_COUNTS, CONFIRMED, query, querySetwise, CAMPAIGN_GIFT_MATCH, LAST_GIFT_ORDER, LG9, CREDIT_TYPES, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, auctionCore, EVF, NMONEY, FUND_LINES, THANKED_AT_G, EVENT_GIFT_MATCH, EVENT_GUEST_GAVE, EVENT_REGISTERED, EVENT_REGISTERED_STATUSES, EVENT_GUEST_LIVE, EVENT_INVITED, EVENT_DECLINED, EVENT_CAME, EVENT_NO_REPLY, EVENT_GUEST_WORDS, eventParties, orgTodayOf, eventYearRows, DATE_RE, ID_RE, WORD_RE, PAGE_MAX, FigureParamError, _dd, displayDateMod, _ps, proposalShapeMod, _gs, _gm, _gsReady, _gmReady, grantShapeMod, grantMsMod, GRANT_DEADLINE_WINDOWS, grantStatusSql, grantBaseSql, funderTypeFilter, funderTypeWords, BOOKKEEPER_EXCLUDED_TYPES, FIRST_GIFT_IN, LAPSED_MEMBER_SQL, T, readParams, MONTHLY, giftStartFinishedSql, giftStartOpenSql, giftStartVoidedSql, STATUS_WORD, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, RETENTION_WORDS, RETENTION_SAME_POINT_WORDS, sameDatesLastYear, ROUND2, DONOR_GIFT_SELECT, ONLINE_GIFT_SQL, pledgesDueSql, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_GIVERS_SQL, EVENT_PLEDGE_OPEN, giftsWhere, topGiversSql, auctionWinsSql, retentionOf, cohortRows, firstGiftDate, addYears, retentionBlank, GIVING_KIND_RANK, historicalGiving, sourceDef, num, shapeRow, sumCents, valueOf, orderClause, plainFigure, medianOf, allRows, footCheck, figure, blankShortOf, figureValue, GROUP_KINDS, groupFigureValues, figureSentence };
+module.exports = { SCHED_DUE, COUNTS_ROW, OLD_REPORT_ON, PERSON_COUNTS, CONFIRMED, query, querySetwise, CAMPAIGN_GIFT_MATCH, LAST_GIFT_ORDER, LG9, CREDIT_TYPES, NOT_CREDIT, IS_CREDIT, orgTime, inOrgDays, orgDayOf, money, meetings, auctionCore, EVF, NMONEY, FUND_LINES, THANKED_AT_G, EVENT_GIFT_MATCH, EVENT_GUEST_GAVE, EVENT_REGISTERED, EVENT_REGISTERED_STATUSES, EVENT_GUEST_LIVE, EVENT_INVITED, EVENT_DECLINED, EVENT_CAME, EVENT_NO_REPLY, EVENT_GUEST_WORDS, eventParties, orgTodayOf, eventYearRows, DATE_RE, ID_RE, WORD_RE, PAGE_MAX, FigureParamError, _dd, displayDateMod, _ps, proposalShapeMod, _gs, _gm, _gsReady, _gmReady, grantShapeMod, grantMsMod, GRANT_DEADLINE_WINDOWS, grantStatusSql, grantBaseSql, funderTypeFilter, funderTypeWords, BOOKKEEPER_EXCLUDED_TYPES, FIRST_GIFT_IN, LAPSED_MEMBER_SQL, T, readParams, MONTHLY, giftStartFinishedSql, giftStartOpenSql, giftStartVoidedSql, STATUS_WORD, CONVERSATION_TYPES, CONTACT_ROWS_MAX, ACTIVITY_PART_WORDS, orgTz, ACTIVITY_SQL, AVERAGE_WORDS, RETENTION_WORDS, RETENTION_SAME_POINT_WORDS, sameDatesLastYear, ROUND2, DONOR_GIFT_SELECT, ONLINE_GIFT_SQL, pledgesDueSql, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_GIVERS_SQL, EVENT_PLEDGE_OPEN, giftsWhere, topGiversSql, auctionWinsSql, retentionOf, cohortRows, firstGiftDate, addYears, retentionBlank, GIVING_KIND_RANK, historicalGiving, sourceDef, num, shapeRow, sumCents, valueOf, orderClause, plainFigure, medianOf, allRows, footCheck, figure, blankShortOf, figureValue, GROUP_KINDS, groupFigureValues, figureSentence };

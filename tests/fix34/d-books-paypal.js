@@ -30,6 +30,7 @@ const PORG = "org_fix34d_pay", PADMIN = "fix34d-pay@example.org";
 const CONN = "bkc_fix34d", REALM = "9341000000000000034";
 const STUB_PORT = Number(process.env.BOOKKEEPING_MOCK_PORT || 5632);
 
+const numbers = require("../lib/pretendQuickBooks").requests();
 const store = { requests: [], posts: [], receipts: [], customers: [], items: [] };
 const unq = s => String(s).replace(/\\'/g, "'").replace(/\\\\/g, "\\");
 function startStub() {
@@ -52,10 +53,13 @@ function startStub() {
         }
         store.posts.push(m[2]);
         let body = {}; try { body = JSON.parse(b || "{}"); } catch { /* not under test */ }
-        if (m[2] === "customer") { const c = { ...body, Id: String(100 + store.customers.length) }; store.customers.push(c); res.end(JSON.stringify({ Customer: c })); return; }
-        if (m[2] === "item") { const it = { ...body, Id: String(200 + store.items.length) }; store.items.push(it); res.end(JSON.stringify({ Item: it })); return; }
+        const rid = u.searchParams.get("requestid"), first = numbers.again(rid);   // as Intuit does (FIX-296)
+        if (first) { res.end(first); return; }
+        const say = o => res.end(numbers.keep(rid, JSON.stringify(o)));
+        if (m[2] === "customer") { const c = { ...body, Id: String(100 + store.customers.length) }; store.customers.push(c); say({ Customer: c }); return; }
+        if (m[2] === "item") { const it = { ...body, Id: String(200 + store.items.length) }; store.items.push(it); say({ Item: it }); return; }
         const sr = { ...body, Id: String(1000 + store.receipts.length) }; store.receipts.push(sr);
-        res.end(JSON.stringify({ SalesReceipt: sr }));
+        say({ SalesReceipt: sr });
       });
     });
     srv.on("error", () => resolve(null));
@@ -108,7 +112,7 @@ async function run() {
        g1.body?.mappingReady === false && g1.body?.mappingGaps?.sentence === s1.body?.sentence, g1.body?.mappingGaps);
 
     // §Q2
-    const half = await api("PUT", "/qbo/mapping", tok, { mode: "salesreceipt", startDate: "2026-10-01",
+    const half = await api("PUT", "/qbo/mapping", tok, { mode: "salesreceipt", bankChosen: true, startDate: "2026-10-01",
       depositAccount: { id: "35", name: "Checking" },
       funds: { fnd_f34d_gen: { accountId: "81", accountName: "Donations" } }, campaigns: {} });
     ok("§Q2 a half mapping saves", half.status === 200, half.body);
@@ -121,7 +125,7 @@ async function run() {
     ok("§Q2 auto-sync cannot be turned on while a fund is unmapped", on.status === 409 && /Building Fund/.test(on.body?.sentence || ""), on.body);
 
     // §Q3
-    await api("PUT", "/qbo/mapping", tok, { mode: "salesreceipt", startDate: "2026-10-01",
+    await api("PUT", "/qbo/mapping", tok, { mode: "salesreceipt", bankChosen: true, startDate: "2026-10-01",
       depositAccount: { id: "35", name: "Checking" },
       funds: { fnd_f34d_gen: { accountId: "81", accountName: "Donations" },
                fnd_f34d_bld: { accountId: "82", accountName: "Capital gifts" } }, campaigns: {} });
@@ -142,7 +146,7 @@ async function run() {
     ok("§Q4 the memo is the plain sentence", sr.PrivateNote === "Gift from Susan La, General Operating, via Steward", sr.PrivateNote);
     ok("§Q4 the gift id is in DocNumber, not the memo", sr.DocNumber === "g_f34d_one" && !/g_f34d/.test(sr.PrivateNote || ""), sr);
     const again = await api("POST", "/qbo/sync", tok, { giftIds: ["g_f34d_one"] });
-    ok("§Q4 the sent gift is never sent again", store.receipts.length === 1 && again.body?.synced === 0, again.body);
+    ok("§Q4 the sent gift is never sent again", store.receipts.length === 1 && again.body?.synced === 0 && numbers.repeated.length === 0, again.body);
 
     // ── PAYPAL ─────────────────────────────────────────────────────────────
     await orgWithAdmin(PORG, "Fix34 D Pay", "fix34d-pay", PADMIN, "u_fix34d_p", false);

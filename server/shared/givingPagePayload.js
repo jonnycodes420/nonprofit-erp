@@ -21,7 +21,7 @@ const {
 // and build the same payload in givingPagePublicPayload, so the component
 // that draws them cannot be handed two different shapes.
 // MONEY-3 item 4: receipts_enabled is read, or coverFeePayload's receiptsEmailed is false on every giving page.
-const gpOrgSql = where => `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein, o.receipt_address, o.receipts_enabled, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.stripe_refused_at, o.website, o.mission, o.cover_fees_enabled, o.cover_fees_start_checked, o.form_upsell_threshold_cents,
+const gpOrgSql = where => `SELECT o.id, o.name, o.org_slug, o.legal_name, o.ein, o.receipt_address, o.receipts_enabled, o.org_kind, o.stripe_account_id, o.stripe_connected, o.stripe_charges_enabled, o.stripe_refused_at, o.website, o.mission, o.cover_fees_enabled, o.cover_fees_start_checked, o.form_upsell_threshold_cents,
           o.form_upsell_monthly_cents,
           o.fee_rate_card_pct, o.fee_rate_card_flat_cents,
           o.fee_rate_ach_pct, o.fee_rate_ach_flat_cents, o.fee_rate_ach_cap_cents,
@@ -41,6 +41,9 @@ async function givingPagePublicPayload(org, page, reqQuery, { editing = false, b
   org.donor_facing_name = String(org.display_name || "").trim() || org.name; // W-2 white-label
   const forSpec = await require("./publicFacts").fundsForDonors(org.id);   // FIX-82 item 3: public names; a form offers only the named
   const funds = forSpec.filter(f => f.name).map(({ id, name }) => ({ id, name }));   // FIX-84: a donor never reads "Restricted"; staff screens keep it
+  const kept = await require("../core/keptFund").rowOnKept(query, org.id, page);   // FIX-170: its fund, its list and its cards, after a merge
+  if (kept.fund_id !== page.fund_id) kept.fund_name = (forSpec.find(f => f.id === kept.fund_id) || {}).name || null;
+  page = kept;
   // GIVE-3 · THE GOAL BAR FOOTS. FIX-70 item 6: the page's goal, raised and
   // givers are pageProgress.js's one answer, the Fundraising list's and the
   // editor's. Read by the page's campaign id, so a draft that points at

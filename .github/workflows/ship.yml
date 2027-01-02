@@ -70,7 +70,7 @@ jobs:
       SHIP_SHA: ${{ inputs.sha }}
       MODE: ${{ inputs.mode }}
       PROD_API: https://nonprofit-erp-production.up.railway.app
-      PROD_APP: https://www.stewardapp.dev
+      PROD_APP: https://www.stewardgives.com
     steps:
       - uses: actions/checkout@v4
         with:
@@ -206,7 +206,8 @@ jobs:
           # Undoing a roll back: Roll back on /ops would then undo what this run did.
           or_back=", or press Roll back"; [ "$MODE" = "ship" ] || or_back=""
           # railway up can exit 1 when only its log stream dropped, so the server is read, never guessed.
-          railway up --service nonprofit-erp --ci || {
+          # Prod's web service ("Steward") by its id, which a rename on Railway doesn't change.
+          railway up --service 799fdd60-1918-499c-84da-fd572d8abdef --ci || {
             now=$(curl -sf --max-time 10 "$PROD_API/health" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{console.log(JSON.parse(d).buildSha||'')}catch{console.log('')}})") || now=""
             if [ "$now" = "$SHIP_SHA" ]; then
               [ -z "$BACK" ] || say "The website and the server are back on $to, and the background worker isn't: Railway reported an error before it. Re-run this job to finish."

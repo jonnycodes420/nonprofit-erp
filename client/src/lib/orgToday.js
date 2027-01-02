@@ -28,6 +28,12 @@ export function civilDaysAgo(dateStr, at = new Date()) {
 // The org-local civil day of an instant (a calendar meeting's start).
 export function civilDayOf(instant) { return civilDateIn(orgTimezone(), instant); }
 
+// FIX-222 · "9:00 AM", the organization's time of an instant, on every computer. A browser that doesn't know the zone reads Eastern.
+export function orgTimeOf(instant) {
+  const at = timeZone => new Date(instant).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+  try { return at(orgTimezone()); } catch { return at("America/New_York"); }
+}
+
 // HONEST-15 item 5 · "today", "yesterday", "N days ago", one way (the server's half is shared/numbers/orgTime.js
 // daysAgo). A date that is only a day is counted as it is; an instant is put on the ORG's calendar first, never the
 // browser's or UTC's. Positive = in the past; null when it can't be read.

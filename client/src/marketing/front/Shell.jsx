@@ -2,7 +2,7 @@
 // pages, the footer and the booking path come from here and nowhere else. Every page of the
 // marketing site (the five front-door pages and the older ones that left the nav) renders inside it.
 //
-//   Nav     the wordmark; Who we are, How we help, The Steward way, with a gold underline that
+//   Nav     Steward's logo; Who we are, How we help, The Steward way, with a gold underline that
 //           slides to the current tab; then Book a conversation and, at the far right, Log in.
 //           (Talk with us is not a tab: the button already goes to /book.) Transparent over a
 //           hero, a dark blurred bar once you scroll. Below 900px a Menu sheet.
@@ -11,12 +11,13 @@
 //           moment (LANDING-7). Sections rise and fade in as they enter the viewport.
 //   Magnet  every Book a conversation button and the gold See open times button lean a few
 //           pixels toward the cursor and glow gold, on devices that hover (data-mag).
-//   Footer  the wordmark, the three tabs, Book a conversation and Log in, "Wilmore, Kentucky.
+//   Footer  Steward's logo, the three tabs, Book a conversation and Log in, "Wilmore, Kentucky.
 //           Photos from Unsplash."
 //
 // prefers-reduced-motion turns all of it off (front.css, and reduce() below). No inline script:
 // the site's CSP allows only hashed ones, so all of this is React.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { StewardLogo } from "../../components/StewardLogo";   // LOGO-1
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { copyrightLine } from "../../../../shared/legalEntity.js";
 
@@ -31,8 +32,6 @@ export const reduce = () => typeof window !== "undefined" && !!window.matchMedia
 // The current page tells the shell whether it opens on a photo (the nav stays clear over it).
 const ShellCtx = createContext({ front: false });
 export const useShell = () => useContext(ShellCtx);
-
-export const Wordmark = ({ className = "", ...rest }) => <span className={"sf mark " + className} {...rest}>Steward</span>;
 
 function Nav({ front, solidAt }) {
   const { pathname } = useLocation();
@@ -75,7 +74,7 @@ function Nav({ front, solidAt }) {
 
   return <>
     <header className={"fd nav" + (solid ? " solid" : "")} data-front-nav><div className="wrap">
-      <Link className="home" to="/" aria-label="Steward home"><Wordmark /></Link>
+      <Link className="home" to="/" aria-label="Steward home"><StewardLogo on="dark" height={32} className="mark" alt="" /></Link>
       <nav className="tabs" ref={tabs} aria-label="Pages"><span className="uline" ref={line} aria-hidden="true" />
         {TABS.map(([h, t]) => <Link key={h} to={h} className={cur && cur[0] === h ? "act" : undefined} aria-current={cur && cur[0] === h ? "page" : undefined}>{t}</Link>)}
       </nav>
@@ -96,12 +95,12 @@ function Nav({ front, solidAt }) {
 
 function Footer() {
   return <footer className="fd foot" data-front-footer><div className="wrap">
-    <p className="big sf mark" aria-hidden="true">Steward</p>
+    <StewardLogo on="dark" height={72} className="mark big" alt="" style={{ height: "auto", width: "min(382px, 74vw)", display: "block" }} />
     <div className="r">
       <nav aria-label="Pages">{TABS.map(([h, t]) => <Link key={h} to={h}>{t}</Link>)}<Link to={BOOK_HREF} data-front-book>Book a conversation</Link><Link to={LOGIN_HREF} data-front-login>Log in</Link></nav>
       <span>Wilmore, Kentucky. Photos from Unsplash.</span>
     </div>
-    <div className="legal"><span>{copyrightLine()}</span><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/security">Security</Link><Link to="/legal/accessibility">Accessibility</Link></div>
+    <div className="legal"><span>{copyrightLine()}</span><Link to="/crm">Steward CRM</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/security">Security</Link><Link to="/legal/accessibility">Accessibility</Link></div>
   </div></footer>;
 }
 

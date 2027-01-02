@@ -200,7 +200,7 @@ async function briefShapeMod() { return import("../../shared/briefShape.js"); }
 // WHAT THE MODEL IS HANDED, AND NOTHING ELSE. Each row goes over as a line with
 // a `kind:id` reference, and Steward keeps the same reference set to validate the
 // citations against — so a cited row it never saw cannot survive.
-async function briefRowsFor(orgId, donorId) {
+async function briefRowsFor(orgId, donorId, viewer = null) {
   const P = await proposalMod();
   const V = await import("../../shared/vocabulary.js");
   const [org] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
@@ -257,7 +257,7 @@ async function briefRowsFor(orgId, donorId) {
   }
 
   // HOUSEHOLD AND RELATED PEOPLE.
-  if (donor.household_id) {
+  if (donor.household_id && await require("../auth/portfolio").ownHousehold(viewer, orgId, donor.household_id)) {   // FIX-232
     const [h] = await query("SELECT id, name FROM households WHERE id=? AND org_id=?", [donor.household_id, orgId]);
     if (h) {
       refs.add(`household:${h.id}`);
@@ -267,13 +267,21 @@ async function briefRowsFor(orgId, donorId) {
     }
   }
   // SOFT CREDITS (BUILD-98 Part 1) — gifts that were somebody else's money.
-  for (const sc of await query(
-    `SELECT sc.id, sc.role, g.id AS gift_id, g.amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS giver
+  const given = await query(
+    `SELECT sc.id, sc.role, d.id AS real, ROUND(sc.amount * 100)::int AS credit_cents, g.id AS gift_id, g.amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS giver
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} ORDER BY g.date DESC NULLS LAST LIMIT 6`, [orgId, donorId]).catch(() => [])) {
-    refs.add(`softcredit:${sc.id}`); facts.softCredits.push(sc);
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} ORDER BY g.date DESC NULLS LAST LIMIT 6`, [orgId, donorId]).catch(() => []);
+  const hid = await require("./theirView").hiddenSet(viewer, orgId, given.map(sc => sc.real));   // FIX-232
+  for (const sc of given) {
+    refs.add(`softcredit:${sc.id}`);
+    if (hid.has(sc.real)) {
+      facts.softCredits.push({ id: sc.id, role: sc.role, date: sc.date, giver: null, amount: sc.credit_cents / 100 });
+      lines.push(`softcredit:${sc.id}: soft-credited ${money.formatCentsPlain(sc.credit_cents)} on ${sc.date} for a gift somebody else gave. This is recognition, not their own giving.`);
+      continue;
+    }
+    facts.softCredits.push(sc);
     lines.push(`softcredit:${sc.id}: soft-credited for ${money.formatCentsPlain(storedCentsOr0(sc.amount))} given by ${sc.giver} on ${sc.date}`
       + `${sc.role ? ` as ${sc.role}` : ""}. The money was ${sc.giver}'s; this is recognition, not their own giving.`);
   }
@@ -343,7 +351,7 @@ async function briefRowsFor(orgId, donorId) {
 // gathering — which is Steward's code, not a model's — is provable with no key
 // configured at all.
 app.get("/donors/:id/brief-rows", requireAuth, requireCrm, wrap(async (req, res) => {
-  const ctx = await briefRowsFor(req.user.orgId, req.params.id);
+  const ctx = await briefRowsFor(req.user.orgId, req.params.id, req.user);
   if (!ctx) return res.status(404).json({ error: "Donor not found" });
   res.json({
     donorId: ctx.donor.id, donorName: ctx.donor.name,
@@ -361,7 +369,7 @@ app.post("/donors/:id/brief", requireAuth, requireCrm, checkWriteAccess, wrap(as
   // with ANOTHER ORG's donor id got 503 instead of 404 — breaking "404 is the one
   // answer" for a cross-tenant read and telling the caller both that the route
   // exists and what Steward's key state is. Found by tenant-matrix §3.
-  const ctx = await briefRowsFor(orgId, req.params.id);
+  const ctx = await briefRowsFor(orgId, req.params.id, req.user);
   if (!ctx) return res.status(404).json({ error: "Donor not found" });
 
   const gate = await agentGate(orgId);
@@ -487,7 +495,7 @@ app.get("/briefs/:runId/pdf", requireAuth, wrap(async (req, res) => {
 // letterhead block is deliberately the same shape as renderLettersPdf's (BUILD-98
 // Part 2) rather than a second idea about where an org's name goes.
 function renderBriefPdf({ org, donorName, brief, footer, droppedSentence, sectionTitle }) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ size: "LETTER", margins: { top: 50, bottom: 46, left: 72, right: 72 }, autoFirstPage: false });
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -509,7 +517,7 @@ function renderBriefPdf({ org, donorName, brief, footer, droppedSentence, sectio
     if (org.receipt_address) doc.font("Helvetica").fontSize(8.5).fillColor(SUB).text(org.receipt_address, 72, 44, { width: PW - 220 });
 
     let y = 92;
-    doc.font("Times-Bold").fontSize(19).fillColor(INK).text(donorName || "Prospect brief", 72, y, { width: PW - 144 });
+    doc.font("Times-Bold").fontSize(19).fillColor(INK).text((PDFDocument.canPrint(donorName) && donorName) || "Prospect brief", 72, y, { width: PW - 144 });
     y = doc.y + 4;
     if (brief.headline) {
       doc.font("Times-Italic").fontSize(11.5).fillColor(SUB).text(brief.headline, 72, y, { width: PW - 144 });
@@ -561,28 +569,32 @@ function ixAttachmentRow(r, orgId) {
 // POST /interactions/:id/attachments — one file, on an entry that exists.
 app.post("/interactions/:id/attachments", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [ix] = await query("SELECT id, donor_id FROM interactions WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const [ix] = await query("SELECT id, donor_id, import_id FROM interactions WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!ix || !ix.donor_id) return res.status(404).json({ error: "Interaction not found" });
 
+  // FIX-237: a letter from a notes file that can't be taken is remembered with its import, so the Imports list says why.
+  const refuse = async (code, error) => {
+    await Promise.resolve(require("../core/importRun").letterRefused(orgId, ix.import_id, ix.id, String(req.body.fileName || "a file").slice(0, 200), error)).catch(e => console.error("[attachments] refused:", e.message));
+    return res.status(400).json({ code, error });
+  };
+  const tooBig = bytes => refuse("file_too_large", `That file is ${(bytes / 1024 / 1024).toFixed(1)} MB, over the ${IXF.FILE_MAX_BYTES / 1024 / 1024} MB limit.`);
+  // The notes screen doesn't send a file it knows is over the limit, only its size: one that big wouldn't get this far.
+  if (!req.body.file && Number(req.body.bytes) > IXF.FILE_MAX_BYTES) return tooBig(Number(req.body.bytes));
+  if (/^data:[^,]*,$/.test(String(req.body.file || ""))) return refuse("no_file", "That file is empty.");
   const m = /^data:([a-zA-Z0-9.+/-]*);base64,(.+)$/s.exec(String(req.body.file || ""));
   if (!m) return res.status(400).json({ code: "no_file", error: "Attach a file." });
   const mime = IXF.resolveMime(m[1], req.body.fileName);
   if (!IXF.mimeAllowed(mime)) {
-    return res.status(400).json({ code: "bad_file_type",
-      error: `Steward stores ${IXF.TYPES_SENTENCE}. It refuses anything that can carry a script.` });
+    return refuse("bad_file_type", `Steward stores ${IXF.TYPES_SENTENCE}. It refuses anything that can carry a script.`);
   }
   let buffer;
   try { buffer = Buffer.from(m[2], "base64"); }
   catch { return res.status(400).json({ code: "no_file", error: "That file could not be read." }); }
-  if (!buffer.length) return res.status(400).json({ code: "no_file", error: "That file is empty." });
-  if (buffer.length > IXF.FILE_MAX_BYTES) {
-    return res.status(400).json({ code: "file_too_large",
-      error: `That file is ${(buffer.length / 1024 / 1024).toFixed(1)} MB, over the ${IXF.FILE_MAX_BYTES / 1024 / 1024} MB limit.` });
-  }
+  if (!buffer.length) return refuse("no_file", "That file is empty.");
+  if (buffer.length > IXF.FILE_MAX_BYTES) return tooBig(buffer.length);
   // THE BYTES DECIDE, before anything is stored.
   if (!IXF.bytesMatchMime(buffer, mime)) {
-    return res.status(400).json({ code: "file_type_mismatch",
-      error: `That file does not look like a ${IXF.extensionFor(mime) || mime}. Check you attached what you meant to.` });
+    return refuse("file_type_mismatch", `That file does not look like a ${IXF.extensionFor(mime) || mime}. Check you attached what you meant to.`);
   }
   const asset = await putThemeAsset({ orgId, kind: IXF.FILE_ASSET_KIND, buffer, contentType: mime });
   const id = newId("iatt");
@@ -593,8 +605,13 @@ app.post("/interactions/:id/attachments", requireAuth, checkWriteAccess, wrap(as
      VALUES (?,?,?,?,?,?,?,?,?,?)`,
     [id, orgId, ix.id, ix.donor_id, asset.id, IXF.sanitizeFilename(req.body.fileName, mime), mime, buffer.length,
      who.id, (u && u.name) || who.name]);
-  await recordAssetPointerHistory(orgId, "interaction.attachment", id, null, asset.id, req.user);
   const [row] = await query("SELECT * FROM interaction_attachments WHERE id=?", [id]);
+  if (!row) {   // FIX-283: the person was erased as this was saved, so the file goes too
+    const REFUSED = require("../erasure/refused");
+    await REFUSED.dropFile(orgId, asset.id);
+    return REFUSED.gone(req, res, orgId, ix.donor_id);
+  }
+  await recordAssetPointerHistory(orgId, "interaction.attachment", id, null, asset.id, req.user);
   if (req.audit) { req.audit.entity("interaction_attachment", id, row.filename); req.audit.after({ ...row, asset_id: undefined }); }
   res.status(201).json(ixAttachmentRow(row, orgId));
 }));
@@ -750,19 +767,23 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     try { giftAmt = toDollars(parseMoneyOrThrow(giftIn.amount, "gift.amount")); }
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
     if (!(giftAmt > 0)) return res.status(400).json({ error: "A gift on a conversation must be more than zero, leave it blank if there was none." });
+    giftIn.fundId = await require("../core/keptFund").keptFund(query, orgId, giftIn.fundId);   // FIX-170
     if (giftIn.fundId && !(await orgOwns("fin_funds", giftIn.fundId, orgId)))
       return res.status(404).json({ error: "Fund not found" });
     // SAFE-6 item 2: a gift typed into a conversation asks the gift form's two questions first (giftAsks.js).
     // Nothing is written, the conversation included, until she answers; her answer comes back on the body or the gift.
-    const convKey = `conversation:${req.params.id}:${date}:${giftAmt}:${line}`.slice(0, 128);
+    const sentTo = req.followed && req.followed.person ? req.followed.person.from : req.params.id;   // FIX-251: pressed before a merge and again after it, it is one gift
+    const convKey = `conversation:${sentTo}:${date}:${giftAmt}:${line}`.slice(0, 128);
     // FIX-139: asked and written in one turn at the gate.
     const asked = await gate(orgId, Math.round(giftAmt * 100), async leave => {
     const ask = await GA.askBeforeGift(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), date,
       answers: GA.answersOf(req.body, giftIn), replayKey: convKey });
     if (ask) return ask;
     await require("../shared/raceHold").at(`gift-gap:conversation:${orgId}`);
+    const giftId = newId("g");
+    await require("../dataHealth/mergeGiftRows").joinSaved(req, "gifts", giftId);   // FIX-251
     giftWritten = await recordGift({
-      orgId, donorId: req.params.id, amount: giftAmt, date, type: "cash",
+      orgId, donorId: req.params.id, giftId, amount: giftAmt, date, type: "cash",
       fundId: giftIn.fundId || null, paymentMethod: giftIn.paymentMethod,
       notes: line, timeline: false,          // the conversation IS the timeline entry
       idempotencyKey: convKey,
@@ -888,14 +909,15 @@ async function loggedConversation(orgId, id) {
   i.done = Array.isArray(i.meta.chips_done) ? i.meta.chips_done : [];
   return i;
 }
-async function spouseCandidate(orgId, i, name) {
+async function spouseCandidate(req, i, name) {
+  const vis = require("../auth/portfolio").visibleSql(req);   // FIX-230: from the people the asker sees
   const given = String(name || "").trim();
   const ln = lastName(i.donor_name);
   const full = given.includes(" ") || !ln ? given : `${given} ${ln}`;
   const rows = await query(
     `SELECT id, name, household_id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id <> ?
-        AND (LOWER(name) = LOWER(?) OR LOWER(name) = LOWER(?)) ORDER BY (LOWER(name) = LOWER(?)) DESC LIMIT 2`,
-    [orgId, i.donor_id, full, given, full]);
+        AND (LOWER(name) = LOWER(?) OR LOWER(name) = LOWER(?))${vis.sql} ORDER BY (LOWER(name) = LOWER(?)) DESC LIMIT 2`,
+    [req.user.orgId, i.donor_id, full, given, ...vis.args, full]);
   return { full, match: rows.length >= 1 && (rows.length === 1 || rows[0].name.toLowerCase() === full.toLowerCase()) ? rows[0] : null };
 }
 
@@ -938,7 +960,7 @@ app.post("/interactions/:id/suggest", requireAuth, wrap(async (req, res) => {
       if (has) continue;
     }
     if (c.kind === "spouse") {
-      const { full, match } = await spouseCandidate(orgId, i, c.name);
+      const { full, match } = await spouseCandidate(req, i, c.name);
       if (match && i.household_id && match.household_id === i.household_id) continue;
       out.push({ ...c, fullName: full, matchId: match ? match.id : null,
         label: match ? `Link ${match.name} to the household` : `Add ${full} and link the household` });
@@ -989,20 +1011,26 @@ app.post("/interactions/:id/chips", requireAuth, checkWriteAccess, wrap(async (r
     if (!name) return res.status(400).json({ error: "name is required" });
     let spouseId = null;
     if (req.body?.matchId) {
-      const [m] = await query("SELECT id, household_id FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [String(req.body.matchId), orgId]);
+      const [m] = await query("SELECT id, household_id FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [String(req.body.matchId), orgId]), limited = require("../auth/portfolio").isScoped(req.user);
       if (!m) return res.status(404).json({ error: "That person is not on file." });
-      if (m.household_id && i.household_id && m.household_id !== i.household_id)
+      if (!limited && m.household_id && i.household_id && m.household_id !== i.household_id)
         return res.status(400).json({ error: "That person is already in another household." });
       spouseId = m.id;
     }
+    // FIX-232: two people on file are put together as POST /households puts them, for staff who see only their own people
+    const limitedTo = await require("../auth/portfolio").apart(req.user, orgId, [i.donor_id, spouseId]);
+    const [other] = limitedTo && spouseId ? await query("SELECT household_id FROM donors WHERE id = ? AND org_id = ?", [spouseId, orgId]) : [];
+    if (limitedTo && spouseId && (limitedTo.size || (other && other.household_id && i.household_id && other.household_id !== i.household_id)))
+      return res.status(400).json({ error: `${i.donor_name} can't be grouped from your account. An admin can do it.` });
+    const owner = await require("./keepMine").ownerOfNew(query, req);   // FIX-230: as + Add does
     await withTransaction(async client => {
       if (!spouseId) {
         // THE ONE PERSON RECORD: a spouse is a row in donors, not a field.
         spouseId = newId("d");
         await runTx(client,
-          `INSERT INTO donors (id,org_id,name,email,phone,status,stage,total_giving,last_gift_amount,gift_count,tags,notes,created_by,created_by_name,person_types)
-           VALUES (?,?,?,'','','new','prospect',0,0,0,'[]','',?,?,?)`,
-          [spouseId, orgId, name, who.id, who.name, JSON.stringify(["other"])]);
+          `INSERT INTO donors (id,org_id,name,email,phone,status,stage,total_giving,last_gift_amount,gift_count,tags,notes,created_by,created_by_name,person_types,assigned_to,assigned_to_name)
+           VALUES (?,?,?,'','','new','prospect',0,0,0,'[]','',?,?,?,?,?)`,
+          [spouseId, orgId, name, who.id, who.name, JSON.stringify(["other"]), owner && owner.id, owner && owner.name]);
       }
       let hh = i.household_id;
       if (!hh) {
@@ -1015,6 +1043,7 @@ app.post("/interactions/:id/chips", requireAuth, checkWriteAccess, wrap(async (r
         await runTx(client, "INSERT INTO households (id,org_id,name,primary_donor_id,joint_acknowledgment,created_by,created_by_name) VALUES (?,?,?,?,?,?,?)",
           [hh, orgId, ln ? `The ${ln} Household` : "Household", i.donor_id, true, who.id, who.name]);
       }
+      await require("./donorSummary").lockPeople(client, orgId, [i.donor_id, spouseId]);
       await runTx(client, "UPDATE donors SET household_id = ? WHERE org_id = ? AND id = ANY(?)", [hh, orgId, [i.donor_id, spouseId]]);
     });
     sentence = `${name} is linked to ${i.donor_name}'s household.`;

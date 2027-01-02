@@ -143,4 +143,8 @@ async function read(query) {
   } catch (_) { return summarize([]); }
 }
 
-module.exports = { as, label, took, gave, settle, take, peekAll, flush, ensureTable, summarize, read, routeName, TOP, OTHER };
+// FIX-166: the one asking now, and who holds connections at this moment, for the log line when work gives up waiting.
+const asking = (sc) => (sc && sc.req ? routeName(sc.req) : null) || label() || OTHER;
+const heldNow = () => [...live.entries()].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => `${name} ${n}`).join(", ");
+
+module.exports = { as, label, asking, heldNow, took, gave, settle, take, peekAll, flush, ensureTable, summarize, read, routeName, TOP, OTHER };

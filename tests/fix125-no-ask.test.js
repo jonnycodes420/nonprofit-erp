@@ -16,6 +16,7 @@
 //   §9 a reconnect note and a proposed monthly gift stop at every mark; a pause still arrives (FIX-159)
 //   §10 a draft waiting for review that asks isn't sent to them; one a person wrote is (FIX-159)
 //   §11 Steward's own drafts, for one person and for a group; §12 the unfinished-gift note; §13 suggested asks
+//   §14 a marked person is never "not yet" (FIX-290, tests/lib/fix290Checks.js); §9 also says so when they are picked
 //
 // HOW IT GOES RED: on main nothing reads do_not_solicit for a campaign, so §2 sends three (§1 has no
 // reader to read). Planted: the send loop ignoring the email's asks while the count keeps them (§2, §5).
@@ -46,13 +47,14 @@ const bcrypt = require("bcryptjs");
 const MODEL = SINK + 1;   // §11: a stand-in for the AI, so nothing leaves and the words are known
 process.env.ANTHROPIC_API_KEY = "sk-ant-standin"; process.env.ANTHROPIC_BASE_URL = `http://localhost:${MODEL}`;
 process.env.STRIPE_API_BASE = `http://localhost:${process.env.STRIPE_MOCK_PORT || 5603}`;   // §9 pauses a plan
-const { ok, summary, login, api, q, closeDb, mailTypesOn, STRIPE_MOCK_PORT } = require("./helpers");
+const { ok, summary, aMinuteLater, login, api, q, closeDb, mailTypesOn, STRIPE_MOCK_PORT } = require("./helpers");
 const ROOT = path.join(__dirname, "..");
 const run = require("crypto").randomBytes(4).toString("hex");
 const sys = "'system:test','test'";
 const PW = "loadtest1234";
 
 const MAIL = [];
+let said279 = "";
 const sink = http.createServer((req, res) => {
   let b = ""; req.on("data", d => { b += d; });
   req.on("end", () => { let j = {}; try { j = JSON.parse(b); } catch { /* not json */ } MAIL.push([].concat(j.to || []).join(",").toLowerCase());
@@ -166,6 +168,7 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   const mail = who => `${who}-${run}@fix125.invalid`;
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Wren Halloway','admin'),($5,$2,$6,$4,'Priya Raman','member')`,
     [`u1_${run}`, ORG, mail("wren"), bcrypt.hashSync(PW, 4), `u2_${run}`, mail("priya")]);
+  await q(`UPDATE orgs SET campaign_approval_first=true WHERE id=$1`, [ORG]);   // FIX-322: an admin approves first
   const tok = await login(mail("wren"), PW), tokMember = await login(mail("priya"), PW);
   const D = id => `d_f125_${run}_${id}`;
   const person = (id, name, { marked = false, email = mail(id), at = "NOW()" } = {}) => q(
@@ -342,7 +345,16 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   // somebody already has (a pause, a lower amount, a new card) is about their own money and still arrives.
   console.log("\n§9 reconnect notes and proposed monthly gifts");
   const FOUR = { nora: ["Nora Vale", "do_not_solicit", "do not ask for money"], otis: ["Otis Penn", null, ""], cleo: ["Cleo Marsh", "do_not_contact", "do not contact"], dru: ["Dru Hale", "do_not_email", "unsubscribed"] };
-  const stripeFake = http.createServer((req, res) => { req.resume(); req.on("end", () => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ id: "sub_f125", object: "subscription", items: { data: [] } })); }); });
+  // It says how the plan stands, as Stripe does: Steward saves a pause only once Stripe shows it (FIX-199).
+  const held = new Set();
+  const stripeFake = http.createServer((req, res) => {
+    let b = ""; req.on("data", d => { b += d; }); req.on("end", () => {
+      const id = req.url.split("?")[0].split("/")[3];
+      if (/pause_collection/.test(decodeURIComponent(b))) held.add(id);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(req.url.startsWith("/v1/invoices") ? { object: "list", data: [] } : { id, object: "subscription", status: "active", pause_collection: held.has(id) ? { behavior: "void" } : null, items: { data: [] } }));
+    });
+  });
   await new Promise(r => stripeFake.listen(STRIPE_MOCK_PORT, r));
   await q(`UPDATE orgs SET stripe_account_id=$2 WHERE id=$1`, [ORG, `acct_f125_${run}`]);
   for (const [k, [name, mark]] of Object.entries(FOUR)) {
@@ -358,7 +370,7 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   const says409 = (r, k) => r.status === 409 && String((r.body || {}).message || "").startsWith(FOUR[k][0]) && String(r.body.message).includes(FOUR[k][2]);
 
   for (const on of [true, false]) {
-    await q(`UPDATE org_mail_types SET is_on=$2 WHERE org_id=$1`, [ORG, on]);
+    await q(`UPDATE org_mail_types SET is_on=$2 WHERE org_id=$1`, [ORG, on]); await aMinuteLater(ORG);
     const w = `with the Automatic email switches ${on ? "on" : "off"}`;
     let f = MAIL.length; const rec = {}; for (const k of keys) rec[k] = await reconnect(k); await settleMail();
     ok(`§9 a reconnect note goes to one of the four, ${w}`, got("otis", f) === 1 && MAIL.length - f === 1 && rec.otis.body.sent === 1, { emails: MAIL.length - f, rec });
@@ -369,6 +381,8 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     ok("§9 and a refused one says why and leaves nothing pending", ["nora", "cleo", "dru"].every(k => says409(pr[k], k)) && !(await pending("nora") + await pending("cleo") + await pending("dru")), pr);
   }
   await q(`UPDATE org_mail_types SET is_on=true WHERE org_id=$1`, [ORG]);
+
+  await require("./lib/fix290Checks").saidWhenPicked({ ok, api, q, org: ORG, tok, D, run, mails: () => MAIL.length });   // FIX-290 item 2
 
   // the list of several
   const planOf = async () => (await api("POST", "/send-plans", tok, { kind: "reconnect", ids: keys.map(D) })).body;
@@ -532,7 +546,8 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
         ? { sentence: "Here are the people you asked about.", person_ids: lookFor, figure_refs: [], next_step: { kind: "draft", person_ids: lookFor, about: "a year-end gift" }, question: { ask: "", choices: [] } }
         : { filters: [{ field: "added", op: "after", value: "2000-01-01" }], purpose: "look", only_last_list: false, sort: "lifetime", direction: "desc", limit: 50 })
       : name === "atlas_read" ? { steps: [{ kind: "draft_email", who: said[1], target: "", amount_words: "", when_words: "", how: "", words: said[0] }] }
-      : name === "atlas_draft" ? { subject: "A note from the garden", body: `Dear ${said[1].split(" ")[0] || (user.match(/\b(Vera|Jude|Omar)\b/) || [])[0] || "friend"},\n\n${words11.replace(/^Dear friend, /, "")}\n\nWith gratitude,` } : {};
+      : name === "atlas_draft" && said279 ? { subject: "Thank you", body: said279 } : name === "atlas_draft" ? { subject: "A note from the garden", body: `Dear ${said[1].split(" ")[0] || (user.match(/\b(Vera|Jude|Omar)\b/) || [])[0] || "friend"},\n\n${words11.replace(/^Dear friend, /, "")}\n\nWith gratitude,` } : {};
+    if (!name && said279) { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: j.model, stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: "text", text: JSON.stringify({ subject: "Thank you", body: said279 }) }] })); }
     const use = { type: "tool_use", id: "t", name: j.tools && j.tools.some(t => t.name === "reply") ? (!lookFor.length ? "hand_back" : input.sentence ? "reply" : "find_people") : name || "x", input };
     if (!j.stream) { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: j.model, stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 }, content: [use] })); }
     res.writeHead(200, { "Content-Type": "text/event-stream" }); const ev = (type, d) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
@@ -573,6 +588,10 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     && lookSaid.includes("Left off the drafts: Vera Stone (marked do not ask for money), Jude Birch (someone at their email address is marked do not ask for money)."), { lookTo, bodies: ((rq.proposal || {}).items || []).map(i => i.body), said: (lookSaid.match(/Left o[^"\\]*/g) || lookSaid.slice(-600)) });
   await q(`UPDATE orgs SET atlas_agent=NULL WHERE id=$1`, [ORG]); lookFor = [];
   await q(`UPDATE donors SET email=$2 WHERE id=$1`, [D("jude"), mail("jude")]);
+  // FIX-279: what each writer saves of the AI's words, through the real routes and jobs.
+  await require("./lib/fix279Checks").writers({ tok, ORG, run, today: ago(0), aiSays: w => { said279 = w; }, C: require("../server/boot/share").ctx,
+    atlas: async name => { const r = await atlas(`Draft a thank-you to ${name}`); return api("POST", `/atlas/${r.id}/save`, tok, { proposalId: r.pid }); } });
+  said279 = "";
   model.close();
 
   console.log("\n§12 the note about a gift they didn't finish");
@@ -625,6 +644,10 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   for (let i = 0; i < 40 && !/500/.test(JSON.stringify(col)); i++) { await wait(250); col = ((await api("GET", `/donors/${D("vera")}/status`, tok)).body || {}).next || {}; }
   const tab13 = ((await api("GET", `/donors/${D("vera")}/scores`, tok)).body || {}).suggestedAsk || {};
   ok("§13 a pledge already made is collected from somebody marked, and isn't called an ask", / Collect \$500: the pledge as promised\.$/.test(col.text || "") && !/ask:/i.test(col.text) && tab13.collect === true, { text: col.text, tab13 });
+  // The staging walk: the profile's Next move put "Ask: " in front of it.
+  const { saysOwnStep } = await import("../shared/askWords.js"), card13 = require("fs").readFileSync(require("path").join(__dirname, "../client/src/components/Insights.jsx"), "utf8");
+  ok("§13 …nor on the Next move card, which adds \"Ask:\" only to words that don't say their own step", saysOwnStep("Collect $500: the pledge as promised.") && saysOwnStep("Ask $20,000") && !saysOwnStep("$250 this spring")
+    && (card13.match(/saysOwnStep\((?:how|m)\.ask\.words\)/g) || []).length === 4 && !/\^Ask/.test(card13), {});
   const brief13 = (await require("../server/atlas/briefOpen").openItems(require("../db").query, ORG, D("vera"), { first: "Vera" })).find(l => l.kind === "thank_first");
   ok("§13 her brief says why there is no ask", !!brief13 && brief13.line === "Don't ask for money. Vera is marked do not ask for money.", brief13);
   const askOf = async k => (await require("../server/insights/engagement").suggestedAsk(require("../db").query, ORG, D(k))) || {};
@@ -635,6 +658,9 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     && MA.askHold({ marked: true, gifts: 1, firstGift: ago(5), lastAsk: ago(3) }, today13) === "marked");
   const TF13 = require("../server/insights/thankFirst");
   ok("§13 an open pledge is still collected, and nothing else that asks stands", TF13.allowed("pledges", "marked") && ["second_gift", "drift", "major", "planned"].every(k => !TF13.allowed(k, "marked")));
+
+  await require("./lib/fix290Checks").neverYet({ ok, api, q, org: ORG, tok, id: D, day: ago });   // FIX-290 item 1
+  await require("./lib/fix290Checks").whoeverItNames({ ok, api, q, run, day: ago });
 
   await q(`DELETE FROM org_mail_types WHERE org_id=$1`, [ORG]);
   sink.close();

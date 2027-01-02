@@ -17,6 +17,8 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
 - **Only Publish puts a page back online (FIX-121).** An archived page of any kind comes back as a Draft (`PUT` status
   `draft`), and `POST /giving-pages/:id/page/publish` refuses it while it is archived. Never set `active` to bring one back.
   Fundraising lists archived pages under Show archived; the tab's count is still the cards above it.
+  Settings > Giving pages follows it for a giving page: its button and the Edit window's Archived box both go through
+  `bringBackAsDraft` or `draft`. Volunteer and membership rows there keep Unpublish and Publish again, which say what they do.
 - **Every email editor is the builder layout** (BUILDER-1, Jonathan 24 Nov, mockup D). This changes EDITOR-1's
   "left rail of folding sections, right rail only when needed" for email: templates, one-person emails, starters,
   journey templates and campaigns open in `StewardEditor` with `layout="builder"` (one shell, a second layout; never
@@ -60,11 +62,17 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   the live page made anywhere else is written into the draft in the same transaction (`server/give/pageDraft.js`
   `carryLiveChange`, `carryFormChange`): what that save changed, and nothing else. A page's fund is kept twice, `fund_id` (what it shows) and
   the form's `fixed` designation (what its gifts follow), so a fund changed in Settings moves both, live and waiting;
-  a test of a page's fund follows a gift, not only `fund_id`. Every route that reads the draft and
+  a test of a page's fund follows a gift, not only `fund_id`. A merged fund in either, in a draft or in an older version is read as the one kept (FIX-170, `rowOnKept`). Every route that reads the draft and
   writes it back, or publishes it, locks the page's row first (`lockedPage`), and asks Stripe or stores a photo before
   the lock. A screen sends only what she changed (`client/src/lib/onlyChanged.js`), never its whole copy; one form
   choice goes as `PUT /giving-pages/:id/form` `{ change: { … } }`. A new door that sets a page's fund, goal, campaign,
   words, photo or form does all of this.
+- **A save of a page names the version it started from (FIX-165).** A page has two marks, `settings` and `blocks`
+  (`server/give/pageVersion.js`), because the editor saves them apart; the org's donation form has one. Every answer that
+  opens or saves a page carries them, a save sends them back as `from`, and they are compared under the row's lock. When
+  something is newer nothing is written: `409 changed_elsewhere`, with who, when and what changed. A save's answer moves
+  only its own mark. In the editor every save goes through `usePageVersion.js`, one at a time. A new way to save a page
+  from an open screen carries the marks, and a new thing a page keeps joins a part in `pageVersion.js`.
 - **A giving page's own fields are drafted and published in the one editor** (GIVE-EDIT-1). Headline,
   story, photo, goal bar, fund/campaign and the form wait in `giving_pages.draft_settings`; Publish writes
   them with the blocks, never touches the slug, and adds a `giving_page_versions` row with its actor.
@@ -83,9 +91,16 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   Steward's own forms write it (the three-step form's email step, by a page token, and every Checkout
   session for a gift); `checkout.session.expired` marks it. It is open while no gift from that email,
   dated from the day before it started, has landed, an hour has passed or the session closed, and nobody
-  set it aside (`giftStartOpenSql` in figureSources.js, the one definition). A note is a draft a person
+  set it aside (`giftStartOpenSql` in server/figures/engine.js, the one definition). A note is a draft a person
   edits and an admin sends, kind `gift_unfinished` (marketing): once per person per form, never after
   they gave. Connected platforms are not seen and the list says so.
+  FIX-289: the note's link is worked out when the note is read (`server/give/finishLink.js`: the page, or a friend's page on
+  it, at today's address while it can take a gift, else `/give/<org>`, never the bare site or an event's page, which has no gift form), so never read `form_path` as a
+  link. Every payment page for a gift carries `gift_start_id` in Stripe's metadata, and `server/give/startOf.js` is the one answer
+  to "which record is this message about" (a proposed gift by its `proposal_id`). A mark whose record is gone writes nothing.
+  "The same form" is `server/give/startForm.js`, everywhere it is asked.
+  Its choices (`shared/giftPicks.js`) are amount before fees, how often and fund, never anything about the person. An amount goes only
+  with its schedule, and a page that doesn't offer one of them keeps its own. A new giving form reads them with `useLinkPicks`.
   JOURNEYS-5: a start open for a day whose email is a person on file becomes one task on their Thread
   (`tasks.gift_start_id`, the hourly `giftStartSteps` job, `server/give/giftStartSteps.js`): "Started a $100 gift on
   the Year-End page and didn't finish", owned by their relationship owner, its step the drafted note (Send or
@@ -115,6 +130,9 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
 - **Layout, impact lines, the trust panel and other ways to give live in `shared/givingPageDesign.js`**
   (`giving_pages.design`, drafted in `draft_settings.design`). A trust line shows only when the org's record holds
   its fact (no EIN, no "tax-deductible"; no Stripe account, no Stripe line), and the org can hide any line. No badges.
+- **A public page that can be framed leaves for Stripe through `client/src/lib/leaveForPayment.js`** (or `target="_top"` on a server-drawn
+  form), never `window.location`: Stripe draws in no frame. Held by the browser, the button becomes a link to the same checkout. (FIX-322)
+- What goes on her website for a page comes from `GET /public-pages/website/:id` (`server/give/websiteBox.js`) and is shown in the one box, `publicPages/WebsiteBox.jsx`. No screen builds embed code of its own. What it says of a page that is not open quotes what the framed page shows. (FIX-322)
 - **A giving page's layout is by container queries, not media queries**, so the editor's frames draw what a phone and
   a desktop draw.
 - **Answer the draft route with `draft`, not `widgets`.** It is one contract for one editor. (BUILD-95 §5B)
@@ -168,6 +186,10 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   member card. A member card is not a ticket, so it never invents a registration — it names the
   person and says whether they are on the list. `/ticket/:code.png` renders the image for an
   email, because no client renders a `data:` URI. (EVENTS-2, MEMBERS-2)
+- **The day printed in a code never refuses it.** The guest's own row and the membership's own row answer: canceled,
+  every place refunded (ticket or member card), ended. A card says who; the membership they hold today says what. One
+  guest row holds every purchase, so places are counted (`placesGivenBack`); a gift Stripe took away is read from
+  `gift_refund_facts`. (FIX-325)
 - **A waiting-list place is offered by a PERSON pressing a button, never by a sweep.** Nothing
   is held and nothing is charged: the offer is the event's link, in order. (EVENTS-2)
 - **A renamed public slug keeps the old one in `events.previous_slug` and `/e/:slug` 301s.** A
@@ -380,6 +402,8 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   the item in one UPDATE (`auction_items.paid_payment_id`); a second payment records no gift and becomes an
   `auction_refund_flags` row the staff screen shows with its Stripe payment id. Steward never refunds; a person
   refunds in Stripe and marks it. `tests/fix20-auction-double-checkout.test.js`.
+- **An item is paid in one place, `server/events/auctionPaid.js`, and a payment that is taken away makes it unpaid.** Read
+  `PAID_SQL`, never the bare `paid_gift_id`. (FIX-231)
 - **The donated item is an in-kind gift at fair market value, recorded once by a person pressing "Record as
   in-kind gift"** (`recordGift`, `idempotency_key auction-inkind:<item>`, `auction_items.in_kind_gift_id`).
   Never on item creation: the value may be corrected after listing. (PARITY-2)
@@ -409,6 +433,14 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   `shared/pageLayers.js`; order and hidden parts live on `design.layers`, a hidden block is `widget.hidden`. Before you
   publish is `shared/pagePrePublish.js` `prePublish(kind, x)`: lines block, warnings never do, and the server refuses a false
   line (409 `not_true`) for any design with `layers`. A new printed claim adds its line there, not a check of its own.
+- **A look draws the page's own blocks, under the giving form (FIX-299).** Every look, in the page's own order, through the one
+  `PageRenderer`; `blockDraws` (`PortalWidgets.jsx`) is the one answer to "does a donor see anything here", so nothing
+  prints an empty card or band, and the editor says why instead (`blockNote`). A paragraph that repeats the story is drawn
+  once; the saved words are never changed. A match or a countdown shows only while its campaign runs, by `endsOn`: open,
+  met, or (before its first day and after its last) no sentence at all. Nothing said to a donor or to staff works a match out a second way. Volunteer and membership
+  pages do the same (`looks/LookBlocks.jsx`), after the sign-up or after Join (`bandAfter`), leaving out what the look already
+  draws (`ownBlocks`, `shared/pageLayers.js`). What a role asks for first is said in the sign-up too, block or no block.
+  A page's first Hero block gives its photo when there is no cover, and its second line when there is no story.
 - **Every product's page wears the same looks** (`shared/looks.js` is Core). Server-drawn looks read the brand through
   `resolveOrgBrandTheme` and never name another product's table; the editor reaches Programs' page parts only through
   `client/src/lib/pageEditorParts.js`.

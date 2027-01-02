@@ -9,6 +9,24 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   `merge_group` event, `Tell an ejected PR which suite`), so it would work the day a rule is added. Main doesn't require a PR
   to be up to date, so builds don't merge main in to stay current; only for a real conflict. The squash is an ordinary push
   to main: `deploy-staging` runs once per merge SHA and STAGE-3's overnight hold applies.
+- **A PR on hold runs its quick checks only (HOLD-1).** With `no-automerge` on it, `tree-check`, the guards and semgrep run,
+  the plan and the shards don't, and `test` is red and says "On hold, not tested". It is red, not skipped, because GitHub reads a
+  skipped required check as passed. Taking the label off runs that same run again, whole (`hold-off.yml`, `scripts/ci/hold.js`);
+  it does the same for a run cut off before it read the label. One that tested everything is never run again that way: a label is no second try. The label is read when `tree-check`
+  starts. So a held PR's last step takes about an hour when GitHub is busy: take the label off as soon as the hold is over.
+- **Main tests the newest waiting version (HOLD-1, Jonathan 28 Dec).** Before a main run takes its eight machines, it steps
+  aside when a newer waiting run contains its commit and another main run still has shards to finish and none failed (`scripts/ci/newest-main.js`, in the plan
+  job). It cancels only itself: a run that is testing, deploying or walking staging is never stopped, a hotfix never steps
+  aside, and whatever reaches staging is fully tested. When main goes red, look at every merge since the newest version whose `test` job
+  passed (a run still walking staging isn't listed as green): the
+  ones that stepped aside show as cancelled. Their own `test` runs on their pull requests still say what each one passed.
+  **One short line for main.** GitHub serves one workflow's jobs on one branch in the order they came, so main's versions wait
+  behind each other, not behind pull requests: on 29 Dec a deploy stood over an hour behind the first jobs of versions nobody
+  would test. After each merge `main-line.yml` keeps the oldest and the newest waiting version and stops the ones between. It
+  never stops one that has begun its plan, a hotfix, or one it can't read, and stops nothing once the newest has failed a job. One that has waited over
+  three hours may hang, so the next oldest is kept too. A new job in `ci.yml` that runs before the tests goes
+  in `BEFORE` in `newest-main.js`; until it does, no version that has it is stopped early.
+  When the newest is red, take the red suite and run only that one on the merges since the newest version whose `test` passed, halving each time.
 - **When main moved during a PR's run, the limits are checked again before the merge (FIX-129).** #940 and #934 each kept
   Donors under 520 KB and were 520.4 together; the only file they shared was a document. The last steps of `test` ask where
   main is. If it hasn't moved, that is all. If it has, `scripts/ci/late-check.js` puts today's main under the PR in the job's
@@ -33,6 +51,9 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   marketing lane covers marketing and docs, docs covers docs), read from the run's own jobs.
   A marketing or docs run tested only the change, so it is trusted only when main's own run for the
   commit the push sits on (`github.event.before`) passed; otherwise main runs the battery.
+  FASTLANE-2: until 2026-12-29 it didn't for a marketing push: that push kept the marketing lane, so 6d02da62 could reach
+  staging over ten merges nobody had finished testing. Now every push takes the full lane, and an untrusted marketing
+  push runs the battery with the marketing job beside it.
   FIX-129: its `test` passed (or was skipped because that tree had passed) is enough while its staging deploy and walk are
   still going. `test` running, red, cancelled or missing is not, nor is a run that ended red after it.
   docs-only is unchanged. `tests/change-lane.test.js` holds the rule.
@@ -210,6 +231,8 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   changed statement each go red. `readSource` reads the pieces of `routes/crm.js` in crm.js's own order
   (`splitOrder.json` "routes/crm.js"), wherever they now live, so a suite that reads server.js's source sees
   the text it always did.
+  In CI the ref is the main the run was built on (the merge commit's first parent), never the newest main:
+  a later merge would otherwise turn runs already waiting red (#977, 28 Dec).
 
 - **A race is replayed, not waited for.** `raceHold.at(name)` (`server/shared/raceHold.js`, TEST_MODE
   only) stops a write at a named point; the suite holds `test-hold:<name>` from its own session
@@ -539,7 +562,7 @@ The verification discipline is not negotiable; the CEREMONY around it is. Five w
 
 ## Deploys — gated behind green CI (deploy rewire, 2026-08-11)
 Full before/after + break-glass: `audit/deploy-rewire.md`. The shape:
-- **Railway (backend) deploys ONLY from GitHub Actions** — the `deploy-railway` job in `.github/workflows/ci.yml` (push to main, `needs: [test]`, concurrency group `deploy-main` no-cancel) runs `railway up` with the project-scoped `RAILWAY_TOKEN` secret, then polls `/health` until `status:ok` AND `buildSha == $GITHUB_SHA` (5-min timeout, loud failure). **Railway's GitHub auto-deploy trigger is DISCONNECTED** — pushing to main does NOT deploy the backend by itself; the Actions job is the one path. Break-glass when Actions is down: manual `railway up --service nonprofit-erp --ci` from an authed checkout with `git rev-parse HEAD > .build-sha` first (rm it after; it's untracked ON PURPOSE — `railway up` honors .gitignore, so ignoring it would strip the stamp from the upload. That exact mistake cost the first proof run).
+- **Railway (backend) deploys ONLY from GitHub Actions** — the `deploy-railway` job in `.github/workflows/ci.yml` (push to main, `needs: [test]`, concurrency group `deploy-main` no-cancel) runs `railway up` with the project-scoped `RAILWAY_TOKEN` secret, then polls `/health` until `status:ok` AND `buildSha == $GITHUB_SHA` (5-min timeout, loud failure). **Railway's GitHub auto-deploy trigger is DISCONNECTED** — pushing to main does NOT deploy the backend by itself; the Actions job is the one path. The id is prod's web service, named `Steward` on Railway since 28 Dec 2026 (`nonprofit-erp` before): workflows, scripts and commands name it by id, never by name, so a rename can't stop a deploy. Break-glass when Actions is down: manual `railway up --service 799fdd60-1918-499c-84da-fd572d8abdef --ci` from an authed checkout with `git rev-parse HEAD > .build-sha` first (rm it after; it's untracked ON PURPOSE — `railway up` honors .gitignore, so ignoring it would strip the stamp from the upload. That exact mistake cost the first proof run).
 - **Deploy verification surfaces**: `GET /health` → `buildSha` (from `.build-sha`, else `RAILWAY_GIT_COMMIT_SHA`/`BUILD_SHA`, else null — NB Railway does NOT expose the git SHA at runtime, so the stamp file is the real mechanism); the built client carries `<meta name="build-sha">` (vite.config.js, from `VERCEL_GIT_COMMIT_SHA`/`GITHUB_SHA`/`BUILD_SHA`/git). "What commit is live?" is now one curl per side — never guess from route probes again.
 - **Vercel (frontend) also deploys ONLY from Actions since the go-live cutover (887bf2e, 2026-08-12)** — `git.deploymentEnabled` in vercel.json turns Vercel's git auto-build off, for every branch and not only main since 28 Dec 2026 (#978), and the frontend goes out through `scripts/ci/site-release.js` alone (active: `VERCEL_DEPLOY_ENABLED=true` + `VERCEL_TOKEN` secret): built before the server moves, shown after it (FIX-158, `docs/decisions/staging.md`) → polls www.stewardapp.dev until `<meta name="build-sha">` == the pushed SHA. **Do not re-enable git auto-build** — that would let a red-test push ship the client; pinned by `tests/email-links.test.js` §5 (vercel.json keeps `deploymentEnabled.main === false`). The ignored-build-step alternative stays rejected (`BLOCKED-vercel-gate.md`). An earlier note here said auto-build was still on — stale since the cutover; it cost one wrong claim in a BUILD-47 report.
 - **CI failure logs**: `tests/run-all.sh` keeps every suite's full output in `/tmp/steward-suite-logs-<worktree>/` (CI sets `/tmp/steward-suite-logs/`) and dumps a failing suite's entire output inline under its FAIL line; CI uploads the dir as artifact `suite-logs` on failure. A red run names the assertion, not just the suite.

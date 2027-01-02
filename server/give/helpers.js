@@ -11,7 +11,7 @@ const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new r
 
 function mount(ctx) {
 const {
-  checkThemeImageDimensions, crypto, normalizeUploadImage, orgOwns, orgTime, orgToday, orgTz, parseCrop,
+  checkThemeImageDimensions, crypto, normalizeUploadImage, orgOwns, orgTime, orgToday, orgTz, parseCrop, parseVideoRef,
   pruneUnreferencedAssets, putThemeAsset, query, resolveWidgetsPublic, stripe, uploadImageError,
   validateStoryBlocks, widgetMod,
 } = ctx;
@@ -170,14 +170,15 @@ async function validateWidget(raw, orgId) {
       }
       case "funds": {
         w.heading = wStr(raw.heading, 120);
-        const ids = Array.isArray(raw.fundIds) ? raw.fundIds.slice(0, 6) : [];
+        const KEPT = require("../core/keptFund");   // FIX-170
+        const ids = KEPT.keptIds(await KEPT.awayMap(query, orgId), Array.isArray(raw.fundIds) ? raw.fundIds : []).slice(0, 6);
         for (const id of ids) { if (!(await orgOwns("fin_funds", id, orgId))) return { error: "Each fund must be one of your organization's funds." }; }
         w.fundIds = ids;
         break;
       }
       case "campaign":
-        if (!raw.campaignId || !(await orgOwns("campaigns", raw.campaignId, orgId))) return { error: "Pick one of your own campaigns." };
-        w.campaignId = raw.campaignId;
+        w.campaignId = await require("../core/keptFund").keptCampaign(query, orgId, raw.campaignId);   // FIX-170
+        if (!w.campaignId || !(await orgOwns("campaigns", w.campaignId, orgId))) return { error: "Pick one of your own campaigns." };
         break;
       case "impact":
         w.heading = wStr(raw.heading, 120);

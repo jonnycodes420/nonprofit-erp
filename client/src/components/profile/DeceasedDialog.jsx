@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { Modal, T } from "../shared";
 import { apiFetch } from "../../api";
+import { useLiveRev } from "../../lib/liveRead";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 // "March 3, 2026", "March 2026", "2026" (the server's diedWords, for the banner).
@@ -29,13 +30,14 @@ function MarkDeceasedModal({ donor, onClose, onDone, onClosed }) {
   const [note, setNote] = useState("");
   const [remind, setRemind] = useState(false);
   const [partner, setPartner] = useState(null);
+  const [plans, setPlans] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(null);
   // Closing after a change re-reads the record, so every panel of the profile shows it.
   const close = () => { onClose(); if (done && onClosed) onClosed(); };
   useEffect(() => {
-    apiFetch(`/donors/${donor.id}/deceased`).then(r => setPartner((r && r.partners && r.partners[0]) || null)).catch(() => {});
+    apiFetch(`/donors/${donor.id}/deceased`).then(r => { setPartner((r && r.partners && r.partners[0]) || null); setPlans((r && r.stillCharging) || []); }).catch(() => {});
   }, [donor.id]);
   const diedOn = year ? [year, month && String(month).padStart(2, "0"), month && day && String(day).padStart(2, "0")].filter(Boolean).join("-") : "";
   const dateBad = (!year && (month || day)) || (year && !/^\d{4}$/.test(year)) || (day && !month);
@@ -58,6 +60,9 @@ function MarkDeceasedModal({ donor, onClose, onDone, onClosed }) {
         <p style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.6, margin: "0 0 16px" }}>
           They won't be asked, suggested or sent anything again. Their giving history, receipts, tributes and household stay as they are.
         </p>
+        {plans.map(g => <div key={g.id} data-testid="dp-deceased-plan" style={{ borderLeft: "3px solid #C9A84C", background: T.bg, padding: "10px 14px", marginBottom: 14, fontSize: 13.5, lineHeight: 1.6, color: T.ink }}>
+          <b>Their {g.gift} {g.state}.</b> {g.nextSentence} Marking them deceased doesn't stop it. Speak with the family first, then stop it in <a href={`/app/finance?subtab=recurring&plan=${encodeURIComponent(g.id)}`} data-testid="dp-deceased-plan-link" style={{ color: T.greenText, fontWeight: 700 }}>Recurring giving</a>.
+        </div>)}
         <div style={{ marginBottom: 14 }}>
           <span style={label}>Date of death (optional)</span>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -128,11 +133,19 @@ function UndoDeceasedModal({ donor, onClose, onDone, onClosed }) {
 
 // The quiet line under the name: "In memory · died March 2026".
 function DeceasedBanner({ donor }) {
+  // FIX-302: read from the gift itself, so it is right for somebody an import or a merge marked too.
+  const [plans, setPlans] = useState([]);
+  const id = donor && donor.deceased ? donor.id : null;
+  const liveRev = useLiveRev("profile.deceased-plans", ["person", "gift", "totals"]);
+  useEffect(() => {
+    setPlans([]);
+    if (id) apiFetch(`/donors/${id}/deceased`).then(r => setPlans((r && r.stillCharging) || [])).catch(() => {});
+  }, [id, liveRev]);
   if (!donor || !donor.deceased) return null;
   const w = diedWords(donor.deceasedDate);
   return (
-    <div data-testid="dp-in-memory" role="note" style={{ gridColumn: "2 / -1", gridRow: 5, marginTop: 10, justifySelf: "start", background: T.bg, color: T.ink, borderRadius: 8, padding: "6px 12px", fontSize: 13, fontWeight: 600 }}>
-      {w ? `In memory · died ${w}` : "In memory"}
+    <div className="dph-memory" data-testid="dp-in-memory" role="note" style={{ gridColumn: "2 / -1", gridRow: 5, marginTop: 10, justifySelf: "start", background: T.bg, color: T.ink, borderRadius: 8, padding: "6px 12px", fontSize: 13, fontWeight: 600 }}>
+      {w ? `In memory · died ${w}` : "In memory"}{plans.map(g => ` · Their ${g.gift} ${g.state}`).join("")}
     </div>
   );
 }

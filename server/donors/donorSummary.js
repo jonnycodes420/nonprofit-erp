@@ -48,7 +48,7 @@ const { IMPORTED_FIRST, FIRST_ON_FILE_AGG } = require("../../shared/numbers/firs
 // FEEL-1: an undated gift is after the import, unless it came in with the very
 // import that stated the total (imported_import_id): that file's own gifts are
 // inside the total it stated, dated or not, so dating them later moves nothing.
-const AFTER_IMPORT = (dd = "dd") => `(${dd}.imported_through IS NULL OR (g.date IS NULL AND (${dd}.imported_import_id IS NULL OR g.import_id IS DISTINCT FROM ${dd}.imported_import_id)) OR g.date > ${dd}.imported_through)`;
+const AFTER_IMPORT = (dd = "dd") => require("../../shared/numbers/lifetime").AFTER_IMPORT("g", dd);   // FIX-236: the one rule, not a copy
 
 // One person's figures, read beside them (`dd` is their row): the imported
 // columns plus one pass over their own gifts, through the (org, person) index.
@@ -61,7 +61,7 @@ const PERSON_X = (dd = "dd") => `(SELECT ${dd}.id AS donor_id, ${dd}.imported_to
                   FROM (SELECT
                        SUM(g.amount) FILTER (WHERE ${AFTER_IMPORT(dd)} AND ${MONEY("g")}) AS after_total,   -- TRUTH-6: a scheduled gift counts on its date
                        COUNT(g.id) FILTER (WHERE ${GIFT("g")} AND ${AFTER_IMPORT(dd)}) AS after_n,
-                       COUNT(g.id) FILTER (WHERE ${GIFT("g")} AND NOT ${AFTER_IMPORT(dd)}) AS before_n,
+                       COUNT(g.id) FILTER (WHERE ${GIFT("g")} AND ${AFTER_IMPORT(dd)} IS NOT TRUE) AS before_n,   -- never NOT: with no date the rule answers null
                        ${FIRST_ON_FILE_AGG("g")} AS row_first,
                        MAX(g.date) FILTER (WHERE ${GIFT("g")}) AS row_last,
                        -- NUMBERS-9 item 3: the last gift as it is now, less what was refunded on it (lastGift.js NET_OF)
@@ -144,15 +144,17 @@ const KEEP_IMPORTED_TOTAL = `
 // amount is never more than the gift, and a gift at or below zero credits
 // nobody. Found by the random test: a 100% credit on a gift split to $16.43
 // still said $100.50. `$1` is the gift, `$2` the org. Two statements, in order.
-const SOFT_CREDIT_RESIZE = [
+const softCreditResize = which => [
   `DELETE FROM gift_soft_credits sc USING gifts g
-    WHERE g.id = sc.gift_id AND g.org_id = sc.org_id AND sc.gift_id = $1 AND sc.org_id = $2
+    WHERE g.id = sc.gift_id AND g.org_id = sc.org_id AND ${which} AND sc.org_id = $2
       AND (g.amount <= 0 OR (sc.pct IS NOT NULL AND ROUND(g.amount * sc.pct / 100, 2) <= 0))`,
   `UPDATE gift_soft_credits sc
       SET amount = CASE WHEN sc.pct IS NOT NULL THEN ROUND(g.amount * sc.pct / 100, 2) ELSE LEAST(sc.amount, g.amount) END
      FROM gifts g
-    WHERE g.id = sc.gift_id AND g.org_id = sc.org_id AND sc.gift_id = $1 AND sc.org_id = $2`,
+    WHERE g.id = sc.gift_id AND g.org_id = sc.org_id AND ${which} AND sc.org_id = $2`,
 ];
+const SOFT_CREDIT_RESIZE = softCreditResize("sc.gift_id = $1");
+const SOFT_CREDIT_RESIZE_MANY = softCreditResize("sc.gift_id = ANY($1::text[])");   // FIX-209: `$1` is a list of gifts
 
 // NUMBERS-4 · MANY PEOPLE, IN BATCHES. The scoped recompute and the kept
 // total are read for a set of people. Right after an import that set is a
@@ -184,6 +186,9 @@ async function inBatches(ids, fn) {
 // person takes on them (a gift, a task, a timeline line), and two of those at once
 // deadlocked on the one row: the gift was saved, and the answer was a 500 (race1 §2e).
 const LOCK_PEOPLE = `SELECT id FROM donors WHERE org_id = $1 AND id = ANY($2) ORDER BY id FOR NO KEY UPDATE`;
+// The same order for a writer that changes several people in one statement (a household's members): the UPDATE alone takes
+// them in file order, and deadlocked with a recompute of the same people. The person making the household got a 500.
+const lockPeople = (client, orgId, ids) => client.query(LOCK_PEOPLE, [orgId, [...new Set((ids || []).filter(Boolean))]]);
 function recomputeSummaries(run, orgId, ids) {
   const Q = require("../db/query");
   const people = [...new Set((ids || []).filter(Boolean))].sort();
@@ -199,4 +204,4 @@ function recomputeSummaries(run, orgId, ids) {
 }
 const keepImportedTotalsFor = (run, orgId, ids, words, today, importId = null) => inBatches(ids, part => run(KEEP_IMPORTED_TOTAL, [orgId, part, words, today, importId || null]));
 
-module.exports = { SUMMARY_OF, BATCH, recomputeSummaries, keepImportedTotalsFor, DONOR_SUMMARY_UPDATE, DONOR_SUMMARY_DIFF, KEEP_IMPORTED_TOTAL, LAST_GIFT_ORDER, SOFT_CREDIT_RESIZE, IMPORTED_FIRST };
+module.exports = { SUMMARY_OF, BATCH, lockPeople, recomputeSummaries, keepImportedTotalsFor, DONOR_SUMMARY_UPDATE, DONOR_SUMMARY_DIFF, KEEP_IMPORTED_TOTAL, LAST_GIFT_ORDER, SOFT_CREDIT_RESIZE, SOFT_CREDIT_RESIZE_MANY, IMPORTED_FIRST };

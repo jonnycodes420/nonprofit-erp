@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { Link } from "react-router-dom";
 import { API } from "../api";
 import { saveFile, sayOnScreen } from "../lib/saveFile";   // HOUSE-2: it always says what happened
@@ -60,7 +61,7 @@ export default function LostAndFound() {
         justifyContent: "space-between", gap: 12, padding: "0 32px", height: 56,
         background: GROUND, borderBottom: `1px solid ${EDGE}` }}>
         <Link to="/" style={{ textDecoration: "none", flexShrink: 0 }}>
-          <span style={{ fontSize: 20, color: INK, fontFamily: SERIF, letterSpacing: "-0.02em" }}>Steward</span>
+          <StewardLogo height={24} />
         </Link>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexShrink: 0 }}>
           <Link to="/pricing" className="lf-hide-sm" style={{ fontSize: 13, color: GREY, textDecoration: "none" }}>Pricing</Link>
@@ -356,7 +357,7 @@ export function LostAndFoundAudit({ compact = false, onDone }) {
                 <div data-testid="lf-sent" style={{ fontSize: 15.5, lineHeight: 1.6 }}>
                   Downloading. Nothing about your donors left your computer.
                   <div style={{ marginTop: 14, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    <button onClick={() => downloadPdf(result, form.organization.trim()).catch(() => sayOnScreen({ ok: false, sentence: "The PDF could not be made. Reload the page and try again." }))}
+                    <button onClick={() => downloadPdf(result, form.organization.trim()).catch(e => sayOnScreen({ ok: false, sentence: /PDF/.test(String(e && e.message)) ? e.message : "The PDF could not be made. Reload the page and try again." }))}
                       style={{ background: "transparent", color: CREAM, border: `1.5px solid ${CREAM}`, borderRadius: 10,
                                padding: "12px 20px", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                       Download it again
@@ -552,19 +553,45 @@ const INP = { width: "100%", boxSizing: "border-box", border: "1px solid #2d4a35
   color: CREAM, borderRadius: 10, padding: "13px 12px", fontSize: 16, fontFamily: "inherit", minHeight: 48 };
 
 // ── THE PDF, GENERATED IN THE BROWSER ────────────────────────────────────
+const loadLogo = () => new Promise(done => {
+  const img = new Image();
+  img.onload = () => done(img); img.onerror = () => done(null);
+  img.src = "/brand/steward-logo-on-ink.png";
+});
+
+// FIX-320: the PDF tool's built-in letters stop at Western Europe, so "Łukasz" printed as something else. These two files are
+// ours (server/assets/fonts, copied to client/public/fonts), fetched only when a PDF is made; nothing is sent with the ask.
+// A name in letters they don't have (Chinese, say) stops the PDF with a sentence: a wrong name is worse than no file.
+const DRAWABLE = /^[\u0000-\u024f\u0370-\u03ff\u0400-\u04ff\u1e00-\u1eff\u2000-\u206f\u20a0-\u20cf\u2100-\u214f]*$/;
+export const PDF_FONT_FILES = ["/fonts/LiberationSans-Regular.ttf", "/fonts/LiberationSans-Bold.ttf"];
+async function addNameFonts(doc) {
+  const styles = ["normal", "bold"];
+  await Promise.all(PDF_FONT_FILES.map(async (url, i) => {
+    const r = await fetch(url).catch(() => null);
+    const bytes = r && r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+    if (!bytes || bytes.length < 1000 || bytes[0] !== 0 || bytes[1] !== 1) throw new Error("The PDF's letters couldn't be loaded, so no PDF was made. Check your connection and press Download again.");
+    let bin = ""; for (let j = 0; j < bytes.length; j += 0x8000) bin += String.fromCharCode(...bytes.subarray(j, j + 0x8000));
+    const name = url.split("/").pop();
+    doc.addFileToVFS(name, btoa(bin)); doc.addFont(name, "Names", styles[i]);
+  }));
+}
+
 // jsPDF, loaded on demand so the 300KB does not sit in the bundle for
 // everybody who only reads the page. The file is built from the audit that
 // is already in memory: nothing is fetched, and nothing is posted.
 async function downloadPdf(result, orgName) {
+  const words = [orgName, ...result.rescue.groups.flatMap(g => g.rows.flatMap(r => [r.name, r.fact]))].map(w => String(w || "").normalize("NFC"));
+  if (words.some(w => !DRAWABLE.test(w))) throw new Error("Some names here use letters the PDF can't draw, so no PDF was made. The names are on this page.");
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "letter" });
+  await addNameFonts(doc);
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
   const M = 54;
   let y = M;
 
   const nl = (n = 14) => { y += n; if (y > H - M - 40) { doc.addPage(); y = M; } };
   const text = (s, { size = 11, bold = false, colour = [15, 26, 18], gap = 15, x = M, max = W - M * 2 } = {}) => {
-    doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(size); doc.setTextColor(...colour);
+    doc.setFont("Names", bold ? "bold" : "normal"); doc.setFontSize(size); doc.setTextColor(...colour);
     for (const line of doc.splitTextToSize(String(s), max)) {
       if (y > H - M - 30) { doc.addPage(); y = M; }
       doc.text(line, x, y); y += gap;
@@ -572,9 +599,11 @@ async function downloadPdf(result, orgName) {
   };
 
   doc.setFillColor(15, 26, 18); doc.rect(0, 0, W, 86, "F");
+  const logo = await loadLogo();   // LOGO-1: Steward's logo on the band; the report stands without it
+  if (logo) doc.addImage(logo, "PNG", W - M - 120, 14, 120, 32);
   doc.setFont("times", "normal"); doc.setFontSize(26); doc.setTextColor(240, 237, 230);
   doc.text("Lost & Found", M, 46);
-  doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(201, 168, 76);
+  doc.setFont("Names", "normal"); doc.setFontSize(11); doc.setTextColor(201, 168, 76);
   doc.text(`A donor audit for ${orgName || "your organization"} · ${result.today}`, M, 66);
   y = 124;
 
@@ -598,12 +627,12 @@ async function downloadPdf(result, orgName) {
     if (!g.rows.length) { text("Nobody.", { size: 10, colour: [90, 85, 79] }); nl(12); continue; }
     for (const r of g.rows) {
       if (y > H - M - 44) { doc.addPage(); y = M; }
-      doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(15, 26, 18);
-      doc.text(String(r.name).slice(0, 60), M, y);
+      doc.setFont("Names", "bold"); doc.setFontSize(10); doc.setTextColor(15, 26, 18);
+      doc.text(String(r.name).normalize("NFC").slice(0, 60), M, y);
       doc.text(String(r.amount), W - M, y, { align: "right" });
       y += 12;
-      doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90, 85, 79);
-      for (const line of doc.splitTextToSize(String(r.fact || ""), W - M * 2 - 70)) { doc.text(line, M, y); y += 11; }
+      doc.setFont("Names", "normal"); doc.setFontSize(9); doc.setTextColor(90, 85, 79);
+      for (const line of doc.splitTextToSize(String(r.fact || "").normalize("NFC"), W - M * 2 - 70)) { doc.text(line, M, y); y += 11; }
       y += 5;
     }
     nl(18);

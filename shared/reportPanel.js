@@ -31,7 +31,7 @@ export const FILTER_GROUPS = {
     { key: "donor", label: "The donor", hint: "name, stage", fields: ["donor", "donor_stage", "donor_kind"] },
     OWN],
   pledges: [
-    { key: "pledge", label: "Pledge", hint: "status, due date, amounts", fields: ["status", "due_date", "amount", "paid", "remaining", "is_match"] },
+    { key: "pledge", label: "Pledge", hint: "status, next due, amounts", fields: ["status", "due_date", "amount", "paid", "remaining", "is_match"] },
     { key: "donor", label: "The donor", hint: "name", fields: ["donor"] }, OWN],
   recurring: [
     { key: "plan", label: "Plan", hint: "running, how often, amount", fields: ["running", "interval", "standing", "source", "monthly", "amount", "started"] },

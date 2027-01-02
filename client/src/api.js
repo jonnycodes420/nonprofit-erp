@@ -1,4 +1,5 @@
 import { errorMessage, isProgrammerError } from "./lib/domainError";
+import { tabUser } from "./lib/tabSelf";   // FIX-286
 import { setOrgTimezone } from "./lib/orgToday";
 import { saveDrafts } from "./lib/idleDraft";
 import { clearSignedIn } from "./lib/signOutClear";   // SAFE-8 item 5
@@ -301,7 +302,7 @@ export async function apiFetch(path, options = {}) {
   // ACCESS-1: a viewer's write never leaves the browser; it is answered here
   // with the server's own sentence (the server refuses it too).
   // Loaded only for a viewer's write, so Home's first download doesn't carry it.
-  if (method !== "GET" && /"role":"viewer"/.test(localStorage.getItem("npe_user") || "")) {
+  if (method !== "GET" && tabUser().role === "viewer") {
     const viewOnly = (await import("./lib/viewOnly.js")).viewOnlyRefusal(method, path);
     if (viewOnly) throw viewOnly;
   }
@@ -335,7 +336,7 @@ export async function apiFetch(path, options = {}) {
       return v;
     }, e => { after(); throw e; });
   }
-  if (options.body || options.signal) return apiFetchNow(path, options);
+  if (options.body || options.signal || options.quiet) return apiFetchNow(path, options);
   const key = getToken() + " " + path;
   const hit = kept.get(key);
   if (hit && Date.now() - hit.at < SHARED_TTL_MS) return copy(hit.value);
@@ -401,7 +402,7 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
   }).catch(e => {
     const out = abortIfLeaving(e);   // FLAKE-3: cut off by leaving the page is an AbortError
     // POOL-2 item 4: a read that never reached Steward (not one the page or its caller let go) says so on the page.
-    if (out && out.name !== "AbortError" && !(options.signal && options.signal.aborted) && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "unreachable")).catch(() => {});
+    if (out && out.name !== "AbortError" && !options.quiet && !(options.signal && options.signal.aborted) && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "unreachable")).catch(() => {});
     throw out;
   });
   portfolioAfter(res);   // ACCESS-2B
@@ -437,8 +438,9 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
       const B = await import("./lib/busyRetry.js");
       if (B.isBusyAnswer(res.status, err) && B.retriesOnBusy(options.method)) { await B.waitBeforeRetry(); return apiFetchNow(path, options, 1, meta, tokenRetried); }
     }
+    // FIX-242: `quiet` is a read a form asks for itself: its own line says what happened, and the page stays.
     // POOL-2 item 4: busy again after its one retry: the page says "Steward is busy", never an empty list (lib/busyPage.js).
-    if (busyTries === 1 && res.status === 503 && err && err.code === "busy" && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "busy")).catch(() => {});
+    if (busyTries === 1 && res.status === 503 && err && err.code === "busy" && !options.quiet && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "busy")).catch(() => {});
     // FLOWS-16 item 6: the route's sentence, never a bare code ("nothing_to_publish"). The code stays on e.error.
     const said = bodySentence(err);
     throw Object.assign(new Error(said), { status: res.status, ...err, message: said });
@@ -485,9 +487,11 @@ export async function streamAI(systemPrompt, userMessage, onChunk) {
     // still here for a developer.
     console.warn(`[ai] /ai/stream answered ${res.status}`);
     // FIX-12 Part 3: the org's own AI switch says so in its own words.
-    const off = res.status === 403 && (await res.json().catch(() => ({}))).code === "ai_off";
-    throw Object.assign(new Error(off ? "AI is turned off for your organization." : "Steward couldn't reach drafting just now."),
-      { status: res.status, aiUnavailable: true });
+    // FIX-319: every `ai_off` answer (the switch, the daily budget) carries the server's own sentence; say that one.
+    const body = await res.json().catch(() => ({}));
+    const why = body.code === "ai_off" && String(body.message || body.error || "").trim().replace(/([^.!?])$/, "$1.");
+    throw Object.assign(new Error(why || "Steward couldn't reach drafting just now."),
+      { status: res.status, aiUnavailable: true, aiOff: !!why });
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();
@@ -575,6 +579,9 @@ export function adaptDonor(d) {
     employer:      d.employer ?? null,
     // PARITY-3 6a — month and day, year optional (shared/birthday.js).
     birthday:      d.birth_month && d.birth_day ? { month: Number(d.birth_month), day: Number(d.birth_day), year: d.birth_year == null ? null : Number(d.birth_year) } : null,
+    inFile:        d.in_file ?? null,   // FIX-294: "In your file: Mrs. Sam Reed"
+    spouseName:    d.spouse_name ?? "",   // FIX-316: the name letters greet beside theirs, and the saved greeting that wins over both
+    salutation:    d.salutation ?? "",
     aboutThem:     d.about_them ?? "",   // DATES-1 · the note read first
     matchingGift:  d.matching_gift ?? null,
     householdId:   d.household_id ?? null,
@@ -690,6 +697,7 @@ export const adaptFinancials = financials => ({
 // FRESH-4 item 4 (Area 5): the org as the shell holds it, one adapter for the first read and the
 // re-read after a rename (lib/bootSlices.js), so Home's greeting follows the header's pill.
 export function adaptOrg(org) {
+  setOrgTimezone(org.timezone);   // FIX-14 Part 1: for every client "today" (lib/orgToday.js). FIX-222: on a re-read too
   return {
     id:         org.id,
     name:       org.name,
@@ -737,8 +745,6 @@ export function adaptOrg(org) {
 }
 
 export function adaptData({ org, donors, grants, volunteers, tasks, board, financials }) {
-  // FIX-14 Part 1 — the org's zone, for every client "today" (lib/orgToday.js).
-  setOrgTimezone(org && org.timezone);
   return {
     org: adaptOrg(org),
     donors: donors.map(adaptDonor),

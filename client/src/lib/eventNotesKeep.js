@@ -4,14 +4,17 @@
 // sent nothing, and a save that failed on the way out had nowhere to say so. One box an event lives here instead, and it
 // outlives the screen: one save at a time, in the order she typed. What isn't saved yet is also kept in this browser
 // (under formDraft's prefix, so signing out clears it) and is put back, and sent, when the event is next opened.
+import { anotherHere, tabOrg, tabUser } from "./tabSelf.js";   // FIX-286
+
 const DAYS = 14;
 const boxes = new Map();   // event id → its box, while it is on screen or a save is on its way
 
 const read = k => { try { return JSON.parse(localStorage.getItem(k) || "null") || {}; } catch { return {}; } };
-const keyOf = id => `steward:draft:event-notes:${read("npe_org").id || ""}:${read("npe_user").id || ""}:${id}`;
+const keyOf = id => `steward:draft:event-notes:${tabOrg().id || ""}:${tabUser().id || ""}:${id}`;
 const forget = id => { try { localStorage.removeItem(keyOf(id)); } catch { /* storage off */ } };
 function keep(b) {
   if (b.now === b.known) return forget(b.id);
+  if (anotherHere()) return;   // FIX-288
   try { localStorage.setItem(keyOf(b.id), JSON.stringify({ at: Date.now(), was: b.known, mine: b.now, sent: b.sent })); } catch { /* storage off or full: the box still has them */ }
 }
 

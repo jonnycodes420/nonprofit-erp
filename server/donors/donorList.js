@@ -198,6 +198,9 @@ const FIELDS = [
   F("email_unreachable", "Email bounced", "Communication", { format: "bool", filter: BOOL_OPS, cell: "email_unreachable" }),
   // IMPORT-5 (7d): a phone her notes said is wrong
   F("phone_unreachable", "Phone marked wrong", "Communication", { format: "bool", filter: BOOL_OPS, cell: "phone_unreachable" }),
+  // FIX-183
+  F("address_unmailable", "Mail came back", "Communication", { format: "bool", filter: BOOL_OPS, cell: "address_unmailable",
+    sentence: "People whose mail came back from the address on file. Letters, labels and mailing lists leave them out until the address changes." }),
   // SEND-GATE-1: whether Steward may send this person automatic email.
   F("auto_email", "Automatic emails", "Communication", { format: "bool", filter: BOOL_OPS, cell: "auto_email" }),
 ];
@@ -212,9 +215,9 @@ const ROW_CELL = {
   last_gift_date: "last_gift_date", last_gift_amount: "last_gift_amount", first_gift_date: "first_gift_date", gift_count: "gift_count",
   engagement: "engagement_score", generosity: "generosity_score", do_not_contact: "do_not_contact", do_not_solicit: "do_not_solicit",
   do_not_email: "do_not_email", do_not_mail: "do_not_mail", do_not_call: "do_not_call", email_unreachable: "email_unreachable",
-  phone_unreachable: "phone_unreachable", auto_email: "auto_email", wealth_score: "wealth_rating",
+  phone_unreachable: "phone_unreachable", address_unmailable: "address_unmailable", auto_email: "auto_email", wealth_score: "wealth_rating",
 };
-const BOOL_COL = { do_not_contact: 1, do_not_solicit: 1, do_not_email: 1, do_not_mail: 1, do_not_call: 1, email_unreachable: 1, phone_unreachable: 1, auto_email: 1 };
+const BOOL_COL = { do_not_contact: 1, do_not_solicit: 1, do_not_email: 1, do_not_mail: 1, do_not_call: 1, email_unreachable: 1, phone_unreachable: 1, address_unmailable: 1, auto_email: 1 };
 
 // The custom fields an org keeps (BUILD-78's registry, the one IMPORT-4 adds
 // imported fields to), as fields of their own under "From your imports".
@@ -357,7 +360,7 @@ async function yearWindow(orgId) {
 }
 
 // One condition to { sql, args } | { rules } | { error }.
-async function compileOne(orgId, c, fields) {
+async function compileOne(orgId, c, fields, visible = null) {
   const f = fields.get(c.field);
   if (!f || !f.filter) return bad(`Steward can't filter by "${c.field}".`);
   if (!f.filter.some(o => o.op === c.op)) return bad(`${f.label} can't be matched by "${c.op}".`);
@@ -391,7 +394,10 @@ async function compileOne(orgId, c, fields) {
       return { rules: { zip: c.op === "starts" ? `${s}*` : s } };
     }
     case "kind": return sel() ? { rules: { kind: sel() } } : needSel();
-    case "household": return bool(c.op, "household_id IS NOT NULL");
+    case "household": {   // FIX-232: for a portfolio user, only a household that is theirs (server/auth/portfolio.js)
+      const hh = visible && visible.household ? visible.household("donors.household_id") : null, r = bool(c.op, hh ? hh.sql : "household_id IS NOT NULL");
+      return r && hh ? { ...r, args: hh.args } : r;
+    }
     case "stage": return sel() ? { rules: { stage: sel() } } : needSel();
     case "owner":
       if (!sel()) return needSel();
@@ -439,7 +445,7 @@ async function compileOne(orgId, c, fields) {
     case "rung": case "ladder_status": case "planned": {
       // computed, not stored: the engine's answer for today, as a set of ids
       if (c.field !== "planned" && !sel()) return needSel();
-      const m = await require("../insights/insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId));
+      const m = await require("../insights/insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId), null, visible && visible.user);
       const keep = [...m.entries()].filter(([, u]) => c.field === "rung" ? u.rung === sel() : c.field === "ladder_status" ? u.status === sel() : !!u.planned === (c.op === "yes")).map(([id]) => id);
       return { sql: "donors.id = ANY(?::text[])", args: [keep] };
     }
@@ -475,7 +481,7 @@ async function compileOne(orgId, c, fields) {
     }
     case "last_contact": return isDay(v) ? { rules: { noContactSince: String(v) } } : bad("A date is written 2026-01-31.");
     case "do_not_contact": case "do_not_solicit": case "do_not_email": case "do_not_mail": case "do_not_call": case "email_unreachable":
-    case "phone_unreachable": case "auto_email":
+    case "phone_unreachable": case "address_unmailable": case "auto_email":
       return bool(c.op, `${f.key} IS TRUE`);
     case "introduced_by": case "guest_of": case "brought_in":
       return require("./connections").filterCond(f.key, c.op, v);
@@ -517,13 +523,13 @@ async function compileWhere(orgId, raw, opts = {}) {
   const fields = new Map((await fieldsFor(orgId)).map(f => [f.key, f]));
   const GR = require("../groups/groups");
   const viaRules = async rules => {
-    const r = await GR.buildDonorFilter(orgId, rules, { depth: opts.depth || 0 });
+    const r = await GR.buildDonorFilter(orgId, rules, { depth: opts.depth || 0, visible: opts.visible });
     if (r.badStatus || r.badRole) return bad(r.badFilter || "One of those choices isn't one Steward knows.");
     return { sql: `(${r.whereSql})`, args: r.params };
   };
   const parts = [], args = [];
   for (const c of p.where.conditions) {
-    let r = await compileOne(orgId, c, fields);
+    let r = await compileOne(orgId, c, fields, opts.visible);
     if (!r) return bad(`${(fields.get(c.field) || {}).label || c.field} can't be matched that way.`);
     if (r.error) return r;
     if (r.rules) r = await viaRules(r.rules);
@@ -557,7 +563,7 @@ function whereSentence(raw) {
 // ── THE CELLS ──────────────────────────────────────────────────────────────
 // The values for the columns asked for, for one page of rows (set-wise: one
 // statement per computed column, never one per row).
-async function cellsFor(orgId, rows, columns) {
+async function cellsFor(orgId, rows, columns, user = null) {
   const ids = rows.map(r => r.id);
   const want = new Set(columns);
   const out = new Map(rows.map(r => [r.id, {}]));
@@ -589,12 +595,12 @@ async function cellsFor(orgId, rows, columns) {
     .then(r => put(r, "membership", x => [x.level, x.status === "grace" ? "in grace" : x.status].filter(Boolean).join(", "))).catch(() => {}));
   if (want.has("household")) reads.push(query(
     `SELECT d.id, h.name AS v FROM donors d JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
-      WHERE d.org_id = ? AND d.id = ANY(?)`, [orgId, ids]).then(r => put(r, "household")).catch(() => {}));
+      WHERE d.org_id = ? AND d.id = ANY(?)`, [orgId, rows.filter(d => d.household_id).map(d => d.id)]).then(r => put(r, "household")).catch(() => {}));
   if (want.has("last_contact")) reads.push(query(
     `SELECT ix.donor_id AS id, MAX(LEFT(ix.date,10)) AS v FROM interactions ix
       WHERE ix.org_id = ? AND ix.donor_id = ANY(?) AND ${require("../../shared/numbers/contacted").IS_CONTACT("ix")} GROUP BY ix.donor_id`, [orgId, ids])
     .then(r => put(r, "last_contact")));
-  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t, ids)).then(m => {
+  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t, ids, user)).then(m => {
     for (const id of ids) { const u = m.get(id); if (u) out.get(id).rung = `${u.rungLabel} · ${u.statusLabel}${u.planned ? " · Planned" : ""}`; }
   }).catch(() => {}));
   await Promise.all(reads);
@@ -618,6 +624,8 @@ async function cellsFor(orgId, rows, columns) {
         cell[k] = x ?? null;
       }
     }
+    // In the order she chose, not the order the reads above finished.
+    out.set(r.id, Object.fromEntries([...want].filter(k => k in cell).map(k => [k, cell[k]])));
   }
   return out;
 }

@@ -21,10 +21,12 @@ const n = (k, one, many) => `${Number(k).toLocaleString("en-US")} ${k === 1 ? on
 const MONEY = new Set(["gift", "pledge_payment", "refund", "pledge"]);
 
 // u: the one reader's plan. already: Set of line keys (importRowKind.js lineKey) the database already held (the commit's dupLines).
-export function receiptOf(u, { already = new Set() } = {}) {
+// FIX-260 (was FIX-187 item 1): before the import runs, the lines Steward already has are the ones knownGifts.js marked.
+export const alreadyHereLines = u => new Set([...((u && u.gifts) || []), ...((u && u.refunds) || [])].filter(g => g.alreadyHere).map(lineKey));
+export function receiptOf(u, { already = alreadyHereLines(u) } = {}) {
   const t = typedRows(u || {});
-  const parts = { gift: 0, pledge_payment: 0, refund: 0, pledge: 0, soft_credit: 0, person: 0, already: 0, aside: 0 };
-  const cents = { gift: 0, pledge_payment: 0, refund: 0, pledge: 0, soft_credit: 0, person: 0, already: 0, aside: 0 };
+  const parts = { gift: 0, pledge_payment: 0, refund: 0, pledge: 0, soft_credit: 0, monthly: 0, person: 0, already: 0, aside: 0 };
+  const cents = { gift: 0, pledge_payment: 0, refund: 0, pledge: 0, soft_credit: 0, monthly: 0, person: 0, already: 0, aside: 0 };
   for (const r of t.rows) {
     const k = MONEY.has(r.kind) && already.has(lineKey(r)) ? "already" : r.kind;
     parts[k] = (parts[k] || 0) + 1;
@@ -46,6 +48,7 @@ export function receiptSentence(file, parts, balanced, two = 0) {
     [parts.refund, n(parts.refund, "refund", "refunds")],
     [parts.pledge, n(parts.pledge, "pledge", "pledges")],
     [parts.soft_credit, n(parts.soft_credit, "soft credit", "soft credits")],
+    [parts.monthly, n(parts.monthly, "row of monthly giving", "rows of monthly giving")],
     [parts.person, `${parts.person.toLocaleString("en-US")} ${parts.person === 1 ? "person" : "people"} only`],
     [parts.already, `${parts.already.toLocaleString("en-US")} already here`],
     [parts.aside, `${parts.aside.toLocaleString("en-US")} set aside`],

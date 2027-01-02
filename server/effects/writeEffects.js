@@ -25,7 +25,7 @@ const { newId } = require("../shared/newId");
 // SAFE-4: p2p_turned_off and fundraiser_hidden (Turn off peer-to-peer), task_voided and task_noted (a refund's thank-you task).
 const KINDS = new Set(["receipt_voided", "receipt_issued", "plan_advanced", "journey_completed", "step_closed", "step_opened", "attendee_quantity",
   "p2p_turned_off", "fundraiser_hidden", "task_voided", "task_noted", "draft_restated",   // MONEY-2 item 3: a refund restates the draft
-  "gift_thanked", "draft_retired"]);   // MONEY-3 item 6: a thank-you task's Done thanks the gift and takes its draft out (thanks/thankPair.js)
+  "gift_thanked", "draft_retired", "thanks_declined", "thank_you_kept"]);   // MONEY-3 item 6: a thank-you task's Done thanks the gift and takes its draft out (thanks/thankPair.js)
 
 // table → the columns a reverse may put back. Nothing else is ever written.
 const RESTORABLE = {
@@ -46,6 +46,7 @@ const RESTORABLE = {
 const UNDO_DAYS = 30;
 
 const onClient = (client, queryTx, runTx) => ({
+  client,
   query: (sql, args) => queryTx(client, sql, args),
   run: (sql, args) => runTx(client, sql, args),
 });
@@ -102,6 +103,10 @@ async function recordMany(db, { orgId, kind: parentKind, who }, items) {
 // The rows these parents' effects still stand on: [{ t: table, row_id }].
 const standing = (db, orgId, parentKind, parentIds) => db.query(
   "SELECT DISTINCT table_name AS t, row_id FROM write_effects WHERE org_id = ? AND parent_kind = ? AND parent_id = ANY(?::text[]) AND undone_at IS NULL", [orgId, parentKind, parentIds]);
+// FIX-184: the other way round, every parent that wrote to these rows, and these parents' own: [{ row_id, parent_id, after, undone }].
+const parentsOf = (db, orgId, parentKind, table, rowIds, parentIds) => db.query(
+  `SELECT row_id, parent_id, before, after, undone_at IS NOT NULL AS undone FROM write_effects
+    WHERE org_id = ? AND parent_kind = ? AND table_name = ? AND (row_id = ANY(?::text[]) OR parent_id = ANY(?::text[])) ORDER BY created_at, id`, [orgId, parentKind, table, rowIds, parentIds]);
 // The effects of these parents were taken back by their own door (server/thanks/giftCloses.js).
 async function undone(db, orgId, parentKind, parentIds, who, reason) {
   await db.run(`UPDATE write_effects SET undone_at = NOW(), undone_by = ?, undone_by_name = ?, undo_reason = ?
@@ -109,8 +114,21 @@ async function undone(db, orgId, parentKind, parentIds, who, reason) {
     [(who && who.id) || "system:effects", (who && who.name) || null, reason, orgId, parentKind, parentIds]);
 }
 
+// FIX-285: a kind whose reverse belongs to the product that wrote it (its table is that product's): kind -> fn(db, effect, who).
+const TAKE_BACK = {};
+const takeBack = byKind => Object.assign(TAKE_BACK, byKind);
+
+// `fn` inside a savepoint when a transaction is open (the caller's client, or the ambient one); outside one a refusal harms nothing.
+async function apart(db, fn) {
+  if (!db.client) return require("../db/query").aside(fn);
+  await db.run("SAVEPOINT effect_back");
+  try { const r = await fn(); await db.run("RELEASE SAVEPOINT effect_back"); return r; }
+  catch (e) { await db.run("ROLLBACK TO SAVEPOINT effect_back"); throw e; }
+}
+
 // Put ONE effect back. Returns { ok } or { ok:false, why }.
 async function reverseOne(db, e, who) {
+  if (TAKE_BACK[e.kind]) return TAKE_BACK[e.kind](db, e, who);
   const t = e.table_name;
   const before = typeof e.before === "string" ? JSON.parse(e.before) : e.before;
   if (!before) {
@@ -138,7 +156,9 @@ async function reverseOne(db, e, who) {
   // MONEY-2 item 3: a thank-you that went out keeps the words it went with.
   const unsent = t === "thank_you_drafts" ? " AND sent_at IS NULL" : "";
   try {
-    const r = await db.run(`UPDATE ${t} SET ${sets} WHERE id = ? AND org_id = ?${unsent}`, [...cols.map(c => before[c]), e.row_id, e.org_id]);
+    // FIX-249: a step's refusal is kept to itself. Inside a transaction it ended everything after it, and undoing a refund answered 500.
+    const back = () => db.run(`UPDATE ${t} SET ${sets} WHERE id = ? AND org_id = ?${unsent}`, [...cols.map(c => before[c]), e.row_id, e.org_id]);
+    const r = await (t === "threads" ? apart(db, back) : back());
     return r && r.changes ? { ok: true } : { ok: false, why: "the row is gone" };
   } catch (err) {
     // threads_one_open: a newer next step is open, so this one stays closed.
@@ -172,6 +192,20 @@ async function finish(db, orgId, parentKind, parentId, who, reason = null) {
     [who.id, who.name || null, reason, orgId, parentKind, String(parentId)]);
 }
 
+// FIX-209: a bulk press saves what each row said (`undo.saved`) with its header, before the first row changes; its Undo reads
+// that and never what the browser held. `lock` inside a transaction. Answers { saved, undone } or null.
+async function savedOf(db, orgId, parentKind, parentId, { lock = false, by = null } = {}) {
+  const [h] = await db.query(`SELECT undo, undone_at FROM write_effects WHERE org_id = ? AND parent_kind = ? AND parent_id = ? AND kind = 'write'${by ? " AND created_by = ?" : ""}${lock ? " FOR UPDATE" : ""}`,
+    [orgId, parentKind, String(parentId), ...(by ? [by.id] : [])]);
+  return h ? { saved: ((typeof h.undo === "string" ? JSON.parse(h.undo) : h.undo) || {}).saved || {}, undone: !!h.undone_at } : null;
+}
+// One more row for `undo.saved.before`, just before it changes; and the sentence once the press is over.
+const saveBefore = (db, orgId, parentKind, parentId, row) => db.run(
+  `UPDATE write_effects SET undo = jsonb_set(undo, '{saved,before}', (undo #> '{saved,before}') || ?::jsonb) WHERE org_id = ? AND parent_kind = ? AND parent_id = ? AND kind = 'write'`,
+  [JSON.stringify([row]), orgId, parentKind, String(parentId)]);
+const say = (db, orgId, parentKind, parentId, sentence) => db.run(
+  "UPDATE write_effects SET sentence = ? WHERE org_id = ? AND parent_kind = ? AND parent_id = ? AND kind = 'write'", [String(sentence).slice(0, 400), orgId, parentKind, String(parentId)]);
+
 // Recent changes: this person's writes with an Undo, last 30 days.
 async function recentRows(query, orgId, userId) {
   const rows = await query(
@@ -193,8 +227,8 @@ function keptSentence(results) {
   if (!kept.length) return "";
   const WORD = { receipt_voided: "the voided receipt", receipt_issued: "the new receipt", plan_advanced: "a journey step",
     journey_completed: "the journey", step_closed: "the next step", step_opened: "the next step it opened", attendee_quantity: "the guest list",
-    p2p_turned_off: "peer-to-peer", fundraiser_hidden: "a supporter page", task_voided: "the thank-you task", task_noted: "the thank-you task's note" };
+    p2p_turned_off: "peer-to-peer", fundraiser_hidden: "a supporter page", task_voided: "the thank-you task", task_noted: "the thank-you task's note", thank_you_kept: "the other gift's thank-you" };
   return kept.map(r => `${(WORD[r.kind] || "One change").replace(/^./, c => c.toUpperCase())} stayed as it is: ${r.why}.`).join(" ");
 }
 
-module.exports = { begin, record, recordMany, standing, undone, reverse, finish, recentRows, keptSentence, onClient, pick, RESTORABLE, KINDS, UNDO_DAYS };
+module.exports = { begin, record, recordMany, standing, parentsOf, undone, takeBack, reverse, finish, savedOf, saveBefore, say, recentRows, keptSentence, onClient, pick, RESTORABLE, KINDS, UNDO_DAYS };

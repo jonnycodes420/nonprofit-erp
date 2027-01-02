@@ -33,7 +33,7 @@
 
 const path = require("path");
 
-const BASE = (process.env.BASE || "https://www.stewardapp.dev").replace(/\/+$/, "");
+const BASE = (process.env.BASE || "https://www.stewardgives.com").replace(/\/+$/, "");
 const PW = process.env.PLAYWRIGHT_DIR || path.join(process.env.HOME || "", "steward-qa");
 const LOCAL = /localhost|127\.0\.0\.1/.test(BASE);
 
@@ -99,7 +99,7 @@ const OUTCOME = [/\brecovered\b/i, /\bre-?engaged\b/i, /\brecaptured\b/i, /\bwon
       const probs = [];
       if (info.path !== r.path || !info.h1) probs.push("no H1 at its own path (" + info.path + ")");
       if (info.title !== r.title) probs.push("title " + info.title);
-      if (info.desc !== r.description || info.canon !== "https://www.stewardapp.dev" + r.path || info.og !== r.title) probs.push("head tags");
+      if (info.desc !== r.description || info.canon !== "https://www.stewardgives.com" + r.path || info.og !== r.title) probs.push("head tags");
       if (info.ov > 0) probs.push("sideways scroll +" + info.ov + "px");
       const dead = [...new Set(info.links.filter(h => h === "#" || h === "" || (h.startsWith("/") && !known.has(h.split(/[#?]/)[0]))))];
       if (dead.length) probs.push("dead links " + dead.join(", "));
@@ -212,10 +212,11 @@ const OUTCOME = [/\brecovered\b/i, /\bre-?engaged\b/i, /\brecaptured\b/i, /\bwon
   // HONEST-1: /legal/privacy redirects to /privacy, the policy in effect.
   await page.goto(BASE + "/legal/privacy", { waitUntil: "networkidle" });
   ok("/legal/privacy lands on /privacy", new URL(page.url()).pathname === "/privacy");
-  for (const p of ["/legal/terms", "/legal/accessibility"]) {
-    await page.goto(BASE + p, { waitUntil: "networkidle" });
-    ok(`${p} carries the "Draft for attorney review" badge`, (await page.textContent(".draft")).startsWith("Draft for attorney review"));
-  }
+  await page.goto(BASE + "/legal/terms", { waitUntil: "networkidle" });
+  ok("/legal/terms lands on /terms", new URL(page.url()).pathname === "/terms");
+  // FIX-177: the accessibility statement is in effect, so no draft badge.
+  await page.goto(BASE + "/legal/accessibility", { waitUntil: "networkidle" });
+  ok("/legal/accessibility says no page is a draft", (await page.locator(".draft").count()) === 0 && !/not yet in effect/i.test(await page.textContent("body")));
 
   // ── §7 · reduced motion ────────────────────────────────────────────────
   console.log("\n— §7 · reduced motion —");

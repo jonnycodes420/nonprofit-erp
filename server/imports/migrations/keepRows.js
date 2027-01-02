@@ -41,7 +41,7 @@ function fileRows({ u, personId, giftIdByRow, dupLines, hereIds = new Map() }) {
     add(g, { kind: g.kind === "refund" || g.kind === "installment" ? g.kind : "gift", cents: g.cents, reason: here ? "here" : null,
       giftId: giftIdByRow.get(g.rowId) || hereIds.get(g) || null });
   }
-  for (const x of u.giftUpdates || []) add({ sheet: x.sheet, line: x.line, date: x.after.date }, { kind: "gift", cents: x.after.cents, reason: "here", giftId: x.giftId });
+  for (const x of u.giftUpdates || []) if (!x.day) add({ sheet: x.sheet, line: x.line, date: x.after.date }, { kind: "gift", cents: x.after.cents, reason: "here", giftId: x.giftId });
   for (const p of u.pledges) add(p, { kind: "pledge", cents: p.pledgeCents });
   for (const c of u.softCredits || []) if (c.cents) add({ ...c, personKey: c.personKey || c.toKey || null, who: c.who || c.name || null }, { kind: "soft", cents: c.cents });
   for (const a of u.aside) {

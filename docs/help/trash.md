@@ -13,6 +13,8 @@ It holds people only. Campaigns, giving pages, tasks and everything else you rem
 ## How long someone stays
 A person stays in Trash for 30 days, then Steward deletes them for good. Each row shows the day that happens.
 
+There is one exception. Somebody whose card can still be charged for a recurring plan, running or paused, stays in Trash until you restore them or cancel the plan. Their row says what the plan is, and shows no day. Click "Cancel the plan" on the row to cancel it. Steward says first whether it will email them. If they have several plans, each click cancels one.
+
 ## Restore someone
 1. Open Settings, then Trash.
 2. Find the person, or search by name or email.
@@ -37,6 +39,8 @@ Steward won't move someone to Trash while their monthly plan is charging their c
 
 ## Empty trash
 "Empty trash" deletes people for good, along with their gifts. Choose how long ago they were deleted, click "Empty trash", then confirm the number. This can't be undone, and nobody can restore them afterwards.
+
+Somebody whose card can still be charged for a recurring plan is left in Trash, and Steward says who stays before you confirm. Steward never cancels the plan for you. Restore them, or open Recurring and cancel the plan. After that, "Empty trash" takes them like anybody else.
 
 ## Trash, archive, retire and erase
 - Trash: for someone you deleted. They leave your lists, and you have 30 days to restore them.

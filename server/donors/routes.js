@@ -66,9 +66,10 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
   // WALKB-1 · A SEARCH SAYS WHY EACH PERSON MATCHED, NAMES FIRST
   // (server/donors/personMatch.js personMatchReasonSql).
   const searchQ = String(req.query.search || "").trim();
+  const PF = require("../auth/portfolio"), visible = PF.visibleSql(req);   // FIX-232: a household that isn't theirs is no household here
   if (searchQ) {
     const PM = require("./personMatch");
-    const why = PM.personMatchReasonSql(PM.foldedPattern(searchQ));
+    const why = PM.personMatchReasonSql(PM.foldedPattern(searchQ), visible);
     selectCols = `${selectCols}, ${why.sql} AS match_reason`;
     selectArgs = [...selectArgs, ...why.args];
     // the ORDER BY's argument goes after the WHERE's (orderArgs, below)
@@ -120,14 +121,14 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
   const counted = GR.totalFromRoleCounts(roleCounts, role);
   // HOUSEHOLD-1 item 2: "Show households together" pages by giving unit (server/donors/householdList.js).
   const HL = req.query.households === "1" ? require("./householdList") : null;
-  const units = HL ? await HL.unitPage(query, { selectCols, selectArgs, whereSql, params, orderBy, orderArgs }, { sort: req.query.sort, dir: req.query.dir, limit, offset }) : null;
-  const unitRows = HL ? HL.memberWhere({ whereSql, params }, units) : null;
+  const units = HL ? await HL.unitPage(query, { visible, selectCols, selectArgs, whereSql, params, orderBy, orderArgs }, { sort: req.query.sort, dir: req.query.dir, limit, offset }) : null;
+  const unitRows = HL ? HL.memberWhere({ visible, whereSql, params }, units) : null;
   // LOAD-2: how many there are is asked first (a few ms): it says which way of ordering by Lifetime is the cheaper read.
   const [cnt] = await Promise.all([
     counted != null ? [{ c: counted }] :
     query(`SELECT COUNT(*) AS c FROM donors WHERE ${whereSql}`, params),
   ]);
-  const donors = await query(...require("./listPage").pageSql(HL ? { selectCols, selectArgs, ...unitRows, orderBy, orderArgs, limit: 500, offset: 0 } : { selectCols, selectArgs, whereSql, params, orderBy, orderArgs, limit, offset, orgId: req.user.orgId, total: Number(cnt[0].c), roomJson, summary: await require("../money/giftSummary").ready(req.user.orgId) }));
+  const donors = await PF.asSeen(req.user, req.user.orgId, await query(...require("./listPage").pageSql(HL ? { selectCols, selectArgs, ...unitRows, orderBy, orderArgs, limit: 500, offset: 0 } : { selectCols, selectArgs, whereSql, params, orderBy, orderArgs, limit, offset, orgId: req.user.orgId, total: Number(cnt[0].c), roomJson, summary: await require("../money/giftSummary").ready(req.user.orgId) })));
   await require("./ownerName").withLiveOwnerNames(query, donors);   // INTEGRITY-1: one owner field
   lap("page");
   // Touchpoints + drift only for the page's donors — not the org-wide GROUP BY
@@ -147,7 +148,7 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
       computeDriftForDonors(req.user.orgId, { donorIds: ids.length ? ids : ["_none_"], store: false }),   // LIST-2: a GET writes nothing
     ])),
     timed("room", mayRoom && ids.length ? PRm.roomToGive(req.user.orgId, ids) : null),
-    timed("cells", cols.length ? require("./donorList").cellsFor(req.user.orgId, donors, cols) : null),
+    timed("cells", cols.length ? require("./donorList").cellsFor(req.user.orgId, donors, cols, req.user) : null),
     // LIST-2: the Lifetime on each row is the profile's (shared/numbers/lifetime.js),
     // one read for the page, so the column and the Lifetime filter agree with it.
     timed("lifetime", ids.length ? require("../../shared/numbers/lifetime").lifetimeCents(query, req.user.orgId, ids) : null),
@@ -169,7 +170,7 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
     console.warn(`[donors-list] slow read ${Date.now() - t0}ms org=${req.user.orgId} ${steps.map(([n, ms]) => `${n}=${ms}`).join(" ")} pool=${ps.total}/${ps.max} waiting=${ps.waiting} waitingAtDrift=${waitingAtDrift}`);
   }
   const hh = HL ? { units: await HL.unitsOut(query, req.user.orgId, units, out, id => donorPhotoUrl(req.user.orgId, id), await orgTz(req.user.orgId)),   // ORG_TZ_SEAM_OK
-    unitCounts: await HL.counts(query, { whereSql, params }), unitSentence: HL.SENTENCE } : {};
+    unitCounts: await HL.counts(query, { visible, whereSql, params }), unitSentence: HL.SENTENCE } : {};
   res.json({ donors: out, total: parseInt(cnt[0].c, 10), ...hh, ...(roleCounts ? { roleCounts, role: role === "donor" ? "donors" : role === "contact" ? "contacts" : "everyone" } : {}) });
 }));
 
@@ -402,11 +403,11 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
   if (!rows.length) return res.status(404).json({ error: "Donor not found" });
 
   // TRUTH-5: the profile's count is the Directory's (giftCount.js), never the stored rollup.
-  const { gift_count_live, ...d } = rows[0];
+  const { gift_count_live, ...d } = (await require("../auth/portfolio").asSeen(req.user, req.user.orgId, rows))[0], TV = require("./theirView");   // FIX-232
   d.gift_count = Number(gift_count_live) || 0;
   d.tags = DTAGS.visibleTags(d.tags);
   // SECURE-3: the timeline is the one reader that opens a synced email's body.
-  d.interactions = SEALED_MAIL.openInteractions(await query("SELECT * FROM interactions WHERE donor_id = ? AND org_id = ? ORDER BY date DESC NULLS LAST", [d.id, req.user.orgId]));
+  d.interactions = SEALED_MAIL.openInteractions(await TV.lines(req.user, req.user.orgId, await query("SELECT * FROM interactions WHERE donor_id = ? AND org_id = ? ORDER BY date DESC NULLS LAST", [d.id, req.user.orgId])));
   // FIX-11 Part 1 — the gift carries its fund's NAME, not just its id. The
   // timeline line reads "$100,000.00 · General Operating · ACH", and a screen
   // that only had `fund_id` had to either print an id at a fundraiser or load
@@ -420,6 +421,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
             (SELECT ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} FROM peer_fundraisers pf WHERE pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id) AS peer_fundraiser_name,
             ${require("../../shared/numbers/scheduled").SCHEDULED("g")} AS scheduled,   -- TRUTH-6: dated after today, not counted yet
             ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- THANKS-1: the thank-you, never the receipt
+            ${require("../../shared/numbers/orgTime").orgDayTextSql(require("../../shared/numbers/thanks").TAX_LETTER_AT("g"), "g.org_id")} AS tax_letter_day,   -- FIX-156: the tax letter, its own fact, on the org's day
             ${require("../../shared/numbers/thanks").RECEIPT_JSON("g")} AS receipt,   -- THANKS-1: the receipt, its own fact
             -- LEDGER-1: who this gift is soft-credited to, so the row says "Soft credit to …"
             (SELECT COALESCE(json_agg(json_build_object('donorId', ${require("../../shared/numbers/giftPerson").PERSON_ID("sd")}, 'name', ${require("../../shared/numbers/giftPerson").PERSON_NAME("sd")}, 'amount', sc.amount) ORDER BY sd.name), '[]'::json)
@@ -427,13 +429,14 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
               WHERE sc.gift_id = g.id AND sc.org_id = g.org_id) AS soft_credit_to,
             -- FIX-92: who the tribute tells ("Tell: the Lee family"), on the gift's own row
             ${require("../core/giftTold").TOLD("g")} AS tribute_tell,
-            -- GIFTS-2: a gift split across funds carries its lines, largest first
-            (SELECT json_agg(json_build_object('fundId', l.fund_id, 'fundName', lf.name, 'amount', l.amount) ORDER BY l.amount DESC, l.fund_id)
-               FROM gift_fund_lines l LEFT JOIN fin_funds lf ON lf.id = l.fund_id AND lf.org_id = l.org_id
-              WHERE l.gift_id = g.id AND l.org_id = g.org_id) AS fund_lines
+            -- GIFTS-2: a gift split across funds carries its lines, largest first. FIX-227: as they are now, and a refund of it carries what came off each
+            (SELECT json_agg(json_build_object('fundId', gf.fund_id, 'fundName', lf.name, 'amount', gf.amount) ORDER BY ABS(gf.amount) DESC, gf.fund_id)
+               FROM ${require("../../shared/numbers/fundLines").GIFT_FUND_ROWS("g")} gf LEFT JOIN fin_funds lf ON lf.id = gf.fund_id AND lf.org_id = g.org_id
+              WHERE gf.amount <> 0 AND EXISTS (SELECT 1 FROM gift_fund_lines l WHERE l.gift_id = COALESCE(g.refund_of, g.id) AND l.org_id = g.org_id)) AS fund_lines
        FROM gifts g LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
        LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id
       WHERE g.donor_id = ? AND g.org_id = ? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [d.id, req.user.orgId]);
+  d.gifts = await TV.gifts(req.user, req.user.orgId, d.gifts);
   // TRUTH-6: a scheduled gift says so, "Scheduled, Dec 15", where its amount is.
   { const SC = require("../../shared/numbers/scheduled"); const t = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
     for (const g of d.gifts) if (g.scheduled) g.scheduled_label = SC.scheduledLabel(g.scheduled_on, t); }
@@ -454,8 +457,11 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
       const stripe = o ? !!o.stripe_payment_id : !!(await query("SELECT stripe_payment_id FROM gifts WHERE id = ? AND org_id = ?", [g.refund_of, req.user.orgId]))[0]?.stripe_payment_id;
       g.undo_refund = US.refundUndoState({ stripe, day: g.date ? String(g.date).slice(0, 10) : null, at: recorded.get(g.id) || g.created_at });
     } }
-  d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id);   // SAFE-2 item 2: gifts given in their honor or memory
-  d.credited_to = await require("./giftEdit").creditedTo(req.user.orgId, d.id);   // FIX-87 item 6: gifts soft-credited to them
+  d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id, req.user);   // SAFE-2 item 2: gifts given in their honor or memory
+  d.credited_to = await require("./giftEdit").creditedTo(req.user.orgId, d.id, req.user);   // FIX-87 item 6: gifts soft-credited to them
+  // FIX-302: what an email written from here calls them, when somebody their record names has died. The record is as it was.
+  const living = await require("../core/livingSpouse").oneGreetable(req.user.orgId, d);
+  if (living.spouse_name !== d.spouse_name || living.salutation !== d.salutation) d.greetAs = { spouseName: living.spouse_name || "", spouse_name: living.spouse_name || "", salutation: living.salutation || "" };
   d.matching_gift = lookupMatchingGift(d.employer);
   // BUILD-76 — the donor record shows the drift reason inline; same
   // computation as the list and every badge.
@@ -478,7 +484,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
       const r = rec[0];
       d.source_recurring = {
         phrase: recurringPhrase({ amountCents: Number(r.amount_cents), interval: r.interval, confidence: r.confidence },
-                                { provider: r.provider }),
+                                { provider: r.provider, sourceName: r.display_name }),
         amountCents: Number(r.amount_cents), interval: r.interval,
         confidence: r.confidence, confirmed: !!r.confirmed_at,
         sourceName: r.display_name, expectedNext: r.expected_next,
@@ -496,6 +502,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
     req.user.orgId, d.id, orgToday(await orgTz(req.user.orgId)));   // ORG_TZ_SEAM_OK
   // SECURE-2 item 3: an imported address that is not one is kept, and flagged.
   d.contact_flags = await require("../shared/contactInputs").contactFlags(d);
+  d.in_file = require("../dataHealth/inYourFile").inFile(d);   // FIX-294: "In your file: Mrs. Sam Reed"
   res.json(d);
 }));
 
@@ -507,6 +514,8 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
 // empty object, so the client leaves it out. Every number carries the source
 // its rows open from. A read only: nothing here writes or heals.
 const railMeetings = require("./meetings");
+const BACK = require("./addressMark");   // FIX-183
+const MARKS = require("./contactMarks"), { emailNo } = require("./emailNo");   // FIX-123: the five do-not marks, and who said no to email
 // A bounce, a spam mark or an unsubscribe on this address, here or on every org's list.
 const mailStopped = (email, orgId) => query(`SELECT 1 AS y FROM email_suppressions WHERE LOWER(email) = LOWER(?) AND (org_id = ? OR org_id IS NULL) LIMIT 1`, [email, orgId]);
 const railMoney = n => "$" + Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(Number(n)) ? 0 : 2, maximumFractionDigits: 2 });
@@ -527,10 +536,11 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   const [d] = await query(
     `SELECT id, name, email, phone, address, address2, city, state, zip, country, birth_month, birth_day,
             deceased, do_not_contact, do_not_solicit, do_not_mail, do_not_email, email_unreachable, address_unmailable,
+            address_unmailable_reason, ${require("../../shared/numbers/orgTime").orgDayTextSql("address_unmailable_at", "donors.org_id")} AS address_unmailable_day,
             phone_unreachable, do_not_call, is_client, (SELECT client_privacy FROM orgs WHERE id = donors.org_id) AS client_privacy
        FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
-  const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const orgZone = await orgTz(orgId), today = orgToday(orgZone);   // ORG_TZ_SEAM_OK
   const plus = n => { const t = new Date(today + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
   const horizon = plus(60);
   const since = await orgStewardStart(orgId);
@@ -547,7 +557,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
              FROM recurring_subscriptions
             WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered','paused')
             ORDER BY (status IN ('past_due','recovering')) DESC, amount DESC LIMIT 1`, [orgId, id])),
-    require("../core/personHas").read("money.sourcePlans", orgId, id, () => query(`SELECT r.id, r.amount_cents, r.interval, r.expected_next, r.status, s.provider, s.display_name
+    require("../core/personHas").read("money.sourcePlans", orgId, id, () => query(`SELECT r.id, r.source_id, r.amount_cents, r.interval, r.expected_next, r.status, r.missed_for, r.missed_told, r.missed_charge, s.provider, s.display_name
              FROM giving_recurring r JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
             WHERE r.org_id = ? AND r.donor_id = ? AND r.status <> 'ended' AND s.status <> 'disconnected'
             ORDER BY r.amount_cents DESC LIMIT 1`, [orgId, id])),
@@ -589,12 +599,15 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   // closeness sentence, the Lapsing tag and Drift give one answer. The rhythm's
   // name is still the one afterChange.js stored (donor_rhythm), which is the
   // same rule (drift.rhythmOf).
+  const MISSED = require("../core/missedStep");
+  const unread = await safe("connected", async () => { const b = (await MISSED.blind(query, orgId, orgZone.timezone)).filter(s => s.since);
+    return b.length ? (await MISSED.blindFor(query, orgId, [id], b)).get(id) || [] : []; }, []);
   let rhythm = null;
   const r = rhy[0];
   const DR = require("../../shared/numbers/drift");
   await safe("rhythm", async () => {
   const gsR = await query(`SELECT LEFT(g.date,10) AS date, g.amount::text AS amount FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../../shared/numbers/giftCount").KEPT("g")} AND LEFT(g.date,10) <= ? AND ${require("../../shared/numbers/money").MONEY("g")}`, [orgId, id, today]);
-  const aR = DR.assessDrift(gsR.map(g => ({ date: g.date, amount: Number(g.amount) })), today);
+  const givenR = gsR.map(g => ({ date: g.date, amount: Number(g.amount) })), aR = DR.assessDrift(givenR, today);
   const name = aR && aR.basis ? DR.rhythmOf(aR) : (r ? r.rhythm : "none");
   const exp = aR && aR.expectedNext ? String(aR.expectedNext).slice(0, 10) : null;
   if (name !== "none" || exp) {
@@ -605,7 +618,8 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     // the usual gap (rhythm.js nextGift), "Due now" once that day has passed.
     const nextGift = aR && aR.nextGift ? String(aR.nextGift).slice(0, 10) : exp;
     rhythm = { sentence: said, expectedNext: nextGift, dueNow: !!(aR && aR.dueNow), late: !!aR.late, source: lifetimeSrc };
-    rhythm = await require("./rhythmUnit").rhythmForUnit(query, orgId, id, rhythm, today);   // FLOWS-6: the tag's giving unit
+    rhythm = require("./rhythmUnit").rhythmSeen(rhythm, givenR, unread);   // FIX-273
+    rhythm = await require("./rhythmUnit").rhythmForUnit(query, orgId, id, rhythm, today, req.user);   // FLOWS-6: the tag's giving unit
   }
   }, null);
 
@@ -615,17 +629,23 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     const s = subs[0], failed = ["past_due", "recovering"].includes(s.status);
     const source = { key: "donor-gifts-from", params: { donor: id, origin: "plan", ref: s.id } };
     const word = s.interval === "year" ? "yearly" : "monthly";
+    // FIX-199: until when, or which one they are skipping, in the words every other screen uses.
+    const held = s.status === "paused" ? (await require("../core/runningPlans").plans().stands(orgId, [s.id])).get(s.id) : null;
     recurring = { amount: Number(s.amount), interval: s.interval || "month", nextCharge: failed || s.status === "paused" ? null : s.next_charge || null,
       failed, paused: s.status === "paused",
-      sentence: failed ? `The card on their ${word} gift is failing` : s.status === "paused" ? `Their ${word} gift is paused` : `Gives ${railMoney(s.amount)} ${word}`,
+      sentence: failed ? `The card on their ${word} gift is failing` : s.status === "paused" ? `Their ${word} gift is ${held ? held.words[0].toLowerCase() + held.words.slice(1) : "paused"}` : `Gives ${railMoney(s.amount)} ${word}`,
       source, given: await val(source) };
   } else if (srcRec[0]) {
     const s = srcRec[0], amount = Number(s.amount_cents) / 100;
     const source = { key: "donor-gifts-from", params: { donor: id, origin: "recurring", ref: s.id } };
     const via = RAIL_PROVIDER_WORD[s.provider] || s.display_name;
-    recurring = { amount, interval: s.interval || "month", nextCharge: s.expected_next ? String(s.expected_next).slice(0, 10) : null,
-      failed: s.status === "missed", paused: false,
-      sentence: s.status === "missed" ? `A ${via} gift they give on a schedule did not come in` : `Gives ${railMoney(amount)} ${s.interval === "year" ? "yearly" : "monthly"} through ${via}`,
+    // FIX-273: "did not come in" is said on the word of a read. While the company can't be read, one that fell due since isn't late.
+    const cant = unread.find(u => u.id === s.source_id && u.kind !== "silent") || null, { isMissed } = await givingSourcesMod();
+    const missed = s.status === "missed" && (s.missed_told || !cant || cant.kind === "unread" || isMissed(s.missed_for, cant.since));
+    recurring = { amount, interval: s.interval || "month", nextCharge: s.expected_next && !cant ? String(s.expected_next).slice(0, 10) : null,
+      failed: missed && s.missed_told === true && s.missed_charge === true, expected: missed && !(s.missed_told && s.missed_charge) && s.missed_for ? String(s.missed_for).slice(0, 10) : null, paused: false,
+      cantRead: cant ? { name: via, since: cant.since } : null,
+      sentence: missed ? `A ${via} gift they give on a schedule did not come in` : `Gives ${railMoney(amount)} ${s.interval === "year" ? "yearly" : "monthly"} through ${via}`,
       source, given: await val(source) };
   }
   if (recurring && recurring.given) recurring.given = { value: recurring.given.value, count: recurring.given.totalRows };
@@ -679,15 +699,17 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   if (d.do_not_contact) flags.push({ key: "do_not_contact", label: "Do not contact" });
   if (d.do_not_solicit) flags.push({ key: "do_not_solicit", label: "Do not solicit" });
   if (d.do_not_mail) flags.push({ key: "do_not_mail", label: "Do not mail" });
-  if (d.do_not_email || suppressed.length) flags.push({ key: "do_not_email", label: "No email: opted out" });
-  if (d.email_unreachable) flags.push({ key: "email_unreachable", label: "Email bounced" });
+  // FIX-123: who said it, never guessed. A bounce alone is about the address, and has its own words.
+  const no = d.do_not_email || suppressed.length ? await safe("contact", () => emailNo(query, orgId, id, orgZone), { pill: "Do not email", line: null, bounced: false }) : null;
+  if (no && no.pill) flags.push({ key: "do_not_email", label: no.pill });
+  if (d.email_unreachable || (no && no.bounced)) flags.push({ key: "email_unreachable", label: "Email bounced" });
   if (d.address_unmailable) flags.push({ key: "address_unmailable", label: "Address returned mail" });
   if (d.phone_unreachable) flags.push({ key: "phone_unreachable", label: "Phone marked wrong" });
   if (d.do_not_call) flags.push({ key: "do_not_call", label: "No calls" });   // CONTACT-1: the import writes it; the rail never said it
   // CLIENT-SAFE-1: the client flag has its own row (ContactExtras), shown when
   // the org's privacy mode is on or the flag is already set.
-  const contact = { email: d.email || null, phone: d.phone || null, address, addressBad: d.address_unmailable === true, preferred: null, flags,
-    isClient: d.is_client === true, privacyOn: d.client_privacy === true };
+  const contact = { email: d.email || null, phone: d.phone || null, address, addressBad: d.address_unmailable === true, addressBadWhy: d.address_unmailable_reason || null, addressBadDay: d.address_unmailable_day || null, preferred: null, flags,
+    emailLine: no ? no.line : null, isClient: d.is_client === true, privacyOn: d.client_privacy === true };
 
   res.json({ today, rhythm, recurring, thankYous, thankYousSource: thankYous.length ? thankYousSource : null, thankYousWindow: require("../../shared/numbers/thankWindow").sinceWords(since),   // FIX-64 item 5
     comingUp: comingUp.slice(0, 6), volunteering, connected, contact,
@@ -726,6 +748,50 @@ app.patch("/donors/:id/about-them", requireAuth, checkWriteAccess, wrap(async (r
   res.json({ id: d.id, aboutThem: text, sentence: text ? `The note about ${d.name} is saved.` : `The note about ${d.name} is cleared.` });
 }));
 
+// FIX-123: the five do-not marks, read and changed in one place, and the one way back for somebody who unsubscribed.
+app.get("/donors/:id/contact-marks", requireAuth, wrap(async (req, res) => {
+  const org = await orgTz(req.user.orgId), out = await MARKS.look(req.user.orgId, req.params.id, org);   // ORG_TZ_SEAM_OK
+  if (!out) return res.status(404).json({ error: "Donor not found" });
+  res.json({ ...out, today: orgToday(org) });
+}));
+app.put("/donors/:id/contact-marks", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const out = await MARKS.save(req.user.orgId, req.params.id, (req.body || {}).marks, actor(req), await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
+  if (out.error) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
+  res.json({ changed: out.changed, sentence: out.sentence });
+}));
+// FIX-183: a letter came back from the address on file, or it was the right one after all.
+app.post("/donors/:id/mail-came-back", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const out = await BACK.setByHand(req.user.orgId, req.params.id, req.body || {}, actor(req));
+  if (out.error) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
+  res.json(out);
+}));
+app.post("/donors/:id/email-again", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const out = await require("./emailAgain").allow(req.user.orgId, req.params.id, req.body || {}, actor(req), await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
+  if (out.error) return res.status(out.status).json({ error: out.error, sentence: out.sentence });
+  res.json(out);
+}));
+
+// FIX-316 · THE SPOUSE OR PARTNER ON FILE: letters greet them, so the profile shows the name and it is put right there.
+// Only this field changes. Cleared is saved as "", never NULL: NULL is "nobody ever said", which a file may fill.
+app.patch("/donors/:id/spouse", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const orgId = req.user.orgId, raw = req.body && req.body.spouseName;
+  if (raw !== null && raw !== undefined && typeof raw !== "string") return res.status(400).json({ error: "bad_spouse", sentence: "A spouse or partner's name is text." });
+  const name = String(raw || "").replace(/\s+/g, " ").trim();
+  if (name.length > 200) return res.status(400).json({ error: "spouse_too_long", sentence: "Keep the name to 200 characters or fewer." });
+  const [d] = await query("SELECT id, name, kind, spouse_name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
+  if (!d) return res.status(404).json({ error: "Donor not found" });
+  if (name) {
+    if (d.kind === "organisation") return res.status(400).json({ error: "not_a_person", sentence: "An organization has no spouse or partner. Name its contact instead." });
+    const said = (await import("../../shared/partnerName.js")).partnerIn(name, d.name);
+    if (!said) return res.status(400).json({ error: "not_a_spouse_name", sentence: "That isn't a name to greet. Leave it empty if there is nobody." });
+    if (said.note) return res.status(400).json({ error: "spouse_has_died", sentence: "Letters would greet somebody who has died. Leave this empty, and put it in the note about them." });
+  }
+  if ((d.spouse_name || "") === name) return res.json({ id: d.id, spouseName: name, unchanged: true });
+  await run("UPDATE donors SET spouse_name=?, updated_at=NOW() WHERE id=? AND org_id=?", [name, d.id, orgId]);
+  await require("../effects/afterChange").afterChange(orgId, [d.id], { door: "person_flag", recalc: false }).catch(e => console.error("[spouse] after change:", e.message));   // drafts and moves greet by it
+  res.json({ id: d.id, spouseName: name });
+}));
+
 // AGENT-2: CHANGE HOW TO REACH SOMEBODY, AND ONLY THAT. PUT /donors/:id
 // replaces the whole record (a missing stage there becomes "cultivate"), so a
 // new email, phone or address arrives here instead: only the fields given
@@ -737,7 +803,7 @@ app.patch("/donors/:id/contact", requireAuth, checkWriteAccess, wrap(async (req,
     if (cv.error) return res.status(400).json({ error: cv.error, message: cv.error, field: cv.field });
     if (req.body) Object.assign(req.body, cv.values); }
   const orgId = req.user.orgId, b = req.body || {};
-  const [d] = await query("SELECT id, name, email, email2, phone, address, address2, city, state, zip FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
+  const [d] = await query(`SELECT id, name, email, email2, phone, address, address2, city, state, zip, ${BACK.MARK.join(", ")} FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   // FIX-87 item 4: a person makes the second email the main one; the two trade places. The unreachable mark was the
   // old main's, so it goes with it.
@@ -767,11 +833,14 @@ app.patch("/donors/:id/contact", requireAuth, checkWriteAccess, wrap(async (req,
   }
   // REDTEAM-2: each column is one of FIELDS (sql.id throws on anything else), each value bound.
   await run(sql`UPDATE donors SET ${sql.join(keys.map(k => sql`${sql.id(k, FIELDS)} = ${next[k] || null}`))}, updated_at=NOW() WHERE id=${d.id} AND org_id=${orgId}`);
+  // FIX-183: "mail came back" was the old address's. Undo puts back `before`, so the mark goes in it beside the address.
+  const moved = BACK.isMove(d, { ...d, ...next });
+  if (moved) await BACK.clear(run, orgId, d.id);
   if (keys.some(k => ["address", "city", "state", "zip"].includes(k))) {
     try { await markDonorsForGeocoding(orgId, { donorIds: [d.id] }); } catch (e) { console.error("[geocode] mark after contact edit failed:", e.message); }
   }
   const warning = keys.includes("email") ? await require("../dataHealth/integrity").emailWarning(query, orgId, next.email, d.id) : null;   // INTEGRITY-1
-  res.json({ id: d.id, changed: keys, before: Object.fromEntries(keys.map(k => [k, d[k] ?? null])), ...(warning ? { warning } : {}),
+  res.json({ id: d.id, changed: keys, before: Object.fromEntries([...keys, ...(moved ? BACK.MARK : [])].map(k => [k, d[k] ?? null])), ...(warning ? { warning } : {}),
     sentence: `${d.name}'s ${keys.map(k => k === "address2" ? "address" : k).filter((x, i, a) => a.indexOf(x) === i).join(", ")} ${keys.length === 1 ? "is" : "are"} changed.` });
 }));
 
@@ -843,6 +912,7 @@ app.put("/donors/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
       await run(`INSERT INTO donor_address_history (id, org_id, donor_id, source, before, after, created_by, created_by_name) VALUES (?,?,?,?,?::jsonb,?::jsonb,?,?)`,
         [newId("dah"), req.user.orgId, req.params.id, "edit", JSON.stringify(was), JSON.stringify(now), actor(req).id, actor(req).name]);
     }
+    if (BACK.isMove(was, now)) await BACK.clear(run, req.user.orgId, req.params.id);   // FIX-183: "mail came back" was the old address's
   }
   if (birthday !== undefined) {
     await run(`UPDATE donors SET birth_month=?, birth_day=?, birth_year=? WHERE id=? AND org_id=?`,
@@ -874,12 +944,13 @@ app.put("/donors/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // BUILD-58 Part 2 — the deceased / do-not-contact flags (only touched when
   // the request carries them, so older callers never clobber a stored flag).
   if (req.body.deceased !== undefined || req.body.doNotContact !== undefined) {
-    await run(
+    const AD = require("../core/afterDeath");   // FIX-302: a waiting draft follows the mark, either way
+    await AD.around(req.user.orgId, () => run(
       `UPDATE donors SET deceased = COALESCE(?, deceased), do_not_contact = COALESCE(?, do_not_contact) WHERE id=? AND org_id=?`,
       [req.body.deceased === undefined ? null : !!req.body.deceased,
        req.body.doNotContact === undefined ? null : !!req.body.doNotContact,
        req.params.id, req.user.orgId]
-    );
+    ));
     // FIX-73 item 2: the gift's open thank-you step and task close with the mark, and open again when it comes off
     if (req.body.doNotContact !== undefined) await require("./doNotContact").onMark({ run }, { orgId: req.user.orgId, donorId: req.params.id, on: !!req.body.doNotContact, who: actor(req) });
   }
@@ -889,7 +960,7 @@ app.put("/donors/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   try { await markDonorsForGeocoding(req.user.orgId, { donorIds: [req.params.id] }); }
   catch (e) { console.error("[geocode] mark after donor edit failed:", e.message); }
 
-  const rows = await query("SELECT * FROM donors WHERE id = ?", [req.params.id]);
+  const rows = await require("../auth/portfolio").asSeen(req.user, req.user.orgId, await query("SELECT * FROM donors WHERE id = ?", [req.params.id]));   // FIX-232
   const d = rows[0];
   d.tags = DTAGS.visibleTags(d.tags);
   d.matching_gift = lookupMatchingGift(d.employer);
@@ -921,10 +992,12 @@ app.patch("/donors/:id/stage", requireAuth, requireCrm, checkWriteAccess, wrap(a
     const userRow = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
     const userName = userRow[0]?.name || "";
     await run(
-      "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES (?,?,?,?,?,?,?,?)",
+      "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata) VALUES (?,?,?,?,?,?,?,?,?::jsonb)",
       [newId("int"), req.user.orgId, req.params.id, "stage_change",
        `Stage moved from ${oldStage || "Not set"} → ${stage}`,
-       orgToday(await orgTz(req.user.orgId)), req.user.userId, userName]   // ORG_TZ_SEAM_OK FIX-14 Part 1 — was the UTC day
+       orgToday(await orgTz(req.user.orgId)), req.user.userId, userName,   // ORG_TZ_SEAM_OK FIX-14 Part 1 — was the UTC day
+       // FIX-109: the change itself, for GET /api/v1/stage-changes. Only this route writes it: the others have a moves row.
+       JSON.stringify({ stageChange: { from: donorRow[0].stage || null, to: stage } })]
     );
   } catch(e) { console.error("Stage change log:", e.message); }
 

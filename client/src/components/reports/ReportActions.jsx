@@ -92,11 +92,9 @@ function CallsForm({ info, loadIds, onClose }) {
     try {
       const donorIds = await loadIds();
       const r = await apiFetch("/threads/plan", { method: "POST", body: JSON.stringify({ donorIds, label, due }) });
-      const threadIds = ((r.details && r.details.planned) || []).map(p => p.threadId).filter(Boolean);
-      offerUndo({ message: `Planned ${r.planned} ${r.planned === 1 ? "call" : "calls"}${r.skipped ? `; ${r.skipped} already had an open step and kept it` : ""}.`,
-        undoAction: () => apiFetch("/report-people/calls/undo", { method: "POST", body: JSON.stringify({ threadIds }) }) }, "calls");
-      onClose();
-    } catch (e) { setErr(errorMessage(e, "The calls were not planned.")); }
+      if (!r.undo) setErr(r.sentence);   // FIX-209: nobody new, so nothing to undo
+      else { offerUndo({ listed: true, message: r.sentence, undoAction: () => apiFetch(r.undo.path, { method: "POST", body: JSON.stringify(r.undo.body) }) }, "calls"); onClose(); }
+    } catch (e) { setErr(e && e.status >= 500 && !e.sentence ? "The calls were not planned." : errorMessage(e, "The calls were not planned.")); }
     setBusy(false);
   };
   return <div data-testid="ra-calls-form">
@@ -116,7 +114,7 @@ function CallsForm({ info, loadIds, onClose }) {
 
 function GroupForm({ info, spec, onClose }) {
   const [keep, setKeep] = useState("in_step");
-  const [name, setName] = useState(String(spec.label || "From a report").slice(0, 60));
+  const [name, setName] = useState(() => { const l = String(spec.label || "Unnamed report").trim(); return l.length <= 60 ? l : l.slice(0, 61).replace(/\s+\S*$/, "").slice(0, 60); });   // FIX-192: cut at a whole word
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const go = async () => {

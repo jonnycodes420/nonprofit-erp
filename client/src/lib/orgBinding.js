@@ -20,12 +20,17 @@
 //      other tab's change was the SAME person switching org, this tab may stay:
 //      the server runs its requests in this tab's org while she is a member
 //      there (server/auth/tabOrg.js), so nobody is signed out and nothing moves.
+//   5. FIX-288: when the person signed in is somebody else, whatever the organization, the tab says who, and only Reload
+//      goes on. The server refuses it too. The message goes by itself if the tab's own person signs in again.
+
+import { bindTab, takeShared } from "./tabSelf.js";   // FIX-286
 
 const CHANNEL = "steward-org";
 const SEEN_KEY = "steward_orgs_seen";
 const ORG_HEADER = "X-Steward-Org";
 const USER_HEADER = "X-Steward-User";   // FRESH-3 item 4
 const PASS_PATHS = ["/auth/logout", "/auth/login"];
+const SWITCH_PATH = "/auth/switch-org";   // FIX-286: choosing an organization answers the message, so the message never stops it
 const READ_PASS = /^\/(me|me\/orgs|health|auth\/.*|support-session\/.*)$/;   // FLOWS-20: how a tab learns its org
 
 let pageOrg = null;      // { id, name } — the org this tab's page is for
@@ -43,10 +48,20 @@ export const pageOrgName = () => (pageOrg ? pageOrg.name : null);
 export const orgChanged = () => changed;
 export function subscribeOrgChanged(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-function markChanged(message, canStay = false) {
+function markChanged(message, canStay = false, person = false) {
   if (changed && changed.message === message) return;
-  changed = { message, canStay };
+  changed = { message, canStay, person };
   notify();
+}
+function clearChanged() { if (changed) { changed = null; notify(); } }
+
+// FIX-288: who the browser says is signed in now.
+const shared = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+const somebodyElse = name => markChanged(`${name || "Somebody else"} is now signed in to Steward in this browser. Reload to continue${name ? " as " + name : ""}.`, false, true);
+function look(u = shared("npe_user")) {
+  if (!pageOrg || !pageUser || !u || !u.id) return;
+  if (String(u.id) !== pageUser) return somebodyElse(u.name);
+  if (changed && changed.person) { const o = shared("npe_org"); heard(o && o.id, o && o.name, u.id); }
 }
 // FRESH-3 item 4: "Stay here". The banner goes, writes go out again, and the
 // server keeps answering in this tab's org (the person and the org ride on
@@ -57,7 +72,10 @@ export function stayHere() {
   changed = null;
   notify();
 }
-export function reportOrgChanged(message) {
+export function reportOrgChanged(message, person = false, sent = null) {
+  // A refusal that was on its way while the tab's own person signed in again is old news; and who is here outranks where.
+  if (person) { if (!sent || sent === "Bearer " + localStorage.getItem("npe_token") || String((shared("npe_user") || {}).id) !== pageUser) markChanged(message, false, true); return; }
+  if (changed && changed.person) return;
   markChanged(message || "This page was for another organization. Reload to continue.");
 }
 
@@ -78,20 +96,28 @@ export function orgsSeenCount() {
 export function setPageOrg(org, { announce = false, user = undefined } = {}) {
   const next = org && org.id ? { id: String(org.id), name: org.name || "" } : null;
   const moved = (next && next.id) !== (pageOrg && pageOrg.id);
+  const was = pageUser;
   pageOrg = next;
   if (user !== undefined) pageUser = user && user.id ? String(user.id) : null;
+  bindTab(next ? org : null, user);
   if (moved) stayed = new Set();
   if (next) rememberSeen(next.id);
-  if (moved && changed) { changed = null; notify(); }
-  if (announce && next && channel) { try { channel.postMessage({ orgId: next.id, orgName: next.name, userId: pageUser }); } catch { /* closed */ } }
+  if (moved || was !== pageUser) clearChanged();
+  if (announce && next && channel) { try { channel.postMessage({ orgId: next.id, orgName: next.name, userId: pageUser, userName: user && user.name }); } catch { /* closed */ } }
 }
 
 // FRESH-3 item 4: the same person moved org in another tab: she may follow it or
-// stay. Someone else signed in there: this tab's page is not theirs, so Reload.
-function heard(orgId, orgName, userId) {
-  if (!pageOrg || !orgId || String(orgId) === pageOrg.id) return;
+// stay. Someone else signed in, there or here: this tab's page is not theirs, so Reload (FIX-288).
+function heard(orgId, orgName, userId, userName) {
+  if (!pageOrg || !orgId) return;
   const same = !!pageUser && String(userId) === pageUser;
-  if (same && stayed.has(String(orgId))) return;
+  if (pageUser && userId && !same) return somebodyElse(userName);
+  if (String(orgId) === pageOrg.id) {
+    // FIX-286: she is back in this tab's organization, so the message is no longer true.
+    if (same) { takeShared(); clearChanged(); }
+    return;
+  }
+  if (same && stayed.has(String(orgId))) { if (changed && changed.person) clearChanged(); return; }
   markChanged(`You switched to ${orgName || "another organization"} in another tab. Reload to ${same ? "follow, or stay here" : "see it"}.`, same);
   if (same) changed.orgId = String(orgId);
 }
@@ -136,27 +162,31 @@ export function installOrgBinding(apiBase) {
     // its own org back, never the org another tab moved to. The server never refuses these.
     if (!write && READ_PASS.test(path)) return realFetch(input, { ...init, headers: tabHeaders(headers) });
     // This tab already knows the org moved: the write never leaves the browser.
-    if (changed && write) {
+    if (changed && write && !(changed.canStay && path === SWITCH_PATH)) {
       return new Response(JSON.stringify({ error: "org_changed", code: "org_changed", message: changed.message }),
         { status: 409, headers: { "Content-Type": "application/json" } });
     }
     tabHeaders(headers);
     const res = await realFetch(input, { ...init, headers });
     if (res.status === 409) {
-      res.clone().json().then(b => { if (b && b.code === "org_changed") reportOrgChanged(b.message); }).catch(() => {});
+      res.clone().json().then(b => { if (b && b.code === "org_changed") reportOrgChanged(b.message, b.error === "person_changed", headers.get("Authorization")); }).catch(() => {});
     }
     return res;
   };
   try {
     channel = new BroadcastChannel(CHANNEL);
-    channel.onmessage = e => heard(e.data && e.data.orgId, e.data && e.data.orgName, e.data && e.data.userId);
+    channel.onmessage = e => heard(e.data && e.data.orgId, e.data && e.data.orgName, e.data && e.data.userId, e.data && e.data.userName);
   } catch { channel = null; }
   // The fallback, and the belt to the channel's braces: a sign-in elsewhere
   // rewrites npe_org, and every other tab hears the storage event.
   window.addEventListener("storage", e => {
-    if (e.key !== "npe_org" || !e.newValue) return;
-    let u = null;
-    try { u = JSON.parse(localStorage.getItem("npe_user") || "null"); } catch { /* not ours */ }
-    try { const o = JSON.parse(e.newValue); heard(o && o.id, o && o.name, u && u.id); } catch { /* not ours */ }
+    if (!e.newValue) return;
+    if (e.key === "npe_user") { try { look(JSON.parse(e.newValue)); } catch { /* not ours */ } }
+    if (e.key !== "npe_org") return;
+    const u = shared("npe_user");
+    try { const o = JSON.parse(e.newValue); heard(o && o.id, o && o.name, u && u.id, u && u.name); } catch { /* not ours */ }
   });
+  // FIX-288: and looked at again, a tab asks.
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") look(); });
+  window.addEventListener("pageshow", () => look());
 }

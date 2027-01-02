@@ -5,6 +5,7 @@
 //   GET  /mail-types/status              the top bar's chip and Home's line
 //   GET  /mail-types/:key/preview        what the email looks like (the last real one, or a sample)
 //   POST /mail-types/:key                THE SWITCH. The one place an email type is turned on (with confirm and who gets it)
+//   POST /mail-types/campaign/approval   FIX-322: does an admin approve campaign emails first? Off until an admin turns it on
 //   GET  /going-out                      Next 7 days, Sent, Held
 //   GET  /going-out/sent.csv             Sent, as a file
 //   GET  /going-out/sent/:id             exactly what one person received
@@ -113,7 +114,10 @@ async function typesFor(orgId) {
 async function pagePayload(req, orgId) {
   const types = await typesFor(orgId);
   const mail = await orgMail(orgId, types.filter(t => t.on).length);
+  const YES = require("../server/outreach/campaignYes");
   return {
+    // FIX-322: is an admin's yes wanted first, and may this person give one? Answered by campaignYes.js, never here.
+    campaignApprovalFirst: await YES.approvalFirst(orgId), mayYesCampaigns: req ? await YES.mayYes(req) : false,
     mailOn: mail.on, mailSentence: mail.sentence, mailSetAt: mail.setAt,
     header: (await import("../shared/mailHeader.js")).mailHeader({ mailOn: mail.on, types }),   // POLISH-8: read from the switches
     top: mail.on ? null : TYPES.ORG_OFF_TOP, waiting: TYPES.WAITING,
@@ -166,13 +170,27 @@ app.get("/mail-types/:key/preview", requireAuth, wrap(async (req, res) => {
   const [o] = await query(`SELECT name FROM orgs WHERE id = ?`, [orgId]);
   const [d] = await query(`SELECT d.name FROM donors d JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
                             WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL ORDER BY g.date DESC NULLS LAST, g.id LIMIT 1`, [orgId]).catch(() => []);
-  const s = GOING.sampleFor(t.key, d ? (String(d.name || "").split(/\s+/)[0]) : "");
+  const s = GOING.sampleFor(t.key, d ? require("../shared/spokenName.cjs").spokenFirst(d.name) : "");
   const name = await donorFacingOrgName(orgId, o && o.name).catch(() => null) || (o && o.name) || "your organization";
   const header = await brandEmailHeaderHtml(orgId).catch(() => "");
   // DONOR-4 item 3: the ticket's sample shows the photo the real one carries (named, never stored, on a GET).
   const [pic] = t.key === "event_ticket" ? await require("../server/shared/startPhotos").pickStartPhotos(orgId, orgId, 1, { base: `${req.protocol}://${req.get("host")}` }).catch(() => []) : [];
   const photo = pic ? `<img data-email-photo="top" src="${String(pic.url).replace(/"/g, "&quot;")}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;margin:0 auto;border:0;">` : "";
   res.json({ subject: s.subject.replace(/\{org\}/g, name), html: header + photo + s.html.replace(/\{org\}/g, name), note: "A sample. The real one uses the donor's name and gift." });
+}));
+
+// FIX-322: "An admin approves campaign emails first." It sends nothing either way: an email that waits keeps waiting, and one
+// already scheduled had its yes. Steward's own staff don't change it for an organization.
+app.post("/mail-types/campaign/approval", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const on = (req.body || {}).on, { orgId } = req.user;
+  if (typeof on !== "boolean") return res.status(400).json({ error: "on_required", sentence: "Say whether to turn it on or off." });
+  if (await superAdmin(req)) return res.status(403).json({ error: "super_admin", sentence: "Someone at the organization changes this." });
+  if (await require("../server/core/campaignApproval").setApprovalFirst(query, orgId, on)) {
+    req.audit.entity("org setting", `${orgId}:campaign_approval`, "An admin approves campaign emails first");
+    req.audit.action(on ? "turned on approval for campaign emails" : "turned off approval for campaign emails");
+    req.audit.before({ on: !on }); req.audit.after({ on });
+  } else req.audit.skip("already so");
+  res.json(await pagePayload(req, orgId));
 }));
 
 // THE SWITCH. On needs `confirm: true` and who gets it; off is one click.
@@ -199,6 +217,12 @@ app.post("/mail-types/:key", requireAuth, requireAdmin, wrap(async (req, res) =>
   if (wasOn === on && (!on || before.audience === audience)) {
     req.audit.skip("already so");
     return res.json(await pagePayload(req, orgId));
+  }
+  // FIX-322: turned on by a Send, a Schedule or an Approve, which named every other email this lets go.
+  const more = on && t.key === "campaign" && body.from === "send" ? await require("../server/outreach/campaignTurnOn").unnamed(query, req, body.box) : null;
+  if (more) {
+    req.audit.skip("another email was scheduled since the box was read, so nothing was turned on");
+    return res.status(409).json({ error: "others_changed", sentence: "Another email was scheduled while you had this open, so Campaign emails are still off.", turnsOn: more });
   }
   // The one write of a type's switch, on or off.
   await run(
@@ -287,6 +311,9 @@ async function sendHeld(req, heldId, donorId) {
   // unsubscribed since, or they are marked do not ask for money and the email asks.
   const HELD = require("../server/outreach/heldAsks"), GIFT = require("../server/shared/heldGiftAsk");
   let forId = b.donor_id;
+  const again = async (email, donorId, asks) => {
+    const { reason } = await require("../server/boot/share").ctx.donorMailDecision(b.kind, email, orgId, { donorId, asks });
+    return HELD_AGAIN[reason] ? { reason } : null; };
   try {
     // FIX-159: decided by the person, not only the address on the email (server/shared/heldGiftAsk.js). A reconnect note or a
     // proposed gift asks, whatever its words. A campaign, journey or sequence email asks when it says so.
@@ -294,12 +321,19 @@ async function sendHeld(req, heldId, donorId) {
     let said = null;
     if (gift.asks) said = await GIFT.heldGiftRefusal(query, orgId, { donorId: b.donor_id, kind: b.kind, to });
     else if (b.kind === "campaign" || b.kind === "sequence") {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
-      const asks = await HELD.heldAsks(query, orgId, payload), { donorMailDecision } = require("../server/boot/share").ctx;
-      said = await GIFT.heldMailRefusal(query, orgId, { donorId: b.donor_id, to, asks, decide: async (email, donorId) => {
-        const again = await donorMailDecision(b.kind, email, orgId, { donorId, asks });
-        return HELD_AGAIN[again.reason] ? { reason: again.reason } : null; } });
+      const asks = await HELD.heldAsks(query, orgId, payload);
+      said = await GIFT.heldMailRefusal(query, orgId, { donorId: b.donor_id, to, asks, decide: (email, donorId) => again(email, donorId, asks) });
       const names = said.reason ? null : await HELD.heldNamesTheDead(query, orgId, payload);   // FIX-132: it was written to a couple, and one has died since
       if (names) said = { reason: "greets_deceased", sentence: names };
+    }
+    else if (b.donor_id) {   // FIX-169: every other kind. Receipts, statements, tickets, card and monthly gift notices are stopped only by the Trash
+      let who = await GIFT.heldWho(query, orgId, b.donor_id);
+      // A sender that names nobody (a waitlist offer), or a row from before its sender said whose it was, holds whoever was found
+      // at the address. Somebody else there is on file: it can be theirs, so they decide. These three always said whose they were.
+      if (who.reason && !payload._stewardDonorId && !["receipt", "year_end", "pledge_reminder"].includes(b.kind)) who = (await GIFT.onFileAt(query, orgId, to)) || who;
+      said = who;
+      if (who.person && ["milestone", "workflow", "pledge_reminder"].includes(b.kind))
+        said = await GIFT.heldMailRefusal(query, orgId, { donorId: who.person.id, to, asks: false, decide: (email, donorId) => again(email, donorId, false) });
     }
     if (gift.ended && !(said && said.reason)) said = { reason: "link_ended", sentence: GIFT.ENDED };
     if (said && said.reason) { await giveBack(); return { status: 409, body: { error: said.reason, sentence: said.sentence || `${HELD_AGAIN[said.reason]} Nothing was sent.` } }; }
@@ -307,12 +341,13 @@ async function sendHeld(req, heldId, donorId) {
   } catch (e) { await giveBack(); throw e; }   // it could not be decided, so it waits
   let out;
   try {
-    const confirm = await SEND_GATE.recordStaffConfirm({ orgId, to, what: b.what, by: who });
+    const confirm = await SEND_GATE.recordStaffConfirm({ orgId, to, what: b.what, by: who, about: `held:${b.id}` });
     out = await resend.emails.send({ ...payload, _stewardOrgId: orgId, _stewardKind: b.kind || "supporter",
       _stewardDonorId: forId, _stewardConfirm: confirm });
-  } catch (e) { out = { error: { message: e.message } }; }
+  } catch (e) { out = { error: e }; }   // FIX-190: whole, so "never asked" is told from "may have gone"
   if (out && out.error) {
     await giveBack();
+    if (require("../server/core/oneSend").isOnce(out.error)) return { status: 409, body: { error: out.error.code, sentence: out.error.sentence } };   // FIX-308
     const off = out.error.name === "org_mail_off";
     return { status: off ? 409 : 502, body: { error: off ? "donor_mail_off" : "send_failed",
       sentence: off ? "Email is off for your organization, so nothing was sent." : require("../server/core/whyNotSent").notSentSentence("The message", { error: out.error }) } };
@@ -369,16 +404,18 @@ app.post("/donors/auto-email/bulk", requireAuth, checkWriteAccess, wrap(async (r
       sentence: `That is now ${people(n_)}, not ${Number(req.body.count) || 0}. Nothing was changed; confirm again.` });
   }
   const who = actor(req);
+  let done = [];
   if (n_) {
-    await run(
+    done = (await query(
       `UPDATE donors SET auto_email = ?, auto_email_never = ?, auto_email_by = ?, auto_email_by_name = ?, auto_email_at = NOW()
-        WHERE org_id = ? AND id = ANY(?::text[]) AND deleted_at IS NULL`,
-      [a, n, who.id, who.name, orgId, rows.map(r => r.id)]);
+        WHERE org_id = ? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL RETURNING id`,
+      [a, n, who.id, who.name, orgId, rows.map(r => r.id)])).map(r => r.id);
+    require("../server/erasure/refused").saved(req, done);   // FIX-283: counted as they are saved
     req.audit.action(`set automatic emails to ${MODE_WORDS[mode].toLowerCase()}`);
-    req.audit.summary(`Set automatic emails to ${MODE_WORDS[mode].toLowerCase()} for ${people(n_)} from the Donors list`, { count: n_, entityType: "donor" });
-    req.audit.perRecord(rows.map(r => auditRow(r, mode, who)));
+    req.audit.summary(`Set automatic emails to ${MODE_WORDS[mode].toLowerCase()} for ${people(done.length)} from the Donors list`, { count: done.length, entityType: "donor" });
+    req.audit.perRecord(rows.filter(r => done.includes(r.id)).map(r => auditRow(r, mode, who)));
   } else req.audit.skip("nothing to change");
-  res.json({ changed: n_, already: ids.length - n_, mode });
+  res.json({ changed: done.length, already: ids.length - n_, mode });
 }));
 
 app.post("/donors/:id/auto-email", requireAuth, checkWriteAccess, wrap(async (req, res) => {

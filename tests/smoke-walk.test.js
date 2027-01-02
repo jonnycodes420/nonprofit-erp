@@ -47,7 +47,7 @@
 const path = require("path");
 const fs = require("fs");
 const { ok, summary, api, closeDb, browserLegOrSkip } = require("./helpers");
-const looks = require("./lib/looks"), units = require("./lib/units");   // APPEAR-1: a screen's colours, in both themes ·   // FIX-60: a money figure is money, a count a count
+const looks = require("./lib/looks"), units = require("./lib/units"), BYEAR = require("./lib/staffByEar");   // APPEAR-1: a screen's colours, in both themes ·   // FIX-60: a money figure is money, a count a count
 
 const ROOT = path.join(__dirname, "..");
 const { DIST } = require("./lib/dist");   // CI-2: this shard's dist
@@ -602,7 +602,7 @@ async function demoDoor(browser) {
 async function publicPagesUnderTheCsp(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   const page = await ctx.newPage();
-  for (const p of ["/", "/pricing", "/security", "/login", "/book", "/give/harborlight", "/give/harborlight/harbor-run", "/portal/harborlight"]) {
+  for (const p of ["/", "/pricing", "/security", "/login", "/forgot-password", "/reset-password?token=x", "/book", "/give/harborlight", "/give/harborlight/harbor-run", "/portal/harborlight"]) {
     const errors = [];
     const onErr = e => errors.push(e.message.slice(0, 160));
     page.on("pageerror", onErr);
@@ -610,6 +610,14 @@ async function publicPagesUnderTheCsp(browser) {
     const drawn = await page.evaluate(() => (document.body.innerText || "").trim().length);
     page.off("pageerror", onErr);
     ok(`§csp ${p} draws and throws nothing`, drawn > 0 && errors.length === 0, { drawn, errors: errors.slice(0, 3) });
+  }
+  // FIX-178: on a phone the password pages fit. Red on main: the page slid 73 and 100 px, the boxes were 83 and 110 px wide.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const p of ["/forgot-password", "/reset-password?token=x"]) {
+    await page.goto(APP + p, { waitUntil: "networkidle", timeout: 45000 });
+    await page.locator("form input").first().waitFor({ timeout: 15000 });
+    const fit = await page.evaluate(() => ({ slide: document.documentElement.scrollWidth - innerWidth, box: Math.round(document.querySelector("form input").getBoundingClientRect().width) }));
+    ok(`§fix178 ${p} fits a phone: no sideways slide, and its first box is at least 250 wide`, fit.slide <= 0 && fit.box >= 250, fit);
   }
   await ctx.close();
 }
@@ -633,6 +641,9 @@ async function publicPagesUnderTheCsp(browser) {
 // PROFILE-3: the donor profile is the one exception, above 768: its main
 // column and its rail each scroll on their own and the page does not
 // (profileColumnsScroll below). At 390 it is one page again, and checked here.
+//
+// What a red Page Down says, and the wait for a page that draws: tests/lib/pageDraws.js.
+const { drawing, watchKey } = require("./lib/pageDraws");
 async function everyPageScrolls(pw, auth) {
   const { q } = require("./helpers");
   const orgId = auth.org && auth.org.id;
@@ -693,30 +704,18 @@ async function everyPageScrolls(pw, auth) {
           await page.evaluate(() => { window.scrollTo(0, 0); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
           // The keys go to the page itself: the document is focused (a click to
           // give it focus can land on a control, which then takes the key).
-          await page.evaluate(() => { document.body.setAttribute("tabindex", "-1"); document.body.focus({ preventScroll: true }); });
+          await page.evaluate(() => { document.body.setAttribute("tabindex", "-1"); document.body.focus({ preventScroll: true });
+            window.__pageDown = null; addEventListener("keydown", e => setTimeout(() => { window.__pageDown = { key: e.key, on: e.target.tagName, refused: e.defaultPrevented }; }), { once: true, capture: true }); });
+          const draws = await drawing(page);
+          if (!draws.drew) ok(`${tag} — the page is drawn before a key is pressed`, false, draws);
+          else if (draws.ms > 300) console.log(`  note  ${tag} — ${draws.ms} ms before the page drew`);
+          await page.evaluate(watchKey);
           await page.keyboard.press("PageDown");
           const moved = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2000 }).then(() => true).catch(() => false);
           await page.evaluate(() => document.body.removeAttribute("tabindex"));
-          ok(`${tag} — Page Down moves the page`, moved);
-          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-          await page.waitForTimeout(300);
-          // The lowest thing a person can see: visible, sized, and not inside a
-          // closed fold or a box that scrolls on its own (the allowed ones).
-          const last = await page.evaluate(() => {
-            const root = document.querySelector(".app-content") || document.body;
-            let low = { bottom: 0, what: "" };
-            for (const el of root.querySelectorAll("*")) {
-              const r = el.getBoundingClientRect();
-              if (!r.width || !r.height) continue;
-              if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-              if (el.closest("details:not([open]) > :not(summary)")) continue;
-              let p = el.parentElement, boxed = false;
-              while (p && p !== root) { const s = getComputedStyle(p); if (/(auto|scroll|hidden|clip)/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 2) { boxed = true; break; } p = p.parentElement; }
-              if (boxed) continue;
-              if (r.bottom > low.bottom) low = { bottom: Math.round(r.bottom), what: (el.innerText || el.tagName).slice(0, 40) };
-            }
-            return { ...low, vh: innerHeight };
-          });
+          // A red here says whether the key reached the page, and what the page was then (WebKit, Fundraising, 29 Dec: red once, cause not found).
+          ok(`${tag} — Page Down moves the page`, moved, moved ? undefined : await page.evaluate(() => ({ heard: window.__pageDown, focus: document.activeElement && document.activeElement.tagName, docH: document.documentElement.scrollHeight, y: window.scrollY, focused: document.hasFocus(), ...window.__keyWatch() })));
+          const last = await require("./lib/pageBottom")(page);
           ok(`${tag} — at the bottom, the last element is on screen`, last.bottom <= last.vh + 2, last);
         }
         const stray = await page.evaluate(() => [...document.querySelectorAll("body *")].filter(el => {
@@ -1446,7 +1445,7 @@ async function donorScreensSayNothingWrong(browser) {
   const once = (name, cond, got) => { if (runs("tabs") || !cond) ok(name, cond, got); };
   // SWEEP-6: SMOKE_LEG=<a leg below> runs that one leg alone (how a leg's red on main is watched).
   const live2WriteLeg = b => require("./lib/live2WriteLeg")(b, { ok, q: require("./helpers").q, api, APP, BASE });   // LIVE-2: screens move from what a write changed
-  const LEGS = { donorScreensSayNothingWrong, givingSideAndPhoneSayNothingWrong, commsScreensSayNothingWrong, moneyScreensSayNothingWrong, eventsAndPledgesSayNothingWrong, homeSaysNothingWrong, live2WriteLeg, ...require("./lib/numbers13Walk").legs({ api, ok, APP, path, ROOT }), ...require("./lib/dialogLeave").legs({ api, ok, APP, DEMO }), ...require("./lib/safe6GiftAsk").legs({ api, ok, APP, DEMO }), ...require("./lib/busyNoticeLeg").legs({ api, ok, APP, DEMO }), ...require("./lib/firstFrameLeg").legs({ api, ok, APP, DEMO }), ...require("./settings1/walk").legs({ api, ok, APP, DEMO }), ...require("./lib/freshPhotoLeg").legs({ api, ok, APP, q: require("./helpers").q }) };   // NUMBERS-13; SAFE-5 item 4; SAFE-6; POOL-2 item 4; FIX-74 item 1
+  const LEGS = { donorScreensSayNothingWrong, givingSideAndPhoneSayNothingWrong, commsScreensSayNothingWrong, moneyScreensSayNothingWrong, eventsAndPledgesSayNothingWrong, homeSaysNothingWrong, live2WriteLeg, ...require("./lib/numbers13Walk").legs({ api, ok, APP, path, ROOT }), ...require("./lib/dialogLeave").legs({ api, ok, APP, DEMO }), ...require("./lib/safe6GiftAsk").legs({ api, ok, APP, DEMO }), ...require("./lib/busyNoticeLeg").legs({ api, ok, APP, DEMO }), ...BYEAR.legs({ api, ok, APP, DEMO }), ...require("./lib/firstFrameLeg").legs({ api, ok, APP, DEMO }), ...require("./settings1/walk").legs({ api, ok, APP, DEMO }), ...require("./lib/freshPhotoLeg").legs({ api, ok, APP, q: require("./helpers").q }), ...require("./lib/writeToThemLeg").legs({ api, ok, APP, BASE, q: require("./helpers").q }), ...require("./lib/depositUndoLeg").legs({ api, ok, APP }) };   // NUMBERS-13; SAFE-5 item 4; SAFE-6; POOL-2 item 4; FIX-74 item 1
   if (process.env.SMOKE_LEG) { const b = await chromium.launch(); await LEGS[process.env.SMOKE_LEG](b); await b.close(); await closeDb(); return summary("smoke-walk"); }
   const login = await api("POST", "/auth/login", null, DEMO);
   if (login.status !== 200) {
@@ -1481,8 +1480,11 @@ async function donorScreensSayNothingWrong(browser) {
     p.on("console", m => { const t = m.text(); if (/Content Security Policy/i.test(t)) csp.push(`${(p.url() || "").replace(APP, "") || "/"}: ${t.slice(0, 200)}`); });
   };
   { const nc = browser.newContext.bind(browser), np = browser.newPage.bind(browser);
-    browser.newContext = async (...a) => { const c = await nc(...a); c.on("page", watchCsp); return c; };
-    browser.newPage = async (...a) => { const p = await np(...a); watchCsp(p); return p; }; }
+    // The walk's organizations are in New York, so the person looking is too: Transactions opens on the browser's own year, and
+    // from 7 PM on Dec 31 a browser left on UTC opens on next year, over a list with nothing in it.
+    const NY = { timezoneId: "America/New_York" };
+    browser.newContext = async (o = {}) => { const c = await nc({ ...NY, ...o }); c.on("page", watchCsp); return c; };
+    browser.newPage = async (o = {}) => { const p = await np({ ...NY, ...o }); watchCsp(p); return p; }; }
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 
   // Everything that means "on fire", collected per screen.
@@ -1571,6 +1573,7 @@ async function donorScreensSayNothingWrong(browser) {
     const words = await page.evaluate(wordsOnScreen).catch(e => ({ caps: ["(could not read: " + e.message.slice(0, 60) + ")"], why: [] }));
     ok(`${what} — no ALL-CAPS text outside the one eyebrow style`, words.caps.length === 0, words.caps.slice(0, 5));
     ok(`${what} — no figure's "?" sits between a count and its noun`, words.why.length === 0, words.why.slice(0, 4)); await looks.readBothWays(page, ok, what);   // APPEAR-1: every screen, in light and in dark
+    await BYEAR.heardOnScreen(page, ok, what);   // FIX-298: every number is said as it is drawn, one main part, a name on the tab
   };
 
   // FIX-13 Part 6 — REAL LINKS. Every donor name on Home, Donors and a report
@@ -1641,6 +1644,7 @@ async function donorScreensSayNothingWrong(browser) {
     await look(`tab ${id}`);
     if (FR_PART_TABS[id]) ok(`tab ${id}: opens the Fundraising part "${FR_PART_TABS[id]}"`,
       await page.locator(`[data-fr-view="${FR_PART_TABS[id]}"]`).count() === 1, page.url());
+    if (id === "donors") await page.waitForSelector(".dir-donor-row", { timeout: 10000 }).catch(() => {});   // the list has arrived, as for the report below; none in 10 s is red
     if (id === "donors") await namesAreLinks("Donors", () => [...document.querySelectorAll(".dir-donor-row")].map(row => {
       const a = row.querySelector("a[href]"); return { href: a && a.getAttribute("href"), id: a && a.getAttribute("data-donor-link") };
     }));
@@ -1698,6 +1702,7 @@ async function donorScreensSayNothingWrong(browser) {
     await look("groups · click anywhere");
   }
 
+  await LEGS.staffByKeyboard(browser); trouble = [];   // FIX-298: Tab, Enter and Escape on the staff screens
   await require("./lib/mapTabLeg").mapTabWhenConnected(browser, auth, { ok, api, APP }); trouble = [];   // FIX-55 item 6: moved to tests/lib by CI-SPEED-2
 
   ok("the walk visited a DIFFERENT screen each time (not the dashboard N times)",
@@ -1901,7 +1906,7 @@ async function donorScreensSayNothingWrong(browser) {
   await require("./lib/home3Greeting").greetingFirst(browser, auth, { ok, api, APP });   // HOTFIX-GREETING: moved to tests/lib
   await emailEditorEverywhere(browser);
   await publicPagesUnderTheCsp(browser);
-  await everyPageScrolls(PW_ALL, auth); await require("./lib/focusRing").brassFocusRing(PW_ALL, auth, { ok, APP });
+  await everyPageScrolls(PW_ALL, auth); await require("./lib/focusRing").brassFocusRing(PW_ALL, auth, { ok, APP, api });
   await profileLayout(PW_ALL, auth);
   await require("./lib/profileColumns").profileColumnsScroll(PW_ALL, auth, { ok, APP });
   }
@@ -1912,7 +1917,7 @@ async function donorScreensSayNothingWrong(browser) {
   await donorScreensSayNothingWrong(browser);
   await homeSaysNothingWrong(browser); await looks.appearanceWalk(browser, { ok, api, APP, auth, officer: (await api("POST", "/auth/login", null, { ...DEMO, email: "officer@harborlight.demo" })).body, donorPage: "/give/harborlight" });   // SWEEP-1 · APPEAR-1
   }
-  if (runs("writes")) for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank", "firstFrame", "everySetting", "freshPagesHavePhotos", "thanksUndoAtOnce"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
+  if (runs("writes")) for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank", "firstFrame", "everySetting", "freshPagesHavePhotos", "thanksUndoAtOnce", "writeToThem", "depositUndo"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
   if (runs("controls")) await require("./lib/deadControlWalk").everyControlAnswers(browser, { auth, api, password: DEMO.password, APP, ok, tabs: want, donorId: three[0] && three[0].id, profileTabs: PROFILE_TABS });   // GUARD-1: last, its clicks write
 
   // SECURE-2 item 5: the policy is really served (so a clean walk means

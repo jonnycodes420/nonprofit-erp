@@ -32,7 +32,6 @@ function parse(body) {
   return out;
 }
 const flat = by => KINDS.flatMap(k => by[k].map(id => ({ kind: k, id })));
-const j = v => { if (v == null || typeof v !== "string") return v; try { return JSON.parse(v); } catch { return null; } };
 
 async function archive({ query, run }, orgId, by, who) {
   const done = { milestone: [], agent: [], thank_you: [] };
@@ -75,15 +74,10 @@ async function restore({ query, run }, orgId, by) {
         await run(`UPDATE atlas_actions SET state = 'waiting', waits = true, updated_at = NOW() WHERE id = ? AND org_id = ?`, [a.id, orgId]);
         // A card the line settled as discarded waits again too.
         if (!a.request_id || !a.card_id) continue;
-        const [m] = await query("SELECT cards FROM voice_memos WHERE id = ? AND org_id = ?", [a.request_id, orgId]);
-        const cards = j(m && m.cards);
-        if (!Array.isArray(cards)) continue;
-        let changed = false;
-        const next = cards.map(c => {
-          if (c.id !== a.card_id || c.state !== "discarded") return c;
-          changed = true; const { by: _by, ...rest } = c; return { ...rest, state: "waiting" };
-        });
-        if (changed) await run("UPDATE voice_memos SET cards = ? WHERE id = ? AND org_id = ?", [JSON.stringify(next), a.request_id, orgId]);
+        // Only that card, in one statement (FIX-198): the list written back whole could undo another tab's answer on the next one.
+        await run(`UPDATE voice_memos SET cards = (SELECT jsonb_agg(CASE WHEN c.v->>'id' = ? AND c.v->>'state' = 'discarded' THEN (c.v - 'by') || '{"state":"waiting"}'::jsonb ELSE c.v END ORDER BY c.n)
+                                                     FROM jsonb_array_elements(cards) WITH ORDINALITY AS c(v, n))
+                    WHERE id = ? AND org_id = ? AND jsonb_typeof(cards) = 'array' AND jsonb_array_length(cards) > 0`, [a.card_id, a.request_id, orgId]);
       }
     }
   }
@@ -96,19 +90,19 @@ async function restore({ query, run }, orgId, by) {
 
 async function dismissed({ query }, orgId) {
   const rows = await query(`
-    SELECT 'milestone' AS kind, m.id, m.donor_id, d.name AS donor_name, m.subject, m.archived_at, m.archived_by_name
+    SELECT 'milestone' AS kind, m.id, m.donor_id, d.name AS donor_name, m.subject, m.source, m.template_id, m.reviewed_at, m.milestone_key, m.words_rule, m.archived_at, m.archived_by_name
       FROM milestone_drafts m LEFT JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
      WHERE m.org_id = ? AND m.status = 'archived' AND m.archived_at IS NOT NULL AND d.erased_at IS NULL
     UNION ALL
-    SELECT 'agent', a.id, a.donor_id, d.name, a.subject, a.archived_at, a.archived_by_name
+    SELECT 'agent', a.id, a.donor_id, d.name, a.subject, 'agent', a.template_id, a.reviewed_at, NULL, a.words_rule, a.archived_at, a.archived_by_name
       FROM agent_drafts a LEFT JOIN donors d ON d.id = a.donor_id AND d.org_id = a.org_id
      WHERE a.org_id = ? AND a.status = 'archived' AND a.archived_at IS NOT NULL AND d.erased_at IS NULL
     UNION ALL
-    SELECT 'thank_you', t.id, t.donor_id, d.name, NULL::text, t.archived_at, t.archived_by_name
+    SELECT 'thank_you', t.id, t.donor_id, d.name, NULL::text, 'thank_you', NULL, NULL, NULL, NULL, t.archived_at, t.archived_by_name
       FROM thank_you_drafts t LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
      WHERE t.org_id = ? AND t.archived_at IS NOT NULL AND t.sent_at IS NULL AND d.erased_at IS NULL
      ORDER BY archived_at DESC LIMIT 200`, [orgId, orgId, orgId]);
-  return rows.map(r => ({ kind: r.kind, id: r.id, donorId: r.donor_id, who: r.donor_name || "Someone no longer on file",
+  return (await require("../core/draftText").readDrafts(orgId, rows)).map(r => ({ kind: r.kind, id: r.id, donorId: r.donor_id, who: r.donor_name || "Someone no longer on file",
     subject: r.subject || "", archivedAt: r.archived_at, by: r.archived_by_name || null }));
 }
 

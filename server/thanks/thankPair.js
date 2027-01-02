@@ -60,7 +60,9 @@ async function pairOf(query, orgId, { task = null, threadId = null }) {
   if (!thank && !taskThank) return null;
   const donorId = (task && task.donor_id) || (th && th.donor_id) || null;
   if (!donorId) return null;
-  const want = (task && (task.thanks_gift_id || task.source_gift_id)) || (th && th.opening_gift_id) || null;
+  // FIX-285: a step thanks for the gift its card names (server/tasks/thankGift.js), never for the one that happened to open it.
+  const named = thank ? (await require("./stepGift").newestForStep(query, orgId, [donorId])).get(donorId) : null;
+  const want = named || (task && (task.thanks_gift_id || task.source_gift_id)) || (th && th.opening_gift_id) || null;
   const waiting = id => query(`SELECT g.id, g.amount, LEFT(g.date, 10) AS date FROM gifts g WHERE g.org_id=? AND g.id=? AND ${AWAITING("g")}`, [orgId, id]);
   let [g] = want ? await waiting(want) : [];
   // A Thank step names the person's newest gift still waiting (server/tasks/thankGift.js), so it thanks for that one.
@@ -105,6 +107,7 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
     // "Who thanked them" is read by a person: their name, not the login the actor stamp carries.
     const [u] = await db.query("SELECT name FROM users WHERE id=?", [who.id]);
     const signed = (u && u.name) || who.name || null;
+    await require("../../shared/numbers/thanks").moveOldLetter(db.run, orgId, p.gifts.map(x => x.id));   // FIX-156: before the Undo's copy is taken
     for (const x of p.gifts) {
       const [g] = await db.query("SELECT * FROM gifts WHERE id=? AND org_id=?", [x.id, orgId]);
       if (!g) continue;
@@ -116,16 +119,31 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
     }
   }
   for (const d of p.drafts) retired += await retireDraft(db, { orgId, d, reason: how === "elsewhere" ? "thanked_elsewhere" : "not_needed", who, parent });
+  // FIX-285: "No thank-you needed" is kept, and so is the thank-you of the other gifts the step stood for. Both go back with this Done.
+  if (how === "not_needed") await WE.recordMany(db, parent, p.gifts.map(x => ({ id: parent.id, donorId: p.donorId, kind: "thanks_declined", table: "gifts", rowId: x.id })));
+  const step = threadId || (task && task.thread_id);
+  if (step) for (const id of await require("./contactStep").rest(orgId, p.donorId, step, p.gifts.map(x => x.id), who))
+    await WE.record(db, parent, { kind: "thank_you_kept", table: "tasks", rowId: id });
   const words = giftWords(p.gifts);
   return { thanked, retired, answer: how,
     sentence: how === "elsewhere" ? `Thanked for ${words}${retired ? "; its draft left the thank-you queue" : ""}.`
       : `No thank-you for ${words}${retired ? "; its draft left the thank-you queue" : ""}.` };
 }
 
+// FIX-285: the other gift's task goes while it is still to do; "No thank-you needed" is only a note.
+WE.takeBack({
+  thank_you_kept: async (db, e) => {
+    const r = await db.run("UPDATE tasks SET voided_at=NOW(), voided_reason='undone', updated_at=NOW() WHERE id=? AND org_id=? AND voided_at IS NULL AND COALESCE(done, 0) = 0", [e.row_id, e.org_id]);
+    return r && r.changes ? { ok: true } : { ok: false, why: "it was finished since" };
+  },
+  thanks_declined: async () => ({ ok: true }),
+});
 // The Done's Undo: what afterDone wrote under that header goes back (a draft only while unsent).
 async function afterUndone(db, orgId, parent, who) {
-  const back = await WE.reverse(db, orgId, { parentKind: parent.kind, parentId: parent.id }, who, { kinds: ["gift_thanked", "draft_retired"], reason: "Undo" });
-  await GSIG.unthanked(orgId, back.filter(r => r.table === "gifts" && r.ok).map(r => r.rowId), who);   // FIX-70: another task the same thanks closed
+  const back = await WE.reverse(db, orgId, { parentKind: parent.kind, parentId: parent.id }, who, { kinds: ["gift_thanked", "draft_retired", "thanks_declined", "thank_you_kept"], reason: "Undo" });
+  const gifts = back.filter(r => r.kind === "gift_thanked" && r.ok).map(r => r.rowId);
+  if (gifts.length) await require("../../shared/numbers/thanks").keepWritten(db.run, orgId, gifts);   // FIX-156: a receipt or a tax letter made since keeps its mark
+  await GSIG.unthanked(orgId, gifts, who);   // FIX-70: another task the same thanks closed
   return back;
 }
 
@@ -190,13 +208,20 @@ async function onGiftDelete(db, { orgId, giftId, who, snap, closedThreadIds = []
     if (!th) continue;
     const [other] = await db.query("SELECT id FROM threads WHERE org_id=? AND donor_id=? AND closed_at IS NULL", [orgId, d.donor_id]);
     if (other) continue;   // another step is open for them already (one open step per person)
-    if (snap) (snap.thankSteps = snap.thankSteps || []).push({ id: th.id, openingGiftId: th.opening_gift_id });
-    await db.run("UPDATE threads SET closed_at=NULL, close_kind=NULL, close_reason=NULL, opening_gift_id=? WHERE id=? AND org_id=?", [own, th.id, orgId]);
-    await db.run("UPDATE tasks SET source_gift_id=?, voided_at=NULL, voided_reason=NULL WHERE org_id=? AND thread_id=? AND COALESCE(done, 0) = 0", [own, orgId, th.id]);
+    await openForGift(db, orgId, th, own, snap);
     closed.splice(closed.indexOf(th), 1);
     reopened++;
   }
   return { changed, reopened };
+}
+
+// A thank-you step the removal closed opens again, for another gift of theirs that still waits (FIX-309: giftThanks.js too).
+// A label that names the removed gift's amount ("Call to thank for the $120 gift", routes/capture.js) lets go of it.
+async function openForGift(db, orgId, th, giftId, snap) {
+  const label = String(th.next_step_label || "").replace(/^Call to thank for the \$[\d,.]+ gift$/, "Call to thank them");
+  if (snap) (snap.thankSteps = snap.thankSteps || []).push({ id: th.id, openingGiftId: th.opening_gift_id, label: th.next_step_label });
+  await db.run("UPDATE threads SET closed_at=NULL, close_kind=NULL, close_reason=NULL, opening_gift_id=?, next_step_label=? WHERE id=? AND org_id=?", [giftId, label, th.id, orgId]);
+  await db.run("UPDATE tasks SET source_gift_id=?, voided_at=NULL, voided_reason=NULL WHERE org_id=? AND thread_id=? AND COALESCE(done, 0) = 0", [giftId, orgId, th.id]);
 }
 
 // The delete's Undo, after the gift row is back: each draft the delete changed is as it was (while unsent), and a
@@ -208,7 +233,7 @@ async function restoreAfterDelete(db, orgId, snap) {
       [b.gift_id, b.also_gift_ids, b.amount_note, b.amount_note_kind, x.id, orgId]);
   }
   for (const s of (snap && snap.thankSteps) || []) {
-    await db.run("UPDATE threads SET opening_gift_id=? WHERE id=? AND org_id=?", [s.openingGiftId, s.id, orgId]);
+    await db.run("UPDATE threads SET opening_gift_id=?, next_step_label=COALESCE(?, next_step_label) WHERE id=? AND org_id=?", [s.openingGiftId, s.label || null, s.id, orgId]);
     await db.run("UPDATE tasks SET source_gift_id=? WHERE org_id=? AND thread_id=?", [s.openingGiftId, orgId, s.id]);
   }
 }
@@ -250,5 +275,5 @@ function register(app, { query, wrap, requireAuth }) {
   }));
 }
 
-module.exports = { pairOf, question, afterDone, afterUndone, onTick, onGiftDelete, restoreAfterDelete, retireForPerson, restoreForPerson,
+module.exports = { pairOf, question, afterDone, afterUndone, onTick, onGiftDelete, openForGift, restoreAfterDelete, retireForPerson, restoreForPerson,
   retireDraft, register, isThankThread, giftWords, THANK_TASK, ANSWERS };

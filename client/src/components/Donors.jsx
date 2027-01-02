@@ -10,6 +10,7 @@ import { useState, useEffect, useMemo, useRef, Component, lazy, Suspense } from 
 import { GrantImport } from "./GrantImport";
 import HistoryImport from "./HistoryImport";
 import { SheetDropTarget } from "./SheetDropTarget";
+import { useCursorTo } from "../lib/cursorTo";
 import { newRequestKey } from "../lib/requestKey";   // SAFE-EDIT-1 item 1
 import { isPersonOnFile, askPersonOnFile } from "../lib/personOnFile";   // HONEST-16
 import { askConfirm } from "./ConfirmDialog";   // PERF-4: the reader itself loads when a window opens (below)
@@ -46,6 +47,7 @@ import { useCanExport } from "../lib/exportAccess";   // ACCESS-3: no Export CSV
 import { DriftList } from "./DriftList";   // HOME-4: Drift opens here from Home's chip
 import { AssignModal, DirectoryView, ReEngageView } from "./DonorDirectory";
 import { directoryFilterCount, useDirectoryIds, FilteredChip } from "./donors/ReEngageFilter";   // FLOWS-4
+import { WriteToThem } from "./donors/WriteToThem";   // FIX-184
 import { ReengageChange } from "./donors/ReengageChange";   // FLOWS-19 item 5
 import { tabCountWords } from "../lib/tabCount";   // FLOWS-6
 import { ScreeningFileModal, ScreeningImportModal } from "./RoomToGive";
@@ -118,7 +120,7 @@ class ErrorBoundary extends Component {
 }
 
 // ── Donors ─────────────────────────────────────────────────────────────────
-export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,initialLogDonorId,initialStageFilter,initialSelectDonorId,initialOpenImport,initialOpenConversation,initialOpenCompose,initialOpenBrief,onIntentConsumed}){
+export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,initialLogDonorId,initialStageFilter,initialSelectDonorId,initialOpenImport,initialOpenConversation,initialOpenCompose,initialOpenBrief,initialDraft,onIntentConsumed}){
   const{auth}=useAuth();
   const isAdmin=auth?.user?.role==="admin";
   // HONEST-12 item 1 (W-1210-Settings-01): Settings → Your words said "supporters" and this page never did.
@@ -172,6 +174,10 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // intent that opened it (a draft, a conversation, the brief) is consumed, so
   // the intent is kept here from the first render.
   const[openIntent]=useState(()=>({id:initialSelectDonorId,conversation:!!initialOpenConversation,compose:!!initialOpenCompose,brief:!!initialOpenBrief}));
+  // FIX-184: Home's draft for the person it opened, { id, text, copied }, until its window closes. It then joins that
+  // person's suggestions. It is never in the address: it has a donor's name and giving in it.
+  const[homeDraft,setHomeDraft]=useState(()=>initialDraft&&initialDraft.text?{...initialDraft,id:initialSelectDonorId}:null);
+  const closeHomeDraft=()=>{const k=`${homeDraft.id}_email`,t=homeDraft.text;setAiMap(p=>p[k]?p:{...p,[k]:t});setHomeDraft(null);};
   const selectedRef=useRef(null);   // LIST-2: the profile's retry reads who is open now
   selectedRef.current=selected;
   useProfileReads(selected?.id);   // LOAD-1: the profile's reads in two requests (lib/profileReads.js)
@@ -574,7 +580,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // `openItems` is what the profile already loaded: the open threads, tasks
   // and proposals for this person, most urgent first. It is passed in so the
   // next move can NAME the open step instead of answering with nothing.
-  const getAI=async(donor,type,openItems=[])=>{
+  const getAI=async(donor,type,openItems=[],onFail)=>{
     const key=`${donor.id}_${type}`;setLoadingKey(key);setAiMap(p=>({...p,[key]:""}));
     const stage=STAGES.find(s=>s.id===(donor.stage||"cultivate"))||STAGES[2];
     // GTM-1a 0 — ONE reading of "when did anyone last speak to them?".
@@ -658,12 +664,15 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
         out=g.kept.map(k=>plainText(k.text)).join(" ");
       }
       setAiMap(p=>({...p,[key]:out}));
+      return out;
     }
     catch(e){
       // The status code and the real cause are already in the console
       // (api.js). What she reads is one sentence and a button.
       console.warn("[suggest] %s failed: %s",String(key),errorMessage(e,"no reason given"));
-      setAiErr(p=>({...p,[key]:"Suggestions aren't available right now."}));
+      const why=e?.aiOff?e.message:"Suggestions aren't available right now.";   // FIX-319
+      setAiErr(p=>({...p,[key]:why}));
+      onFail?.(why);
     }
     finally{setLoadingKey(null);}
   };
@@ -830,12 +839,14 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // SAFE-EDIT-1 item 1: Save disables on the first click, and the form's one key makes a
   // repeat (a double-click, a retry) answer with the first person (server/shared/requestKey.js).
   const addKey=useRef(newRequestKey());
+  const cursorTo=useCursorTo(),addNameRef=useRef(null);   // FIX-192: the cursor goes where the next thing is typed
+  const addPerson=()=>{setShowAdd(true);cursorTo(()=>addNameRef.current);};   // FIX-298: opening it puts the cursor in the name
   const addBusyRef=useRef(false);
   const[addBusy,setAddBusy]=useState(false);
   const addDonorOnce=async(then,anyway)=>{
     // INPUT-1: Save with no name, or one past the limit, says so at the field; nothing is cut.
     const nameIssue=nameProblem(newDonor.name);
-    if(nameIssue){setAddErr(nameIssue);setAddBadField("name");return;}
+    if(nameIssue){setAddErr(nameIssue);setAddBadField("name");cursorTo(()=>addNameRef.current);return;}
     setAddBadField("");
     const assignTo=newDonorAssignee||userId;
     const assignToName=newDonorAssignee?(orgTeam.find(u=>u.id===newDonorAssignee)?.name||""):userName;
@@ -856,7 +867,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       setAddWarn(made&&made.warning?made.warning.sentence:"");
       patchPeople(list=>[...list,temp]);
       setNewDonor({name:"",email:"",phone:"",address:"",address2:"",city:"",state:"",zip:"",lastAmount:"",stage:"prospect"});setNewDonorAssignee("");setAddMore(false);
-      if(then==="another"){setAddToast(made&&made.id?{id:made.id,name:made.name}:null);await reloadDonors();return;}
+      if(then==="another"){setAddToast(made&&made.id?{id:made.id,name:made.name}:null);cursorTo(()=>addNameRef.current);await reloadDonors();return;}
       setShowAdd(false);setAddToast(null);
       if(made&&made.id){
         if(then==="gift")setGiftHandoff({donorId:made.id,carry:true});
@@ -869,27 +880,27 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       if(isPersonOnFile(e)&&!anyway){
         const a=await askPersonOnFile(askConfirm,e,p=>{setShowAdd(false);selectDonor({id:p.id});});
         if(a==="add"){addBusyRef.current=true;return addDonorOnce(then,true);}
-        return;
+        return "not saved";
       }
       if(e.error==="record_limit"){
         setShowAdd(false);
         setUpgradeModal({reason:e.error,current:e.current,limit:e.limit,plan:e.plan});
-      } else setAddErr(errorMessage(e, "Steward could not save this person."));
+      } else {setAddErr(errorMessage(e, "Steward could not save this person."));return "not saved";}
     }
   };
 
-  const addDonor=async(then="open",anyway=false)=>{
+  const addDonor=async(then="open",pressed=null,anyway=false)=>{
     if(addBusyRef.current)return;
     addBusyRef.current=true;setAddBusy(true);
-    try{await addDonorOnce(then,anyway);}finally{addBusyRef.current=false;setAddBusy(false);}
+    try{if(await addDonorOnce(then,anyway)==="not saved")cursorTo(()=>pressed);}finally{addBusyRef.current=false;setAddBusy(false);}
   };
   return(
     <SheetDropTarget disabled={isReadOnly} onFile={f=>setDroppedFile(f)} style={{display:"flex",flexDirection:"column",gap:8}}>
       {/* PROFILE-2 Part 1: an open profile is the whole page; the list's title sat above it once the profile stopped being a fixed panel. */}
       {/* NUMBERS-5: the heading names the people the list shows (IMPORT-6's walk read "Your donors." over Everyone) */}
-      {!selected&&<TitleRow phone={phone} isReadOnly={isReadOnly} menu={menu} setMenu={setMenu} onLogTouch={()=>setConvoPickerOpen(true)} onRecordGift={()=>setRecordGiftOpen(true)} onAddPerson={()=>{setMenu(null);setShowAdd(a=>!a);}}
+      {!selected&&<TitleRow phone={phone} isReadOnly={isReadOnly} menu={menu} setMenu={setMenu} onLogTouch={()=>setConvoPickerOpen(true)} onRecordGift={()=>setRecordGiftOpen(true)} onAddPerson={()=>{setMenu(null);if(showAdd)setShowAdd(false);else addPerson();}}
         title={view==="directory"&&peopleShown==="everyone"?<PageTitle main="" accent="Everyone."/>:view==="directory"&&peopleShown==="contacts"?<PageTitle main="Your" accent="contacts."/>:<PageTitle main="Your" accent={giverWords.plural+"."}/>}
-        renderImport={()=>wait(<ImportMenu onPick={pickImport} onAdd={phone?()=>{setMenu(null);setShowAdd(true);}:null} canMajorGifts={canMajorGifts} isReadOnly={isReadOnly}/>)}/>}
+        renderImport={()=>wait(<ImportMenu onPick={pickImport} onAdd={phone?()=>{setMenu(null);addPerson();}:null} canMajorGifts={canMajorGifts} isReadOnly={isReadOnly}/>)}/>}
       {/* FIX-55: a spreadsheet dropped anywhere on Donors opens the one reader with it */}
       {droppedFile&&<SpreadsheetImport key={droppedFile.name+droppedFile.lastModified} file={droppedFile} onClose={()=>setDroppedFile(null)} onImported={()=>{reloadDonors();setDroppedFile(null);}}/>}
       {assignTarget&&<AssignModal donor={assignTarget} orgTeam={orgTeam} onSave={handleAssign} onClose={()=>setAssignTarget(null)}/>}
@@ -938,6 +949,8 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       </Modal>}
       {selected&&addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenText,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
       {recordGiftOpen&&<RecordGiftDialog testid="record-gift" carry onClose={()=>setRecordGiftOpen(false)}/>}
+      {homeDraft&&selected&&selected.id===homeDraft.id&&selected.name&&<WriteToThem name={selected.name} draft={homeDraft} onClose={closeHomeDraft}
+        onAnother={data.org?.capabilities?.ai&&!isReadOnly?async onFail=>(await getAI(selected,"email",[],onFail))||"":null}/>}
       {selected?.noAccess ? (
         <div data-testid="no-access" style={{padding:"40px 24px",textAlign:"center",color:T.ink,fontSize:15}}>
           <div style={{fontWeight:700,marginBottom:6}}>You don't have access to this.</div>
@@ -1010,7 +1023,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           <div key={row[0][0]} style={{display:"flex",gap:8,flexWrap:"wrap"}}>{row.map(([k,lb,fl])=>(
             <label key={k} style={{display:"flex",flexDirection:"column",gap:5,flex:fl?`${fl} 1 ${fl*60}px`:"1 1 100%",minWidth:0}}>
               <span style={{fontSize:11,fontWeight:700,color:T.ink3,display:"flex",justifyContent:"space-between"}}>{lb}{k==="name"&&nameCounter(newDonor.name)?<span data-testid="add-name-count" style={{fontWeight:600,color:newDonor.name.length>NAME_MAX?T.brassText:T.ink3}}>{nameCounter(newDonor.name)}</span>:null}</span>
-              <input value={newDonor[k]} autoComplete="off" data-testid={"add-"+k} aria-invalid={addBadField===k?"true":undefined} aria-describedby={addBadField===k?"add-donor-error":undefined}
+              <input ref={k==="name"?addNameRef:undefined} value={newDonor[k]} autoComplete="off" data-testid={"add-"+k} aria-invalid={addBadField===k?"true":undefined} aria-describedby={addBadField===k?"add-donor-error":undefined}
                 onChange={e=>{const v=e.target.value;if(addBadField===k){setAddBadField("");setAddErr("");}setNewDonor(p=>({...p,[k]:v}));}}
                 style={{background:T.bg,border:"1px solid "+(addBadField===k?T.gold600:T.bg3),borderRadius:8,padding:"9px 12px",color:T.ink,fontSize:13,outline:"none",minWidth:0,...(addBadField===k?{boxShadow:"0 0 0 2px "+T.gold300}:{})}}/>
             </label>))}</div>
@@ -1026,9 +1039,9 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           {orgTeam.filter(u=>u.id!==userId).map(u=><option key={u.id} value={u.id}>Assign to {u.name}</option>)}
         </select>}
         <div style={{display:"flex",gap:8}}>
-          <button onClick={()=>addDonor("open")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save" style={{opacity:addBusy?0.6:1,background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.onFill,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save</button>
-          <button onClick={()=>addDonor("gift")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-gift" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and record a gift</button>
-          <button onClick={()=>addDonor("another")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-another" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and add another</button>
+          <button onClick={e=>addDonor("open",e.currentTarget)} disabled={addBusy} aria-busy={addBusy} data-testid="add-save" style={{opacity:addBusy?0.6:1,background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.onFill,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save</button>
+          <button onClick={e=>addDonor("gift",e.currentTarget)} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-gift" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and record a gift</button>
+          <button onClick={e=>addDonor("another",e.currentTarget)} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-another" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and add another</button>
           <button onClick={leaveAdd} style={{background:T.bg,border:"none",borderRadius:8,padding:"9px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
       </Card>}</LeaveGuarded>}
@@ -1038,7 +1051,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       {view==="directory"&&quickList&&<div data-testid="quick-filter-list-note" style={{fontSize:13,color:T.ink2,lineHeight:1.5}}>The people above are this list. Close {noMeetingOpen?"No meeting in 90 days":"Warm but not asked this year"} to see everyone again.</div>}
       {view==="directory"&&!quickList&&<DirectoryView look={look} exporter={exporter} donors={dirPageRows} loading={dirRows===null||dirOldRows||(searchPending&&dirPageRows.length===0)} serverTotal={unitsNow?unitsNow.unitCounts.units:dirTotal} units={unitsNow} giverWords={giverWords} updating={updating} page={dirPage} pageSize={DIR_PAGE_SIZE} onPage={setDirPage}
         peopleView={peopleShown} setPeopleView={setDirPeople} roleCounts={rowCounts} anyFilter={anyFilter} exportParams={exportParams} sortBy={dirSort} setSortBy={v=>{setDirSort(v);setDirDir("");}} sortDir={dirDir} setSort={(k,d)=>{setDirSort(k);setDirDir(d);}} totalDonors={peopleCount?peopleCount.total:undefined} orgTeam={orgTeam} isAdmin={isAdmin} onSelectDonor={selectDonor} onAssign={d=>setAssignTarget(d)}
-        officerColorMap={officerColorMap} portfolioMeta={portfolioMeta} pendingInvites={pendingInvites} onLoadSampleData={loadSampleData} sampleLoading={sampleLoading} hasSampleData={sampleStatus?.hasSampleData} onAddDonor={()=>setShowAdd(true)} onBulkDone={reloadDonors} isReadOnly={isReadOnly} listSetup={listSetup} layout={layout} setLayoutLocal={setLayout} persistLayout={persistLayout} resetLayout={resetLayout} saveOrgLayout={saveOrgLayout} where={dirWhere} onClearFilters={clearFilters}/>}
+        officerColorMap={officerColorMap} portfolioMeta={portfolioMeta} pendingInvites={pendingInvites} onLoadSampleData={loadSampleData} sampleLoading={sampleLoading} hasSampleData={sampleStatus?.hasSampleData} onAddDonor={addPerson} onBulkDone={reloadDonors} isReadOnly={isReadOnly} listSetup={listSetup} layout={layout} setLayoutLocal={setLayout} persistLayout={persistLayout} resetLayout={resetLayout} saveOrgLayout={saveOrgLayout} where={dirWhere} onClearFilters={clearFilters}/>}
 
       {wholeOrgView&&!orgPeople&&<div style={{display:"flex",justifyContent:"center",padding:"40px 0"}}><Spin/></div>}
       {wholeOrgView&&view!=="reengage"&&orgPeople&&reWaiting&&<div style={{fontSize:13,color:T.ink3,padding:"8px 0"}}>Applying the list's filters…</div>}
@@ -1046,7 +1059,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
 
       {view==="reengage"&&orgPeople&&<>{peopleCount&&<PopulationCount id="reengage" count={lapsedCount} testId="reengage-population" style={{margin:"4px 0 10px"}}/>}<FilteredChip count={reFilterN} onClear={clearDirFilters}/><ReengageChange hidden={reFilterN>0} onSelectDonor={selectDonor}/>{reWaiting?<div style={{fontSize:13,color:T.ink3,padding:"8px 0"}}>Applying the list's filters…</div>:<ReEngageView donors={filtered} unfiltered={reFilterN>0?orgPeople:null} onClearFilters={clearDirFilters} org={data.org} onLogTouchpoint={d=>setLogTarget(d)} onSelectDonor={selectDonor}/>}</>}
       {view==="map"&&mapOn&&orgPeople&&!reWaiting&&<DonorMap donors={filtered} userId={userId} onSelectDonor={selectDonor} apiFetch={apiFetch}/>}
-      {view==="drift"&&<DriftList onSelectDonor={selectDonor} onBack={()=>setView("directory")}/>}
+      {view==="drift"&&<DriftList onSelectDonor={selectDonor} onBack={()=>setView("directory")} isAdmin={isAdmin} onNavigate={onNavigate}/>}
       {view==="health"&&<Suspense fallback={<Spin/>}><DataHealth isReadOnly={isReadOnly} onOpenDonor={id=>openIfOnFile(id,()=>reloadDonors&&reloadDonors())}/></Suspense>}
       </>)}
     </SheetDropTarget>

@@ -46,13 +46,15 @@ const os = require("os");
 const { query, run, uuid, isPoolFull, POOL_MAX } = require("../../db");
 const HOLD = require("../perf/holders");   // SCALE-4: each job's connections are put down to it (the Capacity card)
 const CARRY = require("./carryOver");
+const ORG_SCOPE = require("../db/orgScope");   // FIX-99
 const RULE = require("./connectionRule");   // FIX-149: one connection kept, one more asked for, never a third
 
 const MAX_ATTEMPTS = 5;
 // FIX-80 · WHO GOES FIRST. Lower runs first. A person's work (a gift typed, a click) is PERSON; what
 // follows an import, a sync, an undo or a backfill is BULK (server/shared/outbox.js bulkOf). The
-// Insights rebuild is never behind either, and the one an erasure owes goes ahead of everything for
-// its org (Home's five is gone until it lands). Periodic jobs keep DEFAULT.
+// Insights rebuild is never behind either; the order is over every org, so the rebuilds take turns
+// (FIX-303, `turns` below) and one org's never goes ahead of everybody else's work for long. One somebody waits
+// for (an erasure, a button, the morning email) is NOW: first of all, and outside the turns. Periodic jobs keep DEFAULT.
 const PRIORITY = Object.freeze({ NOW: 0, INSIGHTS: 1, UNDO: 2, PERSON: 3, DEFAULT: 5, BULK: 7 });
 const ORG_CAP = () => Math.max(1, Number(process.env.JOB_ORG_CAP) || 2);
 // FIX-149 · ONE JOB FEWER THAN THE CONNECTIONS, whatever WORKER_CONCURRENCY says. A job may keep one connection and ask
@@ -106,6 +108,27 @@ const longNames = new Set();     // declared long
 const seenLong = new Set();      // measured long in this process
 const isLong = (name) => longNames.has(name) || seenLong.has(name);
 let longRunning = 0;
+// FIX-303 · A JOB THAT READS A WHOLE ORGANIZATION TAKES TURNS WITH THE OTHERS. Each org's Insights waited twice its own
+// last build, and nothing limited the orgs together: three busy ones filled the worker, and what follows a gift waited
+// behind them. A job type handled with `turns: true` runs one at a time in this process, over every org, and when one ends
+// the next waits as long as that one took (REST_MAX at most, so a run that hung never stops the rest for long). The
+// oldest due goes first (claimNow's order), so no org is passed over. One at PRIORITY.NOW has somebody waiting for it: it
+// is outside the turns both ways. It is never held, and it takes none, so an org whose buttons are always pressed never keeps
+// the others from starting. The price is one ordinary build beside it.
+const turnNames = new Set();
+const turn = { running: 0, restUntil: 0 };   // elapsed time (performance.now), not the date
+const REST_MAX = 60 * 1000;
+const turnHeld = () => turn.running > 0 || performance.now() < turn.restUntil;
+function takeTurn(job) { if (turnNames.has(job.name) && job.priority > PRIORITY.NOW) { job.__turn = performance.now(); turn.running++; } }
+// Given back however the run ended: done, failed, past its lease, or handed back unrun.
+function endTurn(job, { ran = true } = {}) {
+  if (job.__turn == null) return;
+  const took = performance.now() - job.__turn;
+  job.__turn = null; turn.running--;
+  const rest = ran ? Math.min(REST_MAX, took) : 0;
+  turn.restUntil = Math.max(turn.restUntil, performance.now() + rest);
+  pokeAt(Math.max(0, turn.restUntil - performance.now()));   // the next one starts then, not at the next poll
+}
 
 // JOBS-1: WORKER=off on the web service says the same as STEWARD_PROCESS=web
 // (the worker service runs `node worker.js`).
@@ -156,8 +179,10 @@ function startLocal() {
   }
 }
 // A job that is only ever enqueued (one org's sync, an import's recent gifts).
-function handle(name, fn, { timeoutMs = null, long = false } = {}) {
+// `turns`: it reads a whole organization, so one runs at a time over all of them (FIX-303, above).
+function handle(name, fn, { timeoutMs = null, long = false, turns = false } = {}) {
   handlers.set(name, fn);
+  if (turns) turnNames.add(name);
   if (long) longNames.add(name);   // SCALE-4
   if (timeoutMs) timeouts.set(name, timeoutMs);
 }
@@ -215,13 +240,15 @@ function claim(opts = {}) {
   claimLock = next.catch(() => {});
   return next;
 }
-async function claimNow({ shortOnly = false } = {}) {
+async function claimNow({ shortOnly = false, turnsHeld = false } = {}) {
   // SCALE-4: with the long lanes full, only a short job may be claimed.
   const names = [...handlers.keys()].filter(n => !shortOnly || !isLong(n));
   if (!names.length) return null;
   // SCALE-4: a short job's place under the per-org cap is not taken by the
   // org's long jobs, so what follows a gift never waits behind them.
   const longs = [...new Set([...longNames, ...seenLong])];
+  // FIX-303: the job types whose turn is taken or resting. Passed over in the pick, so the next job is taken instead.
+  const held = turnsHeld ? [...turnNames] : [];
   // FIX-80 · ONE PASS OVER THE RUNNING ROWS, NOT ONE PER WAITING ROW. The pick used to walk every
   // waiting row and, for each, count the org's running jobs again: 1,000,000 counts and 1.4 s a claim
   // with 5,000 rows waiting and their org at its cap (staging's Postgres at a full core all night while
@@ -245,6 +272,7 @@ async function claimNow({ shortOnly = false } = {}) {
      c AS (
        SELECT j.id, j.org_id, j.name, j.priority, j.run_after, j.created_at FROM job_queue j
         WHERE j.status = 'waiting' AND j.run_after <= NOW() AND j.name = ANY(?::text[])
+          AND NOT (j.name = ANY(?::text[]) AND j.priority > ?)
           AND NOT EXISTS (SELECT 1 FROM job_queue r WHERE r.key = j.key AND r.status = 'running')
           AND NOT EXISTS (SELECT 1 FROM run WHERE run.org_id = j.org_id
                             AND (run.n_short >= ? OR (?::boolean AND j.priority >= ? AND run.n_bulk >= ? - 1)))
@@ -269,7 +297,7 @@ async function claimNow({ shortOnly = false } = {}) {
             heartbeat_at = NOW(), finished_at = NULL
        FROM pick WHERE u.id = pick.id AND u.status = 'waiting' RETURNING u.*`,
     [longs, B, B, longs,
-     names, K, split, B, K, CLAIM_TRIES,
+     names, held, PRIORITY.NOW, K, split, B, K, CLAIM_TRIES,
      B,
      longs, K, split, B, K, split, B, K,
      `${WORKER_ID}#${++claimSeq}`]);
@@ -338,6 +366,8 @@ async function finish(job, err) {
     return;
   }
   const msg = String(err && err.message || err).slice(0, 500);
+  // FIX-206: a long run that stopped at a safe place because this process is stopping. The next worker carries on; no try is spent.
+  if (err && err.handBack) { await giveBack(job.id, job.locked_by, { error: msg, failed: false, tryBack: true }); return; }
   // POOL-1: a run that found the database's pooler full (EMAXCONNSESSION, or
   // Postgres's 53300) did not fail; it never started. It goes back after a
   // backoff with its try not counted, so it is never stopped as dead for it
@@ -399,7 +429,7 @@ async function runOne(job) {
     // the hung call is abandoned (its late finish matches no lease).
     const ms = timeoutOf(job.name);
     await Promise.race([
-      HOLD.as(`job ${job.name}`, () => RULE.asJob(job.name, () => fn(payload || {}, job))),
+      HOLD.as(`job ${job.name}`, () => RULE.asJob(job.name, () => ORG_SCOPE.forOrg(job.org_id, () => fn(payload || {}, job)))),   // FIX-99: its own row's, even when that is none
       new Promise((_, no) => { timer = setTimeout(() => no(new Error(`ran longer than its ${Math.round(ms / 60000) || 1} minute lease`)), ms); if (timer.unref) timer.unref(); }),
     ]);
     await finish(job, null);
@@ -408,6 +438,7 @@ async function runOne(job) {
   } finally {
     clearTimeout(timer); held.delete(job.id);
     if (long) longRunning--;
+    endTurn(job);
     if (Date.now() - t0 >= LONG_MS() && !seenLong.has(job.name)) { seenLong.add(job.name); console.log(`[jobs] ${job.name} ran ${Math.round((Date.now() - t0) / 1000)} s: a long job from now on (it no longer takes the short lane)`); }
   }
 }
@@ -417,7 +448,8 @@ async function runOne(job) {
 let claimChain = Promise.resolve();
 function claimNext() {
   const next = claimChain.then(async () => {
-    const job = await claim({ shortOnly: longRunning >= Math.max(0, CONCURRENCY() - SHORT_LANES()) });
+    const job = await claim({ shortOnly: longRunning >= Math.max(0, CONCURRENCY() - SHORT_LANES()), turnsHeld: turnHeld() });
+    if (job) takeTurn(job);
     if (job && isLong(job.name)) { job.__long = true; longRunning++; }
     return job;
   });
@@ -526,7 +558,8 @@ let buildSha = null;
 // POOL-1: the heartbeat carries this process's connection budget (the
 // numbers only), so `npm run status` can add up the deploy's worst case.
 // SCALE-5: `listen` is the wake listener's own connection. FIX-149: `jobs` is how many jobs it really runs at once.
-const poolBudget = () => ({ max: POOL_MAX, setMax: require("../../db").SET_POOL_MAX, listen: wake ? 1 : 0, jobs: CONCURRENCY() });
+const poolBudget = () => ({ max: POOL_MAX, setMax: require("../../db").SET_POOL_MAX, listen: wake ? 1 : 0, jobs: CONCURRENCY(),
+  dropped: require("../shared/connectionLost").stats() });   // FIX-197
 // DEPLOY-1 · THE WORKER SAYS IT IS THERE. One row per process that runs jobs,
 // written every 30 s: its role, its build and the job types it can run. The
 // web's /health reads the newest (the worker has no public address), and
@@ -563,7 +596,7 @@ function startNow({ scheduler = true, build = null } = {}) {
       let job = null;
       // SCALE-4: a lane may take a long job only while another lane stays free for short ones.
       try { job = await claimNext(); } catch (e) { if (!/does not exist/.test(e.message)) console.error("[jobs] claim:", e.message); }
-      if (stopping && job) { if (job.__long) longRunning--; await giveBack(job.id, job.locked_by, { error: "Handed back: its worker was shutting down.", failed: false, tryBack: true }).catch(() => {}); break; }
+      if (stopping && job) { if (job.__long) longRunning--; endTurn(job, { ran: false }); await giveBack(job.id, job.locked_by, { error: "Handed back: its worker was shutting down.", failed: false, tryBack: true }).catch(() => {}); break; }
       if (job) { idleMs = 0; pokeOne(); await runOne(job); continue; }
       idleStats.emptyPolls++;
       // SCALE-5: one lane keeps watch with a growing wait; the rest sleep until woken.
@@ -607,6 +640,7 @@ async function stop({ graceMs = 20000 } = {}) {
   return { handedBack };
 }
 const holding = () => held.size;
+const isStopping = () => stopping;   // FIX-206: a long run asks between two people, and hands itself back
 
 // ── What /health and the Admin console read ───────────────────────────────
 let health = { queue: { waiting: null, running: null, failedLastHour: null, oldestWaitingSeconds: null },
@@ -670,6 +704,9 @@ function queueLevel(oldestWaitingSeconds, stuckRunning = 0) {
   return "ok";
 }
 
+// The keys of one job's stopped runs: a sweep that queues work leaves those for a person to retry. (FIX-237)
+const deadKeys = async name => (await query("SELECT DISTINCT key FROM job_queue WHERE name = ? AND status = 'dead' AND key IS NOT NULL", [name])).map(r => r.key);
+
 async function deadJobs(limit = 100) {
   return query(
     `SELECT j.id, j.name, j.org_id, o.name AS org_name, j.attempts, j.last_error, j.failed_at, j.created_at
@@ -690,6 +727,8 @@ async function retry(id) {
   return { id: w ? w.id : id, merged: st === "done" };
 }
 
+// FIX-201: has a job of this key run out of tries since `at`?
+const failedSince = async (key, at) => (await query("SELECT 1 FROM job_queue WHERE key = ? AND status = 'dead' AND failed_at >= ? LIMIT 1", [key, at])).length > 0;
 // Whether a key has a row waiting or running (Undo waits on this).
 async function keyBusy(key) {
   const rows = await query(`SELECT 1 FROM job_queue WHERE key = ? AND status IN ('waiting','running') LIMIT 1`, [key]);
@@ -698,5 +737,5 @@ async function keyBusy(key) {
 
 const idle = () => ({ emptyPolls: idleStats.emptyPolls, timedPolls: idleStats.timedPolls, idleMs, listening: !!(wake && wake.state.listening), pollMaxMs: POLL_MAX_MS() });
 const lanes = () => ({ concurrency: CONCURRENCY(), shortLanes: SHORT_LANES(), longRunning, long: [...new Set([...longNames, ...seenLong])].sort() });
-module.exports = { PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, retry, keyBusy,
+module.exports = { isStopping, PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, deadKeys, retry, keyBusy, failedSince,
   scheduleDue, claim, poke, reapStale, failUnhandled, giveBack, queueLevel, MAX_ATTEMPTS, WORKER_ID, STALE_MS, TIMEOUT_MS };

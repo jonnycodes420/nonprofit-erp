@@ -318,6 +318,106 @@ const healthRecon = async () => (await api("GET", "/health")).body.reconciliatio
   ok("Scenario 12: …until somebody answers it", !(c12.flow.fixes || []).length && !/isn't a gift in Steward/.test(c12.flow.sentence), c12.flow);
   await q(`DELETE FROM stripe_unrecorded WHERE org_id=$1`, [ORG]); mockPayouts = [];
 
+  // ── Scenario 13 · FIX-176 item 1. The status page's reasons are worded as it is read (server/admin/statusPublic.js), from a
+  //     list of known sentences; the states, counts and percentages are the stored rows' own. RED ON MAIN. ────────
+  const SMADE = [];
+  const store = async (service, state, detail, daysAgo, n = 1) => {
+    const rows = await q(`INSERT INTO status_checks (service, state, detail, checked_at)
+      SELECT $1, $2, $3, CASE WHEN $4::int = 0 THEN NOW() + INTERVAL '1 minute' ELSE (DATE_TRUNC('day', NOW() AT TIME ZONE 'America/New_York') - ($4::int * INTERVAL '1 day') + INTERVAL '12 hours') AT TIME ZONE 'America/New_York' END FROM generate_series(1, $5::int) RETURNING id`, [service, state, detail, daysAgo, n]);
+    SMADE.push(...rows.map(x => x.id));
+  };
+  const clearStored = async () => { await q(`DELETE FROM status_checks WHERE id = ANY($1)`, [SMADE.splice(0)]); };
+  const page = async service => { const x = await api("GET", "/status/summary"); return { raw: JSON.stringify(x.body), card: x.body.services.find(s => s.key === service) }; };
+  const MISSING = "The latest check found a card payment in Stripe that isn't a gift in Steward yet.", MISSING_ALL = `${MISSING} Each organization sees its own in Finance.`;
+  const UNREAD = "The check couldn't read every Stripe account, so it can't say every charge has its gift.";
+  const LAST = "Last real gift read Dec 22, 2:04 PM ET", MEANING = n => `${LAST}: the newest gift that came in through a real customer's ${n} connection (not a demo or sample data). The check runs every minute; a quiet stretch means nobody gave that way, not that the sync stopped.`;
+  const REMOVED = "1 charge's gift was removed by a person in Steward; the money is still in Stripe, so it is named here and not counted as missing.";
+  const TELLS = /\$|Last real gift|oldest from|removed by a person|real customer|2:04 PM|charges? of|Quillfeather/;
+  const COMING = "Online gifts are coming through.", QUIET13 = "No online gift has come through in the last 14 days. The check ran and found nothing wrong.";
+  const CASES = [   // [service, state, what is stored, what anybody reads]
+    ["stripe", "degraded", `4 charges of $71.06 reached Stripe with no gift in Steward (the oldest from Dec 20); they are being looked at. ${REMOVED} ${LAST}.`, MISSING_ALL],
+    ["stripe", "degraded", "1,204 charges reached Stripe with no gift in Steward; they are being looked at. No real gift has been read yet.", MISSING_ALL],
+    ["stripe", "degraded", `A charge reached Stripe without a gift; it is being looked at. ${LAST}.`, MISSING_ALL],
+    ["stripe", "degraded", `${UNREAD} ${REMOVED} ${LAST}.`, UNREAD],
+    ["stripe", "degraded", `The reconciliation guard is overdue. ${LAST}.`, "The reconciliation guard is overdue."],
+    ["stripe", "unknown", `Not checked since the last restart. ${LAST}.`, "Not checked since the last restart."],
+    ["stripe", "unknown", "No live Stripe connection to measure yet.", "No live Stripe connection to measure yet."],
+    ["stripe", "up", MEANING("Stripe"), COMING],
+    ["stripe", "up", `Every charge has its gift. ${REMOVED}`, COMING],
+    ["stripe", "quiet", `${MEANING("Stripe")} Nothing real came through in the last 14 days; the sync itself ran and found nothing wrong.`, QUIET13],
+    ["stripe", "quiet", "The check ran and found nothing wrong. No live Stripe connection to measure yet.", "The check ran and found nothing wrong. No live Stripe connection to measure yet."],
+    ["stripe", "degraded", "Imogen Quillfeather gave $25.00 and it is lost.", "The check found something wrong."],
+    ["stripe", "down", "The sync is overdue for Imogen Quillfeather.", "The check found something wrong."],
+    ["stripe", "unknown", "Imogen Quillfeather gave $25.00 and it is lost.", "The check could not run."],
+    ["app", "up", "Imogen Quillfeather gave $25.00.", null],
+    ["connections", "up", MEANING("giving-source"), "Gifts from other tools are coming through."],
+    ["connections", "quiet", `${MEANING("giving-source")} Nothing real came through in the last 14 days; the sync itself ran and found nothing wrong.`, "No gift from another tool has come through in the last 14 days. The check ran and found nothing wrong."],
+    ["connections", "degraded", `The sync is overdue. ${LAST}.`, "The sync is overdue."],
+    ["connections", "degraded", "The sync is overdue. No live giving-source connection to measure yet.", "The sync is overdue. No live giving-source connection to measure yet."],
+    ["connections", "degraded", "The check could not read its own gift records.", "The check could not read its own gift records."],
+    ["email", "degraded", "12 notifications are waiting to retry.", "12 notifications are waiting to retry."],
+    ["jobs", "degraded", "1 job stopped with an error.", "1 job stopped with an error."],
+    ["app", "down", "The database did not answer.", "The database did not answer."],
+  ];
+  const wrong = [];
+  try {
+    for (const [service, state, detail, want] of CASES) {
+      await store(service, state, detail, 0);
+      const p = await page(service);
+      if (p.card.detail !== want || p.card.state !== state || TELLS.test(p.raw)) wrong.push([service, state, p.card.state, p.card.detail, want, (p.raw.match(TELLS) || [])[0]]);
+      await clearStored();
+    }
+    ok("Scenario 13: every sentence a check has stored is worded for the public, and one nobody knows is never passed through", wrong.length === 0, wrong);
+
+    // The bars and the lines under them, over days that dipped.
+    const days13 = [[1, "degraded", CASES[0][2], 3, MISSING], [2, "degraded", CASES[3][2], 2, UNREAD], [3, "degraded", CASES[11][2], 2, "The check found something wrong."]];
+    await q(`DELETE FROM status_checks WHERE service = 'stripe'`);   // this scratch database's own checks, so each day below is only these
+    await store("stripe", "up", MEANING("Stripe"), 3); const stale = (await page("stripe")).card; await clearStored();
+    ok("Scenario 13: with no check for days, the card doesn't say gifts are coming through", stale.state === "silent" && stale.detail === null, stale);
+    for (const [ago, state, detail, n] of days13) { await store("stripe", state, detail, ago, n); await store("stripe", "up", MEANING("Stripe"), ago, 1); }
+    const p = await page("stripe");
+    const rows = await q(`SELECT TO_CHAR(checked_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day, COUNT(*)::int AS measured, COUNT(*) FILTER (WHERE state='up')::int AS up FROM status_checks WHERE service='stripe' GROUP BY 1 ORDER BY 1`);
+    ok("Scenario 13: the lines under the bars quote the public words, never an amount, a day somebody gave, or what a person removed",
+      p.card.dips.length === 3 && days13.every(([, , , n, words], i) => p.card.dips[i].words.endsWith(`${n} said: "${words}"`)) && !TELLS.test(p.raw), [p.card.dips, (p.raw.match(TELLS) || [])[0]]);
+    ok("Scenario 13: …and the page looks no better than it is: each day's checks and the percentage are the stored rows' own",
+      JSON.stringify(p.card.days.map(d => [d.day, d.measured, d.up])) === JSON.stringify(rows.map(d => [d.day, d.measured, d.up])) && p.card.uptime === 30 && p.card.measuredChecks === 10, [p.card.days, rows, p.card.uptime]);
+    ok("Scenario 13: what is stored stays as it was", (await q(`SELECT 1 FROM status_checks WHERE service='stripe' AND detail=$1`, [CASES[0][2]])).length === 3);
+  } finally { await clearStored(); }
+
+  // FIX-176 item 3: an account the guard can't read is said. Red on main: "up", under a sentence saying every charge has its gift.
+  const now13 = Date.parse("2026-12-28T22:00:00Z"), guard13 = x => SD.stripeGuardLine({ checkedAt: new Date(now13).toISOString(), unrecordedCharges: 0, accountsChecked: 1, divergences: [], ...x }, { now: now13 });
+  const blind = guard13({ accountsErrored: 1 }), both = guard13({ accountsErrored: 1, unrecordedCharges: 1, divergences: [{ kind: "charge_without_gift", amount: 10, ageMin: 60 }] });
+  ok("Scenario 13: with an account it couldn't read, the Stripe line is affected and says so", blind.state === "degraded" && blind.detail === UNREAD, blind);
+  ok("Scenario 13: …a payment known to be missing comes first", both.state === "degraded" && /^1 charge of \$10\.00 reached Stripe with no gift/.test(both.detail), both);
+  ok("Scenario 13: …and with every account read it is working", guard13({ accountsErrored: 0 }).state === "up", guard13({ accountsErrored: 0 }));
+
+  // ── Scenario 14 · FIX-176 item 4. Rebuilding staging wipes the walk organization's gifts and keeps its Stripe TEST account,
+  //     so its last three days of test charges read as lost gifts. The rebuild says they are not gifts; the seed's lighter
+  //     runs don't, since there a missing gift is a real finding. RED ON MAIN. ────────
+  const NEEDS = require("../scripts/ops/stagingWalkNeeds");
+  const at14 = nowSec() - 60 * 60, ch14 = (n, x = {}) => ({ id: `ch_recon_s${n}`, status: "succeeded", amount: 2500, amount_refunded: 0, payment_intent: `pi_recon_s${n}`, created: at14, billing_details: { name: "Rae Recon", email: "rae@recon.test" }, metadata: {}, ...x });
+  mockCharges = [ch14(1), ch14(2), ch14(3), ch14(4, { status: "failed" }), ch14(5, { amount_refunded: 2500 })];
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,stripe_payment_id,created_by,created_by_name) VALUES ('g_recon_s2',$1,'d_recon',25,$2,'pi_recon_s2','system:test','test')`, [ORG, today()]);
+  r = await runReconcile(token);   // the check got there first: 1 and 3 are open
+  const fakeStripe = calls => ({ accounts: { retrieve: async id => ({ id, charges_enabled: true, details_submitted: true }) },
+    charges: { list: (p, o) => { calls.push([p, o]); return (async function* () { yield* mockCharges; })(); } } });
+  const marks = () => q(`SELECT payment_intent AS pi, status, answered_by, answered_by_name, payer_name, payer_email, charged_on, cents::int AS cents FROM stripe_unrecorded WHERE org_id=$1 ORDER BY 1`, [ORG]);
+  const noApi = async () => ({ status: 201, body: {} }), needs14 = x => NEEDS.walkNeeds({ q, api: noApi, token: null, org: ORG, kept: ACCT, key: "sk_test_dummy", ...x });
+  const light = []; await needs14({ stripe: fakeStripe(light) });
+  ok("Scenario 14: putting back what the walk needs, without a rebuild, leaves a missing gift a finding", r.body.unrecordedCharges === 2 && light.length === 0 && (await marks()).every(m => m.status === "open"), [r.body.unrecordedCharges, light, await marks()]);
+  await q(`DELETE FROM stripe_unrecorded WHERE org_id=$1 AND payment_intent='pi_recon_s3'`, [ORG]);   // and one the check hasn't seen
+  const full = []; await needs14({ stripe: fakeStripe(full), rebuilt: true });
+  const m14 = await marks();
+  ok("Scenario 14: a rebuild marks each succeeded test charge with no gift as not a gift, whether or not the check got there first, and no other",
+    m14.length === 2 && m14.map(m => m.pi).join() === "pi_recon_s1,pi_recon_s3" && m14.every(m => m.status === "not_a_gift" && m.answered_by === "system:staging-seed" && m.answered_by_name && !m.payer_name && !m.payer_email && m.cents === 2500 && m.charged_on === civilDay(at14 * 1000)), m14);
+  ok("Scenario 14: …reading that account only, over the check's own 72 hours", full.length === 1 && full[0][1].stripeAccount === ACCT && Math.abs(full[0][0].created.gte - (nowSec() - 72 * 3600)) < 120, full);
+  r = await runReconcile(token);
+  ok("Scenario 14: …so the check finds nothing missing", r.body.unrecordedCharges === 0, r.body);
+  const live = []; await needs14({ stripe: fakeStripe(live), rebuilt: true, key: "sk_" + "live_dummy" });
+  ok("Scenario 14: …and with any key but a test one it reads and marks nothing", live.length === 0, live);
+  mockCharges = [];
+  await q(`DELETE FROM stripe_unrecorded WHERE org_id=$1`, [ORG]);
+
   if (smock) smock.close();
   await closeDb();
   summary();

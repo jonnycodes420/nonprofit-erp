@@ -42,13 +42,16 @@ function verifyUnsubscribeToken(token) {
 }
 
 // The address and the person, both or neither (FIX-146, markUnsubscribed.js). If it fails the page never says it is done.
-async function recordUnsubscribe(address, orgId, source) {
+// `also(client, out)`: written with it, in the same transaction. `after: false`: the caller runs the after-change step itself, once for
+// everybody it stopped (FIX-208, server/core/emailToolOptOuts.js).
+async function recordUnsubscribe(address, orgId, source, { also = null, after = true } = {}) {
   const email = address.toLowerCase(), from = source === "sequence" ? "sequence" : "campaign";
   // No organization on it: the address is stopped everywhere and nobody is marked.
   if (!orgId) return unsubscribed.saveEverywhere(email, from, (await query("SELECT id FROM donors WHERE email IS NOT NULL AND LOWER(email) = ?", [email])).map(d => d.id));
   const save = () => withTransaction(async client => {
     const out = await markUnsubscribed(client, orgId, email);
     await unsubscribed.save(client, orgId, email, from, out.ids, out.changed);
+    if (also) await also(client, out);
     return out;
   });
   let out;
@@ -56,7 +59,8 @@ async function recordUnsubscribe(address, orgId, source) {
     try { out = await save(); }
     catch (e) { if (e.code !== "40P01" || go >= 3) throw e; }   // a merge held the same two people the other way round
   }
-  await require("../effects/afterChange").afterChange(orgId, out.marked, { door: "person_flag", recalc: false }).catch(e => console.error("[unsubscribe] after change:", e.message));
+  if (after) await require("../effects/afterChange").afterChange(orgId, out.marked, { door: "person_flag", recalc: false }).catch(e => console.error("[unsubscribe] after change:", e.message));
+  return out;
 }
 // Published to the other route files, after the declaration it points at.
 sharedRecordUnsubscribe = recordUnsubscribe;
@@ -99,12 +103,16 @@ function unsubscribeHtml({ ok, email, orgName, token, done, staff, report }) {
          <form method="POST" action="/unsubscribe?token=${encodeURIComponent(token || "")}">
            <button type="submit" class="go">Unsubscribe me</button>
          </form>`;
+  // FIX-298: the tab says what this page is about. It used to say "Unsubscribed" before anybody had.
+  const title = !ok ? "Link expired" : staff === "report" ? (done ? `${report} is stopped` : `Stop getting ${report}`)
+    : staff ? (done ? `The ${which} is off` : `Stop the ${which}`)
+    : done ? "You're unsubscribed" : `Unsubscribe from ${orgName || "these emails"}`;
   return `<!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Unsubscribed: Steward</title>
+<title>${esc(title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -113,9 +121,8 @@ function unsubscribeHtml({ ok, email, orgName, token, done, staff, report }) {
   .wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
   .card { background:#ffffff; border-radius:16px; padding:40px; max-width:440px; width:100%; box-shadow:0 2px 20px rgba(15,26,18,0.08); text-align:center; }
   h1 { font-family:'DM Serif Display',Georgia,serif; font-size:26px; font-weight:400; margin:0 0 12px; letter-spacing:-0.02em; }
-  p { font-size:15px; color:#6b7c72; line-height:1.6; margin:0; }
-  .badge { width:48px; height:48px; background:#0f1a12; border-radius:12px; margin:0 auto 20px; display:flex; align-items:center; justify-content:center; }
-  .badge span { font-family:'DM Serif Display',Georgia,'Times New Roman',serif; font-size:28px; font-weight:400; color:#f0ede6; line-height:1; }
+  p { font-size:15px; color:#5a554f; line-height:1.6; margin:0; }
+  .logo { margin:0 0 20px; line-height:0; }
   form { margin:22px 0 0; }
   .go { font-family:'DM Sans',Helvetica,Arial,sans-serif; font-size:15px; font-weight:700; color:#ffffff;
         background:#0d5c3a; border:none; border-radius:10px; padding:12px 26px; cursor:pointer; }
@@ -124,7 +131,7 @@ function unsubscribeHtml({ ok, email, orgName, token, done, staff, report }) {
 <body>
   <div class="wrap">
     <div class="card">
-      <div class="badge"><span>S</span></div>
+      <div class="logo">${require("../shared/stewardLogo").mailLogo("white")}</div>
       ${message}
     </div>
   </div>

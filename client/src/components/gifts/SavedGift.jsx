@@ -15,6 +15,7 @@ import { createRoot } from "react-dom/client";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { fmtFull } from "../../lib/money";
+import { announce } from "../../lib/announce";   // FIX-298
 import { daysAgo } from "../../lib/orgToday";
 import { useLiveRead } from "../../lib/liveRead";
 import { displayName } from "../../../../shared/displayName.js";
@@ -29,11 +30,13 @@ const tell = (name, detail) => window.dispatchEvent(new CustomEvent(name, { deta
 // One save, from the server's own answer to it: what was recorded, a pledge payment and its extra gift together.
 export function savedFrom(r, person) {
   const gifts = [r && r.gift, r && r.extraGift].filter(g => g && g.id);
-  return gifts.length ? { giftIds: gifts.map(g => g.id), donorId: person.id, name: displayName(person.name), cents: SUMS.savedCents(gifts) } : null;
+  const on = r && r.savedOn;   // FIX-251: merged away while the form was open, so it went on the record that was kept
+  return gifts.length ? { giftIds: gifts.map(g => g.id), donorId: on ? on.id : person.id, name: displayName(on ? on.name : person.name), cents: SUMS.savedCents(gifts), ...(on ? { was: displayName(on.was || person.name) } : {}) } : null;
 }
 
 // The message itself: its words, one button when there is something to open, and Dismiss.
 function Bar({ left, setHeld, text, label, press, onClose }) {
+  useEffect(() => { announce(text); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- a change to it is read by the role below
   return (
     <div role="status" data-testid="gift-saved" data-left={left}
       onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}

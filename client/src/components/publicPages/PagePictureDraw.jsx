@@ -28,7 +28,7 @@ function lookOf(picture, brand) {
 
 export default function PagePictureDraw({ picture, brand, sample }) {
   const look = useMemo(() => lookOf({ ...picture, look: renderLook(picture.look) }, brand), [picture, brand]);
-  if (!sample) return <LookShell look={look} kind="picture"><LookHero look={look} layers={null}><span className="lk-btn">{picture.cta}</span></LookHero></LookShell>;
+  if (!sample) return <LookShell look={look} kind="picture"><LookHero look={look} layers={null}>{picture.cta ? <span className="lk-btn">{picture.cta}</span> : null}</LookHero></LookShell>;
   const gp = sample.givingPage || {}, own = gp.look || {};
   return <LookPage givingPage={gp} org={sample.org || { name: brand.name }} headline={picture.headline} lede={picture.lede} impacts={[]} impactFor={() => ""} spec={null} submitErr="" onSubmit={() => {}}
     look={{ ...own, key: look.key, tokens: look.tokens, mark: look.mark, hero: small(own.hero), photos: (own.photos || []).map(small).filter(Boolean), words: picture.starter ? {} : own.words || {}   /* a starter's page has none of this page's own words */, truth: own.truth || {} }} />;

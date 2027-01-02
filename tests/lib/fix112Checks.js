@@ -304,6 +304,9 @@ async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, sna
   const { wantsAdaptiveReading } = await import("../../shared/sheetReadRoute.js");
   for (const f of ["workplace-giving.csv", "fund-grants.csv", "fund-grants-sponsor.csv", "stripe-payments.csv", "donorbox-export.csv"])
     ok(`§F112 ${f} goes to the reader that knows it`, wantsAdaptiveReading([{ name: "Sheet1", grid: R.gridFromText(read(f)) }]) === true);
+
+  await require("./fix210Checks").fix210({ ok, api, q, freshOrg, importJob, surfaces, R });   // FIX-210: the day of a time in UTC
+  await require("./fix212Checks").fix212({ ok, api, q, freshOrg, importJob, surfaces, R });   // FIX-212: an email and no name, and gifts a day late
 }
 
 module.exports = { fix112 };

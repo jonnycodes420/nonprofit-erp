@@ -39,15 +39,23 @@ const MAKE = [
 function NewMenu({ isReadOnly, onNavigate }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  // FIX-298: the cursor goes to the first choice, the arrows move it, and Escape takes it back to New.
+  const items = () => [...ref.current.querySelectorAll("[role=menuitem]")];
+  useEffect(() => { if (open) items()[0]?.focus({ preventScroll: true }); }, [open]);
+  const onKeyDown = e => {
+    if (!open || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    e.preventDefault();
+    const all = items(); all[(all.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus();
+  };
   useEffect(() => {
     if (!open) return undefined;
     const away = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    const esc = e => { if (e.key === "Escape") setOpen(false); };
+    const esc = e => { if (e.key === "Escape") { setOpen(false); ref.current?.querySelector("[aria-haspopup]")?.focus(); } };
     document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
   return (
-    <div ref={ref} style={{ position: "relative", marginLeft: "auto" }}>
+    <div ref={ref} onKeyDown={onKeyDown} onBlur={e => { if (e.relatedTarget && !ref.current.contains(e.relatedTarget)) setOpen(false); }} style={{ position: "relative", marginLeft: "auto" }}>
       <button type="button" data-testid="comms-new" aria-haspopup="menu" aria-expanded={open} disabled={isReadOnly} title={isReadOnly ? "Reactivate your subscription to make changes." : undefined}
         onClick={() => setOpen(v => !v)} style={{ ...primaryBtn, display: "inline-flex", alignItems: "center", gap: 8, opacity: isReadOnly ? 0.5 : 1 }}>
         <span aria-hidden="true" style={{ fontSize: 17, lineHeight: 1 }}>+</span>New

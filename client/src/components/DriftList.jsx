@@ -7,11 +7,12 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
 import { T, fmtFull } from "./shared";
 import { DonorLink } from "./RecordLink";
+import { DriftUnseen } from "./DriftUnseen";   // FIX-280
 import { driftCounts, driftBadgeLabel, EARLY_SIGNS_HEADING, EARLY_SIGNS_MEANING } from "../../../shared/driftWords";
 import { countLabel } from "../../../shared/countWords.js";
 import { useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
-export function DriftList({ onSelectDonor, onBack }) {
+export function DriftList({ onSelectDonor, onBack, isAdmin, onNavigate }) {
   const [d, setD] = useState(null);
   const [err, setErr] = useState(false);
   const liveRev = useLiveRev("drift.list", ["gift", "person"]);
@@ -44,6 +45,7 @@ export function DriftList({ onSelectDonor, onBack }) {
           {!c.anyDrifting ? "Nobody on this list is past their own pattern. Steward watches every donor's own giving rhythm." : ""}
           {d.handled && d.handled.sentence ? <span data-testid="drift-handled" style={{ display: "block" }}>{d.handled.sentence}</span> : null}
         </p>
+        <DriftUnseen lines={d.unseen} isAdmin={isAdmin} onNavigate={onNavigate} onPerson={onSelectDonor} />
         {high.length > 0 && <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{high.map(row)}</ul>}
         {early.length > 0 && <>
           <div style={{ marginTop: 16, fontSize: 11, fontWeight: 800, color: T.ink3 }}>{EARLY_SIGNS_HEADING}</div>

@@ -6,7 +6,7 @@
 const W = require("./words");
 
 function render({ sheet, sig, tz }) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 48, size: "LETTER", compress: false, info: { Title: `Verification sheet, ${sheet.orgName}`, Author: "Steward", CreationDate: new Date(sig.signed_at) } });
   return new Promise((resolve, reject) => {
     const chunks = []; doc.on("data", c => chunks.push(c)); doc.on("end", () => resolve(Buffer.concat(chunks))); doc.on("error", reject);
@@ -21,7 +21,8 @@ function render({ sheet, sig, tz }) {
       cells.forEach((t, i) => t && doc.text(t, C[i], y, i ? { width: 100, align: "right" } : { width: C[1] - C[0] - 8 }));
       doc.x = X; doc.y = y + h + 3;
     };
-    doc.font("Helvetica-Bold").fontSize(19).fillColor(INK).text("Verification sheet", X, 48);
+    require("../../shared/stewardLogo").pdfLogo(doc, { x: X, y: 40 });
+    doc.font("Helvetica-Bold").fontSize(19).fillColor(INK).text("Verification sheet", X, doc.y);
     doc.font("Helvetica-Bold").fontSize(12).text(sheet.orgName);
     doc.font("Helvetica").fontSize(10).fillColor(GREY).text(`${sheet.name}.`).moveDown(0.4);
     doc.font("Helvetica-Bold").fontSize(11).fillColor(EM).text(sheet.headline, { width: WIDE });

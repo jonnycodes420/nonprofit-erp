@@ -28,6 +28,11 @@
 //       peak is not the measure here: the in-process queue and the Donors
 //       list's own parallel reads move it whatever the reports do.
 //
+//       And the Giving summary of ONE fund (FIX-228), right after two thousand
+//       gifts were split between funds (Postgres hasn't counted the lines yet):
+//       it answers under Annual's 1,500 ms, and its total is the lines added up
+//       by hand. Main: refused after 10 s.
+//
 //   §3  STORED AFTER A GIFT (SPEED-4). Annual, SYBUNT, Three-year and Year over
 //       year are stored answers; each gift through the gift form makes them
 //       stale. Five gifts: after each, without anyone asking, every one of the
@@ -43,6 +48,8 @@
 //     counted as a gift) → §1 red on the refunds org.
 //   * the per-year loop back: orgByYear asks orgYearsSql once per span → §2's
 //     statement count red.
+//   * FIX-228, the lines looked up twice for each gift (GIFT_FUND_ROWS as main
+//     had it) → §2's one-fund check red (refused after 10 s).
 //   * a connection held across JS work: reportAnnual inside withClient → §2's
 //     pool budget red.
 //   * SPEED-4, a stale answer served after a gift: "gifts" out of
@@ -75,7 +82,7 @@ const day = n => civilPlusDays(n);
 const query = async (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () => "$" + (++i)), args); };
 
 async function wipe(org) {
-  for (const t of ["gift_soft_credits", "gift_fund_lines", "gifts", "org_summary", "interactions", "tasks"]) {
+  for (const t of ["gift_soft_credits", "gift_fund_lines", "fin_transactions", "gifts", "org_summary", "interactions", "tasks"]) {
     await q(`DELETE FROM ${t} WHERE ${t === "org_summary" ? "org_key" : "org_id"}=$1`, [org]).catch(() => {});
   }
   await q(`DELETE FROM donors WHERE org_id=$1`, [org]);
@@ -238,12 +245,67 @@ const firstDiff = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i
   // Main: 3 reads, the slowest 2,288 ms (the reports had the pool); this build: 11, the slowest 359 ms (laptop).
   ok("§2 the Donors list kept being served beside them, none over 2,000 ms", listMs.length >= 3 && listMs.every(ms => ms < 2000), { reads: listMs.length, slowest: Math.max(...listMs) });
 
+  // FIX-228: one fund. The splits are written here, just before the reads, so the planner has no fresh count of them:
+  // the state an import of split gifts, or a table too small to be analyzed, leaves. They are taken away again after.
+  {
+    const F = n => `${BIG.id}_f${n}`, yr = yearNow - 2, SPLIT = 2000;
+    // Take the splits away, and the stored answers with them: each read below is worked out, never served from a run before.
+    const cut = async () => { await q(`DELETE FROM gift_fund_lines WHERE org_id = $1 OR org_id LIKE 'org_rs2o%'`, [BIG.id]); await q(`DELETE FROM org_summary WHERE org_key = $1`, [BIG.id]); await q(`DELETE FROM fin_transactions WHERE org_id = $1 AND id LIKE 'rs2b_%'`, [BIG.id]); };
+    await cut();
+    // Postgres counts a table again by itself a minute after it changes: not in the middle of this.
+    await q("ALTER TABLE gift_fund_lines SET (autovacuum_enabled = false)");
+    await q("VACUUM gift_fund_lines");   // the lines taken away by a run before leave no empty pages to be counted
+    // FIX-227: and the count it has is of another organization's 80 lines, so to the planner this one has none. Looking a
+    // gift's lines up by organization then reads all 4,000 for each of them: 10 s, refused.
+    await q(`DO $$ BEGIN SET LOCAL session_replication_role = replica;   -- the lines alone: nobody reads their gifts
+             INSERT INTO gift_fund_lines (id, org_id, gift_id, fund_id, amount, created_by, created_by_name)
+             SELECT 'rs2o' || i || '_' || k, 'org_rs2o', 'rs2og' || i, 'rs2of' || k, 5, 'system:test', 'Test' FROM generate_series(1, 40) i, generate_series(1, 2) k; END $$`);
+    await q("ANALYZE gift_fund_lines");
+    // And each gift's line in the books, counted, for Finance's fund cards (the same lookup, in LEDGER_FUND_ROWS and FUND_LINE_JOIN).
+    await q(`INSERT INTO fin_transactions (id, org_id, date, type, description, fund_id, amount, gift_id, donor_id, source, created_by, created_by_name)
+             SELECT 'rs2b_' || id, org_id, date, 'income', 'Gift', fund_id, amount, id, donor_id, 'gift', 'system:test', 'Test' FROM gifts WHERE org_id = $1`, [BIG.id]);
+    await q("ANALYZE fin_transactions");
+    for (const [n, amt] of [[1, "1.01"], [2, "g.amount - 1.01"]])
+      await q(`INSERT INTO gift_fund_lines (id, org_id, gift_id, fund_id, amount, created_by, created_by_name)
+               SELECT 'gl${n}_' || g.id, g.org_id, g.id, $2, ${amt}, 'system:test', 'Test'
+                 FROM (SELECT * FROM gifts WHERE org_id = $1 AND date LIKE $3 ORDER BY id LIMIT ${SPLIT}) g`, [BIG.id, F(n), yr + "%"]);
+    const lines = new Map(), byHand = { [F(1)]: 0, [F(2)]: 0 };
+    for (const l of await q(`SELECT gift_id, fund_id, amount FROM gift_fund_lines WHERE org_id = $1`, [BIG.id])) lines.set(l.gift_id, [...(lines.get(l.gift_id) || []), l]);
+    for (const g of await q(`SELECT id, fund_id, amount FROM gifts WHERE org_id = $1 AND date LIKE $2`, [BIG.id, yr + "%"]))
+      for (const r of lines.get(g.id) || [g]) if (r.fund_id in byHand) byHand[r.fund_id] += Math.round(Number(r.amount) * 100);
+    const one = [];
+    // The better of two asks, both worked out: one stall of the machine is not the report's. Main refuses every time.
+    for (const n of [1, 2]) {
+      const asks = [];
+      for (let k = 0; k < 2; k++) {
+        asks.push(await get(bigTok, `/reports/giving-summary?year=${yr}&yearMode=calendar&fundId=${F(n)}`));
+        await q(`DELETE FROM org_summary WHERE org_key = $1`, [BIG.id]);
+      }
+      one.push({ n, ...(asks.filter(r => r.status === 200).sort((x, y) => x.ms - y.ms)[0] || asks[0]) });
+    }
+    const fin = [];
+    for (const path of ["/finance/funds-detail?basis=calendar", `/finance/funds-detail/rows?fund=${F(1)}`, `/reports/by-group?groupBy=funds&from=${yr}-01-01&to=${yr}-12-31`,
+      `/reports/bookkeeper?from=${yr}-01-01&to=${yr}-12-31`, `/reports/bookkeeper?from=${yr}-01-01&to=${yr}-12-31&fundId=${F(1)}`]) fin.push({ path, ...(await get(bigTok, path)) });
+    const books = { [F(1)]: 0, [F(2)]: 0 };
+    for (const g of await q(`SELECT id, fund_id, amount FROM gifts WHERE org_id = $1`, [BIG.id])) for (const r of lines.get(g.id) || [g]) if (r.fund_id in books) books[r.fund_id] += Math.round(Number(r.amount) * 100);
+    await cut(); await q("ALTER TABLE gift_fund_lines RESET (autovacuum_enabled)");
+    console.log(`   Finance and Gifts by fund, the same moment: ${fin.map(r => `${r.path.split("?")[0]} ${r.status} in ${r.ms} ms`).join(", ")}`);
+    ok("§2 Finance's fund cards, a fund's window, Gifts by fund and the bookkeeper's report answer under 5,000 ms in that same moment", fin.every(r => r.status === 200 && r.ms < 5000), fin.map(r => ({ path: r.path, status: r.status, ms: r.ms })));
+    const cards = fin[0].status === 200 ? JSON.parse(fin[0].body).funds : [], held = [1, 2].map(n => (cards.find(f => f.id === F(n)) || {}).balanceCents);
+    ok("§2 and the cards hold those funds' lines and whole gifts, to the cent", held[0] === books[F(1)] && held[1] === books[F(2)], { held, books });
+    console.log(`   one fund, ${SPLIT} gifts just split: ${one.map(r => `Fund ${r.n} ${r.status} in ${r.ms} ms`).join(", ")}`);
+    ok("§2 the Giving summary of one fund answers under 1,500 ms right after gifts were split between funds", lines.size === SPLIT && one.every(r => r.status === 200 && r.ms < 1500),
+      one.map(r => ({ fund: r.n, status: r.status, ms: r.ms, error: r.status === 200 ? undefined : r.body.slice(0, 120) })));
+    ok("§2 and each fund's total is its lines and its whole gifts added up by hand, to the cent",
+      one.every(r => r.status === 200 && Math.round(JSON.parse(r.body).total * 100) === byHand[F(r.n)]), { byHand });
+  }
+
   // ── §3 STORED AFTER A GIFT (SPEED-4) ────────────────────────────────────
   const S3 = ORGS[3].id, tok3 = await token(S3);
   // LOAD-2 item 4: and LYBUNT, the bookkeeper's gifts, Deposits and Non-cash, the same way.
   const STORED4 = ["/reports/annual", "/reports/sybunt", "/reports/three-year", "/reports/year-over-year",
     "/reports/lybunt", "/reports/bookkeeper", "/reports/deposits", "/reports/non-cash"];
-  const keyOf = path => `report|*|${path}?`;
+  const keyOf = path => require("../server/reports/storedReports").keyForPath(path);
   const getS = async path => {
     const r = await fetch(BASE + path, { headers: { authorization: `Bearer ${tok3}` } });
     return { status: r.status, stored: r.headers.get("x-org-summary") === "stored", body: await r.text() };

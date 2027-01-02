@@ -22,6 +22,10 @@
 // §4 (browser leg) the attendee menu's "Record a gift" opens with the person
 //    and the event filled in.
 //
+// §6 FIX-242: a pledge or gift confirmed after a meeting is saved once, or she is told it isn't saved yet
+//    (tests/lib/fix242AfterMeeting.js, with what makes it red).
+//    FIX-285, the same section: the thank-yous of the gifts that wait (tests/lib/fix285ThankYous.js, with what makes it red).
+//
 // Money and donor data: a gift that belongs to no event, a pledge whose
 // payments land on the wrong installment and a grant whose money is a typed
 // number are money every total disagrees about.
@@ -333,6 +337,17 @@ const inList = (list, id) => (list || []).some(p => p.id === id || (p.members ||
     const e2 = await edits();
     ok("§5 an amount edit names what changed", e2.length === 2 && /^Gift edited: the \$75 gift of .*Amount changed\.$/.test(e2[1].note), e2.map(x => x.note));
   }
+
+  // ── §6 · FIX-242: after a meeting, the money and the note ────────────────
+  console.log("\n§6 a pledge or gift confirmed after a meeting");
+  const skip6 = browserLegOrSkip(why, "(§6 browser leg)");
+  const br6 = skip6 ? null : await require(PW).chromium.launch();
+  try {
+    await require("./lib/fix242AfterMeeting").run({ ORG, tok, api, q, ok, person, browser: br6, APP,
+      login: () => api("POST", "/auth/login", null, { email: EMAIL, password: "loadtest1234" }) });
+  } finally { if (br6) await br6.close(); }
+  // FIX-285: a meeting's note never marks a gift's thank-you done, and every gift that waits keeps one.
+  await require("./lib/fix285ThankYous").run({ ORG, tok, api, q, ok, person });
 
   await reset();
   await closeDb();

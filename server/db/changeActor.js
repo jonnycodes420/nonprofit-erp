@@ -8,6 +8,7 @@
 //
 // Nothing a person typed goes in the comment: an id, a route and a row id, each cut to [A-Za-z0-9_:./-].
 "use strict";
+const SCOPE = require("./orgScope");   // FIX-99
 
 const CHANGES_PEOPLE = /\bupdate\s+(?:only\s+)?(?:public\.)?"?donors"?\b|\binsert\s+into\s+(?:public\.)?"?donors"?[\s(][\s\S]*\bdo\s+update\b/i;
 const MARK = "/*steward ";
@@ -33,8 +34,9 @@ const query = q => (typeof q === "string" ? text(q) : q && typeof q.text === "st
 
 // pg's Client, marking what it sends. A pool.query that waits for a connection is sent from another request's context, so
 // server/db/pool.js marks it before it waits.
+// FIX-99: and every statement is looked at on its way (orgScope.js), which changes neither it nor its answer.
 const marked = Client => class extends Client {
-  query(q, ...rest) { return super.query(query(q), ...rest); }
+  query(q, ...rest) { return SCOPE.watch(q, rest, (q2, rest2) => super.query(query(q2), ...rest2)); }
 };
 
 module.exports = { text, query, marked, fromRequests, CHANGES_PEOPLE };

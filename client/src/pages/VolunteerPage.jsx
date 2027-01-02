@@ -24,35 +24,15 @@ import { T } from "./publicTheme";
 import { resolvePairing, resolveCardStyle, THEME_DEFAULTS } from "../lib/portalTheme";
 import { portalScaleVars } from "../lib/portalScale";
 import { resolveAssetUrl } from "../lib/assetUrl";
-import { PageRenderer } from "../components/PortalWidgets";
 import { VolunteerProvider } from "../components/VolunteerBlocks";
+import { PageRenderer, LookBlocks } from "./looks/LookBlocks";   // FIX-299: the one renderer, and the band a look draws with it
 import Picture from "../components/Picture";
-import { pageThemeVars, resolvePageTheme } from "../../../shared/pageTheme.js";
-import { TYPE_PAIRINGS } from "../lib/portalTheme";
+import { pageVarsFor, PAGE_BUTTON_CSS } from "../lib/pageVars";
 
 // DONOR-2: a page wearing one of the four looks draws its look, loaded only then.
 // FIX-74 item 4: the looks are part of the page's own download, not a second trip after it has run.
 const MembershipLook = lazy(() => import("./looks/MembershipLook"));
 const VolunteerLook = lazy(() => import("./looks/VolunteerLook"));   // inline in the giving page's own build (FIX-74)
-
-// The page's own theme over the brand: the CSS a page and the editor's
-// preview of it both draw with.
-export function pageVarsFor(theme, pageTheme) {
-  const brand = { primary: (theme && theme.primary) || THEME_DEFAULTS.primary, button: theme && theme.buttonColor };
-  const r = resolvePageTheme(brand, pageTheme);
-  const dark = r.sections === "dark";
-  return {
-    ...pageThemeVars(brand, pageTheme, TYPE_PAIRINGS),
-    ...(dark ? { "--pt-bg": "#0F1A12", "--pt-card-bg": "rgba(255,255,255,0.06)", "--pt-hair": "rgba(255,255,255,0.16)", "--pt-muted": "rgba(255,255,255,0.78)", "--pt-track": "rgba(255,255,255,0.16)",
-      "--pt-card-border": "1px solid rgba(255,255,255,0.16)", "--pt-accent-text": r.accent } : { "--pt-accent-text": r.accent }),
-  };
-}
-export const PAGE_BUTTON_CSS = `
-.pg-themed button[type=submit], .pg-themed .pt-btn { border-radius: var(--pt-button-radius, 10px) !important; }
-.pg-themed.pg-btn-outline button[type=submit], .pg-themed.pg-btn-outline .pt-btn { background: transparent !important; color: var(--pt-accent-text, var(--pt-button)) !important; border: 2px solid var(--pt-button) !important; }
-.pg-themed.pg-dark { color: #FFFFFF; }
-.pg-themed.pg-dark a { color: #FFFFFF; }
-`;
 
 const HAIR = "#e8e4db";
 
@@ -130,12 +110,13 @@ export default function VolunteerPage({ kind = "volunteer" }) {
   // DONOR-2: the look, when the page wears one (the public read carries `look`
   // only then). Classic below is drawn exactly as before.
   if (page.look && !isEmbed) {
+    const band = (own, said) => <LookBlocks blocks={own} ctx={ctx} said={said} />;   // FIX-299
     return (
       <Suspense fallback={<div style={{ ...shell, padding: 40, color: "#6b6b64" }}>Loading…</div>}>
         {isMembership
-          ? <MembershipLook look={page.look} levels={(page.data && page.data.levels) || []} data={page.data || {}} orgSlug={orgSlug} />
+          ? <MembershipLook look={page.look} levels={(page.data && page.data.levels) || []} data={page.data || {}} orgSlug={orgSlug} blocks={widgets} band={band} />
           : <VolunteerLook look={page.look} data={page.data || {}} orgSlug={orgSlug} pageSlug={pageSlug}
-              signup={widgets.find(w => w && w.type === "volsignup") || null} hasGroup={hasGroup} />}
+              signup={widgets.find(w => w && w.type === "volsignup") || null} hasGroup={hasGroup} blocks={widgets} band={band} />}
       </Suspense>
     );
   }

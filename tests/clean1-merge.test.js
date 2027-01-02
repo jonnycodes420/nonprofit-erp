@@ -19,6 +19,8 @@
 //       refused, and refusing changes nothing
 //   §6  ATLAS-24: two records holding one identical gift: Compare names it, says
 //       Lifetime if it is one gift and the 30-day Undo; the merge keeps both
+//   §7  FIX-249 (lib/fix249Checks.js): refunds, edits, deletions and their undos, during a merge, its Undo, and after
+//   §8  FIX-251 (lib/fix251Checks.js): every door that adds to, or changes, somebody merged away or in the Trash
 //
 // HOW IT WOULD GO RED. Add a table with a donor_id to db.js and leave it out
 // of MERGE_REFS (§1). Drop a table from MERGE_REFS (§2: its planted row still
@@ -39,11 +41,11 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const { Pool } = require("pg");
-const { BASE, ok, summary, q, closeDb, drainQueue } = require("./helpers");
+const { BASE, ok, summary, q, api, login: signIn, closeDb, drainQueue, STRIPE_MOCK_PORT } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");   // HARDEN-1
 async function surfacesAgree(label, orgId, token) {
   const r = await assertSurfacesAgree(orgId, { token, soft: true, label });
-  ok(`every surface agrees ${label} (${r.ms}ms)`, r.ok, r.diffs.length);
+  ok(`every surface agrees ${label} (${r.ms}ms)`, r.ok, r.diffs.slice(0, 6));
   for (const d of r.diffs) console.log("        " + d);
 }
 
@@ -158,7 +160,7 @@ async function wipe(c0) {
   try {
     await c.query("SET session_replication_role = replica");
     const tables = [...new Set(MERGE_REFS.map(([t]) => t)), "donor_merges", "data_health_dismissals", "data_health_runs",
-      "ncoa_batches", "audiences", "custom_fields", "donors"];
+      "ncoa_batches", "audiences", "custom_fields", "donor_gift_summary", "donors"];   // the triggers that keep the summary are off in here
     for (const t of tables) await c.query(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
     await c.query("SET session_replication_role = origin");
   } finally { if (!c0) c.release(); }
@@ -367,6 +369,13 @@ async function reset() {
   ok("§6 the merge keeps both gifts (nothing is dropped on a guess): $5,372.40 on file, footed", lm.status === 201 && await giftCents(F2) === 537240 && lmj.lifetime && lmj.lifetime.keptAfterCents === 537240, { status: lm.status, lifetime: lmj.lifetime });
   const lu = await fetch(BASE + `/data-health/merges/${lmj.mergeId}/undo`, { method: "POST", headers: H, body: "{}" });
   ok("§6 and it undoes", lu.status === 200 && await giftCents(F2) === 268620 && await giftCents(G2) === 268620, lu.status);
+
+  // §7 FIX-249: a gift changed while two people are being merged, or after. §8 FIX-251: what is saved for somebody merged away,
+  // or in the Trash. Each in an organization of its own, so the two run side by side.
+  await Promise.all([
+    require("./lib/fix249Checks").fix249({ api, q, ok, login: signIn, BASE, STRIPE_MOCK_PORT, surfacesAgree }),
+    require("./lib/fix251Checks")({ api, q, ok, login: signIn, surfacesAgree }),
+  ]);
 
   // Leave nothing behind for the next suite or the demo seed to trip on.
   await wipe();

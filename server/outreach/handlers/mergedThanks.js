@@ -4,6 +4,7 @@
 // (server/donors/mergeParts.js):
 //   a copy of a gift goes   its thank-you step, task and journey go with it, as on a gift delete (giftThanks.js)
 //   the two are one         the ready drafts become one, on the newest gift, naming every gift
+//   its gifts go back        (FIX-249) the letters for them written since go too, and a step for one deleted since is closed
 //   the merge is undone     each draft as it was, unless the one was sent meanwhile: that letter thanked for every gift on it
 "use strict";
 const { queryTx, runTx } = require("../../db/query");
@@ -25,10 +26,11 @@ async function merged(client, { orgId, keptId, since }) {
   const before = open.filter(t => at.has(t.gift_id)).sort((a, b) => at.get(a.gift_id) - at.get(b.gift_id));
   if (before.length < 2) return null;
   const named = gifts.filter(g => before.some(t => t.gift_id === g.id || (t.also_gift_ids || []).includes(g.id)));
-  const [f] = named, oneFund = named.every(g => g.fundId === f.fundId), oneDay = named.every(g => g.day === f.day);
-  const general = oneFund && !!f.fundId && !f.fundPublic && f.fundId === await require("../../../shared/numbers/defaultFund").defaultFundId(q, orgId);
+  const went = await require("../../shared/publicFacts").giftFunds(q, orgId, named.map(g => g.id));   // FIX-236
+  const [f] = named, to = went.get(f.id), oneFund = named.every(g => g.fundId === f.fundId && (named.length < 2 || !went.get(g.id).split)), oneDay = named.every(g => g.day === f.day);
+  const general = oneFund && !to.split && !!f.fundId && !to.name && f.fundId === await require("../../../shared/numbers/defaultFund").defaultFundId(q, orgId);
   const D = await import("../../../shared/draftNote.js");
-  const draft = D.thankYouDraft({ donorName: f.person.name, giftsCents: named.map(g => g.cents), fundName: oneFund ? f.fundPublic || f.fund : null, generalFund: general,
+  const draft = D.thankYouDraft({ donorName: f.person.name, giftsCents: named.map(g => g.cents), given: named.length > 1 ? named.map(g => g.given) : f.given, fundName: oneFund ? to.name : null, generalFund: general,
     orgName: f.org.name, voice: D.voiceFrom(f.org.samples), person: f.person, date: oneDay ? f.day : null });
   const [keep, ...rest] = before;
   await runTx(client, "DELETE FROM thank_you_drafts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, rest.map(t => t.id)]);
@@ -47,4 +49,16 @@ async function unmerged(client, { orgId, undo: [keep, ...rest] }) {
   }
 }
 
-require("../../donors/mergeParts").on("thanks", { copyGoing, merged, unmerged });
+// FIX-249: these gifts went back to the person the merge had taken away. -> the gifts whose waiting thank-you went with them.
+async function goesBack(client, { orgId, keptId, mergedId, giftIds }) {
+  // A letter that also thanks for a gift the kept person gave stays with them.
+  const letters = await queryTx(client, `UPDATE thank_you_drafts SET donor_id = ? WHERE org_id = ? AND donor_id = ? AND gift_id = ANY(?::text[]) AND COALESCE(also_gift_ids, '{}') <@ ?::text[]
+      RETURNING gift_id, sent_at, skipped_at`, [mergedId, orgId, keptId, giftIds, giftIds]);
+  return letters.filter(l => !l.sent_at && !l.skipped_at).map(l => l.gift_id);
+}
+async function stepsBack(client, { orgId, mergedId, goneIds }) {
+  await runTx(client, `UPDATE tasks t SET voided_at = NOW(), voided_reason = 'gift_deleted', updated_at = NOW() WHERE t.org_id = ? AND t.donor_id = ? AND t.voided_at IS NULL AND COALESCE(t.done, 0) = 0 AND t.source_gift_id = ANY(?::text[])`, [orgId, mergedId, goneIds]);
+  await runTx(client, `UPDATE threads t SET closed_at = NOW(), close_kind = 'dismissed', close_reason = 'gift_deleted' WHERE t.org_id = ? AND t.donor_id = ? AND t.closed_at IS NULL AND t.opening_gift_id = ANY(?::text[])`, [orgId, mergedId, goneIds]);
+}
+
+require("../../donors/mergeParts").on("thanks", { copyGoing, merged, goesBack, stepsBack, unmerged });

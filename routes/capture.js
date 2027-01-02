@@ -6,6 +6,7 @@ const GA = require("../server/donors/giftAsks");   // SAFE-6 item 2: the one ste
 const { atTheGate } = require("../server/connections/giftGate");   // FIX-139
 const K = require("../server/money/capture");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { newPeople } = require("../server/core/newPerson");   // FIX-98: the one place that adds a person
 
 const routers = { r0: express.Router() };
 
@@ -234,10 +235,8 @@ async function newPerson(orgId, p, who) {
   const name = String((p && p.name) || "").trim().slice(0, 200);
   if (!name) return null;
   const id = newId("d");
-  await run(`INSERT INTO donors (id,org_id,name,email,address,city,state,zip,created_by,created_by_name)
-             VALUES (?,?,?,?,?,?,?,?,?,?)`,
-    [id, orgId, name, String(p.email || "").trim().toLowerCase() || null, p.line1 || null, p.city || null, p.state || null, p.postal || null,
-     who.id, who.name]);
+  await newPeople(run, { orgId, who, door: "to_confirm", people: [{
+    id, name, email: String(p.email || "").trim().toLowerCase() || null, address: p.line1 || null, city: p.city || null, state: p.state || null, zip: p.postal || null }] });
   return id;
 }
 
@@ -261,18 +260,27 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
     if (!Number.isFinite(cents) || cents <= 0) { await release(); return res.status(400).json({ error: "amount", sentence: "Type the amount from the image before you confirm." }); }
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || "")) ? b.date : orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
     let donorId = b.donorId ? String(b.donorId) : null;
-    const fundId = b.fundId ? String(b.fundId) : null;
+    let fundId = b.fundId ? String(b.fundId) : null;
     // FIX-45: the two checks do not depend on each other, so they are one
     // round trip, not two.
     const [dRows, fRows] = await Promise.all([
       donorId ? query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, orgId]) : [],
-      fundId ? query("SELECT id FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]) : []]);
+      fundId ? require("../server/core/keptFund").ownFund(query, orgId, fundId).then(id => [id]) : []]);   // FIX-170: the fund it is now
     if (donorId && !dRows[0]) { await release(); return res.status(404).json({ error: "donor_not_found" }); }
     // SAFE-6 item 2: a check, cash or DAF gift she confirms here asks the gift form's questions (server/donors/giftAsks.js).
     // Far outside the pattern is asked before a new person is added, so "Go back" adds nobody; already on file is asked
     // just before the gift is written (below), after the QuickBooks match, which attaches the image and writes nothing.
     const writesGift = kind !== "pledge" && kind !== "matching_gift";
     const answers = GA.answersOf(b);
+    // FIX-246: a pledge form that shows no start date used to be due on the form's own day, so it was late the next morning. She
+    // picks the day; then the pledge's questions, before a new person is added.
+    const due = kind === "pledge" && /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || "")) ? b.startDate : null;
+    if (kind === "pledge") {
+      if (!due) { await release(); return res.status(400).json({ error: "due", sentence: "Pick when it is due." }); }
+      await atGate.enter(orgId, cents);
+      const ask = await GA.askBeforePledge(query, { orgId, donorId, cents, due, answers, replayKey: "capture:" + c.id });
+      if (ask) { await release(); return res.status(409).json(ask); }
+    }
     if (writesGift) {
       const ask = await GA.askBeforeGift(query, { orgId, donorId, cents, date, answers, replayKey: "capture:" + c.id, ask: { onFile: false, exact: false } });
       if (ask) { await release(); return res.status(409).json(ask); }
@@ -284,13 +292,13 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
     if (!donorId && b.newPerson) donorId = await newPerson(orgId, b.newPerson, who);
     if (!donorId) { await release(); return res.status(400).json({ error: "who", sentence: "Choose who this is from, or add them as a new person." }); }
     if (fundId && !fRows[0]) { await release(); return res.status(404).json({ error: "fund_not_found" }); }
+    fundId = fRows[0] || null;
     // GIFTS-1: the event the check was given at, org-scoped like the fund.
     const giftEvent = b.eventId ? await require("../server/events/eventGifts").eventOf(query, orgId, b.eventId) : null;
     if (b.eventId && !giftEvent) { await release(); return res.status(404).json({ error: "event_not_found" }); }
 
     let giftId = null, pledgeId = null, duplicateOf = null, sentence = "", later = null, eventId = null;
     if (kind === "pledge") {
-      const due = /^\d{4}-\d{2}-\d{2}$/.test(String(b.startDate || "")) ? b.startDate : date;
       const freq = String(b.frequency || "").toLowerCase();
       const count = Math.max(0, Math.round(Number(b.installments) || 0));
       // FIX-60: the one pledge writer, with its installments (SWEEP-4: one
@@ -298,6 +306,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
       const w = await PW.writePledge({ orgId, donorId, amountCents: cents, dueDate: due, notes: "From a pledge form in To confirm.",
         idempotencyKey: "capture:" + c.id, createdBy: who.id, createdByName: who.name,
         plan: count > 1 && freq ? { frequency: freq, count, firstDue: due } : { firstDue: due } }, { door: "capture" });
+      atGate.leave();
       pledgeId = w.created ? w.id : ((await query("SELECT id FROM pledges WHERE org_id=? AND idempotency_key=?", [orgId, "capture:" + c.id]))[0] || {}).id || w.id;
       sentence = `Logged a ${K.cents$(cents)} pledge${count > 1 ? ` in ${count} ${freq} payments` : ""}. No money is recorded until a payment arrives.`;
     } else if (kind === "matching_gift") {
@@ -365,6 +374,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
           deferTriggers: true, onSaved: atGate.leave,
         });
         atGate.leave();
+        req.savedMoney = true;   // FIX-283: the database looked at this person as it saved the gift, so the answer needn't
         later = w.later || null; startLater = w.start || null; eventId = w.eventId || null;
         // JOBS-1: she is waiting on the draft (the card shows it), so it is written now.
         if (!w.duplicate) await require("../server/shared/outbox").runNow(eventId, "thankYouDraft");

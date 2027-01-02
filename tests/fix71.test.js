@@ -48,7 +48,9 @@ const commit = async (tok, fileName, grid, answers = {}) => {
 const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok)).body.rows || []).map(r => `${r.user_name} | ${r.description}`);
 
 (async () => {
-  const deadline = setTimeout(() => { console.error("fix71: past its 170 s deadline"); process.exit(1); }, 170000);
+  // A red past the deadline says which step it was on, for how long, and what the import's card last said (Jan 2: it stopped once, silent).
+  let step = "§1", since = performance.now(), last = null; const at = s => { step = s; since = performance.now(); last = null; };
+  const deadline = setTimeout(() => { console.error(`fix71: past its 170 s deadline, ${Math.round((performance.now() - since) / 1000)} s into ${step}${last ? ", the card said " + JSON.stringify(last) : ""}`); process.exit(1); }, 170000);
   const tok = await freshOrg(ORG, "Fix Seventy One", "Wren Tester"), next = await freshOrg(NEXT, "Next Door", "Odell Nextdoor");
   const made = await api("POST", "/donors", tok, { name: "Marlowe Fenwick", email: "marlowe@fenwick.test", phone: "555-010-0259" });
   const id = made.body.id || (made.body.donor || {}).id;
@@ -68,10 +70,12 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   ok("§1 the org next door reads none of it", [403, 404].includes((await api("GET", `/donors/${id}/history`, next)).status) || !(await lines(next, id)).length);
   const er = await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE" });
   const kept = await q(`SELECT COUNT(*)::int AS n FROM person_changes WHERE org_id=$1 AND donor_id=$2`, [ORG, id]), h3 = JSON.stringify((await api("GET", `/donors/${id}/history`, tok)).body);
-  ok("§1 an erased person's old and new values are gone", er.status === 200 && kept[0].n === 0 && !/0259|0281|Duluth|marlowe@/i.test(h3), [er.status, er.body, kept, h3.slice(0, 300)]);
+  // A line's own id is random hex, and once held "0281" by chance (al_c8e31d7e3020281e59b4), which read as her phone number left behind.
+  const stays = /0259|0281|Duluth|marlowe@/i.exec(h3.replace(/\b[a-z]{1,6}_[0-9a-f]{16,}\b/g, ""));
+  ok("§1 an erased person's old and new values are gone", er.status === 200 && kept[0].n === 0 && !stays, [er.status, er.body, kept, stays && stays[0], h3.slice(0, 300)]);
 
   // ── §4 THE BELL RINGS FOR MONEY ─────────────────────────────────────────
-  const BELL = "org_fix71_bell", bt = await freshOrg(BELL, "Fix Seventy One Bell", "Rhea Tester");
+  at("§4 the bell"); const BELL = "org_fix71_bell", bt = await freshOrg(BELL, "Fix Seventy One Bell", "Rhea Tester");
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Ossian Tester','admin')`, ["u2_" + BELL, BELL, `${BELL}.two@test.local`, bcrypt.hashSync(PASSWORD, 4)]);
   const bt2 = await login(`${BELL}.two@test.local`, PASSWORD);
   await q(`UPDATE orgs SET call_gift_floor_cents=100000 WHERE id=$1`, [BELL]);
@@ -170,7 +174,7 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   // unchanged, until the page came. The page is held back here for the second.
   const noWeb = !fs.existsSync(path.join(DIST, "index.html")) ? "no client dist" : (() => { try { require(PW); return null; } catch { return "playwright not installed"; } })();
   if (!browserLegOrSkip(noWeb, "(browser leg)")) {
-    const browser = await require(PW).chromium.launch();
+    at("§4 the browser's start"); const browser = await require(PW).chromium.launch(); at("§4 the browser leg");
     try {
       const me = (await api("POST", "/auth/login", null, { email: `${BELL}.two@test.local`, password: PASSWORD })).body;
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
@@ -202,7 +206,7 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   }
 
   // ── §2 A BIG JOB ────────────────────────────────────────────────────────
-  const N = 10400, P = 400, HERE = 300;
+  at("§2 the import's setup"); const N = 10400, P = 400, HERE = 300;
   await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,created_by,created_by_name) SELECT 'd_f71_'||i,$1,'Person'||i||' Family'||i,'p'||i||'@big.test','person','prospect','system:test','Test' FROM generate_series(0,$2) i`, [ORG, HERE - 1]);
   // FIX-95: the 300 by the ids this test made, never `LIKE 'd_f71_%'` ("_" is any letter there, so an id the import made could be
   // counted as one of them: red three times in CI in December), and the whole of each person, every column but the time stamps.
@@ -215,7 +219,7 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const big = { fileName: "old donors.csv", sheets: [{ name: "Sheet1", grid }], answers: {}, importId: "imp_f71" + testNow().toString(36) + "0000", background: true };
   const c = await api("POST", "/sheet-import/commit", tok, big), imp = c.body.importId;
   const card = async kind => ((await api("GET", "/import-jobs/big", tok)).body.jobs || []).find(j => j.importId === imp && j.kind === kind);
-  const follow = async kind => { const seen = []; const end = await until(async () => { const j = await card(kind); if (j) seen.push(j); return j && j.status !== "running" && j; }, 180000); return { seen, end }; };
+  const follow = async kind => { at(`§2 the ${kind}`); const seen = []; const end = await until(async () => { const j = await card(kind); if (j) { seen.push(j); last = [j.status, j.percent]; } return j && j.status !== "running" && j; }, 180000); return { seen, end }; };
   // 180 s, not 90: on a loaded CI runner (PAYCHECK-1's run, 21 Dec) the import climbed 0→99 in order and was still
   // finishing its last step at 90 s; the retry ended in time. The order and the end are what §2 checks, not the clock.
   const home = (await api("GET", "/home/cards", tok)).body.jobs || [];
@@ -266,7 +270,7 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const told = await until(async () => { const r = await q(`SELECT event_key, COUNT(*)::int AS n FROM notification_sends WHERE org_id=$1 AND event_key LIKE 'bigjob:%' GROUP BY 1`, [ORG]); const f = await q(`SELECT DISTINCT event_key FROM notification_failures WHERE org_id=$1 AND event_key LIKE 'bigjob:%'`, [ORG]);
     return new Set([...r, ...f].map(x => x.event_key)).size === 2 && r.every(x => x.n === 1) && [r, f]; }, 15000);
   ok("§2 the person who started them is told once for each", !!told, await q(`SELECT event_key FROM notification_sends WHERE org_id=$1`, [ORG]));
-  const agree = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "after the big undo" });
+  at("§2 every screen after the undo"); const agree = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "after the big undo" });
   ok("§2 every screen says the same numbers after it", agree.ok !== false && !(agree.problems || agree.failures || []).length, agree);
 
   // ── §3 NOTHING GOES STALE ───────────────────────────────────────────────

@@ -7,6 +7,7 @@
 //   - each stall of STALL_MS (100) or more: when it ended, how long, and the routes in flight (their path with every id
 //     taken out), the last KEEP of them.
 // /health carries it as `loop`; the nightly load run (scripts/load/ten-orgs.js) reports the stalls inside its own window.
+//   - how long this process has worked and how long it has been up (FIX-303), so the nightly can say how busy the worker was.
 // Timing and route shapes only: no org, no person, no query.
 "use strict";
 const { monitorEventLoopDelay } = require("perf_hooks");
@@ -46,8 +47,9 @@ function middleware(req, res, next) {
 // The histogram counts its own 20 ms timer in every value; what is said is the delay beyond it.
 const ms = (ns) => Math.max(0, Math.round((ns / 1e6 - TICK_MS) * 10) / 10);
 function read() {
-  const h = state.hist;
+  const h = state.hist, u = performance.eventLoopUtilization();
   return {
+    busyMs: Math.round(u.active), upMs: Math.round(u.active + u.idle),
     delayMs: h ? { p50: ms(h.percentile(50)), p95: ms(h.percentile(95)), p99: ms(h.percentile(99)), max: ms(h.max) } : null,
     stallMs: STALL_MS, stalls: state.stalls.slice(),
   };

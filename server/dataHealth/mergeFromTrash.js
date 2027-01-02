@@ -53,11 +53,11 @@ async function compared(query, orgId, ids, isAdmin) {
 // Both records of a merge, locked and as they are: { kept, merged, back }. Somebody deleted is nobody here (the merge refuses,
 // as it always did), but for the live one's own match when the Merge screen's admin asked: they are brought back first.
 async function lockPair(db, client, { orgId, keptId, mergedId, fromTrash }) {
-  const read = () => db.queryTx(client, "SELECT id, to_jsonb(d.*) AS j FROM donors d WHERE org_id=? AND id = ANY(?) FOR UPDATE", [orgId, [keptId, mergedId]]);
+  const read = () => db.queryTx(client, "SELECT id, to_jsonb(d.*) AS j FROM donors d WHERE org_id=? AND id = ANY(?) ORDER BY id FOR UPDATE", [orgId, [keptId, mergedId]]);
   let snap = await read();
   const back = fromTrash && snap.some(r => r.j.deleted_at) ? await bringBack(db, client, orgId, snap) : null;
   if (back) snap = await read();
-  const live = id => snap.find(r => r.id === id && !r.j.deleted_at)?.j;
+  const live = id => snap.find(r => r.id === id && !r.j.deleted_at && !r.j.erased_at)?.j;   // FIX-241: nor anybody erased
   return { kept: live(keptId), merged: live(mergedId), back };
 }
 
@@ -72,18 +72,18 @@ async function bringBack(db, client, orgId, snap) {
   return back.length ? { id: gone.id, deletedAt: gone.deleted_at, rows: open.map(r => r.id), held: await moneyOn(q, orgId, gone.id) } : null;
 }
 
-// Inside the Undo, once everything is where it was. Returns { trashed } when they went back, else { stays: why }.
+// Inside the Undo, once everything is where it was. Returns { trashed } when they went back, else { stays: the audit line's words, why }.
 async function putBack(db, client, orgId, m, who) {
   const t = m.from_trash;
   if (!t || !t.id) return null;
   const q = (s, a) => db.queryTx(client, s, a), run = (s, a) => db.runTx(client, s, a);
   const T = require("../donors/trashList");
   const [{ out }] = await q(`SELECT ${T.LEAVES_ON("t")} <= NOW() AS out FROM (SELECT ?::timestamptz AS deleted_at) t`, [t.deletedAt]);
-  if (out) return { stays: "Their 30 days in the Trash ran out while they were merged, so that record stays on file." };
+  if (out) return { stays: "Their 30 days in the Trash ran out while they were merged, so that record stays on file.", why: "its 30 days in the Trash ran out" };
   const had = new Set(t.held || []);
-  if ((await moneyOn(q, orgId, t.id)).some(k => !had.has(k))) return { stays: "Money was added to the record from the Trash since the merge, so that record stays on file." };
+  if ((await moneyOn(q, orgId, t.id)).some(k => !had.has(k))) return { stays: "Money was added to the record from the Trash since the merge, so that record stays on file.", why: "money was added to it since the merge" };
   const [other] = await q("SELECT 1 AS n FROM donor_merges WHERE org_id=? AND kept_id=? AND id<>? AND undone_at IS NULL AND created_at > ? LIMIT 1", [orgId, t.id, m.id, m.created_at]);
-  if (other) return { stays: "Another record has been merged into the one from the Trash since, so that record stays on file." };
+  if (other) return { stays: "Another record has been merged into the one from the Trash since, so that record stays on file.", why: "another record has been merged into it since" };
   const links = (await require("../donors/personLinks").takeLinks(db, client, orgId, [t.id])).get(t.id);
   await require("../donors/householdTrash").emptied(db, client, orgId, [links.household], who);
   await run("UPDATE donors SET deleted_at=?::timestamptz WHERE id=? AND org_id=?", [t.deletedAt, t.id, orgId]);
@@ -110,4 +110,17 @@ async function afterUndo(orgId, out) {
 // The Undo's line in the audit log: `said` is what mergeMarks.js kept.
 const undoWords = out => ["Undid a merge into this record.", out.trashed ? "One record is back, and the other is in the Trash again, where it was." : "Both records are back.", out.stays, out.said].filter(Boolean).join(" ");
 
-module.exports = { compared, lockPair, putBack, afterMerge, afterUndo, undoWords };
+// What Undo says on screen, once, for the Merge window and Data Health (FIX-146 item 3; Jonathan approved the words).
+//   t      what putBack returned: { trashed }, { why } when that record stays on file, or null
+//   marks  what mergeMarks.js setSince kept: { both: the nos in words, deceased, changed }
+const listed = w => (w.length < 2 ? w.join("") : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`);
+function undoSentence(t, marks) {
+  const where = t && t.trashed ? "One record is back, and the other is in the Trash again, where it was."
+    : t && t.why ? `Both records are on file. The one that came from the Trash stays, because ${t.why}.`
+      : marks.changed ? "Both records are back." : "Both records are back as they were.";
+  return ["Undone.", where, marks.both.length && `Both are now marked ${listed(marks.both)}, because that was set while they were one record.`,
+    marks.mailBack && "The address mail came back from is still marked.",
+    marks.deceased && "The record you kept is still marked deceased."].filter(Boolean).join(" ");
+}
+
+module.exports = { undoSentence, compared, lockPair, putBack, afterMerge, afterUndo, undoWords };

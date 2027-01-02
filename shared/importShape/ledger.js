@@ -439,7 +439,8 @@ export function buildTransactionRows(parsed, txMap, opts = {}) {
     const rawTypeCell = txMap.type ? String(row[txMap.type] || "").trim() : "";
     const rawPayCell = txMap.paymentMethod ? String(row[txMap.paymentMethod] || "").trim() : "";
     // An appeal name in either column is a shifted cell — route it, don't store it.
-    const appealInTypeCol = rawTypeCell && classifyGiftType(rawTypeCell).kind === "unrecognized"
+    const typeSays = classifyGiftType(rawTypeCell), plainMatch = /^(matching( gift)?|corporate match)$/.test(rawTypeCell.toLowerCase().replace(/[_\-./\s]+/g, " "));
+    const appealInTypeCol = rawTypeCell && (typeSays.kind === "unrecognized" || typeSays.campaign || (typeSays.kind === "gift" && typeSays.matching && !plainMatch))   // FIX-268: "Matching Challenge" can still be an appeal's name
       && campaignVocabulary.has(rawTypeCell.toLowerCase()) ? rawTypeCell : "";
     const appealInPayCol = rawPayCell && campaignVocabulary.has(rawPayCell.toLowerCase()) ? rawPayCell : "";
     const typeCell = appealInTypeCol ? "" : rawTypeCell;
@@ -580,6 +581,9 @@ export function buildTransactionRows(parsed, txMap, opts = {}) {
       fileDollars += dollars;
       return;
     }
+    if (typed.kind === "match_unpaid") {   // FIX-268: nobody has paid it, so it is not money and not a promise of theirs
+      items.push({ key, donor, gift: null }); record("skipped", "match_unpaid", dollars, donor.name); fileDollars += dollars; return;
+    }
     if (typed.kind === "pledge") {
       // A commitment with an amount and a schedule — shown on the record,
       // never in totals.
@@ -634,7 +638,7 @@ export function buildTransactionRows(parsed, txMap, opts = {}) {
       if (pm) gift.pledgeExternalRef = pm[1];
       gift._pledgePayment = true;
     }
-    if (typed.kind === "gift" && typed.matching) {
+    if (typed.kind === "gift" && typed.matching && plainMatch) {
       donor.kind = donor.kind || "organisation";   // the donor of record on a corporate match IS the corporation
       semanticTally.matching.rows++; semanticTally.matching.dollars += money.value;
       if (attribution && attribution.person) {
@@ -904,7 +908,7 @@ export function detectImportedSustainers(donors = [], gifts = []) {
     // The Frequency column's monthly claim counts like a note — unless the
     // pattern contradicts it, in which case the PATTERN wins and the stale
     // flag is shown ("file says monthly, gifts say yearly").
-    const freqClaim = !!d._freqMonthlyClaim;
+    const claim = d._freqMonthlyClaim, freqClaim = !!claim;
     delete d._freqMonthlyClaim;
     if (freqClaim && intervalContradicts && !modalMonthly && !intervalMonthly) {
       d.tags = [...new Set([...(Array.isArray(d.tags) ? d.tags : []), "stale-frequency"])];
@@ -915,6 +919,8 @@ export function detectImportedSustainers(donors = [], gifts = []) {
       d.importedSustainer = true;
       d.importedSustainerAmount = modalAmount != null ? modalAmount : (amts.length ? amts[Math.floor(amts.length / 2)] : null);
       d.importedSustainerLastGift = modalLast || (gs.length ? gs[gs.length - 1].date : null);
+      // FIX-292: one gift of $1,000 is not $1,000 a month. With no monthly pattern in the gifts, a Recurring sheet's own amount and last charge win.
+      if (!intervalMonthly && !modalMonthly && claim && claim.amount != null) { d.importedSustainerAmount = claim.amount; if (claim.lastCharge) d.importedSustainerLastGift = claim.lastCharge; }
     }
   });
   return donors;

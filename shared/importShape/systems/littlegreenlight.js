@@ -10,7 +10,7 @@ export const SHAPES = [
     columns: {
       "lgl constituent id": "externalId", "lgl gift id": "giftId", "gift date": "date", "gift amount": "amount", "amount": "amount", "payment type": "method",
       "gift type": { role: "status", values: { gift: "received", "in-kind": "received", "in kind": "received", pledge: "pledged", "pledge payment": "received",
-        "soft credit": "soft credit", "other income": "received", "matching gift": "received" } },
+        "soft credit": "soft credit", matching: "soft credit", "peer credit": "soft credit", "other income": "received", "matching gift": "received" } },
       // IMPORT-12: LGL's own columns
       "deductible amount": { role: "ignore", reason: "the part of the gift that is tax-deductible; Amount is the gift" },
       "sort name": { role: "ignore", reason: "the same person as First Name and Last Name, which Steward reads" },

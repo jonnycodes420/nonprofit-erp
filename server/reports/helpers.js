@@ -110,7 +110,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
   const values = {}, extra = {};
   // One figure: its value, through its source, and the source it carries.
   const fig = async source => ({ ...(await figureSources.figureValue(orgId, source, deps)), source });
-  const put = async (k, source) => { const f = await fig(source); values[k] = f.value; extra[k] = { source, blank: f.blank, blankShort: f.blankShort }; return f; };
+  const put = async (k, source) => { const f = await fig(source); values[k] = f.value; extra[k] = { source, blank: f.blank, blankShort: f.blankShort, blankWords: f.blankWords }; return f; };
   let answer = null;
   const answerFig = (k, f) => ({ figure: { ...D.answerFigure(key, k), value: f.value, source: f.source } });
 
@@ -199,12 +199,19 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
 
   if (key === "fundraising") {
     const grantWin = { from: today, to: orgTime.addDays(today, 90) };
+    // FIX-243: a deadline that went by on a grant nobody sent in, for a year back, said before the ones ahead.
+    const missedWin = { from: orgTime.addDays(today, -365), to: orgTime.addDays(today, -1), unsent: true };
     const [goalsOut, grants, funnel] = await Promise.all([
       fundraisingCampaignRows(orgId).then(fundraisingGoalsPortfolio).catch(() => null),
-      query(`SELECT id, funder, program, deadline FROM grants
-              WHERE org_id=? AND deadline IS NOT NULL AND deadline <> '' AND deadline >= ? AND deadline <= ?
-                AND status NOT IN ('awarded','reporting','active','closed','rejected','declined')
-              ORDER BY deadline ASC, id LIMIT 12`, [orgId, grantWin.from, grantWin.to]),
+      // The twelve latest that passed and the twelve nearest ahead, in the order they fall.
+      query(`SELECT id, funder, program, deadline, passed FROM (
+              SELECT g.*, deadline < ? AS passed,
+                     ROW_NUMBER() OVER (PARTITION BY deadline < ? ORDER BY CASE WHEN deadline < ? THEN deadline END DESC, deadline, id) AS nth
+                FROM grants g
+               WHERE org_id=? AND deadline IS NOT NULL AND deadline <> '' AND deadline >= ? AND deadline <= ?
+                 AND status NOT IN ('awarded','reporting','active','closed','rejected','declined')
+                 AND (deadline >= ? OR status NOT IN ('submitted','applied','draft','pending'))) x
+             WHERE nth <= 12 ORDER BY deadline ASC, id`, [today, today, today, orgId, missedWin.from, grantWin.to, today]),
       isTeam ? query(`SELECT COALESCE(stage,'none') AS stage FROM donors
                        WHERE org_id=? AND deleted_at IS NULL AND assigned_to IS NOT NULL
                        GROUP BY 1`, [orgId]) : Promise.resolve([]),
@@ -265,7 +272,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
             const v = await fig(psrc);
             return { key: pk, label: plabel, kind: "count", value: v.value, source: v.source, definition: pdef };
           }));
-          return { key: k, label, kind: "percent", value: f.value, source, blank: f.blank || null, blankShort: f.blankShort || null,
+          return { key: k, label, kind: "percent", value: f.value, source, blank: f.blank || null, blankShort: f.blankShort || null, blankWords: f.blankWords || null,
             definition, also: ps };
         };
         values.retentionChoice = await Promise.all([
@@ -292,7 +299,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
         values.grantDeadlines = await Promise.all(grants.map(async g => {
           const v = await fig({ key: "grant", params: { id: g.id } });
           return { label: `${g.funder}${g.program ? " · " + g.program : ""}`, kind: "money", value: v.value, source: v.source,
-                   when: String(g.deadline).slice(0, 10), whenLabel: DD.displayDate(String(g.deadline).slice(0, 10)) };
+                   when: String(g.deadline).slice(0, 10), whenLabel: DD.displayDate(String(g.deadline).slice(0, 10)), ...(g.passed ? { passed: true } : {}) };
         }));
       })(),
       (async () => {
@@ -330,7 +337,9 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
         { text: " due this year · " }, answerFig("pledgedOutstanding", pledged), { text: " over all years." });
     }
     if (grantUse && grantUse.used) {
-      const due = await fig({ key: "grants-due", params: grantWin });
+      const [gone, due] = await Promise.all([fig({ key: "grants-due", params: missedWin }), fig({ key: "grants-due", params: grantWin })]);
+      if (gone.value > 0) parts.push({ text: parts.length ? " " : "" }, answerFig("grantDeadlinePassedCount", gone),
+        { text: gone.value === 1 ? " grant deadline has passed." : " grant deadlines have passed." });
       parts.push({ text: parts.length ? " " : "" }, answerFig("grantDeadlineCount", due),
         { text: due.value === 1 ? " grant deadline falls in the next ninety days." : " grant deadlines fall in the next ninety days." });
     }
@@ -453,7 +462,7 @@ async function computeDashboard(orgId, key, { isTeam = false } = {}) {
                  definition: extra[m.key] && extra[m.key].imported ? extra[m.key].imported.note : m.definition,
                  value: values[m.key] === undefined ? null : values[m.key],
                  ...(extra[m.key] ? { source: extra[m.key].source, blank: extra[m.key].blank || null,
-                                      blankShort: extra[m.key].blankShort || null } : {}),
+                                      blankShort: extra[m.key].blankShort || null, blankWords: extra[m.key].blankWords || null } : {}),
                  ...(extra[m.key] && extra[m.key].also ? { also: extra[m.key].also } : {}) }));
   const text = (answer?.parts || []).map(p => p.text != null ? p.text
     : p.figure.kind === "money" ? sentenceMoney(p.figure.value) : sentenceCount(p.figure.value)).join("");
@@ -511,7 +520,7 @@ async function packFigure(orgId, def, source, deps, filters) {
   const { ignored } = B.filtersHonoured(sDef && sDef.params, filters);
   return { key: def.key, label: def.label, kind: def.kind, suffix: def.suffix || null,
            value: f.value, cents: f.cents, definition: def.definition, sentence: f.sentence,
-           source, blank: f.blank || null, blankShort: f.blankShort || null,
+           source, blank: f.blank || null, blankShort: f.blankShort || null, blankWords: f.blankWords || null,
            amountKind: f.amountKind || null, note: B.ignoredFilterSentence(ignored) };
 }
 
@@ -570,7 +579,19 @@ function tileFigureKind(sDef, params) {
   return typeof sDef.measure === "function" && sDef.measure(params) === "sum" ? "money" : "count";
 }
 
-async function composeDashboardTiles(orgId, dash, window, deps, userId) {
+// FIX-253: `looker` is whoever is looking (the owner, on a send nobody is looking at). The owner decides whose private
+// report a list may read; the looker decides whether asks and Wealth Scores show. A plain total stays on a dashboard
+// somebody who may open it shared, and never on one the looker made.
+async function tileClosed(orgId, dash, looker, source, params) {
+  const RR = require("../auth/roleRules"), { mayAsks } = require("./asksReport");
+  const noWealth = await RR.wealthClosed(looker, orgId, params);
+  if (noWealth) return noWealth;
+  if (!figureSources.needsMajorGifts(source, params) || (await mayAsks(looker, orgId))) return null;
+  if (dash.owner_id && dash.owner_id !== looker && (await mayAsks(dash.owner_id, orgId))) return null;
+  return RR.MAJOR_GIFTS_ONLY.message;
+}
+
+async function composeDashboardTiles(orgId, dash, window, deps, looker) {
   const B = await BP_READY;
   const filters = window.filters || {};
   const sections = [];
@@ -580,6 +601,8 @@ async function composeDashboardTiles(orgId, dash, window, deps, userId) {
       if (!sDef) { sections.push({ key: `tile${i}`, kind: "missing", title: "A number Steward no longer has",
         definition: `This tile asks for "${tile.source}", which is not a figure Steward knows any more. Edit the dashboard to replace it.` }); continue; }
       const params = tileSourceParams(sDef, tile.params, filters, window);
+      const closed = await tileClosed(orgId, dash, looker, tile.source, params);
+      if (closed) { sections.push({ key: `tile${i}`, kind: "missing", title: tile.label || sDef.label, definition: closed }); continue; }
       let f;
       try {
         f = await packFigure(orgId, { key: `tile${i}`, label: sDef.label, kind: tileFigureKind(sDef, params),
@@ -614,7 +637,7 @@ async function composeDashboardTiles(orgId, dash, window, deps, userId) {
       }
     } else if (tile.kind === "list") {
       try {
-        const list = await packReportList(orgId, tile.report, tile.limit || 10, userId);
+        const list = await packReportList(orgId, tile.report, tile.limit || 10, dash.owner_id || looker, looker);
         sections.push({ key: `tile${i}`, kind: "report", title: list.name, columns: list.columns, rows: list.rows,
           totalRows: list.totalRows, definition: list.question || `Every row the report "${list.name}" returns.` });
       } catch (e) {
@@ -640,11 +663,16 @@ async function packGivingByMonth(orgId, deps) {
 // the same rows the report tab shows.
 // `userId` is WHOSE reports this may read: a private saved report belongs to
 // one person, and a dashboard carrying a list tile of it is read as its OWNER
-// would read it — on a scheduled send too, where nobody is signed in.
-async function packReportList(orgId, reportId, limit, userId) {
-  const rep = await savedReportFor(orgId, userId || null, reportId);
+// would read it — on a scheduled send too, where nobody is signed in. `looker` is who it is shown to.
+async function packReportList(orgId, reportId, limit, ownerId, looker) {
+  const rep = await savedReportFor(orgId, ownerId || null, reportId);
   if (!rep) return { name: "A report Steward no longer has", columns: [], rows: [], totalRows: 0,
                      question: `This tile asks for a report ("${reportId}") that is not there any more. Edit the dashboard to replace it.` };
+  // FIX-253: a list of everybody's asks, or of Wealth Scores, for the person looking.
+  const shut = question => ({ name: rep.name, columns: [], rows: [], totalRows: 0, question }), RR = require("../auth/roleRules");
+  if (await require("./asksReport").closedTo(looker, orgId, rep.def)) return shut(RR.MAJOR_GIFTS_ONLY.message);
+  const noWealth = await RR.wealthClosed(looker, orgId, rep.def);
+  if (noWealth) return shut(noWealth);
   const out = await runSaved(orgId, rep);
   if (out.errors) return { name: rep.name, columns: [], rows: [], totalRows: 0, question: out.errors.join(" ") };
   return { name: rep.name, question: rep.question || null, columns: out.columns,
@@ -668,9 +696,11 @@ async function composeBoardPack(orgId, opts = {}) {
 
   let dashboard = null, sections;
   if (opts.dashboardId) {
-    dashboard = await savedDashboardFor(orgId, opts.userId, opts.dashboardId);
+    // FIX-243: a scheduled pack has nobody signed in. Whether the person could open the dashboard was asked when she saved the
+    // schedule, so the run (`scheduled`, set only by the run itself, never from a request) finds it by its id in this org.
+    dashboard = opts.scheduled ? await dashboardById(orgId, opts.dashboardId) : await savedDashboardFor(orgId, opts.userId, opts.dashboardId);
     if (!dashboard) return null;
-    sections = await composeDashboardTiles(orgId, dashboard, window, deps, dashboard.owner_id || opts.userId || null);
+    sections = await composeDashboardTiles(orgId, dashboard, window, deps, opts.userId || dashboard.owner_id || null);
   } else {
     sections = [];
     for (const s of B.PACK_SECTIONS) {
@@ -754,6 +784,10 @@ async function savedDashboardFor(orgId, userId, id) {
     [id, orgId, userId || null]);
   if (!r) return null;
   return { ...r, tiles: asJson(r.tiles, []), filters: asJson(r.filters, {}) };
+}
+async function dashboardById(orgId, id) {
+  const [r] = await query("SELECT * FROM saved_dashboards WHERE id=? AND org_id=?", [id, orgId]);
+  return r ? { ...r, tiles: asJson(r.tiles, []), filters: asJson(r.filters, {}) } : null;
 }
 // A DATE column comes back as a Date at local midnight; its own calendar day.
 const civilDay = d => d instanceof Date

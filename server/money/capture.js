@@ -20,6 +20,7 @@
 // The image itself carries the line; it is stored private to the org's staff,
 // served only through a signed, expiring link, and attached to the gift.
 "use strict";
+const BACK = require("../donors/addressMark");   // FIX-183
 
 const crypto = require("crypto");
 const personPhoto = require("../donors/personPhoto");
@@ -595,7 +596,7 @@ async function applyLow(orgId, cardId, who) {
   const [c] = await D.query("SELECT * FROM capture_items WHERE id=? AND org_id=?", [cardId, orgId]);
   if (!c) return null;
   const donorId = c.proposal.donor.selectedId;
-  const [d] = await D.query("SELECT id, name, email, address, city, state, zip FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, orgId]);
+  const [d] = await D.query(`SELECT id, name, email, address, address2, city, state, zip, ${BACK.MARK.join(", ")} FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [donorId, orgId]);
   if (!d) return null;
   const r = c.read || {};
   let applied = null, summary = "";
@@ -604,6 +605,12 @@ async function applyLow(orgId, cardId, who) {
     const after = { address: r.line1 || d.address, city: r.city || d.city, state: r.state || d.state, zip: r.postal || d.zip };
     await D.run("UPDATE donors SET address=?, city=?, state=?, zip=?, updated_at=NOW() WHERE id=? AND org_id=?",
       [after.address, after.city, after.state, after.zip, donorId, orgId]);
+    // FIX-183: "mail came back" was the old address's; Undo puts back `before`, mark and all.
+    if (BACK.isMove(d, { ...d, ...after })) {
+      await BACK.clear(D.run, orgId, donorId);
+      for (const k of BACK.MARK) before[k] = d[k] ?? null;
+      Object.assign(after, BACK.CLEARED);
+    }
     applied = { table: "donors", before, after };
     summary = `Updated ${d.name}'s address to ${[after.address, after.city, after.state, after.zip].filter(Boolean).join(", ")}.`;
   } else if (c.kind === "email_change" && r.email) {
@@ -644,7 +651,7 @@ async function undoLow(orgId, cardId, who) {
   }
   await D.run("UPDATE capture_items SET status='undone', decided_at=NOW(), decided_by=?, decided_by_name=? WHERE id=? AND org_id=?",
     [who.id, who.name || null, cardId, orgId]);
-  if (c.donor_id) await D.afterChange(orgId, [c.donor_id], { door: "capture" }).catch(() => {});
+  if (c.donor_id) await D.afterChange(orgId, [c.donor_id], { door: "capture", starts: false }).catch(() => {});
   return { ok: true };
 }
 

@@ -26,7 +26,7 @@ import { offerUndo } from "./EditHistory";
 import { useWriteRev, GROUP_WRITES } from "../lib/writeRev";
 import { EMPTY_AUDIENCE, audienceEmpty, figureCount } from "../lib/emptyAudience";   // FLOWS-3: no email to nobody
 // SPLIT-6: the small controls other screens draw live in groups/GroupPickers.jsx.
-import { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup } from "./groups/GroupPickers";
+import { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup, tellWaits } from "./groups/GroupPickers";
 import RenameGroup from "./groups/RenameGroup";   // FORMS-1 item 3
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
 export { LightningMark, ProfileGroups, AddToGroup, SaveAsGroup };
@@ -202,7 +202,7 @@ function EditRule({ group, onSaved, onCancel }) {
     apiFetch(`/groups/${group.id}`, { method: "PATCH", body: JSON.stringify({ rules: r }) })
       .then(g => {
         setBusy(false); onSaved(g);
-        offerUndo({ message: `The rule for ${group.name} changed.`,
+        offerUndo({ message: `The rule for ${group.name} changed.${g.waits ? ` ${g.waits}` : ""}`,
           undoAction: async () => { const back = await apiFetch(`/groups/${group.id}`, { method: "PATCH", body: JSON.stringify({ rules: before }) }); onSaved(back); return back; } }, "group");
       })
       .catch(e => { setBusy(false); setErr(e?.body?.error || errorMessage(e, "That rule did not save.")); });
@@ -321,7 +321,7 @@ export function GroupPage({ groupId, onBack, onOpenPerson, isReadOnly, onNavigat
   const g = data.group;
   const members = (data.members || []).filter(m => level === "all" || m.level === level);
   const max = Math.max(1, ...data.months.map(m => Math.abs(Number(m.value) || 0)));
-  const remove = id => apiFetch(`/groups/${g.id}/members/remove`, { method: "POST", body: JSON.stringify({ donorIds: [id] }) }).then(load).catch(() => {});
+  const remove = id => apiFetch(`/groups/${g.id}/members/remove`, { method: "POST", body: JSON.stringify({ donorIds: [id] }) }).then(r => { load(); tellWaits(r, g.id, id, load); }).catch(() => {});
   return (
     <FigureContext.Provider value={{ openPerson: onOpenPerson || null }}>
       <div data-testid="group-page">

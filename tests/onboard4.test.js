@@ -54,6 +54,7 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_onb4_super',$1,$2,$3,'Onb Super','admin',true)`, [HOME, SUPER, bcrypt.hashSync(PASS, 10)]);
   const sup = await login(SUPER);
   const mail = await sink();
+  let built = null;   // the marketing site's Node build: made in §2, read again in §4
 
   // ── §1 · PUBLIC SIGNUP IS CLOSED ────────────────────────────────────────────────────
   // HOW IT GOES RED (ONBOARD4_PLANT=signupopen): the door answers 202 {sent:true}.
@@ -82,7 +83,6 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
 
   // ── §2 · NO PRICE AND NO "FREE" ON THE PUBLIC SITE ──────────────────────────────────
   {
-    const { execFileSync } = require("child_process");
     const { sharedPriceRules, findPrices } = await import(path.join(CLIENT, "scripts", "no-public-prices.mjs"));
     // PRICING-2: the figures come from shared/pricing.js, the one price file.
     const P2 = require("../shared/pricing.js");
@@ -93,9 +93,9 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
     ok("§2 the checker catches a planted price, a setup fee and Start free", ["price", "setup fee", "free offer"].every(k => planted.some(h => h.kind === k)), planted);
     ok("§2 …and does not mistake the IRS's $250 line in the glossary for a setup fee", findPrices("A donor needs a written acknowledgment for any gift of $250 or more.", rules).length === 0);
 
-    execFileSync(process.execPath, [path.join(CLIENT, "node_modules", "vite", "bin", "vite.js"), "build", "-c", "vite.prerender.config.js", "--logLevel", "error"], { cwd: CLIENT, stdio: "inherit" });
+    built = require("./lib/prerenderBuild")();
     process.env.NODE_ENV = "production";
-    const { render, ROUTES } = await import(path.join(CLIENT, "dist-prerender", "prerender.mjs"));
+    const { render, ROUTES } = await import(built);
     const seo = await import(path.join(CLIENT, "src", "marketing", "seo.js"));
     const base = seo.pageShell(fs.readFileSync(path.join(CLIENT, "index.html"), "utf8"));
     const hits = [];
@@ -103,8 +103,8 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
       if (r.page === "article" || r.page === "glossaryTerm") continue;   // their copy is in the bundle, read whole below
       hits.push(...findPrices(seo.assemblePage(base, r, render(r.path), {}), rules, r.path));
     }
-    hits.push(...findPrices(fs.readFileSync(path.join(CLIENT, "dist-prerender", "prerender.mjs"), "utf8"), rules, "the marketing bundle"));
-    for (const f of ["src/pages/LostAndFound.jsx", "src/pages/TermsPage.jsx", "src/pages/LoginPage.jsx", "src/pages/PrivacyPage.jsx"]) {
+    hits.push(...findPrices(fs.readFileSync(built, "utf8"), rules, "the marketing bundle"));
+    for (const f of ["src/pages/LostAndFound.jsx", "src/pages/TermsPage.jsx", "src/pages/LoginPage.jsx", "src/pages/PrivacyPage.jsx", "src/pages/PreviousPolicies.jsx"]) {
       const p = path.join(CLIENT, f); if (fs.existsSync(p)) hits.push(...findPrices(fs.readFileSync(p, "utf8"), rules, f));
     }
     ok(`§2 no price, setup fee figure, price list or free offer on any of ${ROUTES.length} marketing pages or the public app pages`, hits.length === 0, hits.slice(0, 8));
@@ -178,7 +178,7 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
   {
     const cfgSrc = fs.readFileSync(path.join(CLIENT, "src", "marketing", "booking", "config.js"), "utf8");
     process.env.NODE_ENV = "production";
-    const { render } = await import(path.join(CLIENT, "dist-prerender", "prerender.mjs"));
+    const { render } = await import(built);
     const bookHtml = render("/book");
     // LANDING-6: no customer words in the repo; /book carries no quote at all.
     ok("§4 no customer quote in the repo or on /book", !/showTestimonial|CUSTOMER_QUOTE/.test(cfgSrc)

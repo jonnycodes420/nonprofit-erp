@@ -15,8 +15,9 @@
 //      as a volunteer  Account's password (scripts/ops/stagingWalkPeople.js), so there is nothing to set and nothing to
 //      coordinator     skip: a person who can't be made or can't sign in fails the walk.
 //                      Staff, without Major Gifts: refused the pipeline (major_gifts_only) and the invoices
-//                      (admin_only), no Giving strength on the people list, a campaign they ask to schedule stays a
-//                      draft, the practice campaign opens for them and can't be deleted by them, Home draws clean.
+//                      (admin_only), no Giving strength on the people list, the practice campaign opens for them,
+//                      Home draws clean. With "An admin approves campaign emails first" on they can't delete it and one
+//                      they ask to schedule stays a draft; off, they can schedule one, and the walk takes it away (FIX-322).
 //                      The coordinator: refused people, gifts and campaigns (coordinator_scope), the volunteer list
 //                      opens, and a volunteer who gives is shown with no giving
 //   9. an order        (ORDER-5: the one-page form's boxes; 9b screenshots each customer screen to walk-shots/)
@@ -497,20 +498,27 @@ async function staffChecks({ s: { token: tok, user: me, org }, token, practice, 
   const rows = Array.isArray(list.body) ? list.body : (list.body && (list.body.donors || list.body.rows)) || [];
   step("8 the people list carries no Giving strength for staff", list.status === 200 && rows.length > 0 && !/generosity/i.test(JSON.stringify(rows)),
     `GET /donors answered ${list.status} with ${rows.length} people${/generosity/i.test(JSON.stringify(rows)) ? ", Giving strength included" : ""}`);
-  // FIX-135, at the API: only an admin schedules, and a campaign past its draft is an admin's to delete.
+  // Whose yes a campaign needs is the organization's choice (FIX-322), so the admin is asked which rule is in force and staff
+  // are held to that one. Approval first (FIX-135): staff can't schedule, or delete one past its draft. Off: staff may do both,
+  // so the practice campaign is left alone.
+  const rule = await call("GET", "/mail-types", token), first = rule.body && rule.body.campaignApprovalFirst;
+  if (!step("8 whether an admin approves campaigns first can be read", rule.status === 200 && typeof first === "boolean", `GET /mail-types answered ${said(rule)}`)) return;
+  const theirs = await call("GET", "/mail-types", tok);
+  step("8 staff are told the same rule", theirs.status === 200 && theirs.body && theirs.body.campaignApprovalFirst === first && theirs.body.mayYesCampaigns === !first,
+    `it answered ${said(theirs)}, approval first ${theirs.body && theirs.body.campaignApprovalFirst}, may send ${theirs.body && theirs.body.mayYesCampaigns}`);
   if (practice.ok) {
     const url = `/campaigns/${encodeURIComponent(practice.id)}`, open = await call("GET", url, tok);
     step("8 staff can open the practice campaign, and it says scheduled", open.status === 200 && open.body && open.body.status === "scheduled", `it answered ${said(open)}, ${open.body && open.body.status}`);
-    const del = await call("DELETE", url, tok);
-    step("8 staff can't delete it", del.status === 403, `it answered ${said(del)}`);
+    if (first) { const del = await call("DELETE", url, tok); step("8 staff can't delete it", del.status === 403, `it answered ${said(del)}`); }
   }
   let made = null;
   try {
     made = await call("POST", "/campaigns", tok, { name: "News from the boardwalk", type: "newsletter", subject: "News from the boardwalk", body: "<p>The boardwalk is open.</p>",
       segment: { mode: "all" }, scheduledAt: "2099-01-07T10:00", status: "scheduled" });
-    step("8 a campaign staff ask to schedule stays a draft", made.status === 201 && made.body && made.body.status === "draft", `it answered ${said(made)}, ${made.body && made.body.status}`);
+    step(first ? "8 a campaign staff ask to schedule stays a draft" : "8 staff can schedule a campaign, as nobody approves first here",
+      made.status === 201 && made.body && made.body.status === (first ? "draft" : "scheduled"), `it answered ${said(made)}, ${made.body && made.body.status}`);
   } finally {   // the admin takes it away, so one that was wrongly scheduled goes too
-    if (made && made.body && made.body.id) { const gone = await call("DELETE", `/campaigns/${encodeURIComponent(made.body.id)}`, token); step("8 and the walk takes that draft away", gone.status === 200, `it answered ${said(gone)}`); }
+    if (made && made.body && made.body.id) { const gone = await call("DELETE", `/campaigns/${encodeURIComponent(made.body.id)}`, token); step("8 and the walk takes that one away", gone.status === 200, `it answered ${said(gone)}`); }
   }
   if (!pw) return;
   let browser = null;

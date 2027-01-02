@@ -19,12 +19,13 @@ export const headerIsAboutOthers = h => ABOUT_OTHERS_RE.test(headerWords(h));
 
 const TITLE_HDR_RE = /^(?:title|prefix|salutation|name prefix|name title|courtesy title|honorific)$/i;
 const TITLE_ONLY_HDR_RE = /^(?:title|prefix|name prefix|name title|courtesy title|honorific)$/i;   // a Salutation is how a letter greets them, not who the row is
+const GREETING_HDR_RE = /^(?:salutation|greeting|dear)$/i;   // FIX-307: read only to tell two people at one email apart (oneEmail.js), never for who died
 const TITLE_RE = /^\s*(?:mr|mrs|ms|miss|mx|dr|prof|rev|revd|fr|sr|hon)\b\.?/i;
 const TWO_TITLES_RE = /^\s*(?:mr|mrs|ms|miss|mx|dr|prof|rev|hon)\b\.?\s*(?:and|&|\+|\/)\s*(?:mr|mrs|ms|miss|mx|dr|prof|rev|hon)\b/i;
 // the title alone: "Mrs. Shore", kept as a greeting, is "Mrs."; "Alice" and "Mr. and Mrs. Shore" are no title of hers
-const titleOf = v => { const m = TWO_TITLES_RE.test(v || "") ? null : String(v || "").match(TITLE_RE); return m ? m[0].trim() : null; };
+export const titleOf = v => { const m = TWO_TITLES_RE.test(v || "") ? null : String(v || "").match(TITLE_RE); return m ? m[0].trim() : null; };
 // for this comparison only: "José Núñez" is "Jose Nunez", and "Mary-Ann O'Neil" is "Mary Ann ONeil"
-const fold = v => String(v || "").normalize("NFD").replace(/\p{M}/gu, "").replace(/['\u2018\u2019`]/g, "").replace(/[-\u2010\u2011]/g, " ");
+export const fold = v => String(v || "").normalize("NFD").replace(/\p{M}/gu, "").replace(/['\u2018\u2019`]/g, "").replace(/[-\u2010\u2011]/g, " ");
 const MIDDLE_HDR_RE = /^middle(?: name| initial)?$|^mi$/i, SUFFIX_HDR_RE = /^(?:name )?suffix$/i;
 
 // The person one row names, as the file wrote it. `who` is readName's answer for this row alone, before it is joined to anybody.
@@ -40,7 +41,7 @@ export function namedOnRow({ who, rowName, byId = false, cells = [] }) {
     : people.length > 1 || who.household || twoNames || /[&+/]|\s(?:and|or)\s/i.test(written) || matchNameKey(written).household ? "couple" : null;
   const both = person && cells.find(x => TITLE_ONLY_HDR_RE.test(headerWords(x.header)) && TWO_TITLES_RE.test(x.value || ""));   // Title "Mr. & Mrs.", First "Tom"
   if (both && !two) return { name: written, shown: `${both.value.trim()} ${written}`, people: [written], two: "couple", byId: false };
-  return { name: written, people: two === "couple" && people.length ? people : [written], salutation: cell(TITLE_HDR_RE), middleName: cell(MIDDLE_HDR_RE), suffix: cell(SUFFIX_HDR_RE), two, byId: !written && byId };
+  return { name: written, people: two === "couple" && people.length ? people : [written], salutation: cell(TITLE_HDR_RE), titleColumn: cell(TITLE_ONLY_HDR_RE), greeted: titleOf((cell(GREETING_HDR_RE) || "").replace(/^\s*dear\s+/i, "")), middleName: cell(MIDDLE_HDR_RE), suffix: cell(SUFFIX_HDR_RE), two, byId: !written && byId };
 }
 
 // What one row says, kept on the person it was read into. A note with a death in it that may not be the
@@ -62,7 +63,9 @@ export function settleDeath(p, here = null) {
   // A title written in the name itself ("Mrs. John Vale") still counts, because she may be written by her husband's name.
   const titled = n => !!titleOf(n.salutation) || TITLE_RE.test(n.name || "");
   const side = (n, other) => ({ ...n, name: fold(n.name), salutation: titled(other) ? titleOf(n.salutation) : null });
-  const sameAs = n => surelySamePerson(side(target, n), side(n, target));
+  // FIX-152: an import before that build kept no title, so a "Mr." row may be her husband's: nobody is marked, and a person looks
+  const cantTell = n => !!target.titleUnknown && !n.byId && /^mr\b/i.test(titleOf(n.name) || titleOf(n.salutation) || "");
+  const sameAs = n => !cantTell(n) && surelySamePerson(side(target, n), side(n, target));
   const full = n => [TITLE_RE.test(n.name || "") ? null : titleOf(n.salutation), n.name, n.suffix].filter(Boolean).join(" ");
   for (const d of p.deaths || []) {
     const why = d.unsure ? "unsure" : d.named.two || (!d.named.byId && (twoHere || !sameAs(d.named)) ? "other" : null);

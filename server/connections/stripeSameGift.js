@@ -53,7 +53,7 @@ async function ask(event, { orgId, donorId = null, email, donorName }) {
                                                      sentence, candidate, created_by, created_by_name)
                VALUES (?,?,NULL,'stripe',?,?,?,?,?,?,?,?::jsonb,?,?) ON CONFLICT (org_id, external_key) DO NOTHING`,
       [newId("gdq"), orgId, keyOf(pi.id), gift.donor_id, row.amountCents, day, gift.id, gift.src_id || null, sentence,
-        JSON.stringify({ donorName: donorName || null, donorEmail: email || null, event: { type: event.type, account: event.account, data: { object: keep(pi) } } }), SYS.id, SYS.name]);
+        JSON.stringify({ donorName: donorName || null, donorEmail: email || null, forDonor: donorId, event: { type: event.type, account: event.account, data: { object: keep(pi) } } }), SYS.id, SYS.name]);
     console.log(`[stripe] ${pi.id} looks like gift ${gift.id}: asked, no gift written`);
     return true;
   } catch (e) {
@@ -94,7 +94,7 @@ async function attach({ orgId, giftId, paymentId, campaignId, givingPageId, peer
                       processor_fee_amount=CASE WHEN processor_fee_source IS NULL AND ?::text IS NOT NULL THEN ? ELSE processor_fee_amount END,
                       processor_fee_source=COALESCE(processor_fee_source, ?)
       WHERE id=? AND org_id=? AND stripe_payment_id IS NULL AND refund_of IS NULL AND NOT EXISTS (SELECT 1 FROM gifts x WHERE x.org_id=? AND x.stripe_payment_id=?) RETURNING *`,
-    [paymentId, campaignId || null, givingPageId || null, peerFundraiserId || null, subscriptionId || null, feeSource, fee, feeSource, giftId, orgId, orgId, paymentId]);
+    [paymentId, await require("../core/keptFund").keptCampaign(ctx.query, orgId, campaignId || null), givingPageId || null, peerFundraiserId || null, subscriptionId || null, feeSource, fee, feeSource, giftId, orgId, orgId, paymentId]);
   return gift ? { gift } : { duplicate: true };
 }
 
@@ -111,7 +111,7 @@ async function answer({ orgId, q, row }, same) {
     if (!same && allBack(later)) return { giftId: null };   // all of it went back while it waited: there is no second gift
     const [typed] = same ? await ctx.query("SELECT g.donor_id FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL WHERE g.id=? AND g.org_id=?", [q.existing_gift_id, orgId])   /* FIX-93: a live person's gift */ : [null];
     if (same && !typed) return gone;
-    await handlers.giftEvents({ ...row.event, answered: { date: q.occurred_at, receipt: !allBack(later), ...(same ? { giftId: q.existing_gift_id, donorId: typed.donor_id } : {}) } }, quiet);
+    await handlers.giftEvents({ ...row.event, answered: { date: q.occurred_at, receipt: !allBack(later), email: row.donorEmail, name: row.donorName, forDonor: row.forDonor, ...(same ? { giftId: q.existing_gift_id, donorId: typed.donor_id } : q.erased ? { erasedId: q.donor_id } : {}) } }, quiet);
   }
   const [g] = await held();
   if (!g) { if (same) return gone; throw new Error(`the payment ${pi} did not become a gift`); }
@@ -126,9 +126,13 @@ const waiting = async (query, orgId, paymentId) =>
   (await query("SELECT 1 AS x FROM gift_duplicate_questions WHERE org_id=? AND external_key=? AND door='stripe' AND status='open'", [orgId, keyOf(paymentId)])).length > 0;
 
 // The donor's own page after they give (server/give/confirmation.js): this payment came, whatever the office answers.
-const arrived = async (query, { orgId, email, givingPageId, since }) => (await query(
+// FIX-271: by the payment itself. By address, page and amount only when Stripe can't say which payment it was.
+const arrived = async (query, { orgId, paymentId }) => (paymentId ? await query(
+  "SELECT amount_cents FROM gift_duplicate_questions WHERE org_id = ? AND door = 'stripe' AND external_key = ?", [orgId, keyOf(paymentId)]) : [])[0] || null;
+const arrivedLike = async (query, { orgId, email, givingPageId, since, amountCents }) => (await query(
   `SELECT amount_cents FROM gift_duplicate_questions WHERE org_id = ? AND door = 'stripe' AND LOWER(candidate->>'donorEmail') = LOWER(?)
-      AND candidate->'event'->'data'->'object'->'metadata'->>'giving_page_id' IS NOT DISTINCT FROM ? AND created_at >= ?::timestamptz - INTERVAL '1 minute'
-    ORDER BY created_at LIMIT 1`, [orgId, email, givingPageId || null, since]))[0] || null;
+      AND candidate->'event'->'data'->'object'->'metadata'->>'donor_email' IS NOT NULL
+      AND NULLIF(candidate->'event'->'data'->'object'->'metadata'->>'giving_page_id', '') IS NOT DISTINCT FROM ? AND created_at >= ?::timestamptz - INTERVAL '1 minute' AND amount_cents = ?
+    ORDER BY created_at LIMIT 1`, [orgId, email, givingPageId || null, since, amountCents]))[0] || null;
 
-module.exports = { mount, paidOn, ask, hold, attach, same, two, waiting, arrived };
+module.exports = { mount, paidOn, ask, hold, attach, same, two, waiting, arrived, arrivedLike };

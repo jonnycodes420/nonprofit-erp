@@ -21,7 +21,9 @@ const express = require("express");
 const F = require("../server/donors/interactionFiles");
 const O = require("../server/reports/oldReports");
 const R = require("../server/reports/reconcile");
+const FY = require("../shared/numbers/fiscalYear");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { newPeople } = require("../server/core/newPerson");   // FIX-98: the one place that adds a person
 
 const routers = { r0: express.Router() };
 const ASSET_KIND = "sheetfile";   // the same kind of kept file as SHEETS-1, kept live the same way
@@ -71,6 +73,12 @@ C = ctx;
 const { query, run, wrap, requireAuth, checkWriteAccess, actor } = ctx;
 const app = routers.r0;
 
+// FIX-243: the month this organization's year starts in. The guess, the preview and the save all read a fiscal year from it.
+async function fiscalStart(orgId) {
+  const [org] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
+  return FY.startMonth(org);
+}
+
 async function whoOf(req) {
   const a = actor(req);
   const [u] = await query(`SELECT name FROM users WHERE id=? AND org_id=?`, [a.id, req.user.orgId]);
@@ -82,9 +90,8 @@ app.post("/old-reports/read", requireAuth, wrap(async (req, res) => {
   const file = decodeFile(b);
   if (file.error) return res.status(400).json(file);
   const r = await readFile(file, b);
-  const guess = O.guessReport({ fileName: file.fileName, headers: r.table ? r.table.headers : [], rows: r.table ? r.table.rows : [], text: r.text });
-  const wide = !!(r.table && r.table.headers.filter(h => /^(fy\s*)?(19|20)\d{2}$/i.test(String(h).trim())).length >= 1
-    && !r.table.headers.some(h => /^(amount|total|gift total|revenue)$/i.test(String(h).trim())));
+  const guess = O.guessReport({ fileName: file.fileName, headers: r.table ? r.table.headers : [], rows: r.table ? r.table.rows : [], text: r.text, fiscalStart: await fiscalStart(req.user.orgId) });
+  const wide = !!(r.table && O.isWide(r.table.headers));
   res.json({
     fileName: file.fileName, contentType: file.contentType, bytes: file.buffer.length, pages: r.pages,
     scanned: r.scanned, readable: !!r.table, sentence: readableSentence(r, file),
@@ -104,10 +111,13 @@ app.post("/old-reports/preview", requireAuth, wrap(async (req, res) => {
   const rows = Array.isArray(t.rows) ? t.rows.slice(0, 5000).map(r => headers.map((_, i) => String((Array.isArray(r) ? r[i] : "") ?? ""))) : [];
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
   const period = DAY.test(String(b.periodFrom || "")) && DAY.test(String(b.periodTo || "")) ? { from: b.periodFrom, to: b.periodTo } : null;
-  const out = O.totalsFromTable({ headers, rows }, b.mapping || {}, period);
+  const out = O.totalsFromTable({ headers, rows }, b.mapping || {}, period, await fiscalStart(req.user.orgId));
   if (!out.ok) return res.json({ ok: false, sentence: out.error, wrote: false });
   res.json({ ok: true, wrote: false, count: out.rows.length, cents: out.cents, amount: (out.cents / 100).toFixed(2),
-    fileTotal: out.fileTotal, footsToFile: out.footsToFile, rows: out.rows.slice(0, 8),
+    fileTotal: out.fileTotal, footsToFile: out.footsToFile, rows: out.rows.slice(0, 8).map(r => ({ ...r, days: FY.spanWords(r.from, r.to) })),
+    // Past the eight shown, the first and last day of the rest, so a wrong year can't hide below them.
+    more: out.rows.length > 8 ? { count: out.rows.length - 8,
+      days: FY.spanWords(out.rows.slice(8).map(r => r.from).sort()[0], out.rows.slice(8).map(r => r.to).sort().pop()) } : null,
     setAside: out.setAside.reduce((m, x) => ({ ...m, [x.reason]: (m[x.reason] || 0) + 1 }), {}) });
 }));
 
@@ -141,7 +151,7 @@ app.post("/old-reports/batches/:id/files", requireAuth, checkWriteAccess, wrap(a
   let totals = null;
   if (b.pull === true) {
     if (!r.table) return res.status(400).json({ error: "unreadable", sentence: readableSentence(r, file) });
-    totals = O.totalsFromTable(r.table, b.mapping || {}, from && to ? { from, to } : null);
+    totals = O.totalsFromTable(r.table, b.mapping || {}, from && to ? { from, to } : null, await fiscalStart(orgId));
     if (!totals.ok) return res.status(400).json({ error: "bad_mapping", sentence: totals.error });
     if (!totals.rows.length) return res.status(400).json({ error: "no_numbers", sentence: "None of the lines had an amount and a period, so there is nothing to pull in. Keep it as a file, or map other columns." });
   }
@@ -150,14 +160,15 @@ app.post("/old-reports/batches/:id/files", requireAuth, checkWriteAccess, wrap(a
   const asset = await C.putThemeAsset({ orgId, kind: ASSET_KIND, buffer: file.buffer, contentType: file.contentType });
   const sheetId = "sht_" + C.uuid().replace(/-/g, "").slice(0, 14);
   const title = String(b.title || "").trim().slice(0, 200) || file.fileName.replace(/\.[^.]+$/, "");
-  const periodLabel = from && to ? (from.slice(5) === "01-01" && to.slice(5) === "12-31" && from.slice(0, 4) === to.slice(0, 4) ? from.slice(0, 4) : `${from} to ${to}`) : null;
+  const periodLabel = from && to ? (from.slice(5) === "01-01" && to.slice(5) === "12-31" && from.slice(0, 4) === to.slice(0, 4) ? from.slice(0, 4) : FY.spanWords(from, to)) : null;
   await run(`INSERT INTO stored_sheets (id,org_id,kind,title,period_label,file_name,content_type,bytes,asset_id,sheet_name,headers,rows,unplaced,grant_ids,
                                         batch_id,report_kind,source_system,period_from,period_to,guess_why,scanned,page_count,created_by,created_by_name,mapping)
              VALUES (?,?,'old_report',?,?,?,?,?,?,?,?::jsonb,?::jsonb,'{}'::jsonb,'[]'::jsonb,?,?,?,?,?,?,?,?,?,?,?::jsonb)`,
     [sheetId, orgId, title, periodLabel, file.fileName, file.contentType, file.buffer.length, asset.id, b.sheetName ? String(b.sheetName).slice(0, 120) : null,
      JSON.stringify(r.table ? r.table.headers : []), JSON.stringify(r.table ? r.table.rows : []),
      batch.id, kind, system, from, to, b.why ? String(b.why).slice(0, 600) : null, !!r.scanned, r.pages, who.id, who.name,
-     b.mapping && typeof b.mapping === "object" ? JSON.stringify(b.mapping) : null]);
+     // FIX-243: `daysRead`: kept since a fiscal year is read as one, so these days are Steward's reading or her own.
+     JSON.stringify({ ...(b.mapping && typeof b.mapping === "object" ? b.mapping : O.guessMapping(r.table ? r.table.headers : [])), daysRead: "own" })]);
 
   if (totals) {
     // A board report's total-raised row, a giving summary and a by-fund table
@@ -215,7 +226,27 @@ app.get("/old-reports", requireAuth, wrap(async (req, res) => {
        FROM stored_sheets s LEFT JOIN old_report_checks c ON c.sheet_id = s.id AND c.org_id = s.org_id
       WHERE s.org_id = ? AND s.kind IN ('old_report', 'board_report') AND s.removed_at IS NULL
       ORDER BY COALESCE(s.period_to, s.period_label, '') DESC, s.created_at DESC`, [req.user.orgId]);
+  // FIX-243: a report that says "FY" and was saved as January to December, before a fiscal year was read as one. Its days
+  // are hers to move: it is said, and nothing here changes it. Its table is read only when the organization has another year.
+  const start = await fiscalStart(req.user.orgId), wrongYear = {};
+  if (start > 1) {
+    const kept = await query(
+      `SELECT s.id, s.file_name, s.headers, s.rows, s.mapping, s.period_from, s.period_to,
+              (SELECT json_agg(json_build_object('from', h.period_from, 'to', h.period_to, 'amount', h.amount::text, 'label', h.label)) FROM historical_totals h WHERE h.org_id = s.org_id AND h.sheet_id = s.id) AS kept
+         FROM stored_sheets s
+        WHERE s.org_id = ? AND s.kind = 'old_report' AND s.removed_at IS NULL AND s.mapping->>'daysRead' IS NULL
+          AND (RIGHT(COALESCE(s.period_from, ''), 5) = '01-01' OR EXISTS (SELECT 1 FROM historical_totals h WHERE h.org_id = s.org_id AND h.sheet_id = s.id AND RIGHT(h.period_from, 5) = '01-01'))
+          AND (s.file_name ~* 'fy|fiscal' OR s.headers::text ~* 'fy|fiscal' OR s.rows::text ~* '"\\s*(fy|fiscal)')`, [req.user.orgId]);
+    for (const s of kept) {
+      const y = O.fiscalSavedAsCalendar({ fileName: s.file_name, headers: s.headers || [], rows: s.rows || [], mapping: s.mapping,
+        totals: s.kept, period: s.period_from && s.period_to ? { from: s.period_from, to: s.period_to } : null }, start);
+      const and = l => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}` : String(l[0]));
+      // The year it was saved as is said when it isn't the one the file names ("FY2023-24" was kept as 2023).
+      if (y.says.length) wrongYear[s.id] = `This says ${and(y.says.map(v => `FY${v}`))} and was saved as January to December${y.says.join() === y.saved.join() ? "" : ` ${and(y.saved)}`}. Take it out and bring it in again to put it in your fiscal year.`;
+    }
+  }
   res.json({ reports: rows.map(r => ({
+    savedAsCalendar: wrongYear[r.id] || null,
     id: r.id, kind: r.kind, title: r.title, periodLabel: r.period_label, periodFrom: r.period_from, periodTo: r.period_to,
     // The year it covers; with no period given, the year in its title or file name.
     year: ([r.period_to, r.period_label, r.title, r.file_name].map(v => String(v || "").match(/(?:^|[^0-9])((?:19|20)\d{2})(?![0-9])/)).find(Boolean) || [])[1] || null,
@@ -271,9 +302,9 @@ app.post("/old-reports/:id/add-person", requireAuth, checkWriteAccess, wrap(asyn
   if (dup) return res.status(409).json({ error: "already_here", donorId: dup.id, sentence: `${dup.name} is already in Steward.` });
   const who = await whoOf(req);
   const id = newId("d");
-  await run(`INSERT INTO donors (id,org_id,name,email,status,stage,total_giving,gift_count,notes,assigned_to,assigned_to_name,created_by,created_by_name,person_types)
-             VALUES (?,?,?,?,'new','prospect',0,0,?,?,?,?,?,'["donor"]'::jsonb)`,
-    [id, orgId, name || email, email, `Added from ${s.file_name}, an old report that names them.`, who.id, who.name, who.id, who.name]);
+  await newPeople(run, { orgId, who, door: "old_report", people: [{
+    id, name: name || email, email, status: "new", stage: "prospect", total_giving: 0, gift_count: 0,
+    notes: `Added from ${s.file_name}, an old report that names them.`, assigned_to: who.id, assigned_to_name: who.name, person_types: ["donor"] }] });
   await require("../server/effects/afterChange").afterChange(orgId, [id], { door: "old_reports_import", history: true, recalc: false });
   const check = await R.checkAndStore(orgId, s.id, who);
   res.status(201).json({ donorId: id, name: name || email, sentence: `Added ${name || email} to Steward. No gift was made from the report.`, check: checkOut(check) });
@@ -295,7 +326,7 @@ app.post("/old-reports/:id/add-person/undo", requireAuth, checkWriteAccess, wrap
 app.post("/old-reports/fund-map", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const label = String((req.body || {}).label || "").trim().slice(0, 200);
-  const fundId = (req.body || {}).fundId ? String(req.body.fundId) : null;
+  const fundId = await require("../server/core/keptFund").keptFund(query, orgId, (req.body || {}).fundId ? String(req.body.fundId) : null);   // FIX-170
   const key = R.nameKey(label);
   if (!key) return res.status(400).json({ error: "no_label", sentence: "Say which fund on the report." });
   if (fundId) {
@@ -321,7 +352,8 @@ app.post("/old-reports/baseline", requireAuth, checkWriteAccess, wrap(async (req
   const [prev] = await query(`SELECT sheet_id FROM old_report_baselines WHERE org_id=? AND period_from=? AND period_to=?`, [orgId, b.from, b.to]);
   const who = await whoOf(req);
   if (b.sheetId) {
-    const [h] = await query(`SELECT 1 FROM historical_totals WHERE org_id=? AND sheet_id=? AND counts_as_giving AND period_from >= ? AND period_to <= ? LIMIT 1`, [orgId, String(b.sheetId), b.from, b.to]);
+    const [h] = await query(`SELECT 1 FROM historical_totals WHERE org_id=? AND sheet_id=? AND counts_as_giving AND period_from >= ? AND period_to <= ?
+      AND NOT EXISTS (SELECT 1 FROM stored_sheets s WHERE s.id = historical_totals.sheet_id AND s.org_id = historical_totals.org_id AND s.removed_at IS NOT NULL) LIMIT 1`, [orgId, String(b.sheetId), b.from, b.to]);
     if (!h) return res.status(400).json({ error: "no_total", sentence: "That report has no total raised for that period." });
     await run(`INSERT INTO old_report_baselines (org_id,period_from,period_to,sheet_id,created_by,created_by_name) VALUES (?,?,?,?,?,?)
                ON CONFLICT (org_id, period_from, period_to) DO UPDATE SET sheet_id = EXCLUDED.sheet_id, created_by = EXCLUDED.created_by, created_by_name = EXCLUDED.created_by_name, created_at = NOW()`,

@@ -50,13 +50,22 @@ export function EventPageEditor({ eventId, isReadOnly, event = null, onClosed })
   useEffect(() => { if (event) setEv(event); else load(); }, [load, event]);
   if (!ev) return msg ? <div role="alert" style={{ fontSize: 13, color: T.ink }}>{msg}</div> : null;
   const published = !!ev.public_slug;
+  const canceled = ev.status === "cancelled";   // FIX-313: the public page is closed
   return (
     <div ref={box} data-testid="event-page-editor" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 14, padding: "16px 18px", color: T.ink }}>
       <div style={head}>The public page</div>
       <div style={{ marginBottom: 14 }}><PageCard card={pages.cards[0] || { id: eventId, title: ev.name }} brand={pages.brand} onEdit={() => setOpen(true)} editLabel={isReadOnly ? "See the page" : "Edit page"} noView={pages.cards[0] ? "No address to open yet." : null} /></div>
       <div style={{ fontSize: 13, color: T.ink3, marginBottom: 12, lineHeight: 1.55 }}>
         {/* EVENTS-4: a free ticket opens the page with no payments; paid tickets wait for them. */}
-        {ev.payments_connected === false && ev.has_free_ticket
+        {ev.archived_at
+          ? <span data-testid="event-page-archived">{published
+              ? <>This event is archived, so nobody can buy, register or give on its page. The page still opens at <a href={ev.public_page_url} target="_blank" rel="noreferrer" data-testid="event-page-link" style={{ color: T.greenText, fontWeight: 700, wordBreak: "break-all" }}>{ev.public_page_url}</a>. Bring the event back to open it again.</>
+              : "This event is archived, and it has no public page."}</span>
+          : canceled
+          ? <span data-testid="event-page-canceled">{published
+              ? <>This event is canceled, so its page at <b style={{ color: T.ink, wordBreak: "break-all" }}>{ev.public_page_url}</b> is closed.</>
+              : "This event is canceled, and it has no public page."}</span>
+          : ev.payments_connected === false && ev.has_free_ticket
           ? <span data-testid="event-page-free-open">{published
               ? <>Live at <a href={ev.public_page_url} target="_blank" rel="noreferrer" data-testid="event-page-link" style={{ color: T.greenText, fontWeight: 700, wordBreak: "break-all" }}>{ev.public_page_url}</a> for the free tickets: people register there now. </>
               : "Not published yet. Give it an address and people can register for the free tickets there. "}
@@ -250,9 +259,9 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
     <div data-testid="event-page-studio" style={{ ...PAGE_SHELL, zIndex: 390 }}>
       <StewardEditor kind="event" back={{ onClick: back, label: "Event" }} name={form.name || ev.name} badge="Event page"
         device={device} onDevice={setDevice}
-        status={busy ? "Saving…" : dirty ? "Unsaved changes" : published ? "Live" : "Not published"}
+        status={busy ? "Saving…" : dirty ? "Unsaved changes" : published && ev.archived_at ? "Archived" : ev.status === "cancelled" ? "Event canceled" : published ? "Live" : "Not published"}
         actions={[
-          published && { id: "open", label: "Open the live page", onClick: () => window.open(ev.public_page_url, "_blank", "noopener") },
+          published && { id: "open", label: ev.archived_at || ev.status === "cancelled" ? "Open the page" : "Open the live page", onClick: () => window.open(ev.public_page_url, "_blank", "noopener") },
           published && !isReadOnly && { id: "unpublish", label: "Take the page down", testid: "event-page-unpublish", onClick: async () => {
             if (await askConfirm({ title: "Take the page down?", body: "Its address stops working, including any link already shared.", yes: "Take it down", danger: true })) save({ publicSlug: "" }, () => "The page is down. Nothing about the event changed.");
           } },

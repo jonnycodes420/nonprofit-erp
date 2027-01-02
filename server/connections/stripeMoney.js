@@ -28,13 +28,15 @@ function factsOf({ balance, payouts, charges }, { before = null, org = {}, now =
   const took = (charges || []).filter(c => c.status === "succeeded" && (c.amount || 0) - (c.amount_refunded || 0) > 0 && c.created)
     .map(c => OT.orgDayOf(new Date(c.created * 1000).toISOString(), org)).sort().pop() || null;
   return { onWay: ((balance && balance.pending) || []).some(above), payoutOnWay: list.some(p => (p.status === "pending" || p.status === "in_transit") && above(p)),
-    payoutDay: later(paid, civil(b.payoutDay)), chargeDay: later(took, civil(b.chargeDay)), at: new Date(now).toISOString() };
+    payoutDay: later(paid, civil(b.payoutDay)), chargeDay: later(took, civil(b.chargeDay)), at: new Date(now).toISOString(),
+    // stripePayouts.js: the day it last asked about gifts that wait long, and about payouts the bank sent back
+    ...(b.payoutsAskedOn ? { payoutsAskedOn: b.payoutsAskedOn } : {}), ...(b.payoutsCheckedOn ? { payoutsCheckedOn: b.payoutsCheckedOn } : {}) };
 }
 
 // The hourly check's side: one account, asked twice more and kept. Stripe not answering changes nothing.
 async function keep({ query, run, stripe }, orgId, account, charges) {
   try {
-    const opts = { stripeAccount: account };
+    const opts = { stripeAccount: account, timeout: 30000 };
     const [balance, payouts] = await Promise.all([stripe.balance.retrieve({}, opts), stripe.payouts.list({ limit: 10 }, opts)]);
     const [org] = await query("SELECT timezone, stripe_money FROM orgs WHERE id = ?", [orgId]);
     if (!org) return;

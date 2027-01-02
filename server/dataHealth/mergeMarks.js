@@ -14,7 +14,7 @@
 //               address (server/mail/sendGate.js), so it would stop theirs too. The deceased gate refuses the one who died.
 //               Somebody who unsubscribed while they were one (FIX-146) is the same: both, even when one was marked before.
 "use strict";
-const { phoneKey } = require("./dataHealth");
+const { phoneKey } = require("./dataHealth"), { MARK, CLEARED, held, isMove } = require("../donors/addressMark");
 
 // Either record has it, the kept one has it.
 const OR_FLAGS = ["deceased", "do_not_contact", "do_not_solicit", "do_not_mail", "do_not_email", "do_not_call", "planned_giving",
@@ -51,13 +51,23 @@ function carry(kept, other, vals) {
   return out;
 }
 
+// FIX-183. The mark that mail came back, for the address the kept record ends up with (`vals` has it): either record's, when
+// theirs is that address, however each was typed.
+function addressMark(kept, other, vals) {
+  const marked = [kept, other].find(d => held(d) && !isMove(d, { ...kept, ...vals }));
+  return marked ? only(marked, MARK) : CLEARED;
+}
+// And in the Undo: put on since the merge, it goes back on whichever copy has that address.
+const cameBackSince = (now, m) => (held(now) && new Date(now.address_unmailable_at) > new Date(m.created_at)
+  ? [m.kept_before, m.merged_before].map(d => (held({ ...d, address_unmailable: true }) && d.address_unmailable !== true && !isMove(d, now) ? only(now, MARK) : null)) : [null, null]);
+
 const DEATH = ["deceased", "deceased_date", "deceased_note", "deceased_remind", "deceased_marked_at", "deceased_marked_by", "deceased_marked_by_name"];
 // What was set since the merge: the kept record has it now and neither copy did.
 //   now, keptWas, otherWas   the kept record as it is, and the two copies the merge took
 //   neverByDeath             marking them deceased is what set Never, so it goes where deceased goes
 //   unsubscribed             one of their addresses unsubscribed since, so do not email is new on whichever hadn't it
 //   shared                   somebody living has the kept record's email once both are back, so a Never by death is left off
-// Returns what to write over each copy, and the words for the audit line.
+// Returns what to write over each copy, the words for the audit line, and the facts the sentence on screen is written from.
 function setSince(now, keptWas, otherWas, neverByDeath = false, shared = false, unsubscribed = false) {
   const isNew = c => now[c] === true && (c === "do_not_email" && unsubscribed ? !(keptWas[c] && otherWas[c]) : !keptWas[c] && !otherWas[c]);
   const both = {}, kept = {}, words = { both: [], kept: [] };
@@ -70,7 +80,8 @@ function setSince(now, keptWas, otherWas, neverByDeath = false, shared = false, 
   }
   if (isNew("deceased")) { Object.assign(kept, only(now, DEATH)); words.kept.unshift("deceased"); }
   const said = [words.both.length && `Kept since the merge, on both: ${words.both.join(", ")}.`, words.kept.length && `Kept since the merge, on this record: ${words.kept.join(", ")}.`].filter(Boolean).join(" ");
-  return { kept: { ...both, ...kept }, other: both, said };
+  // For the screen (mergeFromTrash.js undoSentence): the client mark counts as a change and is never named, and a Never the death set is part of the death.
+  return { kept: { ...both, ...kept }, other: both, said, marks: { both: words.both, deceased: isNew("deceased"), changed: Object.keys(both).length + Object.keys(kept).length > 0 } };
 }
 
 // Inside the Undo, before anything is written back: the two copies, with what was set since the merge on them.
@@ -87,7 +98,15 @@ async function copiesToRestore(queryTx, client, orgId, m) {
   // Theirs on both from here, so undoing a file that had marked either one leaves it.
   if (unsub) await require("../core/importPeople").saidThemselves(q, orgId, both, "do_not_email", "system:unsubscribe");
   const since = setSince(now, m.kept_before, m.merged_before, !!(death && death.b && death.b.auto_email_never === false), shared, unsub);
-  return { kept: { ...m.kept_before, ...since.kept }, merged: { ...m.merged_before, ...since.other }, said: since.said };
+  // FIX-123: what each said themselves is theirs again, whatever the other asked for while they were one. An ask made since the
+  // merge was made on the kept record, so the mark it took off doesn't come back there with the copy.
+  const { saidNo } = require("../core/ownNo"), k = await saidNo(q, orgId, m.kept_id, { without: m.id }), o = await saidNo(q, orgId, m.merged_id), said = l => l.some(n => n.stored);
+  if (said(o)) since.other = { ...since.other, do_not_email: true };
+  if (said(k)) since.kept = { ...since.kept, do_not_email: true };
+  else if (now.do_not_email !== true && k.asked > new Date(m.created_at).getTime()) since.kept = { ...since.kept, do_not_email: false };
+  const [onKept, onOther] = cameBackSince(now, m), mailBack = !!(onKept || onOther);
+  return { kept: { ...m.kept_before, ...since.kept, ...onKept }, merged: { ...m.merged_before, ...since.other, ...onOther }, said: [since.said, mailBack && "Kept since the merge: mail came back from the address."].filter(Boolean).join(" "),
+    marks: { ...since.marks, mailBack, changed: since.marks.changed || mailBack } };
 }
 
-module.exports = { OR_FLAGS, FOLLOWS, CHOICE, NOT_CARRIED, NOS, carry, setSince, copiesToRestore };
+module.exports = { OR_FLAGS, FOLLOWS, CHOICE, NOT_CARRIED, NOS, carry, addressMark, setSince, copiesToRestore };

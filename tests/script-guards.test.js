@@ -93,10 +93,20 @@ const GUARDED_WRITERS = [
   // name). Dry run by default (READ ONLY); --apply writes them through writerDbUrl, by system:erase-3. Skips org_creo and
   // the demo. Jonathan runs it on staging then prod; never at deploy.
   "erase3-backfill",
+  // FIX-241: the same erasure again for people erased before the one list (org ids, tables and counts only). Dry run by default (READ
+  // ONLY); --apply writes through writerDbUrl, by system:fix-241, and leaves whoever came back alone. Skips org_creo and the demo. It
+  // deletes data: only on Jonathan's own yes; never at deploy.
+  "fix241-erase-again",
+  // FIX-257: imported gifts whose note keeps the file's own "anonymous: yes" (org ids and counts only). Dry run by default
+  // (READ ONLY); --apply marks them through writerDbUrl, by system:fix257. Skips org_creo and the demo. Jonathan runs it; never at deploy.
+  "fix257-mark-anonymous",
   // SQUARE-1: Square sources whose history was marked as read by a check that could read nothing (counts only). Dry run
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",
   "bill1-close-links",
+  // FIX-250: a private password for four demo sign-ins, and an end to what each left open (counts only). Dry run by default
+  // (READ ONLY); --apply writes through writerDbUrl, by system:demo-logins. Run on Jonathan's yes; never at deploy.
+  "demo-logins",
   // HONEST-16: typed gifts far larger than any on file, saved before Steward asked (ids and amounts only). Dry run by
   // default (READ ONLY); --apply marks them for someone to confirm through writerDbUrl, by system:honest-16. Never at deploy.
   "honest16-mark-big-gifts",
@@ -112,6 +122,13 @@ const GUARDED_WRITERS = [
   // YEAREND-2: year-end runs and unsent statements made with no real EIN (run ids and counts only). Dry run by default
   // (READ ONLY); --apply voids them through writerDbUrl, by system:yearend-2. Jonathan runs it; never at deploy.
   "yearend2-no-ein",
+  // FIX-179. Puts back a "do not" a couple's split lost on the second person (org ids, marks and counts only). Dry run by default
+  // (READ ONLY); --apply sets only those through writerDbUrl, by system:fix179. Skips org_creo and the demo. Jonathan runs it; never
+  // at deploy.
+  "fix179-split-couples",
+  // FIX-318. Puts open work of people who left a team in nobody's name (org ids and counts only). Dry run by default (READ ONLY);
+  // --apply writes through writerDbUrl, by system:fix318. Skips org_creo and the demo. Jonathan runs it; never at deploy.
+  "fix318-hand-back",
   // SALES-5 — lists won deals whose four prices disagree (ids and cents only). Dry run by default;
   // --deal <id> --apply sets that one deal's value through writerDbUrl, stamped. Jonathan runs it; never at deploy.
   "sales5-price-check",
@@ -385,6 +402,7 @@ const GUARDED_WRITERS = [
   // TRASH-1 — staging's walkers' trash, purged through purgePeople. Dry run by default, --apply to act;
   // --staging, STEWARD_ENV=staging, writerBase and /health's database must all agree it is staging.
   "staging-trash-tidy",
+  "staging-donor-links",
 ];
 
 // Writes data but HARD-REFUSES any non-loopback target outright (stricter
@@ -493,26 +511,129 @@ const PROD_READONLY = [
   "fix82-fund-names-readonly",
   // FIX-135: which campaigns are set to go that no admin may have said yes to. SELECT only, on a read-only session.
   "fix135-scheduled-without-admin-readonly",
+  // FIX-181: how many scheduled emails go to a group, per organization; ids and counts, one READ ONLY transaction, no --apply.
+  "fix181-scheduled-to-groups-readonly",
   "fix85-suggestions-readonly",
+  // FIX-180: counts, by org, IRA, fund and workplace gifts and the papers standing for people who have one; one READ ONLY transaction, no --apply.
+  "fix180-count-readonly",
+  // FIX-255: lists, by org, bank deposits half saved or recorded twice; ids, dates and counts, READ ONLY, no --apply.
+  "fix255-half-deposits-readonly",
+  // FIX-270: counts, by org, journeys, sequences, installments, pledges and memberships a gift that is gone left behind; ids and counts, READ ONLY, no --apply.
+  "fix270-gone-gifts-readonly",
+  // FIX-282: lists, by org, gifts that waited and never got a thank-you draft; ids and dates, one READ ONLY transaction, no --apply.
+  "fix282-missed-thanks-readonly",
+  // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
+  // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
+  "fix97-unfinished-gifts-readonly",
   // FIX-167: counts, by org, people sent a sequence email twice or from another track; READ ONLY session, no --apply.
   "fix167-sequence-doubles-readonly",
+  // FIX-308: counts, by org, emails that went to one person twice within ten seconds; ids, counts and days, READ ONLY session, no --apply.
+  "fix308-doubles-readonly",
+  // FIX-258: counts journeys a server stop left half moved; counts only, one READ ONLY transaction, no --apply.
+  "fix258-half-moved-readonly",
+  // FIX-163: lists, by org, imports that hold more gifts than their file brought in, and counts "Two gifts" answers from before the fix; ids and counts, READ ONLY session, no --apply.
+  "fix163-doubled-import-gifts-readonly",
+  // FIX-237: lists, by org, spreadsheets called "Not imported" though they are in; ids, dates and counts, READ ONLY session, no --apply.
+  "fix237-said-not-imported-readonly",
+  // FIX-301: lists gifts of stock or goods whose thank-you draft still waits; ids and days, one READ ONLY transaction, no --apply.
+  "fix301-property-drafts-readonly",
+  // FIX-247: lists, by org, one-tap gifts with another online gift from the same person within an hour; ids, amounts and times, one READ ONLY transaction, no --apply.
+  "fix247-one-tap-pairs-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
+  // FIX-161: counts people in the Trash with a plan that can still charge and, with --stripe, lists plans Steward has no row of; ids,
+  // dollars and dates, READ ONLY session, Stripe only listed, no --apply.
+  "fix161-lost-plans-readonly",
+  // FIX-208: lists, by org, the email tools connected, and counts people Steward emailed after the day they unsubscribed there; ids and
+  // counts, READ ONLY session, no --apply.
+  "fix208-emailed-after-stopping-readonly",
+  // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
+  "fix209-half-saved-groups-readonly",
+  // FIX-299: published pages holding blocks donors haven't seen, by org and page id. One READ ONLY transaction, no write path.
+  "fix299-blocks-count-readonly",
+  // FIX-264: counts, by org, gifts left with one fund line; ids and counts, READ ONLY session, no --apply.
+  "fix264-one-line-splits-readonly",
+  "fix170-gone-funds-readonly",
+  // FIX-156: counts, by org, gifts a tax letter's mark made read as thanked; ids, counts and dollars, only SELECTs, no --apply.
+  "fix156-letter-marks",
   // FIX-162: lists Stripe accounts no org has, and orgs nobody can sign in to, with plans that can still charge; ids, dollars and dates,
   // READ ONLY session, Stripe only listed, no --apply.
   "fix162-orphan-accounts-readonly",
+  // FIX-199: asks Stripe about each plan Steward calls canceled and counts the ones it could still charge; plan ids only, READ ONLY session, Stripe only read, no --apply.
+  "fix199-stopped-plans-readonly",
+  // FIX-226: lists, by org, who has no whole chart of accounts or no general fund; ids, kinds and counts, one READ ONLY transaction, no --apply.
+  "fix226-charts-readonly",
+  // FIX-235: asks Stripe about each paused or running plan, and lists the paused ones it still tries, the ones only it calls paused, and card changes that may have charged one; plan ids only, READ ONLY session, Stripe only read, no --apply.
+  "fix235-paused-plans-readonly",
+  // FIX-214: SELECT inside a read-only session, and Stripe's lists only. Ids, amounts and dates; no --apply exists.
+  "fix214-second-subscriptions-readonly",
+  // FIX-236: people whose Lifetime showed too high, and past merges to look at; organization ids and counts, in one READ ONLY transaction.
+  "fix236-old-totals-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix113-missed-payments-readonly",
+  // FIX-312: lists, by org, receipts and statements still in force whose PDF spells a name or address in other letters; paper numbers only, one READ ONLY transaction, no --apply.
+  "fix312-misspelled-papers-readonly",
+  // FIX-205: counts, by org, refunds that may be written down twice; counts and (with --ids) gift ids, one READ ONLY transaction, no --apply.
+  "fix205-doubled-refunds-readonly",
+  // FIX-261: counts, by org, the people Drift stops or starts listing once a refund, a returned gift and a credit row are no gifts; counts only, READ ONLY session, no --apply.
+  "fix261-who-moves-readonly",
+  // FIX-204: reads every connected giving source's payments again and counts gifts saved a day out; provider ids, counts and dollars, READ ONLY session, no --apply.
+  "fix204-evening-gifts-readonly",
+  // FIX-222: lists, by org, saves that moved a campaign email's time by the hours between two time zones; ids, times and a status, one READ ONLY transaction, no --apply.
+  "fix222-moved-times-readonly",
+  // FIX-277: counts, by org, emails, letters and receipts with a name field left unfilled; ids and counts, READ ONLY session, no --apply.
+  "fix277-unfilled-readonly",
+  // FIX-210: counts, by org and import, file gifts that could be saved a day late; ids, counts and dollars, READ ONLY session, no --apply.
+  "fix210-file-gifts-readonly",
+  // FIX-212: lists, by org, gifts whose amount or day differs from their line in the books; ids, days and dollars, READ ONLY session, no --apply.
+  "fix212-gift-and-books-readonly",
+  // FIX-268: lists, by org and import, imported gifts that may be a credit counted as money; ids, counts and dollars, READ ONLY session, no --apply.
+  "fix268-credits-readonly",
+  // FIX-269: lists, by org, open pledges an imported gift looks to have paid, and pledges paid by a gift from before them; ids, days and dollars, READ ONLY session, no --apply.
+  "fix269-unpaid-pledges-readonly",
+  // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
+  "fix242-meetings-readonly",
+  "fix243-old-years-readonly",
+  // FIX-246: lists, by org, open pledges due on the day of the meeting they were written up after; ids and dates, one READ ONLY transaction, no --apply.
+  "fix246-meeting-due-readonly",
+  // FIX-285: counts, by org, people whose thank-you step a meeting or an email marked done while their gift still waits; counts only, one READ ONLY transaction, no --apply.
+  "fix285-thanks-readonly",
+  // FIX-271: counts, by org, ZIPs that are the person's own box or unit number and names like "J.r. Smith"; READ ONLY transaction, no --apply.
+  "fix271-counts-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.
   "fix104-lost-marks-readonly",
   // FIX-165: lists, by org and page id, giving pages whose fund Settings and the page editor undid for each other, with gift counts and dollars; READ ONLY session, no --apply.
   "fix165-lost-page-funds-readonly",
   // FIX-144: lists, by org, the record ids of people an import marked deceased from a note about somebody else or one row for two people; no names, READ ONLY session, no --apply.
   "fix144-marked-by-mistake-readonly",
+  // FIX-238: lists, by org, who has a letter of its own and none marked as the usual one, with how many letter downloads since; ids and counts, READ ONLY transaction, no --apply.
+  "fix238-standard-letters-readonly",
+  // FIX-262: counts year-end statements a run withdrew while the person was in the Trash; counts only, READ ONLY transaction, no --apply.
+  "fix262-withdrawn-in-trash-readonly",
+  // FIX-302: counts, by org, people marked deceased whose monthly or yearly card gift still runs; ids only, READ ONLY transaction, no --apply.
+  "fix302-still-charging-readonly",
+  // FIX-309: counts, by org, open thank-you steps and tasks whose gift is gone; ids and counts, READ ONLY transaction, no --apply.
+  "fix309-steps-without-gifts-readonly",
+  // FIX-323: counts, by org, payments through links Steward made that are no gift, and where each stands; ids, counts, dollars and days, READ ONLY session, Stripe only listed, no --apply.
+  "fix323-link-payments-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
   "atlas21-negative-writes-readonly",
+  // FIX-152: lists, by record id, people an import joined because they shared an email; no names, READ ONLY session, no --apply.
+  "fix152-joined-readonly",
+  // FIX-294: lists, by org and record id, merges whose two names carried different titles or suffixes; no names, READ ONLY session, no --apply.
+  "fix294-joined-readonly",
+  // FIX-273: counts, by org, open "did not arrive" steps whose gift has come in since; no names, no amounts, READ ONLY session, no --apply.
+  "fix273-late-steps-readonly",
+  // FIX-307: lists, by org and record id, merges whose two first or middle names may be two people's; no names, READ ONLY session, no --apply.
+  "fix307-joined-readonly",
+  // FIX-227: counts, by org, split gifts with a refund, split gifts lowered by Stripe, and refunds left behind by a moved gift; no names, no amounts, READ ONLY transaction, no --apply.
+  "fix227-split-refunds-readonly",
+  // FIX-249: counts, by org, refunds on another person than their gift, gifts on a merged-away record, and totals that differ after a merge; READ ONLY, no --apply.
+  "fix249-merged-gifts-readonly",
+  // FIX-251: counts, by org, what was saved on somebody after they were merged away or put in the Trash, and merges whose Undo would fail; READ ONLY, no --apply.
+  "fix251-saved-on-merged-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.
@@ -634,6 +755,9 @@ const PROD_READONLY = [
   // FIX-139 — arch-check's gift-gate module: a pure SOURCE scan of server/ and routes/ for a door that asks "is this gift
   // already here?" outside the gate. No server, no database, no network, no writes.
   "giftGateRule",
+  // FIX-185 — arch-check's donor-send-names module: a pure SOURCE scan of server/, routes/ and shared/ for a donor email
+  // that doesn't say whose it is. No server, no database, no network, no writes.
+  "donorSendNames",
   // GATE-1 — every sentence in docs/INVARIANTS.md has a guard, and every fixed fleet ID has its test.
   // Reads docs/ and tests/ only. No server, no database, no network, no writes. Exit 1 on a finding.
   "invariants-check",
@@ -658,9 +782,13 @@ const EXEMPT = {
   "erased-name": "ERASE-2 — a pure SOURCE scan (server, routes, shared) for an erased person's stored name, or a query that names a person on a gift, hours or work row without asking if they were erased. No BASE, no DB, no network, no writes",
   "served-scan": "RULES-1 — a pure SOURCE scan (app code) for a SUM over volunteer_shifts.hours without SERVED. Its text names INSERT INTO only as a self-test fixture that must NOT be caught; no BASE, no DB, no network, no writes",
   "ack-read-scan": "THANKS-1 — a pure SOURCE scan for a read of gifts.acknowledgement_sent (the receipt's IRS mark) as \"thanked\"; it names UPDATE … SET only in its self-test fixture and opens no database, no server and no network",
+  "undef-scan": "a pure SOURCE scan (server, routes, shared, middleware) for a name used and never defined, with the client's ESLint. It runs git ls-files and opens no database, no server and no network",
   "delete-scan": "TRASH-1 — a pure SOURCE scan (server, routes, the DDL) for an app.delete( that hard-deletes a money or person table without removal.js. Its text names DELETE FROM only as the pattern it looks for and in its self-test fixture; it opens no database, no server and no network",
   "stagingFounder": "ORDER-5 — a module, not a command: exports ensureFounder(q, email) and issueLink(q, url), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "stagingWalkOrg": "FIX-68 — a module, not a command: exports dressWalkOrg(q, org) and tidyWalkTitles(q, org), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging).",
+  "stagingLatePlan": "FIX-274 — a module, not a command: exports run({ q, base, org, env }), called only by staging-donor-links.js after every one of its refusals (writerBase --staging, the server says staging, the same database, a Stripe test key, a fixture organization). No require.main entry; reads no BASE or DATABASE_URL, and its network is the server it is handed and Stripe's test mode",
+  "stagingStoppedAdd": "FIX-206 — a module, not a command: exports stoppedAdd({ q, api, token, org }), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
+  "stagingStoppedCampaign": "FIX-201 — a module, not a command: exports stoppedCampaign({ q, org }), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network, and mails nobody",
   "stagingWalkerSeat": "FIX-92 — a module, not a command: exports seatWalker(q), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "sales-staging-seed": "SALES-1 — a module, not a command: exports seedSales(q) and is called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). It has no require.main entry and reads no BASE, DATABASE_URL or network",
   "sales-staging-prospects": "SALES-2 — a module, not a command: exports seedProspects(q, owner) and is called only by sales-staging-seed.js (itself called only by staging-seed.js, which refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
@@ -708,6 +836,7 @@ const EXEMPT = {
   "deploy-turnstile": "FLAKE-1 — before a deploy job deploys, waits for older push-to-main runs' deploy job of the same name (GitHub Actions API, read-only) and compares this commit with the live one (git, and the live site's public build stamp). No BASE, no DB, no app call, no secret; writes only $GITHUB_OUTPUT and the step summary",
   "atlas-consistency": "ATLAS-28 — asks STAGING's walk org the same seven questions (POST /atlas and /ask keep the question, nothing else) and reads figures; refuses any server whose /health env is not staging and any org but org_stagewalk",
   "staging-walk": "STAGE-1 — the CI walk of STAGING: signs in, records one gift and one import (then undoes it) in the walk org; ORDER-3: takes one yearly order through Send to sign and Stripe TEST-mode Checkout on the walk org, then cancels it, deletes its test customer and restores the org's billing columns. Refuses to write anything unless the target's /health says env \"staging\"; prod's says \"production\"",
+  "ship-goes-first": "FIX-263 — deploy-staging asks it, before the overnight hold, whether a pressed Ship is still waiting for its first check, and waits for that (25 minutes from the press at most). Reads ship.yml's runs and jobs through `gh` with the job's GH_TOKEN; writes nothing. No BASE, no DB, no app call",
   "staging-hold": "STAGE-3 — deploy-staging asks it, right before it deploys, whether the overnight walk window holds the deploy (scripts/lib/stagingWindow.js). Reads and writes only this commit's GitHub statuses; writes $GITHUB_OUTPUT and the step summary. No BASE, no DB, no app call, no secret beyond the job's GH_TOKEN",
   "runner-canary": "PIPE-1 — watches the weekly runner canary job from the pinned image. Reads the run's jobs; on a failed canary opens or comments on one GitHub issue (scheduled runs, or by hand when asked). No DB, no app call, no deploy secret",
   "staging-release": "STAGE-3 — after the walk window, marks the latest held merge released and re-runs its ci.yml deploy-staging job. Reads GitHub and staging's public /health (refuses unless it says env staging); writes only commit statuses and the job re-run. No DB, no app call, no deploy secret",
@@ -719,6 +848,9 @@ const EXEMPT = {
   "affected": "CI-SPEED-1 — `npm run affected`: reads the git diff, the suite files and .generated/suite-timings.json (fetched with `gh run download` when missing), then runs the chosen suites through tests/run-all.sh with SHARD_SELF=1 (its own loopback scratch database and server, tests/shard.sh). No app call and no DB of its own; a BASE it is given is passed to run-all.sh unchanged",
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",
   "raw-write-scan": "FRESH-5 item 2 — a pure SOURCE scan (client/src) for a non-GET fetch( outside api.js. No BASE, no DB, no network, no writes",
+  "newest-main": "HOLD-1 — CI-side: a push run on main reads main's other runs through `gh` and cancels only itself, before it tests, when a newer waiting run contains its commit. `clear` (main-line.yml, after each merge) stops the versions still waiting between the oldest and the newest, never one that has begun its plan. No BASE, no DB, no app data",
+  "staging-moved": "MAIN-FIX-WALK-MOVED — ci.yml's staging-walk asks it before and after the walk whether staging has gone on to a newer version. One GET of staging's /health and one compare through `gh`; it writes walk.json (never a green), $GITHUB_OUTPUT and the step summary. No DB, no secret, no write to any API.",
+  "hold": "HOLD-1 — CI-side: reads one PR's label and its runs through `gh`; when no-automerge comes off it runs that PR's own quick CI run again, whole. Never merges, labels or comments. No BASE, no DB, no app data",
   "held-green": "PIPE-2 — CI-side: reads one PR and its checks through `gh` and comments once on a green PR held by no-automerge with no reason written. Never merges or labels. No BASE, no DB, no app data",
   "room-left": "PIPE-2 — CI-side: reads the shards' perf-app log and writes the PR comment body to the path it is given when Home is within 3 KB of its limit. No BASE, no DB, no network, no app data",
   "queue-pr": "QUEUE-1 — reads the PR number out of a merge-queue branch name given as its argument and prints it. No network, no BASE, no DB, no writes",
@@ -800,6 +932,7 @@ for (const s of PROD_READONLY) {
   ok(typeof seed.demoPassword === "function" && pw({ DEMO_ADMIN_PASSWORD: "a-long-enough-test-value" }) === "a-long-enough-test-value", "a production demo seed takes DEMO_ADMIN_PASSWORD");
   const smoke = read("prod-ai-smoke");
   ok(!/PASSWORD\s*=[^;\n]*\|\|\s*"[^"]+"/.test(smoke), "the prod AI smoke has no written-in password to fall back to");
+  require("./lib/fix250Checks").written({ ok, root });   // FIX-250
 }
 
 // ── 6. Loopback captures default to loopback ────────────────────────────────
@@ -1288,11 +1421,19 @@ function runReadableTitlesGuard() {
     }
   }
 
+  // FIX-97 item 4: the list of gifts that were never finished finds one of each, leaves out every gift that owes nothing, and can't write.
+  { const H = require("./helpers"); try { await require("./lib/fix97Checks").unfinishedGifts({ ok, root, q: H.q }); } finally { await H.closeDb(); } }
+
   for (const run of [1, 2]) {
     let out = "", code = 0;
     try { out = execFileSync("node", ["scripts/ci/seed-demo.js"], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); }
     catch (e) { code = e.status; out = String(e.stdout || "") + String(e.stderr || ""); }
     ok(code === 0, `the demo seeds on run ${run} of 2 in a row on one database` + (code ? `:\n${out.split("\n").slice(-12).join("\n")}` : ""));
+    if (run === 1 && code === 0) {   // FIX-250: between the two, so the second puts the demo organizations back
+      const c = new Client({ connectionString: url }), F = require("./lib/fix250Checks"); await c.connect();
+      const give = { ok, root, q: (sql, p = []) => c.query(sql, p).then(r => r.rows), base: process.env.BASE || "http://localhost:5601" };
+      try { await F.seeds(give); await F.logins(give); } finally { await c.end(); }
+    }
   }
   // FIX-85: every suggestion in the seeded file keeps the eight rules (server/insights/suggestRules.js). Read only; it can
   // fail, and tests/suggest-rules.test.js plants one person against each rule to show it.

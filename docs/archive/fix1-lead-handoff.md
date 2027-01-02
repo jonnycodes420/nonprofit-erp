@@ -57,7 +57,7 @@ CI does not run on `fix-1` (ci.yml: main and PRs to main).
   list. The Home sentence counts the header's overdue number, never the capped
   list. `giverCountWord`: people get her word, organisations are
   organisations, a mix is givers. **The demo is Harborlight** (`org_b72demo`,
-  director@harborlight.demo / demo-harbor-2026): `scripts/seed-demo.js` (the
+  director@harborlight.demo / [removed]): `scripts/seed-demo.js` (the
   old seed-build72-demo, renamed), with organisation donors and a Thread in a
   development office's words; its seasonal anchor 420 → 440 days (420 made the
   seed REFUSE on late-month dates — the real cause of the demo-shape skip);

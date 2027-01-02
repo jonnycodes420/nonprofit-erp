@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, Fragment } from "react";
+import { fundsToOffer } from "../lib/fundsToOffer";   // FIX-170: funds put away are not offered
 import { useChanged } from "../lib/changes";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FEEL-1, FRESH-3: every Finance panel re-reads after a money write
 import { filteredEmptySentence } from "../../../shared/filteredEmpty.js";   // FLOWS-13 item 4
@@ -37,6 +38,7 @@ import { Figure } from "./Figure";   // TRUTH-3: the ledger's three figures open
 import UnrecordedCharges from "./finance/UnrecordedCharges";   // FIX-86 item 4
 import PayoutLineWho from "./finance/PayoutLineWho";   // HONEST-11 item 4: an unmatched charge records as a gift
 import BooksMorning from "./finance/BooksMorning";   // BOOKS-1: QuickBooks this morning
+import CloseCrossing, { CloseGiftRows } from "./finance/CloseCrossing";   // FIX-314
 import LedgerFoot from "./finance/LedgerFoot";   // NUMBERS-11 item 3: the gifts in no bucket, so the three foot
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { ConnectionLines, FlowWord } from "./connections/flowParts";   // HONEST-1, HONEST-2
@@ -119,9 +121,9 @@ function FundModal({ fund, onSave, onClose }) {
           <input value={form.description} onChange={set("description")} placeholder="Purpose of this fund" style={inp}/>
         </div>
         <div>
-          <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Name donors see in a thank-you</div>
+          <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Name donors see</div>
           <input value={form.public_name} onChange={set("public_name")} placeholder="e.g. our new training boat" style={inp}/>
-          <div style={{ fontSize:11, color:T.ink3, marginTop:4, lineHeight:1.45 }}>Leave it blank to use the fund name. Gifts to your general fund say &ldquo;where it&rsquo;s needed most.&rdquo;</div>
+          <div style={{ fontSize:11, color:T.ink3, marginTop:4, lineHeight:1.45 }}>Donors only ever read this name. Leave it blank and their letters and pages won&rsquo;t name the fund. A thank-you for your general fund says &ldquo;where it&rsquo;s needed most.&rdquo;</div>
         </div>
         <label style={{ display:"flex", alignItems:"center", gap:8, fontSize:13, color:T.ink, cursor:"pointer" }}>
           <input type="checkbox" checked={form.restricted} onChange={e => setForm(p => ({ ...p, restricted: e.target.checked }))}/>
@@ -351,7 +353,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
                   {sugs.grants.map(g => (
                     <button key={g.id} style={sugBtn} onClick={() => pickGrant(g)}
                       onMouseDown={e => e.preventDefault()}>
-                      <b>{g.funder}</b>{g.program ? ` · ${g.program}` : ""} · {fmtFull(parseFloat(g.amount) || 0)} · {g.status}
+                      <b>{g.funder}</b>{g.program ? ` · ${g.program}` : ""} · {fmtFull(parseFloat(g.amount) || 0)} · {g.statusLabel || g.status}
                     </button>
                   ))}
                 </>
@@ -382,7 +384,7 @@ function TransactionModal({ accounts, funds, onSave, onRouted, onClose }) {
             <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Fund</div>
             <select value={form.fundId} onChange={set("fundId")} style={{ ...inp, cursor:"pointer" }}>
               <option value="">Select</option>
-              {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
+              {fundsToOffer(funds, form.fundId).map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
             </select>
           </div>
         </div>
@@ -624,6 +626,8 @@ function MonthlyClose() {
 
   const flavourLabel = { steward: "Steward", quickbooks: "QuickBooks", xero: "Xero" }[flavour] || "Steward";
   const blocked = !d || !d.balanced || d.giftCount === 0;
+  // FIX-314: the deposits file goes by the bank's day, so a month can have deposits and no gifts of its own, or the other way round.
+  const noDeposits = !dep || !dep.balanced || !(dep.groups || []).length;
   // `btn` takes (background, foreground); the deposits file is the primary
   // action (emerald, the one action colour) and the other two are quiet.
   const quiet = { ...btn(T.white, T.ink), border:"1px solid " + T.bg3 };
@@ -649,7 +653,7 @@ function MonthlyClose() {
       {d && <>
         <div data-testid="close-sentence" style={{ fontSize:14, color:d.balanced ? T.ink : T.terraText, marginBottom:12, lineHeight:1.55 }}>
           {d.giftCount === 0
-            ? `No gifts were received in ${monthName}, so there is nothing to send the bookkeeper.`
+            ? (noDeposits ? `No gifts were received in ${monthName}, so there is nothing to send the bookkeeper.` : `No gifts are dated in ${monthName}. What reached the bank is in the deposits file.`)
             : d.balanced
               // HONEST-7 item 3: the file's rows said for what they are (the server's footing, the month close's own words)
               ? (d.footing ? `${d.footing.sentence} Together ${fmtFull(d.totalCents / 100)}` : `${countLabel(d.giftCount, "gift")} totalling ${fmtFull(d.totalCents / 100)}`)
@@ -684,19 +688,7 @@ function MonthlyClose() {
               return (
                 <div data-testid="close-issue-rows" style={{ marginTop:10, maxHeight:220, overflowY:"auto", background:T.white, border:"1px solid "+T.bg3, borderRadius:8 }}>
                   <div style={{ fontSize:11.5, color:T.ink3, padding:"8px 10px" }}>{i.fix}</div>
-                  <table style={{ width:"100%", borderCollapse:"collapse", fontSize:12 }}>
-                    <tbody>
-                      {rows.map(r => (
-                        <tr key={r.giftId} style={{ borderTop:"1px solid "+T.bg3 }}>
-                          <td style={{ padding:"6px 10px" }}>{r.date}</td>
-                          <td style={{ padding:"6px 10px" }}>{r.donorName}</td>
-                          <td style={{ padding:"6px 10px", fontWeight:700, textAlign:"right" }}>{fmtFull(r.cents / 100)}</td>
-                          <td style={{ padding:"6px 10px", color:T.ink3 }}>{r.paymentMethod || "no method"}</td>
-                          <td style={{ padding:"6px 10px", color:T.ink3 }}>{r.fund || "no fund"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <CloseGiftRows rows={rows}/>
                 </div>
               );
             })()}
@@ -721,9 +713,9 @@ function MonthlyClose() {
         {/* TWO FILES, each one named for the format that is selected. */}
         <div style={{ display:"flex", gap:10, flexWrap:"wrap", marginTop:14 }}>
           <button data-testid="close-download-deposits" onClick={() => download("deposits", "deposits")}
-            disabled={!!busy || blocked || !dep || !dep.balanced}
+            disabled={!!busy || noDeposits}
             title={dep && !dep.balanced ? dep.exportRefused : undefined}
-            style={{ ...btn(), ...((!!busy || blocked || !dep || !dep.balanced) ? { opacity:0.5, cursor:"not-allowed" } : {}) }}>
+            style={{ ...btn(), ...((!!busy || noDeposits) ? { opacity:0.5, cursor:"not-allowed" } : {}) }}>
             {busy === "deposits" ? "Preparing…" : `Download ${monthName} deposits for ${flavourLabel}`}
           </button>
           <button data-testid="close-download-detail" onClick={() => download("bookkeeper", "gift-detail")}
@@ -747,6 +739,7 @@ function MonthlyClose() {
             {dep.groups && dep.groups.some(g => !g.account) && (
               <> Your deposit account is not mapped yet, so that column comes out blank: set it in Settings, Connections.</>
             )}
+            <CloseCrossing parts={dep.crossing}/>
           </div>
         )}
       </>}
@@ -1606,7 +1599,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
                                 onChange={e => handleBudgetFund(b, e.target.value)}
                                 style={{ ...inp, width:170, cursor:"pointer" }}>
                                 <option value="">Whole account</option>
-                                {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
+                                {fundsToOffer(funds, b.fundId).map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
                               </select>}
                         </td>
                         <td style={{ padding:"10px 12px", textAlign:"right" }}>
@@ -1752,7 +1745,7 @@ function SetFundModal({ item, onClose, onDone }) {
         : <select aria-label="Fund" value={fundId} onChange={e => setFundId(e.target.value)} disabled={!!prog}
             style={{ background:T.white, border:"1px solid "+T.bg3, borderRadius:8, padding:"8px 10px", fontSize:13, color:T.ink, width:"100%" }}>
             <option value="">Choose a fund</option>
-            {funds.map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
+            {fundsToOffer(funds, fundId).map(f => <option key={f.id} value={f.id}>{fundDisplayName(f)}</option>)}
           </select>}
       {prog && <div data-testid="set-fund-progress" style={{ fontSize:12.5, color:T.ink3, marginTop:10 }}>{prog.done} of {prog.total} done</div>}
       {err && <div role="alert" style={{ fontSize:13, color:T.terraText, marginTop:10 }}>{err}</div>}

@@ -43,11 +43,11 @@ const SHA = arg("--sha") || process.env.GITHUB_SHA;   // STAGE-1: ship.yml deplo
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const say = (line) => { console.log(line); if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, line + "\n"); };
 const output = (k, v) => { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); };
-const gh = (path) => JSON.parse(execFileSync("gh", ["api", "-H", "Accept: application/vnd.github+json", path], { encoding: "utf8" }));
+const gh = (path) => JSON.parse(execFileSync("gh", ["api", "-H", "Accept: application/vnd.github+json", path], { encoding: "utf8", maxBuffer: 64 << 20 }));
 
 // The older push-to-main runs of this workflow whose `JOB` has not finished.
 function olderUnfinished(me) {
-  const runs = gh(`repos/${REPO}/actions/workflows/${me.workflow_id}/runs?branch=main&event=${EVENT}&per_page=40`).workflow_runs || [];
+  const runs = gh(`repos/${REPO}/actions/workflows/${me.workflow_id}/runs?branch=main&event=${EVENT}&per_page=100`).workflow_runs || [];
   const older = runs.filter(r => r.run_number < me.run_number && r.status !== "completed");
   const blocking = [];
   for (const r of older) {

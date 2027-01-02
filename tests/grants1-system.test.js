@@ -302,6 +302,8 @@ async function reset() {
     ok("SAFE-5 a grant with a negative ask is refused in one sentence", neg.status === 400 && /^A grant amount can't be below zero\./.test(neg.body.error || ""), neg);
   }
 
+  await require("./lib/fix217Checks").grants({ ok, api, q });   // a report that was sent stops being owed
+
   mock.close();
   await reset();
   await closeDb();

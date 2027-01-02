@@ -16,6 +16,16 @@
 // without recomputing. SCORES-1: a change rescores the people it touched; the
 // full pass rescores the org; both write only the rows that changed.
 
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const orgTime = lazy(() => require("../../shared/numbers/orgTime"));
+const personHas = lazy(() => require("../core/personHas"));
+const moneyFile = lazy(() => require("../../shared/numbers/money"));
+const donorStatus = lazy(() => require("../donors/donorStatus"));
+const lapseRule = lazy(() => require("../../shared/numbers/lapseRule"));
+const lapse = lazy(() => require("../../shared/numbers/lapse"));
+const askFile = lazy(() => require("../../shared/numbers/ask"));
+const mayAsk = lazy(() => require("../../shared/numbers/mayAsk"));
+const nextMove = lazy(() => require("../../shared/numbers/nextMove"));
 const { meetingsSql } = require("../donors/meetings");
 const SIGNALS = require("../core/signals");
 const driftEngine = require("../../shared/numbers/drift");
@@ -26,7 +36,7 @@ let W = null;
 async function weights() { if (!W) W = await import("../../shared/engagementWeights.js"); return W; }
 
 const DAY = 86400000;
-const civil = d => (d == null ? null : String(d instanceof Date ? require("../../shared/numbers/orgTime").civilOf(d) : d).slice(0, 10));
+const civil = d => (d == null ? null : String(d instanceof Date ? orgTime().civilOf(d) : d).slice(0, 10));
 function ageDays(today, date) {
   const a = Date.parse(today + "T00:00:00Z"), b = Date.parse(civil(date) + "T00:00:00Z");
   return Number.isFinite(a) && Number.isFinite(b) ? Math.round((a - b) / DAY) : Infinity;
@@ -108,7 +118,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   // on both sides of every join, so a row can only be this org's.
   // A peer-to-peer page they run: one row per page that is live or has raised
   // money, dated by its latest gift (the page's creation when it has none yet).
-  const pages = await require("../core/personHas").read("money.fundraisers", orgId, ids, () => q(
+  const pages = await personHas().read("money.fundraisers", orgId, ids, () => q(
     `SELECT pf.id, pf.person_id AS donor_id, pf.name,
             COALESCE((SELECT MAX(LEFT(g.date, 10)) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),
                      (pf.created_at AT TIME ZONE 'UTC')::date::text) AS date,
@@ -132,7 +142,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   }
 
   // An auction they bid in: one row per auction, dated by their latest bid.
-  const bids = await require("../core/personHas").read("programs.bidders", orgId, ids, () => q(
+  const bids = await personHas().read("programs.bidders", orgId, ids, () => q(
     `SELECT b.id, b.donor_id, LEAST(MAX((x.created_at AT TIME ZONE 'UTC')::date), ?::date)::text AS date, COUNT(x.id)::int AS n, a.title
        FROM auction_bidders b JOIN auction_bids x ON x.bidder_id = b.id AND x.org_id = b.org_id
        JOIN auctions a ON a.id = b.auction_id AND a.org_id = b.org_id
@@ -143,7 +153,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   for (const r of bids) push("auctions", r, w.TOUCH_POINTS.auctions.points, `${r.n} ${r.n === 1 ? "bid" : "bids"} in ${r.title || "an auction"}`);
 
   // A membership year: each joining or renewal is its own row.
-  const members = await require("../core/personHas").read("programs.memberships", orgId, ids, () => q(
+  const members = await personHas().read("programs.memberships", orgId, ids, () => q(
     `SELECT m.id, m.donor_id, LEFT(COALESCE(m.starts_on, m.joined_on), 10) AS date, l.name FROM memberships m
        JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
        LEFT JOIN membership_levels l ON l.id = m.level_id AND l.org_id = m.org_id
@@ -164,11 +174,11 @@ async function givingRows(q, orgId, donorId = null) {
   const dF = ids ? " AND d.id = ANY(?)" : "";
   const dA = ids ? [ids] : [];
   const gifts = (await q(
-    `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, g.amount::text AS amount FROM gifts g
+    `SELECT g.id, g.donor_id, LEFT(g.date, 10) AS date, g.amount::text AS amount, g.refunded_in_full AS back FROM gifts g
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${require("../../shared/numbers/money").MONEY("g")}${dF}`, [orgId, ...dA]))
-    .map(r => ({ id: String(r.id), donor_id: r.donor_id, date: civil(r.date), cents: cents(r.amount) }));
-  const subs = (await require("../core/personHas").read("money.plans", orgId, ids, () => q(
+      WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${moneyFile().MONEY("g")}${dF}`, [orgId, ...dA]))
+    .map(r => ({ id: String(r.id), donor_id: r.donor_id, date: civil(r.date), cents: cents(r.amount), back: r.back === true }));
+  const subs = (await personHas().read("money.plans", orgId, ids, () => q(
     `SELECT s.id, s.donor_id, s.amount::text AS amount, s.interval, s.created_at FROM recurring_subscriptions s
        JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
       WHERE s.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND s.status = 'active'${dF}`, [orgId, ...dA])))
@@ -276,7 +286,7 @@ function reasonFor(row, today, lastContact) {
 // usual year" is in that expected date. A person past it is 'late' (or
 // 'lapsed'), so the sentence can never say on track while the date has gone.
 function patternOf(gifts, today) {
-  const gs = gifts.filter(g => g.cents > 0).map(g => ({ date: g.date, amount: g.cents / 100 }));
+  const gs = gifts.filter(g => g.cents > 0 && !g.back).map(g => ({ date: g.date, amount: g.cents / 100 }));
   const r = RHYTHM.rhythmFor(gs, today);
   if (!r.hasPattern) return null;
   if (r.onTime) return "on_track";
@@ -291,7 +301,7 @@ function patternOf(gifts, today) {
 // newer of the two.
 // MONEY-3: the one stored date is rhythm.js's storedThrough, as afterChange.js stores it.
 function onTimeThrough(gifts, today) {
-  return RHYTHM.storedThrough(RHYTHM.rhythmFor(gifts.filter(g => g.cents > 0).map(g => ({ date: g.date, amount: g.cents / 100 })), today));
+  return RHYTHM.storedThrough(RHYTHM.rhythmFor(gifts.filter(g => g.cents > 0 && !g.back).map(g => ({ date: g.date, amount: g.cents / 100 })), today));
 }
 
 // FIX-34 · THE CLOSENESS WORD ON READ. The profile's closeness line and the
@@ -300,12 +310,12 @@ function onTimeThrough(gifts, today) {
 // and the two disagreed. Both now read this, from the gifts as they are now.
 async function closenessNow(q, orgId, donorId, today, bandKey) {
   const w = await weights();
-  const DS = require("../donors/donorStatus");
+  const DS = donorStatus();
   const { gifts } = await givingRows(q, orgId, donorId);
   // FIX-60: a person held by a pledge (lapseRule.js pledgeHold) is on track,
   // the same as donorStatus.closenessSql says for lists.
-  const LR = require("../../shared/numbers/lapseRule");
-  const held = LR.pledgeHold(await require("../../shared/numbers/lapse").pledgesFor(q, orgId, donorId, today), today) === "hold";   // past due is not on track
+  const LR = lapseRule();
+  const held = LR.pledgeHold(await lapse().pledgesFor(q, orgId, donorId, today), today) === "hold";   // past due is not on track
   // MONEY-3 · ONE ANSWER TO "ON TRACK". On track is the stored on-time date
   // (lapse.js ON_TIME_THROUGH), the one the Lapsing tag, the Directory's
   // filters, Home's counts and Re-engage read; the gifts say late or lapsed
@@ -315,7 +325,7 @@ async function closenessNow(q, orgId, donorId, today, bandKey) {
   // (importRecent) wrote her rhythm (surfaces-agree, FLAKE-1: 2 runs in 10).
   // The after-change step rewrites the date after every change to the person.
   const live = patternOf(gifts.filter(g => g.date && g.date <= today), today);
-  const [st] = await q(`SELECT ${require("../../shared/numbers/lapse").ON_TIME_THROUGH("d.id")} AS through FROM donors d WHERE d.id = ? AND d.org_id = ?`, [donorId, orgId]);
+  const [st] = await q(`SELECT ${lapse().ON_TIME_THROUGH("d.id")} AS through FROM donors d WHERE d.id = ? AND d.org_id = ?`, [donorId, orgId]);
   const storedOnTime = !!(st && st.through && String(st.through).slice(0, 10) >= today);
   const pattern = held || storedOnTime ? "on_track" : live === "on_track" ? "late" : live;
   const [fs] = await q(`SELECT ${DS.firstSeenSql("d.")} AS first FROM donors d WHERE d.id = ? AND d.org_id = ?`, [donorId, orgId]);
@@ -568,20 +578,20 @@ async function partRows(q, orgId, donorId, today, score, part) {
 async function suggestedAsk(q, orgId, donorId, opts = {}) {
   // NUMBERS-4: the one rule's gifts and inputs (shared/numbers/ask.js): a
   // refund or a credit row never sets "largest".
-  const ASK = require("../../shared/numbers/ask");
+  const ASK = askFile();
   // PEOPLE-1: nobody is asked for a gift once they are marked deceased.
   const [dead] = await q(`SELECT 1 FROM donors WHERE id = ? AND org_id = ? AND deceased IS TRUE`, [donorId, orgId]);
   if (dead) return null;
   // HONEST-15: nobody is asked while a gift of theirs waits for a thank-you, or inside the ninety days after a first one.
-  const hold = (await require("../../shared/numbers/mayAsk").holdsFor(q, orgId, [donorId])).get(donorId);
-  if (hold) return require("../../shared/numbers/mayAsk").noAskYet(hold);
+  const holds = await mayAsk().holdsFor(q, orgId, [donorId], null, opts.apart), hold = holds.get(donorId);
+  if (hold) return mayAsk().noAskYet(hold, require("../../shared/numbers/holdWords").markOf(holds, donorId));
   const rows = await q(ASK.GIFTS_SQL, [orgId, donorId]);
   if (!rows.length) return null;
   const { largestCents, lastThreeCents } = ASK.inputsOf(rows);
   const SA = await ASK.ready;
   if (opts.monthly) {
     const [{ timezone } = {}] = await q(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
-    const today = require("../../shared/numbers/orgTime").orgToday({ timezone });
+    const today = orgTime().orgToday({ timezone });
     const a = driftEngine.assessDrift(rows.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.date || "")).map(r => ({ date: r.date, amount: Number(r.amount) })), today);
     if (a.cadenceDays > 0 && a.usualGift > 0) {
       const m = SA.monthlyAskCents({ usualGiftCents: cents(a.usualGift), giftsPerYear: 365 / a.cadenceDays,
@@ -607,8 +617,8 @@ async function suggestedAsk(q, orgId, donorId, opts = {}) {
   }
   // FIX-66 item 4: an ask is never below the last twelve months of giving (shared/numbers/nextMove.js).
   if (own) {
-    const NM = require("../../shared/numbers/nextMove");
-    const l12 = (await NM.last12For(q, orgId, [donorId], require("../../shared/numbers/orgTime").orgToday((await q(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]))[0] || {}))).get(donorId) || 0;   // ORG_TZ_SEAM_OK
+    const NM = nextMove();
+    const l12 = (await NM.last12For(q, orgId, [donorId], orgTime().orgToday((await q(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]))[0] || {}))).get(donorId) || 0;   // ORG_TZ_SEAM_OK
     const floor = NM.floorAsk(own.askCents, l12);
     if (floor > own.askCents) own = { ...own, askCents: floor, held: false, floored: true,
       sentence: `Their last twelve months gave ${"$" + (l12 / 100).toLocaleString("en-US", l12 % 100 ? { minimumFractionDigits: 2 } : {})}, and an ask is never below that: ask ${"$" + (floor / 100).toLocaleString("en-US")}.` };

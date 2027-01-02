@@ -362,7 +362,8 @@ const T = civilToday();
   ok("§VOL-3 erasing a person erases their applications and answers, by person and by address",
     er.status === 200 && !(await q(`SELECT 1 FROM volunteer_applications WHERE org_id=$1 AND id IN ('vap_par3v_rowan','vap_par3v_rowan2')`, [ORG])).length
       && !(await q(`SELECT 1 FROM volunteer_records WHERE org_id=$1 AND person_id=$2`, [ORG, ERA])).length, er.body);
-  await q(`INSERT INTO volunteer_applications (id,org_id,name,email,status,person_id,created_by,created_by_name)
+  // One left from before the database kept nothing about somebody erased (tests/lib/rowsFromBefore.js).
+  await require("./lib/rowsFromBefore").plant("volunteer_applications", `INSERT INTO volunteer_applications (id,org_id,name,email,status,person_id,created_by,created_by_name)
            VALUES ('vap_par3v_orphan',$1,'Left Behind','left@par3v.local','approved',$2,'system:test','test'),
                   ('vap_par3v_live',$1,'Quinn Adebayo','quinn.adebayo@par3v.local','approved',$3,'system:test','test')`, [ORG, ERA, NEW]);
   const apps = (await api("GET", "/volunteer-hub/applications?status=approved", tok)).body.applications || [];
@@ -435,6 +436,9 @@ const T = civilToday();
     ok("SAFE-5 a volunteer with an invalid email is refused in one sentence, on both doors",
       hub.status === 400 && /is not an email address\./.test(hub.body.error || "") && old.status === 400, { hub, old: old.status });
   }
+
+  // §216: a volunteer's own page, who hears, and an archived event's shifts (tests/lib/fix216Checks.js)
+  await require("./lib/fix216Checks").own({ ok, api, q, ORG, tok, civilPlusDays });
 
   // §F70: FIX-70 item 3, one hours thank-you per person and none for 0 hours (tests/lib/fix70ThanksChecks.js)
   await require("./lib/fix70ThanksChecks").hours({ ok, api, q, ORG, tok, today: civilToday(), day1: civilPlusDays(1) });

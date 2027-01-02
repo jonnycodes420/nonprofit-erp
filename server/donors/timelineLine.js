@@ -18,12 +18,15 @@ const { query, run, uuid } = require("../../db");
 const orgTime = require("../../shared/numbers/orgTime");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
-async function writeTimelineLine({ orgId, donorId, note, type = "activity", date = null, actorId, actorName = null, key = null, metadata = {} } = {}) {
+// The line already written for this key, or undefined. A caller asks it before doing the act twice (FIX-289: a decline told again).
+const lineFor = async (orgId, donorId, key) => (await query(
+  "SELECT id FROM interactions WHERE org_id=? AND donor_id=? AND metadata->>'line_key' = ? LIMIT 1", [orgId, donorId, String(key)]))[0];
+
+// `inTurn` (FIX-258): lines saved together share one time, so one that follows another in the same save takes its own.
+async function writeTimelineLine({ orgId, donorId, note, type = "activity", date = null, actorId, actorName = null, key = null, metadata = {}, inTurn = false } = {}) {
   if (!orgId || !donorId || !note) return { written: false, reason: "missing" };
   if (key) {
-    const [had] = await query(
-      "SELECT id FROM interactions WHERE org_id=? AND donor_id=? AND metadata->>'line_key' = ? LIMIT 1",
-      [orgId, donorId, String(key)]);
+    const had = await lineFor(orgId, donorId, key);
     if (had) return { written: false, id: had.id, reason: "already" };
   }
   // FEEL-1: the stored day is always YYYY-MM-DD. A pg Date sliced as text was
@@ -43,8 +46,8 @@ async function writeTimelineLine({ orgId, donorId, note, type = "activity", date
   const { humanDates } = await import("../../shared/displayDate.js");
   const id = newId("i");
   await run(
-    `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata)
-     VALUES (?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata${inTurn ? ",created_at" : ""})
+     VALUES (?,?,?,?,?,?,?,?,?${inTurn ? ",clock_timestamp()" : ""})`,
     [id, orgId, donorId, type, humanDates(String(note), day), day, actorId || "system:timeline", actorName,
      JSON.stringify({ ...metadata, ...(key ? { line_key: String(key) } : {}) })]);
   return { written: true, id };
@@ -72,4 +75,4 @@ function intervalWords(interval, count = 1) {
   return c > 1 ? `every ${c} ${word}s` : `a ${word}`;
 }
 
-module.exports = { writeTimelineLine, timelineLine, lineMoney, intervalWords };
+module.exports = { writeTimelineLine, timelineLine, lineFor, lineMoney, intervalWords };

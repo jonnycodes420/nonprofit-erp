@@ -58,7 +58,7 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
   const settled = !!(data || err);
   useEffect(() => { if (settled && onSettled) onSettled(); }, [settled]);
   // MOPUP-2's rule for the five: a phone reserves the height the five drew last time (lib/movesGate.js).
-  const boxRef = useRef(null);
+  const boxRef = useRef(null), writing = useRef(false);   // writing: Write to them is on its way (FIX-184)
   useEffect(() => { if (data && boxRef.current && deckProps.onDeckHeight) deckProps.onDeckHeight(boxRef.current.offsetHeight); }, [!!data]);
 
   if (deck && Deck) return (
@@ -109,8 +109,19 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
     } catch (e) { setMsg({ text: e.message || "That didn't work. Nothing was changed.", err: true }); }
     finally { setBusy(false); }
   };
-  const copySay = (r, quiet) => {
-    const done = () => { if (!quiet) setMsg({ text: "The draft is copied. Nothing was sent." }); };
+  // FIX-184: the person's page opens with the draft she is reading, and says "Copied" only when the browser said it was.
+  // A browser that never answers is a no after 0.8 s, so the press always goes somewhere.
+  const writeTo = async r => {
+    if (writing.current) return;
+    writing.current = true;
+    let copied = false;
+    try { copied = await Promise.race([navigator.clipboard.writeText(r.say).then(() => true, () => false), new Promise(done => setTimeout(done, 800, false))]); }
+    catch { /* no clipboard in this browser: the window offers Copy the draft */ }
+    writing.current = false;
+    if (onNavigate) onNavigate("donors", { selectDonorId: r.donorId, draft: { text: r.say, copied } });
+  };
+  const copySay = r => {
+    const done = () => setMsg({ text: "The draft is copied. Nothing was sent." });
     try { navigator.clipboard.writeText(r.say).then(done, () => setMsg({ text: "Your browser didn't allow copying. Select the words and copy them.", err: true })); }
     catch { setMsg({ text: "Your browser didn't allow copying. Select the words and copy them.", err: true }); }
   };
@@ -157,10 +168,10 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
                 <p data-testid="five-why" style={{ margin: 0, fontSize: 15, fontWeight: 300, lineHeight: 1.55, color: T.ink }}>{r.what}</p>
                 {r.say && <blockquote data-testid="five-draft" style={{ margin: 0, background: T.white, border: "1px solid " + T.hair, borderRadius: 8, padding: "12px 14px", fontSize: 14.5, lineHeight: 1.55, fontStyle: "italic", color: T.ink }}>“{r.say}”</blockquote>}
                 {/* TRUST-3 item 3: a draft is never shown without a way to use it, preview or not. Copy puts its words on the
-                    clipboard; Write to them opens the person's email with the words copied, and she sends it there. */}
+                    clipboard; Write to them opens the person with the same words copied, to paste into her own email. */}
                 {r.say && <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
                   <button type="button" data-testid="five-draft-copy" style={LNK} onClick={() => copySay(r)}>Copy the draft</button>
-                  {!isReadOnly && <button type="button" data-testid="five-draft-write" style={LNK} onClick={() => { copySay(r, true); onNavigate && onNavigate("donors", { selectDonorId: r.donorId, openCompose: true }); }}>Write to them</button>}
+                  {!isReadOnly && <button type="button" data-testid="five-draft-write" style={LNK} onClick={() => writeTo(r)}>Write to them</button>}
                 </div>}
                 {(r.also || []).length > 0 && <div data-testid="five-also" style={{ fontSize: 13.5, color: T.ink2, lineHeight: 1.5 }}>
                   Also this week: {r.also.join(" ")}</div>}

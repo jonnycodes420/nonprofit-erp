@@ -28,12 +28,18 @@
 # the first time, not only the tally. A pass on the retry is red in the report.
 RUN_SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# The first failing line of a suite's log, one line, no colour, JSON-safe.
+# The first failing line of a suite's log, one line, no colour, JSON-safe. script-guards marks a failure with ✗.
 first_err() {
   sed $'s/\033\\[[0-9;]*m//g' "$1" 2>/dev/null \
-    | grep -m1 -E '(^|[^A-Za-z])FAIL[[:space:]]|SUITE ERROR|Error:|Timeout [0-9]+ms' \
+    | grep -m1 -E '(^|[^A-Za-z])FAIL[[:space:]]|^[[:space:]]*✗ |SUITE ERROR|Error:|Timeout [0-9]+ms' \
     | tr -d '\000-\010\013-\037' | tr '\t' ' ' \
     | sed 's/^[[:space:]]*//' | cut -c1-300 | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+# Every failing line of a log (30 at most), for the job's own log: the retry overwrites the suite's log, and the kept copy is
+# only in the artifact. import4-layers failed one check of 79 on 29 Dec, and nobody could read which.
+first_fails() {
+  sed $'s/\033\\[[0-9;]*m//g' "$1" 2>/dev/null | grep -a -E '(^|[^A-Za-z])FAIL[[:space:]]|^[[:space:]]*✗ |SUITE ERROR|Error:|Timeout [0-9]+ms' | head -30 | cut -c1-1500 | sed 's/^[[:space:]]*/    first run: /'
 }
 
 run_suite() {
@@ -53,6 +59,7 @@ run_suite() {
   SUITE_FIRST_LAST=$(tail -1 "$log" | tr -d '\r' | cut -c1-300)
   cp "$log" "${log%.log}.try1.log" 2>/dev/null || true
   echo "  retry [${SHARD_N:-?}] $name failed once ($SUITE_FIRST_LAST); running it again"
+  first_fails "$log"
   if grep -q '@retry-reseeds-demo' "$file" 2>/dev/null; then
     if bash -c "${RETRY_RESEED_CMD:-node \"$RUN_SUITE_DIR/../../scripts/ci/seed-demo.js\"}" >"${log%.log}.reseed.log" 2>&1; then
       echo "  retry [${SHARD_N:-?}] $name: the demo seeded again first (it writes to the demo)"

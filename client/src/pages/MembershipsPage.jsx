@@ -16,7 +16,9 @@
 // The colours, type and logo are the ORG's (resolveTheme in Donate.jsx hands
 // them down as `th`); nothing here is Steward's.
 
+import { framed, leaveForPayment, useOrder } from "../lib/leaveForPayment";   // MEMBERS-3, FIX-322
 import { useState, useEffect, lazy, Suspense } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
 import { API } from "../lib/apiBase";   // SPLIT-6
 import { T } from "./publicTheme";
@@ -25,6 +27,7 @@ import { takePrefetched } from "../lib/givePrefetch";
 import { maybeSignedIn } from "../lib/portalHint";
 import { displayDate } from "../../../shared/displayDate";
 import ShareRow from "./ShareRow";
+import { useFault, isEmail } from "../lib/formFault";   // FIX-298
 import Picture from "../components/Picture";
 // FIX-74 item 6: /give/<org>?memberships&look=<key> is drawn in that look, as every page type's address is.
 const MembershipLook = lazy(() => import("./looks/MembershipLook"));
@@ -39,12 +42,6 @@ function fmtPrice(n) {
 }
 const RENEW_WORD = { annual: "each year", monthly: "each month" };
 
-// MEMBERS-3 item 3: inside ANY frame (embed.js's, or the plain iframe code from
-// Share), Stripe's page must open at the TOP: Stripe refuses to draw inside a
-// frame, and a supporter was left looking at a grey skeleton. A frame may move
-// the top window on the supporter's own click (`allow-top-navigation-by-user-
-// activation`); if a browser refuses anyway, the card shows a link to tap.
-const framed = () => { try { return window.top !== window.self; } catch { return true; } };
 // Where "Back to …" on the welcome points: the host page as the browser told the
 // frame (document.referrer, usually the origin). Never read from the host page.
 const hostPage = () => { try { return framed() && document.referrer ? document.referrer : ""; } catch { return ""; } };
@@ -66,11 +63,7 @@ export async function joinMembership({ orgSlug, level, firstName, lastName, emai
       frequency: autoRenew && level.autoRenewFrequency ? level.autoRenewFrequency : "once", backTo: hostPage() || undefined }) });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || "Something went wrong.");
-  if (!framed()) { window.location.href = j.url; return null; }
-  try { window.top.location.href = j.url; } catch { /* the browser refused: the caller shows the link */ }
-  // Navigating the top unloads this frame. If we are still here, the browser held it.
-  await new Promise(res => setTimeout(res, 1500));
-  return j.url;
+  return leaveForPayment(j.url);
 }
 export { fmtPrice, deductibleSentence, RENEW_WORD };
 
@@ -81,7 +74,7 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
   const [email, setEmail] = useState(prefill?.email || "");
   const [autoRenew, setAutoRenew] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
+  const fault = useFault();
   const [manual, setManual] = useState("");   // MEMBERS-3: the tap-to-continue link when the browser held the top
   // A signed-in visitor's own details arrive after the page has drawn.
   useEffect(() => {
@@ -91,23 +84,25 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
     setEmail(v => v || prefill.email || "");
   }, [prefill]);
 
+  const order = useOrder(autoRenew, firstName, lastName, email), held = order.same ? manual : "";   // FIX-322: only the checkout for what the form says now
   const lifetimeHeld = mine && l.term === "lifetime";
   const canRenew = mine && !lifetimeHeld && !mine.autoRenew;
   const actionLabel = mine ? "Renew" : isMember ? "Move to this level" : "Join";
 
   async function pay(e) {
     e.preventDefault();
-    if (!firstName.trim() || !lastName.trim() || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
-      setErr("Your first and last name and your email, for the receipt."); return;
+    const box = !firstName.trim() ? "first" : !lastName.trim() ? "last" : !isEmail(email) ? "email" : null;
+    if (box) {
+      fault.say("Your first and last name and your email, for the receipt.", box); return;
     }
-    setBusy(true); setErr("");
+    order.press(); setBusy(true); setManual(""); fault.say("");
     try {
-      const held = await joinMembership({ orgSlug, level: l, firstName, lastName, email, autoRenew });
-      if (held) { setManual(held); setBusy(false); }
-    } catch (e2) { setErr(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
+      const url = await joinMembership({ orgSlug, level: l, firstName, lastName, email, autoRenew });
+      if (url) { setManual(url); setBusy(false); }
+    } catch (e2) { fault.say(errorMessage(e2, "Something went wrong. Please try again.")); setBusy(false); }
   }
 
-  const inp = { width: "100%", minWidth: 0, boxSizing: "border-box", border: `1px solid ${T.bg3}`, borderRadius: 10,
+  const inp = { width: "100%", minWidth: 0, boxSizing: "border-box", border: `1px solid ${T.edge}`, borderRadius: 10,
                 padding: "11px 12px", fontSize: 15, color: T.ink, background: T.pureWhite, fontFamily: th.sans };
   const btn = { background: th.button, color: th.buttonFg, border: "none", borderRadius: 10, padding: "12px 16px", minHeight: 44,
                 fontSize: 15, fontWeight: 700, cursor: busy ? "wait" : "pointer", fontFamily: th.sans, width: "100%" };
@@ -138,8 +133,8 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
             <li key={i} style={{ display: "flex", gap: 8 }}><span aria-hidden="true" style={{ color: th.primary, fontWeight: 700 }}>✓</span><span>{b}</span></li>))}
         </ul>)}
       <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: "auto" }}>{deductibleSentence(l)}</div>
-      {(lifetimeHeld || (mine && mine.autoRenew) || closed) ? null : manual ? (
-        <a data-testid="membership-continue" href={manual} target="_top" rel="noopener" style={{ ...btn, textAlign: "center", textDecoration: "none", boxSizing: "border-box" }}>
+      {(lifetimeHeld || (mine && mine.autoRenew) || closed) ? null : held ? (
+        <a data-testid="membership-continue" href={held} target="_top" rel="noopener" style={{ ...btn, textAlign: "center", textDecoration: "none", boxSizing: "border-box" }}>
           Continue to secure payment
         </a>
       ) : !open ? (
@@ -153,16 +148,16 @@ export function LevelCard({ l, th, card, orgSlug, prefill, mine, isMember, close
           {canRenew && (
             <div style={{ fontSize: 13, color: T.ink2, lineHeight: 1.5 }}>Renewing early costs you nothing: the new term starts the day after this one ends.</div>)}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input aria-label="First name" placeholder="First name" value={firstName} onChange={e => setFirstName(e.target.value)} style={{ ...inp, flex: "1 1 120px" }} />
-            <input aria-label="Last name" placeholder="Last name" value={lastName} onChange={e => setLastName(e.target.value)} style={{ ...inp, flex: "1 1 120px" }} />
+            <input aria-label="First name" autoComplete="given-name" {...fault.box("first")} placeholder="First name" value={firstName} onChange={e => setFirstName(e.target.value)} style={{ ...inp, flex: "1 1 120px" }} />
+            <input aria-label="Last name" autoComplete="family-name" {...fault.box("last")} placeholder="Last name" value={lastName} onChange={e => setLastName(e.target.value)} style={{ ...inp, flex: "1 1 120px" }} />
           </div>
-          <input aria-label="Email" placeholder="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} style={inp} />
+          <input aria-label="Email" autoComplete="email" {...fault.box("email")} placeholder="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} style={inp} />
           {l.autoRenewFrequency && (
             <label style={{ fontSize: 13.5, color: T.ink, display: "flex", gap: 8, alignItems: "flex-start", lineHeight: 1.5 }}>
               <input type="checkbox" checked={autoRenew} onChange={e => setAutoRenew(e.target.checked)} />
               <span>Renew automatically {RENEW_WORD[l.autoRenewFrequency]} at {fmtPrice(l.price)}. You can cancel any time.</span>
             </label>)}
-          {err && <div role="status" style={{ fontSize: 13, color: T.ink }}>{err}</div>}
+          {fault.words && <div {...fault.alert} style={{ fontSize: 13, color: T.ink }}>{fault.words}</div>}
           <button type="submit" disabled={busy} style={btn}>
             {busy ? "One moment…" : `Pay ${fmtPrice(l.price)}`}
           </button>
@@ -249,7 +244,7 @@ export default function MembershipsPage({ orgSlug, th, BASE, card, portalBase, s
         <div style={{ textAlign: "center", fontSize: 11, color: T.ink3, lineHeight: 1.6, marginTop: 24 }}>
           {th.footerText ? <>{th.footerText}<br /></> : null}
           Payments are processed securely by Stripe. {data.orgName} never stores your card details.
-          {th.poweredBy && <><br />Powered by Steward</>}
+          {th.poweredBy && <><br /><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <StewardLogo height={14} /></span></>}
         </div>
       </div>
     </div>

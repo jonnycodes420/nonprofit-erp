@@ -42,6 +42,8 @@ async function undoAndWait(base, token, importId, { timeoutMs = 120000, pollMs =
     let s;
     try { s = await call(base, token, "GET", `/imports/${encodeURIComponent(importId)}/undo-status`, null, Math.min(10000, left())); }
     catch { continue; }
+    // "Steward is busy, try again." is the server short of a connection for this one look, not how the undo ended: look again, as the screen does
+    if (s.status === 503 && s.body.code === "busy") { seen.push({ status: "busy", sentence: s.body.error }); continue; }
     if (s.status !== 200) return { status: s.status, body: s.body, via: "queue", answeredMs, ms: Math.round(performance.now() - t0), seen };
     seen.push({ status: s.body.status, phase: s.body.phase, done: s.body.done, total: s.body.total, sentence: s.body.sentence });
     if (s.body.status === "done") return { status: 200, body: s.body.result || {}, via: "queue", answeredMs, ms: Math.round(performance.now() - t0), seen };

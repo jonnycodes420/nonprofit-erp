@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../api";
 import { T, activeMark, Modal } from "./shared";
+import { offerUndo } from "./EditHistory";
 import { errorMessage } from "../lib/domainError";
 import { orgTodayCivil } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
 import { addCivilDays, sanitizeStepLabel, NEXT_STEP_LABEL_MAX } from "../../../shared/threadShape";
@@ -69,6 +70,8 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
         const r = await apiFetch("/threads/plan", { method: "POST",
           body: JSON.stringify({ donorIds: donors.map(d => d.id), label: clean, due }) });
         setResult(r);
+        // FIX-209: the same Undo Reports offers; Recent changes keeps it for 30 days
+        if (r.undo) offerUndo({ listed: true, message: r.sentence, undoAction: () => apiFetch(r.undo.path, { method: "POST", body: JSON.stringify(r.undo.body) }) }, "follow-ups");
         if (r.skipped === 0) { onSaved?.(r); onClose?.(); }
       } else if (openStep && openStep.id && how === "replace") {
         const r = await apiFetch(`/threads/${openStep.id}`, { method: "PUT", body: JSON.stringify({ label: clean, due }) });
@@ -84,7 +87,7 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
     } catch (e) {
       // A 409 is not a failure, it is the model holding: say which commitment
       // is already there rather than a generic error.
-      setErr(errorMessage(e, "Could not plan that follow-up."));
+      setErr(e && e.status >= 500 && !e.sentence ? "Could not plan that follow-up." : errorMessage(e, "Could not plan that follow-up."));
     } finally { setBusy(false); }
   }
 
@@ -160,7 +163,8 @@ export function PlanFollowUpModal({ donor = null, donors = null, openStep = null
         {result && (
           <div style={{ marginTop: 14, fontSize: 12.5, color: T.ink, background: T.bg2, borderRadius: 8, padding: "10px 12px", lineHeight: 1.55 }}>
             <strong>{result.planned}</strong> planned.
-            {result.skipped > 0 && <> <strong>{result.skipped}</strong> already had an open next step and were left alone.</>}
+            {result.alreadyOpen > 0 && <> <strong>{result.alreadyOpen}</strong> already had an open next step and were left alone.</>}
+            {result.erasedSentence && <> {result.erasedSentence}</>}
           </div>
         )}
 

@@ -16,6 +16,7 @@ import { T, SectionLabel } from "../shared";
 import { Figure } from "../Figure";
 import { StatementList } from "./StatementList";   // FIX-70: the run's statements, a page at a time
 import { StatementLedger } from "./StatementLedger";   // HONEST-16: the year's one sum
+import { StatementsOutOfDate } from "./StatementsOutOfDate";   // FIX-202: every one that is out of date, and why
 import { fieldList } from "../../../../shared/receiptsReady.js";
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
@@ -141,7 +142,7 @@ function Books({ books }) {
 }
 
 function Review({ v, reload, onFill, isReadOnly, wait: unsavedWait }) {
-  const [busy, setBusy] = useState(""), [note, setNote] = useState("");
+  const [busy, setBusy] = useState(""), [note, setNote] = useState(""), [showCorrects, setShowCorrects] = useState(false);
   const { run, books } = v, blocked = v.blocked, off = isReadOnly || !!blocked || !!unsavedWait || !!busy;
   const sending = run.send && run.send.status === "sending";
   const wait = isReadOnly ? "Reactivate your subscription to make changes." : blocked ? blocked.sentence : unsavedWait;   // why a button waits
@@ -168,7 +169,9 @@ function Review({ v, reload, onFill, isReadOnly, wait: unsavedWait }) {
         {!v.current && <div data-testid="year-end-superseded" style={{ ...small, marginTop: 4 }}>A newer run has taken this one's place for anyone whose gifts changed.</div>}
         {v.noField > 0 && <div data-testid="year-end-no-field" style={{ ...small, marginTop: 4, color: T.ink, fontWeight: 600 }}>{num(v.noField)} of these {v.noField === 1 ? "was" : "were"} made without a real EIN, legal name or receipt address, so {v.noField === 1 ? "it" : "they"} can't go out. Make the statements again.</div>}
         {v.stale > 0 && <div data-testid="year-end-stale" style={{ ...small, marginTop: 4, color: T.ink, fontWeight: 600 }}>{num(v.stale)} {v.stale === 1 ? "person's gifts have" : "people's gifts have"} changed since. Make the statements again before you send; {v.stale === 1 ? "it is" : "they are"} held back until you do.</div>}
-        {v.staleSent > 0 && <div data-testid="year-end-stale-sent" style={{ ...small, marginTop: 4, color: T.ink, fontWeight: 600 }}>{num(v.staleSent)} {v.staleSent === 1 ? "person's gifts have" : "people's gifts have"} changed since theirs was emailed. Make the statements again to get {v.staleSent === 1 ? "a corrected one" : "corrected ones"} to send.</div>}
+        {v.staleSent > 0 && <div data-testid="year-end-stale-sent" style={{ ...small, marginTop: 4, color: T.ink, fontWeight: 600 }}>{num(v.staleSent)} {v.staleSent === 1 ? "person's gifts have" : "people's gifts have"} changed since theirs was emailed or mailed. Make the statements again to get {v.staleSent === 1 ? "a corrected one" : "corrected ones"} to send.</div>}
+        {v.corrects > 0 && <div data-testid="year-end-corrects" style={{ ...small, marginTop: 4, color: T.ink, fontWeight: 600 }}>{num(v.corrects)} of these {v.corrects === 1 ? "corrects" : "correct"} a statement the donor already has, and {v.corrects === 1 ? "hasn't" : "haven't"} gone out yet. <button type="button" data-testid="year-end-corrects-open" aria-expanded={showCorrects} onClick={() => setShowCorrects(o => !o)} style={{ ...link, fontSize: 12.5 }}>{showCorrects ? "Hide them" : "Show them"}</button></div>}
+        {v.corrects > 0 && showCorrects && <div style={{ marginTop: 8 }}><StatementList run={run} list="corrects" testid="year-end-corrects-list" /></div>}
       </div>
 
       {books && <div data-testid="year-end-books">
@@ -199,7 +202,7 @@ function Review({ v, reload, onFill, isReadOnly, wait: unsavedWait }) {
         {v.notSent.length > 0 && <div style={{ marginBottom: 10 }}><People rows={v.notSent} total={v.notSentTotal} testid="year-end-not-sent" right={() => ""} /></div>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" data-testid="year-end-email" disabled={off || sending || !v.canEmail} title={wait || (sending ? "The last send is still going." : !v.canEmail ? "Nobody in this run is waiting for an email." : undefined)} onClick={email} style={btn("go", off || sending || !v.canEmail)}>{busy === "email" ? "Opening the list…" : `Email ${num(v.canEmail)}…`}</button>
-          <button type="button" data-testid="year-end-print-paper" disabled={off || !v.paper.length} title={wait || (!v.paper.length ? "Nobody in this run is paper only." : undefined)} onClick={() => print("paper")} style={btn("plain", off || !v.paper.length)}>{busy === "paper" ? "Making the file…" : `Print the ${num(v.paperTotal)} paper only`}</button>
+          <button type="button" data-testid="year-end-print-paper" disabled={off || !v.paperPrint} title={wait || (!v.paperTotal ? "Nobody in this run is paper only." : !v.paperPrint ? "None of these can be mailed yet. Each says why below." : undefined)} onClick={() => print("paper")} style={btn("plain", off || !v.paperPrint)}>{busy === "paper" ? "Making the file…" : `Print the ${num(v.paperPrint)} paper only`}</button>
           <button type="button" data-testid="year-end-print-all" disabled={off || !v.statements} title={wait || (!v.statements ? "There is nothing in this run to print." : undefined)} onClick={() => print("all")} style={btn("plain", off || !v.statements)}>{busy === "all" ? "Making the file…" : "Print every one"}</button>
           {v.paperToMail > 0 && <button type="button" data-testid="year-end-mailed" disabled={off} title={wait} onClick={mailed} style={btn("plain", off)}>I mailed the paper ones</button>}
         </div>
@@ -272,11 +275,12 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
     catch (e) { setErr(said(e, "The list did not load.")); }
     setBusy("");
   };
-  const make = async () => {
-    if (!amountsOk(over)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
-    setBusy("make"); setErr("");
+  // `again` (FIX-202): the out of date list's button. Everyone, whatever is picked in the boxes.
+  const make = async again => {
+    if (!again && !amountsOk(over)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
+    setBusy(again ? "again" : "make"); setErr("");
     try {
-      const r = await apiFetch("/receipts/year-end-run", { method: "POST", body: JSON.stringify({ year: Number(year), dryRun: false, includeHours:yearEndHours, ...body }) });
+      const r = await apiFetch("/receipts/year-end-run", { method: "POST", body: JSON.stringify(again ? { year: ready.year, again: true } : { year: Number(year), dryRun: false, includeHours:yearEndHours, ...body }) });
       setDry(null); setOpenId(r.runId); await load(year);
     } catch (e) { setErr(said(e, "The statements were not made.")); }
     setBusy("");
@@ -286,6 +290,7 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
   const thisYear = Number(String(ready.today).slice(0, 4)), years = [0, 1, 2, 3, 4, 5, 6].map(n => thisYear - n);
   const run = view && view.run, making = run && ["waiting", "running"].includes(run.status);
   const unsavedWait = unsaved.length ? `Save the ${fieldList(unsaved.map(u => u.label))} above first. The statements print what is saved.` : undefined;
+  const cantWhy = isReadOnly ? "Reactivate your subscription to make changes." : !ready.ready ? "Fill in what is missing above first." : unsavedWait;
   const cant = isReadOnly || !ready.ready || !!unsavedWait || !!busy || !!making;
   return (
     <div data-testid="year-end" id="receipt-year-end" style={{ borderTop: "1px solid " + T.bg3, paddingTop: 20, display: "flex", flexDirection: "column", gap: 18 }}>
@@ -298,6 +303,7 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
       </div>
       <MissingFields ready={ready} onFill={onFill} unsaved={unsaved} />
       {err && <Say text={err} testid="year-end-error" />}
+      {!making && !ready.making && <StatementsOutOfDate key={ready.year} ready={ready} onMake={() => make(true)} cant={cant} why={cantWhy} busy={busy === "again"} />}
       {ready.statements > 0 && <Preview year={ready.year} hours={yearEndHours} onFill={onFill} wait={unsavedWait} />}
 
       <div>
@@ -314,11 +320,12 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
         </label>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" data-testid="year-end-dry" disabled={!!busy} title={busy ? "One moment." : undefined} onClick={see} style={btn("plain", !!busy)}>{busy === "see" ? "Checking…" : "See who gets one"}</button>
-          <button type="button" data-testid="year-end-make" disabled={cant} onClick={make} title={isReadOnly ? "Reactivate your subscription to make changes." : !ready.ready ? "Fill in what is missing above first." : unsavedWait} style={btn("go", cant)}>{busy === "make" || making ? "Making them…" : "Make the statements"}</button>
+          <button type="button" data-testid="year-end-make" disabled={cant} onClick={() => make(false)} title={cantWhy} style={btn("go", cant)}>{busy === "make" || making ? "Making them…" : "Make the statements"}</button>
         </div>
+        {!filtered && !making && ready.statements > 0 && ready.left > 0 && <div data-testid="year-end-withdraws" style={{ ...small, marginTop: 8, color: T.ink, fontWeight: 600 }}>{ready.left === 1 ? `This also withdraws 1 statement, for someone with nothing left to state for ${ready.year}. It is named in the list above.` : `This also withdraws ${num(ready.left)} statements, for people with nothing left to state for ${ready.year}. They are named in the list above.`}</div>}
         {dry && (
           <div data-testid="year-end-dry-result" style={{ ...panel, marginTop: 12 }}>
-            <strong>{num(dry.donorCount)}</strong> {dry.donorCount === 1 ? "statement" : "statements"}, {usd(dry.totalCents)} in all.{dry.noEmail > 0 && ` ${num(dry.noEmail)} with no email on file, so ${dry.noEmail === 1 ? "it is" : "they are"} made to print.`}
+            <strong>{num(dry.donorCount)}</strong> {dry.donorCount === 1 ? "statement" : "statements"}, {usd(dry.totalCents)} in all.{dry.noEmail > 0 && ` ${num(dry.noEmail)} with no email on file, so ${dry.noEmail === 1 ? "it is" : "they are"} made to print.`}{dry.backNoEmail > 0 && (dry.noEmail === 1 ? " Mail came back from that address, so it isn't printed until the address is corrected." : ` Mail came back from ${num(dry.backNoEmail)} of their addresses, so ${dry.backNoEmail === 1 ? "that one isn't" : "those aren't"} printed until the address is corrected.`)}
             <div data-testid="year-end-dry-hours" style={{ ...small, marginTop: 6 }}>{dry.hoursSentence}</div>
             {dry.rows.length > 0 && <div data-testid="year-end-dry-rows" style={{ marginTop: 10, maxHeight: 260, overflowY: "auto", borderTop: "1px solid " + T.bg3 }}>
               {dry.rows.slice(0, 200).map(r => (

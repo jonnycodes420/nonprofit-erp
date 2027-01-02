@@ -15,6 +15,7 @@ const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, re
 const TL = require("../donors/timelineLine");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
+const { newPeople } = require("../core/newPerson");   // FIX-98: the one place that adds a person
 const FL = require("./funderLink");   // GRANTS-FIX: the one resolver of a grant's funder
 const { withAmbientTransaction } = require("../../db");
 
@@ -77,7 +78,8 @@ app.get("/grants", requireAuth, wrap(async (req, res) => {
   const limit = parseInt(req.query.limit, 10);
   if (limit > 0) { sql += " LIMIT ?"; params.push(Math.min(limit, 50)); }
   const grants = await withGrantReceived(req.user.orgId, await query(sql, params));
-  res.json(grants.map(g => ({ ...g, history: JSON.parse(g.history || "[]") })));
+  const G = await grantShapeMod();   // FIX-313: a stage travels with its words, for a screen outside Grants
+  res.json(grants.map(g => ({ ...g, statusLabel: G.statusLabel(G.normalizeStatus(g.status)), history: JSON.parse(g.history || "[]") })));
 }));
 
 // LEDGER-2: an award writes nothing to the ledger, exactly as an ordinary
@@ -89,7 +91,7 @@ app.get("/grants", requireAuth, wrap(async (req, res) => {
 
 app.post("/grants", requireAuth, checkWriteAccess, require("../forms/refuse").bodyCheck("grantAmountProblem", "amount"), wrap(async (req, res) => {
   const { funder, program, amount, status, deadline, reportDue, officer, notes } = req.body;
-  const campaignId = req.body.campaignId || req.body.campaign_id || null;
+  const campaignId = await require("../core/keptFund").keptCampaign(query, req.user.orgId, req.body.campaignId || req.body.campaign_id || null);   // FIX-170
   if (!funder) return res.status(400).json({ error: "Funder required" });
 
   // Attribution FIX — optional campaign link (org-scoped; foreign → 404).
@@ -120,6 +122,7 @@ app.post("/grants", requireAuth, checkWriteAccess, require("../forms/refuse").bo
      status || "prospecting", deadline || "", reportDue || "", officer || "", notes || "",
      campaignId, isAwarded ? new Date().toISOString() : null, actor(req).id, actor(req).name]
   );
+  await require("../core/keptFund").rowSettles(req.user.orgId, "grants", id, campaignId);
   const rows = await query("SELECT * FROM grants WHERE id = ?", [id]);
   res.status(201).json({ ...rows[0], funderLink: { how: fl.how, why: fl.why || null } });
 }));
@@ -169,8 +172,7 @@ app.put("/grants/:id", requireAuth, checkWriteAccess, require("../forms/refuse")
   }
 
   // Attribution FIX — set / change / clear (campaignId:"" → NULL), org-scoped.
-  const campaignIdRaw = req.body.campaignId !== undefined ? req.body.campaignId
-    : req.body.campaign_id !== undefined ? req.body.campaign_id : undefined;
+  const campaignIdRaw = await require("../core/keptFund").keptCampaign(query, orgId, req.body.campaignId !== undefined ? req.body.campaignId : req.body.campaign_id);   // FIX-170
   let newCampaignId = prevRows[0]?.campaign_id || null;
   if (campaignIdRaw !== undefined) {
     if (campaignIdRaw) {
@@ -203,6 +205,7 @@ app.put("/grants/:id", requireAuth, checkWriteAccess, require("../forms/refuse")
      req.params.id, orgId]
   );
   if (!affected.changes) return res.status(404).json({ error: "Grant not found" });
+  await require("../core/keptFund").rowSettles(orgId, "grants", req.params.id, newCampaignId);   // FIX-170: merged at that same moment
 
   // Grant awarded → nothing new is booked (LEDGER-2: the payments book the
   // income). A caller-named manual income row the treasurer already entered for
@@ -494,6 +497,8 @@ app.put("/grants/milestones/:msId", requireAuth, requireCrm, checkWriteAccess, w
   const orgId = req.user.orgId;
   const [ms] = await query("SELECT * FROM grant_milestones WHERE id=? AND org_id=?", [req.params.msId, orgId]);
   if (!ms) return res.status(404).json({ error: "Milestone not found" });
+  const saw = require("../core/calendarSaw"), was = req.body.was;   // FIX-315
+  if (saw.moved(was, { dueDate: String(ms.due_date || "").slice(0, 10) })) return res.status(409).json(saw.changed("deadline"));
   const due = req.body.dueDate === undefined ? ms.due_date : String(req.body.dueDate || "");
   if (!M.isCivilDate(due)) return res.status(400).json({ code: "bad_due_date", error: "The date must be YYYY-MM-DD." });
   // FIX-28: the kind and a custom name are editable too.
@@ -511,9 +516,10 @@ app.put("/grants/milestones/:msId", requireAuth, requireCrm, checkWriteAccess, w
   const today = orgToday(org);                                  // ORG_TZ_SEAM_OK
   const leadDays = await orgLeadDays(orgId);
 
-  await run(`UPDATE grant_milestones SET due_date=?, kind=?, label=?, notes=COALESCE(?, notes), updated_at=NOW()
-              WHERE id=? AND org_id=?`,
-    [due, kind, label || null, req.body.notes === undefined ? null : String(req.body.notes).slice(0, 2000), ms.id, orgId]);
+  const saved = await query(`UPDATE grant_milestones SET due_date=?, kind=?, label=?, notes=COALESCE(?, notes), updated_at=NOW()
+              WHERE id=? AND org_id=? AND (NOT ?::boolean OR due_date IS NOT DISTINCT FROM ?) RETURNING id`,
+    [due, kind, label || null, req.body.notes === undefined ? null : String(req.body.notes).slice(0, 2000), ms.id, orgId, !!was, ms.due_date]);
+  if (!saved.length) return res.status(409).json(saw.changed("deadline"));
 
   if (due !== ms.due_date && ms.thread_id) {
     // The thread's own due date follows, through the threads table the Thread
@@ -967,11 +973,8 @@ app.post("/grants/import", requireAuth, requireCrm, checkWriteAccess, wrap(async
     for (const f of plan.funders) {
       if (f.donorId) { resolved.set(f.name, f.donorId); continue; }
       const id = newId("dn");
-      await trun(
-        `INSERT INTO donors (id,org_id,name,kind,stage,status,total_giving,gift_count,funder_ein,
-                             person_types,created_by,created_by_name)
-         VALUES (?,?,?,'organisation','prospect','new',0,0,?,?,?,?)`,
-        [id, orgId, f.name, f.ein || null, JSON.stringify(["donor"]), who.id, byName]);
+      await newPeople(trun, { orgId, who: { id: who.id, name: byName }, door: "grant_import", people: [{
+        id, name: f.name, kind: "organisation", stage: "prospect", status: "new", total_giving: 0, gift_count: 0, funder_ein: f.ein || null, person_types: ["donor"] }] });
       resolved.set(f.name, id);
       created.push({ id, name: f.name, ein: f.ein || null });
     }

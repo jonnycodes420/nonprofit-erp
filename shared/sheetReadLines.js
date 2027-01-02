@@ -5,9 +5,11 @@
 // sheets, and one line for each count on a preview that differs from another.
 // Moved out of shared/sheetRead.js (the 1,500-line ratchet); sheetRead calls
 // these and re-exports countLines.
+import { monthlyWords } from "./monthlyGivers.js";
 import { countLabel as plural } from "./countWords.js";
 import { pledgeMoneyWords } from "./pledgeWords.js";
 import { pledgedOnLine } from "./pledgeDates.js";
+import { partnerIn } from "./partnerName.js";   // FIX-316: what a Spouse cell says
 import { noteFlagsOf } from "./importGiftRules.js";
 import { receiptOf } from "./importReceipt.js";   // TYPES-1: a note that says deceased is offered like do not contact
 
@@ -173,11 +175,13 @@ export function choiceLines(peopleList) {
     return { kind: k, count: who.length, columns: cols,
       sentence: `${who.length.toLocaleString("en-US")} ${COMMS_LINE[k]} (${cols.length === 1 ? "column" : "columns"} ${cols.map(h => `'${h}'`).join(", ")})` };
   }).filter(Boolean);
-  const prefNotePeople = peopleList.filter(p => p.prefNotes && p.prefNotes.length);
+  // FIX-144: a note about a death is in the question, or in the box under it (server/imports/personMarks.js), and never here as well.
+  const aboutMail = p => (p.prefNotes || []).filter(n => !noteFlagsOf(n.value).some(f => f === "deceased" || (p.comms[f] && p.comms[f].fromNote)));   // FIX-189: a note that marked somebody did change something
+  const prefNotePeople = peopleList.filter(p => aboutMail(p).length);
   const prefNotes = prefNotePeople.length ? {
     count: prefNotePeople.length,
     sentence: `${plural(prefNotePeople.length, "note")} ${prefNotePeople.length === 1 ? "mentions" : "mention"} mail or email; nothing was changed`,
-    people: prefNotePeople.slice(0, 50).map(p => ({ name: p.name, email: p.email || null, ...p.prefNotes[0] })),
+    people: prefNotePeople.slice(0, 50).map(p => ({ name: p.name, email: p.email || null, ...aboutMail(p)[0] })),
   } : null;
   return { commsLines, prefNotes, prefNotePeople };
 }
@@ -235,10 +239,12 @@ export function amountChecks({ usable, people, gifts, giftTables, personGiftCent
 // Moved verbatim from shared/sheetRead.js (IMPORT-8, the line ratchet).
 export function importButtonSentence(u, extra = {}) {
   const c = u.counts || {};
-  const asideShare = (c.aside || 0) / Math.max(1, (c.records || 0) + (c.aside || 0));
+  const addresses = (u.addressMarks || []).filter(a => !a.inFile.length).length, onlyMarks = addresses && !c.records && !c.gifts && !c.pledges;   // FIX-189
+  c.toReview = (c.aside || 0) - (c.markedAside || 0);
+  const asideShare = c.toReview / Math.max(1, (c.records || 0) + (c.aside || 0));
   const money = (c.giftCents || 0) + (c.pledgeThisYearCents || 0);
   const asideMoney = (u.aside || []).reduce((a, x) => a + Math.abs(x.cents || 0), 0);
-  const review = !!(c.aside && (asideShare > 0.05 || asideMoney > 0.05 * Math.max(1, money + asideMoney)));
+  const review = !!(c.toReview && (asideShare > 0.05 || asideMoney > 0.05 * Math.max(1, money + asideMoney)));
   const parts = [];
   const sub = [];
   if (c.donors) sub.push(plural(c.donors, "donor"));
@@ -247,7 +253,7 @@ export function importButtonSentence(u, extra = {}) {
   // Steward. The button says what will exist (the people) and the list's own
   // count beside it ("558 people, 443 on the list"): SWEEP-2's "558 against 443".
   const onList = c.records != null && c.persons != null && c.records !== c.persons ? `, ${(c.records || 0).toLocaleString("en-US")} on the list` : "";
-  parts.push(`${plural(c.persons || 0, "person", "people")}${onList}${sub.length ? ` (${sub.join(", ")})` : ""}`);
+  if (!onlyMarks) parts.push(`${plural(c.persons || 0, "person", "people")}${onList}${sub.length ? ` (${sub.join(", ")})` : ""}`);
   if (c.gifts) parts.push(`${plural(c.gifts, "gift")} ${fmt$(c.giftCents)}${c.undatedGifts ? ` (${c.undatedGifts.toLocaleString("en-US")} undated)` : ""}`);
   if (c.giftsAlreadyHere) parts.push(`${plural(c.giftsAlreadyHere, "gift")} ${fmt$(c.giftsAlreadyHereCents || 0)} already here, not added again`);   // FIX-76 item 3: what the commit will skip
   if (c.pledges) parts.push(`${plural(c.pledges, "pledge")} ${pledgeMoneyWords({ dueThisYearCents: c.pledgeDueThisYearCents, openCents: c.pledgeOpenCents, years: c.pledgeYears, undatedCents: c.pledgeUndatedCents }, fmt$)}`);
@@ -255,6 +261,8 @@ export function importButtonSentence(u, extra = {}) {
     const rows = c.attendedRecords ?? c.attended;
     parts.push(`${u.event.name}: ${rows.toLocaleString("en-US")} attended${rows !== c.attended ? ` (${c.attended.toLocaleString("en-US")} people)` : ""}`);
   }
+  if (u.monthlyGivers && u.monthlyGivers.people) parts.push(monthlyWords(u.monthlyGivers));   // FIX-292
+  if (addresses) parts.push(onlyMarks ? plural(addresses, "email") : `${plural(addresses, "more email")} marked`);
   if (c.optOuts) parts.push(plural(c.optOuts, "opt-out"));
   if (c.doNotEmail) parts.push(`${c.doNotEmail.toLocaleString("en-US")} do not email`);
   if (c.doNotContact) parts.push(`${c.doNotContact.toLocaleString("en-US")} do not contact`);
@@ -262,8 +270,8 @@ export function importButtonSentence(u, extra = {}) {
   if (c.deceased) parts.push(`${c.deceased.toLocaleString("en-US")} deceased`);   // HONOR-1: what the file says about a person is said on the button
   if (extra.matched) parts.push(`${extra.matched.toLocaleString("en-US")} already in Steward`);
   if (extra.waiting) parts.push(`${extra.waiting.toLocaleString("en-US")} waiting on your answer`);
-  const importText = "Import " + parts.join(" · ");
-  return review ? { review, text: `Review ${c.aside.toLocaleString("en-US")} set aside first`, importText } : { review, text: importText, importText };
+  const importText = (onlyMarks ? "Mark " : "Import ") + parts.join(" · ");
+  return review ? { review, text: `Review ${c.toReview.toLocaleString("en-US")} set aside first`, importText } : { review, text: importText, importText };
 }
 
 // IMPORT-8: a note that reads like a preference ("Asked for no more mail,
@@ -287,7 +295,9 @@ export function personFields(person, get) {
   const tg = get("tags");
   if (tg) { person.tags = person.tags || []; for (const x of tg.split(/[;,|]/).map(v => v.trim()).filter(Boolean)) if (!person.tags.some(y => y.toLowerCase() === x.toLowerCase())) person.tags.push(x.slice(0, 60)); }
   const ab = get("aboutThem"); if (ab && !person.aboutThem) person.aboutThem = ab.slice(0, 500);
-  const sp = get("spouse"); if (sp && !person.spouseName) person.spouseName = sp.slice(0, 200);
+  const sp = partnerIn(get("spouse"), person.name);
+  if (sp && sp.name && !person.spouseName) person.spouseName = sp.name;
+  if (sp && sp.note && !person.spouseNote) person.spouseNote = sp.note;
   const hn = get("householdName"); if (hn && !person.householdName) person.householdName = hn.slice(0, 200);
   // CONNECT-1: who brought them in, as the file says it (a name or an email); matched on import.
   const ib = get("introducedBy"); if (ib && !person.introducedBy) person.introducedBy = ib.slice(0, 200);

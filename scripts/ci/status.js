@@ -16,7 +16,7 @@
 const { execSync } = require("child_process");
 
 const BACKEND = (process.env.STATUS_BACKEND_URL || "https://nonprofit-erp-production.up.railway.app").replace(/\/+$/, "");
-const FRONTEND = (process.env.STATUS_FRONTEND_URL || "https://www.stewardapp.dev").replace(/\/+$/, "");
+const FRONTEND = (process.env.STATUS_FRONTEND_URL || "https://www.stewardgives.com").replace(/\/+$/, "");
 
 const RED = "\x1b[31m", GREEN = "\x1b[32m", YELLOW = "\x1b[33m", DIM = "\x1b[2m", RESET = "\x1b[0m";
 const short = (s) => (s && /^[0-9a-f]{7,40}$/i.test(s) ? s.slice(0, 7) : s || "?");
@@ -128,6 +128,9 @@ function poolReport(webPool, workerPool, poolerSize = POOLER_SIZE()) {
       : ` · raise the pooler's Pool Size, or lower DB_POOL_MAX on the web and the worker`;
     detail += level === "red" ? " (a deploy can run out of connections)" : "";
   }
+  // FIX-197: connections that dropped since each process started, said only when there are any. It never changes the colour.
+  const drops = [["web", webPool.dropped], ["worker", workerPool.dropped]].filter(([, d]) => d && d.count > 0);
+  if (drops.length) detail += ` · dropped connections since start: ${drops.map(([w, d]) => `${w} ${d.count} (last ${d.lastAt})`).join(", ")}`;
   return { level, detail, worst, poolerSize };
 }
 // LOAD-1 · the last nightly load run (.github/workflows/load-nightly.yml):
@@ -252,11 +255,13 @@ if (require.main === module) (async () => {
     smokeDetail = "skipped (STATUS_SKIP_SMOKE=1)";
   } else if (backendSha) {
     try {
-      const email = process.env.STATUS_SMOKE_EMAIL || "admin@creoarts.org";
-      const password = process.env.STATUS_SMOKE_PASSWORD || "demo1234";
-      const login = await fetch(`${BACKEND}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
-      const auth = login.ok ? await login.json() : null;
-      if (!auth?.token) { smokeOk = null; smokeDetail = `demo login failed (HTTP ${login.status}) — smoke unverifiable`; }
+      const email = process.env.STATUS_SMOKE_EMAIL || "director@harborlight.demo";
+      // FIX-250: the prod demo's private password, named as prod-ai-smoke.js names it. Without it this row says "skipped".
+      const password = process.env.STATUS_SMOKE_PASSWORD || process.env.PROD_AI_SMOKE_PASSWORD || process.env.DEMO_ADMIN_PASSWORD || "";
+      const login = password ? await fetch(`${BACKEND}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) }) : null;
+      const auth = login && login.ok ? await login.json() : null;
+      if (!password) smokeDetail = "skipped: the demo password is not set (DEMO_ADMIN_PASSWORD, under railway run)";
+      else if (!auth?.token) { smokeOk = null; smokeDetail = `demo login failed (HTTP ${login.status}) — smoke unverifiable`; }
       else {
         const ex = await fetch(`${BACKEND}/donors/export/csv`, { headers: { Authorization: "Bearer " + auth.token } });
         const body = ex.ok ? await ex.text() : await ex.text().catch(() => "");

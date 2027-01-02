@@ -6,7 +6,7 @@
 // fundLines.LEDGER_FUND_ROWS, which cuts that row by its lines; Transactions read the raw row, so
 // it said "+$200 General Operating" and a fund filter could never foot to the fund's balance.
 // Transactions now reads the same cut: one line per fund, each carrying the row it belongs to
-// (`split_lines`, `row_amount`), so the screen groups them under the one gift.
+// (`split_lines`, `row_amount`), so the screen groups them under the one gift. A refund of a split gift is cut by the gift's lines too (FIX-227).
 //
 // HONEST-9 item 2 (fleet: "The gift is fundless in the gift record, Finance 'Gifts with no fund,' and Reports
 // 'Unrestricted (no fund),' but Finance Transactions shows the same gift as 'General Operating.'"). The ledger row of a
@@ -16,7 +16,7 @@
 // gift says so here too, in the profile's own word, with the fund its row is booked to in its sentence (`booked_fund_name`). `fund_id`
 // stays the books' (the fund filter and a fund's lines still foot to its balance); `gift_fund_id` is the gift's.
 "use strict";
-const { LEDGER_FUND_ROWS, GIFT_FUND_ROWS } = require("../../shared/numbers/fundLines");
+const { LEDGER_FUND_ROWS, GIFT_FUND_ROWS, HOLDS } = require("../../shared/numbers/fundLines");
 const GP = require("../../shared/numbers/giftPerson");   // SAFE-8: who a gift line names
 
 // The words for a gift row whose gift names no fund, and the sentence beside them.
@@ -41,14 +41,14 @@ async function transactionLines(query, orgId, { year, fund, account, donor } = {
             a.code AS account_code, a.name AS account_name, a.type AS account_type,
             f.name AS fund_name, f.restricted AS fund_restricted,
             ft.amount AS row_amount,
-            CASE WHEN ft.gift_id IS NULL THEN 1 ELSE GREATEST(1, (SELECT COUNT(*) FROM gift_fund_lines gl WHERE gl.gift_id = ft.gift_id AND gl.org_id = ft.org_id))::int END AS split_lines
+            CASE WHEN ft.gift_id IS NULL THEN 1 ELSE GREATEST(1, (SELECT COUNT(*) FROM gift_fund_lines gl WHERE gl.gift_id = COALESCE(g.refund_of, ft.gift_id) AND gl.org_id IS NOT DISTINCT FROM ft.org_id))::int END AS split_lines
        FROM ${LEDGER_FUND_ROWS("?")} l
        JOIN fin_transactions ft ON ft.id = l.id AND ft.org_id = l.org_id
        LEFT JOIN accounts a ON a.id = ft.account_id
        LEFT JOIN donors ed ON ed.id = ft.donor_id AND ed.org_id = ft.org_id   -- SAFE-8: an erased person's line is an anonymous gift
        LEFT JOIN gifts g ON g.id = ft.gift_id AND g.org_id = ft.org_id
        LEFT JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id AND (gf.fund_id IS NOT DISTINCT FROM l.fund_id
-            OR NOT EXISTS (SELECT 1 FROM gift_fund_lines gl2 WHERE gl2.gift_id = g.id AND gl2.org_id = g.org_id))
+            OR NOT EXISTS (SELECT 1 FROM gift_fund_lines gl2 WHERE gl2.gift_id = ${HOLDS("g")} AND gl2.org_id IS NOT DISTINCT FROM g.org_id))
        LEFT JOIN fin_funds f ON f.id = (CASE WHEN g.id IS NOT NULL THEN gf.fund_id ELSE l.fund_id END)
        LEFT JOIN fin_funds bf ON bf.id = l.fund_id
       WHERE ft.org_id = l.org_id${where}

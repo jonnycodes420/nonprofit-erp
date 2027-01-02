@@ -22,7 +22,7 @@ Editorial calls made without asking (flagged for review): the hero now crops ABO
 
 ## Demo account
 - URL: https://client-five-tau-13.vercel.app (also stewardapp.dev)
-- Login: admin@creoarts.org / demo1234 (org_creo)
+- Login: admin@creoarts.org / [removed] (org_creo)
 
 ## Stack
 - Frontend: React 18 + Vite → Vercel

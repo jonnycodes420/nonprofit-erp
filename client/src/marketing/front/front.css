@@ -31,8 +31,6 @@
 .fd h1,.fd h2,.fd h3,.fd p,.fd figure,.fd blockquote{margin:0}
 .fd .wrap{max-width:1240px;margin:0 auto;padding:0 max(5vw,20px)}
 .fd .mark{color:var(--cream)}   /* FIX-88: still, and cream. It cycled white, gold, deep green, and passed through mint over the photo */
-/* LANDING-8: the nav wordmark drifts white, gold, green; the footer one stays still and cream. */
-.fd.foot .mark{animation:none;color:var(--cream)}
 .fd .lbl{display:block;color:var(--gold);font-size:15px;font-weight:400;margin-bottom:24px}
 .fd a.btn{white-space:nowrap;display:inline-flex;align-items:center;min-height:48px;padding:0 26px;border-radius:999px;background:var(--cream);color:var(--ink);text-decoration:none;font-weight:500;transition:background .3s}
 .fd a.btn:hover{background:var(--gold)}
@@ -225,6 +223,10 @@
 .fd .gl.tot{font-weight:700;border-top:2px solid var(--ink)}
 .fd .mig .mr{display:flex;justify-content:space-between;padding:12px 0;border-top:1px solid rgba(15,26,18,.1);font-size:15px}.fd .mig .mr b{display:inline;font-family:inherit;font-size:16px;font-variant-numeric:tabular-nums}
 .fd .mig .mr.ok b{color:var(--em)}.fd .mig .why{display:grid;gap:6px;margin-top:14px;font-size:13.5px;color:#3C463F}.fd .mig .sig{margin-top:16px;font-size:12.5px;color:#5B675F;border-top:1px dashed rgba(15,26,18,.2);padding-top:10px}
+/* SEARCH-1: Steward CRM's cards are h2s (one h1, then sections); its feature list is links. */
+.fd .card h2{font-size:clamp(34px,3.8vw,56px);line-height:1.04;margin:0 0 18px}
+.fd .bp.links a{color:inherit;text-decoration:none;display:block}.fd .bp.links b{margin:0}.fd .bp.links div:hover b{color:var(--gold)}
+.fd a.inl{color:inherit;text-decoration-color:var(--gold);text-underline-offset:4px}
 /* LANDING-7: Who we are's dictionary entry for "steward" and Peter Block's line. */
 .fd .defn{text-align:center;padding:clamp(90px,14vh,160px) 0}
 .fd .defn .word{font-family:var(--serif);font-size:clamp(56px,8vw,112px);line-height:1;margin:0;letter-spacing:-.01em}
@@ -289,6 +291,7 @@
 .fd .tk .tk-h{display:block;font-size:30px;margin:0 0 4px}
 .fd .tk label{display:block;font-size:14px;color:var(--mute);margin:0 0 6px}
 .fd .tk input,.fd .tk select{display:block;width:100%;font:16px var(--sans);color:var(--cream);background:rgba(240,237,230,.06);border:0;box-shadow:inset 0 0 0 1px rgba(240,237,230,.16);border-radius:12px;padding:13px 14px;margin:6px 0 18px;-webkit-appearance:none;appearance:none}
+.fd .tk select{padding-right:44px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%23C9A84C' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 7 7l5.5-5.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 16px center}
 .fd .tk select option{color:#0F1A12}
 .fd .tk .fg{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
 .fd .tk button.pick{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border-radius:999px;border:0;background:var(--gold);color:var(--ink);font:500 16px var(--sans);margin-top:6px;cursor:pointer;transition:background .3s}
@@ -319,7 +322,7 @@
 
 /* ---------- footer ---------- */
 .fd.foot{border-top:1px solid rgba(240,237,230,.1);padding:56px 0 40px;background:var(--ink)}
-.fd.foot .big{font-size:clamp(48px,7vw,104px);line-height:1;margin:0 0 28px}
+.fd.foot .big{margin:0 0 36px}
 .fd.foot .r{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;color:var(--mute);font-size:14px}
 .fd.foot nav{display:flex;gap:22px;flex-wrap:wrap}
 .fd.foot nav a{color:var(--cream);text-decoration:none}
@@ -435,14 +438,15 @@
 .fd .pgrid article:hover .dnote .snd{background:var(--gold)}
 .fd .dopen{flex-direction:column;align-items:stretch;justify-content:center;padding:20px 24px;gap:0}
 .fd .dopen b{font-family:var(--serif);font-weight:400;font-size:44px;line-height:1;margin-bottom:12px;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:6px;text-decoration-thickness:2px}
-.fd .dopen .g1{display:flex;justify-content:space-between;font-size:13.5px;padding:7px 0;border-top:1px solid rgba(15,26,18,.1);opacity:0;transform:translateY(8px);transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1)}
+.fd .dopen .g1{display:flex;justify-content:space-between;font-size:13.5px;padding:7px 0;border-top:1px solid rgba(15,26,18,.1);transition:opacity .4s,transform .5s cubic-bezier(.2,.8,.2,1)}
 .fd .dopen .g1 i{font-style:normal}
 .fd .dopen .g1 i:last-child{font-variant-numeric:tabular-nums}
-.fd .pgrid article:hover .dopen .g1{opacity:1;transform:none}
-.fd .pgrid article:hover .dopen .g1:nth-child(3){transition-delay:.08s}
-.fd .pgrid article:hover .dopen .g1:nth-child(4){transition-delay:.16s}
+/* FIX-178: the gifts are there with or without a mouse; they rise in once, with the section. */
+.fd-rv .prod [data-rv]:not(.in) .dopen .g1{opacity:0;transform:translateY(8px)}
+.fd .dopen .g1:nth-child(2){transition-delay:.5s}
+.fd .dopen .g1:nth-child(3){transition-delay:.62s}
+.fd .dopen .g1:nth-child(4){transition-delay:.74s}
 .fd .prod .made{display:block;margin-top:22px;color:#6B756E;font-size:12.5px}
-@media(hover:none){.fd .dopen .g1{opacity:1;transform:none}}
 @media(max-width:900px){.fd .pgrid{grid-template-columns:1fr}}
 .fd .pledge{padding:clamp(100px,16vh,180px) 0 10vh}
 .fd .pledge .wrap{max-width:860px}

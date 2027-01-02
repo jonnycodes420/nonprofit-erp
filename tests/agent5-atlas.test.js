@@ -20,6 +20,7 @@
 //   §7 the Agent page is gone: no rail entry, and its old address lands on
 //      Home with Atlas open;
 //   §8 nothing was sent to anyone.
+//   §13 to §17 FIX-240: Undo takes back all of what an action did, and says what can't be (tests/lib/fix240Checks.js).
 //   §11 ATLAS-15: "What should I do today?" is answered with people and writes nothing;
 //   §9 POLISH-3: a gift already recorded elsewhere (the Add Gift form) stops
 //      the "tap to record" prompt everywhere: Home, the bell, its count, and
@@ -170,7 +171,9 @@ async function reset() {
     && !!dl && /Drafted a thank-you to Undine asking to meet in January\. Review and send\./.test(dl.line), { dr, dl });
   const [task] = await q(`SELECT title, due FROM tasks WHERE org_id=$1 AND donor_id='d_a5_uf' AND title ILIKE 'book the meeting%'`, [ORG]);
   const rl = line("reminder");
-  ok("§2 a reminder in January to book the meeting", !!task && /-01-0[5-7]$/.test(task.due) && !!rl && /^Reminder for \w{3}, Jan [5-7]: book the meeting\.$/.test(rl.line), { task, rl });
+  // "Tue, Jan 5", and the year too when it is most of a year off: said on Jan 1, "the new year" is the next one.
+  const far = task && (Date.parse(task.due) - Date.parse(today)) / 864e5 > 300, said = !task ? "" : new Date(task.due + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric", ...(far ? { year: "numeric" } : {}) });
+  ok("§2 a reminder in January to book the meeting", !!task && /-01-0[5-7]$/.test(task.due) && !!rl && rl.line === `Reminder for ${said}: book the meeting.`, { task, rl });
   // SENDS-1: plus the one proposal line, which says what Save wrote and opens the person.
   ok("§2 the reply is a short checklist, each line a link", lines.filter(l => l.kind !== "proposal").length === 5 && lines.every(l => l.link), lines.map(l => [l.kind, l.line, l.link]));
   ok("§2 Atlas speaks briefly, in the first person", /^Done\. (One thing waits|\d things wait) for your tap\.$/.test(t2.body.request.spoke), t2.body.request.spoke);
@@ -193,8 +196,12 @@ async function reset() {
   // ── §4 UNDO THE JOURNEY ──────────────────────────────────────────────────
   console.log("\n§4 Undo");
   const u4 = await api("POST", `/atlas/actions/${jl && jl.id}/undo`, tok, {});
-  const [plan2] = await q(`SELECT status FROM cultivation_plans WHERE id=$1`, [plan && plan.id]);
-  ok("§4 Undo on the journey takes her out of Major giving", u4.status === 200 && !!plan2 && plan2.status !== "active" && u4.body.action.state === "undone", { u4: u4.body, plan2 });
+  // FIX-240: this expected the plan's row to be there, only no longer active: its step and task were left. Nothing of it is left now.
+  const left4 = await q(`SELECT 'plan' AS what, status AS said FROM cultivation_plans WHERE org_id=$1 AND id=$2 UNION ALL SELECT 'step', label FROM cultivation_plan_steps WHERE org_id=$1 AND plan_id=$2
+    UNION ALL SELECT 'next step', next_step_label FROM threads WHERE org_id=$1 AND donor_id='d_a5_uf' AND closed_at IS NULL AND next_step_label='Call them the same week'
+    UNION ALL SELECT 'task', title FROM tasks WHERE org_id=$1 AND donor_id='d_a5_uf' AND title='Call them the same week'
+    UNION ALL SELECT 'line', note FROM interactions WHERE org_id=$1 AND donor_id='d_a5_uf' AND note LIKE '%Major giving%'`, [ORG, plan && plan.id]);
+  ok("§4 Undo on the journey takes her out of Major giving, and leaves no step, task or line of it", u4.status === 200 && !!plan && left4.length === 0 && u4.body.action.state === "undone", { u4: u4.body, left4 });
   ok("§4 the other lines stand", !!(await q(`SELECT 1 FROM event_attendees WHERE org_id=$1 AND donor_id='d_a5_uf' AND status='attended'`, [ORG])).length, null);
 
   // ── §5 THE TAP ───────────────────────────────────────────────────────────
@@ -301,6 +308,11 @@ async function reset() {
   }
   const TD = require("../server/atlas/topDonorDraft");
   ok("§12 a question about them, or a call to them, is not a draft", ["Who is our largest donor?", "Did we thank our largest donor?", "Call our largest donor tomorrow", "Thank our largest donors"].every(t => TD.read(t) === null) && TD.read("Thank our largest donor this year").period.kind === "fiscal", null);
+
+  // ── §13 to §17 FIX-240 (tests/lib/fix240Checks.js), in organizations of their own ──
+  const mailed = MAIL.length;   // §14 lets one email go, to see Undo say so
+  await require("./lib/fix240Checks")({ ok, api, q, mail: MAIL, atlasSaved });
+  MAIL.length = mailed;
 
   ok("§8 nothing was sent to anyone", MAIL.length === 0, MAIL.map(m => m.to));
   mock.close(); sink.close();

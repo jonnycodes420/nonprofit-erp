@@ -43,6 +43,19 @@ export function thanksFallbackSentence({ receipts = false, stripeReceipt = false
   return `${line}Thank you for your generosity, it makes a real difference.`;
 }
 
+// FIX-247 · A one-tap gift whose answer never came. Nobody can say yet whether it was paid, so this never says it was refused
+// or that nothing was charged. A receipt is named only when the organization sends them; otherwise `contact` is its own line.
+export function noAnswerSentence({ receipts = false, contact = "" } = {}) {
+  return ["We didn't hear back, so your gift may or may not have gone through. Please don't give again yet.",
+    receipts ? "If it did, your receipt arrives by email within a few minutes." : contact].filter(Boolean).join(" ");
+}
+
+// The same, for a one-tap link that was opened before. It claims nothing either way.
+export function usedLinkSentence({ receipts = false, contact = "" } = {}) {
+  return ["This link was already opened. If you pressed Give then, your gift may have gone through, so please check before you give again.",
+    receipts ? "If it did, your receipt came by email." : contact].filter(Boolean).join(" ");
+}
+
 // FIX-74 item 6 · WHAT A DONOR SEES AFTER GIVING, SAID ONCE. The thank-you's facts, in one order, for every look and
 // for a monthly gift alike (client/src/pages/GiftConfirmation.jsx draws them; nothing else does): the amount, the
 // fund, the receipt number (or the gift's own reference before a receipt is issued) and, for a monthly or yearly

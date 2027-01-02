@@ -23,6 +23,20 @@ const WE = require("./writeEffects");
 // step two's Thread open. The lock is the journey's own, and re-entrant.
 const oneMove = (orgId, donorId, fn) => donorId ? require("../shared/personLock").withPersonLock("journey", orgId, donorId, fn) : fn();
 
+// FIX-258 · ONE SAVE. Closing a step, what Undo reads of it and the journey's move are saved together or not at all, inside that
+// turn. So a door answers AFTER this returns, and fn asks for no connection of its own. The person's thank-you lock and gifts
+// come first: a contact and "Mark as thanked" take those and then the Thread (server/thanks/contactStep.js), so a Done that
+// took the Thread first could stop them both.
+const NOT_SAVED = "Steward couldn't save that, so nothing changed. Try again in a moment.";
+const oneSave = (orgId, donorId, fn) => oneMove(orgId, donorId, () => require("../db/query").inOneStep(async () => {
+  try {
+    if (donorId) await require("../shared/outbox").dep("holdThanks")(orgId, [donorId]);
+    const out = await fn();
+    await dbQuery("SELECT 1");   // an error swallowed in here would be a save that never was (inOneSave, server/db/query.js)
+    return out;
+  } catch (e) { if (e && typeof e === "object") e.notSaved = NOT_SAVED; throw e; }
+}));
+
 async function snapshot(orgId, donorId) {
   const plans = await dbQuery("SELECT id, status, closed_at FROM cultivation_plans WHERE org_id=? AND donor_id=?", [orgId, donorId]);
   const steps = plans.length ? await dbQuery(
@@ -33,7 +47,9 @@ async function snapshot(orgId, donorId) {
 
 // Run the advance and record what it changed. `parent` is the write
 // ({ orgId, kind, id, donorId, who }); `causeThreadId` the step that closed.
-async function advanceWithEffects(advance, parent, causeThreadId, opts = {}) {
+// FIX-258: the move and its record are one save, so an Undo never finds half of it.
+const advanceWithEffects = (advance, parent, causeThreadId, opts) => oneSave(parent.orgId, parent.donorId, () => advanceAndRecord(advance, parent, causeThreadId, opts));
+async function advanceAndRecord(advance, parent, causeThreadId, opts = {}) {
   const { orgId, donorId } = parent;
   await require("../shared/raceHold").at(`journey-close:${donorId}`);
   const before = await snapshot(orgId, donorId);
@@ -86,6 +102,7 @@ async function retireReopened(db, orgId, results) {
     const d = await db.run(`UPDATE milestone_drafts SET status='archived', archived_at=NOW(), archived_by='system:undo', archived_by_name='Steward (the step was undone)'
                              WHERE org_id=? AND milestone_key=? AND status='pending_review'`, [orgId, key]);
     drafts += (d && d.changes) || 0;
+    await require("../shared/outbox").dep("journeyThanks")(orgId, id, { open: false });   // FIX-285: its gift's thank-you doesn't wait with it
   }
   return { lines, drafts };
 }
@@ -108,4 +125,4 @@ async function reverseForParent(db, orgId, parentKind, parentId, who) {
   return out;
 }
 
-module.exports = { oneMove, advanceWithEffects, reverseForThread, reverseForParent, retireReopened, snapshot };
+module.exports = { oneMove, oneSave, advanceWithEffects, reverseForThread, reverseForParent, retireReopened, snapshot };

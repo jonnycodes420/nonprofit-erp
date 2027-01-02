@@ -23,7 +23,7 @@
 //
 // Verify-first: committed RED against the pre-BUILD-58 server.
 
-const { ok, summary, api: helperApi, q, closeDb, BASE, SINK_PORT, login, waitFor } = require("./helpers");
+const { ok, summary, aMinuteLater, api: helperApi, q, closeDb, BASE, SINK_PORT, login, waitFor } = require("./helpers");
 // SEND-GATE-1: the people this suite mails are people the org turned
 // automatic email on for (every person starts off). It tests the other rules.
 const api = async (...a) => {
@@ -158,7 +158,7 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
   // ── §3 the log never lies: provider failure ≠ dunning_sent ──────────────
   console.log("\n§3 a failed delivery is never logged as sent");
   {
-    state.mode = "fail";
+    state.mode = "fail"; await aMinuteLater(orgId);
     const before = await q("SELECT COUNT(*)::int AS n FROM payment_recovery_events WHERE org_id=$1 AND type='dunning_sent'", [orgId]);
     const r = await api("POST", `/recurring/${donorId}/resend`, tok, {});
     await settle();
@@ -177,7 +177,7 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     // to_jsonb so a pre-fix schema (no column yet) FAILS instead of crashing
     const flags = await q("SELECT to_jsonb(d) AS j FROM donors d WHERE id=$1", [donorId]);
     ok("do_not_contact stored on the donor row", flags[0]?.j?.do_not_contact === true, { do_not_contact: flags[0]?.j?.do_not_contact });
-    state.captured.length = 0;
+    state.captured.length = 0; await aMinuteLater(orgId);
     await api("POST", `/recurring/${donorId}/resend`, tok, {});
     await settle();
     ok("do-not-contact donor STILL gets the card-failure email (service mail)", to(donorEmail).length === 1, { delivered: to(donorEmail).length });
@@ -185,7 +185,7 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     // deceased: nothing goes out, and the route says why
     const upd2 = await api("PUT", `/donors/${donorId}`, tok, { name: "Wren Suppressed", email: donorEmail, deceased: true });
     ok("PUT /donors/:id accepts deceased", upd2.status === 200, upd2.body);
-    state.captured.length = 0;
+    state.captured.length = 0; await aMinuteLater(orgId);
     const r2 = await api("POST", `/recurring/${donorId}/resend`, tok, {});
     ok("resend to a deceased donor is refused", r2.status === 400, r2.body);
     await settle();
@@ -364,7 +364,8 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     const campId = camp.body?.id || camp.body?.campaign?.id;
     state.mode = "fail";
     await api("POST", `/campaigns/${campId}/send`, tok, {});
-    await settle(2500);
+    // FIX-201: an email with no clear answer is asked for twice more, with its own key, before the campaign says how it ended.
+    for (let i = 0; i < 120 && (await q("SELECT status FROM campaigns WHERE id=$1", [campId]))[0].status === "sending"; i++) await settle(500);
     state.mode = "ok";
     const [c] = await q("SELECT status, recipient_count FROM campaigns WHERE id=$1", [campId]);
     ok("§8a a campaign where every recipient failed is Failed, with nobody counted", c.status === "failed" && c.recipient_count === 0, c);
@@ -468,6 +469,7 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     await fetch(BASE + "/auth/forgot-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: demoAdmin }) });
     await settle();
     ok("§9c …but its login still gets a password reset", sentTo(demoAdmin) === 1, { n: sentTo(demoAdmin) });
+    await require("./lib/demoOrgMail").demoOrgMail({ ok, api, q, BASE, uniq, settle, state, sentTo, dmTok, dmOrg });
   }
 
   // ── §10 FIX-48 · A REFUSED PLEDGE REMINDER IS FAILED ONCE, NEVER RETRIED ──
@@ -482,8 +484,8 @@ const settle = (ms = 700) => new Promise(r => setTimeout(r, ms));
     const pledgeOf = async id => (await q("SELECT to_jsonb(p) AS j FROM pledges p WHERE id=$1", [id]))[0].j;
     const mkPledge = async (donorId) => {
       const id = "pl_f48_" + uniq();
-      await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at)
-               VALUES ($1,$2,$3,250,'2026-01-15','open',NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 minute')`, [id, m1Org, donorId]);
+      await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at,created_at)
+               VALUES ($1,$2,$3,250,'2026-01-15','open',NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 minute',NOW() - INTERVAL '40 days')`, [id, m1Org, donorId]);
       return id;
     };
     const sweep = () => api("POST", "/pledges/process-reminders", m1Tok, {});

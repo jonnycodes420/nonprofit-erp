@@ -12,14 +12,14 @@
 function mount(ctx) {
 const {
   RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate,
-  deliverWebhooks, syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth, mailboxAccessToken,
-  checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, orgTime,
+  campaignAudience, campaignPeople, deliverWebhooks, syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth, mailboxAccessToken,
+  checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, openAdminTask, orgTime,
   processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones, sweepQuietConnections,
   processMembershipRenewals, processNetworkGate, processPhotoQueue, processAuctionUnpaid, processUnansweredMail,
   processPledgeInstallmentReminders, processPledgeReminders, processSequences,
   processTrackedSequences, processTrialReminders, processRecordBands, processWorkflowSweeps, query, rateLimitDisabled,
   reconcileStripeVsGifts, recordTick, refreshCardsOnFile, refreshReconcileDenominator,
-  retryFailedNotifications, run, runCampaignSend,
+  retryFailedNotifications, run,
   runDigestsForOrg, runSavedReportScheduleForOrg,
   runStepRemindersForOrg, runThreadNudgesForOrg, runWeeklyEmailForOrg, snapshotMetricsForOrg, syncGmail,
   weekBounds, recomputeAllScores, orgTz, orgToday,   // HONEST-3: the daily connection check
@@ -107,9 +107,9 @@ if (!backgroundTicksDisabled()) {
 // ── INT-3 · THE DAILY PULL FROM THE EMAIL TOOL ─────────────────────────────
 // Campaign activity and unsubscribes, once a day. A newsletter's opens do not
 // change by the hour, and Mailchimp's rate limit is a shared resource that a
-// keener schedule would spend for nothing. Mailchimp also pushes unsubscribe
-// and cleaned events as they happen, so this pull is the reconciliation, not
-// the only path.
+// keener schedule would spend for nothing. This is the only way an unsubscribe
+// there reaches Steward: Mailchimp can send each one as it happens, but nothing
+// in Steward gives it the address to send to (FIX-208).
 const EMAIL_MARKETING_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
 if (!backgroundTicksDisabled()) {
   const runEmailMarketing = () => require("./finance").processEmailMarketing();
@@ -152,16 +152,18 @@ if (!backgroundTicksDisabled()) {
 // read_only (lapsed) org's scheduled campaign is moved back to draft rather
 // than sent — matching checkWriteAccess on the manual route — or retried
 // forever.
+const campaignSend = () => require("../server/outreach/campaignSend");
 async function processScheduledCampaigns() {
+  await campaignSend().sweep().catch(e => console.error("[campaign-send] the five-minute pass:", e.message));   // FIX-201
   try {
     const due = await query(
       // FIX-45: a demo org's scheduled campaign is never picked (mailPolicy.orgSendsSql).
       // FIX-135: only which ones. Each is read again at its own turn: a long send ahead of it is time for somebody to change it.
       `SELECT c.id, c.org_id FROM campaigns c JOIN orgs o ON o.id = c.org_id
-        WHERE c.status='scheduled' AND c.scheduled_at IS NOT NULL AND c.scheduled_at <= NOW()
-          AND ${require("../server/mail/mailPolicy").orgSendsSql("o")}`, []
+        WHERE c.status='scheduled' AND c.scheduled_at IS NOT NULL AND c.scheduled_at <= NOW() AND c.retired_at IS NULL
+          AND NOT ${require("../server/orgs/orgKind").demoOrgSql("o")}`, []
     );
-    const DUE = "status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= NOW()";
+    const DUE = "status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= NOW() AND retired_at IS NULL";
     for (const { id, org_id } of due) {
       try {
         // Moved, changed back to waiting, or gone since the list was read: not this run's any more.
@@ -169,6 +171,11 @@ async function processScheduledCampaigns() {
         const orgs = await query("SELECT * FROM orgs WHERE id = ?", [org_id]);
         if (!orgs.length) continue;
         const org = orgs[0];
+        if (org.archived_at) {   // FIX-190: a draft, so bringing the organization back months later never sends an old campaign
+          await toDraft();
+          console.log(`[campaign-scheduler] org ${org.id} is archived — campaign ${id} moved back to draft`);
+          continue;
+        }
         if (getOrgAccessState(org) === "read_only") {
           await toDraft();
           console.log(`[campaign-scheduler] org ${org.id} is read_only — campaign ${id} moved back to draft`);
@@ -183,31 +190,46 @@ async function processScheduledCampaigns() {
           console.error(`[campaign-scheduler] org ${org.id} has no mailing address — campaign ${id} back to draft`);
           continue;
         }
-        // FIX-135: the claim takes it only while it is still scheduled and still due, and what is checked and sent is the
-        // row the claim gives back: the words, the people and the time an admin's yes covers. Nobody can save over it now.
-        const [campaign] = await query(`UPDATE campaigns SET status='sending', updated_at=NOW() WHERE id=? AND ${DUE} RETURNING *`, [id]);
-        if (!campaign) continue; // changed, or another tick got it
-        // EMAIL-1 — a template campaign the renderer would refuse goes back to
-        // draft whole, never half-sent. (A campaign waiting for approval is
-        // never here: this reads status='scheduled' only.)
-        const letGo = status => run("UPDATE campaigns SET status=?, updated_at=NOW() WHERE id=? AND status='sending'", [status, id]);
-        // FIX-154: still saved as `group`, it was scheduled while the screen said nobody gets it. That yes doesn't cover the
-        // report's people, so nobody is mailed: it waits as a draft. One saved or approved since then is an `audience`.
-        if (/"mode"\s*:\s*"group"/.test(campaign.segment)) {
-          await letGo("draft");
-          console.error(`[campaign-scheduler] campaign ${id} back to draft: scheduled before its group could be read`);
-          continue;
+        // FIX-201: taking it, who gets it and the worker's job are saved together. Stopped or failed before that, it is still scheduled.
+        const told = await campaignPeople.oneMoment(async () => {
+          // FIX-135: the claim takes it only while it is still scheduled and still due, and what is checked and sent is the
+          // row the claim gives back: the words, the people and the time an admin's yes covers. Nobody can save over it now.
+          const [campaign] = await query(`UPDATE campaigns SET status='sending', updated_at=NOW() WHERE id=? AND ${DUE} RETURNING *`, [id]);
+          if (!campaign) return; // changed, or another tick got it
+          // EMAIL-1 — a template campaign the renderer would refuse goes back to
+          // draft whole, never half-sent. (A campaign waiting for approval is
+          // never here: this reads status='scheduled' only.)
+          const letGo = status => run("UPDATE campaigns SET status=?, updated_at=NOW() WHERE id=? AND status='sending'", [status, id]);
+          // FIX-154: still saved as `group`, it was scheduled while the screen said nobody gets it. That yes doesn't cover the
+          // report's people, so nobody is mailed: it waits as a draft. One saved or approved since then is an `audience`.
+          if (/"mode"\s*:\s*"group"/.test(campaign.segment)) {
+            await letGo("draft");
+            console.error(`[campaign-scheduler] campaign ${id} back to draft: scheduled before its group could be read`);
+            return;
+          }
+          // FIX-181: the group is asked once more. What it says and who is in it are one read, and the list mailed is that one.
+          const goes = await campaignPeople.atTheSend(campaign, campaignAudience);   // it could not be read: the next run tries again
+          if (goes.off) {
+            await campaignPeople.heldBack(campaign);
+            console.error(`[campaign-scheduler] campaign ${id} waits for approval: who gets it changed after it was approved`);
+            return;
+          }
+          const pre = await require("../server/mail/emailCompose").campaignPreflight(campaign, org_id);   // the same when it could not be checked
+          if (!pre.ok) {
+            await letGo("draft");
+            console.error(`[campaign-scheduler] campaign ${id} back to draft: ${pre.message}`);
+            return { campaign, pre };
+          }
+          console.log(`[campaign-scheduler] sending scheduled campaign ${id} (was due ${campaign.scheduled_at})`);
+          // FIX-132: the count's own list. The worker mails it (server/outreach/campaignSend.js).
+          await campaignSend().keep(campaign, goes.aud, require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns"));
+        });
+        if (told) {   // FIX-277: nobody is looking at this hour, so an admin has a task that says why.
+          const { campaign, pre } = told, a = require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns");
+          await openAdminTask(org_id, { title: `Fix "${campaign.name || "your email"}": it didn't go out at its time`, priority: "high", actorId: a.id, actorName: a.name,
+            notes: `Nobody was sent it, and it is a draft again. ${pre.problems[0]} Then send it or pick a new time, in Communications.` })
+            .catch(e => console.error("[campaign-scheduler] task:", id, e.message));
         }
-        let pre;
-        try { pre = await require("../server/mail/emailCompose").campaignPreflight(campaign, org_id); }
-        catch (e) { await letGo("scheduled"); throw e; }   // it could not be checked: the next run tries again
-        if (!pre.ok) {
-          await letGo("draft");
-          console.error(`[campaign-scheduler] campaign ${id} back to draft: ${pre.message}`);
-          continue;
-        }
-        console.log(`[campaign-scheduler] sending scheduled campaign ${id} (was due ${campaign.scheduled_at})`);
-        await runCampaignSend(campaign, org);   // FIX-132: the count's own list, asked for there
       } catch (e) { console.error("[campaign-scheduler]", id, e.message); }
     }
   } catch (e) { console.error("[campaign-scheduler]", e.message); }
@@ -404,6 +426,11 @@ if (!backgroundTicksDisabled()) {
   // FIX-47: both answer /health from this process's memory, so each boot runs them (perBoot).
   every("reconcileStripeVsGifts", RECONCILE_INTERVAL_MIN * 60 * 1000, () => reconcileStripeVsGifts(), 90000, { perBoot: true });
 }
+// FIX-314: which Stripe payout each card gift reached the bank in, for every organization with one waiting. Its own job, not
+// part of the check above: that one runs in every process, and this one writes, so it leaves an audit row.
+if (!backgroundTicksDisabled()) {
+  every("readStripePayouts", 60 * 60 * 1000, () => recordTick("readStripePayouts", () => require("../server/connections/stripePayouts").readWaiting()), 3 * 60 * 1000);
+}
 // BUILD-65 Part 6 — surface the accountsChecked DENOMINATOR even before the
 // first sweep (and even when background ticks are disabled), so /health can
 // show "checked 1 of 6". Refreshed on boot + on the 5-min asset tick below.
@@ -422,10 +449,10 @@ if (!backgroundTicksDisabled()) {
 if (!backgroundTicksDisabled()) {
   every("processTrialReminders", 6 * 60 * 60 * 1000, () => processTrialReminders(), 45000);
 }
-// PRICING-1: once a day, measure each banded org's records and apply only the
-// band moves an owner agreed to. Never a price change on its own.
+// Once a day, count each banded org's records. Never a price change (FIX-293). On each start too (perBoot), so the notes the
+// old rule raised come down with the build that stops it: a queued job keeps its next time across a restart. Twice is harmless.
 if (!backgroundTicksDisabled()) {
-  every("processRecordBands", 24 * 60 * 60 * 1000, () => recordTick("processRecordBands", processRecordBands), 60000);
+  every("processRecordBands", 24 * 60 * 60 * 1000, () => recordTick("processRecordBands", processRecordBands), 60000, { perBoot: true });
 }
 
 // TIDY-1: once a day, the lists Atlas made that nobody kept go after 30 days
@@ -458,10 +485,13 @@ if (!backgroundTicksDisabled()) {
 const MAILBOX_SYNC_INTERVAL_MS = Number(process.env.MAILBOX_TICK_MS) > 0 && process.env.TEST_MODE === "1" ? Number(process.env.MAILBOX_TICK_MS) : 5 * 60 * 1000;
 const MAILBOX_SYNC_PARALLEL = 4;
 const MP = require("../server/mail/mailboxPush");
+const MA = require("../server/core/mailboxDoors");   // FIX-186, FIX-195: nothing is read for somebody who has left the team, or for an archived organization
 // A TEST_MODE tick can be held to one org, so push1-instant never reads
 // another suite's leftover connections in a shared shard database.
 const tickOrg = () => (process.env.TEST_MODE === "1" && process.env.MAILBOX_TICK_ORG) || null;
-async function readWithPush(conn, rows, what) {
+// `fresh`: its instant updates were started a moment ago (connected, turned back on, or its organization brought back), so
+// what came before them is read now, whenever the last read was, and nothing was missed. FIX-195
+async function readWithPush(conn, rows, what, fresh = false) {
   const state = MP.pushState(conn, rows, what);
   if (!state.configured) {
     return what === "mail" ? syncMailbox(conn.user_id, conn.org_id, conn.provider) : syncCalendar(conn.user_id, conn.org_id, conn.provider);
@@ -469,29 +499,39 @@ async function readWithPush(conn, rows, what) {
   const [last] = await query(`SELECT MAX(finished_at) AS t FROM mailbox_sync_runs WHERE user_id=? AND provider=? AND kind=? AND ok`,
     [conn.user_id, conn.provider, what]);
   const prevOk = last && last.t;
-  if (!MP.readDue(state, prevOk)) return { skipped: "push_on" };
+  if (!fresh && !MP.readDue(state, prevOk)) return { skipped: "push_on" };
   const out = what === "mail" ? await syncMailbox(conn.user_id, conn.org_id, conn.provider) : await syncCalendar(conn.user_id, conn.org_id, conn.provider);
-  if (out && MP.missedNotice(state, out.gatedChange, prevOk)) {
+  if (out && !fresh && MP.missedNotice(state, out.gatedChange, prevOk)) {
     console.error(`[push] ${conn.provider} ${what} for ${conn.id}: the safety read found a change no notice announced; instant updates paused`);
     await MP.pauseRows({ run }, state.rowIds, "stopped");
   }
   return out;
 }
 async function syncOneConnection(conn) {
+  if (!(await MA.mayRead({ query }, conn.id))) return;
+  let made = [];
   if (MP.config().base) {
-    await MP.ensurePush(conn, { query, run, token: () => mailboxAccessToken(conn, conn.org_id, conn.provider) })
-      .catch(e => console.error("[push] keeping channels:", e.message));
+    made = await MP.ensurePush(conn, { query, run, token: () => mailboxAccessToken(conn, conn.org_id, conn.provider) })
+      .catch(e => { console.error("[push] keeping channels:", e.message); return []; });
   }
   const rows = await query(`SELECT * FROM mailbox_push WHERE connection_id=?`, [conn.id]).catch(() => []);
-  await readWithPush(conn, rows, "mail").catch(e => console.error("[mailbox-sync]", e.message));
-  await readWithPush(conn, rows, "calendar").catch(e => console.error("[calendar-sync]", e.message));
-  await pushStewardDates(conn.user_id, conn.org_id, conn.provider).catch(e => console.error("[calendar-push]", e.message));
+  const fresh = what => made.some(d => d.ok && d.verb === "start" && MP.whatOf(d.kind) === what);
+  // Asked again before each part, because the one before it can take minutes and the next may renew the access first.
+  for (const [label, part] of [
+    ["mailbox-sync", () => readWithPush(conn, rows, "mail", fresh("mail"))],
+    ["calendar-sync", () => readWithPush(conn, rows, "calendar", fresh("calendar"))],
+    ["calendar-push", () => pushStewardDates(conn.user_id, conn.org_id, conn.provider)],
+  ]) {
+    if (!(await MA.stillOpen({ query }, conn.id))) return;
+    await part().catch(e => console.error(`[${label}]`, e.message));
+  }
 }
 async function syncAllGmail() {
-  // A channel whose connection was disconnected or paused is forgotten: its
-  // notices already read nothing, and the provider lets it lapse.
+  await MA.closeLeft({ query }, { orgId: tickOrg() });
+  // A channel whose connection was disconnected or paused, or whose organization
+  // is archived, is forgotten: its notices already read nothing, and the provider lets it lapse.
   await run(`DELETE FROM mailbox_push p USING mailbox_connections m
-              WHERE m.id = p.connection_id AND (m.status <> 'active' OR m.paused IS TRUE)`).catch(() => {});
+              WHERE m.id = p.connection_id AND (m.status <> 'active' OR m.paused IS TRUE OR NOT ${MA.AWAKE})`).catch(() => {});
   const connections = await query(
     `SELECT * FROM mailbox_connections
       WHERE status='active' AND paused IS NOT TRUE AND credentials_sealed IS NOT NULL
@@ -507,8 +547,10 @@ async function syncAllGmail() {
 // SCALE-1: the queue's five-minute mailbox job. One round id for all of them,
 // which is what /health's tick figure is measured over.
 async function fanOutMailboxes() {
+  // FIX-186: every organization's, live or not, and paused or refused ones too, which no read below would reach.
+  await MA.closeLeft({ query }).catch(e => console.error("[mailbox] closing after a removal:", e.message));
   await run(`DELETE FROM mailbox_push p USING mailbox_connections m
-              WHERE m.id = p.connection_id AND (m.status <> 'active' OR m.paused IS TRUE)`).catch(() => {});
+              WHERE m.id = p.connection_id AND (m.status <> 'active' OR m.paused IS TRUE OR NOT ${MA.AWAKE})`).catch(() => {});
   // SCALE-5: mailboxes of live orgs only (server/orgs/liveOrgs.js).
   const conns = await query(
     `SELECT id, org_id FROM mailbox_connections
@@ -560,13 +602,20 @@ Q.handle("mailboxSyncHealth", () => refreshMailboxSyncHealth({ log: true }));
 // request: a 25,000-donor mailbox is a minute of searching, and the connect
 // page answers at once. The read writes its progress as it goes; the card
 // stops showing it when this job is done, however it ended.
+// FIX-195: its organization was just restored, so it is read now. Only the reads, which never run twice at once
+// (syncMailbox and syncCalendar each hold their own lock); instant updates and Steward's dates are the next five-minute job's.
+Q.handle("mailboxWake", async ({ connectionId, userId, orgId, provider }) => {
+  if (!(await MA.mayRead({ query }, connectionId))) return;
+  await syncMailbox(userId, orgId, provider).catch(e => console.error("[mailbox-wake]", e.message));
+  if (await MA.stillOpen({ query }, connectionId)) await syncCalendar(userId, orgId, provider).catch(e => console.error("[mailbox-wake]", e.message));
+});
 Q.handle("mailboxFirstRead", async ({ connectionId }) => {
   const [conn] = await query(`SELECT * FROM mailbox_connections WHERE id=? AND status='active'`, [connectionId]);
-  if (!conn) return;
+  if (!conn || !(await MA.mayRead({ query }, connectionId))) return;
   try {
     await syncMailbox(conn.user_id, conn.org_id, conn.provider, { trigger: "connect" });
     await run(`UPDATE mailbox_connections SET read_progress=NULL WHERE id=?`, [conn.id]);
-    if (conn.calendar_granted) await syncCalendar(conn.user_id, conn.org_id, conn.provider, { trigger: "connect" });
+    if (conn.calendar_granted && await MA.stillOpen({ query }, conn.id)) await syncCalendar(conn.user_id, conn.org_id, conn.provider, { trigger: "connect" });
   } finally {
     await run(`UPDATE mailbox_connections SET read_progress=NULL WHERE id=?`, [conn.id]).catch(() => {});
   }

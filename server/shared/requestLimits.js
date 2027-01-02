@@ -59,40 +59,87 @@ const isCancel = (e) => !!e && e.code === "57014";
 const scopes = new AsyncLocalStorage();
 // The main pool's connections web requests hold now. poolPeak counts background work's too (the journey
 // check a write sets off, the outbox, the job queue), so it can't say what a person's own reads took; webPeak can.
-let webHeld = 0;
-const gaveWeb = (client) => { if (client.__stewardWeb) { client.__stewardWeb = false; webHeld--; } };
-const counters = { busyAnswers: 0, backgroundWaits: 0, checkoutTimeouts: 0, statementTimeouts: 0, cancelled: 0, capWaits: 0, overCap: 0, perRequestPeak: 0, personPeak: 0, poolPeak: 0, webPeak: 0, heldMs: 0 };   // heldMs: PROFILE-SPEED-1, web requests' connection time
+const webOut = new Set();
+const gaveWeb = (client) => { webOut.delete(client); };
+const counters = { busyAnswers: 0, backgroundWaits: 0, gaveUp: 0, checkoutTimeouts: 0, statementTimeouts: 0, cancelled: 0, capWaits: 0, overCap: 0, perRequestPeak: 0, personPeak: 0, poolPeak: 0, webPeak: 0, heldMs: 0 };   // heldMs: PROFILE-SPEED-1, web requests' connection time
 
-// SCALE-6 item 2 · THE LAST TWO CONNECTIONS ARE THE WEB'S. In the web process, work
+// SCALE-6 item 2 · THE LAST TWO CONNECTIONS ARE THE WEB'S. In the web process, new work
 // outside any request (a background tick, an after-change pass once the answer has
 // gone, boot) takes a connection from the main pool only while RESERVE stay free for
 // web reads and no request is waiting for one; otherwise it waits its turn, with no
-// limit, and is woken by the next release. A background statement asked inside a
-// background callback that already holds a connection (a transaction's second
-// statement) goes ahead, or a transaction could wait on itself. The worker serves no
-// web reads and keeps its whole pool.
+// limit, and is woken by the next release. The worker serves no web reads and keeps its
+// whole pool.
+//
+// FIX-166 · WORK THAT KEEPS ONE CONNECTION IS NOT KEPT WAITING BEHIND WORK THAT DOESN'T. Work with a
+// lock or a transaction open that asks for another goes first, and may use one more than new work: nine
+// of ten. So one connection is always moving between the holders and each finishes in turn, and the
+// tenth is a page's. Before, holders whose request had been answered waited like new work, and eight of
+// them each waited for the others until a restart; holders that never had a request took the last two.
+//   · A place counts from when it is given (BG.coming), not from when its connection arrives: everyone
+//     who asked in the same instant saw the same free room.
+//   · Pages alone can keep nine in use. After WAIT_MS, as long as a page waits, a holder joins the pages' own
+//     line, as long as background work has fewer than nine. Background work never has all ten. The next page may then
+//     wait for as long as the holder needs that connection, which can be a whole transaction.
+//   · A wait that can't end stops: a holder that has waited HOLD_WAIT_MS (60 s) gives up as "busy", what it
+//     kept is let go, and the others move again. One at a time, a second apart, and never within a second of
+//     somebody in the line being let in, so no more fail than must. Counted (stats().gaveUp, on /health) and said in the
+//     log ("[conn-hold]"). It should always read zero. New work keeps nothing, so it waits as long as it takes.
 const RESERVE = Math.max(0, Number(process.env.WEB_RESERVED_CONNECTIONS ?? 2));
-const BG = { held: 0, queue: [], timer: null };
-const backgroundHolding = new AsyncLocalStorage();
+const HOLD_WAIT_MS = Math.max(500, Number(process.env.HOLD_WAIT_MS) || 60000);
+const BG = { coming: 0, queue: [], holders: [], timer: null, oneAtATime: 0 };
+// The connections kept around this code, innermost first: { sc, open, up }. `open` ends when the connection
+// goes back, because work left running (a timer, something nobody waits for) carries this context on and keeps nothing.
+const holdingStore = new AsyncLocalStorage();
+const keeps = (sc) => { for (let h = holdingStore.getStore(); h; h = h.up) if (h.open && (!sc || h.sc === sc)) return true; return false; };
+async function keeping(fn) {
+  const h = { sc: scopes.getStore() || null, open: true, up: holdingStore.getStore() || null };
+  while (h.up && !h.up.open) h.up = h.up.up;   // what has gone back is let go of here too
+  try { return await holdingStore.run(h, fn); } finally { h.open = false; }
+}
 const gated = (pool) => process.env.STEWARD_PROCESS !== "worker" && RESERVE > 0
   && pool.options && pool.options.max === pools().POOL_MAX;
-const roomForBackground = (pool) => {
-  const inUse = pool.totalCount - pool.idleCount;
-  return (pool.waitingCount || 0) === 0 && inUse < pool.options.max - RESERVE;
-};
+const inUse = (pool) => pool.totalCount - pool.idleCount + BG.coming;
+const roomForBackground = (pool) => (pool.waitingCount || 0) === 0 && inUse(pool) < pool.options.max - RESERVE;
+const pagesHold = () => { let n = 0; for (const c of webOut) if (c.__stewardScope && !c.__stewardScope.done) n++; return n; };
+function roomForHolder({ pool, since }) {
+  const most = pool.options.max - RESERVE + 1;
+  return inUse(pool) < most || (Date.now() - since >= WAIT_MS && inUse(pool) - pagesHold() < most);
+}
 function wakeBackground() {
-  while (BG.queue.length && roomForBackground(BG.queue[0].pool)) BG.queue.shift().go();
-  if (BG.queue.length && !BG.timer) BG.timer = setTimeout(() => { BG.timer = null; wakeBackground(); }, 50);
+  while (BG.holders.length && roomForHolder(BG.holders[0])) { BG.coming++; BG.oneAtATime = Math.max(BG.oneAtATime, Date.now() + 1000); BG.holders.shift().go(); }   // the line moved: nobody in it gives up yet
+  while (BG.queue.length && roomForBackground(BG.queue[0].pool)) { BG.coming++; BG.queue.shift().go(); }
+  if ((BG.queue.length || BG.holders.length) && !BG.timer) BG.timer = setTimeout(() => { BG.timer = null; wakeBackground(); }, 50);
 }
 async function backgroundConnect(pool) {
   if (!gated(pool)) return pool.connect();
-  if (!backgroundHolding.getStore() && (BG.queue.length || !roomForBackground(pool))) {
-    counters.backgroundWaits++;
-    await new Promise(go => { BG.queue.push({ pool, go }); wakeBackground(); });
-  }
-  const c = await pool.connect();
-  c.__stewardBackground = true; BG.held++;
-  return c;
+  return new Promise((resolve, reject) => {
+    const line = keeps() ? BG.holders : BG.queue;
+    const w = { pool, since: Date.now(), over: false, timer: null };
+    w.go = () => {
+      const before = pool.totalCount - pool.idleCount;
+      let counted = true;
+      const arrived = () => { if (counted) { counted = false; BG.coming--; } };
+      const asked = pool.connect();
+      if (pool.totalCount - pool.idleCount > before) arrived();   // a new connection is in the pool's own count at once
+      asked.then(c => { arrived(); clearTimeout(w.timer); if (w.over) { c.release(); setImmediate(wakeBackground); } else resolve(c); },
+        e => { arrived(); clearTimeout(w.timer); setImmediate(wakeBackground); reject(e); });
+    };
+    line.push(w);
+    wakeBackground();
+    if (line.includes(w)) counters.backgroundWaits++;
+    if (line !== BG.holders) return;
+    const giveUp = () => {
+      const wait = BG.oneAtATime - Date.now();
+      if (wait > 0) { w.timer = setTimeout(giveUp, wait); return; }   // one has just let go: that may be all the rest need
+      BG.oneAtATime = Date.now() + 1000;
+      w.over = true;
+      const i = line.indexOf(w); if (i >= 0) line.splice(i, 1);
+      counters.gaveUp++;
+      console.error(`[conn-hold] ${HOLD.asking(scopes.getStore())} gave up: it kept a connection and waited ${Math.round((Date.now() - w.since) / 1000)} s for another. Holding now: ${HOLD.heldNow()}`);
+      reject(busyError());
+    };
+    w.timer = setTimeout(giveUp, HOLD_WAIT_MS);
+  });
 }
 
 // PROFILE-SPEED-1 · NO ONE REQUEST TAKES THE POOL. A request's statements
@@ -110,18 +157,16 @@ async function backgroundConnect(pool) {
 // held callback, the one case where waiting could never end; that is counted
 // (overCap) and said once, by route ("[conn-cap]").
 const PER_REQUEST = () => pools().PER_REQUEST_MAX;
-const holdingStore = new AsyncLocalStorage();
 const placesOf = sc => sc.places || (sc.places = { used: 0, holders: 0, queue: [] });
 // Run fn as `client`'s holder: what fn asks for is nested (see above).
 async function holding(fn, client) {
   const sc = scopes.getStore();
-  if (!sc) return client && client.__stewardBackground ? backgroundHolding.run(true, fn) : fn();
-  const owns = !!(client && client.__stewardPlace && client.__stewardScope === sc);
-  if (!owns) return holdingStore.run(sc, fn);
+  const owns = !!(sc && client && client.__stewardPlace && client.__stewardScope === sc);
+  if (!owns) return keeping(fn);
   const pl = placesOf(sc);
   pl.holders++;
   unstick(sc);
-  try { return await holdingStore.run(sc, fn); } finally { pl.holders--; }
+  try { return await keeping(fn); } finally { pl.holders--; }
 }
 // Every place is a held callback: a nested wait could never end, so it goes ahead past the cap.
 function unstick(sc) {
@@ -193,8 +238,8 @@ let _cancelPool = null;
 function cancelPool(Pool, options) {
   // One connection, opened only when a read is abandoned and closed after 10 s
   // idle, so the budget (ARCHITECTURE.md) gains at most one, briefly.
-  return _cancelPool || (_cancelPool = new Pool({ ...options, max: 1, idleTimeoutMillis: 10000, allowExitOnIdle: true })
-    .on("error", err => console.error("[db] cancel connection dropped:", err.message)));
+  return _cancelPool || (_cancelPool = require("./connectionLost").survive(
+    new Pool({ ...options, max: 1, idleTimeoutMillis: 10000, allowExitOnIdle: true }), "cancel"));
 }
 
 // The scope's close: cancel what is running, refuse what is waiting.
@@ -231,6 +276,13 @@ function middleware(cancelBackend) {
   };
 }
 
+const poolSays = () => { const p = require("../db/pool").pool; return `of ${p.totalCount} open, ${p.idleCount} idle, ${p.waitingCount} waiting, ${BG.coming} promised`; };
+const WAIT_STEP_MS = 250;
+function waitOnPool(wait, left, giveUp) {
+  const step = Math.min(WAIT_STEP_MS, left);
+  wait.poolTimer = setTimeout(() => left > step ? waitOnPool(wait, left - step, giveUp) : giveUp(), step);
+}
+
 // A connection from `pool` for the current scope (or none): waits at most the
 // scope's limit, carries the scope's statement_timeout, and is tracked so an
 // abandon can cancel it. release(client) must be called for every one.
@@ -238,7 +290,7 @@ async function checkout(pool) {
   refuseIfAbandoned();
   const sc = live();
   if (!sc) { const c = await align(await backgroundConnect(pool), 0, null); HOLD.took(c, null); return c; }
-  const nested = holdingStore.getStore() === sc;   // see "NO ONE REQUEST TAKES THE POOL"
+  const nested = keeps(sc);   // see "NO ONE REQUEST TAKES THE POOL"
   let place = false, over = false;
   const t0 = Date.now();   // SCALE-3: the wait, for the capacity gauge (server/perf/capacity.js)
   const client = await new Promise((resolve, reject) => {
@@ -250,9 +302,11 @@ async function checkout(pool) {
     sc.waiting.add(wait.fail);
     // SCALE-6: from here the wait is on the pool. Past WAIT_MS it is "busy" (counted as a
     // wait that gave up, like the limit's), unless the scope's own limit is sooner.
-    const go = () => (wait.poolTimer = setTimeout(() => {
+    // Only time in which a connection could have been handed over counts (steps of WAIT_STEP_MS): after this
+    // process was busy with its own work for seconds, a timer runs before the free connection's answer is read.
+    const go = () => (waitOnPool(wait, Math.min(WAIT_MS, sc.limitMs), () => {
       counters.checkoutTimeouts++; counters.busyAnswers++; sc.timedOut = true; wait.fail(busyError());
-    }, Math.min(WAIT_MS, sc.limitMs)), pool.connect()).then(c => {
+    }), pool.connect()).then(c => {
       if (wait.settled) return c.release();
       end(); place = wait.place; over = wait.over; resolve(c);
     }, wait.fail);
@@ -267,8 +321,8 @@ async function checkout(pool) {
   const busy = pool.totalCount - pool.idleCount;
   if (pool.options && pool.options.max === pools().POOL_MAX) {
     if (busy > counters.poolPeak) counters.poolPeak = busy;
-    client.__stewardWeb = true;
-    if (++webHeld > counters.webPeak) counters.webPeak = webHeld;
+    webOut.add(client);
+    if (webOut.size > counters.webPeak) counters.webPeak = webOut.size;
   }
   const aligned = await align(client, sc.limitMs, sc);
   HOLD.took(aligned, sc);
@@ -292,12 +346,21 @@ async function align(client, ms, sc) {
   }
   return client;
 }
+// FIX-234 · WORK THAT SETS A STATEMENT LIMIT OF ITS OWN ON A HELD CONNECTION ENDS WITH THIS, never with RESET. RESET means no
+// limit, while align() above believes the one it set is still there, so every later request with that limit ran without one.
+// If it can't be put back, the connection is marked as unknown (-1 is no scope's limit) and the next checkout sets its own.
+// Call it outside a transaction: one that rolls back undoes it, while Steward would believe the limit is there.
+async function putLimitBack(client) {
+  const ms = client.__stewardLimit || 0;
+  client.__stewardLimit = -1;
+  try { await client.query(`SET statement_timeout = ${Number(ms) | 0}`); client.__stewardLimit = ms; }
+  catch (e) { console.warn("[db] a time limit could not be put back; the next work on this connection sets its own:", e.message); }
+}
 function release(client, err) {
   HOLD.gave(client);
   gaveWeb(client);
   const sc = client.__stewardScope;
   client.__stewardScope = null;
-  if (client.__stewardBackground) { client.__stewardBackground = false; BG.held--; }
   setImmediate(wakeBackground);
   if (!sc) return client.release(err);
   sc.held.delete(client);
@@ -328,6 +391,11 @@ function shared(fn) {
   return scopes.run(sc, fn);
 }
 
+// FIX-166: work that is nobody's request, though one may be waiting for it (a journey check). The request's limits and its
+// place in line don't reach it: it is background work from its first statement. What it is going to write is said for the
+// request first (alsoWrites), because the browser is told by the request's own statements (changedTables.js).
+const outside = fn => scopes.exit(fn);
+const alsoWrites = tables => changedTables().noteTables(live(), tables);
 
 // A route that needs a named longer limit from here on (LONGER covers most).
 function useLimit(name) {
@@ -339,7 +407,7 @@ function useLimit(name) {
 // limit is a 503 with the plain sentence; an abandoned read has nobody to answer.
 function answerError(err, req, res, route) {
   if (err && err.code === "busy") {
-    console.warn(`[503] ${req.method} ${route} rid=${req.id || "-"} busy: no connection in ${WAIT_MS} ms`);
+    console.warn(`[503] ${req.method} ${route} rid=${req.id || "-"} busy: no connection in ${WAIT_MS} ms (${poolSays()})`);
     if (!res.headersSent) res.status(503).set("Retry-After", "1").json({ error: err.message, code: err.code, sentence: err.message });
     return true;
   }
@@ -374,6 +442,6 @@ function memoize() { const sc = live(); if (sc && sc.read && !sc.memo) sc.memo =
 function memoFor() { const sc = live(); return sc && sc.memo ? sc.memo : null; }
 
 // TEST_MODE harnesses read the peaks for a window of their own.
-function resetPeaks() { counters.heldMs = 0; counters.perRequestPeak = 0; counters.personPeak = 0; counters.poolPeak = 0; counters.webPeak = webHeld; counters.capWaits = 0; counters.overCap = 0; }
-module.exports = { sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, middleware, checkout, release, translate, guard, useLimit, shared,
+function resetPeaks() { counters.heldMs = 0; counters.perRequestPeak = 0; counters.personPeak = 0; counters.poolPeak = 0; counters.webPeak = webOut.size; counters.capWaits = 0; counters.overCap = 0; }
+module.exports = { putLimitBack, sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, keeping, outside, alsoWrites, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, HOLD_WAIT_MS, middleware, checkout, release, translate, guard, useLimit, shared,
   cancelPool, live, stats: () => ({ ...counters }), isCancel };

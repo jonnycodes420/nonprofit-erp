@@ -24,6 +24,12 @@
 // Planted (PEOPLE-1 report): the gate's deceased line dropped turns §1's
 // audience and gate checks red; partner taken out of the lapse unit turns §3 red.
 //
+//   §5 (FIX-302) nobody is greeted with a husband or wife who has died, on a new
+//      or waiting draft or an email from their profile, and Undo greets both
+//      again; a monthly gift still running is said, tasked and never stopped by
+//      marking; stopping it closes the task. Red on main: the drafts still open
+//      "Dear Ruth and Desmond," and nothing says the gift is running.
+//
 // Standard scratch stack (tests/README.md). Sends nothing. Made-up people only.
 "use strict";
 const fs = require("fs");
@@ -31,7 +37,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
-const { testNow } = require("./clock");
+const { testNow, dayOffset } = require("./clock");
 
 const PASSWORD = "loadtest1234";
 const ORG = "org_people1_deceased";
@@ -124,7 +130,7 @@ const MAIL_KINDS = (() => {
   ok("§1 Mark as deceased answers", mk.status === 200 && mk.body && mk.body.deceased === true, mk);
   const mk2 = await api("POST", `/donors/${P("mae")}/deceased`, tok, {});
   ok("§1 a date of death is optional", mk2.status === 200, mk2);
-  const fut = await api("POST", `/donors/${P("ruth")}/deceased`, tok, { diedOn: "2027-01-01" });
+  const fut = await api("POST", `/donors/${P("ruth")}/deceased`, tok, { diedOn: dayOffset(2) });
   ok("§1 a date after today is refused, and Ruth is not marked", fut.status === 400 && !(await q(`SELECT deceased FROM donors WHERE id=$1`, [P("ruth")]))[0].deceased, fut.body);
 
   ok("§1 Harold is off Re-engage", !(await onReengage(tok, "harold")), null);
@@ -237,6 +243,120 @@ const MAIL_KINDS = (() => {
   ok("§4 the campaign audience reaches Lou and leaves out Pat", aud4.has(P("lou")) && !aud4.has(P("pat")), [...aud4]);
   const noOne = await EM.donorMailDecision("receipt", SHARED, ORG, null);
   ok("§4 mail to the address with no person named still goes (someone living reads it)", noOne.send === true, noOne);
+
+  // ── §5 FIX-302: NOBODY IS GREETED WITH SOMEBODY WHO HAS DIED, AND A RUNNING GIFT IS SAID ─────────────────
+  console.log("\n§5 greeted without them; a monthly gift that still charges is said, never stopped");
+  const firstLine = async id => ((await q(`SELECT body FROM thank_you_drafts WHERE donor_id=$1 AND sent_at IS NULL ORDER BY created_at LIMIT 1`, [P(id)]))[0] || { body: "" }).body.split("\n")[0];
+  const rec = async id => (await api("GET", `/donors/${P(id)}`, tok)).body;
+  // Four ways a record names a husband or wife, and a control couple where both are alive.
+  const couples = [["link", "Lin"], ["home", "Hale"], ["typed", "Tay"], ["saved", "Sato"], ["alive", "Ames"]];
+  for (const [k, ln] of couples) {
+    await person(`${k}_r`, `Ruth ${ln}`, `ruth.${k}@people1.test`);
+    await person(`${k}_d`, `Desmond ${ln}`, `des.${k}@people1.test`);
+    await q(`UPDATE donors SET spouse_name='Desmond', salutation=$2 WHERE id=$1`, [P(`${k}_r`), k === "saved" ? "Ruth and Desmond" : null]);
+    if (k === "link" || k === "saved" || k === "alive") await api("POST", `/donors/${P(`${k}_r`)}/relationships`, tok, { relatedDonorId: P(`${k}_d`), relationshipType: "spouse" });
+    if (k === "home") await api("POST", "/households", tok, { name: ln, memberIds: [P(`${k}_r`), P(`${k}_d`)], primaryDonorId: P(`${k}_r`) });
+    await gift(tok, `${k}_r`, 100, day(1));
+  }
+  ok("§5 before: a waiting thank-you greets both", (await firstLine("link_r")) === "Dear Ruth and Desmond,", await firstLine("link_r"));
+  // A draft she edited is hers: it is left as she wrote it.
+  await q(`UPDATE thank_you_drafts SET body = 'Dear both of you,' || SUBSTRING(body FROM POSITION(E'\n' IN body)) WHERE donor_id=$1`, [P("home_r")]);
+  for (const k of ["link", "home", "typed", "saved"]) await api("POST", `/donors/${P(`${k}_d`)}/deceased`, tok, {});
+  for (const k of ["link", "typed", "saved"]) ok(`§5 ${k}: the waiting thank-you is written again to Ruth alone`, (await firstLine(`${k}_r`)) === "Dear Ruth,", await firstLine(`${k}_r`));
+  ok("§5 a first line somebody wrote is left", (await firstLine("home_r")) === "Dear both of you,", await firstLine("home_r"));
+  for (const k of ["link", "home", "typed", "saved"]) {
+    await gift(tok, `${k}_r`, 101, day(0));
+    const newest = ((await q(`SELECT body FROM thank_you_drafts WHERE donor_id=$1 ORDER BY created_at DESC LIMIT 1`, [P(`${k}_r`)]))[0] || { body: "" }).body.split("\n")[0];
+    const g = (await rec(`${k}_r`)).greetAs || {};
+    ok(`§5 ${k}: a new draft and an email from the profile greet Ruth alone`, newest === "Dear Ruth," && g.spouse_name === "" && (k !== "saved" || g.salutation === ""), [newest, g]);
+  }
+  const video = await fetch(`${process.env.BASE || "http://localhost:5601"}/donors/${P("link_r")}/video-thanks`, { method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "video/webm" }, body: Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from("webm"), Buffer.alloc(2048, 1)]) });   // a WebM file's first bytes
+  const vt = await video.json();
+  const [vd] = await q(`SELECT body FROM milestone_drafts WHERE id=(SELECT draft_id FROM video_thanks WHERE org_id=$1 AND donor_id=$2 LIMIT 1)`, [ORG, P("link_r")]);
+  ok("§5 a video thank-you's email greets Ruth alone", video.ok && (vd || { body: "" }).body.split("\n")[0] === "Dear Ruth,", [video.status, vt, vd]);
+  const [kept] = await q(`SELECT spouse_name, salutation FROM donors WHERE id=$1`, [P("saved_r")]);
+  ok("§5 nothing on her record is changed", kept.spouse_name === "Desmond" && kept.salutation === "Ruth and Desmond", kept);
+  await gift(tok, "alive_r", 101, day(0));
+  ok("§5 a living spouse is still greeted", (await firstLine("alive_r")) === "Dear Ruth and Desmond," && !(await rec("alive_r")).greetAs, await firstLine("alive_r"));
+  // Two records of one name, a father who died and a son who lives: nothing changes.
+  await person("sr", "Desmond Vance", "sr@people1.test"); await person("jr", "Desmond Vance", "jr@people1.test");
+  await person("wife", "Nia Vance", "nia@people1.test");
+  await q(`UPDATE donors SET spouse_name='Desmond', email='nia@people1.test' WHERE id=$1`, [P("wife")]);
+  await q(`UPDATE donors SET deceased=true WHERE id=$1`, [P("sr")]);
+  ok("§5 a living one of the same name keeps the greeting", !(await rec("wife")).greetAs, (await rec("wife")).greetAs);
+  await api("POST", `/donors/${P("link_d")}/not-deceased`, tok, {});
+  ok("§5 Undo writes the waiting thank-you to both again", (await firstLine("link_r")) === "Dear Ruth and Desmond,", await firstLine("link_r"));
+
+  // The closest record decides, a saved greeting is read without the last name, and every waiting draft follows,
+  // however the death arrived (the review's five).
+  const pair = async (k, ln, sal = null) => {
+    await person(`${k}_r`, `Ruth ${ln}`, `ruth.${k}@people1.test`); await person(`${k}_d`, `Desmond ${ln}`, `des.${k}@people1.test`);
+    await q(`UPDATE donors SET spouse_name='Desmond', salutation=$2 WHERE id=$1`, [P(`${k}_r`), sal]);
+    await api("POST", `/donors/${P(`${k}_r`)}/relationships`, tok, { relatedDonorId: P(`${k}_d`), relationshipType: "spouse" });
+    await gift(tok, `${k}_r`, 100, day(1));
+  };
+  await pair("son", "Quill"); await person("son_jr", "Desmond Quill Jr", "jr.quill@people1.test");
+  await pair("mrs", "Okafor", "Mrs. Okafor"); await pair("both", "Tindall", "Mr. and Mrs. Tindall");
+  await pair("own", "Moss"); await pair("file", "Cedar");
+  await q(`UPDATE thank_you_drafts SET body = 'Hello Ruth and Desmond,' || SUBSTRING(body FROM POSITION(E'\n' IN body)) WHERE donor_id=$1`, [P("own_r")]);
+  await q(`UPDATE threads SET draft_note=$2 WHERE donor_id=$1 AND closed_at IS NULL`, [P("own_r"), "Dear Ruth and Desmond,\n\nA note about your pledge."]);
+  for (const k of ["son", "mrs", "both", "own"]) await api("POST", `/donors/${P(`${k}_d`)}/deceased`, tok, {});
+  ok("§5 a living son of the same name brings nobody back", (await firstLine("son_r")) === "Dear Ruth,", await firstLine("son_r"));
+  ok("§5 her own saved greeting stays", (await firstLine("mrs_r")) === "Dear Mrs. Okafor,", await firstLine("mrs_r"));
+  ok("§5 a saved greeting for two is not used", (await firstLine("both_r")) === "Dear Ruth,", await firstLine("both_r"));
+  ok("§5 a draft that opens Hello is written again", (await firstLine("own_r")) === "Hello Ruth,", await firstLine("own_r"));
+  const note = async () => String((await q(`SELECT draft_note FROM threads WHERE donor_id=$1 AND closed_at IS NULL`, [P("own_r")]))[0]?.draft_note || "").split("\n")[0];
+  ok("§5 the waiting pledge reminder is written again", (await note()) === "Dear Ruth,", await note());
+  await api("PUT", `/donors/${P("file_d")}`, tok, { name: "Desmond Cedar", email: "des.file@people1.test", deceased: true });
+  ok("§5 a death that doesn't come through the mark rewrites waiting drafts too", (await firstLine("file_r")) === "Dear Ruth,", await firstLine("file_r"));
+  await api("POST", `/donors/${P("own_d")}/not-deceased`, tok, {});
+  ok("§5 Undo writes Hello and the reminder to both again", (await firstLine("own_r")) === "Hello Ruth and Desmond," && (await note()) === "Dear Ruth and Desmond,", [await firstLine("own_r"), await note()]);
+
+  // A held copy is judged by what it says, and a rewrite never lands on words saved in between.
+  const HELD = require("../server/outreach/whoIsGreeted"), shareCtx = require("../server/boot/share").ctx;
+  shareCtx.displayNameCase = shareCtx.displayNameCase || (v => v);
+  const copy = line => ({ html: `<p>${line}</p><p>A note.</p>` }), asRow = { donor_id: P("both_r"), greeted_donor_id: null, greeted_spouse: false };
+  ok("§5 a held copy that greets her alone can be let go", (await HELD.heldNamesTheDead(ORG, asRow, copy("Dear Ruth,"))) === null);
+  ok("§5 a held copy that names him cannot", /marked deceased/.test(await HELD.heldNamesTheDead(ORG, asRow, copy("Dear Mr. and Mrs. Tindall,")) || ""));
+  await pair("race", "Elm");
+  const ADm = require("../server/core/afterDeath"); require("../server/boot/signalReaders");
+  const pg = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL }); await pg.connect();
+  await q(`UPDATE donors SET deceased=true WHERE id=$1`, [P("race_d")]);
+  await pg.query("BEGIN");
+  await pg.query(`UPDATE thank_you_drafts SET body = E'Dear Ruth and Desmond,\n\nHER NEW WORDS' WHERE donor_id=$1`, [P("race_r")]);
+  const sweeping = ADm.sweep(ORG); await new Promise(r => setTimeout(r, 600)); await pg.query("COMMIT"); await sweeping; await pg.end();
+  const raced = (await q(`SELECT body FROM thank_you_drafts WHERE donor_id=$1`, [P("race_r")]))[0].body;
+  ok("§5 words saved while a draft is being rewritten are kept, and the greeting still follows", raced === "Dear Ruth,\n\nHER NEW WORDS", raced);
+
+  // A monthly gift on a card.
+  await person("walter", "Walter Finch", "walter@people1.test");
+  await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status,failure_count,dunning_step,created_at,updated_at,current_period_end)
+    VALUES ($1,$2,$3,$4,$5,50,'month','active',0,0,NOW(),NOW(),NOW()+INTERVAL '9 days')`, [P("rs"), ORG, P("walter"), P("sub"), P("cus")]);
+  const running = ((await api("GET", `/donors/${P("walter")}/deceased`, tok)).body.stillCharging) || [];
+  ok("§5 the box is told the amount and the next charge", running.length === 1 && running[0].gift === "$50 monthly gift" && /^The next charge is .+\.$/.test(running[0].nextSentence), running);
+  // a stand-in for Stripe, so every call to it is counted
+  const stripe = [], stub = require("http").createServer((r, s) => { stripe.push(r.method + " " + r.url); s.setHeader("content-type", "application/json"); s.end(JSON.stringify({ id: P("sub"), object: "subscription", status: "canceled" })); });
+  await new Promise(done => stub.listen(Number(require("./helpers").STRIPE_MOCK_PORT), done));
+  await q(`UPDATE orgs SET stripe_account_id='acct_people1', stripe_connected=true, stripe_charges_enabled=true WHERE id=$1`, [ORG]);
+  const mkW = await api("POST", `/donors/${P("walter")}/deceased`, tok, {});
+  ok("§5 the sentence after says it is still running", /Their \$50 monthly gift is still running, and a task says so\.$/.test(mkW.body.sentence || ""), mkW.body);
+  const tasksOf = () => q(`SELECT title, done, voided_at, closed_reason FROM tasks WHERE org_id=$1 AND link_kind=$2 ORDER BY updated_at`, [ORG, "after_death:" + P("rs")]);
+  let t = await tasksOf();
+  ok("§5 one task, due now", t.length === 1 && t[0].done === 0 && t[0].title === "Walter Finch's $50 monthly gift is still charging. Speak with the family, then stop it or keep it.", t);
+  const [plan5] = await q(`SELECT status FROM recurring_subscriptions WHERE id=$1`, [P("rs")]);
+  ok("§5 the gift is not stopped by marking", plan5.status === "active", plan5);
+  await api("POST", `/donors/${P("walter")}/not-deceased`, tok, {});
+  t = await tasksOf();
+  ok("§5 Undo takes the task back", t.length === 1 && t[0].voided_at != null, t);
+  await api("POST", `/donors/${P("walter")}/deceased`, tok, {});
+  ok("§5 marking and undoing never call Stripe", stripe.length === 0, stripe);
+  const stop = await api("POST", `/recurring/subs/${P("rs")}/cancel`, tok, {});
+  ok("§5 staff stop the gift", stop.status === 200, stop.body);
+  const notes = await q(`SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2`, [ORG, P("walter")]);
+  ok("§5 the timeline says it was stopped after they died, not at their request", notes.some(n => /recurring gift after they died/.test(n.note || "")), notes);
+  stub.close();
+  t = await tasksOf();
+  ok("§5 the task closes when the gift is stopped", t.filter(x => x.done === 1 && x.closed_reason === "Closed: the gift was stopped").length === 1, t);
 
   await closeDb();
   summary();

@@ -85,7 +85,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
   const accept = (row, edit) => act("/data-health/suggestions/accept", { importId, items: [{ kind: row.kind, key: row.key, ...(edit !== undefined ? { edit } : {}) }] });
   const dismiss = row => act("/data-health/suggestions/dismiss", { items: [{ kind: row.kind, key: row.key }] });
   const acceptAll = k => act("/data-health/suggestions/accept", { importId, kind: k, all: true });
-  const undoNames = id => act("/data-health/suggestions/undo", { batchId: id }, () => setMsg({ sentence: "Undone. The names are back as they were." }));
+  const undoNames = id => act("/data-health/suggestions/undo", { batchId: id }, r => setMsg({ sentence: r.sentence }));
 
   if (err && !data) return <Card><div style={{ fontSize: 14, color: T.ink2 }}>{err}</div><button style={{ ...btn(false), marginTop: 10 }} onClick={() => load()}>Try again</button></Card>;
   if (!data) return <Card><div style={{ color: T.ink3, fontSize: 13 }}>Looking for suggestions…</div></Card>;
@@ -129,7 +129,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
             <div key={r.kind + "|" + r.key} data-testid="dhq-row" data-kind={r.kind} style={{ padding: "12px 0", borderTop: "1px solid " + T.hair }}>
               <div style={{ display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
                 <div style={{ flex: "1 1 280px", minWidth: 0 }}>
-                  <button type="button" onClick={() => onOpenDonor && onOpenDonor(r.donorId)} style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: 14, fontWeight: 800, color: T.ink, cursor: "pointer", textAlign: "left", textDecoration: "underline dotted" }}>{r.name}</button>
+                  <button type="button" onClick={() => onOpenDonor && onOpenDonor(r.donorId)} style={{ background: "none", border: "none", padding: 0, font: "inherit", fontSize: 14, fontWeight: 800, color: T.ink, cursor: "pointer", textAlign: "left", textDecoration: "underline dotted" }}>{r.shown || r.name}</button>
                   <span style={{ fontSize: 12, color: T.ink3, marginLeft: 8 }}>{KIND[r.kind].tag}{r.confidence ? ` · ${r.confidence} confidence` : ""}</span>
                   <div style={{ fontSize: 13, color: T.ink2, marginTop: 3 }}>{r.found}</div>
                   <div data-testid="dhq-fix" style={{ fontSize: 13, color: T.ink, marginTop: 2 }}><span style={{ color: T.ink3 }}>Fix: </span>{r.fix}</div>

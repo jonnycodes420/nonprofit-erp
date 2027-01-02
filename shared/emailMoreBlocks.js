@@ -25,8 +25,10 @@
 //            problem, so a send with it is refused. Admin-only in the block
 //            model (pageWidgets.js `roles`); the screen enforces it.
 
+import UNFILLED from "./numbers/unfilled.js";   // FIX-277
 import { sanitizeEmailCode } from "./emailCodeSanitize.js";
 import { SOCIAL_NETWORKS } from "./socialNetworks.js";
+import { blockLayerName } from "./emailLayers.js";   // FIX-192: a part is called what the Layers list calls it
 
 export const COLUMN_ITEM_TYPES = ["text", "image", "button"];
 export const MAX_COLUMN_ITEMS = 4;
@@ -121,8 +123,8 @@ function drawBox(w, i, where, rows, ctx) {
   ctx.withFrame({ HP: 0, BARE: true, IN: inner, FW: inner }, () => {
     list.forEach((c, k) => {
       if (!c || typeof c !== "object") return;
-      if (NOT_IN_BOX.has(c.type)) { ctx.problems.push(`${where}, part ${k + 1}: a ${c.type === "box" ? "box cannot hold another box" : `${c.type} cannot go inside a box`}.`); return; }
-      ctx.draw(c, `${i}.children.${k}`, `${where}, part ${k + 1} (${c.type})`, kids);
+      if (NOT_IN_BOX.has(c.type)) { ctx.problems.push(`${where}, part ${k + 1}: ${c.type === "box" ? "a box cannot hold another box" : `the ${blockLayerName(c).name} cannot go inside a box`}.`); return; }
+      ctx.draw(c, `${i}.children.${k}`, `${where}, part ${k + 1} (${blockLayerName(c).name})`, kids);
     });
   });
   if (!kids.length) {
@@ -175,6 +177,8 @@ function drawCode(w, i, where, rows, ctx) {
   const words = flat.replace(/[<>]/g, "").replace(/&(?:nbsp|amp|lt|gt|quot|#39);/g, m => ENT[m])
     .split("\n").map(s => s.trim()).filter(Boolean).join("\n");
   if (words) text.push(words);
+  ctx.readUnfilled(UNFILLED.wordsOfHtml(clean.html), where);   // FIX-277
+  for (const im of clean.images) ctx.readUnfilled(im.alt, where);
   rows.push(ctx.row(clean.html || "&nbsp;", `12px ${ctx.frame().HP}px`));
   return true;
 }
@@ -211,7 +215,7 @@ export function validateMore(w, h) {
       const kids = Array.isArray(w.children) ? w.children : [];
       const children = kids.map((c, k) => {
         if (c && c.type === "box") throw new Error(`${at}: a box cannot hold another box.`);
-        if (c && NOT_IN_BOX.has(c.type)) throw new Error(`${at}: the ${c.type} cannot go inside a box.`);
+        if (c && NOT_IN_BOX.has(c.type)) throw new Error(`${at}: the ${blockLayerName(c).name} cannot go inside a box.`);
         return h.child(c, `${at}, part ${k + 1}`);
       });
       return { type: "box", children };

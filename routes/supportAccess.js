@@ -32,8 +32,10 @@ app.post("/admin/orgs/:id/support/open", requireAuth, requireSuperAdmin, wrap(as
   const sid = "sup_" + uuid().replace(/-/g, "").slice(0, 16);
   const now = new Date();
   const expires = new Date(now.getTime() + S.SUPPORT_HOURS * 3600 * 1000);
-  await run(`INSERT INTO support_sessions (id, org_id, user_id, support_name, created_by, created_by_name, started_at, expires_at)
-             VALUES (?,?,?,?,?,?,?,?)`, [sid, org.id, req.user.userId, name, req.user.userId, name, now, expires]);
+  const TF = require("../server/auth/twoFactor");
+  const opened = await TF.whileSignedIn(req.user, () => run(`INSERT INTO support_sessions (id, org_id, user_id, support_name, created_by, created_by_name, started_at, expires_at)
+             VALUES (?,?,?,?,?,?,?,?)`, [sid, org.id, req.user.userId, name, req.user.userId, name, now, expires]));
+  if (!opened) { req.audit.skip("session_revoked"); return res.status(401).json(TF.SIGNED_OUT); }   // FIX-286
   const sentence = `Steward support viewed your account, ${S.orgClock(now, org.timezone)}`;
   // The row lands in THAT org's Activity, named as support.
   req.audit.forOrg(org.id);

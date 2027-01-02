@@ -505,8 +505,8 @@ export function MoveCard({ isReadOnly = false }) {
         confirming ? (
           <div style={{ marginTop: 11 }}>
             <div style={{ fontSize: 12.5, color: T.ink2, lineHeight: 1.6, marginBottom: 9 }}>
-              This ends the move: Steward stops prompting you to re-import, and turns on journeys and
-              receipts if they were held back. Nothing is deleted, and you can undo this for {move.undoDays} days.
+              This ends the move: Steward stops prompting you to re-import. It doesn't turn on receipts, journeys or
+              any other email. Nothing is deleted, and you can undo this for {move.undoDays} days.
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button data-testid="move-complete-confirm" onClick={() => act("/move/complete")} disabled={busy}

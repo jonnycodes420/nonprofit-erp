@@ -12,7 +12,7 @@ Data health is a view of Donors: open "More lists", then "Data health". It shows
 1. On "Possible duplicates", click "Review duplicates". Records with one name are one group, however many there are. Each group carries a High, Medium or Low confidence.
 2. Click "Compare" to see the two records side by side, then "Compare and merge" to choose which record to keep. "Keep the other record instead" swaps them.
 3. If they are not the same person, click "Not a duplicate".
-4. "Merge all high-confidence pairs" merges every high-confidence pair at once. Pairs from two different households are left for you to merge one at a time.
+4. "Merge all high-confidence pairs" merges every high-confidence pair at once. People written as Mr. and Mrs., or Sr. and Jr., are never merged this way. Two first names that may be two people, like Paul and Paula, are left for you to look at. Pairs from two different households are left for you to merge one at a time.
 5. Under "Recent merges", "Undo" brings back both records and every gift, note and row that moved, for 30 days.
 
 ## Tidy addresses

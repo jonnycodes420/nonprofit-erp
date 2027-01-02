@@ -17,6 +17,7 @@
 // says which people changed and how (req.audit.perRecord), so each person's
 // field history (DATA-1 item 4) names "Data health" as where a change came from.
 "use strict";
+const BACK = require("../donors/addressMark");
 
 const S = require("./suggestions");
 const { pairKey } = require("./dataHealth");
@@ -127,7 +128,7 @@ function mount(c) {
     // The person record, in one transaction: names, emails, addresses.
     const rest = asked.filter(x => x.kind !== "duplicate");
     const ids = [...new Set(rest.map(a => (byKey.get(`${a.kind}|${a.key}`) || {}).donorId).filter(Boolean))];
-    const live = ids.length ? await query(`SELECT id, name, email, email2, notes, address, address2, city, state, zip, email_unreachable FROM donors WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, ids]) : [];
+    const live = ids.length ? await query(`SELECT id, name, email, email2, notes, address, address2, city, state, zip, email_unreachable, ${BACK.MARK.join(", ")} FROM donors WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, ids]) : [];
     const cur = new Map(live.map(d => [d.id, d]));
     const plan = [];
     for (const a of rest) {
@@ -169,6 +170,10 @@ function mount(c) {
             [newId("dah"), orgId, d.id, JSON.stringify(before), JSON.stringify(after), me.id, me.name]);
           await runTx(client, "UPDATE donors SET address = ?, address2 = ?, city = ?, state = ?, zip = ?, updated_at = NOW() WHERE id = ? AND org_id = ?",
             [after.address, after.address2 || null, after.city || null, after.state || null, after.zip || null, d.id, orgId]);
+          if (BACK.isMove(before, after)) {   // FIX-183: "mail came back" was the old address's
+            await BACK.clear((q, a) => runTx(client, q, a), orgId, d.id);
+            if (d.address_unmailable) { for (const k of BACK.MARK) before[k] = d[k]; Object.assign(after, BACK.CLEARED); }
+          }
           audit.push({ entityType: "donor", entityId: d.id, action: "updated", summary: a.kind === "address_no_zip" ? "Data health suggestion: a ZIP added" : "Data health suggestion: an address added", before, after });
         }
         // the record as it now stands, for the next suggestion on the same person
@@ -214,7 +219,7 @@ function mount(c) {
     const fixes = await query("SELECT donor_id, before_name, after_name FROM name_fixes WHERE org_id = ? AND batch_id = ? AND kind = 'name_case' AND undone_at IS NULL", [req.user.orgId, batchId]);
     const out = await undoNameFixes(req.user.orgId, batchId, ["name_case"], "data_health_suggestions_undo");
     if (!out) return res.status(404).json({ error: "Nothing to undo." });
-    if (req.audit) req.audit.perRecord(fixes.map(f => ({ entityType: "donor", entityId: f.donor_id, action: "updated",
+    if (req.audit) req.audit.perRecord(fixes.filter(f => out.donorIds.includes(f.donor_id)).map(f => ({ entityType: "donor", entityId: f.donor_id, action: "updated",
       summary: "Data health suggestion undone: the name put back", before: { name: f.after_name }, after: { name: f.before_name } })));
     res.json(out);
   }));

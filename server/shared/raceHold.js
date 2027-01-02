@@ -19,7 +19,10 @@ const holdKey = name => `test-hold:${name}`;
 
 async function at(name) {
   if (!active()) return;
-  await require("../db/query").withAdvisoryLock(holdKey(name), async () => {});
+  const Q = require("../db/query");
+  if (!Q.inAmbientTransaction() && !Q.pinnedClient()) return void await Q.withAdvisoryLock(holdKey(name), async () => {});
+  await Q.query("SELECT pg_advisory_lock(hashtext(?))", [holdKey(name)]);   // FIX-258: inside a save or a journey's turn, on its own connection
+  await Q.query("SELECT pg_advisory_unlock(hashtext(?))", [holdKey(name)]);
 }
 
 module.exports = { at, holdKey, active };

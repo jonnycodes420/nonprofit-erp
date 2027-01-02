@@ -22,24 +22,43 @@
 //   §7 with push on, the tick does not read every 5 minutes; when a change
 //      arrives that no notice announced, instant updates pause, the panel says
 //      so, and the tick reads every 5 minutes again
+//   §8 FIX-195: while the organization is archived, no notice, waiting read or
+//      press reaches Google or Microsoft, a read under way files nothing more,
+//      and the connections stay as they were. A live organization reads on
+//   §9 …what a person is told there: the exact sentences, and a card that never
+//      says Connected or Reconnect
+//   §10 …brought back, it catches up at once, once each, with instant updates on
 //
 // HOW IT WOULD GO RED (planted and seen red, see the PR):
 //   skip the clientState check in routes/push.js            -> §5 red
 //   skip the OIDC audience check in mailboxPush.js           -> §5 red
 //   never renew (RENEW_AHEAD_MS of 0)                        -> §6 red
 //   drop missedNotice from the tick                          -> §7 red
+//   take the archive out of mayRead (mailboxAccess.js)       -> §8 red
+//   take the archive out of stillOpen                        -> §8 red
+//   judge the read after a fresh start as a missed notice    -> §10 red
+//   queue no read when it is brought back                    -> §10 red
+//   call an old read late while that first one is going on   -> §10 red
+//   ask only before the token exchange, or only before Steward's dates go on -> §9 red
 
 const http = require("http");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const bcrypt = require("bcryptjs");
+// A database of its own, set before helpers reads it. The shard's server runs the jobs of whatever database it is on: on a
+// shared one it now and then took "read this mailbox now" and asked the real Google or Microsoft, whose no marked it refused.
+const SHARED = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
+const OWN_DB = `steward_push1_${crypto.randomBytes(4).toString("hex")}`;
+process.env.DATABASE_URL = SHARED.replace(/\/[^/?]+(\?|$)/, `/${OWN_DB}$1`);
+const admin = async sql => { const c = new (require("pg").Client)({ connectionString: SHARED, ssl: false }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
 const { ok, summary, q, closeDb } = require("./helpers");
-const { testNow } = require("./clock");
+const { testNow, dayOffset } = require("./clock");
 
 const ORG = "org_push1";
 const PW = bcrypt.hashSync("loadtest1234", 10);
 const ANN = "ann@push1.local", UID = "u_push1_ann", ROSA = "rosa@push1-donor.example", DONOR = "d_push1_rosa";
+const LIVE = "org_push1_live", SAM = "sam@push1-live.example", BOSS = "boss@push1.local";
 const TOPIC = "projects/steward-test/topics/gmail-push";
 const SA = "gmail-push@steward-test.iam.gserviceaccount.com";
 const CRED_KEY = process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789";
@@ -63,7 +82,7 @@ const S = {
   calls: [], historyId: 100, gmailPending: false, gmail: {},
   gcalPending: [], gcal: [], gcalChannels: [], stopped: [],
   graphSubs: {}, graphValidated: 0, graphPending: { inbox: [], sent: [], calendar: [] }, inbox: [], events: [],
-  childBase: null,
+  childBase: null, slow: 0, slowToken: 0, slowDates: 0,
 };
 const gm = (id, from, to, subject, text) => ({
   id, threadId: "t_" + id, internalDate: String(testNow()), labelIds: ["INBOX"], snippet: text,
@@ -79,6 +98,11 @@ const mock = http.createServer((req, res) => {
     const body = raw ? (() => { try { return JSON.parse(raw); } catch { return raw; } })() : null;
     S.calls.push({ method: req.method, path: p, search: u.search, body, at: testNow() });
     const send = (code, obj) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(obj == null ? "" : JSON.stringify(obj)); };
+    if (/\/token$/.test(p) && S.slowToken) await sleep(S.slowToken);
+    if (p === "/calendar/v3/calendars/primary/events" && req.method === "POST") { if (S.slowDates) await sleep(S.slowDates); return send(200, { id: "date_" + S.calls.length }); }
+    if (req.method === "DELETE" && p.startsWith("/calendar/v3/calendars/primary/events/")) return send(204, null);
+    if (/\/token$/.test(p)) return send(200, { access_token: "tok_renewed", refresh_token: "ref_renewed", expires_in: 3600, scope: "https://www.googleapis.com/auth/calendar.events" });
+    if (S.slow && req.method === "GET" && /\/messages(\/|$)|\/events$/.test(p)) await sleep(S.slow);
     if (p === "/certs") {
       const jwk = google.publicKey.export({ format: "jwk" });
       return send(200, { keys: [{ ...jwk, kid: KID, alg: "RS256", use: "sig" }] });
@@ -135,10 +159,14 @@ const mock = http.createServer((req, res) => {
 });
 
 async function reset() {
+  for (const t of ["job_queue", "oauth_states"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["mailbox_push", "mailbox_sync_runs", "meeting_effects", "calendar_pushes", "calendar_events", "mail_reply_steps",
                    "mailbox_connections", "tasks", "threads", "interactions", "donor_scores", "donors", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
+  for (const t of ["mailbox_push", "mailbox_sync_runs", "calendar_events", "mail_reply_steps", "mailbox_connections", "tasks", "threads", "interactions", "donor_scores", "donors", "users"])
+    await q(`DELETE FROM ${t} WHERE org_id=$1`, [LIVE]).catch(() => {});
+  await q(`DELETE FROM orgs WHERE id=$1`, [LIVE]).catch(() => {});
 }
 async function setup() {
   await reset();
@@ -167,24 +195,28 @@ const logged = id => q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id
   console.log("push1-instant (PUSH-1)");
   await new Promise(r => mock.listen(0, r));
   const MOCK = `http://localhost:${mock.address().port}`;
-  await setup();
+  await admin(`CREATE DATABASE ${OWN_DB}`);
   const port = await freePort();
   const B = `http://localhost:${port}`;
   S.childBase = B;
-  const child = spawn(process.execPath, ["server.js"], {
+  const child = spawn(process.execPath, ["-r", "./tests/lib/tokenStandIn.js", "server.js"], {
     cwd: path.join(__dirname, ".."),
     env: { ...process.env, PORT: String(port), TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1", SENTRY_DSN: "",
            JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: process.env.RESEND_API_KEY || "re_dummy_local",
            STEWARD_CREDENTIAL_KEY: CRED_KEY, MAILBOX_TICK_MS: "1500", MAILBOX_TICK_ORG: ORG, PUSH_RETRY_MS: "300",
            PUSH_BASE_URL: B, GMAIL_PUBSUB_TOPIC: TOPIC, PUBSUB_PUSH_SERVICE_ACCOUNT: SA, GOOGLE_OIDC_CERTS_URL: MOCK + "/certs",
+           TOKEN_STAND_IN: MOCK, OAUTH_TOKEN_BASE: MOCK, SESSION_CACHE_TTL_MS: "0", DISABLE_RATE_LIMIT: "1",
+           GOOGLE_CLIENT_ID: "x", GOOGLE_CLIENT_SECRET: "y", GOOGLE_REDIRECT_URI: "http://localhost:4173/oauth/google/callback",
+           MICROSOFT_CLIENT_ID: "x", MICROSOFT_CLIENT_SECRET: "y", MICROSOFT_REDIRECT_URI: "http://localhost:4173/oauth/microsoft/callback",
            GMAIL_API_BASE: MOCK, GOOGLE_CALENDAR_API_BASE: MOCK, GRAPH_API_BASE: MOCK },
     stdio: ["ignore", "ignore", "pipe"],
   });
   let errs = ""; child.stderr.on("data", d => { errs += d; });
   try {
-    const up = await waitFor(() => fetch(B + "/health").then(r => r.ok), 120000, 1000);
+    const up = await waitFor(() => fetch(B + "/ready").then(r => r.ok), 300000, 500);   // it builds its database first
     ok("the push server started", !!up, errs.slice(-400));
     if (!up) return;
+    await setup();
     const login = await (await fetch(B + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: ANN, password: "loadtest1234" }) })).json();
     const H = { Authorization: "Bearer " + login.token };
     const mailbox = async () => (await (await fetch(B + "/mailbox", { headers: H })).json()).providers || [];
@@ -343,11 +375,259 @@ const logged = id => q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id
     ok("§7 …and it waits an hour before making the channel again", ((await pushRows()).find(x => x.kind === "gmail") || {}).status === "paused");
     const m2 = await health("microsoft");
     ok("§7 Outlook, still healthy, stays on", m2.instant && m2.instant.on === true && m2.instant.pollEveryMinutes === 30, JSON.stringify(m2.instant));
+    // ── FIX-195: AN ARCHIVED ORGANIZATION'S MAILBOXES SLEEP ────────────────
+    // A second organization, live throughout, whose Gmail gets the same notices.
+    const { sealBag } = await import("../shared/secretBox.js");
+    const token = org => sealBag({ accessToken: "tok_push1", refreshToken: "ref_push1", scope: null }, { aad: org });
+    await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone)
+             VALUES ($1,'PUSH-1 Live','push1-live',1,'active','team','America/New_York')`, [LIVE]);
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES
+             ('u_push1_sam',$1,$2,$4,'Sam Ito','admin',false), ('u_push1_boss',$1,$3,$4,'Boss','admin',true)`, [LIVE, SAM, BOSS, PW]);
+    await q(`INSERT INTO donors (id,org_id,name,email,stage,created_by,created_by_name) VALUES ('d_push1_live',$1,'Rosa Diaz',$2,'active','system:test','test')`, [LIVE, ROSA]);
+    await q(`INSERT INTO mailbox_connections (id,org_id,user_id,provider,address,status,credentials_sealed,token_expires_at,created_by,created_by_name)
+             VALUES ('mbx_push1_live',$1,'u_push1_sam','google',$2,'active',$3,NOW() + INTERVAL '1 day','system:test','test')`, [LIVE, SAM, token(LIVE)]);
+    await q(`INSERT INTO mailbox_push (id,org_id,connection_id,user_id,provider,kind,expires_at,status,created_by)
+             VALUES ('mpush_push1_live',$1,'mbx_push1_live','u_push1_sam','google','gmail',NOW() + INTERVAL '6 days','on','system:test')`, [LIVE]);
+    const call = async (method, p, tok, body) => {
+      const r = await fetch(B + p, { method, headers: { "Content-Type": "application/json", ...(tok ? { Authorization: "Bearer " + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
+      return { status: r.status, body: await r.json().catch(() => ({})) };
+    };
+    // Archive and Restore are the super admin's own buttons, and a super admin always signs in with a code.
+    const boss = await (async () => {
+      const first = (await call("POST", "/auth/login", null, { email: BOSS, password: "loadtest1234" })).body.token;
+      const { secret } = (await call("POST", "/me/mfa/setup", first, {})).body;
+      return (await call("POST", "/me/mfa/enable", first, { code: require("../server/auth/totp").hotp(secret, Math.floor(testNow() / 30000)) })).body.token;
+    })();
+    const archive = () => call("POST", `/admin/orgs/${ORG}/archive`, boss, {});
+    const restore = () => call("POST", `/admin/orgs/${ORG}/unarchive`, boss, {});
+    const ann = login.token;
+    const boxes = () => q(`SELECT provider, status, paused, credentials_sealed, last_error, calendar_error, retry_after, push_dates FROM mailbox_connections WHERE org_id=$1 AND user_id=$2 ORDER BY provider`, [ORG, UID]);
+    const kept = (a, b) => a.length === 2 && JSON.stringify(a) === JSON.stringify(b) && a.every(c => c.status === "active" && c.credentials_sealed);
+    const reads = async () => (await q(`SELECT COUNT(*)::int AS n FROM mailbox_sync_runs WHERE org_id=$1`, [ORG]))[0].n;
+    const newEmail = async (id, subject) => {   // the same message in both mailboxes
+      S.gmail[id] = gm(id, `Rosa Diaz <${ROSA}>`, ANN, subject, "Hello from Rosa.");
+      const at = new Date(testNow()).toISOString();
+      S.inbox.push({ id: "ms_" + id, subject, from: { emailAddress: { address: ROSA } }, toRecipients: [{ emailAddress: { address: ANN } }], ccRecipients: [],
+        receivedDateTime: at, sentDateTime: at, body: { contentType: "text", content: "Hello from Rosa." }, hasAttachments: false, conversationId: "c_" + id, internetMessageHeaders: [] });
+      S.historyId += 100; S.gmailPending = true; S.graphPending.inbox = [{ id: "ms_" + id }];
+    };
+    const newMeeting = (id, title) => {
+      const from = new Date(testNow() + 4 * 864e5), to = new Date(from.getTime() + 3600e3);
+      S.gcal.push({ id: "g_" + id, status: "confirmed", summary: title, start: { dateTime: from.toISOString() }, end: { dateTime: to.toISOString() }, attendees: [{ email: ROSA }, { email: ANN }] });
+      S.gcalPending = ["g_" + id];
+      const z = d => ({ dateTime: d.toISOString().replace(/Z$/, ""), timeZone: "UTC" });
+      S.events.push({ id: "m_" + id, subject: title, isCancelled: false, location: null, start: z(from), end: z(to), attendees: [{ emailAddress: { address: ROSA } }] });
+      S.graphPending.calendar = [{ id: "m_" + id }];
+    };
+    const met = async id => (await q(`SELECT COUNT(*)::int AS n FROM calendar_events WHERE org_id=$1 AND provider_event_id = ANY($2)`, [ORG, ["g_" + id, "m_" + id]]))[0].n;
+    // The five-minute job forgets a sleeping mailbox's notices, so this puts them back first: one that was already on its way.
+    const subRows = async () => (await pushRows()).filter(r => r.status === "on");
+    const lateNotices = async saved => {
+      const cal = saved.find(r => r.kind === "gcal"), chan = S.gcalChannels.find(c => c.id === cal.channel_id);
+      const sub = kind => S.graphSubs[saved.find(r => r.kind === kind).channel_id];
+      const sends = [["Gmail", () => gmailNotice(jwt(claims())), 204],
+        ["Google Calendar", () => post("/push/google/calendar", null, { "X-Goog-Channel-ID": chan.id, "X-Goog-Channel-Token": chan.token, "X-Goog-Resource-ID": chan.resourceId, "X-Goog-Resource-State": "exists" }), 200],
+        ["Outlook", () => graphNotice(sub("graph_inbox")), 202], ["the Outlook calendar", () => graphNotice(sub("graph_events")), 202]];
+      const got = [];
+      for (const [what, send, want] of sends) {
+        let status = null;
+        for (let i = 0; i < 5 && status !== want; i++) {
+          for (const r of saved) await q(`INSERT INTO mailbox_push (id,org_id,connection_id,user_id,provider,kind,channel_id,resource_id,secret_hash,expires_at,status,last_notified_at,created_by)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'on',$11,'system:test') ON CONFLICT DO NOTHING`,
+            [r.id, r.org_id, r.connection_id, r.user_id, r.provider, r.kind, r.channel_id, r.resource_id, r.secret_hash, r.expires_at, r.last_notified_at]);
+          status = (await send()).status;
+        }
+        got.push([what, status === want]);
+      }
+      return got;
+    };
+    const settle = async () => { for (let n = -1; n !== S.calls.length;) { n = S.calls.length; await sleep(900); } };
+    const asked = from => S.calls.slice(from).filter(c => c.path !== "/certs").map(c => c.method + " " + c.path);
+    let jobs = 0;
+    const runJob = async (name, connectionId) => {
+      const id = `job_push1_${testNow()}_${++jobs}`;
+      await q(`INSERT INTO job_queue (id,name,org_id,key,payload,status,priority,run_after,created_by,created_by_name)
+               VALUES ($1,$2,$3,$1,$4::jsonb,'waiting',1,NOW(),'system:test','test')`, [id, name, ORG, JSON.stringify({ connectionId, userId: UID, orgId: ORG, provider: /_g$/.test(connectionId) ? "google" : "microsoft" })]);
+      return !!(await waitFor(async () => { const [j] = await q(`SELECT status, last_error FROM job_queue WHERE id=$1`, [id]); return !j || j.status === "done" || j.last_error; }, 30000));
+    };
+
+    // Everything on and reading again before the archive.
+    await q(`UPDATE mailbox_push SET retry_at=NOW() WHERE org_id=$1 AND status='paused'`, [ORG]);
+    const saved = await waitFor(async () => { const r = await subRows(); return r.length === 5 ? r : null; }, 15000) || [];
+    ok("§8 before the archive, every instant update is on", saved.length === 5, JSON.stringify((await pushRows()).map(r => [r.kind, r.status])));
+    const started = await call("POST", "/oauth/google/start", ann, {});
+    await settle();
+
+    console.log("\n· §8 · archived: nothing is read, and nothing is disconnected");
+    const before = await boxes();
+    ok("§8 the organization is archived", (await archive()).status === 200);
+    const gone8 = await waitFor(async () => !(await pushRows()).length, 8000);
+    ok("§8 the five-minute job forgets its notices", !!gone8, JSON.stringify((await pushRows()).map(r => r.kind)));
+    await settle();
+    await newEmail("gm_arch", "Sent after the archive"); newMeeting("arch", "Lunch with Rosa");
+    let mark = S.calls.length, runs0 = await reads();
+    const late = await lateNotices(saved);
+    ok("§8 a notice already on its way is answered, for Gmail, Google Calendar, Outlook and its calendar", late.every(x => x[1]), JSON.stringify(late));
+    await settle();
+    ok("§8 …and nothing is asked of Google or Microsoft", asked(mark).length === 0, asked(mark).join(", "));
+    ok("§8 …no read starts and nothing is filed", (await reads()) === runs0 && (await logged("gm_arch")) + (await logged("ms_gm_arch")) + (await met("arch")) === 0, `${runs0} -> ${await reads()}`);
+    await q(`UPDATE mailbox_connections SET token_expires_at=NOW() - INTERVAL '1 hour' WHERE org_id=$1`, [ORG]);
+    mark = S.calls.length;
+    await lateNotices(saved); await settle();
+    ok("§8 with the stored access run out, a notice doesn't renew it", asked(mark).length === 0, asked(mark).join(", "));
+    for (const [what, name] of [["a read that was already waiting", "mailboxSync"], ["a first read that was already waiting", "mailboxFirstRead"], ["a read from being restored a moment before", "mailboxWake"]]) {
+      const ran = await runJob(name, "mbx_push1_g") && await runJob(name, "mbx_push1_m");
+      ok(`§8 ${what} asks nothing, renews nothing and starts nothing`, ran && asked(mark).length === 0 && (await reads()) === runs0, asked(mark).join(", "));
+    }
+    ok("§8 both mailboxes are still connected, with their stored access", kept(await boxes(), before), JSON.stringify((await boxes()).map(c => [c.provider, c.status, !!c.credentials_sealed, c.last_error])));
+    const rLive = await gmailNotice(jwt(claims()), SAM);
+    ok("§8 meanwhile the live organization's mailbox reads the same notice", rLive.status === 204 && !!(await waitFor(async () =>
+      (await q(`SELECT 1 FROM interactions WHERE org_id=$1 AND metadata->>'message_id'='gm_arch'`, [LIVE])).length === 1, 10000)), String(rLive.status));
+    // Archived isn't "left the team": somebody removed meanwhile is still closed.
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,deactivated_at) VALUES ('u_push1_kim',$1,'kim@push1.local',$2,'Kim Roe','staff',NOW())`, [ORG, PW]);
+    await q(`INSERT INTO mailbox_connections (id,org_id,user_id,provider,address,status,credentials_sealed,created_by) VALUES ('mbx_push1_kim',$1,'u_push1_kim','google','kim@push1.local','active',$2,'system:test')`, [ORG, token(ORG)]);
+    ok("§8 somebody removed from the team while it is archived is still disconnected", !!(await waitFor(async () =>
+      (await q(`SELECT 1 FROM mailbox_connections WHERE id='mbx_push1_kim' AND status='disconnected' AND credentials_sealed IS NULL`)).length === 1, 8000)));
+
+    console.log("\n· §9 · what a person is told there");
+    const READS = "This organization is archived, so Steward isn't reading your email or calendar here. If it's brought back, Steward picks up from where it stopped.";
+    const CONNECTS = "This organization is archived, so an inbox can't be connected here until it's brought back.";
+    const CALENDAR = "This organization is archived, so Steward can't change your calendar until it's brought back.";
+    const at9 = new Date(testNow() + 3 * 864e5).toISOString(), end9 = new Date(testNow() + 3 * 864e5 + 36e5).toISOString();
+    const [visit] = await q(`SELECT id, starts_at FROM calendar_events WHERE org_id=$1 AND provider_event_id='gev_rosa'`, [ORG]);
+    const [visitM] = await q(`SELECT id FROM calendar_events WHERE org_id=$1 AND provider_event_id='msev_rosa'`, [ORG]);
+    mark = S.calls.length;
+    const state = new URL(started.body.url || "http://x").searchParams.get("state");
+    for (const [what, method, p, body, sentence] of [
+      ["Read now on Gmail", "POST", "/mailbox/google/sync", {}, READS],
+      ["Read now on Outlook", "POST", "/mailbox/microsoft/sync", {}, READS],
+      ["the older Gmail read", "POST", "/gmail/sync", {}, READS],
+      ["connecting Gmail", "POST", "/oauth/google/start", {}, CONNECTS],
+      ["connecting Outlook", "POST", "/oauth/microsoft/start", {}, CONNECTS],
+      ["coming back from Google after the archive", "POST", "/oauth/google/complete", { state, code: "c1" }, CONNECTS],
+      ["booking a visit on Google", "POST", `/donors/${DONOR}/book-visit`, { startsAt: at9, endsAt: end9, provider: "google" }, CALENDAR],
+      ["booking a visit on Outlook", "POST", `/donors/${DONOR}/book-visit`, { startsAt: at9, endsAt: end9, provider: "microsoft" }, CALENDAR],
+      ["moving a visit", "POST", `/calendar/events/${visit.id}/move`, { startsAt: at9, endsAt: end9 }, CALENDAR],
+      ["cancelling a visit", "POST", `/calendar/events/${visitM.id}/cancel`, {}, CALENDAR],
+      ["turning Steward's dates on", "PUT", "/calendar/push-dates", { enabled: true }, CALENDAR],
+      ["turning Steward's dates off", "PUT", "/calendar/push-dates", { enabled: false }, CALENDAR],
+    ]) {
+      const r = await call(method, p, ann, body);
+      ok(`§9 ${what} is refused, and says why`, r.status === 409 && r.body.error === "org_archived" && r.body.sentence === sentence, JSON.stringify([r.status, r.body.error, r.body.sentence]));
+    }
+    const dates = await call("POST", "/calendar/push-dates/run", ann, {});
+    ok("§9 bringing Steward's dates up to date does nothing, quietly", dates.status === 200 && dates.body.pushed === 0, JSON.stringify(dates.body));
+    ok("§9 …and not one of them asked Google or Microsoft for anything, or changed a visit", asked(mark).length === 0
+      && (await q(`SELECT starts_at FROM calendar_events WHERE id = ANY($1)`, [[visit.id, visitM.id]])).some(r => +r.starts_at === +visit.starts_at) && kept(await boxes(), before), asked(mark).join(", "));
+    await q(`UPDATE mailbox_connections SET last_error='Gmail refused Steward''s permission. Reconnect to keep it working.', last_error_at=NOW() WHERE id='mbx_push1_g'`);
+    await q(`UPDATE mailbox_sync_runs SET started_at=started_at - INTERVAL '3 days', finished_at=finished_at - INTERVAL '3 days' WHERE org_id=$1`, [ORG]);
+    const card = (await call("GET", "/mailbox", ann)).body, words = JSON.stringify({ ...card, team: null });
+    ok("§9 the card gives the archived sentence, and each mailbox its badge", card.archivedSentence === READS && card.providers.every(p => p.sentence === READS
+      && p.badge.words === "Set up, nothing moving now · organization archived"), JSON.stringify([card.archivedSentence, card.providers.map(p => p.badge)]));
+    ok("§9 …with no banner, no old error, no instant updates line, and never Reconnect or Connected", card.banner === null
+      && card.providers.every(p => !p.lastError && !p.health.lastError && !p.health.instant && !p.health.stale) && !/Reconnect|Connected/.test(words), (/.{60}(Reconnect|Connected).{40}/.exec(words) || [])[0]);
+    const samCard = (await call("GET", "/mailbox", (await call("POST", "/auth/login", null, { email: SAM, password: "loadtest1234" })).body.token)).body;
+    ok("§9 the live organization's card says nothing about an archive", samCard.archivedSentence === null && samCard.connected === true && !/is archived|organization archived/.test(JSON.stringify(samCard)));
+    await q(`UPDATE mailbox_connections SET last_error=NULL, last_error_at=NULL WHERE id='mbx_push1_g'`);
+    await q(`UPDATE mailbox_sync_runs SET started_at=started_at + INTERVAL '3 days', finished_at=finished_at + INTERVAL '3 days' WHERE org_id=$1`, [ORG]);
+
+    console.log("\n· §10 · brought back, it catches up at once");
+    // Asleep long enough for its notices to be forgotten, and read minutes before: the 30-minute read isn't due.
+    await waitFor(async () => !(await pushRows()).length, 8000);
+    S.gmailPending = true;   // the live organization's read answered it, and the stand-in is one mailbox for both
+    // Its last reads were three days ago, and the first ones after it is brought back take a while: what the card says meanwhile.
+    await q(`UPDATE mailbox_sync_runs SET started_at=started_at - INTERVAL '3 days', finished_at=finished_at - INTERVAL '3 days' WHERE org_id=$1`, [ORG]);
+    await q(`UPDATE mailbox_connections SET last_synced_at=last_synced_at - INTERVAL '3 days' WHERE org_id=$1`, [ORG]);
+    S.slow = 1500;
+    ok("§10 it is brought back", (await restore()).status === 200);
+    const waking = (await call("GET", "/mailbox", ann)).body;
+    const unread = (await q(`SELECT COUNT(*)::int AS n FROM mailbox_sync_runs WHERE org_id=$1 AND ok AND finished_at > NOW() - INTERVAL '1 day'`, [ORG]))[0].n === 0;
+    ok("§10 …and until the first read is done the card tells nobody to reconnect, and doesn't say nothing is moving", unread && waking.banner === null
+      && waking.providers.every(p => !p.health.stale && !p.health.banner && p.badge.words === "Moving · catching up") && !/Reconnect|nothing moving|not checked/.test(JSON.stringify(waking)),
+      JSON.stringify([unread, waking.banner, waking.providers.map(p => p.badge.words)]));
+    await q(`UPDATE mailbox_connections SET status='error', last_error='Outlook refused Steward''s permission. Reconnect to keep it working.' WHERE id='mbx_push1_m'`);
+    const refusedCard = (await call("GET", "/mailbox", ann)).body.providers.find(p => p.key === "microsoft");
+    ok("§10 …but one Microsoft had refused still says Reconnect", /Reconnect$/.test(refusedCard.health.banner || "") && refusedCard.badge.state === "attention", JSON.stringify([refusedCard.health.banner, refusedCard.badge.words]));
+    await q(`UPDATE mailbox_connections SET status='active', last_error=NULL WHERE id='mbx_push1_m'`);
+    S.slow = 0;
+    const caught = await waitFor(async () => (await logged("gm_arch")) === 1 && (await logged("ms_gm_arch")) === 1 && (await met("arch")) === 2, 12000);
+    // A red here says which mailbox wasn't read and what the server said about it.
+    const why = caught ? [] : [await q(`SELECT provider, status, last_error, retry_after FROM mailbox_connections WHERE org_id=$1 ORDER BY provider`, [ORG]),
+      await q(`SELECT provider, kind, trigger, ok, error FROM mailbox_sync_runs WHERE org_id=$1 ORDER BY started_at DESC LIMIT 6`, [ORG]), errs.slice(-600)];
+    ok("§10 what arrived meanwhile is filed, from Gmail, Outlook and both calendars", !!caught, JSON.stringify([await logged("gm_arch"), await logged("ms_gm_arch"), await met("arch"), ...why]));
+    await settle();
+    ok("§10 …once each", (await logged("gm_arch")) === 1 && (await logged("ms_gm_arch")) === 1 && (await met("arch")) === 2);
+    ok("§10 …and instant updates are on, not blamed on Google or Microsoft", (await subRows()).length === 5, JSON.stringify((await pushRows()).map(r => [r.kind, r.status, r.paused_reason])));
+    const back = (await call("GET", "/mailbox", ann)).body;
+    ok("§10 …and the card says so", back.archivedSentence === null && back.banner === null && back.providers.every(p => p.badge.state === "connected" && p.health.instant.sentence === "Instant updates: on"), JSON.stringify(back.providers.map(p => [p.badge.words, p.health.instant])));
+    await newEmail("gm_back", "After it was brought back");
+    await gmailNotice(jwt(claims()));
+    ok("§10 …and the next notice is read", !!(await waitFor(async () => (await logged("gm_back")) === 1, 8000)));
+
+    // Archived for a moment: a notice comes, isn't read, and the five-minute job may not have come round.
+    await waitFor(async () => (await logged("ms_gm_back")) === 1, 1000);
+    S.graphPending.inbox = [];
+    await settle();
+    const now = await subRows();
+    await archive();
+    await newEmail("gm_blink", "Sent while archived for a moment"); await lateNotices(now);
+    await restore();
+    ok("§10 archived for a moment and brought back, what arrived is read at once, not at the next half hour", !!(await waitFor(async () =>
+      (await logged("gm_blink")) === 1 && (await logged("ms_gm_blink")) === 1, 9000)), JSON.stringify([await logged("gm_blink"), await logged("ms_gm_blink")]));
+    await settle();
+
+    // Archived while Google is finishing a sign-in, and while Steward's dates are going on.
+    console.log("\n· §9 · archived in the middle of what a person pressed");
+    const again = await call("POST", "/oauth/google/start", ann, {});
+    const [hadG] = await q(`SELECT credentials_sealed, updated_at FROM mailbox_connections WHERE id='mbx_push1_g'`);
+    S.slowToken = 1500; mark = S.calls.length;
+    const finishing = call("POST", "/oauth/google/complete", ann, { state: new URL(again.body.url).searchParams.get("state"), code: "c2" });
+    await waitFor(async () => S.calls.slice(mark).some(c => c.path === "/token"), 5000, 20);
+    await archive();
+    const finished = await finishing; S.slowToken = 0;
+    const [hasG] = await q(`SELECT credentials_sealed, updated_at FROM mailbox_connections WHERE id='mbx_push1_g'`);
+    ok("§9 archived while Google finishes a sign-in: nothing is stored, and it isn't called connected", finished.status === 409 && finished.body.sentence === CONNECTS
+      && hasG.credentials_sealed === hadG.credentials_sealed, JSON.stringify([finished.status, finished.body.sentence]));
+    await restore(); await settle();
+    const soon = dayOffset(5);
+    for (let i = 0; i < 4; i++) await q(`INSERT INTO tasks (id,org_id,title,due,assigned_to,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'system:test','test')`, ["tk_push1_" + i, ORG, "Step " + i, soon, UID]);
+    S.slowDates = 600; mark = S.calls.length;
+    const adding = call("PUT", "/calendar/push-dates", ann, { enabled: true });
+    const firstDate = await waitFor(async () => S.calls.slice(mark).some(c => c.method === "POST" && c.path === "/calendar/v3/calendars/primary/events"), 5000, 20);
+    await archive();
+    const added = await adding; S.slowDates = 0;
+    const [sw] = await q(`SELECT push_dates FROM mailbox_connections WHERE id='mbx_push1_g'`);
+    ok("§9 archived while Steward's dates go on: it stops, says so, and the switch is as it was", !!firstDate && added.status === 409 && added.body.sentence === CALENDAR && sw.push_dates !== true,
+      JSON.stringify([!!firstDate, added.status, added.body.sentence, sw.push_dates]));
+    await restore();
+    await waitFor(async () => !(await q(`SELECT 1 FROM calendar_pushes WHERE org_id=$1`, [ORG])).length, 8000);
+    await q(`DELETE FROM tasks WHERE id LIKE 'tk_push1_%'`); await settle();
+
+    // Archived in the middle of three slow reads, one of each kind.
+    console.log("\n· §8 · archived in the middle of a read");
+    for (let i = 0; i < 6; i++) await newEmail("gm_mid" + i, "Midway " + i);
+    newMeeting("mid", "Visit Rosa");
+    S.slow = 700; mark = S.calls.length;
+    const slow = [["Gmail", call("POST", "/mailbox/google/sync", ann, { what: "mail" })], ["Outlook", call("POST", "/mailbox/microsoft/sync", ann, { what: "mail" })], ["Google Calendar", call("POST", "/mailbox/google/sync", ann, { what: "calendar" })]];
+    const under = await waitFor(async () => asked(mark).some(c => /gmail.*messages/.test(c)) && asked(mark).some(c => /me\/messages/.test(c)) && asked(mark).some(c => /primary\/events/.test(c)), 5000, 20);
+    await archive();
+    const midAt = S.calls.length;
+    const answers = await Promise.all(slow.map(async ([what, r]) => [what, await r]));
+    S.slow = 0; await settle();
+    const midFiled = (await q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id=$1 AND metadata->>'subject' LIKE 'Midway%'`, [ORG]))[0].n + await met("mid");
+    ok("§8 a read under way when it is archived files nothing", !!under && midFiled === 0, `${midFiled} filed, ${asked(mark).length} asked, ${S.calls.length - midAt} after`);
+    ok("§8 …and says why to the person who pressed Read now", answers.every(([, r]) => r.status === 409 && r.body.sentence === READS), JSON.stringify(answers.map(([w, r]) => [w, r.status, r.body.sentence])));
+    const [bad] = await q(`SELECT COUNT(*)::int AS n FROM mailbox_sync_runs WHERE org_id=$1 AND (ok=false OR error IS NOT NULL OR finished_at IS NULL)`, [ORG]);
+    ok("§8 …and leaves no error, no failed read, and both mailboxes connected", bad.n === 0 && (await boxes()).every(c => c.status === "active" && c.credentials_sealed && !c.last_error && !c.calendar_error && !c.retry_after), JSON.stringify([bad.n, (await boxes()).map(c => [c.status, c.last_error, c.calendar_error])]));
+    const off = await call("POST", "/oauth/google/disconnect", ann, {}), off2 = await call("POST", "/oauth/microsoft/disconnect", ann, { removeLogged: true });
+    ok("§9 Disconnect, and Disconnect and remove, still work while it is archived", off.status === 200 && off2.status === 200 && (await boxes()).every(c => c.status === "disconnected" && !c.credentials_sealed), JSON.stringify([off.body, off2.body]));
+    const none = (await call("GET", "/mailbox", ann)).body;
+    ok("§9 …and with nothing connected the card says an inbox can't be connected here", none.archivedSentence === CONNECTS && none.connected === false, none.archivedSentence);
   } finally {
     child.kill();
     mock.close();
-    await reset().catch(() => {});
     await closeDb();
+    await admin(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`).catch(e => console.error("drop", e.message));
   }
   summary();
 })().catch(e => { console.error(e); process.exit(1); });

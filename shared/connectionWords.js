@@ -53,6 +53,8 @@ export const quietReason = days => `nothing in ${days} ${days === 1 ? "day" : "d
 // sentence's own "Connected" opening taken out ("Connected, but giving pages are off" → "Giving
 // pages are off"; "Connected. Nothing has been sent" → "Nothing has been sent").
 export const EXAMPLE_LABEL = "Example data";
+// FIX-254: what a demo answers when somebody presses Connect, for any company. The server's refusal and the screens say this one.
+export const demoConnectWords = label => `In the demo, connecting is turned off. In your own account this connects ${label}.`;
 export function scrubConnected(sentence) {
   let s = String(sentence || "").trim();
   s = s.replace(/^Example data:\s*/i, "").replace(/^Example: /i, "");
@@ -125,4 +127,4 @@ export const ZAPIER = {
 };
 
 export default { silentDaysOf, sinceWords, lastDayFrom, quietWords, quietReason, scrubConnected, exampleWords,
-  SIGN_IN_AGAIN, EXAMPLE_LABEL, BUCKETS, BUCKET_WORDS, bucketOf, headerWords, ZAPIER };
+  SIGN_IN_AGAIN, EXAMPLE_LABEL, demoConnectWords, BUCKETS, BUCKET_WORDS, bucketOf, headerWords, ZAPIER };

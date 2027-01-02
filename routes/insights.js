@@ -21,6 +21,9 @@
 // TEST_MODE only: `?asOf=YYYY-MM-DD` reads as of that day. Everywhere else
 // asOf is the org's own today.
 "use strict";
+const { lazy } = require("../server/shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../server/core/personHas"));
+const nextMoveOf = lazy(() => require("../server/insights/nextMoveOf"));
 const express = require("express");
 const I = require("../server/insights/insights");
 const D = require("../server/insights/insightsData");
@@ -39,7 +42,7 @@ const DRIFT_PEOPLE = require("../server/insights/driftPeople");
 const { TYPE_LABEL } = require("../server/insights/reviewDecide");
 
 function mount(ctx) {
-const { query, run, wrap, requireAuth, checkWriteAccess, actor, orgTz, orgToday, testMode, uuid, withTransaction, queryTx, runTx, recalcDonorSummary } = ctx;
+const { query, run, wrap, requireAuth, checkWriteAccess, actor, orgTz, orgToday, testMode, uuid, withTransaction, queryTx, runTx } = ctx;
 const app = routers.r0;
 
 // INSIGHTS-2: a day a TEST_MODE read named is built for that day (its own job key).
@@ -110,7 +113,8 @@ async function deckAndDrift(req, deck, asOf) {
   const people = DRIFT_PEOPLE.driftPeople(drift.list, { gone, asOf, last: new Map(lastRows.map(r => [r.id, r])) });
   const list = await require("../server/insights/requestMoves").withAsks(query, req.user.orgId, drift.list || [], asOf);   // FIX-85: the one rule's ask
   return { ...I.withDrift(deck, list, { asOf, gone }),
-    drift: { high: Number(c.driftingHigh) || 0, medium: Number(c.driftingMedium) || 0, count: people.length, people } };
+    drift: { high: Number(c.driftingHigh) || 0, medium: Number(c.driftingMedium) || 0, count: people.length, people,
+      unseen: (drift.unseen || []).map(l => ({ words: l.words })) } };   // FIX-280: who Drift can't judge
 }
 
 // HOME-7: this week's five (server/insights/weekFive.js) read the whole deck, Drift and the event
@@ -147,6 +151,7 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
   if (!first) cards = [...cards.filter(c => c.kind !== "review" && c.kind !== "family"), ...cards.filter(c => c.kind === "review"), ...cards.filter(c => c.kind === "family")];
   if (got.stale) cards = await AH.heldCards(query, req.user.orgId, cards, asOf);   // HONEST-15 item 1
   cards = cards.slice(0, first ? 7 : 20);
+  if (!deckOnly) cards = await AH.markedCards(query, req.user.orgId, cards, asOf);   // FIX-290
   // HOME-3: the first look says what each recent event raised, the way she
   // says it (received + pledged), from the one function Reports and the event page read.
   const events = first ? await require("../server/numbers/screenTotals").eventsRaised(req.user.orgId, { withMoney: true, limit: 3 }) : undefined;
@@ -176,12 +181,12 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
 }));
 
 app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
-  const d = await require("../server/core/personHas").live(req.user.orgId, req.params.id);
+  const d = await personHas().live(req.user.orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "Not found" });
   const asOf = await asOfFor(req);   // PEOPLE-1: no next move is suggested for someone marked deceased (below)
   // ATLAS-10 item 2: the one next move (server/insights/nextMoveOf.js), the one Atlas's brief says.
   // PLEDGES-2: never a pledge collection for a pledge no longer open; INSIGHTS-2: the first build may be queued.
-  const nm = await require("../server/insights/nextMoveOf").nextMoveOf(query, req.user.orgId, d.id, asOf, { explicitDay: explicitDay(req) });
+  const nm = await nextMoveOf().nextMoveOf(query, req.user.orgId, d.id, asOf, { explicitDay: explicitDay(req) });
   if (nm.missing) return res.status(404).json({ error: "Not found" });   // ERASE-3: erased (SAFE-7: no next move), and the profile re-reads this right after the erasure
   const got = nm.got;
   if (nm.preparing) return res.json({ asOf, preparing: true, stale: false, sentence: got.sentence, unit: null, notGifts: [], move: null, combined: null, rungSentence: null });
@@ -189,7 +194,7 @@ app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
   const unit = r.unitOf(d.id);
   const move = nm.move;
   // linked records (a family or network she linked) show what they give together
-  const rel = await require("../server/core/personHas").read("core.links", req.user.orgId, d.id, () => query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?) AND relationship_type IN ('family','network')`,
+  const rel = await personHas().read("core.links", req.user.orgId, d.id, () => query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?) AND relationship_type IN ('family','network')`,
     [req.user.orgId, d.id, d.id]));
   const linkedIds = [...new Set(rel.map(x => (x.donor_id_a === d.id ? x.donor_id_b : x.donor_id_a)))];
   const linked = linkedIds.length ? (await D.insightsForPeople(req.user.orgId, asOf, linkedIds, { explicitDay: explicitDay(req) })).result : null;
@@ -202,7 +207,7 @@ app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
   // what this giver paid that was not a gift (Review), in Finance as revenue
   const ids = unit ? unit.ids : [d.id];
   // (HOME-3: a row marked Partly a gift lists the value received, its part that was not a gift)
-  const notGifts = (await require("../server/core/personHas").read("outreach.notGifts", req.user.orgId, ids, () => query(`SELECT gift_id, decision, as_type, CASE WHEN decision='partly' THEN received::text ELSE row_data->>'amount' END AS amount,
+  const notGifts = (await personHas().read("outreach.notGifts", req.user.orgId, ids, () => query(`SELECT gift_id, decision, as_type, CASE WHEN decision='partly' THEN received::text ELSE row_data->>'amount' END AS amount,
                                         row_data->>'date' AS date FROM insight_reviews
                                   WHERE org_id=? AND decision IN ('not_gift','partly') AND donor_id = ANY(?) ORDER BY row_data->>'date' DESC NULLS LAST`, [req.user.orgId, ids])))
     .map(x => ({ giftId: x.gift_id, as: x.as_type, label: TYPE_LABEL[x.as_type] || x.as_type, partly: x.decision === "partly", cents: Math.round(Number(x.amount) * 100), date: x.date }));
@@ -285,23 +290,20 @@ app.post("/insights/outcome", requireAuth, checkWriteAccess, wrap(async (req, re
 // is kept whole in insight_reviews.row_data; Undo puts it back exactly, ledger
 // line and all. A row with anything attached (a receipt, a payment, a pledge,
 // an open thank-you) is changed from the gift itself.
-async function moved(orgId, donorId) {
-  await recalcDonorSummary(donorId, orgId);
+async function moved(orgId, donorId) {   // the totals are saved with the decision (FIX-209)
   // a staff click on a page: the gift-form door (afterChange.js DOORS)
-  await require("../server/effects/afterChange").afterChange(orgId, [donorId], { door: "gift_form", recalc: false });
+  await require("../server/effects/afterChange").afterChange(orgId, [donorId], { door: "gift_form", recalc: false, starts: false });
 }
 // ASKS-2: the decisions themselves live in server/insights/reviewDecide.js
 // (moved whole), so a group of rows (server/insights/reviewGroup.js) does to
 // each row exactly what the row's own button does.
 const DECIDE = require("../server/insights/reviewDecide");
-require("../server/insights/reviewGroup").mount(app, { wrap, requireAuth, checkWriteAccess, actor, moved });
+require("../server/insights/reviewGroup").mount(app, { wrap, requireAuth, checkWriteAccess, actor });
 app.post("/insights/review/:giftId", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, giftId = String(req.params.giftId);
   const b = req.body || {};
   if (b.decision !== "keep" && b.decision !== "not_gift" && b.decision !== "partly") return res.status(400).json({ error: "bad_decision", sentence: "Pick Keep as gift, Partly a gift or Not a gift." });
-  const [g] = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [giftId, orgId]);
-  if (!g) return res.status(404).json({ error: "Not found" });
-  const r = await DECIDE.decide(orgId, actor(req), g, { decision: b.decision, as: b.as, value: b.value });
+  const r = await DECIDE.decide(orgId, actor(req), giftId, { decision: b.decision, as: b.as, value: b.value });
   if (r.status === 200 && r.donorId) await moved(orgId, r.donorId);
   if (r.audit && req.audit) { req.audit.entity("gift", giftId); req.audit.before(r.audit.before); req.audit.after(r.audit.after); }
   res.status(r.status).json(r.body);
@@ -309,9 +311,7 @@ app.post("/insights/review/:giftId", requireAuth, checkWriteAccess, wrap(async (
 
 app.post("/insights/review/:giftId/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, giftId = String(req.params.giftId);
-  const [row] = await query("SELECT * FROM insight_reviews WHERE org_id=? AND gift_id=?", [orgId, giftId]);
-  if (!row) return res.status(404).json({ error: "Not found" });
-  const r = await DECIDE.undo(orgId, row, actor(req));
+  const r = await DECIDE.undoOne(orgId, giftId, actor(req));
   if (r.status === 200 && r.donorId) await moved(orgId, r.donorId);
   if (r.audit && req.audit) { req.audit.entity("gift", giftId); if (r.audit.before) req.audit.before(r.audit.before); req.audit.after(r.audit.after); }
   res.status(r.status).json(r.body);

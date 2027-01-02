@@ -98,8 +98,10 @@ async function resetWest() {
   ok("§1 the logged meeting is titled by its place", mine && mine.title === "Meeting at Starbucks", mine);
   const cell = (rel.rhythm || []).find(m => m.month === D.slice(0, 7));
   ok("§1 the rhythm strip has it in its month", cell && cell.count >= 1, rel.rhythm);
-  if (D.slice(0, 4) === today.slice(0, 4)) ok("§1 Meetings this year counts it", rel.thisYear && rel.thisYear.meetings.value === 1, rel.thisYear);
-  else ok("§1 Meetings this year starts on 1 January (yesterday was last year)", rel.thisYear && rel.thisYear.meetings.value === 0, rel.thisYear);
+  // "This year" is the org's fiscal year, which starts in July when an org never says.
+  const began = orgTime.orgFiscalYearStart({ timezone: TZ });
+  if (D >= began) ok("§1 Meetings this year counts it", rel.thisYear && rel.thisYear.meetings.value === 1, rel.thisYear);
+  else ok("§1 Meetings this year starts with the fiscal year (yesterday was last year)", rel.thisYear && rel.thisYear.meetings.value === 0, rel.thisYear);
   const nrm = await api("GET", `/figures/no-recent-meeting/rows?since=${D}&pageSize=200`, tok);
   ok("§1 the No meeting filter no longer lists them", nrm.status === 200 && !(nrm.body.rows || []).some(r => (r.donorId || r.donor_id) === DONOR), nrm.text.slice(0, 300));
   const staff = await api("GET", `/meetings/by-staff`, tok);

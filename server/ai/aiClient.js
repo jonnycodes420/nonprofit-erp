@@ -31,10 +31,12 @@ const AI_OFF_MESSAGE = "AI is turned off for your organization";
 // AI off, so every route's non-AI path answers instead. FIX-63: the one budget,
 // its two meters and its one sentence are server/org/aiBudget.js.
 const BUDGET = require("../org/aiBudget");
+const LIMIT = require("../core/aiLimit");
 
 class AiOffError extends Error {
   constructor(reason, budget = null) {
-    super(reason === "ai_disabled" ? AI_OFF_MESSAGE : reason === "ai_budget" ? (budget || BUDGET.stateOf({ calls: Infinity })).sentence : "AI isn't available on this server.");
+    super(reason === "ai_disabled" ? AI_OFF_MESSAGE : reason === "ai_budget" ? (budget || BUDGET.stateOf({ calls: Infinity })).sentence : reason === "ai_limit" ? LIMIT.noticeFor(budget && budget.resets) : "AI isn't available on this server.");
+    if (reason === "ai_limit") this.resets = (budget && budget.resets) || "";
     this.name = "AiOffError";
     this.code = "ai_off";
     this.reason = reason;
@@ -66,6 +68,23 @@ async function chargeAiBudget(orgId) {
   if (rows[0] && (Number(rows[0].calls) > BUDGET.DAILY_CALLS() || Number(rows[0].agent_tokens) >= BUDGET.DAILY_TOKENS())) throw new AiOffError("ai_budget", await BUDGET.budget(query, orgId));
 }
 
+// FIX-150: the account's usage limit, and only that, becomes "AI is unavailable until ...". Every other error is itself.
+async function limitOr(orgId, err) {
+  if (!LIMIT.isLimit(err)) return err;
+  const [org] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
+  return new AiOffError("ai_limit", { resets: LIMIT.backWords(err.message, org && org.timezone) });
+}
+// A stream can be refused while it is read, not when it opens.
+function guardStream(orgId, stream) {
+  const final = stream.finalMessage.bind(stream), iterate = stream[Symbol.asyncIterator].bind(stream);
+  stream.finalMessage = () => final().catch(async e => { throw await limitOr(orgId, e); });
+  stream[Symbol.asyncIterator] = async function* () {
+    try { yield* { [Symbol.asyncIterator]: iterate }; }
+    catch (e) { throw await limitOr(orgId, e); }
+  };
+  return stream;
+}
+
 // An Anthropic client for ONE org. Each messages.create / messages.stream asks
 // the gate again, so a client held across a long plan still stops the moment
 // the switch goes off. `stream` is async here (the SDK's is sync): await it.
@@ -75,11 +94,17 @@ function anthropicFor(orgId) {
   const sdk = () => (real = real || new Anthropic());
   return {
     messages: {
-      create: async (args, opts) => { await requireAi(orgId); return sdk().messages.create(args, opts); },
-      stream: async (args, opts) => { await requireAi(orgId); return sdk().messages.stream(args, opts); },
+      create: async (args, opts) => { await requireAi(orgId); try { return await sdk().messages.create(args, opts); } catch (e) { throw await limitOr(orgId, e); } },
+      stream: async (args, opts) => { await requireAi(orgId); return guardStream(orgId, sdk().messages.stream(args, opts)); },
     },
   };
 }
+
+// THE PROVIDER REFUSED, OR COULD NOT BE REACHED (a dead key, a spent account, a
+// rate limit). That is Steward's trouble, never the reader's: the SDK's error
+// carries the provider's own status, and a 401 passed on would tell her browser
+// that HER session is dead. The error handler asks this and answers one 503.
+const isProviderError = err => err instanceof Anthropic.APIError;
 
 // DEPLOY-1: a boot need (bootGate). With a key set, the SDK is loaded and a
 // client is built once before the process says it is ready, so a bad or
@@ -113,7 +138,7 @@ async function transcribeAudio(orgId, { audioBuffer, mimeType, ext }) {
 function fallbackReason(err) {
   if (!err) return "unknown";
   if (typeof err === "string") return err.slice(0, 120);
-  if (err.code === "ai_off") return "ai_off";
+  if (err.code === "ai_off") return err.reason === "ai_limit" ? "ai_limit" : "ai_off";
   return String(err.status || err.code || err.message || "error").slice(0, 120);
 }
 async function recordAiFallback(orgId, surface, err) {
@@ -126,4 +151,4 @@ async function recordAiFallback(orgId, surface, err) {
   return reason;
 }
 
-module.exports = { warm, AI_OFF_MESSAGE, AiOffError, chargeAiBudget, aiGate, requireAi, anthropicFor, transcribeAudio, recordAiFallback, fallbackReason };
+module.exports = { warm, AI_OFF_MESSAGE, AiOffError, chargeAiBudget, aiGate, requireAi, anthropicFor, transcribeAudio, isProviderError, recordAiFallback, fallbackReason };

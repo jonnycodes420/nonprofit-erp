@@ -14,12 +14,18 @@
 //   §5 a group that isn't this organization's, a group kind with no group, and a kind nobody knows: nobody
 //   §6 the box before Send and Schedule names who gets it and how many, and the emails that go are that many. A cancelled
 //      Schedule changes nothing; if who gets it changes while the box is open, or can't be read, nothing goes
+//   §7 FIX-164: an older tab never puts back an old email (tests/lib/fix164Checks.js)
+//   §8 FIX-222: a send time is the organization's on a computer in New York, Los Angeles and London (same file)
+//   §9 FIX-181: the screens say which email waits for an admin (tests/lib/fix181Checks.js)
+//   §10 FIX-134: Review in the bell opens the email with Approve on it (tests/lib/fix134Checks.js)
+//   §33 FIX-322: what changes while the box that turns Campaign emails on is open (tests/lib/fix322Checks.js)
 //
 // HOW IT GOES RED: on main §1 sends a group's email to all five, §2 sends a new email to the group, §3 loses the
 // choice with no question, §4 reaches nobody, §6 asks "everyone on the list" and Schedule asks nothing. Planted: the people taken out of the request that creates the draft (§1).
 "use strict";
 const http = require("http");
 const bcrypt = require("bcryptjs");
+const orgTime = require("../shared/numbers/orgTime");
 const h = require("./helpers");
 const { ok, summary, login, api, q, closeDb, mailTypesOn, waitFor, civilPlusDays, SINK_PORT } = h;
 const B = require("./polish1/browser-p567");
@@ -83,8 +89,10 @@ async function main() {
 
   // ── §4 and §5, the server's half ───────────────────────────────────────────
   console.log("\n§4 a report's mailing draft");
+  // last fiscal year (it starts in July when an org never says), whatever today is
+  const LAST_FY = orgTime.addDays(orgTime.orgFiscalYearStart({ timezone: "America/New_York" }), -90);
   for (const k of ["cy", "di"]) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,50,$4,'cash','system:test','test')`,
-    [`g_f154_${run}_${k}`, ORG, D(k), `${Number(civilPlusDays(0).slice(0, 4)) - 1}-10-15`]);
+    [`g_f154_${run}_${k}`, ORG, D(k), LAST_FY]);
   const made = await api("POST", "/report-people/mailing", tok, { spec: { kind: "tab", key: "lybunt", label: "LYBUNT" } });
   ok("§4 (LYBUNT is the two who gave last year)", made.status === 201 && made.body.count === 2, made.body);
   const mailing = (await q(`SELECT * FROM campaigns WHERE id=$1`, [made.body.campaignId]))[0];
@@ -94,6 +102,36 @@ async function main() {
       VALUES ($1,$2,$3,'email','Spring news','','draft',$4::jsonb,$5::jsonb,'system:test','test')`, [id, ORG, name, JSON.stringify(segment), JSON.stringify(NEWS)]); return id; };
   const old = await row("old", { mode: "group", audienceId: made.body.groupId });
   await q(`UPDATE campaigns SET subject='Spring news', email_blocks=$2::jsonb WHERE id=$1`, [mailing.id, JSON.stringify(NEWS)]);
+
+  // FIX-192 item 4: a group made from a report is named in words, however long the report's name and however many that day.
+  // GOES RED: on main the second mailing with this name answers 500. Planted: the finished name cut at 60.
+  console.log("\n§4b a report's group is named in words (FIX-192)");
+  {
+    const LONG = "Everybody who gave to the spring appeal and hasn't given again since then";
+    const spec = label => ({ kind: "builder", label, def: { entity: "people", columns: ["name"] } });
+    const make = async (door, label, body = {}) => { const r = await api("POST", `/report-people/${door}`, tok, { spec: spec(label), ...body }); return { ...r, g: r.body && r.body.groupId ? (await q(`SELECT name, description FROM audiences WHERE id=$1`, [r.body.groupId]))[0] : null }; };
+    const say = (await import("../shared/displayDate.js")).displayDate, days = [0, 1, -1].map(n => say(civilPlusDays(n)));   // the organization's day may be the one beside the machine's
+    const named = (got, lead, tail = "") => got.g && days.some(d => got.g.name === `${lead}, ${d}${tail}`);
+    ok("§4b (the report's name is over 70 letters)", LONG.length > 70, LONG.length);
+    const m1 = await make("mailing", LONG), m2 = await make("mailing", LONG);
+    ok("§4b a mailing: the report's name cut at a whole word, and the whole day", m1.status === 201 && named(m1, "Mailing: Everybody who gave to the spring"), m1);
+    ok("§4b a second one the same day ends (2)", m2.status === 201 && named(m2, "Mailing: Everybody who gave to the spring", " (2)"), m2);
+    ok("§4b the description says the day in words", days.some(d => m1.g.description === `The 5 people on ${LONG} on ${d}, for a mailing draft.`), m1.g);
+    ok("§4b the draft carries the group's name", seg((await q(`SELECT segment FROM campaigns WHERE id=$1`, [m2.body.campaignId]))[0]).audienceName === m2.g.name);
+    const g1 = await make("group", LONG, { keep: "fixed" }), g2 = await make("group", LONG, { keep: "in_step" });
+    ok("§4b a group, fixed or kept in step: the same", g1.status === 201 && named(g1, "Everybody who gave to the spring appeal") && named(g2, "Everybody who gave to the spring appeal", " (2)") && days.some(d => g1.g.description === `The 5 people on ${LONG} on ${d}.`), { g1, g2 });
+    const none = await make("mailing", "  "), old = await make("group", undefined, { keep: "fixed" });
+    ok("§4b a report with no name is an Unnamed report", named(none, "Mailing: Unnamed report") && named(old, "Unnamed report"), { none, old });
+    const w1 = await make("group", "Z".repeat(80), { keep: "fixed" });
+    ok("§4b one very long word is cut, never the day", days.some(d => new RegExp(`^Z{30,}, ${d}$`).test(w1.g && w1.g.name)) && w1.g.name.length <= 60, w1);
+    const own = [await make("group", LONG, { keep: "fixed", name: "Board calls" }), await make("group", LONG, { keep: "fixed", name: "board calls" })];
+    ok("§4b a name she typed is kept, and used twice ends (2)", own[0].g.name === "Board calls" && own[1].g.name === "board calls (2)", own.map(o => o.g || o));
+    const four = await Promise.all([1, 2, 3, 4].map(() => make("mailing", "At once")));
+    ok("§4b four at the same moment: four groups, numbered, none refused", four.every(r => r.status === 201) && [...new Set(four.map(r => (/\((\d)\)$/.exec(r.g.name) || [0, "1"])[1]))].sort().join("") === "1234", four.map(r => r.g || r));
+    ok("§4b no group's name is over 60 letters", (await q(`SELECT name FROM audiences WHERE org_id=$1 AND LENGTH(name) > 60`, [ORG])).length === 0);
+    const mine = [m1, m2, g1, g2, none, old, w1, ...own, ...four].map(r => r.body.groupId);
+    await q(`DELETE FROM campaigns WHERE org_id=$1 AND segment::jsonb->>'audienceId' = ANY($2::text[])`, [ORG, mine]); await q(`DELETE FROM group_members WHERE group_id = ANY($1::text[])`, [mine]); await q(`DELETE FROM audiences WHERE id = ANY($1::text[])`, [mine]);
+  }
 
   const count = async segment => (await api("POST", "/campaigns/segment-preview", tok, { segment })).body.count;
   console.log("\n§5 who is nobody");
@@ -112,10 +150,10 @@ async function main() {
   if (!b) return;
   try {
     const { ctx, page: first } = await b.signedIn(mail(ORG));
-    let p = first;
+    let p = first; const { hear } = require("./lib/saidNo");
     const T = id => p.locator(`[data-testid="${id}"]`);
     // A fresh tab each time. A tab with something unsaved is closed without asking (closing the tab is its own check, §3).
-    const open = async path => { const n = await ctx.newPage(); await p.close(); p = n; await p.goto(b.APP + path, { waitUntil: "domcontentloaded", timeout: 45000 }); };
+    const open = async path => { const n = await ctx.newPage(); await p.close(); p = n; await hear(p); await p.goto(b.APP + path, { waitUntil: "domcontentloaded", timeout: 45000 }); };
     const reach = async n => { const t = p.locator(`[data-testid="audience-line"][data-total="${n}"]`); return t.waitFor({ timeout: 15000 }).then(() => n, async () => T("audience-count").innerText().catch(() => "no count")); };
     const own = () => T("my-template-" + tpl.id).click({ timeout: 20000 });
     const starter = () => p.locator('[data-testid^="template-"]').first().click({ timeout: 20000 });
@@ -273,10 +311,10 @@ async function main() {
 
     // The number can't be read: nothing goes, and she is told.
     { const id = await row("unread", { mode: "all" }); await listOf(id); const from = MAIL.length; let told = "";
-      p.once("dialog", d => { told = d.message(); d.dismiss(); });
+      await hear(p); p.alerts.length = 0;
       await p.route("**/campaigns/*/who", r => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }));
       await pressIt();
-      await waitFor(async () => told, { timeout: 15000 }).catch(() => {});
+      await waitFor(async () => p.alerts.length, { timeout: 15000 }).catch(() => {}); told = p.alerts.join();
       ok("§6 the number can't be read: she is told, there is no box, and nothing goes", /couldn't read who gets this, so nothing was sent/.test(told) && !(await asked()) && (await status(id)).status === "draft" && MAIL.length === from, told);
       ok("§6 another organization can't ask who gets it", (await api("GET", `/campaigns/${id}/who`, tok)).body.count === 5 && (await api("GET", `/campaigns/${id}/who`, otherTok)).status === 404); }
 
@@ -284,12 +322,12 @@ async function main() {
     { const id = await row("later", { mode: "all" }), before = await status(id), at = "2031-01-05T09:00";
       const set = async () => { await listOf(id); await T("edit-in-editor").first().click(); await T("campaign-schedule-at").waitFor(); await T("campaign-schedule-at").fill(at); await T("campaign-schedule").click(); return box(); };
       let got = await set();
-      ok("§6 Schedule asks, with the people and the time", says(got, "Schedule this for all donors?", "5 people get it, on January 5, 2031 at 9:00 AM. It isn't limited to a group. You can change it until then.", "Schedule for 5 people"), got);
+      ok("§6 Schedule asks, with the people and the time", says(got, "Schedule this for all donors?", "5 people get it, on January 5, 2031 at 9:00 AM Eastern Time. It isn't limited to a group. You can change it until then.", "Schedule for 5 people"), got);
       await T("confirm-no").click(); await p.waitForTimeout(600);
       ok("§6 Cancel leaves the campaign as it was", JSON.stringify(await status(id)) === JSON.stringify(before), await status(id));
       await T("segment-mode-audience").click(); await T("segment-group").locator(`option[value="${gid}"]`).waitFor({ state: "attached" }); await T("segment-group").selectOption(gid); await reach(2);
       await T("campaign-schedule").click(); got = await box();
-      ok("§6 for a group, it names the group", says(got, "Schedule this for 2 people?", "It goes to the group Board circle, on January 5, 2031 at 9:00 AM. You can change it until then.", "Schedule for 2 people"), got);
+      ok("§6 for a group, it names the group", says(got, "Schedule this for 2 people?", "It goes to the group Board circle, on January 5, 2031 at 9:00 AM Eastern Time. You can change it until then.", "Schedule for 2 people"), got);
       await T("confirm-no").click();
       await back(); await p.waitForTimeout(500);
       ok("§6 Back says who the saved draft still goes to", /Your changes aren't saved\. The saved draft still goes to all donors with email\./.test(await dialog()), await dialog());
@@ -302,6 +340,13 @@ async function main() {
       await listOf(await row("oldback", { mode: "group", audienceId: gid })); await T("edit-in-editor").first().click(); await reach(2);
       await T("segment-group").locator(`option[value="${gid}"]`).waitFor({ state: "attached" }); await T("segment-mode-all").click(); await reach(5); await back(); await p.waitForTimeout(500);
       const left = await dialog().catch(() => "no box"); ok("§6 Back names the group of an old report draft too", /The saved draft still goes to the group Board circle\./.test(left), left); }
+    // FIX-164. Fay and Gus came with §6. Without an address they get nothing, and all donors are the first five again.
+    await q(`UPDATE donors SET email=NULL WHERE id = ANY($1)`, [[D("fay"), D("gus")]]);
+    await ctx.close();
+    await require("./lib/fix164Checks")({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, otherTok, admin: mail(ORG), D });
+    await require("./lib/fix181Checks").screens({ h, b, ORG, NEWS, tok, admin: mail(ORG), D, run });
+    await require("./lib/fix134Checks").screens({ h, b, ORG, NEWS, gid, tok, admin: mail(ORG), D, run });
+    await require("./lib/fix322Checks").screens({ h, b, ORG, NEWS, tok, admin: mail(ORG), D, run });
   } finally { await b.browser.close(); }
 }
 

@@ -31,3 +31,4 @@ for (const [key, def] of Object.entries(SOURCES)) for (const k of Object.keys(de
 // SPLIT-2 figureSources.js piece 47
 module.exports = { EVENT_GIFT_MATCH, EVENT_PLEDGE_OPEN, EVENT_FIRST_TIME_SQL, EVENT_SPONSORS_SQL, EVENT_GUEST_GAVE, EVENT_REGISTERED, EVENT_REGISTERED_STATUSES, EVENT_GIVERS_SQL, EVENT_GUEST_LIVE, EVENT_INVITED, EVENT_DECLINED, EVENT_CAME, EVENT_NO_REPLY, EVENT_GUEST_WORDS, sameDatesLastYear, AVERAGE_WORDS, RETENTION_WORDS, RETENTION_SAME_POINT_WORDS, SOURCES, figure, figureValue, allRows, footCheck, historicalGiving, LAPSED_MEMBER_SQL, BOOKKEEPER_EXCLUDED_TYPES, groupFigureValues, figureSentence, sourceDef, FigureParamError, addYears, CONVERSATION_TYPES, giftStartOpenSql, giftStartVoidedSql, inOrgDays, giftStartFinishedSql };
 // SPLIT-2 end
+module.exports.needsMajorGifts = require("./majorGiftsRule").needsMajorGifts;   // FIX-253

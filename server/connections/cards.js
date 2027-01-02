@@ -41,7 +41,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
   const since30 = orgTime.addDays(today, -30);
 
   const [org] = await query(
-    `SELECT timezone, stripe_account_id, stripe_connected, stripe_charges_enabled, stripe_refusal, stripe_refused_at, other_giving_sources FROM orgs WHERE id=?`, [orgId]);
+    `SELECT org_kind, timezone, stripe_account_id, stripe_connected, stripe_charges_enabled, stripe_refusal, stripe_refused_at, other_giving_sources FROM orgs WHERE id=?`, [orgId]);
   const sources = await query(
     `SELECT * FROM giving_sources WHERE org_id=? ORDER BY created_at ASC`, [orgId]);
 
@@ -203,6 +203,8 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
     }
     cards.push(card);
   }
+  // FIX-111: and the companies people connected themselves, by a private address (server/connections/custom/card.js).
+  cards.push(...await require("./custom/card").customCards({ query, C, today, tz: org && org.timezone, bucket, asking, connectionState }, orgId, sources));
   // FLOWS-15 item 6: each half true on its own (pages by the public page's check), one weekly rate.
   require("../give/stripeCard").settleStripeCard(stripeCard, { org, C, ownDates: (bucket.get("own_stripe") || empty).dates,
     historyDates: stripeHistory ? stripeHistory.dates : [], historyCard: stripeHistory ? stripeHistory.card : null, today });

@@ -45,19 +45,7 @@ async function analyzeImportTables() {
 // import, a screen or autovacuum: one that can't run now is skipped, in words.
 const AFTER_IMPORT_TABLES = ["gifts", "donors", "donor_drift", "donor_scores", ...STATUS_TABLES];
 async function analyzeAfterImportGuarded(tag, tables = AFTER_IMPORT_TABLES) {
-  const { withClient } = require("../db");
-  return withClient(async c => {
-    await c.query("SET statement_timeout = '20s'");
-    await c.query("SET lock_timeout = '2s'");
-    try {
-      for (const t of tables) {
-        try { await c.query(`ANALYZE ${t}`); } catch (e) { console.warn(`[analyze] ${tag}: ${t} skipped (${e.message})`); }
-      }
-    } finally {
-      await c.query("RESET statement_timeout").catch(() => {});
-      await c.query("RESET lock_timeout").catch(() => {});
-    }
-  }).catch(e => console.warn(`[analyze] ${tag}:`, e.message));
+  return require("../server/core/countTables").countTables(tag, tables);
 }
 
 function analyzeAfterImport() {

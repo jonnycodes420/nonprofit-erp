@@ -12,7 +12,6 @@ import { fmtFull } from "../shared";
 import { told } from "../../lib/stewardTold";
 import { useChanged } from "../../lib/changes";
 import { giftBody, extrasBody, unpickedProblem, emptyGiftForm } from "../../lib/giftForm";   // GIFTS-3: one body for create and edit
-import { orgTodayCivil } from "../../lib/orgToday";
 import { fundLinesProblem } from "../gifts/FundField";   // GIFTS-2: a gift split across funds
 import { rememberGift } from "../../lib/stickyGift";   // QUICKADD-1: "Same as last" for the next gift
 import { offerUndo } from "../EditHistory";
@@ -22,6 +21,7 @@ import { giftDeleteDialog } from "../../lib/giftDeleteWords";
 import { giftAmountProblem } from "../../lib/amountCheck";   // INPUT-1
 import { isFarOutside, askFarOutside, sendAsking } from "../../lib/farOutside";   // IMPORT-11; SAFE-5 item 2
 import { confirmGiftDate } from "../../lib/giftDateCheck";   // INPUT-1: Jan 1, 1900 asks first   // THANKS-1 item 5: one delete dialog
+import { isPortfolioUser } from "../../lib/portfolioRoutes.js";   // FIX-253
 
 export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, journey, setJourneyList, setJourneySuggest, setAddPick, setAddPreview, setAddErr, onInteractionAdded, setJourney, journeyBusy, setJourneyBusy, addPick, setGiftLoading, loadGiftsFull, loadPlannedGifts, loadPledges, dpTab, fundAffinity, loadMaterials, loadFundAffinity, campaigns, setCampaigns, sequences, setSequences, giftCfDefs, giftsFull, setGiftEditId, giftEditForm, setGiftSaving, receiptForGift, addGiftForm, setAddGiftForm, setGiftErr, addGiftIdemRef, setAddGiftOpen, refreshSoftCredit, addPledgeIdemRef, pledgeForm, setPledgeForm, setAddPledgeOpen, setPledgeSaving, setPledgeResendBusyId, setPledgeResentIds, pgForm, setPgForm, setAddPgOpen, setPgSaving, matNote, setMatNote, setMatUploading }) {
   // The list: a person can be in several journeys, so it is always offered.
@@ -78,11 +78,12 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   // FIX-96: only the Giving tab shows sequences and campaigns, so they are read once it opens. Until each has answered it is
   // null, and the tab says it is loading; a read that failed is false, and it says that. Never that there are none.
   useEffect(()=>{
-    if(!givingOpen||sequences)return;
+    if(!givingOpen||sequences||isPortfolioUser())return;   // FIX-253: sequences aren't part of what somebody limited to their own people sees
     apiFetch("/sequences").then(rows=>setSequences(Array.isArray(rows)?rows.filter(s=>s.status==="active"):[])).catch(()=>setSequences(s=>s||false));
   },[givingOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(()=>{
     if(!givingOpen||campaigns)return;
+    if(isPortfolioUser()){setCampaigns([]);return;}   // FIX-253: closed to them too: a pledge is simply not counted toward one
     // BUILD-32 — attribute gifts to goal'd fundraising campaigns (the ones with
     // thermometers), not pure email blasts, so a picked campaign actually moves
     // a goal. Falls back to the email-campaign list if fundraising has none yet.
@@ -231,10 +232,12 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
     // original row. Mirrors addGift exactly.
     if(!addPledgeIdemRef.current)addPledgeIdemRef.current=crypto.randomUUID();
     try{
-      await apiFetch(`/donors/${donor.id}/pledges`,{method:"POST",body:JSON.stringify({...pledgeForm,idempotencyKey:addPledgeIdemRef.current})});
+      // FIX-246: one like it on file, or a year that looks like a slip, asks first. Closed without an answer, the form stays.
+      const r=await sendAsking(a=>apiFetch(`/donors/${donor.id}/pledges`,{method:"POST",body:JSON.stringify({...pledgeForm,...a,idempotencyKey:addPledgeIdemRef.current})}),askConfirm);
+      if(!r){setPledgeSaving(false);return;}
       addPledgeIdemRef.current=null;
       setAddPledgeOpen(false);
-      setPledgeForm({amount:"",dueDate:orgTodayCivil(),notes:"",campaignId:""});
+      setPledgeForm({amount:"",dueDate:"",notes:"",campaignId:""});   // FIX-246: she picks the day; it used to open on today, late tomorrow
       loadPledges();
     }catch(e){alert(errorMessage(e, "Could not save pledge"));}
     setPledgeSaving(false);

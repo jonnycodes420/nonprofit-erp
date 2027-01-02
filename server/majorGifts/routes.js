@@ -274,7 +274,7 @@ app.get("/pipeline", requireAuth, wrap(async (req, res) => {
       const hasAsk = c.askAmount > 0;
       const m = NM.nextMove({ ...(reads.get(c.donorId) || {}), proposalCents: hasAsk ? Math.round(c.askAmount * 100) : null });
       // with no ask on the card there is nothing to wait for, so only thanking or confirming is said
-      if (hasAsk || m.move === "thank" || m.move === "check") c.move = { move: m.move, askHeld: m.askHeld, line: hasAsk ? m.proposalLine : m.line };
+      if (hasAsk || m.move === "thank" || m.move === "check") c.move = { move: m.move, askHeld: m.askHeld, mark: m.mark, line: hasAsk ? m.proposalLine : m.line };
     }
   }
 
@@ -309,14 +309,15 @@ app.post("/pipeline/add", requireAuth, requireCrm, checkWriteAccess, wrap(async 
   if (owned.length !== ids.length) return res.status(404).json({ error: "One or more donors not found in your org" });
   const userRow = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
   const myName = userRow[0]?.name || "";
-  const result = await run(
+  const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
     `UPDATE donors
         SET assigned_to      = COALESCE(assigned_to, ?),
             assigned_to_name = COALESCE(assigned_to_name, ?),
             updated_at = NOW()
-      WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
-    [req.user.userId, myName, ids, req.user.orgId]);
-  res.json({ added: result.changes });
+      WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+    [req.user.userId, myName, held, req.user.orgId]));
+  require("../erasure/refused").saved(req, result.map(r => r.id));   // FIX-283: counted as they are saved
+  res.json({ added: result.length });
 }));
 
 // COMMS-3: "Set stages for your top 40", from an Audience card at 0 (server/majorGifts/stageTop.js).
@@ -332,11 +333,12 @@ app.post("/pipeline/remove", requireAuth, requireCrm, checkWriteAccess, wrap(asy
   const owned = await query(
     "SELECT id FROM donors WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL", [ids, req.user.orgId]);
   if (owned.length !== ids.length) return res.status(404).json({ error: "One or more donors not found in your org" });
-  const result = await run(
+  const result = await require("../erasure/refused").inTurn(req.user.orgId, ids, held => query(
     `UPDATE donors SET assigned_to = NULL, assigned_to_name = NULL, updated_at = NOW()
-      WHERE id = ANY(?) AND org_id = ? AND deleted_at IS NULL`,
-    [ids, req.user.orgId]);
-  res.json({ removed: result.changes });
+      WHERE donors.id = ANY(?::text[]) AND donors.org_id = ? RETURNING id`,
+    [held, req.user.orgId]));
+  require("../erasure/refused").saved(req, result.map(r => r.id));
+  res.json({ removed: result.length });
 }));
 
 // POST /pipeline/:donorId/move — the managed stage change. Description REQUIRED.
@@ -373,7 +375,7 @@ app.get("/donors/:id/move-suggestions", requireAuth, wrap(async (req, res) => {
   if (!rows.length) return res.status(404).json({ error: "Donor not found" });
   const _msToday = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
   // FIX-92 item 3: nobody whose gift is on its way "goes quiet"
-  const coming = (await require("../../shared/numbers/mayAsk").holdsFor(query, req.user.orgId, [rows[0].id], _msToday)).get(rows[0].id) === "coming";
+  const coming = (await require("../../shared/numbers/mayAsk").holdsFor(query, req.user.orgId, [rows[0].id], _msToday, await require("../auth/portfolio").apart(req.user, req.user.orgId, [rows[0].id]))).get(rows[0].id) === "coming";
   const keep = l => (coming ? l.filter(s => s.signal !== "going_quiet") : l);
   res.json({ suggestions: rows[0].deceased === true ? [] : keep(computeMoveSuggestions(rows[0], { today: _msToday, pledges: await require("../../shared/numbers/lapse").pledgesFor(query, req.user.orgId, rows[0].id, _msToday) })) });
 }));
@@ -421,7 +423,7 @@ app.post("/donors/:id/opportunities", requireAuth, requireCrm, checkWriteAccess,
   // NARROWS BUILD-15, which allowed several open asks on one prospect; the
   // narrowing is the brief's, and `tests/moves.test.js` was updated to match.
   const P99 = await proposalMod();
-  const clash = await openProposalConflict(req.user.orgId, req.params.id, null, null);
+  const clash = await openProposalConflict(req.user.orgId, req.params.id, null, null, req.user);
   if (clash) return res.status(409).json(clash);
   const id = newId("opp");
   await run(
@@ -429,6 +431,7 @@ app.post("/donors/:id/opportunities", requireAuth, requireCrm, checkWriteAccess,
     [id, req.user.orgId, req.params.id, (name || "").trim() || "Ask", amt,
      P99.statusForStage("asked"), "asked", officerId, officerName || "", expectedClose || null, actor(req).id, actor(req).name]);
   const rows = await query("SELECT *, to_char(expected_close,'YYYY-MM-DD') AS expected_close_civil FROM opportunities WHERE id=?", [id]);
+  if (!rows.length) return require("../erasure/refused").gone(req, res, req.user.orgId, req.params.id);   // FIX-283: erased since they were read
   res.status(201).json({ ...rows[0], target_amount: parseFloat(rows[0].target_amount) || 0 });
 }));
 
@@ -586,7 +589,7 @@ app.get("/portfolio/:officerId", requireAuth, wrap(async (req, res) => {
     // open step on the person, the Thread's and their tasks, and the soonest due
     // today or later, else the most overdue. It was the Thread's step alone, so
     // a May step stood over a December task.
-    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today))
+    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today, req.user))
       nextStep.set(id, { label: n.label, type: n.type, due: n.due || null, time: n.time, overdue: !!n.overdue, kind: n.kind });
   }
 

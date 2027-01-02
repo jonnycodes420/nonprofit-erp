@@ -88,11 +88,12 @@ async function opsAlert(kind, subject, body) {
   if (!marked.length) return { skipped: "already_alerted_this_hour" };
   console.error(`[ops-alert] ${kind}: ${subject}`);
   try {
-    await _rawResend.emails.send({
+    const { error } = await _rawResend.emails.send({
       from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev",
       to, subject: `[Steward] ${subject}`,
       html: `<p>${String(body).replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c])).replace(/\n/g, "<br>")}</p>`,
-    });
+    }) || {};
+    if (error) return { failed: String(error.message || error) };   // FIX-214: Resend answers a refusal, it doesn't throw one
     return { sent: true };
   } catch (e) { return { failed: String(e && e.message || e) }; }
 }
@@ -104,7 +105,7 @@ async function opsAlert(kind, subject, body) {
 // "Steward is returning server errors" at 04:27 UTC on 27 Nov with 0 real 5xx.
 function countsAsServerError(err) {
   if (!err) return true;
-  if (err.code === "request_abandoned") return false;
+  if (err.code === "request_abandoned" || err.code === "ST410") return false;   // ST410: a refusal, answered 410 (FIX-283)
   const st = Number(err.status || err.statusCode);
   return !(st >= 400 && st < 500);
 }
@@ -279,7 +280,7 @@ async function campaignAudience(campaign, orgId, opts = {}) {
   const everyone = opts.among || await query("SELECT * FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
   const inSegment = filterBySegment(everyone, segment);
   const asks = await require("../shared/askRule").campaignAsks(campaign, opts);   // FIX-125: the saved email, read here
-  const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true, asks });
+  const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true, asks, asIfOn: opts.asIfOn === true });   // FIX-322: asIfOn is only ever a count
   // FLOWS-15 item 1: a letter with donor-only copy leaves out the never-givers (server/outreach/firstGiftRule.js).
   const FG = require("../outreach/firstGiftRule"), neverGiverOutcome = await FG.outcomeFor(campaign, opts);
   // FLOWS-7: who it reaches and who it leaves out, by the one rule the
@@ -307,21 +308,17 @@ async function campaignAudience(campaign, orgId, opts = {}) {
 // HTML body as text; a subject is text already and passes { text: true }.
 async function legacyCampaignBody(body, donor, orgName, year, { text = false } = {}) {
   const e = text ? (x => x) : escapeHtml;
-  const firstName   = e((await GREET_READY).firstNames(donor));
+  const firstName   = e((await GREET_READY).firstNames(donor) || "friend");   // FIX-212
   const lastName    = e(donor.name.split(" ").slice(1).join(" "));
   const totalGiving = donor.total_giving ? `$${Number(donor.total_giving).toLocaleString()}` : "$0";
   // FLOWS-14 (W-1116-Fundraising-15X): the person's last GIFT (shared/numbers/lastGift.js), never the newest row ("$-25" was a refund).
   const giftRows    = [await require("../donors/lastGiftWords").lastGiftRow(query, donor.org_id, donor.id)].filter(Boolean);
   const giftAmount  = giftRows[0] ? `$${Number(giftRows[0].amount).toLocaleString()}` : "";   // TRUST-1: no gift, no gift sentence (shared/giftSentence.js)
-  return (await GREET_READY).greetMerge((await import("../../shared/giftSentence.js")).withoutMissingGift(body || "", { hasGift: !!giftRows[0], hasTotal: Number(donor.total_giving) > 0 }), e(GREET.greetingName(donor)))
-    .replace(/{{first_name}}/g,   firstName)
-    .replace(/{{last_name}}/g,    lastName)
-    .replace(/{{donor_name}}/g,   e(donor.name))
-    .replace(/{{org_name}}/g,     e(displayNameCase(orgName)))
-    .replace(/{{gift_amount}}/g,  giftAmount)
-    .replace(/{{last_gift_amount}}/g, giftAmount)   // FLOWS-18: the starters' field (the block engine's name), the same gift
-    .replace(/{{total_giving}}/g, totalGiving)
-    .replace(/{{year}}/g,         year);
+  const words = (await import("../../shared/giftSentence.js")).withoutMissingGift(body || "", { hasGift: !!giftRows[0], hasTotal: Number(donor.total_giving) > 0 });
+  // FIX-277: what is filled, the greeting included, is what the check before a send fills.
+  const values = { first_name: firstName, last_name: lastName, donor_name: e(donor.name), org_name: e(displayNameCase(orgName)),
+    gift_amount: giftAmount, last_gift_amount: giftAmount, total_giving: totalGiving, year };   // FLOWS-18: last_gift_amount is the starters' name for the same gift
+  return (await emailCompose.plainFiller(e(GREET.greetingName(donor)), f => values[f]))(words);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 439
@@ -329,7 +326,10 @@ async function legacyCampaignBody(body, donor, orgName, year, { text = false } =
 // FIX-132: `aud` is the count's own answer (campaignAudience), and the send is one email for each address in it that this
 // campaign hasn't used yet (server/outreach/onePerAddress.js), so what goes is what was counted and pressing Send again
 // mails nobody twice.
-async function runCampaignSend(campaign, org, aud = null) {
+// FIX-201: one turn of a campaign's job (server/outreach/campaignSend.js), which keeps the list and says when it is finished.
+// `stop` is asked between two people. Answers { went }, with `cut` when there is more to do, `slowDown` when the email service
+// asked for that, or `stopped`, why it can't go on. `since`: when a person pressed. An address refused since isn't asked for again. `round` is how many times somebody with no answer may have been asked again.
+async function runCampaignSend(campaign, org, aud = null, { stop = () => false, alive, round = 0, since = null } = {}) {
   const BACKEND_URL = process.env.BACKEND_URL || "https://nonprofit-erp-production.up.railway.app";
   {
     let sentCount = 0;
@@ -337,7 +337,7 @@ async function runCampaignSend(campaign, org, aud = null) {
     // Outside the try: a list that can't be read is a send that never started, not one that reached nobody.
     const OPA = require("../outreach/onePerAddress");
     if (!aud) aud = await campaignAudience(campaign, org.id);
-    const done = await OPA.already(campaign.id), rows = OPA.rowsOf(campaign, org.id, done), beat = OPA.heartbeat(campaign.id);
+    const done = await OPA.already(campaign.id), rows = OPA.rowsOf(campaign, org.id, done), beat = OPA.heartbeat(campaign.id, alive);
     const addresses = OPA.addressesOf(aud);
 
     try {
@@ -363,32 +363,41 @@ async function runCampaignSend(campaign, org, aud = null) {
       const asks = await require("../shared/askRule").campaignAsks(campaign);   // FIX-125: the count's own reading, of the email being sent
       // Everybody the count left out for a reason of their own keeps a row that says it (never-givers too, FLOWS-15 item 1).
       await rows.leaveOut(aud.leftOut.filter(g => !["no_email", "same_address", "type_off"].includes(g.reason)).flatMap(g => g.people.map(donor => ({ donor, reason: g.reason }))));
-      for (const address of addresses) try {
+      // Somebody whose email got no answer is asked for again last, once everybody else has had a turn.
+      const again = round ? addresses.filter(a => done.again.has(a.key) && done.again.get(a.key).send_asks <= round) : [];
+      for (const address of [...addresses, ...again.map(a => ({ ...a, row: done.again.get(a.key) }))]) try {
+        if (stop()) return { cut: true, went: sentCount };
         await beat();
-        const people = OPA.left(done, address);
+        const same = address.row ? address.people.find(p => p.id === address.row.donor_id) : null;
+        if (address.row && !same) continue;
+        if (!same && since && done.no.get(address.key) >= new Date(since).getTime()) continue;
+        const people = same ? [same, ...address.people.filter(p => p !== same)] : OPA.left(done, address);
         if (!people.length) { await rows.leaveOut(address.people.map(donor => ({ donor, reason: "same_address" }))); continue; }
         // Asked again for each of them now: somebody may have unsubscribed since the send began.
         const able = [], out = [];
         for (const d of people) {
           const decision = await donorMailDecision("campaign", d.email, org.id, { donorId: d.id, asks });
-          if (decision.send || decision.reason === "type_off") able.push(d);   // TRUST-1: Campaign emails off, so it waits: the send gate holds it (Going out's Held)
+          if (decision.send || (decision.reason === "type_off" && !same)) able.push(d);   // TRUST-1: Campaign emails off, so it waits: the send gate holds it (Going out's Held). Never one that may have gone already
           else out.push({ donor: d, reason: decision.reason });
         }
         if (out.length) console.log(`[campaign:${campaign.id}] leaving out ${out.map(o => `${o.donor.id} (${o.reason})`).join(", ")}`);
+        if (same && able[0] !== same) continue;   // not to be mailed any more: it stays "May have gone"
         if (!able.length) { await rows.leaveOut(out); continue; }
         // Somebody whose row can't be written (their record was removed for good since) is passed over for the next one here.
-        let donor = null, recipientId = null;
-        for (const rest = [...able]; rest.length && !recipientId; rest.shift()) {
+        let donor = null, claimed = null;
+        if (same) { if (await rows.copyKept(address.row)) continue; donor = (await OPA.whoGetsIt(org.id, able, address.at, aud)).person; claimed = donor.id === same.id ? await rows.askOnceMore(address.row) : null; if (!claimed) continue; }
+        else for (const rest = [...able]; rest.length && !claimed; rest.shift()) {
           const who = await OPA.whoGetsIt(org.id, rest, address.at, aud);
           donor = who.person;
-          try { recipientId = await rows.claim(donor, who.greeted); break; }
-          catch (e) { console.error(`[campaign:${campaign.id}] ${donor.id} can't be written to:`, e.message); recipientId = null; donor = null; }
+          try { claimed = await rows.claim(donor, who.greeted); break; }
+          catch (e) { console.error(`[campaign:${campaign.id}] ${donor.id} can't be written to:`, e.message); claimed = null; donor = null; }
         }
         if (!donor) { await rows.leaveOut(able.map(d => ({ donor: d, reason: "not_reached" }))); continue; }
-        if (!recipientId) { console.warn(`[campaign:${campaign.id}] another send of this campaign has ${donor.id}'s address`); continue; }
-        await rows.leaveOut([...out, ...address.people.filter(p => p.id !== donor.id && !out.some(o => o.donor.id === p.id)).map(p => ({ donor: p, reason: "same_address" }))]);
+        if (!claimed) { console.warn(`[campaign:${campaign.id}] another send of this campaign has ${donor.id}'s address`); continue; }
+        const recipientId = claimed.id;
+        if (!same) await rows.leaveOut([...out, ...address.people.filter(p => p.id !== donor.id && !out.some(o => o.donor.id === p.id)).map(p => ({ donor: p, reason: "same_address" }))]);
 
-        let unsure = false, accepted = false;   // the provider was asked and hasn't said no; it has said yes
+        let unsure = !!same, accepted = false, no = false;   // the provider was asked and hasn't said no; it has said yes; it has said no
         try {   // one person's trouble is that person's row, and never stops the rest
           const pixel    = `<img src="${BACKEND_URL}/track/${recipientId}/open.gif" width="1" height="1" alt="" style="display:none">`;
           const footer   = await unsubscribeEmailFooterHtml(donor.email, org.id, "campaign");
@@ -406,7 +415,7 @@ async function runCampaignSend(campaign, org, aud = null) {
             personSubject = await emailCompose.subjectFor(campaign.subject, fields);
             if (!htmlFull) {
               failCount++;
-              await rows.didNotGo(recipientId, "not rendered: " + (r.problems[0] || "no footer slot")).catch(() => {});
+              await rows.didNotGo(recipientId, "not rendered: " + (r.problems[0] || "no footer slot"), { unsure }).catch(() => {});
               continue;
             }
           } else {
@@ -423,7 +432,8 @@ async function runCampaignSend(campaign, org, aud = null) {
           {
             const identity = await donorSendOpts(org.id, donor.email, "campaign");
             unsure = true;
-            const { error: sendError } = await resend.emails.send({
+            const ask = () => resend.emails.send({
+              _stewardKey: OPA.keyOf(claimed), ...(same ? { _stewardNeverHold: true } : {}),
               // BUILD-88c C.1 — the org's own identity, resolved per recipient
               // so the From, the Reply-To and the List-Unsubscribe mailto
               // cannot disagree about which domain is in force.
@@ -433,7 +443,17 @@ async function runCampaignSend(campaign, org, aud = null) {
               subject: personSubject,
               html: htmlFull,
             });
-            if (sendError) { unsure = OPA.noAnswer(sendError); throw new Error(sendError.message); }
+            let { error: sendError } = await ask();
+            const slow = () => sendError && sendError.name === "rate_limit_exceeded";   // "slow down": it wasn't taken
+            for (let i = 1; slow() && i <= 4; i++) { await new Promise(r => setTimeout(r, 1000 * i)); ({ error: sendError } = await ask()); }
+            // Asked for before, or its key is taken: no "no" says that the first one didn't go.
+            unsure = !!sendError && (!!same || OPA.noAnswer(sendError) || /idempoten/.test(sendError.name || ""));
+            const full = sendError && /^(daily|monthly)_quota_exceeded$/.test(sendError.name || ""), off = sendError && sendError.name === "org_mail_off";
+            if (slow() || full || off) {
+              if (!same) await rows.didNotGo(recipientId, sendError.message);
+              return slow() ? { cut: true, slowDown: true, went: sentCount } : { stopped: full ? "quota" : "mail_off", went: sentCount };
+            }
+            if (sendError) { no = !unsure && sendError.name !== "send_gate_unreadable"; throw new Error(sendError.message); }
             accepted = true;
           }
           await rows.went(recipientId);
@@ -457,6 +477,7 @@ async function runCampaignSend(campaign, org, aud = null) {
           sentCount++;
         } catch (err) {
           failCount++;
+          if (err.notAsked && !same) unsure = false;   // it broke before the provider had it
           const reason = [
             err.message,
             err.code        ? `code=${err.code}`               : "",
@@ -465,30 +486,19 @@ async function runCampaignSend(campaign, org, aud = null) {
             err.command     ? `cmd=${err.command}`             : "",
           ].filter(Boolean).join(" | ").slice(0, 500);
           console.error(`[campaign:${campaign.id}] SEND FAILED ${donor.id}: ${reason}`);
-          await rows.didNotGo(recipientId, reason, { unsure: unsure || accepted }).catch(() => {});
+          await rows.didNotGo(recipientId, reason, { unsure: unsure || accepted, asked: no }).catch(() => {});
         }
       } catch (err) {   // before anybody at this address was asked for: said on their rows, and the next address goes on
         console.error(`[campaign:${campaign.id}] an address was passed over:`, err.message);
         await rows.leaveOut(address.people.map(donor => ({ donor, reason: "not_reached" })));
       }
-    } catch (err) {
+    } catch (err) {   // FIX-201: thrown, so the job tries again. It was logged and the campaign marked Sent, to nobody.
       console.error(`[campaign:${campaign.id}] FATAL send error: msg="${err.message}" code=${err.code||"?"} smtp=${err.responseCode||"?"} response="${err.response||""}" stack=${err.stack?.split("\n").slice(0,2).join(" | ")}`);
+      throw err;
     }
 
-    // Always finalize, and say what happened (WHY-1 Part 8, HONEST "SENT"):
-    // `recipient_count` is how many the provider ACCEPTED, and a campaign none
-    // of whose recipients went is "failed", never "sent". The screen reads a
-    // partial send as "Sent to N of M" from the recipient rows.
-    const [tally] = await query(
-      "SELECT COUNT(*)::int AS m, COUNT(sent_at)::int AS n FROM campaign_recipients WHERE campaign_id=?", [campaign.id]
-    ).catch(() => [{ m: 0, n: sentCount }]);
-    const finalStatus = tally && tally.m > 0 && tally.n === 0 ? "failed" : "sent";
-    await run(
-      "UPDATE campaigns SET status=?, sent_at=NOW(), recipient_count=?, updated_at=NOW() WHERE id=?",
-      [finalStatus, tally ? tally.n : sentCount, campaign.id]   // FIX-132: everybody it went to, an earlier press's too
-    ).catch(e => console.error(`[campaign:${campaign.id}] final status update failed:`, e.message));
-
     console.log(`[campaign:${campaign.id}] done — sent:${sentCount} failed:${failCount}`);
+    return { went: sentCount };
   }
 }
 // SPLIT-2 end
@@ -730,6 +740,13 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
     // FIX-172: asked before the week is reserved. A report is about giving, so it isn't a volunteer coordinator's.
     const [owner] = await query("SELECT email, name, role FROM users WHERE id=? AND org_id=?", [r.owner_id, org.id]);
     if (owner && owner.role === "volunteer_coordinator") { skipped++; continue; }
+    // FIX-232: reports are closed to somebody who sees only their own people, and so is the email of one. Not read: not sent, tried again.
+    if (owner && await require("../auth/portfolioMail").mailFor(org.id, r.owner_id).then(m => m.limited, e => { console.error("[saved-report] who reads it:", e.message); return true; })) { skipped++; continue; }
+    // FIX-318: an owner who isn't on the team any more gets nothing, and the weekly email is switched off. The report stays.
+    if (r.owner_id && !(await require("../auth/access").liveRoleIn(r.owner_id, org.id))) {
+      await run("UPDATE saved_reports SET schedule=NULL, updated_at=NOW() WHERE id=? AND org_id=? AND schedule='weekly'", [r.id, org.id]);
+      skipped++; continue;
+    }
     const reserved = await query(
       "INSERT INTO saved_report_sends (id,org_id,report_id,period_key) VALUES (?,?,?,?) ON CONFLICT (report_id, period_key) DO NOTHING RETURNING id",
       [newId("rps"), org.id, r.id, weekKey]);
@@ -737,6 +754,8 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
     if (!owner?.email) { skipped++; continue; }
     // WEALTH-1: a report that reads the Wealth Score goes only to an owner who may still see it.
     if (RB.usesWealth(asJson(r.definition, {})) && !(await require("../wealth/access").maySee(r.owner_id, org.id))) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
+    // FIX-253: and one that lists everybody's asks, only to an owner with the Major gifts permission.
+    if (await require("../reports/asksReport").closedTo(r.owner_id, org.id, asJson(r.definition, {}))) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     const out = await runBuilderDef(org.id, asJson(r.definition, {}));
     if (out.errors) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     const link = `${publicAppUrl()}/dashboard?report=${encodeURIComponent(r.id)}`;
@@ -746,7 +765,8 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
       <table style="border-collapse:collapse">${head ? `<tr>${head}</tr>` : ""}${body}</table>
       ${out.totals.count > 20 ? `<p style="font-size:12px;color:#5a554f">and ${out.totals.count - 20} more.</p>` : ""}
       <p><a href="${link}">Open the report in Steward</a></p></div>`;
-    const ok = await sendGiftAlertEmail(org, owner.email, `${r.name}: your weekly report`, html);
+    const told = {}, ok = await sendGiftAlertEmail(org, owner.email, `${r.name}: your weekly report`, html, told);
+    if (told.unsure) { skipped++; continue; }   // FIX-190: it may have gone, so this week stays taken and nothing says it went
     if (!ok) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     await run("UPDATE saved_reports SET last_sent_at=NOW() WHERE id=?", [r.id]);
     sent++;
@@ -842,7 +862,7 @@ async function composeActivityReport(orgId, win, userId = null) {
 // Compose the Week-in-Review sections for a window. officerId != null scopes
 // every section to that officer's portfolio (their assigned donors + their
 // tasks); org-wide otherwise. today gates the past-due-tasks section.
-async function composeWeekInReview(orgId, win, officerId = null) {
+async function composeWeekInReview(orgId, win, officerId = null, { mail = null } = {}) {
   const { start, end } = win;
   const today = orgToday(await orgTz(orgId)); // ORG_TZ_SEAM_OK (BUILD-75 A.5) — past-due gating on the ORG's civil date
   const dFilter = officerId ? "AND d.assigned_to = ?" : "";
@@ -863,12 +883,13 @@ async function composeWeekInReview(orgId, win, officerId = null) {
      WHERE m.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${orgTime.orgDayWindowSql("m.created_at", orgTime.orgTzSql("m.org_id"), "?", "?")} ${dFilter}
      ORDER BY m.created_at DESC`, [orgId, start, end, ...dParam]);
   const tFilter = officerId ? "AND t.assigned_to = ?" : "";
-  const pastDueTasks = await query(
-    `SELECT t.title, t.due, t.assigned_to_name, d.name AS donor_name, d.id AS donor_id FROM tasks t
+  const pastDue = await query(
+    `SELECT t.id, t.title, t.due, t.assigned_to_name, d.name AS donor_name, d.id AS donor_id FROM tasks t
      LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
      WHERE (t.donor_id IS NULL OR d.erased_at IS NULL) AND t.org_id = ? AND t.done = 0 AND t.voided_at IS NULL AND t.due IS NOT NULL AND t.due <> '' AND LEFT(t.due,10) < ? ${tFilter}
        AND COALESCE(t.link_kind, '') <> 'next_step'   -- FIX-31: next steps are reported as threads
      ORDER BY t.due ASC`, [orgId, today, ...(officerId ? [officerId] : [])]);
+  const pastDueTasks = mail ? await mail.tasks(pastDue) : pastDue;   // FIX-232: one they can't open isn't named
   // BUILD-88a A.5 — the activity report rides with the sections, from the ONE
   // counter the People dashboard reads.
   const activity = await composeActivityReport(orgId, win, officerId);
@@ -890,18 +911,21 @@ async function composeWeekInReview(orgId, win, officerId = null) {
 
 // Compose one officer's monthly report: asks made, moves made, gifts closed,
 // portfolio progress — the management-oversight artifact.
-async function composeOfficerMonthly(orgId, win, officer) {
+async function composeOfficerMonthly(orgId, win, officer, mail = null) {
   const PV = require("../../shared/numbers/portfolioValue");
   const { start, end } = win;
+  // FIX-232: somebody who sees only their own people is told about those, not about somebody since given away.
+  const v = mail ? mail.visible("hd") : { sql: "", args: [] };
+  const theirs = v.sql ? ` AND donor_id IN (SELECT hd.id FROM donors hd WHERE hd.org_id = ?${v.sql})` : "", who = v.sql ? [orgId, ...v.args] : [];
   const [made] = await query(
-    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
-    [orgId, officer.id, start, end]);
+    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(target_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}${theirs}`,
+    [orgId, officer.id, start, end, ...who]);
   const [movesMade] = await query(
-    `SELECT COUNT(*)::int AS cnt FROM moves WHERE org_id=? AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
-    [orgId, officer.id, start, end]);
+    `SELECT COUNT(*)::int AS cnt FROM moves WHERE org_id=? AND officer_id=? AND ${orgTime.orgDayWindowSql("created_at", orgTime.orgTzSql("org_id"), "?", "?")}${theirs}`,
+    [orgId, officer.id, start, end, ...who]);
   const [won] = await query(
-    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(gift_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND officer_id=? AND status='won' AND ${orgTime.orgDayWindowSql("closed_at", orgTime.orgTzSql("org_id"), "?", "?")}`,
-    [orgId, officer.id, start, end]);
+    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(gift_amount),0) AS amt FROM opportunities WHERE org_id=? AND ${require("../../shared/numbers/giftPerson").NOT_ERASED_ID("opportunities.donor_id")} AND officer_id=? AND status='won' AND ${orgTime.orgDayWindowSql("closed_at", orgTime.orgTzSql("org_id"), "?", "?")}${theirs}`,
+    [orgId, officer.id, start, end, ...who]);
   const [portfolio] = await query(
     // FLOWS-13: not an erased person's stored total (shared/numbers/portfolioValue.js)
     `SELECT COUNT(*)::int AS cnt, ${PV.VALUE("d")} AS val FROM donors d WHERE d.org_id=? AND d.assigned_to=? AND ${PV.IN_PORTFOLIO("d")}`,
@@ -945,7 +969,7 @@ function renderWeekInReviewBody(sec, win, headingName) {
   </div>`;
   const row = (a2, b) => `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:14px;color:#0f1a12;padding:5px 0;border-bottom:1px solid #eee7d8;">${a2}${b ? `<span style="float:right;color:#0d5c3a;font-weight:700;">${b}</span>` : ""}</div>`;
   const gifts = sec.gifts.map(g => row(digestEsc(g.donorName), digestMoney(g.amount))).join("");
-  const asks = sec.asks.map(a => row(`${digestEsc(a.donorName)}${a.name ? ` ${digestEsc(a.name)}` : ""}`, digestMoney(a.targetAmount))).join("");
+  const asks = (sec.asks || []).map(a => row(`${digestEsc(a.donorName)}${a.name ? ` ${digestEsc(a.name)}` : ""}`, digestMoney(a.targetAmount))).join("");
   const moves = sec.moves.map(m => row(`${digestEsc(m.donorName)} · ${digestEsc(m.fromStage || "Not set")} → ${digestEsc(m.toStage)}<div style="font-size:12px;color:#6b7d70;">${digestEsc(m.description)}</div>`, "")).join("");
   const tasks = sec.pastDueTasks.map(t => row(`${digestEsc(t.title)}${t.donorName ? ` · ${digestEsc(t.donorName)}` : ""}`, `due ${digestEsc((t.due || "").slice(0, 10))}`)).join("");
   return `<div style="padding:22px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
@@ -953,13 +977,13 @@ function renderWeekInReviewBody(sec, win, headingName) {
     <div style="font-size:13px;color:#6b7d70;margin-top:2px;">${digestEsc(win.start)} – ${digestEsc(win.end)}${headingName ? ` · ${digestEsc(headingName)}` : ""}</div>
     <div style="margin:16px 0;padding:14px 16px;background:#fff;border-radius:12px;border:1px solid #e5e0d5;">
       <span style="font-weight:800;color:#0d5c3a;">${digestMoney(sec.totals.giftTotal)}</span> in ${sec.totals.giftCount} gift${sec.totals.giftCount === 1 ? "" : "s"} ·
-      ${sec.totals.askCount} ask${sec.totals.askCount === 1 ? "" : "s"} ·
+      ${sec.asks ? `${sec.totals.askCount} ask${sec.totals.askCount === 1 ? "" : "s"} ·` : ""}
       ${sec.totals.moveCount} move${sec.totals.moveCount === 1 ? "" : "s"} ·
       <span style="color:${sec.totals.pastDueCount ? "#b8593f" : "#6b7d70"};font-weight:700;">${sec.totals.pastDueCount} past-due task${sec.totals.pastDueCount === 1 ? "" : "s"}</span>
     </div>
     ${activityBlock}
     ${digestSectionHtml("Gifts received", gifts, "No gifts recorded this week.")}
-    ${digestSectionHtml("Asks / pledges made", asks, "No new asks logged this week.")}
+    ${sec.asks ? digestSectionHtml("Asks / pledges made", asks, "No new asks logged this week.") : ""}
     ${digestSectionHtml("Moves", moves, "No pipeline moves this week.")}
     ${digestSectionHtml("Past-due tasks", tasks, "Nothing past due, nice.")}
   </div>`;
@@ -1034,18 +1058,19 @@ async function runDigestsForOrg(org, { wk, mo, types = ["weekly", "monthly"], se
       return out;
     }
   }
-  const users = await query("SELECT id, name, email, role FROM users WHERE org_id=? AND email IS NOT NULL AND role IS DISTINCT FROM 'volunteer_coordinator'", [org.id]);
+  const users = await query("SELECT id, name, email, role FROM users WHERE org_id=? AND email IS NOT NULL AND deactivated_at IS NULL AND role IS DISTINCT FROM 'volunteer_coordinator'", [org.id]);
 
   // ── Weekly Week-in-Review — every user. On Team, an admin/ED sees org-wide;
   //    an officer sees their own portfolio + a team roll-up. On Core (incl.
   //    single-user), everyone gets the whole org-wide digest.
   if (types.includes("weekly")) {
-    const orgWide = await composeWeekInReview(org.id, wk, null);
+    let whole = null; const orgWide = () => (whole = whole || composeWeekInReview(org.id, wk, null));
     for (const u of users) {
-      const isOfficerScope = tier === "team" && u.role !== "admin";
-      const sec = isOfficerScope ? await composeWeekInReview(org.id, wk, u.id) : orgWide;
-      const scope = isOfficerScope ? "officer" : "org";
-      const teamRollup = isOfficerScope ? orgWide.totals : null;
+      // FIX-232: what this one person may read of it, the same answer Reports gives them (server/reports/weekFor.js).
+      const own = await require("../reports/weekFor").weekFor({ compose: composeWeekInReview, orgId: org.id, win: wk, userId: u.id, admin: u.role === "admin", team: tier === "team", orgWide })
+        .catch(e => { console.error("[week in review] who reads it:", e.message); return null; });
+      if (!own) { out.weekly.skipped.push({ recipientUserId: u.id, reason: require("../auth/portfolioMail").TRY_AGAIN }); continue; }
+      const isOfficerScope = own.own, { scope, teamRollup, sections: sec } = own;
       const payload = { recipientUserId: u.id, email: u.email, scope, periodKey: wk.key, sections: sec, teamRollup };
       if (!send) { out.weekly.sent.push(payload); continue; }
       // STAFF-MAIL-1: only to a person who turned it on. Asked before the
@@ -1055,7 +1080,7 @@ async function runDigestsForOrg(org, { wk, mo, types = ["weekly", "monthly"], se
       // (BUILD-35 Part 2): if real data offers a nudge (donors due for a
       // touch), send that instead; if there's genuinely nothing actionable,
       // reserve the period (so the tick never retries) and send nothing.
-      const wkEmpty = sec.totals.giftCount === 0 && sec.totals.askCount === 0 && sec.totals.moveCount === 0 && sec.totals.pastDueCount === 0;
+      const wkEmpty = sec.totals.giftCount === 0 && !sec.totals.askCount && sec.totals.moveCount === 0 && sec.totals.pastDueCount === 0;
       const wkDue = wkEmpty ? await countDonorsDueForTouch(org.id, isOfficerScope ? u.id : null) : 0;
       const rid = await reserveDigest(org.id, "weekly", wk.key, u.id, u.email, scope, wkEmpty ? { ...sec.totals, empty: true, dueForTouch: wkDue, suppressed: wkDue === 0 } : sec.totals);
       if (!rid) { out.weekly.skipped.push({ recipientUserId: u.id }); continue; }
@@ -1077,7 +1102,9 @@ async function runDigestsForOrg(org, { wk, mo, types = ["weekly", "monthly"], se
   // ── Monthly per-officer report — [Team] only. One email per officer.
   if (types.includes("monthly") && tier === "team") {
     for (const u of users) {
-      const rep = await composeOfficerMonthly(org.id, mo, u);
+      const mail = await require("../auth/portfolioMail").mailFor(org.id, u.id).catch(e => { console.error("[monthly report] who reads it:", e.message); return null; });   // FIX-232
+      if (!mail) { out.monthly.skipped.push({ recipientUserId: u.id, reason: require("../auth/portfolioMail").TRY_AGAIN }); continue; }
+      const rep = await composeOfficerMonthly(org.id, mo, u, mail);
       const payload = { recipientUserId: u.id, email: u.email, periodKey: mo.key, report: rep };
       if (!send) { out.monthly.sent.push(payload); continue; }
       if (!(await userWantsEmail(u.id, "monthly_report"))) { out.monthly.skipped.push({ recipientUserId: u.id, reason: "opted_out" }); continue; }
@@ -1316,7 +1343,8 @@ function threadNudgeDayOk(org, todayStr) {
 // threads ride the ADMIN's list (a backstop, so nothing is orphaned) and
 // nobody else's. Ranked and capped by shared/threadRank.js, so the ten rows
 // an email can carry are the right ten.
-async function composeThreadNudge(orgId, today, { userId = null, isAdmin = false, keepTimed = false } = {}) {
+async function composeThreadNudge(orgId, today, { userId = null, isAdmin = false, keepTimed = false, visible = null } = {}) {
+  const v = visible || { sql: "", args: [] };   // FIX-232: only steps about people this person may open (portfolioMail.js)
   const ownerClause = !userId ? ""
     : (isAdmin ? "AND (t.owner_id = ? OR t.owner_id IS NULL)" : "AND t.owner_id = ?");
   const rows = await query(
@@ -1326,9 +1354,9 @@ async function composeThreadNudge(orgId, today, { userId = null, isAdmin = false
        FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
       WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
         AND (t.snoozed_until IS NULL OR t.snoozed_until <= ?)
-        AND t.due_date <= ? ${ownerClause}
+        AND t.due_date <= ? ${ownerClause}${v.sql}
       ORDER BY t.opened_on ASC, t.due_date ASC`,
-    userId ? [orgId, today, today, userId] : [orgId, today, today]);
+    [orgId, today, today, ...(userId ? [userId] : []), ...v.args]);
   // BUILD-84 FEATURE — PRECEDENCE, read from the ONE function that states it
   // (shared/threadShape.js digestShouldSkip): a task with a time sends its own
   // email at that time and is out of the digest ON ITS DUE DATE ONLY. Left
@@ -1396,8 +1424,8 @@ async function composeThreadNudgeQueue(orgId, today, opts) {
   const [{ n } = { n: 0 }] = await query(
     `SELECT COUNT(*)::int AS n FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id
       WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
-        AND (t.snoozed_until IS NULL OR t.snoozed_until <= ?) AND t.due_date <= ? ${ownerClause}`,
-    opts?.userId ? [orgId, today, today, opts.userId] : [orgId, today, today]);
+        AND (t.snoozed_until IS NULL OR t.snoozed_until <= ?) AND t.due_date <= ? ${ownerClause}${opts?.visible ? opts.visible.sql : ""}`,
+    [orgId, today, today, ...(opts?.userId ? [opts.userId] : []), ...(opts?.visible ? opts.visible.args : [])]);
   return { list, total: n, more: Math.max(0, n - list.length), cap: rank.EMAIL_CAP };
 }
 // SPLIT-2 end

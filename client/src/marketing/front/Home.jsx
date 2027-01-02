@@ -117,13 +117,13 @@ export default function FrontHome() {
         <span className="lbl">You</span>
         <h2 className="sf">You're wearing <em className="g">a thousand hats.</em></h2>
         <p>Director, fundraiser, volunteer coordinator, sometimes bookkeeper. Hundreds of people who believe in the work, and no easy way to see which of them is drifting away.</p>
-        <p>Let us take some of it off your plate and give you a few sleepless nights back. We come alongside you and turn our solutions into relationships that last.</p>
+        <p>Let us take some of it off your plate and give you a few good nights&rsquo; sleep back. We come alongside you and turn our solutions into relationships that last.</p>
       </div>
     </div></section>
     <section className="doors"><div className="wrap" data-rv>
       <span className="lbl">How we help</span>
       <div className="g">
-        <Link className="door" to="/how-we-help"><Pic k="valley" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 20%" }} /><div><b>The CRM</b><small>Know who needs you today, and why.</small></div></Link>
+        <Link className="door" to="/crm"><Pic k="valley" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 20%" }} /><div><b>The CRM</b><small>Know who needs you today, and why.</small></div></Link>
         <Link className="door" to="/how-we-help"><Pic k="barn" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "55% 45%" }} /><div><b>Stewardship</b><small>We move you in, and we never leave.</small></div></Link>
         <Link className="door" to="/how-we-help"><Pic k="ridge" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 35%" }} /><div><b>Executive Partner</b><small>A seasoned fundraiser in your corner.</small></div></Link>
       </div>

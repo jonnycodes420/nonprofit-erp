@@ -279,13 +279,26 @@ const probeRuns = async (key) => (await q(`SELECT detail FROM tick_log WHERE nam
   await q(`INSERT INTO process_heartbeats (id, role, build_sha, handlers, started_at, seen_at)
            VALUES ($1, 'worker', 'fixture', $2::text[], NOW() + INTERVAL '1 minute', NOW())`,
     [`deploy1q-fixture-${RUN}`, [...new Set([...(peer ? peer.handlers : []), "testProbe"])]]);
-  const exp = await plant({ id: `job_d1q_${RUN}_exp`, key: KEY("exp"), status: "running", heartbeatAgo: "30 minutes", attempts: 5 });
+  // Every server here gives a dead worker's job back once a minute. One that looked between the plant and the dry run left nothing
+  // to list, so the row is held until both lines below have read it. Reading it waits for nobody.
+  const hold = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
+  await hold.connect();
+  const exp = `job_d1q_${RUN}_exp`;
+  let there = null;
+  for (let i = 0; i < 20 && there !== "running"; i++) {   // one may still look in the instant between the plant and the hold: plant it again
+    if (i) { await hold.query("ROLLBACK"); await q(`DELETE FROM job_queue WHERE id = $1`, [exp]); }
+    await plant({ id: exp, key: KEY("exp"), status: "running", heartbeatAgo: "30 minutes", attempts: 5 });
+    await hold.query("BEGIN");
+    there = (await hold.query("SELECT status FROM job_queue WHERE id = $1 FOR UPDATE", [exp])).rows[0].status;
+  }
+  ok("§7 (the expired lease is there to be listed)", there === "running", there);
   const orphan = await plant({ id: `job_d1q_${RUN}_orphan`, name: `deploy1q:noSuchJob:${RUN}`, key: KEY("orphan") });
   const script = (args) => execFileSync(process.execPath, ["scripts/ops/queue-requeue.js", `--org=${ORG}`, ...args],
     { cwd: ROOT, env: { ...process.env }, encoding: "utf8" });
   const dry = script([]);
   ok("§7 the dry run lists the expired lease and the unrunnable job", /back to waiting · testProbe/.test(dry) && /stopped: no handler · deploy1q:noSuchJob/.test(dry), dry);
   ok("§7 and writes nothing", (await row(exp)).status === "running" && (await row(orphan)).status === "waiting");
+  await hold.query("ROLLBACK"); await hold.end();
   const applied = script(["--apply"]);
   ok("§7 --apply: the expired lease is waiting again, with one try back", (await row(exp)).status !== "running" && (await row(exp)).locked_by === null, { r: await row(exp), applied });
   ok("§7 --apply: the unrunnable job is stopped with its reason", (await row(orphan)).status === "dead" && /No handler for job/.test((await row(orphan)).last_error), await row(orphan));

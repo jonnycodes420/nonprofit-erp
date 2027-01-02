@@ -87,8 +87,7 @@ app.put("/membership-levels/:id", requireAuth, checkWriteAccess, wrap(async (req
   const policyChanged = L.priceCents !== mbCents(l.price) || L.fmvCents !== mbCents(l.fmv) || L.term !== l.term
     || L.scope !== l.scope || active !== (l.active !== false);
   if (policyChanged) {
-    const [u] = await query(`SELECT role FROM users WHERE id=?`, [req.user.userId]);
-    if (!u || u.role !== "admin") return res.status(403).json({ error: "Only an admin changes a level's price, value, term or whether it is for sale." });
+    if (!(await require("../auth/access").isAdminHere(req))) return res.status(403).json({ error: "Only an admin changes a level's price, value, term or whether it is for sale." });
   }
   await run(`UPDATE membership_levels SET name=?, price=?, fmv=?, term=?, scope=?, benefits=?::jsonb, active=?, description=?, hidden=?
               WHERE id=? AND org_id=?`,
@@ -114,9 +113,11 @@ app.post("/donors/:id/memberships", requireAuth, checkWriteAccess, wrap(async (r
   if (level.active === false) return res.status(400).json({ error: `${level.name} is retired. Choose a current level.` });
   const startsOn = req.body?.startsOn && /^\d{4}-\d{2}-\d{2}$/.test(req.body.startsOn) ? req.body.startsOn : null;
   const idem = typeof req.body?.idempotencyKey === "string" && req.body.idempotencyKey.trim() ? req.body.idempotencyKey.trim().slice(0, 128) : null;
+  const { joinSaved } = require("../dataHealth/mergeGiftRows");
   try {
     const r = await enrollMembership({ orgId, donorId: req.params.id, level, startsOn, paid: req.body?.paid !== false,
-      paymentMethod: req.body?.paymentMethod || null, idemKey: idem, who: actor(req) });
+      paymentMethod: req.body?.paymentMethod || null, idemKey: idem, who: actor(req),
+      joining: async (id, giftId) => { await joinSaved(req, "memberships", id); await joinSaved(req, "gifts", giftId); } });   // FIX-251
     res.status(r.duplicate ? 200 : 201).json(r);
   } catch (e) {
     if (e.status) return res.status(e.status).json({ error: e.code || e.message, message: e.message });
@@ -140,7 +141,7 @@ app.get("/donors/:id/memberships", requireAuth, wrap(async (req, res) => {
 // ../memberCard.js, because the member downloads the same card from their own
 // page and two renderers is how the staff copy and the member's copy end up
 // disagreeing about one membership.
-const { renderMemberCardPdf } = require("./memberCard");
+const { buildMemberCard } = require("./memberCard");   // FIX-217: the member's own copy and this one are one card
 
 app.get("/memberships/:id/card.pdf", requireAuth, wrap(async (req, res) => {
   const [m] = await query(
@@ -149,11 +150,7 @@ app.get("/memberships/:id/card.pdf", requireAuth, wrap(async (req, res) => {
        JOIN donors d ON d.id=m.donor_id AND d.org_id=m.org_id
       WHERE m.id=? AND m.org_id=?`, [req.params.id, req.user.orgId]);
   if (!m) return res.status(404).json({ error: "Not found" });
-  const theme = await resolveOrgBrandTheme(req.user.orgId).catch(() => null);
-  let logo = null;
-  if (theme?.logoDataUri && /^data:image\/(png|jpe?g);base64,/.test(theme.logoDataUri)) { try { logo = Buffer.from(theme.logoDataUri.split(",")[1], "base64"); } catch { logo = null; } }
-  const pdf = await renderMemberCardPdf({ orgName: theme?.displayName || "", accent: theme?.band, logo,
-    memberName: m.donor_name, levelName: m.level_name, expiresOn: m.expires_on, memberSince: m.joined_on });
+  const pdf = await buildMemberCard({ orgId: req.user.orgId, m, memberName: m.donor_name, brandTheme: resolveOrgBrandTheme });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `inline; filename="member-card-${m.id}.pdf"`);
   res.send(pdf);

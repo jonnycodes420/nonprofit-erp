@@ -68,7 +68,7 @@ async function run({ ok, login, api, q }) {
   await q(`INSERT INTO bookkeeping_connections (id,org_id,vendor,status,realm_id,mapping,created_by,created_by_name)
            VALUES ('bk_hon_qbo',$1,'quickbooks','active','realm_hon',$2::jsonb,'system:test','honest suite')`,
     [ORG, JSON.stringify({ qbo: { mode: "salesreceipt", startDate: start, realmId: "realm_hon",
-      depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_hon_gen: { accountId: "79", accountName: "Contributions" } } } })]);
+      bankChosen: true, depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_hon_gen: { accountId: "79", accountName: "Contributions" } } } })]);
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,created_by,created_by_name)
            VALUES ('g_hon_bld',$1,'d_hon_1',500.5,$2,'check','ff_hon_bld','system:test','honest suite')`, [ORG, civil(now - 5 * DAY)]);
   const tok = await login(ADMIN);
@@ -90,12 +90,15 @@ async function run({ ok, login, api, q }) {
       && gb.flow.step && gb.flow.step.label === "Check it", gb && gb.flow);
   const qb = by("quickbooks");
   const pend = await api("GET", "/qbo/pending", tok);
+  const fig = k => pend.body.standing.figures.find(f => f.key === k), dollars = f => (f.cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
   ok("§1 QuickBooks says what is waiting and the fund that holds it back, from the Pending definition",
     qb && qb.flow.state === "waiting" && pend.status === 200
       // HONEST-4 item 2: the headline is the waiting count and dollars, then each reason, each a link (fixes).
-      && qb.flow.head === `${pend.body.count} gifts ($${(pend.body.total.cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}) waiting.`
+      && qb.flow.head === `${fig("waiting").count} gifts ($${dollars(fig("waiting"))}) waiting. ${fig("needs").count} gift ($${dollars(fig("needs"))}) needs you.`
+      // FIX-296 item 6: the gift with no account needs somebody, so it is counted there. Together they are still every gift in Pending.
+      && fig("needs").count === 1 && fig("waiting").count + fig("needs").count === pend.body.count && fig("waiting").cents + fig("needs").cents === pend.body.total.cents
       && / 1 fund isn't mapped \(Building\)\./.test(qb.flow.sentence) && (qb.flow.fixes || []).some(f => f.anchor === "qbo-map-open")
-      && qb.flow.figure && qb.flow.figure.source && qb.flow.figure.source.key === "qbo-pending", { flow: qb && qb.flow, pending: pend.body && pend.body.count });
+      && qb.flow.figure && qb.flow.figure.source && qb.flow.figure.source.key === "qbo-standing", { flow: qb && qb.flow, pending: pend.body && pend.body.count });
   const counts = r.body.flowCounts || {};
   const n = s => cards.filter(c => c.flow.state === s).length;
   ok("§1 the summary is counted from the same flows", counts.working === n("working") && counts.waiting === n("waiting") && counts.needs_you === n("needs_you")
@@ -160,7 +163,7 @@ async function run({ ok, login, api, q }) {
   // ── §6 · FIX-92 item 2: gifts nobody ever sent are never "Nothing is waiting" ──
   // Fleet: 13 posted gifts never sent, auto-sync off, sending from Dec 21: the card said "Nothing is waiting". RED ON MAIN: it still does.
   await q(`UPDATE bookkeeping_connections SET mapping=$2::jsonb WHERE org_id=$1 AND vendor='quickbooks'`, [ORG, JSON.stringify({ qbo: { mode: "salesreceipt", startDate: civil(now + DAY), realmId: "realm_hon",
-    depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_hon_gen: { accountId: "79", accountName: "Contributions" }, ff_hon_bld: { accountId: "79", accountName: "Contributions" } } } })]);
+    bankChosen: true, depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_hon_gen: { accountId: "79", accountName: "Contributions" }, ff_hon_bld: { accountId: "79", accountName: "Contributions" } } } })]);
   const q6 = async () => (((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.provider === "quickbooks") || {};
   const u6 = await q6(), all6 = pend.body.count;
   ok("§6 every gift from before the day sending starts is counted as not sent, with auto-sync off and the step",
@@ -177,7 +180,7 @@ async function run({ ok, login, api, q }) {
   const acc = { accountId: "79", accountName: "Contributions" }, xa = { id: "a200", code: "200", name: "Donations" };
   const startFrom = async d => {
     await q(`UPDATE bookkeeping_connections SET mapping=$2::jsonb WHERE org_id=$1 AND vendor='quickbooks'`, [ORG, JSON.stringify({ qbo: { mode: "salesreceipt", startDate: d, realmId: "realm_hon",
-      depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_hon_gen: acc, ff_hon_bld: acc } } })]);
+      bankChosen: true, depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_hon_gen: acc, ff_hon_bld: acc } } })]);
     await q(`UPDATE bookkeeping_connections SET mapping=$2::jsonb WHERE org_id=$1 AND vendor='xero'`, [ORG, JSON.stringify({ xero: { startDate: d, tenantId: "ten_hon", bankAccount: { id: "b1", code: "090", name: "Checking" }, funds: { ff_hon_gen: xa, ff_hon_bld: xa } } })]);
   };
   const lineOf = async p => (((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.provider === p).flow;

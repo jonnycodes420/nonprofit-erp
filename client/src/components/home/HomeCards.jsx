@@ -8,7 +8,7 @@
 // Connections. Each figure opens its rows and says its sentence.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { retryImport } from "../../lib/lazyRetry";
-import { orgTodayCivil } from "../../lib/orgToday";
+import { orgTodayCivil, orgTimeOf } from "../../lib/orgToday";
 import { T, STAGES } from "../shared";
 import { Figure } from "../Figure";
 import { DonorLink } from "../RecordLink";
@@ -47,7 +47,7 @@ function majorLine(p) {
   const parts = [];
   // FIX-66 item 4: while their move is to thank (or confirm), the card says so and shows no ask (shared/numbers/nextMove.js).
   if (p.held) return [p.heldMove === "check" ? "Confirm the gift's amount first" : p.heldMove === "wait" ? "Show them what their first gift did" : p.heldMove === "coming" ? "A gift of theirs is on its way" : /^marked/.test(p.heldMove || "") ? "Marked do not ask for money" : "Thank them first",
-    p.askCents != null ? /^marked/.test(p.heldMove || "") ? `${money(p.askCents)} on file` : `the ${money(p.askCents)} ask waits` : null, p.late ? lateWords(p.late) : null].filter(Boolean).join(" · ");
+    p.mark && !/^marked/.test(p.heldMove || "") ? p.mark === "marked_home" ? "someone at home is marked do not ask for money" : "marked do not ask for money" : null, p.askCents != null ? p.mark ? `${money(p.askCents)} on file` : `the ${money(p.askCents)} ask waits` : null, p.late ? lateWords(p.late) : null].filter(Boolean).join(" · ");
   if (p.askCents != null) parts.push(`${p.askStage || "Open ask"} ${money(p.askCents)}${p.closeOn ? `, answer by ${shortDay(p.closeOn)}` : ""}`);
   else if (p.stage) parts.push(stageWord(p.stage));
   if (p.move) parts.push(`${p.move}${p.moveDue ? ` ${shortDay(p.moveDue)}` : ""}`);
@@ -123,7 +123,6 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
 }
 
 // ── THE RAIL ───────────────────────────────────────────────────────────────
-const timeOf = at => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {   // FIX-78: tasksIn, the tasks read has finished
   if (!cards) return null;
@@ -146,7 +145,7 @@ export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCar
       {!meetings.length ? (!(dueToday > 0 || overdue > 0) && <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>{tc ? "Nothing due today." : tasksIn ? "Your tasks did not load." : "Still loading"}</div>)
         : meetings.map(m => (
           <div key={m.id} style={{ display: "flex", gap: 10, padding: "6px 0", fontSize: 13.5 }}>
-            <span style={{ flex: "0 0 52px", color: T.ink2, fontVariantNumeric: "tabular-nums" }}>{m.startsAt ? timeOf(m.startsAt) : ""}</span>
+            <span style={{ flex: "0 0 52px", color: T.ink2, fontVariantNumeric: "tabular-nums" }}>{m.startsAt ? orgTimeOf(m.startsAt) : ""}</span>
             <span style={{ flex: 1, minWidth: 0 }}>{m.people.length ? <>{m.title ? m.title.replace(m.people[0].name, "").trim() || "Meeting with" : "Meeting with"} <DonorLink id={m.people[0].id} onOpen={() => openProfile(m.people[0].id)} className="attn-donor-name" style={{ ...NAME, fontSize: 13.5, textDecoration: "none" }}>{m.people[0].name}</DonorLink>
               <div style={{ color: T.ink3, fontSize: 12.5, marginTop: 2 }}>Gave {m.people[0].source ? <Figure variant="inline" kind="money" whole value={m.people[0].cents / 100} label={`${m.people[0].name}: given this fiscal year`} source={m.people[0].source} figureKey="home-today-gave" why={false} /> : money(m.people[0].cents)} this year. Open their page before you go.</div></> : m.title}</span>
           </div>
@@ -184,7 +183,7 @@ export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCar
           // HONEST-5 item 2: the line is the card's own proof line from the server, the Connections page's words.
           <div key={c.id} data-testid="home-connection" data-state={c.state || ""} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "6px 0", fontSize: 13.5, borderTop: "1px solid " + T.hair, ...(att ? { borderLeft: "3px solid " + T.gold, paddingLeft: 8 } : {}) }}>
             <span style={{ fontWeight: 600, color: T.ink }}>{c.label}</span>
-            <span style={{ color: att ? T.ink : T.ink3, textAlign: "right" }}>{att ? <button type="button" style={{ ...LNK, fontSize: 13 }} onClick={() => onNavigate && onNavigate("settings", { section: "connections" })}>{c.words}</button> : c.last || c.words}</span>
+            <span style={{ color: att ? T.ink : T.ink3, textAlign: "right" }}>{att ? <button type="button" style={{ ...LNK, fontSize: 13 }} onClick={() => onNavigate && onNavigate("settings", { section: "connections", ...(c.focus ? { focus: c.focus } : {}) })}>{c.words}</button> : c.last || c.words}</span>
           </div>
         );
       })}

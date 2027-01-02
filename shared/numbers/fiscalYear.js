@@ -44,6 +44,17 @@ function yearStarting(startYear, sm) {
   };
 }
 
+// FIX-243: the year a report NAMES by the year it ends in. "FY2024", for an org whose year starts in July, is Jul 1, 2023 to
+// Jun 30, 2024; for one whose year is the calendar year it is 2024. The old reports' wizard, their check and the
+// verification sheet all read it here.
+function fiscalSpan(endYear, sm) {
+  const f = yearStarting(sm > 1 ? endYear - 1 : endYear, sm || 1);
+  return { from: f.start, to: f.end };
+}
+const dayWords = iso => `${MON[Number(iso.slice(5, 7)) - 1]} ${Number(iso.slice(8, 10))}, ${iso.slice(0, 4)}`;
+// "Jul 1, 2023 to Jun 30, 2024", or the one day.
+const spanWords = (from, to) => (from === to ? dayWords(from) : `${dayWords(from)} to ${dayWords(to)}`);
+
 // The org's fiscal year `offset` years from this one (0 this year, -1 last).
 function fiscalYear(org, offset = 0, atInstant = new Date()) {
   const b = orgTime.orgPeriodBounds(org || {}, "fiscal_year", offset, atInstant);
@@ -83,4 +94,4 @@ function thisAndLast(today, sm) {
   return { cyFrom: cur.start, cyTo: cur.end, lyFrom: prev.start, lyTo: prev.end };
 }
 
-module.exports = { startMonth, startYearOf, yearStarting, fiscalYear, fiscalYearToDate, period, thisAndLast };
+module.exports = { startMonth, startYearOf, yearStarting, fiscalSpan, dayWords, spanWords, fiscalYear, fiscalYearToDate, period, thisAndLast };

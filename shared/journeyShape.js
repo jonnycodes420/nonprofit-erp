@@ -72,7 +72,7 @@ export const TRIGGERS = [
   { key: "became_prospect", label: "They become a prospect",
     sentence: "Starts when somebody is moved into the Prospect stage." },
   { key: "joined_group",   label: "They join a group", needsGroup: true,
-    sentence: "Starts when somebody joins the group you pick. Added by hand, it starts at once; for a group by rule, it starts when a gift moves them in, or at the next morning's check." },
+    sentence: "Starts when somebody joins the group you pick. Added by hand, it starts at once; for a group by rule, it starts when something you do moves them in, or at the next hourly check. People already in the group, or brought in by a file, are not started." },
   { key: "giving_anniversary", label: "The anniversary of their first gift",
     sentence: "Starts each year on the day of somebody's first gift, checked every morning." },
   // PARITY-3 6a — the one PARITY-1 had to skip: there was no birth date.
@@ -110,7 +110,7 @@ export const TRIGGERS = [
   { key: "pledge_made", label: "They make a pledge", sweep: true,
     sentence: "Starts when somebody makes a pledge. Once per pledge." },
   { key: "pledge_late", label: "A pledge installment is 14 days late", sweep: true,
-    sentence: "Starts when an installment on somebody's pledge is 14 days past its due date and still unpaid. Once per installment." },
+    sentence: "Starts when an installment on somebody's pledge is 14 days past its due date and still unpaid. A pledge recorded in the last 14 days waits. Once per installment." },
   { key: "pledge_paid", label: "They pay a pledge in full", sweep: true,
     sentence: "Starts when somebody's pledge is paid in full. Once per pledge." },
   { key: "page_first_gift", label: "They give through a giving page for the first time", sweep: true,

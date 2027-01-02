@@ -22,6 +22,8 @@
 //  §5  each public page is ready under 2 s at a 150 ms round trip by PERF-4's
 //       page-ready mark (now on the public pages too), and has no horizontal
 //       scroll at 390 wide.
+//  §6  FIX-299: blocks added to a volunteer or membership page show on every
+//       look, once, below the form; a role's waiver is said before sign-up.
 //
 // RED ON MAIN (acea33c/a814f6e): §1 cover (the rail said "No photo" over the
 // Hero's photo) and blank story (no dashed box; an empty brand-colored block
@@ -42,6 +44,7 @@ const { BASE, ok, summary, api, q, closeDb, browserLegOrSkip } = require("./help
 const ORG = "org_pages1";
 const SLUG = "pages1-lantern";
 const { DIST } = require("./lib/dist");
+const { dayOffset } = require("./clock");
 const APP = process.env.APP_URL || "http://localhost:4173";
 const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
 // Words that are Steward's prompts or the editor's own notes, never a donor's.
@@ -74,6 +77,10 @@ async function wipe(org) {
   const publish = async (id) => api("POST", `/giving-pages/${id}/page/publish`, TOK, {});
   const pubRead = (kind, slug) => api("GET", kind === "membership" ? `/org/${SLUG}/membership-page/${slug}/public`
     : kind === "volunteer" ? `/org/${SLUG}/volunteer-page/${slug}/public` : `/org/${SLUG}/giving-page/${slug}/public`, null);
+
+  // FIX-299: the short list a public page reads holds every block a page can carry (shared/pageBlockKinds.js).
+  const reg = (await import("../shared/pageWidgets.js")).WIDGETS.filter(w => w.surfaces.some(x => x !== "email")), kinds = (await import("../shared/pageBlockKinds.js")).PAGE_BLOCKS;
+  ok("§2 every page block is in the list the public page reads, and nothing else is", reg.every(w => typeof w.full === "boolean") && Object.keys(kinds).length === reg.length, reg.filter(w => typeof w.full !== "boolean").map(w => w.key));
 
   // ── §4 · contrast, the arithmetic ─────────────────────────────────────────
   const brand = { primary: "#7A4A2A" };
@@ -266,27 +273,122 @@ async function wipe(org) {
     }
     // §5 · ready under 2 s at a 150 ms round trip (PERF-4's measure: a fresh
     // browser, its cache off, 150 ms added to every request).
+    const { slow, again: visitAgain } = require("./lib/slowedNetwork");
     for (const kind of ["give", "volunteer", "membership"]) {
       const p = published.find(x => x.kind === kind && !x.blank);
       const times = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3; i++) await visitAgain(async () => {
         const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
         const pg = await ctx.newPage();
         const cdp = await ctx.newCDPSession(pg);
         await cdp.send("Network.enable");
         await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
-        await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 10 * 1024 * 1024 / 8, uploadThroughput: 5 * 1024 * 1024 / 8 });
+        const stop = await slow(cdp, { offline: false, latency: 150, downloadThroughput: 10 * 1024 * 1024 / 8, uploadThroughput: 5 * 1024 * 1024 / 8 });
         await pg.goto(urlOf(p), { waitUntil: "commit", timeout: 45000 });
         // PERF-4's mark: drawn, nothing loading, no read in flight, held 150 ms.
         const mark = await pg.waitForFunction(() => window.__stewardReady, null, { timeout: 15000 }).then(h => h.jsonValue()).catch(() => null);
-        times.push(mark ? mark.ms : 99999);
+        times[i] = mark ? mark.ms : 99999;
+        const stood = await stop();
         if (i === 0 && kind !== "give") await shot(pg, `public-${kind}-1440`);
         await ctx.close();
-      }
+        return { stood };
+      }, `public ${kind} page`);
       const median = times.sort((a, b) => a - b)[1];
       ok(`§5 ${kind}: the public page is ready under 2 s at a 150 ms round trip (median of 3)`, median < 2000, times);
     }
-    ok("§1–§5 nothing threw", errors.length === 0, errors.slice(0, 3));
+    // §6 · FIX-299: WHAT SHE ADDS TO A VOLUNTEER OR MEMBERSHIP PAGE SHOWS, on every look. RED ON MAIN (0c3f404c): the
+    // looks drew only their own sections, so the video, the question and what a role asks for first reached nobody.
+    await q(`INSERT INTO volunteer_opportunities (id,org_id,name,slug,description,is_public,requires_waiver,requires_background_check) VALUES
+      ('vo_p1_kiln',$1,'Kiln helper','kiln-helper','Load and unload the kiln.',true,true,true), ('vo_p1_door',$1,'Door greeter','door-greeter','Say hello.',true,false,false)`, [ORG]);
+    const soon = dayOffset(9);
+    await q(`INSERT INTO volunteer_slots (id,org_id,opportunity_id,date,start_time,end_time,capacity) VALUES ('vs_p1_kiln',$1,'vo_p1_kiln',$2,'09:00','12:00',6), ('vs_p1_door',$1,'vo_p1_door',$2,'13:00','15:00',4)`, [ORG, soon]);
+    const OWN = [{ type: "video", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", provider: "youtube", videoId: "dQw4w9WgXcQ", caption: "A Saturday at the kiln" },
+      { type: "faq", items: [{ q: "Do I need experience?", a: "No. We show you on the day." }] }];
+    const VOL = [{ type: "opportunities", heading: "Ways to help", opportunityIds: [] }, { type: "volwaiver", heading: "Before your first shift" }, { type: "volimpact", heading: "What our volunteers did this year" },
+      { type: "volquote", text: "Not cleared to share.", name: "Ana", permission: false }, { type: "volquote", text: "Best morning of my week.", name: "Bo", permission: true }];
+    const seen = pg => pg.evaluate(() => {
+      const band = document.querySelector('[data-testid="look-blocks"]'), form = document.querySelector('[data-testid="volunteer-look-submit"],[data-testid="membership-look-join"]');
+      return { text: band ? band.innerText : "", videos: band ? band.querySelectorAll("iframe").length : 0, below: !!band && !!form && !!(form.compareDocumentPosition(band) & 4), form: !!form,
+        first: band ? band.innerText.indexOf("A Saturday at the kiln") < band.innerText.indexOf("Do I need experience?") : false,
+        twice: document.querySelectorAll('.vp-shifts,.vp-signup,.vp-group,[data-testid="block-memberlevels"],[data-testid="block-pageheader"],[data-testid="block-pagefooter"]').length,
+        empty: [...document.querySelectorAll(".pt-widgets > div")].filter(d => !d.innerText.trim() && !d.querySelector("img,iframe")).length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+    });
+    const looked = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+    await looked.route(/youtube/, r => r.fulfill({ contentType: "text/html", body: "" }));
+    for (const kind of ["volunteer", "membership"]) {
+      const made = (await make(`Blocks ${kind}`, kind, kind === "volunteer" ? "group_day" : "campaign")).body;
+      let t0 = (await page(made.id)).draft;
+      // FIX-320: a starter carries no member goal nobody typed; this check types one, then reads it on the page.
+      if (kind === "membership") {
+        ok("§6 membership: the starter has no goal until staff type one", t0.some(b => b.type === "goalbar") && t0.every(b => b.type !== "goalbar" || !b.target), t0);
+        t0 = t0.map(b => (b.type === "goalbar" ? { ...b, target: 100 } : b));
+      }
+      const blocks = [...OWN, ...(kind === "volunteer" ? VOL : [])];
+      const put = await api("PUT", `/giving-pages/${made.id}/page/draft`, TOK, { widgets: [...t0.slice(0, -1), ...blocks, t0[t0.length - 1]] });
+      ok(`§6 ${kind}: a video and a question save`, put.status === 200, put.body);
+      const url = urlOf({ kind, slug: made.slug });
+      for (const look of ["", "evening", "morning", "editorial", "bold"]) {
+        if (look) await api("PUT", `/giving-pages/${made.id}/page/settings`, TOK, { settings: { design: { look } } });
+        await publish(made.id);
+        const pg = await looked.newPage(); pg.on("pageerror", e => errors.push(e.message.slice(0, 160)));
+        await pg.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
+        await pg.locator('[data-page-ready="1"]').waitFor({ timeout: 20000 }).catch(() => {});
+        await pg.locator('[data-testid="look-blocks"]').waitFor({ timeout: 3000 }).catch(() => {});
+        const r = await seen(pg), at = `§6 ${kind}, ${look || "no look chosen"}`;
+        ok(`${at}: the video and the question show below the form, in her order`, r.videos === 1 && /Do I need experience\?/.test(r.text) && r.first && r.below && r.form, r);
+        ok(`${at}: nothing the look draws is drawn twice, no empty card, nothing sideways`, r.twice === 0 && r.empty === 0 && r.sw <= r.cw, r);
+        if (kind === "volunteer") ok(`${at}: what a role asks for first shows, and a quote only with permission`, /Kiln helper: a signed waiver and a background check/.test(r.text) && /Best morning of my week/.test(r.text) && !/Not cleared/.test(r.text) && !/Hours served/.test(r.text), r.text);
+        if (kind === "membership") ok(`${at}: the member goal shows its count and what it counts`, /of 100 members/.test(r.text), r.text);
+        if (SHOTS && look !== "editorial") await pg.screenshot({ path: path.join(SHOTS, `blocks-${kind}-${look || "none"}-390.png`), fullPage: true }).catch(() => {});
+        if (kind === "volunteer" && !look) {
+          // Sign up on a role's card reaches the look's own shifts and form, which says what the role asks for.
+          await pg.locator(".vp-opportunities button").nth(1).click({ timeout: 5000 }).catch(() => {});
+          const s = await pg.evaluate(() => ({ rows: [...document.querySelectorAll('[data-testid="volunteer-look-shift"]')].map(e => e.dataset.slot), role: (document.querySelector('[data-testid="volunteer-look-role"]') || {}).innerText || "", asks: (document.querySelector('[data-testid="volunteer-look-asks"]') || {}).innerText || "" }));
+          ok("§6 volunteer: Sign up on a role shows its shifts, and the form says what it asks for before they sign up", s.rows.join() === "vs_p1_kiln" && /Kiln helper/.test(s.role) && /asks for a signed waiver and a background check before the first shift/.test(s.asks), s);
+          await pg.locator('#lkp-signup input[autocomplete="name"]').fill("Kit Marlow"); await pg.locator('#lkp-signup input[type="email"]').fill("kit@test.local");
+          await pg.locator('[data-testid="volunteer-look-submit"]').click();
+          await pg.locator('[data-testid="volunteer-look-done"]').waitFor({ timeout: 10000 }).catch(() => {});
+          ok("§6 volunteer: sign-up works, on that role's shift", (await q(`SELECT 1 FROM volunteer_signups WHERE org_id=$1 AND slot_id='vs_p1_kiln'`, [ORG])).length === 1);
+        }
+        await pg.close();
+      }
+      // Saved data that is damaged takes its own block away, never the page or its form.
+      await q(`UPDATE giving_pages SET published = published || '[null,{"id":"wid_bad","type":"faq","items":{"a":1}},{"id":"wid_bad2","type":"staff","members":[{"name":7}]},{"id":"wid_bad3","type":"opportunities","opportunityIds":"x"}]'::jsonb WHERE id=$1`, [made.id]);
+      const dm = await looked.newPage(); await dm.goto(url, { waitUntil: "domcontentloaded", timeout: 45000 });
+      await dm.locator('[data-testid="look-blocks"]').waitFor({ timeout: 10000 }).catch(() => {});
+      const d = await seen(dm); await dm.close();
+      ok(`§6 ${kind}: a damaged block is left out alone; the form and the rest stay`, d.form && d.videos === 1, d);
+      // The editor: the blocks are on the page and in Layers, after the form's section and before the footer.
+      const { ctx, pg } = await editorCtx(1440, 900);
+      await ctx.route(/youtube/, r => r.fulfill({ contentType: "text/html", body: "" }));
+      await pg.goto(`${APP}/portal-editor?page=${made.id}`, { waitUntil: "domcontentloaded", timeout: 45000 });
+      await pg.locator('[data-testid="block-look-preview"] [data-testid="look-blocks"]').waitFor({ timeout: 25000 }).catch(() => {});
+      await pg.locator('[data-testid="page-left-tabs"]').getByText("Layers", { exact: true }).click({ timeout: 5000 }).catch(() => {});   // a volunteer page opens on Shifts
+      await pg.locator('[data-layer-id="footer"]').waitFor({ timeout: 5000 }).catch(() => {});
+      const e = await pg.evaluate(() => ({ drawn: [...document.querySelectorAll('[data-testid="block-look-preview"] [data-testid="editor-block"]')].map(b => b.dataset.blockType), ids: [...document.querySelectorAll("[data-layer-id]")].map(x => x.dataset.layerId) }));
+      const blocksAt = e.ids.findIndex(x => x.startsWith("w:"));
+      ok(`§6 ${kind}: the editor draws the blocks and lists them after ${kind === "volunteer" ? "the sign-up" : "Join"}`, e.drawn.includes("video") && e.drawn.includes("faq") && !e.drawn.some(t => /shiftpicker|volsignup|memberlevels|page(header|footer)/.test(t))
+        && blocksAt > e.ids.indexOf(kind === "volunteer" ? "signup" : "join") && blocksAt < e.ids.indexOf("footer") && e.ids.filter(x => x.startsWith("w:")).length === e.drawn.length, e);
+      if (SHOTS) await pg.locator('[data-testid="look-blocks"]').scrollIntoViewIfNeeded().catch(() => {});
+      if (SHOTS) await pg.screenshot({ path: path.join(SHOTS, `editor-${kind}.png`) }).catch(() => {});
+      await ctx.close();
+    }
+    await looked.close();
+    // The first photo block of a giving page: its second line shows with no story, its photo with no cover, and neither outranks hers.
+    {
+      const g = (await make("Kiln fund", null, null)).body;
+      await api("PUT", `/giving-pages/${g.id}/page/draft`, TOK, { widgets: [{ type: "hero", heading: "Fire the kiln", sub: "One firing costs sixty dollars.", image: heroPic, size: "standard" }] });
+      await publish(g.id);
+      await q(`UPDATE giving_pages SET image_url='', image_meta='{}'::jsonb, story='' WHERE id=$1`, [g.id]);
+      const top = async () => { const pg = await browser.newPage(); await pg.goto(urlOf({ kind: "give", slug: g.slug }), { waitUntil: "domcontentloaded" }); await pg.locator('[data-testid="giving-page"]').waitFor({ timeout: 20000 }).catch(() => {});
+        const r = await pg.evaluate(() => ({ lede: (document.querySelector(".lk-lede") || {}).innerText || "", src: (document.querySelector('[data-testid="look-hero"] img') || {}).src || "" })); await pg.close(); return r; };
+      const key = heroPic.split("/").pop().split("?")[0].replace(/\.\w+$/, "");
+      const a = await top();
+      ok("§6 give: with no story and no cover, the first photo block's second line and photo open the page", a.lede === "One firing costs sixty dollars." && a.src.includes(key), a);
+      await q(`UPDATE giving_pages SET story='Our own story.' WHERE id=$1`, [g.id]);
+      ok("§6 give: a page's own story outranks that second line", (await top()).lede === "Our own story.");
+    }
+    ok("§1–§6 nothing threw", errors.length === 0, errors.slice(0, 3));
     await browser.close();
   }
 

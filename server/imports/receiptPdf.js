@@ -24,7 +24,7 @@ function receiptFacts(imp, verify, tz) {
   const gifts = imp.giftLine ? imp.giftLine.rows : imp.giftsCreated;
   const given = imp.dollarsGiven != null ? imp.dollarsGiven : imp.dollarsCreated;
   const lines = [
-    { key: "rowsIn", label: people ? "Rows of people in the file" : "Rows in the file", value: count(people ? (imp.peopleRowsIn != null ? imp.peopleRowsIn : imp.donorsCreated + (imp.peopleMatched || 0)) : imp.rowsIn),
+    { key: "rowsIn", label: people && imp.shape !== "history" ? "Rows of people in the file" : "Rows in the file", value: count(people ? (imp.peopleRowsIn != null ? imp.peopleRowsIn : imp.donorsCreated + (imp.peopleMatched || 0)) : imp.rowsIn),
       sentence: "Every row the file held, counted once when it was read." },
     { key: "peopleAdded", label: "People added", value: count(imp.donorsCreated), sentence: "New records this file made." },
     { key: "peopleMatched", label: "People already here", value: count(imp.peopleHere != null ? imp.peopleHere : imp.peopleMatched != null ? imp.peopleMatched : imp.donorsMerged),
@@ -46,6 +46,11 @@ function receiptFacts(imp, verify, tz) {
   const footing = (imp.footing ? [imp.footing.rowsSentence, imp.footing.dollarsSentence].filter(Boolean)
     : imp.sheetRows && imp.sheetRows.sheets ? imp.sheetRows.sheets.map(x => String(x.sentence || "").replace(/ [✓✗]$/, "")).filter(Boolean)
     : imp.peopleSentence ? [imp.peopleSentence] : []).map(plain);
+  if (imp.spousesSentence) footing.push(imp.spousesSentence);   // FIX-316
+
+  // FIX-260: what waits for an answer; FIX-269: what its gifts paid
+  if (imp.waiting) footing.push(`${count(imp.waiting.count)} ${imp.waiting.count === 1 ? "gift" : "gifts"} (${moneyCents(imp.waiting.cents)}) of this file ${imp.waiting.count === 1 ? "waits" : "wait"} for an answer under Settings, Connections, Statement imports, and ${imp.waiting.count === 1 ? "isn't" : "aren't"} in Steward yet.`);
+  if (imp.pledgesPaidSentence) footing.push(imp.pledgesPaidSentence);
 
   // the check page's answer: agree, or each line that differs
   let check = null;
@@ -66,7 +71,7 @@ function receiptFacts(imp, verify, tz) {
 }
 
 async function renderReceiptPdf(f, org) {
-  const PDFDocument = require("pdfkit");
+  const PDFDocument = require("../shared/pdfDoc");
   const doc = new PDFDocument({ margin: 50, size: "LETTER" });
   return new Promise((resolve, reject) => {
     const chunks = [];

@@ -8,17 +8,21 @@ import { understand, ENGAGE_ROLES, COMMS_ROLES, ROLE_FLAG_ROLES } from "./sheetR
 // whenever the mapper would dead-end ("shape unclear", "0 donors + 0 gift
 // rows") or misread it. A file with no date column, a paid/pledge/frequency
 // column, more than one table on a sheet, or nothing it recognises.
-export function wantsAdaptiveReading(sheets, roled = null) {
+export function wantsAdaptiveReading(sheets, roled = null, fileName = "") {
   if (roled && roled.some(s => s.role === "unknown")) return true;
   if (roled && !roled.some(s => ["donors", "gifts", "pledges", "recurring"].includes(s.role))) return true;
   // IMPORT-4: a file that knows who came, who volunteers or who said don't
   // email me, or whose gifts have no date, is read in layers here. The column
   // mapper would set those gifts aside and leave those columns out (26 Oct:
   // "Import 443 donors + 0 gifts" for an event workbook with 106 gifts).
-  const u0 = understand({ sheets });
+  const u0 = understand({ sheets, fileName });
   const LAYER_ROLES = new Set([...ENGAGE_ROLES, ...COMMS_ROLES, ...ROLE_FLAG_ROLES]);
   if (u0.tables.some(tb => tb.isVolunteer || tb.columns.some(c => LAYER_ROLES.has(c.role)))) return true;
   if (u0.counts.undatedGifts > 0) return true;
+  // FIX-292: what people give each month, or a sheet that could be, is read here: a column mapper would make gifts of it. The
+  // workbook screen reads one too, beside a list of people, when it knows the sheet for what it is.
+  const givers = u0.tables.filter(tb => tb.monthly), knows = sheet => (roled || []).some(s => s.name === sheet && s.role === "recurring");
+  if (u0.questions.some(q => q.kind === "sheetKind") || givers.length && !(givers.every(tb => knows(tb.sheet)) && roled.some(s => s.role === "donors" && s.rowCount > 0))) return true;
   // FIX-112: a report this reader knows, a bank statement, a payment partly given back, or a question the mapper can't ask
   if (u0.refused || u0.tables.some(tb => tb.report) || (u0.refunds || []).some(r => r.amountBack) || u0.questions.some(q => q.id === "headerLine" || q.id === "grantSponsor")) return true;
   if (u0.ownCreditRows > 0) return true;   // FIX-73 item 5: the column mapper reads a row that credits its own person as a gift

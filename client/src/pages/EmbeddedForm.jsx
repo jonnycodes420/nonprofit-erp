@@ -24,6 +24,8 @@ import { T } from "./publicTheme";
 import { resolvePairing, cardChrome, THEME_DEFAULTS } from "../lib/portalTheme";
 import { errorMessage } from "../lib/domainError";
 import GiveSteps from "./GiveSteps";
+import { usePayment } from "../lib/leaveForPayment";   // FIX-322
+import { useTabTitle } from "../lib/formFault";
 import OrgBrandHeader from "./OrgBrandHeader";   // FLOWS-13 item 2: the saved logo heads the form
 import { assignVariant } from "../lib/abVariant";
 import * as RATES from "../../../shared/processingRates.js";
@@ -55,6 +57,7 @@ export default function EmbeddedForm() {
   const [loadErr, setLoadErr] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitErr, setSubmitErr] = useState("");
+  const pay = usePayment(setSubmitting);   // FIX-322: the order is GiveSteps' own to watch
   const rootRef = useRef(null);
 
   useEffect(() => {
@@ -96,7 +99,7 @@ export default function EmbeddedForm() {
   }, [formId, data, submitErr, submitting]);
 
   const postDonation = useCallback(async (payload) => {
-    setSubmitting(true); setSubmitErr("");
+    pay.start(); setSubmitErr("");
     try {
       const r = await fetch(`${API}/donate/${data.org.slug}`, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -107,14 +110,25 @@ export default function EmbeddedForm() {
       // TOP-LEVEL NAVIGATION, on the donor's own click — which is exactly what
       // `allow-top-navigation-by-user-activation` permits and why Checkout opens
       // as a real page rather than a frame inside a frame nobody can read.
-      window.top.location.href = b.url;
+      // Held by the browser, the button becomes a link to the same checkout.
+      await pay.leave(b.url);
     } catch (e) {
       setSubmitErr(errorMessage(e, "That did not go through. Please try again."));
       setSubmitting(false);
     }
   }, [data]);
 
+  // FIX-322: her website's own background shows through, as it does for the membership levels. It drew Steward's ink around the form.
+  useEffect(() => {
+    const els = [document.documentElement, document.body];
+    const was = els.map(e => e.style.background);
+    els.forEach(e => { e.style.background = "transparent"; });
+    return () => els.forEach((e, n) => { e.style.background = was[n]; });
+  }, []);
+
   const th = resolveTheme(data?.org?.theme);
+  const tabOrg = th.displayName || data?.org?.name || "";
+  useTabTitle(tabOrg && `Give to ${tabOrg}`);   // FIX-298
   const wrap = {
     fontFamily: th.sans, background: "transparent", color: T.ink,
     padding: "8px 8px 16px", display: "flex", justifyContent: "center",
@@ -134,11 +148,12 @@ export default function EmbeddedForm() {
   }
   if (!data) return <div ref={rootRef} style={{ ...wrap, minHeight: 120 }} />;
 
-  if (data.closed) {
+  if (data.closed || data.notOpen) {   // FIX-322: notOpen = the organization can't take a gift yet
     return (
-      <div ref={rootRef} style={wrap}>
+      <div ref={rootRef} style={{ ...wrap, flexDirection: "column", alignItems: "center" }}>
+        <OrgBrandHeader logo={th.logo} name={th.displayName || data.org.name} compact font={th.sans} />
         <div style={{ ...card, maxWidth: 480, width: "100%", fontSize: 14, color: T.ink3 }} className="embed-closed">
-          {data.message || "This form is closed."}
+          {data.notOpen || data.message || "This form is closed."}
         </div>
       </div>
     );
@@ -157,12 +172,12 @@ export default function EmbeddedForm() {
         feeRateSentence={data.org.feeRateSentence}
         grossUpCents={grossUpWith(data.org.feeRate)}
         submitting={submitting}
-        submitErr={submitErr}
+        submitErr={submitErr} payHref={pay.link}
         onSubmit={postDonation}
         apiBase={API}
         styles={{
           card,
-          inp: { width: "100%", padding: "11px 12px", borderRadius: 8, border: "1px solid " + T.bg3,
+          inp: { width: "100%", padding: "11px 12px", borderRadius: 8, border: "1px solid " + T.edge,
                  fontSize: 15, fontFamily: th.sans, boxSizing: "border-box", background: T.white, color: T.ink },
           btn: { width: "100%", padding: "14px 0", borderRadius: 10, border: "none", cursor: "pointer",
                  background: th.primary, color: th.primaryFg, fontSize: 16, fontWeight: 700, fontFamily: th.sans },

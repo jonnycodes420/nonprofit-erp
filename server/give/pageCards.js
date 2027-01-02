@@ -26,6 +26,7 @@ const WHY = {
   tickets: "Payments aren't connected, so donors see a \"Not open yet\" page.",
   past: "The event has passed.",
   cancelled: "The event was cancelled.",
+  archived: "The event is archived, so nobody can buy or register.",
 };
 const obj = v => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const kindOf = r => r.page_kind === "volunteer" ? "volunteers" : r.page_kind === "membership" ? "membership" : r.p2p_enabled === true ? "p2p" : "giving";
@@ -50,9 +51,9 @@ const pathOf = (r, slug) => `/${{ volunteers: "volunteer-page", membership: "mem
 function eventCard(e, org, today) {
   const say = (status, why) => ({ status, statusWords: STATUS_WORDS[status], why: why || null });
   const state = e.status === "cancelled" ? say("ended", WHY.cancelled) : !e.public_slug ? say("draft", WHY.noAddress)
-    : e.date && e.date < today ? say("ended", WHY.past) : !orgTakesGifts(org) && !e.free ? say("waiting", WHY.tickets) : say("live");
+    : e.last_day && e.last_day < today ? say("ended", WHY.past) : e.archived_at ? say("ended", WHY.archived) : !orgTakesGifts(org) && !e.free ? say("waiting", WHY.tickets) : say("live");
   return { id: e.id, kind: "events", title: e.name, ...state, edit: `/app/events?event=${encodeURIComponent(e.id)}&edit=page`, view: e.public_slug ? `/e/${encodeURIComponent(e.public_slug)}` : null,
-    picture: { look: e.look || "classic", headline: e.name || "", lede: e.description || "", cta: "Get tickets", photo: e.hero_image_url ? { url: e.hero_image_url, ...obj(e.hero_meta) } : null } };
+    picture: { look: e.look || "classic", headline: e.name || "", lede: e.description || "", cta: state.status === "ended" ? "" : "Get tickets", photo: e.hero_image_url ? { url: e.hero_image_url, ...obj(e.hero_meta) } : null } };
 }
 
 // The membership levels' own page (/give/<org>?memberships), open while a level is for sale.
@@ -62,9 +63,24 @@ function levelsPage(m, org, slug) {
     view: `/give/${encodeURIComponent(slug || "")}?memberships`, edit: null };
 }
 
+// FIX-150: the editor's word for one page is the list's word, from the same rule. Archived is the editor's alone,
+// because the list doesn't draw an archived page.
+let editorState = null;
+const stateForEditor = (orgId, pageId) => editorState(orgId, pageId);
+
 const routers = { r1: express.Router() };
 function mount(ctx) {
   const { query, requireAuth, wrap, orgToday, orgTz } = ctx;
+  editorState = async (orgId, pageId) => {
+    const [[r], org, today] = await Promise.all([
+      query(`SELECT gp.status, gp.page_kind, gp.p2p_enabled, gp.published_at, to_char(gp.ends_on,'YYYY-MM-DD') AS ends_on FROM giving_pages gp WHERE gp.id = ? AND gp.org_id = ?`, [pageId, orgId]),
+      PF.orgPayState(orgId), orgTz(orgId).then(orgToday)]);   // ORG_TZ_SEAM_OK: whether a page has ended is the org's own day
+    if (!r) return null;
+    if (r.status === "archived") return { status: "archived", statusWords: "Archived", why: null };
+    const readers = typeof ctx.publicPagesReaders === "function" ? ctx.publicPagesReaders() : {};
+    const m = r.page_kind === "membership" && readers.membership ? await readers.membership(orgId).catch(() => null) : null;
+    return stateOf(r, org, { today, levels: m ? m.forSale : null });
+  };
   routers.r1.get("/public-pages/cards", requireAuth, wrap(async (req, res) => {
     const orgId = req.user.orgId, want = String(req.query.kind || "");
     const L = await import("../../shared/looks.js");
@@ -102,4 +118,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { routers, mount, stateOf, eventCard, pathOf, pictureOf, levelsPage, kindOf, PICTURE_COLS, STATUS_WORDS };
+module.exports = { routers, mount, stateForEditor, stateOf, eventCard, pathOf, pictureOf, levelsPage, kindOf, PICTURE_COLS, STATUS_WORDS };

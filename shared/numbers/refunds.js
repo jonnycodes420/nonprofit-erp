@@ -12,8 +12,6 @@ const NET_AMOUNT = (g = "g") => `(${g}.amount + COALESCE((SELECT SUM(rf.amount) 
 // from kept the gift and dropped its refund. `cond` is SQL on alias `og`, the gift row itself or, for a refund row, the
 // gift it refunds; row `g` passes when that gift passes, so a refund always sits in the same place as its gift.
 const AS_ITS_GIFT = (g, cond) => `EXISTS (SELECT 1 FROM gifts og WHERE og.org_id = ${g}.org_id AND og.id = COALESCE(${g}.refund_of, ${g}.id) AND (${cond}))`;
-// $n placeholders for a raw pg caller (the webhook).
-const REFUNDED_CENTS_PG = REFUNDED_CENTS_SQL.replace("org_id = ?", "org_id = $1").replace("refund_of = ?", "refund_of = $2");
 // FLOWS-9: gift ? (org ?) is marked refunded in full exactly when its refunds net it to $0 or less.
 // Run after a refund row is taken back, so every count (giftCount.js reads the mark) agrees again.
 const REMARK_IN_FULL_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("gifts")} <= 0) WHERE id = ? AND org_id = ?`;
@@ -50,6 +48,14 @@ async function refundsIn(query, orgId, from, to) {
       WHERE g.org_id = ? AND ${LIVE("d")} AND ${MONEY("g")} AND g.amount < 0 AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?`,
     [orgId, from, to]);
   return { rows: Number(r && r.rows) || 0, gifts: Number(r && r.gifts) || 0, cents: Number(r && r.cents) || 0 };
+}
+
+// FIX-227 · what was refunded of one gift between two days, in cents (> 0): a gift that moves to another fund takes this
+// much less with it in that year.
+async function refundedOf(query, orgId, giftId, from, to) {
+  const { MONEY } = require("./money");
+  const [r] = await query(`SELECT COALESCE(-SUM(ROUND(g.amount * 100)), 0)::bigint AS cents FROM gifts g WHERE g.org_id = ? AND g.refund_of = ? AND ${MONEY("g")} AND LEFT(g.date, 10) >= ? AND LEFT(g.date, 10) <= ?`, [orgId, giftId, from, to]);
+  return Number(r.cents);
 }
 
 // ATLAS-22 item 5 (Jarvis: "Refunded-this-year count and total correct (6 rows, $149, though the rows themselves are not
@@ -94,7 +100,7 @@ function basisLine(b, basis, fmt = usd) {
 async function refundsByGift(query, orgId, giftIds) {
   if (!giftIds || !giftIds.length) return [];
   return query(
-    `SELECT g.id, ROUND(g.amount * 100)::bigint AS gift_c, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS net_c,
+    `SELECT g.id, ROUND(g.amount * 100)::bigint AS gift_c, ROUND(${NET_AMOUNT("g")} * 100)::bigint AS net_c, ${require("../../server/money/creditTypes").IS_PROPERTY("g")} AS property,
             (SELECT COALESCE(-SUM(ROUND(rf.amount * 100)), 0)::bigint FROM gifts rf WHERE rf.org_id = g.org_id AND rf.refund_of = g.id) AS refunded_c,
             (SELECT MAX(LEFT(rf.date, 10)) FROM gifts rf WHERE rf.org_id = g.org_id AND rf.refund_of = g.id) AS day
        FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, giftIds]);
@@ -108,11 +114,21 @@ async function heldBack(query, orgId, giftIds) {
   return new Map((await refundsByGift(query, orgId, giftIds)).map(r => [r.id, Math.max(live.get(r.id) || 0, Number(r.refunded_c) || 0)]));
 }
 
-// FIX-112 · the refund rows on each of these gifts: [{ refund_of, cents (> 0), date }]
-const rowsBack = async (query, orgId, giftIds) => (giftIds.length ? await query("SELECT refund_of, ROUND(-amount * 100)::bigint AS cents, LEFT(date, 10) AS date FROM gifts WHERE org_id = ? AND refund_of = ANY(?::text[])", [orgId, giftIds]) : [])
+// FIX-112 · the refund rows on each of these gifts: [{ id, refund_of, cents (> 0), date, import_id }]
+const rowsBack = async (query, orgId, giftIds) => (giftIds.length ? await query("SELECT id, refund_of, ROUND(-amount * 100)::bigint AS cents, LEFT(date, 10) AS date, import_id FROM gifts WHERE org_id = ? AND refund_of = ANY(?::text[])", [orgId, giftIds]) : [])
   .map(r => ({ ...r, cents: Number(r.cents) }));
 // FIX-112 · after an Undo took refund rows away: a gift with some of it left again is no longer refunded in full. `x` binds $n (a transaction's client).
 const unmarkInFull = async (x, orgId, giftIds) => { if (giftIds.length) await x(`UPDATE gifts SET refunded_in_full = FALSE WHERE org_id = $1 AND id = ANY($2::text[]) AND refunded_in_full AND ${NET_AMOUNT("gifts")} > 0`, [orgId, giftIds]); };
 
-module.exports = { heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
+// FIX-205 · EVERYTHING STRIPE HAS GIVEN BACK ON A CHARGE, the refund it just answered with (r, of `cents`) included. The
+// charge's own total isn't used: Stripe doesn't say whether that already counts this one. So the charge's refunds are added
+// up (not the ones that failed or were canceled), with this one if it isn't among them. null when there is no list, or it
+// goes on: then what is on file says what to write.
+function stripeGivenBackCents(r, cents) {
+  const l = r.charge && r.charge.refunds;
+  if (!l || !Array.isArray(l.data) || l.has_more) return null;
+  return l.data.reduce((n, x) => n + (x.id === r.id || x.status === "failed" || x.status === "canceled" ? 0 : Number(x.amount) || 0), cents);
+}
+
+module.exports = { stripeGivenBackCents, heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundedOf, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };

@@ -13,6 +13,7 @@
 const express = require("express");
 const { query } = require("../../db");
 const { THANKS_FOR } = require("./pageThankYou");
+const PEOPLE = require("./campaignPeople");   // FIX-181
 
 const routers = { r1: express.Router() };
 
@@ -39,6 +40,7 @@ const segOf = c => { let s; try { s = typeof c.segment === "string" ? JSON.parse
 // draft · scheduled · sent · waiting, for one campaign, from the one status table.
 function campaignState(K, c) {
   const s = String(c.status || "").toLowerCase();
+  if (c.stopped) return { state: "scheduled", words: "Stopped" };   // FIX-201: partway, until somebody sends the rest or ends it
   if (s === "scheduled" || s === "sending") return { state: "scheduled", words: K.statusWord(s) };
   if ((s === "sent" || c.sent_at) && K.reachedAnyone(c)) return { state: "sent", words: "Sent" };
   if (s === "failed" || K.wentOutToNobody(c)) return { state: "draft", words: "Not sent" };
@@ -50,7 +52,8 @@ async function emailCampaigns(orgId) {
   const rows = await query(
     `SELECT id, name, subject, body, status, segment, scheduled_at, sent_at, recipient_count, open_count, goal_amount, email_blocks, template_id, created_at
        FROM campaigns WHERE org_id = ? ORDER BY COALESCE(sent_at, scheduled_at, created_at) DESC, id`, [orgId]);
-  return K.splitCampaigns(rows).emails;
+  const ways = await require("./campaignSend").wayOf(rows);
+  return K.splitCampaigns(rows.map(c => ({ ...c, stopped: !!(ways.get(c.id) || {}).stopped }))).emails;
 }
 
 // Which chip a saved email sits under: its starter's section, or an appeal.
@@ -174,11 +177,13 @@ function mount(ctx) {
   // Each campaign's numbers, every one its figure source's own: who it goes to (or went to), who gave and what.
   async function resultsFor(orgId, emails) {
     const out = {}, gone = c => !!c.sent_at || c.status === "sending";
-    const list = [...emails.filter(gone).slice(0, 40), ...emails.filter(c => !gone(c)).slice(0, 20)];
+    const list = [...emails.filter(gone).slice(0, 40), ...emails.filter(c => !gone(c)).filter((c, i) => i < 20 || c.status === "awaiting_approval")];   // every one that waits can be approved here
     for (let i = 0; i < list.length; i += 6) {
       await Promise.all(list.slice(i, i + 6).map(async c => {
         const p = { campaign: c.id };
-        if (!gone(c)) { out[c.id] = { people: await figure(orgId, { key: "campaign-audience", params: { campaign: c.id, part: "reach" } }) }; return; }
+        // FIX-181: with one that waits, the mark of who it goes to, read before the number: Approve gives it back.
+        const mark = c.status === "awaiting_approval" ? PEOPLE.markOf(await PEOPLE.says(query, orgId, c.segment)) : undefined;
+        if (!gone(c)) { out[c.id] = { mark, people: await figure(orgId, { key: "campaign-audience", params: { campaign: c.id, part: "reach" } }) }; return; }
         const [people, gave, raised] = await Promise.all([figure(orgId, { key: "emails-sent", params: p }),
           figure(orgId, { key: "appeal-why", params: { ...p, part: "donorsThis" } }), figure(orgId, { key: "appeal-why", params: { ...p, part: "this" } })]);
         out[c.id] = { people, gave, raised };

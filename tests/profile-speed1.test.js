@@ -21,6 +21,10 @@
 //       header's Lifetime (the record's figures.lifetime and the status
 //       glance) is the sum of that person's gifts worked out by hand, not the
 //       stored number.
+//   §1a ONE ORDER. A household's people come back in one order, in the stored
+//       answer and on the profile: its main person first, then who gave most.
+//       They came in whichever order the database picked that moment, which
+//       could change between two reads, so §1 went red by chance.
 //   §1b ASKS ONLY ABOUT WHAT THEY HAVE (FIX-96, tests/lib/fix96Page.js, which
 //       says how it goes red). One made-up person for each kind of row a page
 //       may skip asking for: the page is the page that asks for everything; both
@@ -38,6 +42,8 @@
 // HOW IT GOES RED (planted, seen red before green; PROFILE-SPEED-1 report):
 //   * the bundle reading the stored rollup: profileBundle.js answering the
 //     header from donors.total_giving → §1's hand-worked Lifetime red.
+//   * no order on the people read (insightsData.js rowsFor) or the household's
+//     ids taken as the database hands them back (nextMoveOf.js) → §1a red.
 //   * a request using the whole pool: pools.js PER_REQUEST_MAX = POOL_MAX
 //     → §2's per-request peak red.
 //   * the 13 separate calls back: PS1_SHAPE=many (the first screen asked for
@@ -53,6 +59,9 @@
 //       pool always keeps room for someone else. Counted on web requests' connections (webPeak): the
 //       journey check this suite's own POSTs set off 1.2 s later, the outbox and the job queue run in
 //       this process too, may hold up to eight, and on a slow runner filled the pool beside her (CI, 17 Dec).
+//
+//   §4  THE SAME PAGE FOR LESS WORK (FIX-304, tests/lib/fix304Page.js, which says how it goes red). What one open costs is
+//       counted; a part's short list of routes matches what the whole one does; the doors stay shut; a change shows at once.
 //
 // Standard scratch stack (tests/README.md), booted with TEST_MODE=1. Sends nothing.
 // battery: last — §2 is load-shaped (a 10,000-person org, 20 s of profile opens) and measures the pool, so it goes after the rest of its shard.
@@ -184,6 +193,25 @@ async function sameAnswers() {
   return tok;
 }
 
+// §1a · each of the two is made the household's main person in turn, then neither is and each in turn gave more. An order left
+// to the database is the same in all four, so it is wrong in two of them whichever it picks: this can't pass by chance.
+async function oneOrder(tok) {
+  const A = "d_ps1_hh_a", B = "d_ps1_hh_b", D = require("../server/insights/insightsData");
+  const want = [], built = [], said = [];
+  for (const [main, most, first] of [[A, B, A], [B, A, B], [null, A, A], [null, B, B]]) {
+    await q(`UPDATE households SET primary_donor_id=$1 WHERE id='hh_ps1'`, [main]);
+    await q(`UPDATE donors SET total_giving=CASE id WHEN $1 THEN 350 ELSE 75 END, updated_at=NOW() WHERE id = ANY($2)`, [most, [A, B]]);
+    want.push(first === A ? `${A},${B}` : `${B},${A}`);
+    built.push(String(((await D.computeFor(ORG, day(0))).units.find(u => u.ids.includes(A)) || {}).ids));
+    const r = await getText(tok, `/insights/donor/${B}`);
+    said.push(r.status === 200 ? String(((JSON.parse(r.text).move || {}).household || {}).ids) : `HTTP ${r.status}`);
+  }
+  await q(`UPDATE households SET primary_donor_id=NULL WHERE id='hh_ps1'`);
+  await q(`UPDATE donors SET total_giving=1, updated_at=NOW() WHERE id = ANY($1)`, [[A, B]]);
+  ok("§1a a household is its main person first, then who gave most", String(built) === String(want), { built, want });
+  ok("§1a and the profile's next step names its people in that order", String(said) === String(want), { said, want });
+}
+
 // §2 · what the browser sends to open a profile (client/src/lib/profileReads.js):
 // the first screen in one request, then the below-the-fold bundle. PS1_SHAPE=many
 // is the planted defect: the first screen asked for read by read, 13 requests.
@@ -311,8 +339,10 @@ if (require.main === module) {
   (async () => {
     if (process.env.PS1_ONLY !== "3") {   // PS1_ONLY=3: §3 alone, on an org §2 has already seeded
       const tok = await sameAnswers();
+      await oneOrder(tok);   // §1a
       await require("./lib/fix96Page").fix96();   // §1b
       await keepItFast(tok);
+      await require("./lib/fix304Page").fix304(BIG);   // §4
     }
     await oneHome();
     summary();

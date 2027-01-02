@@ -7,12 +7,12 @@
 //   sitemapXml(routes)     every marketing URL with its lastmod
 //   rssXml(articles)       the articles feed
 //   ROBOTS                 robots.txt: the sitemap, and the app kept out
-export const SITE_ORIGIN = "https://www.stewardapp.dev";
+export const SITE_ORIGIN = "https://www.stewardgives.com";
 // The day the marketing copy last changed, for pages without a date of their
 // own. Articles carry their frontmatter date and glossary pages theirs.
 export const SITE_UPDATED = "2026-10-03";
-export const OG_IMAGE = SITE_ORIGIN + "/og-image.png";
-const LOGO = SITE_ORIGIN + "/android-chrome-512x512.png";
+export const OG_IMAGE = SITE_ORIGIN + "/og-image.png?v=52f";
+const LOGO = SITE_ORIGIN + "/icon-512.png";
 
 export const urlOf = path => SITE_ORIGIN + (path === "/" ? "/" : path);
 
@@ -32,7 +32,7 @@ export function stripTags(html) {
 }
 const text = html => unesc(stripTags(html)).replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
 
-const ORG = { "@type": "Organization", "@id": SITE_ORIGIN + "/#org", name: "Steward", url: SITE_ORIGIN + "/", logo: LOGO, email: "jonathan@stewardapp.dev",
+const ORG = { "@type": "Organization", "@id": SITE_ORIGIN + "/#org", name: "Steward", alternateName: "Steward CRM", url: SITE_ORIGIN + "/", logo: LOGO, email: "jonathan@stewardapp.dev",
   description: "A retention and stewardship CRM for small nonprofits. It shows who is drifting while a phone call still fixes it." };
 
 // The breadcrumb trail as the page draws it (lib.jsx Crumbs): Home, then each
@@ -61,7 +61,12 @@ export const h1s = html => [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/g)].ma
 export function structuredData(route, html, { article, term, terms } = {}) {
   const graph = [];
   if (route.path === "/") {
-    graph.push(ORG, { "@type": "WebSite", "@id": SITE_ORIGIN + "/#site", name: "Steward", url: SITE_ORIGIN + "/", publisher: { "@id": ORG["@id"] } });
+    graph.push(ORG, { "@type": "WebSite", "@id": SITE_ORIGIN + "/#site", name: "Steward", alternateName: ["Steward CRM", "stewardgives.com"], url: SITE_ORIGIN + "/", publisher: { "@id": ORG["@id"] } });
+  }
+  // SEARCH-1: the software by its name, on its own page. No price here (the site shows none) and no rating (there is none to show).
+  if (route.path === "/crm") {
+    graph.push(ORG, { "@type": "SoftwareApplication", "@id": SITE_ORIGIN + "/crm#app", name: "Steward CRM", alternateName: "Steward", url: urlOf("/crm"),
+      applicationCategory: "BusinessApplication", applicationSubCategory: "Donor CRM", operatingSystem: "Web", description: route.description, image: LOGO, publisher: { "@id": ORG["@id"] } });
   }
   const bc = breadcrumbs(route, html);
   if (bc) graph.push(bc);

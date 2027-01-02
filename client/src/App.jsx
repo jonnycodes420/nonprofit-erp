@@ -7,6 +7,7 @@ import { apiFetch, adaptData, getToken, billingErrorMessage, leavingForLogin } f
 import { downloadFile } from "./lib/downloadLater";   // HOUSE-2: it always says what happened
 import { MicGlyph, openTellSteward } from "./components/TellStewardOpen";   // VOICE-1; the window loads on first open (SWEEP-6)
 import { CheckSnapHost, openCheckSnap } from "./components/CheckSnap";   // CHECK-2
+import { ScreenName } from "./lib/pageTitle"; import { InMain } from "./lib/stayIn";   // FIX-298
 import IdleGuard from "./components/IdleGuard";   // SECURE-2 item 7
 import { Camera } from "lucide-react";
 import { useAuth } from "./main";
@@ -26,6 +27,8 @@ import { useTaskBadge } from "./lib/taskBadge";
 import { useBootSlices } from "./lib/bootSlices";   // STALE-1
 import { noteDeckMoves } from "./lib/movesGate";   // MOPUP-3
 import { TopBar, MobileSearch, isApplePlatform } from "./components/TopBar";
+import SwitchOrgRow from "./components/SwitchOrgRow";   // FIX-172
+import { ShellLogo } from "./components/ShellLogo";   // LOGO-1
 import { useAtlasName } from "./lib/atlas";   // AGENT-5
 import { AtlasBell } from "./components/AtlasBell";
 import { TABS, BOTTOM_TABS, PORTAL_TIER_TABS, CRM_HIDDEN_TABS, FR_PART_TABS, legacyTab } from "./lib/tabRegistry";
@@ -264,6 +267,8 @@ function AppShell() {
   const [bannerDismissed,setBannerDismissed]=useState(false);
   const [exportingBanner,setExportingBanner]=useState(false);
   const [showPlanPicker,setShowPlanPicker]=useState(false);
+  const [billingSaid,setBillingSaid]=useState("");   // FIX-214: what a bar's button answered, beside the button
+  const [owed,setOwed]=useState(null);
   const [keeping,setKeeping]=useState(false); // FIX-32 Keep Steward in flight
   const [showInstallPrompt,setShowInstallPrompt]=useState(false);
   const [deferredPrompt,setDeferredPrompt]=useState(null);
@@ -445,7 +450,7 @@ function AppShell() {
     if(t!==tab&&!confirmIfDirty())return;   // BUILD-54 §6 — unsaved-state guard
     setCommsInitialNav(opts?.subtab||null);
     setCommsHighlightDraftId(opts?.highlightDraftId||null);
-    setDonorsIntent(opts?.view||opts?.logDonorId||opts?.stageFilter||opts?.selectDonorId||opts?.openImport||opts?.openConversation?{view:opts.view,logDonorId:opts.logDonorId,stageFilter:opts.stageFilter,selectDonorId:opts.selectDonorId,openImport:opts.openImport,openConversation:opts.openConversation,openCompose:opts.openCompose,openBrief:opts.openBrief}:null);
+    setDonorsIntent(opts?.view||opts?.logDonorId||opts?.stageFilter||opts?.selectDonorId||opts?.openImport||opts?.openConversation?{view:opts.view,logDonorId:opts.logDonorId,stageFilter:opts.stageFilter,selectDonorId:opts.selectDonorId,openImport:opts.openImport,openConversation:opts.openConversation,openCompose:opts.openCompose,openBrief:opts.openBrief,draft:opts.draft}:null);
     setGrantsIntent(opts?.grantId||opts?.grantsSection?{grantId:opts.grantId,section:opts.grantsSection}:null);
     // FIX (2026-09-10) — `focus` names ONE card inside the section, so a deep
     // link that exists to fix a specific setting lands ON it instead of at the
@@ -658,14 +663,14 @@ function AppShell() {
   const BASE = {minHeight:"100vh",background:T.bg,fontFamily:"var(--font-sans)",overflowX:CLIP_X,maxWidth:"100vw"};
 
   const navPortfolio=usePortfolio(auth?.user?.role||null);   // ACCESS-2: only their people, so only the pages that answer (a hook: above the early returns)
+  // FIX-214: read-only over a failed payment: what is owed, for the bar's button. Reads only.
+  const owesRead=billing?.accessState==="read_only"&&billing?.subscriptionStatus==="past_due"&&auth?.user?.role==="admin";
+  useEffect(()=>{ if(owesRead) apiFetch("/billing/owed").then(setOwed).catch(()=>{}); },[owesRead]);
+
   if(loading) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:16}}>
     <GlobalStyles/>
     <AppFonts/>
-    {/* Splash mark = the OG badge: Emerald badge + Cream serif S (was the retired
-        off-brand green #0d5c3a badge with a white S). Spinner accent = Emerald. */}
-    <div style={{width:40,height:40,background:T.greenDk,borderRadius:14,display:"flex",alignItems:"center",justifyContent:"center"}}>
-      <span style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.inkInverse,lineHeight:1}}>S</span>
-    </div>
+    <ShellLogo height={32}/>
     <div style={{display:"flex",alignItems:"center",gap:10,color:T.ink3,fontSize:13}}><span style={{display:"inline-block",width:14,height:14,border:"2px solid "+T.bg3,borderTopColor:T.greenLine,borderRadius:"50%",animation:"sp 0.7s linear infinite"}}/>Loading your workspace…</div>
   </div>;
 
@@ -678,14 +683,14 @@ function AppShell() {
   if(leavingForLogin()) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12}}>
     <GlobalStyles/>
     <AppFonts/>
-    <div style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.ink,letterSpacing:"-0.02em",opacity:0.85}}>Steward</div>
+    <ShellLogo height={29}/>
     <div style={{fontSize:13,color:T.ink3}}>Taking you to the login page.</div>
   </div>;
 
   if(loadErr||!data) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12}}>
     <GlobalStyles/>
     <AppFonts/>
-    <div style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.ink,letterSpacing:"-0.02em",opacity:0.85}}>Steward</div>
+    <ShellLogo height={29}/>
     <div style={{fontSize:15,fontWeight:700,color:T.terraText}}>{loadLimited?"One moment":"Failed to connect"}</div>
     <div style={{fontSize:13,color:T.ink3,maxWidth:300,textAlign:"center"}}>{loadErr||"Could not load your workspace. Check your connection and try again."}</div>
     <button onClick={()=>window.location.reload()} style={{marginTop:4,background:T.green,border:"none",borderRadius:10,padding:"9px 20px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>Retry</button>
@@ -773,19 +778,35 @@ function AppShell() {
   const showTrialBanner=!bannerDismissed&&subStatus==="trialing"&&billing?.trialDaysLeft<=14;
   const showWarningBanner=accessState==="warning";
   const showReadOnlyBanner=isReadOnly;
+  const owes=showReadOnlyBanner&&subStatus==="past_due", isAdminHere=auth?.user?.role==="admin";
+  const refreshBilling=()=>apiFetch("/billing/status").then(setBilling).catch(()=>{});
 
   // FIX-32: "Keep Steward": a new Checkout on the plan already chosen. The
   // server carries the org's own trial end onto it, so the first charge stays
   // on the date the org was first promised.
   async function keepSteward(){
-    setKeeping(true);
+    setKeeping(true); setBillingSaid("");
     try{
       const r=await apiFetch("/billing/create-checkout",{method:"POST",body:JSON.stringify({keep:true,plan:billing?.plan})});
       window.location.href=r.url;
     }catch(e){
       setKeeping(false);
-      alert(billingErrorMessage(e,"Checkout could not be opened. Please try again."));
+      setBillingSaid(billingErrorMessage(e,"Checkout could not be opened. Please try again."));
+      if(e?.reopened) setTimeout(refreshBilling,6000);   // she reads it before the bar goes
     }
+  }
+  // FIX-214: somebody whose payment failed still has a plan, so the bar goes to Stripe's page for that payment and never
+  // to a second signup. `owed` is what Stripe says is unpaid, read when the bar is shown and again when it's pressed.
+  async function payOwed(){
+    setKeeping(true); setBillingSaid("");
+    try{
+      const o=await apiFetch("/billing/owed"); setOwed(o);
+      if(o.payUrl){ window.location.href=o.payUrl; return; }
+      if(o.message) setBillingSaid(o.message);
+      else if(o.state==="none"||!billing?.plan) setShowPlanPicker(true);
+      else { setKeeping(false); return keepSteward(); }   // paid already: the answer says so and opens her account
+    }catch(e){ setBillingSaid(billingErrorMessage(e,"What's owed couldn't be read just now. Please try again.")); }
+    setKeeping(false);
   }
   async function openPortal(){
     try{
@@ -867,7 +888,7 @@ function AppShell() {
   // Dashboard greeting). Falls back to Steward gold when unset, so an org
   // that never sets branding is visually identical to before.
   const orgAccent=data.org?.brandAccent||T.gold500;
-  const orgAccentFg=data.org?.brandAccentFg||T.ink;
+  const orgAccentFg=data.org?.brandAccentFg||T.onBrass;
   return <PhotoContext.Provider value={photoCtx}>
     {welcome&&<FirstRunWelcome firstName={welcome.firstName} orgName={welcome.orgName}
       mission={welcome.mission} motif={welcome.motif} words={welcome.words||[]}
@@ -884,6 +905,9 @@ function AppShell() {
       "--sidebar-w":(sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W)+"px"}}>
     <GlobalStyles/>
     <AppFonts/>
+    <ScreenName name={navLabelOf(navCurrent)}/>
+    {/* FIX-298: the first stop on every page goes past the bar and the menu, to the page. */}
+    <a href="#page-main" className="skip-link" onClick={e=>{e.preventDefault();document.getElementById("page-main")?.focus();}}>Skip to the page</a>
 
     {/* Global top bar — full-width, fixed, spans the whole viewport ABOVE the
         sidebar (BUILD-10). Carries the wordmark, search, help menu, user chip
@@ -895,7 +919,7 @@ function AppShell() {
     {/* Sidebar — desktop only (hidden ≤768px; mobile keeps bottom bar + More
         drawer). Starts BENEATH the 52px bar (top:52); pure nav now — wordmark
         moved into the bar's left edge, user chip/sign-out live in the bar. */}
-    <div className="app-sidebar" data-collapsed={sidebarCollapsed?"1":"0"}
+    <nav aria-label="Main menu" className="app-sidebar" data-collapsed={sidebarCollapsed?"1":"0"}
       style={{position:"fixed",left:0,top:"calc(52px + var(--steward-strip-h, 0px))",bottom:0,width:sidebarCollapsed?SIDEBAR_W_COLLAPSED:SIDEBAR_W,background:T.shell,borderRight:"1px solid "+T.bgElevated,display:"flex",flexDirection:"column",zIndex:120,boxSizing:"border-box",transition:"width 0.16s ease"}}>
       <div id="app-sidebar-nav" style={{flex:1,overflowY:"auto",padding:"12px 10px 14px 0",display:"flex",flexDirection:"column",gap:2}}>
         {(()=>{
@@ -950,7 +974,7 @@ function AppShell() {
           {!sidebarCollapsed&&<>Collapse<span style={{marginLeft:"auto",fontSize:11,color:T.sage600,letterSpacing:"0.02em"}}>{isApplePlatform()?"⌘\\":"Ctrl \\"}</span></>}
         </button>
       </div>
-    </div>
+    </nav>
 
     {navCustomizeOpen&&<Suspense fallback={null}><CustomizeNav {...navMenu} onClose={()=>setNavCustomizeOpen(false)}/></Suspense>}
     {settingsMenu&&<Suspense fallback={null}><SettingsMenu anchor={settingsMenu} auth={auth} logout={logout} billing={billing} onNavigate={navigateTo}
@@ -966,7 +990,7 @@ function AppShell() {
     {/* Header — mobile only (display:none here; GlobalStyles' 768px block restores it) */}
     <div className="app-header" style={{borderBottom:"1px solid "+T.bgElevated,padding:"0 24px",display:"none",alignItems:"center",justifyContent:"space-between",background:T.shell,position:"sticky",top:0,zIndex:100,height:52,width:"100%",boxSizing:"border-box"}}>
       <div style={{display:"flex",alignItems:"center",gap:12}}>
-        <span style={{fontSize:20,fontWeight:400,color:T.wordmark,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
+        <ShellLogo dark/>
       </div>
       <div style={{display:"flex",gap:8,alignItems:"center"}}>
         {/* FIX-26: the same search as the desktop bar, behind an icon. */}
@@ -1073,10 +1097,12 @@ function AppShell() {
         </button>
       </div>
     )}
-    {showReadOnlyBanner&&<div style={{background:T.terra700,borderBottom:"1px solid "+T.terracotta,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.terra200,flexWrap:"wrap"}}>
-      <span style={{flex:1,minWidth:200}}><strong style={{color:T.terra100}}>Your account is read-only.</strong> {subStatus==="trial_expired"?"Your free trial has ended.":"Your subscription has ended."} Export your data or reactivate to continue.</span>
-      {auth?.user?.role==="admin"&&<button onClick={exportDataFromBanner} disabled={exportingBanner} style={{background:"none",border:"1px solid "+T.terra200,borderRadius:8,color:T.terra200,fontSize:12,fontWeight:700,cursor:exportingBanner?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:exportingBanner?0.7:1}}>{exportingBanner?"Exporting…":"Export data →"}</button>}
-      <button onClick={()=>setShowPlanPicker(true)} style={{background:T.terra100,border:"none",borderRadius:8,color:T.terraText,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Reactivate →</button>
+    {showReadOnlyBanner&&<div style={{background:T.terra700,borderBottom:"1px solid "+T.terracotta,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.inkInverse,flexWrap:"wrap"}}>
+      <span style={{flex:1,minWidth:200}}><strong style={{color:T.onFill}}>Your account is read-only.</strong> {owes?<span data-testid="owed-words">{billing?.payBy==="check"?"Your Steward invoice is past due. When it's paid, everything opens again.":owed?.count>1&&owed.message?owed.message:"Your last payment didn't go through. Pay it and everything opens again."}</span>:<>{subStatus==="trial_expired"?"Your free trial has ended.":"Your subscription has ended."} Export your data or reactivate to continue.</>}{billingSaid&&<span role="status" data-testid="billing-said" style={{display:"block",marginTop:4,color:T.terra100}}>{billingSaid}</span>}</span>
+      {auth?.user?.role==="admin"&&<button onClick={exportDataFromBanner} disabled={exportingBanner} style={{background:"none",border:"1px solid "+T.inkInverse,borderRadius:8,color:T.inkInverse,fontSize:12,fontWeight:700,cursor:exportingBanner?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:exportingBanner?0.7:1}}>{exportingBanner?"Exporting…":"Export data →"}</button>}
+      {owes
+        ?isAdminHere&&(billing?.payBy!=="check"||owed?.payUrl)&&<button data-testid="pay-owed" onClick={payOwed} disabled={keeping} title={keeping?"Opening Stripe's page":undefined} style={{background:T.terra100,border:"none",borderRadius:8,color:T.terraText,fontSize:12,fontWeight:700,cursor:keeping?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:keeping?0.7:1}}>{keeping?"Opening…":"Pay what's owed →"}</button>
+        :<button onClick={()=>setShowPlanPicker(true)} style={{background:T.terra100,border:"none",borderRadius:8,color:T.terraText,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Reactivate →</button>}
     </div>}
     {!showReadOnlyBanner&&showWarningBanner&&subStatus==="past_due"&&<div style={{background:T.brassDeep,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
       <span style={{flex:1,minWidth:200}}>{billing?.payBy==="check"?<><strong style={{color:T.inkInverse}}>Your Steward invoice is past due.</strong> If your check is in the mail, there's nothing else to do.</>:<><strong style={{color:T.inkInverse}}>Your last payment didn't go through.</strong> Update your payment method to keep Steward active.</>}</span>
@@ -1093,6 +1119,7 @@ function AppShell() {
         the plan already chosen, on the same date. */}
     {billing?.trialCanceled&&<div data-testid="trial-canceled-banner" style={{background:T.bgElevated,borderBottom:"1px solid "+T.greenLine,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.sage400,flexWrap:"wrap"}}>
       <span style={{flex:1,minWidth:200}}><strong style={{color:T.inkInverse}}>{billing.trialCanceledSentence}</strong> Everything stays open until then.</span>
+      {billingSaid&&<span role="status" data-testid="billing-said" style={{flex:"1 1 260px",color:T.inkInverse}}>{billingSaid}</span>}
       {auth?.user?.role==="admin"&&<button data-testid="keep-steward" onClick={keepSteward} disabled={keeping} style={{background:T.gold500,border:"none",borderRadius:8,color:T.onBrass,fontSize:12,fontWeight:700,cursor:keeping?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:keeping?0.7:1}}>{keeping?"Opening checkout...":"Keep Steward"}</button>}
     </div>}
     {showTrialBanner&&<div style={{background:billing.trialDaysLeft<=3?T.brassDeep:T.bgElevated,borderBottom:`1px solid ${billing.trialDaysLeft<=3?T.gold600:T.greenLine}`,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:billing.trialDaysLeft<=3?T.gold100:T.sage400}}>
@@ -1136,7 +1163,7 @@ function AppShell() {
         legacy tabs) go fluid full-width with 32px side padding so 1920px+
         displays get working room instead of dead gutters. Mobile is
         untouched — GlobalStyles' 768px rules override this with !important. */}
-    <div className="app-content" style={{flex:1,padding:tab==="dashboard"?"20px var(--page-r,24px) 28px 24px":"20px var(--page-r,32px) 28px 32px",maxWidth:"none",width:"100%",margin:"0 auto",boxSizing:"border-box"}}>
+    <InMain.Provider value={true}><main id="page-main" tabIndex={-1} className="app-content" style={{flex:1,padding:tab==="dashboard"?"20px var(--page-r,24px) 28px 24px":"20px var(--page-r,32px) 28px 32px",maxWidth:"none",width:"100%",margin:"0 auto",boxSizing:"border-box"}}>
       {/* Per-surface crash insurance (BUILD-21 Part 2): a render error in one tab
           shows a graceful fallback in the content area — the sidebar/top bar stay
           usable and switching tabs (resetKey=tab) recovers — instead of a black
@@ -1160,7 +1187,7 @@ function AppShell() {
           (0.6 — the first became "Gifts not yet thanked" with a definition and
           a start date, on People; the second measured the IMPORT DATE, not the
           donor, and is removed). */}
-      {tab==="donors"&&<Donors key={navNonce} data={data} setData={setData} isReadOnly={isReadOnly} onNavigate={navigateTo} initialView={donorsIntent?.view} initialLogDonorId={donorsIntent?.logDonorId} initialStageFilter={donorsIntent?.stageFilter} initialSelectDonorId={donorsIntent?.selectDonorId} initialOpenImport={donorsIntent?.openImport} initialOpenConversation={donorsIntent?.openConversation} initialOpenCompose={donorsIntent?.openCompose} initialOpenBrief={donorsIntent?.openBrief} onIntentConsumed={()=>setDonorsIntent(null)}/>}
+      {tab==="donors"&&<Donors key={navNonce} data={data} setData={setData} isReadOnly={isReadOnly} onNavigate={navigateTo} initialView={donorsIntent?.view} initialLogDonorId={donorsIntent?.logDonorId} initialStageFilter={donorsIntent?.stageFilter} initialSelectDonorId={donorsIntent?.selectDonorId} initialOpenImport={donorsIntent?.openImport} initialOpenConversation={donorsIntent?.openConversation} initialOpenCompose={donorsIntent?.openCompose} initialOpenBrief={donorsIntent?.openBrief} initialDraft={donorsIntent?.draft} onIntentConsumed={()=>setDonorsIntent(null)}/>}
       {tab==="grants"&&<Grants key={navNonce} data={data} setData={setData} isReadOnly={isReadOnly} initialGrantId={grantsIntent?.grantId} initialSection={grantsIntent?.section} onIntentConsumed={()=>setGrantsIntent(null)}/>}
       {tab==="communications"&&<AtlasNote place="communications" onNavigate={navigateTo}/>}
       {tab==="communications"&&<CommsHome key={navNonce} data={data} isReadOnly={isReadOnly} initialNav={commsInitialNav} highlightDraftId={commsHighlightDraftId} onInitialNavConsumed={()=>{setCommsInitialNav(null);setCommsHighlightDraftId(null);}} onNavigate={navigateTo}/>}
@@ -1208,9 +1235,9 @@ function AppShell() {
     </Fragment>
     </BusyNotice>
     </ErrorBoundary>
-    </div>
+    </main></InMain.Provider>
     </div>{/* /app-main */}
-    {showPlanPicker&&<Suspense fallback={null}><PlanPicker open={showPlanPicker} onClose={()=>setShowPlanPicker(false)}/></Suspense>}
+    {showPlanPicker&&<Suspense fallback={null}><PlanPicker open={showPlanPicker} onClose={()=>setShowPlanPicker(false)} onReopened={refreshBilling}/></Suspense>}
     {/* SHELVED — voice capture works but unproven adoption assumption, revisit later.
         Code intact, re-enable by uncommenting.
     {showVoiceMemo&&<VoiceMemoModal donors onClose={()=>setShowVoiceMemo(false)} onSaved={()=>loadData()}/>}
@@ -1283,6 +1310,7 @@ function AppShell() {
           <span className="mob-icon" style={{fontSize:16,width:28,textAlign:"center"}}>↺</span>
           <span style={{flex:1}}>Recent changes</span>
         </button>
+        <SwitchOrgRow user={auth?.user} onOpen={()=>setMoreOpen(false)}/>
         <button className="mobile-more-signout" onClick={()=>{logout();setMoreOpen(false);}}>
           <span className="mob-icon" style={{fontSize:18,width:28,textAlign:"center"}}>↩</span>
           Sign out
@@ -1308,7 +1336,7 @@ function AppShell() {
     </div>}
 
     {/* Bottom nav bar — mobile only, always in DOM */}
-    <div className="mobile-bottom-bar">
+    <nav aria-label="Main menu" className="mobile-bottom-bar">
       {bottomTabs.map(t=>(
         <RecordLink key={t.id} to={tabHref(t.id)} data-nav-id={t.id} onOpen={()=>{navigateTo(t.id);setMoreOpen(false);}} className={`mobile-bottom-tab${navCurrent===t.id?" active":""}`}>
           <span className="mob-icon" style={{display:"inline-flex",alignItems:"center",justifyContent:"center"}}><NavIcon id={t.id} size={19}/></span>
@@ -1322,7 +1350,7 @@ function AppShell() {
         <span className="mob-icon">⋯</span>
         More
       </button>
-    </div>
+    </nav>
   </div></PhotoContext.Provider>;
 }
 

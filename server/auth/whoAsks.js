@@ -6,11 +6,14 @@
 //
 // It is the live row, read on every request and never kept past one: a permission taken away is gone on the next click.
 "use strict";
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const orgScope = lazy(() => require("../db/orgScope"));
 const { query } = require("../../db");
 
 async function whoAsks(userId) {
   if (!userId) return null;
-  const [u] = await query(`SELECT org_id, role, sees, can_export, can_wealth, can_major_gifts, deactivated_at FROM users WHERE id = ?`, [String(userId)]);
+  const [u] = await orgScope().acrossOrgs("a login stays in the first organization its person joined",   // FIX-99
+    () => query(`SELECT id, org_id, role, sees, can_export, can_wealth, can_major_gifts, deactivated_at FROM users WHERE id = ?`, [String(userId)]));
   return u || null;
 }
 module.exports = { whoAsks };
