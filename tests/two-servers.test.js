@@ -43,11 +43,12 @@ const model = http.createServer((req, res) => {
 const mail = http.createServer((req, res) => { req.resume(); req.on("end", () => json(res, 200, { id: "sunk" })); });
 
 // B reaches the database through here. `silent`: whoever listens for sign-ins hears nothing more, and its connection stays open.
-let silent = false;
+// `late`: every notice reaches B that many ms after Postgres sent it, as on a busy machine.
+let silent = false, late = 0;
 const wire = net.createServer(c => {
   const s = net.connect(PG), v = { ears: false };
   c.on("data", d => { if (d.includes("LISTEN steward_sign_ins")) v.ears = true; if (!(v.ears && silent)) s.write(d); });
-  s.on("data", d => { if (!(v.ears && silent)) c.write(d); });
+  s.on("data", d => { if (v.ears && late) setTimeout(() => c.write(d), late); else if (!(v.ears && silent)) c.write(d); });
   for (const [x, y] of [[c, s], [s, c]]) { x.on("error", () => y.destroy()); x.on("close", () => y.destroy()); }
 });
 
@@ -111,6 +112,10 @@ async function main() {
   const out1 = await call(A, "POST", `/me/sessions/${await idOf(second)}/sign-out`, mine, {});
   ok("§1 one browser signed out on A is refused on B on its next click", out1.status === 200 && (await opens(B, second)) === 401, out1.status);
   ok("§1 the others are still in, on B", await warm(mine, third, by));
+  const quick = performance.now(), spare = await signIn("u_two_1"); await warm(spare);
+  const out0 = await call(A, "POST", `/me/sessions/${await idOf(spare)}/sign-out`, mine, {}), ms = Math.round(performance.now() - quick);
+  ok("§1 A answers as soon as B has heard, without waiting out the two seconds", out0.status === 200 && (await opens(B, spare)) === 401 && ms < 1900, { status: out0.status, ms });
+  late = 400;   // the notice is slower than her next click
   const out2 = await call(A, "POST", "/me/sessions/sign-out-others", mine, {});
   ok("§1 all the others signed out on A: refused on B, and hers stays in", out2.status === 200 && (await opens(B, third)) === 401 && (await opens(B, mine)) === 200, out2.status);
   const again = await signIn("u_two_1"); await warm(again);
@@ -118,6 +123,7 @@ async function main() {
   ok("§1 a new password on A signs her other browser out on B", pw.status === 200 && (await opens(B, again)) === 401, pw.status);
   const off = await call(A, "DELETE", "/users/u_two_out", by, {});
   ok("§1 a person removed on A is refused on B", off.status === 200 && (await opens(B, gone)) === 401, off);
+  late = 0;
   // An answer B still holds needs no question: a sign-in ended behind Steward's back is let in until its 30 seconds are up.
   await q("UPDATE user_sessions SET revoked_at=NOW() WHERE user_id='u_two_far'");
   ok("§1 another organization's sign-ins weren't touched: B still has its answer about them", (await opens(B, far)) === 200);
@@ -128,8 +134,10 @@ async function main() {
   silent = true;
   const at = performance.now();
   await call(A, "POST", `/me/sessions/${xid}/sign-out`, by, {});
+  const first = await opens(B, x);
   const refused = await until(async () => (await opens(B, x)) === 401, 10000, 50), took = Math.round(performance.now() - at);
   ok("§2 B no longer hears A: still refused, within two seconds", !!refused && took <= 2300, { refused, took });
+  ok("§2 …and by the time A says it is signed out, B's first click is refused", first === 401, { first, took });
   silent = false;
   await until(async () => { await sleep(200); return /not hearing/.test(B.log); }, 8000);
   await sleep(2500); await warm(y);
