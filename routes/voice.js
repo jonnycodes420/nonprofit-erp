@@ -599,6 +599,7 @@ app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wr
   if (m.undone_at) return res.status(409).json({ error: "memo_undone", sentence: "This memo was undone." });
   const card = (j(m.cards) || []).find(c => c.id === req.params.cardId);
   if (!card) return res.status(404).json({ error: "Not found" });
+  if (card.donorId && !(await require("../server/auth/portfolio").mayOpen(req, card.donorId))) return res.status(404).json({ error: "Not found" });   // FIX-232: the card's own person, asked as she presses
   if (card.state !== "waiting") return res.status(409).json({ error: "already_decided", sentence: "You have already answered this one." });
   if (!CT.isAtlas(m)) return cardYes(req, res, m, card);
   const at = { orgId, memoId: m.id, cardId: card.id };
