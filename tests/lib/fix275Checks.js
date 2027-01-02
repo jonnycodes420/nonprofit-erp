@@ -214,6 +214,17 @@ async function ties({ api, q, ok, login, surfacesAgree }) {
     const a = await P(`/gifts/${g.id}/refund`, { amount: "25", date: t.today, reason: "x" }), b = await t.call("PUT", `/gifts/${h.id}`, { date: "2026-04-04" }), u = await t.undo(e), v = await t.undo(y);
     const wrong = [await t.life(f.K) - 2000, await t.life(E) - 97500, await t.life(Y) - 4000, ((await t.wrong({ [f.K]: 2000, [Y]: 4000 })).length)].filter(Boolean), [d] = await q("SELECT donor_id, LEFT(date,10) d FROM gifts WHERE id=$1", [h.id]);
     ok("§11 a refund and a new date in between, undone oldest first: each is on the person who gave, to the cent", a.status < 300 && b.status < 300 && u.status === 200 && v.status === 200 && !wrong.length && d.donor_id === Y && d.d === "2026-04-04", { wrong, d, s: [a.status, b.status, u.status, v.status] }); }
+  { const wrong = [], own = async (table, i) => (await q(`SELECT donor_id d FROM ${table} WHERE id=$1`, [i]))[0].d;   // typed on the newer one's old page in the instant the older merge is undone
+    for (const what of ["gifts", "pledges"]) {
+      const f = await family(t, q), [E, Y] = f.people, e = await t.merge(f.K, E), y = await t.merge(f.K, Y);
+      const [u, r] = await t.during(() => t.undo(e), () => P(`/donors/${Y}/${what}`, what === "gifts" ? { amount: 20, date: t.today, type: "check", confirmDuplicate: true } : { amount: 20, dueDate: "2027-05-05" }), E), i = (r.body.gift || r.body.pledge || r.body).id;
+      const first = await own(what, i), v = await t.undo(y), then = await own(what, i), life = [await t.life(f.K), await t.life(Y)];
+      if (u.status !== 200 || r.status !== 201 || v.status !== 200 || first !== f.K || then !== Y || life[0] !== 2000 || life[1] !== (what === "gifts" ? 6000 : 4000)) wrong.push([what, u.status, r.status, v.status, first === f.K, then === Y, life]);
+    }
+    { const f = await family(t, q), [E, Y] = f.people, e = await t.merge(f.K, E), y = await t.merge(f.K, Y), soon = `g_soon_${f.K}`;   // on the list, and not saved yet
+      await q(`UPDATE donor_merges SET moved = (SELECT jsonb_agg(CASE WHEN m->>'table'='gifts' AND m->>'column'='donor_id' THEN jsonb_set(m, '{ids}', (m->'ids') || to_jsonb($2::text)) ELSE m END) FROM jsonb_array_elements(moved) m) WHERE id=$1`, [y, soon]);
+      await t.undo(e); const [l] = await q("SELECT moved::text s FROM donor_merges WHERE id=$1", [y]); if (!l.s.includes(soon)) wrong.push("a gift about to be saved left the list"); }
+    ok("§11 a gift or a pledge typed on a merged person's old page in the instant an older merge is undone: on the kept person, and theirs once their own merge is undone", !wrong.length, wrong); }
   { const f = await family(t, q), [E, Y] = f.people, was = await snapOf(t, f.ids); await t.undo(await t.merge(f.K, E)); const e = await t.merge(f.K, E), y = await t.merge(f.K, Y); await t.undo(e); await t.undo(y);
     const x = await off(t, f.ids, was); ok("§11 merged, undone, merged again, then another: undone oldest first, as they were", !x.length, x); }
 

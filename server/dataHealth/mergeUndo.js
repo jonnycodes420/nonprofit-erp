@@ -171,7 +171,6 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false, hides
   const before = later.length ? await photograph(client, orgId, m, later) : null;
   for (const l of later) {
     l.off = await withThis(l, hides, () => undoOne(client, orgId, l.id, me, { bothLive: true, again: true }));
-    await runTx(client, "DELETE FROM donor_merges WHERE id=? AND org_id=?", [l.id, orgId]);
   }
   const { t, letters, was, notes } = await undoOne(client, orgId, mergeId, me, { bothLive, later: later.length > 0, hides });
   for (const l of later.slice().reverse()) await withThis(l, hides, () => makeAgain(client, orgId, l, before, notes, m.merged_id));
@@ -242,6 +241,13 @@ async function stillAside(client, orgId, l, now, outId) {
   }
   // Taking the merge off had opened a place on a Top 100 list for the other person (placeBack): it closes again.
   for (const r of closeUp) await PART("placeGone")((q, a) => runTx(client, q, a), orgId, r);
+  // A gift or pledge on its way in through the other person's old page is on the list before it is saved (joinSaved): it stays on it.
+  for (const t of ["gifts", "pledges", "memberships"]) {
+    const of = list => list.find(x => x.table === t && x.column === "donor_id"), was = of(l.moved || []), ids = (was && was.ids) || [], mv = of(moved);
+    const there = new Set(ids.length ? (await queryTx(client, sql`SELECT id FROM ${sql.ident(t)} WHERE org_id = ${orgId} AND id = ANY(${ids}::text[])`)).map(r => r.id) : []);
+    const coming = ids.filter(id => !there.has(id) && !(mv && mv.ids.includes(id)));
+    if (coming.length) { if (mv) mv.ids.push(...coming); else moved.push({ table: t, column: "donor_id", ids: coming }); }
+  }
   return { moved, set_aside };
 }
 

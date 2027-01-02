@@ -820,7 +820,9 @@ async function mergeOn(client, orgId, keptId, mergedId, { choices, me, confidenc
     await runTx(client,
       `INSERT INTO donor_merges (id, org_id, kept_id, merged_id, kept_name, merged_name, kept_before, merged_before, moved, set_aside,
                                  choices, note_id, confidence, reasons, bulk, created_by, created_by_name, gift_undo, from_trash, kept_after)
-       VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?,?::jsonb,?::jsonb, (SELECT to_jsonb(d.*) FROM donors d WHERE d.id = ? AND d.org_id = ?))`,
+       VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?,?::jsonb,?::jsonb, (SELECT to_jsonb(d.*) FROM donors d WHERE d.id = ? AND d.org_id = ?))
+       ON CONFLICT (id) DO UPDATE SET (kept_name, merged_name, kept_before, merged_before, moved, set_aside, choices, note_id, gift_undo, from_trash, kept_after, undone_at, undone_by, undone_by_name) =
+         (EXCLUDED.kept_name, EXCLUDED.merged_name, EXCLUDED.kept_before, EXCLUDED.merged_before, EXCLUDED.moved, EXCLUDED.set_aside, EXCLUDED.choices, EXCLUDED.note_id, EXCLUDED.gift_undo, EXCLUDED.from_trash, EXCLUDED.kept_after, NULL, NULL, NULL)`,   // againId: the same row, never a new one, so a save waiting on it (mergeGiftRows.js standing) finds it
       [mergeId, orgId, keptId, mergedId, kept.name, other.name, JSON.stringify(keptJ), JSON.stringify(mergedJ),
        JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name,
        taken.removed.length || parts.words.length ? JSON.stringify({ removed: taken.removed, parts: parts.undo }) : null, back && JSON.stringify(back), keptId, orgId]);   // kept_after: FIX-275, what the merge wrote
