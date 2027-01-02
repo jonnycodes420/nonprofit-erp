@@ -103,7 +103,7 @@ export function shapeColumn(shape, header, cells = []) {
     const hit = vals.length && vals.filter(v => spec.skipWhen.test(v)).length >= vals.length * 0.8;
     return hit ? { role: spec.whenRole || "ignore", reason: spec.reason } : { role: spec.else || "keep" };
   }
-  return { role: spec.role, reason: spec.reason || null, values: spec.values || null };
+  return { role: spec.role, reason: spec.reason || null, values: spec.values || null, wholeName: spec.role === "ignore" && /^the same person as/.test(spec.reason || "") };
 }
 
 // What the preview says when the file is a known shape: "Read as a Salesforce

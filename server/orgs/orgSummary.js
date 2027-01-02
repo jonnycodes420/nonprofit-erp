@@ -280,7 +280,7 @@ async function computeFresh(row) {
   const userId = row.user_id || (await query(
     `SELECT id FROM users WHERE org_id = ? AND deactivated_at IS NULL ORDER BY (role = 'admin') DESC, created_at LIMIT 1`, [row.org_key]))[0]?.id;
   if (!userId) return null;
-  const token = await deps.signInternalToken(userId);
+  const token = await deps.signInternalToken(userId, row.org_key);   // where this answer is kept, which may not be the first organization they joined
   if (!token) return null;
   return inProcess.get(row.path, { headers: { authorization: `Bearer ${token}` }, mark: FRESH });
 }

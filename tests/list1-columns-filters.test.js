@@ -184,6 +184,11 @@ async function makeOrg(id, slug, name, users) {
   const cara = (all.body.donors || []).find(d => d.id === "d_l1_cara") || { cells: {} };
   const eve = (all.body.donors || []).find(d => d.id === "d_l1_eve") || { cells: {} };
   ok("§3 pledge balance is what is still to come (1,000 less 250 paid)", cara.cells.pledge_balance === 750, JSON.stringify(cara.cells));
+  // FIX-99: some cells come from reads that run side by side, and the answer said them in the order those finished.
+  const ASKED = ["tags", "last_contact", "owner", "pledge_balance", "email", "this_year", "zip", "largest_gift"];
+  const inOrder = await api("GET", `/donors?limit=50&cols=${ASKED.join(",")}`, ta);
+  const told = (inOrder.body.donors || []).map(d => Object.keys(d.cells).join()), want = (inOrder.body.donors || []).map(d => ASKED.filter(k => k in d.cells).join());
+  ok("§3 a person's columns come back in the order they were asked for, whichever was read first", told.length > 0 && told.join("|") === want.join("|"), told[0]);
   ok("§3 an imported custom field shows as its own column", eve.cells["cf:chapter"] === "Bluegrass" && eve.cells.zip === "40502");
   const sorted = await api("GET", `/donors?role=donor&limit=100&offset=0&sort=zip&dir=asc`, ta);
   const zips = (sorted.body.donors || []).map(d => d.zip);

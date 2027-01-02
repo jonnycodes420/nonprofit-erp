@@ -104,6 +104,7 @@ const once = (importId, step, fn) => DB.withAmbientTransaction(async () => {
 
 let deps = null;   // { finishJob, undoOf } from routes/sheetImport.js
 
+const late = async ({ orgId, importId, left }) => { left.touched = [...new Set([...(left.touched || []), ...await require("../core/keptAddresses").markLate(orgId, importId)])]; };
 const STEPS = {
   // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks). FIX-126: and before the
   // import's own duplicate check just below, which read its new gifts as if the org had none.
@@ -111,6 +112,9 @@ const STEPS = {
   // FIX-59 · DATA HEALTH IS CURRENT. The import's own check runs before it says done, so its "Review N possible duplicates"
   // task is part of the run the moment she sees the receipt (and Undo takes it).
   health: ({ orgId, importId }) => require("../../routes/dataHealth").runDataHealth(orgId, { trigger: "import", importId }),
+  // FIX-189: somebody added while the file was being saved, with an email it says "do not" about. Asked first, and again later for one
+  // whose own save was still under way.
+  onList: x => late(x), onListAgain: x => late(x),
   // ONBOARD-3: a new org's first donor file makes "Does this match your old system?" due, before Home.
   totals: ({ orgId, importId }) => require("../onboard/totals").markDue(DB.query, orgId, importId),
   // after the commit, outside it: the one after-change step for everyone touched. FIX-62: written before it says done,
@@ -124,7 +128,7 @@ const STEPS = {
   reminders: ({ orgId, left }) => require("../donors/customFieldUse").importStarts(orgId, left.filled),
 };
 const BEFORE_UNDO_LOCK = ["tables", "health"];   // Data health takes Undo's lock itself, for its task
-const AFTER = ["totals", "people", "thanks", "dates"];
+const AFTER = ["onListAgain", "totals", "people", "thanks", "dates"];
 
 async function doSteps(names, x) {
   for (const name of names) {
@@ -154,7 +158,7 @@ const notYet = (importId, e) => console.error("[sheet-import] saved, and not fin
 // The import's own turn, straight after its commit. Never throws: the file is in, and what fails here is tried again by the job.
 async function finishNow(req, orgId, importId, left) {
   const x = { orgId, importId, left, done: new Set(), wrong: [] };
-  try { await doSteps([...BEFORE_UNDO_LOCK, ...AFTER], x); await close(x, req); }
+  try { await doSteps(["onList", ...BEFORE_UNDO_LOCK, ...AFTER], x); await close(x, req); }
   catch (e) { return notYet(importId, e); }
   behind(x).catch(e => notYet(importId, e));   // never waited for
 }

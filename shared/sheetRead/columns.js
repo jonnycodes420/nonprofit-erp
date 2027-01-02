@@ -194,5 +194,14 @@ export function applyOverrides(cols, overrides = {}) {
   return { cols: next, refused };
 }
 
+// FIX-281 · THE WHOLE NAME BESIDE FIRST AND LAST. A known export's "Constituent Name" repeats First and Last for a person and is the only
+// name a company has. -> that column, for the rows with no other name. With no other name column at all, it is the name.
+function wholeNameColumn(table, cols, shape) {
+  const all = cols.filter(c => c.role === "ignore" && c.by === "shape" && c.profile.count && (shapeColumn(shape, c.header) || {}).wholeName);
+  const w = all.sort((a, b) => a.profile.lastFirst - b.profile.lastFirst)[0];
+  if (!w) return null;
+  if (!cols.some(c => ["first", "last", "name", "lastFirst", "org"].includes(c.role))) { w.role = "name"; w.reason = `${shape.system}'s "${w.header}" column`; return null; }
+  return w;
+}
 // read by the other parts; not one of sheetRead.js's exports
-export { applyShape };
+export { applyShape, wholeNameColumn };

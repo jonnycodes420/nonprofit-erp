@@ -1185,6 +1185,7 @@
       "january_checks",
       "job_queue",
       "job_schedule",
+      "kept_address_marks",
       "media_items",
       "merge_proposals",
       "metric_snapshots",

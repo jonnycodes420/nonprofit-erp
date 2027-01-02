@@ -840,6 +840,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         <div data-testid="wb-lead-sentence" style={{ fontSize: 19, fontWeight: 300, lineHeight: 1.55, color: T.ink, marginBottom: 16, maxWidth: "46ch" }}>
           {leadSentence}
         </div>
+        {result.spouses && <div data-testid="wb-spouses" style={noteLine}>{result.spouses.sentence}</div>}{/* FIX-316 */}
         <RemindersToday list={result.remindersToday} />
 
         {/* Then the three numbers that matter, large. */}

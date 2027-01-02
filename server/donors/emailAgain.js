@@ -56,6 +56,7 @@ async function allow(orgId, id, { how, day, note, seen } = {}, who, org) {
     const still = [];
     for (const x of others) if ((await OWN.saidNo(q, orgId, x)).some(n => n.kind === "unsubscribed")) still.push(x);
     await unsubscribed.askedAgain(client, orgId, was.mine);
+    if (was.mine.length) await require("../core/keptAddresses").askedAgain(q, orgId, was.mine);   // FIX-189: a list that said "do not" about the address is over too
     await q("UPDATE donors SET do_not_email = false, updated_at = NOW() WHERE id = ? AND org_id = ? AND do_not_email IS TRUE RETURNING id", [id, orgId]);
     const kept = still.length ? await q(`/*steward who=system:unsubscribe row= */ UPDATE donors SET do_not_email = true, updated_at = NOW()
         WHERE org_id = ? AND id = ANY(?::text[]) AND COALESCE(do_not_email, false) = false AND erased_at IS NULL RETURNING id`, [orgId, still]) : [];
