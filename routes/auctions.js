@@ -901,7 +901,7 @@ app.post("/auction/:slug/register", donateLimiter, express.urlencoded({ extended
         [newId("aub"), a.org_id, a.id, donorId, name, email, phone, n.n, AC.hashToken(token), sys.id, sys.name]);
     });
   } catch (e) {
-    if (/uq_auction_bidders_email|unique/i.test(e.message)) return back("already");
+    if (/uq_auction_bidders|unique/i.test(e.message)) return back("already");
     throw e;
   }
   const secure = req.secure || String(req.headers["x-forwarded-proto"] || "").includes("https");
