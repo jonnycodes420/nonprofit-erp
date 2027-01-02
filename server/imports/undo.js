@@ -243,6 +243,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const donorIds = [...new Set([...(st.donorIds || []), ...gifts.map(g => g.donor_id)])];
   const known = new Set(donorIds), alsoRecompute = ids => { for (const d of ids) if (d && !known.has(d)) { known.add(d); donorIds.push(d); } };   // FIX-71: a Set, never includes() over 100,000 ids
   await saveCarry(orgId, id, { donorIds, pledgeIds });
+  await require("../core/keptAddresses").forget(run, orgId, id);   // FIX-189: first, so nobody added while this runs is marked from it
   const PEOPLE = require("../core/importPeople"), changed = await PEOPLE.source(query, orgId, imp);   // FIX-95: everyone already here this import changed
   if (onSizes) {   // FIX-71: the size of each step, so the whole has one progress
     const [made] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND created_import_id=?", [orgId, id]);

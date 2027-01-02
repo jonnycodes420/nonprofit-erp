@@ -54,6 +54,7 @@ async function stageImport({ query, run }, orgId, importId, { rollback = false }
   const hidden = await query(`UPDATE donors SET deleted_at = NOW(), staged_import_id = ?
       WHERE org_id=? AND created_import_id=? AND deleted_at IS NULL AND erased_at IS NULL RETURNING id`, [importId, orgId, importId]);
   await run(`UPDATE imports SET staged_at = NOW() WHERE id=? AND org_id=?`, [importId, orgId]);
+  await require("../core/keptAddresses").holdBack(run, orgId, importId);   // FIX-189
   return { staged: true, people: hidden.length,
     sentence: `Staged: ${hidden.length.toLocaleString("en-US")} ${hidden.length === 1 ? "person is" : "people are"} in Steward but hidden from every count and list until the file is checked and made live.` };
 }
@@ -138,8 +139,9 @@ async function acceptImport({ query, run }, orgId, importId, { by, byName, reaso
       WHERE org_id=? AND staged_import_id=? RETURNING id`, [orgId, importId]);
   await run(`UPDATE imports SET accepted_at = NOW(), accepted_by = ?, accepted_by_name = ?, accept_reason = ?, accepted_on_behalf = ?
       WHERE id=? AND org_id=? AND accepted_at IS NULL`, [by, byName, reason || null, !!onBehalf, importId, orgId]);
+  const marked = await require("../core/keptAddresses").acceptKept(orgId, importId);   // FIX-189: its remembered emails count from now
   // ONBOARD-3: data in is "Looks right" on the totals check (firstWinRoutes.js), not Accept.
-  return shown.map(r => r.id);
+  return [...shown.map(r => r.id), ...marked];
 }
 
 module.exports = { STAGED, STAGED_ACTOR, BATCH_PEOPLE, previewEligible, stageImport, heldFacts, heldForKeys, heldForIds, acceptImport };

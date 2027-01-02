@@ -4,7 +4,8 @@
 const SAME = [["Robert Poe", "Bob Poe"], ["Cora Lane", "C. Lane"], ["Cora Quill", "Cora M. Quill"], ["Cora Finch", "Finch, Cora"], ["Xi Chen", "Chen Xi"], ["Cora Marl", "Cora"], ["Cora Teal", "Cora Teal-Reed"],
   ["Cora Wade", "Cora Wdae"], ["Pat Shore", "Pat and Sam Shore"], ["Pat Dunn", "The Dunn Family"], ["Peg Orr", "Margaret Orr"], ["José Núñez-Fox", "Jose Nunez Fox"], ["Mary-Ann O'Neil", "Mary Ann ONeil"], ["Dr. Ann Lark", "Ann Lark"], ["Mr. Hal Voss", "Hal Voss"], ["Ann-Marie Fox", "Annmarie Fox"], ["John Shore and family", "John Shore"]];
 const ASK = [["Cora Lane", "Cora Reed"], ["Dana Crane", "Dina Crane"], ["Mary Beth Hale", "Beth Hale"], ["Mrs. John Vale", "John Vale"], ["John Hart Jr.", "John Hart"], ["John A. Reed", "John B. Reed"], ["Ann Lorne", "Anne Lorne"]];
-const TWO = [["Cora Lane", "Dmitri Moss"], ["Hugh Pell", "Edith Pell"], ["John Shore Jr.", "John Shore Sr."], ["Mr. John Birch", "Mrs. John Birch"], ["Cora Oakes", "Oakes Bakery LLC"], ["Mrs. Pemberwick", "Mr. Pemberwick"], ["Pat and Sam Frost", "Dmitri Vance"]];
+const TWO = [["Cora Lane", "Dmitri Moss"], ["Hugh Pell", "Edith Pell"], ["John Shore Jr.", "John Shore Sr."], ["Mr. John Birch", "Mrs. John Birch"], ["Cora Oakes", "Oakes Bakery LLC"], ["Mrs. Pemberwick", "Mr. Pemberwick"], ["Pat and Sam Frost", "Dmitri Vance"],
+  ["Paul Ashby", "Paula Ashby"], ["Eric Finn", "Erica Finn"], ["Frances Dell", "Francis Dell"], ["Lou Hale Junior", "Lou Hale Senior"]];   // FIX-307
 const ALL = [...SAME.map(p => ["same", ...p]), ...ASK.map(p => ["ask", ...p]), ...TWO.map(p => ["two", ...p])];
 const D = "2026-03-01", S = "pair@honor1.test";
 
@@ -346,6 +347,32 @@ module.exports = async function sharedEmails({ ok, q, api, freshOrg, commit, und
       u.peopleLine.new === 0 && !u.counts.gifts && (u.aside || []).some(a => a.line === 3 && a.reason === "already in Steward from an earlier import, on Cora Lane's record"), [u.peopleLine, u.button, u.counts.gifts, u.aside]);
     await api("POST", "/sheet-import/commit", tok, { ...file(F, undefined, { importAgain: `imp_honor1_moved_${ids}` }), importId: `imp_honor1_moved_again_${ids}` });
     ok("§7 ...and nobody is made", (await people()) === was, [was, await people()]);
+  });
+  // ── FIX-307: a greeting column tells two people at one email apart, in one file and across two, and is used for nothing else
+  part(async () => {
+    const ORG = "org_honor1_greet", tok = await freshOrg(ORG, "Honor One Greetings"), wrong = [], E = i => `greet${i}@honor1.test`;
+    const SAID = [["Salutation", "Mr.", "Mrs.", 2], ["Salutation", "Mr. Kerr", "Mrs. Kerr", 2], ["Greeting", "Dear Mr. Kerr", "Dear Mrs. Kerr", 2], ["Dear", "Mr.", "Ms.", 2],
+      ["Salutation", "Mrs.", "", 1], ["Salutation", "Mr.", "Mr.", 1], ["Salutation", "Lou", "Lou", 1], ["Salutation", "Mr. and Mrs. Kerr", "Mr. and Mrs. Kerr", 1], ["Salutation", "Ms.", "Mrs.", 1]];
+    let old = null;
+    for (const [i, [head, a, b, want]] of SAID.entries()) {
+      const H = [head, "First Name", "Last Name", "Email", "Date", "Amount"], x = [a, "Lou", "Kerr", E(i), D, 50 + i], y = [b, "Lou", "Kerr", E(i), D, 150 + i], halves = want === 2 ? [`${50 + i}`, `${150 + i}`] : [`${50 + i}+${150 + i}`]; halves.sort();
+      const u = await read(tok, file([H, x, y])); if (i === 0) old = file([H, x, y]);
+      await commit(tok, file([H, x, y]), `imp_honor1_greet_${i}`);
+      const got = (await at(ORG, E(i))).map(p => p.gifts).sort(), asked = ask(u, "sameEmail");
+      if (JSON.stringify(got) !== JSON.stringify(halves) || asked) wrong.push(`${head} ${a} / ${b}: ${got}${asked ? ", asked" : ""}`);
+      if (i > 1 && i !== 5) continue;   // the same two rows, in two files
+      const two = `two${E(i)}`; for (const [k, r] of [x, y].entries()) await commit(tok, file([H, r.map((c, j) => (j === 3 ? two : c))], `greet-${i}-${k}.csv`), `imp_honor1_greet_${i}_${k}`);
+      const apart = (await at(ORG, two)).map(p => p.gifts).sort(); if (JSON.stringify(apart) !== JSON.stringify(halves)) wrong.push(`two files, ${head} ${a} / ${b}: ${apart}`);
+    }
+    ok("§7 Mr. and Mrs. in a Salutation, Greeting or Dear column are two people, each with their own gift, and anything less is still one", wrong.length === 0, wrong);
+    const count = async () => one(`SELECT (SELECT COUNT(*) FROM donors WHERE org_id=$1)::int AS people, (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int AS gifts, (SELECT COUNT(*) FROM donors WHERE org_id=$1 AND salutation ~* '^(mr|mrs|ms)\\.?$')::int AS bare`, [ORG]), was = await count();
+    const again = await api("POST", "/sheet-import/commit", tok, { ...old, answers: { importAgain: "imp_honor1_greet_0" }, importId: "imp_honor1_greet_again" }), now = await count();
+    ok("§7 the same file once more brings nobody and no gift in twice, and a bare title is never saved as a greeting", again.status === 201 && JSON.stringify(was) === JSON.stringify(now) && now.bare === 0, [again.status, was, now]);
+    // never for who died: a greeting beside a death doesn't say which of them it is (FIX-144)
+    const H = ["Salutation", "First Name", "Last Name", "Email", "Amount", "Date", "Deceased"], dead = file([H, ["Mrs.", "Lou", "Vale", "vale@honor1.test", 5, D, ""], ["Mr. and Mrs. Vale", "Lou", "Vale", "vale2@honor1.test", 6, D, "Yes"]]);
+    await commit(tok, dead, "imp_honor1_greet_died");
+    const died = await at(ORG, "vale2@honor1.test"); ok("§7 a greeting for two beside a Deceased column changes nothing about who died", died.length === 1 && died[0].marks === "died", died);
+    await agree(ORG, tok, "§7 greetings");
   });
   // ── a soft credit names him, at her email
   part(async () => {

@@ -140,6 +140,7 @@ export function ImportsHistory(){
               {open.giftLine&&<ImportGiftLine line={open.giftLine} importId={open.id} style={{marginBottom:12}}/>}
               {/* HARDEN-1: a file of people is counted in people, never "0 rows in the file" */}
               {/* IMPORT-7: a spreadsheet's receipt says each sheet's rows, each count named */}
+              {open.spousesSentence&&<div data-testid="import-receipt-spouses" style={{fontSize:12.5,color:T.ink,marginBottom:12}}>{open.spousesSentence}</div>}{/* FIX-316 */}
               {/* MONEY-4: the receipt foots in rows AND dollars, from the same footing the Imports list's flag reads (server/imports/footing.js). */}
               {open.footing&&!open.peopleSentence&&<div data-testid="import-receipt-footing" style={{fontSize:12.5,color:open.footing.balanced?T.ink3:T.terraText,marginBottom:12}}>
                 <div data-testid="import-receipt-footing-rows">{open.footing.rowsSentence}</div>

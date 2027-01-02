@@ -406,13 +406,15 @@ async function donorMailDecision(kind, email, orgId, pre = null) {
       return now.person ? as(email, now.person.id) : { send: false, reason: now.reason };
     }
   }
-  const [flags] = pre && "flags" in pre ? [pre.flags] : await query(
+  let [flags] = pre && "flags" in pre ? [pre.flags] : await query(
     `SELECT ${donorId ? "bool_or(deceased) FILTER (WHERE id = ?)" : "bool_and(deceased)"} AS deceased, bool_or(do_not_contact) AS dnc,
             bool_or(do_not_email) AS dne, bool_or(do_not_solicit) AS dns, bool_or(email_unreachable) AS unreachable,
-            bool_or(is_sample) AS sample, bool_or(auto_email) AS auto, bool_or(auto_email_never) AS never_
+            bool_or(is_sample) AS sample, bool_or(auto_email) AS auto, bool_or(auto_email_never) AS never_, COUNT(*)::int AS on_file
        FROM donors WHERE org_id = ? AND LOWER(email) = LOWER(?) AND deleted_at IS NULL`,
     donorId ? [donorId, orgId, email] : [orgId, email]
   ).catch(() => [null]);
+  // FIX-189: nobody on file has this address, but a list she imported said "do not" about it. Never caught: if it can't be read, nothing goes.
+  if (!flags ? !(pre && "flags" in pre) : flags.on_file === 0) flags = { ...flags, ...(await require("../server/core/keptAddresses").keptFlags(query, orgId, [email])).get(String(email).trim().toLowerCase()) };
   // The person by id, when the address has no row for them (an address typed on the gift, an old address).
   if (donorId && flags && flags.deceased == null) {
     const [me] = await query(`SELECT deceased, is_sample, email_unreachable AND LOWER(email) = LOWER(?) AS unreachable FROM donors WHERE id = ? AND org_id = ?`, [email, donorId, orgId]).catch(() => []);
@@ -505,6 +507,7 @@ async function donorMailDecisions(kind, people, orgId, { personOnly = false, ask
     [orgId, emails]
   ) : [];
   const flagsBy = new Map(flagRows.map(r => [r.e, r]));
+  for (const [e, f] of await require("../server/core/keptAddresses").keptFlags(query, orgId, emails.filter(e => !flagsBy.has(e)))) flagsBy.set(e, f);   // FIX-189
   const supBy = await suppressionReasonsFor(emails, orgId);
   // TRUST-1: a campaign's type switch and skips, read once for the list.
   const campaignExtra = {};

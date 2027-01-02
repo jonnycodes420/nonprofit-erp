@@ -145,6 +145,7 @@ async function saveRun(q, x) {
   const add = k => x[k] + (old ? Number(old[k === "created" ? "donorsCreated" : k === "matched" ? "donorsMatched" : k]) || 0 : 0);
   const f = await figures(addLedger(old && old.reconciliation, x.ledger), { people: x.people, created: add("created"), matched: add("matched"), duplicates: add("duplicates"), externalIdDupes: add("externalIdDupes") });
   const summary = { ...(old || {}), ...f, unfinished: true, parts: [...((old && old.parts) || []), x.part] };
+  if (x.spouses) summary.spouses = x.spouses;   // FIX-316
   if (!old) Object.assign(summary, { written: null, semantics: null, moveFile: R.moveFile || null, fileKey: keyOr(R.fileKey) });
   const cols = [f.rowsIn, f.giftsCreated, f.donorsCreated, f.rowsSetAside, f.rowsErrored, f.dollarsIn, f.dollarsCreated, json(summary)];
   if (prior) await q(`UPDATE imports SET rows_in=?, gifts_created=?, donors_created=?, rows_set_aside=?, rows_errored=?, dollars_in=?, dollars_created=?, summary_json=? WHERE id=? AND org_id=?`, [...cols, importId, orgId]);
@@ -190,7 +191,7 @@ async function completeRun(orgId, importId, who, b = null) {
       // `parts` goes: from here the screen's figures stand. The parts themselves are remembered, so one that comes again is still known.
       const { semanticsWritten, fileKey } = kept;
       const sem = b.summary.semantics || kept.semantics || null;   // the pledges can be in though the screen never heard
-      const summary = { ...b.summary, semantics: sem, ...(fileKey ? { fileKey } : {}), ...(semanticsWritten ? { semanticsWritten } : {}), ...(b.summary.moveFile || !kept.moveFile ? {} : { moveFile: kept.moveFile }), partsDone: kept.parts };
+      const summary = { ...b.summary, semantics: sem, ...(fileKey ? { fileKey } : {}), ...(semanticsWritten ? { semanticsWritten } : {}), ...(kept.spouses ? { spouses: kept.spouses } : {}), ...(b.summary.moveFile || !kept.moveFile ? {} : { moveFile: kept.moveFile }), partsDone: kept.parts };
       await DB.run(`UPDATE imports SET name=?, source_filename=COALESCE(?, source_filename), shape=?, started_at=COALESCE(?, started_at), committed_at=NOW(), rows_in=?, gifts_created=?, donors_created=?,
                       donors_merged=GREATEST(?::int, donors_merged), rows_set_aside=?, rows_errored=?, dollars_in=?, dollars_created=?, actor_user_id=?, actor_user_name=?, summary_json=?, migration_source=COALESCE(?, migration_source),
                       thanks_answer=COALESCE(?::jsonb, thanks_answer) WHERE id=?`, [...b.cols(json(summary)), importId]);

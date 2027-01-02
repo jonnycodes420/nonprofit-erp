@@ -36,7 +36,7 @@ import { RowChecksPreview, RowChecksCounted } from "./import/RowChecks";   // IM
 import { EventSuggest, EventMatchQuestion, dayOf } from "./import/EventPick";   // IMPORT-10: the event you meant
 import { ImportedBefore } from "./import/ImportedBefore";   // IMPORT-10: the same file twice is asked
 import { monthlyLayer, monthlyWords, MonthlyReceipt } from "./import/MonthlyGivers";   // FIX-292
-import { FileChoices, UnreadMarks, DeathsHeld, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
+import { FileChoices, UnreadMarks, KeptAddresses, DeathsHeld, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
 import { EmailGifts, EmailRows, LateDays, MovedDays } from "./import/EmailAndLate";   // FIX-212
 import { PeopleQuestions, MatchedList } from "./import/PeopleQuestions";   // IMPORT-14: who is already here, asked in groups
 import { NewFunds } from "./import/NewFunds";   // IMPORT-14: funds the org doesn't have are asked
@@ -364,7 +364,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
   const giftsQ = eventGiftsQ || (typeof answers.useEventDate === "boolean" && answers.eventDate ? giftsAsked : null);
   const pledgeQ = pledgeDueQ || (answers.pledgeDue ? pledgeAsked : null);
   useEffect(() => { const q = u && u.questions.find(x => x.id === "date"); if (q && !dateAsked) setDateAsked(q); }, [u, dateAsked]);
-  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "sameEmail", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "personFlag" && q.kind !== "newFunds" && q.kind !== "deletedPerson" && q.kind !== "dateOrder" && q.kind !== "person") : [];
+  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "sameEmail", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "emailList" && q.kind !== "personFlag" && q.kind !== "newFunds" && q.kind !== "deletedPerson" && q.kind !== "dateOrder" && q.kind !== "person") : [];
   const dateOrderQs = u ? u.questions.filter(q => q.kind === "dateOrder") : [];   // IMPORT-9
   // FIX-59: two defaulted questions, each answered once for the file
   const emailQ = u ? u.questions.find(q => q.id === "sameEmail") : null;   // FIX-152
@@ -693,6 +693,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             <FileChoices questions={u.questions} answers={answers} setAnswer={setAnswer} disabled={rereading} />
             <DeathsHeld list={u.deathsHeld} />
             <UnreadMarks list={u.unreadMarks} />
+            <KeptAddresses list={u.keptAddresses} />
             <NewFunds q={u.questions.find(q => q.kind === "newFunds")} answers={answers} setAnswers={setAnswers} disabled={rereading} />
             {/* FIX-59: gifts from a file were almost always banked already; Yes unless she says No */}
             {depositQ && (
@@ -849,10 +850,10 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                           : `The email ${p.value} is on ${p.people} different people, so it is treated as a shared inbox and copied onto nobody.`),
                         (u.placeholders || []).length > 5 ? `And ${((u.placeholders || []).length - 5).toLocaleString("en-US")} more shared ${(u.placeholders || []).every(p => p.kind === "phone") ? "phones" : "phones or emails"}, copied onto nobody.` : null,
                         ...(u.nearMisses || []).slice(0, 5).map(x => `${x.a} and ${x.b} (row ${x.line}): ${x.reason}.`)].filter(Boolean)} />
-              <Layer title="Roles" testId="layer-roles"
+              {!((u.addressMarks || []).length && !c.records) && <Layer title="Roles" testId="layer-roles"
                 main={[c.donors && n(c.donors, "donor"), c.pledgers && n(c.pledgers, "pledger"), c.guests && n(c.guests, "event guest"), c.volunteers && n(c.volunteers, "volunteer"),
                        c.board && `${c.board} board`, c.staff && `${c.staff} staff`, c.prospects && n(c.prospects, "prospect"), c.contacts && n(c.contacts, "contact")].filter(Boolean).join(" · ") || "Contacts"}
-                sub={"From the data: a donor gave, a pledger promised, a prospect was invited and never gave. Someone with no gift comes in as a contact, never a donor." + (u.monthlyGivers ? " A monthly giver is a donor." : "")} />
+                sub={"From the data: a donor gave, a pledger promised, a prospect was invited and never gave. Someone with no gift comes in as a contact, never a donor." + (u.monthlyGivers ? " A monthly giver is a donor." : "")} />}
               {u.monthlyGivers && <Layer title="Monthly givers" testId="layer-monthly" {...monthlyLayer(u.monthlyGivers)} />}
               {u.fileKind !== "people" && (
                 <Layer title="Money" testId="layer-money"
@@ -939,7 +940,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               <button type="button" data-commit data-testid="sheet-import-go" disabled={!u.ready || rereading || busy === "commit" || (job && job.status === "running")}
                 onClick={() => (u.button && u.button.review && !asideOpen ? setAsideOpen(true) : commit())}
                 style={{ ...btn(true), opacity: u.ready && !rereading ? 1 : 0.45, cursor: u.ready && !rereading ? "pointer" : "not-allowed", textAlign: "left", lineHeight: 1.4, maxWidth: "100%" }}>
-                {busy === "commit" ? "Importing…" : rereading ? "Updating the preview…" : u.button ? (u.button.review && !asideOpen ? u.button.text : (u.button.importText ? u.button.importText + (intoOrg ? " into " + intoOrg : "") : u.button.text)) : "Import"}
+                {busy === "commit" ? "Importing…" : rereading ? "Updating the preview…" : u.button ? (u.button.review && !asideOpen ? u.button.text : (u.button.importText ? u.button.importText + (intoOrg ? (/^Mark /.test(u.button.importText) ? " in " : " into ") + intoOrg : "") : u.button.text)) : "Import"}
               </button>
               <span style={small} data-testid="sheet-import-why">{rereading ? "One moment: Steward is reading the file again with your answer." : u.ready ? `Undo removes the whole import, from its receipt here or in Settings, Imports. ${u.undoSentence || undoWords(undoUntil("sheet", new Date()), { shape: "sheet" })}` : `Answer ${n(u.questions.filter(q => !q.optional).length, "question")} above first.`}</span>
             </div>

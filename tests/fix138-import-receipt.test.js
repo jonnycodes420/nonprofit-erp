@@ -7,7 +7,7 @@
 //
 // What would make it fail: counting only the people an import created; counting saved gifts and not the ones still in the queue;
 // counting the whole organization's pledges or folds; a gift lost between the screen and the database that shows a check mark; a
-// mark dropped, put on somebody with another name, taken off by a No, or left on (or taken off) wrongly by Undo.
+// mark dropped, a Spouse cell saying "None" greeted, or a spouse's name a person cleared filled in again (FIX-316, §7), a mark put on somebody with another name, taken off by a No, or left on (or taken off) wrongly by Undo.
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, api, login, closeDb, civilPlusDays, BASE, importWorkSettled } = require("./helpers");
@@ -351,6 +351,42 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   ok("§6 ...on its own line too, and the sentence at the top doesn't say it's all accounted for", r.line("pledges") === "shown 1 · written 0" && !/accounted for/.test(r.lead), [r.line("pledges"), r.lead]);
   const unread6 = W.workbookEnd(r.sub, { ...r.c, written: { error: "no answer" } }, { error: "no answer" });
   ok("§6 a count that could not be read back is never a check mark, or \"accounted for\"", unread6.checks.every(x => { const said = W.receiptLineWords(x, fig); return !said.mark && /not read back$/.test(said.text); }) && unread6.totals.balanced === false, unread6.totals);
+
+  console.log("\n§7 a Spouse column fills a blank for somebody already here, and never greets \"None\" (FIX-316)");
+  const spouseOf = async id => (await person(id)).spouse_name, G7 = await import("../shared/greeting.js");
+  const bySheet = async (o, rows, fileName = "people.csv") => { const importId = newRun(), c = await api("POST", "/sheet-import/commit", o.tok, { fileName, sheets: [{ name: "Sheet1", grid: rows }], answers: {}, importId }); return { ...c, id: (c.body && c.body.importId) || importId }; };
+  const byBook = async (o, rows) => { const r = await imp(o, { People: rows }), said = r.c.spouses || null; return { status: 200, id: r.runId, body: { sentence: said ? said.sentence : "" } }; };
+  for (const [door, bring] of [["a spreadsheet", bySheet], ["a workbook", byBook]]) {
+    o = await org(); const mk = (name, e, set) => add(o, name, e, set), H = ["Name", "Email", "Spouse"];
+    const des = await mk("Desmond Vale", "des@example.com"), ode = await mk("Ode Finch", "ode@example.com", { spouse_name: "Marguerite Finch" }), off = await mk("Cleo Hart", "cleo@example.com", { spouse_name: "" }), same = await mk("Ivo Lark", "ivo@example.com", { spouse_name: "Jo Lark" });
+    const pia = await mk("Pia Moss", "pia@example.com"), sam = await mk("Sam Moss", "sam@example.com"), fund = await mk("Oak Fund", "oak@example.com", { kind: "organisation" }), one7 = await mk("Uma Reed", "uma@example.com"), two7 = await mk("Vic Reed", "vic@example.com"), late = await mk("Lou Dell", "lou@example.com"), non = await mk("Noni Cole", "noni@example.com"), self = await mk("Selma Pike", "selma@example.com");
+    await q("INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type,created_by,created_by_name) VALUES ($1,$2,$3,$4,'spouse','u_test','Test Admin')", ["dr_" + o.id, o.id, pia, sam]);
+    const r7 = await bring(o, [H, ["Desmond Vale", "des@example.com", "Ruth Vale"], ["Ode Finch", "ode@example.com", "Someone Else"], ["Cleo Hart", "cleo@example.com", "Old Name"], ["Ivo Lark", "ivo@example.com", "jo  lark"], ["Pia Moss", "pia@example.com", "Another Name"], ["Oak Fund", "oak@example.com", "Jo Oak"],
+      ["Uma Reed", "uma@example.com", "Vic Reed"], ["Vic Reed", "vic@example.com", "Uma Reed"], ["Lou Dell", "lou@example.com", "Bea Dell (deceased)"], ["Noni Cole", "noni@example.com", "N/A"], ["Selma Pike", "selma@example.com", "Selma Pike"],
+      ["New None", "nn@example.com", "None"], ["New Late", "nl@example.com", "late husband Tom"], ["New Wed", "nw@example.com", "Pat Wed"]]);
+    const now = { des: await spouseOf(des), ode: await spouseOf(ode), off: await spouseOf(off), same: await spouseOf(same), pia: await spouseOf(pia), fund: await spouseOf(fund), one7: await spouseOf(one7), two7: await spouseOf(two7), late: await spouseOf(late), non: await spouseOf(non), self: await spouseOf(self) };
+    ok(`§7 ${door}: only a blank is filled; a name, a cleared name, a linked partner, a partner with a row and an organization stay`, JSON.stringify(now) === JSON.stringify({ des: "Ruth Vale", ode: "Marguerite Finch", off: "", same: "Jo Lark", pia: null, fund: null, one7: null, two7: null, late: null, non: null, self: null }), now);
+    const fresh = Object.fromEntries((await q("SELECT name, spouse_name, kind FROM donors WHERE org_id=$1 AND name LIKE 'New %'", [o.id])).map(d => [d.name, G7.greetingName({ name: d.name, spouseName: d.spouse_name })])), d7 = await person(des);
+    ok(`§7 ${door}: nobody is greeted "and None" or with somebody who has died`, fresh["New None"] === "New" && fresh["New Late"] === "New" && fresh["New Wed"] === "New and Pat" && G7.greetingName({ name: d7.name, spouseName: d7.spouse_name }) === "Desmond and Ruth", fresh);
+    const notes = (await q("SELECT d.name, i.note, i.created_by FROM interactions i JOIN donors d ON d.id=i.donor_id WHERE d.org_id=$1 AND i.note LIKE '%Spouse or partner: %' ORDER BY d.name", [o.id]));
+    ok(`§7 ${door}: the words about somebody who has died are kept on the timeline`, notes.length === 2 && /Bea Dell \(deceased\)$/.test(notes[0].note) && /late husband Tom$/.test(notes[1].note) && notes.every(x => x.created_by), notes);
+    const WORDS = "Added a spouse or partner's name for 1 person already here. 1 name in the file differs from the spouse or partner already on the record, which was kept.";
+    if (door === "a workbook") await api("POST", "/imports", o.tok, { id: r7.id, name: "people", sourceFilename: "people.xlsx", shape: "workbook", summary: {} });
+    const seen = (await api("GET", `/imports/${r7.id}`, o.tok)).body.import, facts = require("../server/imports/receiptPdf").receiptFacts(seen, null, "America/New_York");
+    ok(`§7 ${door}: the result, the saved receipt and its PDF say the same words`, String(r7.body.sentence).endsWith(WORDS) && seen.spousesSentence === WORDS && facts.footing.includes(WORDS), [r7.body.sentence, seen.spousesSentence, facts.footing]);
+    await assertSurfacesAgree(o.id, { token: o.tok, step: `§7 ${door}` }).then(() => ok(`§7 ${door}: the truth check agrees`, true), e => ok(`§7 ${door}: the truth check agrees`, false, e.message));
+    await undoAndWait(BASE, o.tok, r7.id);
+    ok(`§7 ${door}: Undo takes the filled name off and leaves the others`, (await spouseOf(des)) === null && (await spouseOf(ode)) === "Marguerite Finch" && (await spouseOf(off)) === "", [await spouseOf(des), await spouseOf(ode), await spouseOf(off)]);
+    const again = await bring(o, [H, ["Desmond Vale", "des@example.com", "Ruth Vale"]], "two.csv"); await api("PATCH", `/donors/${des}/spouse`, o.tok, { spouseName: "Ruthie Vale" }); await undoAndWait(BASE, o.tok, again.id);
+    ok(`§7 ${door}: a name corrected here after the import stays through Undo`, (await spouseOf(des)) === "Ruthie Vale", await spouseOf(des));
+  }
+  // what a run with no gift and nobody new says
+  o = await org(); await add(o, "Desmond Vale", "des@example.com"); const F7 = [["Name", "Email", "Spouse"], ["Desmond Vale", "des@example.com", "Ruth Vale"]];
+  const s1 = await bySheet(o, F7), s2 = await bySheet(o, [F7[0].map(h => (h === "Name" ? "Full Name" : h)), F7[1]], "b.csv"), s3 = await bySheet(o, [["Name", "Email", "Notes"], ["Desmond Vale", "des@example.com", ""], ["", "x1@example.com", "likes tea"], ["", "x2@example.com", ""]], "c.csv");
+  ok("§7 \"every row was already here\" is said only when it is so", s1.body.sentence === "No new people or gifts. Added a spouse or partner's name for 1 person already here." && s2.body.sentence === "Nothing new: every row in this file was already here." && s3.body.sentence === "Nothing new was added. 2 rows were set aside, and the rest were already here.", [s1.body, s2.body.sentence, s3.body.sentence].map(x => x.sentence || x));
+  // a cleared name through a merge, and through the Undo of a couple's split
+  const DH = require("../server/dataHealth/dataHealth"), pickOf = (k, x) => [DH.defaultChoices, DH.keptFirstChoices].map(f => { const c = f({ id: "k", ...k }, { id: "o", ...x }); return ({ kept: k, other: x }[c.spouse_name] || {}).spouse_name; });
+  ok("§7 in a merge a cleared name never beats a real one, and outlasts a blank", JSON.stringify([pickOf({ spouse_name: "" }, { spouse_name: "Ruth" }), pickOf({ spouse_name: null }, { spouse_name: "" }), pickOf({ spouse_name: "" }, { spouse_name: null })]) === JSON.stringify([["Ruth", "Ruth"], ["", ""], ["", ""]]), "");
 
   await wipe();
   await closeDb();

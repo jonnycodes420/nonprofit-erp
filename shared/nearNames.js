@@ -51,6 +51,10 @@ const EITHER = new Set("alex al chris pat sam sandy jamie charlie nicky ronnie g
 // Two first names that are surely one person's: the same, or a nickname only that long name has.
 export const surelyOneFirst = (a, b) => a === b || (isNickname(a, b) && !EITHER.has(a) && !EITHER.has(b));
 
+// A man's name and a woman's a letter or two apart: at one email they are a couple far sooner than a slip
+const HIS_HERS = "paul paula|eric erica|erik erika|carl carla|karl karla|george georgia|denis denise|dennis denise|justin justina justine|don donna dona|dan dana|andrew andrea|andre andrea|christian christina christine|francis frances|robert roberta|martin martina|gabriel gabriela|julian juliana|adrian adriana|angel angela|mario maria|juan juana|julio julia|louis louisa louise|claude claudia|leon leona|simon simone|rene renee|tony toni|antonio antonia|roman romana|alan alana|brian briana|bryan bryana|ivan ivana|johan johanna|philip philippa|dominic dominica|marcel marcela|manuel manuela|fernando fernanda".split("|").map(g => g.split(" "));
+export const hisAndHers = (a, b) => HIS_HERS.some(([m, ...w]) => (a === m && w.includes(b)) || (b === m && w.includes(a)));
+
 export function editDistance(a, b) {
   const m = a.length, n = b.length;
   if (Math.abs(m - n) > 2) return 3;

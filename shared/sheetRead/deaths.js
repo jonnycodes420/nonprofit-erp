@@ -19,6 +19,7 @@ export const headerIsAboutOthers = h => ABOUT_OTHERS_RE.test(headerWords(h));
 
 const TITLE_HDR_RE = /^(?:title|prefix|salutation|name prefix|name title|courtesy title|honorific)$/i;
 const TITLE_ONLY_HDR_RE = /^(?:title|prefix|name prefix|name title|courtesy title|honorific)$/i;   // a Salutation is how a letter greets them, not who the row is
+const GREETING_HDR_RE = /^(?:salutation|greeting|dear)$/i;   // FIX-307: read only to tell two people at one email apart (oneEmail.js), never for who died
 const TITLE_RE = /^\s*(?:mr|mrs|ms|miss|mx|dr|prof|rev|revd|fr|sr|hon)\b\.?/i;
 const TWO_TITLES_RE = /^\s*(?:mr|mrs|ms|miss|mx|dr|prof|rev|hon)\b\.?\s*(?:and|&|\+|\/)\s*(?:mr|mrs|ms|miss|mx|dr|prof|rev|hon)\b/i;
 // the title alone: "Mrs. Shore", kept as a greeting, is "Mrs."; "Alice" and "Mr. and Mrs. Shore" are no title of hers
@@ -40,7 +41,7 @@ export function namedOnRow({ who, rowName, byId = false, cells = [] }) {
     : people.length > 1 || who.household || twoNames || /[&+/]|\s(?:and|or)\s/i.test(written) || matchNameKey(written).household ? "couple" : null;
   const both = person && cells.find(x => TITLE_ONLY_HDR_RE.test(headerWords(x.header)) && TWO_TITLES_RE.test(x.value || ""));   // Title "Mr. & Mrs.", First "Tom"
   if (both && !two) return { name: written, shown: `${both.value.trim()} ${written}`, people: [written], two: "couple", byId: false };
-  return { name: written, people: two === "couple" && people.length ? people : [written], salutation: cell(TITLE_HDR_RE), titleColumn: cell(TITLE_ONLY_HDR_RE), middleName: cell(MIDDLE_HDR_RE), suffix: cell(SUFFIX_HDR_RE), two, byId: !written && byId };
+  return { name: written, people: two === "couple" && people.length ? people : [written], salutation: cell(TITLE_HDR_RE), titleColumn: cell(TITLE_ONLY_HDR_RE), greeted: titleOf((cell(GREETING_HDR_RE) || "").replace(/^\s*dear\s+/i, "")), middleName: cell(MIDDLE_HDR_RE), suffix: cell(SUFFIX_HDR_RE), two, byId: !written && byId };
 }
 
 // What one row says, kept on the person it was read into. A note with a death in it that may not be the
