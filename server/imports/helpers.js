@@ -27,13 +27,18 @@ const importId = prefix => prefix + uuid().replace(/-/g, "");
 // name two campaigns share is left unresolved rather than guessed.
 async function campaignIdResolver(orgId) {
   const rows = await query("SELECT id, name FROM campaigns WHERE org_id=?", [orgId]);
-  const byName = new Map();
+  const byName = new Map(), nameOf = new Map(rows.map(r => [r.id, r.name]));
+  const away = await require("../core/keptFund").awayMap(query, orgId), merged = new Set();   // FIX-170: a merged campaign's name is the one it was merged into
   for (const r of rows) {
-    const k = String(r.name || "").trim().toLowerCase();
+    const k = String(r.name || "").trim().toLowerCase(), id = away.get(r.id) || r.id;
     if (!k) continue;
-    byName.set(k, byName.has(k) ? null : r.id);
+    if (away.has(r.id)) merged.add(k);
+    byName.set(k, byName.has(k) && byName.get(k) !== id ? null : id);
   }
-  return name => byName.get(String(name || "").trim().toLowerCase()) || null;
+  const key = name => String(name || "").trim().toLowerCase(), idOf = name => byName.get(key(name)) || null;
+  // What the gift says: the file's own word, or the kept campaign's name where the word is a merged one's. A gift never names two campaigns.
+  idOf.says = name => (merged.has(key(name)) && idOf(name) ? nameOf.get(idOf(name)) : name);
+  return idOf;
 }
 const IMPORT_RUN_ID_RE = /^imp_[A-Za-z0-9_-]{4,40}$/;
 
@@ -501,6 +506,7 @@ async function importGiftExtras(orgId, pending, who, cache = new Map()) {   // c
 // place, and, for "Two gifts", the rest of what the row said (FIX-163).
 require("../connections/sameGiftAnswers").registerDoor("file", { stands: require("./runStands").runStands,
   said: (x, o) => require("./rowFacts").onQuestion({ query, run, recalcPledgePayment: ctx.recalcPledgePayment, importGiftExtras }, o),
+  received: o => require("../../db").withAmbientTransaction(() => require("./setAsideFix").answered({ query, run }, o)),   // FIX-269
   finish: (orgId, ev, how) => require("../money/finishGift").finish({ query, run, recalcPledgePayment: ctx.recalcPledgePayment, onPledgeSettled: ctx.onPledgeSettled,
     applyGiftAsMembershipRenewal: ctx.applyGiftAsMembershipRenewal, giftFactsNow: ctx.giftFactsNow }, orgId, ev, how) });
 return { DEPOSIT_REVERSE_HOURS, IMPORT_RUN_ID_RE, IT, JQ, RECENT_WORK_ACTOR, UNDO_NOT_YOURS, buildAssigneeResolver, campaignIdResolver, duplicateGroupsFrom, importGiftExtras, importId, importLedger, importValueMapper, kickRecentWork, mayUndoImport, moveMod, normalizeName, queueRecentWork, recalcDonorSummaryBatch, recentJobs, uniqueImportName, withSavepoint, wrapImport, writeImportReadoutOnce };

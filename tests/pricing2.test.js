@@ -28,7 +28,7 @@ const os = require("os");
 const path = require("path");
 const http = require("http");
 const bcrypt = require("bcryptjs");
-const { execFileSync, spawn } = require("child_process");
+const { spawn } = require("child_process");
 const { ok, summary, login, api, q, closeDb, waitFor } = require("./helpers");
 const { testNow } = require("./clock");
 const P = require("../shared/pricing.js");
@@ -284,13 +284,13 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
       plantedHits.filter(h => h.kind === "price").length >= 2 && plantedHits.some(h => h.kind === "setup fee"), plantedHits);
     ok("§7 …and does not read a donor amount that shares a band's figure as a price (What's new: a note for $100 to $249)",
       findPrices("Thank a donor: a call for $250 and up, a handwritten note for $100 to $249, an email for less.", rules).length === 0);
-    execFileSync(process.execPath, [path.join(CLIENT, "node_modules", "vite", "bin", "vite.js"), "build", "-c", "vite.prerender.config.js", "--logLevel", "error"], { cwd: CLIENT, stdio: "inherit" });
+    const built = require("./lib/prerenderBuild")();
     const prevEnv = process.env.NODE_ENV; process.env.NODE_ENV = "production";
-    const { render, ROUTES } = await import(path.join(CLIENT, "dist-prerender", "prerender.mjs"));
+    const { render, ROUTES } = await import(built);
     process.env.NODE_ENV = prevEnv;
     const hits = [];
     for (const r of ROUTES) if (r.page !== "article" && r.page !== "glossaryTerm") hits.push(...findPrices(render(r.path), rules, r.path));
-    hits.push(...findPrices(fs.readFileSync(path.join(CLIENT, "dist-prerender", "prerender.mjs"), "utf8"), rules, "the marketing bundle"));
+    hits.push(...findPrices(fs.readFileSync(built, "utf8"), rules, "the marketing bundle"));
     const landing = path.join(CLIENT, "src", "marketing");
     const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : /\.(js|jsx|json)$/.test(e.name) ? [path.join(d, e.name)] : []);
     // The landing copy as written: comments stripped (the build drops them), plan figures only

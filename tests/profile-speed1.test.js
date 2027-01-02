@@ -60,6 +60,9 @@
 //       journey check this suite's own POSTs set off 1.2 s later, the outbox and the job queue run in
 //       this process too, may hold up to eight, and on a slow runner filled the pool beside her (CI, 17 Dec).
 //
+//   §4  THE SAME PAGE FOR LESS WORK (FIX-304, tests/lib/fix304Page.js, which says how it goes red). What one open costs is
+//       counted; a part's short list of routes matches what the whole one does; the doors stay shut; a change shows at once.
+//
 // Standard scratch stack (tests/README.md), booted with TEST_MODE=1. Sends nothing.
 // battery: last — §2 is load-shaped (a 10,000-person org, 20 s of profile opens) and measures the pool, so it goes after the rest of its shard.
 "use strict";
@@ -339,6 +342,7 @@ if (require.main === module) {
       await oneOrder(tok);   // §1a
       await require("./lib/fix96Page").fix96();   // §1b
       await keepItFast(tok);
+      await require("./lib/fix304Page").fix304(BIG);   // §4
     }
     await oneHome();
     summary();

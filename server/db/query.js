@@ -293,12 +293,23 @@ async function withAdvisoryLock(key, fn, { giveUpMs = 0 } = {}) {
   const client = await lockAdvisory(key, { giveUpMs });
   return keepLock(client, key, fn);
 }
+// FIX-258 · withAdvisoryLock, and fn's own statements and transactions (inOneStep) are on the lock's connection too: it asks for
+// no second one. Work that took a turn on one connection and saved on another could, as many at once as the pool has
+// connections, each wait for the others. Inside a lock or connection a job already keeps it is withAdvisoryLock.
+async function withLockAndWork(key, fn, { giveUpMs = 0 } = {}) {
+  if (ownSession()) return withAdvisoryLock(key, fn, { giveUpMs });
+  const client = await lockAdvisory(key, { giveUpMs });
+  return keepLock(client, key, fn, true);
+}
 // Run fn while `client` keeps `key`; other locks a job takes inside fn go on the same connection (FIX-149, below).
-async function keepLock(client, key, fn) {
+// `work`: fn's statements are on it too, as in withPinnedClient.
+async function keepLock(client, key, fn, work = false) {
   const s = sessionOn(serialized(client), client), k = String(key);
   s.keys.add(k);   // the owner's own key: left work asking for it waits, as anybody else does
-  try { return await lockSessions.run(s, () => LIMITS.holding(fn, client)); }   // PROFILE-SPEED-1
+  const st = { client: s.client, open: true, pinned: true, session: s };
+  try { return await (work ? ambientTx.run(st, () => LIMITS.holding(fn, client)) : lockSessions.run(s, () => LIMITS.holding(fn, client))); }   // PROFILE-SPEED-1
   finally {
+    st.open = false;
     await s.client.query("SELECT pg_advisory_unlock(hashtext($1))", [k]).catch(() => { s.broken = true; });
     s.keys.delete(k);
     endSession(s, client);
@@ -495,4 +506,4 @@ async function aside(fn) {
 // inOneStep, and it really is saved. Postgres answers COMMIT without an error when a statement inside failed and somebody
 // swallowed it: everything is rolled back and the caller says it was done. The last question here fails instead.
 const inOneSave = fn => inOneStep(async () => { const r = await fn(); await query("SELECT 1"); return r; });
-module.exports = { afterCommit, aside, inOneSave, lockKept, copyRows, ambientClient, inOneStep, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
+module.exports = { afterCommit, aside, withLockAndWork, inOneSave, lockKept, copyRows, ambientClient, inOneStep, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };

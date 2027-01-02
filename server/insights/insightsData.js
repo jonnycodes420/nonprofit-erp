@@ -10,6 +10,10 @@
 // its answer with the fingerprint it was built from); insightsFor and
 // ladderMap read the stored answer and never compute.
 "use strict";
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const meetings = lazy(() => require("../donors/meetings"));
+const orgFacts = lazy(() => require("../orgs/orgFacts"));
+const store = lazy(() => require("./store"));
 const { query } = require("../../db");
 const insights = require("./insights"), PW = require("../core/propertyWords");
 const { IS_PROPERTY } = require("../money/creditTypes");
@@ -17,7 +21,7 @@ const { IS_PROPERTY } = require("../money/creditTypes");
 // `only`: some people's rows and no household (FIX-232: somebody read on their own).
 async function rowsFor(orgId, only = null) {
   // HONEST-15: the gifts waiting to be thanked (what each is worth after refunds), and who somebody here has talked with
-  const [{ cents: waitingCents, since: thanksSince }, talked] = await Promise.all([require("../../shared/numbers/mayAsk").waitingGifts(query, orgId), require("../donors/meetings").talkedWith(query, orgId)]);
+  const [{ cents: waitingCents, since: thanksSince }, talked] = await Promise.all([require("../../shared/numbers/mayAsk").waitingGifts(query, orgId), meetings().talkedWith(query, orgId)]);
   const [people, households, gifts, pledges, installments, programs, funds, org, reviews, links, outcomes, imports] = await Promise.all([
     query(`SELECT id, name, kind, salutation, contact_name, email, spouse_name, household_id, assigned_to_name, deceased, do_not_contact, do_not_solicit, is_sample, ${require("./channel").COLUMNS.replace("email, ", "")}, deleted_at, erased_at,
                   ROUND(COALESCE(total_giving, 0) * 100)::bigint AS lifetime_cents,
@@ -110,7 +114,7 @@ async function roomKnownFor(orgId, rows) {
 const ENGINE = "fix301-fix300-2026-12-29";   // FIX-301: the words for a donor name stock and goods. FIX-300: a new year calls nobody late, and the year-end card counts one December. HOUSEHOLD-ORDER-1: a household starts with its main person, then who gave most. FIX-159: nobody in a household marked do not ask for money is a move that asks. FIX-92: nobody is asked while a gift of theirs is on its way. FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
 async function fingerprint(orgId) {
   // FIX-96: read when one of the tables it names changes, not on every open; its answer is the same words either way.
-  const [f] = await require("../orgs/orgFacts").rows(orgId, ["gifts", "pledges", "donors", "insight_outcomes", "insight_reviews", "insight_links", "orgs"], `SELECT
+  const [f] = await orgFacts().rows(orgId, ["gifts", "pledges", "donors", "insight_outcomes", "insight_reviews", "insight_links", "orgs"], `SELECT
       (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'')
               -- HONEST-15: a thank-you marked (or taken back) changes who may be asked
               || ':' || COUNT(amount_asked_at)::text || ':' || COUNT(amount_confirmed_at)::text   -- HONEST-16
@@ -126,7 +130,7 @@ async function fingerprint(orgId) {
       -- cut points, so the Major rung and Atlas kept the old level.
       (SELECT COALESCE(giving_level_mid_cents::text,'') || ':' || COALESCE(giving_level_major_cents::text,'') || ':' || md5(COALESCE(vocabulary_json::text,''))
          FROM orgs WHERE id=?) AS s`, [orgId, orgId, orgId, orgId, orgId, orgId, orgId]);
-  const talks = await require("../donors/meetings").talksMark(query, orgId);   // HONEST-15 item 3: a conversation logged can make a legacy one due
+  const talks = await meetings().talksMark(query, orgId);   // HONEST-15 item 3: a conversation logged can make a legacy one due
   return `${f.g}|${talks}|${f.p}|${f.d}|${f.i}|${f.s || ""}|${ENGINE}`;
 }
 
@@ -147,18 +151,18 @@ async function computeFor(orgId, asOf, extra = {}, only = null) {
 // preparing }). TEST_MODE reads wait for the queued build, so a suite reads
 // what it just wrote; a production read never waits.
 async function insightsFor(orgId, asOf, { explicitDay = false } = {}) {
-  const STORE = require("./store");
+  const STORE = store();
   const wait = String(process.env.TEST_MODE || "") === "1" ? STORE.TEST_WAIT_MS() : 0;
   return STORE.read(orgId, asOf, { waitMs: wait, explicitDay });
 }
 // LOAD-2: the same read for some people only (peopleParts.js: their units and moves), and for the deck alone.
 const waitOf = STORE => (String(process.env.TEST_MODE || "") === "1" ? STORE.TEST_WAIT_MS() : 0);
 async function insightsForPeople(orgId, asOf, ids, { explicitDay = false } = {}) {
-  const STORE = require("./store");
+  const STORE = store();
   return STORE.readPeople(orgId, asOf, ids, { waitMs: waitOf(STORE), explicitDay });
 }
 async function insightsDeck(orgId, asOf, { explicitDay = false } = {}) {
-  const STORE = require("./store");
+  const STORE = store();
   return STORE.readHead(orgId, asOf, { waitMs: waitOf(STORE), explicitDay });
 }
 // donorId -> { rung, status, planned, signals } for the list and the profile

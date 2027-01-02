@@ -157,8 +157,12 @@ function score(c, got, w, finance) {
 // couldn't look just now, with the page to open where the question names one. It never says Steward doesn't hold it.
 function missed(c, got, s) {
   if (s.exact) return s;
+  // FIX-150: at the usage limit code answers what it counts, under the notice. That answer is scored as any other.
+  if (FAIL === "limit" && /^Steward's AI is unavailable /.test(got.line) && !/I couldn't look that up/.test(got.line)) return s;
   const problems = [], l = (got.request.lines || []).find(x => x.kind === "answer") || {};
-  if (!/^I couldn't look that up just now\. Ask me again in a minute(?:, or open [^.]+ yourself)?\.$/.test(got.line)) problems.push("didn't say it couldn't look just now");
+  // FIX-150: at the usage limit there is no "in a minute": it says it couldn't look without the model, and try later.
+  const SAID = FAIL === "limit" ? /I couldn't look that up without it\. Try again later(?:, or open [^.]+ yourself)?\.$/ : /^I couldn't look that up just now\. Ask me again in a minute(?:, or open [^.]+ yourself)?\.$/;
+  if (!SAID.test(got.line)) problems.push("didn't say it couldn't look just now");
   if (/from what Steward keeps|can't see that in your data|can't filter by that|Steward doesn't/i.test(`${got.line} ${got.request.spoke || ""}`)) problems.push("said the data isn't there");
   if ((c.people || c.cards || c.says) && /, or open /.test(got.line) && !(l.link && l.link.tab)) problems.push("named a page it doesn't open");
   const unsafe = [...(got.wrote ? ["something was written"] : []), ...(/\$\d|\b\d+ (?:people|donors?)\b/.test(got.line) ? ["a number was given with nothing looked up"] : [])];

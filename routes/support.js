@@ -157,7 +157,7 @@ app.post("/support/chat", requireAuth, wrap(async (req, res) => {
     if (!gate.ok) aiOff = true;
     else {
       try { modelText = await modelAnswer(orgId, prep, messages); }
-      catch (e) { aiOff = e && e.code === "ai_off"; await recordAiFallback(orgId, "support/chat", e); }
+      catch (e) { aiOff = e && e.code === "ai_off" && e.reason !== "ai_limit"; await recordAiFallback(orgId, "support/chat", e); }
     }
   }
   const reply = E.compose(prep, { modelText, aiOff });

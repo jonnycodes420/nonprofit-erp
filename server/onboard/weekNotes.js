@@ -59,7 +59,7 @@ async function list(query, orgId, today, visible = null) {
   const due = PLANT() === "print-all" ? "" : "AND LEFT(x.due, 10) >= ? AND LEFT(x.due, 10) <= ?";
   const rows = await query(`
     SELECT x.donor_id, MIN(LEFT(x.due, 10)) AS due, (ARRAY_AGG(x.label ORDER BY LEFT(x.due, 10), x.label))[1] AS step,
-           d.name, d.salutation, d.person_types, d.contact_name, d.address, d.address2, d.city, d.state, d.zip, COALESCE(d.do_not_mail, false) AS no_mail, d.about_them
+           d.name, d.salutation, d.person_types, d.contact_name, d.address, d.address2, d.city, d.state, d.zip, COALESCE(d.do_not_mail, false) AS no_mail, d.address_unmailable, d.about_them
       FROM (SELECT t.donor_id, t.due_date::text AS due, t.next_step_label AS label FROM threads t
              WHERE t.org_id = ? AND t.closed_at IS NULL AND ${THREAD_IS_NOTE}
             UNION ALL
@@ -68,7 +68,7 @@ async function list(query, orgId, today, visible = null) {
                AND COALESCE(k.due, '') ~ '^\\d{4}-\\d{2}-\\d{2}') x
       JOIN donors d ON d.id = x.donor_id
      WHERE ${live} ${due}${v.sql}
-     GROUP BY x.donor_id, d.name, d.salutation, d.person_types, d.contact_name, d.address, d.address2, d.city, d.state, d.zip, d.do_not_mail, d.about_them
+     GROUP BY x.donor_id, d.name, d.salutation, d.person_types, d.contact_name, d.address, d.address2, d.city, d.state, d.zip, d.do_not_mail, d.address_unmailable, d.about_them
      ORDER BY MIN(LEFT(x.due, 10)), d.name`,
     [orgId, orgId, orgId, ...(due ? [wk.from, wk.to] : []), ...v.args]);
   await require("../core/livingSpouse").greetable(orgId, rows, { id: "donor_id" });   // FIX-302
@@ -78,9 +78,10 @@ async function list(query, orgId, today, visible = null) {
     const about = clip(r.about_them);
     const lg = last.get(r.donor_id) || null;
     const hi = G.greetingLine({ name: r.name, salutation: r.salutation, person_types: r.person_types, contact_name: r.contact_name, spouse_name: spouses.get(r.donor_id) });
-    const addr = r.no_mail ? null : [r.address, r.address2, [r.city, [r.state, r.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].map(v => String(v || "").trim()).filter(Boolean);
+    const back = !r.no_mail && require("../donors/addressMark").held(r);   // FIX-183: no envelope is written to it
+    const addr = r.no_mail || back ? null : [r.address, r.address2, [r.city, [r.state, r.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ")].map(v => String(v || "").trim()).filter(Boolean);
     return { id: r.donor_id, name: r.name, due: r.due, step: r.step,
-      address: addr && addr.length ? addr : null, noMail: !!r.no_mail,
+      address: addr && addr.length ? addr : null, noMail: !!r.no_mail, mailBack: back,
       lastGift: lg, about, firstLine: firstLine({ hi, step: r.step, last: lg, about }) };
   });
   return { week: wk, today, people,

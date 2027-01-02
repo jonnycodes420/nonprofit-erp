@@ -6,17 +6,23 @@
 // nextMoveFor), never for someone marked deceased or do not contact, and never a pledge collection for a pledge
 // that is no longer open (PLEDGES-2).
 "use strict";
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../core/personHas"));
+const portfolio = lazy(() => require("../auth/portfolio"));
+const thankFirst = lazy(() => require("./thankFirst"));
+const requestMoves = lazy(() => require("./requestMoves"));
+const afterMove = lazy(() => require("./afterMove"));
 const D = require("./insightsData");
 const MA = require("../../shared/numbers/mayAsk"), W = require("../../shared/numbers/holdWords");
 
 // { preparing, result, move, after, unit } for `donorId` as of `asOf` (YYYY-MM-DD). `opts` go to insightsFor.
 async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
-  const d = await require("../core/personHas").live(orgId, donorId);   // SAFE-7: an erased person has no next move
+  const d = await personHas().live(orgId, donorId);   // SAFE-7: an erased person has no next move
   if (!d || d.erased_at != null) return { missing: true };
   const got = opts.result ? { result: require("./peopleParts").fromWhole(opts.result, [d.id]) } : await D.insightsForPeople(orgId, asOf, [d.id], opts);   // LOAD-2: this person's part, not the org's answer
   // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.
   if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id, opts.viewer) } : {}) };
-  const r = got.result, apart = await require("../auth/portfolio").apart(opts.viewer, orgId, [d.id]), alone = !!apart && (await apart.andCounted(new Map([[d.id, require("./personAsk").countedFor(r, d.id)]]))).has(d.id);   // FIX-232: read on their own
+  const r = got.result, apart = await portfolio().apart(opts.viewer, orgId, [d.id]), alone = !!apart && (await apart.andCounted(new Map([[d.id, require("./personAsk").countedFor(r, d.id)]]))).has(d.id);   // FIX-232: read on their own
   const own = m => (alone && m && ((m.item && m.item.ids) || []).some(id => id !== d.id) ? null : m);
   const quiet = d.deceased !== true && d.do_not_contact === true;   // FIX-73 item 2: nobody is told to write to, thank or ask them
   let move = d.deceased === true || quiet ? null : own(r.moveOf(d.id));
@@ -37,23 +43,23 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   // HONEST-16: an amount nobody has confirmed is the step, whatever else there is to say.
   const holds = await MA.holdsFor(query, orgId, [d.id], asOf, apart), hold = holds.get(d.id) || null, mark = W.markOf(holds, d.id);   // FIX-290: the mark beside the reason
   if (move) {
-    if (hold === "check" || hold === "thank" || move.kind === "thank" || !require("./thankFirst").allowed(move.kind, hold)) move = null;
+    if (hold === "check" || hold === "thank" || move.kind === "thank" || !thankFirst().allowed(move.kind, hold)) move = null;
   }
   // FIX-85: nothing stored, so what Home adds when it is read: Drift, and a guest who came and didn't give (requestMoves.js)
   // NEWYEAR-1: those are moves on Home's deck, and a move on the deck comes before a card that isn't (records to link),
   // as insights.js pickMove says: Home named the drift while the profile named only the link.
   if ((!move || !require("./insights").onDeck(move.kind)) && d.deceased !== true && !quiet && hold !== "check" && hold !== "thank") {
-    const late = (await require("./requestMoves").requestMoves(query, orgId, [d.id], asOf, opts).catch(e => { console.error("[next move] today's moves:", e.message); return new Map(); })).get(d.id);
-    if (own(late) && require("./thankFirst").allowed(late.kind, hold)) move = late;
+    const late = (await requestMoves().requestMoves(query, orgId, [d.id], asOf, opts).catch(e => { console.error("[next move] today's moves:", e.message); return new Map(); })).get(d.id);
+    if (own(late) && thankFirst().allowed(late.kind, hold)) move = late;
   }
-  move = require("./thankFirst").markedMove(move, mark);
+  move = thankFirst().markedMove(move, mark);
   // THANKS-1 item 4: with no move, the step the rules still give (thank the newest gift), or why none.
   const unit = alone ? null : r.unitOf(d.id);
   // MONEY-3 item 6 (W151): for someone marked deceased the line says why nothing is suggested, never "thank them".
   const after = d.deceased === true ? { deceased: true, why: "Marked deceased: Steward suggests no thank-you, ask or touch for them. Their giving history stays." }
     : quiet ? { doNotContact: true, why: "Marked do not contact: Steward drafts nothing to send them and suggests no thank-you, ask or touch. Keep a note, or give yourself a task." }
     : hold === "check" ? { why: require("../donors/giftConfirm").checkStep(mark) }
-    : !move ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id, mark) : null;
+    : !move ? await afterMove().afterMove(query, orgId, unit ? unit.ids : [d.id], d.id, mark) : null;
   // FIX-85: an ask on record is why nothing new is suggested, and the day it was made
   if (after && !after.thank && hold === "asked") { after.asked = true; after.why = await require("../../shared/numbers/mayAsk").askedWhy(query, orgId, unit ? unit.ids : [d.id], asOf); }
   if (after && !after.thank && hold === "coming") after.why = W.holdWords("coming", mark);   // FIX-92 item 3

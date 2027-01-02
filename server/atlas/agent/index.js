@@ -74,12 +74,15 @@ async function answer(req, text, h) {
     usage = out.usage;
   } catch (e) {
     await recordAiFallback(orgId, "atlas.agent", e).catch(() => {});
-    if (!asksAnyWhy(text)) return { failed: true, late: isLate(e) };
+    const limit = require("../budgetDoor").limitOf(e);   // FIX-150: says when it is back, and code answers what it can
+    if (limit) req.atlasBudget = limit;
+    if (!asksAnyWhy(text)) return limit ? { notice: limit.sentence, unsure: true } : { failed: true, late: isLate(e) };
     out = { back: "failed", trace: [] }; usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0 };   // a why needs no model: code words it (why.js)
   }
   await spend(h.query, orgId, usage).catch(e => console.error("[atlas agent] tokens:", e.message));
   const record = { model: MODEL(), calls: usage.calls, tools: out.trace.filter(x => x.tool).map(x => x.tool), input: usage.input, output: usage.output, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, retried: out.retried, templated: !!out.templated };
   const said = await whyReply(out.back ? null : out.reply || null, { text, ctx, trace: out.trace, onPage: h.onPage });
+  if (out.back && !said && req.atlasBudget) return { notice: req.atlasBudget.sentence, unsure: true, usage: record };
   if (out.back && !said) {
     if (!["hand_back", "failed"].includes(out.back)) await recordAiFallback(orgId, "atlas.agent", out.back).catch(() => {});
     if (["failed", "out of time"].includes(out.back)) return { failed: true, late: out.back === "out of time", usage: record };

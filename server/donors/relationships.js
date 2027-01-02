@@ -7,6 +7,11 @@
 // mount() runs once at the end of boot with server.js's ctx and what the helper
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const prospect = lazy(() => require("../wealth/prospect"));
+const personHas = lazy(() => require("../core/personHas"));
+const portfolio = lazy(() => require("../auth/portfolio"));
+const softThrough = lazy(() => require("../../shared/numbers/softThrough"));
 const ATTACH = require("../../shared/numbers/attach");   // TRUST-3 item 7: a figure's source is built in one place
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -60,8 +65,8 @@ let app = routers.r1;
 app.get("/donors/:id/materials", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B: the parent must be YOURS before children are answered — even an empty list confirms nothing about another tenant
   // PROSPECT-1 — a prospect brief is for admins and major gifts staff only.
-  const mg = await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId);
-  const rows = await require("../core/personHas").read("core.materials", req.user.orgId, req.params.id, () => query(`SELECT id,org_id,donor_id,file_name,file_type,file_url,notes,uploaded_by,uploaded_at,major_gifts_only,(file_data IS NOT NULL AND file_data <> '') AS has_file FROM donor_materials
+  const mg = await prospect().canSee(req.user.userId, req.user.orgId);
+  const rows = await personHas().read("core.materials", req.user.orgId, req.params.id, () => query(`SELECT id,org_id,donor_id,file_name,file_type,file_url,notes,uploaded_by,uploaded_at,major_gifts_only,(file_data IS NOT NULL AND file_data <> '') AS has_file FROM donor_materials
       WHERE donor_id=? AND org_id=?${mg ? "" : " AND COALESCE(major_gifts_only,false) = false"} ORDER BY uploaded_at DESC`, [req.params.id, req.user.orgId]));
   // FIX-45: the photograph of a check is this person's file too. It lives on
   // the gift (gifts.cheque_asset_id, written by To confirm and by "attach the
@@ -146,7 +151,7 @@ app.post("/donors/:id/materials", requireAuth, wrap(async (req, res) => {
 app.delete("/materials/:id", requireAuth, wrap(async (req, res) => {
   const existing = await query("SELECT * FROM donor_materials WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!existing.length) return res.status(404).json({ error: "Not found" });
-  if (existing[0].major_gifts_only && !(await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId))) return res.status(404).json({ error: "Not found" });
+  if (existing[0].major_gifts_only && !(await prospect().canSee(req.user.userId, req.user.orgId))) return res.status(404).json({ error: "Not found" });
   const undoId = await trashRow("donor_materials", req.params.id, req);
   if (!undoId) return res.status(404).json({ error: "Not found" });
   res.json({ ok: true, deleted: 1, undoId, undoSeconds: UNDO_SECONDS });
@@ -224,14 +229,14 @@ const CANT_GROUP = m => `${m.name} can't be grouped from your account. An admin 
 // sentence, when either of them is in a household that isn't theirs. Null for who sees everyone.
 async function cantLink(req, type, ids) {
   if (!HOUSEHOLD_RELATIONSHIP_TYPES.includes(type)) return null;
-  const apart = await require("../auth/portfolio").apart(req.user, req.user.orgId, ids);
+  const apart = await portfolio().apart(req.user, req.user.orgId, ids);
   if (!apart || !apart.size) return null;
   const [m] = await query("SELECT name FROM donors WHERE org_id = ? AND id = ?", [req.user.orgId, ids.find(id => apart.has(id))]);
   return CANT_GROUP(m);
 }
 
 async function validateHouseholdMembers(memberIds, primaryDonorId, orgId, allowHouseholdId, viewer = null) {
-  const no = (m, error) => ({ status: 400, error: require("../auth/portfolio").isScoped(viewer) ? CANT_GROUP(m) : error });
+  const no = (m, error) => ({ status: 400, error: portfolio().isScoped(viewer) ? CANT_GROUP(m) : error });
   const ids = Array.isArray(memberIds) ? [...new Set(memberIds.filter(Boolean))] : [];
   if (ids.length < 2) return { status: 400, error: "A household needs at least two members." };
   const members = await query(
@@ -356,7 +361,7 @@ app.delete("/households/:id", requireAuth, wrap(async (req, res) => {
   const members = owner ? (await query("SELECT id FROM donors WHERE household_id=? AND org_id=?", [req.params.id, req.user.orgId])).map(r => r.id) : [];
   const undoId = await trashRow("households", req.params.id, req);
   if (!undoId) return res.status(404).json({ error: "Household not found" });
-  if (owner) await KM.keptLines(req, owner, await withTransaction(client => KM.keepMine(client, req, owner, members)));
+  if (owner) await KM.keptLines(req, owner, await withTransaction(client => KM.keepMine(client, req, owner, members, null, { trashId: undoId })), undoId);   // FIX-232: and Undo gives them back
   res.json({ ok: true, deleted: 1, undoId, undoSeconds: UNDO_SECONDS });
 }));
 
@@ -384,7 +389,7 @@ app.get("/donors/:id/relationships", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B: the parent must be YOURS before children are answered — even an empty list confirms nothing about another tenant
   const { orgId } = req.user;
   const donorId = req.params.id;
-  const rows = await require("../core/personHas").read("core.links", orgId, donorId, () => query(
+  const rows = await personHas().read("core.links", orgId, donorId, () => query(
     `SELECT dr.id, dr.relationship_type, dr.notes, dr.created_at, (dr.donor_id_a = ?) AS mine_first, dr.event_id,
             CASE WHEN dr.donor_id_a = ? THEN dr.donor_id_b ELSE dr.donor_id_a END AS related_donor_id
      FROM donor_relationships dr
@@ -397,7 +402,7 @@ app.get("/donors/:id/relationships", requireAuth, wrap(async (req, res) => {
     [donorId, donorId, orgId, donorId, donorId, donorId]
   ));
   // ACCESS-2: a link to someone outside her portfolio isn't shown: to her, they aren't there.
-  const hiddenRel = new Set(await require("../auth/portfolio").hiddenOf(req.user, orgId, rows.map(r => r.related_donor_id)));
+  const hiddenRel = new Set(await portfolio().hiddenOf(req.user, orgId, rows.map(r => r.related_donor_id)));
   if (hiddenRel.size) rows.splice(0, rows.length, ...rows.filter(r => !hiddenRel.has(r.related_donor_id)));
   // CONNECT-1: the connector's line, "Brought in 4 people · $12,400 given since".
   const broughtIn = await CN.broughtInFor(orgId, donorId);
@@ -405,20 +410,20 @@ app.get("/donors/:id/relationships", requireAuth, wrap(async (req, res) => {
   // organisation's gifts, whatever links them (a program officer, an owner, or no link at all).
   // NUMBERS-9 item 5: and from an Owner link ("gives through it"), every gift of the organization,
   // softly (softThrough.js CREDITED_THROUGH, the one table both sides and the figure read).
-  const ST = require("../../shared/numbers/softThrough");
+  const ST = softThrough();
   const gtAll = await ST.givesThroughOf(query, orgId, donorId).catch(e => { console.error("[relationships] gives through:", e.message); return []; });
-  const gtHidden = new Set(gtAll.length ? await require("../auth/portfolio").hiddenOf(req.user, orgId, gtAll.map(g => g.id)) : []);
+  const gtHidden = new Set(gtAll.length ? await portfolio().hiddenOf(req.user, orgId, gtAll.map(g => g.id)) : []);
   const givesThrough = gtAll.filter(g => !gtHidden.has(g.id));   // ACCESS-2: an organisation outside her portfolio isn't there
   const givesThroughDefinition = ST.GIVES_THROUGH_SENTENCE;
   // And the organisation's side: every person its gifts credit, linked or not, each at the same figure
   // their own Gives through line shows, so the two sides foot person by person.
   const throughPeople = await (async () => {
-    const self = await require("../core/personHas").row(orgId, donorId);
+    const self = await personHas().row(orgId, donorId);
     if (!isOrgRow(self)) return [];   // a person's gift that credits a spouse is the household's story, not this one
     const per = await ST.throughByPerson(query, orgId, donorId).catch(() => new Map());
     if (!per.size) return [];
     const ids = [...per.keys()];
-    const hid = new Set(await require("../auth/portfolio").hiddenOf(req.user, orgId, ids));
+    const hid = new Set(await portfolio().hiddenOf(req.user, orgId, ids));
     const names = new Map((await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?)", [orgId, ids])).map(d => [d.id, d.name]));
     return ids.filter(id => !hid.has(id) && id !== donorId).map(id => ({ id, name: names.get(id) || "", cents: per.get(id),
       source: ATTACH.givesThrough(id, donorId) })).sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name));
@@ -467,7 +472,7 @@ app.get("/donors/:id/relationships", requireAuth, wrap(async (req, res) => {
   // is the household's combined giving (`household-giving`, the household
   // panel's own figure), never a second sum over spouse links.
   let householdTotal = null, householdTotalSource = null;
-  const me = await require("../core/personHas").row(orgId, donorId);
+  const me = await personHas().row(orgId, donorId);
   if (me && me.household_id) {
     householdTotalSource = { key: "household-giving", params: { household: me.household_id } };
     householdTotal = (await figureSources.figureValue(orgId, householdTotalSource)).value;
@@ -479,7 +484,7 @@ app.get("/donors/:id/relationships", requireAuth, wrap(async (req, res) => {
   const throughIds = new Set(givesThrough.map(g => g.id));
   const notThrough = await (async () => {
     const orgs = await query(`SELECT id, name, kind, person_types FROM donors WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, relatedIds]);
-    const self = await require("../core/personHas").row(orgId, donorId);
+    const self = await personHas().row(orgId, donorId);
     if (isOrgRow(self)) return [];
     return relationships.filter(r => !CREDITING_LINKS.has(r.relationshipType) && !throughIds.has(r.relatedDonorId)
         && isOrgRow(orgs.find(o => o.id === r.relatedDonorId)))
@@ -541,7 +546,7 @@ app.post("/donors/:id/relationships", requireAuth, checkWriteAccess, wrap(async 
   }
   // FIX-49 decision 8: a spouse or household link puts the two in one
   // household record, the one grouping (db.js householdsFromLinks).
-  const pair = require("../auth/portfolio").isScoped(req.user) ? [idA, idB] : null;   // FIX-232: theirs groups the two they linked
+  const pair = portfolio().isScoped(req.user) ? [idA, idB] : null;   // FIX-232: theirs groups the two they linked
   if (HOUSEHOLD_RELATIONSHIP_TYPES.includes(relationshipType)) await require("../../db").householdsFromLinks(orgId, pair).catch(e => console.error("[fix-49] household:", e.message));
   // POLISH-4: one giving unit now; an automatic Lapsed either one outlived goes.
   if (PERSON_TO_ORG.has(relationshipType) || HOUSEHOLD_RELATIONSHIP_TYPES.includes(relationshipType)) await require("../effects/afterChange").afterChange(orgId, [idA, idB], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
@@ -620,7 +625,7 @@ async function volunteerLog(orgId, personId, q = {}) {
   if (ok(q.from)) { where.push("v.date >= ?"); args.push(String(q.from)); }
   if (ok(q.to)) { where.push("v.date <= ?"); args.push(String(q.to)); }
   if (q.opportunityId) { where.push("v.opportunity_id = ?"); args.push(String(q.opportunityId)); }
-  return require("../core/personHas").read("programs.shifts", orgId, personId, () => query(
+  return personHas().read("programs.shifts", orgId, personId, () => query(
     `SELECT v.id, v.date, v.hours, v.role, v.note, v.via, v.created_at, v.updated_at,
             COALESCE(u.name, v.created_by_name) AS created_by_name,
             v.opportunity_id, v.slot_id, v.start_time, v.end_time, o.name AS opportunity_name
@@ -632,7 +637,7 @@ const VIA_WORD = { staff: "Staff", self: "The volunteer, from their own link", i
 
 app.get("/donors/:id/volunteer-hours", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const d = await require("../core/personHas").live(orgId, req.params.id);
+  const d = await personHas().live(orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const today = orgToday(await orgTz(orgId));                      // ORG_TZ_SEAM_OK
   const shifts = await volunteerLog(orgId, d.id, req.query || {});
@@ -641,7 +646,7 @@ app.get("/donors/:id/volunteer-hours", requireAuth, wrap(async (req, res) => {
   // own rows, ahead and behind, the same read as the Volunteers drawer.
   const { upcoming, past: pastScheduled } = await require("../volunteers/personShifts").personShifts(query, orgId, d.id, today, { upcomingLimit: 6, pastLimit: 10 });
   const sum = await volunteerSummary(orgId, d.id);
-  const [yr] = await require("../core/personHas").read("programs.shifts", orgId, d.id, () => query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::bigint AS h FROM volunteer_shifts WHERE org_id=? AND person_id=? AND date >= ? AND date <= ? AND ${require("../../shared/numbers/served").SERVED(null, today)}`,
+  const [yr] = await personHas().read("programs.shifts", orgId, d.id, () => query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::bigint AS h FROM volunteer_shifts WHERE org_id=? AND person_id=? AND date >= ? AND date <= ? AND ${require("../../shared/numbers/served").SERVED(null, today)}`,
     [orgId, d.id, today.slice(0, 4) + "-01-01", today]), () => [{ h: 0 }]);
   const opps = await require("../orgs/orgFacts").rows(orgId, ["volunteer_opportunities"], `SELECT id, name FROM volunteer_opportunities WHERE org_id=? AND archived_at IS NULL ORDER BY name`, [orgId]);
   const first = sum.firstShift ? String(sum.firstShift).slice(0, 10) : null, last = sum.lastShift ? String(sum.lastShift).slice(0, 10) : null;

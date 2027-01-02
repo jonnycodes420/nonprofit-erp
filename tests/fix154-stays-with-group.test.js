@@ -150,10 +150,10 @@ async function main() {
   if (!b) return;
   try {
     const { ctx, page: first } = await b.signedIn(mail(ORG));
-    let p = first;
+    let p = first; const { hear } = require("./lib/saidNo");
     const T = id => p.locator(`[data-testid="${id}"]`);
     // A fresh tab each time. A tab with something unsaved is closed without asking (closing the tab is its own check, §3).
-    const open = async path => { const n = await ctx.newPage(); await p.close(); p = n; await p.goto(b.APP + path, { waitUntil: "domcontentloaded", timeout: 45000 }); };
+    const open = async path => { const n = await ctx.newPage(); await p.close(); p = n; await hear(p); await p.goto(b.APP + path, { waitUntil: "domcontentloaded", timeout: 45000 }); };
     const reach = async n => { const t = p.locator(`[data-testid="audience-line"][data-total="${n}"]`); return t.waitFor({ timeout: 15000 }).then(() => n, async () => T("audience-count").innerText().catch(() => "no count")); };
     const own = () => T("my-template-" + tpl.id).click({ timeout: 20000 });
     const starter = () => p.locator('[data-testid^="template-"]').first().click({ timeout: 20000 });
@@ -311,10 +311,10 @@ async function main() {
 
     // The number can't be read: nothing goes, and she is told.
     { const id = await row("unread", { mode: "all" }); await listOf(id); const from = MAIL.length; let told = "";
-      p.once("dialog", d => { told = d.message(); d.dismiss(); });
+      await hear(p); p.alerts.length = 0;
       await p.route("**/campaigns/*/who", r => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }));
       await pressIt();
-      await waitFor(async () => told, { timeout: 15000 }).catch(() => {});
+      await waitFor(async () => p.alerts.length, { timeout: 15000 }).catch(() => {}); told = p.alerts.join();
       ok("§6 the number can't be read: she is told, there is no box, and nothing goes", /couldn't read who gets this, so nothing was sent/.test(told) && !(await asked()) && (await status(id)).status === "draft" && MAIL.length === from, told);
       ok("§6 another organization can't ask who gets it", (await api("GET", `/campaigns/${id}/who`, tok)).body.count === 5 && (await api("GET", `/campaigns/${id}/who`, otherTok)).status === 404); }
 
