@@ -169,7 +169,7 @@ async function seed() {
   ok("§4 prod's shape: 1 × 13 × 2 + 6 = 32 fits, a second replica (58) does not fit 40",
     prodShape.now === 32 && prodShape.fitsNow && prodShape.next === 58 && !prodShape.fitsNext && prodShape.limit === 40, JSON.stringify(prodShape));
   ok("§4 the web pool that would fit two replicas is 6 (6 + 2, 2 × 8 × 2 + 6 = 38)", prodShape.fitPool === 6 && prodShape.fitPerRequest === 3);
-  const sample = (t, o) => ({ at: new Date(t).toISOString(), process: "web-a", role: "web", lagP95: 20, busyPct: 30, reqP95: 200, poolWaitP95: 5, poolPeakPct: 40, queueOldestS: null, failedHour: null, ...o });
+  const sample = (t, o) => ({ at: new Date(t).toISOString(), process: "web-a", role: "web", lagP95: 20, busyPct: 30, reqP95: 200, poolWaitP95: 5, poolSeconds: 300, poolFullSeconds: 3, queueOldestS: null, failedHour: null, ...o });
   const days = (n, o) => { const out = []; for (let t = now - n * 864e5 + 3e5; t <= now; t += 3e5) out.push(sample(t, o)); return out; };
   const pass = { ok: true, level: "ok", detail: "fine" };
   const blocked = CAP.summarize(days(3, { reqP95: 1500 }), pass, now, prodShape);

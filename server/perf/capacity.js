@@ -8,8 +8,9 @@
 // Every process samples itself and writes one row to capacity_samples every
 // five minutes: event-loop lag p95 and busy time (perf_hooks
 // monitorEventLoopDelay and eventLoopUtilization), request p95 across every
-// route, the wait for a database connection (p95) and the most connections in
-// use at once, and, from the queue's own health, the oldest waiting job and
+// route, the wait for a database connection (p95), the share of its seconds with every
+// connection in use (FIX-303: it was the most in use in any one second, and a few
+// quick jobs at the same moment read 100%), and, from the queue's own health, the oldest waiting job and
 // the jobs that failed in the last hour. /ops reads the last seven days and
 // summarize() (pure, so the suite feeds it a fixture) colours each line
 // against the threshold written beside it and says what to do.
@@ -32,7 +33,7 @@ const LINES = [
   { key: "busyPct", label: "Web busy time", unit: "%", amber: 60, red: 85, web: true },
   { key: "reqP95", label: "Request time, every route (p95)", unit: "ms", amber: 500, red: 800, web: true },
   { key: "poolWaitP95", label: "Wait for a database connection (p95)", unit: "ms", amber: 50, red: 250 },
-  { key: "poolPeakPct", label: "Most database connections in use", unit: "% of the pool", amber: 70, red: 90 },
+  { key: "poolFullPct", label: "Time every database connection was in use", unit: "%", amber: 10, red: 30, none: "not enough yet" },
   { key: "queueOldestS", label: "Oldest waiting job", unit: "s", amber: 120, red: 600, worker: true },
   { key: "failedHour", label: "Jobs failed in the last hour", unit: "", amber: 1, red: 6, worker: true },
 ];
@@ -61,6 +62,13 @@ function valueOf(key, rows) {
   const v = rows.map(r => r[key]);
   if (key === "busyPct") { const n = v.filter(x => x != null).map(Number); return n.length ? Math.round(n.reduce((a, b) => a + b, 0) / n.length) : null; }
   if (key === "lagP95" || key === "reqP95" || key === "poolWaitP95") { const p = pct(v, 95); return p == null ? null : Math.round(p); }
+  // FIX-303: seconds full over seconds looked at. The web and the worker each have connections of their own, so it is the
+  // higher of the two, never one hidden in the other's quiet. A row from before the count has neither, and is no 0.
+  if (key === "poolFullPct") {
+    const by = new Map();
+    for (const r of rows) if (r.poolSeconds > 0) { const b = by.get(r.role) || by.set(r.role, [0, 0]).get(r.role); b[0] += r.poolFullSeconds || 0; b[1] += r.poolSeconds; }
+    return by.size ? Math.round(Math.max(...[...by.values()].map(([full, all]) => full / all)) * 100) : null;
+  }
   const n = v.filter(x => x != null).map(Number);
   return n.length ? Math.max(...n) : null;
 }
@@ -68,7 +76,7 @@ function valueOf(key, rows) {
 // SCALE-4: when a replica was last heard from, in Jonathan's time ("Nov 14, 3:05 PM").
 const seenAt = (t) => new Intl.DateTimeFormat("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(t));
 
-// rows: [{ at, process, role, lagP95, busyPct, reqP95, poolWaitP95, poolPeakPct, queueOldestS, failedHour }]
+// rows: [{ at, process, role, lagP95, busyPct, reqP95, poolWaitP95, poolSeconds, poolFullSeconds, queueOldestS, failedHour }]
 // load: /ops's nightly load report ({ ok, level: "ok"|"red"|null, detail, at }).
 // budget: SCALE-4's connection budget (connectionBudget.js budget()), or null.
 function summarize(rows, load, now = Date.now(), budget = null) {
@@ -105,7 +113,7 @@ function summarize(rows, load, now = Date.now(), budget = null) {
     // SCALE-4: the oldest wait says which job it was.
     const whoOf = (rs, v) => (line.key === "queueOldestS" && v ? (pick(line, rs).find(r => r.queueOldestS === v && r.queueOldestName) || {}).queueOldestName || null : null);
     lines.push({ key: line.key, label: line.label, unit: line.unit, threshold: `amber at ${line.amber}, red at ${line.red}`,
-      day, week, dayColour: colourOf(line, day), weekColour: colourOf(line, week), dayWho: whoOf(windows.day, day), weekWho: whoOf(windows.week, week) });
+      day: day ?? line.none ?? null, week: week ?? line.none ?? null, dayColour: colourOf(line, day), weekColour: colourOf(line, week), dayWho: whoOf(windows.day, day), weekWho: whoOf(windows.week, week) });
   }
   const loadColour = !load || !load.level ? null : load.level === "ok" ? "green" : "red";
   lines.push({ key: "load", label: "Nightly load test (20 users, 10 orgs)", unit: "", threshold: "green when every route is inside its bar",
@@ -134,11 +142,11 @@ function summarize(rows, load, now = Date.now(), budget = null) {
     advice += "-blocked";
   }
   return { lines, advice, sentence, days, samples: windows.week.length, budget,
-    definition: "Each process writes one sample every five minutes. The day column is the last 24 hours, the week column the last 7 days: timings are the p95 of the samples' p95s, busy time is the average, the rest are the most seen." };
+    definition: "Each process writes one sample every five minutes. The day column is the last 24 hours, the week column the last 7 days: timings are the p95 of the samples' p95s, busy time is the average, the time every connection was in use is the share of the day's or week's seconds (the web's or the worker's, whichever is higher), the rest are the most seen." };
 }
 
 // ── sampling (one per process) ───────────────────────────────────────────
-const state = { lag: null, elu: null, req: [], waits: [], peak: 0, timer: null, poll: null, started: false };
+const state = { lag: null, elu: null, req: [], waits: [], looks: 0, full: 0, timer: null, poll: null, started: false };
 const RESERVOIR = 4000;
 const keep = (arr, v) => { if (arr.length < RESERVOIR) arr.push(v); else arr[Math.floor(Math.random() * arr.length)] = v; };
 
@@ -163,6 +171,8 @@ async function ensureTable(run) {
           lag_p95 REAL, busy_pct REAL, req_p95 REAL, req_n INTEGER, pool_wait_p95 REAL, pool_peak INTEGER, pool_max INTEGER,
           queue_oldest_s INTEGER, failed_hour INTEGER);
         CREATE INDEX IF NOT EXISTS idx_capacity_samples_at ON capacity_samples (at);
+        ALTER TABLE capacity_samples ADD COLUMN IF NOT EXISTS pool_seconds INTEGER;
+        ALTER TABLE capacity_samples ADD COLUMN IF NOT EXISTS pool_full_seconds INTEGER;
         ALTER TABLE capacity_samples ADD COLUMN IF NOT EXISTS queue_oldest_name TEXT; END $$`, []);   // SCALE-4: which job waited
       return true;
     } catch (e) { if (i === 2) { console.error("[capacity] table", e.message); return false; } await new Promise(r => setTimeout(r, 1000 * (i + 1))); }
@@ -180,10 +190,10 @@ async function flush({ run, role, poolStats, queueHealth }) {
   const q = (queueHealth() || {}).queue || {};
   const worker = role !== "web";
   state.req = []; state.waits = [];
-  const peak = state.peak; state.peak = 0;
-  await run(`INSERT INTO capacity_samples (process, role, lag_p95, busy_pct, req_p95, req_n, pool_wait_p95, pool_peak, pool_max, queue_oldest_s, failed_hour, queue_oldest_name)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [processName(), role, lag, busy, req, n, wait, peak, p.max || null,
+  const looks = state.looks, full = state.full; state.looks = state.full = 0;
+  await run(`INSERT INTO capacity_samples (process, role, lag_p95, busy_pct, req_p95, req_n, pool_wait_p95, pool_seconds, pool_full_seconds, pool_max, queue_oldest_s, failed_hour, queue_oldest_name)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [processName(), role, lag, busy, req, n, wait, looks, full, p.max || null,
      worker && q.oldestWaitingSeconds != null ? q.oldestWaitingSeconds : null, worker && q.failedLastHour != null ? q.failedLastHour : null,
      worker && q.oldestWaiting && q.oldestWaitingSeconds ? String(q.oldestWaiting.name).slice(0, 100) : null]);
   await run(`DELETE FROM capacity_samples WHERE at < NOW() - (? * INTERVAL '1 day')`, [KEEP_DAYS]);
@@ -197,7 +207,7 @@ function start({ run, role, poolStats, queueHealth }) {
   state.lag = monitorEventLoopDelay({ resolution: 20 });
   state.lag.enable();
   state.elu = performance.eventLoopUtilization();
-  state.poll = setInterval(() => { const p = poolStats() || {}; const used = (p.total || 0) - (p.idle || 0); if (used > state.peak) state.peak = used; }, 1000);
+  state.poll = setInterval(() => { const p = poolStats() || {}; const used = (p.total || 0) - (p.idle || 0); state.looks++; if (p.max && used >= p.max) state.full++; }, 1000);
   state.poll.unref();
   ensureTable(run).then(async ok => {
     if (!ok || !(await HOLD.ensureTable(run))) return;
@@ -212,7 +222,7 @@ function start({ run, role, poolStats, queueHealth }) {
 async function read(query, load, now = Date.now(), { worker = null } = {}) {
   let rows = [];
   try {
-    rows = (await query(`SELECT at, process, role, lag_p95, busy_pct, req_p95, pool_wait_p95, pool_peak, pool_max, queue_oldest_s, failed_hour, queue_oldest_name
+    rows = (await query(`SELECT at, process, role, lag_p95, busy_pct, req_p95, pool_wait_p95, pool_seconds, pool_full_seconds, queue_oldest_s, failed_hour, queue_oldest_name
                            FROM capacity_samples WHERE at > NOW() - INTERVAL '7 days' ORDER BY at`, [])).map(fromRow);
   } catch (_) { /* the table is made by the first process that samples */ }
   const budget = await require("./connectionBudget").readLive(query, { worker });
@@ -221,7 +231,7 @@ async function read(query, load, now = Date.now(), { worker = null } = {}) {
 const num = v => (v == null ? null : Number(v));
 const fromRow = r => ({ at: new Date(r.at).toISOString(), process: r.process, role: r.role, lagP95: num(r.lag_p95), busyPct: num(r.busy_pct),
   reqP95: num(r.req_p95), poolWaitP95: num(r.pool_wait_p95),
-  poolPeakPct: r.pool_max ? Math.round(Number(r.pool_peak) / Number(r.pool_max) * 100) : null,
+  poolSeconds: num(r.pool_seconds), poolFullSeconds: num(r.pool_full_seconds),
   queueOldestS: num(r.queue_oldest_s), failedHour: num(r.failed_hour), queueOldestName: r.queue_oldest_name || null });
 
 module.exports = { LINES, SAY, summarize, middleware, noteWait, start, read, flush, fromRow };
