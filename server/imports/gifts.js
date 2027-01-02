@@ -868,6 +868,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
     // TYPES-1: a soft credit or a pledge is never money received; this door writes gifts only, so it sets them aside by name
     const rowKind = kindOfWords(g.type).kind;
     if (rowKind === "soft_credit") { invalid++; ledger.skipped("soft_credit_not_money", amt); continue; }
+    if (rowKind === "match_unpaid") { invalid++; ledger.skipped("match_unpaid", amt); continue; }   // FIX-268: nobody has paid it
     if (rowKind === "pledge") { invalid++; ledger.skipped("pledge_not_money", amt); continue; }
     if (amt < 0) { invalid++; ledger.skipped("refund_without_gift", amt); continue; }
     const date = normalizeGiftDate(g.date);
@@ -893,7 +894,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
       fileFpCounts.set(rowKey, (fileFpCounts.get(rowKey) || 0) + 1);
     }
     const paymentMethod = valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null;   // the method as it is stored: her saved answer for the file's own spelling, which the type follows too (FIX-130)
-    toInsert.push({ donorId:g.donorId, amount:amt, date, type: storedGiftType(rowKind === "pledge_payment" ? "cash" : g.type, paymentMethod), campaign:g.campaign||"", fund_id:g.fund_id||null, notes:g.notes||"", externalId, rowKey,
+    toInsert.push({ fileType: g.type, pledgePayment: rowKind === "pledge_payment", donorId:g.donorId, amount:amt, date, type: storedGiftType(rowKind === "pledge_payment" ? "cash" : g.type, paymentMethod), campaign:g.campaign||"", fund_id:g.fund_id||null, notes:g.notes||"", externalId, rowKey,
       paymentMethod });
   }
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
@@ -942,7 +943,6 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   const BATCH = IMPORT_GIFT_BATCH;
   // WIRE-1: the run id the client minted (as /donors/import-combined takes
   // it), so Undo import reaches these gifts, and the campaign by id.
-  const campaignIdOf = await campaignIdResolver(orgId);
   // GIFTS-1: an Event or Campaign column that names an event exactly links the gift.
   const eventIdOf = await EG.eventIdsByName(query, orgId);
   let inserted = 0, financeSynced = 0;
@@ -953,8 +953,9 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   const HG = require("../money/historyGifts");
   const histToday = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   const recentToRecord = [];
+  await require("./pledgePays").mark(query, { orgId, gifts: toInsert, today: histToday, answers: req.body });   // FIX-269: one that pays an open pledge goes with the recent ones
   for (let i = toInsert.length - 1; i >= 0; i--) {
-    if (!HG.isOldHistory(toInsert[i].date, histToday)) { recentToRecord.unshift(toInsert[i]); toInsert.splice(i, 1); }
+    if (!HG.isOldHistory(toInsert[i].date, histToday) || toInsert[i].pays) { recentToRecord.unshift(toInsert[i]); toInsert.splice(i, 1); }
   }
   let recentQueued = 0;
   const jobRunId = runId || importId("imp_");
@@ -967,14 +968,14 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   await RS.sure(req, withTransaction, async (txc) => {
   const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
   const named = [...toInsert, ...asked.map(x => x.row || x)].filter(g => g.fund_id);
-  if (named.length) {   // FIX-170: the fund kept, and none is merged until this file is in
-    const KEPT = require("../core/keptFund"); await KEPT.holdFor(onTx, orgId);
-    const away = await KEPT.awayMap(onTx, orgId);
-    for (const g of named) g.fund_id = away.get(g.fund_id) || g.fund_id;
-  }
+  // FIX-170: the fund and the campaign kept, and none is merged until this file is in
+  const KEPT = require("../core/keptFund"); await KEPT.holdFor(onTx, orgId);
+  const away = await KEPT.awayMap(onTx, orgId), campaignIdOf = await campaignIdResolver(orgId);
+  for (const g of named) g.fund_id = away.get(g.fund_id) || g.fund_id;
   await require("../erasure/lookedOnce").fromFile(txc);   // FIX-283
   await PEOPLE.mark(onTx, jobRunId);   // FIX-95
   for (const g of recentToRecord) ledger.created(g.amount);
+  await require("./pledgePays").allow(asked.map(x => x.row), { answers: req.body });
   await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => g.fund_id });   // CONNECT-5
   for (let bi = 0; bi < toInsert.length; bi += BATCH) {
     const batch = toInsert.slice(bi, bi + BATCH);
@@ -993,7 +994,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
             `INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign,campaign_id,fund_id,notes,external_id,payment_method,import_id,created_by,created_by_name,event_id)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
              ON CONFLICT (org_id, external_id) WHERE external_id IS NOT NULL DO NOTHING RETURNING id`,
-            [id, orgId, g.donorId, g.amount, g.date, g.type, g.campaign, campaignIdOf(g.campaign), g.fund_id, g.notes, g.externalId || null,
+            [id, orgId, g.donorId, g.amount, g.date, g.type, campaignIdOf.says(g.campaign), campaignIdOf(g.campaign), g.fund_id, g.notes, g.externalId || null,
              g.paymentMethod, runId, actor(req).id, actor(req).name, eventIdOf(g.campaign)]
           );
           if (!kept.length) { g._conflicted = true; continue; }
@@ -1047,7 +1048,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   // same transaction (see import-combined).
   await PEOPLE.snapshot(onTx, orgId, jobRunId, [...affectedDonorIds, ...recentToRecord.map(g => g.donorId)]);   // FIX-95: a gift can move their stage
   await queueRecentWork(onTx, orgId, jobRunId,
-    recentToRecord.map(g => ({ donorId: g.donorId, amount: g.amount, date: g.date, type: g.type, campaign: g.campaign,
+    recentToRecord.map(g => ({ donorId: g.donorId, amount: g.amount, date: g.date, type: g.type, campaign: campaignIdOf.says(g.campaign),
       campaignId: campaignIdOf(g.campaign), eventId: eventIdOf(g.campaign), notes: g.notes, fundId: g.fund_id, paymentMethod: g.paymentMethod,
       externalId: g.externalId || null })),
     { actorId: importerId, actorName: importerName, thanks: thanksAnswer, touched: [...affectedDonorIds], askedAt });

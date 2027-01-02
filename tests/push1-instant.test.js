@@ -46,6 +46,12 @@ const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const bcrypt = require("bcryptjs");
+// A database of its own, set before helpers reads it. The shard's server runs the jobs of whatever database it is on: on a
+// shared one it now and then took "read this mailbox now" and asked the real Google or Microsoft, whose no marked it refused.
+const SHARED = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
+const OWN_DB = `steward_push1_${crypto.randomBytes(4).toString("hex")}`;
+process.env.DATABASE_URL = SHARED.replace(/\/[^/?]+(\?|$)/, `/${OWN_DB}$1`);
+const admin = async sql => { const c = new (require("pg").Client)({ connectionString: SHARED, ssl: false }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
 const { ok, summary, q, closeDb } = require("./helpers");
 const { testNow, dayOffset } = require("./clock");
 
@@ -189,7 +195,7 @@ const logged = id => q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id
   console.log("push1-instant (PUSH-1)");
   await new Promise(r => mock.listen(0, r));
   const MOCK = `http://localhost:${mock.address().port}`;
-  await setup();
+  await admin(`CREATE DATABASE ${OWN_DB}`);
   const port = await freePort();
   const B = `http://localhost:${port}`;
   S.childBase = B;
@@ -207,9 +213,10 @@ const logged = id => q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id
   });
   let errs = ""; child.stderr.on("data", d => { errs += d; });
   try {
-    const up = await waitFor(() => fetch(B + "/health").then(r => r.ok), 120000, 1000);
+    const up = await waitFor(() => fetch(B + "/ready").then(r => r.ok), 300000, 500);   // it builds its database first
     ok("the push server started", !!up, errs.slice(-400));
     if (!up) return;
+    await setup();
     const login = await (await fetch(B + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: ANN, password: "loadtest1234" }) })).json();
     const H = { Authorization: "Bearer " + login.token };
     const mailbox = async () => (await (await fetch(B + "/mailbox", { headers: H })).json()).providers || [];
@@ -619,8 +626,8 @@ const logged = id => q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id
   } finally {
     child.kill();
     mock.close();
-    await reset().catch(() => {});
     await closeDb();
+    await admin(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`).catch(e => console.error("drop", e.message));
   }
   summary();
 })().catch(e => { console.error(e); process.exit(1); });

@@ -16,6 +16,7 @@
 //   · `late`: gifts from this month are written after the answer (GET /imports/:id/progress). One that then failed is not written, and
 //     one Steward asks about by then is waiting: lateGifts reads them, and the lines and the big numbers follow.
 // workbookEnd is everything the finish screen says, in one answer: the lines, the three big numbers, the sentence's totals and the notes.
+import { waitingSentence } from "./importEnd.js";
 import { IMPORT_PROMISE_FIELDS, buildImportPromise, importReceiptValue } from "./importShape/workbookSubmission.js";
 import { plural } from "./countWords.js";
 import LATE from "./numbers/lateGifts.js";
@@ -99,8 +100,6 @@ function lateSentence({ rows, list }) {
   const said = list.slice(0, 5).map(e => `${e.name || "somebody no longer in Steward"}, ${dollars(e.amount)}`);
   return `${count(rows)} recent ${plural(rows, "gift")} couldn't be saved: ${said.join("; ")}${rows > said.length ? `; and ${count(rows - said.length)} more` : ""}.`;
 }
-const waitingSentence = n => (!n ? null : n === 1 ? "1 gift looks like one already in Steward, so it wasn't added. Answer it under Connections, Statement imports."
-  : `${count(n)} gifts look like ones already in Steward, so they weren't added. Answer them under Connections, Statement imports.`);
 
 // -> { checks, differs, unread, donors, gifts, dollars, rows, totals, late, waiting, toCheck }. `totals` is what importLeadSentence takes.
 export function workbookEnd(sub, res, sem, errors) {

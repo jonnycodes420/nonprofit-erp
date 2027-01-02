@@ -44,7 +44,9 @@ async function join(query, run, orgId, K, table, pairs) {
     const [m] = await query(`SELECT ${K.doc} AS doc FROM ${K.merges} WHERE id = ? AND org_id = ? AND undone_at IS NULL FOR UPDATE`, [merge, orgId]);
     if (!m) continue;
     const split = m.doc.split || (m.doc.split = {}), t = split[table] || (split[table] = {});
-    for (const [from, key] of list) t[from] = [...new Set([...(t[from] || []), key])];
+    const by = new Map();   // each list read once, however many rows join it: a merge of 30,000 gifts was read again for every one
+    for (const [from, key] of list) (by.get(from) || by.set(from, new Set(t[from] || [])).get(from)).add(key);
+    for (const [from, keys] of by) t[from] = [...keys];
     await run(`UPDATE ${K.merges} SET ${K.doc} = ?::jsonb WHERE id = ? AND org_id = ?`, [JSON.stringify(m.doc), merge, orgId]);
   }
 }

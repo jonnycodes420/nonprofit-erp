@@ -125,7 +125,7 @@ module.exports.screens = async ({ h, b, ORG, NEWS, tok, admin, D, run }) => {
   const make = async (t, name, x = {}) => (await api("POST", "/campaigns", t, { name, subject: name, body: "", emailBlocks: NEWS, segment: { mode: "manual", donorIds: [D("ada"), D("bo")] }, status: "draft", ...x })).body;
   const status = async c => (await q(`SELECT status FROM campaigns WHERE id=$1`, [c.id]))[0].status;
   const wren = (await b.signedIn(admin, undefined, "America/New_York")).ctx, staff = (await b.signedIn(`kit-${run}@fix154.invalid`, undefined, "America/New_York")).ctx;
-  const edit = async (ctx, c) => { const p = await ctx.newPage(); p.alerts = []; p.on("dialog", d => { p.alerts.push(d.message()); d.accept(); });
+  const edit = async (ctx, c) => { const p = await ctx.newPage(); p.alerts = []; p.on("dialog", d => { p.alerts.push(d.message()); d.accept(); }); await require("./saidNo").hear(p);
     await p.goto(`${b.APP}/app/communications?subtab=sending`, { waitUntil: "domcontentloaded", timeout: 45000 });
     await p.locator(".fx39-row", { has: p.getByText(c.name, { exact: true }) }).locator('[data-testid="edit-in-editor"]').click({ timeout: 30000 }); return p; };
   const T = (p, id) => p.locator(`[data-testid="${id}"]`);

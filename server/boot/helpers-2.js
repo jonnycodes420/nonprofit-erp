@@ -6,6 +6,8 @@
 // server.js name it reads (bind), and __boot.share() after a declaration or a write, which
 // refreshes every module's copy.
 // eslint-disable-next-line no-var, no-global-assign
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const personHas = lazy(() => require("../core/personHas"));
 var __dirname = require("path").join(__dirname, "..", "..");   // server.js's folder, as the moved code expects
 const __boot = require("./share");
 const __share = __boot.share;
@@ -886,7 +888,7 @@ async function processPledgeInstallmentReminders(opts = {}) {
 // FIX-270 · `gifts`: the payments of it a bank slip is saving at this moment, in the slip's order. One letter covers them all, and a
 // fault here stops the slip, because it is inside the slip's own transaction.
 // `waiting`: a refund was undone and the pledge may be finished again. Only a letter still waiting gets its words back; no new one is written.
-async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false } = {}) {
+async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false, thank = true } = {}) {
   const [p] = await query("SELECT id, donor_id, amount, status FROM pledges WHERE id=? AND org_id=?", [pledgeId, orgId]);
   if (!p || p.status !== "fulfilled") return null;
   // Its open instalments close with it: a pledge that is paid cannot be late.
@@ -896,7 +898,7 @@ async function onPledgeSettled(orgId, pledgeId, { gifts = null, waiting = false 
     [orgId, pledgeId, pledgeId]);
   const [last] = gifts ? [{ id: gifts[gifts.length - 1] }] : await query(
     "SELECT id FROM gifts WHERE org_id=? AND pledge_id=? AND refund_of IS NULL ORDER BY date DESC NULLS LAST, created_at DESC, id DESC LIMIT 1", [orgId, pledgeId]);   // FIX-270: the payment that finished it, never a refund's own row
-  if (!last) return null;
+  if (!last || !thank) return null;   // FIX-269: an import told they were thanked, or an old gift, drafts nothing
   const covers = waiting ? await require("../core/takeBack").part("letterWaits")(query, orgId, last.id) : gifts && gifts.slice(0, -1);   // the letter's other gifts
   if (waiting && !covers) return { pledgeId, closed: true, thankYou: null };
   // ONE DRAFT PER GIFT is the queue's rule, so this does not add a second
@@ -1107,7 +1109,7 @@ function displayNameCase(raw) {
 // columns are nullable) and passes.
 async function orgOwns(table, id, orgId) {
   if (id === undefined || id === null || id === "") return true;
-  if (table === "donors" && require("../core/personHas").isPage(orgId, id)) return !!(await require("../core/personHas").row(orgId, id));   // FIX-96: their own page has the row
+  if (table === "donors" && personHas().isPage(orgId, id)) return !!(await personHas().row(orgId, id));   // FIX-96: their own page has the row
   const rows = await query(`SELECT 1 FROM ${table} WHERE id = ? AND org_id = ?`, [id, orgId]);
   return rows.length > 0;
 }

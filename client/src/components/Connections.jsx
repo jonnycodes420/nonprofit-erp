@@ -1411,7 +1411,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
               {sec.id === "files" ? list.flatMap(c => {
                 const isOpen = open === c.key && c.button && c.button.detail;
                 const out = [<FileRow key={c.key} card={c} canPress={isAdmin} onUpload={c.button ? c.button.onClick : () => toggle(c.key)} />];
-                if (c.key === "statements" && c.shape && c.shape.questions > 0) out.push(<div key="statements:same" className="conn-detail" data-testid="statements-same-gift"><SameGiftList door="file" disabled={isReadOnly || !isAdmin} version={rev} onAnswered={reloadCards} /></div>);
+                if (c.key === "statements" && c.shape && c.shape.questions > 0) out.push(<div key="statements:same" id="conn-file-questions" style={{ scrollMarginTop: 170 }} className="conn-detail" data-testid="statements-same-gift"><SameGiftList door="file" disabled={isReadOnly || !isAdmin} version={rev} onAnswered={reloadCards} /></div>);
                 if (isOpen) out.push(<div key={c.key + ":detail"} className="conn-detail" data-testid="conn-detail" data-key={c.key}
                   style={{ minWidth: 0 }}>{c.button.detail()}</div>);
                 return out;

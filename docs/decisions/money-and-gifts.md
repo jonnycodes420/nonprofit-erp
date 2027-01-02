@@ -138,6 +138,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
 - **Every place a fund is named is one list (FIX-170),** `server/core/fundPlaces.js`, columns and JSON both. The merge, its count, its Undo and
   removing a fund read it. A new column or document that keeps a fund goes there: `tests/fix170-merged-funds.test.js` searches the whole database.
   Locks go funds, the merge, gifts, pages. Undo puts back what still says what the merge wrote, and counts what doesn't. While the kept fund is itself merged away, the older merge can't be undone.
+- **A merged campaign is the one kept, the same way (FIX-170).** `awayMap` holds both, `CAMPAIGN_REFS` and the same documents are its list, and
+  Undo is refused while a later merge holds the kept one. Merges and Undos of campaigns take `campaignTurn` first; `holdFor` shares it. A campaign
+  has one page of its own (`OWN_PAGE` in `give/pages.js`): any other page given that campaign is an ordinary one. Name-tied gifts are FIX-124's.
 - **A fund something still names is retired, never deleted (FIX-170),** and the box says which pages and plans still send gifts to it. Pickers for new gifts use `fundsToOffer`
   (`client/src/lib/fundChoice.js`): no retired fund, except the one already chosen on that record. Filters and reports keep them all.
 - **Every pledge has its installments (SWEEP-4, FIX-60).** A pledge is written only by `writePledges` /
@@ -524,6 +527,12 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
 - **A month-close tick is never vacuous (SWEEP-5).** A gift with no payment method ("Needs you") may be
   a check, so it counts against "Every check is on a deposit", as it does in the bookkeeper's file.
 
+- **A gift from the past pays an open pledge by one rule (FIX-269, `server/pledges/openPledges.js` `choose`).** Exactly an unpaid part's
+  amount, given on or after the pledge's day (added, or first due when earlier), not after today; oldest part and oldest gift first,
+  each once. Up to 30 days before it is offered, unticked. Every import and first read asks it, and the preview asks the same function.
+  A refund, a company's match, an auction buy or a payment of the file's own pledge never does. After an Undo, reminders wait 7 days.
+- **A credit in a file is never money (FIX-268, `kindOfWords` in `shared/importRowKind.js`).** A new credit word goes there and in
+  `CREDIT_TYPES`. "Matching Gift" on a person's row is asked about, never guessed.
 - **A pledge payment applies oldest due first (PLEDGES-2).** A payment against a named pledge marks
   each installment its money reaches in full as paid, oldest due first (`server/donors/pledgePayments.js`
   `relay`); an overage carries to the next installment(s). Rows are never split or re-dated. A gift-form payment above the balance is a question

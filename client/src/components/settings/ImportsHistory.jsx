@@ -1,4 +1,7 @@
 import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { FileWaiting, WAITING_HREF } from "../import/FileWaiting";   // FIX-260
+import { PledgesPaid } from "../import/PledgePays.jsx";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { urlParam } from "../../lib/appUrls";
@@ -18,6 +21,7 @@ import { openAtlas } from "../TellStewardOpen";
 
 export { VerificationSheets } from "../import/VerificationSheets";   // MIGRATE-1
 export function ImportsHistory(){
+  const navigate=useNavigate();
   const [rows,setRows]=useState(null);
   const [err,setErr]=useState("");
   const [open,setOpen]=useState(null);
@@ -136,8 +140,10 @@ export function ImportsHistory(){
                 <div><div style={{fontSize:10.5,fontWeight:700,color:T.ink3}}>Given</div><div style={{fontSize:26,fontFamily:"var(--font-serif)",fontWeight:700,color:T.ink}}>{fmtMoney(open.dollarsGiven??open.dollarsCreated)}</div></div>
                 {open.dollarsPledged>0&&<div><div style={{fontSize:10.5,fontWeight:700,color:T.ink3}}>Pledged</div><div style={{fontSize:26,fontFamily:"var(--font-serif)",fontWeight:700,color:T.ink}}>{fmtMoney(open.dollarsPledged)}</div></div>}
               </div>
+              <FileWaiting waiting={open.waiting} go={()=>{setOpen(null);navigate(WAITING_HREF);}} style={{margin:"0 0 14px"}}/>
               {/* FIX-58: one accounting, each part opening its rows */}
               {open.giftLine&&<ImportGiftLine line={open.giftLine} importId={open.id} style={{marginBottom:12}}/>}
+              {open.pledgesPaidSentence&&<div data-testid="import-receipt-pledges" style={{fontSize:12.5,color:T.ink,marginBottom:12}}><PledgesPaid sentence={open.pledgesPaidSentence} rows={open.pledgesPaidRows}/></div>}
               {/* HARDEN-1: a file of people is counted in people, never "0 rows in the file" */}
               {/* IMPORT-7: a spreadsheet's receipt says each sheet's rows, each count named */}
               {open.spousesSentence&&<div data-testid="import-receipt-spouses" style={{fontSize:12.5,color:T.ink,marginBottom:12}}>{open.spousesSentence}</div>}{/* FIX-316 */}
@@ -148,7 +154,7 @@ export function ImportsHistory(){
                 {open.footing.dollarsSentence&&<div data-testid="import-receipt-footing-dollars" style={{fontWeight:700}}>{open.footing.dollarsSentence}</div>}
                 {open.footing.dollars&&open.footing.dollars.moneySentence&&<div data-testid="import-receipt-footing-money">{open.footing.dollars.moneySentence}.</div>}
                 {/* ATLAS-14: Atlas proposes a fix for each set-aside row it can read again; nothing is written before Approve */}
-                {open.footing.rows&&open.footing.rows.setAside>0&&!open.reversedAt&&<button type="button" data-testid="import-receipt-ask-atlas" onClick={()=>openAtlas(null,{text:"Fix the set-aside rows",send:true})}
+                {open.footing.rows&&open.footing.rows.setAside>(open.waiting?open.waiting.count:0)&&!open.reversedAt&&<button type="button" data-testid="import-receipt-ask-atlas" onClick={()=>openAtlas(null,{text:"Fix the set-aside rows",send:true})}
                   style={{background:"none",border:"none",padding:0,marginTop:4,font:"inherit",color:T.greenText,textDecoration:"underline",cursor:"pointer"}}>Ask Atlas which set-aside rows it can fix</button>}
               </div>}
               {open.sheetRows&&open.sheetRows.sheets.length ? <div data-testid="import-receipt-balance" style={{fontSize:12.5,color:T.ink3,marginBottom:12}}>

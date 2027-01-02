@@ -135,8 +135,8 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
   // fund or a campaign; "joins a group" names its group. A journey whose
   // narrowing this event does not meet is simply not a candidate.
   const amountCents = Number(opts.amountCents);
-  // FIX-170: a gift told of just before a merge, or a journey put back after one, may name the fund that was merged away
-  const away = rows.some(t => (t.trigger_filters || {}).fundId) ? await KEPT.awayMap(query, orgId) : new Map(), kept = f => String(away.get(f) || f || "");
+  // FIX-170: a gift told of just before a merge, or a journey put back after one, may name the fund or the campaign that was merged away
+  const away = rows.some(t => (t.trigger_filters || {}).fundId || (t.trigger_filters || {}).campaignId) ? await KEPT.awayMap(query, orgId) : new Map(), kept = f => String(away.get(f) || f || "");
   const filtered = rows.filter(t => {
     if (opts.forceJourneyId) return true;      // named by a person, not matched by a rule
     const tf = t.trigger_filters || {};
@@ -145,7 +145,7 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
     if (J.isGiftTrigger(triggerKey) && Number.isFinite(need) && need > 0
         && !(Number.isFinite(amountCents) && amountCents >= need)) return false;
     if (tf.fundId && kept(tf.fundId) !== kept(opts.fundId)) return false;
-    if (tf.campaignId && String(tf.campaignId) !== String(opts.campaignId || "")) return false;
+    if (tf.campaignId && kept(tf.campaignId) !== kept(opts.campaignId)) return false;
     if (triggerKey === "joined_group" && String(tf.groupId || "") !== String(opts.groupId || "")) return false;
     // JOURNEYS-3 — an hours journey that watches one milestone fires on that one.
     if (triggerKey === "volunteer_hours" && tf.hours && !(opts.crossed || []).includes(Number(tf.hours))) return false;

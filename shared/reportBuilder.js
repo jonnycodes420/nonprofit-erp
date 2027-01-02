@@ -80,6 +80,7 @@ export const ENTITIES = {
       person_type:     { label: "Person type", sql: "COALESCE(d.person_types,'[\"donor\"]'::jsonb)", type: "types" },
       deceased:        { label: "Deceased", sql: "COALESCE(d.deceased,false)", type: "bool" },
       do_not_contact:  { label: "Do not contact", sql: "COALESCE(d.do_not_contact,false)", type: "bool" },
+      address_unmailable: { label: "Mail came back", sql: "COALESCE(d.address_unmailable,false)", type: "bool" },   // FIX-183
       // BUILD-98 (switch) Part 5 — hours, summed from the shifts.
       volunteer_hours: { label: "Volunteer hours", sql: `(SELECT COALESCE(SUM(vs.hours),0) FROM volunteer_shifts vs WHERE vs.person_id = d.id AND vs.org_id = d.org_id AND ${numbersServed.SERVED_LIVE("vs", "d.org_id")})`, type: "number" },   // RULES-1: served hours only
       // REPORTS-7: the largest single gift, the profile's rule (largestGift.js), so "largest gift first" sorts by it.

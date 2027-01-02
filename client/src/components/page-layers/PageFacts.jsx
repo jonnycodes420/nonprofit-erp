@@ -80,8 +80,10 @@ export function PageFacts({ surface, lookKey, meta, truth, address, fundName, fu
   const t = truth || {};
   const look = LOOKS[lookKey] || LOOKS.evening;
   const published = meta && meta.publishedAt ? dateWords(meta.publishedAt) : "";
+  // FIX-150: open or not is the server's state (the list's rule). The date is only said when there is one.
+  const open = !["draft", "archived"].includes(meta?.pageState?.status || "draft");
   const rows = [["Look", look.label]];
-  if (address) rows.push(["Address", published ? address : `${address} (opens when you publish)`]);
+  if (address) rows.push(["Address", open ? address : `${address} (opens when you publish)`]);
   if (surface === "give") {
     rows.push(["Gifts go to", fundName || "No fund chosen, so gifts are unrestricted."]);
     if (unnamedFundsLine(funds)) rows.push(["Funds donors see", unnamedFundsLine(funds)]);
@@ -90,7 +92,7 @@ export function PageFacts({ surface, lookKey, meta, truth, address, fundName, fu
   }
   if (surface === "membership") rows.push(["Levels", String(((memData && memData.levels) || []).length)]);
   if (surface === "volunteer") rows.push(["Shifts", String(((volData && volData.shifts) || []).length)]);
-  rows.push(["Published", published ? `Live since ${published}.` : "Not yet: it's a draft."]);
+  rows.push(["Published", !open ? (meta?.pageState?.status === "archived" ? "No: it's archived." : "Not yet: it's a draft.") : published ? `Live since ${published}.` : "Live now."]);
   return (
     <Sec testid="page-facts">
       <div>{rows.map(([k, v]) => <Row key={k} label={k} value={v} testid={"page-fact-" + k.toLowerCase().replace(/[^a-z]+/g, "-")} />)}</div>

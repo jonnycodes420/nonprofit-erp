@@ -410,7 +410,7 @@ export function planListState(p) {
   const standing = p.kind === KIND_STANDING && p.status === "active";
   if (run && run.status === "failed" && !(pr && (pr.waiting || pr.done > 1)))
     return { word: standing ? "Standing · on · last run did not finish" : "Did not finish", brass: !standing };
-  if (pr && run && run.status === "failed") return { word: `Did not finish · ${pr.done} of ${pr.of} steps${pr.waiting ? ` · ${pr.waiting} waiting for you` : ""}`, brass: true };
+  if (pr && run && run.status === "failed") return { word: `Did not finish · ${pr.done} of ${pr.of} ${pr.of === 1 ? "step" : "steps"}${pr.waiting ? ` · ${pr.waiting} waiting for you` : ""}`, brass: true };
   if (standing) return pr && pr.waiting ? { word: `Standing · on · ${pr.waiting} waiting for you`, brass: true } : { word: "Standing · on", brass: false };
   if (pr) return { word: pr.word, brass: pr.brass };
   return { word: "Done", brass: false };
@@ -421,10 +421,11 @@ export function runProgress(steps) {
   const waiting = list.filter(s => s && s.outcome === OUTCOME_WAITING).length;
   const failed = list.filter(s => s && s.outcome === OUTCOME_FAILED).length;
   const of = list.length + 1;
-  const word = failed ? `Failed · ${done} of ${of} steps`
+  const stepWord = of === 1 ? "step" : "steps";
+  const word = failed ? `Failed · ${done} of ${of} ${stepWord}`
     : waiting ? `Waiting for you · ${done} of ${of} done`
-    : done < of ? `Partly done · ${done} of ${of} steps`
-    : `Done · ${done} of ${of} steps`;
+    : done < of ? `Partly done · ${done} of ${of} ${stepWord}`
+    : `Done · ${done} of ${of} ${stepWord}`;
   return { done, waiting, failed, of, word, brass: !!(failed || waiting || done < of) };
 }
 

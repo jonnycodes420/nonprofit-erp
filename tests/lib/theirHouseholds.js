@@ -266,4 +266,4 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
   ok("§9f what a save answers with is what the page reads", !saved.length, saved);
   await wipe(q, ORG);
 }
-module.exports = { run, wipe };
+module.exports = { run, wipe, PAIRS, WHOLE };

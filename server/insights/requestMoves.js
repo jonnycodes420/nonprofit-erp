@@ -5,6 +5,11 @@
 // Home said "Drifting: ask them" while their own profile said nothing was due. Both read these now, made by the same two
 // functions, so a person has one next step wherever it is said.
 "use strict";
+const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once, when it is first needed
+const insights = lazy(() => require("./insights"));
+const orgFacts = lazy(() => require("../orgs/orgFacts"));
+const share = lazy(() => require("../boot/share"));
+const personHas = lazy(() => require("../core/personHas"));
 const { addDays } = require("../../shared/numbers/orgTime");
 const CH = require("./channel");
 
@@ -13,13 +18,13 @@ const CH = require("./channel");
 async function withAsks(query, orgId, rows, today) {
   const ids = [...new Set((rows || []).map(r => r && r.donorId).filter(Boolean))];
   if (!ids.length) return rows || [];
-  const I = require("./insights");
+  const I = insights();
   await I.ready;
   const from = await require("../../shared/numbers/askRows").askRows(query, orgId, ids, today);
   return rows.map(r => ({ ...r, ask: I.oneAsk(from.get(r.donorId)) }));
 }
 
-const goneFor = (query, orgId, kind, asOf) => require("../orgs/orgFacts").rows(orgId, ["insight_outcomes"], `SELECT DISTINCT ON (item_key) item_key, state, until::text AS until FROM insight_outcomes WHERE org_id=? AND kind=? ORDER BY item_key, created_at DESC`, [orgId, kind], query)
+const goneFor = (query, orgId, kind, asOf) => orgFacts().rows(orgId, ["insight_outcomes"], `SELECT DISTINCT ON (item_key) item_key, state, until::text AS until FROM insight_outcomes WHERE org_id=? AND kind=? ORDER BY item_key, created_at DESC`, [orgId, kind], query)
   .then(rows => new Set(rows.filter(o => o.state !== "snoozed" || (o.until && o.until > asOf)).map(o => o.item_key)));
 
 // donorId -> { kind, title, item, why } as nextMoveFor gives one, for the ids with a move of either kind today.
@@ -27,9 +32,9 @@ const goneFor = (query, orgId, kind, asOf) => require("../orgs/orgFacts").rows(o
 async function requestMoves(query, orgId, ids, asOf, { drift = null, events = null } = {}) {
   const want = [...new Set((ids || []).filter(Boolean))], out = new Map();
   if (!want.length) return out;
-  const I = require("./insights"), driftFor = drift ? null : require("../boot/share").ctx.computeDriftForDonors;
+  const I = insights(), driftFor = drift ? null : share().ctx.computeDriftForDonors;
   // FIX-96: the list is found by the person or by their household, so somebody in a household is always asked about
-  const HAS = require("../core/personHas");
+  const HAS = personHas();
   const noEvents = !events && await HAS.none("programs.guests", orgId, want) && !((await HAS.row(orgId, want[0])) || {}).household_id;
   const guests = () => noEvents ? [] : events || require("../../shared/numbers/events").eventFigures(query, orgId, { guests: want, from: addDays(asOf, -I.CAME_DAYS), to: asOf, asOf });
   const [map, evs, goneDrift, goneCame] = await Promise.all([drift || (driftFor ? driftFor(orgId, { donorIds: want, store: false }).then(r => r.map) : new Map()), guests(), goneFor(query, orgId, "drift", asOf), goneFor(query, orgId, "came_no_gift", asOf)]);

@@ -301,6 +301,9 @@ const orgTotal = async () => {
   ok("FIX-7: …and it is labelled as recognition, not their own giving",
      /not their own giving/i.test(String(scView.body?.raisedForSentence || "")), scView.body?.raisedForSentence);
 
+  // FIX-268: a credit in a file is never money, and a row that could be either is asked about (tests/lib/importedGiftChecks.js).
+  await require("./lib/importedGiftChecks").credits();
+
   // Tidy up.
   await reset();
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});

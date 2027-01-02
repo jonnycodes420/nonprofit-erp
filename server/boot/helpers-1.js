@@ -425,7 +425,7 @@ async function recordGift(o) {
   // And a fund id that was REFUSED never silently becomes a different fund:
   // that would turn a rejected (possibly cross-org) designation into one that
   // LOOKS deliberate, which is worse than none at all.
-  o = await KEPT.giftOnKept(query, o);   // FIX-170: a fund that was merged away is the one it was merged into
+  o = await KEPT.giftOnKept(query, o);   // FIX-170: a fund or a campaign that was merged away is the one it was merged into
   let fundId = o.fundId || null;
   let fundRefused = false;
   if (fundId && !o.fundOwned && !(slip && slip.funds.has(fundId))) {
@@ -548,7 +548,7 @@ async function recordGift(o) {
     giftId, donorId: o.donorId, amount, cents: Math.round(amount * 100), fundId, campaignId: o.campaignId || null,
     importId: o.importId || null, type: giftType, recurring: o.recurring === true,
     recurringSubscriptionId: o.recurringSubscriptionId || null, fundName: o.fundName || null, source: o.source || null,
-    door: o.door || "gift_form", history: o.history === true, oldHistory, asleep, thankedElsewhere, fromImport,
+    door: o.door || "gift_form", history: o.history === true, oldHistory, asleep, thankedElsewhere, fromImport, paysPledge: o.applyInstallment === false ? "no" : typeof o.applyInstallment === "string" ? o.applyInstallment : null,
     thankYou: o.thankYou !== false, afterChange: o.afterChange !== false,
     // BUILD-81: the door's "a live gift opens a thread", opened after the journeys.
     thread: o.thread ? { actorId: o.thread.id || null, actorName: o.thread.name || null } : null,
@@ -616,7 +616,7 @@ async function recordGift(o) {
   }
 
   // FIX-170: was its fund merged at that same moment? Asked with the gift, and before the event, or the thank-you names a fund put away.
-  let { gift, followed } = slip ? { gift: { id: giftId }, followed: null } : await KEPT.savedGift(query, orgId, giftId, [fundId, bookFund]);
+  let { gift, followed } = slip ? { gift: { id: giftId }, followed: null } : await KEPT.savedGift(query, orgId, giftId, [fundId, bookFund], o.campaignId || null);
   if (followed) fundId = followed.fund_id;
 
   // ── BUILD-88b B.2 — A PAYMENT THAT MATCHES AN INSTALMENT APPLIES ──────────
@@ -644,10 +644,11 @@ async function recordGift(o) {
       // and that she confirmed onto it names the instalment; the amount may
       // differ from the schedule, because she said which one it is.
       appliedInstallment = await require("../core/pledgePaid").payInstallment({ query, run }, { orgId, donorId: o.donorId, giftId, cents: Math.round(amount * 100),
-        pledgeId: o.pledgeId || null, namedId: o.applyToInstallmentId || null });
+        pledgeId: o.pledgeId || null, namedId: o.applyToInstallmentId || null,
+        history: o.history === true ? { importId: o.importId || null, date: undated ? null : date, today: o.today || orgToday(await orgTz(orgId)), which: typeof o.applyInstallment === "string" ? o.applyInstallment : "open", part: o.pledgePart || null } : null });
       if (appliedInstallment) {
         await recalcPledgePayment(appliedInstallment.pledgeId, orgId).catch(e => console.error("[pledge] recalc:", e.message));
-        await onPledgeSettled(orgId, appliedInstallment.pledgeId).catch(e => console.error("[pledge] settle:", e.message));
+        await onPledgeSettled(orgId, appliedInstallment.pledgeId, { thank: !(o.history === true && (o.alreadyThanked === true || require("../money/historyGifts").isOldHistory(date, o.today || orgToday(await orgTz(orgId))))) }).catch(e => console.error("[pledge] settle:", e.message));
       }
     } catch (e) { console.error("[pledge] installment auto-apply:", e.message); }
   } else if (o.pledgeId && !slip) {   // a slip marks the installment and works the pledge out itself, after its gifts
@@ -724,7 +725,7 @@ async function recordGift(o) {
     if (parts) { followed = parts; gift.fund_id = fundId = parts.fund_id; }
   }
   await OUTBOX.markReady(ev.id, {
-    ...(await giftFactsNow(orgId, giftId, o.donorId)), ...(followed ? { fundId } : {}),
+    ...(await giftFactsNow(orgId, giftId, o.donorId)), ...(followed ? { fundId, campaignId: followed.campaign_id || null } : {}),
     appliedInstallment: !!appliedInstallment, appliedMembership: !!appliedMembership,
   });
   let later = null, start = null;
