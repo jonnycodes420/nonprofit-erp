@@ -1153,6 +1153,8 @@ async function refreshRecurringForDonors(orgId, sourceId, provider, donorIds, to
 //
 // FIX-273: and it says so only where Steward could have seen the gift (server/core/missedStep.js judged). `justRead`: a
 // whole read of `sourceId` has just gone through.
+// FIX-203: after Restore nothing is missing until the company has been read again. One that sends its own gifts (custom-) is
+// never read, so judged() holds it instead, until it has sent something since.
 async function sweepMissedRecurring(orgId, { today = null, sourceId = null, justRead = false } = {}) {
   const { isMissed } = await givingSourcesMod();
   const org = await orgTz(orgId);
@@ -1163,7 +1165,7 @@ async function sweepMissedRecurring(orgId, { today = null, sourceId = null, just
        JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
        JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id
       WHERE r.org_id=? AND r.status='active' AND r.expected_next IS NOT NULL
-        AND (s.provider LIKE 'custom-%' OR NOT EXISTS (SELECT 1 FROM org_sleeps zz WHERE zz.org_id=r.org_id AND (s.last_synced_at IS NULL OR s.last_synced_at < zz.woke_at)))   -- FIX-203: nothing is missing until this company has been read since Restore. One that sends its own gifts is never read: judged() waits for it to have sent something since
+        AND (s.provider LIKE 'custom-%' OR NOT EXISTS (SELECT 1 FROM org_sleeps zz WHERE zz.org_id=r.org_id AND (s.last_synced_at IS NULL OR s.last_synced_at < zz.woke_at)))
         AND (?::text IS NULL OR r.source_id = ?)`,
     [orgId, sourceId, sourceId]);
   let opened = 0;
