@@ -51,7 +51,7 @@ const stripe = rq => {
   if (own) {
     asks.push(u.pathname);
     if (own.down || (own.silent || []).includes(u.searchParams.get("payout"))) return [500, { error: { type: "api_error", message: "down" } }];
-    return [200, { object: "list", data: u.pathname === "/v1/payouts" ? own.payouts : own.parts[u.searchParams.get("payout")] || [], has_more: false }];
+    return [200, { object: "list", data: u.pathname === "/v1/payouts" ? own.payouts.filter(p => p.arrival_date >= Number(u.searchParams.get("arrival_date[gte]") || 0)) : own.parts[u.searchParams.get("payout")] || [], has_more: false }];
   }
   if (u.pathname === "/v1/payouts") return [200, { object: "list", data: payouts, has_more: false }];
   if (u.pathname === "/v1/balance_transactions") return [200, { object: "list", data: parts[u.searchParams.get("payout")] || [], has_more: false }];
