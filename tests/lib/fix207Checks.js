@@ -139,7 +139,8 @@ async function fix207({ ok, q, api, login, base, secret, stripe }) {
       ok("o won back after the smaller receipt was sent: it stays, and the timeline says to send a corrected one", r.left === 120 && r.receipts.join() === "70" && /^Dispute won: the bank returned \$50\. \$120 of this gift counts again\. Receipt #\S+ already went to Oda Linden, so the receipts stay as they are: issue a corrected one from the gift\.$/.test(last), [r, last]);
     },
     async p() {   // the new receipt is refused when the money is back
-      const g = await gift("Pia Rowe"), { x } = await lose(g, 50); await api("POST", `/gifts/${g.id}/refund`, tok, { amount: 20, reason: "Asked for it" });
+      const g = await gift("Pia Rowe"), { x } = await lose(g, 50); await q("UPDATE gifts SET stripe_payment_id=NULL WHERE id=$1", [g.id]);
+      const back = await api("POST", `/gifts/${g.id}/refund`, tok, { amount: 20, reason: "Asked for it" }); if (back.status > 299) throw new Error(back.text); await q("UPDATE gifts SET stripe_payment_id=$2 WHERE id=$1", [g.id, g.pi]); stripe.charge(g.pi, 12000, 2000);
       await q(`CREATE OR REPLACE FUNCTION f207_no() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.org_id='${ORG}' AND NEW.amount=100 THEN RAISE EXCEPTION 'f207 refused'; END IF; RETURN NEW; END $$`);
       await q("CREATE TRIGGER f207_no BEFORE INSERT ON receipts FOR EACH ROW EXECUTE FUNCTION f207_no()");
       try { await win(x, 50); } finally { await q("DROP TRIGGER f207_no ON receipts"); await q("DROP FUNCTION f207_no()"); }
