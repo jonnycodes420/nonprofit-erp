@@ -13,11 +13,11 @@
 //
 //   ONE WEB SERVER (WEB_REPLICAS unset or 1): nobody listens, no connection is opened, and the 30 seconds stay.
 //   MORE THAN ONE: each listens, on a connection of its own (counted in server/perf/connectionBudget.js). An answer is kept for 30
-//     seconds only while the listener has just been heard from, and for LOST_MS otherwise, so a lost notice can't leave a
+//     seconds only while the listener has just been heard from, for LOST_MS when it goes quiet, and not at all once it is known to be down, so a lost notice can't leave a
 //     door open. A connection can be dead and say nothing, so the listener is asked every PING_MS.
 //   THE WORKER never listens, and answers no browser. It keeps an answer for LOST_MS.
 "use strict";
-const CHANNEL = "steward_sign_ins", HEARD = "steward_sign_ins_heard", PING_MS = 700, LOST_MS = 2000;
+const CHANNEL = "steward_sign_ins", HEARD = "steward_sign_ins_heard", PING_MS = 700, LOST_MS = 2000, CONNECT_MS = 5000;
 const LISTENER = [305, 1];   // the shared advisory lock each listener holds: Postgres counts who is listening, and lets go of one that dies
 const ME = Math.random().toString(36).slice(2) + process.pid;
 const waiting = new Map();   // notice -> { by: the servers that have heard it, check }
@@ -33,7 +33,8 @@ const clear = what => { round++; for (const fn of clears) fn(what); };
 
 let heard = -Infinity;   // when the listener last answered
 // How long an answer may be kept, as of this moment. Asked when it is read, not when it is stored.
-const keepMs = ttl => (!listens() && !isWorker()) || (listens() && now() - heard < LOST_MS) ? ttl : Math.min(ttl, LOST_MS);
+// A server that knows its listener is down keeps nothing: it holds no lock either, so nobody waits for it.
+const keepMs = ttl => (listens() && heard === -Infinity ? 0 : (!listens() && !isWorker()) || (listens() && now() - heard < LOST_MS) ? ttl : Math.min(ttl, LOST_MS));
 
 // A person's own row (`userId`), and browsers by their sign-in's id (`sids`).
 async function forget({ userId = null, sids = [] }) {
@@ -73,7 +74,7 @@ function lost(c, why) {
   client = null; heard = -Infinity; clearInterval(ping);
   c.end().catch(() => {});
   if (stopped) return;
-  console.error(`[sign-ins] not hearing the other web servers (${why}): an answer is kept for ${LOST_MS / 1000} seconds until this is back`);
+  console.error(`[sign-ins] not hearing the other web servers (${why}): no answer is kept until this is back`);
   timer = setTimeout(connect, delay); if (timer.unref) timer.unref();
   delay = Math.min(15000, delay * 2);
 }
@@ -92,6 +93,7 @@ async function connect() {
     clear(m && Array.isArray(m.s) ? { userId: m.u, sids: m.s } : { all: true });
     if (m && m.id) c.query("SELECT pg_notify($1, $2)", [HEARD, JSON.stringify({ id: m.id, by: ME })]).catch(() => {});
   });
+  const slow = setTimeout(() => lost(c, "no answer to LISTEN"), CONNECT_MS); if (slow.unref) slow.unref();
   try {
     await c.connect();
     await c.query(`LISTEN ${CHANNEL}`);
@@ -107,7 +109,7 @@ async function connect() {
       c.query("SELECT 1").then(() => { asked = null; if (client === c) heard = at; }, e => lost(c, e.message));
     }, PING_MS);
     if (ping.unref) ping.unref();
-  } catch (e) { lost(c, e.message); }
+  } catch (e) { lost(c, e.message); } finally { clearTimeout(slow); }
 }
 function start() { if (!stopped || !listens()) return; stopped = false; connect(); }
 async function stop() { stopped = true; clearTimeout(timer); clearInterval(ping); const c = client; client = null; heard = -Infinity; if (c) await c.end().catch(() => {}); }

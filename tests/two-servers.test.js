@@ -44,10 +44,10 @@ const mail = http.createServer((req, res) => { req.resume(); req.on("end", () =>
 
 // B reaches the database through here. `silent`: whoever listens for sign-ins hears nothing more, and its connection stays open.
 // `late`: every notice reaches B that many ms after Postgres sent it, as on a busy machine.
-let silent = false, late = 0;
+let silent = false, late = 0, ears = 0;
 const wire = net.createServer(c => {
   const s = net.connect(PG), v = { ears: false };
-  c.on("data", d => { if (d.includes("LISTEN steward_sign_ins")) v.ears = true; if (!(v.ears && silent)) s.write(d); });
+  c.on("data", d => { if (!v.ears && d.includes("LISTEN steward_sign_ins")) { v.ears = true; ears++; } if (!(v.ears && silent)) s.write(d); });
   s.on("data", d => { if (v.ears && late) setTimeout(() => c.write(d), late); else if (!(v.ears && silent)) c.write(d); });
   for (const [x, y] of [[c, s], [s, c]]) { x.on("error", () => y.destroy()); x.on("close", () => y.destroy()); }
 });
@@ -105,7 +105,9 @@ async function main() {
   ok("/health says which server answered and how many there are", !!ha.name && ha.name === ha2.name && hb.name !== ha.name && ha.of === 2 && hb.of === 2, [ha, hb]);
 
   // ── §1 ──
-  await sleep(1500);   // both listeners are up
+  const hearing = () => until(async () => (await one("SELECT COUNT(*)::int n FROM pg_locks WHERE locktype='advisory' AND granted AND classid=305 AND database=(SELECT oid FROM pg_database WHERE datname=current_database())")).n === 2);
+  ok("both servers listen, and this suite can hold up what B hears", !!await hearing() && ears > 0, { ears });
+  await sleep(300);
   const [mine, second, third, far, by, gone] = [await signIn("u_two_1"), await signIn("u_two_1"), await signIn("u_two_1"), await signIn("u_two_far"), await signIn("u_two_2"), await signIn("u_two_out")];
   const warm = async (...ts) => { for (const t of ts) if ((await opens(B, t)) !== 200) return false; return true; };
   ok("§1 everybody is in, on B", await warm(mine, second, third, far, by, gone));
@@ -138,9 +140,14 @@ async function main() {
   const refused = await until(async () => (await opens(B, x)) === 401, 10000, 50), took = Math.round(performance.now() - at);
   ok("§2 B no longer hears A: still refused, within two seconds", !!refused && took <= 2300, { refused, took });
   ok("§2 …and by the time A says it is signed out, B's first click is refused", first === 401, { first, took });
-  silent = false;
-  await until(async () => { await sleep(200); return /not hearing/.test(B.log); }, 8000);
-  await sleep(2500); await warm(y);
+  await until(async () => /not hearing/.test(B.log), 8000);
+  await warm(y);
+  await q("UPDATE user_sessions SET revoked_at=NOW() WHERE id=$1", [yid]);
+  ok("§2 B knows its listener is down: it keeps no answer at all", (await opens(B, y)) === 401);
+  await q("UPDATE user_sessions SET revoked_at=NULL WHERE id=$1", [yid]);
+  silent = false;   // the LISTEN it is waiting on was lost: it gives up on that one and asks again
+  ok("§2 a LISTEN that is never answered is given up, and B listens again", !!await hearing());
+  await sleep(300); await warm(y);
   await sleep(2200);
   const kept = await one("UPDATE user_sessions SET revoked_at=NOW() WHERE id=$1 RETURNING id", [yid]);
   ok("§2 it hears again: answers are kept as before", !!kept && (await opens(B, y)) === 200);
