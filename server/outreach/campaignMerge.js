@@ -61,6 +61,8 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
   // FIX-124: the gifts, the ones that only say a merged campaign's name too. Asked again: one saved since the first look (a gift's row waits
   // for no campaign) is held now, so its words and its ID move together. One saved after this follows by itself (keptFund.savedGift).
   const held = await BY_NAME.holdMerging(q, L);
+  const lost = await BY_NAME.lostToDates(q, L.orgId, L.keepId, L.mergeIds, held.all);
+  if (lost) throw Object.assign(new Error("gifts outside the kept campaign's dates"), { code: "OUTSIDE_DATES", sentence: lost });
   if (Object.keys(held.split).length) split.gifts = held.split;
   for (const r of REFS) {
     if (r.table === "gifts") continue;
@@ -122,9 +124,10 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   await PLACES.holdPages(client, orgId, { queryTx });
   // Moved to another campaign since, and that one merged into the same kept one after this: it is the later merge's row, and comes back with it.
   const laters = f => new Set(later.flatMap(x => Object.values(f(parsed(x.detail) || {}) || {}).flat()));
+  const laterGifts = laters(d => [...Object.values((d.split || {}).gifts || {}), ...Object.values(d.named || {})]);
   const stay = new Map(), wentBack = new Map(), into = (to, t, k) => (to.get(t) || to.set(t, new Set()).get(t)).add(k);
   for (const r of REFS) {
-    const not = laters(d => (d.split || {})[r.table]);
+    const not = r.table === "gifts" ? laterGifts : laters(d => (d.split || {})[r.table]);
     for (const [cid, listedKeys] of Object.entries(split[r.table] || {})) {
       const keys = listedKeys.filter(k => !not.has(k));
       for (const k of listedKeys) if (not.has(k)) into(stay, r.table, k);
@@ -133,7 +136,7 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
       await runTx(client, `UPDATE ${r.table} SET campaign_id = ? WHERE org_id = ? AND id::text = ANY(?::text[]) AND campaign_id = ?`, [cid, orgId, keys, m.keep_id]);
     }
   }
-  const gifts = await BY_NAME.unmergeGifts({ query: q, run: (x, a) => runTx(client, x, a) }, orgId, { keepId: m.keep_id, ids, detail });
+  const gifts = await BY_NAME.unmergeGifts({ query: q, run: (x, a) => runTx(client, x, a) }, orgId, { keepId: m.keep_id, ids, detail, later: laterGifts });
   for (const k of gifts.back) into(wentBack, "gifts", k);
   for (const k of gifts.stayed) into(stay, "gifts", k);
   await PLACES.pagesAgain(client, orgId, detail.pages, ids, { runTx });
@@ -169,8 +172,9 @@ async function mergeCampaigns({ query, withTransaction, queryTx, runTx }, orgId,
   if (!keep || merged.length !== ids.length) return gone;
   const id = newId("cmg");
   const done = await again(() => withTransaction(client => mergeInTx(client, { orgId, keep, merged, keepId, mergeIds: ids }, who, id, { queryTx, runTx })))
-    .catch(e => { if (e.code === "CAMPAIGNS_CHANGED") return null; throw e; });
+    .catch(e => { if (e.code === "CAMPAIGNS_CHANGED") return null; if (e.code === "OUTSIDE_DATES") return { no: e.sentence }; throw e; });
   if (!done) return gone;
+  if (done.no) return { status: 409, body: { error: "outside_dates", sentence: done.no } };
   const { moved, stopped } = done;
   const giftsMoved = moved.gifts || 0;
   return { status: 200, body: { mergeId: id, keep: { id: keep.id, name: keep.name }, merged: merged.map(c => ({ id: c.id, name: c.name })), moved,

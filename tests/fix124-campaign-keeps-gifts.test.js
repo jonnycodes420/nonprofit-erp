@@ -222,6 +222,22 @@ const SECTIONS = {
     ok("§8 …and one she moves to another campaign herself is still shown", own.filter(x => x === true).length === 1 && own.some(x => /belongs on Spring now/.test(x)), own);
   },
 
+  async "§10"() {
+    const k = await org(), keep = await k.goal("Spring appeal"), gone = await k.goal(W), merge = () => k.call("POST", "/campaign-tidy/merge", { keepId: keep, mergeIds: [gone] });
+    const old = `${YEAR - 1}-06-01`, a = (await k.call("POST", `/donors/${k.D}/gifts`, { amount: 100, date: old, confirmOnFile: true, campaignId: gone })).body, id = (a.gift || a).id, b = await k.said(40, W, old);
+    await q("UPDATE campaigns SET start_date=$2, end_date=$3 WHERE id=$1", [keep, `${YEAR}-01-01`, `${YEAR}-12-31`]);
+    const start = await k.gifts(), no = await merge();
+    ok("§10 a merge that would put gifts outside the kept campaign's dates isn't made, and says why", no.status === 409 && no.body.sentence === `Spring appeal runs Jan 1, ${YEAR} to Dec 31, ${YEAR}, and 2 gifts ($140.00) are dated outside that, so a merge would stop them counting. Change the dates of Spring appeal to take them in, then merge again. Nothing was changed.`, no.body);
+    ok("§10 …and nothing was changed", same(await k.gifts(), start) && await k.raised(gone) === 140);
+    await q("UPDATE campaigns SET start_date=$2 WHERE id=$1", [keep, `${YEAR - 1}-01-01`]); const m = await merge();
+    ok("§10 with the dates changed it goes through, and every dollar is there", m.status === 200 && await k.raised(keep) === 140, [m.body, await k.raised(keep)]);
+    const rf = await k.call("POST", `/gifts/${b}/refund`, { amount: 15, reason: "asked" }), u = await k.call("POST", `/campaign-tidy/merge/${m.body.mergeId}/undo`, {});
+    ok("§10 a refund made while they were one goes back with a gift that only said the name", rf.status < 300 && u.status === 200 && await k.raised(gone) === 125 && await k.raised(keep) === 0, [rf.status, u.body, await k.raised(gone), await k.raised(keep)]);
+    const roof = await k.goal("Roof fund"); await k.call("POST", `/gifts/${id}/refund`, { amount: 30, reason: "asked" }); const e = await k.call("PUT", `/gifts/${id}`, { campaignId: roof });
+    ok("§10 a refunded gift moved to another campaign by hand takes its refund along", e.status === 200 && await k.raised(roof) === 70 && await k.raised(gone) === 25, [e.status, await k.raised(roof), await k.raised(gone)]);
+    await k.agree("§10");
+  },
+
   async "§9"() {
     const acts = [["a rename", (k, id) => k.call("POST", `/campaigns/${id}/rename`, { name: "Warm Nights" })], ["a merge", async (k, id) => k.call("POST", "/campaign-tidy/merge", { keepId: k.keep, mergeIds: [id] })], ["Remove", (k, id) => k.call("POST", `/removals/campaign/${id}`, {})]], bad = [];
     for (const [what, act] of acts) for (const wait of [0, 60, 200, 500]) {
