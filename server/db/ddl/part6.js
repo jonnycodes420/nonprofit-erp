@@ -1186,7 +1186,7 @@ async function run6(pool) {
       created_at TIMESTAMPTZ DEFAULT NOW(),
       UNIQUE (auction_id, bidder_number)
     )`);
-  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_auction_bidders_email ON auction_bidders (auction_id, LOWER(email))`);
+  // "One address, one bidder" is uq_auction_bidders_one_address (server/db/changes/2027-01-02-fix241.js): two erased bidders have no address.
   await pool.query(`
     CREATE TABLE IF NOT EXISTS auction_bids (
       id TEXT PRIMARY KEY,

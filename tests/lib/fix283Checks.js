@@ -44,7 +44,7 @@ async function checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals }) {
     try {
       const erasing = erase(id);
       if (!await until(() => waiters(q, h.key), 15000)) throw new Error("the erasure never reached its last step");
-      const sent = meanwhile();
+      const sent = await meanwhile();
       await wait(1500);   // each save is under way: it has passed its first look, and is saving or waiting
       await h.release();
       const [er, out] = await Promise.all([erasing, Promise.all(sent)]);
@@ -95,7 +95,16 @@ async function checks({ ok, api, q, tok, ORG, BASE, findAnywhere, totals }) {
       "a meeting": m => ["PUT", "/calendar/events/cal_fx283", { personIds: [p], note: `Met ${m}` }],
     };
     const names = Object.keys(SAVES);
-    const said = await during(p, () => names.map(n => { w[n] = word(); const [m, path, body] = SAVES[n](w[n]); return api(m, path, tok, body); }));
+    // On a slow computer a save can take its first look after the erasure. One sent to a note's own id then rightly finds no note (404), which is
+    // another thing. So those two go first, and the rest once the database says both are waiting on the erasure, however long that takes.
+    const send = n => { w[n] = word(); const [m, path, body] = SAVES[n](w[n]); return api(m, path, tok, body); }, FIRST = ["a note, by its own id", "a file on a note"];
+    const blocked = async () => (await q("SELECT COUNT(DISTINCT l.pid)::int AS n FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid WHERE NOT l.granted AND a.datname = current_database() AND a.query ~* 'interaction'"))[0].n;
+    const said = await during(p, async () => {
+      const out = new Map(FIRST.map(n => [n, send(n)]));
+      if (!await until(async () => await blocked() >= FIRST.length, 15000)) throw new Error("the saves on the note never reached the erasure");
+      for (const n of names) if (!out.has(n)) out.set(n, send(n));
+      return names.map(n => out.get(n));
+    });
     await wait(700);   // an audit line is written after its answer
     for (const [i, n] of names.entries()) {
       ok(`FIX-283 saves: ${n} is answered with the one sentence`, said[i].status === 410 && (REFUSAL.test(said[i].body.sentence || "") || /^These hours are kept from a volunteer who was erased\./.test(said[i].body.sentence || "")), { status: said[i].status, body: JSON.stringify(said[i].body).slice(0, 220) });

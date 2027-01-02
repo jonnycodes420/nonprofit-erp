@@ -28,7 +28,7 @@ function mount(app, { query, run, wrap, opsOnly, opsLimiter }) {
 
   app.get("/ops/onboarding/concierge/:id/file", opsLimiter, opsOnly, wrap(async (req, res) => {
     const [j] = await query(`SELECT file_name, file_type, file_data FROM onboard_concierge_jobs WHERE id = ?`, [String(req.params.id)]);
-    if (!j) return res.status(404).json({ error: "not_found" });
+    if (!j || !j.file_data) return res.status(404).json({ error: "not_found" });   // FIX-241: no file any more, when somebody in it was erased
     res.set("Content-Type", j.file_type || "application/octet-stream");
     res.set("Content-Disposition", `attachment; filename="${String(j.file_name).replace(/"/g, "")}"`);
     res.send(j.file_data);

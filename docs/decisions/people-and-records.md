@@ -890,6 +890,7 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   A bulk change's `ids` count too (FIX-241): name a new list of people in a body with a key the guard reads (`BODY_MANY`).
 - **A new table that names a person goes on the erase list with its rule (FIX-283):** `server/erasure/everyTable.js`, and its trigger in
   `server/db/changes/`. A check is red until it does. A press on several people counts the rows the database gave back, never the ids sent.
+- **A new table that can name a person goes on the one list in the same pull request (FIX-241):** `server/erasure/personTables.js`, with what an erasure does there and its part of the person's copy. A check names the table until it does.
 - **Describing an erased person** (Atlas, Reports Ask, Brief me, Next move) says `ONLY`: "This person was erased on
   <date>." and no fact. No name lookup finds them (`shared/numbers/pickable.js` `NOT_ERASED`).
 - **No suggestion points at them:** insights moves (`insights.js` strips erased ids from every card but the gift
