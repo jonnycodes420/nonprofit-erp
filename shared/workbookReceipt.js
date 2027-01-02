@@ -22,7 +22,7 @@ import { plural } from "./countWords.js";
 import LATE from "./numbers/lateGifts.js";
 const { lateGifts } = LATE;
 
-const HERE = ["external_id_already_imported", "same_gift_answered"], WAITING = ["same_gift_asked"], NOBODY = ["no_donor_match"];
+const HERE = ["external_id_already_imported", "gift_already_here", "same_gift_answered"], WAITING = ["same_gift_asked"], NOBODY = ["no_donor_match"];
 // A gifts sheet with no people sheet writes gifts and nothing else.
 const GIFTS_ONLY = ["gifts", "cash", "giftRowsAccounted"];
 const tally = (bag, reasons) => reasons.reduce((t, r) => ({ rows: t.rows + (Number(((bag || {})[r] || {}).rows) || 0), dollars: t.dollars + (Number(((bag || {})[r] || {}).dollars) || 0) }), { rows: 0, dollars: 0 });

@@ -316,4 +316,48 @@ async function waiting() {
   ]);
 }
 
-module.exports = { pledges, credits, waiting };
+// ── IMPORT-15 ────────────────────────────────────────────────────────────────
+// A gift comes in once whichever door it came by, and on the person its row names.
+async function again() {
+  console.log("\n— IMPORT-15 · one gift by two doors, somebody else's ID, and \"Match Eligible\" —");
+  const I = ["Donor ID", ...HD], T = [...HD, "Gift Type"], n = async x => `${await x.gifts()} here, ${await x.open()} asked`;
+  const g = (amount, back, more = {}) => ({ donorIndex: 0, amount, date: ago(back), type: "cash", ...more });
+  const people = async (x, ...l) => { for (const [id, name, mail] of l) { const d = await x.person(name, mail); if (id) await q("UPDATE donors SET external_donor_id=$2 WHERE id=$1", [d, id]); } };
+  const who = async x => (await q("SELECT d.name, (SELECT COUNT(*)::int FROM gifts g WHERE g.donor_id=d.id) AS n FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL ORDER BY d.name, d.id", [x.id])).map(r => `${r.name} ${r.n}`).join("; ");
+  const A = ["1001", "Ann Lark", "ann@example.test"], B = ["", "Bo Moss", "bo@example.test"];
+  // [tag, what, who is here, the row's ID, name and email, who has the gift afterwards, the person questions the preview asks]
+  const ids = [
+    ["bo", "Bo's own name and email beside Ann's ID", [A, B], ["1001", "Bo Moss", "bo@example.test"], "Ann Lark 0; Bo Moss 1", 0],
+    ["name", "Bo's name beside Ann's ID, and no email", [A, B], ["1001", "Bo Moss", ""], "Ann Lark 0; Bo Moss 1", 0],
+    ["nobody", "somebody new beside Ann's ID", [A], ["1001", "Bo Moss", "bo@example.test"], "Ann Lark 0; Bo Moss 1", 1],
+    ["mail", "Ann with a new email", [A], ["1001", "Ann Lark", "lark@new.test"], "Ann Lark 1", 0],
+    ["reed", "Ann with a new surname at her old email", [A], ["1001", "Ann Reed", "ann@example.test"], "Ann Lark 1", 0],
+    ["close", "a new surname and no email", [A], ["1001", "Ann Reed", ""], "Ann Lark 1", 1],
+    ["other", "the same when an Ann Reed is here", [A, ["", "Ann Reed", "reed@example.test"]], ["1001", "Ann Reed", ""], "Ann Lark 0; Ann Reed 1", 0],
+    ["nick", "a nickname", [["1001", "William Lark", "w@example.test"]], ["1001", "Bill Lark", "b@new.test"], "William Lark 1", 0],
+    ["two", "an ID two people have, told apart by name", [A, ["1001", "Bo Moss", "bo@example.test"]], ["1001", "Bo Moss", ""], "Ann Lark 0; Bo Moss 1", 0],
+  ];
+  await cases("IMPORT-15", [
+    ...[5, 60].flatMap(back => [
+      [`sb${back}`, async x => { await x.sheet([HD, ann(back)]); const r = await x.book([[back, 40]]); same(`IMPORT-15 a gift of ${back} days ago by one sheet and then by a workbook is there once, and the receipt says it was here`, [await n(x), ((r.reconciliation || {}).skippedReasons || {}).gift_already_here], ["1 here, 0 asked", { rows: 1, dollars: 40 }]); }],
+      [`sh${back}`, async x => { await x.sheet([HD, ann(back)]); await api("POST", "/gifts/import-history", x.tok, { importId: `imp_${x.id}_hist0001`, gifts: [{ donorId: (await q("SELECT id FROM donors WHERE org_id=$1", [x.id]))[0].id, amount: 40, date: ago(back) }] }); await x.settle(); same(`IMPORT-15 and by gift history (${back} days)`, await n(x), "1 here, 0 asked"); }],
+      [`bs${back}`, async x => { await x.book([[back, 40]]); await x.sheet([HD, ann(back)]); same(`IMPORT-15 a workbook and then one sheet (${back} days)`, await n(x), "1 here, 0 asked"); }],
+    ]),
+    ["three", async x => { await x.book([[5, 40], [5, 40]]); await x.book([[5, 40], [5, 40], [5, 40]]); same("IMPORT-15 two equal gifts are two, and three in a later workbook add one", await n(x), "3 here, 0 asked"); }],
+    ["back", async x => { const l = [g(40, 60), g(-40, 50)]; await x.book([], { gifts: l }); await x.book([], { gifts: l }); same("IMPORT-15 a gift and its refund, brought in twice", await n(x), "2 here, 0 asked"); }],
+    ["credit", async x => { await x.sheet([HD, ann(60)]); await x.book([], { gifts: [g(40, 60, { type: "Soft Credit" })] }); same("IMPORT-15 a credit is not taken for the gift of the same amount and day", await n(x), "2 here, 0 asked"); }],
+    ["undone", async x => { await x.sheet([HD, ann(60)]); await x.undo(); await x.book([[60, 40]]); same("IMPORT-15 an undone file's gift comes in", await n(x), "1 here, 0 asked"); }],
+    ["typed", async x => { await x.typed(40, 5); await x.book([[5, 40]]); same("IMPORT-15 a typed gift is still asked about", await n(x), "1 here, 1 asked"); }],
+    ...ids.flatMap(([tag, what, here, row, want, asks]) => [
+      [`s_${tag}`, async x => { await people(x, ...here); const r = await x.sheet([I, [...row, ago(40), 30]]); same(`IMPORT-15 one sheet, ${what}`, [await who(x), (r.u.questions || []).filter(k => k.kind === "person").length], [want, asks]); }],
+      [`b_${tag}`, async x => { await people(x, ...here); await x.book([], { donors: [{ externalDonorId: row[0], name: row[1], email: row[2] }], gifts: [g(30, 40)] }); same(`IMPORT-15 workbook, ${what}`, await who(x), want); }],
+    ]),
+    ["alone", async x => { await people(x, A, B); await x.book([], { donors: [], linkToExisting: true, gifts: [{ donorExternalId: "1001", name: "Bo Moss", email: "", amount: 30, date: ago(40), type: "cash" }, { donorExternalId: "1001", amount: 31, date: ago(40), type: "cash" }] }); same("IMPORT-15 a sheet of gifts alone: a name goes by the name, and an ID alone by the ID", await who(x), "Ann Lark 1; Bo Moss 1"); }],
+    ["asked", async x => { await people(x, A); await x.sheet([I, ["1001", "Bo Moss", "bo@example.test", ago(40), 30]], { people: { "id:1001|Bo Moss": (await x.person("Ann Lark", "ann@example.test")) } }); same("IMPORT-15 \"the same person\" puts it on Ann", await who(x), "Ann Lark 1"); }],
+    ["teach", async x => { await people(x, A, B); await x.sheet([I, ["1001", "Bo Moss", "bo@example.test", ago(40), 30]]); same("IMPORT-15 Bo is not given Ann's ID", (await q("SELECT external_donor_id AS e FROM donors WHERE org_id=$1 ORDER BY name", [x.id])).map(r => r.e), ["1001", null]); }],
+    ["eligible", async x => { await x.sheet([T, [...ann(40), "Match Eligible"], ["Bramble Tools Inc", "", ago(40), 50, "Match Eligible"]]); same("IMPORT-15 \"Match Eligible\" on a person is their own money, and on a company a match nobody has paid", await x.money(), "Ann Lark 40"); }],
+    ["eligible_b", async x => { await x.book([], { donors: [{ name: "Ann Lark", email: "ann@example.test" }, { name: "Bramble Tools Inc" }], gifts: [g(40, 60, { type: "Match Eligible" }), { ...g(50, 60, { type: "Match Eligible" }), donorIndex: 1 }] }); same("IMPORT-15 and in a workbook", (await x.money()).split(" | ")[0], "Ann Lark 40; Bramble Tools Inc 0"); }],
+  ]);
+}
+
+module.exports = { pledges, credits, waiting, again };

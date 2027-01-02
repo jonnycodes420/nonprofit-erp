@@ -6,30 +6,32 @@
 // their id beside the rows (import_finish.left_over.settled), and now() says where that id is today. From
 // server/imports/semantics.js: giftsPerson says whose gift an outside gift ID is, and extKey when two outside IDs are one.
 "use strict";
-const { placeNow } = require("./whoNow");
+const { placeNow } = require("./whoNow"), { nameOf: asWritten } = require("./asWritten");
 const list = v => (Array.isArray(v) ? v : []);
 const emailOf = v => { const e = String(v || "").trim().toLowerCase(); return e.includes("@") ? e : ""; };
 const nameOf = v => String(v || "").trim();
 
 // How a row's person is found. q: the caller's own transaction. preload() reads everybody a big file names in two statements.
-async function finders(q, orgId, extKey) {
+// whoseId: the one rule for an ID whose name doesn't agree (IMPORT-15), handed in by server/imports/semantics.js as extKey is.
+async function finders(q, orgId, { extKey, whoseId }) {
   // BUILD-82: a row from a workbook names its person by the SOURCE system's id; that outranks email and name (same order as the
   // join). extKey is shared/importShape.js donorIdKey (4212 ≡ 004212 ≡ 4212.0), resolved in JS over one org-wide key load.
   let extIdMap = null, emails = null, names = null;
-  const extIdLookup = async externalId => {
+  const extIdLookup = async (externalId, name, email) => {
     const xk = extKey(externalId);
-    if (!xk) return null;
+    if (!xk) return { who: null };
     if (!extIdMap) {
       extIdMap = new Map();
       const rows = await q(
-        "SELECT id, name, external_donor_id, external_donor_ids FROM donors WHERE org_id=? AND deleted_at IS NULL AND (external_donor_id IS NOT NULL OR external_donor_ids IS NOT NULL) ORDER BY created_at, id",
+        "SELECT id, name, salutation, middle_name, suffix, file_name_as_written, email, spouse_name, external_donor_id, external_donor_ids FROM donors WHERE org_id=? AND deleted_at IS NULL AND (external_donor_id IS NOT NULL OR external_donor_ids IS NOT NULL) ORDER BY created_at, id",
         [orgId]);
       for (const r of rows) {
         const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
-        for (const one of ids) { const k = extKey(one); if (k && !extIdMap.has(k)) extIdMap.set(k, { id: r.id, name: r.name }); }
+        const h = { id: r.id, name: r.name, names: [asWritten(r)], email: r.email, kin: [r.spouse_name] };
+        for (const k of new Set(ids.map(extKey).filter(Boolean))) extIdMap.has(k) ? extIdMap.get(k).push(h) : extIdMap.set(k, [h]);
       }
     }
-    return extIdMap.get(xk) || null;
+    return whoseId(extIdMap.get(xk) || [], { name, email });   // IMPORT-15: an ID is theirs when the name agrees
   };
   const read = async (column, wanted) => {
     const out = new Map(wanted.map(w => [w, []]));
@@ -47,14 +49,14 @@ async function finders(q, orgId, extKey) {
     return rows.length === 1 ? rows[0] : null;
   };
   const findDonor = async (email, name, externalId) => {
-    const byExt = await extIdLookup(externalId);
-    if (byExt) return byExt;
+    const byExt = await extIdLookup(externalId, name, email), close = byExt.who && { id: byExt.who.id, name: byExt.who.name };
+    if (byExt.is === "same") return close;
     const em = emailOf(email), nm = nameOf(name);
     if (em) { const r = await byEmail(em); if (r.length === 1) return r[0]; }
-    if (!nm) return null;
+    if (!nm) return close;
     const exact = await byName(nm);
-    if (exact.length) return exact.length === 1 ? exact[0] : null; // ambiguous — never mis-link
-    return fuzzy(nm);
+    if (exact.length) return exact.length === 1 ? exact[0] : close; // ambiguous — never mis-link
+    return close || fuzzy(nm);
   };
   // A LINK names a PERSON — resolution is name-first (the spouse on a soft
   // credit shares the couple's email, so email-first would dissolve her into
@@ -73,9 +75,9 @@ async function finders(q, orgId, extKey) {
 }
 
 // Every row's person, by id, in the order the rows came. Null: nobody in Steward was that person when the file was saved.
-async function settle(q, orgId, b, { giftsPerson, extKey }) {
+async function settle(q, orgId, b, { giftsPerson, ...rules }) {
   const pledges = list(b.pledges), inKind = list(b.inKind), links = list(b.links), reviewTwins = list(b.reviewTwins), merges = list(b.merges);
-  const F = await finders(q, orgId, extKey), id = async p => { const d = await p; return d ? d.id : null; };
+  const F = await finders(q, orgId, rules), id = async p => { const d = await p; return d ? d.id : null; };
   await F.preload([...pledges.map(p => p.donorEmail), ...inKind.map(k => k.donorEmail), ...merges.map(m => m && m.survivingEmail)],
     [...pledges.map(p => p.donorName), ...inKind.map(k => k.donorName), ...links.flatMap(l => [l.corpName, l.personName]), ...reviewTwins.map(t => t.name), ...merges.map(m => m && m.surviving)]);
   const out = { pledges: [], inKind: [], links: [], reviewTwins: [], merges: [] };

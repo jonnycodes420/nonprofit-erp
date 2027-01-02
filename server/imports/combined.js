@@ -18,95 +18,8 @@ const routers = {
   r1: express.Router(),
 };
 
-// IMPORT-8 · THE PEOPLE ALREADY IN THE ORG, read once for the write and for
-// the workbook screen's preview ("1,481 already in Steward, 4,914 new"), so
-// the two can never disagree. Moved out of the route verbatim; the name key
-// (existingByName) is new: a row with no email and no ID, or one whose only
-// namesake here has no email, is that person when exactly one person in the
-// org has the name (on 4 Nov a 6,424-row workbook would have duplicated 1,701).
+const { loadExistingPeople, existingFor } = require("./existingPeople");   // IMPORT-8: the people already here, for the write and the preview
 const { nameOf } = require("../core/asWritten"), { foldedNames } = require("../core/atOneEmail");
-const nameInFile = d => ({ name: d.name, title: d.salutation, middle: d.middleName, suffix: d.suffix });
-async function loadExistingPeople(q, orgId) {
-  const { donorIdKey } = await import("../../shared/importShape.js");
-  const existingEmailRows = await q(
-    "SELECT id, name, salutation, middle_name, suffix, file_name_as_written, LOWER(email) AS e, external_donor_id FROM donors WHERE org_id=? AND email IS NOT NULL AND email != '' AND deleted_at IS NULL ORDER BY created_at, id",
-    [orgId]
-  );
-  const existingByEmail = new Map();
-  for (const r of existingEmailRows) if (!existingByEmail.has(r.e)) existingByEmail.set(r.e, r.id);
-  // BUILD-88a A.7 — a shared email is a HOUSEHOLD, not a person. Two people
-  // behind kanefamily59@gmail.com are two records; matching the second import
-  // of Marilyn to Gerald because they share an inbox is the same merge this
-  // part exists to stop, one run later. When the caller has already resolved
-  // identity, an existing donor is claimed by email AND a compatible name
-  // (the ONE name-matching seam, shared/importShape.js).
-  // FIX-152: at one email the names decide (shared/sheetRead/oneEmail.js), against the name as their file wrote it.
-  const { matchNameKey, matchNamesCompatible } = await import("../../shared/importShape.js");
-  const { whoAtEmail } = await import("../../shared/sheetRead/oneEmail.js");
-  const existingHouseholds = new Map();   // email → [{ id, mk, names }]
-  const merged = await foldedNames(q, orgId, existingEmailRows.map(r => r.id)), namesOf = r => [nameOf(r), ...(merged.get(r.id) || [])];
-  for (const r of existingEmailRows) {
-    if (!existingHouseholds.has(r.e)) existingHouseholds.set(r.e, []);
-    existingHouseholds.get(r.e).push({ id: r.id, mk: matchNameKey(r.name), names: namesOf(r), extKey: donorIdKey(r.external_donor_id) });
-  }
-  // ── TRANS-1 Part 4 — THE OLD SYSTEM'S OWN ID MATCHES FIRST ──────────────
-  // An import used to match a person by email and nothing else, while
-  // `external_donor_id` was written on the way in and never read again. That
-  // is the whole re-import story: a director who fixes a typo'd address in
-  // DonorPerfect and exports again got a SECOND record, because the only key
-  // Steward matched on was the one she had just changed. Her own system's id
-  // is the stable key and it is now the first one tried — email, then name,
-  // stay exactly as they were behind it.
-  const existingByExtId = new Map();
-  const extIdRows = await q(
-    `SELECT id, external_donor_id, external_donor_ids FROM donors
-       WHERE org_id=? AND deleted_at IS NULL
-         AND (external_donor_id IS NOT NULL OR external_donor_ids IS NOT NULL)
-       ORDER BY created_at, id`, [orgId]);
-  for (const r of extIdRows) {
-    const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
-    for (const one of ids) {
-      const k = donorIdKey(one);
-      if (k && !existingByExtId.has(k)) existingByExtId.set(k, r.id);
-    }
-  }
-  const existingMatch = (emailLower, d, extKey) => {
-    const list = existingHouseholds.get(emailLower);
-    if (!list || !list.length) return undefined;
-    // FIX-33: two DIFFERENT ids from the old system are two records there.
-    // An email alone does not join them; only an email AND a compatible name
-    // does. Without this, which of a file's twins merged depended on whether
-    // they fell in the same 500-donor chunk: "Sam Sanchez" (D20001) was folded
-    // into "Samantha Sanchez" (D10610) only because chunk one had committed
-    // her first. The pair stays two records and waits in Data health.
-    const { who } = whoAtEmail(list, nameInFile(d));
-    if (!who || (extKey && who.extKey && who.extKey !== extKey && !matchNamesCompatible(who.mk, matchNameKey(d.name)))) return undefined;
-    return who.id;   // a name nobody at that address answers to is a NEW member of the household
-  };
-  const existingByName = new Map();   // name key → [{ id, hasEmail, extKey }]
-  for (const r of await q("SELECT id, name, email, external_donor_id FROM donors WHERE org_id=? AND deleted_at IS NULL", [orgId])) {
-    const k = (matchNameKey(r.name) || {}).key; if (!k) continue;
-    if (!existingByName.has(k)) existingByName.set(k, []);
-    existingByName.get(k).push({ id: r.id, hasEmail: !!String(r.email || "").trim(), extKey: donorIdKey(r.external_donor_id) });
-  }
-  return { existingByEmail, existingByExtId, existingMatch, existingByName, matchNameKey };
-}
-// One rule for "this row is someone already here", in the order the write
-// tries it: the old system's ID, the email (with a compatible name when the
-// file's identity was resolved), then a name only one person here has.
-function existingFor(E, d, { identityResolved, donorIdKey }) {
-  const extKey = donorIdKey(d.externalDonorId);
-  if (extKey && E.existingByExtId.has(extKey)) return { id: E.existingByExtId.get(extKey), how: "externalId" };
-  const emailLower = String(d.email || "").toLowerCase().trim();
-  if (emailLower) {
-    const id = identityResolved ? E.existingMatch(emailLower, d, extKey) : E.existingByEmail.get(emailLower);
-    if (id) return { id, how: "email" };
-  }
-  const nk = (E.matchNameKey(d.name) || {}).key;
-  const list = (nk && E.existingByName.get(nk)) || [];
-  if (list.length === 1 && (!emailLower || !list[0].hasEmail) && !(extKey && list[0].extKey && list[0].extKey !== extKey)) return { id: list[0].id, how: "name" };
-  return null;
-}
 
 function mount(ctx) {
 const {
@@ -147,27 +60,28 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   // (4212 ≡ "004212" ≡ "4212.0" ≡ " 4212 ") — the client and this resolver
   // read the same seam via dynamic import so there is exactly one.
   const { donorIdKey } = await import("../../shared/importShape.js");
-  const { whoAtEmail } = await import("../../shared/sheetRead/oneEmail.js");
+  const { whoAtEmail } = await import("../../shared/sheetRead/oneEmail.js"), { whoseId } = await import("../../shared/sheetRead/whoseId.js");
   const buildExistingResolver = async (q) => {
     const rows = await q(
-      `SELECT id, name, salutation, middle_name, suffix, file_name_as_written, external_donor_id, external_donor_ids, LOWER(email) AS e, LOWER(name) AS n
+      `SELECT id, name, salutation, middle_name, suffix, file_name_as_written, external_donor_id, external_donor_ids, spouse_name, LOWER(email) AS e, LOWER(name) AS n
          FROM donors WHERE org_id=? AND deleted_at IS NULL ORDER BY created_at, id`, [req.user.orgId]);
-    const byExt = new Map(), byEmail = new Map(), byName = new Map(), merged = await foldedNames(q, req.user.orgId, rows.filter(r => r.e).map(r => r.id));
+    const byExt = new Map(), byEmail = new Map(), byName = new Map(), merged = await foldedNames(q, req.user.orgId, rows.map(r => r.id));
     for (const r of rows) {
       const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
-      for (const one of ids) { const k = donorIdKey(one); if (k && !byExt.has(k)) byExt.set(k, r.id); }
-      if (r.e) { if (!byEmail.has(r.e)) byEmail.set(r.e, []); byEmail.get(r.e).push({ id: r.id, names: [nameOf(r), ...(merged.get(r.id) || [])] }); }
+      const who = { id: r.id, names: [nameOf(r), ...(merged.get(r.id) || [])], email: r.e, kin: [r.spouse_name] };
+      for (const k of new Set(ids.map(donorIdKey).filter(Boolean))) byExt.has(k) ? byExt.get(k).push(who) : byExt.set(k, [who]);
+      if (r.e) { if (!byEmail.has(r.e)) byEmail.set(r.e, []); byEmail.get(r.e).push(who); }
       if (r.n && !byName.has(r.n)) byName.set(r.n, r.id);
     }
     return (g) => {
-      const k = donorIdKey(g.donorExternalId);
-      if (k && byExt.has(k)) return byExt.get(k);
+      const k = donorIdKey(g.donorExternalId), held = (k && byExt.get(k)) || [], byId = whoseId(held, g);   // IMPORT-15
+      if (byId.is === "same") return byId.who.id;
       const em = String(g.email || "").toLowerCase().trim();
       const at = em && byEmail.has(em) ? whoAtEmail(byEmail.get(em), g.name || "") : null;   // FIX-152
       if (at && (at.who || at.is === "nobody")) return at.who ? at.who.id : null;
       const nm = String(g.name || "").toLowerCase().trim();
       if (nm && byName.has(nm)) return byName.get(nm);
-      return null;
+      return byId.is === "ask" ? byId.who.id : null;
     };
   };
 
@@ -388,7 +302,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   const recentGiftsToRecord = [];   // LIVE-1 — gifts from the last 30 days, written by recordGift after commit
   let recentQueued = 0;
   // FIX-138: what this request wrote, by id, for the receipt it reads back after the commit
-  const SAVED = require("../core/importSaved"), names = await import("../../shared/importShape.js"), { kindOfWords } = await import("../../shared/importRowKind.js"), { isCredit } = require("../money/creditTypes");
+  const SAVED = require("../core/importSaved"), names = await import("../../shared/importShape.js"), { kindOfWords } = await import("../../shared/importRowKind.js"), { isOrgName } = await import("../../shared/sheetRead/names.js"), { isCredit } = require("../money/creditTypes");
   const wroteGifts = { ids: [], pledgePayments: [] }, queued = { ids: [], pledgePayments: [] }, ppOther = { here: 0, waiting: 0 };
   let marks = { ids: [], notMarked: [] };
   const waitingRuns = new Set();   // older imports whose queue still holds a gift of this file
@@ -432,7 +346,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   // IMPORT-8: who in the file is already in the org, read by one helper that
   // the workbook screen's preview (dryRun + matchPeople) asks too.
   const E = await loadExistingPeople((sql, params) => queryTx(txc, sql, params), orgId);
-  const { existingByEmail, existingByExtId, existingMatch } = E;
+  const { existingByExtId } = E;
   // BUILD-82 Part 2.5 — the existing-record resolver for a gift-sheet-alone
   // import, built INSIDE the transaction so it sees a consistent snapshot.
   const resolveExisting = linkToExisting ? await buildExistingResolver((sql, params) => queryTx(txc, sql, params)) : null;
@@ -478,28 +392,23 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   donors.forEach((d, idx) => {
     if (!d.name || !String(d.name).trim()) { namelessRows++; return; }
     const emailLower = (d.email || "").toLowerCase().trim();
+    // One rule for somebody already here (existingPeople.js), then whoever this same file made, key by key:
     // 1. The old system's own id. It is the key that does not change when a
     //    fundraiser fixes a name or an address, so it is tried first, and it
-    //    applies whether or not the client resolved identity: an id is an id.
-    const extKey = donorIdKey(d.externalDonorId);
-    if (extKey) {
-      const byId = existingByExtId.get(extKey) || (identityResolved ? undefined : seenExtIds.get(extKey));
-      if (byId) { claimMatch(idx, d, byId, "externalId"); return; }
-    }
-    if (emailLower) {
-      // 2. Already on file, or already claimed earlier in THIS file → route this
-      // row's gifts to that donor. `duplicates` still counts donors not
-      // created, so the existing summary sentence stays true.
-      const priorId = (identityResolved ? existingMatch(emailLower, d, extKey) : existingByEmail.get(emailLower))
-        || (identityResolved ? undefined : seenEmails.get(emailLower));
-      if (priorId) { claimMatch(idx, d, priorId, "email"); return; }
-    }
+    //    applies whether or not the client resolved identity: an id is an id,
+    //    unless the row's name says it is somebody else's (IMPORT-15).
+    const extKey = donorIdKey(d.externalDonorId), hit = existingFor(E, d, { identityResolved, donorIdKey });
+    const inFile = (seen, k) => (identityResolved || !k ? undefined : seen.get(k));
+    const byId = hit && hit.how === "externalId" && !hit.close ? hit.id : inFile(seenExtIds, extKey);
+    if (byId) { claimMatch(idx, d, byId, "externalId"); return; }
+    // 2. The email: already on file, or already claimed earlier in THIS file → route this
+    // row's gifts to that donor. `duplicates` still counts donors not
+    // created, so the existing summary sentence stays true.
+    const byEmail = hit && hit.how === "email" ? hit.id : inFile(seenEmails, emailLower);
+    if (byEmail) { claimMatch(idx, d, byEmail, "email"); return; }
     // 3. IMPORT-8: a name only one person in the org has, when no email or ID
-    //    on either side says they are two people (existingFor, the preview's rule)
-    {
-      const hit = existingFor(E, d, { identityResolved, donorIdKey });
-      if (hit && hit.how === "name") { matchedByName++; claimMatch(idx, d, hit.id, "name"); return; }
-    }
+    //    on either side says they are two people; or a close name with the id
+    if (hit) { if (hit.how === "name") matchedByName++; claimMatch(idx, d, hit.id, hit.how); return; }
     const id = importId("d_");
     if (emailLower && !identityResolved) seenEmails.set(emailLower, id);
     if (extKey) seenExtIds.set(extKey, id);
@@ -761,7 +670,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     // TRUTH-6 (W-1109-Finance-15): a row dated after today is a postdated gift.
     // It comes in, stored as scheduled (recordGift, shared/numbers/scheduled.js),
     // the same as one typed in by hand, so the file foots: it is no longer set aside.
-    const rowKind = kindOfWords(g.type).kind;
+    const rowKind = kindOfWords(g.type, { onOrg: isOrgName((donors[g.donorIndex] || g).name) }).kind;
     if (rowKind === "match_unpaid") { ledger.skipped("match_unpaid", amt); continue; }   // FIX-268
     const rowKey = `${donorId}|${date}|${amt}`;
     // The user's explicit deselection from the pre-commit review — the ONLY way
@@ -815,8 +724,9 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   // user deselects it by rowKey.
   //
   // TWO kinds, and the second is what makes a re-import honest. Since BUILD-72
-  // a matched donor's gifts actually land (Part 0's 0.1b), so re-uploading the
-  // same file genuinely creates a second set of gifts. That is the deliberate
+  // a matched donor's gifts actually land (Part 0's 0.1b). A gift an EARLIER import
+  // brought in is taken out before this, and counted (IMPORT-15, earlierTwins.js), so
+  // what is left here are twins in this file and of typed gifts. Keeping those is the deliberate
   // trade — a duplicate the user can delete beats a gift they never learn about
   // — but it is only defensible if the user is TOLD. So rows matching a gift
   // already on file are flagged `matches_existing`, on top of within-file twins.
@@ -832,6 +742,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
 
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
   const SGF = require("../connections/sameGiftFile"), txq = (sql, p) => queryTx(txc, sql, p);
+  const twins = await require("./earlierTwins").takeOut(txq, { orgId, importId: runId, gifts: giftsToInsert, ledger });   // IMPORT-15: one an earlier file brought in
+  ppOther.here += twins.filter(g => g.pledgePayment).length; for (const run of twins.runs || []) waitingRuns.add(run);
   const before = giftsToInsert.filter(g => g.pledgePayment);
   const asked = await SGF.takeOut(txq, { orgId, importId: runId, gifts: giftsToInsert, day: importToday, ledger });
   { const kept = new Set(giftsToInsert); ppOther.waiting = before.filter(g => !kept.has(g)).length; }

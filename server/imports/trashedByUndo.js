@@ -29,6 +29,7 @@ async function undoneIndex(query, orgId) {
     for (const x of [r.ext, ...(Array.isArray(more) ? more : [])]) { const k = String(x || "").toLowerCase(); if (k && !byExt.has(k)) byExt.set(k, r); }
     if (r.email) byEmail.set(r.email, [...(byEmail.get(r.email) || []), { id: r.id, r, names: [require("../core/asWritten").nameOf(r), ...(merged.get(r.id) || [])] }]);
   }
+  const fits = await require("./fileIds").fits();   // IMPORT-15
   return {
     size: rows.length,
     // FIX-152: the ID first, then the email and the name (shared/sheetRead/oneEmail.js), one record for each of them. -> [[person, { id, name, by }]]
@@ -36,7 +37,7 @@ async function undoneIndex(query, orgId) {
       if (!rows.length) return [];
       const { placeAtEmail } = await import("../../shared/sheetRead/oneEmail.js"), out = [], taken = new Set(), at = new Map();
       for (const p of people) {
-        const a = p.externalId && byExt.get(String(p.externalId).toLowerCase()), e = String(p.email || "").trim().toLowerCase();
+        const x = p.externalId && byExt.get(String(p.externalId).toLowerCase()), a = x && fits(x, [require("../core/asWritten").nameOf(x), ...(merged.get(x.id) || [])], { name: (p.people[0] || p).name, email: p.email }) ? x : null, e = String(p.email || "").trim().toLowerCase();
         if (a && !taken.has(a.id)) { taken.add(a.id); out.push([p, { id: a.id, name: a.name, by: "the ID in your file" }]); }
         else if (byEmail.has(e)) at.set(e, [...(at.get(e) || []), p]);
       }

@@ -74,7 +74,7 @@ export function classifyGiftStage(raw) {
 
 // TYPES-1: the one word rule for a row's kind, shared with the one reader and Gift history
 // ("soft_credit" and "pledge_payment" were money received here; shared/importRowKind.js).
-export function classifyGiftType(raw) { return kindOfWords(raw); }
+export function classifyGiftType(raw, opts) { return kindOfWords(raw, opts); }
 
 // Notes-borne attribution: the person a corporate match or DAF grant belongs
 // to. "Match for Jane Smith" · "MG: Smith, Jane" · "recommended by X" ·

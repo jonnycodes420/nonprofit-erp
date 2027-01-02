@@ -226,6 +226,9 @@ const peopleCount = async () => Number((await q(
   ok("it says the rest were already on file, and were not imported again",
      since.sentence.includes("12 gifts were already on file"), since.sentence);
 
+  // §5 IMPORT-15: the same gift by another door, and an ID that is somebody else's (tests/lib/importedGiftChecks.js). Red on main.
+  await require("./lib/importedGiftChecks").again();
+
   summary();
   await closeDb();
 })().catch(e => { console.error(e); process.exit(1); });

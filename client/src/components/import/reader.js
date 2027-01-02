@@ -31,6 +31,7 @@ export const IMPORT_REASON_LABELS = {
   already_on_file: "already in Steward before this import", // legacy key from older servers
   // CONNECT-5: server/connections/sameGiftFile.js
   same_gift_asked: "look like gifts already here: Steward asks about each one under Connections, Statement imports",
+  gift_already_here: "already here from an earlier import: the same person, day and amount",
   same_gift_answered: "already here: you said each is the same gift",
   match_unpaid: "a match the company hasn't paid",   // FIX-268
   duplicate_within_this_import: "duplicate rows within this file (collapsed)",

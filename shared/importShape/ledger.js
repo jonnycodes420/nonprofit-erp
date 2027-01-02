@@ -16,6 +16,7 @@ import {
 } from "./people.js";
 import { fundNameFromCell, classifyGiftStage, classifyGiftType, parseAttributionNote, giftCreditFromRow } from "./giftWords.js";
 import { donorIdKey } from "./workbookCells.js";
+import { isOrgName } from "../sheetRead/names.js";
 
 // ── BUILD-58 Part 2 — the ONE gift-ledger row builder (used by Import-both) ─
 // Extracted from Donors.jsx's buildBothPayload so it is pure and testable.
@@ -479,7 +480,7 @@ export function buildTransactionRows(parsed, txMap, opts = {}) {
     }
     // ── BUILD-80 Part 5 — the row's MEANING comes before its money ────────
     const typeRaw = typeCell || typeFromNote;
-    const typed = classifyGiftType(typeRaw);
+    const typed = classifyGiftType(typeRaw, { onOrg: !!orgName || isOrgName(name) });
     if (typed.kind === "unrecognized") {
       const e = semantics.unrecognizedTypes.get(typeRaw) || { count: 0, examples: [] };
       e.count++; if (e.examples.length < 3) e.examples.push({ line, name: donor.name });

@@ -12,7 +12,8 @@
 // and the same file imports again as it always did.
 "use strict";
 
-async function deletedPeopleIndex(query, orgId) {
+// fits: whether an ID's person is the row's (IMPORT-15, server/imports/fileIds.js fits). An ID under another name is not hers.
+async function deletedPeopleIndex(query, orgId, fits) {
   const rows = await query(
     `SELECT d.id, d.name, LOWER(TRIM(COALESCE(d.name,''))) AS lname, LOWER(TRIM(COALESCE(d.email,''))) AS email,
             LOWER(COALESCE(d.external_donor_id,'')) AS ext, d.external_donor_ids AS exts
@@ -32,7 +33,7 @@ async function deletedPeopleIndex(query, orgId) {
   return {
     find({ externalId, email, name }) {
       const ext = externalId && byExt.get(String(externalId).toLowerCase());
-      if (ext) return { id: ext.id, name: ext.name, by: "the ID in your file" };
+      if (ext && fits(ext, [ext.name], { name, email })) return { id: ext.id, name: ext.name, by: "the ID in your file" };
       const em = email && byEmail.get(String(email).trim().toLowerCase());
       if (em) return { id: em.id, name: em.name, by: "email" };
       const nm = name && byName.get(String(name).trim().toLowerCase());
