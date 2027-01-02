@@ -269,12 +269,12 @@ const SECTIONS = {
       ok("§11 after an Undo no gift counts toward two campaigns, though both have one name now", r.status === 200 && u.status === 200 && same([await k.raised(gone), await k.raised(keep)], [100, 7]), [await k.raised(gone), await k.raised(keep)]);
     }
     { // The ship itself. Dana is in each group by this code, and the line on file was taken by the code before it, without Dana.
-      const k = await org(), id = await k.goal(W), other = await k.goal("Roof fund"), g = await k.said(30, W), js = []; await q("UPDATE gifts SET campaign_id=$2 WHERE id=$1", [g, id]);
+      const k = await org(), id = await k.goal(W), other = await k.goal("Roof fund"), g = await k.said(30, W), js = [], gids = []; await q("UPDATE gifts SET campaign_id=$2 WHERE id=$1", [g, id]);
       const report = JSON.stringify({ kind: "builder", def: { entity: "gifts", columns: ["donor", "amount"], filter: { op: "and", rules: [{ field: "campaign", cmp: "contains", value: "Winter" }] } }, label: "r", by: k.U });
-      for (const [name, rules, mark] of [["gave", { gaveCampaign: id }, "__baseline__"], ["did not give", { notGaveCampaign: other }, "__baseline__"], ["report", { report }, "__baseline_4__"]]) {
-        const gid = (await k.call("POST", "/groups", { name, kind: "dynamic", rules })).body.id, b = (await k.call("GET", `/groups/${gid}`)).body;
+      for (const [name, rules, mark] of [["gave", { gaveCampaign: id }, "__baseline__"], ["did not give", { notGaveCampaign: other }, "__baseline__"], ["report", { report }, "__baseline_4__"], ["the list's own filter", null, "__baseline__"]]) {
+        const gid = (await k.call("POST", "/groups", { name, kind: "dynamic", rules: rules || { where: JSON.stringify({ join: "and", conditions: [{ field: "group", op: "is", value: gids[1] }] }) } })).body.id, b = (await k.call("GET", `/groups/${gid}`)).body;
         const j = (await k.call("POST", "/journeys", { name, trigger: "joined_group", triggerFilters: { groupId: gid }, enabled: true, steps: [{ label: "Call them", type: "follow_up", channel: "call", offsetDays: 1, daysAfter: 1, dayOffset: 1 }] })).body, jid = (j.journey || j).id;
-        await k.call("PATCH", `/journeys/${jid}`, { enabled: true }); js.push([jid, Number(b.count ?? b.memberCount ?? (b.members || []).length), (await q("SELECT journey_enabled AS x FROM cultivation_templates WHERE id=$1", [jid]))[0]]);
+        gids.push(gid); await k.call("PATCH", `/journeys/${jid}`, { enabled: true }); js.push([jid, Number(b.count ?? b.memberCount ?? (b.members || []).length), (await q("SELECT journey_enabled AS x FROM cultivation_templates WHERE id=$1", [jid]))[0]]);
         await q("DELETE FROM group_sweep_seen WHERE group_id=$1", [gid]); await q("INSERT INTO group_sweep_seen (org_id,group_id,donor_id,seen_on) VALUES ($1,$2,$3,$4)", [k.O, gid, mark, TODAY]);
       }
       const begun = async who => (await q("SELECT t.name FROM cultivation_plans p JOIN cultivation_templates t ON t.id=p.template_id WHERE p.org_id=$1 AND p.donor_id=$2 ORDER BY 1", [k.O, who])).map(x => x.name);
@@ -282,7 +282,7 @@ const SECTIONS = {
       ok("§11 the first look after the ship starts a journey for nobody", js.every(([, n, x]) => n === 1 && x && x.x) && a.length === 0, [js, a]);
       const p = (await k.call("POST", "/donors", { name: "Tam Birchwood", email: `tam-${k.key}@f124.invalid` })).body, tam = p.id || p.donor.id;
       await k.call("POST", `/donors/${tam}/gifts`, { amount: 12, date: TODAY, confirmOnFile: true, campaignId: id }); await k.call("POST", "/journeys/run-sweep", {}); const b = await begun(tam);
-      ok("§11 …and somebody who gives after it still starts each one", same(b, ["did not give", "gave", "report"]) && (await begun(k.D)).length === 0, [b, await begun(k.D)]);
+      ok("§11 …and somebody who gives after it still starts each one", same([...b].sort(), ["did not give", "gave", "report", "the list's own filter"]) && (await begun(k.D)).length === 0, [b, await begun(k.D)]);
     }
     { // What a merge says about dates: only a refund outside them, and a gift the merged campaign's own dates left out.
       const k = await org(), keep = await k.goal("Spring appeal"), gone = await k.goal(W), old = `${YEAR - 1}-06-01`, g = await k.said(100, W, old); await k.call("POST", `/gifts/${g}/refund`, { amount: 40, reason: "asked" });

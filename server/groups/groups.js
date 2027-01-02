@@ -952,7 +952,7 @@ const BASELINE = "__baseline__";
 // FIX-124 changed it, and gave it to the two rules about a campaign: a gift that only says a campaign's name counts for that campaign alone,
 // and one renamed earlier keeps its gifts, so who gave and who did not reads differently the day it ships.
 const BASELINE_REPORT = "__baseline_5__";
-const baselineMark = g => (g.rules && (g.rules.report || g.rules.groupId || g.rules.awaitingThanks || g.rules.gaveCampaign || g.rules.notGaveCampaign || g.rules.unthankedOver !== undefined) ? BASELINE_REPORT : BASELINE);   // or a group inside another, which can be one of those
+const baselineMark = g => (g.rules && (g.rules.report || g.rules.where || g.rules.groupId || g.rules.awaitingThanks || g.rules.gaveCampaign || g.rules.notGaveCampaign || g.rules.unthankedOver !== undefined) ? BASELINE_REPORT : BASELINE);   // or the list's own filter or a group inside another, which can be one of those
 const hasBaseline = async g => (await query(`SELECT 1 FROM group_sweep_seen WHERE group_id=? AND donor_id=?`, [g.id, baselineMark(g)])).length > 0;
 async function baselineGroup(orgId, group, today = "") {
   const ids = await memberIds(orgId, group);
