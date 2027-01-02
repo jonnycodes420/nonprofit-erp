@@ -232,6 +232,11 @@ module.exports = async function fix251({ api, q, ok, login, surfacesAgree }) {
       const y = await w.pair([100], [100, 50]), [, c] = await w.during(() => merge(y.k, y.m), () => ADD["a logged call with a gift"](y.m), y.m), ln = await q("SELECT i.donor_id, g.donor_id gd FROM gifts g JOIN interactions i ON i.gift_id=g.id WHERE g.org_id=$1 AND g.amount=33 AND g.donor_id=ANY($2)", [O, [y.k, y.m]]);
       ok("FIX-251 §7 … and a gift logged with a call keeps its line beside it, on the kept record", c.status < 300 && ln.length === 1 && ln[0].donor_id === y.k && ln[0].gd === y.k && (c.body.savedOn || {}).id === y.k, { c: say(c), ln });
     }
+    { // the same call, logged as the merge is undone: both are the person's they were typed for
+      const x = await w.pair([100], [100, 50]), a = await merge(x.k, x.m), [u, c] = await w.during(() => unmerge(a.body.mergeId), () => ADD["a logged call with a gift"](x.m), x.m);
+      const ln = await q("SELECT i.donor_id, g.donor_id gd FROM gifts g JOIN interactions i ON i.gift_id=g.id WHERE g.org_id=$1 AND g.amount=33 AND g.donor_id=ANY($2)", [O, [x.k, x.m]]), bad = await wrong({ [x.k]: 10000, [x.m]: 18300 });
+      ok("FIX-251 §7 a gift logged with a call in the instant a merge is undone: both are the person's they were typed for", u.status === 200 && c.status < 300 && ln.length === 1 && ln[0].donor_id === x.m && ln[0].gd === x.m && !bad.length && !("savedOn" in c.body), { c: say(c), ln, bad });
+    }
     { // a text cut at its length can end in half an emoji
       const d = await w.person("Ada Cut"), r = await P(`/donors/${d}/gifts`, { amount: 60, date: today, type: "property", propertyDescription: "x".repeat(499) + "\u{1F600}", confirmDuplicate: true, confirmUnusual: true });
       ok("FIX-251 §7 half an emoji, left by a cut, doesn't stop a gift", r.status === 201, say(r));

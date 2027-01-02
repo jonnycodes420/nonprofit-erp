@@ -783,7 +783,7 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     const giftId = newId("g");
     await require("../dataHealth/mergeGiftRows").joinSaved(req, "gifts", giftId);   // FIX-251
     giftWritten = await recordGift({
-      orgId, donorId: req.params.id, giftId, amount: giftAmt, date, type: "cash",
+      orgId, donorId: req.params.id, typedFor: require("../../middleware/mergedGuard").typedFor(req), giftId, amount: giftAmt, date, type: "cash",
       fundId: giftIn.fundId || null, paymentMethod: giftIn.paymentMethod,
       notes: line, timeline: false,          // the conversation IS the timeline entry
       idempotencyKey: convKey,
