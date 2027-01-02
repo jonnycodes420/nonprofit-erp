@@ -27,7 +27,7 @@ export const personFlagText = (f, count, onlyEmails) => `${onlyEmails ? plural(c
 export const flagQuestionId = f => `personFlag:${f}`;
 
 // Each person's flags by where they came from, then the questions; the answers are applied to p.comms.
-export function personFlagQuestions(peopleList, answers = {}, file = "your file", { only = null, here = () => null } = {}) {
+export function personFlagQuestions(peopleList, answers = {}, file = "your file", { only = null, here = () => null, settled = () => false } = {}) {
   const out = [];
   for (const f of only ? [only] : PERSON_FLAGS) {
     const rows = [];
@@ -40,6 +40,7 @@ export function personFlagQuestions(peopleList, answers = {}, file = "your file"
         if ((col = d.column)) p.comms.deceased = { header: col.header, value: col.value, sheet: col.sheet, file: col.file };
         else delete p.comms.deceased;
       } else {
+        if (p.comms[f] && settled(p.comms[f])) continue;   // FIX-189: a list she has already said yes to
         col = p.comms[f] && !p.comms[f].fromNote ? p.comms[f] : null;
         note = (p.prefNotes || []).find(n => noteFlagsOf(n.value).includes(f));
       }

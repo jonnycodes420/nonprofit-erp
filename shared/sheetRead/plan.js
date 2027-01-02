@@ -96,10 +96,10 @@ export function pairExportFiles(files = []) {
 export function understand({ sheets = [], fileName = "", today, overrides = {}, answers = {}, ownPhones = [], ownDates = [], peopleHere = [], timezone = null, holdNameless = false } = {}) {
   const T = today || new Date().toISOString().slice(0, 10);
   const all = [], notes = [], localeAsks = [], grids = new Map();
-  let listAsk = null;   // FIX-189: a list of nothing but emails, called "Do not contact list"
+  const lists = new Map(sheets.map(sh => [sh.name, AM.emailList(sh, fileName, sheets.length === 1)]).filter(([, l]) => l));   // FIX-189: nothing but emails, called "Do not contact list"
+  const listAsks = new Map([...lists].map(([name, l]) => [name, AM.emailListQuestion(l, name, answers, lists.size > 1)])), listed = c => (listAsks.get(c.sheet) || {}).answer === "yes";
   for (const sh0 of sheets) {
-    const el = AM.emailList(sh0, fileName, sheets.length === 1), m = el && AM.asMarked(sh0, el, answers.emailList === "yes"), sh = m ? { ...sh0, grid: m.grid } : sh0;
-    if (el) listAsk = AM.emailListQuestion(el, sh0.name, answers);
+    const el = lists.get(sh0.name), m = el && AM.asMarked(sh0, el, listAsks.get(sh0.name).answer === "yes"), sh = m ? { ...sh0, grid: m.grid } : sh0;
     const lg = localiseGrid(sh.grid || [], answers, sh.name); localeAsks.push(...lg.questions);   // IMPORT-14: 1.234,56, asked once when a column reads both ways
     // IMPORT-5: a report that writes its customer above their lines (QuickBooks) gives each line its customer
     const f = findTables(sh.name, reshapeKnownGrid(lg.grid), { headerLine: headerLineFor(answers, sh.name) });
@@ -415,7 +415,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   // ("Ivy (send with Harlan's) Brooks", "**Gideon Pratt") is moved off it.
   const noteRows = [], namesCleaned = [];
   const merged = [];   // IMPORT-5 (7c): rows read into a person already on the list
-  const occ = new Map(), rowCk = rowChecks(answers), idOnce = GR.giftIdOnce(), emailOnlyUsed = [], book = AM.addressBook(); let amountColumnCents = 0;   // HONOR-1: the file's own Amount column, every row
+  const occ = new Map(), rowCk = rowChecks(answers), idOnce = GR.giftIdOnce(), emailOnlyUsed = [], book = AM.addressBook(listed); let amountColumnCents = 0;   // HONOR-1: the file's own Amount column, every row
   const sourceFile = s(fileName) || "your file";
   const nameKeyOf = w => w.kind + ":" + String(w.name || "").toLowerCase().replace(/[^a-z0-9& ]/g, "").replace(/\s+/g, " ");
   const monthly = monthlyMarks({ cellOf, moneyOf, cents, today: T, dayIn: (t, c, v) => (isBlank(v) ? null : dateOf(v, { serials: true, dayFirst: !!(c.guess && c.guess.dayFirst), today: T, year: answers.year || null }) || null) });
@@ -482,7 +482,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         if (r === "deceased") died({ ...src(c, raw), line: bb.line });   // FIX-144: every row's own yes, with whom it names
       }
       // IMPORT-8: a note that reads like a preference is listed, nothing set
-      notePreferences(person, tt.cols.filter(c => !COMMS_ROLES.has(c.role)).map(c => ({ header: c.header, role: c.role, value: s(cellOf(tt, bb, c)) })), tt.sheet, bb.line, note => died({ ...note, file: sourceFile, fromNote: true }));
+      notePreferences(person, tt.cols.filter(c => !COMMS_ROLES.has(c.role) && !(person.addressOnly && AM.elsewhere(c))).map(c => ({ header: c.header, role: c.role, value: s(cellOf(tt, bb, c)) })), tt.sheet, bb.line, note => died({ ...note, file: sourceFile, fromNote: true }));
     };
     let part = null, from = aside.length;   // FIX-112: what a line's second gift sets aside says so
     const tag = next => { if (part) for (const a of aside.slice(from)) a.part = part; part = next || null; from = aside.length; };
@@ -558,9 +558,10 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         const sharing = extId && byId.has(extId.toLowerCase()) ? [] : sharedInFile(email);   // FIX-152: it could be either of theirs
         const shifted = b.width != null && b.width > t.header.length ? { cells: b.width, header: t.header.length } : null;   // HONOR-1: only a row wider than its header reads shifted
         const hold = holdNameless && amtV != null && t.kind !== "people" && !shifted;   // FIX-212: money with an email and no name is handed on, marked, for Steward to look for whose it is (namelessRows.js)
-        const ours = !(extId && byId.has(extId.toLowerCase())), alone = !inbox && byEmail.has(email) && sharing.length < 2;   // alone: the row goes on to the one person who has it
-        const mark = ours ? book.stub(email, t.sheet, b.line, hold || alone) : null;   // FIX-189: what the row says about the address itself
-        if (mark) { if (!shifted) readMarks(mark, t, b, () => {}); AM.anyCell(mark, t.cols.filter(c => shifted || !(COMMS_ROLES.has(c.role) || c.role === "email" || c.role === "deceased")).map(c => ({ header: c.header, value: s(cellOf(t, b, c)), sheet: t.sheet, file: sourceFile, line: b.line }))); }
+        const list = listAsks.get(t.sheet), named = !list && answers.emailOnly === "name";
+        const known = !!extId && byId.has(extId.toLowerCase()), alone = !inbox && sharing.length < 2 && byEmail.has(email);   // alone: the row goes on to the one person who has it, or whose ID it has
+        const mark = known && (alone || hold || named) ? null : book.stub(email, t.sheet, b.line, hold || alone, extId.toLowerCase());   // FIX-189: what the row says about the address itself, or about whoever has its ID
+        if (mark) { if (!shifted) readMarks(mark, t, b, () => {}); AM.anyCell(mark, t.cols.filter(c => shifted || !(COMMS_ROLES.has(c.role) || c.role === "email" || c.role === "deceased")).map(c => ({ header: c.header, role: c.role, value: s(cellOf(t, b, c)), sheet: t.sheet, file: sourceFile, line: b.line })), shifted); }
         const says = !!mark && book.has(mark);
         if (says && !hold && !alone) { const at = { ...row, who: email, cents: row.cents, reason: GR.EMAIL_ONLY_REASON(email, shifted) }; aside.push(at); book.add(mark, at); continue; }
         if (says) book.add(mark);
@@ -568,7 +569,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         if (hold) onlyEmail = email;
         if (hold && (sharing.length > 1 || !(byEmail.has(email) || (extId && byId.has(extId.toLowerCase()))))) lone = true;
         else if (sharing.length > 1) { aside.push({ ...row, who: email, reason: GR.EMAIL_SHARED_REASON(sharing), sharedEmail: email }); continue; }
-        if (!lone && !byEmail.has(email) && answers.emailOnly !== "name") { aside.push({ ...row, who: email, ...(listAsk && listAsk.answer ? { reason: AM.LEFT_AS_IS } : { reason: GR.EMAIL_ONLY_REASON(email, shifted), emailOnly: email }) }); continue; }
+        if (!lone && !byEmail.has(email) && !named) { aside.push({ ...row, who: email, ...(list && list.answer ? { reason: AM.LEFT_AS_IS } : list ? { reason: GR.EMAIL_ONLY_REASON(email, shifted) } : { reason: GR.EMAIL_ONLY_REASON(email, shifted), emailOnly: email }) }); continue; }
         if (!lone && !byEmail.has(email)) emailOnlyUsed.push(row);
         who.kind = "person"; who.name = email; who.people = [{ name: "" }]; emailNoGift = amtV == null;   // HONOR-1: no amount is a person with no gift, never "is not a number"
       }
@@ -1048,7 +1049,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                      options: [{ key: "yes", label: "Yes" }, { key: "no", label: "No, I still need to deposit them" }] });
   }
   questions.push(...localeAsks);   // IMPORT-14: the number format, once for the file
-  for (const q of [GR.unreadableDateQuestion({ aside, gifts, answers }), listAsk ? null : GR.emailOnlyQuestion({ aside, answers, emailOnlyUsed })]) if (q) questions.push(q);   // IMPORT-13
+  for (const q of [GR.unreadableDateQuestion({ aside, gifts, answers }), GR.emailOnlyQuestion({ aside, answers, emailOnlyUsed })]) if (q) questions.push(q);   // IMPORT-13
   const auctionQ = auctionValueQuestion(gifts, answers);   // ASKS-1: never assume what an item was worth
   if (auctionQ) questions.push(auctionQ);
   // undated gifts with no event are one optional question, never a block
@@ -1079,8 +1080,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     p.roles = [...p.roles];
     p.personTypes = personTypesFor(p.roles);
   }
-  const said = [...peopleList, ...book.settle(peopleList)];   // FIX-189
-  if (listAsk) questions.unshift(listAsk);
+  const said = [...peopleList, ...book.settle(peopleList, id => people.get(byId.get(id)))];   // FIX-189
+  questions.unshift(...listAsks.values());
   const giftCents = gifts.reduce((a, g) => a + g.cents, 0);
   const pledgeCents = pledges.reduce((a, p) => a + p.pledgeCents, 0);
   const pledgeOpenCents = pledges.reduce((a, p) => a + p.openCents, 0);
@@ -1120,7 +1121,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   const joined = merged.filter(m => !m.monthly), mergedLines = mergedLinesOf(joined);   // FIX-292: a monthly row about somebody above isn't a second copy of them
   const { spouseLinks, householdGroups, householdLine } = partnersAndHouseholds(peopleList, answers);
   if (spouseLinks.length) questions.push(spouseQuestion(spouseLinks, answers));
-  questions.push(...personFlagQuestions(said, answers, sourceFile).filter(q => !(listAsk && q.flag === listAsk.mark)));   // HONOR-1: a column's or a note's flag is asked, ticked by default
+  questions.push(...personFlagQuestions(said, answers, sourceFile, { settled: listed }));   // HONOR-1: a column's or a note's flag is asked, ticked by default
   const addressMarks = book.reasons(aside);
   const { commsLines, prefNotes, prefNotePeople } = choiceLines(said);
   const persons = peopleList.reduce((a, p) => a + Math.max(1, p.people.length), 0);

@@ -791,7 +791,8 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   "This file doesn't have any columns Steward can read as people or gifts." No mapping question; the commit answers 422.
 - **A row with only an email and a "do not" marks everybody with that email (FIX-189).** Same question per flag, same default. Each person is named
   beside the email, except a client, who is left alone and never counted or named. Nobody is added. An inbox many people share marks nobody.
-  A list of nothing but emails is asked about first and holds the import (`answers.emailList`); its title is not an answer
+  A list of nothing but emails is asked about first and holds the import (`answers.emailList`; `emailList:<sheet>` for each, when a workbook has more
+  than one); its title is not an answer. A row's ID says whose it is before its email does. "NC" is a mark only in a column about contact
   (`shared/sheetRead/addressMarks.js`, `server/imports/addressMarks.js`; what is kept, `server/core/keptAddresses.js`).
 - **An email nobody has is remembered (FIX-189).** `kept_address_marks`, one row per email and import, written only when the import is real ("Preview
   first" writes none until it is accepted). A trigger on `donors` marks whoever turns up with it, by any door, as `system:kept-marks`, with a line naming

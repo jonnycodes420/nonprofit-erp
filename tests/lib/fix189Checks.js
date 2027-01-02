@@ -171,5 +171,66 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
     is("a file about nobody but a client writes nothing", [only.status >= 400, await byId(cass), await kept(o)], [true, "-", ["else@example.org"]]);
   });
 
+  // ── what the separate review found (Jan 2): each of these is red on ddb06482
+  part(async () => {
+    const o = await org("review"), E = k => `${k}@review.example.org`, lane = await add(o, "Ada Lane", E("ada"));
+    const nc = await bring(o, [["Email", "City", "State", "Last Contact"], [E("ada"), "Durham", "NC", "No contact"], [E("new"), "Cary", "NC", "3/1/2026"]]);
+    is("North Carolina, and nobody having been in touch yet, mark nobody", [nc.status, await byId(lane), await kept(o), asks(nc.u)], [400, "-", [], []]);
+    const code = await bring(o, list("Do Not Contact", "NC", E("code")));
+    is("NC in a do-not-contact column still means it", [code.status, await kept(o)], [201, [E("code")]]);
+    const state = await bring(o, [["NC"], [E("ada")], [E("new")]], {}, "NC.csv");
+    is("a list called NC isn't asked about", (state.u.questions || []).filter(x => x.kind === "emailList").length, 0);
+
+    // two lists in one workbook: each is asked about, with its own answer
+    const two = await org("two"), bo = await add(two, "Bo Hill", E("bo")), cy = await add(two, "Cy Poe", E("cy"));
+    const book = (answers = {}, more = []) => ({ fileName: "lists.xlsx", answers, sheets: [["Do Not Contact", [[E("bo")]]], ["Newsletter opt outs", [["Email"], [E("cy")]]], ...more].map(([name, grid]) => ({ name, grid })) });
+    const send = async (answers, more) => { const r = await api("POST", "/sheet-import/commit", two.tok, { ...book(answers, more), importId: `imp_h1e_two_${++n}` }); return [r.status, await byId(bo), await byId(cy)]; };
+    const qs = (await read(two, book())).questions.filter(x => x.kind === "emailList");
+    is("each list in a workbook has its own question", qs.map(x => x.text), ["This list is only emails, and it's called \"Do Not Contact\". Mark everybody on it Do not contact?", "This list is only emails, and it's called \"Newsletter opt outs\". Mark everybody on it Do not email?"]);
+    const [dnc, opt] = qs.length > 1 ? qs.map(x => x.id) : ["emailList", "other"];
+    is("one answer alone leaves the import waiting, and writes nothing", await send({ [opt]: "no" }), [409, "-", "-"]);
+    const people1 = [["People", [["Name", "Email", "Do Not Contact"], ["Dee Fay", E("dee"), "Yes"]]]];
+    is("the list she said yes to is marked, and the other isn't", await send({ [dnc]: "yes", [opt]: "no" }, people1), [201, "contact", "-"]);
+    is("people another sheet marks are still asked about", asks(await read(two, book({ [dnc]: "yes", [opt]: "no" }, people1))), ["1 person is marked do not contact in this file. Mark them Do not contact in Steward?"]);
+    is("her No to those people leaves the list she said yes to alone", (await read(two, book({ [dnc]: "yes", [opt]: "no", "personFlag:doNotContact": "no" }, people1))).addressMarks.map(a => a.email), [E("bo")]);
+
+    // a title that names two marks sets both
+    const both = await bring(o, [["Do Not Mail or Email"], [E("ada")]], { emailList: "yes" });
+    is("a list called Do Not Mail or Email sets both", [both.u.questions.find(x => x.id === "emailList").text, await byId(lane)], ["This list is only emails, and it's called \"Do Not Mail or Email\". Mark everybody on it Do not mail and Do not email?", "mail+email"]);
+
+    // the row's own ID says whose it is, wherever it stands in the file
+    for (const [t, flip] of [["a", false], ["b", true]]) {
+      const rows = [[`7${t}`, "", E(`id${t}`), "DNC"], [`7${t}`, `Ivy Reed ${t}`, E(`ivy${t}`), ""]], r = await bring(o, [["ID", "Name", "Email", "Do Not Contact"], ...(flip ? rows.reverse() : rows), [`8${t}`, `Ned Fox ${t}`, E(`ned${t}`), ""]]);
+      is(`a row with an ID and no name is that person's, ${flip ? "below" : "above"} the row that names them`, [r.status, await at(o, E(`ivy${t}`)), await at(o, E(`ned${t}`)), why(r.u)],
+        [201, `Ivy Reed ${t}: contact`, `Ned Fox ${t}: -`, [`only an email, with the same ID as Ivy Reed ${t} in this file. Ivy Reed ${t} is marked do not contact`]]);
+    }
+    await agree(o.id, o.tok, "§8 after the review's files");
+  });
+
+  // ── somebody added while the list is being saved: after the file looked for them, before what it remembers is in
+  part(async () => {
+    const o = await org("race"), E = k => `${k}@race.example.org`, { Client } = require("pg");
+    const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } }); await c.connect();
+    let r;
+    try {
+      // the import waits here to write what it remembers
+      await c.query("BEGIN"); await c.query("LOCK TABLE kept_address_marks IN SHARE MODE");
+      const going = bring(o, DNC(E("new"), E("off"), E("client"), E("second"), E("later"), E("laterclient"), E("later2")));
+      for (let i = 0; i < 200 && !(await q("SELECT 1 FROM pg_locks WHERE relation = 'kept_address_marks'::regclass AND NOT granted")).length; i++) await new Promise(f => setTimeout(f, 50));
+      await byHand(o, "Nell New", E("new")); await add(o, "Cass Client", E("client"), { is_client: true }); await add(o, "Nell Second", E("first"), { email2: E("second") });
+      const off = await add(o, "Nell Off", E("off"), { do_not_contact: true }); await q("UPDATE donors SET do_not_contact=false WHERE id=$1", [off]);
+      await c.query("COMMIT"); r = await going;
+    } finally { await c.end(); }
+    is("somebody added while the list was being saved is marked, by either of their emails; a client isn't, nor somebody whose mark was taken off meanwhile",
+      [r.status, await at(o, E("new")), await at(o, E("first")), await at(o, E("client")), await at(o, E("off"))], [201, "Nell New: contact", "Nell Second: contact", "Cass Client: -", "Nell Off: -"]);
+    const line = await q("SELECT i.note FROM interactions i JOIN donors d ON d.id=i.donor_id WHERE d.org_id=$1 AND i.created_by='system:kept-marks' ORDER BY d.name", [o.id]);
+    ok("§8 each has the timeline line, once", line.length === 2 && line.every(x => LATER.test(x.note)), line);
+    await add(o, "Cody Client", E("laterclient"), { is_client: true }); await add(o, "Nell Two", E("home"), { email2: E("later2") });
+    is("somebody added afterwards as a client isn't marked, and somebody whose second email is on the list is", [await at(o, E("laterclient")), await at(o, E("home"))], ["Cody Client: -", "Nell Two: contact"]);
+    await undo(o.tok, r.id);
+    is("Undo takes it off all of them", [await at(o, E("new")), await at(o, E("first")), await at(o, E("home")), await kept(o)], ["Nell New: -", "Nell Second: -", "Nell Two: -", []]);
+    await agree(o.id, o.tok, "§8 after somebody was added during an import");
+  });
+
   for (let i = 0; i < parts.length; i += 2) await Promise.all(parts.slice(i, i + 2).map(p => p()));
 };

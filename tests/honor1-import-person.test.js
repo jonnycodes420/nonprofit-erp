@@ -64,6 +64,9 @@
 //   §8 (FIX-189, 2 Jan) run against origin/main: 31 checks are red. Four faults planted, each seen red: (a) in shared/sheetRead/plan.js, never let a
 //      row with no name say anything; (b) in server/imports/addressMarks.js, mark only the first person with an email; (c) in the trigger
 //      (server/db/changes/2027-01-02-fix189.js), look a remembered email up without the organization; (d) leave remembered emails on Undo.
+//      The separate review (ddb06482): a state is never a mark, each list in a workbook has its own answer, somebody added while the file is
+//      being saved is marked, and a row's ID says whose it is in either order. Run against ddb06482, 13 checks are red. One fault planted on
+//      the fix: in the same trigger, ignore a mark taken off since (off_since), and somebody staff just cleared is marked again.
 //   §3 drop the ID record on undo: in server/imports/giftIdLedger.js markUndone, DELETE the import's rows instead
 //      (the $999 file asks nothing).
 "use strict";

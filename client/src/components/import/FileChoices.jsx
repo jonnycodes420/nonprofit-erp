@@ -85,7 +85,7 @@ export function KeptAddresses({ list }) {
 
 export function FileChoices({ questions = [], answers = {}, setAnswer, disabled }) {
   // FIX-212: the last two are drawn by EmailAndLate.jsx
-  const qs = questions.filter(q => (FILE_CHOICE_IDS.includes(q.id) && !["emailGifts", "lateDays"].includes(q.id)) || q.kind === "personFlag");
+  const qs = questions.filter(q => (FILE_CHOICE_IDS.includes(q.id) && !["emailGifts", "lateDays"].includes(q.id)) || q.kind === "personFlag" || q.kind === "emailList");   // FIX-189: one for each list
   if (!qs.length) return null;
   return qs.map(q => {
     const chosen = answers[q.id];
