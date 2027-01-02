@@ -195,11 +195,11 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   // gift is campaign-attributed AND the campaign carries donor-facing
   // content — a campaign with no content adds nothing (never fabricate).
   if (gift.campaign_id || gift.campaign) {
-    const { LIVE } = require("../money/campaignByName");
+    const { TAKES_GIFTS } = require("../money/campaignByName");
     const [c] = await query(
       `SELECT COALESCE(donor_facing_name, name) AS name, donor_description FROM campaigns
        WHERE org_id = ? AND donor_description IS NOT NULL AND ${gift.campaign_id ? "id = ?" : "name = ?"}
-       ORDER BY ${LIVE("campaigns")} DESC, created_at, id LIMIT 1`,   // FIX-124: by its ID. By its words only when it has none
+       ORDER BY ${TAKES_GIFTS("campaigns")} DESC, created_at, id LIMIT 1`,   // FIX-124: by its ID. By its words only when it has none
       [org.id, gift.campaign_id || gift.campaign]);
     if (c) snapshot.campaignNote = { name: c.name, description: c.donor_description };
   }

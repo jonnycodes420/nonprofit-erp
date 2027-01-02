@@ -54,6 +54,7 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
   // A gift saved at this moment waits here for the whole merge, then finds its campaign put away and follows it (keptFund.savedGift).
   const live = await q("SELECT id FROM campaigns WHERE org_id = ? AND id = ANY(?::text[]) AND retired_at IS NULL ORDER BY id FOR UPDATE", [L.orgId, [L.keepId, ...L.mergeIds]]);
   if (live.length !== L.mergeIds.length + 1) throw Object.assign(new Error("one of these campaigns was merged meanwhile"), { code: "CAMPAIGNS_CHANGED" });
+  for (const t of ["pledges"]) await q(`SELECT 1 FROM ${t} WHERE org_id = ? AND campaign_id = ANY(?::text[]) ORDER BY id FOR UPDATE`, [L.orgId, L.mergeIds]);
   await BY_NAME.holdMerging(q, L);
   await PLACES.holdPages(client, L.orgId, { queryTx });
   const pages = await PLACES.onePageEach(client, L, { queryTx, runTx });

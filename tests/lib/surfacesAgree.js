@@ -687,7 +687,6 @@ async function readOnce(orgId, ctx) {
       const gr = goal ? (goal.giftRaised ?? goal.raised) : undefined;
       // TRUTH-1: the key's hard credit in the campaign's dates (c.raised, the
       // old SQL, summed every row; it stays as the second witness)
-      // FIX-124: a gift with no campaign ID is the campaign's whose name it says, exactly.
       const from = c.from_day || null, to = c.to_day || null;
       const kc = key.sumHard(g => (g.campaign === c.id || (!g.campaign && !!g.campaignSays && g.campaignSays === c.name)) && (!from || (g.d && g.d >= from)) && (!to || (g.d && g.d <= to)));
       if (gr !== undefined) agree(`campaign "${c.name}" raised`, [["the key (hard credit in its dates)", kc], ["Fundraising's goals", cents(gr)]], money);

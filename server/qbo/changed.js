@@ -306,7 +306,6 @@ async function catchUp(ctx, ids, most = 500) {
 // A gift that said its campaign in words is given the ID when the campaign is renamed, merged or removed. Nobody changed the gift, so the
 // line that went is told the same and stays on the account it went to: not listed as changed, never sent again. An Undo says it back.
 async function campaignKnown(run, orgId, giftIds, from, to) {
-  if (!giftIds.length) return;
   // One sent before the IDs were kept has only what the line said ("Gift to Meals"): the ID goes beside it, and comes off again.
   const was = (from && from.id) || null, id = (to && to.id) || null;
   await run(`UPDATE gift_bookkeeping_syncs s SET sent_lines = (SELECT jsonb_agg(CASE WHEN l->>'campaignId' IS DISTINCT FROM ?::text THEN l
@@ -314,5 +313,7 @@ async function campaignKnown(run, orgId, giftIds, from, to) {
       FROM jsonb_array_elements(s.sent_lines) WITH ORDINALITY AS x(l, n))
     WHERE s.org_id = ? AND s.gift_id = ANY(?::text[]) AND s.status = 'synced' AND jsonb_typeof(s.sent_lines) = 'array' AND jsonb_array_length(s.sent_lines) > 0`, [was, id, id, orgId, giftIds]);
 }
+
+require("../money/campaignByName").whenTied(campaignKnown);
 
 module.exports = { load, compare, look, update, done, catchUp, CANT_TELL, says, campaignKnown };
