@@ -398,8 +398,7 @@ async function recordGift(o) {
   // sequence, no thank-you draft. A live gift never sets `history`.
   // An undated gift is history by definition: its day is not known, so it starts nothing.
   // FIX-113: `startsNothing`: one the look back found, whatever its day.
-  const sleeps = await require("../orgs/asleep").asleepOn(query, orgId), asleep = sleeps(date);   // FIX-203: recorded while the organization was archived, or made before it came back
-  const oldHistory = undated || o.startsNothing === true || (o.history === true || asleep)
+  const oldHistory = undated || o.startsNothing === true || o.history === true
     && HISTORY.isOldHistory(date, o.today || orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
   // FIX-37: an imported gift the organisation says was ALREADY THANKED in the
   // system it came from (importThanks.js) is recorded and counted, and gets no
@@ -548,7 +547,7 @@ async function recordGift(o) {
     giftId, donorId: o.donorId, amount, cents: Math.round(amount * 100), fundId, campaignId: o.campaignId || null,
     importId: o.importId || null, type: giftType, recurring: o.recurring === true,
     recurringSubscriptionId: o.recurringSubscriptionId || null, fundName: o.fundName || null, source: o.source || null,
-    door: o.door || "gift_form", history: o.history === true, oldHistory, asleep, thankedElsewhere, fromImport, paysPledge: o.applyInstallment === false ? "no" : typeof o.applyInstallment === "string" ? o.applyInstallment : null,
+    door: o.door || "gift_form", history: o.history === true, oldHistory, thankedElsewhere, fromImport, paysPledge: o.applyInstallment === false ? "no" : typeof o.applyInstallment === "string" ? o.applyInstallment : null,
     thankYou: o.thankYou !== false, afterChange: o.afterChange !== false,
     // BUILD-81: the door's "a live gift opens a thread", opened after the journeys.
     thread: o.thread ? { actorId: o.thread.id || null, actorName: o.thread.name || null } : null,
@@ -557,15 +556,43 @@ async function recordGift(o) {
     armedJourneys: o.armed && o.armed.journeys ? [...o.armed.journeys] : null,
   }, { donorIds: [o.donorId], ready: false, actor: actorId ? { id: actorId, name: actorName } : null });
   const n = cols.length;
+  // FIX-203: recorded while the organization was archived, or made before it came back. Asked inside the save, not before it. Such
+  // a gift, when it is also old, starts nothing, like a history read's.
+  const asleep = require("../orgs/asleep").GIFT_ASLEEP(`$${n + 2}`, orgTime.civilOf(date));
+  // Old is asked in the organization's own day, which is a read, so only when it is old by the latest day there is anywhere.
+  const past = !oldHistory && HISTORY.isOldHistory(date, o.today || orgTime.addDays(new Date().toISOString().slice(0, 10), 1))
+    && HISTORY.isOldHistory(date, o.today || orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
   // SIGNALS-1: and its signal, in the same statement (server/core/signals.js).
   const sig = require("../core/signals").statement(orgId, { personId: o.donorId, kind: "gift.recorded", sourceId: giftId, importId: o.importId || null,
     facts: { cents: Math.round(amount * 100), date: orgTime.civilOf(date) || null, fundId, refundOf: o.refundOf || null } }, { id: actorId || ev.by, name: actorName || ev.byName }, { from: "g", n: n + 7 });
-  const inserted = await query(
-    `WITH g AS (INSERT INTO gifts (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")}) ${conflict} RETURNING id),
-          told AS (${sig.sql})
-     INSERT INTO events_outbox (id, org_id, type, payload, donor_ids, ready, created_by, created_by_name)
-     SELECT $${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}::jsonb, $${n + 5}::text[], FALSE, $${n + 6}, $${n + 7} FROM g RETURNING id`,
-    [...vals, ev.id, ev.orgId, ev.type, ev.payload, ev.donorIds, ev.by, ev.byName, ...sig.params]);
+  // FIX-97 · AND ITS LINE IN THE BOOKS AND ITS LINE ON THE TIMELINE. They are the record of the money, so they are saved with
+  // it or not at all; what follows them is the queue's. No new read goes before this statement: gifts of the same amount wait
+  // for it (giftGate.js). A line Postgres refuses never costs the gift: it is saved again without that line.
+  //
+  // The timeline has ONE entry per gift, linked, with no copy of the amount. When the gift came out of a conversation the
+  // conversation's own line is the note; otherwise the gift's note, or nothing at all. The screen reads the money off the gift.
+  const BOOKS = ledgerPost(), SAVE = require("../money/giftSave");
+  const owes = o.post !== false && !undated;
+  const line = { orgId, giftId, date, amount, fundId, donorId: o.donorId, description: o.ledgerDescription || null, source: o.ledgerSource || "gift", actorId, actorName };
+  const entry = o.timeline === false ? null : [newId("int"), orgId, o.donorId, "gift", String(o.timelineNote || o.notes || "").slice(0, 2000),
+    date, actorId, actorName, giftId, o.source ? JSON.stringify({ via: o.source }) : null];
+  const TOLD = "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,gift_id,metadata)";
+  const save = ({ books, timeline }) => {
+    let k = n + 7 + sig.params.length;
+    const t = timeline ? `, line AS (${TOLD} SELECT ${entry.map((_, i) => `$${++k}${i === 9 ? "::jsonb" : ""}`).join(",")} FROM g RETURNING id)` : "";
+    const L = owes ? BOOKS.statement(line, { from: "g", n: k, hold: !books }) : { sql: "", params: [], booked: "FALSE", owed: "FALSE", fund: "NULL::text" };
+    return query(
+      `WITH g AS (INSERT INTO gifts (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")}) ${conflict} RETURNING id),
+          told AS (${sig.sql})${t}${L.sql},
+          ev AS (INSERT INTO events_outbox (id, org_id, type, payload, donor_ids, ready, created_by, created_by_name)
+     SELECT $${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}::jsonb || jsonb_build_object('ledgerOwed', ${L.owed}, 'timelineOwed', ${!!entry && !timeline}, 'asleep', ${asleep}, 'oldHistory', ${past ? asleep : oldHistory}), $${n + 5}::text[], FALSE, $${n + 6}, $${n + 7} FROM g RETURNING id, payload)
+     SELECT ev.id, ${L.booked} AS booked, ${L.fund} AS book_fund, (ev.payload->>'ledgerOwed')::boolean AS owed, (ev.payload->>'timelineOwed')::boolean AS untold,
+            EXISTS (SELECT 1 FROM orgs WHERE id = $${n + 2} AND default_fund_id IS NULL) AS unstamped FROM ev`,
+      [...vals, ev.id, ev.orgId, ev.type, ev.payload, ev.donorIds, ev.by, ev.byName, ...sig.params, ...(timeline ? entry : []), ...L.params]);
+  };
+  // FIX-255: on a bank slip a refused line stops the deposit, so there the whole thing is the only way it is tried.
+  const ways = [...(owes ? [{ books: true, timeline: !!entry }] : []), ...(entry ? [{ timeline: true }] : []), {}];
+  const inserted = await SAVE.saveGift(query, slip ? ways.slice(0, 1) : ways, save);
   if (!inserted.length) return { gift: null, duplicate: true };
   if (o.onSaved) o.onSaved();   // FIX-139: the row is in, so the next door sees it: its gate opens here (giftGate.js)
   // A test proves the event survives the process dying right here (JOBS-1).
@@ -589,30 +616,16 @@ async function recordGift(o) {
   // org's cut points over the last 12 months), read live. The lifetime
   // mid/major promotion that used to run here was a second rule.
 
-  // Rule 3 — the ledger.
-  let posted = false, bookFund = null;
-  if (o.post !== false && !undated) {
-    try {
-      if ((slip ? slip.posts : sleeps.posts) !== false) {
-        const ledgerIds = slip ? slip.books : await ensureOrgLedger(orgId, { heal: true });
-        const [dn] = slip ? [{ name: slip.names.get(o.donorId) }] : await query("SELECT name FROM donors WHERE id=?", [o.donorId]);
-        // LEDGER-3: the one ledger write, shared with Finance's Post to the books.
-        await require("../finance/ledgerPost").postGiftRow(query, {
-          orgId, giftId, date, amount, fundId: bookFund = fundId || ledgerIds.genFundId, donorId: o.donorId, donorName: dn?.name || "",
-          accountId: ledgerIds.contribAcctId, description: o.ledgerDescription || `Gift from ${dn?.name || "Donor"}`,
-          source: o.ledgerSource || "gift", actorId, actorName });
-        posted = true;
-      }
-    } catch (e) { fault("[gift] ledger stamp:", e); }
-  }
-
-  // Rule 2 — ONE timeline entry, linked, with no copy of the amount. When the
-  // gift came out of a conversation the conversation's own line is the note;
-  // otherwise the gift's note, or nothing at all. The screen reads the money
-  // off the gift this row points at.
-  let interactionId = null;
-  if (o.timeline !== false) {
-    interactionId = await STEPS.toldOnce(run, { orgId, giftId, donorId: o.donorId, note: o.timelineNote || o.notes, date, actorId, actorName, source: o.source });
+  // Rules 2 and 3 — the timeline and the ledger: saved with the gift (FIX-97, above). Here, only what that couldn't write.
+  let posted = inserted[0].booked, bookFund = inserted[0].book_fund;
+  if (inserted[0].owed) {
+    const late = await BOOKS.postOwed(query, line, ensureOrgLedger).catch(e => { fault("[gift] ledger stamp:", e); return null; });
+    if (late) { posted = true; bookFund = late.fund_id; }
+  } else if (posted && inserted[0].unstamped) await require("../../shared/numbers/defaultFund").ensureDefaultFund(query, run, orgId).catch(e => fault("[gift] default fund:", e));   // LEDGER-3: a write path stamps it once
+  let interactionId = entry && entry[0];
+  if (inserted[0].untold) {
+    interactionId = await SAVE.apart(query, () => STEPS.toldOnce(run, { orgId, giftId, donorId: o.donorId, note: o.timelineNote || o.notes, date, actorId, actorName, source: o.source }))
+      .catch(e => { console.error("[gift] timeline line:", e.message); return null; });
   }
 
   // FIX-170: was its fund merged at that same moment? Asked with the gift, and before the event, or the thank-you names a fund put away.
@@ -727,6 +740,7 @@ async function recordGift(o) {
   await OUTBOX.markReady(ev.id, {
     ...(await giftFactsNow(orgId, giftId, o.donorId)), ...(followed ? { fundId, campaignId: followed.campaign_id || null } : {}),
     appliedInstallment: !!appliedInstallment, appliedMembership: !!appliedMembership,
+    ledgerOwed: !!inserted[0].owed && !posted, timelineOwed: !!entry && !interactionId,
   });
   let later = null, start = null;
   if (o.deferTriggers === true) {
@@ -734,6 +748,22 @@ async function recordGift(o) {
       .catch(e => console.error("[gift] after the response:", e.message));
   } else await OUTBOX.relay([ev.id]).catch(e => console.error("[gift] relay (the sweep will):", e.message));
   return { gift, duplicate: false, interactionId, fundId, paymentMethod, posted, appliedInstallment, appliedMembership, extras, later, start, eventId: ev.id };
+}
+// FIX-97: the one ledger write (server/finance/ledgerPost.js), for the two saves in this file.
+function ledgerPost() { return require("../finance/ledgerPost"); }
+// A gift a lost dispute took out, put back as it was (`snap` is its row) when the dispute is won, WITH its ledger line: told
+// again, Stripe's message finds the gift and stops, so a line written after it could be lost for good.
+async function putGiftBack(orgId, snap, who) {
+  const BOOKS = ledgerPost(), { sql } = require("../db/sql");
+  // REDTEAM-2: each column a quoted name, each value bound.
+  const cols = Object.keys(snap).filter(k => snap[k] !== undefined);
+  const line = { orgId, giftId: snap.id, date: snap.date, amount: snap.amount, fundId: snap.fund_id, donorId: snap.donor_id, source: "online", actorId: who.id, actorName: who.name };
+  const [put] = await require("../money/giftSave").saveGift(query, snap.date ? [{ books: true }, {}] : [{}], ({ books }) => {
+    const L = BOOKS.statement(line, { from: "g", n: cols.length, hold: !books });
+    return query(`WITH g AS (INSERT INTO gifts (${cols.map(k => sql.ident(k)).join(",")}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(",")}) ON CONFLICT (id) DO NOTHING RETURNING id)${L.sql}
+      SELECT g.id, ${L.owed} AS owed FROM g`, [...cols.map(k => snap[k]), ...L.params]);
+  });
+  if (put && put.owed && snap.date) await BOOKS.postOwed(query, line, ensureOrgLedger).catch(e => console.error("[stripe] reinstated gift's ledger line:", e.message));
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 193
@@ -1452,4 +1482,4 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
 // SPLIT-2 end
 
 MISSED.registerRefresh(refreshRecurringForDonors);
-__share({ giftFactsNow, _logOutboundEmail, orgTz, orgTzName, actor, makeOAuth2Client, retryWords, rateLimitHandler, registerJourneyNudge, refreshReconcileDenominator, reconciliationHealth, guardState, guardsOk, webhookSubHealth, ensureOrgLedger, orgUnrestrictedFundId, registerJourneyEngine, runVolunteerRemindersTick, maybeStartJourneyFromServer, recordGift, recomputeScoresForOrg, signInternalToken, refreshStoredDrift, recomputeAllScores, greetFor, openingLine, orgDonorIds, checkGiftExtras, writeGiftExtras, givingSourcesMod, sourceConfig, secretBoxMod, openSourceCredentials, firstNameOfDonor, openMissedRecurringThread, refreshRecurringForDonors, sweepMissedRecurring, raiseToldFailures, ingestPosSale, sweepQuietConnections });
+__share({ giftFactsNow, _logOutboundEmail, orgTz, orgTzName, actor, makeOAuth2Client, retryWords, rateLimitHandler, registerJourneyNudge, refreshReconcileDenominator, reconciliationHealth, guardState, guardsOk, webhookSubHealth, ensureOrgLedger, orgUnrestrictedFundId, registerJourneyEngine, runVolunteerRemindersTick, maybeStartJourneyFromServer, recordGift, putGiftBack, recomputeScoresForOrg, signInternalToken, refreshStoredDrift, recomputeAllScores, greetFor, openingLine, orgDonorIds, checkGiftExtras, writeGiftExtras, givingSourcesMod, sourceConfig, secretBoxMod, openSourceCredentials, firstNameOfDonor, openMissedRecurringThread, refreshRecurringForDonors, sweepMissedRecurring, raiseToldFailures, ingestPosSale, sweepQuietConnections });

@@ -111,8 +111,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   person chose is not a choice: the deposit sheet's and the gift import's blank memo read `CHOSEN_SQL`, which
   ignores a `system:` stamp (BUILD-88b's rule stands). Never pick "the first unrestricted fund" by name or
   with no order; the demo seed reads the same fragment (`DEFAULT_FUND_SQL`).
-- **A waiting gift posts through one write (LEDGER-3).** `server/finance/ledgerPost.js` `postGiftRow(s)` is
-  the only insert of a gift's ledger row: recordGift's Rule 3 and Finance's Post to the books both call it.
+- **A waiting gift posts through one write (LEDGER-3).** `server/finance/ledgerPost.js` is the only file that
+  inserts a gift's ledger row: `statement` inside the gift's own save (FIX-97, below), `postGiftRow(s)` for
+  Finance's Post to the books and for a line still owed.
   Post to the books lists `ledgerStatus.js` `waiting` gifts by deposit (`deposit_ref`, else the deposited
   day, else no deposit), posts the deposits she ticks (refused whole if one changed since she looked), and
   stamps every row with its batch (`fin_transactions.post_batch_id`, `ledger_post_batches`), so Undo removes
@@ -140,7 +141,12 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   Locks go funds, the merge, gifts, pages. Undo puts back what still says what the merge wrote, and counts what doesn't. While the kept fund is itself merged away, the older merge can't be undone.
 - **A merged campaign is the one kept, the same way (FIX-170).** `awayMap` holds both, `CAMPAIGN_REFS` and the same documents are its list, and
   Undo is refused while a later merge holds the kept one. Merges and Undos of campaigns take `campaignTurn` first; `holdFor` shares it. A campaign
-  has one page of its own (`OWN_PAGE` in `give/pages.js`): any other page given that campaign is an ordinary one. Name-tied gifts are FIX-124's.
+  has one page of its own (`OWN_PAGE` in `give/pages.js`): any other page given that campaign is an ordinary one. The gifts that only say its name move too (FIX-124).
+- **A gift that says its campaign only in words is given the ID before the name goes (FIX-124).** `server/money/campaignByName.js` is the one lookup, for every
+  door: capitals and spaces don't matter, a live campaign comes before a retired one or an email, a merged one is the one kept, and two with one name are
+  never guessed between. A rename, a new campaign, a merge, Remove and Delete tie exactly the name through it, and write the ID only. A new route that
+  names or renames a campaign calls `renamed` or `made`. Ask whether a gift is a campaign's with `CAMPAIGN_GIFT_OWN`, never "this ID or this name".
+  A tied gift that is already in QuickBooks is not a changed gift (`qbo/changed.js` `campaignKnown`).
 - **A fund something still names is retired, never deleted (FIX-170),** and the box says which pages and plans still send gifts to it. Pickers for new gifts use `fundsToOffer`
   (`client/src/lib/fundChoice.js`): no retired fund, except the one already chosen on that record. Filters and reports keep them all.
 - **Every pledge has its installments (SWEEP-4, FIX-60).** A pledge is written only by `writePledges` /
@@ -231,6 +237,15 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   interaction points at `interactions.gift_id` and holds no copy of the amount. (BUILD-88a)
 - **Every gift stamps `fin_transactions` exactly once.** Set `gift_id` and use `ON CONFLICT (gift_id)
   WHERE gift_id IS NOT NULL DO NOTHING`; `uq_fin_txns_gift` enforces it. Never add a second client call. (BUILD-21)
+- **A gift, its ledger line and its timeline line are saved together.** `recordGift` writes them, its event and its
+  signal in ONE statement, so a server that stops can't leave a gift the books never heard of. The rules it keeps
+  (`server/money/giftSave.js`): no new read goes before that statement, because gifts of the same amount wait at the
+  gate for it (`giftGate.js`) and `onSaved` opens the gate right after it. The books never cost anybody a gift: when
+  POSTGRES refuses a line, the gift is saved without it, the line is tried once more, and a line that still can't be
+  written waits under Waiting to post, with `ledgerOwed` or `timelineOwed` on the gift's event. After a lost connection or a
+  timeout nothing is sent again, because the gift may already be in. On a bank slip a
+  refused line stops the deposit instead: all of it or none (FIX-255). A dispute won back (`putGiftBack`) keeps the
+  same rules. The rest of a gift (pledge, split, credits, totals) is still written after it. (FIX-97)
 - **Deleting or fully refunding a gift reverses everything in one transaction.** Ledger stamp deleted,
   fulfilled pledge reopened, donor totals recomputed (never decremented). (BUILD-33, FIX attribution)
 - **Imported history never stamps the ledger or raises work; only a current-period gift posts.** The
@@ -584,8 +599,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   design; set a default fund in the fixture. (BUILD-95)
 - **The gift-to-ledger stamp no-ops without the '4010' account.** Fixtures must call
   `/onboarding/complete` to seed the chart of accounts. (BUILD-43)
-- **Clean up money data with the dry-run scripts, never by hand.** `build88a-dedupe-gifts.js`,
-  `dedupe-finance-gift-stamps.js`, `backfill-campaign-attribution.js` are dry-run by default. (BUILD-88a, BUILD-21, BUILD-32)
+- **Clean up money data with the dry-run scripts, never by hand.** `build88a-dedupe-gifts.js` and
+  `dedupe-finance-gift-stamps.js` are dry-run by default. (BUILD-88a, BUILD-21, BUILD-32)
 
 ## Where the code is
 - `server.js` `recordGift` / `checkGiftExtras` / `writeGiftExtras` — the one gift write and its extras

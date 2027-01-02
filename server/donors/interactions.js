@@ -237,7 +237,7 @@ async function briefRowsFor(orgId, donorId, viewer = null) {
 
   // GIFTS — the last twelve, each its own row, with its fund and how it came in.
   const gifts = await query(
-    `SELECT g.id, g.amount, g.date, g.type, g.payment_method, g.campaign, f.name AS fund_name
+    `SELECT g.id, g.amount, g.date, g.type, g.payment_method, COALESCE(${require("../core/campaignName").nameSql("g")}, g.campaign) AS campaign, f.name AS fund_name
        FROM gifts g LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
       WHERE g.org_id=? AND g.donor_id=? AND g.is_sample IS NOT TRUE AND ${require("../../shared/numbers/money").MONEY("g")}   -- FIX-70: a brief states no amount nobody has confirmed
       ORDER BY g.date DESC NULLS LAST, g.id LIMIT 12`, [orgId, donorId]);

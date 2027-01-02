@@ -50,10 +50,9 @@ async function readGiftBody(body) {
 async function resolveTypedCampaign(query, orgId, text) {
   const name = String(text || "").replace(/\s+/g, " ").trim();
   if (!name) return { campaignId: null };
-  const rows = await query(
-    `SELECT id FROM campaigns WHERE org_id=? AND LOWER(REGEXP_REPLACE(TRIM(name), '\\s+', ' ', 'g')) = LOWER(?) LIMIT 2`, [orgId, name]);
-  if (rows.length === 1) return { campaignId: rows[0].id };
-  if (rows.length > 1) return { status: 400, code: "campaign_ambiguous", error: `More than one campaign is called '${name}'. Pick one from the list.` };
+  const { id, many } = await require("../money/campaignByName").campaignNamed(query, orgId, name);   // FIX-124: the one lookup
+  if (id) return { campaignId: id };
+  if (many) return { status: 400, code: "campaign_ambiguous", error: `More than one campaign is called '${name}'. Pick one from the list.` };
   return { status: 400, code: "campaign_not_found", error: `No campaign called '${name}'. Create it?`, name };
 }
 

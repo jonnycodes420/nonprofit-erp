@@ -25,17 +25,19 @@ const CAUGHT_UP_ORG = id => `${id} IN (SELECT o.id FROM orgs o WHERE ${CAUGHT_UP
 // typed in on the first day as well as the last.
 const SLEPT_ON = (org, day, { long = false } = {}) => `EXISTS (SELECT 1 FROM org_sleeps zz WHERE zz.org_id = ${org}${long ? " AND zz.long" : ""} AND COALESCE(${day}::text, '') <> '' AND LEFT(${day}::text, 10) <= zz.last_day::text)`;
 
+// asleepOn for one gift, as a condition inside the statement that saves it. `day` is a civil day (or null: only "archived now").
+const GIFT_ASLEEP = (org, day) => `(EXISTS (SELECT 1 FROM orgs o WHERE o.id = ${org} AND NOT (${AWAKE()}))${/^\d{4}-\d{2}-\d{2}$/.test(day || "") ? ` OR ${SLEPT_ON(org, `'${day}'`, { long: true })}` : ""})`;
+
 const isAsleep = async (query, orgId) => (await query(`SELECT 1 AS x FROM orgs WHERE id=? AND archived_at IS NOT NULL`, [orgId])).length > 0;
 const isCaughtUp = async (query, orgId) => (await query(`SELECT 1 AS x FROM orgs o WHERE o.id=? AND ${CAUGHT_UP()}`, [orgId])).length > 0;
 const dayOf = v => (v == null || v === "" ? null : require("../../shared/numbers/orgTime").civilOf(v) || String(v).slice(0, 10));
 
 // Of these days, which were before the organization came back from a long sleep: day => boolean. Asleep now: all of them, and one
-// with no day. What such a gift may start is decided once, when it is saved, and travels on its own event. `.posts`: whether the
-// organization posts to its books, off the same row, so saving a gift asks the organization once and not twice.
+// with no day. What such a gift may start is decided once, when it is saved, and travels on its own event.
 async function asleepOn(query, orgId) {
-  const [r] = await query(`SELECT o.archived_at IS NOT NULL AS now, o.ledger_posting_enabled AS posts, (SELECT MAX(z.last_day)::text FROM org_sleeps z WHERE z.org_id = o.id AND z.long) AS last FROM orgs o WHERE o.id=?`, [orgId]);
-  const asleep = day => !!r && (r.now || (!!r.last && !!dayOf(day) && dayOf(day) <= r.last));
-  return Object.assign(asleep, { posts: !r || r.posts !== false });
+  const [r] = await query(`SELECT o.archived_at IS NOT NULL AS now, (SELECT MAX(z.last_day)::text FROM org_sleeps z WHERE z.org_id = o.id AND z.long) AS last FROM orgs o WHERE o.id=?`, [orgId]);
+  if (!r || (!r.now && !r.last)) return () => false;
+  return day => r.now || (!!dayOf(day) && dayOf(day) <= r.last);
 }
 // Of these people, the ones whose newest gift is from before the organization came back from a long sleep (or who have none): what
 // a later read of an old gift does for them starts nothing. Nobody, for an organization that never slept.
@@ -66,4 +68,4 @@ async function sleptWaiting(query, orgId, rows, vendor, auto, since, others = []
     source: { key: b.key, params: { since, slept: "true" } },
     sentence: `of these ${one ? "was" : "were"} made before your organization came back to Steward on ${displayDate(z.d)}. Auto-sync leaves ${one ? "it" : "them"} for you, because ${one ? "it" : "they"} may already have been typed into ${b.name} by hand. Look there first, then press Sync, or Skip the ones already there.${also ? ` The same goes for ${more}.` : ""}` };
 }
-module.exports = { LONG_DAYS, AWAKE, CAUGHT_UP, AWAKE_ORG, CAUGHT_UP_ORG, SLEPT_ON, isAsleep, isCaughtUp, asleepOn, newestAsleep, sleptDays, sleptWaiting };
+module.exports = { LONG_DAYS, AWAKE, CAUGHT_UP, AWAKE_ORG, CAUGHT_UP_ORG, SLEPT_ON, GIFT_ASLEEP, isAsleep, isCaughtUp, asleepOn, newestAsleep, sleptDays, sleptWaiting };

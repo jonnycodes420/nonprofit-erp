@@ -484,7 +484,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   these gifts in… (a close existing name suggested, at most 2 edits: Buidling → Building), and Import waits until each is
   answered (`answers.newFunds`: per name "create" or a fund id, or "create" for all). `server/imports/fundsAsked.js` holds
   the question and the commit's resolver, so the preview lists exactly what the write would create. Undo removes the
-  funds a run made. A campaign is a label on the gift (`gifts.campaign`), never a record an import creates. A known
+  funds a run made. A campaign is a label on the gift (`gifts.campaign`), never a record an import creates. When one has that name the gift gets its ID too (`campaignByName.resolver`, FIX-124), and the words stay as the file had them. A known
   system's "Transaction Fund" / "Gift Campaign" heading is its own Fund or Campaign (`shapeColumn`), and
   `tests/lib/import14/funds.js` checks every system in `exportShapes.js`.
 

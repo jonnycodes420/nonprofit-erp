@@ -450,10 +450,13 @@ app.post("/campaigns/from-template", requireAuth, adminUnlessEmailTemplate, chec
   }
 
   const campaignId = newId("camp");
-  await run(
-    `INSERT INTO campaigns (id, org_id, name, type, status, goal_amount, start_date, end_date, donor_facing_name, goal_progress_public)
-     VALUES (?,?,?,'appeal','draft',?,?::date,?::date,?,TRUE)`,
-    [campaignId, orgId, plan.campaign.name, goal, plan.campaign.startDate, plan.campaign.endDate, plan.campaign.name]);
+  await withAmbientTransaction(async () => {
+    await run(
+      `INSERT INTO campaigns (id, org_id, name, type, status, goal_amount, start_date, end_date, donor_facing_name, goal_progress_public)
+       VALUES (?,?,?,'appeal','draft',?,?::date,?::date,?,TRUE)`,
+      [campaignId, orgId, plan.campaign.name, goal, plan.campaign.startDate, plan.campaign.endDate, plan.campaign.name]);
+    await require("../money/campaignByName").made({ query, run }, orgId, campaignId, plan.campaign.name);   // FIX-124
+  });
 
   // THE PAGE. A starter widget list, published straight away — a campaign page
   // that exists only as a draft is a campaign page nobody can give through, and

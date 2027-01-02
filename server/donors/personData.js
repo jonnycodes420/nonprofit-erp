@@ -57,7 +57,7 @@ async function exportPerson(orgId, donorId) {
     about: "Everything this organisation's Steward holds about one person. Gifts and money records are included with their amounts; staff-only scoring fields are included because they are about this person.",
     profile: strip(donor),
     recordsMergedIntoTheirs: merged.map(strip),
-    gifts: (await one(`SELECT g.id, g.date, g.amount, g.type, g.payment_method, g.check_number, f.name AS fund, g.notes, g.memo, g.tribute_type, g.tribute_name, g.property_description, g.refund_reason, g.custom_fields, g.campaign
+    gifts: (await one(`SELECT g.id, g.date, g.amount, g.type, g.payment_method, g.check_number, f.name AS fund, g.notes, g.memo, g.tribute_type, g.tribute_name, g.property_description, g.refund_reason, g.custom_fields, COALESCE(${require("../core/campaignName").nameSql("g")}, g.campaign) AS campaign
                          FROM gifts g LEFT JOIN fin_funds f ON f.id=g.fund_id WHERE g.org_id=? AND g.donor_id = ANY(?::text[]) ORDER BY g.date`, on)),
     pledges: await one(`SELECT id, amount, due_date, status, notes FROM pledges WHERE org_id=? AND donor_id = ANY(?::text[])`, on),
     receipts: await one(`SELECT id, created_at, receipt_number, type, sent_to, CASE WHEN type <> 'household_year_end' THEN snapshot END AS snapshot FROM receipts WHERE org_id=? AND donor_id = ANY(?::text[])`, on),   // a household's paper says what the others gave
