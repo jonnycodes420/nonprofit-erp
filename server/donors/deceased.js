@@ -131,9 +131,9 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
   const remind = body.remind === true;
   const partners = await partnersOf(query, orgId, donorId, req && req.user);
   if (req && req.audit) req.audit.before({ deceased: false, deceased_date: d.deceased_date || null });
-  const greeted = await AD.linesFor(orgId, donorId), running = await AD.chargingPlans(orgId, donorId);
+  const running = await AD.chargingPlans(orgId, donorId);
 
-  const result = await withTransaction(async client => {
+  const result = await AD.around(orgId, () => withTransaction(async client => {
     await runTx(client, `UPDATE donors SET deceased = true, deceased_date = ?, deceased_note = ?, deceased_remind = ?,
         deceased_marked_at = NOW(), deceased_marked_by = ?, deceased_marked_by_name = ?, updated_at = NOW() WHERE id = ? AND org_id = ?`,
       [died.value, note, remind, who.id, who.name, donorId, orgId]);
@@ -208,7 +208,7 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
         beforeAuto ? JSON.stringify(beforeAuto) : null, who.id, who.name]);
     await SIG.signal(donorId, "person.deceased", { deceased: true, date: today }, who, { orgId, sourceId: markId, on: client });
     return { markId, planIds, enrollmentIds: enr.map(e => e.id), askTaskIds, closedThreads, memorialId, retiredDraftIds, autoNever: !!beforeAuto && !beforeAuto.auto_email_never };
-  });
+  }));
 
   if (req && req.audit) {
     req.audit.after({ deceased: true, deceased_date: died.value });
@@ -216,7 +216,6 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
       { journeysEnded: result.planIds.length, tasksClosed: result.askTaskIds.length, reminder: !!result.memorialId });
   }
   await require("../effects/afterChange").afterChange(orgId, [donorId], { door: "person_flag", recalc: false }).catch(e => console.error("[people-1] after change:", e.message));
-  await AD.rewrite(orgId, donorId, greeted).catch(e => console.error("[people-1] greetings:", e.message));
   const still = running.map(g => ` Their ${g.gift} ${g.state}, and a task says so.`).join("");
   const parts = [];
   if (result.planIds.length) parts.push(`${result.planIds.length} journey${result.planIds.length === 1 ? "" : "s"} ended`);
@@ -239,8 +238,7 @@ async function unmarkDeceased(orgId, donorId, who, req = null) {
   if (!d) return { status: 404, body: { error: "Donor not found" } };
   if (d.deceased !== true) return { status: 409, body: { error: "not_deceased", sentence: `${d.name} is not marked deceased.` } };
   if (req && req.audit) req.audit.before({ deceased: true, deceased_date: d.deceased_date || null });
-  const greeted = await AD.linesFor(orgId, donorId);
-  const out = await withTransaction(async client => {
+  const out = await AD.around(orgId, () => withTransaction(async client => {
     const [mark] = await queryTx(client, `SELECT * FROM deceased_marks WHERE org_id = ? AND donor_id = ? AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1`, [orgId, donorId]);
     await runTx(client, `UPDATE donors SET deceased = false, deceased_date = ?, deceased_note = NULL, deceased_remind = false,
         deceased_marked_at = NULL, deceased_marked_by = NULL, deceased_marked_by_name = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?`,
@@ -270,10 +268,9 @@ async function unmarkDeceased(orgId, donorId, who, req = null) {
     }
     await SIG.signal(donorId, "person.deceased", { deceased: false }, who, { orgId, sourceId: mark ? mark.id : null, key: `off:${mark ? mark.id : newId("dmark")}`, on: client });
     return { reopened, threadsBack, ended, drafts };
-  });
+  }));
   if (req && req.audit) { req.audit.after({ deceased: false }); req.audit.summary(`Undid marking ${d.name} deceased.`, out); }
   await require("../effects/afterChange").afterChange(orgId, [donorId], { door: "person_flag", recalc: false }).catch(e => console.error("[people-1] after change:", e.message));
-  await AD.rewrite(orgId, donorId, greeted).catch(e => console.error("[people-1] greetings:", e.message));
   return { body: { ok: true, deceased: false, journeysStillEnded: out.ended,
     sentence: `${d.name} is no longer marked deceased and is back in every list.`
       + (out.reopened ? ` ${out.reopened} ask${out.reopened === 1 ? "" : "s"} reopened.` : "") + (out.threadsBack ? " Their next step is open again." : "")

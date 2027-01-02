@@ -47,7 +47,7 @@ async function whoHas(orgId, email, ids) {
 
 // One person, for an email that named them. Nothing once they are erased.
 async function namedOn(orgId, id) {
-  const [p] = await query("SELECT id, name, kind, deceased, email, household_id, spouse_name FROM donors WHERE id = ? AND org_id = ? AND erased_at IS NULL", [id, orgId]);
+  const [p] = await query("SELECT id, name, kind, deceased, email, household_id, spouse_name, salutation FROM donors WHERE id = ? AND org_id = ? AND erased_at IS NULL", [id, orgId]);
   return p || null;
 }
 

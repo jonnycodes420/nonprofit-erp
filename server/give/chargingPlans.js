@@ -23,7 +23,9 @@ async function chargingPlans(orgId, donorId, tz) {
     const gift = `${amount} ${r.interval === "year" ? "yearly" : "monthly"} gift`;
     const paused = r.status === "paused", next = paused ? null : day(r.current_period_end), resume = paused ? day(r.resume_at) : null;
     const state = !paused ? "is still running" : resume ? `is paused and starts again on ${displayDayLong(resume)}` : "is paused";
-    return { id: r.id, gift, state, paused, nextSentence: next && next >= today ? `The next charge is ${longDay(next)}.` : "" };
+    // A payment that failed is retried before the period ends, so the period's end is not the next charge.
+    const failed = r.status === "past_due" || r.status === "recovering";
+    return { id: r.id, gift, state, paused, nextSentence: failed ? "The last payment failed and is being tried again." : next && next >= today ? `The next charge is ${longDay(next)}.` : "" };
   });
 }
 

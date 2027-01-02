@@ -4,10 +4,11 @@
 // because of a death; greetable() blanks them on the rows a greeting is about to be built from, so undoing the death
 // brings the name back by itself.
 //
-// The spouse has died when their own record says so. Their record is the linked spouse or partner, or somebody of that
-// first name in the household or at the address, or a record with that first name and the donor's last name. One living
-// match and nothing changes. A saved greeting that names somebody who has died that way ("Ruth and Desmond") is not used
-// either; a saved "Ruth" stays.
+// The spouse has died when their own record says so, and THE CLOSEST RECORD DECIDES: the linked spouse or partner
+// first, then somebody of that name in the household or at the address, then a record with that name and the donor's
+// last name. A living record of the name keeps the greeting only at the same step or a closer one, so a son of the same
+// name elsewhere brings nobody back. A saved greeting that names somebody who has died ("Ruth and Desmond", "Mr. and
+// Mrs. Okafor") is not used either; "Ruth", "Ruth Barlow" and "Mrs. Okafor" are her own and stay.
 //
 // COST: the dead are read first, and an organization with none (or rows that name nobody) costs that one read.
 "use strict";
@@ -15,15 +16,22 @@ const { query } = require("../../db");
 
 const TITLE = /^(mr|mrs|ms|miss|mx|dr|rev|fr|sr|br|prof|hon|pastor|rabbi)\.?$/;
 const SUFFIX = /^(jr|sr|ii|iii|iv|v)\.?$/;
+const NOT_A_NAME = new Set(["and", "the", "family", "friends", "both", "all"]);
+const PAIR = /\b(mr|mrs|ms|mx|dr|rev)\.?\s*(and|&|\+)\s*(mr|mrs|ms|mx|dr|rev)\b/i;
 const words = s => String(s || "").toLowerCase().replace(/[,]/g, " ").split(/\s+/).filter(Boolean);
 const named = s => words(s).filter(w => !TITLE.test(w) && !SUFFIX.test(w)).map(w => w.replace(/[^\p{L}'-]/gu, "")).filter(Boolean);
-const firstsOf = p => named(p.name).slice(0, 2);   // "Dr. Cal Webb", "J. Desmond Okafor"
-const lastOf = p => named(p.name).pop() || "";
+// "Okafor, Desmond" is written last name first.
+const inOrder = name => { const m = /^([^,&]+),\s*([^,]+)$/.exec(String(name || "").trim()); return m && !SUFFIX.test(m[2].trim().toLowerCase()) ? `${m[2]} ${m[1]}` : name; };
+const parts = p => named(inOrder(p.name));
+const lastOf = p => parts(p).pop() || "";
+const firstsOf = p => { const w = parts(p); return (w.length > 1 ? w.slice(0, -1) : w).slice(0, 2); };   // never the last name: "J. Desmond Okafor" is j, desmond
 const mail = p => String(p.email || "").trim().toLowerCase();
+const short = (a, b) => a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a));   // "Des" for Desmond
 
 const PEOPLE = "SELECT id, name, email, household_id, spouse_name, deceased FROM donors WHERE org_id = ? AND erased_at IS NULL";
 
-// Map donor id -> { spouse: the typed spouse has died, gone: first names of theirs who have died }.
+// Map donor id -> { spouse: the typed spouse has died, gone: first names of theirs who have died, partner: those of the
+// husband or wife, lasts: last names not to read as first names, pair: "Mr. and Mrs." now names one who has died }.
 async function lossesOf(orgId, ids) {
   const out = new Map();
   if (!orgId || !ids.length) return out;
@@ -39,8 +47,8 @@ async function lossesOf(orgId, ids) {
   const suspects = [];
   for (const p of people) {
     const mine = linked.get(p.id) || new Set(), typed = named(p.spouse_name)[0] || "", own = firstsOf(p)[0] || "";
-    // A linked record answers to a short form too ("Des" for Desmond).
-    const isTyped = s => !!typed && (firstsOf(s).includes(typed) || (mine.has(s.id) && typed.length >= 3 && firstsOf(s).some(f => f.length >= 3 && (f.startsWith(typed) || typed.startsWith(f)))));
+    // A linked record answers to a short form too.
+    const isTyped = s => !!typed && (firstsOf(s).includes(typed) || (mine.has(s.id) && firstsOf(s).some(f => short(f, typed))));
     const theirs = dead.filter(s => s.id !== p.id && (near(p, s) || mine.has(s.id) || (isTyped(s) && lastOf(s) === lastOf(p))));
     if (theirs.length) suspects.push({ p, mine, typed, own, isTyped, theirs });
   }
@@ -50,16 +58,32 @@ async function lossesOf(orgId, ids) {
   const living = await query(`${PEOPLE} AND deceased IS NOT TRUE AND deleted_at IS NULL
       AND (id = ANY(?::text[]) OR LOWER(name) LIKE ANY(?::text[]))`, [orgId, linkedIds, firsts.map(f => `%${f}%`)]);
   for (const { p, mine, typed, own, isTyped, theirs } of suspects) {
-    const match = s => s.id !== p.id && isTyped(s) && (near(p, s) || mine.has(s.id) || lastOf(s) === lastOf(p));
-    const spouse = !!typed && theirs.some(match) && !living.some(match);
-    // Who a saved greeting may not name: the spouse, and anybody linked or in the household who has died.
-    const gone = new Set(spouse ? [typed] : []);
-    for (const s of theirs) if (near(p, s) || mine.has(s.id)) for (const f of firstsOf(s)) {
-      if (f.length > 1 && f !== own && !living.some(l => l.id !== p.id && (near(p, l) || mine.has(l.id)) && firstsOf(l).includes(f))) gone.add(f);
+    const step = s => (mine.has(s.id) ? 3 : near(p, s) ? 2 : lastOf(s) === lastOf(p) ? 1 : 0);
+    const closest = list => list.reduce((best, s) => (s.id !== p.id && isTyped(s) ? Math.max(best, step(s)) : best), 0);
+    const diedAt = closest(theirs), spouse = !!typed && diedAt > 0 && closest(living) < diedAt;
+    const gone = new Set(), partner = new Set(), lasts = new Set([lastOf(p)]);
+    if (spouse) { gone.add(typed); partner.add(typed); }
+    let pair = spouse;
+    for (const s of theirs) {
+      const at = step(s), matched = spouse && isTyped(s) && at === diedAt;
+      if (at < 2 && !matched) continue;
+      for (const f of firstsOf(s)) {
+        if (f.length < 2 || f === own || living.some(l => l.id !== p.id && step(l) >= Math.max(at, 2) && firstsOf(l).includes(f))) continue;
+        gone.add(f);
+        if (at === 3 || matched) { partner.add(f); lasts.add(lastOf(s)); }
+      }
+      // Linked, or nobody typed and a dead one of their last name at home: when unsure, one person.
+      if (at === 3 || (!typed && at === 2 && lastOf(s) === lastOf(p))) { pair = true; lasts.add(lastOf(s)); }
     }
-    if (spouse || gone.size) out.set(p.id, { spouse, gone: [...gone] });
+    if (spouse || gone.size || pair) out.set(p.id, { spouse, gone: [...gone], partner: [...partner], lasts: [...lasts], own, pair });
   }
   return out;
+}
+
+// Does this saved greeting name somebody who has died?
+function namesTheDead(salutation, l) {
+  if (l.pair && PAIR.test(String(salutation || ""))) return true;
+  return named(salutation).some(w => w !== l.own && !NOT_A_NAME.has(w) && !l.lasts.includes(w) && (l.gone.includes(w) || l.partner.some(f => short(f, w))));
 }
 
 // Blanks, on these rows and nowhere else, whatever would greet somebody who has died. `keys` names the columns.
@@ -72,23 +96,10 @@ async function greetable(orgId, rows, { id = "id", spouse = "spouse_name", salut
     const l = lost.get(r[id]);
     if (!l) continue;
     if (l.spouse) r[spouse] = null;
-    if (named(r[salutation]).some(w => l.gone.includes(w))) r[salutation] = null;
+    if (r[salutation] && namesTheDead(r[salutation], l)) r[salutation] = null;
   }
   return rows;
 }
 const oneGreetable = async (orgId, row, keys) => (row ? (await greetable(orgId, [{ ...row }], keys))[0] : row);
 
-// Everybody whose greeting could name this person: linked, in the household, at the address, or naming them as spouse.
-async function namingThem(orgId, personId) {
-  const [p] = await query("SELECT name, email, household_id FROM donors WHERE id = ? AND org_id = ?", [personId, orgId]);
-  if (!p) return [];
-  const first = named(p.name)[0] || "";
-  return query(`SELECT d.id, d.name, d.kind, d.salutation, d.spouse_name, d.contact_name FROM donors d
-      WHERE d.org_id = ? AND d.id <> ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
-        AND (COALESCE(d.spouse_name, '') <> '' OR COALESCE(d.salutation, '') <> '')
-        AND (d.household_id = ? OR LOWER(TRIM(d.email)) = ? OR LOWER(d.spouse_name) LIKE ?
-             OR EXISTS (SELECT 1 FROM donor_relationships r WHERE r.org_id = d.org_id AND ((r.donor_id_a = ? AND r.donor_id_b = d.id) OR (r.donor_id_b = ? AND r.donor_id_a = d.id))))`,
-    [orgId, personId, p.household_id || null, mail(p) || null, first.length > 1 ? `%${first}%` : null, personId, personId]);
-}
-
-module.exports = { greetable, oneGreetable, lossesOf, namingThem };
+module.exports = { greetable, oneGreetable, lossesOf };

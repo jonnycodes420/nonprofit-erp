@@ -287,6 +287,31 @@ const MAIL_KINDS = (() => {
   await api("POST", `/donors/${P("link_d")}/not-deceased`, tok, {});
   ok("§5 Undo writes the waiting thank-you to both again", (await firstLine("link_r")) === "Dear Ruth and Desmond,", await firstLine("link_r"));
 
+  // The closest record decides, a saved greeting is read without the last name, and every waiting draft follows,
+  // however the death arrived (the review's five).
+  const pair = async (k, ln, sal = null) => {
+    await person(`${k}_r`, `Ruth ${ln}`, `ruth.${k}@people1.test`); await person(`${k}_d`, `Desmond ${ln}`, `des.${k}@people1.test`);
+    await q(`UPDATE donors SET spouse_name='Desmond', salutation=$2 WHERE id=$1`, [P(`${k}_r`), sal]);
+    await api("POST", `/donors/${P(`${k}_r`)}/relationships`, tok, { relatedDonorId: P(`${k}_d`), relationshipType: "spouse" });
+    await gift(tok, `${k}_r`, 100, day(1));
+  };
+  await pair("son", "Quill"); await person("son_jr", "Desmond Quill Jr", "jr.quill@people1.test");
+  await pair("mrs", "Okafor", "Mrs. Okafor"); await pair("both", "Tindall", "Mr. and Mrs. Tindall");
+  await pair("own", "Moss"); await pair("file", "Cedar");
+  await q(`UPDATE thank_you_drafts SET body = 'Hello Ruth and Desmond,' || SUBSTRING(body FROM POSITION(E'\n' IN body)) WHERE donor_id=$1`, [P("own_r")]);
+  await q(`UPDATE threads SET draft_note=$2 WHERE donor_id=$1 AND closed_at IS NULL`, [P("own_r"), "Dear Ruth and Desmond,\n\nA note about your pledge."]);
+  for (const k of ["son", "mrs", "both", "own"]) await api("POST", `/donors/${P(`${k}_d`)}/deceased`, tok, {});
+  ok("§5 a living son of the same name brings nobody back", (await firstLine("son_r")) === "Dear Ruth,", await firstLine("son_r"));
+  ok("§5 her own saved greeting stays", (await firstLine("mrs_r")) === "Dear Mrs. Okafor,", await firstLine("mrs_r"));
+  ok("§5 a saved greeting for two is not used", (await firstLine("both_r")) === "Dear Ruth,", await firstLine("both_r"));
+  ok("§5 a draft that opens Hello is written again", (await firstLine("own_r")) === "Hello Ruth,", await firstLine("own_r"));
+  const note = async () => String((await q(`SELECT draft_note FROM threads WHERE donor_id=$1 AND closed_at IS NULL`, [P("own_r")]))[0]?.draft_note || "").split("\n")[0];
+  ok("§5 the waiting pledge reminder is written again", (await note()) === "Dear Ruth,", await note());
+  await api("PUT", `/donors/${P("file_d")}`, tok, { name: "Desmond Cedar", email: "des.file@people1.test", deceased: true });
+  ok("§5 a death that doesn't come through the mark rewrites waiting drafts too", (await firstLine("file_r")) === "Dear Ruth,", await firstLine("file_r"));
+  await api("POST", `/donors/${P("own_d")}/not-deceased`, tok, {});
+  ok("§5 Undo writes Hello and the reminder to both again", (await firstLine("own_r")) === "Hello Ruth and Desmond," && (await note()) === "Dear Ruth and Desmond,", [await firstLine("own_r"), await note()]);
+
   // A monthly gift on a card.
   await person("walter", "Walter Finch", "walter@people1.test");
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status,failure_count,dunning_step,created_at,updated_at,current_period_end)
