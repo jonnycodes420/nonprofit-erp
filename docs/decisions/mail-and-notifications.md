@@ -466,6 +466,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
   archived organization and a pledge or card no longer waiting. A line on the timeline comes after the place, and may fail alone.
 - **No automatic pledge reminder in the first 14 days after a pledge is recorded (FIX-246, `server/core/firstReminder.js`).** Neither the donor's email, nor the staff task, nor a journey on "A pledge installment is 14 days late". A person can still press Send reminder.
 - **Unsure is never "sent", and never sent again by itself (FIX-190).** No answer, or a yes with no message number, may have gone.
+  One stated exception, a campaign's email asked for again with its own key (FIX-201, below). Don't widen it to an email with no key.
   One rule says so, `mayHaveGone` in `server/core/whyNotSent.js`; a 500 is an answer, so it is a no. (Campaigns and the builder's
   sequences also count a 500 as unsure: `noAnswer`.) The saved reason starts `unsure:`, the failed-card log says `dunning_unsure`,
   and the words are "The email service didn't confirm it. X may have gone". A test sink must answer with an `id`.
@@ -814,6 +815,32 @@ place on the Thread, but while the gift waits for thanks its thank-you goes on a
   did not get it reads the same words from the server (`withWhy`), never the code on the row. A new one without words says "Left
   out" and turns `tests/fix132-one-per-address.test.js` red.
 - **A journey writes to an inbox once a week.** The second person's step is skipped and stays on the Thread, and Going out lists one.
+
+## A campaign that a restart cuts off (FIX-201)
+- **Only the worker mails a campaign** (`server/outreach/campaignSend.js`). A press of Send, and a scheduled one at its time, save three
+  things together or not at all: `sending`, the kept list (`campaign_sends`) and the job. Anything new that sends one calls `keep()` in
+  the transaction that marks it, and nothing else. Stopped before that save, it is still a draft, or still scheduled.
+- **The list and the words are the press's.** Joining the audience since adds nobody, and leaving it takes nobody off. Each person's own
+  marks are asked again at their turn, somebody merged is who they were merged into, and a new address is where it goes.
+- **In turns of about two minutes,** stopped only between two people. A deploy hands the job back. The queue gives back a killed
+  worker's after ten minutes. The five-minute pass finds one with no job.
+- **An email with no answer is asked for again with the key it was first asked for with,** to the same person and address, at most
+  twice (5 seconds, then 30) and within 23 hours. Resend keeps a key for 24, and answers the same key and words without sending
+  (https://resend.com/docs/dashboard/emails/idempotency-keys). Older, with no key, or refused for other words: it stays "May have
+  gone". Never a new key for one that may have gone. So nothing in the email may change between two asks (no clock, no random
+  word), and a test sink must honour the key or it counts doubles Resend wouldn't send.
+- **It stops and waits for a person** after more than an hour without moving, at the email service's daily or monthly limit, after
+  five failed tries, and when the subscription, the mailing address, donor mail or the organization itself is off. Each has its words
+  in `STOPPED`, and an admin gets one task. "Slow down" (`rate_limit_exceeded`) isn't a stop: it waits and asks again.
+- **Send the rest and Don't send the rest are a person's press,** by whoever may press Send (`YES.onlyYes`). One from before this build
+  kept no list: it shows as stopped after 15 minutes and never starts by itself.
+- **A second ask never leaves a held copy.** It goes only on a plain yes, Campaign emails on included. Otherwise it stays "May have
+  gone", because "Send" on a held copy carries no key (`_stewardNeverHold`).
+- **A used address outlives its person.** Each is kept as a hash beside its row (`campaign_used`, saved in the same statement), so
+  nobody else at the address is mailed when the one who had it is erased or removed. The hashes go when the email is over.
+- **Refused by the service once, it is left** until a person presses again (`campaign_sends.pressed_at`).
+- **"N people haven't had it" is `waiting()`:** one person an address, whatever their marks say today. The row, the rows it opens and
+  the box's sum are that one list.
 
 ## Alerts on a staff member's phone (FIX-119)
 

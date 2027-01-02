@@ -1384,6 +1384,8 @@
       "call_snoozes",
       "campaign_merges",
       "campaign_recipients",
+      "campaign_sends",
+      "campaign_used",
       "campaign_yes_people",
       "campaigns",
       "digest_sends",

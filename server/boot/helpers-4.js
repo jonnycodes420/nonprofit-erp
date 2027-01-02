@@ -326,7 +326,10 @@ async function legacyCampaignBody(body, donor, orgName, year, { text = false } =
 // FIX-132: `aud` is the count's own answer (campaignAudience), and the send is one email for each address in it that this
 // campaign hasn't used yet (server/outreach/onePerAddress.js), so what goes is what was counted and pressing Send again
 // mails nobody twice.
-async function runCampaignSend(campaign, org, aud = null) {
+// FIX-201: one turn of a campaign's job (server/outreach/campaignSend.js), which keeps the list and says when it is finished.
+// `stop` is asked between two people. Answers { went }, with `cut` when there is more to do, `slowDown` when the email service
+// asked for that, or `stopped`, why it can't go on. `since`: when a person pressed. An address refused since isn't asked for again. `round` is how many times somebody with no answer may have been asked again.
+async function runCampaignSend(campaign, org, aud = null, { stop = () => false, alive, round = 0, since = null } = {}) {
   const BACKEND_URL = process.env.BACKEND_URL || "https://nonprofit-erp-production.up.railway.app";
   {
     let sentCount = 0;
@@ -334,7 +337,7 @@ async function runCampaignSend(campaign, org, aud = null) {
     // Outside the try: a list that can't be read is a send that never started, not one that reached nobody.
     const OPA = require("../outreach/onePerAddress");
     if (!aud) aud = await campaignAudience(campaign, org.id);
-    const done = await OPA.already(campaign.id), rows = OPA.rowsOf(campaign, org.id, done), beat = OPA.heartbeat(campaign.id);
+    const done = await OPA.already(campaign.id), rows = OPA.rowsOf(campaign, org.id, done), beat = OPA.heartbeat(campaign.id, alive);
     const addresses = OPA.addressesOf(aud);
 
     try {
@@ -360,32 +363,41 @@ async function runCampaignSend(campaign, org, aud = null) {
       const asks = await require("../shared/askRule").campaignAsks(campaign);   // FIX-125: the count's own reading, of the email being sent
       // Everybody the count left out for a reason of their own keeps a row that says it (never-givers too, FLOWS-15 item 1).
       await rows.leaveOut(aud.leftOut.filter(g => !["no_email", "same_address", "type_off"].includes(g.reason)).flatMap(g => g.people.map(donor => ({ donor, reason: g.reason }))));
-      for (const address of addresses) try {
+      // Somebody whose email got no answer is asked for again last, once everybody else has had a turn.
+      const again = round ? addresses.filter(a => done.again.has(a.key) && done.again.get(a.key).send_asks <= round) : [];
+      for (const address of [...addresses, ...again.map(a => ({ ...a, row: done.again.get(a.key) }))]) try {
+        if (stop()) return { cut: true, went: sentCount };
         await beat();
-        const people = OPA.left(done, address);
+        const same = address.row ? address.people.find(p => p.id === address.row.donor_id) : null;
+        if (address.row && !same) continue;
+        if (!same && since && done.no.get(address.key) >= new Date(since).getTime()) continue;
+        const people = same ? [same, ...address.people.filter(p => p !== same)] : OPA.left(done, address);
         if (!people.length) { await rows.leaveOut(address.people.map(donor => ({ donor, reason: "same_address" }))); continue; }
         // Asked again for each of them now: somebody may have unsubscribed since the send began.
         const able = [], out = [];
         for (const d of people) {
           const decision = await donorMailDecision("campaign", d.email, org.id, { donorId: d.id, asks });
-          if (decision.send || decision.reason === "type_off") able.push(d);   // TRUST-1: Campaign emails off, so it waits: the send gate holds it (Going out's Held)
+          if (decision.send || (decision.reason === "type_off" && !same)) able.push(d);   // TRUST-1: Campaign emails off, so it waits: the send gate holds it (Going out's Held). Never one that may have gone already
           else out.push({ donor: d, reason: decision.reason });
         }
         if (out.length) console.log(`[campaign:${campaign.id}] leaving out ${out.map(o => `${o.donor.id} (${o.reason})`).join(", ")}`);
+        if (same && able[0] !== same) continue;   // not to be mailed any more: it stays "May have gone"
         if (!able.length) { await rows.leaveOut(out); continue; }
         // Somebody whose row can't be written (their record was removed for good since) is passed over for the next one here.
-        let donor = null, recipientId = null;
-        for (const rest = [...able]; rest.length && !recipientId; rest.shift()) {
+        let donor = null, claimed = null;
+        if (same) { if (await rows.copyKept(address.row)) continue; donor = (await OPA.whoGetsIt(org.id, able, address.at, aud)).person; claimed = donor.id === same.id ? await rows.askOnceMore(address.row) : null; if (!claimed) continue; }
+        else for (const rest = [...able]; rest.length && !claimed; rest.shift()) {
           const who = await OPA.whoGetsIt(org.id, rest, address.at, aud);
           donor = who.person;
-          try { recipientId = await rows.claim(donor, who.greeted); break; }
-          catch (e) { console.error(`[campaign:${campaign.id}] ${donor.id} can't be written to:`, e.message); recipientId = null; donor = null; }
+          try { claimed = await rows.claim(donor, who.greeted); break; }
+          catch (e) { console.error(`[campaign:${campaign.id}] ${donor.id} can't be written to:`, e.message); claimed = null; donor = null; }
         }
         if (!donor) { await rows.leaveOut(able.map(d => ({ donor: d, reason: "not_reached" }))); continue; }
-        if (!recipientId) { console.warn(`[campaign:${campaign.id}] another send of this campaign has ${donor.id}'s address`); continue; }
-        await rows.leaveOut([...out, ...address.people.filter(p => p.id !== donor.id && !out.some(o => o.donor.id === p.id)).map(p => ({ donor: p, reason: "same_address" }))]);
+        if (!claimed) { console.warn(`[campaign:${campaign.id}] another send of this campaign has ${donor.id}'s address`); continue; }
+        const recipientId = claimed.id;
+        if (!same) await rows.leaveOut([...out, ...address.people.filter(p => p.id !== donor.id && !out.some(o => o.donor.id === p.id)).map(p => ({ donor: p, reason: "same_address" }))]);
 
-        let unsure = false, accepted = false;   // the provider was asked and hasn't said no; it has said yes
+        let unsure = !!same, accepted = false, no = false;   // the provider was asked and hasn't said no; it has said yes; it has said no
         try {   // one person's trouble is that person's row, and never stops the rest
           const pixel    = `<img src="${BACKEND_URL}/track/${recipientId}/open.gif" width="1" height="1" alt="" style="display:none">`;
           const footer   = await unsubscribeEmailFooterHtml(donor.email, org.id, "campaign");
@@ -403,7 +415,7 @@ async function runCampaignSend(campaign, org, aud = null) {
             personSubject = await emailCompose.subjectFor(campaign.subject, fields);
             if (!htmlFull) {
               failCount++;
-              await rows.didNotGo(recipientId, "not rendered: " + (r.problems[0] || "no footer slot")).catch(() => {});
+              await rows.didNotGo(recipientId, "not rendered: " + (r.problems[0] || "no footer slot"), { unsure }).catch(() => {});
               continue;
             }
           } else {
@@ -420,7 +432,8 @@ async function runCampaignSend(campaign, org, aud = null) {
           {
             const identity = await donorSendOpts(org.id, donor.email, "campaign");
             unsure = true;
-            const { error: sendError } = await resend.emails.send({
+            const ask = () => resend.emails.send({
+              _stewardKey: OPA.keyOf(claimed), ...(same ? { _stewardNeverHold: true } : {}),
               // BUILD-88c C.1 — the org's own identity, resolved per recipient
               // so the From, the Reply-To and the List-Unsubscribe mailto
               // cannot disagree about which domain is in force.
@@ -430,7 +443,17 @@ async function runCampaignSend(campaign, org, aud = null) {
               subject: personSubject,
               html: htmlFull,
             });
-            if (sendError) { unsure = OPA.noAnswer(sendError); throw new Error(sendError.message); }
+            let { error: sendError } = await ask();
+            const slow = () => sendError && sendError.name === "rate_limit_exceeded";   // "slow down": it wasn't taken
+            for (let i = 1; slow() && i <= 4; i++) { await new Promise(r => setTimeout(r, 1000 * i)); ({ error: sendError } = await ask()); }
+            // Asked for before, or its key is taken: no "no" says that the first one didn't go.
+            unsure = !!sendError && (!!same || OPA.noAnswer(sendError) || /idempoten/.test(sendError.name || ""));
+            const full = sendError && /^(daily|monthly)_quota_exceeded$/.test(sendError.name || ""), off = sendError && sendError.name === "org_mail_off";
+            if (slow() || full || off) {
+              if (!same) await rows.didNotGo(recipientId, sendError.message);
+              return slow() ? { cut: true, slowDown: true, went: sentCount } : { stopped: full ? "quota" : "mail_off", went: sentCount };
+            }
+            if (sendError) { no = !unsure && sendError.name !== "send_gate_unreadable"; throw new Error(sendError.message); }
             accepted = true;
           }
           await rows.went(recipientId);
@@ -454,6 +477,7 @@ async function runCampaignSend(campaign, org, aud = null) {
           sentCount++;
         } catch (err) {
           failCount++;
+          if (err.notAsked && !same) unsure = false;   // it broke before the provider had it
           const reason = [
             err.message,
             err.code        ? `code=${err.code}`               : "",
@@ -462,30 +486,19 @@ async function runCampaignSend(campaign, org, aud = null) {
             err.command     ? `cmd=${err.command}`             : "",
           ].filter(Boolean).join(" | ").slice(0, 500);
           console.error(`[campaign:${campaign.id}] SEND FAILED ${donor.id}: ${reason}`);
-          await rows.didNotGo(recipientId, reason, { unsure: unsure || accepted }).catch(() => {});
+          await rows.didNotGo(recipientId, reason, { unsure: unsure || accepted, asked: no }).catch(() => {});
         }
       } catch (err) {   // before anybody at this address was asked for: said on their rows, and the next address goes on
         console.error(`[campaign:${campaign.id}] an address was passed over:`, err.message);
         await rows.leaveOut(address.people.map(donor => ({ donor, reason: "not_reached" })));
       }
-    } catch (err) {
+    } catch (err) {   // FIX-201: thrown, so the job tries again. It was logged and the campaign marked Sent, to nobody.
       console.error(`[campaign:${campaign.id}] FATAL send error: msg="${err.message}" code=${err.code||"?"} smtp=${err.responseCode||"?"} response="${err.response||""}" stack=${err.stack?.split("\n").slice(0,2).join(" | ")}`);
+      throw err;
     }
 
-    // Always finalize, and say what happened (WHY-1 Part 8, HONEST "SENT"):
-    // `recipient_count` is how many the provider ACCEPTED, and a campaign none
-    // of whose recipients went is "failed", never "sent". The screen reads a
-    // partial send as "Sent to N of M" from the recipient rows.
-    const [tally] = await query(
-      "SELECT COUNT(*)::int AS m, COUNT(sent_at)::int AS n FROM campaign_recipients WHERE campaign_id=?", [campaign.id]
-    ).catch(() => [{ m: 0, n: sentCount }]);
-    const finalStatus = tally && tally.m > 0 && tally.n === 0 ? "failed" : "sent";
-    await run(
-      "UPDATE campaigns SET status=?, sent_at=NOW(), recipient_count=?, updated_at=NOW() WHERE id=?",
-      [finalStatus, tally ? tally.n : sentCount, campaign.id]   // FIX-132: everybody it went to, an earlier press's too
-    ).catch(e => console.error(`[campaign:${campaign.id}] final status update failed:`, e.message));
-
     console.log(`[campaign:${campaign.id}] done — sent:${sentCount} failed:${failCount}`);
+    return { went: sentCount };
   }
 }
 // SPLIT-2 end

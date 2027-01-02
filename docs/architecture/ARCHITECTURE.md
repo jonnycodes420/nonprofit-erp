@@ -68,6 +68,7 @@ Three patterns, each where it fits:
   sweeps, big imports, digests) is a job on the queue (`jobQueue.js`), started by an event or a
   schedule, never inside a request. Adding people to a journey is one (`journeyBatch`, saved with the add; FIX-206): the
   request works a few seconds on a short list, and the job finishes it, or starts it if the request died.
+  Sending a campaign is another (`campaignSend`, saved with the press; FIX-201): only the worker mails it, in turns.
   An event is a row in `events_outbox`, written with the change it follows, and each reaction to it is a handler (`server/<domain>/handlers/`, JOBS-1).
 
 ## One core, many faces

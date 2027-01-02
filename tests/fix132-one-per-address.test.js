@@ -10,6 +10,7 @@
 //   §4 who the email greets, in the send, the preview, the held copy and the "as sent" page
 //   §5 the true reason somebody was left out, and every reason the send can write has its own words
 //   §6 a journey writes to an inbox once a week, and Going out lists one
+//   §7 to §12 FIX-201: a send that a deploy or a crash cuts off is finished, once each (tests/lib/fix201Checks.js)
 //
 // HOW IT GOES RED: on main the send walks everybody, so §1 mails people twice and §2 sends three where the button
 // said two. Planted: the send walking everybody again while the count stays right (§2, §3).
@@ -23,6 +24,12 @@ const SINK = Number(process.env.SINK_PORT || 5617);
 process.env.PORT = String(PORT);
 process.env.BASE = `http://localhost:${PORT}`;
 process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
+// FIX-201: a database of its own. §7 to §12 stop and start the only worker there is, and the battery's shared server works the
+// queue of the shared one.
+const ADMIN_URL = process.env.DATABASE_URL, DB = `steward_f132_${require("crypto").randomBytes(4).toString("hex")}`;
+process.env.DATABASE_URL = ADMIN_URL.replace(/\/[^/?]+(\?|$)/, `/${DB}$1`);
+const admin = async sql => { const c = new (require("pg").Client)({ connectionString: ADMIN_URL, ssl: false }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
+const dropped = () => admin(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(e => console.error("drop", e.message));
 if (/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)) process.env.DB_SSL = "disable";
 process.env.DISABLE_BACKGROUND_TICKS = "1";
 process.env.DISABLE_RATE_LIMIT = "1";
@@ -45,12 +52,20 @@ const PW = "loadtest1234";
 
 const MAIL = [];
 let onMail = null;   // §3: something that happens while the send is running
+// FIX-201: like Resend. The same key with the same words is the first answer again, and nothing is sent; with other words it is
+// refused. MAIL is what the service took. ASKED is every time it was asked.
+const KEYS = new Map(), ASKED = [];
 const sink = http.createServer((req, res) => {
   let b = ""; req.on("data", d => { b += d; });
   req.on("end", async () => { let j = {}; try { j = JSON.parse(b); } catch { /* not json */ }
     const m = { to: [].concat(j.to || []).join(",").trim().toLowerCase(), subject: j.subject || "", html: j.html || "" };
-    if (onMail) { const r = await onMail(m); if (r) { res.writeHead(r.status, { "Content-Type": "application/json" }); return res.end(JSON.stringify(r.body)); } }
-    MAIL.push(m); res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ id: "re_sink_" + MAIL.length })); });
+    const k = req.headers["idempotency-key"], had = k && KEYS.get(k), asked = { to: m.to, k, answer: !had ? "new" : had.b === b ? "the same" : "refused" }; ASKED.push(asked);
+    const answer = (code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
+    if (had) return had.b === b ? answer(200, { id: had.id }) : answer(409, { statusCode: 409, name: "invalid_idempotent_request", message: "Same idempotency key used with a different request payload." });
+    const r = onMail && await onMail(m); if (r && r.status) return answer(r.status, r.body);
+    MAIL.push(m); const id = "re_sink_" + MAIL.length; if (k) KEYS.set(k, { to: m.to, b, id });
+    if (typeof r === "function") await r();   // taken, and the answer is late
+    answer(200, { id }); });
 });
 const sentTo = (addr, from = 0) => MAIL.slice(from).filter(m => m.to === addr.toLowerCase());
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -64,6 +79,7 @@ const THANKS = frame(words("Hello {{first_name}},", "Thank you for your gift las
 const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body || "").replace(/<[^>]+>/g, " ")) || [])[1] || "").trim();
 
 (async () => {
+  await admin(`CREATE DATABASE ${DB}`);
   console.log("fix132-one-per-address (FIX-132)");
   await new Promise(r => sink.listen(SINK, r));
   require("../server.js");
@@ -90,7 +106,7 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
 
   const make = async (name, blocks, segment, extra = {}) => (await api("POST", "/campaigns", tok, { name, subject: "News from the garden", segment, emailBlocks: blocks, body: "", ...extra })).body;
   const rowsOf = async id => { const m = new Map(); for (const r of await q(`SELECT * FROM campaign_recipients WHERE campaign_id=$1 ORDER BY created_at, id`, [id])) m.set(r.donor_id, [...(m.get(r.donor_id) || []), r]); return m; };
-  const settle = async id => { for (let i = 0; i < 100; i++) { const [c] = await q(`SELECT status FROM campaigns WHERE id=$1`, [id]); if (["sent", "failed"].includes(c.status)) break; await wait(100); } return rowsOf(id); };
+  const settle = async id => { for (let i = 0; i < 600; i++) { const [c] = await q(`SELECT status FROM campaigns WHERE id=$1`, [id]); if (["sent", "failed"].includes(c.status)) break; await wait(100); } return rowsOf(id); };
   const send = async id => { const from = MAIL.length, r = await api("POST", `/campaigns/${id}/send`, tok, {}); const rows = await settle(id); return { count: r.body.recipientCount, status: r.status, rows, from, emails: MAIL.length - from }; };
   const sendDue = async id => { const from = MAIL.length; await q(`UPDATE campaigns SET status='scheduled', scheduled_at=NOW() - INTERVAL '1 minute' WHERE id=$1`, [id]);
     await require("../routes/jobs").processScheduledCampaigns(); return { rows: await settle(id), from, emails: MAIL.length - from }; };
@@ -128,17 +144,23 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   const s1b = await send(stuck.id);
   ok("§1 pressed a third time, nothing goes", s1b.emails === 0 && s1b.count === 0 && (await result(stuck.id)).sentence === res1.sentence, s1b.emails);
 
-  // The server stops while the provider has the email: the answer never comes back.
+  // The server stops while the provider has the email: the answer never comes back. FIX-201: it is asked for twice more, always
+  // with the key it was first asked for with, and after that never again.
+  const keysOf = (who, from) => ASKED.slice(from).filter(a => a.to === mail(who)).map(a => a.k);
+  const thrice = k => k.length === 3 && new Set(k).size === 1 && !!k[0];
+  let a0 = ASKED.length;
   const lost = await make("Garden news, a lost answer", NEWS, people("finn", "gia"));
   onMail = async m => (m.to === mail("finn") ? { status: 500, body: { name: "application_error", message: "Internal server error" } } : null);
   await send(lost.id); onMail = null;
   await cutOff(lost.id);
   const s1c = await send(lost.id);
+  ok("§1 an email the provider never answered for was asked for three times with one key", thrice(keysOf("finn", a0)), keysOf("finn", a0));
   ok("§1 an email the provider never answered for may have gone, so it isn't sent again", s1c.emails === 0 && (await result(lost.id)).reasons.some(r => /^May have gone/.test(r.reason)), { emails: s1c.emails, rows: [...s1c.rows.values()].flat().map(r => r.failure_reason) });
   // An error with a name and no status isn't a refusal; one with a status in the 400s is, and may go later.
   for (const [what, status, body, again] of [["a named error with no status", 503, { name: "service_unavailable", message: "Service unavailable" }, 0], ["a refusal", 422, { name: "validation_error", statusCode: 422, message: "Not now" }, 1]]) {
-    const e = await make("Garden news, " + what, NEWS, people("gia")); onMail = async () => ({ status, body }); await send(e.id); onMail = null; await cutOff(e.id);
+    a0 = ASKED.length; const e = await make("Garden news, " + what, NEWS, people("gia")); onMail = async () => ({ status, body }); await send(e.id); onMail = null; await cutOff(e.id);
     const r = await send(e.id); ok(`§1 ${what}: pressed again, ${again} go`, r.emails === again, r.emails);
+    ok(`§1 ${what}: ${again ? "asked for again with a new key, because it surely didn't go" : "asked for with one key only"}`, again ? new Set(keysOf("gia", a0)).size === 2 : thrice(keysOf("gia", a0)), keysOf("gia", a0));
   }
   // Cut off before this build, pressed after it: the count and the list under it give one reason.
   await person("ola", "Ola Dean", { email: mail("dean") }); await person("oz", "Oz Dean", { email: mail("dean") });
@@ -346,8 +368,11 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   ok("§6 and Going out agrees afterwards", !((((later.body.next || {}).groups || []).find(g => g.typeKey === "journey_steps") || { people: [] }).people.length), later.body.next && later.body.next.groups);
 
   await q(`DELETE FROM org_mail_types WHERE org_id=$1`, [ORG]);
+  // ── §7 to §12 a send that was cut off (FIX-201). Last: it stops this process's own queue.
+  await require("./lib/fix201Checks").server({ ok, api, login, q, wait, mailTypesOn, MAIL, KEYS, ASKED, setHook: fn => { onMail = fn; }, NEWS, run, sys, PW });
   sink.close();
   await closeDb();
+  await dropped();
   summary();
   process.exit(process.exitCode || 0);
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch(async e => { console.error(e); await dropped(); process.exit(1); });
