@@ -48,19 +48,23 @@ const CREDIT_RE = /(?<!\b(via|by|on) )\bcredits?\b(?! ?(cards?|debit|unions?|to 
 const RECOGNITION_RE = /^(recognition|peer|third party|honorary) credits?$/;
 const NEVER_PAID_RE = /\b(write ?off|written off|declined|denied)\b/;
 const UNPAID_MATCH_RE = /\b(potential|possible|eligible|expected|anticipated|requested|submitted(?! online)|pending(?! deposit)|unpaid|not (yet )?(paid|received))\b/;
+// "Match Eligible" says the gift on the row could be matched: on a person it is their own money, in hand. "Eligible match" is a match nobody paid.
+const ELIGIBLE_RE = /\b(match(ed|ing|es)?|mg)( (gifts?|donations?|programs?|contributions?))? eligible\b|\beligible for\b/g;
 const PAID_RE = /\b(received|paid)\b/, NOT_PAID_RE = /\b(not|never|be|until|when|if|once) (yet |been |fully )*(received|paid)\b/;
 // A campaign, or a donor who offers the match: money, and nothing to ask.
 const MATCH_CAMPAIGN_RE = /\b(day|challenges?|grants?|funds?|campaigns?|drive)\b/;
 
-export function kindOfWords(raw) {
-  const t = kindWords(raw);
+// onOrg: the row is an organization's, so what it is "eligible" for is the match it would pay itself.
+export function kindOfWords(raw, { onOrg = false } = {}) {
+  const t = kindWords(raw), rest = onOrg ? t : t.replace(ELIGIBLE_RE, " match ");
   if (CASH.has(t)) return { kind: "gift" };
   if (t === "bequest") return { kind: "gift", neverSolicit: true };
   if (RECOGNITION_RE.test(t)) return { kind: "soft_credit" };
   const match = MATCH_RE.test(t), pledge = /\bpledges?\b/.test(t);
   if (match || MG_RE.test(t)) {
     if (CREDIT_RE.test(t)) return { kind: "soft_credit", matching: true };
-    if (NEVER_PAID_RE.test(t) || (!pledge && (UNPAID_MATCH_RE.test(t) || NOT_PAID_RE.test(t)) && (!PAID_RE.test(t) || NOT_PAID_RE.test(t)))) return { kind: "match_unpaid", matching: true };
+    if (NEVER_PAID_RE.test(t) || (!pledge && (UNPAID_MATCH_RE.test(rest) || NOT_PAID_RE.test(t)) && (!PAID_RE.test(t) || NOT_PAID_RE.test(t)))) return { kind: "match_unpaid", matching: true };
+    if (rest !== t && !pledge) return { kind: "gift" };
     if (match && !pledge) return MATCH_CAMPAIGN_RE.test(t) ? { kind: "gift", campaign: true } : { kind: "gift", matching: true };
   }
   if (SOFT_RE.test(t)) return { kind: "soft_credit" };

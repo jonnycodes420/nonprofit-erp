@@ -34,6 +34,7 @@ const GROUPS = {
   sameEmail: "Same email as someone in Steward, but a different name",
   sameName: "More than one person in Steward has this name",
   otherEmail: "Same name as someone in Steward, but a different email",
+  sameId: "Same ID as someone in Steward, but a different name",
 };
 
 // judge(m, p, nm, snap) -> a member, from matchDonor's answer m for name nm on record p.

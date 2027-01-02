@@ -155,7 +155,6 @@ const STATUS_PLEDGE = new Set(["pledged", "promised", "open", "outstanding", "co
 const STATUS_ASIDE = new Set(["refunded", "failed", "denied", "declined", "reversed", "canceled", "cancelled", "voided", "void", "pending", "chargeback", "disputed", "closed lost", "partially refunded", "unclaimed", "expired", "split main"]);
 const TYPE_GIFT = /^(donation|donation payment|payment|deposit|sales receipt|gift|contribution|charge|website payment|express checkout payment|mobile payment|subscription payment|recurring payment|p2p|merchant transaction|credit card|one-time donation|recurring donation|check|cash)$/i;
 const TYPE_ASIDE = /(withdrawal|transfer|refund|fee|journal|bill|expense|hold|reversal|invoice|payout|authorization|currency conversion)/i;
-const ORG_WORDS = /\b(foundation|fund|inc|incorporated|llc|l\.l\.c|corp|corporation|company|co\.|church|ministries|ministry|trust|bank|association|club|society|school|university|college|council|group|partners|lp|llp|pc|pllc|daf|giving|philanthropies|charitable|rotary|lions|kiwanis|temple|synagogue|parish|diocese|chapel)\b/i;
 const GIFT_CATEGORY_HDR = /^(category|gift category|donation category|giving category|income category|revenue category|class|gift class|income type|contribution type)$/;
 // HARDEN-1 (Jonathan, 27 Oct): in a category column only an event or appeal
 // label is a campaign ("Bourbon & Breeders Gala", "Gallop & Glow 5K"); an
@@ -190,6 +189,6 @@ const MONTH_LABEL_RE = new RegExp(`^(${MONTHS.join("|")})[a-z]*\\.?(\\s+\\d{4})?
 export {
   ROLE_LABELS, TOTAL_OF_RE, VOLUNTEER_HDR, OPT_OUT_WORDS, EVENT_WORD_RE, HEADER_INDEX, IGNORED_HEADERS, NOTES_HDR_RE,
   SHEET_FIGURE_RE, NUMERIC_TOTAL_RE, MONTHS, YES, NO, STATUS_PAID, STATUS_PLEDGE, STATUS_ASIDE, TYPE_GIFT, TYPE_ASIDE,
-  ORG_WORDS, GIFT_CATEGORY_HDR, EVENT_APPEAL_WORDS, PAID_OUT_RE, TITLE_RE, METHOD_MAP, RECURRING_RE, ONCE_RE,
+  GIFT_CATEGORY_HDR, EVENT_APPEAL_WORDS, PAID_OUT_RE, TITLE_RE, METHOD_MAP, RECURRING_RE, ONCE_RE,
   MULTIYEAR_RE, ANNUAL_RE, QUARTERLY_RE, DATE_HDR_WORD,
 };

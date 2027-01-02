@@ -34,12 +34,16 @@ const http = require("http");
 const path = require("path");
 const fs = require("fs");
 
-const PORT = Number(process.env.MATRIX_PORT || 5698);
+const PORT = Number(process.env.MATRIX_PORT || 5698), run = require("crypto").randomBytes(4).toString("hex");
 const SINK = Number(process.env.SINK_PORT || 5617);
 process.env.PORT = String(PORT);
 process.env.BASE = `http://localhost:${PORT}`;
-process.env.DATABASE_URL = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
-if (/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL)) process.env.DB_SSL = "disable";
+// A database of its own, set before helpers reads it. The scheduled send works for every organization in the database it is on, so
+// another suite's email, left to be asked for again, came out here and was counted as this suite's (PR 1267, Jan 2).
+const SHARED = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", OWN_DB = `steward_f135_${run}`;
+const server = async sql => { const c = new (require("pg").Client)({ connectionString: SHARED, ssl: false }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
+if (/localhost|127\.0\.0\.1/.test(SHARED)) process.env.DB_SSL = "disable";
+process.env.DATABASE_URL = SHARED.replace(/\/[^/?]+(\?|$)/, `/${OWN_DB}$1`);
 process.env.DISABLE_BACKGROUND_TICKS = "1";
 const { testNow } = require("./clock");
 process.env.DISABLE_RATE_LIMIT = "1";
@@ -57,7 +61,6 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
 const ROOT = path.join(__dirname, "..");
-const run = require("crypto").randomBytes(4).toString("hex");
 const sys = "'system:test','test'";
 const PW = "loadtest1234";
 
@@ -78,6 +81,7 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
 (async () => {
   console.log("fix135-admin-yes (FIX-135)");
   await new Promise(r => sink.listen(SINK, r));
+  await server(`CREATE DATABASE ${OWN_DB}`);
   require("../server.js");
   await require("./helpers").untilReady();
   const jobs = require("../routes/jobs");
@@ -518,6 +522,7 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   await q(`DELETE FROM org_mail_types WHERE org_id=$1`, [ORG]);
   sink.close();
   await closeDb();
+  await server(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`).catch(e => console.error("drop", e.message));
   summary();
   process.exit(process.exitCode || 0);
-})().catch(e => { console.error(e); process.exit(1); });
+})().catch(async e => { console.error(e); await server(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`).catch(() => {}); process.exit(1); });

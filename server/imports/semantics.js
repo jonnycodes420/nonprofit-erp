@@ -53,8 +53,8 @@ const giftOwner = (q, orgId) => async externalId => {
   return g ? { id: g.donor_id } : null;
 };
 // Whose each row is, in the file's own transaction (q): kept with the rows for whoever writes them.
-const extKeyOf = async () => (await import("../../shared/importShape.js")).donorIdKey;
-const settle = async (q, orgId, body) => WHO.settle(q, orgId, JSON.parse(RS.json(body)), { giftsPerson: giftOwner(q, orgId), extKey: await extKeyOf() });
+const rulesOf = async () => ({ extKey: (await import("../../shared/importShape.js")).donorIdKey, whoseId: (await import("../../shared/sheetRead/whoseId.js")).whoseId });
+const settle = async (q, orgId, body) => WHO.settle(q, orgId, JSON.parse(RS.json(body)), { giftsPerson: giftOwner(q, orgId), ...await rulesOf() });
 
 // Has this run had these ones already?
 const has = (summary, body) => !!(summary.semanticsWritten || {})[keyOf(JSON.parse(RS.json(body)))];
@@ -66,7 +66,7 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
   const wrotePledges = [], pledgesNotNew = [], wroteMerges = [], mergesHere = new Set();   // FIX-138: what this request wrote, and what it found already here
 
   // FIX-237: whose each row is was settled as the file was saved (server/core/rowPeople.js). A screen from before this build settled nothing.
-  const giftsPerson = giftOwner(query, orgId), F = await WHO.finders(query, orgId, await extKeyOf()), at = settled ? await WHO.now(query, orgId, settled) : null;
+  const giftsPerson = giftOwner(query, orgId), F = await WHO.finders(query, orgId, await rulesOf()), at = settled ? await WHO.now(query, orgId, settled) : null;
   const donorOf = async (kind, i, r) => (at ? at(settled[kind][i]) : F.findDonor(r.donorEmail, r.donorName, r.donorExternalId));
   // FIX-60: the run this history file is (the client mints it before the
   // gifts are written), so Undo import takes these pledges with its gifts.

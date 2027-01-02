@@ -812,10 +812,10 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
     return res.status(400).json({ error: "Every gift needs the donor it belongs to" });
 
   const orgDonors = await query(
-    "SELECT id FROM donors WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL",
+    "SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NULL",
     [orgId, donorIds]
   );
-  const validDonorIds = new Set(orgDonors.map(d => d.id));
+  const validDonorIds = new Set(orgDonors.map(d => d.id)), nameOfDonor = new Map(orgDonors.map(d => [d.id, d.name]));
 
   // §1.2 F-4 — (donor, amount, date) is NEVER a silent dedup key. The rules:
   //   · A row with an explicit external ID (source-system gift/transaction id)
@@ -834,6 +834,8 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   // rowKey, and is counted as `user_deselected`. The failure mode of this
   // design is a duplicate the user can delete, not a gift they never learn
   // about; those are not symmetrical and the code must not treat them as such.
+  // IMPORT-15: a gift an EARLIER import brought in is the one exception, left out above
+  // one for one and counted (earlierTwins.js). Twins in one file and of typed gifts are kept as before.
   const skipRowKeys = new Set(Array.isArray(req.body.skipRowKeys) ? req.body.skipRowKeys : []);
   const existingRows = await query(
     "SELECT donor_id, amount, date FROM gifts WHERE org_id = ? AND donor_id = ANY(?)",
@@ -855,7 +857,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   const fileFpCounts = new Map();
   const matchesExisting = [];  // rows that look like an existing gift — imported, and flagged
   const toInsert = [];
-  const { kindOfWords } = await import("../../shared/importRowKind.js");   // TYPES-1: one rule for a row's kind
+  const { kindOfWords } = await import("../../shared/importRowKind.js"), { isOrgName } = await import("../../shared/sheetRead/names.js");   // TYPES-1: one rule for a row's kind
   for (const g of gifts) {
     // BUILD-73 Part 2 — the money seam; was Math.round(rawAmt).
     const hCents = toCents(g.amount);
@@ -866,7 +868,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
     if (!g.donorId || !validDonorIds.has(g.donorId)) { invalid++; ledger.errored("donor_not_in_org", amt); continue; }
     if (amt === 0) { invalid++; ledger.skipped("zero_amount", amt); continue; }
     // TYPES-1: a soft credit or a pledge is never money received; this door writes gifts only, so it sets them aside by name
-    const rowKind = kindOfWords(g.type).kind;
+    const rowKind = kindOfWords(g.type, { onOrg: isOrgName(nameOfDonor.get(g.donorId)) }).kind;
     if (rowKind === "soft_credit") { invalid++; ledger.skipped("soft_credit_not_money", amt); continue; }
     if (rowKind === "match_unpaid") { invalid++; ledger.skipped("match_unpaid", amt); continue; }   // FIX-268: nobody has paid it
     if (rowKind === "pledge") { invalid++; ledger.skipped("pledge_not_money", amt); continue; }
@@ -903,9 +905,10 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   const SGF = require("../connections/sameGiftFile");
   // FIX-139: before the look, not after it: a gift that lands in between is asked about when the recent ones are written.
   const [{ at: askedAt }] = await query("SELECT clock_timestamp()::text AS at");
+  const twins = await require("./earlierTwins").takeOut(query, { orgId, importId: runId, gifts: toInsert, ledger, prior }), askedKeys = new Set(twins.map(g => g.rowKey));   // IMPORT-15: one an earlier file brought in
   const asked = await SGF.takeOut(query, { orgId, importId: runId, gifts: toInsert, day: importToday, ledger });
   await require("../shared/raceHold").at(`gift-gap:history:${orgId}`);
-  const askedKeys = new Set(asked.map(x => x.row.rowKey));
+  for (const x of asked) askedKeys.add(x.row.rowKey);
   const duplicateCandidates = {
     withinFile: [...fileFpCounts.values()].filter(n => n > 1).reduce((s, n) => s + (n - 1), 0),
   };
@@ -1057,7 +1060,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   // THE ASSERTION — before commit. A throw rolls the whole import back.
   ledger.assertBalanced();
   const got = [...new Set([...affectedDonorIds, ...recentToRecord.map(g => g.donorId)])];
-  await RS.saveRun(onTx, { orgId, importId: runId, prior, part, who: actor(req), shape: "gifts", people: false, thanks: thanksAnswer, ledger: ledger.report(), created: 0, matched: 0, duplicates: externalIdDupes, externalIdDupes,
+  await RS.saveRun(onTx, { orgId, importId: runId, prior, part, who: actor(req), shape: "gifts", people: false, thanks: thanksAnswer, ledger: ledger.report(), created: 0, matched: 0, duplicates: externalIdDupes, externalIdDupes, twins: twins.used,
     left: { affected: got, explicit: [], stages: "unplaced", dated: [], fields: [], semantics: null } });   // FIX-237: on the list with its gifts
   }); // end the transaction
 

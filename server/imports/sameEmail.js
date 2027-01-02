@@ -36,7 +36,7 @@ function without(snap, ids) {
 }
 
 // -> { of(p): null when nobody in Steward has their email, or { snap, member(name, i) } }. member is null for somebody new.
-async function place({ query }, { orgId, u, snap, answers, idFor }) {
+async function place({ query }, { orgId, u, snap, answers, idOf }) {
   const { placeAtEmail, whoAtEmail, asWritten } = await ONE(), picks = (answers && answers.people) || {};
   const groups = new Map(), answer = new Map();
   for (const p of u.people) if (p.email) {
@@ -47,7 +47,7 @@ async function place({ query }, { orgId, u, snap, answers, idFor }) {
   for (const { at, people } of groups.values()) {
     const here = at.map(d => ({ id: d.id, d, names: [AW.nameOf(d), ...(folded.get(d.id) || [])] })), taken = new Set(), rows = [];
     for (const p of people) {
-      const first = (p.people[0] || p).name, pick = picks[`${p.key}|${first}`], id = pick || idFor(p.externalId);
+      const first = (p.people[0] || p).name, pick = picks[`${p.key}|${first}`], id = pick || idOf(p);
       if (id) taken.add(here.find(x => x.id === id));   // her answer, or the old system's ID
       else rows.push(p);
     }

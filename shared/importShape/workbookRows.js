@@ -13,6 +13,7 @@ import { detectNoteMarkers, noteSaysDonorDied, resolveDonorIdentity } from "./pe
 import { fundNameFromCell, classifyGiftType } from "./giftWords.js";
 import { donorIdKey, normalizeIdCell, normalizeMoneyCell, normalizeDateCell, inferDateConventionCells } from "./workbookCells.js";
 import { buildStandardMapping } from "./workbookFields.js";
+import { isOrgName } from "../sheetRead/orgName.js";
 
 // ── Part 2 — THE JOIN ──────────────────────────────────────────────────────
 // linkWorkbookGifts(donors, giftItems, opts) — the workbook-wide link.
@@ -252,7 +253,7 @@ export function buildWorkbookGiftRows(sheet, opts = {}) {
     if (m.value == null) { refusals.push({ ...base, reason: "unreadable_amount", detail: m.warn || `couldn't read amount '${row[amountCol] ?? ""}'` }); return; }
 
     const typeRaw = typeCol ? String(row[typeCol] || "") : "";
-    const cls = classifyGiftType(typeRaw);
+    const cls = classifyGiftType(typeRaw, { onOrg: isOrgName(dname) });
     const dollars = m.value;
 
     if (m.value < 0 || cls.kind === "refund" || cls.kind === "reversal") {

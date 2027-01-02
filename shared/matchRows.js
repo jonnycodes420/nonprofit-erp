@@ -31,9 +31,9 @@ export function matchRowsOf(answers = {}) {
   return {
     // { wait } | "credit" | { aside } | null (read it as before)
     read({ words, raw, onOrg, row }) {
-      const i = words.findIndex(w => kindOfWords(w).matching);
+      const i = words.findIndex(w => kindOfWords(w, { onOrg }).matching);
       if (i < 0) return null;
-      const k = kindOfWords(words[i]).kind, said = raw[i] || words[i];
+      const k = kindOfWords(words[i], { onOrg }).kind, said = raw[i] || words[i];
       if (k === "match_unpaid") return { aside: `marked "${said}" in your file, a match the company hasn't paid` };
       if (k !== "gift" || onOrg) return null;
       rows.push({ ...row, words: said });
