@@ -139,7 +139,7 @@ function reportGiftWhere(p, orgId, params, fund = "gf.fund_id") {
 // SCALE-1: the donor join carries the tenant rule, so the planner probes this
 // org's donors instead of hashing every org's (212 ms -> 58 ms at 150k gifts).
 const REPORT_GIFT_FROM = "FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE";
-const FUND_ROWS = p => (p.fundId ? `JOIN ${NUMBERS.fundLines.GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id` : "");
+const FUND_ROWS = p => (p.fundId ? NUMBERS.fundLines.GIFT_FUND_JOIN("g") : "");
 const REPORT_FROM = p => `FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id ${FUND_ROWS(p)} WHERE`;
 const REPORT_AMOUNT = p => (p.fundId ? "gf.amount" : "g.amount");
 
