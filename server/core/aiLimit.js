@@ -21,7 +21,7 @@ function backWords(message, tz) {
   const at = m ? new Date(`${m[1]}T${m[2]}:00Z`) : null;
   if (!at || Number.isNaN(at.getTime())) return "";
   const timeZone = tz || "America/New_York";
-  const say = o => new Intl.DateTimeFormat("en-US", { timeZone, ...o }).format(at).replace(/ /g, " ");
+  const say = o => new Intl.DateTimeFormat("en-US", { timeZone, ...o }).format(at).replace(/[\u202f\u00a0]/g, " ");
   return `${say({ hour: "numeric", minute: "2-digit", timeZoneName: "short" })} on ${say({ weekday: "short", month: "short", day: "numeric" })}`;
 }
 const noticeFor = back => back ? `Steward's AI is unavailable until ${back}. Nothing on your side caused it.` : "Steward's AI is unavailable right now. Nothing on your side caused it.";
