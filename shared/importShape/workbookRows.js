@@ -262,6 +262,7 @@ export function buildWorkbookGiftRows(sheet, opts = {}) {
     }
     if (cls.kind === "pledge") { routed.pledges.push({ ...base, dollars, detail: "pledge commitment — on the record, never in totals" }); return; }
     if (cls.kind === "soft_credit") { routed.softCredits.push({ ...base, dollars }); return; }
+    if (cls.kind === "match_unpaid") { refusals.push({ ...base, reason: "match_unpaid", detail: `marked "${typeRaw.trim()}", a match the company hasn't paid`, dollars }); return; }   // FIX-268
     if (cls.kind === "in_kind") { routed.inKind.push({ ...base, dollars, description: notesCol ? row[notesCol] : "" }); return; }
     if (m.value === 0) { refusals.push({ ...base, reason: "zero_amount", detail: "amount is $0" }); return; }
 

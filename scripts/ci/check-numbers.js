@@ -208,7 +208,7 @@ async function checkOrg(orgId, opts = {}) {
     if (!narrow && lt.cents !== lifetime) add("donor-lifetime", { donor: d.id, shown: lt.cents, gifts: lifetime });
     // NUMBERS-2: the average is over counted gifts; a soft or matching credit row is not a gift.
     const counted = gs.filter(g => !CREDIT.has(String(g.type || "").trim().toLowerCase()));
-    const countedN = counted.filter(g => c(g.amount) > 0).length;
+    const countedN = counted.filter(isGift).length;   // FIX-249: as the profile counts them: a gift refunded in full is no longer one
     const avgCents = countedN ? Math.round(counted.reduce((s, g) => s + c(g.amount), 0) / countedN) : null;
     if (!narrow && ((glance.average.count || 0) !== countedN || (countedN && glance.average.cents !== avgCents)))
       add("donor-count-average", { donor: d.id, shown: [glance.average.cents, glance.average.count], gifts: [avgCents, countedN] });
@@ -421,12 +421,12 @@ async function checkOrg(orgId, opts = {}) {
   for (const f of funds) {
     const want = counting.filter(g => g.fund_id === f.id && g.date >= yearStart && g.date <= today && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
     const v = await FS.figureValue(orgId, { key: "gifts", params: { from: yearStart, to: today, fund: f.id } }, {});
-    if ((v.totalRows ? v.cents : 0) !== want) add("fund", { fund: f.id, shown: v.cents, gifts: want });
+    if ((v.cents || 0) !== want) add("fund", { fund: f.id, shown: v.cents, gifts: want });   // FIX-249: what it shows, rows or not: a year whose only rows are refunds is below zero
   }
   {
     const want = counting.filter(g => g.date >= yearStart && g.date <= today && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
     const v = await FS.figureValue(orgId, { key: "gifts", params: { from: yearStart, to: today } }, {});
-    if ((v.totalRows ? v.cents : 0) !== want) add("report-year", { shown: v.cents, gifts: want });
+    if ((v.cents || 0) !== want) add("report-year", { shown: v.cents, gifts: want });
     const ft = await FS.footCheck(orgId, { key: "gifts", params: { from: yearStart, to: today } }, {});
     if (ft && !ft.foots) add("foots", { source: "gifts", year: today.slice(0, 4) });
   }

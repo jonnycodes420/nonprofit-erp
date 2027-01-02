@@ -18,6 +18,7 @@
 //      confidence. That sentence was the one a customer believed.
 
 import { countLabel, spell } from "./countWords.js";
+import { displayDateShort } from "./displayDate.js";
 export const DRIFT_WORD = "Drifting";
 export const UNSURE_SUFFIX = " · unsure";   // the directory badge's own words
 
@@ -67,4 +68,12 @@ export function driftSinceYesterday(s) {
   if (crossed.length) bits.push(`since yesterday, ${names(crossed)} passed ${crossed.length === 1 ? "their" : "their own"} usual gap`);
   if (left.length) bits.push(`${crossed.length ? "" : "since yesterday, "}${names(left)} ${left.length === 1 ? "is" : "are"} no longer counted (${left.every(x => x.now === "lapsed") ? "now lapsed" : "back on pattern or lapsed"})`);
   return bits.length ? bits.join("; ").replace(/^s/, "S") : null;
+}
+
+// FIX-280 — who Drift left out, and why: three parts, so the count in the middle can open its names.
+// `kind` is missedStep.js blind's: one that sends its own gifts isn't read, so its line says what is so.
+export function notJudgedWords({ name, since, kind, n, today }) {
+  const on = displayDateShort(since, today);
+  const why = kind === "silent" ? `${name} hasn't sent anything since ${on}` : kind === "paused" ? `${name} has been paused since ${on}` : `Steward hasn't been able to read ${name} since ${on}`;
+  return [`${why}, so `, countLabel(n, "person", "people"), ` ${n === 1 ? "isn't" : "aren't"} judged.`];
 }

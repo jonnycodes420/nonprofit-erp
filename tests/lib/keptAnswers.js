@@ -69,7 +69,9 @@ async function run({ ok, q, api, ORG, U, tok, PERSON, isMajor }) {
     }
     const mg = await api("GET", `/atlas/${a.id}`, tok.staffMG), bell = await api("GET", "/atlas/activity", tok.staffMG);
     if ((await api("GET", `/voice/memos/${a.id}`, tok.staffMG)).status !== 200 || !(await api("GET", "/voice/memos", tok.staffMG)).text.includes(a.id)) lost.push([text, "the notes list"]);
-    if (mg.status !== 200 || !closed.every(l => mg.text.includes(l.id)) || !closed.some(l => bell.text.includes(l.id))) lost.push([text, mg.status]);
+    // FIX-324: a finished answer is read in its own window, so the bell lists the other closed lines and no such answer.
+    const read = l => l.kind === "answer" && l.state === "done" && !l.undoable, news = closed.filter(l => !read(l));
+    if (mg.status !== 200 || !closed.every(l => mg.text.includes(l.id)) || (news.length && !news.some(l => bell.text.includes(l.id))) || closed.filter(read).some(l => bell.text.includes(l.id))) lost.push([text, mg.status]);
   }
   ok(`§7b each of the ${questions.length} answers says what it took to read (the control)`, questions.length >= 6 && !unmarked.length, unmarked);
   ok("§7b asked by staff or a viewer without the permission, each says who it is for and names nobody", !told.length, told);
@@ -99,11 +101,15 @@ async function run({ ok, q, api, ORG, U, tok, PERSON, isMajor }) {
   await memo("vm_acc4k_old", null, [["aa_acc4k_oldanswer", "answer"], ["aa_acc4k_oldnote", "note"]]);
   await memo("vm_acc4k_wealth", { aa_acc4k_wealth: "wealth" }, [["aa_acc4k_wealth", "answer"]]);
   const bells = async who => (await api("GET", "/atlas/activity", tok[who])).text || "";
-  const [bs, bv, ba, bm] = [await bells("staff"), await bells("viewer"), await bells("admin"), await bells("staffMG")];
-  ok("§7e a colleague's earlier answers are left out, and what was done still shows", [bs, bv].every(b => !b.includes("aa_acc4k_oldanswer") && b.includes("aa_acc4k_oldnote")) && [ba, bm].every(b => b.includes("aa_acc4k_oldanswer")));
-  const wOff = [bs, bv, ba, bm].map(b => b.includes("aa_acc4k_wealth"));
+  // FIX-324: the bell leaves finished answers out for everybody, so who may read one is asked of the request itself.
+  const reads = async (who, id) => (await api("GET", `/atlas/${id}`, tok[who])).text || "";
+  const WHO = ["staff", "viewer", "admin", "staffMG"];
+  const bell = [], old = [], wealthy = [];
+  for (const w of WHO) { bell.push(await bells(w)); old.push(await reads(w, "vm_acc4k_old")); wealthy.push(await reads(w, "vm_acc4k_wealth")); }
+  ok("§7e a colleague's earlier answers are left out, and what was done still shows", bell.every(b => !b.includes("aa_acc4k_oldanswer")) && bell.slice(0, 2).every(b => b.includes("aa_acc4k_oldnote")) && old.slice(0, 2).every(t => !t.includes("aa_acc4k_oldanswer")) && old.slice(2).every(t => t.includes("aa_acc4k_oldanswer")));
+  const wOff = wealthy.map(t => t.includes("aa_acc4k_wealth"));
   await q(`UPDATE orgs SET wealth_scores_team=true WHERE id=$1`, [ORG]);
-  const wOn = [await bells("staff"), await bells("viewer")].map(b => b.includes("aa_acc4k_wealth"));
+  const wOn = [await reads("staff", "vm_acc4k_wealth"), await reads("viewer", "vm_acc4k_wealth")].map(t => t.includes("aa_acc4k_wealth"));
   await q(`UPDATE orgs SET wealth_scores_team=false WHERE id=$1`, [ORG]);
   ok("§7e an answer that read a Wealth Score follows the Wealth Score's own switch", wOff.join() === "false,false,true,true" && wOn.join() === "true,true", { wOff, wOn });
 }

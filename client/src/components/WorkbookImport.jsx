@@ -32,6 +32,7 @@ import { ImportedBefore } from "./import/ImportedBefore";
 import { SavedAnyway, useSavedAnyway, answerLost } from "./import/SavedAnyway";   // FIX-237: an answer that never came
 import { cellsKey } from "../lib/fileHash";
 import { RemindersToday } from "./import/RemindersToday";   // FIX-116
+import { PledgePays, PledgesPaid } from "./import/PledgePays";   // FIX-269
 import { ImportProgress } from "./import/ImportProgress";   // FIX-138: the gifts from this month, saved behind the screen
 
 const ROLE_LABEL = { donors: "Donors", gifts: "Gifts", pledges: "Pledges", recurring: "Recurring", chrome: "Not data", decoy: "Superseded copy", empty: "Empty", unknown: "Unknown" };
@@ -55,6 +56,7 @@ const REASON_LABEL_RESULT = {
   unreadable_amount: "unreadable amount", unreadable_date: "unreadable date",
   formula_no_value: "formula without a computed value (shown with its formula, never imported as $0)",
   zero_amount: "amount is $0", no_amount: "no amount",
+  match_unpaid: "a match the company hasn't paid",
   same_gift_listed_twice: "the same gift listed twice in the file, imported once",
   subtotal_row: "subtotal row", decoy_duplicate: "superseded-copy duplicate",
   hidden_row_skipped_by_choice: "hidden row, skipped by your choice",
@@ -87,6 +89,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
   const [peopleMatch, setPeopleMatch] = useState(null);
   const [noteFlags, setNoteFlags] = useState("list");
   const [lateErrors, setLateErrors] = useState([]);   // FIX-138: gifts from this month that weren't saved once their turn came
+  const [pledgePays, setPledgePays] = useState(null), [paid, setPaid] = useState(null);   // FIX-269: the open pledges its gifts pay, and what they paid
   const [building, setBuilding] = useState(false);
   const [progressText, setProgressText] = useState("");
   // NUMBERS-4: the write's one progress bar, by its three steps (the people
@@ -242,6 +245,9 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         const dr = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: [], gifts: giftRows, linkToExisting: true, dryRun: true, file: { key, name: fileName } }) });
         setLinkPreview(dr); setBefore(dr.importedBefore || null);
       }
+      // FIX-269: the gifts that pay an open pledge, by the rule the write uses, with the two boxes the spreadsheet preview has
+      const pp = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ ...giftSide(sub), dryRun: true, pledgePays: true }) }).catch(() => null);
+      setPledgePays((pp && pp.pledgePays) || null);
       setStep("summary");
     } catch (e) {
       // FIX (2026-09-10) — "Could not prepare the import: undefined is not a
@@ -296,6 +302,15 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
       .catch(() => {});
     return () => { live = false; };
   }, []);
+
+  // FIX-269: the people and gifts of the file as the pledge question and the write both send them
+  const giftSide = sub => (giftAlone ? { donors: [], linkToExisting: true, gifts: (sub.giftAloneItems || []).map(i => ({ donorExternalId: i.donorId, email: i.email || "", name: i.name || "", line: i.line, ...i.gift })) }
+    : { identityResolved: true, gifts: sub.gifts, donors: sub.donors.map(d => ({ name: d.name || "", email: d.email || "", externalDonorId: d.externalDonorId || "" })),
+        semantics: { pledges: sub.pledges.pledges.map(p => ({ donorExternalId: p.donorExternalId, donorName: p.donorName, donorEmail: p.donorEmail, amount: p.amount, externalId: p.externalId, status: p.status })) } });
+  const countPledges = a => setPledgePays(p => ({ pays: { ...p.pays, on: a.payPledges ?? p.pays.on }, near: { ...p.near, on: a.payOlderPledges ?? p.near.on } }));
+  const pledgeAnswers = pledgePays ? { payPledges: pledgePays.pays.on, payOlderPledges: pledgePays.near.on } : {};
+  // What the gifts paid, read from the saved rows, once the ones written behind the screen are in.
+  const readPaid = id => apiFetch(`/imports/${encodeURIComponent(id)}`).then(r => setPaid(r.import && r.import.pledgesPaidSentence ? r.import : null)).catch(() => {});
 
   // What the first request says about the file, so the server's own record of the run names it even if nothing more arrives.
   const runFacts = () => ({ name: importName, sourceFilename: fileName || null, shape: giftAlone ? "gifts" : "workbook", startedAt, migrationSource: moveSource || undefined, moveFile: moveFileFacts(), fileKey });
@@ -372,7 +387,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         const allItems = submission.giftAloneItems || [];
         setProgressText(`Linking ${fmtN(allItems.length)} gifts to your existing records…`);
         const giftRows = allItems.map(i => ({ donorExternalId: i.donorId, email: i.email || "", name: i.name || "", line: i.line, ...i.gift }));
-        const res = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: [], gifts: giftRows, linkToExisting: true, importId: runId, run: runFacts() }) });
+        const res = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: [], gifts: giftRows, linkToExisting: true, importId: runId, run: runFacts(), ...pledgeAnswers }) });
         if (res.alreadyIn) { lost.saved(runId); setBuilding(false); return; }   // an earlier press of this same import is in
         setResult({ ...res, giftAlone: true });
         await recordRun(res, null, runId);
@@ -394,7 +409,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
           fileStats: submission.fileStats,
         };
         const res = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({
-          donors, gifts: submission.gifts, identityResolved: true, importId: runId, run: runFacts(), semantics,
+          donors, gifts: submission.gifts, identityResolved: true, importId: runId, run: runFacts(), semantics, ...pledgeAnswers,
         })});
         if (res.alreadyIn) { lost.saved(runId); setBuilding(false); setProgressText(""); setWriteStep(0); return; }
         setWriteStep(2);
@@ -407,6 +422,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         setProgressText("Step 3 of 3: saving the import record…");
         await recordRun(res, sem, runId);
       }
+      readPaid(runId);
       setTiming(t => ({ ...(t || {}), write: (Date.now() - tWrite0) / 1000 }));
       setStep("result");   // the Done button hands control back (onImported closes the modal + reloads)
     } catch (e) {
@@ -683,6 +699,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
             <strong>{fmtN(linkPreview.linkable)}</strong> of these gifts link to donors already in Steward, {fmtN(linkPreview.byKey?.donorId || 0)} by Donor ID, {fmtN(linkPreview.byKey?.email || 0)} by email, {fmtN(linkPreview.byKey?.name || 0)} by name. {fmtN(linkPreview.refusedCount)} match nothing and will be refused with their rows, never invented as new donors.
           </div>
         )}
+        {pledgePays && <PledgePays p={pledgePays} onCount={countPledges} style={{ margin: "0 0 12px" }} />}
         {/* IMPORT-7: every count says what it counts. The receipt called the
             89,681 gift rows it wrote and set aside the rows of the file, and
             this ledger had 92,227 (every gift row in the gift sheets): two
@@ -883,7 +900,8 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
           <div style={{ marginBottom: 12 }}><ImportUndo importId={savedRecord.id} /></div>
         )}
         {/* FIX-138 item 5: what isn't finished yet, each in the same place */}
-        {result.recentQueued > 0 && result.importId && <ImportProgress runId={result.importId} onDone={r => setLateErrors(r.errors || [])} />}
+        {result.recentQueued > 0 && result.importId && <ImportProgress runId={result.importId} onDone={r => { setLateErrors(r.errors || []); readPaid(result.importId); }} />}
+        {paid && <div data-testid="wb-pledges-paid" style={noteLine}><PledgesPaid sentence={paid.pledgesPaidSentence} rows={paid.pledgesPaidRows} /></div>}
         {end.late && <div role="alert" data-testid="wb-late-failed" style={noteLine}>{end.late}</div>}
         {end.waiting && <div data-testid="wb-waiting" style={noteLine}>{end.waiting}</div>}
         {end.toCheck.slice(0, 3).map(x => <div key={x} data-testid="wb-to-check" style={noteLine}>{x}</div>)}

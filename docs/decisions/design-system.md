@@ -56,6 +56,7 @@ Read this when you touch anything that reaches a screen: colours, tokens, modals
   of tabs rather than a bare bar running to the right edge of the content. At 1440 on Volunteers
   it was 835px of empty rule, which reads as a stray brass line on cream. `max-width` keeps the
   phone overflow-scroll. (VOL-2)
+- **No browser boxes (FIX-287).** A refusal is said in Steward's own window (`sayNo` in `communications/whoGetsIt.js`, which is `askConfirm` with only Close), or, when one field is missing, in a line right under that field with the field marked and focused. Never `window.alert`.
 - **Use `Modal` from `shared.jsx` for every dialog in the authenticated app; never hand-roll a shell.** It
   portals to `document.body`, caps at 90vh with its own scroll, takes a sticky footer, ref-counts the
   body-scroll lock, closes on Escape and returns focus to the opener. (BUILD-87 F.1)

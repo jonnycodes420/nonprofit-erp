@@ -300,7 +300,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
     <Modal onClose={onClose} title={name} subtitle={limited ? <span data-testid="atlas-limited">{offHeader || LIMITED_HEADER}</span> : sub} width={560} align={phone ? "top" : "center"} ariaLabel={name}>
       <div data-testid="tell-steward-sheet" data-atlas="panel" data-atlas-dialog="1" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         {err && <div key={err} ref={intoView} role="alert" data-testid="tell-said" style={{ background: T.bg || "#F0EDE6", color: T.ink, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.45 }}>{err}</div>}
-        {!pending && <BudgetLine after={request && request.id} />}
+        {!pending && !lines.some(l => /^Steward's AI is unavailable/.test(l.line || "")) && <BudgetLine after={request && request.id} />}
         {micTip && !request && <div data-testid="tell-mic-tip" style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.45 }}>{SAFARI_MIC_TIP}</div>}
 
         {(thread.length > 0 || request) && !pending && <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: -6 }}>

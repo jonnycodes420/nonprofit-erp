@@ -30,4 +30,7 @@ async function afterGone(x, orgId, rows) { load(); for (const h of HOLDERS) if (
 // Which of these pledges still hold a gift: the gifts are Core's to read.
 const stillPaid = async (query, orgId, pledgeIds) => new Set((await query("SELECT DISTINCT pledge_id FROM gifts WHERE org_id = ? AND pledge_id = ANY(?::text[])", [orgId, pledgeIds])).map(r => r.pledge_id));
 
-module.exports = { register, holdFirst, pointing, letGo, afterGone, stillPaid };
+// The pledges these gifts say they pay, asked before the gifts go.
+const paidFor = async (query, orgId, giftIds) => (await query("SELECT DISTINCT pledge_id FROM gifts WHERE org_id=? AND id = ANY(?::text[]) AND pledge_id IS NOT NULL", [orgId, giftIds])).map(r => r.pledge_id);
+
+module.exports = { paidFor, register, holdFirst, pointing, letGo, afterGone, stillPaid };

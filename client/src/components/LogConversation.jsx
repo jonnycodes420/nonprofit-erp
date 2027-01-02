@@ -11,6 +11,7 @@
 //
 // The profile's Note button (initialTouch "note_only") opens it as a plain note,
 // which is not a touch and never moves Last contact (COUNTS-1).
+import { savedWords } from "../../../shared/savedGiftWords.js";   // FIX-251
 import { GIFT_METHODS, NOT_SET } from "../../../shared/giftMethods.js";   // GIFTS-3: one list of methods
 import { tabUser } from "../lib/tabSelf";   // FIX-286
 import { useEffect, useRef, useState } from "react";
@@ -187,7 +188,7 @@ export function LogConversationModal({ donor, thread = null, onSaved, onClose, o
         catch (x) { window.alert("The touch is saved. The file did not attach: " + errorMessage(x, "try Attach a file on the entry.")); }
       }
       onSaved && onSaved({ ...r, touch: kind || "note_only", line: line.trim(), date, place: place.trim() || null });
-      onClose && onClose(); announce(!kind || kind === "note_only" ? "Note saved." : "Conversation saved.");
+      onClose && onClose(); announce(savedWords(!kind || kind === "note_only" ? "Note saved" : "Conversation saved", r.savedOn));
     } catch (e) { setErr((e && e.sentence) || errorMessage(e, "That didn't save. Try again.")); setBusy(false); }
   };
 

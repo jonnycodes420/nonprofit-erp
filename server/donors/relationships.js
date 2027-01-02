@@ -356,7 +356,7 @@ app.delete("/households/:id", requireAuth, wrap(async (req, res) => {
   const members = owner ? (await query("SELECT id FROM donors WHERE household_id=? AND org_id=?", [req.params.id, req.user.orgId])).map(r => r.id) : [];
   const undoId = await trashRow("households", req.params.id, req);
   if (!undoId) return res.status(404).json({ error: "Household not found" });
-  if (owner) await KM.keptLines(req, owner, await withTransaction(client => KM.keepMine(client, req, owner, members)));
+  if (owner) await KM.keptLines(req, owner, await withTransaction(client => KM.keepMine(client, req, owner, members, null, { trashId: undoId })), undoId);   // FIX-232: and Undo gives them back
   res.json({ ok: true, deleted: 1, undoId, undoSeconds: UNDO_SECONDS });
 }));
 

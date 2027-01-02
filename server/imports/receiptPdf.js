@@ -48,6 +48,10 @@ function receiptFacts(imp, verify, tz) {
     : imp.peopleSentence ? [imp.peopleSentence] : []).map(plain);
   if (imp.spousesSentence) footing.push(imp.spousesSentence);   // FIX-316
 
+  // FIX-260: what waits for an answer; FIX-269: what its gifts paid
+  if (imp.waiting) footing.push(`${count(imp.waiting.count)} ${imp.waiting.count === 1 ? "gift" : "gifts"} (${moneyCents(imp.waiting.cents)}) of this file ${imp.waiting.count === 1 ? "waits" : "wait"} for an answer under Settings, Connections, Statement imports, and ${imp.waiting.count === 1 ? "isn't" : "aren't"} in Steward yet.`);
+  if (imp.pledgesPaidSentence) footing.push(imp.pledgesPaidSentence);
+
   // the check page's answer: agree, or each line that differs
   let check = null;
   if (verify) {
