@@ -256,7 +256,7 @@ async function giftEvents(event, res, atGate) {
             : [resolvedPlan ? await OP.planPerson(orgId, resolvedPlan, { email, name: donorName, who: SYS_STRIPE })
               : known && known.live ? known.live : await OP.personFor(orgId, { email, name: donorName, ownId: known && known.trashed ? known.id : null, who: SYS_STRIPE })];
           if (donorRow.length) {
-            const donorId = donorRow[0].id;
+            let donorId = donorRow[0].id;
             // BUILD-46 §1.2 — a gift under an email a verified donor account
             // holds attaches to that account (idempotent, fire-and-forget;
             // no-op with accounts off or no matching account).
@@ -337,8 +337,8 @@ async function giftEvents(event, res, atGate) {
             }
             // Check if donor was lapsed before updating stage
             const donorPreRow = await query("SELECT stage, gift_count, name FROM donors WHERE id=$1", [donorId]);
-            const wasLapsed = donorPreRow[0]?.stage === 'lapsed';
-            const wasFirstGift = (donorPreRow[0]?.gift_count || 0) === 0;
+            let wasLapsed = donorPreRow[0]?.stage === 'lapsed';
+            let wasFirstGift = (donorPreRow[0]?.gift_count || 0) === 0;
             // Walk finding W-7: on the subscription-resolved path (§2a) both
             // donorName and email are empty — the thank-task read "undefined".
             const thankName = donorName || email || donorPreRow[0]?.name || "donor";
@@ -480,6 +480,9 @@ async function giftEvents(event, res, atGate) {
               console.log(`[stripe] payment_intent.succeeded ${pi.id} already recorded — skipping duplicate (race-safe)`);
               return res.json({ received: true, duplicate: true });
             }
+            // FIX-251: merged while it was being saved, so the receipt, the thank-you and the rest are for the one who was kept.
+            const kept = await require("../../dataHealth/mergedMeanwhile").nowOn(orgId, donorId, written);
+            if (kept) { donorId = kept.id; wasLapsed = kept.stage === "lapsed"; wasFirstGift = (kept.gift_count || 0) <= 1; }
             // FIX-161: a lost plan may have been put back while this was being saved.
             // An error doesn't stop the rest: it is thrown at the end, so Stripe tells the payment again and `had`, above, ties it.
             let untied = null;

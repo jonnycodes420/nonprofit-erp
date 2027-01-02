@@ -86,7 +86,7 @@ function mount(ctx) {
     if (!giftId) return res.status(409).json({ error: "already_a_gift", sentence: "This charge became a gift a moment ago. Reload to see whose." });
     await answered(row, "recorded", who, giftId);
     require("./payoutMatch").forgetOrg(orgId);
-    res.status(201).json({ ok: true, giftId, donorId: d.id, sentence: `Recorded the ${amt} charge as a gift from ${d.name}, dated ${formatCivil(row.charged_on)}.` });
+    res.status(201).json({ ok: true, giftId, donorId: w.donorId || d.id, sentence: `Recorded the ${amt} charge as a gift from ${d.name}, dated ${formatCivil(row.charged_on)}.` });
   })));
 }
 

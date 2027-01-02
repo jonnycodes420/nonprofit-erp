@@ -23,6 +23,16 @@ function personHere({ orgId, donorId, typedFor = null, asFiled = false }, n) {
     params: [orgId, typedFor ? [donorId, typedFor] : [donorId], donorId] };
 }
 
+// The gift's row as one value. Half an emoji, left by a text that was cut at its length, is the replacement mark, as it always was when each
+// value went in by itself: Postgres refuses it inside JSON, and the gift or the refund would not be saved.
+const rowOf = (cols, vals) => JSON.stringify(Object.fromEntries(cols.map((c, i) => [c, typeof vals[i] === "string" ? vals[i].toWellFormed() : vals[i]])));
+
+// For what a caller still writes about the gift: whose it is now, when that isn't who it was saved for. null: nothing changed.
+async function nowOn(orgId, donorId, saved) {
+  if (!saved || !saved.donorId || saved.donorId === donorId) return null;
+  return (await query("SELECT id, name, email, stage, gift_count FROM donors WHERE id = ? AND org_id = ?", [saved.donorId, orgId]))[0] || null;
+}
+
 // -> what recordGift is asked again with.
 const whoNow = (orgId, o, rowId) => require("../core/signals").together(async () => {
   const from = o.typedFor || o.donorId, to = (await keptPeople(query, orgId, [from])).get(from);
@@ -57,4 +67,4 @@ async function holdForPledges(prepared) {
   return out;
 }
 
-module.exports = { personHere, whoNow, holdForPledges };
+module.exports = { personHere, rowOf, nowOn, whoNow, holdForPledges };

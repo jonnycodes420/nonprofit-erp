@@ -620,6 +620,7 @@ async function saveRun({ orgId, runId, picks = {}, who, today, deps }) {
       await run(`DELETE FROM qbo_read_gifts WHERE org_id=? AND line_key=? AND gift_id IS NULL`, [orgId, l.line_key]);
       res.already++; continue;
     }
+    if (w.donorId && w.donorId !== donorId) { donorId = w.donorId; await PEOPLE.snapshot(query, orgId, importId, [donorId]); }   // FIX-251: merged meanwhile
     await run(`UPDATE qbo_read_gifts SET gift_id=?, updated_at=NOW() WHERE org_id=? AND line_key=?`, [w.gift.id, orgId, l.line_key]);
     await run(`UPDATE qbo_read_lines SET gift_id=?, donor_id=? WHERE id=? AND org_id=?`, [w.gift.id, donorId, l.id, orgId]);
     touched.add(donorId);

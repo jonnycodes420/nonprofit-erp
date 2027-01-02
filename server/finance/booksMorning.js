@@ -157,7 +157,7 @@ function mount(ctx) {
     } catch (e) { await drop(); throw e; }
     if (!w || w.duplicate || !w.gift) { await drop(); return already(); }
     await run("UPDATE qbo_read_gifts SET gift_id=?, updated_at=NOW() WHERE org_id=? AND line_key=?", [w.gift.id, orgId, row.line_key]);
-    res.status(201).json({ ok: true, giftId: w.gift.id, donorId: d.id, sentence: `Recorded the ${formatCents(cents)} gift from ${d.name}, dated ${said(row.day)}. Nothing was sent to QuickBooks.` });
+    res.status(201).json({ ok: true, giftId: w.gift.id, donorId: w.donorId || d.id, sentence: `Recorded the ${formatCents(cents)} gift from ${d.name}, dated ${said(row.day)}. Nothing was sent to QuickBooks.` });
   }));
 
   app.post("/qbo/sync/preview", requireAuth, requireAdmin, wrap(async (req, res) => {

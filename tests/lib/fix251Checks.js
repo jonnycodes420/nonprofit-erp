@@ -220,6 +220,22 @@ module.exports = async function fix251({ api, q, ok, login, surfacesAgree }) {
       const x = await w.pair([100], [100, 50]), [, r] = await w.during(() => merge(x.k, x.m), () => gift(x, key(), { softCredits: [{ donorId: x.k, amount: 20 }, { donorId: other, amount: 10 }] }), x.m);
       const c = (await q("SELECT donor_id FROM gift_soft_credits WHERE gift_id=$1", [gid(r)])).map(z => z.donor_id); ok("FIX-251 §7 nobody is credited with their own gift, and another person's credit stays", r.status === 201 && c.length === 1 && c[0] === other, { r: say(r), c });
     }
+    { // what the door itself writes after the save: an online gift's receipt and thank-you, and the line of a gift logged with a call
+      const x = await w.pair([100], [100, 50]), em = (await q("SELECT email FROM donors WHERE id=$1", [x.m]))[0].email, pi = "pi_" + key(); await q("UPDATE orgs SET receipts_enabled=true WHERE id=$1", [O]);
+      const obj = { id: pi, amount: 2300, amount_received: 2300, currency: "usd", receipt_email: em, metadata: { donor_email: em, donorEmail: em }, charges: { data: [] } };
+      const p = JSON.stringify({ id: "evt_" + key(), type: "payment_intent.succeeded", account: "acct_" + O, data: { object: obj } }), t = Math.floor(require("../clock").testNow() / 1000);
+      const sig = `t=${t},v1=${require("crypto").createHmac("sha256", process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest").update(t + "." + p).digest("hex")}`;
+      const left0 = await count(x.m), [, r] = await w.during(() => merge(x.k, x.m), () => fetch((process.env.BASE || "http://localhost:5601") + "/stripe/webhook", { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": sig }, body: p }), x.m);
+      let g, rec = []; for (let i = 0; i < 40 && !rec.length; i++) { await new Promise(z => setTimeout(z, 100)); [g] = await q("SELECT id, donor_id FROM gifts WHERE stripe_payment_id=$1", [pi]); rec = g ? await q("SELECT donor_id FROM receipts WHERE gift_id=$1", [g.id]) : []; }
+      const todo = g ? await q("SELECT donor_id FROM tasks WHERE org_id=$1 AND title LIKE '%$23 online gift%'", [O]) : [], left = more(left0, await count(x.m));
+      ok("FIX-251 §7 an online gift arriving in the instant of a merge: the gift, its receipt and its thank-you are all the kept person's", r.status === 200 && g && g.donor_id === x.k && rec.length === 1 && rec[0].donor_id === x.k && todo.every(z => z.donor_id === x.k) && !left.length, { s: r.status, g, rec, todo, left });
+      const y = await w.pair([100], [100, 50]), [, c] = await w.during(() => merge(y.k, y.m), () => ADD["a logged call with a gift"](y.m), y.m), ln = await q("SELECT i.donor_id, g.donor_id gd FROM gifts g JOIN interactions i ON i.gift_id=g.id WHERE g.org_id=$1 AND g.amount=33 AND g.donor_id=ANY($2)", [O, [y.k, y.m]]);
+      ok("FIX-251 §7 … and a gift logged with a call keeps its line beside it, on the kept record", c.status < 300 && ln.length === 1 && ln[0].donor_id === y.k && ln[0].gd === y.k && (c.body.savedOn || {}).id === y.k, { c: say(c), ln });
+    }
+    { // a text cut at its length can end in half an emoji
+      const d = await w.person("Ada Cut"), r = await P(`/donors/${d}/gifts`, { amount: 60, date: today, type: "property", propertyDescription: "x".repeat(499) + "\u{1F600}", confirmDuplicate: true, confirmUnusual: true });
+      ok("FIX-251 §7 half an emoji, left by a cut, doesn't stop a gift", r.status === 201, say(r));
+    }
     { // staff who may not know the kept person: the gift is theirs to give, the name isn't theirs to read
       const x = await w.pair([100], [100, 50]); await q("UPDATE donors SET assigned_to=$1, assigned_to_name='Owner' WHERE id=$2", [me, x.k]); await q("UPDATE donors SET assigned_to=(SELECT id FROM users WHERE org_id=$1 AND name='Lee'), assigned_to_name='Lee' WHERE id=$2", [O, x.m]);
       const [, r] = await w.during(() => P("/data-health/merge", { keptId: x.k, mergedId: x.m, choices: { name: "kept", assigned_to: "kept" } }), () => P(`/donors/${x.m}/gifts`, { amount: 77, date: today, type: "check", fundId, idempotencyKey: key() }, "Lee"), x.m);

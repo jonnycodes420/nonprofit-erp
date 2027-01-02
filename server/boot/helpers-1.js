@@ -556,7 +556,7 @@ async function recordGift(o) {
   }, { donorIds: [o.donorId], ready: false, actor: actorId ? { id: actorId, name: actorName } : null });
   // FIX-251: the gift's row is one value, and it is saved only while its person is on file (server/dataHealth/mergedMeanwhile.js).
   const MEANWHILE = require("../dataHealth/mergedMeanwhile"), HERE = MEANWHILE.personHere(o, 1), n = 1 + HERE.params.length;
-  const row = JSON.stringify(Object.fromEntries(cols.map((c, i) => [c, vals[i]])));
+  const row = MEANWHILE.rowOf(cols, vals);
   // SIGNALS-1: and its signal, in the same statement (server/core/signals.js).
   const sig = require("../core/signals").statement(orgId, { personId: o.donorId, kind: "gift.recorded", sourceId: giftId, importId: o.importId || null,
     facts: { cents: Math.round(amount * 100), date: orgTime.civilOf(date) || null, fundId, refundOf: o.refundOf || null } }, { id: actorId || ev.by, name: actorName || ev.byName }, { from: "g", n: n + 7 });
@@ -1330,6 +1330,7 @@ async function ingestPosSale(orgId, sale, { sourceId = null, actorId = null, act
       defaultFund: false, door: "giving_source_read",
     }).catch(e => { console.error("[pos] gift:", e.message); return null; });
     giftId = written?.gift?.id || null;
+    if (written) personId = written.donorId || personId;   // FIX-251
   }
 
   const eventId = classed.lines.find(l => l.eventId)?.eventId || null;

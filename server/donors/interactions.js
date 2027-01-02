@@ -794,6 +794,8 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     });
     if (asked) return res.status(409).json(asked);
   }
+  // FIX-251: merged while the gift was being saved: the conversation, which is the gift's own line, goes on the same record.
+  if (giftWritten) await require("../../middleware/mergedGuard").followedNow(req, res, giftWritten);
   const giftIdForTimeline = giftWritten && giftWritten.gift ? giftWritten.gift.id : null;
 
   const out = await require("../effects/planEffects").oneMove(orgId, req.params.id, async () => {   // FIX-62: the close and what it moved, one turn
