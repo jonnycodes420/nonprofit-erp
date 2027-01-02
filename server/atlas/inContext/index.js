@@ -139,6 +139,14 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor }) 
     const result = parse(f.result) || {};
     const calls = fill(parse(f.undo) || [], result.bodies || []);
     if (!calls.length || !calls.every(HL.allowedCall)) return res.status(400).json({ error: "not_allowed", sentence: "I can't undo that one here." });
+    // FIX-275: a merge somebody has changed since, or with a newer one on top, says what goes where before it is undone.
+    const merge = calls.find(c => /^\/data-health\/merges\/[^/]+\/undo$/.test(c.path));
+    if (merge && f.state === "done" && !(req.body && req.body.confirmed)) {
+      const look = await runCalls(req, f, [{ ...merge, path: merge.path.replace(/undo$/, "look") }], "What undoing the merge would do"), l = look.ok && look.bodies[0];
+      if (!l || !l.can) return res.status(409).json({ error: "refused", sentence: l ? l.sentence : look.sentence, fix: out(f) });
+      if (!l.plain) return res.json({ fix: { ...out(f), ask: [`${l.names.merged} and ${l.names.kept} go back to two records. Each gets back what was theirs.`, ...(l.why ? [`The one that came from the Trash stays on file, because ${l.why}.`] : []), ...l.lines.still,
+        ...(l.lines.changed.length ? ["Changed since the merge:"] : []), ...l.lines.changed.map(c => `${c.what}: ${c.goes}`)] } });
+    }
     const who = actor(req);
     const took = await run(`UPDATE atlas_fixes SET state='undoing', undone_by=?, undone_by_name=?, undone_at=NOW() WHERE id=? AND org_id=? AND state='done'`, [who.id, who.name, f.id, req.user.orgId]);
     if (!took || !took.changes) return res.status(409).json({ error: "not_done", sentence: f.state === "undone" ? "Already undone." : "There's nothing to undo yet.", fix: out(await load(req, f.id)) });

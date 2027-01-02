@@ -21,6 +21,7 @@
 //       Lifetime if it is one gift and the 30-day Undo; the merge keeps both
 //   §7  FIX-249 (lib/fix249Checks.js): refunds, edits, deletions and their undos, during a merge, its Undo, and after
 //   §8  FIX-251 (lib/fix251Checks.js): every door that adds to, or changes, somebody merged away or in the Trash
+//   §9 to §15  FIX-275 and FIX-282 part 2 (lib/fix275Checks.js): merges undone in any order, what was changed since, and what a gift started
 //
 // HOW IT WOULD GO RED. Add a table with a donor_id to db.js and leave it out
 // of MERGE_REFS (§1). Drop a table from MERGE_REFS (§2: its planted row still
@@ -375,6 +376,7 @@ async function reset() {
   await Promise.all([
     require("./lib/fix249Checks").fix249({ api, q, ok, login: signIn, BASE, STRIPE_MOCK_PORT, surfacesAgree }),
     require("./lib/fix251Checks")({ api, q, ok, login: signIn, surfacesAgree }),
+    require("./lib/fix275Checks")({ api, q, ok, login: signIn, surfacesAgree }),
   ]);
 
   // Leave nothing behind for the next suite or the demo seed to trip on.

@@ -119,7 +119,7 @@ async function takeBack(q, orgId, ids, kept = null) {
     // A merge made then kept a copy of them as they stood. One that took them into a third person passed it on. No minute's grace
     // here: a merge made straight after the Undo is of the living people alone. And whatever a merge that stands set aside for its
     // own Undo stays, because those rows are the living people's.
-    const next = await q(`SELECT n.id, n.kept_id, n.merged_id, n.kept_name, n.merged_name, n.kept_before, n.merged_before, n.choices, n.reasons FROM donor_merges m
+    const next = await q(`SELECT n.id, n.kept_id, n.merged_id, n.kept_name, n.merged_name, n.kept_before, n.merged_before, n.kept_after, n.choices, n.reasons FROM donor_merges m
          JOIN donor_merges n ON n.org_id = m.org_id AND n.id <> m.id AND m.kept_id IN (n.kept_id, n.merged_id) AND n.created_at >= m.created_at AND (m.undone_at IS NULL OR n.created_at < m.undone_at)
        WHERE m.id = ? AND m.org_id = ? ORDER BY n.created_at`, [m.id, orgId]);
     for (const as of next) {
@@ -127,11 +127,13 @@ async function takeBack(q, orgId, ids, kept = null) {
       if (seen.has(`${m.id} ${n.id}`)) continue;
       seen.add(`${m.id} ${n.id}`);
       const away = n.merged_id === m.kept_id, side = away ? "merged" : "kept";
-      if (away) steps.push({ merge: n, lent: given(lent, n.kept_before || {}, n.choices) });
+      const on = away ? given(lent, n.kept_before || {}, n.choices) : lent;
+      if (away) steps.push({ merge: n, lent: on });
       const why = JSON.stringify(n.reasons || []).toLowerCase(), told = [...lent.plain].some(([k, s]) => TELLS.has(k) && [...s].some(x => why.includes(low(x))));
       const name = without("name", n[`${side}_name`], lent, own), copy = copyOf(n[`${side}_before`], lent, own);
-      await save(at, { ...(kept && kept.get(at)), [`${side}_name`]: name, [`${side}_before`]: copy, ...(told ? { reasons: null } : {}) }, `UPDATE donor_merges SET ${side}_name = ?, ${side}_before = ?::jsonb, reasons = ${told ? "NULL" : "reasons"}${away ? ", set_aside = CASE WHEN undone_at IS NULL THEN set_aside ELSE '[]'::jsonb END, gift_undo = CASE WHEN undone_at IS NULL THEN gift_undo END" : ""} WHERE id = ? AND org_id = ?`,
-        [name, JSON.stringify(copy), n.id, orgId]);
+      const after = n.kept_after ? copyOf({ ...n.kept_after, __since: null }, on, away ? n.kept_before || {} : own) : null;   // FIX-275: the record as that merge left it
+      await save(at, { ...(kept && kept.get(at)), [`${side}_name`]: name, [`${side}_before`]: copy, kept_after: after, ...(told ? { reasons: null } : {}) }, `UPDATE donor_merges SET ${side}_name = ?, ${side}_before = ?::jsonb, kept_after = ?::jsonb, reasons = ${told ? "NULL" : "reasons"}${away ? ", set_aside = CASE WHEN undone_at IS NULL THEN set_aside ELSE '[]'::jsonb END, gift_undo = CASE WHEN undone_at IS NULL THEN gift_undo END" : ""} WHERE id = ? AND org_id = ?`,
+        [name, JSON.stringify(copy), after && JSON.stringify(after), n.id, orgId]);
     }
   }
 }

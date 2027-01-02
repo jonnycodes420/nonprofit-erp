@@ -261,10 +261,11 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
   }
   // SENDS-1: Save writes what the card lists, with her edits, once.
   // ATLAS-14: Approve, Undo or Discard one card; the page behind re-reads what it touched.
-  async function fixAct(id, verb) {
+  const putFix = f => f && setRequest(cur => (cur ? { ...cur, fixes: (cur.fixes || []).map(x => (x.id === f.id ? f : x)) } : cur));
+  async function fixAct(id, verb, confirmed = false) {
     setBusy(true); setErr("");
-    const put = f => f && setRequest(cur => (cur ? { ...cur, fixes: (cur.fixes || []).map(x => (x.id === f.id ? f : x)) } : cur));
-    try { const r = await apiFetch(`/atlas/fixes/${encodeURIComponent(id)}/${verb}`, { method: "POST", body: "{}" }); put(r.fix); told({ memoId: request && request.id }); }
+    const put = putFix;
+    try { const r = await apiFetch(`/atlas/fixes/${encodeURIComponent(id)}/${verb}`, { method: "POST", body: JSON.stringify(confirmed ? { confirmed } : {}) }); put(r.fix); told({ memoId: request && request.id }); }
     catch (e) { put(e && e.fix); setErr(said(e)); }
     setBusy(false);
   }
@@ -397,7 +398,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
             <button data-testid="atlas-do-all-button" disabled={busy} onClick={() => act(`/atlas/${request.id}/all`, { tokens: Object.fromEntries(taps.filter(l => l.token).map(l => [l.id, l.token])) })} style={btn(true)}>Do all of this</button>
           </div>}
           <GroupPlanCard request={request} busy={busy} onGo={go} onDo={() => act(`/atlas/${request.id}/group`)} onDiscard={id => act(`/atlas/actions/${id}/dismiss`)} />
-          {(request.fixes || []).map(f => <FixCard key={f.id} fix={f} busy={busy} onApprove={id => fixAct(id, "approve")} onUndo={id => fixAct(id, "undo")} onDiscard={id => fixAct(id, "discard")} />)}
+          {(request.fixes || []).map(f => <FixCard key={f.id} fix={f} busy={busy} onApprove={id => fixAct(id, "approve")} onUndo={(id, yes) => fixAct(id, "undo", yes === true)} onKeep={id => putFix({ ...f, id, ask: null })} onDiscard={id => fixAct(id, "discard")} />)}
           <ProposalCard key={(request.proposal && request.proposal.id) || "none"} request={request} busy={busy} onSave={save} onDiscard={() => act(`/atlas/${request.id}/discard`)} />
           <ul data-testid="atlas-lines" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" }}>
             {lines.map(l => <li key={l.id} data-testid="atlas-line" data-kind={l.kind} data-state={l.state}

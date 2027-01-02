@@ -73,7 +73,7 @@ async function bringBack(db, client, orgId, snap) {
 }
 
 // Inside the Undo, once everything is where it was. Returns { trashed } when they went back, else { stays: the audit line's words, why }.
-async function putBack(db, client, orgId, m, who) {
+async function putBack(db, client, orgId, m, who, later = false) {   // later: FIX-275, another merge into the same person is about to be made again
   const t = m.from_trash;
   if (!t || !t.id) return null;
   const q = (s, a) => db.queryTx(client, s, a), run = (s, a) => db.runTx(client, s, a);
@@ -83,7 +83,7 @@ async function putBack(db, client, orgId, m, who) {
   const had = new Set(t.held || []);
   if ((await moneyOn(q, orgId, t.id)).some(k => !had.has(k))) return { stays: "Money was added to the record from the Trash since the merge, so that record stays on file.", why: "money was added to it since the merge" };
   const [other] = await q("SELECT 1 AS n FROM donor_merges WHERE org_id=? AND kept_id=? AND id<>? AND undone_at IS NULL AND created_at > ? LIMIT 1", [orgId, t.id, m.id, m.created_at]);
-  if (other) return { stays: "Another record has been merged into the one from the Trash since, so that record stays on file.", why: "another record has been merged into it since" };
+  if (other || (later && t.id === m.kept_id)) return { stays: "Another record has been merged into the one from the Trash since, so that record stays on file.", why: "another record has been merged into it since" };
   const links = (await require("../donors/personLinks").takeLinks(db, client, orgId, [t.id])).get(t.id);
   await require("../donors/householdTrash").emptied(db, client, orgId, [links.household], who);
   await run("UPDATE donors SET deleted_at=?::timestamptz WHERE id=? AND org_id=?", [t.deletedAt, t.id, orgId]);

@@ -94,7 +94,11 @@ async function copiesToRestore(queryTx, client, orgId, m) {
   if (said(o)) since.other = { ...since.other, do_not_email: true };
   if (said(k)) since.kept = { ...since.kept, do_not_email: true };
   else if (now.do_not_email !== true && k.asked > new Date(m.created_at).getTime()) since.kept = { ...since.kept, do_not_email: false };
-  return { kept: { ...m.kept_before, ...since.kept }, merged: { ...m.merged_before, ...since.other }, said: since.said, marks: since.marks };
+  const e = require("./mergeUndoKeeps").sinceMerge({ before: m.kept_before, other: m.merged_before, after: m.kept_after, now });   // FIX-275: and what somebody changed since
+  const kept = { ...m.kept_before, ...e.kept, ...since.kept }, merged = { ...m.merged_before, ...e.other, ...since.other };
+  // A no somebody took off while they were one comes back with the copy of whoever had it. It is said, so they can take it off again.
+  const again = Object.entries(NOS).filter(([c, w]) => w && m.kept_after[c] === true && now[c] !== true && (kept[c] || merged[c])).map(([c, w]) => ({ mark: w, who: kept[c] && merged[c] ? "both" : merged[c] ? "other" : "kept" }));
+  return { kept, merged, said: since.said, marks: since.marks, notes: e.notes, again };
 }
 
 module.exports = { OR_FLAGS, FOLLOWS, CHOICE, NOT_CARRIED, NOS, carry, setSince, copiesToRestore };

@@ -628,6 +628,8 @@ const PROD_READONLY = [
   "fix249-merged-gifts-readonly",
   // FIX-251: counts, by org, what was saved on somebody after they were merged away or put in the Trash, and merges whose Undo would fail; READ ONLY, no --apply.
   "fix251-saved-on-merged-readonly",
+  // FIX-275: counts, by org, merges undone out of order before the fix, and edits an Undo lost; no names, no amounts, READ ONLY transaction, no --apply.
+  "fix275-merges-undone-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.
