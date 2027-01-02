@@ -261,6 +261,8 @@ async function credits() {
     // The company's check is in Steward already: what credits it is never more than it.
     ["over", async x => { await x.sheet([T, co("Matching Gift")]); await x.sheet([T, hers("Matching Gift Credit"), hers("Soft Credit")]); same("FIX-268 two credit rows on a $50 check already in Steward credit her $50", await x.money(), "Ann Lark 0; Bramble Tools Inc 50 | credit Ann Lark 50 on Bramble Tools Inc"); }],
     ["over_lgl", async x => { const all = lgl("Soft Credit", "400", "200"); await x.sheet([LGL, all[2]]); await x.sheet([LGL, all[3], all[4]]); same("FIX-268 and the same by the gift's own ID", await x.money(), "Ann Lark 0; Bramble Tools Inc 500 | credit Ann Lark 500 on Bramble Tools Inc"); }],
+    ["over_one", async x => { const all = lgl("Soft Credit", "600"); await x.sheet([LGL, all[2]]); const r = await x.sheet([LGL, all[3]]);
+      same("FIX-268 one $600 credit row on a $500 check already in Steward: $500 is credited, and the preview said $500", [(r.u.softCreditLines || []).map(l => [l.cents, /\$500/.test(l.sentence) && !/\$600/.test(l.sentence)]), await x.money()], [[[50000, true]], "Ann Lark 0; Bramble Tools Inc 500 | credit Ann Lark 500 on Bramble Tools Inc"]); }],
     // The gift-history and workbook doors, which have no question to ask: a credit and an unpaid match are left out of the money.
     ["doors", async x => {
       await x.ann();

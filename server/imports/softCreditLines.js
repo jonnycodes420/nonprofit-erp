@@ -38,7 +38,7 @@ function softCreditLines({ u, matches }) {
     const head = g ? `Row ${g.line}: ${usd(g.cents)} from ${g.who}${wait ? ", if you say it's a second gift" : ""}` : `${c.line ? `Row ${c.line}: a` : "A"} gift already in Steward`;
     lines.push({ giftRowId: c.giftRowId || null, existingGiftId: c.existingGiftId || null, line: g ? g.line : c.line, giver: g ? g.who : null, cents: c.cents,
       personKey: c.personKey, credited: who, email: (p && p.email) || null, status, donorId: x && x.status === "matched" ? x.id : null,
-      sentence: `${head}, soft credit${g && c.cents < g.cents ? ` of ${usd(c.cents)}` : ""} to ${who} (${where})` });
+      sentence: `${head}, soft credit${!g || c.cents < g.cents ? ` of ${usd(c.cents)}` : ""} to ${who} (${where})` });
   }
   u.softCreditLines = lines;
   u.softCreditSentence = lines.length
