@@ -12,6 +12,7 @@
 //   §8  two campaigns merged: every place that names one, and where the next gift goes
 //   §9  two campaign pages, one merge after another, what was changed since, a group and its journey, gifts put back
 //   §10 a gift, a pledge or a file and a campaigns' merge at the same moment
+//   §11 what was done while two campaigns were one, and Undo: gifts cleared or moved, a refund, a file that says the old name
 //
 // HOW IT GOES RED (each planted, see docs/history/FIX-170.md for the counts): form_config taken out of the merge's places;
 // awayMap finding no merge; settle() returning at once; unmap not comparing what is there now; wentLive doing nothing.
@@ -138,7 +139,7 @@ async function campaigns() {
   k.camp = async n => (await q("SELECT * FROM campaigns WHERE id=$1", [c[n]]))[0];
   k.join = (keep, gone) => k.call("POST", "/campaign-tidy/merge", { keepId: c[keep], mergeIds: [c[gone]] });
   k.split = m => k.call("POST", `/campaign-tidy/merge/${m.body.mergeId}/undo`, {});
-  k.campOf = async (g, idOnly) => { const [r] = g ? await q("SELECT campaign_id AS c, campaign AS n FROM gifts WHERE id=$1", [g]) : []; const on = r && (name[r.c] || "none"); return !r ? "no gift" : idOnly || !r.n || r.n === on ? on : `${on}, named ${r.n}`; };
+  k.campOf = async g => { const [r] = g ? await q("SELECT campaign_id AS c, campaign AS n FROM gifts WHERE id=$1", [g]) : []; const on = r && (name[r.c] || "none"); return !r ? "no gift" : !r.n || r.n === on ? on : `${on}, named ${r.n}`; };
   k.toward = async (pg, body = {}) => {
     const at = asked.length, r = await api("POST", `/donate/${k.O}`, null, { amount: 25, firstName: "Ada", lastName: "Fernwood", email: `ada${++events}@f170.invalid`, frequency: "once", ...(pg ? { givingPageId: pg } : {}), ...body });
     if (asked.length === at) return `refused ${r.status} ${r.text}`;
@@ -542,7 +543,7 @@ const SECTIONS = {
     await lands("a gift typed on a screen opened before the merge", k.campOf(await typed(c[W], { amount: 23 })));
     const mv = await typed(null, { amount: 24 }), e = await k.call("PUT", `/gifts/${mv}`, { campaignId: c[W] }); await lands("a gift edited onto it from an older screen", e.status === 200 ? k.campOf(mv) : e.text);
     const imp = await k.call("POST", "/donors/import-combined", { donors: [], linkToExisting: true, gifts: [{ donorName: "Dana Whitlow", name: "Dana Whitlow", amount: 61, date: `${+TODAY.slice(0, 4) - 2}-03-01`, campaign: W }] });
-    await lands("an old gift in a file that says its name", k.campOf((await q("SELECT id FROM gifts WHERE org_id=$1 AND amount=61", [O]))[0]?.id, true).then(x => (imp.status < 300 ? x : imp.text)));
+    await lands("an old gift in a file that says its name", k.campOf((await q("SELECT id FROM gifts WHERE org_id=$1 AND amount=61", [O]))[0]?.id).then(x => (imp.status < 300 ? x : imp.text)));
     const rows = async (what, r, tb, more) => { const [x] = await q(`SELECT campaign_id FROM ${tb} WHERE org_id=$1 AND ${more}`, [O]); ok(`§8 ${what} saved from an older screen names Spring appeal`, r.status < 300 && x && x.campaign_id === c[S], [r.status, r.text && r.text.slice(0, 200), x]); };
     await rows("a pledge", await k.call("POST", `/donors/${D}/pledges`, { amount: 91, dueDate: TODAY, campaignId: c[W] }), "pledges", "amount=91");
     await rows("a grant", await k.call("POST", "/grants", { funder: "Ash Trust", program: "x", amount: 5, status: "researching", campaignId: c[W] }), "grants", "funder='Ash Trust'");
@@ -632,6 +633,43 @@ const SECTIONS = {
       const u = await k.split(m); if (u.status !== 200) bad.push([i, "undo", u.status, u.body]);
     }
     ok("§10 10 merges, each with two gifts saved around it: none counts toward the campaign that was put away", bad.length === 0, bad);
+  },
+
+  // ── §11 ────────────────────────────────────────────────────────────────
+  async "§11"() {
+    const W = "Winter appeal", S = "Spring appeal", F = "Fall appeal";
+    const typed = (k, y, amount, date = TODAY) => k.call("POST", `/donors/${k.D}/gifts`, { amount, date, confirmOnFile: true, confirmDuplicate: true, campaignId: k.c[y] }).then(r => (r.body.gift || r.body).id);
+    const edit = (k, g, campaignId) => k.call("PUT", `/gifts/${g}`, { campaignId });
+    const total = async (k, y) => { const b = (await k.call("GET", `/figures/goal-raised/rows?campaign=${k.c[y]}`)).body; return b.cents / 100; };
+
+    const k = await campaigns(), cleared = await typed(k, W, 50), toFall = await typed(k, W, 100), kept = await typed(k, W, 10), m = await k.join(S, W);
+    await edit(k, cleared, null); await edit(k, toFall, k.c[F]); const u = await k.split(m), on = [await k.campOf(cleared), await k.campOf(toFall), await k.campOf(kept)], raised = await total(k, W);
+    ok("§11 a gift she cleared, and one she moved, stay as she left them when the merge is undone", on[0].startsWith("none") && !on[0].includes(W) && on[1] === F && on[2] === W && u.body.sentence.includes("2 gifts have changed since"), [on, u.body]);
+    ok("§11 …so Winter appeal comes to its own $10", raised === 10, raised);
+
+    const r = await campaigns(), back = await typed(r, W, 100), rm = await r.join(S, W), rf = await r.call("POST", `/gifts/${back}/refund`, { amount: 40, reason: "asked" });
+    await r.split(rm); const left = [await total(r, W), await total(r, S)], follows = await Promise.all((await q("SELECT id FROM gifts WHERE org_id=$1 AND refund_of=$2", [r.O, back])).map(x => r.campOf(x.id)));
+    ok("§11 a refund made while they were one goes back with its gift: $60 and $0", rf.status < 300 && left.join() === "60,0" && follows.join() === W, [rf.status, rf.text && rf.text.slice(0, 200), left, follows]);
+
+    const old = `${+TODAY.slice(0, 4) - 2}-03-01`, f = await campaigns(), fm = await f.join(S, W), row = (amount, date) => ({ donorName: "Dana Whitlow", name: "Dana Whitlow", donorId: f.D, amount, date, campaign: W });
+    const one = await f.call("POST", "/donors/import-combined", { donors: [], linkToExisting: true, gifts: [row(61, old), row(62, TODAY)] }), two = await f.call("POST", "/gifts/import-history", { gifts: [row(63, old), row(64, TODAY)] });
+    let rows = []; for (let i = 0; i < 40 && rows.length < 4; i++) { await pause(250); rows = await q("SELECT id FROM gifts WHERE org_id=$1 AND amount BETWEEN 61 AND 64 ORDER BY amount", [f.O]); }
+    const files = await Promise.all(rows.map(x => f.campOf(x.id)));
+    ok("§11 a file that says the merged campaign's name saves gifts that name Spring appeal and nothing else, old ones and new ones", files.join() === [S, S, S, S].join(), [files, one.status, two.status, two.text && two.text.slice(0, 200)]);
+    await f.split(fm); const gave = (await f.call("GET", `/donors?gaveCampaign=${f.c[W]}&gaveCampaignYear=${old.slice(0, 4)}`)).body;
+    ok("§11 …so after Undo nobody \"gave to\" Winter appeal whose gift isn't in its total", (gave.donors || gave.rows || gave).length === 0 && await total(f, W) === 0, [(gave.donors || gave.rows || gave).length, await total(f, W)]);
+
+    const e = await campaigns(), g = await typed(e, W, 30), e1 = await e.join(S, W); await edit(e, g, e.c[F]); const e2 = await e.join(S, F), v1 = await e.split(e1), mid = await e.campOf(g); await e.split(e2);
+    ok("§11 a gift she moved to Fall appeal, which was merged as well, goes back to Fall appeal, never to Winter appeal", mid === S && await e.campOf(g) === F && v1.body.sentence.includes("1 gift has changed since"), [mid, await e.campOf(g), v1.body]);
+
+    const bad = [], s = await campaigns(), own = async (title, y) => { const id = await s.page(title, null, { campaignId: s.c[y] }); await q("UPDATE giving_pages SET is_campaign_page=TRUE WHERE id=$1", [id]); return id; };
+    await own("Spring page", S); const pg = await own("Winter page", W);
+    for (let i = 0; i < 12; i++) {
+      const [sm, put] = await Promise.all([s.join(S, W), pause(i * 4).then(() => s.call("PUT", `/giving-pages/${pg}`, { title: `Winter ${i}`, campaignId: s.c[W] }))]), at = (await s.row(pg)).campaign_id;
+      if (sm.status !== 200 || put.status !== 200 || at !== s.c[S]) bad.push([i, sm.status, put.status, s.c[W] === at ? "put away" : at]);
+      await s.split(sm); await s.call("PUT", `/giving-pages/${pg}`, { campaignId: s.c[W] }); await q("UPDATE giving_pages SET is_campaign_page=TRUE WHERE id=$1", [pg]);
+    }
+    ok("§11 a page's Settings saved at the moment of a merge is saved, and names Spring appeal, 12 times of 12", bad.length === 0, bad);
   },
 };
 

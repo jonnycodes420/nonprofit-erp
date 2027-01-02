@@ -272,6 +272,9 @@ app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(a
   }
   // FIX-165: the save and what it puts into the waiting draft are one change, read and written with the row locked.
   const found = await withAmbientTransaction(async () => {
+    // FIX-170: no campaign or fund is merged until this is saved, and one merged since the look above is read as the one kept.
+    await require("../core/keptFund").holdFor(query, req.user.orgId);
+    const { fundId, campaignId } = await onKept(req.user.orgId, { fundId: req.body.fundId, campaignId: req.body.campaignId });
     const existing = await PD.lockedPage(query, req.params.id, req.user.orgId);
     if (!existing) return false;
     let finalSlug = existing.slug;

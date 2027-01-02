@@ -117,9 +117,14 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   const listed = t => Object.values(split[t] || {}).flat();
   for (const t of ["pledges", "gifts"]) await q(`SELECT 1 FROM ${t} WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE`, [orgId, listed(t)]);
   await PLACES.holdPages(client, orgId, { queryTx });
+  // Moved to another campaign since, and that one merged into the same kept one after this: it is the later merge's row, and comes back with it.
+  const laters = f => new Set(later.flatMap(x => Object.values(f(parsed(x.detail) || {}) || {}).flat()));
   const stay = new Map(), wentBack = new Map(), into = (to, t, k) => (to.get(t) || to.set(t, new Set()).get(t)).add(k);
   for (const r of REFS) {
-    for (const [cid, keys] of Object.entries(split[r.table] || {})) {
+    const not = laters(d => (d.split || {})[r.table]);
+    for (const [cid, listedKeys] of Object.entries(split[r.table] || {})) {
+      const keys = listedKeys.filter(k => !not.has(k));
+      for (const k of listedKeys) if (not.has(k)) into(stay, r.table, k);
       if (!keys.length) continue;
       for (const x of await q(`SELECT id::text AS k, campaign_id AS c FROM ${r.table} WHERE org_id = ? AND id::text = ANY(?::text[])`, [orgId, keys])) into(x.c === m.keep_id ? wentBack : stay, r.table, x.k);
       await runTx(client, `UPDATE ${r.table} SET campaign_id = ? WHERE org_id = ? AND id::text = ANY(?::text[]) AND campaign_id = ?`, [cid, orgId, keys, m.keep_id]);
@@ -127,11 +132,14 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   }
   for (const c of detail.merged || []) {
     const keys = (split.gifts || {})[c.id] || [];
-    if (keys.length) await runTx(client, "UPDATE gifts SET campaign = ? WHERE org_id = ? AND id = ANY(?::text[])", [c.name, orgId, keys]);
+    if (keys.length) await PLACES.giftsAgain((sql, a) => runTx(client, sql, a), orgId, { campaign: c, keepId: m.keep_id, ids: keys });
   }
   await PLACES.pagesAgain(client, orgId, detail.pages, ids, { runTx });
-  for (const col of PLACES.CAMPAIGN_LINKS) for (const [cid, keys] of Object.entries((detail.links || {})[col] || {}))
-    await runTx(client, `UPDATE campaigns SET ${col} = ? WHERE org_id = ? AND id = ANY(?::text[]) AND ${col} IS NOT DISTINCT FROM NULLIF(?::text, id)`, [cid, orgId, keys, m.keep_id]);
+  for (const col of PLACES.CAMPAIGN_LINKS) {
+    const not = laters(d => (d.links || {})[col]);
+    for (const [cid, keys] of Object.entries((detail.links || {})[col] || {}))
+      await runTx(client, `UPDATE campaigns SET ${col} = ? WHERE org_id = ? AND id = ANY(?::text[]) AND ${col} IS NOT DISTINCT FROM NULLIF(?::text, id)`, [cid, orgId, keys.filter(k => !not.has(k)), m.keep_id]);
+  }
   const inside = await PLACES.moveBack(client, orgId, detail.inside, later, { queryTx, runTx }, K);
   await PLACES.freshLines(client, orgId, { runTx }, [m.keep_id, ...ids]);
   for (const [t, keys] of inside.left) for (const k of keys) into(stay, t, k);
