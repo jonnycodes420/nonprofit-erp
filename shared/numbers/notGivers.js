@@ -43,7 +43,7 @@ function notGiversSql(p, where, fundRows) {
                  ${p.kind === "refunds" ? REFUNDED_GIFTS("g") : N_BACK("g")}::int AS gifts_n, ${p.kind === "refunds" ? GIFT_DAY("g") : BACK_DAY("g")} AS other_day
             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
             ${u.join}
-            ${fundRows ? `JOIN ${fundRows} gf ON gf.gift_id = g.id` : ""}
+            ${fundRows ? fundRows : ""}
             LEFT JOIN fin_funds f ON f.id = ${amt}.fund_id AND f.org_id = g.org_id
            WHERE g.org_id = ? AND ${LIVE("d")} AND g.date >= ? AND g.date <= ?${where}
            GROUP BY ${u.group} HAVING COUNT(*) FILTER (WHERE ${KEPT("g")}) = 0 AND SUM(${amt}.amount) ${KINDS[p.kind].net}`;

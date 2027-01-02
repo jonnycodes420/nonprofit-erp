@@ -165,6 +165,7 @@ function mount(app, ctx) {
     const h0 = await header();
     if (!h0) return res.status(404).json({ error: "not_found", sentence: "That removed gift is not on file." });
     if (h0.undone_at) return res.status(409).json({ error: "already_undone", sentence: "That gift was already put back." });
+    if (h0.donor_id && !(await require("../erasure/ownRows").mayReturn(query, orgId, [{ row_data: { donor_id: h0.donor_id } }]))) return res.status(410).json({ error: "person_erased", sentence: require("../erasure/ownRows").GONE });   // FIX-241
     if (!h0.undo) return res.status(409).json({ error: "no_undo", sentence: "That gift was removed with its refunds, so it can't be put back from here." });
     if (Date.now() - new Date(h0.created_at).getTime() > WE.UNDO_DAYS * 864e5)
       return res.status(409).json({ error: "too_old", sentence: `A removed gift can be put back for ${WE.UNDO_DAYS} days. This one is older.` });

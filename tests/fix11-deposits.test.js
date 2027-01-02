@@ -31,6 +31,8 @@
 //       format Steward does not know is refused BY NAME
 //   §7  the refusal fires: a month that does not foot writes no file
 //   §8  org A's file holds nothing of org B's
+//   §11 the deposits file goes by the day the bank shows, and the non-cash
+//       file says what was given (FIX-314)
 //
 // HOW IT WOULD GO RED: drop the fee from the group (§1); emit amounts as
 // strings (§2); stop filtering non-cash out of the grouping (§3); put the
@@ -285,6 +287,57 @@ const parse = text => text.trim().split(/\r?\n/).map(l => {
     const again = (await api("POST", "/deposits/plan", tokA, { paste: "Wrenfield Boatworks\t1000\tGeneral Operating", depositDate: ON, slipTotal: "1000",
       resolutions: { 1: { recordAnyway: true } } })).body || {};
     ok("§10 'Record it anyway' places the line again", again.lines && again.lines[0].state === "placed" && again.lines[0].recordAnyway === true, again.lines);
+  }
+
+  // ── §11 · THE FILE GOES BY THE DAY THE BANK SHOWS (FIX-314 items 1 and 2) ──
+  // On main 3d707bf4 one $1,000.00 deposit is $200.00 in October's file and $800.00 in November's, a slip's gifts are two
+  // deposits by their own days, and the non-cash file prints "came by Tuesday" for a boat. Plant the gift's own date back in
+  // (reportGiftWhere ignoring p.bankDays) and every line here but the controls goes red.
+  {
+    const is = (name, got, want) => ok(name, JSON.stringify(got) === JSON.stringify(want), { got, want });
+    const gift = (id, amount, date, x = {}) => { const row = { id: `g_${A}_${id}`, org_id: A, donor_id: `d_${A}`, amount, date, type: "cash", payment_method: "Check", fund_id: `ffg_${A}`, created_by: "u_test", ...x }, k = Object.keys(row);
+      return q(`INSERT INTO gifts (${k.join(",")}) VALUES (${k.map((_, i) => "$" + (i + 1)).join(",")})`, Object.values(row)); };
+    const file = async (from, to) => (await api("GET", `/reports/deposits?from=${from}&to=${to}`, tokA)).body, lines = f => f.groups.map(x => [x.depositedOn, x.matched, x.grossCents, x.giftCount]);
+    const cross = f => (f.crossing || []).map(c => [c.cents, c.text, c.gifts.map(x => x.giftId.replace(`g_${A}_`, ""))]);
+    const big = { deposited_on: "2025-11-03", deposit_ref: "Deposit of $1,000.00 on Nov 3, 2025" };
+    await gift("o1", 200, "2025-10-30", big); await gift("o2", 800, "2025-11-01", big);
+    await gift("o3", 75, "2025-11-29", { deposited_on: "2025-12-02" });
+    await gift("o4", 60, "2025-11-28");                                                            // on no deposit: its own day
+    await gift("o5", 40, "2026-02-10", { deposited_on: "2026-02-11" });                             // a month nothing crosses
+    // Two slips: one whose day a person typed, and one from before Steward kept it, which has the day it was saved (New York's).
+    await q(`INSERT INTO imports (id,org_id,name,shape,started_at,committed_at,summary_json) VALUES ($1,$3,'Nov 20 slip','deposit','2025-11-25T15:00:00Z','2025-11-25T15:00:00Z','{"depositDate":"2025-11-20"}'), ($2,$3,'Old slip','deposit','2025-12-01T03:00:00Z','2025-12-01T03:00:00Z','{}')`, [`imp_${A}_1`, `imp_${A}_2`, A]);
+    await gift("s1", 100, "2025-11-18", { import_id: `imp_${A}_1` }); await gift("s2", 50, "2025-11-19", { import_id: `imp_${A}_1` });
+    await gift("s3", 30, "2025-11-21", { import_id: `imp_${A}_2` });
+    const thing = (id, amount, x) => gift(id, amount, "2025-11-05", { payment_method: "In kind", type: "in kind", ...x });
+    await thing("n1", 3000, { property_description: "A 2014 pontoon boat", notes: "came by Tuesday" });
+    await thing("n2", 120, { property_description: "Six folding tables" }); await thing("n3", 15, { notes: "A box of oranges" });
+    await thing("n4", 5000, { type: "stock", stock_shares: 40, stock_ticker: "ACME", deposited_on: "2025-12-09" });
+    const zone = (await q("SELECT COALESCE(timezone,'America/New_York') AS z FROM orgs WHERE id=$1", [A]))[0].z;
+    const oct = await file("2025-10-01", "2025-10-31"), nov = await file("2025-11-01", "2025-11-30"), dec = await file("2025-12-01", "2025-12-31"), feb = await file("2026-02-01", "2026-02-28");
+    is("§11 a $1,000.00 deposit is one line in November, and no part of it is in October", [lines(oct), lines(nov)[0]], [[], ["2025-11-03", true, 100000, 2]]);
+    ok("§11 …and October says what it means", oct.sentence === "Nothing reached the bank in this month." && oct.balanced === true, oct.sentence);
+    is("§11 a slip is one deposit, on the day it says it was deposited, or the day it was saved where it doesn't say", lines(nov).slice(1), [["2025-11-20", true, 15000, 2], ["2025-11-28", false, 6000, 1], ["2025-11-30", true, 3000, 1]]);
+    is("§11 why it isn't the gift file's total is said in dollars, and each amount has its gifts", [cross(oct), cross(nov), cross(dec)],
+      [[[20000, "given in October reached the bank later", ["o1"]]],
+        [[20000, "of these gifts is dated before November", ["o1"]], [7500, "given in November reached the bank later", ["o3"]]],
+        [[7500, "of these gifts is dated before December", ["o3"]]]]);
+    is("§11 control: a month nothing crosses has its one deposit and no such sentence", [lines(feb), cross(feb)], [[["2026-02-11", true, 4000, 1]], []]);
+    // The two files of every month differ by exactly what the sentence says.
+    const off = [], held = {};
+    for (let m = 0; m < 14; m++) {
+      const [y, mo] = [2025 + Math.floor((8 + m) / 12), (8 + m) % 12 + 1], from = `${y}-${String(mo).padStart(2, "0")}-01`, to = `${from.slice(0, 8)}${new Date(Date.UTC(y, mo, 0)).getUTCDate()}`;
+      const f = await file(from, to), books = (await api("GET", `/reports/bookkeeper?from=${from}&to=${to}`, tokA)).body, by = k => ((f.crossing || []).find(c => c.key === k) || { cents: 0 }).cents;
+      if (!f.balanced || f.grossCents + f.nonCashCents !== books.totalCents + by("dated_before") + by("dated_after") - by("banked_later") - by("banked_earlier")) off.push([from, f.grossCents + f.nonCashCents, books.totalCents, cross(f)]);
+      for (const g of f.groups) { held.cents = (held.cents || 0) + g.grossCents; held.gifts = (held.gifts || 0) + g.giftCount; }
+    }
+    const [truth] = await q(`SELECT SUM(ROUND(amount*100))::int AS cents, COUNT(*)::int AS gifts FROM gifts WHERE org_id=$1 AND LOWER(type) NOT IN ('stock','in kind') AND date >= '2025-09-01' AND date < '2026-11-01'`, [A]);
+    is("§11 each month's two files differ by exactly the amounts in the sentence", off, []);
+    is("§11 fourteen months of files hold every cash gift once: none left out, none twice", held, { cents: truth.cents, gifts: truth.gifts });
+    const books = await csv(`/reports/bookkeeper?from=2025-10-01&to=2025-10-31&format=csv`, tokA);
+    ok("§11 control: the gift file goes by the gift's own date, so October's still has the $200.00", parse(books.text).length === 2 && /2025-10-30/.test(books.text) && /200\.00/.test(books.text), books.text);
+    const words = parse((await csv(`/reports/non-cash?from=2025-11-01&to=2025-11-30&format=csv`, tokA)).text), at = words[0].indexOf("Description");
+    is("§11 the non-cash file says what was given: the words on the receipt, else the notes, else the shares", words.slice(1).map(r => r[at]).sort(), ["40 shares of ACME", "A 2014 pontoon boat", "A box of oranges", "Six folding tables"]);
+    ok("§11 (the slip with no day of its own was saved Nov 30, 10 PM in New York)", zone === "America/New_York", zone);
   }
 
   // ── §8 · ONE ORG'S BOOKS ────────────────────────────────────────────────

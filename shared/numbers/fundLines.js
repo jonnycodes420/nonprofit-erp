@@ -107,6 +107,15 @@ const GIFT_FUND_ROWS = (g) => `LATERAL (
      WHERE own_gift.id = ${g}.id AND own_gift.org_id = ${g}.org_id
   )`;
 
+// The same rows, for a caller that already has the gift and narrows it (a period, a person): no second read of the gift, so only
+// the gifts the caller keeps are matched to their lines, all together. Through GIFT_FUND_ROWS Postgres matched every gift the
+// organization ever had before it looked at the dates: one fund's Giving summary asks fourteen questions, and took 1.7 s on
+// GitHub's machines. Use it in place of `JOIN ${GIFT_FUND_ROWS("g")} gf ON gf.gift_id = g.id`, and read `gf` as before. It names
+// one table more, `gf_line`. The SELECT without a FROM is only names: Postgres folds it away.
+const GIFT_FUND_JOIN = (g) => `LEFT JOIN gift_fund_lines gf_line ON gf_line.gift_id = ${HOLDS(g)} AND gf_line.org_id IS NOT DISTINCT FROM ${g}.org_id
+     CROSS JOIN LATERAL (SELECT ${g}.id AS gift_id, CASE WHEN gf_line.gift_id IS NULL THEN ${g}.fund_id ELSE gf_line.fund_id END AS fund_id,
+            CASE WHEN gf_line.gift_id IS NULL THEN ${g}.amount ELSE ${PART(g, "gf_line", CENTS_OF(g))} END AS amount) gf`;
+
 // SPEED-6: the same rows as GIFT_FUND_ROWS, as a plain LEFT JOIN, for the one query that reads every gift in a period to
 // sum it (Gifts by fund). Kept beside the shared form on purpose (FIX-228): timed on 35,000 gifts in a year, this is
 // 125 ms and the shared form 189, because this one doesn't read the gift again. Use the alias `fl` and read FUND_OF and
@@ -180,4 +189,4 @@ async function giftCentsOnFunds(query, orgId, fundIds) {
   return Number(r && r.c) || 0;
 }
 
-module.exports = { HOLDS, partsFor, FUND_LINE_JOIN, FUND_OF, AMOUNT_OF, giftCentsOnFunds, linesRefusal, normalLines, GIFT_FUND_ROWS, LINES_CENTS, LEDGER_FUND_ROWS, linesFor, MAX_LINES, cents, FUND_HIT, FUND_CENTS };
+module.exports = { HOLDS, partsFor, FUND_LINE_JOIN, GIFT_FUND_JOIN, FUND_OF, AMOUNT_OF, giftCentsOnFunds, linesRefusal, normalLines, GIFT_FUND_ROWS, LINES_CENTS, LEDGER_FUND_ROWS, linesFor, MAX_LINES, cents, FUND_HIT, FUND_CENTS };
