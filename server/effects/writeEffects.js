@@ -85,6 +85,12 @@ async function record(db, { orgId, kind: parentKind, id: parentId, donorId = nul
      causeThreadId, donorId, (who && who.id) || "system:effects", (who && who.name) || null]);
 }
 
+// FIX-272: one side effect kept whole, for a kind whose product takes it back itself (takeBack below).
+async function recordKept(db, { orgId, kind: parentKind, id: parentId, donorId = null, who }, kind, kept) {
+  await db.run(`INSERT INTO write_effects (id, org_id, parent_kind, parent_id, kind, after, donor_id, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)`,
+    [newId("wfx"), orgId, parentKind, String(parentId), kind, JSON.stringify(kept), donorId, (who && who.id) || "system:effects", (who && who.name) || null]);
+}
+
 // Many side effects of one write in one statement (FIX-70: a letter batch can thank a thousand gifts). Each item names its
 // own parent row (`id`) and is otherwise what record() takes.
 async function recordMany(db, { orgId, kind: parentKind, who }, items) {
@@ -162,7 +168,7 @@ async function reverseOne(db, e, who) {
     return r && r.changes ? { ok: true } : { ok: false, why: "the row is gone" };
   } catch (err) {
     // threads_one_open: a newer next step is open, so this one stays closed.
-    if (/threads_one_open|unique/i.test(err.message)) return { ok: false, why: "a newer next step is already open" };
+    if (/threads_one_open|unique/i.test(err.message)) return { ok: false, why: "a newer next step is already open", newer: true };
     throw err;
   }
 }
@@ -228,7 +234,7 @@ function keptSentence(results) {
   const WORD = { receipt_voided: "the voided receipt", receipt_issued: "the new receipt", plan_advanced: "a journey step",
     journey_completed: "the journey", step_closed: "the next step", step_opened: "the next step it opened", attendee_quantity: "the guest list",
     p2p_turned_off: "peer-to-peer", fundraiser_hidden: "a supporter page", task_voided: "the thank-you task", task_noted: "the thank-you task's note", thank_you_kept: "the other gift's thank-you" };
-  return kept.map(r => `${(WORD[r.kind] || "One change").replace(/^./, c => c.toUpperCase())} stayed as it is: ${r.why}.`).join(" ");
+  return kept.map(r => r.newer ? require("../core/giftStarts").KEPT_STEP : `${(WORD[r.kind] || "One change").replace(/^./, c => c.toUpperCase())} stayed as it is: ${r.why}.`).join(" ");
 }
 
-module.exports = { begin, record, recordMany, standing, parentsOf, undone, takeBack, reverse, finish, savedOf, saveBefore, say, recentRows, keptSentence, onClient, pick, RESTORABLE, KINDS, UNDO_DAYS };
+module.exports = { begin, record, recordKept, recordMany, standing, parentsOf, undone, takeBack, apart, reverse, finish, savedOf, saveBefore, say, recentRows, keptSentence, onClient, pick, RESTORABLE, KINDS, UNDO_DAYS };

@@ -655,7 +655,9 @@ async function openGiftThread(orgId, donorId, { giftId, giftDate, actorId, actor
     const [gd] = giftId ? await query("SELECT LEFT(date::text, 10) AS day FROM gifts WHERE id = ? AND org_id = ?", [giftId, orgId]) : [];
     const giftDay = (gd && gd.day) || (giftDate ? String(giftDate).slice(0, 10) : null);
     const step = nextStepSuggestion("gift", require("../../shared/numbers/thankDue").thankFrom(giftDay, today));
-    const opened = await withTransaction(client => openThreadTx(client, {
+    // FIX-272: the gift is still here, and can't go until its step is saved. One deleted as this was written left "Send thank-you note" behind.
+    const G = require("../core/giftStarts");
+    const opened = await withTransaction(async client => !(await queryTx(client, `SELECT 1 WHERE ${G.GIFT_HERE}`, [giftId || null, giftId || null, orgId])).length ? null : openThreadTx(client, {
       orgId, donorId, step: { type: step.type, label: step.label, due: step.due },
       openedOn: today, openingGiftId: giftId || null,
       ownerId: d.assigned_to || null, ownerName: d.assigned_to_name || null,

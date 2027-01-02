@@ -191,8 +191,9 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
   let eligible = audienceOk;
   if (eventKey) {
     const done = await query(
-      `SELECT template_id FROM cultivation_plans WHERE org_id=? AND donor_id=? AND trigger_event=?`,
-      [orgId, donor.id, eventKey]);
+      `SELECT p.template_id FROM cultivation_plans p WHERE p.org_id=? AND p.donor_id=? AND p.trigger_event=?
+          AND NOT (?::text IS NOT NULL AND ${require("../core/giftStarts").EMPTY_PLAN()})`,   // FIX-272: one a gift that went left empty isn't a welcome they had
+      [orgId, donor.id, eventKey, opts.giftId || null]);
     const seen = new Set(done.map(r => r.template_id));
     eligible = audienceOk.filter(t => !seen.has(t.id));
     if (!eligible.length) return { started: false, reason: "already_enrolled_for_event", eventKey };
@@ -271,12 +272,15 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
   // FIX-206 · ONE PERSON IS ALL OR NOTHING. The new journey, its steps, its line and the end of the one it replaces are saved
   // together. A stop in between used to end the old journey and start nothing, or leave a journey with no steps. The new one is
   // written first, so a start that is refused leaves everything as it was. Inside a caller's transaction (an import), that one is used.
-  const planId = newId("cp"), fromGift = opts.forceJourneyId ? null : (opts.giftId || null);
+  const planId = newId("cp"), fromGift = opts.forceJourneyId ? null : (opts.giftId || null), GIFTS = require("../core/giftStarts");
   const refused = await (DBQ.inAmbientTransaction() ? f => f() : DBQ.withAmbientTransaction)(async () => {
   let ins;
   try {
     ins = await query(
-    `INSERT INTO cultivation_plans (id,org_id,donor_id,template_id,template_name,applied_on,status,
+    // FIX-272: that empty one goes in the statement that writes the new one, so there is always one and never two.
+    `WITH gone AS (${GIFTS.CLEAR_PLAN()}),
+          unsent AS (DELETE FROM journey_sends s USING gone WHERE s.plan_id = gone.id AND s.org_id = ?::text RETURNING s.id)
+     INSERT INTO cultivation_plans (id,org_id,donor_id,template_id,template_name,applied_on,status,
                                     owner_id,owner_name,created_by,created_by_name,
                                     trigger_key,priority,replaced_plan_id,replaced_reason,trigger_event,started_import_id,source_gift_id,field_date,batch_id)
      SELECT ?::text,?::text,?::text,?::text,?::text,?::text,'active',?::text,?::text,?::text,?::text,
@@ -285,10 +289,11 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
                           AND x.template_id=?::text AND x.status='active')
         AND ${require("../core/ownDates").STILL_HERE}
         AND ${NOT_UNDONE}
-        AND ${require("../core/giftStarts").GIFT_HERE}
+        AND ${GIFTS.GIFT_HERE} AND (SELECT COUNT(*) FROM gone) >= 0
      ON CONFLICT DO NOTHING
      RETURNING id, status`,
-    [planId, orgId, donor.id, winner.id, v.name, today,
+    [orgId, donor.id, winner.id, eventKey, ...Array(3).fill(fromGift), orgId, orgId,
+     planId, orgId, donor.id, winner.id, v.name, today,
      donor.assigned_to || null, donor.assigned_to_name || null,
      JOURNEY_ACTOR.id, JOURNEY_ACTOR.name,
      // The trigger RECORDED is the journey's own, so a by-hand apply of a
