@@ -1281,7 +1281,7 @@ app.patch("/events/:id/attendees/:attendeeId", requireAuth, checkWriteAccess, as
       // one attendee, one gift.
       const written = await recordGift({
         orgId, donorId: att.donor_id, amount: newGift, date: today, type: "cash",
-        campaign: evt?.name || "Event", notes: `Gift at ${evt?.name || "event"}`,
+        campaign: evt?.name || "Event", eventId: evt?.id || null, notes: `Gift at ${evt?.name || "event"}`,
         paymentMethod: req.body.paymentMethod, idempotencyKey: `event_attendee:${att.id}`,
         conflict: "idempotency",
         actorId: actor(req).id, actorName: actor(req).name,

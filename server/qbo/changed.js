@@ -43,7 +43,7 @@ async function load(orgId, realmId, ids) {
 const sentLinesOf = g => { const l = json(g.sent_lines); return (l && l.length ? l : [{ accountId: g.account_id, accountName: null, classId: g.class_id || null, locationId: null, cents: g.amount_cents }]).filter(x => whole(x.cents) !== 0); };
 // Kept since part 2, or read back from QuickBooks: which part of the gift this line was.
 const isNamed = l => l.fundId !== undefined || !!l.said;
-const wasOn = (p, l) => (l.fundId !== undefined ? (p.fund_id || null) === l.fundId && (p.campaign_id || null) === (l.campaignId || null) : !!l.said && QS().describe(p) === l.said) && !!p.revenue === !!l.revenue;
+const wasOn = (p, l) => (l.fundId !== undefined ? (p.fund_id || null) === l.fundId && (p.campaign_id || null) === (l.campaignId || null) : !!l.said && QS().describe(l.campaignId && l.campaignId === p.campaign_id ? { ...p, campaign_name: null } : p) === l.said) && !!p.revenue === !!l.revenue;
 const placeKey = l => [l.accountId, l.classId || "", l.locationId || ""].join("|");
 const byPlace = list => { const m = new Map(); for (const l of list) if (whole(l.cents)) m.set(placeKey(l), (m.get(placeKey(l)) || 0) + whole(l.cents)); return m; };
 const names = list => [...new Set(list.map(l => l.fundName || "no fund"))];
@@ -302,4 +302,17 @@ async function catchUp(ctx, ids, most = 500) {
   return { ok: true, left: Math.max(0, need.length - now.length), read: now.length };
 }
 
-module.exports = { load, compare, look, update, done, catchUp, CANT_TELL, says };
+// ── ONLY ITS CAMPAIGN'S ID IS NEW (FIX-124) ───────────────────────────────
+// A gift that said its campaign in words is given the ID when the campaign is renamed, merged or removed. Nobody changed the gift, so the
+// line that went is told the same and stays on the account it went to: not listed as changed, never sent again. An Undo says it back.
+async function campaignKnown(run, orgId, giftIds, from, to) {
+  if (!giftIds.length) return;
+  // One sent before the IDs were kept has only what the line said ("Gift to Meals"): the ID goes beside it, and comes off again.
+  const was = (from && from.id) || null, id = (to && to.id) || null;
+  await run(`UPDATE gift_bookkeeping_syncs s SET sent_lines = (SELECT jsonb_agg(CASE WHEN l->>'campaignId' IS DISTINCT FROM ?::text THEN l
+        WHEN jsonb_exists(l, 'fundId') OR ?::text IS NOT NULL THEN l || jsonb_build_object('campaignId', ?::text) ELSE l - 'campaignId' END ORDER BY n)
+      FROM jsonb_array_elements(s.sent_lines) WITH ORDINALITY AS x(l, n))
+    WHERE s.org_id = ? AND s.gift_id = ANY(?::text[]) AND s.status = 'synced' AND jsonb_typeof(s.sent_lines) = 'array' AND jsonb_array_length(s.sent_lines) > 0`, [was, id, id, orgId, giftIds]);
+}
+
+module.exports = { load, compare, look, update, done, catchUp, CANT_TELL, says, campaignKnown };

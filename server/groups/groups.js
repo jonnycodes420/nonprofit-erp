@@ -346,7 +346,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     const y = q[yearKey];
     return `EXISTS (SELECT 1 FROM gifts ${alias} JOIN campaigns c${alias} ON c${alias}.org_id = ${alias}.org_id AND c${alias}.id = ?
                      WHERE ${alias}.org_id = donors.org_id AND ${alias}.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT(alias)}
-                       AND (${alias}.campaign_id = c${alias}.id OR ${alias}.campaign = c${alias}.name)${y ? ` AND LEFT(${alias}.date,4) = ?` : ""})`;
+                       AND ${require("../money/campaignMatch").CAMPAIGN_GIFT_OWN(alias, `c${alias}`)}${y ? ` AND LEFT(${alias}.date,4) = ?` : ""})`;
   };
   for (const [key, yearKey, neg] of [["gaveCampaign", "gaveCampaignYear", false], ["notGaveCampaign", "notGaveCampaignYear", true]]) {
     if (q[yearKey] !== undefined && q[yearKey] !== "" && !YR.test(String(q[yearKey]))) return { badStatus: true };

@@ -254,8 +254,10 @@ const KINDS = {
   },
   campaign: {
     noun: "campaign", table: "campaigns", retires: true,
+    // FIX-124: a file being added now may hold its gifts. Its turn first, as a merge takes it, and then it is asked again.
+    hold: (q, orgId) => require("../core/splitFunds").campaignTurn(q, orgId),
     attached: async (q, orgId, r) => ({
-      gifts: await count(q, `SELECT COUNT(*)::int n FROM gifts WHERE org_id=? AND campaign_id=?`, [orgId, r.id]),
+      gifts: await require("../money/campaignByName").giftsIn(q, orgId, r.id),   // FIX-124: the ones that only say its name too
       sent: r.status === "sent" || !!r.sent_at,
     }),
     decide: a => (a.gifts > 0 || a.sent) ? "retire" : "delete",

@@ -16,6 +16,8 @@
 // retire columns, kept on every past report), so nothing is lost and Undo is
 // one press. Every moved row is remembered in campaign_merges.
 // campaignKey() is the rule for "one name": case and spacing ignored.
+// FIX-124: a gift that only says a merged campaign's name moves with the rest (detail.named), and the words the merge wrote over are
+// kept (detail.words), so Undo gives back every gift as it was: with its ID or with only its words.
 //
 // FIX-170 · A campaign is also named inside a page's waiting draft, a card, a journey, a group and an impact update, and by another
 // campaign (server/core/fundPlaces.js). Those move with the rest and come back with Undo, where nobody changed them since. What still
@@ -30,19 +32,16 @@ const routers = { r1: express.Router() };
 const PLACES = require("../core/fundPlaces");   // FIX-170: every place a campaign is named, one list
 const SPLITS = require("../core/splitFunds");
 const REFS = PLACES.CAMPAIGN_REFS, K = PLACES.CAMPAIGN_MERGE;
-const campaignKey = name => String(name || "").toLowerCase().replace(/\s+/g, " ").trim();
-// SQL: the same rule, for a column.
-const KEY_SQL = c => `LOWER(BTRIM(REGEXP_REPLACE(${c}, '\\s+', ' ', 'g')))`;
-// A campaign that is only an email (Communications) is not offered for gifts:
-// it was sent or is going, and it has no goal.
-const EMAIL_ONLY = c => `(COALESCE(${c}.goal_amount, 0) <= 0 AND COALESCE(${c}.status, '') IN ('sent', 'sending', 'scheduled'))`;
+const BY_NAME = require("../money/campaignByName");
+const { campaignKey, KEY_SQL, EMAIL_ONLY } = BY_NAME;   // FIX-124: one rule for a name
+const { CAMPAIGN_GIFT_OWN } = require("../money/campaignMatch");
 // A draft: a campaign with no goal yet. Its goal and dates are set on Fundraising.
 const DRAFT = c => `(COALESCE(${c}.goal_amount, 0) <= 0)`;
 
 async function giftCounts(query, orgId, ids) {
   if (!ids.length) return new Map();
   const { GIFT } = require("../../shared/numbers/money");
-  const rows = await query(`SELECT g.campaign_id AS id, COUNT(*)::int AS n FROM gifts g WHERE g.org_id = ? AND g.campaign_id = ANY(?::text[]) AND ${GIFT("g")} GROUP BY g.campaign_id`, [orgId, ids]);
+  const rows = await query(`SELECT c.id, COUNT(*)::int AS n FROM campaigns c JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_OWN("g", "c")} WHERE c.org_id = ? AND c.id = ANY(?::text[]) AND ${GIFT("g")} GROUP BY c.id`, [orgId, ids]);
   return new Map(rows.map(r => [r.id, Number(r.n) || 0]));
 }
 
@@ -55,10 +54,15 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
   // A gift saved at this moment waits here for the whole merge, then finds its campaign put away and follows it (keptFund.savedGift).
   const live = await q("SELECT id FROM campaigns WHERE org_id = ? AND id = ANY(?::text[]) AND retired_at IS NULL ORDER BY id FOR UPDATE", [L.orgId, [L.keepId, ...L.mergeIds]]);
   if (live.length !== L.mergeIds.length + 1) throw Object.assign(new Error("one of these campaigns was merged meanwhile"), { code: "CAMPAIGNS_CHANGED" });
-  for (const t of ["pledges", "gifts"]) await q(`SELECT 1 FROM ${t} WHERE org_id = ? AND campaign_id = ANY(?::text[]) ORDER BY id FOR UPDATE`, [L.orgId, L.mergeIds]);
+  await BY_NAME.holdMerging(q, L);
   await PLACES.holdPages(client, L.orgId, { queryTx });
   const pages = await PLACES.onePageEach(client, L, { queryTx, runTx });
+  // FIX-124: the gifts, the ones that only say a merged campaign's name too. Asked again: one saved since the first look (a gift's row waits
+  // for no campaign) is held now, so its words and its ID move together. One saved after this follows by itself (keptFund.savedGift).
+  const held = await BY_NAME.holdMerging(q, L);
+  if (Object.keys(held.split).length) split.gifts = held.split;
   for (const r of REFS) {
+    if (r.table === "gifts") continue;
     let rows;
     await runTx(client, "SAVEPOINT cmp_ref");
     try {
@@ -71,10 +75,7 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
     moved[r.table] = rows.length;
     await runTx(client, `UPDATE ${r.table} SET campaign_id = ? WHERE org_id = ? AND campaign_id = ANY(?::text[])`, [L.keepId, L.orgId, L.mergeIds]);
   }
-  // The gift's campaign name travels with it where a row keeps one.
-  await runTx(client, "SAVEPOINT cmp_name");
-  try { await runTx(client, `UPDATE gifts SET campaign = ? WHERE org_id = ? AND campaign_id = ? AND campaign IS DISTINCT FROM ?`, [L.keep.name, L.orgId, L.keepId, L.keep.name]); await runTx(client, "RELEASE SAVEPOINT cmp_name"); }
-  catch { await runTx(client, "ROLLBACK TO SAVEPOINT cmp_name"); }
+  if (held.all.length) { await BY_NAME.mergeGifts((x, a) => runTx(client, x, a), L.orgId, L.keep, held); moved.gifts = held.all.length; }
   // Another campaign compared with the merged one, or part of it, is so with the kept one now. The kept one is never either to itself.
   for (const col of PLACES.CAMPAIGN_LINKS) {
     const rows = await q(`SELECT id AS k, ${col} AS c FROM campaigns WHERE org_id = ? AND ${col} = ANY(?::text[]) ORDER BY id FOR NO KEY UPDATE`, [L.orgId, L.mergeIds]);
@@ -91,7 +92,8 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
   await runTx(client, `INSERT INTO campaign_merges (id, org_id, keep_id, merged_ids, detail, moved, created_by, created_by_name)
                        VALUES (?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?)`,
     [id, L.orgId, L.keepId, JSON.stringify(L.mergeIds), JSON.stringify({ keep: { id: L.keep.id, name: L.keep.name }, merged: L.merged.map(c => ({ id: c.id, name: c.name })), split,
-      ...(Object.keys(links).length ? { links } : {}), ...(pages.length ? { pages } : {}), ...(inside.length ? { inside } : {}) }),
+      ...(Object.keys(links).length ? { links } : {}), ...(pages.length ? { pages } : {}), ...(inside.length ? { inside } : {}),
+      named: held.named, words: held.words }),
      JSON.stringify(moved), who.id, who.name]);
   // FIX-181: a retired email doesn't go out. It keeps its words, people and time, as a draft, and Undo leaves it one.
   const stopped = await require("./campaignPeople").toDrafts((s, a) => queryTx(client, s, a), L.orgId, L.mergeIds);
@@ -115,7 +117,7 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   const detail = parsed(m.detail) || {}, split = detail.split || {}, ids = parsed(m.merged_ids);
   const later = all.filter(x => x.at > m.at).sort((a, b) => (a.at < b.at ? -1 : 1));
   const listed = t => Object.values(split[t] || {}).flat();
-  for (const t of ["pledges", "gifts"]) await q(`SELECT 1 FROM ${t} WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE`, [orgId, listed(t)]);
+  for (const t of ["pledges", "gifts"]) await q(`SELECT 1 FROM ${t} WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE`, [orgId, t === "gifts" ? [...listed(t), ...Object.values(detail.named || {}).flat()] : listed(t)]);
   await PLACES.holdPages(client, orgId, { queryTx });
   // Moved to another campaign since, and that one merged into the same kept one after this: it is the later merge's row, and comes back with it.
   const laters = f => new Set(later.flatMap(x => Object.values(f(parsed(x.detail) || {}) || {}).flat()));
@@ -130,10 +132,9 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
       await runTx(client, `UPDATE ${r.table} SET campaign_id = ? WHERE org_id = ? AND id::text = ANY(?::text[]) AND campaign_id = ?`, [cid, orgId, keys, m.keep_id]);
     }
   }
-  for (const c of detail.merged || []) {
-    const keys = (split.gifts || {})[c.id] || [];
-    if (keys.length) await PLACES.giftsAgain((sql, a) => runTx(client, sql, a), orgId, { campaign: c, keepId: m.keep_id, ids: keys });
-  }
+  const gifts = await BY_NAME.unmergeGifts({ query: q, run: (x, a) => runTx(client, x, a) }, orgId, { keepId: m.keep_id, ids, detail });
+  for (const k of gifts.back) into(wentBack, "gifts", k);
+  for (const k of gifts.stayed) into(stay, "gifts", k);
   await PLACES.pagesAgain(client, orgId, detail.pages, ids, { runTx });
   for (const col of PLACES.CAMPAIGN_LINKS) {
     const not = laters(d => (d.links || {})[col]);

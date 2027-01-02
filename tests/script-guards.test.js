@@ -376,7 +376,7 @@ const GUARDED_WRITERS = [
   // POLISH-14: counts the orgs whose viewers still export by the old default; --apply
   // (Jonathan's decision) turns it off for them. Dry run by default; --apply writes through writerDbUrl.
   "polish14-viewer-exports",
-  "backfill-campaign-attribution",                    "dedupe-finance-gift-stamps",
+  "dedupe-finance-gift-stamps",
    "fix-build54-demo-photos",
   "fix-demo-finance-ledger",  "load-irs-ein-registry",
   // FIX-22: fills irs_bmf (the IRS EO BMF) straight into the database.
@@ -554,6 +554,7 @@ const PROD_READONLY = [
   // FIX-264: counts, by org, gifts left with one fund line; ids and counts, READ ONLY session, no --apply.
   "fix264-one-line-splits-readonly",
   "fix170-gone-funds-readonly",
+  "fix124-gifts-by-name-readonly",
   // FIX-156: counts, by org, gifts a tax letter's mark made read as thanked; ids, counts and dollars, only SELECTs, no --apply.
   "fix156-letter-marks",
   // FIX-162: lists Stripe accounts no org has, and orgs nobody can sign in to, with plans that can still charge; ids, dollars and dates,
