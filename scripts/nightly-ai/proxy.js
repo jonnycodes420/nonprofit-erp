@@ -83,7 +83,7 @@ function usageOf(body, contentType) {
 // Anthropic answers an empty account with a 400 invalid_request_error whose
 // message reads "Your credit balance is too low to access the Anthropic API".
 // Or the workspace reached the usage limit set for it: the same thing to a run, and its message says when access returns.
-const { CREDIT_OUT } = require("../../server/ai/limit");
+const { CREDIT_OUT } = require("../../server/core/aiLimit");
 const messageOf = t => { try { return String(JSON.parse(t).error.message).slice(0, 300); } catch { return ""; } };
 const creditError = () => JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: `${ledger.creditOut.message || "Your credit balance is too low to access the Anthropic API"} (already seen this run; call not sent by the counting proxy).` } });
 

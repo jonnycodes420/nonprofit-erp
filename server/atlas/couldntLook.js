@@ -46,7 +46,7 @@ function pageFor(text, { all = [], onPage = null } = {}) {
 const SAID = "I couldn't look that up just now.";
 const isLate = e => /timed? ?out|timeout|out of time/i.test(`${(e && e.name) || ""} ${(e && e.message) || e || ""}`);
 // `until`: the day's AI budget is spent, and when it starts again (budgetDoor.js, after the budget's own sentence).
-// `later`: the AI account is at its limit and gave no date (server/ai/limit.js).
+// `later`: the AI account is at its limit and gave no date (server/core/aiLimit.js).
 // `late`: the model was reached and ran past its time (ATLAS-21 item 6 says so in words).
 function couldntLook(text, opts) {
   const page = pageFor(text, opts);

@@ -1194,8 +1194,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   const { editingId, opens, here, still, save: saveCampaign, elsewhere } = useCampaignSave({ inEditor: () => viewNow.current === "builder", onNewer: c => openBuilder(c), onCopied: () => setView("list"), say: m => sayNo("Not saved", m) });
   const { mayYes, approvalFirst, campaignsOn } = useCampaignYes(isAdmin, (view === "builder" || sendingOpen) && `${view} ${editingId || ""}`);   // FIX-322
   const [sending, setSending]         = useState(false);
-  const [fieldAsk, setFieldAsk]       = useState(null);   // FIX-287: the box that needs filling in, said there (CampaignEditor)
-  const missing = (field, words = "Give this campaign a name first. Donors don't see it.") => { setFieldAsk({ field, words }); };
+  const [fieldAsk, setFieldAsk] = useState(null), missing = (field, words = "Give this campaign a name first. Donors don't see it.") => setFieldAsk({ field, words });   // FIX-287: said at the box (CampaignEditor)
   // EDITOR-1: the blocks a builder session opens on, and its key, so each
   // campaign opened is a fresh editor.
   const [cInit, setCInit]             = useState([]);
@@ -1447,8 +1446,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   };
 
   const scheduleIt = async (email) => {
-    if (!form.scheduledAt) return missing("time", "Pick a date and time first.");
-    if (badTime(form)) return missing("time", badTime(form));
+    if (!form.scheduledAt || badTime(form)) return missing("time", form.scheduledAt ? badTime(form) : "Pick a date and time first.");
     if (!form.name.trim()) return missing("name");
     // FIX-154: asked before anything is saved, so Cancel leaves the campaign as it was.
     const yes = await askSchedule({ segment: form.seg, donorOnlyCopy, asksForGift, at: form.scheduledAt, zone: boxZone(form), id: editingId });

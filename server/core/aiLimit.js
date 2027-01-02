@@ -1,4 +1,4 @@
-// server/ai/limit.js · FIX-150 item 1. THE AI ACCOUNT IS AT ITS LIMIT, AND WHEN IT IS BACK.
+// server/core/aiLimit.js · FIX-150 item 1. THE AI ACCOUNT IS AT ITS LIMIT, AND WHEN IT IS BACK.
 //
 // The provider answers every call with a 400 saying the usage limit is reached, often with the time access returns. That is
 // not a fault in our request and not "ask me again in a minute": aiClient.js turns exactly this error into an AiOffError

@@ -31,7 +31,7 @@ const AI_OFF_MESSAGE = "AI is turned off for your organization";
 // AI off, so every route's non-AI path answers instead. FIX-63: the one budget,
 // its two meters and its one sentence are server/org/aiBudget.js.
 const BUDGET = require("../org/aiBudget");
-const LIMIT = require("./limit");
+const LIMIT = require("../core/aiLimit");
 
 class AiOffError extends Error {
   constructor(reason, budget = null) {
