@@ -8,14 +8,14 @@ import { understand, ENGAGE_ROLES, COMMS_ROLES, ROLE_FLAG_ROLES } from "./sheetR
 // whenever the mapper would dead-end ("shape unclear", "0 donors + 0 gift
 // rows") or misread it. A file with no date column, a paid/pledge/frequency
 // column, more than one table on a sheet, or nothing it recognises.
-export function wantsAdaptiveReading(sheets, roled = null) {
+export function wantsAdaptiveReading(sheets, roled = null, fileName = "") {
   if (roled && roled.some(s => s.role === "unknown")) return true;
   if (roled && !roled.some(s => ["donors", "gifts", "pledges", "recurring"].includes(s.role))) return true;
   // IMPORT-4: a file that knows who came, who volunteers or who said don't
   // email me, or whose gifts have no date, is read in layers here. The column
   // mapper would set those gifts aside and leave those columns out (26 Oct:
   // "Import 443 donors + 0 gifts" for an event workbook with 106 gifts).
-  const u0 = understand({ sheets });
+  const u0 = understand({ sheets, fileName });
   const LAYER_ROLES = new Set([...ENGAGE_ROLES, ...COMMS_ROLES, ...ROLE_FLAG_ROLES]);
   if (u0.tables.some(tb => tb.isVolunteer || tb.columns.some(c => LAYER_ROLES.has(c.role)))) return true;
   if (u0.counts.undatedGifts > 0) return true;
