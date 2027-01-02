@@ -1428,6 +1428,21 @@ function runReadableTitlesGuard() {
   // FIX-97 item 4: the list of gifts that were never finished finds one of each, leaves out every gift that owes nothing, and can't write.
   { const H = require("./helpers"); try { await require("./lib/fix97Checks").unfinishedGifts({ ok, root, q: H.q }); } finally { await H.closeDb(); } }
 
+  // Every ES module in shared/ is finished before the server loads a line of its own (server/boot/sharedFirst.js). Node 26, which
+  // Railway runs, ends the process otherwise; the Node these tests run on lets it pass, so the order is read here, not the crash.
+  // Red when: server.js or worker.js stops loading them first (server/boot/share.js), or a shared file is missed.
+  for (const entry of ["server.js", "worker.js"]) {
+    const look = `const M = require("module"), fs = require("fs"), path = require("path"), load = M._load, root = process.cwd();
+      M._load = function (what, from) {
+        if (!/boot\\/helpers-1(\\.js)?$/.test(what)) return load.apply(this, arguments);
+        const all = fs.readdirSync("shared").filter(f => f.endsWith(".js")).map(f => path.join(root, "shared", f));
+        console.log("left " + JSON.stringify([all.length, all.filter(f => !(require.cache[f] && require.cache[f].loaded)).map(f => path.basename(f)).slice(0, 5)])); process.exit(0);
+      }; require("./${entry}");`;
+    let out = ""; try { out = execFileSync("node", ["-e", look], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); } catch (e) { out = String(e.stdout || "") + String(e.stderr || "").slice(-600); }
+    const [n, missing] = JSON.parse((out.match(/^left (.*)$/m) || [0, '[0,["it never got there"]]'])[1]);
+    ok(n > 100 && !missing.length, `${entry} loads every shared file before its own` + (missing.length ? `: not ${missing.join(", ")}` : ""));
+  }
+
   for (const run of [1, 2]) {
     let out = "", code = 0;
     try { out = execFileSync("node", ["scripts/ci/seed-demo.js"], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); }
