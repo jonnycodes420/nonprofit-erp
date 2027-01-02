@@ -53,3 +53,12 @@ to say it, on disk in the biggest one. Only gifts of stock or goods are put in o
 gifts: 196 ms before, 118 after, 65 before FIX-301. Forty people on one machine: a donor's page p95 585 ms before, 548 after, 531
 before FIX-301. That night was three times slower than the one two nights earlier and no run here was, so this is a cause found,
 not shown to be the whole of it. `fix96Page.js` fails if the sort comes back.
+
+**The night of Jan 2, 2027 (issue 1270).** Opening a donor was back inside its limit (p95 932 ms with forty people; 1,594 the night
+before). The Donors list was over (1,105 ms, limit 1,000) on a machine measured 1.6 to 2.5 times slower than usual. The list reads
+each person's Drift answer kept for the day and saves none itself (LIST-2), so until something else had kept them every look read
+every gift of the fifty people on it and worked each rhythm out on the web server's one thread. Production's job keeps them within
+fifteen minutes of the day's turn; the load test runs no such job, so it paid on every look. The list now asks the worker for the same
+job, once (`server/donors/driftAsk.js`), and the median every rhythm takes is five times quicker. Forty people on one machine, the
+same mix: the list's p95 290 ms before, 237 after. Gifts by fund (563 ms, limit 500) has no slow part of its own: 130 ms here at
+30,000 people. The 100,000-row import ran past its 120 seconds on that machine and is unchanged by this.

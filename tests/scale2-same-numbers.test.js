@@ -58,6 +58,7 @@ const { BASE, ok, summary, login, q, closeDb, civilPlusDays, waitFor, drainQueue
 const { testNow } = require("./clock");
 const { settled: settledAnswer } = require("./lib/settledAnswer");
 const { keptDriftFollowsGifts } = require("./lib/fix140Checks");
+const { listAsksForDrift } = require("./lib/fix96Drift");
 
 const ORG = "org_s2same";
 const ADMIN = "s2same-admin@example.org";
@@ -425,6 +426,7 @@ async function fireStripe(evtId, piId, cents, email, name) {
     lateRun ? { before: lateRun.before, seen: peopleOf(lateRun.seen.body), stored: lateRun.seen.stored } : "housekeeping never ran clear in 4 tries");
 
   await keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw });
+  await listAsksForDrift({ ok, q, tok: await login(FIRST_EMAIL), ORG: FIRST, day, raw });   // FIX-96
 
   await forgetStore();
   await q(`DELETE FROM org_changes_floor WHERE org_key=$1`, [ORG]).catch(() => {});
