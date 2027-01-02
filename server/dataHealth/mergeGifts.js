@@ -39,7 +39,7 @@ async function takeCopies(client, { orgId, keptId, mergedId, answers, unseen, by
     if (!pair || said.includes(pair)) throw new Refused("The gifts on these records have changed since you opened this. Close it and compare them again.");
     const [g] = await queryTx(client, "SELECT * FROM gifts WHERE id=? AND org_id=? FOR UPDATE", [id, orgId]);
     const snap = await GDU.snapshot(db(client), orgId, id);
-    await PARTS.copyGoing(client, { orgId, gift: g, who: by, snap });
+    await PARTS.copyGoing(client, { orgId, gift: g, who: by, snap, staysId: (pair.gifts.find(x => x.id !== id) || {}).id || null });
     await runTx(client, GDU.TIMELINE_SQL, [orgId, id]);
     await runTx(client, "DELETE FROM gifts WHERE id=? AND org_id=?", [id, orgId]);
     await GSIG.changed(orgId, "deleted", g, null, { id: by.id, name: by.name }, { on: client });   // SIGNALS-1: a gift taken off is told, whichever door

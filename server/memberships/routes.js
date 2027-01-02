@@ -129,7 +129,7 @@ app.get("/donors/:id/memberships", requireAuth, wrap(async (req, res) => {
   const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!d) return res.status(404).json({ error: "Not found" });
   const rows = await query(
-    `SELECT m.id, m.status, m.joined_on, m.starts_on, m.expires_on, m.gift_id, m.payment_method, m.source, m.ends_at_term, ${require("./canceledOn").CANCELED_ON_SQL("m")} AS canceled_on,
+    `SELECT m.id, m.status, m.joined_on, m.starts_on, m.expires_on, m.gift_id, m.renewed_from, m.payment_method, m.source, m.ends_at_term, ${require("./canceledOn").CANCELED_ON_SQL("m")} AS canceled_on,
             l.id AS level_id, l.name AS level_name, l.term, l.scope
        FROM memberships m JOIN membership_levels l ON l.id=m.level_id
       WHERE m.donor_id=? AND m.org_id=? ORDER BY m.starts_on DESC, m.created_at DESC`, [d.id, req.user.orgId]);

@@ -20,6 +20,9 @@ const batchUndone = async (query, orgId, id) => !(await query("SELECT 1 FROM jou
 // timeline lines closed it; and that step opened again, or false. A person has one open step: if somebody opened another meanwhile the
 // reminder stays closed. On its own savepoint, because a refusal must not spoil the undo it is part of.
 const closedBy = async (query, orgId, threadId, lineIds) => (await query("SELECT * FROM threads WHERE id=? AND org_id=? AND close_kind='outcome' AND closing_interaction_id = ANY(?::text[])", [threadId, orgId, lineIds]))[0] || null;
+// FIX-272: closed once more by the gift that had closed it, when that gift is back.
+const closedAsWas = (run, orgId, t) => run("UPDATE threads SET closed_at = ?::timestamptz, close_kind = 'outcome', close_reason = NULL, closing_interaction_id = ? WHERE id = ? AND org_id = ? AND closed_at IS NULL",
+  [t.closed_at, t.closing_interaction_id, t.id, orgId]);
 async function openAgain({ query, run }, orgId, thread) {
   await run("SAVEPOINT step_back", []);
   try {
@@ -34,7 +37,7 @@ async function openAgain({ query, run }, orgId, thread) {
   }
 }
 
-require("../core/takeBack").wire({ parts: { batchUndone, closedBy, openAgain, sentBy, closesOn, groupKind, thankedByDraft, hourKeys, finishedLetters: require("./draftGifts").finishedLetters, letterWaits: require("./draftGifts").letterWaits },
+require("../core/takeBack").wire({ parts: { batchUndone, closedBy, openAgain, closedAsWas, sentBy, closesOn, groupKind, thankedByDraft, hourKeys, finishedLetters: require("./draftGifts").finishedLetters, letterWaits: require("./draftGifts").letterWaits },
   touched: {
     // A next step whose day somebody moved keeps its first day (original_due_date); one they closed is done with.
     threads: r => !!(r.closed_at || r.edited_at || r.original_due_date || r.snoozed_until),
