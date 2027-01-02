@@ -112,18 +112,19 @@ let longRunning = 0;
 // behind them. A job type handled with `turns: true` runs one at a time in this process, over every org, and when one ends
 // the next waits as long as that one took (REST_MAX at most, so a run that hung never stops the rest for long). The
 // oldest due goes first (claimNow's order), so no org is passed over. One at PRIORITY.NOW has somebody waiting for it: it
-// is never held and starts no rest, so many of them in a row leave the others their gaps.
+// is outside the turns both ways. It is never held, and it takes none, so an org whose buttons are always pressed never keeps
+// the others from starting. The price is one ordinary build beside it.
 const turnNames = new Set();
 const turn = { running: 0, restUntil: 0 };   // elapsed time (performance.now), not the date
 const REST_MAX = 60 * 1000;
 const turnHeld = () => turn.running > 0 || performance.now() < turn.restUntil;
-function takeTurn(job) { if (turnNames.has(job.name)) { job.__turn = performance.now(); turn.running++; } }
+function takeTurn(job) { if (turnNames.has(job.name) && job.priority > PRIORITY.NOW) { job.__turn = performance.now(); turn.running++; } }
 // Given back however the run ended: done, failed, past its lease, or handed back unrun.
 function endTurn(job, { ran = true } = {}) {
   if (job.__turn == null) return;
   const took = performance.now() - job.__turn;
   job.__turn = null; turn.running--;
-  const rest = ran && job.priority > PRIORITY.NOW ? Math.min(REST_MAX, took) : 0;
+  const rest = ran ? Math.min(REST_MAX, took) : 0;
   turn.restUntil = Math.max(turn.restUntil, performance.now() + rest);
   pokeAt(Math.max(0, turn.restUntil - performance.now()));   // the next one starts then, not at the next poll
 }

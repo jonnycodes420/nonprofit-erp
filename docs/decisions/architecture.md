@@ -288,7 +288,7 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **A job that reads a whole organization takes turns with the others (FIX-303).** `handle(name, fn, { turns: true })`: one runs
   at a time in a worker, over every org, and the next waits as long as that one took (a minute at most), the oldest first. A limit
   per org is not one over all of them: three busy orgs' Insights filled the worker, and what follows a gift waited behind them.
-  One at `PRIORITY.NOW` has somebody waiting for it and is never held; use it only for that. A suite that waits for a build after
+  One at `PRIORITY.NOW` has somebody waiting for it: it is never held and takes no turn, so one may run beside it. Use it only for that. A suite that waits for a build after
   a write waits for its turn too. The nightly load run fails when what follows a gift starts 8 s late at p95 with forty people.
 - **Nothing on the queue waits forever (DEPLOY-1).** A row going back to waiting goes through
   `jobQueue.giveBack`, which closes it into a waiting row of the same key instead of breaking the

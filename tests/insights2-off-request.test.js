@@ -148,6 +148,19 @@ async function takeTurns({ url, call, orgs, toks }) {
       && e.filter(r => r.status === "done").length >= 4, e);
     const fresh = await RH.until(async () => (await call(eTok, "GET", `/insights/donor/${who}`)).body.stale === false, 60000, 500);
     ok("and the fifth org's own build lands", fresh);
+
+    // One org whose buttons are always pressed: a build somebody waits for always runs there and another always waits. The next org's own build still starts.
+    await quiet();
+    holds[C] = await RH.hold(`insights-store:${C}`);
+    await c.query("BEGIN");
+    for (const i of [0, 1, 2]) await ins(`i2now_${i}`, C, 0, { orgId: C, asOf: null }, `insights:${C}:${i}`, 1);
+    await c.query("COMMIT");
+    const pressing = async () => { const r = await rows(`SELECT status FROM job_queue WHERE id LIKE 'i2now\\_%'`); return r.some(x => x.status === "running") && r.some(x => x.status === "waiting"); };
+    const began = await RH.until(pressing, 10000, 50);
+    await ins("i2turn_beside", B, 1, { orgId: B, asOf: null }, `insights:${B}`, 0);
+    const beside = async () => ((await rows(`SELECT status FROM job_queue WHERE id = 'i2turn_beside'`))[0] || {}).status;
+    const got = await RH.until(async () => (await beside()) === "done", 15000, 50);
+    ok("an org that always has somebody waiting for a build never keeps another org's own from starting", began && got && await pressing(), { began, beside: await beside(), pressing: await pressing() });
   } finally { for (const h of Object.values(holds)) await h.release().catch(() => {}); await c.end(); }
 }
 
