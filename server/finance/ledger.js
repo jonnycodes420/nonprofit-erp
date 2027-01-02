@@ -408,14 +408,15 @@ app.get("/finance/budgets", requireAuth, wrap(async (req, res) => {
   // A.3 — actuals are grouped BY FUND too, so a per-fund budget is compared
   // against the money that actually landed in that fund rather than against
   // the account's whole column.
+  // FIX-227: by the same cut as every fund's balance, so a split gift counts on each of its funds; an account's total is the same.
   // HONEST-7 item 4 (fleet: Expense "Actual YTD is $0 ... while the ledger holds a real $12.50 lamp oil expense"): the ledger
   // read by TYPE; a line on no account of its kind is its own row, never dropped or added to the other column.
   const actuals = await query(
-    `SELECT fin_transactions.account_id, fin_transactions.fund_id, fin_transactions.type AS line_type, acc.type AS account_type, SUM(fin_transactions.amount) as total
-     FROM fin_transactions LEFT JOIN accounts acc ON acc.id = fin_transactions.account_id AND acc.org_id = fin_transactions.org_id
-     WHERE fin_transactions.org_id = ? AND fin_transactions.date >= ? AND fin_transactions.date <= ? AND ${NUM.money.LEDGER_LIVE("fin_transactions")}
+    `SELECT ft.account_id, ft.fund_id, ft.type AS line_type, acc.type AS account_type, SUM(ft.amount) as total
+     FROM ${NUM.fundLines.LEDGER_FUND_ROWS()} ft LEFT JOIN accounts acc ON acc.id = ft.account_id AND acc.org_id = ft.org_id
+     WHERE ft.date >= ? AND ft.date <= ?
      GROUP BY 1, 2, 3, 4`,
-    [req.user.orgId, bounds.start, bounds.end]
+    [req.user.orgId, req.user.orgId, bounds.start, bounds.end]
   );
   const actualByAccount = {}, actualByAccountFund = {}, unplaced = { revenue: 0, expense: 0 };
   for (const a of actuals) {

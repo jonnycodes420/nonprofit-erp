@@ -125,6 +125,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   `server/donors/giftFundLines.js`, and they add up to the gift to the cent (`shared/numbers/fundLines.js`
   `linesRefusal`). One gift, one receipt, one ledger row; `gifts.fund_id` is the largest line. Anything that
   sums by fund reads `GIFT_FUND_ROWS` (gifts) or `LEDGER_FUND_ROWS` (the ledger), never `g.fund_id` alone.
+- **A refund comes off the funds of the gift it refunds, in the gift's shares, and follows the gift when it moves (FIX-227).** The shares are worked out
+  when read (`fundLines.js` `PART`), never stored. Anything that changes a gift's fund or its lines calls `splitFunds.refundsFollow` in the same transaction.
 - **A split gift has two lines or none (FIX-264).** Merging funds joins the parts that meet (`server/core/splitFunds.js`): one left
   is an ordinary gift. Undo splits it again only if its amount, fund and lines haven't changed. A gift an Undo puts back goes through
   `throughMerges`, never straight onto a fund that was merged away. Two budgets or two open asks stop a merge with a sentence; they are never added up.
