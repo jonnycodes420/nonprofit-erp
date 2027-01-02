@@ -800,12 +800,17 @@ app.post("/giving-sources/:id/fund", requireAuth, requireAdmin, checkWriteAccess
   const giftId = String(req.body?.giftId || ""), fundId = await require("../core/keptFund").keptFund(query, orgId, String(req.body?.fundId || ""));   // FIX-170
   const [f] = await query("SELECT id, name FROM fin_funds WHERE id=? AND org_id=?", [fundId, orgId]);
   if (!f) return res.status(400).json({ error: "unknown_fund", sentence: "Choose one of your funds." });
-  const changed = await query(
-    `UPDATE gifts SET fund_id=? WHERE id=? AND org_id=? AND giving_source_id=? AND fund_id IS NULL RETURNING id`,
-    [f.id, giftId, orgId, s.id]);
+  const changed = await require("../db/query").inOneStep(async () => {
+    const rows = await query(
+      `UPDATE gifts SET fund_id=? WHERE id=? AND org_id=? AND giving_source_id=? AND fund_id IS NULL RETURNING id`,
+      [f.id, giftId, orgId, s.id]);
+    if (!rows.length) return rows;
+    await run("UPDATE fin_transactions SET fund_id=? WHERE gift_id=? AND org_id=?", [f.id, giftId, orgId]);
+    await require("../core/splitFunds").refundsFollow(query, run, orgId, [giftId]);   // FIX-227
+    return rows;
+  });
   if (!changed.length) return res.status(404).json({ error: "not_waiting",
     sentence: "That gift is not waiting for a fund on this connection." });
-  await run("UPDATE fin_transactions SET fund_id=? WHERE gift_id=? AND org_id=?", [f.id, giftId, orgId]);
   res.json({ ok: true, giftId, fundId: f.id, sentence: `That gift is now in ${f.name}.` });
 }));
 

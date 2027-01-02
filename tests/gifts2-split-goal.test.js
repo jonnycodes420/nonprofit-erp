@@ -22,6 +22,8 @@
 //   §7 (FIX-228) GIFT_FUND_ROWS asks once per gift; its rows are the old form's, gift by gift,
 //      and each fund's Giving summary is the lines added up by hand, to the cent.
 //      PLANTED: a gift with lines also giving its own row (both §7 row checks and the sums red).
+//   §8 (FIX-227) a refund comes off the funds of the gift it refunds, in the gift's shares, and follows it when it
+//      moves: tests/lib/fix227Checks.js, in an organization of its own.
 // PLANTED: linesRefusal accepting lines that do not add up (§1 red).
 // Tests set their own clock (tests/clock.js). Sends nothing.
 "use strict";
@@ -326,16 +328,20 @@ async function person(name) {
       { kinds: kinds.map(k => [k.amount, k.fund_id, k.n]), ref1: ref1.body, ref2: ref2.body, mg: mg.body });
     const rows = async F => (await q(`SELECT g.id, gf.gift_id, gf.fund_id, gf.amount::text AS amount FROM gifts g JOIN ${F("g")} gf ON gf.gift_id = g.id WHERE g.org_id = $1`, [ORG]))
       .map(r => JSON.stringify([r.id, r.gift_id, r.fund_id, r.amount])).sort();
-    const was = await rows(OLD), now = await rows(NEW);
-    ok(`§7 all ${kinds.length} gifts give the same rows as before, fund by fund, to the cent`, was.length > kinds.length && JSON.stringify(was) === JSON.stringify(now),
+    // FIX-227: a refund of a split gift had one row, on the gift's largest fund. Now it has one for each fund; no other gift moves.
+    const splitRefund = new Set((await q(`SELECT r.id FROM gifts r WHERE r.org_id = $1 AND EXISTS (SELECT 1 FROM gift_fund_lines l WHERE l.gift_id = r.refund_of)`, [ORG])).map(r => r.id));
+    const others = list => list.filter(r => !splitRefund.has(JSON.parse(r)[0]));
+    const share = await require("./lib/fundShares").fundShares(q, ORG), wasAll = await rows(OLD), nowAll = await rows(NEW), was = others(wasAll), now = others(nowAll);
+    const refundRows = nowAll.filter(r => splitRefund.has(JSON.parse(r)[0])).map(r => { const x = JSON.parse(r); return [x[2], C(x[3])]; }).sort();
+    ok("§7 a $20 refund of the gift split $50.01 and $29.99 is $12.50 off one and $7.50 off the other", splitRefund.size === 1 && wasAll.length - was.length === 1
+      && JSON.stringify(refundRows) === JSON.stringify([[garden, -1250], [general.id, -750]].sort()), { refundRows, was: wasAll.filter(r => !was.includes(r)) });
+    ok(`§7 all ${kinds.length - 1} other gifts give the same rows as before, fund by fund, to the cent`, was.length > kinds.length && JSON.stringify(was) === JSON.stringify(now),
       { was: was.length, now: now.length, onlyWas: was.filter(r => !now.includes(r)).slice(0, 4), onlyNow: now.filter(r => !was.includes(r)).slice(0, 4) });
-    // By hand, from the tables: a gift's lines, or the gift itself.
-    const lines = await q(`SELECT gift_id, fund_id, amount FROM gift_fund_lines WHERE org_id = $1`, [ORG]);
+    // By hand, from the tables: a gift's lines and its refund's shares of them, or the gift itself.
     const byHand = new Map(); let all = 0;
     for (const k of kinds) {
-      const own = lines.filter(l => l.gift_id === k.id);
       all += C(k.amount);
-      for (const r of own.length ? own : [k]) byHand.set(r.fund_id || "none", (byHand.get(r.fund_id || "none") || 0) + C(r.amount));
+      for (const [f, c] of Object.entries(share(k.id, C(k.amount)) || { [k.fund_id || "none"]: C(k.amount) })) byHand.set(f, (byHand.get(f) || 0) + c);
     }
     const year = TODAY.slice(0, 4), off = []; let sumOfFunds = 0;
     const summaryOf = async f => (await api("GET", `/reports/giving-summary?year=${year}&yearMode=calendar${f ? `&fundId=${f}` : ""}`, tok)).body;
@@ -350,6 +356,9 @@ async function person(name) {
     const allFunds = await summaryOf("");
     ok("§7 and the funds add up to the summary of everything: a split gift is there once", sumOfFunds === all && C(allFunds.total) === all, { sumOfFunds, all, report: C(allFunds.total) });
   }
+
+  // ── §8 FIX-227: a refund of a split gift comes off each of its funds ──
+  await require("./lib/fix227Checks").fix227Checks({ ok, api, q, freshOrg, TODAY });
 
   await closeDb();
   summary();

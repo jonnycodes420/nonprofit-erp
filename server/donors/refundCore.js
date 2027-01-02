@@ -26,7 +26,7 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
   if (!(cents > 0) || netC < 0) throw new Error("a refund is more than $0 and never more than what is left of the gift");
   const saved = await saveOnce({ orgId, giftId: g.id, was, refundId }, async (books, row) => {
     const w = await recordGift({
-      giftId: refundId, orgId, donorId: row.donor_id, amount: -cents / 100, date: day, type: "refund", fundId: g.fund_id || null,
+      giftId: refundId, orgId, donorId: row.donor_id, amount: -cents / 100, date: day, type: "refund", fundId: row.fund_id || null,
       paymentMethod: g.payment_method || null, pledgeId: g.pledge_id || null, campaign: g.campaign || "", campaignId: g.campaign_id || null,
       notes: `Refund: ${reason}`,
       refundOf: g.id, refundReason: reason, applyInstallment: false, membershipRenewal: false,
@@ -47,6 +47,7 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
   if (g.pledge_id) await recalcPledgePayment(g.pledge_id, orgId).catch(() => {});
 
   // Saved: from here nothing throws (refundAfter.js). What can't be done now is said in the words.
+  const offFunds = await comesOff(query, orgId, refundId);
   const rc = await settleReceipt(ctx, { orgId, g, refundId, cents, full, day, reason, who }), { voided, reissued } = rc;
   const db = { query, run }, parent = { orgId, kind: "refund", id: refundId, donorId: g.donor_id, who };
   // UNDO-1 item 2: the refund is a write with an Undo, and what it did to the receipt is recorded.
@@ -61,9 +62,19 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
   const thanks = kept && await step("its thank-you", g.id, async () => [
     (await require("./refundThanks").onRefund(db, { orgId, g, refundId, cents, full, leftCents: netC, day, who })).sentence,
     full ? "" : (await require("./refundDraft").onPartialRefund(db, { orgId, giftId: g.id, cents, giftC: toC(g.amount), day, parent })).sentence]);
-  return { moved: false, duplicate: false, refundId, voided, reissued, receiptLeft: !!rc.left, netC, full, words: [rc.words,
+  return { moved: false, duplicate: false, refundId, voided, reissued, receiptLeft: !!rc.left, netC, full, words: [offFunds, rc.words,
     kept ? null : "It could not be added to Recent changes.",
     ...(thanks || ["If a thank-you for it is waiting, look at it before it goes: it could not be updated just now."])].filter(Boolean) };
+}
+
+// FIX-227: "It takes $24 off Meals and $16 off Music.", for a gift split between funds. The parts every report reads; null for
+// a gift on one fund, and when they can't be read just now (the gift's history shows them).
+async function comesOff(query, orgId, refundId) {
+  try {
+    const parts = ((await require("../../shared/numbers/fundLines").partsFor(query, orgId, [refundId])).get(refundId) || []).filter(p => p.cents);
+    const said = parts.map(p => `${usd(Math.abs(p.cents))} off ${p.fundName}`);
+    return said.length ? `It takes ${said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}` : said[0]}.` : null;
+  } catch (e) { console.error(`[refund] ${refundId}: what each fund gave back:`, e.message); return null; }
 }
 
 // The gift's receipt: voided, and issued again for what is left. The new one and the void of the old one are saved together
