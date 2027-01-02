@@ -237,7 +237,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
       });
       setSubmission(sub);
       // IMPORT-8 · "1,481 already in Steward, 4,914 new", before anything is written
-      if (!giftAlone && sub.donors && sub.donors.length) {
+      if (!giftAlone && sub.donors && (sub.donors.length || sub.emailMarks.length)) {
         setProgressText(`Checking ${fmtN(sub.donors.length)} people against the people already in Steward…`);
         const people = sub.donors.map(d => ({ name: d.name || "", email: d.email || "", externalDonorId: d.externalDonorId || "", _line: d._line }));
         const pm = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: people, gifts: [], dryRun: true, matchPeople: true, identityResolved: true, file: { key, name: fileName }, added: sub.people ? sub.people.added.map(a => a.index) : [], emailMarks: sub.emailMarks }) }).catch(() => null);

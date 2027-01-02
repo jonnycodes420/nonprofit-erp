@@ -6,7 +6,7 @@ import { donorIdKey } from "./workbookCells.js";
 import { extractWorkbookLegend, buildWorkbookSignals } from "./workbookSheets.js";
 import { buildStandardMapping } from "./workbookFields.js";
 import { buildWorkbookGiftRows, extractWorkbookPledges, reconcileWorkbook, buildWorkbookDonors } from "./workbookRows.js";
-import { linkWorkbookGifts, placeEmailOnly } from "./workbookPeople.js";
+import { linkWorkbookGifts, placeEmailOnly, sayEmailRows } from "./workbookPeople.js";
 import { extractWorkbookRecurring, matchWorkbookRecurring } from "./workbookRecurring.js";
 
 // FIX-138: what counts as a pledge payment, by what the file called it. The server counts the saved ones with this too: the gift
@@ -221,13 +221,17 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
       refusals: [...pledges.refusals, ...skippedPledges.map(o => ({ sheet: o.sheet, line: o.line, reason: "pledger_skipped_by_choice", detail: o.name || o.email || `ID ${o.donorId}` })),
         ...linked.lostPledges.map(o => ({ sheet: o.sheet, line: o.line, reason: "no_donor_match", detail: o.reason }))] };
   }
-  for (const p of pledges.pledges) delete p._line;
+  // the server finds a pledge's person by these, so it's sent as the person it was found to be, not as its row spells them
+  for (const p of pledges.pledges) {
+    const d = linked.pledgers && linked.pledgers.get(p); delete p._line;
+    if (d) Object.assign(p, { donorName: d.name, donorEmail: d.email || "", donorExternalId: d.externalDonorId || p.donorExternalId });
+  }
   pledges.refusals.sort((a, b) => (a.line || 0) - (b.line || 0));
 
   // the People sheet's rows with only an email that no gift or pledge needed: no person is made, and the "do not" goes with the email
   const waiting = linked.unused.flatMap(p => placed.groups.get(p) || []), marksOf = d => ["doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"].filter(k => d[k]);
-  const aside = [...placed.aside, ...waiting.map(d => ({ line: d._line, email: d.email, marks: marksOf(d), deceased: !!d.deceased, inFile: [] }))].sort((a, b) => a.line - b.line);
-  const emailMarks = aside.filter(a => a.marks.length).map(({ deceased, ...a }) => a);
+  const aside = [...placed.aside, ...waiting.map(d => ({ line: d._line, marks: marksOf(d) }))].sort((a, b) => a.line - b.line);
+  const { emailMarks, toCheck: deathsToCheck, unread } = sayEmailRows(placed.rows, linked.donors), offEverybody = new Set([...aside.map(a => a.line), ...unread]);
   skippedByChoice = [...skippedByChoice, ...aside.map(a => ({ line: a.line, reason: a.marks.length ? "email_only_marked" : "email_only" }))].sort((a, b) => a.line - b.line);
   const foldedRows = dedup.foldedRows + [...placed.groups].reduce((n, [p, rows]) => n + (linked.unused.includes(p) ? 0 : rows.length - 1), 0);
 
@@ -235,11 +239,11 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
   // the ROWS that carry one, and the PEOPLE who end up with one after rows for the same person are joined.
   if (exclusionSummary) {
     const people = giftAlone ? dedup.donors : linked.donors, KINDS = ["deceased", "doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"];
-    exclusionSummary.rowsFound = exclusionSummary.total - aside.filter(a => a.marks.length || a.deceased).length;
+    exclusionSummary.rowsFound = exclusionSummary.total - placed.rows.filter(r => offEverybody.has(r.line) && (r.marks.length || r.deceased)).length;
     exclusionSummary.total = people.filter(d => KINDS.some(k => d[k])).length;
     // FIX-138: a mark on a folded row is on the person kept, so each kind is counted by person too
     for (const k of KINDS) exclusionSummary[k] = people.filter(d => d[k]).length;
-    exclusionSummary.toCheck = dedup.notMarked;
+    exclusionSummary.toCheck = [...dedup.notMarked, ...deathsToCheck];
     exclusionSummary.foldedIntoSurvivors = Math.max(0, exclusionSummary.rowsFound - exclusionSummary.total);
   }
 

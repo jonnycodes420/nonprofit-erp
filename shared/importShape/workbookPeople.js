@@ -78,14 +78,15 @@ export function linkWorkbookGifts(donors = [], items = [], opts = {}) {
     }
     // ruled out at the email ("Mr. John Vale" beside "Mrs. John Vale") is never let back in by the name
     const named = (nk && byName.get(nk) || []).filter(p => !(em && low(p.d.email) === em)), other = p => em && low(p.d.email);
-    const sheet = named.find(p => p.kind === "people" && !(matches && clash(p, k)));
-    if (sheet) return { p: sheet, by: "name" };
+    const sheet = named.filter(p => p.kind === "people" && !(matches && clash(p, k)));
+    if (sheet.length === 1 || (sheet.length && namesNobody(it.name))) return { p: sheet[0], by: "name" };   // "Anonymous" is nobody in particular
+    if (sheet.length) return { refuse: `${sheet.length} people in this file have this name` };
     const rest = named.filter(p => p.kind !== "people" && !clash(p, k) && !other(p) && atOneEmail(p.names[0], it.name) !== "different");
     if (rest.length === 1) return { p: rest[0], by: "name" };
     return rest.length && !em && !k ? { refuse: `only a name, and ${rest.length} people in this file have it` } : {};
   }
 
-  const gifts = new Array(items.length), refusedOrphans = [], givenBySkipped = [], lostPledges = [], added = [];
+  const gifts = new Array(items.length), refusedOrphans = [], givenBySkipped = [], lostPledges = [], added = [], pledgers = new Map();
   const counts = { id: 0, email: 0, name: 0 };
   let skippedNoGift = 0;
   const order = items.map((it, i) => {
@@ -120,20 +121,19 @@ export function linkWorkbookGifts(donors = [], items = [], opts = {}) {
     if (nk && !namesNobody(it.name) && p.kind !== "skipped" && p.d.email && low(p.d.name) === low(p.d.email)) {
       p.d.name = it.name; p.d.tags = (p.d.tags || []).filter(t => t !== "needs-name"); if (!p.d.tags.length) delete p.d.tags;
       p.names = [nameAt(p.d)]; list(byName, nk, p);
+      delete p.d.deceased; delete p.d.deceasedDate;   // the row gave no name, so nobody knows that it was theirs (toCheck says so)
     }
-    if (it.gift) gifts[i] = { gift: it.gift, p };
+    if (it.gift) gifts[i] = { gift: it.gift, p }; else pledgers.set(it.pledge, p.d);
   }
 
   added.sort((a, b) => a.a.at - b.a.at);
   const unused = kept.filter(p => p.d._pending && !p.hit).map(p => p.d);
-  // what a row with only an email says is said of everybody with it, the ones only the gifts name included
-  for (const p of kept) if (p.d._pending && p.hit) for (const o of byEmail.get(low(p.d.email)) || []) if (o.kind === "added") for (const m of EXCLUDES) if (p.d[m]) o.d[m] = true;
   const out = [...kept.filter(p => !(p.d._pending && !p.hit)), ...added], at = new Map(out.map((p, i) => [p, i]));
   for (const p of out) delete p.d._pending;
   const inOrder = l => l.sort((a, b) => a._at - b._at).map(({ _at, ...x }) => x);
   return {
     donors: out.map(p => p.d), gifts: gifts.filter(Boolean).map(({ gift, p }) => ({ ...gift, donorIndex: at.get(p) })),
-    refusedOrphans: inOrder(refusedOrphans), givenBySkipped: inOrder(givenBySkipped), lostPledges: inOrder(lostPledges), unused, skipped: skippedPeople,
+    refusedOrphans: inOrder(refusedOrphans), givenBySkipped: inOrder(givenBySkipped), lostPledges: inOrder(lostPledges), pledgers, unused, skipped: skippedPeople,
     added: added.map(p => ({ index: at.get(p), name: p.d.name, email: p.d.email || "", sheet: p.a.sheet, line: p.a.line, gifts: p.a.gifts, cents: p.a.cents, pledges: p.a.pledges })),
     matchedById: counts.id, matchedByEmail: counts.email, matchedByName: counts.name, newDonors: added.length, skippedNoGift,
     matchedGifts: counts.id + counts.email + counts.name,
@@ -142,32 +142,32 @@ export function linkWorkbookGifts(donors = [], items = [], opts = {}) {
 
 // The People sheet's rows with only an email (`_emailOnly`), placed before the gifts are read. Order never matters.
 //   · One person in the file has it, or has the row's ID: it is their row, and it joins them as any second row does.
-//   · Several have it: nobody is added, and what the row says "do not" about is said of each of them.
+//   · Several have it: nobody is added.
 //   · Nobody has it: it waits (`_pending`) for a gift or a pledge of theirs.
-// -> { dedup, folded, aside: [{ line, email, marks, inFile }], groups: Map pending person -> their rows }
+// Whatever becomes of a row, what it says "do not" about is said of everybody with its email: `rows` is all of them (sayEmailRows).
+// -> { dedup, folded, aside: [rows set aside], groups: Map pending person -> their rows, rows: [{ line, email, marks, deceased, joined }] }
 export function placeEmailOnly(donors, skipped = []) {
   const only = donors.filter(d => d._emailOnly), named = donors.filter(d => !d._emailOnly);
   for (const d of only) delete d._emailOnly;
   let dedup = resolveDonorSheetDuplicates(named);
-  const aside = [], groups = new Map();
-  if (!only.length) return { dedup, folded: 0, aside, groups };
+  const aside = [], groups = new Map(), rows = [];
+  if (!only.length) return { dedup, folded: 0, aside, groups, rows };
   const marksOf = d => EXCLUDES.filter(k => d[k]), at = new Map(), byId = new Map(), out = new Set(skipped.map(d => emailIdentity(d.email)).filter(Boolean)), pending = new Map(), tail = [];
   for (const p of dedup.donors) {
     const e = emailIdentity(p.email); if (e) at.set(e, [...(at.get(e) || []), p]);
     for (const k of idsOf(p)) if (!byId.has(k)) byId.set(k, p);
   }
-  const put = (d, inFile) => aside.push({ line: d._line, email: d.email, marks: marksOf(d), deceased: !!d.deceased, inFile: inFile.map(p => p.name) });
+  const put = d => aside.push({ line: d._line, marks: marksOf(d) });
   let folded = 0;
-  const several = [];
   for (const d of only) {
     const e = emailIdentity(d.email), here = at.get(e) || [], mine = byId.get(donorIdKey(d.externalDonorId)) || (here.length === 1 ? here[0] : null);
+    rows.push({ line: d._line, email: d.email, marks: marksOf(d), deceased: !!d.deceased, joined: mine ? mine.name : null });
     if (mine) {
       // the row joins theirs below, by the one rule for two rows of one person. "Deceased" is never read from a row that names nobody.
       const first = named[dedup.indexMap.findIndex(i => dedup.donors[i] === mine)];
       if (!mine.email) { mine.email = first.email = d.email; }
       tail.push({ ...d, name: mine.name, salutation: mine.salutation, middleName: mine.middleName, suffix: mine.suffix, email: mine.email, ...(emailIdentity(mine.email) !== e && !d.email2 ? { email2: d.email } : {}), deceased: undefined, deceasedDate: undefined });
-    } else if (here.length) several.push([d, here]);
-    else if (!e || out.has(e)) put(d, []);
+    } else if (here.length || !e || out.has(e)) put(d);
     else if (pending.has(e)) {
       const p = pending.get(e); groups.get(p).push(d); folded++;
       for (const k of [...EXCLUDES, "deceased", "deceasedDate"]) if (d[k]) p[k] = d[k];
@@ -175,10 +175,24 @@ export function placeEmailOnly(donors, skipped = []) {
     } else { const p = { ...d, name: d.email, tags: [...(d.tags || []), "needs-name"], _pending: true }; pending.set(e, p); groups.set(p, [d]); }
   }
   if (tail.length) dedup = resolveDonorSheetDuplicates([...named, ...tail]);
-  for (const [d, here] of several) {
-    const e = emailIdentity(d.email);
-    for (const p of dedup.donors) if (emailIdentity(p.email) === e) for (const k of marksOf(d)) p[k] = true;
-    put(d, here);
+  return { dedup: { ...dedup, donors: [...dedup.donors, ...pending.values()] }, folded, aside, groups, rows };
+}
+
+// What those rows say, once everybody is known. A "do not" goes on everybody in the file with the email, and to the server for everybody
+// here with it. "Deceased" stays only on somebody known by nothing but that email; otherwise nobody knows whose death it is, so it's to check.
+// -> { emailMarks: [{ line, email, marks, inFile, came }], toCheck, unread: rows that say only a death nobody was given }
+export function sayEmailRows(rows, donors) {
+  const at = new Map(), emailMarks = [], toCheck = [], unread = [];
+  for (const d of donors) { const e = emailIdentity(d.email); if (e) at.set(e, [...(at.get(e) || []), d]); }
+  for (const r of rows) {
+    const people = at.get(emailIdentity(r.email)) || [], unnamed = people.filter(p => low(p.name) === low(p.email));
+    for (const p of people) for (const k of r.marks) p[k] = true;
+    const inFile = [...new Set([...(r.joined ? [r.joined] : []), ...people.filter(p => !unnamed.includes(p)).map(p => p.name)])];
+    if (r.marks.length) emailMarks.push({ line: r.line, email: r.email, marks: r.marks, inFile, came: unnamed.length > 0 });
+    if (r.deceased && inFile.length && !unnamed.some(p => p.deceased) && !(people.length && people.every(p => p.deceased))) {
+      toCheck.push({ inFile: "", here: inFile.length > 1 ? `${inFile.slice(0, -1).join(", ")} and ${inFile[inFile.length - 1]}` : inFile[0] });
+      if (!r.marks.length) unread.push(r.line);
+    }
   }
-  return { dedup: { ...dedup, donors: [...dedup.donors, ...pending.values()] }, folded, aside, groups };
+  return { emailMarks, toCheck, unread };
 }

@@ -24,9 +24,9 @@ async function checks({ org, add, build, imp, undo, GR, W }) {
   const preview = async (o, sub) => (await api("POST", "/donors/import-combined", o.tok, { dryRun: true, matchPeople: true, identityResolved: true, gifts: [], donors: sub.donors.map(d => ({ name: d.name, email: d.email || "", externalDonorId: d.externalDonorId || "" })),
     added: sub.people.added.map(a => a.index), emailMarks: sub.emailMarks })).body;
   // One file: nothing stops it, it finishes, and the people, their dollars and their marks are these. `here` is what stands first.
-  const file = async (name, sheets, want, { opts, o: on, refusals = "", added = [] } = {}) => {
+  const file = async (name, sheets, want, { opts, o: on, refusals = "", added = [], toCheck = 0 } = {}) => {
     const o = on || await org(), r = await imp(o, sheets, { opts }), have = await db(o);
-    ok(`§9 ${name}`, GR.workbookUnbalanced(r.sub).length === 0 && r.headline === null && !r.wrong.length && have.join("; ") === want.join("; ") && refused(r.sub) === refusals && r.sub.people.added.map(a => a.name).join() === added.join(),
+    ok(`§9 ${name}`, GR.workbookUnbalanced(r.sub).length === 0 && r.headline === null && r.wrong.length === (toCheck ? 1 : 0) && r.at("excluded").toCheck === toCheck && have.join("; ") === want.join("; ") && refused(r.sub) === refusals && r.sub.people.added.map(a => a.name).join() === added.join(),
       { have, refused: refused(r.sub), added: r.sub.people.added, headline: r.headline, wrong: r.wrong, stop: GR.workbookUnbalanced(r.sub) });
     return { o, r };
   };
@@ -75,6 +75,11 @@ async function checks({ org, add, build, imp, undo, GR, W }) {
   ({ r } = await file("somebody only a pledge names comes in with the pledge", { People: P(ADA), Gifts: G(g(ADA, 10)), Pledges: PL(["Marta Quill", "marta@example.com", "2025-09-01", 900, "Open"], ["Ada Seven", "", "2025-09-01", "abc", "Open"]) }, ["Ada Seven|10", "Marta Quill|0|1"], { added: ["Marta Quill"], refusals: "Pledges 3 unreadable_amount" }));
   ok("§9 ...and is listed beside the pledge", WP.addedWords(r.sub).rows.join() === "Marta Quill, marta@example.com: a pledge (Pledges)", WP.addedWords(r.sub));
 
+  await file("a pledge that spells a name another way, or that says only a name somebody here has too, is saved on the person the screen found", { People: P(["Robert Lane", "lane@example.com", ""], ["Dmitri Vance", "lane@example.com", ""]), Gifts: G(g(["Bob Lane", "lane@example.com"], 5)), Pledges: PL(["Bob Lane", "lane@example.com", "2025-09-01", 900, "Open"]) }, ["Dmitri Vance|0", "Robert Lane|5|1"]);
+  o = await org(); await add(o, "Marta Quill", "m@example.com");
+  await file("...the second of those", { People: P(["Marta Quill", "marta2@example.com", ""]), Gifts: G(g(["Marta Quill", ""], 5)), Pledges: PL(["Marta Quill", "", "2025-09-01", 900, "Open"]) }, ["Marta Quill|0", "Marta Quill|5|1"], { o });
+  await file("a gift with only a name two people on People share is listed, never given to the first", { People: P(["John Smith", "j1@example.com", ""], ["John Smith", "j2@example.com", ""]), Gifts: G(g(["John Smith", ""], 20), g(["John Smith", "j2@example.com"], 5)) }, ["John Smith|0", "John Smith|5"], { refusals: "Gifts 2 no_donor_match 20" });
+
   const second = build({ Individuals: P(ADA, BEN), Organizations: P(["Harbor Bank", "giving@example.com", ""], ["Tide Foundation", "t@example.com", ""]), Gifts: G(g(ADA, 10)) }), ask = WP.secondSheets(second.roled);
   ok("§9 a second sheet of people stops Continue and says what to do", ask.length === 1 && WP.secondWhy(ask) === "Choose what to do with Organizations first."
     && ask[0].text === "Steward reads one Donors sheet from a workbook, and it will read Individuals. To bring these 2 rows in, copy them onto Individuals and choose the file again. To go on without them, set this sheet to “Not data”.", ask);
@@ -94,6 +99,22 @@ async function checks({ org, add, build, imp, undo, GR, W }) {
   await undo(o, r);
   ok("§9 ...and Undo takes off what the file put on, and only that", (await db(o)).join() === "Cora Lane|0,Dmitri Vance|0||do_not_contact", await db(o));
   ({ r } = await file("two people in the file who share it are both marked", { People: P(["Cora Lane", "lane@example.com", ""], ["Dmitri Vance", "lane@example.com", ""], ["", "lane@example.com", DNC]), Gifts: G(g(["Cora Lane", "lane@example.com"], 10)) }, ["Cora Lane|10||do_not_contact", "Dmitri Vance|0||do_not_contact"], { refusals: "People 4 email_only_marked" }));
+  // Whatever became of the row, everybody with the email is marked: the ones here as well as the ones in the file.
+  const LANE = ["Cora Lane", "lane@example.com"], row = ["", "lane@example.com", DNC], both = ["Cora Lane|20||do_not_contact", "Dmitri Vance|0||do_not_contact"];
+  for (const [name, sheets, want, added = []] of [["the row joins somebody on People", { People: P([...LANE, ""], row), Gifts: G(g(LANE, 20)) }, both], ["somebody only Gifts names has the email", { People: P(ADA, row), Gifts: G(g(LANE, 20)) }, ["Ada Seven|0", ...both], []],
+    ["a gift says only the email", { People: P(ADA, row), Gifts: G(g(["", "lane@example.com"], 20)) }, ["Ada Seven|0", "Dmitri Vance|20||do_not_contact"]]]) {
+    o = await org(); await add(o, "Dmitri Vance", "lane@example.com");
+    ({ r } = await file(`when ${name}, somebody here who shares it is marked too`, sheets, want, { o, added }));
+    ok("§9 ...and it's counted", r.line("emailMarks") === "1 ✓", r.at("emailMarks"));
+    await undo(o, r); ok("§9 ...and Undo takes it off", (await db(o)).join() === "Dmitri Vance|0", await db(o));
+  }
+  o = await org(); await add(o, "Cora Lane", "lane@example.com");
+  await file("a People sheet with nothing but such rows is saved", { People: P(row, ["", "x@example.com", DNC]), Gifts: [["Donor ID", "Donor Name", "Email", "Gift Date", "Amount"], ["D9", "", "", "2024-03-01", 20]] }, ["Cora Lane|0||do_not_contact"], { o, refusals: "Gifts 2 no_donor_match 20; People 2 email_only_marked; People 3 email_only_marked" });
+  // A death beside only an email is nobody's in particular
+  for (const [who, rows, want, added] of [["Cora Lane", [LANE], ["Cora Lane|20"], []], ["Cora Lane and Dmitri Vance", [LANE, ["Dmitri Vance", "lane@example.com"]], ["Cora Lane|20", "Dmitri Vance|20"], ["Dmitri Vance"]]]) {
+    ({ r } = await file(`"Deceased" beside only an email is never put on ${who}, whom a gift names`, { People: P(ADA, ["", "lane@example.com", "Deceased"]), Gifts: G(...rows.map(x => g(x, 20))) }, ["Ada Seven|0", ...want], { added, toCheck: 1 }));
+    ok("§9 ...and the end of the import asks her to check", r.end.toCheck.join() === `A row in your file says somebody is deceased, and gives no name. That row matched ${who}, so nobody was marked deceased. Check ${who}'s record.`, r.end.toCheck);
+  }
   o = await org(); const nobody = build(only("later@example.com"));
   ok("§9 nobody has it yet: the screen says Steward remembers it", WP.emailMarkWords(nobody, (await preview(o, nobody)).emails).rows.join() === "row 3: later@example.com isn't anybody in Steward yet. Steward remembers it. If somebody with that email is added later, they start with the same mark.", "");
   ({ r } = await file("...and nobody is made", only("later@example.com"), ["Ada Seven|10"], { o, refusals: marked }));

@@ -51,7 +51,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
   // org already has (Donor ID first, then email, then name); donors may be
   // empty in that mode and no new donor is ever minted from a bare id.
   const linkToExisting = req.body.linkToExisting === true;
-  if (!Array.isArray(donors) || (!donors.length && !linkToExisting))
+  if (!Array.isArray(donors) || (!donors.length && !linkToExisting && !(req.body.emailMarks || []).length))
     return res.status(400).json({ error: "donors array required" });
   if (!Array.isArray(gifts))
     return res.status(400).json({ error: "gifts array required" });

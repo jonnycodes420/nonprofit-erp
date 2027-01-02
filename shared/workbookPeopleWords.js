@@ -32,7 +32,7 @@ export function emailMarkWords(sub, whose) {
   const all = sub.emailMarks || []; if (!all.length) return null;
   const one = all.length === 1, kinds = list(Object.keys(MARK).filter(k => all.some(m => m.marks.includes(k))).map(k => MARK[k]));
   return {
-    head: `${countLabel(all.length, "row")} on your ${sub.people.sheet} sheet ${one ? "has" : "have"} only an email and ${one ? "says" : "say"} ${kinds}. Nobody is added for ${one ? "it" : "them"}. Everybody with ${one ? "that email" : "one of those emails"} is marked.`,
+    head: `${countLabel(all.length, "row")} on your ${sub.people.sheet} sheet ${one ? "has" : "have"} only an email and ${one ? "says" : "say"} ${kinds}.${all.some(m => m.came) ? "" : ` Nobody is added for ${one ? "it" : "them"}.`} Everybody with ${one ? "that email" : "one of those emails"} is marked.`,
     rows: all.slice(0, SHOWN).map(m => {
       const w = (whose || {})[m.email] || {}, names = [...new Set([...m.inFile, ...(w.names || [])])], at = `row ${m.line}: ${m.email}`;
       if (names.length) return `${at} (${list(names)}), ${list(m.marks.map(k => MARK[k]))}`;
