@@ -20,8 +20,8 @@ async function run({ ok, q, api, ORG, U, tok, civilDay }) {
   const give = (id, to) => q(`UPDATE donors SET assigned_to=$1 WHERE id=$2`, [to, id]);
 
   // ── fixtures ──────────────────────────────────────────────────────────────
-  const was = (await q(`SELECT org_kind, plan, timezone, staff_mail_enabled, onboarded_at FROM orgs WHERE id=$1`, [ORG]))[0];
-  await q(`UPDATE orgs SET org_kind=NULL, timezone='America/New_York', staff_mail_enabled=true, onboarded_at=COALESCE(onboarded_at, NOW()) WHERE id=$1`, [ORG]);
+  const was = (await q(`SELECT org_kind, plan, timezone, staff_mail_enabled, onboarded_at, emails_enabled, receipts_enabled FROM orgs WHERE id=$1`, [ORG]))[0];
+  await q(`UPDATE orgs SET org_kind=NULL, timezone='America/New_York', staff_mail_enabled=true, emails_enabled=true, receipts_enabled=false, onboarded_at=COALESCE(onboarded_at, NOW()) WHERE id=$1`, [ORG]);
   await q(`UPDATE users SET notify_weekly=true, notify_week_in_review=true, notify_step_reminder=true, notify_meeting_brief=true, notify_thread_nudge=true, notify_task_assignments=true, sees=CASE WHEN id=$3 THEN 'everyone' ELSE sees END, brief_days='every_day', can_major_gifts=(id=$2) WHERE org_id=$1`, [ORG, admin, staff]);
   await q(`DELETE FROM digest_sends WHERE org_id=$1`, [ORG]); await q(`DELETE FROM saved_reports WHERE org_id=$1`, [ORG]);
   await q(`DELETE FROM tasks WHERE org_id=$1`, [ORG]); await q(`DELETE FROM threads WHERE org_id=$1`, [ORG]);
@@ -149,6 +149,19 @@ async function run({ ok, q, api, ORG, U, tok, civilDay }) {
     const hd = await api("DELETE", "/households/" + WHOLE.hh[0], tok.port), hu = hd.body && hd.body.undoId;
     await give(WHOLE.other[0], admin); const h404 = await back(hu); await give(WHOLE.other[0], port); const h200 = await back(hu);
     ok("§11b a household comes back while everybody in it is hers, and only then", hd.status === 200 && h404.status === 404 && h404.text === nobody.text && h200.status === 200 && (await q(`SELECT COUNT(*)::int n FROM donors WHERE household_id=$1`, [WHOLE.hh[0]]))[0].n === 2, [hd.body, h404.status, h200.body]);
+    // Deleting a household gives her its people nobody owned. Undo gives them back as they were, whoever presses it, unless somebody has moved them since.
+    const nell = WHOLE.other[0], owned = async () => JSON.stringify((await q(`SELECT assigned_to, assigned_to_name, assigned_by, assigned_by_name, assigned_at, pending_assignee_invite_id, pending_assignee_name, household_id FROM donors WHERE id=$1`, [nell]))[0]);
+    const movedLines = async () => (await q(`SELECT COUNT(*)::int n FROM interactions WHERE donor_id=$1 AND note LIKE 'Reassigned from nobody%'`, [nell]))[0].n;
+    await q(`UPDATE households SET created_by=$2, primary_donor_id=$3 WHERE id=$1`, [WHOLE.hh[0], port, WHOLE.mine[0]]);
+    await q(`INSERT INTO invites (id,org_id,email,role,token,expires_at) VALUES ('inv_acc2m',$1,'zz.invited@example.org','staff','zz_acc2m_token',NOW()+interval '3 days')`, [ORG]);
+    for (const [who, t] of [["she", tok.port], ["an admin", tok.admin]]) {
+      await q(`UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL, assigned_by=NULL, assigned_by_name=NULL, assigned_at=NULL, pending_assignee_invite_id='inv_acc2m', pending_assignee_name='Zz Invited' WHERE id=$1`, [nell]);
+      const was0 = await owned(), lines0 = await movedLines(), x = await api("DELETE", "/households/" + WHOLE.hh[0], tok.port), mid = JSON.parse(await owned()), lines1 = await movedLines(), u = await api("POST", `/deleted-records/${x.body.undoId}/restore`, t);
+      ok(`§11b Undo of a household by ${who} puts back who its people belonged to, and takes the line about it away`, mid.assigned_to === port && lines1 === lines0 + 1 && u.status === 200 && (await owned()) === was0 && (await movedLines()) === lines0, [x.body, mid, u.status, was0, await owned(), lines0, lines1, await movedLines()]);
+    }
+    const x3 = await api("DELETE", "/households/" + WHOLE.hh[0], tok.port), as3 = await api("PATCH", `/donors/${nell}/assign`, tok.admin, { assignedTo: port }), now3 = JSON.parse(await owned()), u3 = await api("POST", `/deleted-records/${x3.body.undoId}/restore`, tok.admin), end3 = JSON.parse(await owned());
+    ok("§11b and somebody assigned since, by anybody, stays where they were put", as3.status === 200 && u3.status === 200 && end3.assigned_to === port && end3.assigned_at === now3.assigned_at && end3.household_id === WHOLE.hh[0], [as3.status, as3.body, now3, u3.status, end3]);
+    await q(`DELETE FROM invites WHERE id='inv_acc2m'`);
     // A task about a household that stopped being hers, and one somebody else deleted, on her own person.
     await q(`INSERT INTO tasks (id,org_id,title,due,donor_id,assigned_to,done,created_by) VALUES ('t_acc2m_adm',$1,'zzadm',$2,$3,$4,0,$4)`, [ORG, day, mine[0], admin]);
     const ad = await api("DELETE", "/tasks/t_acc2m_adm", tok.admin), adP = await back(ad.body.undoId), adA = await api("POST", `/deleted-records/${ad.body.undoId}/restore`, tok.admin);
@@ -210,9 +223,45 @@ async function run({ ok, q, api, ORG, U, tok, civilDay }) {
     const other = []; for (const u of [`/atlas/actions/${theirs.a}/yes`, `/voice/memos/${theirs.id}/cards/${theirs.c.id}/yes`, `/voice/memos/${theirs.id}/cards/${theirs.c.id}/no`, `/voice/memos/${theirs.id}/all`]) other.push((await api("POST", u, tok.port, { cardToken: theirs.token })).status);
     const mineRq = await seed({ kind: "flag", value: true }), rest = [(await api("GET", `/voice/memos/${mineRq.id}`, tok.port)).status, (await api("GET", "/voice/memos", tok.port)).status, (await api("POST", `/voice/memos/${mineRq.id}/undo`, tok.port, {})).status, (await api("POST", `/voice/memos/${mineRq.id}/runs`, tok.port, {})).status];
     ok("§11c somebody else's card stays not found to her, and so does the rest of the recordings", other.every(x => x === 404) && rest.every(x => x === 404) && (await whole(theirs.a)).state === "waiting", [other, rest]);
+    // A card's own person is asked too.
+    const writ = async () => JSON.stringify([await q(`SELECT phone, do_not_email FROM donors WHERE id=$1`, [hid[0]]), await q(`SELECT id FROM interactions WHERE donor_id=$1 ORDER BY id`, [hid[0]]), await q(`SELECT id FROM gifts WHERE donor_id=$1 ORDER BY id`, [hid[0]])]);
+    const w0 = await writ(), cardsOwn = [];
+    for (const card of [{ kind: "flag", value: true }, { kind: "contact", field: "phone", value: "555-0177" }, { kind: "sensitive", neutral: "Prefers a call." }, { kind: "money", moneyKind: "gift", cents: 7900 }]) {
+      const s = await seed({ ...card, donorId: hid[0] });
+      cardsOwn.push((await yes(tok.port, { id: s.a, token: s.token }, 79)).status, (await api("POST", `/voice/memos/${s.id}/cards/${s.c.id}/yes`, tok.port, { cardToken: s.token, confirm: { amount: "79", date: day } })).status, (await api("POST", `/voice/memos/${s.id}/all`, tok.port, { cardTokens: { [s.c.id]: s.token } })).body);
+    }
+    const admOwn = await seed({ kind: "flag", value: true, donorId: hid[0] }, admin), w1 = await writ(), admYes = await yes(tok.admin, { id: admOwn.a, token: admOwn.token }, 1);
+    ok("§11c a card about somebody who isn't hers is not found, and nothing is written", cardsOwn.every(x => x === 404 || (x && x.memo && x.memo.waiting.length === 1 && x.memo.waiting.every(c => c.state === "waiting"))) && w0 === w1 && admYes.status === 200, [cardsOwn, w0 === w1, admYes.status, admYes.body && admYes.body.sentence]);
+
+    // Typed or pressed, Undo is one door.
+    const onHer = async () => JSON.stringify([await q(`SELECT id, note FROM interactions WHERE donor_id=$1 ORDER BY id`, [mine[0]]), await q(`SELECT id, title, done, voided_at FROM tasks WHERE donor_id=$1 ORDER BY id`, [mine[0]])]);
+    for (const words of [`Log a call with ${mine[1]} today: zzroses are nice`, `Remind me to call ${mine[1]} tomorrow`]) {
+      const before = await onHer(), r = await ask(tok.port, words), sv = await api("POST", `/atlas/${r.id}/save`, tok.port, { proposalId: r.proposal && r.proposal.id }), did = await onHer();
+      await give(mine[0], admin); const u = await ask(tok.port, "undo that"), kept = await onHer(); await give(mine[0], port);
+      const u2 = await ask(tok.port, "undo that"), after = await onHer();
+      ok(`§11c a typed Undo answers as the button does (${words.split(" ")[0]})`, sv.status < 300 && did !== before && kept === did && (u.lines || []).some(l => l.line === "There's nothing of mine to undo.") && !JSON.stringify(u.lines).includes(mine[1].split(" ")[1]), [sv.status, sv.body && sv.body.sentence, did !== before, kept === did, u.lines]);
+      ok(`§11c and works as it should (${words.split(" ")[0]})`, after !== did, u2.lines);
+    }
+
+    // Yes on a thank-you sends that gift's own letter, or nothing.
+    await q(`UPDATE donors SET do_not_email=false, do_not_contact=false WHERE id=$1`, [mine[0]]);
+    const letter = async (g, words, also = []) => { await q(`DELETE FROM thank_you_drafts WHERE org_id=$1 AND gift_id=$2`, [ORG, g]); await q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice,also_gift_ids) VALUES ($1,$2,$3,$4,$5,'default',$6)`, ["ty_" + g, ORG, mine[0], g, words, also]); };
+    const sentAt = async g => (await q(`SELECT sent_at FROM thank_you_drafts WHERE id=$1`, ["ty_" + g]))[0].sent_at, thanked = async g => !!(await q(`SELECT thanked_at FROM gifts WHERE id=$1`, [g]))[0].thanked_at;
+    const toDonor = () => mails.filter(m => JSON.stringify(m.to).includes(mine[0] + "@example.org") || /zzlanterns/.test(JSON.stringify(m)));
+    for (const [who, t, by, n1] of [["she", tok.port, port, 1], ["an admin", tok.admin, admin, 2]]) {
+      const g = `g_acc2m_ty${n1}`, g2 = `g_acc2m_ty${n1}b`; await gift(g, mine[0], 31 + n1, day); await gift(g2, mine[0], 41 + n1, day);
+      await letter(g, `Dear friend,\n\nThe zzlanterns you paid for are up, number ${n1}.`, [g2]); mails.length = 0;
+      const s = await seed({ kind: "thanks", giftId: g, cents: 3200 }, by), r = await yes(t, { id: s.a, token: s.token }, 1), out = toDonor();
+      ok(`§11c ${who} says Yes to a thank-you: the gift's own letter goes, once, and every gift it names is thanked`, r.status === 200 && out.length === 1 && text(out[0].html || out[0].text).includes(`zzlanterns you paid for are up, number ${n1}`) && !!(await sentAt(g)) && (await thanked(g)) && (await thanked(g2)), [r.status, r.body && (r.body.sentence || r.body.error), out, await sentAt(g), await thanked(g), await thanked(g2)]);
+    }
+    await gift("g_acc2m_ty3", mine[0], 51, day); await letter("g_acc2m_ty3", "Dear friend,\n\nzzlanterns three."); await q(`UPDATE gifts SET thanked_at=NOW(), acknowledgement_sent=true WHERE id='g_acc2m_ty3'`); mails.length = 0;
+    for (const [who, t, by] of [["she", tok.port, port], ["an admin", tok.admin, admin]]) {
+      const s = await seed({ kind: "thanks", giftId: "g_acc2m_ty3", cents: 5100 }, by), r = await yes(t, { id: s.a, token: s.token }, 1);
+      ok(`§11c a letter that can't be read sends nothing in its place, and stays (${who})`, r.status === 409 && /nothing was sent/.test(r.body.sentence) && !mails.length && !(await sentAt("g_acc2m_ty3")), [r.status, r.body, mails.length]);
+    }
   } finally {
     await new Promise(r => sink.close(r));
-    await q(`UPDATE orgs SET org_kind=$2, plan=$3, timezone=$4, staff_mail_enabled=$5, onboarded_at=$6 WHERE id=$1`, [ORG, was.org_kind, was.plan, was.timezone, was.staff_mail_enabled, was.onboarded_at]);
+    await q(`UPDATE orgs SET org_kind=$2, plan=$3, timezone=$4, staff_mail_enabled=$5, onboarded_at=$6, emails_enabled=$7, receipts_enabled=$8 WHERE id=$1`, [ORG, was.org_kind, was.plan, was.timezone, was.staff_mail_enabled, was.onboarded_at, was.emails_enabled, was.receipts_enabled]);
     for (const t of ["calendar_events", "events", "saved_report_sends", "saved_reports", "digest_sends", "deleted_records", "notification_sends", "notification_failures", "atlas_card_decisions", "opportunities"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   }
 }

@@ -23,7 +23,7 @@ const routers = {
 function mount(ctx) {
 const {
   ACK_READY, actor, checkWriteAccess, donorFacingOrgName, orgTime, orgToday, orgTz, query, requireAdmin,
-  requireAuth, run, sendMilestoneDraft, uuid, wrap,
+  reportHooks, requireAuth, run, sendMilestoneDraft, uuid, wrap,
 } = ctx;
 // server.js loads these ESM modules at boot and sets its own binding when each
 // arrives; the code below reads them only after awaiting the same promise, so
@@ -36,13 +36,12 @@ let app = routers.r0;
 // Copy, Mark sent, Skip. That is all, and "Mark all as sent" only after every
 // draft has been OPENED — a bulk action over letters nobody read is the thing
 // that makes a thank-you queue a lie.
-app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
-  const orgId = req.user.orgId;
+const letters = async (orgId, draft = null) => {
   const TB_LIST = require("../../shared/numbers/thankBacklog");
   const NET = require("../../shared/numbers/refunds").NET_AMOUNT;
   const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
   // FIX-103: ?draft=<id>, one letter in its window (ThankYouWindow.jsx): the list's own row by the list's own rule, without the counts.
-  const only = req.query.draft ? String(req.query.draft).slice(0, 64) : null;
+  const only = draft ? String(draft).slice(0, 64) : null;
   const DF = require("./draftFund"), { GIFT_SPLIT: SPLIT, everyFundName } = require("../shared/publicFacts");   // FIX-236
   const PW = require("../core/propertyWords");   // FIX-301: stock and goods are named, never valued
   const open = await query(
@@ -84,7 +83,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   // FIX-73 item 1: a person on file twice is said on their draft, with the way to merge; "your first gift" is said once
   const twins = await require("../../shared/numbers/sameThanks").lookalikes(query, orgId, open.map(r => r.donor_id));
   const earlier = await require("../../shared/numbers/giftCount").giftsBefore(query, orgId, open.filter(x => require("../../shared/numbers/giftText").saysFirst(x.body)).map(x => x.gift_id));
-  if (only) return res.json({ drafts: open.map(shape) });   // FIX-103
+  if (only) return { drafts: open.map(shape) };   // FIX-103
   // NUMBERS-9 item 6 (W-1125-Finance-T7): the card counted drafts and said nothing of the gifts
   // waiting behind them ("4 thank-yous ready" beside 7 gifts not yet thanked). The backlog is the
   // one definition (shared/numbers/thankBacklog.js); the card says it whenever it differs.
@@ -105,7 +104,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   // FIX-70 item 2: the queue's dollars and gifts are the backlog's, the one function Home's rail, the Dashboard tile and Atlas
   // read; never a second sum over the drafts, which leaves out a waiting gift with no draft.
   const centsOf = list => list.reduce((n, r) => n + giftNow(r).cents.reduce((a, b) => a + b, 0), 0);
-  res.json({
+  return {
     count: ready, gifts: bl.n, cents: bl.cents,
     backlog,
     // The sentence Home shows (FIX-92: the one Home writes from its own rows after a click).
@@ -118,7 +117,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
       sentence: TB.beforeWords(bl) },   // FIX-86 item 1: said wherever the ready list is empty
     // FIX-80 item 5: gifts whose draft is still being written, each with "Draft on its way." (and since when, past two minutes)
     onTheWay,
-  });
+  };
   function shape(r) {
     return { id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
       donorEmail: r.donor_email || null, amount: r.amount, giftDate: r.gift_date, alsoGifts: r.also_gifts || [],
@@ -131,7 +130,10 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
       body: SB.restate(draftMod.signThankYou(GT.restateGift(GT.restateFirst(r.body, earlier.get(r.gift_id)), giftNow(r)), { donorName: r.donor_name, senderName: signer ? signer.lines.join("\n") : "", orgName: signer ? signer.orgName : org && org.name, voiceUsed: r.voice,
         person: { salutation: r.donor_salutation, spouseName: r.donor_spouse, kind: r.donor_kind } }), signer) };
   }
-}));
+};
+app.get("/thank-yous", requireAuth, wrap(async (req, res) => res.json(await letters(req.user.orgId, req.query.draft))));
+require("./giftLetter").reads(letters);
+reportHooks.letterFor = require("./giftLetter").letterFor;   // FIX-232: read by a thank-you card (routes/voice.js)
 
 // SAFE-4 item 1: the skipped drafts, each with Restore (Acknowledgments' Skipped list).
 const SKIPPED = require("./skippedThanks");

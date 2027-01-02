@@ -539,8 +539,9 @@ async function sendThanks(req, m, card) {
   if (!card.giftId) return { status: 409, error: "gift_first", sentence: "Record the gift first, then the receipt and thank-you can go." };
   const [g] = await query("SELECT id, donor_id, amount, date FROM gifts WHERE id=? AND org_id=?", [card.giftId, orgId]);
   if (!g) return { status: 404, error: "gift_gone", sentence: "That gift is no longer on the record." };
-  const drafts = await asHer(req, "GET", "/thank-yous");
-  const draft = ((drafts.body && drafts.body.drafts) || []).find(x => x.giftId === g.id);
+  if (!(await require("../server/auth/portfolio").mayOpen(req, g.donor_id))) return { status: 404, error: "gift_gone", sentence: "That gift is no longer on the record." };
+  const draft = await require("./crm").reportHooks.letterFor(orgId, g.id);   // FIX-232: the gift's own letter, or nothing goes
+  if (draft && draft.error) return { status: 409, error: "letter_unread", sentence: draft.error };
   let [task] = await query(`SELECT id FROM tasks WHERE org_id=? AND source_gift_id=? AND done=0 AND voided_at IS NULL ORDER BY created_at LIMIT 1`, [orgId, g.id]);
   if (!task) {
     const [d] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [g.donor_id, orgId]);
@@ -553,7 +554,7 @@ async function sendThanks(req, m, card) {
   const [d] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [g.donor_id, orgId]);
   const first = (await import("../shared/greeting.js")).greetingName(d || {});   // POLISH-4
   const body = draft ? draft.body : `${(await import("../shared/greeting.js")).greetingLine(d || {})}\n\nThank you for your gift.`;
-  const sent = await asHer(req, "POST", `/tasks/${task.id}/thank`, { mode: "send", giftId: g.id, subject: first ? `Thank you, ${first}` : "Thank you", body });
+  const sent = await asHer(req, "POST", `/tasks/${task.id}/thank`, { mode: "send", giftId: g.id, subject: first ? `Thank you, ${first}` : "Thank you", body, ownLetter: !!draft });
   if (sent.status >= 300) return { status: sent.status, error: "thanks_failed", sentence: (sent.body && (sent.body.sentence || sent.body.error)) || "The thank-you could not be sent." };
   // The thank-you went, so the receipt goes with it (never one without the other's chance).
   const [org] = await query("SELECT receipts_enabled FROM orgs WHERE id=?", [orgId]);

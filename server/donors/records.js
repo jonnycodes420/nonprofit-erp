@@ -603,12 +603,13 @@ const RESTORE_WITH = {
     }
   },
   // A member who joined another household since is left where they are.
-  households: async (client, x, recordId, orgId) => {
+  households: async (client, x, recordId, orgId, trashId) => {
     if (x && Array.isArray(x.member_ids) && x.member_ids.length) {
       await require("./donorSummary").lockPeople(client, orgId, x.member_ids);
       await runTx(client, "UPDATE donors SET household_id = ? WHERE id = ANY(?) AND org_id = ? AND household_id IS NULL AND erased_at IS NULL",
         [recordId, x.member_ids, orgId]);
     }
+    if (x) await require("./keepMine").giveBack(client, orgId, trashId, x.kept);   // FIX-232
   },
 };
 const TRASH_ENTITY = { interactions: "interaction", threads: "next step", tasks: "task", donor_relationships: "relationship",
