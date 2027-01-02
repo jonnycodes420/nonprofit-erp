@@ -283,6 +283,7 @@ async function run({ forty = false } = {}) {
   const machine = await machineTonight();   // FIX-96: before anybody clicks
   const loopFrom = new Date().toISOString();   // SPEED-7: the event-loop stalls inside this run's window
   const sampler = require("./poolSampler").startPoolSampler(BASE);   // PROFILE-SPEED-1: how full the pool got
+  const worker0 = await workerNow();   // FIX-303: before the first click
   const budgets = forty ? [] : await budgetLeg(async o => signedIn.get(o.id) || signIn(o));   // SPEED-5: before the twenty users, on its own
   const until = Date.now() + DURATION;
   // SPEED-4: the reports turn weighs 9, not 1, and the run is 420 s, not 300, so
@@ -314,11 +315,46 @@ const MIX = [["home", 3], ["donors", 3], ["filter", 2], ["search", 2], ["profile
       else if (what === "reports") await call(tok, "GET", `/reports/${OTHER_REPORTS[nextReport++ % OTHER_REPORTS.length]}`);
     }
   }));
+  const background = await backgroundOf(worker0);
   const health1 = await (await fetch(`${BASE}/health`)).json();
   const lim = (h) => (h.pool && h.pool.limits) || {};
   const checkoutTimeouts = (lim(health1).checkoutTimeouts || 0) - (lim(health0).checkoutTimeouts || 0);
   const poolSeen = await sampler.stop();
-  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored, budgets, machine, forty, loop: loopOf(health1, loopFrom) });
+  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored, budgets, machine, forty, background, loop: loopOf(health1, loopFrom) });
+}
+
+// FIX-303 · THE BACKGROUND SERVER TONIGHT. What follows a save runs on the worker, and this run said nothing about it: how
+// busy it was, and for each kind of job how many were due and how late they started, from the queue's own rows. One that
+// was due and had not started when the run ended counts as late as it is by then. Insights' own wait is printed and has no limit: it
+// takes turns on purpose, so that the three kinds below don't wait.
+const WORKER_BASE = (process.env.WORKER_BASE || "http://localhost:5605").replace(/\/+$/, "");
+const AFTER_A_GIFT = ["handler:afterChange", "handler:scores", "handler:thankYouDraft"];
+const AFTER_A_GIFT_MS = 8000, JOBS_MIN = 10;   // p95, with forty people
+async function onDb(fn) {
+  const { Client } = require("pg");
+  const db = new Client({ connectionString: DB });
+  await db.connect();
+  try { return await fn(db); } finally { await db.end(); }
+}
+const workerLoop = async () => { const h = await (await fetch(`${WORKER_BASE}/health`)).json().catch(() => null); return h && h.loop && h.loop.upMs ? h.loop : null; };
+async function workerNow() {
+  return { at: await onDb(async db => (await db.query("SELECT clock_timestamp()::text AS at")).rows[0].at), loop: await workerLoop().catch(() => null) };
+}
+async function backgroundOf(from) {
+  const rows = await onDb(async db => (await db.query(
+    `SELECT name, GREATEST(0, EXTRACT(EPOCH FROM COALESCE(started_at, clock_timestamp()) - run_after) * 1000)::float8 AS late, started_at IS NULL AS waiting
+       FROM job_queue WHERE created_at >= $1::timestamptz AND (started_at IS NOT NULL OR run_after <= clock_timestamp())`, [from.at])).rows);
+  const loop = await workerLoop().catch(() => null), by = new Map();
+  for (const r of rows) (by.get(r.name) || by.set(r.name, []).get(r.name)).push(r);
+  const jobs = [...by].map(([name, l]) => ({ name, n: l.length, waiting: l.filter(r => r.waiting).length, p95: Math.round(pct(l.map(r => r.late), 95)), max: Math.round(Math.max(...l.map(r => r.late))) }))
+    .sort((a, b) => b.p95 - a.p95 || a.name.localeCompare(b.name));
+  return { busyMs: loop && from.loop ? loop.busyMs - from.loop.busyMs : null, ofMs: loop && from.loop ? loop.upMs - from.loop.upMs : null, jobs };
+}
+function backgroundLines(b) {
+  const sec = ms => (ms / 1000).toFixed(1);
+  return ["", b.ofMs ? `The background server worked ${Math.round(b.busyMs / 1000)} of ${Math.round(b.ofMs / 1000)} s (${Math.round(b.busyMs / b.ofMs * 100)}%).` : `The background server's busy time was not read (${WORKER_BASE}).`, "",
+    "| background job | started late, p95 s | slowest s | n | still waiting at the end |", "|---|---:|---:|---:|---:|",
+    ...b.jobs.map(j => `| ${j.name} | ${sec(j.p95)}${AFTER_A_GIFT.includes(j.name) ? "" : " (no limit)"} | ${sec(j.max)} | ${j.n} | ${j.waiting || ""} |`), ""];
 }
 
 const RETENTION_BAR_MS = 800, PROFILE_BAR_MS = 1500;
@@ -365,7 +401,7 @@ async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30)
 // percentile, so the route is "too few to judge" rather than a pass or a miss.
 const JUDGE_MIN = 20;
 const pct = (arr, p) => { if (!arr.length) return 0; const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(p / 100 * s.length) - 1)]; };
-function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null, budgets = [], loop = null, machine = null, forty = false }) {
+function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null, budgets = [], loop = null, machine = null, forty = false, background = null }) {
   const rows = [...stats].map(([route, ms]) => ({ route, count: ms.length, p50: Math.round(pct(ms, 50)), p95: Math.round(pct(ms, 95)), max: Math.round(Math.max(...ms)), fivexx: fivexx.get(route) || 0,
     stored: storedHits ? storedHits.get(route) || 0 : null, judged: ms.length >= JUDGE_MIN }))
     .sort((a, b) => b.p95 - a.p95);
@@ -400,6 +436,10 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
   }
   if (profile.p95 >= PROFILE_BAR_MS) miss("profile", `profile open p95 ${profile.p95} ms (limit ${PROFILE_BAR_MS} ms), n=${profile.count}`, ms(prev && prev.profile && prev.profile.p95));
   if (checkoutTimeouts) miss("waits", `${checkoutTimeouts} waits for a connection gave up (limit 0)`, prev && prev.checkoutTimeouts);
+  // FIX-303: with forty people, what follows a gift starts within the limit.
+  for (const j of (forty && background && background.jobs) || []) if (AFTER_A_GIFT.includes(j.name) && j.n >= JOBS_MIN && j.p95 >= AFTER_A_GIFT_MS) {
+    miss(`late ${j.name}`, `${j.name} started ${j.p95} ms late at p95 (limit ${AFTER_A_GIFT_MS} ms), n=${j.n}`, ms(((prev && prev.jobs && prev.jobs.get(j.name)) || {}).p95));
+  }
   const pass = misses.length === 0;
   const storedCell = r => (r.stored ? `${r.stored} (${Math.round(r.stored / r.count * 100)}%)` : "");
   const lines = [
@@ -415,6 +455,7 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
     ...(liveOfStored && liveOfStored.size ? [`Stored reports computed on the request (not from the store): ${[...liveOfStored].map(([k, ms]) => `${k} ${ms.length}, slowest ${Math.round(Math.max(...ms))} ms`).join("; ")}.`] : []),
     ...(loop ? [`Event loop (SPEED-7): delay since boot p50 ${loop.delayMs ? loop.delayMs.p50 : "?"} ms, p95 ${loop.delayMs ? loop.delayMs.p95 : "?"} ms, p99 ${loop.delayMs ? loop.delayMs.p99 : "?"} ms; ` +
       `${loop.stalls} stalls of ${loop.stallMs} ms or more in this run${loop.stalls ? `, the longest ${loop.worstMs} ms; in flight most often: ${loop.inflight.map(r => `${r.route} (${r.n})`).join(", ")}` : ""}.`] : []),
+    ...(background ? backgroundLines(background) : []),
     ...(firstNight.length ? [`Over ${forty ? "a limit with forty people" : "budget"} tonight, ${prev.first ? "the first night this run has been read" : `under it the night before (${prev.at || "?"})`}: a warning, and a fail if it is over again tomorrow: ${firstNight.join("; ")}.`] : []),
     ...(budgets.length && !prev ? ["No night before to read (PREVIOUS unset or unreadable), so a budget over tonight fails."] : []),
     ...(forty && !prev ? ["No night before to read (PREVIOUS unset or unreadable), so a limit passed tonight fails."] : []),
@@ -425,7 +466,7 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
   const md = lines.join("\n");
   console.log(md);
   const out = { at: new Date().toISOString(), pass, users: USERS, seconds: Math.round(DURATION / 1000), thinkMs: THINK_MS, rows, profile, checkoutTimeouts, tooFew, judgeMin: JUDGE_MIN,
-    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, budgets, misses, firstNight, missed, machine, loop };
+    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, budgets, misses, firstNight, missed, machine, loop, background };
   if (firstNight.length && process.env.GITHUB_ACTIONS) for (const w of firstNight) console.log(`::warning::${w} (first night over; it fails if over again on the next night)`);
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(out, null, 2));
   // FIX-96: what a red night's issue says, one block per run (the workflow puts the file in the issue as it stands).
@@ -493,7 +534,7 @@ function previousNight(forty = false) {
   const map = (rows, key) => new Map((rows || []).map(r => [key(r), r]));
   // FIX-96: a night before that ran, and had no forty-person run in it, is this check's first night: a warning.
   if (!j || !Array.isArray(j.rows)) return forty ? { at: night.at, first: true, over: new Set(), rows: new Map(), budgets: new Map() } : { at: night.at, over: overOf(night), rows: new Map(), budgets: map(night.budgets, budgetKey) };
-  return { at: j.at, over: overOf(j), rows: map(j.rows, r => r.route), budgets: map(j.budgets, budgetKey), profile: j.profile, checkoutTimeouts: j.checkoutTimeouts };
+  return { at: j.at, over: overOf(j), rows: map(j.rows, r => r.route), budgets: map(j.budgets, budgetKey), jobs: map(j.background && j.background.jobs, r => r.name), profile: j.profile, checkoutTimeouts: j.checkoutTimeouts };
 }
 const overOf = j => new Set([...(j.budgets || []).filter(b => b.p95 >= b.budget || b.bad).map(budgetKey), ...(j.missed || [])]);
 
@@ -535,7 +576,7 @@ function issueLines(out) {
     ...list("Over tonight:", out.misses), ...list("Over for the first night, a warning:", out.firstNight), ...(out.machine ? ["", machineLine(out.machine)] : [])];
 }
 
-module.exports = { BUDGETS, ROOM_SIZES, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, issueLines, extras };
+module.exports = { AFTER_A_GIFT, AFTER_A_GIFT_MS, BUDGETS, ROOM_SIZES, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, issueLines, extras };
 if (require.main === module) {
   (MODE === "staging" ? stagingBudgets().then(() => process.exit(0)) : MODE === "seed" ? seed() : MODE === "warm" ? (async () => { const { pool } = require("./seed-many"); await warmRooms(pool); await pool.end(); })() : MODE === "run" || MODE === "forty" || MODE === "budgets" ? (MODE === "budgets" ? budgetsOnly() : run({ forty: MODE === "forty" })).then(o => process.exit(o.pass ? 0 : 1)) : Promise.reject(new Error("usage: ten-orgs.js seed|warm|run|forty|budgets|staging")))
     .catch(e => { console.error(e.stack || e.message); process.exit(1); });
