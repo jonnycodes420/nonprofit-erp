@@ -564,6 +564,7 @@ app.post("/donors/merge", requireAuth, checkWriteAccess, wrap(async (req, res) =
   try { await markDonorsForGeocoding(orgId, { donorIds: [primaryId] }); }
   catch (e) { console.error("[geocode] mark after merge failed:", e.message); }
   await require("../groups/groups").settle(orgId, [primaryId]).catch(e => console.error("[merge] groups:", e.message));   // FIX-265: already so, no journey starts
+  await require("../core/afterDeath").sweep(orgId).catch(e => console.error("[merge] greetings:", e.message));   // FIX-302: a merge can carry the mark
   require("../dataHealth/mergeGifts").auditMerge(req.audit, out);
   const reassigned = Object.fromEntries(out.moved.map(m => [m.table, m.rows]));
   res.json({ merged: true, primaryId, secondaryId, reassigned, mergeId: out.mergeId });

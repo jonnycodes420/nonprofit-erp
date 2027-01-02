@@ -71,6 +71,7 @@ async function list(query, orgId, today, visible = null) {
      GROUP BY x.donor_id, d.name, d.salutation, d.person_types, d.contact_name, d.address, d.address2, d.city, d.state, d.zip, d.do_not_mail, d.address_unmailable, d.about_them
      ORDER BY MIN(LEFT(x.due, 10)), d.name`,
     [orgId, orgId, orgId, ...(due ? [wk.from, wk.to] : []), ...v.args]);
+  await require("../core/livingSpouse").greetable(orgId, rows, { id: "donor_id" });   // FIX-302
   const last = await lastGifts(query, orgId, rows.map(r => r.donor_id));
   const G = await import("../../shared/greeting.js"), spouses = await require("../core/atAddress").spousesOnPaper(orgId, rows.map(r => r.donor_id));   // FIX-316
   const people = rows.map(r => {

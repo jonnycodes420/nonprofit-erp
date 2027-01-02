@@ -5,6 +5,7 @@ require("../core/signalReaders");
 require("../pledges/signals");
 require("../imports/bigJobs");   // FIX-71: the jobs running now (server/core/bigJobs.js)
 require("../donors/trashTwin");   // FIX-93: a new online person whose email is on somebody in the Trash
+require("../atlas/regreetDrafts");   // FIX-302 (server/core/afterDeath.js)
 require("../atlas/homeFacts");   // FIX-71: how many answers she pinned (server/core/homeFacts.js)
 require("../atlas/personRows");   // FIX-96: whether Atlas has a line about this person (server/core/personHas.js)
 require("../events/signals");
@@ -33,6 +34,9 @@ require("../give/planBackRows");   // FIX-161: a lost plan's row, put back (serv
 require("../give/trashPlans");   // FIX-161: the plans that keep somebody in the Trash (server/donors/trashHolds.js)
 require("../memberships/trashTerm");   // FIX-93: the term a gift renews when its member is in the Trash (server/core/onlinePerson.js)
 require("../give/planChanges");   // FIX-199: what became of a running plan (server/core/runningPlans.js)
+require("../give/chargingPlans");   // FIX-302: the gifts still running on somebody who died (server/core/afterDeath.js)
+require("../thanks/afterDeathTasks");   // FIX-302: its task, and a waiting thank-you's greeting
+require("../majorGifts/regreetDrafts");   // FIX-302: a waiting milestone draft's greeting
 require("../memberships/planTerm");   // FIX-199: the membership a plan renews (server/donors/planLines.js)
 require("../tasks/cardFailedTask");
 require("../tasks/openWork");   // FIX-318: the open steps and tasks somebody holds (server/core/openWork.js)

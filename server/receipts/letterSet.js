@@ -83,6 +83,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
          LEFT JOIN campaigns cp ON cp.id = g.campaign_id AND cp.org_id = g.org_id
         WHERE g.org_id=? AND g.id = ANY(?) AND d.deleted_at IS NULL
         ORDER BY d.name, g.date`, [orgId, ids]);
+    await require("../core/livingSpouse").greetable(orgId, rows, { id: "donor_id" });   // FIX-302: a saved greeting that names the dead
     const byDonor = new Map(), property = await require("../core/propertyWords").ofGifts(query, orgId, ids);   // FIX-301
     for (const r of rows) {
       const e = byDonor.get(r.donor_id) || { donor: r, gifts: [], rows: [] };

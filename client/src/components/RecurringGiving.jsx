@@ -10,6 +10,7 @@ import { askConfirm } from "./ConfirmDialog";
 import { askSendPlan } from "./SendPlanDialog";   // SENDS-2: more than one person, the list first
 import { censusById } from "../../../shared/numberCensus.js";
 import { errorMessage } from "../lib/domainError";
+import { urlParam, dropUrlParam } from "../lib/appUrls";
 import { displayOrgDateShort } from "../lib/orgDay";
 import { orgTodayCivil } from "../lib/orgToday";
 import { DonorLink } from "./RecordLink";
@@ -712,6 +713,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState({ key: "status", dir: 1 });
+  const [planOnly, setPlanOnly] = useState(() => urlParam("finance", "plan"));   // FIX-302: a warning's link opens that one gift
 
   const load = () => Promise.all([
     apiFetch("/recurring/roster"), apiFetch("/recurring/movement"), apiFetch("/finance/funds").catch(() => []),
@@ -720,6 +722,13 @@ export function RecurringView({ onNavigate, isReadOnly }) {
   }).catch(() => setLoading(false));
   useEffect(() => { load(); }, []);
   useLive("finance.recurring", ["gift", "person"], () => load());   // FRESH-3: a cancel, a payment or a new plan moves the roster
+  // FIX-302: the roster sits under the summary, so a link to one gift brings it into view.
+  useEffect(() => {
+    if (!planOnly || loading) return;
+    const show = () => document.querySelector('[data-testid="rec-one-plan"]')?.scrollIntoView({ block: "center" });
+    const timers = [0, 700, 1800].map(ms => setTimeout(show, ms));   // what is above it loads after it does
+    return () => timers.forEach(clearTimeout);
+  }, [loading]);
 
   const say = (msg, ms = 4000) => { setToast(msg); setTimeout(() => setToast(now => (now === msg ? null : now)), ms); };
 
@@ -774,7 +783,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
   const atRisk = subs.filter(s => s.displayStatus === "past_due" && s.source !== "offline" && !s.inTrash && !s.trashLive);   // a card to fix; an offline plan is a gift to record
 
   const filtered = useMemo(() => {
-    let rows = subs;
+    let rows = planOnly ? subs.filter(s => s.id === planOnly) : subs;
     if (statusFilter !== "all") rows = rows.filter(s => s.displayStatus === statusFilter);
     if (search.trim()) {
       const q = search.trim().toLowerCase();
@@ -790,7 +799,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       total: (a, b) => (b.chargedTotal || 0) - (a.chargedTotal || 0),
     }[sort.key] || (() => 0);
     return [...rows].sort((a, b) => sort.dir * cmp(a, b));
-  }, [subs, statusFilter, search, sort]);
+  }, [subs, statusFilter, search, sort, planOnly]);
 
   const header = (key, label, align = "left") => (
     <th style={{ textAlign: align, padding: "8px 10px", fontSize: 10.5, fontWeight: 800, color: T.ink3, whiteSpace: "nowrap" }}>
@@ -844,6 +853,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       )}
 
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        {planOnly && <span data-testid="rec-one-plan" style={{ fontSize: 13, color: T.ink }}>Showing one gift. <button onClick={() => { dropUrlParam("finance", "plan"); setPlanOnly(null); }} style={{ background: "transparent", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", font: "inherit" }}>Show all</button></span>}
         <input style={{ ...inputStyle, width: 240 }} placeholder="Search sustainers…" value={search} onChange={e => setSearch(e.target.value)} />
         <select style={{ ...inputStyle, width: "auto" }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Filter by status">
           <option value="all">All statuses</option>

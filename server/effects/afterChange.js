@@ -68,6 +68,10 @@ const STARTS_JOURNEYS = {
 // `starts`: what the caller says, over the list. History never starts one, whatever is said.
 const startsJourneys = ({ door, history = false, starts = null }) => !history && (starts === null ? Object.hasOwn(STARTS_JOURNEYS, door) && STARTS_JOURNEYS[door] === true : starts === true);
 
+// FIX-302: the doors a death (or a link to somebody who died) can arrive by. Waiting drafts stop greeting them.
+const DEATH_DOORS = new Set(["person_flag", "api_person", "relationship", "csv_import", "history_import", "old_reports_import", "sheet_import",
+  "sheet_import_bring_back", "trash_restore", "person_restore", "data_health_suggestions", "data_health_couples", "data_health_names", "repair", "script"]);
+
 // The doors that write gifts: after any of them, an old report's check may move.
 const GIFT_DOORS = new Set(["gift_form", "stripe_webhook", "giving_page", "csv_import", "history_import", "giving_source_read", "qbo_read", "capture"]);
 
@@ -250,6 +254,7 @@ async function afterChange(orgId, donorIds, { door, history = false, starts = nu
   if (!deps || !orgId || !ids.length) return result;
   const started = Date.now();
   if (recalc) await recalcDonorSummaryBatch(deps.query, ids, orgId);
+  if (DEATH_DOORS.has(door)) await require("../core/afterDeath").sweep(orgId).catch(e => console.error("[after-change] greetings:", e.message));   // FIX-302
   // FRESH-5 item 3: a stage Steward set to Lapsed that the change outlived goes before the answer, so the
   // Donors list's Stage and the profile's Current agree on the re-read (it waited for the queue, 4 s on
   // staging, and for an edited or restored gift it never went). The handler runs it again; it is a no-op then.

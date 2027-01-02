@@ -715,6 +715,7 @@ export function GlobalStyles() {
       .dp2-head .dph-row{display:contents!important;}
       .dp2-head .dph-avatar{grid-row:2!important;}
       .dp2-head .dph-contact{grid-column:1 / -1!important;grid-row:5!important;}
+      .dp2-head .dph-memory{grid-column:1 / -1!important;grid-row:4!important;}
       .dp2-head .dph-name{font-size:24px!important;}
       .dp2-head .dph-tags{display:flex!important;gap:6px;flex-wrap:wrap;}
       .dp2-head .dph-tags>div{justify-self:auto!important;}
