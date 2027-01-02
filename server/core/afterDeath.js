@@ -34,7 +34,7 @@ function swapGreeting(body, from, to) {
   for (let i = 0; i < from.length; i++) {
     if (!from[i] || !to[i] || from[i] === to[i]) continue;
     for (const [was, now] of [[from[i], to[i]], [html(from[i]), html(to[i])]]) {
-      const line = new RegExp(`^((?:\\s|<[^>]*>)*(?:[\\p{L}'’]+,? +){0,3}?)${regex(was)}(?=[ \\t]*(?:[,!:;.<\\r\\n—–]|$))`, "u");
+      const line = new RegExp(`^((?:\\s|<[^>]*>)*(?:[\\p{L}'’]+,? +){0,3}?)${regex(was)}(?=[ \\t]*(?:[,!:;.<\\r\\n\\u2014\\u2013]|$))`, "u");
       if (line.test(body)) return body.replace(line, (m, lead) => lead + now);
     }
   }
