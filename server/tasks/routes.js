@@ -394,6 +394,7 @@ async function taskExtras(orgId, b) {
   for (const [key, table, col] of [["householdId", "households", "household_id"], ["grantId", "grants", "grant_id"],
                                    ["eventId", "events", "event_id"], ["campaignId", "campaigns", "campaign_id"]]) {
     if (b[key] === undefined) continue;
+    if (key === "campaignId") b[key] = await require("../core/keptFund").keptCampaign(query, orgId, b[key]);   // FIX-170
     if (b[key] && !(await orgOwns(table, b[key], orgId))) return { refused: { error: "not_found", sentence: "That record is not in this organization." }, status: 404 };
     f[col] = b[key] || null;
   }

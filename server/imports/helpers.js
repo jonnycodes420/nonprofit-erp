@@ -27,11 +27,11 @@ const importId = prefix => prefix + uuid().replace(/-/g, "");
 // name two campaigns share is left unresolved rather than guessed.
 async function campaignIdResolver(orgId) {
   const rows = await query("SELECT id, name FROM campaigns WHERE org_id=?", [orgId]);
-  const byName = new Map();
+  const byName = new Map(), away = await require("../core/keptFund").awayMap(query, orgId);   // FIX-170: a merged campaign's name is the one it was merged into
   for (const r of rows) {
-    const k = String(r.name || "").trim().toLowerCase();
+    const k = String(r.name || "").trim().toLowerCase(), id = away.get(r.id) || r.id;
     if (!k) continue;
-    byName.set(k, byName.has(k) ? null : r.id);
+    byName.set(k, byName.has(k) && byName.get(k) !== id ? null : id);
   }
   return name => byName.get(String(name || "").trim().toLowerCase()) || null;
 }

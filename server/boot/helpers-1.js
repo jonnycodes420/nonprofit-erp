@@ -422,7 +422,7 @@ async function recordGift(o) {
   // And a fund id that was REFUSED never silently becomes a different fund:
   // that would turn a rejected (possibly cross-org) designation into one that
   // LOOKS deliberate, which is worse than none at all.
-  o = await KEPT.giftOnKept(query, o);   // FIX-170: a fund that was merged away is the one it was merged into
+  o = await KEPT.giftOnKept(query, o);   // FIX-170: a fund or a campaign that was merged away is the one it was merged into
   let fundId = o.fundId || null;
   let fundRefused = false;
   if (fundId && !o.fundOwned && !(slip && slip.funds.has(fundId))) {
@@ -614,7 +614,7 @@ async function recordGift(o) {
   }
 
   // FIX-170: was its fund merged at that same moment? Asked with the gift, and before the event, or the thank-you names a fund put away.
-  let { gift, followed } = slip ? { gift: { id: giftId }, followed: null } : await KEPT.savedGift(query, orgId, giftId, [fundId, bookFund]);
+  let { gift, followed } = slip ? { gift: { id: giftId }, followed: null } : await KEPT.savedGift(query, orgId, giftId, [fundId, bookFund], o.campaignId || null);
   if (followed) fundId = followed.fund_id;
 
   // ── BUILD-88b B.2 — A PAYMENT THAT MATCHES AN INSTALMENT APPLIES ──────────
@@ -722,7 +722,7 @@ async function recordGift(o) {
     if (parts) { followed = parts; gift.fund_id = fundId = parts.fund_id; }
   }
   await OUTBOX.markReady(ev.id, {
-    ...(await giftFactsNow(orgId, giftId, o.donorId)), ...(followed ? { fundId } : {}),
+    ...(await giftFactsNow(orgId, giftId, o.donorId)), ...(followed ? { fundId, campaignId: followed.campaign_id || null } : {}),
     appliedInstallment: !!appliedInstallment, appliedMembership: !!appliedMembership,
   });
   let later = null, start = null;

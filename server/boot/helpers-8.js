@@ -1050,7 +1050,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
                             WHERE g2.org_id = campaigns.org_id AND ${CAMPAIGN_GIFT_MATCH("g2", "campaigns")}), 0)
                 + ${PUBLIC_BAR_GRANTS("campaigns")}
                 END AS raised
-         FROM campaigns WHERE id = ? AND org_id = ?`, [w.campaignId, org.id]);
+         FROM campaigns WHERE id = ? AND org_id = ?`, [await KEPT.keptCampaign(query, org.id, w.campaignId), org.id]);   // FIX-170
       r.campaign = c ? {
         id: c.id, name: c.name, description: c.donor_description || null,
         story: Array.isArray(c.donor_story) ? c.donor_story : null,

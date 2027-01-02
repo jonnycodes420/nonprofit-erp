@@ -401,7 +401,8 @@ const donateHandler = async (req, res) => {
   // the admin explicitly declared where this page's money counts. Validated by
   // construction — pageCampaignId was written through the org-scoped
   // POST/PUT /giving-pages validation, never trusted raw from this request.
-  const effectiveCampaignId = pageCampaignId || (eventGift && eventGift.campaignId) || campaignId || "";
+  const askedCampaign = pageCampaignId || (eventGift && eventGift.campaignId) || campaignId || "";
+  const effectiveCampaignId = away.get(askedCampaign) || askedCampaign;   // FIX-170: merged since the page was opened
 
   // POLISH-9 (W-1110-Fundraising-02X): the public name, never orgs.name.
   const orgPublic = await donorFacingOrgName(org.id, org.name);

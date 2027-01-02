@@ -967,11 +967,10 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
   await RS.sure(req, withTransaction, async (txc) => {
   const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
   const named = [...toInsert, ...asked.map(x => x.row || x)].filter(g => g.fund_id);
-  if (named.length) {   // FIX-170: the fund kept, and none is merged until this file is in
-    const KEPT = require("../core/keptFund"); await KEPT.holdFor(onTx, orgId);
-    const away = await KEPT.awayMap(onTx, orgId);
-    for (const g of named) g.fund_id = away.get(g.fund_id) || g.fund_id;
-  }
+  // FIX-170: the fund and the campaign kept, and none is merged until this file is in
+  const KEPT = require("../core/keptFund"); await KEPT.holdFor(onTx, orgId);
+  const away = await KEPT.awayMap(onTx, orgId);
+  for (const g of named) g.fund_id = away.get(g.fund_id) || g.fund_id;
   await require("../erasure/lookedOnce").fromFile(txc);   // FIX-283
   await PEOPLE.mark(onTx, jobRunId);   // FIX-95
   for (const g of recentToRecord) ledger.created(g.amount);
@@ -993,7 +992,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(RS.d
             `INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign,campaign_id,fund_id,notes,external_id,payment_method,import_id,created_by,created_by_name,event_id)
              VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
              ON CONFLICT (org_id, external_id) WHERE external_id IS NOT NULL DO NOTHING RETURNING id`,
-            [id, orgId, g.donorId, g.amount, g.date, g.type, g.campaign, campaignIdOf(g.campaign), g.fund_id, g.notes, g.externalId || null,
+            [id, orgId, g.donorId, g.amount, g.date, g.type, g.campaign, away.get(campaignIdOf(g.campaign)) || campaignIdOf(g.campaign), g.fund_id, g.notes, g.externalId || null,
              g.paymentMethod, runId, actor(req).id, actor(req).name, eventIdOf(g.campaign)]
           );
           if (!kept.length) { g._conflicted = true; continue; }
