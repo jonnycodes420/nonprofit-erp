@@ -82,7 +82,7 @@ const DEPS_OF = {
 };
 // Raise a report's version whenever its answer's shape or rule changes: a kept answer of the build before is then never read.
 // A report that isn't here has never changed since answers were kept.
-const VERSION = { "giving-summary": "v3", annual: "v2", bookkeeper: "v2", deposits: "v3", "non-cash": "v3", "by-group": "v2" };
+const VERSION = { "giving-summary": "v4", annual: "v2", bookkeeper: "v2", deposits: "v3", "non-cash": "v3", "by-group": "v3" };
 const depsFor = (key) => (KEYS.has(key) ? DEPS_OF[key] || DEPS : DEPS_OF[key] || null);
 const ALLOWED_QUERY = new Set(["yearMode", "year"]);
 // SPEED-5 · NEVER SERVED OUT OF DATE. The other stored reports may be read a moment old, said to be, while they refresh

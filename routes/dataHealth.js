@@ -1205,11 +1205,12 @@ app.post("/data-health/pledge-dates/apply", requireAuth, checkWriteAccess, wrap(
   if (ids && !ids.length) return res.status(400).json({ error: "Choose at least one pledge." });
   const orgId = req.user.orgId, me = await who(req);
   const batchId = newId("pdf");
-  const touched = new Set();
-  let n = 0;
+  const touched = new Set(), PL = require("../server/core/pledgeLines").pledgeLines();
+  let n = 0, befores = new Map();
   // one click at a time per org, so two clicks cannot move one pledge twice
   await withAdvisoryLock(`pledge-dates:${orgId}`, () => withTransaction(async (client) => {
     const props = await pledgeEventDayRows(orgId, ids);
+    befores = await PL.snapshot(orgId, props.map(p => p.pledgeId));   // FIX-150: each changed pledge gets its timeline line
     for (const p of props) {
       for (const i of p.installments) {
         if (i.after === i.before) continue;
@@ -1225,15 +1226,21 @@ app.post("/data-health/pledge-dates/apply", requireAuth, checkWriteAccess, wrap(
     }
   }));
   if (touched.size) await require("../server/effects/afterChange").afterChange(orgId, [...touched], { door: "data_health_pledge_dates" }).catch(e => console.error("[data-health] pledge dates after change:", e.message));
+  await PL.recordMany({ orgId, befores, actorId: me.id });
   res.status(201).json({ applied: n, batchId: n ? batchId : null, sentence: `${pledgeWord(n)} ${n === 1 ? "its" : "their"} first installment on Dec 31 of the event's year now.` });
 }));
 // FIX-291: a date somebody changed since stays, and one that would bring on reminder emails asks first (server/pledges/healthDates.js).
 app.post("/data-health/pledge-dates/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId, batchId = String(req.body?.batchId || "");
+  // FIX-150: Undo writes its own line, so the timeline keeps what happened.
+  const PL = require("../server/core/pledgeLines").pledgeLines();
+  const moved = (await query("SELECT DISTINCT pledge_id FROM pledge_date_fixes WHERE org_id=? AND batch_id=?", [orgId, batchId])).map(r => r.pledge_id);
+  const befores = await PL.snapshot(orgId, moved);
   const out = await withAdvisoryLock(`pledge-dates:${orgId}`, () => require("../server/core/pledgeDateFixes").undo(orgId, batchId, req.body?.confirm === true));
   if (!out) return res.status(404).json({ error: "Nothing to undo." });
   if (out.ask) return res.status(409).json({ error: "confirm_reminders", code: "confirm_reminders", sentence: out.ask, donors: out.donors, reminders: out.reminders });
   if (out.undone) await require("../server/effects/afterChange").afterChange(orgId, out.donorIds, { door: "data_health_pledge_dates_undo" }).catch(e => console.error("[data-health] pledge dates undo after change:", e.message));
+  if (out.undone) await PL.recordMany({ orgId, befores, actorId: req.user.userId });
   res.json({ undone: out.undone, left: out.left, sentence: out.sentence });
 }));
 

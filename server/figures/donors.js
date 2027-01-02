@@ -10,6 +10,7 @@ const { lazy } = require("../shared/lazy");   // FIX-304: each is looked up once
 const personHas = lazy(() => require("../core/personHas"));
 const lifetimeFile = lazy(() => require("../../shared/numbers/lifetime"));
 const giftCheck = lazy(() => require("../../shared/numbers/giftCheck"));
+const creditKept = lazy(() => require("../../shared/numbers/creditKept"));
 const engagementFile = lazy(() => require("../insights/engagement"));
 const donorStatus = lazy(() => require("../donors/donorStatus"));
 const giftCount = lazy(() => require("../../shared/numbers/giftCount"));
@@ -166,15 +167,15 @@ module.exports = [
     label: "Soft credit",
     measure: () => "sum",
     params: { donor: "id:required" },
-    sentence: () => "Gifts this person is credited with but did not give themselves: someone else's gift credited to them, and soft or matching credit records. Soft credit is never added to Lifetime, a campaign, a goal or an average.",
+    sentence: () => "Gifts this person is credited with but did not give themselves: someone else's gift credited to them, less anything given back, and soft or matching credit records. Soft credit is never added to Lifetime, a campaign, a goal or an average.",
     sql: (orgId, p) => ({
       sql: `SELECT sc.id, 'soft_credit' AS type, g.donor_id, COALESCE(gd.name, 'Someone no longer in Steward') AS name, g.date,
-                   ROUND(sc.amount::numeric, 2) AS amount, 'Credited from their gift' AS detail
+                   ${creditKept().CREDIT_AMOUNT()} AS amount, 'Credited from their gift' AS detail
               FROM gift_soft_credits sc
               JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
               JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id AND d.deleted_at IS NULL
               LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
-             WHERE sc.org_id = ? AND sc.donor_id = ? AND ${giftCheck().CONFIRMED("g")}
+             WHERE sc.org_id = ? AND sc.donor_id = ? AND ${giftCheck().CONFIRMED("g")} AND ${creditKept().CREDIT_CENTS()} > 0
             UNION ALL
             SELECT g.id, 'gift', g.donor_id, d.name, g.date, ROUND(g.amount::numeric, 2), INITCAP(TRIM(g.type))
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
@@ -495,7 +496,7 @@ module.exports = [
       stripe: "Every gift from this person paid through Stripe outside a giving page or a connected source.",
       quickbooks: "Every gift from this person that Steward read from your QuickBooks books.",
       plan: "Every gift this monthly plan has charged so far.",
-      recurring: "Every gift this schedule in a connected source has brought in so far.",
+      recurring: "Every gift this schedule in a connected source has brought in so far. Where the source names no schedule, that is every gift of the same amount from it since the first one Steward counted.",
     }[p.origin] || "Every gift from this person from this place.") + " A refund of one of these gifts comes off here too, as it does from Lifetime.",   // MONEY-3 item 3
     sql: (orgId, p) => {
       const args = [orgId, p.donor];
@@ -507,8 +508,12 @@ module.exports = [
       else if (p.origin === "plan") { if (!p.ref) throw new FigureParamError("ref names the plan."); w = " AND og.recurring_subscription_id = ?"; args.push(p.ref); }
       else if (p.origin === "recurring") {
         if (!p.ref) throw new FigureParamError("ref names the schedule.");
+        // A schedule the source names is matched by its name. One Steward only saw as a pattern has none: its gifts are
+        // the same amount from that source, with no schedule named, since the first one counted.
         w = ` AND EXISTS (SELECT 1 FROM giving_recurring r WHERE r.id = ? AND r.org_id = og.org_id AND r.donor_id = og.donor_id
-                           AND r.source_id = og.giving_source_id AND r.recurring_ref = og.provider_recurring_ref)`;
+                           AND r.source_id = og.giving_source_id AND (r.recurring_ref = og.provider_recurring_ref
+                             OR (r.recurring_ref IS NULL AND og.provider_recurring_ref IS NULL AND ROUND(og.amount::numeric * 100) = r.amount_cents
+                                 AND LEFT(og.date::text, 10) >= LEFT(r.first_gift_on::text, 10))))`;
         args.push(p.ref);
       }
       else throw new FigureParamError("origin is page, source, stripe, quickbooks, plan or recurring.");
@@ -731,9 +736,9 @@ module.exports = [
     has: p => ["money.fundraisers", p.donor],
     sentence: () => "Every gift given through a peer-to-peer page this person runs, added up to the cent.",
     sql: (orgId, p) => ({
-      sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(gd.name, 'A supporter') AS name, g.date,
-                   ROUND(g.amount::numeric, 2) AS amount, 'Peer-to-peer page: ' || ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS detail
-              FROM gifts g JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id
+      sql: `SELECT r.id, 'gift' AS type, g.donor_id, COALESCE(gd.name, 'A supporter') AS name, r.date,
+                   ROUND(r.amount::numeric, 2) AS amount, 'Peer-to-peer page: ' || ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} AS detail
+              FROM gifts g JOIN peer_fundraisers pf ON pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id AND g.refund_of IS NULL AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")} ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
               LEFT JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id
              WHERE g.org_id = ? AND pf.person_id = ?`,
       args: [orgId, p.donor], order: "date DESC NULLS LAST, id",

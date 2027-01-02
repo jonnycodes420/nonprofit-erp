@@ -27,7 +27,7 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
   const saved = await saveOnce({ orgId, giftId: g.id, was, refundId }, async (books, row) => {
     const w = await recordGift({
       giftId: refundId, orgId, donorId: row.donor_id, amount: -cents / 100, date: day, type: "refund", fundId: row.fund_id || null,
-      paymentMethod: g.payment_method || null, pledgeId: g.pledge_id || null, campaign: g.campaign || "", campaignId: g.campaign_id || null,
+      paymentMethod: g.payment_method || null, pledgeId: g.pledge_id || null, campaign: row.campaign || "", campaignId: row.campaign_id || null,
       notes: `Refund: ${reason}`,
       refundOf: g.id, refundReason: reason, applyInstallment: false, membershipRenewal: false,
       thankYou: false, alreadyThanked: true, defaultFund: false, door: "refund", source: "refund",
@@ -77,11 +77,18 @@ async function comesOff(query, orgId, refundId) {
   } catch (e) { console.error(`[refund] ${refundId}: what each fund gave back:`, e.message); return null; }
 }
 
+// The gift's one receipt that isn't void, and whether it was made after that refund.
+const liveReceipt = async (query, orgId, giftId, refundId = null) => (await query(
+  `SELECT id, receipt_number, amount, created_at >= (SELECT created_at FROM gifts WHERE id=? AND org_id=?) AS since
+     FROM receipts WHERE gift_id=? AND org_id=? AND type='gift' AND voided_at IS NULL`, [refundId, orgId, giftId, orgId]))[0];
+
 // The gift's receipt: voided, and issued again for what is left. The new one and the void of the old one are saved together
 // (issueGiftReceipt's `replaces`), so the donor is never between the two: a receipt that couldn't be updated still stands, and
 // its own line offers "Void and reissue" (server/receipts/drift.js).
+// Undo refund uses it too (FIX-207 item 5), with its own `why` and `undone`: there is no refund row any more, so a receipt that
+// already says what is left stands, and a gift whose receipt a later refund only voided is given one again.
 // { voided, reissued, words, left }: what became of the receipt, and whether it is left for a person to put right.
-async function settleReceipt(ctx, { orgId, g, refundId, cents, full, day, reason, who }) {
+async function settleReceipt(ctx, { orgId, g, refundId = null, cents, full, day, reason, who, undone = false }) {
   const { query, run, issueGiftReceipt } = ctx;
   let old = null;
   const named = r => ({ id: r.id, number: r.receipt_number });
@@ -90,23 +97,23 @@ async function settleReceipt(ctx, { orgId, g, refundId, cents, full, day, reason
     try {
       // The gift as it is now, not as it was saved: another refund of it may have been saved since.
       const now = await onFile(query, orgId, g.id);
-      const [rc] = await query(`SELECT id, receipt_number, amount, created_at >= (SELECT created_at FROM gifts WHERE id=? AND org_id=?) AS since
-          FROM receipts WHERE gift_id=? AND org_id=? AND type='gift' AND voided_at IS NULL`, [refundId, orgId, g.id, orgId]);
-      if (!rc) return { voided: old && named(old), reissued: null, words: old ? `Receipt #${old.receipt_number} is void.` : null };
+      const rc = await liveReceipt(query, orgId, g.id, refundId);
+      if (!rc && !undone) return { voided: old && named(old), reissued: null, words: old ? `Receipt #${old.receipt_number} is void.` : null };
       // Already made for what is left: by a try before this one whose answer was lost, or by the other refund.
-      if (rc.since && toC(rc.amount) === now.left) return old && old.id !== rc.id ? said(old, rc) : { voided: null, reissued: null, words: null };
+      if (rc && (rc.since || undone) && toC(rc.amount) === now.left) return old && old.id !== rc.id ? said(old, rc) : { voided: null, reissued: null, words: null };
       old = rc;
-      const why = `Refunded ${usd(cents)} on ${day} (${reason}). Voided by ${who.name}.`;
+      const why = undone ? `The ${usd(cents)} refund was undone on ${day} (${reason}) by ${who.name}.` : `Refunded ${usd(cents)} on ${day} (${reason}). Voided by ${who.name}.`;
       const letGo = words => run("UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE id=? AND org_id=? AND voided_at IS NULL", [words, rc.id, orgId]);
       if (now.left > 0) {
         const [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
         const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [now.row.donor_id, orgId]);
         const r = await issueGiftReceipt({ ...g, ...now.row, amount: now.left / 100, refund_net: true, refunded_in_full: false }, o, d,
-          { send: false, by: who, manual: true, replaces: { id: rc.id, letGo: n => letGo(`${why} Reissued as #${n} for ${usd(now.left)}.`) } });
-        if (r && r.created) return said(rc, r.receipt);
+          { send: false, by: who, manual: true, ...(rc ? { replaces: { id: rc.id, letGo: n => letGo(`${why} Reissued as #${n} for ${usd(now.left)}.`) } } : {}) });
+        if (r && r.created) return rc ? said(rc, r.receipt) : { voided: null, reissued: issued(r.receipt), words: `Receipt #${r.receipt.receipt_number} for ${usd(toC(r.receipt.amount))} is ready.` };
         if (r && (r.skipped === "gift_changed" || r.skipped === "gift_removed")) throw new Error(r.skipped);   // read it again
       }
       // Nothing is left, or this gift can't have a receipt now: the old one is only voided.
+      if (!rc) return { voided: null, reissued: null, words: null };
       await letGo(why);
       return { voided: named(rc), reissued: null, words: `Receipt #${rc.receipt_number} is void.` };
     } catch (e) { console.error(`[refund] gift ${g.id}: its receipt, try ${go}:`, e.message); if (!await again(e, go)) break; }
@@ -118,4 +125,4 @@ async function settleReceipt(ctx, { orgId, g, refundId, cents, full, day, reason
   function said(was, is) { return { voided: named(was), reissued: issued(is), words: `Receipt #${was.receipt_number} is void, and #${is.receipt_number} for ${usd(toC(is.amount))} is ready.` }; }
 }
 
-module.exports = { writeRefund, usd, toC };
+module.exports = { writeRefund, settleReceipt, liveReceipt, usd, toC };

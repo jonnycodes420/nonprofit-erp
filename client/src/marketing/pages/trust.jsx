@@ -97,11 +97,12 @@ export function YourData() {
       <h3>When a donor asks to be forgotten</h3>
       <p>Open their record, choose More, then Erase this person at the bottom of that menu, and type ERASE to confirm. Their name, contact details, notes, tags, photo and every logged email, meeting and conversation are removed for good, including the copies of their name on ledger lines and receipt records. Their gifts stay on your books with no name, on their own line in Finance. Your totals no longer count them. Receipts already issued keep their number and amount, without the name.</p>
       <p>Two things stay, on purpose. If they asked not to be emailed, their address stays on your do-not-email list, so they are never emailed again by accident. And your audit log keeps the history of changes made before the erasure; it records that the erasure happened and who did it, never what was erased.</p>
+      <p>One thing to check yourself. Steward can't read names inside scans or photos, and doesn't look in files attached to other people's emails. If you keep any on somebody else's record, or uploaded one, it may still name the person you erased.</p>
       <h3>Reach us</h3>
       <p>Write to <a href="mailto:jonathan@stewardapp.dev">jonathan@stewardapp.dev</a>. A person reads every message.</p>
       <p>See also: <a href="/subprocessors">who else touches your data</a> and <a href="/security">security and trust</a>.</p>
     </div></section>
-    <FaqS items={[["Can we undo an erasure?", "No. It asks twice because it cannot be undone."], ["Do the donor's gifts disappear?", "No. They stay on your books with no name, on their own line in Finance. Your totals no longer count them. Receipts already issued keep their number and amount, without the name."]]} />
+    <FaqS items={[["Can we undo an erasure?", "No. It asks twice because it cannot be undone."], ["Can anything still name them?", "A scan or photo, or a file attached to somebody else's email, may. Steward can't read names inside scans or photos and doesn't look in those attachments, so check them yourself."], ["Do the donor's gifts disappear?", "No. They stay on your books with no name, on their own line in Finance. Your totals no longer count them. Receipts already issued keep their number and amount, without the name."]]} />
     <FinalCta />
   </>;
 }

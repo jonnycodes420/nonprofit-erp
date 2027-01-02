@@ -10,7 +10,7 @@ module.exports = () => ({
     label: "Given through",
     measure: () => "sum",
     params: { donor: "id:required", through: "id:required" },
-    sentence: () => "The organization's own gifts credited to this person, softly: at the soft credit's amount, or the whole gift when they are linked as its Owner or its program officer (gives through it). Recognition, never added to their own lifetime. A refund and a credit row are not money given.",
+    sentence: () => "The organization's own gifts credited to this person, softly: at the soft credit's amount, or the whole gift when they are linked as its Owner or its program officer (gives through it), less anything given back. Recognition, never added to their own lifetime. A refund and a credit row are not money given.",
     // NUMBERS-9 item 5: the one table the rail's Gives through and the organization's Given through it read.
     sql: (orgId, p) => {
       const ST = require("../../shared/numbers/softThrough");

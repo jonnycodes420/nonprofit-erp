@@ -62,6 +62,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **A person's Send asks for one yes, by name, before it goes (FIX-308).** `recordStaffConfirm({ …, about })`, or `recordPress` when the
   person's own switches still decide: `about` names the email (`draft:<id>`), and `server/mail/oneSend.js` gives one yes at a time for
   it. A 409 carries its own sentence. A new Send button needs an `about` (`send-plan-scan.js`) and a row in `tests/lib/fix308Once.js`.
+- **A gift's thank-you card sends once, whoever holds it (FIX-232, part 3).** Cards are named by the person and the gift's day, and a gift
+  already marked thanked gets only the receipt it lacks, or a refusal with who and when (`server/atlas/cardThanks.js`). One written by hand on a task is never held to it.
 - **A volunteer reminder is only a reminder while its shift is tomorrow (SENDS-2).** The list hides one whose shift
   (its slot, or its sign-up's) is not tomorrow in org time, a send refuses it by id ("Ana's shift was Nov 14, so this
   reminder is out of date."), and the hourly volunteer sweep sets it `expired`. Any other volunteer draft older than
@@ -473,6 +475,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   A count of steps is not a count of emails: a sentence that says how many went counts the ones the log says were sent.
 - **`orgSendsSql` leaves out archived organizations as well as demo ones (FIX-190).** Their places wait for Restore, which carries on
   from the same one. A campaign that came due goes back to a draft. Receipts, links somebody asked for and the trial reminder go.
+- **A list she confirms asks the mail rules first (FIX-311),** each draft as the kind it is sent as (`draftText.kindOf`), so the number she
+  confirms is the number that goes. A survey asks each person once: `server/outreach/surveyAsks.js`, asked by the list and the press.
 - **A staff email asks who its reader is before it is written (FIX-232).** `mailFor(orgId, userId)` in `server/auth/portfolioMail.js`, before
   the day or week is reserved. It throws when that can't be read: send nothing, reserve nothing, try again. Never a line saying something was left out.
 - **A scheduled report to named people is staff mail with its own Unsubscribe (REPORTS-6).** Kind `report_schedule`; its

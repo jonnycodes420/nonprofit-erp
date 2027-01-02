@@ -40,6 +40,7 @@ const COLS = ["id", "org_id", "donor_id", "amount", "date", "type", "campaign", 
   "idempotency_key", "created_by", "created_by_name", "import_id", "event_id", "gift_type",
   // ASKS-1: an auction purchase states what the item was worth, as recordGift does
   "deductible_amount", "quid_pro_quo_desc", "quid_pro_quo_value",
+  "campaign_id",   // FIX-124: left out, a batch gift's campaign was only its words, and nothing said so
   "scheduled_on",   // TRUTH-6: dated after today is scheduled (shared/numbers/scheduled.js), as in recordGift
   "external_id"];   // IMPORT-13: the old system's gift ID, so the same ID resent is the same gift
 const RESTRICTED = ["program_restricted", "capital", "time_restricted"];
@@ -68,8 +69,11 @@ async function recordGifts(list, deps) {
   // Rule 1 — a fund and a method, always (recordGift's two cases, read once)
   // FIX-170: a fund that was merged away is the one it was merged into, and none is merged until this batch is saved
   if (require("../db/query").inAmbientTransaction()) await KEPT.holdFor(query, orgId);
-  const away = list.some(o => o.fundId) ? await KEPT.awayMap(query, orgId) : new Map();
+  const away = list.some(o => o.fundId || o.campaignId) ? await KEPT.awayMap(query, orgId) : new Map();
   if (away.size) list = list.map(o => (away.has(o.fundId) ? { ...o, fundId: away.get(o.fundId) } : o));
+  // FIX-124: a gift that only says its campaign's name is given its ID, by the lookup every door uses. Its words stay as the file had them.
+  const named = list.some(o => o.campaign && !o.campaignId) ? await require("./campaignByName").resolver(query, orgId) : null;
+  const campaignOf = o => (o.campaignId ? away.get(o.campaignId) || o.campaignId : (named && o.campaign && named(o.campaign)) || null);
   const asked = [...new Set(list.map(o => o.fundId).filter(Boolean))];
   const okFunds = new Set(asked.length ? (await query("SELECT id FROM fin_funds WHERE org_id=? AND id = ANY(?)", [orgId, asked])).map(r => r.id) : []);
   for (const f of asked) if (!okFunds.has(f)) console.error(`[gift] refused a fund id that is not this org's: ${f}`);
@@ -91,7 +95,7 @@ async function recordGifts(list, deps) {
     if (!fundId && !fundRefused && o.defaultFund !== false) fundId = await unrestricted();
     const amount = round2(o.amount);
     const paymentMethod = String(o.paymentMethod || "").trim() || GIFT_METHOD_UNKNOWN;
-    rows.push({ o, id: o.giftId || newId("g"), amount, date, undated, fundId, paymentMethod,
+    rows.push({ o, id: o.giftId || newId("g"), amount, date, undated, fundId, paymentMethod, campaignId: campaignOf(o),
       type: require("./giftTypeStored").storedGiftType(o.type, paymentMethod),   // FIX-130: recordGift's own rule
       oldHistory: undated || (o.history === true && HISTORY.isOldHistory(date, o.today || today)) });
   }
@@ -104,6 +108,7 @@ async function recordGifts(list, deps) {
     r.o.quidProQuoValue != null ? round2(Math.max(0, r.amount - Number(r.o.quidProQuoValue))) : null,
     r.o.quidProQuoValue != null ? String(r.o.quidProQuoDesc || "").slice(0, 300) : null,
     r.o.quidProQuoValue != null ? round2(Number(r.o.quidProQuoValue)) : null,
+    r.campaignId,
     r.date ? require("../../shared/numbers/scheduled").scheduledOn(r.date, r.o.today || today) : null,
     r.o.externalId ? String(r.o.externalId).slice(0, 200) : null]);
   const made = new Set((await SIG.together(async () => { const ins = await query(
@@ -174,7 +179,7 @@ async function recordGifts(list, deps) {
     const evs = kept.map(r => {
       const f = facts.get(r.o.donorId) || {};
       return OUTBOX.rowFor(orgId, "gift.recorded", {
-        giftId: r.id, donorId: r.o.donorId, amount: r.amount, cents: Math.round(r.amount * 100), fundId: r.fundId, campaignId: null,
+        giftId: r.id, donorId: r.o.donorId, amount: r.amount, cents: Math.round(r.amount * 100), fundId: r.fundId, campaignId: r.campaignId,
         importId: r.o.importId, type: r.type, recurring: false, recurringSubscriptionId: null, fundName: r.o.fundName || null,
         source: r.o.source || null, door: r.o.door || "gift_form", history: r.o.history === true, oldHistory: r.oldHistory,
         thankedElsewhere: r.o.alreadyThanked === true, fromImport: true, thankYou: r.o.thankYou !== false, afterChange: r.o.afterChange !== false,

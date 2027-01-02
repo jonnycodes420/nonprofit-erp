@@ -450,10 +450,13 @@ app.post("/campaigns/from-template", requireAuth, adminUnlessEmailTemplate, chec
   }
 
   const campaignId = newId("camp");
-  await run(
-    `INSERT INTO campaigns (id, org_id, name, type, status, goal_amount, start_date, end_date, donor_facing_name, goal_progress_public)
-     VALUES (?,?,?,'appeal','draft',?,?::date,?::date,?,TRUE)`,
-    [campaignId, orgId, plan.campaign.name, goal, plan.campaign.startDate, plan.campaign.endDate, plan.campaign.name]);
+  await withAmbientTransaction(async () => {
+    await run(
+      `INSERT INTO campaigns (id, org_id, name, type, status, goal_amount, start_date, end_date, donor_facing_name, goal_progress_public)
+       VALUES (?,?,?,'appeal','draft',?,?::date,?::date,?,TRUE)`,
+      [campaignId, orgId, plan.campaign.name, goal, plan.campaign.startDate, plan.campaign.endDate, plan.campaign.name]);
+    await require("../money/campaignByName").made({ query, run }, orgId, campaignId, plan.campaign.name);   // FIX-124
+  });
 
   // THE PAGE. A starter widget list, published straight away — a campaign page
   // that exists only as a draft is a campaign page nobody can give through, and
@@ -510,7 +513,7 @@ app.post("/campaigns/from-template", requireAuth, adminUnlessEmailTemplate, chec
 // in with everything else somebody has to do this fortnight.
 app.get("/campaigns/:id/plan", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [c] = await query("SELECT id, name, start_date, end_date FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const [c] = await query("SELECT id, name, start_date, end_date, match_cents::float8 AS match_cents, match_sponsor FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!c) return res.status(404).json({ error: "not_found" });
   const rows = await query(
     `SELECT id, title, due, done, type, assigned_to_name FROM tasks
@@ -519,6 +522,7 @@ app.get("/campaigns/:id/plan", requireAuth, wrap(async (req, res) => {
   const today = orgToday(await orgTz(orgId));                    // ORG_TZ_SEAM_OK
   res.json({
     campaignId: c.id, campaignName: c.name,
+    match: c.match_cents ? { matchCents: c.match_cents, sponsor: c.match_sponsor || "" } : null,   // FIX-320: the boxes start from what is saved
     steps: rows.map(r => ({
       id: r.id, title: r.title, due: r.due, done: r.done === 1,
       type: r.type, owner: r.assigned_to_name || null,
@@ -534,7 +538,7 @@ app.get("/campaigns/:id/plan", requireAuth, wrap(async (req, res) => {
 // cleared by sending nothing.
 app.put("/campaigns/:id/match", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [c] = await query("SELECT id, name, to_char(end_date,'YYYY-MM-DD') AS ends FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const [c] = await query("SELECT id, name, match_sponsor, to_char(end_date,'YYYY-MM-DD') AS ends FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!c) return res.status(404).json({ error: "not_found" });
   const raw = req.body?.matchCents;
   if (raw === null || raw === "" || raw === undefined) {
@@ -546,7 +550,8 @@ app.put("/campaigns/:id/match", requireAuth, requireAdmin, checkWriteAccess, wra
   if (!Number.isInteger(cents) || cents <= 0) {
     return res.status(400).json({ error: "A match is a whole number of cents above zero, or nothing at all." });
   }
-  const sponsor = String(req.body?.sponsor || "").trim().slice(0, 120) || null;
+  // FIX-320: a sponsor not sent stays as saved; an empty one clears it.
+  const sent = req.body?.sponsor, sponsor = sent === undefined ? c.match_sponsor : String(sent || "").trim().slice(0, 120) || null;
   // THE CLOCK STARTS WHEN THE MATCH DOES, and an existing one keeps its own
   // start: money that arrived before anybody promised to double it was never
   // part of the promise, and re-saving the sponsor's name must not re-claim it.

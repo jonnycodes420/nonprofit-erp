@@ -867,11 +867,17 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
   const [matchMsg, setMatchMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const filled = useRef(null);   // FIX-320: the boxes are filled once, so a live re-read never overwrites what is being typed
 
   const liveRev = useLiveRev("campaign.plan", ["fund", "gift"]);
   useEffect(() => {
     if (!campaignId) return;
-    apiFetch(`/campaigns/${campaignId}/plan`).then(setPlan).catch(() => setPlan({ steps: [] }));
+    apiFetch(`/campaigns/${campaignId}/plan`).then(got => {
+      setPlan(got);
+      if (filled.current === campaignId) return;
+      filled.current = campaignId;
+      setMatch({ amount: got.match ? String(got.match.matchCents / 100) : "", sponsor: got.match?.sponsor || "" });
+    }).catch(() => setPlan({ steps: [] }));
   }, [campaignId, liveRev]);
 
   async function saveMatch(clear) {
@@ -880,7 +886,7 @@ function CampaignPlanPanel({ campaignId, isReadOnly }) {
     try {
       const cents = clear ? null : Math.round(Number(match.amount || 0) * 100);
       const out = await apiFetch(`/campaigns/${campaignId}/match`, {
-        method: "PUT", body: JSON.stringify({ matchCents: cents, sponsor: match.sponsor || undefined }),
+        method: "PUT", body: JSON.stringify({ matchCents: cents, sponsor: filled.current === campaignId || match.sponsor ? match.sponsor : undefined }),
       });
       setMatchMsg(out.sentence || "");
       if (clear) setMatch({ amount: "", sponsor: "" });
@@ -1370,7 +1376,7 @@ function FundsView({ data, onNavigate }) {
         <div style={{ flex: "1 1 260px" }}>
           <div style={{ fontSize: 13.5, color: T.ink2, lineHeight: 1.6 }}>Funds live in <strong>Finance</strong> they're the accounting home for restricted and unrestricted money. Manage balances, targets, and restrictions there so there's one source of truth.</div>
         </div>
-        <button onClick={() => onNavigate && onNavigate("finance")} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 16px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>Open Finance → Funds</button>
+        <button onClick={() => onNavigate && onNavigate("finance", { subtab: "funds" })} style={{ background: T.gold, border: "none", borderRadius: 10, padding: "9px 16px", color: T.onBrass, fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>Open Finance → Funds</button>
       </div>
       {funds.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(240px,1fr))", gap: 12 }}>

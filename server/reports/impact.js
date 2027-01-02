@@ -74,7 +74,7 @@ async function impactData(orgId, donorId) {
 
   const recentGifts = await query(
     // FLOWS-14: recent GIFTS (money.js GIFT: no refund row, nothing refunded in full), by the one order.
-    `SELECT g.amount, g.date, g.campaign FROM gifts g WHERE g.donor_id = ? AND g.org_id = ? AND ${require("../../shared/numbers/money").GIFT("g")}
+    `SELECT g.amount, g.date, COALESCE(${require("../core/campaignName").nameSql("g")}, g.campaign) AS campaign FROM gifts g WHERE g.donor_id = ? AND g.org_id = ? AND ${require("../../shared/numbers/money").GIFT("g")}
       ORDER BY ${require("../../shared/numbers/lastGift").LAST_GIFT_ORDER} LIMIT 5`,
     [donor.id, orgId]
   );

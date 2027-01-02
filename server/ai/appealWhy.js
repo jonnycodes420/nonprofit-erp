@@ -18,14 +18,14 @@ async function campaignRow(orgId, id) {
   return c || null;
 }
 
-// Every gift of one campaign, positive or negative (a refund comes off).
+// Every gift of one campaign and, as rows of their own, what was given back of each (FIX-215: a refund goes where its gift goes).
 async function campaignGifts(orgId, c) {
   const rows = await query(
-    `SELECT g.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "g.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, LEFT(g.date, 10) AS date, g.amount::text AS amount
-       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${require("../../shared/numbers/money").MONEY("g")}
+    `SELECT r.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "g.donor_id")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, LEFT(r.date, 10) AS date, r.amount::text AS amount
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
+      WHERE g.org_id = ? AND ${require("../../shared/numbers/refunds").GIVEN("g")} AND d.deleted_at IS NULL AND ${require("../../shared/numbers/money").MONEY("g")}
         AND (g.campaign_id = ? OR (g.campaign_id IS NULL AND g.campaign = ?))
-      ORDER BY g.date DESC NULLS LAST, g.id`, [orgId, c.id, c.name]);
+      ORDER BY r.date DESC NULLS LAST, r.id`, [orgId, c.id, c.name]);
   return rows.map(r => ({ ...r, cents: cents(r.amount) }));
 }
 

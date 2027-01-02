@@ -537,7 +537,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
       }
       if (g.credit) {   // FIX-87 item 6: someone else's gift, soft-credited to this person
         title = `Soft credit of ${fmtFull(g.amount_cents / 100)}`;
-        body = g.gift_cents == null ? "For a gift somebody else gave. It is recognition: their own giving does not include it." : `${g.anonymous ? "Someone" : g.giver_name} gave ${fmtFull(g.gift_cents / 100)}. It is recognition: their own giving does not include it.`;
+        body = g.gift_cents == null ? "For a gift somebody else gave. It is recognition: their own giving does not include it." : `${g.anonymous ? "Someone" : g.giver_name} gave ${fmtFull(g.gift_cents / 100)}${g.kept_cents < g.gift_cents ? `, and ${fmtFull((g.gift_cents - g.kept_cents) / 100)} of it was given back` : ""}. It is recognition: their own giving does not include it.`;
         return { title, body, meta, by, type };
       }
       if (g.honoree) {   // SAFE-2 item 2: a gift given in this person's honor or memory, by someone else

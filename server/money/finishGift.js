@@ -87,7 +87,7 @@ async function finish(deps, orgId, ev, { applyInstallment = true } = {}) {
   if (!g.audited) await step("audit row", () => require("./giftAudit").afterGift(query, { orgId, giftId: g.id, donorId: g.donor_id, amount: g.amount, date: g.date, door: ev.door, ...who, posted: false, reference: g.stripe_payment_id || g.external_id || null }));
   if (wrong.length) return wrong;
   const facts = await step("event", () => deps.giftFactsNow(orgId, g.id, g.donor_id));
-  await step("event", async () => { await OUTBOX.markReady(ev.id, { ...facts, donorId: g.donor_id, appliedInstallment: !!paid, appliedMembership: renewed }); if (!ev.relayed) await OUTBOX.relay([ev.id]); });
+  await step("event", async () => { await OUTBOX.markReady(ev.id, { ...facts, donorId: g.donor_id, appliedInstallment: !!paid, appliedMembership: renewed, timelineOwed: false }); if (!ev.relayed) await OUTBOX.relay([ev.id]); });
   return wrong;
 }
 

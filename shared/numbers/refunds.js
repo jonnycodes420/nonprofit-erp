@@ -5,16 +5,32 @@
 //   NET_AMOUNT(g)              gift row `g`'s amount less its refunds, in dollars (a receipt's "the gift as it is now")
 "use strict";
 const REFUNDED_CENTS_SQL = "SELECT COALESCE(-SUM(ROUND(amount * 100)), 0)::bigint AS c FROM gifts WHERE org_id = ? AND refund_of = ?";
-const NET_AMOUNT = (g = "g") => `(${g}.amount + COALESCE((SELECT SUM(rf.amount) FROM gifts rf WHERE rf.org_id = ${g}.org_id AND rf.refund_of = ${g}.id), 0))`;
+const BACK = (where, by = "") => `SELECT ${by}SUM(rf.amount) AS back FROM gifts rf WHERE ${where}`;   // the one sum of refund rows, for a gift or for a whole organization
+const NET_AMOUNT = (g = "g") => `(${g}.amount + COALESCE((${BACK(`rf.org_id = ${g}.org_id AND rf.refund_of = ${g}.id`)}), 0))`;
 // MONEY-3 item 3 · A REFUND ROW COMES FROM WHERE ITS GIFT CAME FROM. Fleet (8 to 9 Dec): "Profile 'Gifts through Stripe'
 // figure gross ($25) beside the same profile's net header." A card refund is written as its own negative row with no
 // Stripe payment id and no giving page (the refund has no checkout), so a figure that picks gifts by where they came
 // from kept the gift and dropped its refund. `cond` is SQL on alias `og`, the gift row itself or, for a refund row, the
 // gift it refunds; row `g` passes when that gift passes, so a refund always sits in the same place as its gift.
 const AS_ITS_GIFT = (g, cond) => `EXISTS (SELECT 1 FROM gifts og WHERE og.org_id = ${g}.org_id AND og.id = COALESCE(${g}.refund_of, ${g}.id) AND (${cond}))`;
+// FIX-215 · A REFUND GOES WHERE ITS GIFT GOES. A page's, a fundraiser's, a campaign's or an event's total is what is left of the
+// gifts it holds, whatever day the money went back, and nothing on a public page says that any did. The gifts are picked by the gift
+// alone (GIVEN: never a refund row), then:
+//   KEPT_AMOUNT(g)    for a sum: the gift less its refunds
+//   WITH_REFUNDS(g)   for a list that opens the sum: joins r(id, date, amount), the gift's own row and then each of its refunds
+// Not "the refund row, if its gift matches" inside the match: that is right too, and takes 2 seconds instead of 0.1 on 200,000 gifts.
+const KEPT_AMOUNT = (g = "g") => `(CASE WHEN ${g}.refund_of IS NULL THEN ${NET_AMOUNT(g)} ELSE 0 END)`;   // a refund row that names the page itself is never taken off twice
+const GIVEN = (g = "g") => `${g}.refund_of IS NULL`;
+const WITH_REFUNDS = (g = "g") => `JOIN LATERAL (SELECT ${g}.id, ${g}.date, ${g}.amount UNION ALL
+                SELECT rf.id, rf.date, rf.amount FROM gifts rf WHERE rf.org_id = ${g}.org_id AND rf.refund_of = ${g}.id) r ON true`;
+//   PLACE_OF(g, col)  for a read by day, where a refund stays its own row on its own day: the page or event it belongs to is its gift's
+const PLACE_OF = (g, col) => `(CASE WHEN ${g}.refund_of IS NULL THEN ${g}.${col} ELSE (SELECT og.${col} FROM gifts og WHERE og.org_id = ${g}.org_id AND og.id = ${g}.refund_of) END)`;
 // FLOWS-9: gift ? (org ?) is marked refunded in full exactly when its refunds net it to $0 or less.
 // Run after a refund row is taken back, so every count (giftCount.js reads the mark) agrees again.
 const REMARK_IN_FULL_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("gifts")} <= 0) WHERE id = ? AND org_id = ?`;
+// The same for many gifts whose amounts were just corrected (gift ids, org). Only a gift that is marked or has a refund can be wrong.
+const REMARK_MANY_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("gifts")} <= 0) WHERE id = ANY(?::text[]) AND org_id = ? AND refund_of IS NULL
+  AND (refunded_in_full IS TRUE OR EXISTS (SELECT 1 FROM gifts rx WHERE rx.org_id = gifts.org_id AND rx.refund_of = gifts.id))`;
 
 // DEFINE-1 item 6 · REFUNDS COUNTED ONE WAY, AND SAID AS WHICH. Jarvis (22 Nov):
 // "refunded gifts counted three ways on three surfaces". The profile's average
@@ -130,5 +146,5 @@ function stripeGivenBackCents(r, cents) {
   return l.data.reduce((n, x) => n + (x.id === r.id || x.status === "failed" || x.status === "canceled" ? 0 : Number(x.amount) || 0), cents);
 }
 
-module.exports = { stripeGivenBackCents, heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundedOf, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
+module.exports = { REMARK_MANY_SQL, stripeGivenBackCents, heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundedOf, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, KEPT_AMOUNT, GIVEN, WITH_REFUNDS, PLACE_OF, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };

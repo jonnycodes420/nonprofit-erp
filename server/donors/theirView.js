@@ -22,7 +22,7 @@ async function lines(user, orgId, rows) {
 // Credits on this person for gifts other people gave. `real` is the giver's own id, for the check, and never leaves here.
 async function credits(user, orgId, rows) {
   const hid = PF.isScoped(user) ? await hiddenSet(user, orgId, rows.map(r => r.real)) : new Set();
-  return rows.map(({ real, ...r }) => (hid.has(real) ? { ...r, giver_id: null, giver_name: null, gift_cents: null, gift_id: null, anonymous: false } : r));
+  return rows.map(({ real, ...r }) => (hid.has(real) ? { ...r, giver_id: null, giver_name: null, gift_cents: null, kept_cents: null, gift_id: null, anonymous: false } : r));
 }
 
 // Gifts given in this person's honor or memory. The row's id is the gift's, so it goes with the rest.

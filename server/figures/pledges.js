@@ -62,10 +62,10 @@ module.exports = [
     params: { campaign: "id:required", noGrants: "bool" },   // FIX-70: a public bar that leaves grants off opens the gifts alone
     sentence: p => p.noGrants ? "Every gift given to this goal, at the full amount the donor paid. Its grants are left off the public bar, so they are not here." : "Every gift given to this goal, at the full amount the donor paid, and every grant awarded toward it. Soft and matching credits are not counted.",
     sql: (orgId, p) => ({
-      sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date,
-                   ROUND(g.amount::numeric, 2) AS amount, 'Gift' AS detail
+      sql: `SELECT r.id, 'gift' AS type, g.donor_id, d.name, r.date,
+                   ROUND(r.amount::numeric, 2) AS amount, 'Gift' AS detail
               FROM campaigns c
-              JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}
+              JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")} ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
               LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE c.org_id = ? AND c.id = ?${p.noGrants ? "" : `
             UNION ALL
@@ -88,13 +88,13 @@ module.exports = [
     sql: (orgId, p) => ({
       // FIX-49: the parent's own gifts and its children's, each gift ONCE
       // (DISTINCT ON the gift) even when it matches two of those campaigns.
-      sql: `SELECT * FROM (SELECT DISTINCT ON (g.id) g.id, 'gift' AS type, g.donor_id, d.name, g.date,
-                   ROUND(g.amount::numeric, 2) AS amount, c.name AS detail
+      sql: `SELECT * FROM (SELECT DISTINCT ON (r.id) r.id, 'gift' AS type, g.donor_id, d.name, r.date,
+                   ROUND(r.amount::numeric, 2) AS amount, c.name AS detail
               FROM campaigns c
-              JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}
+              JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")} ${require("../../shared/numbers/refunds").WITH_REFUNDS("g")}
               LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE c.org_id = ? AND c.goal_amount > 0 AND (c.id = ? OR c.parent_goal_id = ?)
-             ORDER BY g.id, (c.id = ?) DESC) gg
+             ORDER BY r.id, (c.id = ?) DESC) gg
             UNION ALL
             SELECT gr.id, 'grant', gr.funder_donor_id, gr.funder, ${require("../../shared/numbers/orgTime").orgDayTextSql("gr.awarded_at", "gr.org_id")},
                    ROUND(COALESCE(gr.amount, 0)::numeric, 2), 'Grant awarded'

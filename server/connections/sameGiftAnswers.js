@@ -16,6 +16,7 @@ const { giftsByKey } = require("../core/giftsByKey");
 const { giftsNow } = require("../core/importedGift");
 const { unfinished } = require("../money/finishGift");
 const { BUSY } = require("../shared/requestLimits");
+const { CAMPAIGN } = require("../shared/followMerges");
 const { centsOf } = require("../../shared/numbers/money");
 
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
@@ -134,7 +135,9 @@ async function twoFromFile(ctx, { orgId, q, row, who }) {
 async function addFromFile(ctx, { orgId, q, row, who }) {
   const [p] = await ctx.query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [(row.args || {}).donorId || "", orgId]);
   const { stands, said, finish, received } = DOORS.get("file") || {};   // the import's own (server/imports/helpers.js)
-  const args = row.args || {}, key = args.idempotencyKey || `same-gift:${q.id}`, importId = stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null;
+  const args = { ...(row.args || {}) };
+  if (args.campaignId && !(await ctx.query(`SELECT 1 FROM ${CAMPAIGN.things} WHERE id=? AND org_id=?`, [args.campaignId, orgId])).length) delete args.campaignId;   // FIX-124: deleted since; its words are looked up
+  const key = args.idempotencyKey || `same-gift:${q.id}`, importId = stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null;
   const w = await gate(orgId, q.amount_cents, async leave => ctx.recordGift({ ...args, idempotencyKey: key, conflict: args.conflict || "idempotency", onSaved: leave, orgId, donorId: p ? p.id : q.donor_id, importId,
     afterChange: undefined, actorId: who.id, actorName: who.name, ...(row.anonymous ? { anonymous: true } : {}) }));
   const giftId = w?.gift?.id || w?.giftId || (w?.duplicate && (await giftsByKey(ctx.query, orgId, [key])).get(key)) || null;

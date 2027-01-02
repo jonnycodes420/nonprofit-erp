@@ -237,7 +237,7 @@ async function briefRowsFor(orgId, donorId, viewer = null) {
 
   // GIFTS — the last twelve, each its own row, with its fund and how it came in.
   const gifts = await query(
-    `SELECT g.id, g.amount, g.date, g.type, g.payment_method, g.campaign, f.name AS fund_name
+    `SELECT g.id, g.amount, g.date, g.type, g.payment_method, COALESCE(${require("../core/campaignName").nameSql("g")}, g.campaign) AS campaign, f.name AS fund_name
        FROM gifts g LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
       WHERE g.org_id=? AND g.donor_id=? AND g.is_sample IS NOT TRUE AND ${require("../../shared/numbers/money").MONEY("g")}   -- FIX-70: a brief states no amount nobody has confirmed
       ORDER BY g.date DESC NULLS LAST, g.id LIMIT 12`, [orgId, donorId]);
@@ -268,11 +268,11 @@ async function briefRowsFor(orgId, donorId, viewer = null) {
   }
   // SOFT CREDITS (BUILD-98 Part 1) — gifts that were somebody else's money.
   const given = await query(
-    `SELECT sc.id, sc.role, d.id AS real, ROUND(sc.amount * 100)::int AS credit_cents, g.id AS gift_id, g.amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS giver
+    `SELECT sc.id, sc.role, d.id AS real, ${require("../../shared/numbers/creditKept").CREDIT_CENTS()}::int AS credit_cents, g.id AS gift_id, g.amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS giver
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} ORDER BY g.date DESC NULLS LAST LIMIT 6`, [orgId, donorId]).catch(() => []);
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} AND ${require("../../shared/numbers/creditKept").CREDIT_CENTS()} > 0 ORDER BY g.date DESC NULLS LAST LIMIT 6`, [orgId, donorId]).catch(() => []);
   const hid = await require("./theirView").hiddenSet(viewer, orgId, given.map(sc => sc.real));   // FIX-232
   for (const sc of given) {
     refs.add(`softcredit:${sc.id}`);
@@ -281,8 +281,8 @@ async function briefRowsFor(orgId, donorId, viewer = null) {
       lines.push(`softcredit:${sc.id}: soft-credited ${money.formatCentsPlain(sc.credit_cents)} on ${sc.date} for a gift somebody else gave. This is recognition, not their own giving.`);
       continue;
     }
-    facts.softCredits.push(sc);
-    lines.push(`softcredit:${sc.id}: soft-credited for ${money.formatCentsPlain(storedCentsOr0(sc.amount))} given by ${sc.giver} on ${sc.date}`
+    facts.softCredits.push({ ...sc, amount: sc.credit_cents / 100 });   // FIX-213: the credit, not the whole gift
+    lines.push(`softcredit:${sc.id}: soft-credited for ${money.formatCentsPlain(sc.credit_cents)} given by ${sc.giver} on ${sc.date}`
       + `${sc.role ? ` as ${sc.role}` : ""}. The money was ${sc.giver}'s; this is recognition, not their own giving.`);
   }
 

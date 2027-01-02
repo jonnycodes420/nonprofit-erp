@@ -28,6 +28,7 @@ const { newId } = require("../shared/newId");
 const DF = require("../../shared/numbers/defaultFund");
 const { formatCentsPlain: usd } = require("../money/cents");
 const PS = require("./postingState");
+const SAVE = require("../money/giftSave");   // FIX-97
 
 const routers = { r1: express.Router() };
 
@@ -37,6 +38,7 @@ const routers = { r1: express.Router() };
 // postGiftRows writes many in one statement per 400; postGiftRow is one of them.
 // Returns the gift ids it wrote a row for.
 const COLS = 15;
+const COUNT_AT = 1000;   // gifts in one posting; the imports' own mark (combined.js IMPORT_ANALYZE_AT)
 async function postGiftRows(q, list) {
   const wrote = new Set();
   for (let i = 0; i < list.length; i += 400) {
@@ -52,6 +54,46 @@ async function postGiftRows(q, list) {
   return wrote;
 }
 async function postGiftRow(q, r) { return (await postGiftRows(q, [r])).size > 0; }
+
+// FIX-97 · A GIFT AND ITS LEDGER LINE ARE ONE STATEMENT. The same row as postGiftRows writes, as a piece of the gift's own
+// INSERT (like signals.statement), so a server that stops can't leave a gift the books never heard of. It looks up the
+// posting setting, account 4010, the default fund and the person's name itself: a read before the save would make every
+// gift of that amount wait at the gate (giftGate.js) for it.
+//   `from`  the CTE the gift's insert is, RETURNING id: no gift saved, no line
+//   `n`     the last placeholder the statement already uses
+//   `hold`  leave the line out and say only whether it is owed
+// `sql` goes after the gift's CTE. `booked` and `owed` are what to select: the line went in; or it is owed and didn't
+// (no chart yet, no fund, held; `fund` is the one it went to), which postOwed below writes straight after. An organization that turned posting off owes none.
+function statement(r, { from, n, hold = false }) {
+  let k = n;
+  const params = [], P = v => { params.push(v); return `$${++k}`; };
+  const org = P(r.orgId);
+  const posts = `EXISTS (SELECT 1 FROM ${from}) AND ${SAVE.POSTS_SQL(org)}`;
+  if (hold) return { sql: "", params, booked: "FALSE", owed: `(${posts})`, fund: "NULL::text" };
+  const date = P(r.date), said = P(r.description || null), amount = P(r.amount), fund = P(r.fundId || null), person = P(r.donorId);
+  const sql = `,
+     booked AS (INSERT INTO fin_transactions (id,org_id,date,description,vendor_donor,amount,type,account_id,fund_id,donor_id,source,gift_id,created_by,created_by_name)
+       SELECT ${P(newId("ft"))}, ${org}, ${date}, COALESCE(${said}::text, 'Gift from ' || COALESCE(NULLIF(d.name, ''), 'Donor')), COALESCE(d.name, ''), ${amount}::numeric, 'income',
+              a.id, f.id, ${person}, ${P(r.source || "gift")}, ${from}.id, ${P(r.actorId)}, ${P(r.actorName)}
+         FROM ${from}
+         JOIN LATERAL (SELECT ${SAVE.GIFT_ACCOUNT_SQL(org)} AS id) a ON a.id IS NOT NULL
+         JOIN LATERAL (SELECT COALESCE(${fund}::text, ${DF.DEFAULT_FUND_SQL(org)}) AS id) f ON f.id IS NOT NULL
+         CROSS JOIN LATERAL (SELECT ${SAVE.PERSON_NAME_SQL(person)} AS name) d
+        WHERE ${posts}
+       ON CONFLICT (gift_id) WHERE gift_id IS NOT NULL DO NOTHING RETURNING id, fund_id)`;
+  return { sql, params, booked: "EXISTS (SELECT 1 FROM booked)", fund: "(SELECT fund_id FROM booked)", owed: `(${posts} AND NOT EXISTS (SELECT 1 FROM booked))` };
+}
+
+// The line a saved gift still owes, written straight after it: the chart is made if there is none. The gift is read and held in
+// the same statement, so one deleted in between gets no line. Gives back { fund_id } when it is on the books, else null. It may
+// throw, and the caller says what that means: the gift is saved, and a line that can't be written waits under Waiting to post.
+const postOwed = (q, r, ensureOrgLedger) => SAVE.apart(q, async () => {
+  await ensureOrgLedger(r.orgId, { heal: true });
+  const L = statement(r, { from: "g", n: 2 });
+  const [done] = await q(`WITH g AS (${SAVE.GIFT_HELD_SQL("$1", "$2")})${L.sql}
+    SELECT fund_id FROM booked UNION ALL SELECT fund_id FROM fin_transactions WHERE gift_id = $1`, [r.giftId, r.orgId, ...L.params]);
+  return done || null;
+});
 
 const { GROUP_KEY, groupLabel, fyFromOf, waitingGifts, groupsFor, goneToTrash } = require("../../shared/numbers/waitingToPost");
 
@@ -150,6 +192,9 @@ function mount(ctx) {
       return { status: 201, body: { batchId, n, cents, amount: cents / 100,
         sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} posted to the books (${usd(cents)}), each to its own fund. Undo takes exactly these rows back off.` } };
     }));
+    // FIX-227: a big posting is most of the books Postgres has never counted, and Finance's summary, read the moment this answers,
+    // was refused after 10 s (34,000 gifts). So the table is counted first, as an import does. It can't fail or hold up the posting.
+    if (out.status === 201 && out.body.n >= COUNT_AT) await require("../core/countTables").countTables("ledger-post", ["fin_transactions"]);
     if (out.status === 201) {
       req.audit && req.audit.entity && req.audit.entity("ledger_post", out.body.batchId, `${out.body.n} gifts posted`);
       req.audit && req.audit.action && req.audit.action(`posted ${out.body.n} waiting gifts (${usd(out.body.cents)}) to the books`);
@@ -179,4 +224,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { routers, mount, postGiftRow, postGiftRows };
+module.exports = { routers, mount, postGiftRow, postGiftRows, statement, postOwed };

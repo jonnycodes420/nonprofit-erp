@@ -39,7 +39,7 @@ function sameInstant(block, isoUtc) {
 const ORG = "org_cal1mv", ORG2 = "org_cal1mv2";
 const PORT = Number(process.env.CALENDAR_MOCK_PORT || 5823);
 process.env.STEWARD_CREDENTIAL_KEY = process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789";
-const TABLES = ["volunteer_signups", "volunteer_slot_roles", "volunteer_slots", "volunteer_opportunities", "meeting_effects", "calendar_events", "mailbox_connections", "tasks", "threads", "interactions", "donors", "users"];   // FIX-33: a moved meeting writes its effects
+const TABLES = ["events", "volunteer_signups", "volunteer_slot_roles", "volunteer_slots", "volunteer_opportunities", "meeting_effects", "calendar_events", "mailbox_connections", "tasks", "threads", "interactions", "donors", "users"];   // FIX-33: a moved meeting writes its effects
 
 let refuse = false;
 const patches = [];
@@ -69,6 +69,8 @@ async function reset() {
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Dana','admin')`, [`u_${o}`, o, `dana@${o}.local`, pw]);
   }
   await q(`INSERT INTO donors (id,org_id,name,stage,created_by,created_by_name) VALUES ('d_cal1_a',$1,'Calendar Fixture A','active','system:test','test')`, [ORG]);
+  // The step is another person's: A's meeting takes up A's open step and moves it with itself (FLOWS-4).
+  await q(`INSERT INTO donors (id,org_id,name,stage,created_by,created_by_name) VALUES ('d_cal1_b',$1,'Calendar Fixture B','active','system:test','test')`, [ORG]);
   const { sealBag } = await import("../shared/secretBox.js");
   await q(`INSERT INTO mailbox_connections (id,org_id,user_id,provider,address,status,credentials_sealed,token_expires_at,calendar_granted,created_by,created_by_name)
            VALUES ('mbx_cal1',$1,$2,'google',$3,'active',$4,NOW() + INTERVAL '1 day',true,'system:test','test')`,
@@ -81,7 +83,7 @@ async function reset() {
            VALUES ('cal_cal1_m',$1,$2,'google','gev_1','Coffee with A',$3,$4,ARRAY['d_cal1_a'],'system:test','test')`,
     [ORG, `u_${ORG}`, `${MON}T14:00:00Z`, `${MON}T15:00:00Z`]);   // 10:00 to 11:00 in New York
   await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,due_time,opened_on,owner_id,owner_name,created_by,created_by_name)
-           VALUES ('th_cal1_s',$1,'d_cal1_a','call','Call',$2,'09:30',$2,$3,'Dana','system:test','test')`, [ORG, plus(1), `u_${ORG}`]);
+           VALUES ('th_cal1_s',$1,'d_cal1_b','call','Call',$2,'09:30',$2,$3,'Dana','system:test','test')`, [ORG, plus(1), `u_${ORG}`]);
   await q(`INSERT INTO volunteer_opportunities (id,org_id,name,slug,created_by,created_by_name) VALUES ('vop_cal1',$1,'Clean-up','cal1-clean-up','system:test','test')`, [ORG]);
   await q(`INSERT INTO volunteer_slots (id,org_id,opportunity_id,date,start_time,end_time,capacity,published,created_by,created_by_name)
            VALUES ('vsl_cal1',$1,'vop_cal1',$2,'09:00','12:00',4,true,'system:test','test')`, [ORG, plus(2)]);
@@ -155,6 +157,55 @@ async function reset() {
   const other = await api("GET", `/calendar/items?from=${MON}&to=${plus(6)}`, tok2);
   ok("§3 …and sees none of it on their calendar", other.status === 200 && !other.body.items.some(i => /cal1/.test(i.id)), other.body.items.map(i => i.id));
   ok("§3 a drag on a logged or read-only item is refused before any request", !!C.moveRequest({ type: "journey", editable: { move: false } }, { days: 1 }).refused);
+
+  // ── §4 · FIX-315: a calendar left open never puts back what somebody else changed ──
+  console.log("\n— §4 · an old screen's drag is refused —");
+  await q(`INSERT INTO events (id,org_id,name,event_type,date,start_time,end_time,created_by,created_by_name) VALUES ('evt_cal1',$1,'Spring Supper','gala',$2,'18:00','20:00','system:test','test')`, [ORG, plus(3)]);
+  await q(`INSERT INTO events (id,org_id,name,event_type,date,created_by,created_by_name) VALUES ('evt_cal1_nt',$1,'No Time','gala',$2,'system:test','test')`, [ORG, plus(3)]);
+  await q(`INSERT INTO events (id,org_id,name,event_type,date,start_time,created_by,created_by_name) VALUES ('evt_cal1_ne',$1,'No End','gala',$2,'17:00','system:test','test')`, [ORG, plus(3)]);
+  await q(`INSERT INTO tasks (id,org_id,title,due,assigned_to,created_by,created_by_name) VALUES ('tsk_cal1',$1,'Order chairs',$2,$3,'system:test','test')`, [ORG, plus(1), `u_${ORG}`]);
+  const load = async () => (await api("GET", `/calendar/items?from=${MON}&to=${plus(13)}&types=meeting,step,shift,event`, tok)).body.items;
+  const open = await load(), seen = id => open.find(i => i.id === id);
+  const ev = () => q(`SELECT date::text AS date, start_time, end_time FROM events WHERE id='evt_cal1'`).then(r => r[0]);
+  // a colleague moves each of the five after the calendar was opened
+  await api("PATCH", "/events/evt_cal1/schedule", tok, { date: plus(3), startTime: "19:00", endTime: "21:30" });
+  await api("PATCH", "/volunteer-hub/slots/vsl_cal1", tok, { startTime: "10:00", endTime: "13:00" });
+  await api("PUT", "/threads/th_cal1_s", tok, { time: "15:00" });
+  await api("PATCH", "/tasks/tsk_cal1/due", tok, { due: plus(5) });
+  await q(`UPDATE calendar_events SET starts_at=$1, ends_at=$2 WHERE id='cal_cal1_m'`, [`${MON}T18:00:00Z`, `${MON}T19:00:00Z`]);
+  const was = patches.length;
+  for (const [id, word] of [["event:evt_cal1", "event"], ["shift:vsl_cal1", "shift"], ["step:th_cal1_s", "step"], ["task:tsk_cal1", "task"], ["meeting:cal_cal1_m", "meeting"]]) {
+    const r = await send(C.moveRequest(seen(id), { days: 1 }));
+    ok(`§4 an old screen's drag of the ${word} is refused, and says so`, r.status === 409 && r.body.sentence === `Somebody changed this ${word} since your calendar opened. It shows the new time now. Nothing moved.`, [r.status, r.body]);
+  }
+  const e1 = await ev(), [s4] = await q(`SELECT date, start_time, end_time FROM volunteer_slots WHERE id='vsl_cal1'`);
+  const [t4] = await q(`SELECT due_date, due_time FROM threads WHERE id='th_cal1_s'`), [k4] = await q(`SELECT due FROM tasks WHERE id='tsk_cal1'`);
+  const [m4] = await q(`SELECT starts_at FROM calendar_events WHERE id='cal_cal1_m'`);
+  ok("§4 each keeps the colleague's change, and Google was never asked", e1.date === plus(3) && e1.start_time === "19:00" && e1.end_time === "21:30" && s4.date === plus(2) && s4.start_time === "10:00"
+    && t4.due_date === plus(1) && t4.due_time === "15:00" && k4.due === plus(5) && new Date(m4.starts_at).toISOString() === `${MON}T18:00:00.000Z` && patches.length === was, { e1, s4, t4, k4, m4 });
+  // controls: a fresh drag, its Undo, a resize, no time, no end time
+  const fresh = await load(), now = id => fresh.find(i => i.id === id);
+  const move = C.moveRequest(now("event:evt_cal1"), { days: 1 });
+  const f1 = await send(move), e2 = await ev(), f2 = await send(move.undo), e3 = await ev();
+  ok("§4 a fresh drag and its Undo move the day and keep the times", f1.status === 200 && e2.date === plus(4) && e2.start_time === "19:00" && f2.status === 200 && e3.date === plus(3) && e3.end_time === "21:30", [f1.body, e2, f2.body, e3]);
+  ok("§4 a drag of the day alone sends no time", move.body.startTime === undefined && move.undo.body.startTime === undefined, move.body);
+  const rz = C.moveRequest(now("event:evt_cal1"), { endMinutes: 30 }), f3 = await send(rz), f4 = await send(rz.undo);
+  ok("§4 a resize and its Undo", f3.status === 200 && f4.status === 200 && (await ev()).end_time === "21:30", [f3.body, f4.body]);
+  for (const [id, ev2] of [["event:evt_cal1_nt", "no time"], ["event:evt_cal1_ne", "a start and no end"]]) {
+    const m = C.moveRequest(now(id), { days: 2 }), a = await send(m), b = await send(m.undo);
+    ok(`§4 an event with ${ev2} moves and comes back`, a.status === 200 && b.status === 200, [a.body, b.body]);
+  }
+  const mm = C.moveRequest(now("meeting:cal_cal1_m"), { days: 1, minutes: 30 }), g1 = await send(mm), g2 = await send(mm.undo);
+  const [m5] = await q(`SELECT starts_at FROM calendar_events WHERE id='cal_cal1_m'`);
+  ok("§4 a fresh meeting drag and its Undo", g1.status === 200 && g2.status === 200 && new Date(m5.starts_at).toISOString() === `${MON}T18:00:00.000Z`, [g1.body, g2.body, m5]);
+  const both = C.moveRequest((await load()).find(i => i.id === "event:evt_cal1"), { days: 1 }), other2 = C.moveRequest((await load()).find(i => i.id === "event:evt_cal1"), { days: 2 });
+  const pair = await Promise.all([send(both), send(other2)]);
+  ok("§4 two drags at once: one saves, one is refused", pair.map(r => r.status).sort().join() === "200,409", pair.map(r => r.status));
+  refuse = true;
+  const held = await send(C.moveRequest((await load()).find(i => i.id === "meeting:cal_cal1_m"), { days: 1 }));
+  refuse = false;
+  const [m6] = await q(`SELECT starts_at FROM calendar_events WHERE id='cal_cal1_m'`);
+  ok("§4 Google refuses a drag that says what it saw: nothing moved", held.status === 502 && new Date(m6.starts_at).toISOString() === `${MON}T18:00:00.000Z`, [held.body, m6]);
 
   await reset();
   mock.close();

@@ -22,6 +22,16 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 const lineFor = async (orgId, donorId, key) => (await query(
   "SELECT id FROM interactions WHERE org_id=? AND donor_id=? AND metadata->>'line_key' = ? LIMIT 1", [orgId, donorId, String(key)]))[0];
 
+// FIX-150: a line with what it says about itself, rewritten when the same act is finished by a second request. No note
+// means there is nothing left to say, and the line goes.
+async function lineWith(orgId, donorId, key) {
+  const [l] = await query("SELECT id, metadata FROM interactions WHERE org_id=? AND donor_id=? AND metadata->>'line_key' = ? LIMIT 1", [orgId, donorId, String(key)]);
+  return l && { id: l.id, metadata: typeof l.metadata === "string" ? JSON.parse(l.metadata) : l.metadata || {} };
+}
+const rewriteLine = (orgId, id, note, metadata) => (note
+  ? run("UPDATE interactions SET note=?, metadata=? WHERE id=? AND org_id=?", [note, JSON.stringify(metadata), id, orgId])
+  : run("DELETE FROM interactions WHERE id=? AND org_id=?", [id, orgId]));
+
 // `inTurn` (FIX-258): lines saved together share one time, so one that follows another in the same save takes its own.
 async function writeTimelineLine({ orgId, donorId, note, type = "activity", date = null, actorId, actorName = null, key = null, metadata = {}, inTurn = false } = {}) {
   if (!orgId || !donorId || !note) return { written: false, reason: "missing" };
@@ -75,4 +85,4 @@ function intervalWords(interval, count = 1) {
   return c > 1 ? `every ${c} ${word}s` : `a ${word}`;
 }
 
-module.exports = { writeTimelineLine, timelineLine, lineFor, lineMoney, intervalWords };
+module.exports = { writeTimelineLine, timelineLine, lineFor, lineWith, rewriteLine, lineMoney, intervalWords };

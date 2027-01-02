@@ -346,7 +346,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     const y = q[yearKey];
     return `EXISTS (SELECT 1 FROM gifts ${alias} JOIN campaigns c${alias} ON c${alias}.org_id = ${alias}.org_id AND c${alias}.id = ?
                      WHERE ${alias}.org_id = donors.org_id AND ${alias}.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT(alias)}
-                       AND (${alias}.campaign_id = c${alias}.id OR ${alias}.campaign = c${alias}.name)${y ? ` AND LEFT(${alias}.date,4) = ?` : ""})`;
+                       AND ${require("../money/campaignMatch").CAMPAIGN_GIFT_OWN(alias, `c${alias}`)}${y ? ` AND LEFT(${alias}.date,4) = ?` : ""})`;
   };
   for (const [key, yearKey, neg] of [["gaveCampaign", "gaveCampaignYear", false], ["notGaveCampaign", "notGaveCampaignYear", true]]) {
     if (q[yearKey] !== undefined && q[yearKey] !== "" && !YR.test(String(q[yearKey]))) return { badStatus: true };
@@ -949,8 +949,10 @@ const BASELINE = "__baseline__";
 // and not two rules compared with each other. Change this word whenever what a report's rule means changes.
 // FIX-156 changed it, and gave it to the two rules about thanks: a gift whose tax letter was marked sent waits for its thank-you again.
 // FIX-227 changed it: a report on one fund now reads a refund of a split gift off each of its funds.
-const BASELINE_REPORT = "__baseline_4__";
-const baselineMark = g => (g.rules && (g.rules.report || g.rules.groupId || g.rules.awaitingThanks || g.rules.unthankedOver !== undefined) ? BASELINE_REPORT : BASELINE);   // or a group inside another, which can be one of those
+// FIX-124 changed it, and gave it to the two rules about a campaign: a gift that only says a campaign's name counts for that campaign alone,
+// and one renamed earlier keeps its gifts, so who gave and who did not reads differently the day it ships.
+const BASELINE_REPORT = "__baseline_5__";
+const baselineMark = g => (g.rules && (g.rules.report || g.rules.where || g.rules.groupId || g.rules.awaitingThanks || g.rules.gaveCampaign || g.rules.notGaveCampaign || g.rules.unthankedOver !== undefined) ? BASELINE_REPORT : BASELINE);   // or the list's own filter or a group inside another, which can be one of those
 const hasBaseline = async g => (await query(`SELECT 1 FROM group_sweep_seen WHERE group_id=? AND donor_id=?`, [g.id, baselineMark(g)])).length > 0;
 async function baselineGroup(orgId, group, today = "") {
   const ids = await memberIds(orgId, group);
