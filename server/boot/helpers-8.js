@@ -374,7 +374,7 @@ async function sendEventTicketEmail({ orgId, event, level, attendee, split, gues
 // one-current-membership index — not an if-statement — refuses a second one
 // before any money is written; if the gift then fails, the claim is released.
 async function enrollMembership({ orgId, donorId, level, startsOn = null, paid = true, paymentMethod = null,
-                                  idemKey = null, source = "staff", who, existingGiftId = null, journeysLater = false }) {
+                                  idemKey = null, source = "staff", who, existingGiftId = null, journeysLater = false, joining = null }) {
   await MB_READY;
   const [donor] = await query(`SELECT id, name, household_id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [donorId, orgId]);
   if (!donor) throw Object.assign(new Error("Donor not found"), { status: 404 });
@@ -387,7 +387,8 @@ async function enrollMembership({ orgId, donorId, level, startsOn = null, paid =
   const from = source === "online" && existingGiftId ? await require("../core/onlinePerson").termToContinue(orgId, { donorId, giftId: existingGiftId }) : null;
   const start = from ? MB.renewalStart({ oldExpires: from.expires_on, today }) : startsOn || today;
   const expires = MB.expiryFor({ term: level.term, startsOn: start });
-  const id = newId("mb");
+  const id = newId("mb"), newGift = newId("g");
+  if (joining) await joining(id, newGift);   // FIX-251: bought for somebody merged away since
   try {
     await run(`INSERT INTO memberships (id,org_id,donor_id,household_id,level_id,joined_on,starts_on,expires_on,status,payment_method,source,renewed_from,created_by,created_by_name)
                VALUES (?,?,?,?,?,?,?,?,'active',?,?,?,?,?)`,
@@ -410,7 +411,7 @@ async function enrollMembership({ orgId, donorId, level, startsOn = null, paid =
   } else if (paid) {
     try {
       const written = await recordGift({
-        orgId, donorId, amount: mbCents(level.price) / 100, date: today, type: "cash",
+        orgId, donorId, giftId: newGift, amount: mbCents(level.price) / 100, date: today, type: "cash",
         notes: `${level.name} membership`, paymentMethod, idempotencyKey: idemKey, conflict: idemKey ? "idempotency" : null,
         quidProQuoValue: mbCents(level.fmv) / 100, membershipRenewal: false,
         quidProQuoDesc: MB.quidProQuoDescription({ levelName: level.name, benefits: level.benefits || [] }),

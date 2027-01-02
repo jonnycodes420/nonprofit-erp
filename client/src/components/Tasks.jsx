@@ -1,3 +1,4 @@
+import { savedWords } from "../../../shared/savedGiftWords.js";   // FIX-251
 import { useState, useEffect, useCallback, useRef } from "react";
 import { newRequestKey } from "../lib/requestKey";   // SAFE-EDIT-1 item 1
 import { apiFetch } from "../api";
@@ -385,7 +386,7 @@ function QuickAdd({ onSaved, today }) {
         title: p.title.trim(), due: p.due || "", dueTime: p.time || null, kind: p.kind, priority: p.priority,
         recur: p.recur || null, donorId: p.donorId || undefined, requestKey: reqKey.current }) });
       reqKey.current = newRequestKey();
-      setText(""); setP(null); announce("Task saved."); await onSaved(row);
+      setText(""); setP(null); announce(savedWords("Task saved", row && row.savedOn)); await onSaved(row);
     } catch (e) { setErr((e && e.sentence) || errorMessage(e, "That did not save.")); }
     setBusy(false);
   };

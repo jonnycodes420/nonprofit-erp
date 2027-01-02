@@ -113,9 +113,11 @@ app.post("/donors/:id/memberships", requireAuth, checkWriteAccess, wrap(async (r
   if (level.active === false) return res.status(400).json({ error: `${level.name} is retired. Choose a current level.` });
   const startsOn = req.body?.startsOn && /^\d{4}-\d{2}-\d{2}$/.test(req.body.startsOn) ? req.body.startsOn : null;
   const idem = typeof req.body?.idempotencyKey === "string" && req.body.idempotencyKey.trim() ? req.body.idempotencyKey.trim().slice(0, 128) : null;
+  const { joinSaved } = require("../dataHealth/mergeGiftRows");
   try {
     const r = await enrollMembership({ orgId, donorId: req.params.id, level, startsOn, paid: req.body?.paid !== false,
-      paymentMethod: req.body?.paymentMethod || null, idemKey: idem, who: actor(req) });
+      paymentMethod: req.body?.paymentMethod || null, idemKey: idem, who: actor(req),
+      joining: async (id, giftId) => { await joinSaved(req, "memberships", id); await joinSaved(req, "gifts", giftId); } });   // FIX-251
     res.status(r.duplicate ? 200 : 201).json(r);
   } catch (e) {
     if (e.status) return res.status(e.status).json({ error: e.code || e.message, message: e.message });

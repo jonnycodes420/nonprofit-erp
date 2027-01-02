@@ -99,6 +99,29 @@ const nameIn = (body, mapping, at) => {
   if (!e) return "";
   return mapping.donorName.map(p => F.pull(e, p)).filter(F.has).join(" ").trim().slice(0, 80) || String((mapping.email && F.pull(e, mapping.email)) || "").slice(0, 120);
 };
+// FIX-273: the payments that wait here, each with the name its message gives, for "is this month's gift already here?".
+async function namedWaits(query, orgId, sourceIds) {
+  const rows = (await waitsOf(query, orgId, sourceIds)).filter(r => !r.reason.startsWith("refund_")), out = [];
+  if (!rows.length) return out;
+  const maps = new Map();
+  for (const id of new Set(rows.map(r => r.sourceId))) maps.set(id, await require("./drain").mappingOf(orgId, id));
+  const bodies = new Map((await query("SELECT id, body FROM source_messages WHERE org_id=? AND id = ANY(?::text[])", [orgId, [...new Set(rows.map(r => r.messageId))]])).map(m => [m.id, m.body == null ? null : parse(m.body)]));
+  for (const r of rows) { const m = maps.get(r.sourceId), who = m && nameIn(bodies.get(r.messageId), m.mapping, r.n); if (who) out.push({ sourceId: r.sourceId, who, cents: r.cents, since: r.on }); }
+  return out;
+}
+// What each of these has sent by itself: { on: the last day of a message Steward could read, unread: something newer can't be or
+// hasn't been, stopped: when its address stopped taking messages }.
+async function heardOn(query, orgId, sourceIds, tz) {
+  if (!sourceIds.length) return new Map();
+  const rows = await query(
+    `SELECT s.id, a.stopped_at, m.good, m.bad FROM unnest(?::text[]) AS s(id)
+       LEFT JOIN LATERAL (SELECT stopped_at FROM source_addresses WHERE source_id = s.id AND org_id = ? AND closed_at IS NULL AND stopped_at IS NOT NULL LIMIT 1) a ON TRUE
+       LEFT JOIN LATERAL (SELECT MAX(x.received_at) FILTER (WHERE x.ok AND NOT x.pasted) AS good, MAX(x.received_at) FILTER (WHERE NOT x.ok) AS bad FROM (
+              SELECT m.received_at, m.pasted, m.state <> 'new' AND NOT EXISTS (SELECT 1 FROM source_message_gifts g WHERE g.message_id = m.id AND g.state = 'waiting' AND NOT g.reason = ANY(?::text[])) AS ok
+                FROM source_messages m WHERE m.org_id = ? AND m.source_id = s.id) x) m ON TRUE`, [sourceIds, orgId, BY_ITSELF, orgId]);
+  const day = at => (at ? require("../../../shared/numbers/orgTime").orgToday({ timezone: tz }, new Date(at)) : null);   // ORG_TZ_SEAM_OK
+  return new Map(rows.map(r => [r.id, { on: day(r.good), unread: !!r.bad && !(r.good && new Date(r.good) >= new Date(r.bad)), stopped: r.stopped_at || null }]));
+}
 // The list the card opens: one line for each problem.
 async function listOf(query, orgId, source, mapping) {
   const rows = await waitsOf(query, orgId, [source.id]), gs = groups(rows).slice(0, 100);
@@ -132,4 +155,4 @@ function mappingAfter(mapping, g, { how, value }, funds) {
 const ABOUT_THE_GIFT = { leave_out: null, keep: ["changed", "says_back"], a_gift: ["says_back"], another: ["same_id"], which: ["refund_which"], given_back: ["negative"], part: ["refund_part", "says_back"], all: ["refund_part", "says_back"], more: ["refund_more"], in_all: ["refund_more"] };
 const aboutTheGift = (g, how, value) => Object.hasOwn(ABOUT_THE_GIFT, how) && (how !== "which" || (value === "all" ? !!g.detail.all : (g.detail.gifts || []).some(x => x.id === value))) && (!ABOUT_THE_GIFT[how] || ABOUT_THE_GIFT[how].includes(g.reason)) && !(how === "leave_out" && g.reason === "changed");
 
-module.exports = { waitsOf, lineOf, groups, waitWords, listOf, unreadOf, mappingAfter, aboutTheGift, usd, day, pathText };
+module.exports = { waitsOf, lineOf, groups, waitWords, listOf, unreadOf, namedWaits, heardOn, mappingAfter, aboutTheGift, usd, day, pathText };

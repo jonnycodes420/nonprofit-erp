@@ -46,6 +46,7 @@ const RESTORABLE = {
 const UNDO_DAYS = 30;
 
 const onClient = (client, queryTx, runTx) => ({
+  client,
   query: (sql, args) => queryTx(client, sql, args),
   run: (sql, args) => runTx(client, sql, args),
 });
@@ -117,6 +118,14 @@ async function undone(db, orgId, parentKind, parentIds, who, reason) {
 const TAKE_BACK = {};
 const takeBack = byKind => Object.assign(TAKE_BACK, byKind);
 
+// `fn` inside a savepoint when a transaction is open (the caller's client, or the ambient one); outside one a refusal harms nothing.
+async function apart(db, fn) {
+  if (!db.client) return require("../db/query").aside(fn);
+  await db.run("SAVEPOINT effect_back");
+  try { const r = await fn(); await db.run("RELEASE SAVEPOINT effect_back"); return r; }
+  catch (e) { await db.run("ROLLBACK TO SAVEPOINT effect_back"); throw e; }
+}
+
 // Put ONE effect back. Returns { ok } or { ok:false, why }.
 async function reverseOne(db, e, who) {
   if (TAKE_BACK[e.kind]) return TAKE_BACK[e.kind](db, e, who);
@@ -147,7 +156,9 @@ async function reverseOne(db, e, who) {
   // MONEY-2 item 3: a thank-you that went out keeps the words it went with.
   const unsent = t === "thank_you_drafts" ? " AND sent_at IS NULL" : "";
   try {
-    const r = await db.run(`UPDATE ${t} SET ${sets} WHERE id = ? AND org_id = ?${unsent}`, [...cols.map(c => before[c]), e.row_id, e.org_id]);
+    // FIX-249: a step's refusal is kept to itself. Inside a transaction it ended everything after it, and undoing a refund answered 500.
+    const back = () => db.run(`UPDATE ${t} SET ${sets} WHERE id = ? AND org_id = ?${unsent}`, [...cols.map(c => before[c]), e.row_id, e.org_id]);
+    const r = await (t === "threads" ? apart(db, back) : back());
     return r && r.changes ? { ok: true } : { ok: false, why: "the row is gone" };
   } catch (err) {
     // threads_one_open: a newer next step is open, so this one stays closed.
