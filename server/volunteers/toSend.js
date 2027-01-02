@@ -15,6 +15,7 @@ const SEND_PLAN = require("../mail/sendPlan");
 const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 const orgTime = require("../../shared/numbers/orgTime");
 const { IN_TRASH } = require("../core/whyNotSent");   // FIX-169
+const { PLACE_LIVE } = require("./placeFreed");   // FIX-216
 
 const VOL_SOURCES = ["volunteer_reminder", "volunteer_thanks", "volunteer_message",
   "volunteer_confirm", "volunteer_miss_you", "volunteer_group_leader"];   // VOL-PAGE-1
@@ -37,6 +38,8 @@ async function tomorrowFor(ctx, orgId) {
 
 // Why a reminder may not go, or null. `shiftDate` null (the shift is gone) is out of date too.
 function reminderWhy(d, tomorrow, today) {
+  // FIX-216: "a place opened up" is only true while they still have it.
+  if (d.place_live === false) return `${firstName(d.name)} no longer has that place, or the shift has passed, so this message is out of date.`;
   if (d.source !== "volunteer_reminder") return null;
   if (d.shift_date === tomorrow) return null;
   const who = firstName(d.name);
@@ -49,14 +52,15 @@ function reminderWhy(d, tomorrow, today) {
 // Drafts by id, with the person and (for a reminder) the shift date.
 async function readDrafts(ctx, orgId, ids) {
   if (!ids.length) return [];
+  const today = ctx.orgToday ? ctx.orgToday(await ctx.orgTz(orgId)) : require("../../shared/numbers/orgTime").orgToday((await ctx.query("SELECT timezone FROM orgs WHERE id=?", [orgId]))[0] || {});   // ORG_TZ_SEAM_OK
   // FIX-279: as the list shows them and as they go out.
   return require("../core/draftText").readDrafts(orgId, await ctx.query(
     `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.status, md.created_at, md.template_id, md.reviewed_at, md.words_rule, d.name, d.email, d.deleted_at,
-            CASE WHEN md.source = 'volunteer_reminder' THEN ${SHIFT_DATE_SQL} END AS shift_date,
+            CASE WHEN md.source = 'volunteer_reminder' THEN ${SHIFT_DATE_SQL} END AS shift_date, ${PLACE_LIVE("md")} AS place_live,
             ${ONE.LISTED("md", "milestone_drafts")} AS listed
        FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
       WHERE md.org_id = ? AND md.id = ANY(?) AND md.source = ANY(?)
-      ORDER BY md.created_at, md.id`, [orgId, ids, VOL_SOURCES]));
+      ORDER BY md.created_at, md.id`, [today, orgId, ids, VOL_SOURCES]));
 }
 
 // Refusals for a set of drafts about to go: Map(id → sentence).
@@ -72,7 +76,8 @@ async function refusals(ctx, orgId, drafts) {
 
 // The sweep: every waiting reminder whose shift is not tomorrow is set expired.
 async function expireReminders(ctx, orgId) {
-  const { tomorrow } = await tomorrowFor(ctx, orgId);
+  const { today, tomorrow } = await tomorrowFor(ctx, orgId);
+  await ctx.run(`UPDATE milestone_drafts md SET status = 'expired' WHERE md.org_id = ? AND md.status = 'pending_review' AND NOT ${PLACE_LIVE("md")}`, [orgId, today]);
   const { changes } = await ctx.run(
     `UPDATE milestone_drafts md SET status = 'expired'
       WHERE md.org_id = ? AND md.status = 'pending_review' AND md.source = 'volunteer_reminder'
@@ -82,7 +87,7 @@ async function expireReminders(ctx, orgId) {
 // The orgs with a reminder waiting, so a past shift's reminder expires even
 // where no shift is near.
 async function orgsWithReminders(ctx) {
-  return (await ctx.query(`SELECT DISTINCT org_id AS id FROM milestone_drafts WHERE status = 'pending_review' AND source = 'volunteer_reminder'`, [])).map(r => r.id);
+  return (await ctx.query(`SELECT DISTINCT org_id AS id FROM milestone_drafts WHERE status = 'pending_review' AND (source = 'volunteer_reminder' OR milestone_key LIKE 'vol:place:%')`, [])).map(r => r.id);
 }
 
 const fp = d => SEND_PLAN.fingerprint(d.subject, d.body, d.status, d.donor_id, d.email);

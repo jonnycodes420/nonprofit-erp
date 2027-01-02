@@ -33,7 +33,9 @@ const express = require("express");
 const PM = require("../server/shared/personMatch");   // WIRE-1 rule 1: one record per person
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const HR = require("../server/volunteers/hoursReport");   // FLOWS-4: the Hours report, one row per entry
-const TO_SEND = require("../server/volunteers/toSend");   // SENDS-2: To send's age rules and its send plan
+const TO_SEND = require("../server/volunteers/toSend");
+const OWN = require("../server/volunteers/ownPage"), PLACE = require("../server/volunteers/placeFreed");   // FIX-216
+const { SHIFT_EVENT_OPEN } = require("../server/volunteers/eventClosed");   // SENDS-2: To send's age rules and its send plan
 const ONCE = require("../server/core/oneSend"); const SEND_PLAN = require("../server/mail/sendPlan");   // SENDS-2: more than one person needs the list she saw
 const routers = { r0: express.Router() };
 
@@ -610,6 +612,8 @@ async function signUp(orgId, slotId, personId, { source, groupId = null, who, no
     // PARITY-3 — a draft shift is the coordinator's, not yet the volunteers'.
     // Staff may still put somebody on it; the public page and the portal may not.
     if (slot.published === false && (source === "public" || source === "self")) return { status: null, error: "not_published" };
+    // FIX-216: an archived event's shift takes nobody new from a public page or a volunteer's own. Asked here, so no door is missed.
+    if ((source === "public" || source === "self") && !(await q(`SELECT 1 FROM volunteer_slots s WHERE s.id=? AND ${SHIFT_EVENT_OPEN("s")}`, [slot.id])).length) return { status: null, error: "slot_gone" };
     const [existing] = await q(
       "SELECT id, status FROM volunteer_signups WHERE org_id=? AND slot_id=? AND person_id=? AND status <> 'cancelled'",
       [orgId, slotId, personId]);
@@ -714,7 +718,7 @@ app.get("/volunteer-with/:orgSlug/:slug", (req, res, next) => next(ADDR.isForm(r
   const today = orgToday(await orgTz(o.org_id));                   // ORG_TZ_SEAM_OK
   const slots = await query(
     `SELECT s.*, ${SLOT_COUNTS} FROM volunteer_slots s
-      WHERE s.opportunity_id=? AND s.cancelled_at IS NULL AND s.date >= ? AND s.published IS NOT FALSE
+      WHERE s.opportunity_id=? AND s.cancelled_at IS NULL AND s.date >= ? AND s.published IS NOT FALSE AND ${SHIFT_EVENT_OPEN("s")}
       ORDER BY s.date, s.start_time LIMIT 60`, [o.id, today]);
   res.setHeader("Cache-Control", "no-store");
   // EMBEDDABLE. The same rule the donation form follows: an org drops this on
@@ -761,7 +765,7 @@ app.get("/volunteer-with/:orgSlug/:slug/signup", donateLimiter, wrap(async (req,
   if (!o) return res.status(404).send(notHere());
   const brand = await brandOf(o.org_id);
   const [r] = await query(`SELECT s.*, ${SLOT_COUNTS} FROM volunteer_slots s
-                            WHERE s.id=? AND s.opportunity_id=? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE`,
+                            WHERE s.id=? AND s.opportunity_id=? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND ${SHIFT_EVENT_OPEN("s")}`,
     [String(req.query.slot || ""), o.id]);
   if (!r) return res.status(404).send(publicPage({ title: "Shift not found", brand,
     body: `<div class="card"><h1>That shift is not here.</h1><p class="muted"><a href="${escapeHtml(ADDR.volPath(o))}">See the other dates</a>.</p></div>` }));
@@ -816,7 +820,7 @@ async function takeSignup(req, res, o) {
       `<div class="card"><div class="err">Please give your name and an email address.</div>
        <p><a href="${escapeHtml(ADDR.volPath(o))}/signup?slot=${encodeURIComponent(String(req.body?.slot || ""))}">Go back</a></p></div>` }));
   }
-  const [slot] = await query("SELECT id FROM volunteer_slots WHERE id=? AND opportunity_id=? AND cancelled_at IS NULL AND published IS NOT FALSE",
+  const [slot] = await query(`SELECT id FROM volunteer_slots s WHERE id=? AND opportunity_id=? AND cancelled_at IS NULL AND published IS NOT FALSE AND ${SHIFT_EVENT_OPEN("s")}`,
     [String(req.body?.slot || ""), o.id]);
   if (!slot) return res.status(404).send(publicPage({ title: "Shift not found", brand,
     body: `<div class="card"><h1>That shift is not here any more.</h1><p class="muted"><a href="${escapeHtml(ADDR.volPath(o))}">See the other dates</a>.</p></div>` }));
@@ -999,81 +1003,37 @@ app.get("/volunteer/me", donateLimiter, wrap(async (req, res) => {
     </div>` }));
 }));
 
-app.post("/volunteer/me/cancel", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
-  const link = await readMagicLink(String(req.body?.t || ""));
-  if (!link) return res.redirect(303, "/volunteer/me");
-  const [su] = await query("SELECT id FROM volunteer_signups WHERE id=? AND org_id=? AND person_id=?",
-    [String(req.body?.signup || ""), link.org_id, link.person_id]);
-  if (su) await cancelSignUp(link.org_id, su.id, { by: "the volunteer" });
-  res.redirect(303, `/volunteer/me?t=${encodeURIComponent(String(req.body.t))}&cancelled=1`);
-}));
-
-app.post("/volunteer/me/hours", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
+// FIX-216: the work of these forms is server/volunteers/ownPage.js, which Your page calls too. These
+// addresses keep working for a page left open.
+OWN.use({ cancelSignUp, insertShift, noteMilestone, volunteerSummary, credentialsFor });
+const ownLink = (path, handle) => app.post(path, donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
   await READY;
   const link = await readMagicLink(String(req.body?.t || ""));
   if (!link) return res.redirect(303, "/volunteer/me");
-  const VH = await import("../shared/volunteerHours.js");
-  const v = VH.validateShift(req.body || {});
-  if (v.ok) {
-    const before = await volunteerSummary(link.org_id, link.person_id);
-    await insertShift(link.org_id, link.person_id, v.shift,
-      { via: "self", who: { id: "system:volunteer-link", name: "The volunteer, from their own page" } });
-    await noteMilestone(link.org_id, link.person_id, before.hundredths);
-  }
-  res.redirect(303, `/volunteer/me?t=${encodeURIComponent(String(req.body.t))}&done=1`);
+  await handle(link, req, res, encodeURIComponent(String(req.body.t)));
 }));
-
-// ── THE WAIVER, SIGNED ONLINE ────────────────────────────────────────────
-// Steward records WHAT they agreed to (a hash of the words), who typed their
-// name, when, and from where. An org that changes its waiver text does not
-// silently change what past volunteers signed.
-const DEFAULT_WAIVER = `I am taking part as a volunteer of my own free will. I will follow the organization's instructions and safety directions. I understand that volunteering may involve physical activity and I confirm I am fit to take part. I agree that the organization may contact me about the shifts I have signed up for.`;
+ownLink("/volunteer/me/cancel", async (link, req, res, t) => {
+  await OWN.giveUp(link.org_id, link.person_id, req.body?.signup);
+  res.redirect(303, `/volunteer/me?t=${t}&cancelled=1`);
+});
+ownLink("/volunteer/me/hours", async (link, req, res, t) => {
+  await OWN.addHours(link.org_id, link.person_id, req.body);
+  res.redirect(303, `/volunteer/me?t=${t}&done=1`);
+});
 
 app.get("/volunteer/me/waiver", donateLimiter, wrap(async (req, res) => {
   const link = await readMagicLink(String(req.query.t || ""));
   if (!link) return res.status(404).send(publicPage({ title: "Link expired",
     brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" },
     body: `<div class="card"><h1>This link has expired.</h1></div>` }));
-  const brand = await brandOf(link.org_id);
-  const [o] = await query("SELECT volunteer_waiver_text FROM orgs WHERE id=?", [link.org_id]);
-  const text = (o && o.volunteer_waiver_text) || DEFAULT_WAIVER;
   res.setHeader("Cache-Control", "no-store");
-  res.send(publicPage({ title: "Waiver", brand, body: `
-    <div class="card">
-      <h1>Waiver</h1>
-      <p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>
-      <form method="post" action="/volunteer/me/waiver">
-        <input type="hidden" name="t" value="${escapeHtml(String(req.query.t))}">
-        <label for="sn">Type your full name to sign</label><input id="sn" name="signature" required maxlength="200" autocomplete="name">
-        <button class="btn" type="submit">I agree</button>
-      </form>
-      <p class="small" style="margin-top:12px">Steward records your name, today's date and these exact words. Nothing else.</p>
-    </div>` }));
+  res.send(publicPage({ title: "Waiver", brand: await brandOf(link.org_id), body: await OWN.waiverCard(link.org_id,
+    { esc: escapeHtml, action: "/volunteer/me/waiver", hidden: `<input type="hidden" name="t" value="${escapeHtml(String(req.query.t))}">` }) }));
 }));
-
-app.post("/volunteer/me/waiver", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
-  await READY;
-  const link = await readMagicLink(String(req.body?.t || ""));
-  if (!link) return res.redirect(303, "/volunteer/me");
-  const signature = String(req.body?.signature || "").trim().slice(0, 200);
-  if (!signature) return res.redirect(303, `/volunteer/me/waiver?t=${encodeURIComponent(String(req.body.t))}`);
-  const [o] = await query("SELECT volunteer_waiver_text FROM orgs WHERE id=?", [link.org_id]);
-  const text = (o && o.volunteer_waiver_text) || DEFAULT_WAIVER;
-  const today = orgToday(await orgTz(link.org_id));                // ORG_TZ_SEAM_OK
-  // A WAIVER SIGNED ONLINE EXPIRES IN A YEAR. Not a rule Steward invents out
-  // of nowhere: it is the interval an org can change without losing the
-  // record, and an expiry that is never set is a waiver nobody revisits.
-  const expires = `${Number(today.slice(0, 4)) + 1}${today.slice(4)}`;
-  await run(`UPDATE volunteer_credentials SET superseded_at=NOW()
-              WHERE org_id=? AND person_id=? AND kind='waiver' AND superseded_at IS NULL`, [link.org_id, link.person_id]);
-  await run(
-    `INSERT INTO volunteer_credentials (id,org_id,person_id,kind,signed_on,expires_on,signature_name,signature_ip,waiver_text_sha256,created_by,created_by_name)
-     VALUES (?,?,?,'waiver',?,?,?,?,?,?,?)`,
-    [newId("vc"), link.org_id, link.person_id, today, expires, signature,
-     String(req.ip || "").slice(0, 60), crypto.createHash("sha256").update(text).digest("hex"),
-     "system:volunteer-waiver", "The volunteer, from their own page"]);
-  res.redirect(303, `/volunteer/me?t=${encodeURIComponent(String(req.body.t))}&done=1`);
-}));
+ownLink("/volunteer/me/waiver", async (link, req, res, t) => {
+  const signed = await OWN.signWaiver(link.org_id, link.person_id, req.body?.signature, req.ip);
+  res.redirect(303, signed ? `/volunteer/me?t=${t}&done=1` : `/volunteer/me/waiver?t=${t}`);
+});
 
 // Send a volunteer their own link. Staff action, and the ONE mail this file
 // sends without the org turning reminders on, because it is a link somebody
@@ -1271,10 +1231,8 @@ app.post("/volunteer-hub/signups/:id/cancel", requireAuth, wrap(async (req, res)
   // STALE-2 (W-1107-Volunteers-25X): the line names who came off, never a bare "Cancelled.".
   const [off] = await query("SELECT d.name FROM volunteer_signups su JOIN donors d ON d.id=su.person_id AND d.org_id=su.org_id WHERE su.id=? AND su.org_id=?", [req.params.id, req.user.orgId]);
   const who = (off && off.name) || "They";
-  res.json({ ok: true, promoted: r.promoted,
-    message: r.promoted
-      ? `${who} is off this shift. ${r.promoted.name} came off the waiting list into the place. Steward has not written to them: telling them is yours.`
-      : `${who} is off this shift.` });
+  const next = await PLACE.afterCancel({ orgId: req.user.orgId, signupId: req.params.id, cancelled: r, who: actor(req) });   // FIX-216
+  res.json({ ok: true, promoted: r.promoted, message: r.promoted ? PLACE.staffWords(who, r.promoted, next) : `${who} is off this shift.` });
 }));
 
 // ── MILESTONES ───────────────────────────────────────────────────────────
@@ -1877,7 +1835,8 @@ app.post("/volunteer-hub/signups/:id/move", requireAuth, checkWriteAccess, wrap(
     const [r] = await query("SELECT id FROM volunteer_slot_roles WHERE id=? AND slot_id=? AND org_id=?", [roleId, slotId, orgId]);
     if (!r) return res.status(404).json({ error: "Not found", message: "That role is not on that shift." });
   }
-  await cancelSignUp(orgId, su.id, { by: who.name });
+  const freed = await cancelSignUp(orgId, su.id, { by: who.name });
+  await PLACE.afterCancel({ orgId, signupId: su.id, cancelled: freed, who });   // FIX-216: whoever moved up is drafted for
   const r = await signUp(orgId, slotId, su.person_id, { source: "staff", who, roleId });
   delete r.slot;
   res.json({ ...r, message: r.status === "waitlisted" ? `${su.name} is on the waiting list${r.roleName ? " for " + r.roleName : ""}, number ${r.position}.`
@@ -1896,16 +1855,16 @@ app.get("/volunteer-hub/drafts", requireAuth, wrap(async (req, res) => {
   // SENDS-2 item 3: a reminder is listed only while its shift is tomorrow (org
   // time), whether or not the sweep has set it aside yet. Item 4: any other
   // draft older than 14 days is marked `older`, for the Older drafts fold.
-  const { tomorrow } = await TO_SEND.tomorrowFor({ orgToday, orgTz }, orgId);
+  const { today, tomorrow } = await TO_SEND.tomorrowFor({ orgToday, orgTz }, orgId);
   const rows = await require("../server/core/draftText").readDrafts(orgId, await query(   // FIX-279: as they go out
     `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.slot_id, md.created_at, md.template_id, md.reviewed_at, md.words_rule, d.name, d.email,
             (md.created_at < NOW() - make_interval(days => ?)) AS older
        FROM milestone_drafts md JOIN donors d ON d.id=md.donor_id AND d.org_id=md.org_id
       WHERE md.org_id=? AND d.deleted_at IS NULL AND md.status='pending_review' AND md.source = ANY(?)
-        AND (md.source <> 'volunteer_reminder' OR ${TO_SEND.SHIFT_DATE_SQL} = ?) AND ${ONE.LISTED("md", "milestone_drafts")}
+        AND (md.source <> 'volunteer_reminder' OR ${TO_SEND.SHIFT_DATE_SQL} = ?) AND ${ONE.LISTED("md", "milestone_drafts")} AND ${PLACE.PLACE_LIVE("md")}
         ${kind ? "AND md.source = ?" : ""} ${req.query.slotId ? "AND md.slot_id = ?" : ""}
       ORDER BY md.source, md.created_at, md.id LIMIT 500`,
-    [TO_SEND.OLDER_DAYS, orgId, VOL_SOURCES, tomorrow, ...(kind ? [kind] : []), ...(req.query.slotId ? [String(req.query.slotId)] : [])]));
+    [TO_SEND.OLDER_DAYS, orgId, VOL_SOURCES, tomorrow, today, ...(kind ? [kind] : []), ...(req.query.slotId ? [String(req.query.slotId)] : [])]));
   const label = { volunteer_reminder: "Reminder for tomorrow", volunteer_thanks: "Thank-you after a shift", volunteer_message: "Message about a shift",
     volunteer_confirm: "Shift confirmation", volunteer_miss_you: "We miss you", volunteer_group_leader: "Group leader confirmation" };
   res.json({ drafts: rows.map(r => ({ id: r.id, personId: r.donor_id, name: r.name, email: r.email || null, subject: r.subject, body: r.body,
@@ -2133,7 +2092,7 @@ app.get("/volunteer-with/:orgSlug", donateLimiter, wrap(async (req, res) => {
     `SELECT o.name, o.slug, o.description, o.location,
             COUNT(s.id)::int AS shifts, MIN(s.date) AS next_date
        FROM volunteer_opportunities o
-       JOIN volunteer_slots s ON s.opportunity_id=o.id AND s.org_id=o.org_id AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND s.date >= ?
+       JOIN volunteer_slots s ON s.opportunity_id=o.id AND s.org_id=o.org_id AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND s.date >= ? AND ${SHIFT_EVENT_OPEN("s")}
       WHERE o.org_id=? AND o.is_public=TRUE AND o.archived_at IS NULL
       GROUP BY o.id ORDER BY MIN(s.date), o.name`, [today, o.id]);
   res.setHeader("Cache-Control", "no-store");
@@ -2439,7 +2398,7 @@ app.post("/org/:orgSlug/volunteer-page/:pageSlug/signup", donateLimiter, wrap(as
   if (b.slotId) {
     [slot] = await query(
       `SELECT s.id FROM volunteer_slots s JOIN volunteer_opportunities o ON o.id = s.opportunity_id AND o.org_id = s.org_id
-        WHERE s.id=? AND s.org_id=? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND o.is_public = TRUE AND o.archived_at IS NULL`,
+        WHERE s.id=? AND s.org_id=? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE AND o.is_public = TRUE AND o.archived_at IS NULL AND ${SHIFT_EVENT_OPEN("s")}`,
       [b.slotId, orgId]);
     if (!slot) return res.status(404).json({ error: "slot_gone", message: "That shift is not open any more. Pick another one." });
   }
