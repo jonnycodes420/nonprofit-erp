@@ -40,12 +40,13 @@ async function kit(tag, { tz = "America/New_York", role = "admin" } = {}) {
     },
     body: (rows, answers = {}, more = {}) => ({ fileName: "gifts.csv", sheets: [{ name: "Sheet1", grid: rows.map(r => r.map(String)) }], answers: { ...answers, ...(x.last ? { importAgain: x.last } : {}) }, ...more }),
     read: async (rows, answers, more) => (await api("POST", "/sheet-import/understand", tok, x.body(rows, answers, more))).body,
-    // The import screen: the preview, then Import. → { u, result, status, error }
+    // The import screen: the preview, then Import. → { u, result, status, error }. It waits for the end, which on a slow machine
+    // takes 5,201 rows more than half a minute: these checks hold what is saved, not how fast.
     sheet: async (rows, answers, more) => {
       const body = x.body(rows, answers, more), u = (await api("POST", "/sheet-import/understand", tok, body)).body;
       const c = await api("POST", "/sheet-import/commit", tok, { ...body, background: true });
       let j = c.body;
-      if (c.status === 202) { for (let i = 0; i < 300; i++) { j = (await api("GET", `/sheet-import/jobs/${encodeURIComponent(c.body.importId)}`, tok)).body; if (j.status !== "running") break; await sleep(100); } if (j.status === "done") x.last = c.body.importId; }
+      if (c.status === 202) { for (let i = 0; i < 1200; i++) { j = (await api("GET", `/sheet-import/jobs/${encodeURIComponent(c.body.importId)}`, tok)).body; if (j.status !== "running") break; await sleep(100); } if (j.status === "done") x.last = c.body.importId; }
       await settle();
       return { u, status: j.status || c.status, error: j.error, result: j.result || {} };
     },
