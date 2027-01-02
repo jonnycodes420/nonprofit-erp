@@ -29,6 +29,7 @@ const OLD = require("./statementOutOfDate");
 const ELSEWHERE = require("../../shared/numbers/deductibleElsewhere");
 const OS = require("../orgs/orgSummary");
 const { peopleById } = require("../core/peopleById");
+const { leftOutWords } = require("../../shared/leftOut.js");
 
 const LANES = 4;
 // FIX-70 item 1: the year's count and the year's runs are kept once worked out (orgSummary.js), until one of the tables
@@ -72,7 +73,8 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   const counts = entries => ({
     statements: entries.length, people: add(entries, e => e.people.length), totalCents: add(entries, e => e.totalCents),
     households: entries.filter(e => e.household).length,
-    noEmail: entries.filter(e => !e.emailTo).length, noPost: entries.filter(e => !e.mailable).length, neither: entries.filter(e => !e.emailTo && !e.mailable).length,
+    noEmail: entries.filter(e => !e.emailTo).length, noPost: entries.filter(e => !e.mailable && !e.returned).length, neither: entries.filter(e => !e.emailTo && !e.mailable && !e.returned).length,
+    mailBack: entries.filter(e => e.returned).length, backNoEmail: entries.filter(e => e.returned && !e.emailTo).length,   // FIX-183
     scheduled: entries.filter(e => e.holdUntil).length, property: entries.filter(e => e.property).length,
   });
   // Who is left out, each with the reason. Someone erased is a count and a sum, never a row.
@@ -102,7 +104,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       built: B.built, gone: B.gone, none: B.none, again: B.again, left: B.left, other: B.other, hand: B.hand, outOfDate: B.old.slice(0, SHOWN).map(oldRow), outOfDateTotal: B.old.length, making, builtSentence: FACTS.builtSentence({ ...c, ...B, making }),
       sentence: !c.statements ? `Nobody has a gift in ${year} to state yet.`
         : `${n(c.statements, "statement", "statements")} for ${year}${c.households ? `, ${n(c.households, "of them for a household together", "of them for households together")}` : ""}. `
-          + `${c.noEmail ? `${n(c.noEmail, "has", "have")} no email` : "Every one has an email"}, and ${c.noPost ? `${n(c.noPost, "has", "have")} no postal address` : "every one has a postal address"}${c.neither ? ` (${n(c.neither, "has", "have")} neither)` : ""}.` });
+          + `${c.noEmail ? `${n(c.noEmail, "has", "have")} no email` : "Every one has an email"}, ${c.noPost ? `${c.mailBack ? "" : "and "}${n(c.noPost, "has", "have")} no postal address` : c.mailBack ? "" : "and every one has a postal address"}${c.neither ? ` (${n(c.neither, "has", "have")} neither)` : ""}${c.mailBack ? `${c.noPost ? ", " : ""}and mail came back from ${n(c.mailBack, "address", "addresses")}` : ""}.` });
   }));
 
   // FIX-202: the year's statements that are out of date, whichever run is open. /ready carries the first page of them.
@@ -298,6 +300,18 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
 
   const row = w => ({ receiptId: w.r.id, donorId: w.r.donor_id, name: w.name, household: w.r.type === "household_year_end", number: w.r.receipt_number, cents: toCents(String(w.r.amount)), deductibleCents: toCents(String(w.r.deductible_amount)),
     email: w.to ? w.to.email : null, change: w.r.change, sentAt: w.r.sent_at, sentTo: w.r.sent_to, mailedAt: w.r.mailed_at, canEmail: w.canEmail, paperOnly: w.paperOnly, unreachable: w.unreachable, why: w.why });
+  // What the two print files hold, and who they leave out (FIX-183): mail came back from their address, or it has been
+  // corrected since the paper was made. The paper-only ones are named with why on their own list, and the rest here.
+  function paperSentence(all) {
+    const n = v => v.toLocaleString("en-US"), paper = all.filter(w => w.paperOnly), count = k => paper.filter(w => w.noPrint === k).length;
+    const back = count("returned"), moved = count("moved"), none = paper.filter(w => w.unreachable).length, held = back + moved;
+    const also = all.filter(w => w.noPrint && !w.paperOnly && w.same && !w.held && !w.bad).map(w => ({ name: w.name, why: w.noPrint === "returned" ? "mail to this address came back" : "the address has changed since this was made" }));
+    return [!paper.length ? "Nobody is paper only." : `${n(paper.length)} ${paper.length === 1 ? "is" : "are"} paper only${none ? `, ${n(none)} of them with no postal address either` : ""}.`,
+      back && `Mail came back from ${paper.length === 1 ? "the address" : `${n(back)} of their addresses`}, so ${back === 1 ? "that one is" : "those are"} left out of the print file and named below.`,
+      moved && `${n(moved)} ${moved === 1 ? "has" : "have"} a new address since ${moved === 1 ? "theirs was" : "these were"} made, so ${moved === 1 ? "it is" : "they are"} left out of the print file too: make the statements again first.`,
+      paper.length && (!held ? "They are in the print file, and nobody is skipped without being named." : held < paper.length ? "The rest are in it." : null),
+      leftOutWords(also).replace(/^Left out/, '"Print every one" also leaves out')].filter(Boolean).join(" ");
+  }
   const isWaiting = w => w.held && !w.r.sent_at && w.same;   // a gift dated later this year: named, with its day
   const corrects = w => !!SEND.snap(w.r).replacesSent && !w.r.sent_at && !w.r.mailed_at;   // FIX-202: the donor still has the one before it
 
@@ -347,18 +361,18 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     res.json({ run: { ...base, changeSentence: changeSentence(r) }, current: !newer, newerId: newer ? newer.id : null,
       statements: all.length, cents, rows: all.slice(0, SHOWN).map(row),   // the rest by page (/statements)
       waiting: waiting.slice(0, SHOWN).map(row), waitingTotal: waiting.length,
-      paper: paper.slice(0, SHOWN).map(row), paperTotal: paper.length, paperToMail: paper.filter(w => !w.r.mailed_at).length, canEmail: emails.length, sent: all.filter(w => w.r.sent_at).length, mailed: all.filter(w => w.r.mailed_at).length, held: all.filter(w => w.held).length, stale, staleSent, corrects: all.filter(corrects).length,
+      paper: paper.slice(0, SHOWN).map(row), paperTotal: paper.length, paperPrint: paper.filter(w => !w.noPrint).length, paperToMail: paper.filter(w => !w.r.mailed_at && !w.noPrint).length, canEmail: emails.length, sent: all.filter(w => w.r.sent_at).length, mailed: all.filter(w => w.r.mailed_at).length, held: all.filter(w => w.held).length, stale, staleSent, corrects: all.filter(corrects).length,
       notSent: base.send && base.send.notSent ? base.send.notSent.map(x => ({ ...x, name: nameOf.get(x.receiptId) || "A statement since replaced" })).slice(0, SHOWN) : [],
       noField: all.filter(w => w.bad && !w.r.sent_at).length, leftOut: leftOut.slice(0, LEFT_SHOWN), leftOutTotal: leftOut.length, notSentTotal: base.send && base.send.notSent ? base.send.notSent.length : 0, failed: (r.failed || []).filter(f => failedNames.has(f.donorId)).map(f => ({ name: failedNames.get(f.donorId), why: f.why })),
       books: recon, blocked: not ? not.body : null,
       emailSentence: emails.length ? `${n(emails.length)} can go by email.` : "None can go by email right now.",
-      paperSentence: paper.length ? `${n(paper.length)} ${paper.length === 1 ? "is" : "are"} paper only${paper.filter(w => w.unreachable).length ? `, ${n(paper.filter(w => w.unreachable).length)} of them with no postal address either` : ""}. They are in the print file, and nobody is skipped without being named.` : "Nobody is paper only.",
+      paperSentence: paperSentence(all),
       unsendSentence: "An email can't be taken back once it goes. If a gift changes after that, make the statements again: the new one says which statement it replaces." });
   }));
 
   const printable = async (orgId, r, who) => {
     const org = await orgOf(orgId), all = (await SEND.channels(org, r)).filter(w => w.same && !w.held && !w.bad);
-    return all.filter(w => who === "all" || w.paperOnly).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    return all.filter(w => !w.noPrint && (who === "all" || w.paperOnly)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   };
   app.get("/receipts/year-end/runs/:id/print.pdf", requireAuth, requireAdmin, wrap(async (req, res) => {
     const orgId = req.user.orgId, [r] = await query("SELECT * FROM statement_runs WHERE id = ? AND org_id = ? AND status = 'done'", [req.params.id, orgId]);
@@ -366,7 +380,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const not = await refusal(await orgOf(orgId));
     if (not) return res.status(not.status).json(not.body);
     const ids = (await printable(orgId, r, req.query.who === "all" ? "all" : "paper")).map(w => w.r.id);
-    if (!ids.length) return res.status(409).json({ error: "nothing_to_print", sentence: "There is nothing to print in this run." });
+    if (!ids.length) return res.status(409).json({ error: "nothing_to_print", sentence: "There is nothing to print in this run. Anyone held for their address is named on the list, with what to do." });
     res.set({ "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${r.tax_year}-giving-statements-${ids.length}.pdf"`, "Cache-Control": "no-store" });
     let i = 0;
     const next = async () => {
@@ -386,7 +400,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const ids = (await printable(orgId, r, req.body && req.body.who === "all" ? "all" : "paper")).filter(w => !w.r.mailed_at).map(w => w.r.id);
     const done = ids.length ? await query("UPDATE receipts SET mailed_at = NOW(), mailed_by_name = ? WHERE org_id = ? AND id = ANY(?::text[]) AND voided_at IS NULL AND mailed_at IS NULL RETURNING id", [actor(req).name, orgId, ids]) : [];
     req.audit && req.audit.action(`marked ${done.length} year-end ${done.length === 1 ? "statement" : "statements"} as mailed`);
-    res.json({ mailed: done.length, sentence: done.length ? `${done.length.toLocaleString("en-US")} ${done.length === 1 ? "statement is" : "statements are"} marked as mailed.` : "Every one of these was already marked as mailed." });
+    res.json({ mailed: done.length, sentence: done.length ? `${done.length.toLocaleString("en-US")} ${done.length === 1 ? "statement is" : "statements are"} marked as mailed.` : "There is nothing more to mark as mailed." });
   }));
 
   return { refusal, emailOne: SEND.emailOne, paperBlock: require("./statementOut").paperBlock };
