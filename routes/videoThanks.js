@@ -104,6 +104,7 @@ app.post("/donors/:id/video-thanks", requireAuth, checkWriteAccess, wrap(async (
     `SELECT id, name, email, deceased, do_not_contact, ${GREETING_COLS} FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
     [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
+  await require("../server/core/livingSpouse").greetable(orgId, [d]);   // FIX-302
   if (d.deceased || d.do_not_contact)
     return res.status(400).json({ error: "not_contactable", sentence: "This record says not to contact them, so Steward will not prepare a message to them." });
   if (!String(d.email || "").trim())
@@ -185,7 +186,7 @@ app.get("/v/:token", videoLimiter, wrap(async (req, res) => {
     ? `<script>(function(){var v=document.getElementById("vt"),sent=false;if(!v)return;v.addEventListener("play",function(){if(sent)return;sent=true;try{fetch(v.getAttribute("data-viewed"),{method:"POST",keepalive:true,headers:{"Content-Type":"application/json"},body:"{}"});}catch(e){}});})();</script>`
     : "";
   // No name to use reads "Thank you.", and a name that ends in a full stop gets no second one.
-  const hello = (await import("../shared/greeting.js")).greetingName(greetingOf({ ...v, name: v.donor_name, email: v.donor_email }));
+  const hello = (await import("../shared/greeting.js")).greetingName(greetingOf(await require("../server/core/livingSpouse").oneGreetable(v.org_id, { ...v, name: v.donor_name, email: v.donor_email }, { id: "donor_id" })));   // FIX-302
   res.send(PP.publicPage({ title: `A thank-you from ${orgName}`, brand, footer: "Sent with Steward.",
     body: `<div class="card"><h1>Thank you${hello ? `, ${esc(hello)}` : ""}${/\.$/.test(hello) ? "" : "."}</h1>
       <p class="muted">A short message for you${orgName ? ` from everyone at ${esc(orgName)}` : ""}.</p>

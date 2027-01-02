@@ -270,6 +270,10 @@ const MAIL_KINDS = (() => {
     const g = (await rec(`${k}_r`)).greetAs || {};
     ok(`§5 ${k}: a new draft and an email from the profile greet Ruth alone`, newest === "Dear Ruth," && g.spouse_name === "" && (k !== "saved" || g.salutation === ""), [newest, g]);
   }
+  const video = await fetch(`${process.env.BASE || "http://localhost:5601"}/donors/${P("link_r")}/video-thanks`, { method: "POST", headers: { authorization: `Bearer ${tok}`, "content-type": "video/webm" }, body: Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.from("webm"), Buffer.alloc(2048, 1)]) });   // a WebM file's first bytes
+  const vt = await video.json();
+  const [vd] = await q(`SELECT body FROM milestone_drafts WHERE id=(SELECT draft_id FROM video_thanks WHERE org_id=$1 AND donor_id=$2 LIMIT 1)`, [ORG, P("link_r")]);
+  ok("§5 a video thank-you's email greets Ruth alone", video.ok && (vd || { body: "" }).body.split("\n")[0] === "Dear Ruth,", [video.status, vt, vd]);
   const [kept] = await q(`SELECT spouse_name, salutation FROM donors WHERE id=$1`, [P("saved_r")]);
   ok("§5 nothing on her record is changed", kept.spouse_name === "Desmond" && kept.salutation === "Ruth and Desmond", kept);
   await gift(tok, "alive_r", 101, day(0));
