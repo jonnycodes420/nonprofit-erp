@@ -316,11 +316,35 @@ const MIX = [["home", 3], ["donors", 3], ["filter", 2], ["search", 2], ["profile
     }
   }));
   const background = await backgroundOf(worker0);
+  const openCost = forty ? await openCostOf(signedIn) : null;   // FIX-304: after the staff have gone
   const health1 = await (await fetch(`${BASE}/health`)).json();
   const lim = (h) => (h.pool && h.pool.limits) || {};
   const checkoutTimeouts = (lim(health1).checkoutTimeouts || 0) - (lim(health0).checkoutTimeouts || 0);
   const poolSeen = await sampler.stop();
-  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored, budgets, machine, forty, background, loop: loopOf(health1, loopFrom) });
+  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored, budgets, machine, forty, background, openCost, loop: loopOf(health1, loopFrom) });
+}
+
+// FIX-304 · WHAT ONE OPEN COSTS THE WEB SERVER. A time with forty people says how long somebody waited, which is mostly the queue in
+// front of them; this says how much of the server one open of a donor's page uses, so a change that makes every open dearer shows
+// before the queue does. A hundred people of one organization, one at a time with nobody else asking, twice; the lower counts.
+// The time is the server's own (/health.loop.busyMs, the event loop's working time), so Postgres and this script aren't in it.
+const OPEN_COST_ORG = 5000, OPEN_COST_MS = null;
+async function openCostOf(signedIn) {
+  const o = ORGS.find(x => x.donors === OPEN_COST_ORG && signedIn.has(x.id));
+  const busy = async () => { const h = await (await fetch(`${BASE}/health`)).json(); return h.loop && h.loop.upMs ? h.loop.busyMs : null; };
+  if (!o || await busy() == null) return null;
+  const headers = { authorization: `Bearer ${signedIn.get(o.id)}` }, rounds = [], n = 100;
+  let bad = 0;
+  for (let k = 0; k < 2; k++) {
+    const from = await busy();
+    for (let i = 0; i < n; i++) for (const wave of PROFILE(`${o.id}_d${1 + (i * 7919) % o.donors}`)) await Promise.all(wave.map(async p => {
+      const r = await fetch(BASE + p, { headers, signal: AbortSignal.timeout(30000) }).catch(() => null);
+      if (r) await r.arrayBuffer();
+      if (!r || r.status >= 400) bad++;
+    }));
+    rounds.push(Math.round((await busy() - from) / n * 10) / 10);
+  }
+  return { donors: o.donors, n, rounds, ms: Math.min(...rounds), bad };
 }
 
 // FIX-303 · THE BACKGROUND SERVER TONIGHT. What follows a save runs on the worker, and this run said nothing about it: how
@@ -401,7 +425,7 @@ async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30)
 // percentile, so the route is "too few to judge" rather than a pass or a miss.
 const JUDGE_MIN = 20;
 const pct = (arr, p) => { if (!arr.length) return 0; const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(p / 100 * s.length) - 1)]; };
-function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null, budgets = [], loop = null, machine = null, forty = false, background = null }) {
+function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null, budgets = [], loop = null, machine = null, forty = false, background = null, openCost = null }) {
   const rows = [...stats].map(([route, ms]) => ({ route, count: ms.length, p50: Math.round(pct(ms, 50)), p95: Math.round(pct(ms, 95)), max: Math.round(Math.max(...ms)), fivexx: fivexx.get(route) || 0,
     stored: storedHits ? storedHits.get(route) || 0 : null, judged: ms.length >= JUDGE_MIN }))
     .sort((a, b) => b.p95 - a.p95);
@@ -440,6 +464,9 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
   for (const j of (forty && background && background.jobs) || []) if (AFTER_A_GIFT.includes(j.name) && j.n >= JOBS_MIN && j.p95 >= AFTER_A_GIFT_MS) {
     miss(`late ${j.name}`, `${j.name} started ${j.p95} ms late at p95 (limit ${AFTER_A_GIFT_MS} ms), n=${j.n}`, ms(((prev && prev.jobs && prev.jobs.get(j.name)) || {}).p95));
   }
+  // FIX-304: what one open costs, and a page that was refused costs nothing, so it is a miss of its own.
+  if (openCost && OPEN_COST_MS && openCost.ms >= OPEN_COST_MS) miss("open cost", `one donor's page costs the web server ${openCost.ms} ms (limit ${OPEN_COST_MS} ms), n=${openCost.n}`, ms(prev && prev.openCost && prev.openCost.ms));
+  if (openCost && openCost.bad) miss("open refused", `${openCost.bad} answers were refused or failed while ${openCost.n} donors' pages opened one at a time (limit 0)`, prev && prev.openCost && prev.openCost.bad);
   const pass = misses.length === 0;
   const storedCell = r => (r.stored ? `${r.stored} (${Math.round(r.stored / r.count * 100)}%)` : "");
   const lines = [
@@ -456,6 +483,7 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
     ...(loop ? [`Event loop (SPEED-7): delay since boot p50 ${loop.delayMs ? loop.delayMs.p50 : "?"} ms, p95 ${loop.delayMs ? loop.delayMs.p95 : "?"} ms, p99 ${loop.delayMs ? loop.delayMs.p99 : "?"} ms; ` +
       `${loop.stalls} stalls of ${loop.stallMs} ms or more in this run${loop.stalls ? `, the longest ${loop.worstMs} ms; in flight most often: ${loop.inflight.map(r => `${r.route} (${r.n})`).join(", ")}` : ""}.`] : []),
     ...(background ? backgroundLines(background) : []),
+    ...(openCost ? [`One open of a donor's page costs the web server ${openCost.ms} ms (FIX-304, ${openCost.n} people of an organization of ${openCost.donors.toLocaleString("en-US")}, one at a time, twice: ${openCost.rounds.join(" and ")} ms).`] : forty ? ["What one open of a donor's page costs was not read."] : []),
     ...(firstNight.length ? [`Over ${forty ? "a limit with forty people" : "budget"} tonight, ${prev.first ? "the first night this run has been read" : `under it the night before (${prev.at || "?"})`}: a warning, and a fail if it is over again tomorrow: ${firstNight.join("; ")}.`] : []),
     ...(budgets.length && !prev ? ["No night before to read (PREVIOUS unset or unreadable), so a budget over tonight fails."] : []),
     ...(forty && !prev ? ["No night before to read (PREVIOUS unset or unreadable), so a limit passed tonight fails."] : []),
@@ -466,7 +494,7 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
   const md = lines.join("\n");
   console.log(md);
   const out = { at: new Date().toISOString(), pass, users: USERS, seconds: Math.round(DURATION / 1000), thinkMs: THINK_MS, rows, profile, checkoutTimeouts, tooFew, judgeMin: JUDGE_MIN,
-    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, budgets, misses, firstNight, missed, machine, loop, background };
+    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, budgets, misses, firstNight, missed, machine, loop, background, openCost };
   if (firstNight.length && process.env.GITHUB_ACTIONS) for (const w of firstNight) console.log(`::warning::${w} (first night over; it fails if over again on the next night)`);
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(out, null, 2));
   // FIX-96: what a red night's issue says, one block per run (the workflow puts the file in the issue as it stands).
@@ -534,7 +562,7 @@ function previousNight(forty = false) {
   const map = (rows, key) => new Map((rows || []).map(r => [key(r), r]));
   // FIX-96: a night before that ran, and had no forty-person run in it, is this check's first night: a warning.
   if (!j || !Array.isArray(j.rows)) return forty ? { at: night.at, first: true, over: new Set(), rows: new Map(), budgets: new Map() } : { at: night.at, over: overOf(night), rows: new Map(), budgets: map(night.budgets, budgetKey) };
-  return { at: j.at, over: overOf(j), rows: map(j.rows, r => r.route), budgets: map(j.budgets, budgetKey), jobs: map(j.background && j.background.jobs, r => r.name), profile: j.profile, checkoutTimeouts: j.checkoutTimeouts };
+  return { at: j.at, over: overOf(j), rows: map(j.rows, r => r.route), budgets: map(j.budgets, budgetKey), jobs: map(j.background && j.background.jobs, r => r.name), profile: j.profile, openCost: j.openCost, checkoutTimeouts: j.checkoutTimeouts };
 }
 const overOf = j => new Set([...(j.budgets || []).filter(b => b.p95 >= b.budget || b.bad).map(budgetKey), ...(j.missed || [])]);
 
