@@ -34,4 +34,4 @@ const HAS_SOURCES = "EXISTS (SELECT 1 FROM giving_sources s WHERE s.org_id = ? A
 // The "stopped working" incident of a connection is over, and the next one is an incident of its own.
 const quietOver = s => run("UPDATE giving_sources SET quiet_notified_at = NULL, quiet_incident = NULL, quiet_task_id = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?", [s.id, s.org_id]);
 
-require("../core/missedStep").register({ paidSteps, letGo, judgeAgain, hasPlan, sendTheirOwn, maybeBlind, HAS_SOURCES, quietOver });
+require("../core/missedStep").register({ paidSteps, letGo, judgeAgain, hasPlan, sendTheirOwn, maybeBlind, HAS_SOURCES, quietOver, ...require("./sourceChecked") });

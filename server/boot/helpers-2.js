@@ -157,7 +157,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       const { use, credentials, http } = await openSourceReader(orgId, source, { adapter, fetchImpl });
       if (lookOnly) {
         const out = await use.fetchRows({ credentials, since: orgTime.addDays(day, -7), until: day, cursor: null, http, today: day, backfill: false, config: sourceConfig(source) });
-        await markSourceChecked(orgId, sourceId, { cursor: null });
+        await MISSED.ask().markSourceChecked(run, orgId, sourceId, { cursor: null });
         return { ...summary, ok: true, notices: state.configured ? [] : out?.notices || [], needsSetup: !state.configured, needsImport: state.needed };
       }
 
@@ -256,7 +256,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
         }).catch(e => console.error("[readout] giving source:", e.message));
       }
       // A location read on its own leaves the last check's day alone: the others are still owed from there.
-      await markSourceChecked(orgId, sourceId, { cursor: found ? source.sync_cursor || null : cursor, runId, backfilled: isBackfill, config: isBackfill ? FIRST_READ.afterRead(source, state) : {},
+      await MISSED.ask().markSourceChecked(run, orgId, sourceId, { cursor: found ? source.sync_cursor || null : cursor, runId, backfilled: isBackfill, config: isBackfill ? FIRST_READ.afterRead(source, state) : {},
         // A look back in hand leaves the day alone too: what comes in meanwhile is still owed from there.
         lookedBack, lookBackSince, keepDay: found || !!lookBackSince || (isBackfill && !!state.read && state.read.length > 0) });
       await MISSED.readAgain(source, { label: (await givingSourcesMod()).sourceLabel(source), actor: SYS_SOURCE }).catch(e => console.error("[giving-source] quiet task:", e.message));
@@ -307,21 +307,6 @@ async function readSourceRefunds({ use, credentials, http, since, day, backfill,
     cursor = out?.cursor ?? null;
     done = out?.done !== false || !cursor;
   }
-}
-
-// A check that went through, whatever it was allowed to read.
-// `wholeAt` (FIX-273): while a read that stopped at its page limit carries on, when the last whole one was.
-async function markSourceChecked(orgId, sourceId, { cursor = null, runId = null, backfilled = false, config = {}, keepDay = false, lookedBack = false, lookBackSince = null }) {
-  await run(
-    `UPDATE giving_sources
-        SET last_synced_at=CASE WHEN ?::boolean THEN last_synced_at ELSE NOW() END, last_tried_at=NOW(), sync_cursor=?, last_error=NULL, last_error_at=NULL,
-            last_error_status=NULL, last_error_provider_code=NULL,
-            status='active', last_run_id=COALESCE(?, last_run_id),
-            backfilled_at=CASE WHEN ?::boolean THEN COALESCE(backfilled_at, NOW()) ELSE backfilled_at END,
-            lookback_at=CASE WHEN ?::boolean THEN COALESCE(lookback_at, NOW()) ELSE lookback_at END, lookback_since=?,
-            config=((CASE WHEN ?::boolean THEN (COALESCE(config, '{}'::jsonb) || ?::jsonb) - 'importApproved' ELSE COALESCE(config, '{}'::jsonb) END) - ?::text)
-                   || CASE WHEN ?::boolean AND NOT jsonb_exists(COALESCE(config, '{}'::jsonb), 'wholeAt') THEN jsonb_build_object('wholeAt', last_synced_at) ELSE '{}'::jsonb END, updated_at=NOW()
-      WHERE id=? AND org_id=?`, [keepDay, cursor, runId, backfilled, lookedBack, lookBackSince, backfilled, JSON.stringify(config), cursor ? "" : "wholeAt", !!cursor, sourceId, orgId]);
 }
 
 // SQUARE-1: what Import would do, without doing it (server/connections/sourcePreview.js).
