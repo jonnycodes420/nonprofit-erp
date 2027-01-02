@@ -10,11 +10,13 @@
 //   §10 a sooner journey takes the Thread over, cut off at each save
 //   §11 no stop: what a person reads when they finished first, when it may have gone, and when a save fails
 //   §12 what a door that moves no journey leaves (bulk Done), and who the check leaves alone
+//   §14 an email's own row outlives its step: a step that opens again, an add undone after an email that may have gone, and a send run
+//       that meets an Undo half saved
 //   §13 three connections (one a request) are enough for every one of these, and ten people at once all land
 // A stop that never happened fails here: each one checks that its server really died (SIGKILL).
 // Proven able to fail: docs/history/FIX-258.md has the counts on main and with each part taken out.
 "use strict";
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
 const fs = require("fs"), http = require("http"), os = require("os"), path = require("path");
 const { Client, Pool } = require("pg");
 const bcrypt = require("bcryptjs");
@@ -61,10 +63,11 @@ async function boot(extra = {}) {
     try {
       const r = await fetch(`http://localhost:${port}${p}`, { method, headers: { "Content-Type": "application/json", ...(tok ? { Authorization: `Bearer ${tok}` } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(40000) });
       return { status: r.status, body: await r.json().catch(() => null) };
-    } catch { return { status: "no answer", body: null }; }
+    } catch (e) { return { status: "no answer", body: null, why: String((e.cause && e.cause.code) || e.message) }; }
   };
   kids.add(s);
   for (let i = 0; i < 480; i++) {
+    if (s.log.includes("[port] not ours")) { await s.end(); return boot(extra); }   // somebody took it first, and would answer for this one
     if (s.log.includes(`running on port ${port}`) && (await fetch(`http://localhost:${port}/ready`).catch(() => null))?.status === 200) return s;
     if (child.exitCode !== null) break;
     await sleep(100);
@@ -73,6 +76,7 @@ async function boot(extra = {}) {
 }
 
 const db = new Pool({ connectionString: URL_, ssl: false, max: 8 });
+db.on("error", () => {});   // the DROP at the end closes connections the pool is still letting go of
 const q = (sql, args) => db.query(sql, args).then(r => r.rows);
 const MAIL_TYPES = require("../../server/mail/mailTypes").TYPES.map(t => t.key);
 
@@ -96,7 +100,9 @@ async function world(tag, { auto = true, people = 1, server = null } = {}) {
   await journey("jA", "Spring note", [{ type: "send", label: "Send a spring note", offsetDays: 0, draft: `template:${t.id}` }, { type: "follow_up", label: "Ask how it went", offsetDays: 14 }]);
   await journey("jB", "Tour visit", [{ type: "follow_up", label: "Plan the tour", offsetDays: 30 }, { type: "follow_up", label: "Say how the tour went", offsetDays: 60 }]);
   await journey("jC", "Second note", [{ type: "send", label: "Send a second note", offsetDays: 0, draft: `template:${t.id}` }]);
-  for (const j of auto ? ["jA", "jC"] : []) { const a = await w.api("POST", `/journeys/${j}_${org}/steps/0/auto`, { on: true, confirm: true }); if (a.status !== 200) throw new Error(`auto: ${JSON.stringify(a.body)}`); }
+  for (const j of auto ? ["jA", "jC"] : []) { const a = await w.api("POST", `/journeys/${j}_${org}/steps/0/auto`, { on: true, confirm: true }); if (a.status !== 200) throw new Error(`auto: ${JSON.stringify(a)} ${w.s.log.slice(-800)}`); }
+  // An INSERT must be this organization's: a booting server writes its fixture organization's drafts. The UPDATEs here name a row by its id.
+  w.arm = how => w.s.arm(/^INSERT/.test(Object.values(how)[0]) ? { ...how, only: org } : how);
   w.add = (j = "jA", ids = [w.who]) => w.api("POST", `/journeys/${j}_${org}/apply`, { donorIds: ids, joinOthers: true });
   w.mails = (i = 1) => mailed.filter(m => m.includes(mail(i))).length;
   w.mail = mail;
@@ -162,11 +168,11 @@ const it = (name, fn) => cases.push({ name, fn });
 for (const [what, stop, auto] of [["its Thread", THREAD, true], ["the step", STEP, true], ["its line", LINE, true], ["its email", SEND, true], ["its Thread, draft only", THREAD, false], ["its draft", DRAFT, false]])
   it(`§7 opening, cut off after ${what} is saved`, async name => {
     const w = await world(name, { auto });
-    w.s.arm({ after: stop });
+    w.arm({ after: stop });
     await w.add();
     ok(`${name}: the server really died`, await w.restart());
     const cut = await w.now();
-    ok(`${name}: the step, its Thread, its line and its ${auto ? "email" : "draft"} agree`, !w.agree(cut).length, { off: w.agree(cut), ...tidy(cut) });
+    ok(`${name}: the step, its Thread, its line and its ${auto ? "email" : "draft"} agree`, cut.steps.length === 2 && !w.agree(cut).length, { off: w.agree(cut), ...tidy(cut) });
     await w.check();
     const then = await w.now();
     ok(`${name}: one check later the first step is open, once, whole`, then.is[SPRING] === "open" && then.is[ASK] === "pending" && !w.agree(then).length && (auto ? /^scheduled/.test(then.steps[0].send) : then.steps[0].draft === "pending_review"), tidy(then));
@@ -177,7 +183,7 @@ for (const [what, stop, auto] of [["its Thread", THREAD, true], ["the step", STE
   });
 it("§7 opening, cut off, and the add is undone", async name => {
   const w = await world(name);
-  w.s.arm({ after: THREAD }); await w.add();
+  w.arm({ after: THREAD }); await w.add();
   ok(`${name}: the server really died`, await w.restart());
   const [p] = await q("SELECT id FROM cultivation_plans WHERE org_id=$1", [w.org]);
   const un = await w.api("POST", `/journeys/jA_${w.org}/apply/undo`, { planIds: [p.id] }), n = await w.now();
@@ -200,7 +206,7 @@ for (const [door, d] of Object.entries(DOORS)) {
   it(`§8 ${door}, cut off as the Thread closes`, async name => {
     const w = await world(name); await w.add();
     const was = await w.now();
-    w.s.arm({ after: SHUT });
+    w.arm({ after: SHUT });
     const r = await w.api("POST", ...d.ask(was));
     ok(`${name}: the server really died, and nobody was told it was done`, (await w.restart()) && r.status === "no answer", r);
     const cut = await w.now();
@@ -217,7 +223,7 @@ for (const [door, d] of Object.entries(DOORS)) {
   });
   it(`§8 ${door}, cut off before the save`, async name => {
     const w = await world(name); await w.add();
-    w.s.arm({ before: SHUT });
+    w.arm({ before: SHUT });
     const r = await w.api("POST", ...d.ask(await w.now()));
     ok(`${name}: the server really died`, (await w.restart()) && r.status === "no answer", r);
     const cut = await w.now();
@@ -231,7 +237,7 @@ for (const [what, stop] of [["the step is done", STEPDONE], ["the next Thread is
   it(`§8 Done, cut off after ${what}`, async name => {
     const w = await world(name); await w.add();
     const was = await w.now();
-    w.s.arm({ after: stop });
+    w.arm({ after: stop });
     await w.api("POST", ...DOORS.Done.ask(was));
     ok(`${name}: the server really died`, await w.restart());
     await w.check();
@@ -246,7 +252,7 @@ for (const [what, stop] of [["the step is done", STEPDONE], ["the next Thread is
 for (const [what, stop] of [["it is saved as sent", WENT], ["its line is saved", MAILLINE], ["the Thread closes", SHUT], ["the step is done", STEPDONE]])
   it(`§9 the automatic email, cut off after ${what}`, async name => {
     const w = await world(name); await w.add();
-    w.s.arm({ after: stop });
+    w.arm({ after: stop });
     await w.mornings(1);
     ok(`${name}: the server really died`, await w.restart());
     await w.check(); await w.mornings(3);
@@ -274,7 +280,7 @@ it("§9 the automatic email, cut off while it was going", async name => {
 for (const [what, stop] of [["the Thread has the new words", "UPDATE threads SET next_step_type"], ["the other step waits", "SET status='pending', thread_id=NULL"], ["the sooner step is open", STEP]])
   it(`§10 a sooner journey takes the Thread over, cut off after ${what}`, async name => {
     const w = await world(name); await w.add("jB");
-    w.s.arm({ after: stop }); await w.add("jA");
+    w.arm({ after: stop }); await w.add("jA");
     ok(`${name}: the server really died`, await w.restart());
     await w.check();
     const n = await w.now();
@@ -419,6 +425,68 @@ it("§13 ten people at once", async name => {
   const end = await Promise.all(ids.map(id => w.now(id)));
   ok(`${name}: pressed twice each, beside the send run and the check: no error, and everybody is on the next step, whole`, all.every(r => r.status < 500) && end.every(n => n.is[ASK] === "open" && ["done", "skipped"].includes(n.is[SPRING]) && !w.agree(n).length), { statuses: all.map(r => r.status), bad: end.filter(n => n.is[ASK] !== "open" || w.agree(n).length).map(tidy) });
   ok(`${name}: an email went to nobody whose step a person had finished first`, (await q(`SELECT COUNT(*)::int AS n FROM journey_sends j JOIN cultivation_plan_steps s ON s.id=j.step_id WHERE j.org_id=$1 AND j.status='sent' AND j.sent_at > s.closed_at + INTERVAL '5 seconds'`, [w.org]))[0].n === 0 && ids.every((_, i) => w.mails(i + 1) <= 1));
+  await w.end();
+});
+
+// ── §14 the review's three (each was red at 1df1c2d2) ──────────────────────
+const both = s => /^scheduled/.test(s.send || "") && s.draft === "pending_review";
+it("§14 Done, Undo and Done again before the next step's email goes", async name => {
+  const w = await world(name);
+  const [j] = await q("SELECT steps FROM cultivation_templates WHERE id=$1", [`jA_${w.org}`]);
+  await q("INSERT INTO cultivation_templates (id,org_id,name,steps,trigger_key,journey_enabled,ever_enabled,created_by,created_by_name) VALUES ($1,$2,'Call then note',$3::jsonb,'by_hand',true,true,'system:test','t')",
+    [`jD_${w.org}`, w.org, JSON.stringify([{ type: "follow_up", label: "Check in", offsetDays: 0 }, { ...j.steps[0], offsetDays: 0 }, j.steps[1]])]);
+  const on = await w.api("POST", `/journeys/jD_${w.org}/steps/1/auto`, { on: true, confirm: true });
+  await w.add("jD");
+  const was = await w.now(), th = was.threads[0].id;
+  await w.api("POST", `/threads/${th}/done`, {}); await w.api("POST", `/threads/${th}/done`, { done: false });
+  const again = await w.api("POST", ...DOORS.Done.ask(await w.now())), n = await w.now(), s = n.steps.find(x => x.label === SPRING);
+  ok(`${name}: the step has its email, and no draft beside it`, on.status === 200 && again.status === 200 && s.status === "open" && /^scheduled/.test(s.send) && !both(s) && !w.agree(n).length, tidy(n));
+  await w.mornings(3);
+  const end = await w.now();
+  ok(`${name}: one email goes, and the next step opens`, w.mails() === 1 && end.is[ASK] === "open", { mails: w.mails(), ...tidy(end) });
+  await w.end();
+});
+it("§14 a sooner journey takes the email's place and gives it back the same day", async name => {
+  const w = await world(name); await w.add();
+  await q("UPDATE cultivation_plan_steps SET due_date=(due_date::date + 20)::text WHERE org_id=$1 AND label=$2", [w.org, SPRING]);
+  await w.add("jC");
+  const mid = await w.now(), open = mid.steps.find(s => s.status === "open");
+  await w.api("POST", `/plan-steps/${open.id}/skip`, { reason: "Not now" });
+  const n = await w.now(), s = n.steps.find(x => x.label === SPRING);
+  ok(`${name}: the email still waits, and no draft beside it`, mid.is[SPRING] === "pending" && s.status === "open" && /^scheduled/.test(s.send) && !both(s), tidy(n));
+  await w.end();
+});
+for (const [how, undo] of [["taken back out", async (w, p) => w.api("POST", `/journeys/jA_${w.org}/apply/undo`, { planIds: [p.id] })], ["the whole add undone", async (w, p) => w.api("POST", `/journeys/batches/${p.batch_id}/undo`, {})]])
+  it(`§14 an email that may have gone, ${how}, and added again`, async name => {
+    const w = await world(name);
+    if (how === "taken back out") await w.add();
+    else {
+      await w.api("POST", `/journeys/jA_${w.org}/batch`, { donorIds: [w.who], keep: true, audience: { donorIds: [w.who] }, joinOthers: true });
+      for (let i = 0; i < 40 && (await w.now()).is[SPRING] !== "open"; i++) await sleep(100);
+    }
+    meet.set(w.mail(1), res => res.destroy()); await w.mornings(1);
+    const [p] = await q("SELECT id, batch_id FROM cultivation_plans WHERE org_id=$1", [w.org]);
+    const un = await undo(w, p), said = execFileSync(process.execPath, ["-e", `require("./server/outreach/takeBack"); require("./server/core/takeBack").part("sentBy")(${JSON.stringify(w.org)}, [${JSON.stringify(p.id)}])
+      .then(r => { console.log("SAID" + require("./server/atlas/undo").goneSentence(r.map(x => ({ ...x, who: "Nora" })))); process.exit(0); })`], { cwd: ROOT, encoding: "utf8", env: { ...process.env, DATABASE_URL: URL_, DB_SSL: "disable" } }).split("SAID")[1].trim();
+    await w.add(); await w.mornings(3);
+    const sends = await q("SELECT status, reason, error FROM journey_sends WHERE org_id=$1 ORDER BY created_at", [w.org]);
+    ok(`${name}: it is still known, so nothing more goes to them that week`, un.status === 200 && w.mails() === 1 && /^unsure:/.test(sends[0].error || "") && sends[0].status === "failed", { un: un.body, mails: w.mails(), sends });
+    ok(`${name}: and Undo says one may have gone`, said === "An email may have gone to Nora, so check with them before you write again.", said);
+    await w.end();
+  });
+it("§14 the send run comes while an Undo is half saved", async name => {
+  const w = await world(name); await w.add();
+  const th = (await w.now()).threads[0].id; await w.api("POST", `/threads/${th}/done`, {});
+  const c = new Client({ connectionString: URL_, ssl: false }); await c.connect();
+  await c.query("SELECT pg_advisory_lock(hashtext($1))", [`test-hold:journey-reopen:${th}`]);
+  const undo = w.api("POST", `/threads/${th}/done`, { done: false });
+  for (let i = 0; i < 50 && (await w.now()).is[SPRING] !== "open"; i++) await sleep(50);
+  const half = await w.now(), run = w.mornings(1); await sleep(700);
+  await c.query("SELECT pg_advisory_unlock(hashtext($1))", [`test-hold:journey-reopen:${th}`]); await c.end();
+  const u = await undo; await run; await w.mornings(2);
+  const n = await w.now();
+  ok(`${name}: the run really met it`, half.is[SPRING] === "open" && !half.threads.length && u.status === 200, tidy(half));
+  ok(`${name}: the step is open again, so its email goes, and nothing says it was done`, w.mails() === 1 && n.is[ASK] === "open" && !n.notes.includes(DONE_LINE), { mails: w.mails(), ...tidy(n) });
   await w.end();
 });
 

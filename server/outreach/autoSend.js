@@ -90,7 +90,7 @@ async function autoSkipReason(orgId, donor, priv, today, t) {
   }
   // FIX-258: one that may have gone counts as one that went.
   // FIX-132: one a week to an inbox, not to each person in it.
-  const touched = (await query(`SELECT DISTINCT donor_id FROM journey_sends WHERE org_id=? AND (status IN ('sent','claimed') OR (status='failed' AND error LIKE 'unsure:%')) AND COALESCE(sent_at, updated_at) > NOW() - INTERVAL '${AUTO_TOUCH_DAYS} days'`, [orgId])).map(r => r.donor_id);
+  const touched = (await query(`SELECT DISTINCT donor_id FROM journey_sends WHERE org_id=? AND ${require("./sendStates").WENT()} AND COALESCE(sent_at, updated_at) > NOW() - INTERVAL '${AUTO_TOUCH_DAYS} days'`, [orgId])).map(r => r.donor_id);
   if (touched.includes(donor.id)) return "touched_this_week";
   if ((await require("../core/atAddress").whoHas(orgId, donor.email, touched)).length) return "address_touched_this_week";
   const [gift] = await query(`SELECT 1 FROM gifts WHERE org_id=? AND donor_id=? AND amount > 0 AND LEFT(date,10) >= ? LIMIT 1`, [orgId, donor.id, orgTime.addDays(today, -AUTO_GIFT_QUIET_DAYS)]);
@@ -106,7 +106,7 @@ require("../mail/goingOut").setJourneySkip(async (orgId, donor, day, templateId)
 
 async function skipAutoSend(orgId, send, reason, byName = null) {
   return DBQ.inOneSave(async () => {   // FIX-258: the skip and its line
-  const took = await run(`UPDATE journey_sends SET status='skipped', reason=?, decided_by_name=?, updated_at=NOW() WHERE id=? AND org_id=? AND (status='scheduled' OR (status='failed' AND COALESCE(error, '') NOT LIKE 'unsure:%'))`,   // one that may have gone is never a draft again
+  const took = await run(`UPDATE journey_sends SET status='skipped', reason=?, decided_by_name=?, updated_at=NOW() WHERE id=? AND org_id=? AND ${require("./sendStates").WAITS()}`,   // one that may have gone is never a draft again
     [reason, byName, send.id, orgId]);
   if (!took || !took.changes) return false;
   await autoTimeline(orgId, send.donor_id, { ...send, status: "skipped" },
@@ -126,16 +126,19 @@ const skipToDraft = (orgId, send, step, reason, byName = null) => DBQ.inOneSave(
 // person already finished or skipped. A step that reads open while its Thread is closed was finished by a door that moved no
 // journey, or by one a restart cut off: the journey moves on now, and the line says how the step ended.
 async function notWaiting(orgId, send, step, today) {
-  const open = !!step && step.status === "open" && step.plan_status === "active";
-  const shut = open && !!step.thread_id && !(await query("SELECT 1 FROM threads WHERE id=? AND org_id=? AND closed_at IS NULL", [step.thread_id, orgId])).length;
-  if (open && !shut) return false;
-  await PE.oneSave(orgId, send.donor_id, async () => {
-    if (shut) await moveOn({ query, advanceCultivationPlan }, orgId, send.donor_id, step.thread_id, today);
-    const now = step && await stepOf(orgId, send);
+  const isOpen = s => !!s && s.status === "open" && s.plan_status === "active";
+  const isShut = async s => isOpen(s) && !!s.thread_id && !(await query("SELECT 1 FROM threads WHERE id=? AND org_id=? AND closed_at IS NULL", [s.thread_id, orgId])).length;
+  if (isOpen(step) && !(await isShut(step))) return false;
+  // Asked again in the person's own turn: an Undo half saved a moment ago may have opened the step and its Thread since.
+  return PE.oneSave(orgId, send.donor_id, async () => {
+    let now = await stepOf(orgId, send);
+    const shut = await isShut(now);
+    if (isOpen(now) && !shut) return false;
+    if (shut) { await moveOn({ query, advanceCultivationPlan }, orgId, send.donor_id, now.thread_id, today); now = await stepOf(orgId, send); }
     await skipAutoSend(orgId, send, !now || now.status === "done" || now.status === "open" ? "step_closed" : now.status === "skipped" ? "step_skipped"
       : now.plan_status === "active" ? "step_waiting" : "journey_over");
+    return true;
   });
-  return true;
 }
 
 // FIX-258 · AFTER IT WENT. "Sent" is saved by itself first (FIX-190), so it never goes twice. What follows from it is one save: its

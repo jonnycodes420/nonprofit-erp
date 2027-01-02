@@ -241,7 +241,7 @@ function make(ctx) {
   }
   async function takeOut(orgId, b, live, who) {
     await takeOutPlans(orgId, live, { keepDone: `${WHO.STOPPED_BY_UNDO} ${who.name || "a person"}. Steps already done stay done.`, between: [b.created_at, b.finished_at] });
-    await run(`UPDATE journey_sends SET status='skipped', reason='batch_undone', updated_at=NOW() WHERE org_id=? AND plan_id = ANY(?::text[]) AND status IN ('scheduled','failed')`, [orgId, live.map(p => p.id)]);
+    await run(`UPDATE journey_sends SET status='skipped', reason='batch_undone', updated_at=NOW() WHERE org_id=? AND plan_id = ANY(?::text[]) AND ${require("./sendStates").WAITS()}`, [orgId, live.map(p => p.id)]);
     for (const donorId of [...new Set(live.map(p => p.donor_id))].sort()) await advanceCultivationPlan(orgId, donorId, { actorId: who.id, actorName: who.name });
     await run("UPDATE journey_batches SET undone_people = undone_people + ? WHERE id=? AND org_id=?", [live.length, b.id, orgId]);
   }
@@ -297,7 +297,7 @@ function make(ctx) {
                    finished_at = COALESCE(finished_at, (SELECT MAX(p.created_at) FROM ${WHO.mine}), created_at)
                   WHERE id=? AND org_id=?`, [orgId, id, id, orgId]);
       await run(`UPDATE journey_sends SET status='skipped', reason='batch_undone', updated_at=NOW()
-                  WHERE org_id=? AND plan_id IN (SELECT p.id FROM ${WHO.mine}) AND status IN ('scheduled','failed')`, [orgId, orgId, id]);
+                  WHERE org_id=? AND plan_id IN (SELECT p.id FROM ${WHO.mine}) AND ${require("./sendStates").WAITS()}`, [orgId, orgId, id]);
     });
     b = await batch(orgId, id);
     let left = 0;

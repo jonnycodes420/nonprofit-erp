@@ -13,7 +13,7 @@
 //   §4 Skip, and Pause all, stop the send
 //   §5 the daily cap holds, and the owner hears once
 //   §6 a demo org sends nothing
-//   §7 to §13 (tests/auto1/wholeStep.js, FIX-258): a journey's step opens, finishes
+//   §7 to §14 (tests/auto1/wholeStep.js, FIX-258): a journey's step opens, finishes
 //      and moves on in one save, wherever the server stops, and nobody whose step
 //      a person already finished or skipped is emailed
 //
@@ -230,7 +230,7 @@ function nextWeekdayAfter(day) { let d = addDays(day, 1); while ([0, 6].includes
   ok("§6 a demo org sends nothing, even inside the window", captured.length === before && demoRun.body.sent === 0
     && (await q(`SELECT status FROM journey_sends WHERE id='js_a1_demo'`))[0].status === "scheduled", demoRun.body);
 
-  // ── §7 to §13 cut off partway, on servers of its own (FIX-258) ────────────
+  // ── §7 to §14 cut off partway, on servers of its own (FIX-258) ────────────
   await new Promise((done, no) => {
     const child = require("child_process").fork(require("path").join(__dirname, "auto1", "wholeStep.js"), [], { env: process.env });
     let seen = 0;

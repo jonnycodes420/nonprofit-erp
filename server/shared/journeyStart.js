@@ -17,6 +17,7 @@ const { withPersonLock } = require("./personLock");
 const raceHold = require("./raceHold");
 // FLOWS-19 item 3 — a paused journey never acts.
 const JP = require("./journeyPaused");
+const SENDS = require("../outreach/sendStates");
 // FIX-116 — a journey that starts from a date the organization keeps itself.
 const FDS = require("./fieldDateStart");
 const DBQ = require("../db/query");
@@ -667,6 +668,9 @@ async function autoStepOn(orgId, templateId, seq) {
 // the switch was turned on for. Returns true when it took the step (so no
 // review draft is written; the step is hers to Skip until it goes).
 async function scheduleAutoSend(orgId, donorId, plan, step) {
+  // FIX-258: a step that opens again (an Undo, or a sooner journey that took its place) keeps the email it has: one that waits still
+  // goes, and one that went, or may have, never goes again. A draft beside it would be a second email.
+  if ((await query(`SELECT 1 FROM journey_sends j WHERE j.step_id=? AND (${SENDS.WENT("j")} OR (${SENDS.WAITS("j")} AND j.attempts < 3))`, [step.id])).length) return true;
   if (!plan.template_id || plan.field_date) return false;   // FIX-116: a file can bring 300 dates at once, so this trigger never sends
   const tid = String(step.draft_kind || "").startsWith("template:") ? String(step.draft_kind).slice(9) : null;
   if (!tid) return false;
