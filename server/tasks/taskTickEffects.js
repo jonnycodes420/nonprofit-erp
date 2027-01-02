@@ -31,8 +31,7 @@ async function afterTick({ query, run, actor, advanceCultivationPlan }, req, t, 
   if (t.link_kind !== "next_step" || !t.thread_id || !t.donor_id) return null;
   const [th] = await query("SELECT closed_at FROM threads WHERE id=? AND org_id=?", [t.thread_id, orgId]);
   if (!th || !th.closed_at) return null;
-  return PE.advanceWithEffects(advanceCultivationPlan, parent, t.thread_id, { actorId: who.id, actorName: who.name })
-    .catch(e => console.error("[plan] advance on tick:", e.message));
+  return PE.advanceWithEffects(advanceCultivationPlan, parent, t.thread_id, { actorId: who.id, actorName: who.name });   // FIX-258: in the tick's own save
 }
 
 module.exports = { afterTick };

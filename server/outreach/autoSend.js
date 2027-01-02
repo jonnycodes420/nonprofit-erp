@@ -9,6 +9,8 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const TL = require("../donors/timelineLine");
+const DBQ = require("../db/query"), PE = require("../effects/planEffects"), { withPersonLock } = require("../shared/personLock");   // FIX-258
+const { moveOn, here } = require("./firstSteps"), { orgOpenSql } = require("../core/orgOpen");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
@@ -49,9 +51,15 @@ const crypto_ = require("crypto");
 const wordsHash = t => crypto_.createHash("sha256").update(String(t.subject || "") + "\u0000" + JSON.stringify(t.blocks || [])).digest("hex").slice(0, 32);
 const inAutoWindow = c => !!c && AUTO_WINDOW.days.includes(c.weekday) && c.hour >= AUTO_WINDOW.startHour && c.hour < AUTO_WINDOW.endHour;
 async function autoTimeline(orgId, donorId, send, note) {
-  await TL.timelineLine({ orgId, donorId, actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name, note,
-    key: `journey-auto:${send.id}:${send.status}`, metadata: { via: "journey_auto", send_id: send.id, step_id: send.step_id } }).catch(e => console.error("[auto-send] timeline:", e.message));
+  await DBQ.aside(() => TL.writeTimelineLine({ orgId, donorId, actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name, note,
+    key: `journey-auto:${send.id}:${send.status}`, metadata: { via: "journey_auto", send_id: send.id, step_id: send.step_id } })).catch(e => console.error("[auto-send] timeline:", e.message));
 }
+
+// FIX-258: what the line says after the reason. A step somebody finished is not on the Thread any more, and saying so was false.
+Object.assign(AUTO_SKIP_WORDS, { step_skipped: "the step was already skipped", journey_over: "this journey has ended for them", step_waiting: "another step comes first for them" });
+const STEP_LEFT = { step_closed: "", step_skipped: "", journey_over: "", step_waiting: " When this one's turn comes, it waits as a draft for you to send." };
+const whatIsLeft = reason => (reason in STEP_LEFT ? STEP_LEFT[reason] : " The step stays on the Thread for you.");
+const UNSURE = "Steward may have sent the email for this step. The email service didn't confirm it, so check with them before you write again.";
 
 // FIX-277: {first name} typed in the words is in everybody's copy, so the template is read, for somebody who gave and for somebody
 // who hasn't, never the person's own name. A real field with nothing in it, and "Dear ,", are the merge check's below.
@@ -80,8 +88,9 @@ async function autoSkipReason(orgId, donor, priv, today, t) {
     if (AUTO_ORG_REASONS.has(d.reason)) return "org_wait";
     return AUTO_SKIP_WORDS[d.reason] ? d.reason : /bounc|unreach|complain/.test(String(d.reason)) ? "bounced" : "unsubscribed";
   }
+  // FIX-258: one that may have gone counts as one that went.
   // FIX-132: one a week to an inbox, not to each person in it.
-  const touched = (await query(`SELECT DISTINCT donor_id FROM journey_sends WHERE org_id=? AND status='sent' AND sent_at > NOW() - INTERVAL '${AUTO_TOUCH_DAYS} days'`, [orgId])).map(r => r.donor_id);
+  const touched = (await query(`SELECT DISTINCT donor_id FROM journey_sends WHERE org_id=? AND (status IN ('sent','claimed') OR (status='failed' AND error LIKE 'unsure:%')) AND COALESCE(sent_at, updated_at) > NOW() - INTERVAL '${AUTO_TOUCH_DAYS} days'`, [orgId])).map(r => r.donor_id);
   if (touched.includes(donor.id)) return "touched_this_week";
   if ((await require("../core/atAddress").whoHas(orgId, donor.email, touched)).length) return "address_touched_this_week";
   const [gift] = await query(`SELECT 1 FROM gifts WHERE org_id=? AND donor_id=? AND amount > 0 AND LEFT(date,10) >= ? LIMIT 1`, [orgId, donor.id, orgTime.addDays(today, -AUTO_GIFT_QUIET_DAYS)]);
@@ -96,18 +105,90 @@ require("../mail/goingOut").setJourneySkip(async (orgId, donor, day, templateId)
   autoSkipReason(orgId, donor, await require("../shared/clientSafe").privacyFor(orgId), day, templateId ? await emailCompose.templateFor(orgId, templateId) : null));
 
 async function skipAutoSend(orgId, send, reason, byName = null) {
-  const took = await run(`UPDATE journey_sends SET status='skipped', reason=?, decided_by_name=?, updated_at=NOW() WHERE id=? AND org_id=? AND status IN ('scheduled','failed')`,
+  return DBQ.inOneSave(async () => {   // FIX-258: the skip and its line
+  const took = await run(`UPDATE journey_sends SET status='skipped', reason=?, decided_by_name=?, updated_at=NOW() WHERE id=? AND org_id=? AND (status='scheduled' OR (status='failed' AND COALESCE(error, '') NOT LIKE 'unsure:%'))`,   // one that may have gone is never a draft again
     [reason, byName, send.id, orgId]);
   if (!took || !took.changes) return false;
   await autoTimeline(orgId, send.donor_id, { ...send, status: "skipped" },
-    `Journey email not sent automatically: ${AUTO_SKIP_WORDS[reason] || reason}.${byName ? ` Skipped by ${byName}.` : ""} The step stays on the Thread for you.`);
+    `Journey email not sent automatically: ${AUTO_SKIP_WORDS[reason] || reason}.${byName ? ` Skipped by ${byName}.` : ""}${whatIsLeft(reason)}`);
+  return true;
+  });
+}
+// FIX-258: and it goes back to a draft a person sends, in the same save, so a step never has neither. When the draft can't be
+// written the email still waits, and the next run does this again.
+const skipToDraft = (orgId, send, step, reason, byName = null) => DBQ.inOneSave(async () => {
+  if (!(await skipAutoSend(orgId, send, reason, byName))) return false;
+  if (step) await journeyTemplateDraft(orgId, send.donor_id, step);
+  return true;
+});
+
+// FIX-258 · ASKED JUST BEFORE IT GOES: is this step still waiting for its email? Steward never writes to somebody whose step a
+// person already finished or skipped. A step that reads open while its Thread is closed was finished by a door that moved no
+// journey, or by one a restart cut off: the journey moves on now, and the line says how the step ended.
+async function notWaiting(orgId, send, step, today) {
+  const open = !!step && step.status === "open" && step.plan_status === "active";
+  const shut = open && !!step.thread_id && !(await query("SELECT 1 FROM threads WHERE id=? AND org_id=? AND closed_at IS NULL", [step.thread_id, orgId])).length;
+  if (open && !shut) return false;
+  await PE.oneSave(orgId, send.donor_id, async () => {
+    if (shut) await moveOn({ query, advanceCultivationPlan }, orgId, send.donor_id, step.thread_id, today);
+    const now = step && await stepOf(orgId, send);
+    await skipAutoSend(orgId, send, !now || now.status === "done" || now.status === "open" ? "step_closed" : now.status === "skipped" ? "step_skipped"
+      : now.plan_status === "active" ? "step_waiting" : "journey_over");
+  });
   return true;
 }
 
+// FIX-258 · AFTER IT WENT. "Sent" is saved by itself first (FIX-190), so it never goes twice. What follows from it is one save: its
+// line, the Thread closed, the step done, the next one opened. finishCutOff runs the same again for one a stop left out, which is
+// how interaction_id says it: empty until this is saved.
+const finishSent = (orgId, send, { subject, day }) => PE.oneSave(orgId, send.donor_id, async () => {
+  const [step, [on]] = [await stepOf(orgId, send),
+    await query("SELECT turned_on_at, turned_on_by_name FROM journey_auto_steps WHERE id=? AND org_id=?", [send.auto_step_id, orgId])];
+  const iid = newId("i");
+  const { changes } = await run("UPDATE journey_sends SET interaction_id=?, updated_at=NOW() WHERE id=? AND interaction_id IS NULL", [iid, send.id]);
+  if (!changes || !step) return;
+  const by = (on && on.turned_on_by_name) || "someone here", turnedOn = on && on.turned_on_at ? orgToday(await orgTz(orgId), new Date(on.turned_on_at)) : "";   // ORG_TZ_SEAM_OK · DEFINE-1: the org's civil day, never UTC's
+  // FIX-190: a line that can't be saved never leaves the step stuck. The Thread then closes without one.
+  const line = await DBQ.aside(() => run(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata) VALUES (?,?,?,'email',?,?,?,?,?)`,
+    [iid, orgId, send.donor_id, `Journey: ${step.template_name}, step ${Number(send.seq) + 1}, sent automatically, turned on by ${by}${turnedOn ? ` on ${turnedOn}` : ""} · ${subject}`,
+     day, AUTO_ACTOR.id, AUTO_ACTOR.name, JSON.stringify({ via: "journey_auto", send_id: send.id, step_id: step.id, plan_id: step.plan_id, sent_automatically: true, direction: "outbound" })]))
+    .then(() => iid, e => { console.error("[auto-send] timeline:", send.id, e.message); return null; });
+  // The step is done, as a person's logged email makes it, and the next one opens. One that gave its place to a sooner step while
+  // the email was going is done too, and the Thread it gave up is left alone.
+  if (step.status === "open" && step.thread_id) await run(`UPDATE threads SET closed_at=NOW(), close_kind=?, close_reason=?, closing_interaction_id=? WHERE id=? AND org_id=? AND closed_at IS NULL`,
+    [line ? "outcome" : "dismissed", line ? null : "done", line, step.thread_id, orgId]);
+  await run(`UPDATE cultivation_plan_steps SET status='done', closed_at=NOW(), closed_by=?, closed_by_name=?, done_note=? WHERE id=? AND status IN ('open','pending')`,
+    [AUTO_ACTOR.id, AUTO_ACTOR.name, "Sent automatically.", step.id]);
+  await DBQ.aside(() => require("../../middleware/auditTrail").insertAuditRow({ orgId, actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name, actorKind: "system",
+    action: "send", entityType: "journey_send", entityId: send.id, entityLabel: step.template_name,
+    summary: `Sent automatically: "${subject}" to one person, journey "${step.template_name}" step ${Number(send.seq) + 1}, turned on by ${by}`,
+    changes: { donor_id: send.donor_id }, method: "TICK", path: "processJourneyAutoSends", status: 200 })).catch(e => console.error("[auto-send] audit:", e.message));
+  // What the donor got stays said even when the journey can't move on now: the hourly check moves it (firstSteps.js).
+  if (await here(query, orgId, send.donor_id)) await DBQ.aside(() => advanceCultivationPlan(orgId, send.donor_id, { actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name, today: day }))
+    .catch(e => console.error("[auto-send] advance:", send.id, e.message));
+});
+
+// FIX-190: it may have gone: out of tries, and the step stays open for a person. FIX-258: and the person is told.
+const mayHaveGone = (orgId, send, why) => DBQ.inOneSave(async () => {
+  const { changes } = await run(`UPDATE journey_sends SET status='failed', attempts=3, error=?, updated_at=NOW() WHERE id=? AND status='claimed'`, [("unsure: " + why).slice(0, 300), send.id]);
+  if (changes) await autoTimeline(orgId, send.donor_id, { ...send, status: "unsure" }, UNSURE);
+});
+// What a stop left, before anything new goes. An email cut off while it was being handed over is never sent again by itself.
+async function finishCutOff(orgId) {
+  const mine = `${orgId ? " AND js.org_id = ?" : ""} AND ${orgOpenSql("js.org_id")} AND NOT ${beingUndone("js.plan_id")}`, args = orgId ? [orgId] : [];
+  for (const s of await query(`SELECT js.* FROM journey_sends js WHERE js.status='claimed' AND js.updated_at < NOW() - INTERVAL '10 minutes'${mine}`, args))
+    await mayHaveGone(s.org_id, s, "Steward stopped while this was being sent, so it may have arrived.").catch(e => console.error("[auto-send] cut off:", s.id, e.message));
+  for (const s of await query(`SELECT js.* FROM journey_sends js WHERE js.status='sent' AND js.interaction_id IS NULL
+      AND js.sent_at BETWEEN NOW() - INTERVAL '2 days' AND NOW() - INTERVAL '1 minute'${mine}`, args))
+    await finishSent(s.org_id, s, { subject: s.subject, day: s.sent_day }).catch(e => console.error("[auto-send] finish:", s.id, e.message));
+}
+
+const stepOf = async (orgId, send) => (await query(`SELECT s.*, p.status AS plan_status, p.template_name FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id = s.plan_id WHERE s.id=? AND s.org_id=?`, [send.step_id, orgId]))[0] || null;
 // THE TICK. `now` is pinned only under TEST_MODE (the BUILD-94 rule).
 async function processJourneyAutoSends({ orgId = null, now = new Date(), limit = 500, cap = null } = {}) {
   const MP = require("../mail/mailPolicy");
   const out = { sent: 0, skipped: 0, held: 0, waited: 0, failed: 0, capped: 0 };
+  await finishCutOff(orgId);   // FIX-258
   const due = await query(
     `SELECT js.*, o.auto_send_paused_at, o.timezone_confirmed_at FROM journey_sends js JOIN orgs o ON o.id = js.org_id
       WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 AND NOT ${beingUndone("js.plan_id")} ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
@@ -120,8 +201,11 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
       const today = (await orgSendClock(oid, now)).date;
       const held = await JP.pausedJourneyIds(query, oid, list.map(s => s.template_id));
       for (const send of list.filter(s => String(s.send_on) <= today && !held.has(s.template_id))) {
-        const [step] = await query(`SELECT * FROM cultivation_plan_steps WHERE id=? AND org_id=?`, [send.step_id, oid]);
-        if (await skipAutoSend(oid, send, "email_off")) { out.drafted = (out.drafted || 0) + 1; if (step) await journeyTemplateDraft(oid, send.donor_id, step).catch(() => {}); }
+        try {
+          const step = await stepOf(oid, send);
+          if (await notWaiting(oid, send, step, today)) { out.skipped++; continue; }
+          if (await skipToDraft(oid, send, step, "email_off")) out.drafted = (out.drafted || 0) + 1;
+        } catch (e) { console.error("[auto-send]", send.id, e.message); out.failed++; }
       }
       continue;
     }
@@ -137,28 +221,25 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
     let room = dayCap - sentToday;
     for (const send of ready) {
       try {
-        const [step] = await query(`SELECT s.*, p.status AS plan_status, p.template_name FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id = s.plan_id WHERE s.id=? AND s.org_id=?`, [send.step_id, oid]);
-        if (!step || step.status !== "open" || step.plan_status !== "active") { await skipAutoSend(oid, send, "step_closed"); out.skipped++; continue; }
+        const step = await stepOf(oid, send);
+        if (await notWaiting(oid, send, step, clock.date)) { out.skipped++; continue; }
         // FLOWS-19 item 3: a paused journey sends nothing; the step waits and goes once it is resumed.
         if ((await JP.pausedJourneyIds(query, oid, [send.template_id])).size) { out.waited++; continue; }
         const on = await autoStepOn(oid, send.template_id, send.seq);
         const t = await emailCompose.templateFor(oid, send.email_template_id);
         if (!on || on.id !== send.auto_step_id || !t) {
-          await skipAutoSend(oid, send, "switched_off"); out.skipped++;
-          await journeyTemplateDraft(oid, send.donor_id, step).catch(() => {});   // back to a draft she sends herself
+          await skipToDraft(oid, send, step, "switched_off"); out.skipped++;   // back to a draft she sends herself
           continue;
         }
         if (wordsHash(t) !== on.words_hash) {
-          await skipAutoSend(oid, send, "words_changed"); out.skipped++;
-          await journeyTemplateDraft(oid, send.donor_id, step).catch(() => {});
+          await skipToDraft(oid, send, step, "words_changed"); out.skipped++;
           continue;
         }
         const [donor] = await query(`SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [send.donor_id, oid]);
         const why = await autoSkipReason(oid, donor, priv, clock.date, t);
         if (why === "org_wait") { out.waited++; continue; }
         if (why === "unfilled") {   // back to a draft a person finishes, and one task for the email, not one for each person
-          await skipAutoSend(oid, send, why); out.skipped++;
-          await journeyTemplateDraft(oid, send.donor_id, step).catch(e => console.error("[auto-send] draft:", e.message));
+          await skipToDraft(oid, send, step, why); out.skipped++;
           if (openAdminTask) await openAdminTask(oid, { title: `Fix the "${t.name}" email: "${step.template_name}" stopped sending it`,
             notes: `${unfilledSentence(t, await unfilledIn(oid, t))} Until then, each one waits as a draft for you to finish and send.`,
             actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name }).catch(e => console.error("[auto-send] task:", e.message));
@@ -188,15 +269,18 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           }
           continue;
         }
-        // THE CLAIM, before the provider. A second tick finds it taken.
-        const claim = await run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed') AND NOT ${beingUndone("journey_sends.plan_id")} AND ${require("../core/orgOpen").orgOpenSql("journey_sends.org_id")}`, [send.id]);
+        // THE CLAIM, before the provider. A second tick finds it taken. FIX-258: in the person's own turn, and only while the step
+        // and its Thread are still open, so a Done or a Skip that was saved first always wins; the next run says why it didn't go.
+        const claim = await withPersonLock("journey", oid, donor.id, async () => {
+          const s = await stepOf(oid, send);
+          if (!s || s.status !== "open" || s.plan_status !== "active") return null;
+          return run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed') AND NOT ${beingUndone("journey_sends.plan_id")} AND ${orgOpenSql("journey_sends.org_id")}
+            AND NOT EXISTS (SELECT 1 FROM threads th WHERE th.id=? AND th.closed_at IS NOT NULL)`, [send.id, s.thread_id]);
+        });
         if (!claim || !claim.changes) continue;
         const words = await emailCompose.templateTextFor(oid, t, donor);
         const r = await sendStaffWrittenEmail(oid, donor, words.subject || step.label, words.body, "sequence");
-        if (r.mayHaveGone) {   // FIX-190: it may have gone: out of tries, and the step stays open for a person
-          await run(`UPDATE journey_sends SET status='failed', attempts=3, error=?, updated_at=NOW() WHERE id=?`, [("unsure: " + (r.errText || "no answer")).slice(0, 300), send.id]);
-          out.failed++; continue;
-        }
+        if (r.mayHaveGone) { await mayHaveGone(oid, send, r.errText || "no answer"); out.failed++; continue; }
         if (r.left) {   // FIX-277: the send gate found one in this person's own copy, as when their name on file is {First Name}
           const words = UNFILLED.andList(r.left);
           await run(`UPDATE journey_sends SET status='held', reason='unfilled', updated_at=NOW() WHERE id=?`, [send.id]);
@@ -211,22 +295,9 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           out.failed++; continue;
         }
         room--;
-        const iid = newId("i");
-        // FIX-190: saved as sent before anything else is, so a timeline line that can't be saved never leaves the step stuck.
-        await run(`UPDATE journey_sends SET status='sent', sent_at=NOW(), sent_day=?, subject=?, interaction_id=?, error=NULL, updated_at=NOW() WHERE id=?`, [clock.date, r.subject, iid, send.id]);
-        const turnedOn = on.turned_on_at ? orgToday(await orgTz(oid), new Date(on.turned_on_at)) : "";   // ORG_TZ_SEAM_OK · DEFINE-1: the org's civil day, never UTC's
-        await run(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata) VALUES (?,?,?,'email',?,?,?,?,?)`,
-          [iid, oid, donor.id, `Journey: ${step.template_name}, step ${Number(send.seq) + 1}, sent automatically, turned on by ${on.turned_on_by_name || "someone here"}${turnedOn ? ` on ${turnedOn}` : ""} · ${r.subject}`,
-           clock.date, AUTO_ACTOR.id, AUTO_ACTOR.name, JSON.stringify({ via: "journey_auto", send_id: send.id, step_id: step.id, plan_id: step.plan_id, sent_automatically: true, direction: "outbound" })]).catch(e => console.error("[auto-send] timeline:", send.id, e.message));
-        // The step is done, as a person's logged email makes it, and the next one opens.
-        if (step.thread_id) await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND closed_at IS NULL`, [iid, step.thread_id, oid]).catch(e => console.error("[auto-send] close:", e.message));
-        await run(`UPDATE cultivation_plan_steps SET status='done', closed_at=NOW(), closed_by=?, closed_by_name=?, done_note=? WHERE id=? AND status='open'`,
-          [AUTO_ACTOR.id, AUTO_ACTOR.name, "Sent automatically.", step.id]);
-        await require("../../middleware/auditTrail").insertAuditRow({ orgId: oid, actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name, actorKind: "system",
-          action: "send", entityType: "journey_send", entityId: send.id, entityLabel: step.template_name,
-          summary: `Sent automatically: "${r.subject}" to one person, journey "${step.template_name}" step ${Number(send.seq) + 1}, turned on by ${on.turned_on_by_name || "someone here"}`,
-          changes: { donor_id: donor.id }, method: "TICK", path: "processJourneyAutoSends", status: 200 }).catch(e => console.error("[auto-send] audit:", e.message));
-        await advanceCultivationPlan(oid, donor.id, { actorId: AUTO_ACTOR.id, actorName: AUTO_ACTOR.name, today: clock.date }).catch(e => console.error("[auto-send] advance:", e.message));
+        // FIX-190: saved as sent before anything else is. FIX-258: the rest is one save, which the next run makes when this one can't.
+        await run(`UPDATE journey_sends SET status='sent', sent_at=NOW(), sent_day=?, subject=?, interaction_id=NULL, error=NULL, updated_at=NOW() WHERE id=?`, [clock.date, r.subject, send.id]);
+        await finishSent(oid, send, { subject: r.subject, day: clock.date }).catch(e => console.error("[auto-send] finish:", send.id, e.message));
         out.sent++;
       } catch (e) { console.error("[auto-send]", send.id, e.message); out.failed++; }
     }
@@ -324,10 +395,9 @@ app.post("/journeys/:id/steps/:seq/auto", requireAuth, requireAdmin, checkWriteA
     // What was waiting goes back to a draft she sends herself.
     const waiting = await query(`SELECT * FROM journey_sends WHERE org_id=? AND template_id=? AND seq=? AND status IN ('scheduled','failed')`, [orgId, t.id, seq]);
     for (const s of waiting) {
-      if (await skipAutoSend(orgId, s, "switched_off", who.name)) {
-        const [step] = await query(`SELECT * FROM cultivation_plan_steps WHERE id=? AND org_id=?`, [s.step_id, orgId]);
-        if (step) await journeyTemplateDraft(orgId, s.donor_id, step).catch(() => {});
-      }
+      // One that can't go back to a draft now still waits, and the next run finds the switch off and does it.
+      const step = await stepOf(orgId, s);
+      await skipToDraft(orgId, s, step && step.status === "open" ? step : null, "switched_off", who.name).catch(e => console.error("[auto-send] draft:", s.id, e.message));
     }
     if (req.audit) req.audit.summary(`Turned off automatic sending for "${t.name}" step ${seq + 1}`);
   }
