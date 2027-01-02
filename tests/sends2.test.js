@@ -1,4 +1,5 @@
 // tests/sends2.test.js · SENDS-2 (Jarvis's 22 Nov sweep). The build's one new suite: it guards email.
+// guards: INV-26 (docs/INVARIANTS.md)
 // Nothing goes to a person until someone has seen exactly who it goes to.
 //
 // §1 No bulk door mints confirms without a plan. The scan (scripts/ci/send-plan-scan.js) is green

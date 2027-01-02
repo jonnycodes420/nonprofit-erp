@@ -1,4 +1,5 @@
 // tests/ledger1-after-change.test.js: LEDGER-1. AFTER ANY CHANGE, EVERY MONEY
+// guards: INV-22 (docs/INVARIANTS.md)
 // FIGURE AGREES WITH THE GIFTS. Guards money and donor data. TRUTH-1 proved
 // the numbers agree on a freshly loaded org; a walk on 4 Nov found they stop
 // agreeing once somebody changes something. Into one fresh org, the

@@ -1,4 +1,5 @@
 // tests/gifts2-split-goal.test.js: GIFTS-2. A GIFT SPLIT ACROSS FUNDS, RECURRING
+// guards: INV-23 (docs/INVARIANTS.md)
 // GIVING YOU CAN FIND, A GOAL THAT CAN COUNT PLEDGES, TWO NAMES THAT MISLED.
 // Guards money and donor data. One fresh org (made-up names), then:
 //   §1 a $500 gift split $300 Food Pantry (restricted) / $200 General Operating

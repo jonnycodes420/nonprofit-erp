@@ -1,4 +1,5 @@
 // tests/fix170-merged-funds.test.js · FIX-170. A GIFT NEVER LANDS IN A FUND THAT WAS MERGED AWAY.
+// guards: INV-23 (docs/INVARIANTS.md)
 //
 // "Youth choir" is merged into "Garden beds". Every page, plan and gift follows, and Undo puts each one back. A gift is always
 // followed to `gifts.fund_id` AND its books line, never to the page's own fund_id: that is what hid this.

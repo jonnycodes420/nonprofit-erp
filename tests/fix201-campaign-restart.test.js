@@ -1,4 +1,5 @@
 // tests/fix201-campaign-restart.test.js · FIX-201. A CAMPAIGN SOMEBODY SENT REACHES ITS WHOLE LIST ONCE, EVEN WHEN STEWARD RESTARTS
+// guards: INV-26 (docs/INVARIANTS.md)
 // PARTWAY, AND ONE THAT STOPS SAYS SO.
 // touches INV-1, INV-2, INV-12 and INV-15; changes no sentence in docs/INVARIANTS.md
 //

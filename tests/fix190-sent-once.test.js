@@ -1,4 +1,5 @@
 // tests/fix190-sent-once.test.js · FIX-190. AN EMAIL STEWARD SENDS BY ITSELF GOES ONCE, NEVER FOR AN ARCHIVED
+// guards: INV-26 (docs/INVARIANTS.md)
 // ORGANIZATION, AND STEWARD NEVER SAYS IT WENT WHEN IT ISN'T SURE.
 // touches INV-12 and INV-15; changes no sentence in docs/INVARIANTS.md
 //
