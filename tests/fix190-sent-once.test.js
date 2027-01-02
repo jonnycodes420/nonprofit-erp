@@ -21,7 +21,11 @@
 const http = require("http");
 const PORT = Number(process.env.MATRIX_PORT || 5697), SINK = Number(process.env.SINK_PORT || 5619);
 if (/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL || "localhost")) process.env.DB_SSL = "disable";
-Object.assign(process.env, { PORT: String(PORT), BASE: `http://localhost:${PORT}`, DATABASE_URL: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest",
+// A database of its own, set before helpers reads it. The shard's server runs the jobs of the database it is on, and sends to
+// this same port with another web address in its links: now and then it took a campaign's second ask, in other words (PR 1257).
+const SHARED = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", OWN_DB = `steward_f190_${require("crypto").randomBytes(4).toString("hex")}`;
+const admin = async sql => { const c = new (require("pg").Client)({ connectionString: SHARED, ssl: false }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
+Object.assign(process.env, { PORT: String(PORT), BASE: `http://localhost:${PORT}`, DATABASE_URL: SHARED.replace(/\/[^/?]+(\?|$)/, `/${OWN_DB}$1`),
   DISABLE_BACKGROUND_TICKS: "1", DISABLE_RATE_LIMIT: "1", SESSION_CACHE_TTL_MS: "0", LIVE_ORGS_TTL_MS: "0", TEST_MODE: "1", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${SINK}`,
   JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", DEMO_SMTP_FROM: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || "sk_test_dummy",
   STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest", STRIPE_API_BASE: `http://localhost:${process.env.STRIPE_MOCK_PORT || 5603}`, YEAR_END_SEND_PACE_MS: "0",
@@ -40,11 +44,13 @@ const MORNING = [7, 8, 9, 10, 11, 12, 13].map(n => `${dayOffset(n)}T15:00:00Z`).
 // The mail service. "ok" answers with a number, "noid" says yes with no number, "drop" takes it and hangs up, "no" refuses.
 // FIX-201: like Resend, the same key with the same words is the first answer again, and nothing is sent; with other words it is refused.
 const KEYS = new Map(), AGAIN = [];
+// Where two asks' words part, and both sides from there: a red that says only "not the same" can't be traced (PR 1257, Jan 2).
+const apart = (was, is) => { let i = 0; while (i < was.length && was[i] === is[i]) i++; const cut = w => w.slice(Math.max(0, i - 60), i + 120); return { at: i, was: cut(was), now: cut(is) }; };
 const MAIL = []; let mode = "ok", slow = 0, onMail = null, silent = null;   // silent: the one address that never gets an answer
 const sink = http.createServer((req, res) => { let b = ""; req.on("data", d => { b += d; }); req.on("end", async () => {
   let j = {}; try { j = JSON.parse(b); } catch { /* not json */ }
   const to = [].concat(j.to || []).join(",").toLowerCase(), how = silent && to.includes(silent) ? "drop" : mode;
-  const key = req.headers["idempotency-key"], asked = key && KEYS.has(key); if (asked) AGAIN.push({ to, same: KEYS.get(key) === b });
+  const key = req.headers["idempotency-key"], asked = key && KEYS.has(key); if (asked) AGAIN.push({ to, how, same: KEYS.get(key) === b, ...(KEYS.get(key) === b ? {} : apart(KEYS.get(key), b)) });
   if (asked && KEYS.get(key) !== b) { res.writeHead(409, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ statusCode: 409, name: "invalid_idempotent_request", message: "Same key, other words" })); }
   if (key && how !== "no") KEYS.set(key, b); if (!asked) MAIL.push(to);
   if (onMail) await onMail(to); if (slow) await wait(slow);
@@ -56,6 +62,7 @@ const sentTo = (e, from = 0) => MAIL.slice(from).filter(t => t.includes(e)).leng
 (async () => {
   console.log("fix190-sent-once (FIX-190)");
   await new Promise(r => sink.listen(SINK, r));
+  await admin(`CREATE DATABASE ${OWN_DB}`);
   require("../server.js"); await untilReady();
   const C = require("../server/boot/share").ctx, J = require("../routes/jobs"), { orgSendsSql } = require("../server/mail/mailPolicy");
 
@@ -301,5 +308,7 @@ const sentTo = (e, from = 0) => MAIL.slice(from).filter(t => t.includes(e)).leng
 
   for (const t of ["interactions", "payment_recovery_events"]) await q(`DROP TRIGGER IF EXISTS f190_t ON ${t}`);
   await q(`DROP FUNCTION IF EXISTS f190_no()`); await q(`DROP TABLE IF EXISTS f190_fail`); await q(`DELETE FROM notification_failures WHERE recipient_email LIKE $1`, [`%.${run}@f190-fixture.org`]); await quiet();
-  sink.close(); await closeDb(); summary();
-})().catch(async e => { console.error(e); process.exit(1); });
+  sink.close(); await closeDb();
+  await admin(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`).catch(e => console.error("drop", e.message));
+  summary();
+})().catch(async e => { console.error(e); await admin(`DROP DATABASE IF EXISTS ${OWN_DB} WITH (FORCE)`).catch(() => {}); process.exit(1); });

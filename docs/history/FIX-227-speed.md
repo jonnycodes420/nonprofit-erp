@@ -5,3 +5,8 @@
 - `GIFT_FUND_JOIN` gives the same rows from the gift the caller already has. Compared row by row with `GIFT_FUND_ROWS` on 1.28 million rows, 20,000 of them parts of refunds: no difference.
 - Tried and dropped: looking the lines up gift by gift. Quicker for one year, 2 s slower for a two-year report on 110,000 gifts.
 - The seven book lines `org_rs2long` left behind were the suite's own: it deleted its gifts straight from the table and not their book lines, so a second run found the first one's. No route does that.
+
+## Right after a very large posting
+
+- Finance's summary was refused after 10 s right after 34,000 gifts went through Post to the books, until Postgres counted `fin_transactions` by itself. Reproduced through the route the button uses; 4,000 gifts were fine (0.7 s).
+- A posting of 1,000 gifts or more now has the table counted before it answers (`server/core/countTables.js`, which the imports use too). The summary answers in 5.2 s, and the posting takes about a second more. No query and no limit changed.
