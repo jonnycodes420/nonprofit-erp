@@ -1,4 +1,5 @@
 // tests/money4.test.js: MONEY-4. GRANTS, REFUNDS, OFFLINE RECURRING, EIN AND IMPORT FOOTING.
+// guards: INV-22 (docs/INVARIANTS.md)
 // Guards money, donor data and what a donor sees. One fresh org (made-up names), then:
 //   §1 W-1107-Finance-31 / W-1109-Finance-33: Wexford (awarded $120,000, no award
 //      row) says "Awarded $120,000 · $0 received of $120,000", never "No payments

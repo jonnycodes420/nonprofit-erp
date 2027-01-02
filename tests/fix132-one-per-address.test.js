@@ -1,4 +1,5 @@
 // tests/fix132-one-per-address.test.js · FIX-132. ONE CAMPAIGN, ONE EMAIL PER ADDRESS, AND SEND PRESSED AGAIN
+// guards: INV-26 (docs/INVARIANTS.md)
 // MAILS NOBODY TWICE.
 // touches INV-1, INV-2 and INV-12; changes no sentence in docs/INVARIANTS.md
 //
