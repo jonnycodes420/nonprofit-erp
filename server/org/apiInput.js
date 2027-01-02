@@ -68,7 +68,7 @@ async function savePerson(orgId, sent, who) {
         [id, orgId, sent.name, sent.email || null, sent.phone || null, sent.city || null, sent.state || null, sent.zip || null, who.id, who.name]);
       return { id, created: true, changed: false, kept: [] };
     }
-    const [had] = await query(`SELECT ${FIELDS.join(", ")} FROM donors WHERE id = ? AND org_id = ?`, [hit.id, orgId]);
+    const [had] = await query(`SELECT ${FIELDS.join(", ")}, address_unmailable FROM donors WHERE id = ? AND org_id = ?`, [hit.id, orgId]);
     const differs = f => !!sent[f] && !!words(had[f]) && !alike(f, had[f], sent[f]);
     // A city, state and ZIP are one place: when one she has is another place's, none of them is filled.
     const elsewhere = PLACE.some(differs), leave = f => differs(f) || (elsewhere && PLACE.includes(f) && !!sent[f] && !words(had[f]));
@@ -76,6 +76,8 @@ async function savePerson(orgId, sent, who) {
     // The blank is looked at again in the write: what she typed a moment ago stays.
     if (blank.length) await run(`UPDATE donors SET ${blank.map(f => `${f} = CASE WHEN COALESCE(TRIM(${f}), '') = '' THEN ? ELSE ${f} END`).join(", ")}, updated_at = NOW() WHERE id = ? AND org_id = ?`,
       [...blank.map(f => sent[f]), hit.id, orgId]);
+    // FIX-183: a city, state or ZIP where there was none makes it another address, so mail may reach it now
+    if (had.address_unmailable && blank.some(f => PLACE.includes(f))) await require("../donors/addressMark").clear(run, orgId, hit.id);
     return { id: hit.id, created: false, changed: blank.length > 0, kept };
   };
   if (!sent.email && !sent.phone) return work();

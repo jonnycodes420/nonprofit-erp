@@ -536,6 +536,7 @@
       "shared/tributeWords.js",
       "shared/usStates.js",
       "shared/appearance.js",
+      "shared/leftOut.js",
       "shared/spokenName.cjs",
       "shared/viewOnly.js",
       "shared/vocabulary.js",

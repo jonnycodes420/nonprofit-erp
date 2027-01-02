@@ -12,7 +12,8 @@
 //   §12 what a door that moves no journey leaves (bulk Done), and who the check leaves alone
 //   §14 an email's own row outlives its step: a step that opens again, an add undone after an email that may have gone, and a send run
 //       that meets an Undo half saved
-//   §13 three connections (one a request) are enough for every one of these, and ten people at once all land
+//   §13 three connections (one a request) are enough for every one of these, and ten people at once all land; a press keeps one
+//       connection, so somebody's slow save never makes the others wait for it
 // A stop that never happened fails here: each one checks that its server really died (SIGKILL).
 // Proven able to fail: docs/history/FIX-258.md has the counts on main and with each part taken out.
 "use strict";
@@ -131,9 +132,9 @@ async function world(tag, { auto = true, people = 1, server = null } = {}) {
   };
   // The server is gone: another one starts, a quarter of an hour passes, and the hourly check comes round.
   w.restart = async () => { const died = await w.s.died(); await w.s.end(); w.s = await boot(); await w.login(); return died; };
-  w.later = async (min = 15) => {
+  w.later = async (min = 15, run = q) => {
     for (const [t, c] of [["cultivation_plans", "created_at"], ["threads", "closed_at"], ["cultivation_plan_steps", "closed_at"], ["journey_sends", "updated_at"], ["journey_sends", "sent_at"]])
-      await q(`UPDATE ${t} SET ${c} = ${c} - $2 * INTERVAL '1 minute' WHERE org_id=$1`, [org, min]);
+      await run(`UPDATE ${t} SET ${c} = ${c} - $2 * INTERVAL '1 minute' WHERE org_id=$1`, [org, min]);
   };
   w.check = async () => { await w.later(); return w.api("POST", "/journeys/run-sweep", {}); };
   // The next `n` weekday mornings at 9:30 in New York, each with its send run and its check.
@@ -383,16 +384,24 @@ it("§12 bulk Done", async name => {
 it("§12 who the check leaves alone", async name => {
   const w = await world(name, { people: 6 }), ids = [1, 2, 3, 4, 5, 6].map(i => `${w.org}_p${i}`);
   await w.add("jA", ids);
-  await q("UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='done' WHERE org_id=$1", [w.org]);   // as an older version left it
-  await q("UPDATE journey_sends SET send_on='2999-01-01' WHERE org_id=$1", [w.org]);
-  await w.later();
-  await q("UPDATE threads SET closed_at=NOW() - INTERVAL '3 days' WHERE donor_id=$1", [ids[1]]);
-  await q("UPDATE donors SET deleted_at=NOW() WHERE id=$1", [ids[2]]);
-  await q("UPDATE threads SET closed_at=NOW() WHERE donor_id=$1", [ids[3]]);
-  await q("INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by,created_by_name) VALUES ($1,$2,$3,'follow_up','Her own plan','2999-01-01','2026-01-01','system:test','t')", [`th_${w.org}`, w.org, ids[4]]);
-  await q("UPDATE threads SET close_reason='no_longer_prospect' WHERE donor_id=$1", [ids[5]]);
+  // In one save, the pause too: adding them asks for a check of its own a moment later, and on a slow machine that check came
+  // while these were half written and the journey still ran, and rightly moved people on.
+  const c = await db.connect(), put = (sql, args) => c.query(sql, args);
+  try {
+    await put("BEGIN");
+    await put("UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='done' WHERE org_id=$1", [w.org]);   // as an older version left it
+    await put("UPDATE journey_sends SET send_on='2999-01-01' WHERE org_id=$1", [w.org]);
+    await w.later(15, put);
+    await put("UPDATE threads SET closed_at=NOW() - INTERVAL '3 days' WHERE donor_id=$1", [ids[1]]);
+    await put("UPDATE donors SET deleted_at=NOW() WHERE id=$1", [ids[2]]);
+    await put("UPDATE threads SET closed_at=NOW() WHERE donor_id=$1", [ids[3]]);
+    await put("INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by,created_by_name) VALUES ($1,$2,$3,'follow_up','Her own plan','2999-01-01','2026-01-01','system:test','t')", [`th_${w.org}`, w.org, ids[4]]);
+    await put("UPDATE threads SET close_reason='no_longer_prospect' WHERE donor_id=$1", [ids[5]]);
+    await put("UPDATE cultivation_templates SET journey_enabled=false WHERE id=$1", [`jA_${w.org}`]);
+    await put("COMMIT");
+  } finally { c.release(true); }
   const sweep = () => w.api("POST", "/journeys/run-sweep", {}), is = async i => (await w.now(ids[i])).is;
-  await q("UPDATE cultivation_templates SET journey_enabled=false WHERE id=$1", [`jA_${w.org}`]); await sweep();
+  await sweep();
   ok(`${name}: nobody in a paused journey is moved`, (await is(0))[SPRING] === "open", await is(0));
   await q("UPDATE cultivation_templates SET journey_enabled=true WHERE id=$1", [`jA_${w.org}`]); await sweep();
   const got = await Promise.all(ids.map((_, i) => is(i)));
@@ -413,6 +422,25 @@ it("§13 a server with three connections", async name => {
   const un = await w.api("POST", `/journeys/jA_${w.org}/apply/undo`, { planIds: plans.map(p => p.id) });
   ok(`${name}: opening, every way to finish, the automatic email, the check and the Undo all end`, out.every(s => s === 200) && sixth.is[SPRING] === "done" && w.mails(6) === 1 && un.status === 200, { out, sixth: tidy(sixth), un: un.body && (un.body.sentence || un.body.error) });
   ok(`${name}: and nobody was kept waiting for a connection`, !/not free after|timeout exceeded when trying to connect|\[conn-rule\]/.test(w.s.log), (w.s.log.match(/.*(not free after|timeout exceeded|conn-rule).*/g) || []).slice(0, 3));
+  await w.end();
+});
+it("§13 two connections, and one Done not finished yet", async name => {
+  // Each press keeps one connection. When its turn kept one and its save asked for another, as many people pressing at once as there
+  // are connections each waited for the others, and all were told "Steward is busy" (ten people at once, on a slow machine).
+  const w = await world(name, { people: 6, server: await boot({ DB_POOL_MAX: "2", WEB_RESERVED_CONNECTIONS: "0" }) }), ids = [1, 2, 3, 4, 5, 6].map(i => `${w.org}_p${i}`);
+  await w.add("jA", ids);
+  const was = await Promise.all(ids.map(id => w.now(id))), key = `test-hold:journey-close:${ids[5]}`;
+  const c = new Client({ connectionString: URL_, ssl: false }); await c.connect();
+  await c.query("SELECT pg_advisory_lock(hashtext($1))", [key]);
+  const slow = w.api("POST", `/threads/${was[5].threads[0].id}/done`, {});
+  const waits = async () => (await q("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())")).length > 0;
+  let met = false; for (let i = 0; i < 100 && !(met = await waits()); i++) await sleep(50);
+  const out = [];
+  for (const [i, d] of Object.values(DOORS).entries()) out.push((await w.api("POST", ...d.ask(was[i]))).status);
+  const still = await waits();
+  await c.query("SELECT pg_advisory_unlock(hashtext($1))", [key]); await c.end();
+  const end = [await slow, await Promise.all(ids.map(id => w.now(id)))];
+  ok(`${name}: everybody else's press is saved meanwhile, and then that one`, met && still && out.every(s => s === 200) && end[0].status === 200 && end[1].every(n => n.is[ASK] === "open" && !w.agree(n).length), { met, still, out, slow: end[0].status, bad: end[1].filter(n => n.is[ASK] !== "open").map(tidy) });
   await w.end();
 });
 it("§13 ten people at once", async name => {

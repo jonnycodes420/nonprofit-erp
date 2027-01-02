@@ -38,6 +38,7 @@ const routers = { r1: express.Router() };
 // postGiftRows writes many in one statement per 400; postGiftRow is one of them.
 // Returns the gift ids it wrote a row for.
 const COLS = 15;
+const COUNT_AT = 1000;   // gifts in one posting; the imports' own mark (combined.js IMPORT_ANALYZE_AT)
 async function postGiftRows(q, list) {
   const wrote = new Set();
   for (let i = 0; i < list.length; i += 400) {
@@ -191,6 +192,9 @@ function mount(ctx) {
       return { status: 201, body: { batchId, n, cents, amount: cents / 100,
         sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} posted to the books (${usd(cents)}), each to its own fund. Undo takes exactly these rows back off.` } };
     }));
+    // FIX-227: a big posting is most of the books Postgres has never counted, and Finance's summary, read the moment this answers,
+    // was refused after 10 s (34,000 gifts). So the table is counted first, as an import does. It can't fail or hold up the posting.
+    if (out.status === 201 && out.body.n >= COUNT_AT) await require("../core/countTables").countTables("ledger-post", ["fin_transactions"]);
     if (out.status === 201) {
       req.audit && req.audit.entity && req.audit.entity("ledger_post", out.body.batchId, `${out.body.n} gifts posted`);
       req.audit && req.audit.action && req.audit.action(`posted ${out.body.n} waiting gifts (${usd(out.body.cents)}) to the books`);
