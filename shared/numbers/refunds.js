@@ -29,7 +29,7 @@ const PLACE_OF = (g, col) => `(CASE WHEN ${g}.refund_of IS NULL THEN ${g}.${col}
 // Run after a refund row is taken back, so every count (giftCount.js reads the mark) agrees again.
 const REMARK_IN_FULL_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("gifts")} <= 0) WHERE id = ? AND org_id = ?`;
 // The same for many gifts whose amounts were just corrected (gift ids, org). Only a gift that is marked or has a refund can be wrong.
-const REMARK_MANY_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("gifts")} <= 0) WHERE id = ANY(?::text[]) AND org_id = ? AND refund_of IS NULL AND amount > 0
+const REMARK_MANY_SQL = `UPDATE gifts SET refunded_in_full = (${NET_AMOUNT("gifts")} <= 0) WHERE id = ANY(?::text[]) AND org_id = ? AND refund_of IS NULL
   AND (refunded_in_full IS TRUE OR EXISTS (SELECT 1 FROM gifts rx WHERE rx.org_id = gifts.org_id AND rx.refund_of = gifts.id))`;
 
 // DEFINE-1 item 6 · REFUNDS COUNTED ONE WAY, AND SAID AS WHICH. Jarvis (22 Nov):

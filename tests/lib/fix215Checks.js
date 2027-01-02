@@ -132,6 +132,10 @@ async function pages(ctx) {
   await K.refund(big, 90); await correct(200); await right("refunded in full, then the amount corrected to $200: $80 of it is back on the lists", 8000);
   await correct(120); await right("corrected back to $120: off the lists again", 0);
   await K.undo(big); await right("and that refund undone: $90", 9000);
+  await correct(20);   // more went back than the gift now says: nothing is left of it to show
+  const odd = await Promise.all([K.open(`/org/${SLUG}/giving-page/trail-walk/public`), K.open(`/org/${SLUG}/giving-page/trail-walk/fundraiser/fay/public`)]), two = [block(odd[0].givingPage, "recentgifts").gifts, odd[1].peerFundraiser.recentDonors].map(listed);
+  ok("FIX-215: $30 back, then the amount corrected to $20: no $-10 on a public list, and one giver", two.every(x => x === "$50") && odd[0].givingPage.progress.givers === 1 && odd[1].peerFundraiser.donorCount === 1 && !HINT.test(JSON.stringify(odd)), two);
+  await correct(120); await right("and corrected back: $90", 9000);
   // The refund row itself naming the page, as an older one can, is never taken off twice.
   await q(`UPDATE gifts SET giving_page_id='gp_f215', peer_fundraiser_id='pf_f215', event_id='ev_f215' WHERE refund_of=$1`, [big.id]); await right("a refund row that names the page too is taken off once", 9000);
 }
