@@ -279,7 +279,7 @@ async function memberChecks() {
     await post(s, `/memberships/${(await now(s)).id}/cancel`, { when: "today" }); const had = await terms(s), u = await post(s, `/gifts/${sg}/restore`);
     same("canceled by staff since: the gift comes back, the membership stays as it is, and she is told", [u.status, await terms(s), says(said(u), "Ada Lane's membership was changed since, so it stays as it is.") || said(u)], [200, had, true]);
   };
-  await Promise.all([...Object.keys(DOOR).flatMap((n, i) => [renewal(n, `7a${i}`, "a member due in ten days, with a reminder open", 10), renewal(n, `7b${i}`, "a member due in ten days, no reminder yet", 10, false), renewal(n, `7c${i}`, "a member five days into grace", -5), first(n, `7f${i}`), between(n, `7d${i}`)]), others(), ending()]);
+  const jobs = [...Object.keys(DOOR).flatMap((n, i) => [() => renewal(n, `7a${i}`, "a member due in ten days, with a reminder open", 10), () => renewal(n, `7b${i}`, "a member due in ten days, no reminder yet", 10, false), () => renewal(n, `7c${i}`, "a member five days into grace", -5), () => first(n, `7f${i}`), () => between(n, `7d${i}`)]), others, ending]; await Promise.all([0, 1, 2, 3].map(async () => { while (jobs.length) await jobs.shift()(); }));
 }
 
 // ── Two leftovers of FIX-270's review ───────────────────────────────────────
