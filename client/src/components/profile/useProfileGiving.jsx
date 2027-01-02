@@ -277,9 +277,10 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   const savePledgeEdit=async()=>{
     if (!amountsOk(pledgeEdit && pledgeEdit.amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     if(!pledgeEdit)return;
+    const saveId=pledgeEdit.saveId||(pledgeEdit.saveId=crypto.randomUUID());   // FIX-150: one Save, one line on the timeline
     try{
-      await apiFetch(`/pledges/${pledgeEdit.id}`,{method:"PUT",body:JSON.stringify({amount:Number(pledgeEdit.amount),dueDate:pledgeEdit.dueDate,notes:pledgeEdit.notes})});
-      if(pledgeEdit.sched)await savePledgeSchedule(pledgeEdit.id,pledgeEdit.sched);   // GIFTS-1: the schedule, its payments kept
+      await apiFetch(`/pledges/${pledgeEdit.id}`,{method:"PUT",body:JSON.stringify({amount:Number(pledgeEdit.amount),dueDate:pledgeEdit.dueDate,notes:pledgeEdit.notes,saveId})});
+      if(pledgeEdit.sched)await savePledgeSchedule(pledgeEdit.id,pledgeEdit.sched,saveId);   // GIFTS-1: the schedule, its payments kept
       setPledgeEdit(null);loadPledges();
     }catch(e){alert(errorMessage(e,"The pledge could not be saved."));}
   };

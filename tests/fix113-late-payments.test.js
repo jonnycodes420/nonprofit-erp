@@ -382,6 +382,21 @@ async function apart() {
   }
 }
 
+// FIX-324: a monthly gift seen only by its pattern, stopped and started again. The longer run takes over the plan's
+// counts; what has been given through it never goes down for a new gift.
+async function longerRun() {
+  const pay = (o, n) => o.S.list.push(o.pay(`m${n}`, "Pat Tern", 2000, back(n)));
+  const o = await fresh("zeffy", "run", { from: 30, seed: o => [500, 470, 440, 410, 380, 170, 140, 110, 80, 50].forEach(n => pay(o, n)) });
+  const given = async () => {
+    const [d] = await q("SELECT donor_id FROM giving_recurring WHERE org_id=$1", [o.org]);
+    return d ? ((await api("GET", `/donors/${d.donor_id}/rail`, o.tok)).body.recurringAll || [])[0]?.given?.value : null;
+  };
+  const before = await given();
+  pay(o, 20); await o.check(0);
+  const after = await given();
+  ok("a sixth gift in the newer run adds to what was given through it", before === 200 && after === 220, { before, after });
+}
+
 (async () => {
   const ports = [...new Set([Number(process.env.CALENDAR_MOCK_PORT || 5618), Number(process.env.STRIPE_MOCK_PORT || 5603)])], servers = [];
   for (const p of ports) servers.push(await start(world, p));
@@ -390,6 +405,7 @@ async function apart() {
     for (const key of Object.keys(PROVIDERS)) await part(key, () => everySource(key));
     await part("apart", apart);
     await part("rest", theRest);
+    await part("run", longerRun);
     // FIX-273: a monthly gift "did not arrive" only on the word of a good, whole read (tests/lib/fix273Checks.js)
     const F273 = require("./lib/fix273Checks")({ ok, api, q, fresh, back });
     for (const key of Object.keys(PROVIDERS)) await part(`late-${key}`, () => F273.everySource(key));

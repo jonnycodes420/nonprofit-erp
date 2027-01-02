@@ -495,7 +495,7 @@ module.exports = [
       stripe: "Every gift from this person paid through Stripe outside a giving page or a connected source.",
       quickbooks: "Every gift from this person that Steward read from your QuickBooks books.",
       plan: "Every gift this monthly plan has charged so far.",
-      recurring: "Every gift this schedule in a connected source has brought in so far.",
+      recurring: "Every gift this schedule in a connected source has brought in so far. Where the source names no schedule, that is every gift of the same amount from it since the first one Steward counted.",
     }[p.origin] || "Every gift from this person from this place.") + " A refund of one of these gifts comes off here too, as it does from Lifetime.",   // MONEY-3 item 3
     sql: (orgId, p) => {
       const args = [orgId, p.donor];
@@ -507,8 +507,12 @@ module.exports = [
       else if (p.origin === "plan") { if (!p.ref) throw new FigureParamError("ref names the plan."); w = " AND og.recurring_subscription_id = ?"; args.push(p.ref); }
       else if (p.origin === "recurring") {
         if (!p.ref) throw new FigureParamError("ref names the schedule.");
+        // A schedule the source names is matched by its name. One Steward only saw as a pattern has none: its gifts are
+        // the same amount from that source, with no schedule named, since the first one counted.
         w = ` AND EXISTS (SELECT 1 FROM giving_recurring r WHERE r.id = ? AND r.org_id = og.org_id AND r.donor_id = og.donor_id
-                           AND r.source_id = og.giving_source_id AND r.recurring_ref = og.provider_recurring_ref)`;
+                           AND r.source_id = og.giving_source_id AND (r.recurring_ref = og.provider_recurring_ref
+                             OR (r.recurring_ref IS NULL AND og.provider_recurring_ref IS NULL AND ROUND(og.amount::numeric * 100) = r.amount_cents
+                                 AND LEFT(og.date::text, 10) >= LEFT(r.first_gift_on::text, 10))))`;
         args.push(p.ref);
       }
       else throw new FigureParamError("origin is page, source, stripe, quickbooks, plan or recurring.");

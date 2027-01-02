@@ -895,8 +895,11 @@ app.put("/pledges/:id/installments", requireAuth, checkWriteAccess, wrap(async (
   // for a pledge being made, not for an edit that said nothing.
   if (!(Array.isArray(req.body.installments) && req.body.installments.length) && !(req.body.frequency && req.body.installmentCount))
     return res.status(400).json({ error: "no_schedule", message: "Give a schedule, or a frequency and a number of installments." });
+  // FIX-150: what the pledge was, for its timeline line (pledgeLine.js).
+  const PL = require("../core/pledgeLines").pledgeLines(), was = await PL.one(req.user.orgId, req.params.id);
   try {
-    const out = await writePledgeInstallments(req.user.orgId, req.params.id, {
+    // A Save that asks for the schedule as it is (only the note changed) leaves its rows as they are.
+    const out = PL.asShown(was, req.body) ? { installments: was.rows.length } : await writePledgeInstallments(req.user.orgId, req.params.id, {
       amountCents: money.toCents(p.amount) ?? 0,
       schedule: req.body.installments, frequency: req.body.frequency,
       count: req.body.installmentCount, firstDue: req.body.firstDue,
@@ -908,6 +911,7 @@ app.put("/pledges/:id/installments", requireAuth, checkWriteAccess, wrap(async (
     if (e.code === "schedule_does_not_sum") return res.status(400).json({ error: e.code, message: e.message });
     throw e;
   }
+  await PL.record({ orgId: req.user.orgId, pledgeId: req.params.id, before: was, actorId: req.user.userId, saveId: req.body.saveId, hand: Array.isArray(req.body.installments) && req.body.installments.length > 0 });
   const rows = await query("SELECT id, seq, due_date, amount::float AS amount, paid_gift_id FROM pledge_installments WHERE pledge_id=? ORDER BY seq", [req.params.id]);
   res.json({ installments: rows });
 }));
@@ -973,6 +977,7 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
     catch (e) { return res.status(400).json({ error: e.message, code: e.code }); }
   }
 
+  const PL = require("../core/pledgeLines").pledgeLines(), was = await PL.one(req.user.orgId, req.params.id);   // FIX-150
   await SIG.together(async () => { await run(
     `UPDATE pledges SET amount=?, due_date=?, notes=?, status=?, campaign_id=?,
        next_reminder_at = CASE WHEN ? THEN NULL ELSE next_reminder_at END,
@@ -1001,6 +1006,7 @@ app.put("/pledges/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => 
   // A changed amount, or a write-off being lifted, re-derives open/fulfilled and
   // the surplus from the gifts actually linked to this pledge.
   const recomputed = await recalcPledgePayment(req.params.id, req.user.orgId);
+  await PL.record({ orgId: req.user.orgId, pledgeId: req.params.id, before: was, actorId: req.user.userId, saveId: req.body.saveId });
   // FRESH-5: the one after-change step, as the pledge's create runs it (its scores, its Suggested ask, its stage).
   if (p.donor_id) await require("../effects/afterChange").afterChange(req.user.orgId, [p.donor_id], { door: "pledge", recalc: false }).catch(e => console.error("[pledge-edit] after-change:", e.message));
   const rows = await query("SELECT * FROM pledges WHERE id=?", [req.params.id]);
