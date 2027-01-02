@@ -10,6 +10,7 @@
 // asked about once a day.
 "use strict";
 const { query, run } = require("../../db");
+const { forOrg, acrossOrgs } = require("../db/orgScope");
 const { newId } = require("../shared/newId");
 const { markPaidOut, stripeAccountOf } = require("../donors/refundFacts");
 const { whole } = require("../../shared/numbers/booksGifts");
@@ -83,27 +84,27 @@ const ASKED = "payoutsAskedOn";   // kept in orgs.stripe_money, beside what the 
 
 /** Returns { orgs, detail, summaryByOrg }: the organizations whose gifts it put on a payout, for the job's audit rows. */
 async function readWaiting({ now = new Date(), onlyOrgId = null } = {}) {
-  const orgs = await query(`SELECT id, timezone, vocabulary_json, stripe_money->>'${ASKED}' AS asked FROM orgs
-    WHERE stripe_account_id IS NOT NULL AND archived_at IS NULL AND (?::text IS NULL OR id = ?) ORDER BY id`, [onlyOrgId, onlyOrgId]);
+  const orgs = await acrossOrgs("whose card gifts may be waiting on a payout", () => query(`SELECT id, timezone, vocabulary_json, stripe_money->>'${ASKED}' AS asked FROM orgs
+    WHERE stripe_account_id IS NOT NULL AND archived_at IS NULL AND (?::text IS NULL OR id = ?) ORDER BY id`, [onlyOrgId, onlyOrgId]));
   const out = { orgs: [], summaryByOrg: {}, detail: "" };
   let asked = 0, silent = 0;
   if (!stripe) return out;
-  for (const org of orgs) {
+  for (const org of orgs) await forOrg(org.id, async () => {
     try {
       const { start, today } = fiscalYearToDate(org, 0, now), back = addDays(today, -BACK_DAYS), soon = addDays(today, -SOON_DAYS);
       const [w] = await query(WAITING, [soon, org.id, start < back ? start : back]);
       const old = w && w.oldest && w.oldest < soon && org.asked !== today, since = w && (old ? w.oldest : w.recent);
-      if (!since) continue;
+      if (!since) return;
       asked++;
       const r = await refresh(org.id, since);
-      if (!r.ok) { silent++; continue; }
+      if (!r.ok) { silent++; return; }
       // More payouts than one run reads: the next hour carries on, so today's look isn't done yet.
       if (old && !r.more) await run(`UPDATE orgs SET stripe_money = COALESCE(stripe_money, '{}'::jsonb) || jsonb_build_object('${ASKED}', ?::text) WHERE id = ?`, [today, org.id]);
-      if (!r.marked) continue;
+      if (!r.marked) return;
       out.orgs.push(org.id);
       out.summaryByOrg[org.id] = `Matched ${r.marked.toLocaleString("en-US")} card ${r.marked === 1 ? "gift" : "gifts"} to the Stripe ${r.marked === 1 ? "payout it" : "payouts they"} reached the bank in.`;
     } catch (e) { console.error("[stripe-payouts]", org.id, e && e.message); }
-  }
+  });
   out.detail = `asked about ${asked}, matched gifts for ${out.orgs.length}, no answer for ${silent}`;
   return out;
 }
