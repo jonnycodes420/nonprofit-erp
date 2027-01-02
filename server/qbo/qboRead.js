@@ -676,14 +676,13 @@ async function reverseGift(orgId, giftId, { cents = null, note, today, recalcDon
     if (!g) return null;
     const had = Math.round(Number(g.amount) * 100);
     const full = cents == null || cents >= had;
-    const STARTS = require("../core/giftStarts"), TERM = require("../core/renewalBack");
-    let also = "";   // FIX-272: what it started stops with it, and a membership it paid for, which nobody was asked about, stays
     await withTransaction(async client => {
       if (full) {
-        const tx = { query: (s, a) => queryTx(client, s, a), run: (s, a) => runTx(client, s, a) };
-        await require("../donors/manyGifts").holdWithPeople(tx.query, orgId, [g.id]);   // held first, so nothing starts for it meanwhile
-        const runs = await TERM.stillRuns(tx, orgId, g.id);
-        also = [STARTS.timelineWords(await STARTS.stop(tx, orgId, [g.id], { id: "system:qbo/read", name: "Steward (QuickBooks read)" }), cents == null ? "its gift was taken back" : undefined), runs].filter(Boolean).map(w => ` ${w}`).join("");
+        // FIX-272: as for a gift Stripe took back, its thank-you, journeys and email sequences stop with it, in one timeline line.
+        // A membership it paid for, which nobody was asked about, stays, and the line says so. Held first, so nothing starts meanwhile.
+        await require("../donors/manyGifts").holdWithPeople((q, a) => queryTx(client, q, a), orgId, [g.id]);
+        await require("../donors/giftRemoved").removing(client, orgId, g.id, { who: { id: "system:qbo/read", name: "Steward (QuickBooks read)" }, via: "quickbooks",
+          why: cents == null ? "the gift was taken back in QuickBooks" : "the gift was refunded in QuickBooks" });
         await runTx(client, `UPDATE receipts SET voided_at=NOW(), void_reason=$1, gift_id=NULL
                               WHERE gift_id=$2 AND org_id=$3 AND type='gift' AND voided_at IS NULL`, [note, g.id, orgId]);
         await runTx(client, "UPDATE receipts SET gift_id=NULL WHERE gift_id=$1 AND org_id=$2", [g.id, orgId]);
@@ -704,7 +703,7 @@ async function reverseGift(orgId, giftId, { cents = null, note, today, recalcDon
       const m = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       await run(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES (?,?,?,'note',?,?,?,?)`,
         [newId("i"), orgId, g.donor_id,
-         full ? `${note}: the ${m(had)} gift of ${String(g.date).slice(0, 10)} was taken out of Steward.${also}`
+         full ? `${note}: the ${m(had)} gift of ${String(g.date).slice(0, 10)} was taken out of Steward.`
               : `${note}: ${m(cents)} of the ${m(had)} gift of ${String(g.date).slice(0, 10)}. The gift is now ${m(had - cents)}.`,
          today, "system:qbo/read", "Steward (QuickBooks read)"]);
     }

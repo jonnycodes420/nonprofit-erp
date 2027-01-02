@@ -60,7 +60,7 @@ const WORDS = {
   outOfWords({ sequences = [], emailed = 0 } = {}) {
     return [sequences.length ? `It was taken out of the email ${sequences.length > 1 ? "sequences" : "sequence"} ${sequences.length > 1 ? `${sequences.slice(0, -1).join(", ")} and ${sequences[sequences.length - 1]}` : sequences[0]}.` : "", went(emailed)].filter(Boolean).join(" ");
   },
-  // The timeline, for a gift somebody else's system took back: "Stopped the New donor welcome journey, because its gift was refunded."
+  // The timeline, for a full refund: "Stopped the New donor welcome journey, because its gift was refunded."
   timelineWords({ journeys = [], sequences = [] } = {}, why = "its gift was refunded") {
     const all = [...journeys.map(n => `the ${n} journey`), ...sequences.map(n => `the email sequence ${n}`)];
     return all.length ? `Stopped ${all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}` : all[0]}, because ${why}.` : "";

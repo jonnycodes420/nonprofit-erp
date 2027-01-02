@@ -18,7 +18,8 @@ const typed = async (o, amount = 50, x = {}) => { const id = await give(o.tok, o
 const onSlip = async o => { o.slips = (o.slips || 49) + 1; const r = await press(o, slip(o, [["Ada Lane", o.slips]])); if (r.status !== 201) throw new Error("the slip: " + r.text); return (await q("SELECT id FROM gifts WHERE org_id=$1 ORDER BY created_at DESC LIMIT 1", [o.id]))[0].id; };
 const post = async (o, path, body = {}) => { const r = await api("POST", path, o.tok, body); await settle(o); return r; };
 // The member's rows, to the millisecond: an Undo keeps a row's times as they travel.
-const terms = async o => JSON.parse(JSON.stringify(await rows(o)).replace(/(\.\d{1,3})\d*\+00:00/g, "$1"));
+const toMs = t => t.replace(/\d{4}-\d\d-\d\dT[\d:]+(\.\d+)?\+00:00/g, d => new Date(d).toISOString());   // ".680123" and the ".68" it travels back as are one time
+const terms = async o => JSON.parse(toMs(JSON.stringify(await rows(o))));
 const line = async (o, like) => ((await q("SELECT note FROM interactions WHERE org_id=$1 AND note LIKE $2 ORDER BY created_at DESC LIMIT 1", [o.id, like]))[0] || {}).note || null;
 const agree = async (o, what) => { const a = await assertSurfacesAgree(o.id, { token: o.tok, q, soft: true, label: what }); ok(`${what}: every screen agrees on the money`, a.ok, a.diffs.slice(0, 4)); };
 const fire = async (o, type, object) => {
@@ -44,13 +45,14 @@ const stripe = (what, type, object) => ({ gift: { paymentMethod: "Card" }, go: a
   const r = await fire(o, type, object(`pi_${o.tag}`, o)); return { ...r, words: await line(o, "%First gift emails%") }; }, gone: what });
 // Undoing what brought the gift in, as a deposit's Undo: an import's id on the gift, and what each keeps of it.
 const broughtBy = async (o, id, summary = {}) => {
+  await q("DELETE FROM tasks WHERE org_id=$1 AND source_gift_id=$2", [o.id, id]);   // typed here; one that is read or imported opens no "Send thank-you note"
   await q("INSERT INTO imports (id,org_id,name,summary_json,gifts_created) VALUES ($1,$2,'made-up.csv',$3,1)", [`imp_${o.tag}`, o.id, JSON.stringify(summary)]); await q("UPDATE gifts SET import_id=$2 WHERE id=$1", [id, `imp_${o.tag}`]);
 };
 const ONE_WAY = {
   "a Stripe refund in full": stripe(/New donor welcome.*First gift emails/, "charge.refunded", (pi, o) => ({ id: `ch_${o.tag}`, payment_intent: pi, amount: 5000, amount_refunded: 5000 })),
   "a lost dispute": stripe(/New donor welcome.*First gift emails/, "charge.dispute.closed", (pi, o) => ({ id: `dp_${o.tag}`, object: "dispute", charge: `ch_${o.tag}`, payment_intent: pi, amount: 5000, status: "lost", reason: "fraudulent" })),
-  "a void in QuickBooks": { go: async (o, id) => { await require("../../server/qbo/qboRead").reverseGift(o.id, id, { note: "Voided in QuickBooks", today: dayOffset(0), recalcDonorSummary: async () => {} }); await settle(o); return { status: 200, words: await line(o, "Voided in QuickBooks%") }; },
-    gone: "Stopped the New donor welcome journey and the email sequence First gift emails, because its gift was taken back." },
+  "a void in QuickBooks": { go: async (o, id) => { require("../../server/outreach/handlers/giftRemoved"); await require("../../server/qbo/qboRead").reverseGift(o.id, id, { note: "Voided in QuickBooks", today: dayOffset(0), recalcDonorSummary: (donor, org) => require("../../server/effects/afterChange").recalcDonorSummaryBatch(require("../../db").query, [donor], org) }); await settle(o); return { status: 200, words: await line(o, "%First gift emails%") }; },
+    gone: "The thank-you for this gift was cancelled: the gift was taken back in QuickBooks. The journey it started (New donor welcome) was stopped. The email sequence it started (First gift emails) was stopped." },
   "a QuickBooks read undone": { go: async (o, id) => { await broughtBy(o, id); await q("INSERT INTO qbo_read_runs (id,org_id,realm_id,status,import_id,created_by) VALUES ($1,$2,'1','saved',$3,'system:test')", [`qr_${o.tag}`, o.id, `imp_${o.tag}`]); await q("UPDATE orgs SET qbo_sync_enabled=true WHERE id=$1", [o.id]); await q("INSERT INTO bookkeeping_connections (id,org_id,vendor,status,realm_id,mapping,created_by) VALUES ($1,$2,'quickbooks','active','1','{}','system:test')", [`bk_${o.tag}`, o.id]);
     const r = await post(o, "/qbo/read/undo", { runId: `qr_${o.tag}` }); return { ...r, words: said(r) }; },
     gone: "1 journey and 1 email sequence they started are stopped.", fresh: true },
@@ -84,7 +86,7 @@ async function doorChecks(w, mail) {
   const oneWay = async (name, tag) => {
     const D = ONE_WAY[name], o = await world(tag), id = await typed(o, 50, D.gift || {}), was = await running(o), r = await D.go(o, id);
     same(`${name}: what it started stops, and it is said`, [was, good(r.status), await running(o), says(r.words, D.gone) || r.words], [YES, true, NO, true]);
-    same(`${name}: nobody is emailed`, await mornings(o), "");
+    same(`${name}: nobody is emailed`, await mornings(o), ""); await agree(o, name);
     if (D.fresh) { await typed(o); same(`${name}, and recorded again: both start once`, [await running(o), await mornings(o)], [YES, BOTH]); }
   };
   // What never stops anything: a part of it back, Partly, Keep. And what isn't this gift's: a journey by hand, another gift's, another organization's.

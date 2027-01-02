@@ -95,13 +95,13 @@ function journeyWords(g, { tasks = 0, journeys = [] }, why) {
   if (tasks > 0 && !wasThanked(g)) return `The thank-you for this gift was cancelled: ${why}.${journeys.length ? ` The ${many ? "journeys" : "journey"} it started (${names}) ${many ? "were" : "was"} stopped.` : ""}`;
   return journeys.length ? `The ${many ? "journeys" : "journey"} this gift started (${names}) ${many ? "were" : "was"} stopped: ${why}.` : null;
 }
-async function takenBack(client, { orgId, giftId, who, why }) {
+async function takenBack(client, { orgId, giftId, who, why, via = "stripe" }) {
   const g = await OWED.theGift((s, a) => queryTx(client, s, a), orgId, giftId);
   if (!g) return;
   // FIX-272: its email sequences are named too, and a membership it paid for, which nobody here was asked about, stays and says so.
   const runs = await require("../core/renewalBack").stillRuns({ query: (s, a) => queryTx(client, s, a) }, orgId, giftId);
   const note = [takenBackWords(g, await cancelThanks(client, { orgId, donorId: g.donor_id, giftId, who }), why), runs].filter(Boolean).join(" ");
-  if (note && g.donor_id) await writeLine(client, { orgId, g, who, note, metadata: { via: "stripe", removed_gift_id: g.id, line_key: `thanks-cancelled:${g.id}` } });
+  if (note && g.donor_id) await writeLine(client, { orgId, g, who, note, metadata: { via, removed_gift_id: g.id, line_key: `thanks-cancelled:${g.id}` } });
 }
 
 // In the delete's transaction, before the gift row goes. Answers { tasks, journeys: [names] }.
