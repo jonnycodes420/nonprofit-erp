@@ -309,6 +309,10 @@ app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(a
       const [had] = await query(`SELECT 1 FROM gifts WHERE giving_page_id = ? AND org_id = ? LIMIT 1`, [req.params.id, req.user.orgId]);
       if (!had) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, req.params.id);
     }
+    // FIX-150: a giving page made live from its card is dated. Never a volunteer or membership page: those are
+    // drafts until the editor publishes them, and a date would put one in front of the public.
+    if (status === "active" && existing.status !== "active" && (existing.page_kind || "give") === "give")
+      await run(`UPDATE giving_pages SET published_at = COALESCE(published_at, NOW()) WHERE id = ? AND org_id = ?`, [req.params.id, req.user.orgId]);
     await PD.carryLiveChange({ query, run }, existing, { steward: campaignId === undefined ? ["campaignId"] : [] });
     return true;
   });
@@ -834,6 +838,7 @@ app.get("/giving-pages/:id/page", requireAuth, requireAdmin, wrap(async (req, re
     draft: Array.isArray(pg.draft) ? pg.draft : null,
     published: Array.isArray(pg.published) ? pg.published : null,
     draftUpdatedAt: pg.draft_updated_at, publishedAt: pg.published_at,
+    pageState: await require("./pageCards").stateForEditor(req.user.orgId, pg.id),   // FIX-150: Live, Draft and the rest, as the list says it
     formPosition: normalizeFormPosition(pg.form_position) || DEFAULT_FORM_POSITION,
     // So the editor can name what she is arranging rather than saying "portal".
     pageTitle: pg.title, pageSlug: pg.slug,
@@ -1156,6 +1161,8 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
     if (newer) return { newer };
     await ensureBaselineVersion(req.user.orgId, now, GPE.snapshotOf(now));
     if (goesLive) await run(`UPDATE giving_pages SET status = 'active', updated_at = NOW() WHERE id = ? AND org_id = ? AND status = 'draft'`, [pg.id, req.user.orgId]);
+    // FIX-150: a giving page that goes live is dated, whether or not anything was drafted.
+    if (goesLive && isGive) await run(`UPDATE giving_pages SET published_at = COALESCE(published_at, NOW()) WHERE id = ? AND org_id = ? AND status = 'active'`, [pg.id, req.user.orgId]);
     if (Array.isArray(now.draft) && now.draft.length > 0) {
       await run(`UPDATE giving_pages SET published = ?::jsonb, published_at = NOW(), updated_at = NOW()
                  WHERE id = ? AND org_id = ?`, [JSON.stringify(now.draft), pg.id, req.user.orgId]);

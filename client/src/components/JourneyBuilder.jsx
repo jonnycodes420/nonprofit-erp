@@ -1442,10 +1442,11 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
             </div>
           )}
 
-          {!applyPanel.noLookBack && <p style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55 }}>
+          {!applyPanel.noLookBack && !applyPanel.notActive && <p style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55 }}>
             {applyPanel.window} Each person who joins gets the journey&apos;s steps from today. {current?.sendSentence || "Nothing is sent, and every step waits for you."}
           </p>}
           <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+            {applyPanel.notActive ? <p data-testid="jb-apply-not-active" style={{ margin: 0, fontSize: 13.5, color: T.ink, lineHeight: 1.55, borderLeft: "3px solid " + T.gold500, paddingLeft: 10, flex: 1 }}>{applyPanel.notActive}</p> : (
             <button data-testid="jb-apply-confirm" disabled={!applyPanel.willJoin || counting}
               onClick={async () => {
                 try {
@@ -1471,7 +1472,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
               style={{ ...BTN, background: applyPanel.willJoin ? T.greenDk : T.bg3, borderColor: applyPanel.willJoin ? T.greenLine : T.bg3,
                        color: applyPanel.willJoin ? T.onFill : T.ink3, fontWeight: 700 }}>
               Put {applyPanel.willJoin || 0} {applyPanel.willJoin === 1 ? "person" : "people"} in it
-            </button>
+            </button>)}
             <button onClick={() => setApplyPanel(null)} style={BTN}>Not now</button>
           </div>
         </Modal>

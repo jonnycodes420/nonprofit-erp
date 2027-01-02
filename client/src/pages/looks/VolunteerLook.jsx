@@ -18,7 +18,7 @@
 import { useState } from "react";
 import { useFault, focusHere } from "../../lib/formFault";   // FIX-298
 import { LookShell, LookHero, LookFooter } from "./lookParts";
-import { postVolunteerSignup, VolunteerProvider, asksFirst } from "../../components/VolunteerBlocks";
+import { postVolunteerSignup, VolunteerProvider, asksFirst, whatToAsk, askedAnswers, AVAILABILITY } from "../../components/VolunteerBlocks";
 import { Fragment } from "react";   // FIX-299
 import { visibleSectionIds, isHidden, ownBlocks, bandAfter } from "../../../../shared/pageLayers.js";
 
@@ -64,11 +64,14 @@ function ShiftRow({ s, chosen, onPick }) {
 }
 
 function SignupPanel({ data, slot, setSlot, role, orgSlug, pageSlug, signup, hasGroup, preview }) {
-  const [f, setF] = useState({ name: "", email: "", phone: "", website: "", isGroup: false, groupName: "", size: "" });
+  const [f, setF] = useState({ name: "", email: "", phone: "", website: "", isGroup: false, groupName: "", size: "", availability: [], interests: [], answers: {} });
   const [busy, setBusy] = useState(false);
   const fault = useFault();
   const [done, setDone] = useState(null);
   const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const toggle = (k, v) => setF(x => ({ ...x, [k]: x[k].includes(v) ? x[k].filter(y => y !== v) : [...x[k], v] }));
+  // FIX-320: what the plain page asks. With no sign-up block there is nothing set up to ask.
+  const asked = whatToAsk(signup || { askAvailability: false, askInterests: false }, data);
   const shifts = (data.shifts || []).filter(canJoin);
   const askMobile = !!(slot && slot.textReminder);
   const asks = asksFirst(slot ? (data.opportunities || []).find(o => o.id === slot.opportunityId) : role);   // FIX-299: said before they sign up, not after
@@ -83,7 +86,7 @@ function SignupPanel({ data, slot, setSlot, role, orgSlug, pageSlug, signup, has
     try {
       const body = {
         name: f.name.trim(), email: f.email.trim(), phone: askMobile ? f.phone.trim() : "",
-        availability: "", interests: role && !slot ? [role.name] : [], answers: [], slotId: slot ? slot.slotId : "", website: f.website,
+        ...askedAnswers(asked, f, role && !slot ? role.name : null), slotId: slot ? slot.slotId : "", website: f.website,
         ...(f.isGroup ? { group: { name: f.groupName.trim(), kind: "other", size: Math.max(1, parseInt(f.size, 10) || 1) } } : {}),
       };
       const { ok, j } = await postVolunteerSignup(orgSlug, pageSlug, body);
@@ -124,6 +127,15 @@ function SignupPanel({ data, slot, setSlot, role, orgSlug, pageSlug, signup, has
           <label className="lk-field">Group name<input {...fault.box("group")} value={f.groupName} onChange={e => set("groupName", e.target.value)} /></label>
           <label className="lk-field">How many people<input inputMode="numeric" value={f.size} onChange={e => set("size", e.target.value.replace(/[^0-9]/g, ""))} /></label>
         </div>)}
+      {asked.availability && <fieldset className="lk-asks" data-testid="volunteer-look-availability" style={{ border: 0, padding: 0, margin: "0 0 10px" }}>
+        <legend style={{ fontWeight: 700, fontSize: ".95rem", marginBottom: 6, padding: 0 }}>When can you usually help?</legend>
+        {AVAILABILITY.map(a => <label key={a} className="lk-check"><input type="checkbox" checked={f.availability.includes(a)} onChange={() => toggle("availability", a)} /><span>{a}</span></label>)}
+      </fieldset>}
+      {asked.interests && <fieldset className="lk-asks" data-testid="volunteer-look-interests" style={{ border: 0, padding: 0, margin: "0 0 10px" }}>
+        <legend style={{ fontWeight: 700, fontSize: ".95rem", marginBottom: 6, padding: 0 }}>What would you like to help with?</legend>
+        {(data.opportunities || []).map(o => <label key={o.id} className="lk-check"><input type="checkbox" checked={f.interests.includes(o.name)} onChange={() => toggle("interests", o.name)} /><span>{o.name}</span></label>)}
+      </fieldset>}
+      {asked.questions.map(q => <label key={q} className="lk-field">{q}<input value={f.answers[q] || ""} onChange={e => set("answers", { ...f.answers, [q]: e.target.value })} /></label>)}
       {slot && slot.minAge ? <div className="lk-fine" style={{ textAlign: "left" }}>This shift is for ages {slot.minAge} and up.</div> : null}
       {role && !slot ? <div className="lk-fine" style={{ textAlign: "left" }} data-testid="volunteer-look-for">You are signing up for {role.name}.</div> : null}
       {asks ? <div className="lk-fine" style={{ textAlign: "left" }} data-testid="volunteer-look-asks">{asks}</div> : null}

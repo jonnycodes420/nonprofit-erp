@@ -13,6 +13,9 @@ export const CANT_READ = "Steward couldn't read who gets this, so nothing was se
 export const CANT_READ_SCHEDULE = "Steward couldn't read who gets this, so it isn't scheduled. Try again in a moment.";
 export const CANT_READ_APPROVE = "Steward couldn't read who gets this, so it isn't approved. Try again in a moment.";
 
+// FIX-287: a refusal is said in Steward's own window, never the browser's box. It returns nothing, as alert did, and it
+// doesn't hold the code. `title` says what didn't happen.
+export const sayNo = (title, body) => { askConfirm({ title, body, yes: false, no: "Close" }); };
 const people = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
 const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
 const list = (xs, name) => xs.map(name).join(", ");
@@ -118,7 +121,7 @@ async function countNow(body) {
 // box promised beside it: Campaign emails on, asked for once the email is scheduled (FIX-322). Never call it `then`: an async function that returns one waits on it.
 export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at, zone, id }) {
   let now;
-  try { now = await countNow({ segment, donorOnlyCopy, asksForGift, campaignId: id || undefined }); } catch { window.alert(CANT_READ_SCHEDULE); return null; }
+  try { now = await countNow({ segment, donorOnlyCopy, asksForGift, campaignId: id || undefined }); } catch { sayNo("Not scheduled", CANT_READ_SCHEDULE); return null; }
   if ((await askConfirm(question({ ...now, at, zone }))) !== true) return null;
   return { finish: savedId => turnOnAfter(now.turnsOn, savedId, "scheduled") };
 }
@@ -132,7 +135,7 @@ export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at, zon
 export async function askApprove({ readWho, at, passed, zone, changed }) {
   let now; const late = passed();
   try { now = changed ? await countNow({ ...changed, mark: true }) : await readWho(); if (!Number.isInteger(now.count) || !now.mark) throw new Error("who_unreadable"); }
-  catch { window.alert(CANT_READ_APPROVE); return null; }
+  catch { sayNo("Not approved", CANT_READ_APPROVE); return null; }
   if (at && (await askConfirm(question({ ...now, at, zone, passed: late, approve: true }))) !== true) return null;
   // An email with no time isn't asked about, and a yes to it turns nothing on.
   return passed() === late ? { mark: now.mark, finish: async id => { if (at) await turnOnAfter(now.turnsOn, id, "approved"); } } : askApprove({ readWho, at, passed, zone, changed });
@@ -154,7 +157,7 @@ export function approveLine({ row, me, at, zone, passed, held, edited }) {
 // From the editor, `version` is the email on her screen (FIX-164): one that was saved again since isn't sent.
 export async function askAndSend(id, readWho, onSending, version) {
   let now;
-  try { now = await readWho(); if (!Number.isInteger(now.count) || !now.who) throw new Error("who_unreadable"); } catch { window.alert(CANT_READ); return null; }
+  try { now = await readWho(); if (!Number.isInteger(now.count) || !now.who) throw new Error("who_unreadable"); } catch { sayNo("Not sent", CANT_READ); return null; }
   return sendIfYes(id, now, onSending, version);
 }
 
@@ -164,7 +167,7 @@ export async function askAndSend(id, readWho, onSending, version) {
 // or answered No the second time, leaves them off. `onNow`: they came on for this press and the send was refused after all.
 async function sendIfYes(id, now, onSending, version) {
   const t = now.turnsOn, on = !!t || now.onNow;
-  if ((await askConfirm(question(now))) !== true) { if (now.onNow) window.alert("This email wasn't sent. Campaign emails are on now."); return null; }
+  if ((await askConfirm(question(now))) !== true) { if (now.onNow) sayNo("Not sent", "This email wasn't sent. Campaign emails are on now."); return null; }
   const press = more => apiFetch(`/campaigns/${id}/send`, { method: "POST", body: JSON.stringify({ expect: { who: now.who, count: now.count, mark: now.mark, version }, ...more }) });
   let turned = !t, next;
   onSending(true);

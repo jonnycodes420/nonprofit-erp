@@ -39,7 +39,7 @@ function mount(ctx) {
 
   const metricOf = (board, key) => (board.metrics || []).find(m => m.key === key) || null;
   const pageFig = (m, extra = {}) => m && ({ label: m.label, kind: m.kind, value: m.value, source: m.source || null,
-    definition: m.definition, blank: m.blank || null, ...extra });
+    definition: m.definition, blank: m.blank || null, blankWords: m.blankWords || null, ...extra });
 
   async function composeBoardDeck(orgId, { isTeam = false, pipeline = true } = {}) {   // FIX-253: `pipeline` false leaves out the major gift page and tile, for somebody without the tick
     const DD = await import("../../shared/displayDate.js");
@@ -112,7 +112,7 @@ function mount(ctx) {
   }
 
   const money = v => "$" + (Math.round((Number(v) || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fmt = (kind, v) => (v === null || v === undefined ? "None yet" : kind === "money" ? money(v) : kind === "percent" ? `${v}%` : Number(v).toLocaleString("en-US"));
+  const fmt = (kind, v, blankWords) => (v === null || v === undefined ? blankWords || "None yet" : kind === "money" ? money(v) : kind === "percent" ? `${v}%` : Number(v).toLocaleString("en-US"));
 
   async function renderBoardDeckPdf(deck) {
     const PDFDocument = require("../shared/pdfDoc");
@@ -125,7 +125,8 @@ function mount(ctx) {
     const title = t => { doc.font(SERIF).fontSize(28).fillColor(INK).text(t, L, 48, { width: CW }); return doc.y + 18; };
     const figureBlock = (f, x, y, w, big = 54) => {
       doc.font(SANS).fontSize(13).fillColor(GREY).text(f.label, x, y, { width: w });
-      doc.font(BOLD).fontSize(big).fillColor(f.value === null || f.value === undefined ? GREY : f.kind === "money" || f.kind === "percent" ? EMERALD : INK).text(fmt(f.kind, f.value), x, doc.y + 4, { width: w });
+      // FIX-324: counts said in place of a rate are a sentence, set small enough to stay on one line.
+      doc.font(BOLD).fontSize((f.value === null || f.value === undefined) && f.blankWords ? 22 : big).fillColor(f.value === null || f.value === undefined ? GREY : f.kind === "money" || f.kind === "percent" ? EMERALD : INK).text(fmt(f.kind, f.value, f.blankWords), x, doc.y + 4, { width: w });
       let yy = doc.y + 6;
       if (f.value === null && f.blank) { doc.font(SANS).fontSize(11).fillColor(GREY).text(f.blank, x, yy, { width: w }); yy = doc.y + 4; }
       if (f.definition) { doc.font(SANS).fontSize(11).fillColor(GREY).text(f.definition, x, yy, { width: w, lineGap: 1.5 }); yy = doc.y; }

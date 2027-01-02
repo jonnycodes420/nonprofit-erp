@@ -124,7 +124,7 @@ app.post("/ai/draft-email", requireAuth, checkWriteAccess, wrap(async (req, res)
     text = msg.stop_reason && msg.stop_reason !== "end_turn" ? "" : ((msg.content || []).find(x => x.type === "text") || {}).text || "";
   } catch (e) {
     recordAiFallback(req.user.orgId, "draft_email", e);
-    if (e && e.code === "ai_off") return res.json({ ...tpl, source: "template", aiOff: true, whyNot: W.whyNot(e.reason, { isAdmin: W.isAdminReq(req), said: e.message }), reasons: ["AI is turned off for your organization."] });
+    if (e && e.code === "ai_off") return res.json({ ...tpl, source: "template", aiOff: true, whyNot: W.whyNot(e.reason, { isAdmin: W.isAdminReq(req), said: e.message }), reasons: [e.reason === "ai_limit" ? e.message : "AI is turned off for your organization."] });
     return res.json({ ...tpl, source: "template", reasons: ["The draft could not be written just now."] });
   }
   const lines = text.split("\n");
