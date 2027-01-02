@@ -145,6 +145,7 @@ async function main() {
   await q("UPDATE user_sessions SET revoked_at=NOW() WHERE id=$1", [yid]);
   ok("§2 B knows its listener is down: it keeps no answer at all", (await opens(B, y)) === 401);
   await q("UPDATE user_sessions SET revoked_at=NULL WHERE id=$1", [yid]);
+  await until(async () => ears > 1, 8000);   // it has asked again, and that went nowhere
   silent = false;   // the LISTEN it is waiting on was lost: it gives up on that one and asks again
   ok("§2 a LISTEN that is never answered is given up, and B listens again", !!await hearing());
   await sleep(300); await warm(y);
