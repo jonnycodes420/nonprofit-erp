@@ -24,6 +24,8 @@
 //   · commit without `created_by = ?` → §2 "another user's commit" red.
 //   · the reminder refusal removed from the single send → §3 "yesterday's reminder refused" red.
 "use strict";
+// Its shifts are tomorrow's and yesterday's, so a run that crossed midnight in New York found every reminder out of date. It runs at noon.
+if (!require("./lib/pinnedStack").runPinnedOrContinue(__filename, { sink: true })) return;
 const http = require("http");
 const os = require("os");
 const fs = require("fs");
