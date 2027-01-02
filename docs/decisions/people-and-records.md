@@ -484,6 +484,10 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **Check-in writes the hours, from the shift's own times, dated the day they are here** (the org's today, never the planned date, so an early check-in cannot write hours in the future). Linked to the opportunity and
   shift (`volunteer_shifts.opportunity_id/slot_id`), editable after on the person's record. Check-out
   only marks the sign-up done. (PARITY-3)
+- **A place given up is said to staff and drafted for, never sent (FIX-216).** A volunteer's own cancel makes one task,
+  to whoever made the shift (while they are staff with Tasks), else the first admin. Whoever moved up from the waiting
+  list gets one draft in To send, for a volunteer's cancel and a staff one alike, set aside once they lose the place or
+  the shift passes. An archived event's shifts take nobody new from a public page or a volunteer's own; staff still can.
 - **An event has a volunteer team.** A shift made from the event page carries `volunteer_slots.event_id`
   (through the one shift write, POST /volunteer-hub/slots with eventId); the page lists its shifts and who
   is on them (`server/volunteers/eventTeam.js`). (VOL-3)

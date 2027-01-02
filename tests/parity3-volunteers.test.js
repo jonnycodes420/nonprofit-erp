@@ -437,6 +437,9 @@ const T = civilToday();
       hub.status === 400 && /is not an email address\./.test(hub.body.error || "") && old.status === 400, { hub, old: old.status });
   }
 
+  // §216: a volunteer's own page, who hears, and an archived event's shifts (tests/lib/fix216Checks.js)
+  await require("./lib/fix216Checks").own({ ok, api, q, ORG, tok, civilPlusDays });
+
   // §F70: FIX-70 item 3, one hours thank-you per person and none for 0 hours (tests/lib/fix70ThanksChecks.js)
   await require("./lib/fix70ThanksChecks").hours({ ok, api, q, ORG, tok, today: civilToday(), day1: civilPlusDays(1) });
 

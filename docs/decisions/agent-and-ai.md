@@ -472,6 +472,7 @@ orgs for task changes when the job hands none.
 | processSmartMoves, processSmartMovesNightly | donors.stage, moves, interactions | moves "Steward (automatic)" (officer_id null); interactions name only | array | **gap:** no `created_by` on its interactions |
 | runConnectionChecks | connection_checks | `system:connections/checks` | array | |
 | processQboAutoSync | gift_bookkeeping_syncs | `system:qbo/auto-sync` | array | |
+| readStripePayouts | gifts (the payout and its day, only where both are empty), processor_payouts | `system:stripe/payouts` | array | its own sentence per org (FIX-314) |
 | processReportSchedules | report sends; sends | `system:report-schedules` | array | |
 | processRecordBands | org_record_months; clears old `orgs.tier_notice_*` | none | array (orgs whose notice it took down) | **gap:** no actor on the orgs row. Never a price (FIX-293) |
 | expireAtlasGroups | deletes audiences | (delete) | array | |
@@ -531,6 +532,8 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
 - **The box makes the add's id before it sends** and looks it up when the answer is lost. The same id with another journey, other
   people or another choice is refused (409).
 - **What a gift started is found and taken out by `giftStarts.js`; a start for a gift that is gone is refused (FIX-270).** Ask `server/core/giftStarts.js`.
+- **A journey moves in one save, and an automatic email asks whether its Thread is still open just before it goes** (FIX-258:
+  `oneSave` in `effects/planEffects.js`, `notWaiting` in `outreach/autoSend.js`). A door answers after that save, never inside it.
 
 ## FIX-240 · Undo takes back all of what Steward did, and says what it can't (2026-12-29)
 

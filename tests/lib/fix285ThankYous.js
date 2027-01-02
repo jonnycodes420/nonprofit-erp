@@ -28,6 +28,10 @@ const { mailTypesOn } = require("../helpers");
 const { AWAITING } = require("../../shared/numbers/thanks");
 const { THANK_TYPES } = require("../../server/shared/thankYouOnce");
 const day = (n = 0) => dayOffset(n);
+// Just now, and never before today began: a meeting ten minutes ago was yesterday's from midnight to 12:10 AM New York, before the
+// gift it is the answer to, and its note rightly left that gift's thank-you alone.
+const BEGAN = "GREATEST(NOW()-INTERVAL '10 minutes', date_trunc('day', NOW() AT TIME ZONE 'America/New_York') AT TIME ZONE 'America/New_York')";
+const ENDED = `LEAST(NOW(), ${BEGAN}+INTERVAL '5 minutes')`;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 async function run({ ORG, tok, api, q, ok, person }) {
@@ -57,7 +61,7 @@ async function run({ ORG, tok, api, q, ok, person }) {
   const who = (key, name) => person(`t285${key}`, name);
   const give = async (d, amount, back = 0, more = {}) => { const r = await api("POST", `/donors/${d}/gifts`, tok, { amount, date: day(-back), ...more }); await settle(); return r.body.gift && r.body.gift.id; };
   const meet = async (...ids) => { const ev = `cal_${ORG}_285_${++n}`; await q(`INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,location,person_ids,created_by,created_by_name)
-      VALUES ($1,$2,$3,'google',$1,'Coffee',NOW()-INTERVAL '10 minutes',NOW()-INTERVAL '5 minutes','Harbor Cafe',$4,'system:test','test')`, [ev, ORG, `u_${ORG}`, ids]); return ev; };
+      VALUES ($1,$2,$3,'google',$1,'Coffee',${BEGAN},${ENDED},'Harbor Cafe',$4,'system:test','test')`, [ev, ORG, `u_${ORG}`, ids]); return ev; };
   const note = async (ev, more = {}) => { const r = await api("POST", `/calendar/events/${ev}/log`, tok, { note: "Good talk.", ...more }); await settle(); return r.status; };
   const money = (ev, d) => ({ idempotencyKey: `meeting:${ev}:${d}:gift`, askIfOnFile: true });
   const is = async (what, d, want, more = {}) => {
@@ -240,7 +244,7 @@ async function run({ ORG, tok, api, q, ok, person }) {
       const booked = async (key, name, typed, amount) => {
         const d = await who(key, name); await give(d, 20, 3); await start(slow, d);
         const at = testNow() + 6e5, b = await api("POST", `/donors/${d}/book-visit`, tok, { title: "Coffee", startsAt: new Date(at).toISOString(), endsAt: new Date(at + 36e5).toISOString() });
-        await q(`UPDATE calendar_events SET starts_at=NOW()-INTERVAL '10 minutes', ends_at=NOW()-INTERVAL '5 minutes' WHERE id=$1`, [b.body.id]);
+        await q(`UPDATE calendar_events SET starts_at=${BEGAN}, ends_at=${ENDED} WHERE id=$1`, [b.body.id]);
         if (amount) await give(d, amount, 0, money(b.body.id, d));
         await note(b.body.id, typed ? { nextStep: "Send photos", nextStepDate: day(9) } : {}); return d;
       };
