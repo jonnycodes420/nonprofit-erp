@@ -118,16 +118,17 @@ export function asMarked(sheet, l, yes) {
   return { grid: [["Email", ...l.marks.map(k => HEAD[k])], ...body], shift: l.first - 1 };
 }
 // "ada@example.com" beside Status: DNC. A named row keeps that cell on the person; this one has nobody to keep it on, so a cell that is
-// only a "do not" counts. "No mail received" and "Called, do not know" are not only that. An address, a date and when they were last
-// contacted ("No contact" is nobody has yet) say nothing about it, whatever is in them.
+// only a "do not" counts. "No mail received" and "Called, do not know" are not only that. In a column of an address, a date or
+// when they were last contacted, "No contact" is nobody has yet. Any other "do not" there is one: Email Address Status: Unsubscribed.
 const ELSEWHERE = new Set(["address", "address2", "city", "state", "zip", "country", "date", "dueDate", "pledgedOn"]);
 const ELSEWHERE_HDR = /\b(address|street|city|town|county|state|province|region|territory|zip|postal|post ?code|country|date|day|when|last|latest|first|previous|prior|recent|next|contacted)\b|\bcontact (made|history|results?|outcomes?|attempts?)\b/i;
 const PLAIN = new Set("do not dont don't no nc more further any please on the our list by via and or nor postal physical direct mail mails mailing mailings email emails e call calls phone contact solicit solicitation solicitations ask appeal appeals dnc dns dnm dne d n c s m unsubscribed unsubscribe unsubscribes newsletter newsletters only me them".split(" "));
-export const elsewhere = c => ELSEWHERE.has(c.role) || ELSEWHERE_HDR.test(String(c.header || "").replace(/[_-]+/g, " "));
+const NOT_YET = /^\s*no\s+contact\b(?!.*\bplease\b)/i;
+export const notYet = c => NOT_YET.test(c.value) && (ELSEWHERE.has(c.role) || ELSEWHERE_HDR.test(String(c.header || "").replace(/[_-]+/g, " ")));
 // `shifted`: the row is wider than its header, so no cell is known to be in its own column
 export function anyCell(stub, cells, shifted) {
   for (const c of cells) {
-    if (NC.test(c.value) || (!shifted && elsewhere(c))) continue;
+    if (NC.test(c.value) || (!shifted && notYet(c))) continue;
     const v = String(c.value || "").replace(/[\u2018\u2019]/g, "'").toLowerCase();
     if (!v || v.length > 60 || !v.split(/[\s,;:.!/&+*()[\]_-]+/).filter(Boolean).every(w => PLAIN.has(w))) continue;
     for (const k of marksNamed(c.value)) stub.comms[k] = stub.comms[k] || c;

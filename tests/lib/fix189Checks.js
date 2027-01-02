@@ -181,6 +181,9 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
     const state = await bring(o, [["NC"], [E("ada")], [E("new")]], {}, "NC.csv");
     is("a list called NC isn't asked about", (state.u.questions || []).filter(x => x.kind === "emailList").length, 0);
 
+    const plain = [["Email Address Status", "Unsubscribed", "email"], ["Contact History", "Do not contact", "contact"], ["Last Status", "DNC", "contact"]];
+    for (const [i, [head, cell, mark]] of plain.entries()) { const id = await add(o, `Sky Orr ${i}`, E(`sky${i}`)); await bring(o, list(head, cell, E(`sky${i}`))); is(`${head}: ${cell} is plain in any column`, await byId(id), mark); }
+
     // two lists in one workbook: each is asked about, with its own answer
     const two = await org("two"), bo = await add(two, "Bo Hill", E("bo")), cy = await add(two, "Cy Poe", E("cy"));
     const book = (answers = {}, more = []) => ({ fileName: "lists.xlsx", answers, sheets: [["Do Not Contact", [[E("bo")]]], ["Newsletter opt outs", [["Email"], [E("cy")]]], ...more].map(([name, grid]) => ({ name, grid })) });
@@ -204,6 +207,8 @@ module.exports = async function onlyEmails({ ok, q, api, freshOrg, commit, undo,
       is(`a row with an ID and no name is that person's, ${flip ? "below" : "above"} the row that names them`, [r.status, await at(o, E(`ivy${t}`)), await at(o, E(`ned${t}`)), why(r.u)],
         [201, `Ivy Reed ${t}: contact`, `Ned Fox ${t}: -`, [`only an email, with the same ID as Ivy Reed ${t} in this file. Ivy Reed ${t} is marked do not contact`]]);
     }
+    await bring(o, [["ID", "Name", "Email", "Do Not Contact"], ["2", "Bo Ash", E("ash"), ""], ["71", "", E("ash"), "DNC"], ["71", "Ivy Lund", E("lund"), ""]]);
+    is("nor is it somebody else's above it who has the email", [await at(o, E("lund")), await at(o, E("ash"))], ["Ivy Lund: contact", "Bo Ash: -"]);
     await agree(o.id, o.tok, "§8 after the review's files");
   });
 

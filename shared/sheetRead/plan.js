@@ -390,6 +390,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     sharing.set(email, all.names(email));
     return sharing.get(email);
   };
+  // the IDs on rows that name somebody: a row with only that ID and an email is theirs, wherever it stands (FIX-189)
+  let namedIds = null;
+  const namedById = id => {
+    if (!namedIds) { namedIds = new Set(); for (const t of usable) { const c = roleOf(t, "externalId"); for (const b of c ? dataRows(t) : []) { const v = s(cellOf(t, b, c)).toLowerCase(), n = v && s(readWho(t, b).who.name); if (n && !EMAIL_CELL_RE.test(n)) namedIds.add(v); } } }
+    return namedIds.has(id);
+  };
   const rowFacts = new Map();   // MIGRATE-1
   const gifts = [], pledges = [], aside = [], totals = [], flags = [], totalChecks = [];   // IMPORT-10: totals that do not foot
   const refundCands = [], columnCredits = [], rowCredits = [];   // IMPORT-12: settled after every row is read
@@ -482,7 +488,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         if (r === "deceased") died({ ...src(c, raw), line: bb.line });   // FIX-144: every row's own yes, with whom it names
       }
       // IMPORT-8: a note that reads like a preference is listed, nothing set
-      notePreferences(person, tt.cols.filter(c => !COMMS_ROLES.has(c.role) && !(person.addressOnly && AM.elsewhere(c))).map(c => ({ header: c.header, role: c.role, value: s(cellOf(tt, bb, c)) })), tt.sheet, bb.line, note => died({ ...note, file: sourceFile, fromNote: true }));
+      notePreferences(person, tt.cols.filter(c => !COMMS_ROLES.has(c.role)).map(c => ({ header: c.header, role: c.role, value: s(cellOf(tt, bb, c)) })).filter(c => !(person.addressOnly && AM.notYet(c))), tt.sheet, bb.line, note => died({ ...note, file: sourceFile, fromNote: true }));
     };
     let part = null, from = aside.length;   // FIX-112: what a line's second gift sets aside says so
     const tag = next => { if (part) for (const a of aside.slice(from)) a.part = part; part = next || null; from = aside.length; };
@@ -563,7 +569,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         const mark = known && (alone || hold || named) ? null : book.stub(email, t.sheet, b.line, hold || alone, extId.toLowerCase());   // FIX-189: what the row says about the address itself, or about whoever has its ID
         if (mark) { if (!shifted) readMarks(mark, t, b, () => {}); AM.anyCell(mark, t.cols.filter(c => shifted || !(COMMS_ROLES.has(c.role) || c.role === "email" || c.role === "deceased")).map(c => ({ header: c.header, role: c.role, value: s(cellOf(t, b, c)), sheet: t.sheet, file: sourceFile, line: b.line })), shifted); }
         const says = !!mark && book.has(mark);
-        if (says && !hold && !alone) { const at = { ...row, who: email, cents: row.cents, reason: GR.EMAIL_ONLY_REASON(email, shifted) }; aside.push(at); book.add(mark, at); continue; }
+        if (says && !hold && (!alone || (extId && !known && namedById(extId.toLowerCase())))) { const at = { ...row, who: email, cents: row.cents, reason: GR.EMAIL_ONLY_REASON(email, shifted) }; aside.push(at); book.add(mark, at); continue; }
         if (says) book.add(mark);
         if (inbox) { aside.push({ ...row, who: email, reason: `only an email, and it is on ${contactNames.email.get(email).size} different people in this file` }); continue; }
         if (hold) onlyEmail = email;
