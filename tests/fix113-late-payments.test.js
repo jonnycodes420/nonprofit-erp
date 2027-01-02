@@ -384,9 +384,19 @@ async function apart() {
 }
 
 // FIX-203. Every check it makes is counted here, and a part that stops early is a check that fails.
-function asleep() {
+// It runs whole hours of every background job, for every organization there is, so it has a database of its own: in a shard's, the
+// organizations thirty suites left behind would be worked through too.
+async function asleep() {
+  const url = new URL(process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest"), main = new URL(url), own = `${url.pathname.slice(1)}_asleep`;
+  url.pathname = "/" + own; main.pathname = "/postgres";
+  const admin = async sql => { const c = new (require("pg").Client)({ connectionString: main.toString() }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
+  const drop = () => admin(`DROP DATABASE IF EXISTS "${own}" WITH (FORCE)`);
+  await drop(); await admin(`CREATE DATABASE "${own}"`);
+  try { await archived(url.toString()); } finally { await drop(); }
+}
+function archived(DATABASE_URL) {
   return new Promise(done => {
-    const c = require("child_process").spawn(process.execPath, [require("path").join(__dirname, "fix113/asleep.js")], { stdio: ["ignore", "pipe", "pipe"] });
+    const c = require("child_process").spawn(process.execPath, [require("path").join(__dirname, "fix113/asleep.js")], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, DATABASE_URL } });
     let buf = "", tail = "", n = 0;
     const line = l => { if (!l.startsWith("@@")) { tail = (tail + l + "\n").slice(-1500); return; } const r = JSON.parse(l.slice(2)); n++; ok(r.name, r.pass, r.detail); };
     c.stdout.on("data", d => { const a = (buf + d).split("\n"); buf = a.pop(); a.forEach(line); }); c.stderr.on("data", d => { tail = (tail + d).slice(-1500); });
